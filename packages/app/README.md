@@ -415,6 +415,8 @@ a rule here in the same pull request as the code.
   attack or protects bytes Git does not hold.
   Refused: file name rules; refusing links the owner made; body size caps;
   `Sec-Fetch-Site`, which blocked links to the owner's own pages.
+- **Serve declares Markdown files as UTF-8.** Browsers may misread accented
+  text and punctuation when the media type leaves the encoding implicit.
 - **`PUT /data/<path>` replaces a file and keeps the old one in
   `.epicenter/replaced/<time>/<path>`. Everything else about a file is an
   action's.** A retry just works and a page needs no conflict prompt, while a

@@ -536,6 +536,17 @@ test('pages are gzipped, while images, data files and callers without gzip get e
 	}
 });
 
+test('Markdown files declare UTF-8 and keep their original bytes', async () => {
+	const { folder, request } = await setup();
+	const markdown = '# Café\n\n“東京”\n';
+	await mkdir(join(folder, 'data'), { recursive: true });
+	await writeFile(join(folder, 'data', 'notes.md'), markdown);
+
+	const response = await request('/data/notes.md');
+	expect(response.headers.get('content-type')).toBe('text/markdown; charset=utf-8');
+	expect(await response.bytes()).toEqual(new TextEncoder().encode(markdown));
+});
+
 test('a PUT stores a file whatever the layout, and keeps what it replaces', async () => {
 	const { folder, request } = await setup();
 	const put = (path: string, body: string) =>

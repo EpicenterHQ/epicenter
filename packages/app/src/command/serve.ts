@@ -232,7 +232,12 @@ async function sendFile(
 	if (path === undefined) return notFound();
 	const found = await stat(path).catch(() => undefined);
 	if (!found?.isFile()) return notFound();
-	return new Response(Bun.file(path), { headers });
+	const file = Bun.file(path);
+	return new Response(file, {
+		headers: file.type === 'text/markdown'
+			? { ...headers, 'content-type': 'text/markdown; charset=utf-8' }
+			: headers,
+	});
 }
 
 /**
