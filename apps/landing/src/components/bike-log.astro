@@ -5,14 +5,34 @@ import notes from './bike-notes.json';
 if (!notes.length) throw new Error('The bike log needs a sample note');
 ---
 
-<figure class="example" id="example" aria-labelledby="demo-caption" data-bike-log>
+<figure
+	class="example"
+	id="example"
+	aria-labelledby="demo-caption"
+	data-bike-log
+>
 	<div class="demo">
 		<header class="topbar">
-			<span class="demo-brand"><Wrench size={16} aria-hidden="true" /> Bike log</span>
-			<span class="file-brand"><FileText size={16} aria-hidden="true" /> Saved note</span>
+			<span class="demo-brand"
+				><Wrench size={16} aria-hidden="true" />
+				Bike log</span
+			>
+			<span class="file-brand"
+				><FileText size={16} aria-hidden="true" />
+				Saved note</span
+			>
 			<fieldset class="file-modes" aria-label="View this repair entry">
-				<button type="button" aria-pressed="true" data-demo-mode="app" disabled>In the app</button>
-				<button type="button" aria-pressed="false" data-demo-mode="file" disabled>As a file</button>
+				<button type="button" aria-pressed="true" data-demo-mode="app" disabled>
+					In the app
+				</button>
+				<button
+					type="button"
+					aria-pressed="false"
+					data-demo-mode="file"
+					disabled
+				>
+					As a file
+				</button>
 			</fieldset>
 		</header>
 		<div class="workspace">
@@ -21,8 +41,15 @@ if (!notes.length) throw new Error('The bike log needs a sample note');
 				<ul>
 					{notes.map((note, index) => (
 						<li>
-							<button type="button" data-record aria-controls={`bike-log-note-${index}`} aria-pressed={index === 0} disabled>
-								<span>{note.title}</span><time>{note.shortDate}</time>
+							<button
+								type="button"
+								data-record
+								aria-controls={`bike-log-note-${index}`}
+								aria-pressed={index === 0}
+								disabled
+							>
+								<span>{note.title}</span>
+								<time>{note.shortDate}</time>
 							</button>
 						</li>
 					))}
@@ -30,28 +57,54 @@ if (!notes.length) throw new Error('The bike log needs a sample note');
 			</nav>
 			<div class="reading">
 				{notes.map((note, index) => (
-					<div id={`bike-log-note-${index}`} data-note-panel hidden={index !== 0}>
+					<div
+						id={`bike-log-note-${index}`}
+						data-note-panel
+						hidden={index !== 0}
+					>
 						<article class="document app-view">
 							<p class="entry-date">{note.date}</p>
 							<h2>{note.title}</h2>
-							<div class="entry-body">{note.body.split('\n\n').map((paragraph) => <p>{paragraph}</p>)}</div>
+							<div class="entry-body">
+								{note.body.split('\n\n').map((paragraph) => (
+									<p>{paragraph}</p>
+								))}
+							</div>
 						</article>
 						<article class="document file-view">
-							<div class="file-location"><FolderClosed size={15} aria-hidden="true" /><code>{note.path}</code></div>
-							<pre><code>{note.markdown}</code></pre>
+							<div class="file-location">
+								<FolderClosed size={15} aria-hidden="true" />
+								<code>{note.path}</code>
+							</div>
+							<pre>
+								<code>{note.markdown}</code>
+							</pre>
 						</article>
 					</div>
 				))}
 				<footer class="file-bar">
-					<span class="saved-as"><FolderClosed size={15} aria-hidden="true" /> Saved as Markdown</span>
+					<span class="saved-as"
+						><FolderClosed size={15} aria-hidden="true" />
+						Saved as Markdown</span
+					>
 					{notes.map((note, index) => (
-						<a data-download hidden={index !== 0} href={`data:text/markdown;charset=utf-8,${encodeURIComponent(note.markdown)}`} download={note.path.split('/').at(-1)} aria-label="Download Markdown"><ArrowDownToLine size={15} aria-hidden="true" /></a>
+						<a
+							data-download
+							hidden={index !== 0}
+							href={`data:text/markdown;charset=utf-8,${encodeURIComponent(note.markdown)}`}
+							download={note.path.split('/').at(-1)}
+							aria-label="Download Markdown"
+						>
+							<ArrowDownToLine size={15} aria-hidden="true" />
+						</a>
 					))}
 				</footer>
 			</div>
 		</div>
 	</div>
-	<figcaption id="demo-caption">This bike log saves each repair as a Markdown file. Try both views.</figcaption>
+	<figcaption id="demo-caption">
+		This bike log saves each repair as a Markdown file. Try both views.
+	</figcaption>
 </figure>
 
 <script>
@@ -61,22 +114,29 @@ if (!notes.length) throw new Error('The bike log needs a sample note');
 	function startExample(demo: HTMLElement) {
 		const records = demo.querySelectorAll<HTMLButtonElement>('[data-record]');
 		const panels = demo.querySelectorAll<HTMLElement>('[data-note-panel]');
-		const downloads = demo.querySelectorAll<HTMLAnchorElement>('[data-download]');
+		const downloads =
+			demo.querySelectorAll<HTMLAnchorElement>('[data-download]');
 		const modes = demo.querySelectorAll<HTMLButtonElement>('[data-demo-mode]');
 
 		for (const [index, control] of records.entries()) {
 			control.disabled = false;
 			control.addEventListener('click', () => {
-				for (const record of records) record.setAttribute('aria-pressed', String(record === control));
-				panels.forEach((panel, position) => { panel.hidden = position !== index; });
-				downloads.forEach((link, position) => { link.hidden = position !== index; });
+				for (const record of records)
+					record.setAttribute('aria-pressed', String(record === control));
+				panels.forEach((panel, position) => {
+					panel.hidden = position !== index;
+				});
+				downloads.forEach((link, position) => {
+					link.hidden = position !== index;
+				});
 			});
 		}
 		for (const mode of modes) {
 			mode.disabled = false;
 			mode.addEventListener('click', () => {
 				demo.classList.toggle('showing-file', mode.dataset.demoMode === 'file');
-				for (const option of modes) option.setAttribute('aria-pressed', String(option === mode));
+				for (const option of modes)
+					option.setAttribute('aria-pressed', String(option === mode));
 			});
 		}
 	}
@@ -92,67 +152,281 @@ if (!notes.length) throw new Error('The bike log needs a sample note');
 		margin-top: clamp(1.5rem, 3vw, 2.25rem);
 		scroll-margin-top: 1rem;
 	}
-	.demo { border: 1px solid #282b24; border-radius: .55rem; background: var(--panel); color: var(--text); }
-	.topbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .75rem 1rem; border-bottom: 1px solid var(--line); font-size: .84rem; min-height: 3.6rem; }
-	.demo-brand, .file-brand, .file-location, .saved-as, .file-bar a { display: inline-flex; align-items: center; gap: .45rem; }
-	.demo-brand, .file-brand { font-weight: 640; }
-	.demo-brand svg, .file-brand svg, .saved-as svg { color: var(--accent); }
-	.file-brand, .showing-file .demo-brand { display: none; }
-	.showing-file .file-brand { display: inline-flex; }
-	.file-modes { display: flex; align-items: center; gap: .16rem; padding: .18rem; border: 1px solid var(--line); border-radius: .42rem; }
-	.file-modes button { min-height: 2.3rem; padding: .33rem .65rem; border-radius: .27rem; cursor: pointer; font-size: .8rem; white-space: nowrap; }
-	.file-modes button:disabled { cursor: default; }
-	.file-modes button[aria-pressed='true'] { color: var(--panel); background: var(--text); }
-	.file-modes button[aria-pressed='false']:hover { background: var(--line); }
-	[data-demo-mode='file'][aria-pressed='false'] { color: var(--accent); }
+	.demo {
+		border: 1px solid #282b24;
+		border-radius: 0.55rem;
+		background: var(--panel);
+		color: var(--text);
+	}
+	.topbar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		padding: 0.75rem 1rem;
+		border-bottom: 1px solid var(--line);
+		font-size: 0.84rem;
+		min-height: 3.6rem;
+	}
+	.demo-brand,
+	.file-brand,
+	.file-location,
+	.saved-as,
+	.file-bar a {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.45rem;
+	}
+	.demo-brand,
+	.file-brand {
+		font-weight: 640;
+	}
+	.demo-brand svg,
+	.file-brand svg,
+	.saved-as svg {
+		color: var(--accent);
+	}
+	.file-brand,
+	.showing-file .demo-brand {
+		display: none;
+	}
+	.showing-file .file-brand {
+		display: inline-flex;
+	}
+	.file-modes {
+		display: flex;
+		align-items: center;
+		gap: 0.16rem;
+		padding: 0.18rem;
+		border: 1px solid var(--line);
+		border-radius: 0.42rem;
+	}
+	.file-modes button {
+		min-height: 2.3rem;
+		padding: 0.33rem 0.65rem;
+		border-radius: 0.27rem;
+		cursor: pointer;
+		font-size: 0.8rem;
+		white-space: nowrap;
+	}
+	.file-modes button:disabled {
+		cursor: default;
+	}
+	.file-modes button[aria-pressed="true"] {
+		color: var(--panel);
+		background: var(--text);
+	}
+	.file-modes button[aria-pressed="false"]:hover {
+		background: var(--line);
+	}
+	[data-demo-mode="file"][aria-pressed="false"] {
+		color: var(--accent);
+	}
 
-	.workspace { display: grid; grid-template-columns: minmax(0, 15.25rem) minmax(0, 1fr); min-width: 0; }
-	.notebook { min-width: 0; padding: 1.05rem .75rem; border-right: 1px solid var(--line); background: #20231e; border-radius: 0 0 0 .55rem; }
-	.notebook p { color: var(--muted); font-size: .74rem; margin: .15rem .55rem .5rem; }
-	.notebook ul { display: grid; gap: .2rem; }
-	.notebook li { min-width: 0; }
-	.notebook button { width: 100%; min-height: 2.85rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .2rem .55rem; border-left: 2px solid transparent; border-radius: .25rem; padding: .48rem .5rem; text-align: left; cursor: pointer; font-size: .84rem; }
-	.notebook button time { color: var(--muted); font-size: .72rem; }
-	.notebook button[aria-pressed='true'] { background: #383c31; border-color: var(--accent); }
-	.notebook button:hover { background: #34382e; }
-	.reading { min-width: 0; display: flex; flex-direction: column; }
-	.document { min-height: 14.5rem; padding: clamp(1rem, 3.4vw, 2.15rem); }
+	.workspace {
+		display: grid;
+		grid-template-columns: minmax(0, 15.25rem) minmax(0, 1fr);
+		min-width: 0;
+	}
+	.notebook {
+		min-width: 0;
+		padding: 1.05rem 0.75rem;
+		border-right: 1px solid var(--line);
+		background: #20231e;
+		border-radius: 0 0 0 0.55rem;
+	}
+	.notebook p {
+		color: var(--muted);
+		font-size: 0.74rem;
+		margin: 0.15rem 0.55rem 0.5rem;
+	}
+	.notebook ul {
+		display: grid;
+		gap: 0.2rem;
+	}
+	.notebook li {
+		min-width: 0;
+	}
+	.notebook button {
+		width: 100%;
+		min-height: 2.85rem;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.2rem 0.55rem;
+		border-left: 2px solid transparent;
+		border-radius: 0.25rem;
+		padding: 0.48rem 0.5rem;
+		text-align: left;
+		cursor: pointer;
+		font-size: 0.84rem;
+	}
+	.notebook button time {
+		color: var(--muted);
+		font-size: 0.72rem;
+	}
+	.notebook button[aria-pressed="true"] {
+		background: #383c31;
+		border-color: var(--accent);
+	}
+	.notebook button:hover {
+		background: #34382e;
+	}
+	.reading {
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+	}
+	.document {
+		min-height: 14.5rem;
+		padding: clamp(1rem, 3.4vw, 2.15rem);
+	}
 	.example:not(.showing-file) .file-view,
 	.showing-file .app-view,
-	.file-bar a[hidden] { display: none; }
-	.entry-date { color: var(--muted); font-size: .78rem; }
-	.document h2 { color: var(--text); margin-top: .32rem; font-size: clamp(1.65rem, 3vw, 2.45rem); line-height: 1.08; font-weight: 600; letter-spacing: -.046em; }
-	.entry-body { max-width: 37rem; }
-	.entry-body p { margin-top: .62rem; line-height: 1.55; color: #d9dcd2; font-size: .98rem; }
-	.entry-body p + p { color: var(--muted); }
+	.file-bar a[hidden] {
+		display: none;
+	}
+	.entry-date {
+		color: var(--muted);
+		font-size: 0.78rem;
+	}
+	.document h2 {
+		color: var(--text);
+		margin-top: 0.32rem;
+		font-size: clamp(1.65rem, 3vw, 2.45rem);
+		line-height: 1.08;
+		font-weight: 600;
+		letter-spacing: -0.046em;
+	}
+	.entry-body {
+		max-width: 37rem;
+	}
+	.entry-body p {
+		margin-top: 0.62rem;
+		line-height: 1.55;
+		color: #d9dcd2;
+		font-size: 0.98rem;
+	}
+	.entry-body p + p {
+		color: var(--muted);
+	}
 
-	.file-view { background: #fffdf6; padding-block: 1.5rem; }
-	.file-view pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: #514332; font: .79rem/1.45 var(--font-mono); font-variant-ligatures: none; }
-	.file-location { min-width: 0; margin-bottom: .85rem; color: #605649; font: .69rem/1.45 var(--font-mono); }
-	.file-location svg { color: #76541e; }
-	.file-location svg, .saved-as svg { flex: none; }
-	.file-location code { overflow-wrap: anywhere; }
-	.file-bar { display: flex; align-items: center; justify-content: space-between; gap: .5rem .7rem; flex-wrap: wrap; padding: .65rem clamp(.7rem, 2.2vw, 1rem); border-top: 1px solid var(--line); margin-top: auto; }
-	.saved-as { color: var(--muted); font-size: .78rem; }
-	.file-bar a { min-height: 2.15rem; padding: .27rem .5rem; border: 1px solid #55574a; border-radius: .28rem; }
-	.file-bar a:hover { border-color: var(--accent); color: var(--accent); }
-	.demo :is(a, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-	.file-modes button:focus-visible { outline-offset: 2px; }
-	figcaption { padding-top: .6rem; color: #57584e; font-size: .78rem; }
+	.file-view {
+		background: #fffdf6;
+		padding-block: 1.5rem;
+	}
+	.file-view pre {
+		margin: 0;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		color: #514332;
+		font: 0.79rem / 1.45 var(--font-mono);
+		font-variant-ligatures: none;
+	}
+	.file-location {
+		min-width: 0;
+		margin-bottom: 0.85rem;
+		color: #605649;
+		font: 0.69rem / 1.45 var(--font-mono);
+	}
+	.file-location svg {
+		color: #76541e;
+	}
+	.file-location svg,
+	.saved-as svg {
+		flex: none;
+	}
+	.file-location code {
+		overflow-wrap: anywhere;
+	}
+	.file-bar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem 0.7rem;
+		flex-wrap: wrap;
+		padding: 0.65rem clamp(0.7rem, 2.2vw, 1rem);
+		border-top: 1px solid var(--line);
+		margin-top: auto;
+	}
+	.saved-as {
+		color: var(--muted);
+		font-size: 0.78rem;
+	}
+	.file-bar a {
+		min-height: 2.15rem;
+		padding: 0.27rem 0.5rem;
+		border: 1px solid #55574a;
+		border-radius: 0.28rem;
+	}
+	.file-bar a:hover {
+		border-color: var(--accent);
+		color: var(--accent);
+	}
+	.demo :is(a, button):focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 3px;
+	}
+	.file-modes button:focus-visible {
+		outline-offset: 2px;
+	}
+	figcaption {
+		padding-top: 0.6rem;
+		color: #57584e;
+		font-size: 0.78rem;
+	}
 
 	@media (max-width: 590px) {
-		.topbar { padding: .55rem .7rem; gap: .45rem; }
-		.file-modes button { min-height: 2.4rem; padding-inline: .5rem; }
-		.workspace { grid-template-columns: minmax(0, 1fr); }
-		.showing-file .notebook { display: none; }
-		.notebook { padding: .55rem .42rem; border-right: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
-		.notebook p { margin: .02rem .35rem .3rem; }
-		.notebook ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-		.notebook button { display: block; height: 100%; min-height: 2.75rem; padding: .28rem .35rem; font-size: .72rem; }
-		.notebook button time { display: block; margin-top: .15rem; font-size: .65rem; }
-		.document { min-height: 10.65rem; }
-		.file-view { min-height: 17.5rem; }
-		.entry-body p { font-size: .91rem; }
-		.file-location { font-size: .65rem; }
+		.topbar {
+			padding: 0.55rem 0.7rem;
+			gap: 0.45rem;
+		}
+		.file-modes button {
+			min-height: 2.4rem;
+			padding-inline: 0.5rem;
+		}
+		.workspace {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.showing-file .notebook {
+			display: none;
+		}
+		.notebook {
+			padding: 0.55rem 0.42rem;
+			border-right: 0;
+			border-bottom: 1px solid var(--line);
+			border-radius: 0;
+		}
+		.notebook p {
+			margin: 0.02rem 0.35rem 0.3rem;
+		}
+		.notebook ul {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+		.notebook button {
+			display: block;
+			height: 100%;
+			min-height: 2.75rem;
+			padding: 0.28rem 0.35rem;
+			font-size: 0.72rem;
+		}
+		.notebook button time {
+			display: block;
+			margin-top: 0.15rem;
+			font-size: 0.65rem;
+		}
+		.document {
+			min-height: 10.65rem;
+		}
+		.file-view {
+			min-height: 17.5rem;
+		}
+		.entry-body p {
+			font-size: 0.91rem;
+		}
+		.file-location {
+			font-size: 0.65rem;
+		}
 	}
 </style>
