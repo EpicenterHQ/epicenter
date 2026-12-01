@@ -9,18 +9,13 @@ Pull requests get a Worker preview. A merge to main deploys the build to
 is attached to a separate Cloudflare Pages project named `epicenter`, published
 by direct upload.
 
-To publish, build, then copy three things into `dist/`: `pages/_worker.js` and
-`pages/_routes.json`, and the archived first homepage, which lives only on the
-public site (`/archive/index-v1/` and `/_astro/BaseLayout.Ddf0T65S.css`). Upload
-to a preview branch, check it, then upload the same folder to `main`:
+To publish, build `apps/landing/dist/` and upload it to a preview branch from a
+folder outside this app, so Wrangler does not read the Worker's
+`wrangler.jsonc`. Check the preview, then upload the same build to `main`:
 
 ```sh
-bunx wrangler pages deploy dist --project-name epicenter --branch <preview or main>
+wrangler pages deploy <dist> --project-name epicenter --branch <preview or main>
 ```
-
-The worker answers 404 for `/mail/` and `/archive/mail-privacy/`. Both pages are
-retired, but Cloudflare served their old HTML from a static-only upload even
-after a cache purge. Check that both return 404 after publishing.
 
 ## Decisions
 
