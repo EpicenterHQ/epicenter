@@ -11,8 +11,7 @@ const { layout = 'centered' } = Astro.props;
 const direct = layout !== 'centered';
 const wide = layout === 'wide';
 const repo = 'https://github.com/EpicenterHQ/epicenter';
-const [first] = notes;
-if (!first) throw new Error('The bike log needs a sample note');
+if (!notes.length) throw new Error('The bike log needs a sample note');
 ---
 
 <BaseLayout preview title="Epicenter | A home for the apps you build" description="Run small personal apps on your computer and keep the work in files you can open and edit.">
@@ -63,34 +62,40 @@ if (!first) throw new Error('The bike log needs a sample note');
 									<ul>
 										{notes.map((note, index) => (
 											<li>
-												<button type="button" data-record={index} aria-pressed={index === 0} disabled>
+												<button type="button" data-record aria-controls={`bike-log-note-${index}`} aria-pressed={index === 0} disabled>
 													<span>{note.title}</span><time>{note.shortDate}</time>
 												</button>
 											</li>
 										))}
 									</ul>
 								</nav>
-								<div class="reading">
-									<article class="document" data-app>
-										<p class="entry-date" data-date>{first.date}</p>
-										<h2 data-title>{first.title}</h2>
-										<div class="entry-body" data-body>{first.body.split('\n\n').map((line) => <p>{line}</p>)}</div>
-									</article>
-									<article class="document file-view" id="bike-log-file" data-file hidden>
-									{!direct && (
-										<div class="file-head">
-											<span>Markdown file</span>
-											<a class="back" href="#example" data-back>Back to app <ArrowRight size={13} aria-hidden="true" /></a>
-										</div>
-									)}
-										<pre data-raw><code>{first.markdown}</code></pre>
-										<div class="file-location"><FolderClosed size={15} aria-hidden="true" /><code data-path>{first.path}</code></div>
-									</article>
+								<div class="reading" id="bike-log-reading">
+									{notes.map((note, index) => (
+											<div id={`bike-log-note-${index}`} data-note-panel hidden={index !== 0}>
+												<article class="document app-view">
+													<p class="entry-date">{note.date}</p>
+													<h2>{note.title}</h2>
+													<div class="entry-body">{note.body.split('\n\n').map((line) => <p>{line}</p>)}</div>
+												</article>
+												<article class="document file-view">
+													{!direct && (
+														<div class="file-head">
+															<span>Markdown file</span>
+															<a class="back" href="#example" data-back>Back to app <ArrowRight size={13} aria-hidden="true" /></a>
+														</div>
+													)}
+													<pre><code>{note.markdown}</code></pre>
+													<div class="file-location"><FolderClosed size={15} aria-hidden="true" /><code>{note.path}</code></div>
+												</article>
+											</div>
+									))}
 									<footer class="file-bar">
 										<span class="saved-as"><FolderClosed size={15} aria-hidden="true" /> Saved as Markdown</span>
 										<div class="file-actions">
-											{!direct && <button type="button" aria-controls="bike-log-file" aria-expanded="false" data-show-file disabled><FileText size={14} aria-hidden="true" /> <span data-toggle-label>View file</span></button>}
-											<a data-download href={`data:text/markdown;charset=utf-8,${encodeURIComponent(first.markdown)}`} download={first.path.split('/').at(-1)} aria-label="Download Markdown"><ArrowDownToLine size={15} aria-hidden="true" /></a>
+											{!direct && <button type="button" aria-controls="bike-log-reading" aria-expanded="false" data-show-file disabled><FileText size={14} aria-hidden="true" /> <span data-toggle-label>View file</span></button>}
+											{notes.map((note, index) => (
+												<a data-download hidden={index !== 0} href={`data:text/markdown;charset=utf-8,${encodeURIComponent(note.markdown)}`} download={note.path.split('/').at(-1)} aria-label="Download Markdown"><ArrowDownToLine size={15} aria-hidden="true" /></a>
+											))}
 										</div>
 									</footer>
 								</div>
@@ -124,34 +129,18 @@ if (!first) throw new Error('The bike log needs a sample note');
 </BaseLayout>
 
 <script>
-	import notes from './focused-bike-notes.json';
-
 	const demo = document.querySelector<HTMLElement>('[data-focused-example]');
 	if (demo) startExample(demo);
 
 	function startExample(demo: HTMLElement) {
-		function part<TElement extends Element>(selector: string) {
-			const found = demo.querySelector<TElement>(selector);
-			if (!found) throw new Error(`Missing bike log element ${selector}`);
-			return found;
-		}
-
-		const records = Array.from(demo.querySelectorAll<HTMLButtonElement>('[data-record]'));
-		const date = part<HTMLElement>('[data-date]');
-		const title = part<HTMLElement>('[data-title]');
-		const body = part<HTMLElement>('[data-body]');
-		const path = part<HTMLElement>('[data-path]');
-		const raw = part<HTMLElement>('[data-raw] code');
-		const app = part<HTMLElement>('[data-app]');
-		const savedFile = part<HTMLElement>('[data-file]');
+		const records = demo.querySelectorAll<HTMLButtonElement>('[data-record]');
+		const panels = demo.querySelectorAll<HTMLElement>('[data-note-panel]');
+		const downloads = demo.querySelectorAll<HTMLAnchorElement>('[data-download]');
 		const toggle = demo.querySelector<HTMLButtonElement>('[data-show-file]');
 		const toggleLabel = demo.querySelector<HTMLElement>('[data-toggle-label]');
 		const modes = demo.querySelectorAll<HTMLButtonElement>('[data-demo-mode]');
-		const download = part<HTMLAnchorElement>('[data-download]');
 
 		function showFile(open: boolean) {
-			app.hidden = open;
-			savedFile.hidden = !open;
 			demo.classList.toggle('showing-file', open);
 			toggle?.setAttribute('aria-expanded', String(open));
 			if (toggleLabel) toggleLabel.textContent = open ? 'View app' : 'View file';
@@ -163,31 +152,22 @@ if (!first) throw new Error('The bike log needs a sample note');
 		for (const [index, control] of records.entries()) {
 			control.disabled = false;
 			control.addEventListener('click', () => {
-				const note = notes[index];
-				if (!note) return;
 				for (const button of records) button.setAttribute('aria-pressed', String(button === control));
-				date.textContent = note.date;
-				title.textContent = note.title;
-				body.replaceChildren(...note.body.split('\n\n').map((line) => {
-					const paragraph = document.createElement('p');
-					paragraph.textContent = line;
-					return paragraph;
-				}));
-				path.textContent = note.path;
-				raw.textContent = note.markdown;
-				download.href = `data:text/markdown;charset=utf-8,${encodeURIComponent(note.markdown)}`;
-				download.download = note.path.split('/').at(-1) ?? 'note.md';
+				panels.forEach((panel, position) => { panel.hidden = position !== index; });
+				downloads.forEach((link, position) => { link.hidden = position !== index; });
 			});
 		}
 
 		if (toggle) {
 			toggle.disabled = false;
-			toggle.addEventListener('click', () => showFile(savedFile.hasAttribute('hidden')));
-			part('[data-back]').addEventListener('click', (event) => {
-				event.preventDefault();
-				showFile(false);
-				toggle.focus();
-			});
+			toggle.addEventListener('click', () => showFile(!demo.classList.contains('showing-file')));
+			for (const back of demo.querySelectorAll('[data-back]')) {
+				back.addEventListener('click', (event) => {
+					event.preventDefault();
+					showFile(false);
+					toggle.focus();
+				});
+			}
 		}
 		for (const mode of modes) {
 			mode.disabled = false;
@@ -245,7 +225,9 @@ if (!first) throw new Error('The bike log needs a sample note');
 	.notebook button:hover { background: #34382e; }
 	.reading { min-width: 0; display: flex; flex-direction: column; }
 	.document { min-height: 12.4rem; padding: clamp(1rem, 3.4vw, 2.15rem); }
-	.document[hidden] { display: none; }
+	.example:not(.showing-file) .file-view,
+	.showing-file .app-view,
+	.file-actions a[hidden] { display: none; }
 	.entry-date { color: var(--demo-quiet); font-size: .78rem; }
 	.document h2 { color: var(--demo-ink); margin-top: .32rem; font-size: clamp(1.65rem, 3vw, 2.45rem); line-height: 1.08; font-weight: 600; letter-spacing: -.046em; }
 	.entry-body p { margin-top: .62rem; line-height: 1.55; color: #d9dcd2; font-size: .88rem; }
