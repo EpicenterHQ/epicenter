@@ -1,74 +1,217 @@
-@import "@epicenter/ui/app.css";
-
 /*
-  The site's palette: the logo's black, gray and white, and the grays between
-  them. It replaces the shared blue tokens for every page here. The .dark class
+  The logo's black, gray and white, and the grays between them. The .dark class
   comes from theme-script.astro.
 */
 :root {
 	--background: #fff;
 	--foreground: #000;
-	--card: #fff;
-	--card-foreground: #000;
-	--primary: #000;
-	--primary-hover: #333;
-	--primary-foreground: #fff;
-	--secondary: #f4f4f4;
-	--secondary-foreground: #000;
 	--muted: #f4f4f4;
 	--muted-foreground: #595959;
-	--accent: #f4f4f4;
-	--accent-foreground: #000;
-	--border: #ccc;
-	--input: #ccc;
-	--ring: #000;
+	--primary-hover: #333;
+	--font-mono:
+		"Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
 	color-scheme: light;
 }
 .dark {
 	--background: #000;
 	--foreground: #fff;
-	--card: #1a1a1a;
-	--card-foreground: #fff;
-	--primary: #fff;
-	--primary-hover: #ccc;
-	--primary-foreground: #000;
-	--secondary: #1a1a1a;
-	--secondary-foreground: #fff;
 	--muted: #1a1a1a;
 	--muted-foreground: #ccc;
-	--accent: #333;
-	--accent-foreground: #fff;
-	--border: #333;
-	--input: #333;
-	--ring: #fff;
+	--primary-hover: #ccc;
 	color-scheme: dark;
 }
 
-@layer base {
-	body {
-		display: flex;
-		flex-direction: column;
-		min-height: 100svh;
-		-webkit-font-smoothing: antialiased;
-	}
-	main {
-		flex: 1 0 auto;
-		width: 100%;
-	}
-	:is(a, button):focus-visible {
-		outline: 2px solid var(--ring);
-		outline-offset: 2px;
+*,
+::before,
+::after {
+	box-sizing: border-box;
+	margin: 0;
+	padding: 0;
+	border: 0 solid;
+}
+html {
+	font-family: "Geist Variable", system-ui, sans-serif;
+	line-height: 1.5;
+	-webkit-text-size-adjust: 100%;
+	-webkit-font-smoothing: antialiased;
+}
+body {
+	display: flex;
+	flex-direction: column;
+	min-height: 100svh;
+	background: var(--background);
+	color: var(--foreground);
+}
+main {
+	flex: 1 0 auto;
+}
+h1,
+h2,
+h3 {
+	font-size: inherit;
+	font-weight: inherit;
+}
+a {
+	color: inherit;
+	text-decoration: none;
+}
+button {
+	background: none;
+	color: inherit;
+	font: inherit;
+}
+code {
+	font-family: var(--font-mono);
+}
+svg,
+img {
+	display: block;
+	max-width: 100%;
+}
+small {
+	font-size: 13px;
+}
+:is(a, button):focus-visible {
+	outline: 2px solid var(--foreground);
+	outline-offset: 2px;
+}
+.wrap {
+	width: min(100% - 48px, 1120px);
+	margin-inline: auto;
+}
+.display {
+	font-family: Georgia, "Times New Roman", serif;
+	font-weight: 450;
+	text-wrap: balance;
+}
+.hero {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding-top: 40px;
+	text-align: center;
+}
+.hero h1 {
+	font-size: clamp(44px, 6.2vw, 84px);
+	line-height: 1.02;
+	letter-spacing: -0.042em;
+}
+.hero p {
+	margin: 16px 0 20px;
+	color: var(--muted-foreground);
+	font-size: clamp(17px, 1.5vw, 19px);
+	text-wrap: pretty;
+}
+.hero small {
+	margin-top: 10px;
+	color: var(--muted-foreground);
+}
+.cta,
+.link {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 6px;
+	min-height: 44px;
+	font-weight: 550;
+}
+.cta {
+	min-height: 48px;
+	padding: 0 20px;
+	border-radius: 24px;
+	background: var(--foreground);
+	color: var(--background);
+}
+.cta:hover {
+	background: var(--primary-hover);
+}
+.link,
+.prose a {
+	text-decoration: underline 1px;
+	text-underline-offset: 0.28em;
+}
+.cards {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 16px;
+	margin-bottom: 48px;
+}
+.cards section {
+	display: flex;
+	flex-direction: column;
+	align-items: start;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 28px;
+	border-radius: 24px;
+	background: var(--muted);
+}
+.cards h2 {
+	font-size: 20px;
+	font-weight: 620;
+	letter-spacing: -0.025em;
+}
+.cards p {
+	max-width: 36em;
+	margin-top: 4px;
+	color: var(--muted-foreground);
+	font-size: 15px;
+	line-height: 1.6;
+}
+.prose {
+	max-width: 672px;
+	padding-block: 64px;
+	line-height: 1.6;
+}
+.prose h1 {
+	font-size: clamp(34px, 4vw, 54px);
+	line-height: 1.08;
+	letter-spacing: -0.038em;
+}
+.prose small {
+	color: var(--muted-foreground);
+}
+.prose p {
+	margin-top: 20px;
+}
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+@supports (corner-shape: squircle) {
+	.cards section {
+		corner-shape: superellipse(1.4);
 	}
 }
-
-@layer components {
+@media (max-width: 760px) {
 	.wrap {
-		width: min(100% - 48px, 1120px);
-		margin-inline: auto;
+		width: calc(100% - 32px);
 	}
-	@media (max-width: 760px) {
-		.wrap {
-			width: calc(100% - 32px);
-		}
+	.hero {
+		padding-top: 24px;
+	}
+	.hero h1 {
+		font-size: clamp(40px, 11.3vw, 64px);
+	}
+	.hero p {
+		margin: 12px 0 16px;
+	}
+	.hero small {
+		margin-top: 8px;
+	}
+	.cards {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.cards section {
+		padding: 24px;
+	}
+}
+@media (prefers-reduced-motion: no-preference) {
+	.cta {
+		transition: background 0.2s;
 	}
 }

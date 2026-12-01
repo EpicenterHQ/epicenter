@@ -4,8 +4,7 @@ on:
   push:
     branches: [main]
     # A merge that only touches agent instructions or repository docs changes
-    # nothing the landing Worker serves, so it does not redeploy production. The
-    # landing blog's Markdown lives under apps/landing/src and still deploys.
+    # nothing the landing Worker serves, so it does not redeploy production.
     paths-ignore:
       - '.agents/**'
       - '.claude/**'
