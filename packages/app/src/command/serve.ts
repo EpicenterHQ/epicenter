@@ -1,11 +1,11 @@
 /**
- * `epicenter serve`: one address for the command, agents and pages.
+ * `epicenter serve`: one address for the command, agents and UIs.
  *
  * ```txt
  * POST /                        MCP, one tool per action
  * GET  /actions/                every app, action, description and input schema
  * POST /actions/<app>/<action>  run one action; the body is its input as JSON
- * GET  /apps/<app>/<file>       the app's built page, from apps/<app>/ui/dist/
+ * GET  /apps/<app>/<file>       the app's built UI, from apps/<app>/ui/dist/
  * GET  /files/<path>            a file in the home, or a folder's list
  * ```
  *
@@ -16,7 +16,7 @@
  * is a 200 with that one line, a `NotStarted`; any other status means serve
  * did not take the call. An action runs to its end whether or not its
  * caller stays, and serve writes one line to stderr when it ends. Answers and
- * pages are gzipped for a caller that accepts it; a file is sent byte
+ * UIs are gzipped for a caller that accepts it; a file is sent byte
  * for byte.
  *
  * Serve has no sign-in: it listens only on 127.0.0.1, and another device
@@ -57,7 +57,7 @@ import { lockHome } from './home-lock.ts';
 import { createMcp } from './mcp.ts';
 import { stderrJsonLines, writeErr } from './output.ts';
 import { loadProgram, type Program } from './program.ts';
-import { answerCall } from './run.ts';
+import { callAction } from './run.ts';
 import { startSchedules } from './schedules.ts';
 
 /** Serve listens only here. */
@@ -142,7 +142,7 @@ function streamCall(
 					answering((update) => send({ update: update ?? null }), gone.signal),
 				)
 				.catch((cause: unknown) => {
-					serveLog.error(ServeError.Unanswered({ cause }).error);
+					serveLog.error(ServeError.Unanswered({ cause }));
 					return ActionError.Threw({ message: extractErrorMessage(cause) });
 				})
 				.then((answer) => {
@@ -209,15 +209,15 @@ function inside(root: string, encoded: string) {
 	}
 }
 
-/** Another site may not frame a page and trick a click. */
-const PAGE_HEADERS = { 'content-security-policy': "frame-ancestors 'self'" };
+/** Another site may not frame a UI and trick a click. */
+const UI_HEADERS = { 'content-security-policy': "frame-ancestors 'self'" };
 
 /** The built file at `path`, or 404 when there is none. */
-async function sendPage(path: string | undefined) {
+async function sendUi(path: string | undefined) {
 	if (path === undefined) return notFound();
 	const found = await stat(path).catch(() => undefined);
 	if (!found?.isFile()) return notFound();
-	return new Response(Bun.file(path), { headers: PAGE_HEADERS });
+	return new Response(Bun.file(path), { headers: UI_HEADERS });
 }
 
 /**
@@ -254,7 +254,7 @@ function createRoute(
 			if (method !== 'GET' && method !== 'HEAD')
 				return methodNotAllowed('GET, HEAD');
 			if (!isName(app) || !Object.hasOwn(program.apps, app)) return notFound();
-			// A page's URLs are relative, so they resolve only under the slash.
+			// A UI's URLs are relative, so they resolve only under the slash.
 			if (action === undefined)
 				return new Response(null, {
 					status: 308,
@@ -262,7 +262,7 @@ function createRoute(
 				});
 			const dist = join(folder, 'apps', app, 'ui', 'dist');
 			const file = pathname.slice(`/apps/${app}/`.length) || 'index.html';
-			return sendPage(inside(dist, file));
+			return sendUi(inside(dist, file));
 		}
 		if (first === 'files') {
 			if (method !== 'GET' && method !== 'HEAD')
@@ -281,7 +281,7 @@ function createRoute(
 		const input = parseJson(await request.text());
 		return streamCall(
 			(onUpdate, signal) =>
-				answerCall(program, app, action, input, onUpdate, signal),
+				callAction(program, { app, action, input }, { onUpdate, signal }),
 			request,
 		);
 	};
@@ -419,7 +419,7 @@ export async function serveHome(home: Home): Promise<Answer> {
 				reusePort: false,
 				fetch: createHandler(home, loading.promise, () => schedules?.list()),
 				error: (error) => {
-					serveLog.error(ServeError.Unanswered({ cause: error }).error);
+					serveLog.error(ServeError.Unanswered({ cause: error }));
 					return new Response('serve could not answer', { status: 500 });
 				},
 			}),
@@ -437,10 +437,10 @@ export async function serveHome(home: Home): Promise<Answer> {
 	}
 	// One app's stray timer or late rejection must not stop every app.
 	process.on('unhandledRejection', (cause) =>
-		serveLog.error(ServeError.Unhandled({ cause }).error),
+		serveLog.error(ServeError.Unhandled({ cause })),
 	);
 	process.on('uncaughtException', (cause) =>
-		serveLog.error(ServeError.Uncaught({ cause }).error),
+		serveLog.error(ServeError.Uncaught({ cause })),
 	);
 	const stopping = Promise.withResolvers<void>();
 	const stop = () => {
@@ -466,7 +466,7 @@ export async function serveHome(home: Home): Promise<Answer> {
 		await server.stop(true);
 		return process.exit(0);
 	} catch (cause) {
-		serveLog.error(ServeError.Uncaught({ cause }).error);
+		serveLog.error(ServeError.Uncaught({ cause }));
 		return process.exit(1);
 	} finally {
 		lock.close();

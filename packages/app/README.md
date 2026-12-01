@@ -1,8 +1,9 @@
 # @epicenter/app
 
 What a home's `epicenter.ts` imports to define its records, apps and
-actions; the client a page calls those actions through; and the `epicenter`
-command, which serves them to the command line, agents (MCP) and pages.
+actions; the client an app's UI (its browser side) calls those actions
+through; and the `epicenter` command, which serves them to the command
+line, agents (MCP) and UIs.
 A home depends on it and runs it with Bun.
 
 A home is one program, composed in its root `epicenter.ts`. The rules it
@@ -15,7 +16,7 @@ keeps are under [Decisions](#decisions).
   package.json     "epicenter": { "port": 4747 }; this key marks the home
   epicenter.ts     the program serve imports
   .env             secrets and this computer's settings, read through process.env
-  data/            the records, plain Markdown, one folder per key
+  data/            record files, exports and attachments
   apps/            code only: each app is a function of the home's data
   .epicenter/      this computer's working state, private and ignored by Git
 ```
@@ -83,12 +84,14 @@ Visible folders are yours. `.epicenter/` is this computer's:
 
 ```txt
 .epicenter/
-  apps/<app>/   an app's sign-ins, caches and scratch files
+  apps/<app>/   an app's sign-ins, caches and other local state
   tmp/          writes in progress
 ```
 
-Deleting `.epicenter/` costs you sign-ins and rebuildable caches. Git history
-is untouched, so anything committed can still be restored.
+Deleting `.epicenter/` removes app state. Some apps keep their live records
+there. Check what the app stores and how to recover it first. Git can restore
+anything already committed.
+[Where edits count](../../docs/vision.md#where-edits-count)
 
 `epicenter.ts` is the only file that knows where the home is. It builds each
 path and hands an app exactly what it touches, so one file shows everything
@@ -119,7 +122,7 @@ Serve makes `.epicenter/` readable by its owner alone (0700), with its own
 
 `defineAction({ description, input, run })` types `run`'s input by its
 fields. `run` returns `Ok(data)` or `Err(error)`, where `data` is JSON:
-`null` for nothing, never `undefined`, so a page receives the type `run`
+`null` for nothing, never `undefined`, so a UI receives the type `run`
 returned. A property may be `undefined`; it arrives absent. `run` may
 report progress through its second argument:
 
@@ -130,7 +133,7 @@ async run({ recheck = false }, update: Update<{ checked: number }>) {
 }
 ```
 
-Its third argument, `signal`, aborts when the caller is gone: a page closed
+Its third argument, `signal`, aborts when the caller is gone: a UI was closed
 or abandoned the call, the command stopped, or the connection dropped. An
 action that ignores it runs to the end. One that only streams, such as a
 feed of changes, returns when it aborts.
@@ -162,7 +165,7 @@ changing code. Every other command asks serve and runs no app code.
 | Route | What it answers |
 | --- | --- |
 | `POST /actions/<app>/<action>` | JSON lines: `{"update": ...}` for each update, then `{"answer": {data, error}}` |
-| `GET /apps/<app>/<file>` | the app's built page, from `apps/<app>/ui/dist/` |
+| `GET /apps/<app>/<file>` | the app's built UI, from `apps/<app>/ui/dist/` |
 | `GET /files/<path>` | a file in the home as it is, with range requests for video and audio, or a folder's list |
 | `POST /` | MCP, one tool per action not marked `mcp: false`, named `<app>_<action>` |
 | `GET /actions/` | every app, action, description and input schema |
@@ -180,7 +183,7 @@ MCP ends in one answer; a command that fails where it cannot tell whether
 serve ran the action answers `Unreachable`. The command exits 0 for success, 2
 for `NotStarted` and 1 otherwise.
 
-## A page's client
+## A UI's client
 
 ```ts
 import { connect } from '@epicenter/app/client';
@@ -197,7 +200,7 @@ Unreachable.
 
 ## Files
 
-A file's link is its path in the home, so a page shows one with:
+A file's link is its path in the home, so a UI shows one with:
 
 ```ts
 import { fileUrl } from '@epicenter/app/client';
@@ -243,9 +246,9 @@ the clock. A serve that finishes starting at 8:00 or later waits until tomorrow
 for the example above.
 
 Bare `epicenter` lists each schedule and its next occurrence. Serve calls
-scheduled actions through the usual action runner, which logs each answer
-to stderr. After a restart the clock considers future occurrences. Apps
-own any saved results.
+scheduled actions through the usual action runner. Nobody receives a
+scheduled run's answer, so the runner's line on stderr is its only trace. After a restart the
+clock considers future occurrences. Apps own any saved results.
 
 ## Not built yet
 
@@ -274,8 +277,8 @@ a rule here in the same pull request as the code.
   folder.** A command run in an unrelated project must not act on a home
   silently, and Bun reads `.env` from the folder serve starts in.
   Refused: an `EPICENTER_ROOT` variable; `~/Epicenter` as a default.
-- **`.epicenter/` is the one folder Epicenter owns in a home. It is private,
-  carries its own `.gitignore`, and holds no primary copy of your work.**
+- **`.epicenter/` is the one folder Epicenter owns in a home. It is private
+  and carries its own `.gitignore`.**
   The name says whose it is, where `local/` did not, since every folder in a
   home is local. Other tools keep their own dot folders, so a leading dot
   alone does not mean Epicenter.
@@ -325,26 +328,33 @@ a rule here in the same pull request as the code.
   Refused: plain values beside Results; a `kind` field beside the error.
 - **An action names each of its errors with fixed text, and an error's
   fields are JSON; any error may carry `next`, a command that helps.** A
-  name that is any string turns every name a page sees into `string`, so
+  name that is any string turns every name a UI sees into `string`, so
   `defineAction` refuses it, and a `cause` that is an `Error` arrives as
   `{}`, so it stays inside the action. Epicenter names no refusal for an
   app: a check the input schema can make belongs there, and answers
   `NotStarted`.
   Refused: a ready-made `Refused` name (removed: a caller could not tell
   one refusal from another, and catch-alls hid crashes behind it); an
-  `errors` list on each action (a page already infers the names from
+  `errors` list on each action (a UI already infers the names from
   `run`, and an agent reads the description).
 - **An action call is a function call: serve keeps no run history, receipt
-  or replay, only one line on stderr when a run ends (app, action, outcome,
-  duration; never the input or the result).** What must outlast a call goes
-  in a file, and progress goes through `run`'s second argument.
-  Refused: `async function*` and `yield`; an ambient `report()`.
+  or replay, only one line on stderr when a call ends (app, action, duration,
+  and the error's name and message, or `null`; never the input or the
+  result).** What must outlast a call goes in a file, and progress goes
+  through `run`'s second argument. The line records that a call happened, so
+  it is `info` whether or not the answer was an error, and a call that never
+  began has one too. It is complete by itself because a scheduled run has no
+  caller to hold the error. The message is whatever the action wrote or
+  threw, so an action keeps private data out of its error messages.
+  Refused: `async function*` and `yield`; an ambient `report()`; the whole
+  error on the line, whose fields can hold a record; a second line from the
+  scheduler, which left each failed run as two partial records.
 - **A caller leaving aborts `run`'s `signal` and stops nothing by itself.**
   A command interrupted after starting a send must not cancel it halfway,
-  and a stream of changes must stop listening once its page is gone. The
+  and a stream of changes must stop listening once its UI is gone. The
   action decides which it is.
   Refused: aborting every action when its caller leaves; a stream that ends
-  on a timer, which repeats the page's own reconnect deadline on the server.
+  on a timer, which repeats the UI's own reconnect deadline on the server.
 - **An action writes files and makes no commit and takes no lock. No
   command commits, stages or pushes.** Only the person or their agent knows
   why a change was made, and a commit per action could sweep in someone
@@ -360,7 +370,7 @@ a rule here in the same pull request as the code.
 
 ### Running the home
 
-- **Serve gzips action answers and pages, and sends `/files/` byte for byte.**
+- **Serve gzips action answers and UIs, and sends `/files/` byte for byte.**
   One action can answer with a whole document, and an app should not compress
   its own answers. Each write is flushed, so an update still arrives live.
   Refused: compressing inside an action, which hides it from every other app;
@@ -390,8 +400,8 @@ a rule here in the same pull request as the code.
   Refused: `epicenter service` with a LaunchAgent; a parent process that
   restarts serve.
 - **Serve answers `/apps/<app>/` from `apps/<app>/ui/dist/` for an app in
-  `epicenter.ts`.** Guards refuse a page's calls from another origin, so a
-  page must come from serve itself, and the folder is found by the layout
+  `epicenter.ts`.** Guards refuse a UI's calls from another origin, so a
+  UI must come from serve itself, and the folder is found by the layout
   every home already has.
   Refused: a setting naming each app's folder.
 - **A file's link is its path: `GET /files/<path>` is the one way to read
@@ -405,7 +415,7 @@ a rule here in the same pull request as the code.
   a script or style from it, so those hold nothing private.
   Refused: formatted Markdown and numbered lines, until someone wants a
   viewer; scripts only in one folder; a second port, whose pages could read
-  every file; files at `/` itself, where `apps/` is both code and pages; a
+  every file; files at `/` itself, where `apps/` is both code and UIs; a
   list of hidden files to keep up to date.
 - **Nothing is uploaded to a path.** `PUT /data/<path>` had no callers. An app
   that takes a file does it in an action, which knows what the file is for.
@@ -415,7 +425,7 @@ a rule here in the same pull request as the code.
   Funnel check, one path check that stays inside the served folder, and the
   sandbox on `/files/` and what it hides. Each stops a demonstrated attack.
   Refused: other file name rules; refusing links the owner made; body size caps;
-  `Sec-Fetch-Site`, which blocked links to the owner's own pages.
+  `Sec-Fetch-Site`, which blocked links to the owner's own UIs.
 - **Serve declares text as UTF-8.** Browsers may misread accented text and
   punctuation when the media type leaves the encoding implicit.
 - **MCP offers one tool per action and sends no instructions.** An agent
@@ -425,7 +435,7 @@ a rule here in the same pull request as the code.
   itself.
   Refused: sending `AGENTS.md` as MCP instructions.
 - **An action marked `mcp: false` is left out of MCP and refused there by
-  name; the command and a page still call it.** Some actions act as the
+  name; the command and a UI still call it.** Some actions act as the
   owner, such as sending a message or changing Gmail, and an agent that
   reaches your Epicenter only through MCP, such as one on a phone, must not
   run them. An agent with a shell on your computer can still run the command, so
