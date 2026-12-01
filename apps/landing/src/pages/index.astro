@@ -1,5 +1,147 @@
 ---
-import FocusedLanding from '../components/focused-landing.astro';
+import { ArrowRight, ArrowUpRight } from '@lucide/astro';
+import BikeLog from '../components/bike-log.astro';
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+const repo = 'https://github.com/EpicenterHQ/epicenter';
+const cliGuide = `${repo}#try-the-cli`;
 ---
 
-<FocusedLanding layout="wide" preview={false} />
+<BaseLayout
+	title="Epicenter | A home for the apps you build"
+	description="Run small personal apps on your computer and keep the work in files you can open and edit."
+>
+	<div class="landing">
+		<a class="skip" href="#main">Skip to content</a>
+		<header class="mast wrap">
+			<a href="/" class="brand"><img src="/favicon.svg" width="28" height="28" alt="">Epicenter</a>
+			<nav aria-label="Main navigation">
+				<a href="#how">How it works</a>
+				<a href={repo}>GitHub <ArrowUpRight size={14} aria-hidden="true" /></a>
+			</nav>
+		</header>
+
+		<main id="main">
+			<div class="intro wrap">
+				<section class="hero" aria-labelledby="hero-title">
+					<h1 id="hero-title">A home for the apps you build.</h1>
+					<p>Run your personal apps on your computer. Open what they save in any text editor.</p>
+					<a class="text-action" href={cliGuide}>Try the CLI <ArrowUpRight size={15} aria-hidden="true" /></a>
+				</section>
+
+				<BikeLog />
+			</div>
+
+			<section class="how wrap" id="how" aria-labelledby="how-title">
+				<h2 id="how-title">The app runs here.<br>The files stay yours.</h2>
+				<div class="explanation">
+					<p>Your Epicenter is a folder on a computer you control. It holds the code for your apps and the files they save.</p>
+					<p>In the bike log, every repair is a Markdown file. Open it in any text editor, even after the app stops running.</p>
+					<p>You can write an app yourself or build it with a coding agent. Once it’s running, use it from your browser or terminal.</p>
+				</div>
+			</section>
+
+			<section class="start wrap" aria-labelledby="start-title">
+				<div>
+					<h2 id="start-title">Start with one small app.</h2>
+					<p>The developer preview runs on macOS and Linux with Bun and Git.</p>
+				</div>
+				<a class="text-action" href={cliGuide}>Try the CLI <ArrowUpRight size={15} aria-hidden="true" /></a>
+			</section>
+
+			<section class="start wrap" aria-labelledby="whispering-title">
+				<div>
+					<h2 id="whispering-title">Looking for Whispering?</h2>
+					<p>Whispering records and transcribes speech on your device. It works on its own and you can choose a local or hosted model.</p>
+				</div>
+				<a class="text-action" href="/whispering">Get Whispering <ArrowRight size={15} aria-hidden="true" /></a>
+			</section>
+		</main>
+
+		<footer class="footer wrap">
+			<a href="/" class="brand"><img src="/favicon.svg" width="23" height="23" alt="">Epicenter</a>
+			<nav aria-label="Footer navigation">
+				<a href={repo}>GitHub</a>
+				<a href="https://go.epicenter.so/discord">Discord</a>
+				<a href="/blog">Blog</a>
+				<a href="/privacy">Privacy</a>
+				<a href="/terms">Terms</a>
+			</nav>
+		</footer>
+	</div>
+</BaseLayout>
+
+<style>
+	.landing {
+		--paper: #faf9f5;
+		--ink: #252620;
+		--quiet: #57584e;
+		--rule: #ddd9cd;
+		background: var(--paper);
+		color: var(--ink);
+		min-height: 100vh;
+	}
+	.wrap { width: min(100% - 4rem, 71rem); margin-inline: auto; }
+	.skip { position: absolute; top: .5rem; left: .8rem; transform: translateY(-200%); z-index: 2; padding: .55rem .7rem; background: var(--paper); }
+	.skip:focus { transform: none; }
+	.mast, .footer { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 4.15rem; }
+	.mast { border-bottom: 1px solid var(--rule); }
+	.brand, .mast nav a, .text-action { display: inline-flex; align-items: center; gap: .45rem; }
+	.brand { font-weight: 685; letter-spacing: -.035em; white-space: nowrap; }
+	.mast nav, .footer nav { display: flex; flex-wrap: wrap; justify-content: end; align-items: center; gap: .55rem clamp(.8rem, 2.7vw, 1.6rem); color: var(--quiet); font-size: .85rem; }
+	.mast nav a:hover, .footer nav a:hover { text-decoration: underline; text-underline-offset: .18em; }
+	.text-action {
+		min-height: 2.75rem;
+		flex: none;
+		font-weight: 550;
+		text-decoration: underline;
+		text-decoration-color: #8b8473;
+		text-underline-offset: .27em;
+	}
+	.text-action:hover { text-decoration-color: currentColor; }
+	.intro { padding-top: clamp(2.8rem, 5vw, 4rem); }
+	h1 {
+		max-width: 24ch;
+		font: 450 clamp(3rem, 7.4vw, 5.7rem)/.98 Georgia, 'Times New Roman', serif;
+		letter-spacing: -.058em;
+		text-wrap: balance;
+	}
+	.hero p {
+		max-width: 31rem;
+		margin-block: 1rem .85rem;
+		color: var(--quiet);
+		font-size: clamp(1rem, 1.6vw, 1.15rem);
+		line-height: 1.55;
+		text-wrap: pretty;
+	}
+	.how {
+		display: grid;
+		grid-template-columns: minmax(0, 1.03fr) minmax(0, 1fr);
+		gap: clamp(1.1rem, 7vw, 5.7rem);
+		border-top: 1px solid var(--rule);
+		margin-top: clamp(2.25rem, 4.5vw, 4rem);
+		padding-block: clamp(1.45rem, 4.25vw, 3rem) clamp(2.5rem, 6vw, 4.25rem);
+		scroll-margin-top: 1.2rem;
+	}
+	.how h2 { font: 450 clamp(2.15rem, 4.25vw, 3.85rem)/1.04 Georgia, serif; letter-spacing: -.055em; }
+	.explanation p, .start p { color: var(--quiet); font-size: 1rem; line-height: 1.6; }
+	.explanation p + p { margin-top: .6rem; }
+	.start { display: flex; align-items: center; justify-content: space-between; gap: .9rem 1.1rem; border-block: 1px solid var(--rule); padding-block: 1.25rem; }
+	.start + .start { border-top: 0; }
+	.start h2 { font-weight: 640; font-size: 1.38rem; letter-spacing: -.035em; }
+	.start p { font-size: .88rem; }
+	.footer { padding-bottom: .25rem; }
+	a:focus-visible { outline: 2px solid #4b5644; outline-offset: 3px; }
+	@media (max-width: 740px) {
+		.wrap { width: calc(100% - 2rem); }
+		.how { grid-template-columns: minmax(0, 1fr); }
+	}
+	@media (max-width: 590px) {
+		.mast { min-height: 3.75rem; }
+		.mast nav { font-size: .76rem; }
+		h1 { font-size: clamp(2.85rem, 12vw, 4.4rem); }
+		.start { flex-direction: column; align-items: start; }
+		.footer { flex-direction: column; align-items: start; gap: .65rem; padding-block: 1rem; }
+		.footer nav { justify-content: start; }
+	}
+</style>
