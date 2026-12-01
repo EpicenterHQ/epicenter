@@ -1,0 +1,37 @@
+<div class="file-modes" role="group" aria-label="View this repair entry">
+	<button type="button" aria-pressed="true" data-demo-mode="app" disabled>In the app</button>
+	<button type="button" aria-pressed="false" data-demo-mode="file" disabled>As a file</button>
+</div>
+
+<style>
+	.file-modes {
+		display: flex;
+		align-items: center;
+		gap: .16rem;
+		padding: .18rem;
+		border: 1px solid var(--mode-line, var(--rule));
+		border-radius: .42rem;
+	}
+	button {
+		min-height: var(--mode-height, 0);
+		padding: .33rem var(--mode-side, .65rem);
+		border-radius: .27rem;
+		cursor: pointer;
+		font-size: .8rem;
+		white-space: nowrap;
+	}
+	button:disabled { cursor: default; }
+	button:focus-visible {
+		outline: 2px solid var(--mode-ring, var(--ring));
+		outline-offset: 2px;
+	}
+	button[aria-pressed='true'] {
+		color: var(--mode-selected-text, var(--paper));
+		background: var(--mode-selected-bg, var(--ink));
+	}
+	button[aria-pressed='false']:hover {
+		color: var(--mode-hover-text, var(--ink));
+		background: var(--mode-hover-bg, #eeeae0);
+	}
+	[data-demo-mode='file'][aria-pressed='false'] { color: var(--mode-file-text, inherit); }
+</style>

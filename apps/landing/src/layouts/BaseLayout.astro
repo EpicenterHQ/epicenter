@@ -5,10 +5,14 @@ import PostHog from '../components/posthog.astro';
 export type Props = {
 	title: string;
 	description?: string;
+	preview?: boolean;
 };
 
-const { title, description = 'Epicenter - Building tools that matter' } =
-	Astro.props;
+const {
+	title,
+	description = 'Epicenter - Building tools that matter',
+	preview = false,
+} = Astro.props;
 ---
 
 <!doctype html>
@@ -20,7 +24,7 @@ const { title, description = 'Epicenter - Building tools that matter' } =
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 		<meta name="generator" content={Astro.generator}>
 		<meta property="og:type" content="website">
-		<meta property="og:url" content="https://epicenter.so/">
+		{!preview && <meta property="og:url" content="https://epicenter.so/">}
 		<meta property="og:title" content={title}>
 		<meta property="og:description" content={description}>
 		<meta property="og:image" content="https://epicenter.so/og-image.png">
@@ -29,11 +33,11 @@ const { title, description = 'Epicenter - Building tools that matter' } =
 		<meta name="twitter:card" content="summary_large_image">
 		<meta name="twitter:title" content={title}>
 		<meta name="twitter:description" content={description}>
-		<link rel="canonical" href="https://epicenter.so/">
+		{!preview && <link rel="canonical" href="https://epicenter.so/">}
 		<meta name="theme-color" content="#000000">
-		<meta name="robots" content="index, follow">
+		<meta name="robots" content={preview ? 'noindex, nofollow' : 'index, follow'}>
 		<title>{title}</title>
-		<PostHog />
+		{!preview && <PostHog />}
 	</head>
 	<body>
 		<slot />
