@@ -543,7 +543,9 @@ test('Markdown files declare UTF-8 and keep their original bytes', async () => {
 	await writeFile(join(folder, 'data', 'notes.md'), markdown);
 
 	const response = await request('/data/notes.md');
-	expect(response.headers.get('content-type')).toBe('text/markdown; charset=utf-8');
+	expect(response.headers.get('content-type')).toBe(
+		'text/markdown; charset=utf-8',
+	);
 	expect(await response.bytes()).toEqual(new TextEncoder().encode(markdown));
 });
 
@@ -610,4 +612,133 @@ test('a data path cannot leave data/, and a link the owner made is followed', as
 	).toBe(404);
 	expect(await readdir(folder)).not.toContain('planted.ts');
 	expect(await (await request('/data/clips/clip.mp4')).text()).toBe('clip');
+});
+
+/** A home with one of each kind of file `/files/` treats differently. */
+async function setupFiles() {
+	const { folder, request } = await setup();
+	for (const [path, content] of Object.entries({
+		'.env': 'SECRET',
+		'.git/config': 'SECRET',
+		'.epicenter/apps/mail/google.md': 'SECRET',
+		'data/.tmp/x.txt': 'SECRET',
+		'apps/a/node_modules/x.js': 'SECRET',
+		'.agents/skills/a/SKILL.md': 'skill',
+		'apps/a/index.ts': 'one\n<b>two</b>\n',
+		'data/a b#c?.md': 'é\n',
+		'data/page.html': '<script>1</script>',
+		'data/film.mp4': new Uint8Array([0, 1, 2, 3]),
+		'previews/m/index.html': '<script src="a.js"></script>',
+		'previews/m/a.js': '1',
+	})) {
+		await mkdir(join(folder, path, '..'), { recursive: true });
+		await writeFile(join(folder, path), content);
+	}
+	/** Opened in a browser tab. */
+	const open = (path: string) =>
+		request(`/files/${path}`, { headers: { 'sec-fetch-dest': 'document' } });
+	return { folder, request, open };
+}
+
+test('/files/ shows text with numbered lines in a tab, and sends bytes otherwise', async () => {
+	const { request, open } = await setupFiles();
+	const tab = await (await open('apps/a/index.ts')).text();
+	expect(tab).toContain('<li id="L2">&lt;b&gt;two&lt;/b&gt;</ol>');
+	const bytes = await request('/files/apps/a/index.ts');
+	expect(await bytes.text()).toBe('one\n<b>two</b>\n');
+	expect(bytes.headers.get('content-type')).toBe('text/plain; charset=utf-8');
+	expect(await (await open('data/a%20b%23c%3F.md')).text()).toContain('é');
+	expect(await (await open('.agents/skills/a/SKILL.md')).text()).toContain(
+		'skill',
+	);
+	const film = await open('data/film.mp4');
+	expect(film.headers.get('content-type')).toBe('video/mp4');
+	expect((await open('data/film.mp4')).status).toBe(200);
+	for (const method of ['PUT', 'POST', 'DELETE'])
+		expect((await request('/files/data/film.mp4', { method })).status).toBe(
+			405,
+		);
+});
+
+test('/files/ lists a folder without its hidden names', async () => {
+	const { open } = await setupFiles();
+	expect((await open('data')).headers.get('location')).toBe('/files/data/');
+	const root = await (await open('')).text();
+	expect(root).toContain('href="./.agents/"');
+	expect(root).toContain('href="./previews/"');
+	for (const hidden of ['.env', '.git', '.epicenter'])
+		expect(root).not.toContain(`href="./${hidden}`);
+	const data = await (await open('data/')).text();
+	expect(data).toContain('href="./a%20b%23c%3F.md"');
+	expect(data).not.toContain('.tmp');
+});
+
+test('/files/ shows no hidden file, by name, by traversal or through a link', async () => {
+	const { folder, open } = await setupFiles();
+	const outside = await mkdtemp(join(tmpdir(), 'epicenter-outside-'));
+	homes.push(outside);
+	await mkdir(join(outside, '.ssh'));
+	await writeFile(join(outside, '.ssh/id'), 'SECRET');
+	await writeFile(join(outside, 'skill.md'), 'shared');
+	await symlink(join(folder, '.env'), join(folder, 'data/env'));
+	await symlink(join(folder, '.epicenter'), join(folder, 'previews/state'));
+	await symlink(join(outside, '.ssh'), join(folder, 'data/ssh'));
+	await symlink(outside, join(folder, 'data/outside'));
+	for (const path of [
+		'.env',
+		'.ENV',
+		'%2Eenv',
+		'data/..%2F.env',
+		'data%2F..%2F.env',
+		'..%2F',
+		'%2F..%2F.env',
+		'data%5C..%5C.env',
+		'.git/config',
+		'.epicenter/apps/mail/google.md',
+		'data/.tmp/x.txt',
+		'apps/a/node_modules/x.js',
+		'apps/a/NODE_MODULES/x.js',
+		'data/env',
+		'previews/state/apps/mail/google.md',
+		'data/ssh/id',
+		'data/outside/.ssh/id',
+		'.env%00.md',
+		'%E0%A4%A',
+		'absent.md',
+	]) {
+		const response = await open(path);
+		expect([path, response.status]).toEqual([path, 404]);
+	}
+	expect(await (await open('data/outside/skill.md')).text()).toContain(
+		'shared',
+	);
+});
+
+test('/files/ runs scripts only in previews/, on an origin of their own', async () => {
+	const { folder, request, open } = await setupFiles();
+	expect((await open('previews/m/')).headers.get('location')).toBe(
+		'/files/previews/m/index.html',
+	);
+	const policy = async (path: string) =>
+		(await open(path)).headers.get('content-security-policy');
+	const preview = await policy('previews/m/index.html');
+	expect(preview).toContain('allow-scripts');
+	expect(preview).not.toContain('allow-same-origin');
+	expect(await (await open('previews/m/a.js')).text()).toBe('1');
+	await symlink(join(folder, 'data'), join(folder, 'previews/data'));
+	for (const path of [
+		'data/page.html',
+		'previews/data/page.html',
+		'apps/a/index.ts',
+		'data/film.mp4',
+		'data/',
+	])
+		expect(await policy(path)).not.toContain('allow-scripts');
+	// What a page on such an origin sends with a call.
+	const call = await request('/actions/writing/send', {
+		method: 'POST',
+		body: '{}',
+		headers: { origin: 'null' },
+	});
+	expect(call.status).toBe(403);
 });

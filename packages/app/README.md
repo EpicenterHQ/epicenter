@@ -168,6 +168,7 @@ changing code. Every other command asks serve and runs no app code.
 | `GET /apps/<app>/<file>` | the app's built page, from `apps/<app>/ui/dist/` |
 | `GET /data/<path>` | a file's bytes, with range requests for video and audio |
 | `PUT /data/<path>` | stores a file: 201 when new, 204 when it replaced one and kept the old copy |
+| `GET /files/<path>` | the home to look at: a folder's list, text with numbered lines (`#L42`) in a browser tab, any other file's bytes |
 | `POST /` | MCP, one tool per action not marked `mcp: false`, named `<app>_<action>` |
 | `GET /actions/` | every app, action, description and input schema |
 
@@ -408,12 +409,24 @@ a rule here in the same pull request as the code.
   page must come from serve itself, and the folder is found by the layout
   every home already has.
   Refused: a setting naming each app's folder.
+- **A file's link is its path: `/files/<path>` shows the home, read-only.**
+  Any path an agent names opens on the owner's phone with nothing to compute
+  or start. A name starting with a dot is hidden, which covers `.env`, `.git`,
+  `.epicenter/` and `.tmp/`, and so is `node_modules`; `.agents` is shown. The
+  rule holds for the path asked for and for where links lead. Scripts run only
+  in `previews/`, with a sandbox that gives them no origin, so they cannot
+  read a file, use browser storage or call an action. Another site that knows
+  a preview's address can load its script or style, so those hold nothing
+  private.
+  Refused: a second port, whose previews could read every file; scripts
+  elsewhere; formatted Markdown, until someone wants a viewer; a list of
+  hidden files to keep up to date.
 - **Serve has one owner, so it checks only what stops a website in that
   owner's browser or an unrecoverable loss.** It keeps `Host`, `Origin`, the
   Funnel check, one path check that stays inside the served folder, the
-  sandbox on `/data`, and the saved copy `PUT` keeps. Each stopped a demonstrated
+  sandbox on `/data`, what `/files/` hides, and the saved copy `PUT` keeps. Each stopped a demonstrated
   attack or protects bytes Git does not hold.
-  Refused: file name rules; refusing links the owner made; body size caps;
+  Refused: other file name rules; refusing links the owner made; body size caps;
   `Sec-Fetch-Site`, which blocked links to the owner's own pages.
 - **Serve declares Markdown files as UTF-8.** Browsers may misread accented
   text and punctuation when the media type leaves the encoding implicit.

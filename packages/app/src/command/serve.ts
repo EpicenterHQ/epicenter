@@ -8,6 +8,7 @@
  * GET  /apps/<app>/<file>       the app's built page, from apps/<app>/ui/dist/
  * GET  /data/<path>             a file's bytes
  * PUT  /data/<path>             a file's bytes, keeping any previous version
+ * GET  /files/<path>            the home, read-only, to look at (`files.ts`)
  * ```
  *
  * Serve imports the home's `epicenter.ts` once, when it starts, and answers
@@ -53,6 +54,7 @@ import { prepareEpicenter } from '../disk.ts';
 import { parseJson } from '../json.ts';
 import { isName } from '../name.ts';
 import { timeId } from '../time.ts';
+import { DATA_HEADERS, showFile } from './files.ts';
 import type { Home } from './home.ts';
 import { lockHome } from './home-lock.ts';
 import { createMcp } from './mcp.ts';
@@ -213,17 +215,6 @@ function inside(root: string, encoded: string) {
 /** Another site may not frame a page and trick a click. */
 const PAGE_HEADERS = { 'content-security-policy': "frame-ancestors 'self'" };
 
-/**
- * What a file under `data/` is sent with. A saved HTML file must not run on
- * serve's origin, where it could call every action, and another site may not
- * load a file as its own script or image.
- */
-const DATA_HEADERS = {
-	'content-security-policy':
-		"sandbox allow-same-origin; frame-ancestors 'self'",
-	'cross-origin-resource-policy': 'same-origin',
-};
-
 /** The file at `path`, or 404 when there is none. */
 async function sendFile(
 	path: string | undefined,
@@ -234,9 +225,10 @@ async function sendFile(
 	if (!found?.isFile()) return notFound();
 	const file = Bun.file(path);
 	return new Response(file, {
-		headers: file.type === 'text/markdown'
-			? { ...headers, 'content-type': 'text/markdown; charset=utf-8' }
-			: headers,
+		headers:
+			file.type === 'text/markdown'
+				? { ...headers, 'content-type': 'text/markdown; charset=utf-8' }
+				: headers,
 	});
 }
 
@@ -332,6 +324,11 @@ function createRoute(
 				return sendFile(path, DATA_HEADERS);
 			if (method === 'PUT') return putFile(folder, path, request);
 			return methodNotAllowed('GET, HEAD, PUT');
+		}
+		if (first === 'files') {
+			if (method !== 'GET' && method !== 'HEAD')
+				return methodNotAllowed('GET, HEAD');
+			return (await showFile(folder, pathname, request.headers)) ?? notFound();
 		}
 		if (first !== 'actions' || app === undefined) return notFound();
 		if (method !== 'POST') return methodNotAllowed('POST');
