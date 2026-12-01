@@ -6,6 +6,7 @@ import { defineConfig } from 'astro/config';
 
 // https://astro.build/config
 export default defineConfig({
+	site: 'https://epicenter.so',
 	output: 'static', // Keep static for now, can change to 'server' if needed
 	vite: {
 		// Each workspace has its own physical vite install (same version), so the

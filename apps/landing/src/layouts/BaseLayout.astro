@@ -7,10 +7,16 @@ import ThemeScript from '../components/theme-script.astro';
 export type Props = {
 	title: string;
 	description?: string;
+	/** Search engines list this page. The 404 page turns it off. */
+	indexed?: boolean;
 };
 
-const { title, description = 'Epicenter - Building tools that matter' } =
-	Astro.props;
+const {
+	title,
+	description = 'Epicenter - Building tools that matter',
+	indexed = true,
+} = Astro.props;
+const url = new URL(Astro.url.pathname, Astro.site);
 ---
 
 <!doctype html>
@@ -22,16 +28,16 @@ const { title, description = 'Epicenter - Building tools that matter' } =
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 		<meta name="generator" content={Astro.generator}>
 		<meta property="og:type" content="website">
-		<meta property="og:url" content="https://epicenter.so/">
+		<meta property="og:url" content={url}>
 		<meta property="og:title" content={title}>
 		<meta property="og:description" content={description}>
 		<meta property="og:site_name" content="Epicenter">
 		<meta name="twitter:card" content="summary">
 		<meta name="twitter:title" content={title}>
 		<meta name="twitter:description" content={description}>
-		<link rel="canonical" href="https://epicenter.so/">
+		{indexed && <link rel="canonical" href={url}>}
 		<meta name="theme-color" content="#ffffff">
-		<meta name="robots" content="index, follow">
+		<meta name="robots" content={indexed ? 'index, follow' : 'noindex'}>
 		<title>{title}</title>
 		<ThemeScript />
 		<PostHog />

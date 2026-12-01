@@ -12,7 +12,6 @@ import {
 	Mic as MicIcon,
 	Zap as ZapIcon,
 } from '@lucide/astro';
-import GitHubStars from '../components/whispering/GitHubStars.astro';
 import MicrophoneHero from '../components/whispering/MicrophoneHero.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 
@@ -195,7 +194,7 @@ const faqItems = [
 		<!-- Video Demo Section -->
 		<section class="py-24 bg-background">
 			<div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-				<div class="text-center mb-16 space-y-4 animate-on-scroll">
+				<div class="text-center mb-16 space-y-4">
 					<h2 class="text-3xl lg:text-4xl font-bold tracking-tight">Demo</h2>
 					<p class="text-lg text-foreground/70 max-w-2xl mx-auto">
 						Complete setup guide in 5 minutes
@@ -272,7 +271,7 @@ const faqItems = [
 					</div>
 
 					<Card.Root
-						class="p-8 lg:p-10 hover:shadow-lg transition-all duration-300 animate-on-scroll border-0 shadow-sm"
+						class="p-8 lg:p-10 hover:shadow-lg transition-all duration-300 border-0 shadow-sm"
 					>
 						<div class="text-center space-y-6">
 							<div class="space-y-2">
@@ -309,11 +308,11 @@ const faqItems = [
 				</div>
 
 				<div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-8">
-					{features.map((feature, index) => {
+					{features.map((feature) => {
 						const Icon = feature.icon;
 						return (
 							<Card.Root
-								class={`group stagger-item cursor-default text-center transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg stagger-delay-${index} border-0 shadow-sm`}
+								class={`group cursor-default text-center transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg border-0 shadow-sm`}
 							>
 								<Card.Header>
 									<div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10 transition-colors duration-300 group-hover:bg-primary/20">
@@ -513,7 +512,6 @@ const faqItems = [
 								class="w-4 h-4 mr-2 group-hover:rotate-12 transition-transform"
 							/>
 							View on GitHub
-							<GitHubStars />
 						</a>
 					</div>
 
@@ -527,34 +525,6 @@ const faqItems = [
 		</footer>
 	</main>
 </BaseLayout>
-
-<script is:inline>
-	// Simple intersection observer for scroll animations
-	document.addEventListener('DOMContentLoaded', () => {
-		const observerOptions = {
-			threshold: 0.1,
-			rootMargin: '0px 0px -50px 0px',
-		};
-
-		const observer = new IntersectionObserver((entries) => {
-			entries.forEach((entry) => {
-				if (entry.isIntersecting) {
-					entry.target.classList.add('visible');
-				}
-			});
-		}, observerOptions);
-
-		// Observe stagger items
-		document.querySelectorAll('.stagger-item').forEach((el) => {
-			observer.observe(el);
-		});
-
-		// Observe scroll animations
-		document.querySelectorAll('.animate-on-scroll').forEach((el) => {
-			observer.observe(el);
-		});
-	});
-</script>
 
 <style>
 	html {
@@ -610,34 +580,13 @@ const faqItems = [
 		z-index: 10;
 	}
 
-	/* Navigation link hover effect - only for nav menu links */
-	nav a[href^="#"] {
-		position: relative;
-	}
-
-	nav a[href^="#"]::after {
-		content: "";
-		position: absolute;
-		bottom: 0;
-		left: 50%;
-		width: 0;
-		height: 2px;
-		background: currentColor;
-		transition: all 0.3s ease;
-		transform: translateX(-50%);
-	}
-
-	nav a[href^="#"]:hover::after {
-		width: 100%;
-	}
-
 	/* Button hover enhancements */
 	button,
 	a[href] {
 		transition: all 0.2s ease;
 	}
 
-	/* Feature card animations */
+	/* Hero animations */
 	@keyframes fade-up {
 		from {
 			opacity: 0;
@@ -658,57 +607,12 @@ const faqItems = [
 		}
 	}
 
-	@keyframes slide-in {
-		from {
-			opacity: 0;
-			transform: translateX(-20px);
-		}
-		to {
-			opacity: 1;
-			transform: translateX(0);
-		}
-	}
-
 	.animate-fade-up {
 		animation: fade-up 0.6s ease-out;
 	}
 
 	.animate-fade-in {
 		animation: fade-in 0.8s ease-out;
-	}
-
-	.animate-on-scroll {
-		opacity: 0;
-		transform: translateY(20px);
-		transition: all 0.6s ease-out;
-	}
-
-	.animate-on-scroll.visible {
-		opacity: 1;
-		transform: translateY(0);
-	}
-
-	/* Stagger animation for cards */
-	.stagger-item {
-		opacity: 0;
-		transform: translateY(20px);
-	}
-
-	.stagger-item.visible {
-		animation: fade-up 0.6s ease-out forwards;
-	}
-
-	.stagger-item:nth-child(1) {
-		animation-delay: 0ms;
-	}
-	.stagger-item:nth-child(2) {
-		animation-delay: 100ms;
-	}
-	.stagger-item:nth-child(3) {
-		animation-delay: 200ms;
-	}
-	.stagger-item:nth-child(4) {
-		animation-delay: 300ms;
 	}
 
 	/* FAQ smooth transitions */

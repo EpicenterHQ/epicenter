@@ -2,7 +2,6 @@
 title: 'The Monorepo UI Package Dependency Trap'
 description: 'Why your apps are installing the same dependencies as your UI package, and how to fix it'
 pubDate: 'Jan 30 2025'
-heroImage: '/blog-placeholder-3.jpg'
 ---
 
 I was working on my monorepo and noticed something odd. My Epicenter app needed to install `bits-ui` and `@lucide/svelte` even though I was already importing these through my shared UI package.

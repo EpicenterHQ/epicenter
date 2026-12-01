@@ -27,6 +27,7 @@ const posts = (await getCollection('blog')).sort(
 										year: 'numeric',
 										month: 'long',
 										day: 'numeric',
+										timeZone: 'UTC',
 									})}
 								</time>
 								<h2 class="mt-2 mb-3 font-semibold text-2xl">
