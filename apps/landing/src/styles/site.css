@@ -1,0 +1,74 @@
+@import "@epicenter/ui/app.css";
+
+/*
+  The site's palette: the logo's black, gray and white, and the grays between
+  them. It replaces the shared blue tokens for every page here. The .dark class
+  comes from theme-script.astro.
+*/
+:root {
+	--background: #fff;
+	--foreground: #000;
+	--card: #fff;
+	--card-foreground: #000;
+	--primary: #000;
+	--primary-hover: #333;
+	--primary-foreground: #fff;
+	--secondary: #f4f4f4;
+	--secondary-foreground: #000;
+	--muted: #f4f4f4;
+	--muted-foreground: #595959;
+	--accent: #f4f4f4;
+	--accent-foreground: #000;
+	--border: #ccc;
+	--input: #ccc;
+	--ring: #000;
+	color-scheme: light;
+}
+.dark {
+	--background: #000;
+	--foreground: #fff;
+	--card: #1a1a1a;
+	--card-foreground: #fff;
+	--primary: #fff;
+	--primary-hover: #ccc;
+	--primary-foreground: #000;
+	--secondary: #1a1a1a;
+	--secondary-foreground: #fff;
+	--muted: #1a1a1a;
+	--muted-foreground: #ccc;
+	--accent: #333;
+	--accent-foreground: #fff;
+	--border: #333;
+	--input: #333;
+	--ring: #fff;
+	color-scheme: dark;
+}
+
+@layer base {
+	body {
+		display: flex;
+		flex-direction: column;
+		min-height: 100svh;
+		-webkit-font-smoothing: antialiased;
+	}
+	main {
+		flex: 1 0 auto;
+		width: 100%;
+	}
+	:is(a, button):focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: 2px;
+	}
+}
+
+@layer components {
+	.wrap {
+		width: min(100% - 48px, 1120px);
+		margin-inline: auto;
+	}
+	@media (max-width: 760px) {
+		.wrap {
+			width: calc(100% - 32px);
+		}
+	}
+}

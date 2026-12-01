@@ -100,7 +100,7 @@ const faqItems = [
 	title="Whispering - Open Source Transcription"
 	description="Truly open source transcription you control. Local or cloud, always transparent. No middleman markup."
 >
-	<main>
+	<main id="main">
 		<!-- Hero Section -->
 		<section class="grid-hero pt-12 pb-20 lg:pb-32 relative overflow-hidden">
 			<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 hero-content">
@@ -173,29 +173,6 @@ const faqItems = [
 						</a>
 					</div>
 				</div>
-			</div>
-
-			<!-- Floating GitHub Star Button -->
-			<div
-				id="floating-github-button"
-				class="fixed top-4 right-4 z-50 transition-all duration-300"
-			>
-				<Button
-					href="https://github.com/EpicenterHQ/epicenter"
-					target="_blank"
-					variant="secondary"
-					size="sm"
-					class="github-star-button bg-background/90 backdrop-blur-md hover:bg-background border shadow-lg transition-all duration-300 hover:shadow-xl hover:scale-105 lg:min-w-[140px]"
-				>
-					<ExternalLinkIcon
-						class="github-icon w-4 h-4 lg:mr-2 transition-all duration-300"
-					/>
-					<span
-						class="github-text hidden lg:inline transition-opacity duration-300"
-						>Star us on GitHub</span
-					>
-					<GitHubStars />
-				</Button>
 			</div>
 		</section>
 
@@ -459,7 +436,7 @@ const faqItems = [
 							<Button
 								href="https://github.com/EpicenterHQ/epicenter/tree/main/apps/whispering"
 								size="lg"
-								class="min-w-[180px] min-h-[48px] bg-white/10 border-2 border-white text-white hover:bg-white hover:text-primary"
+								class="min-w-[180px] min-h-[48px] bg-primary-foreground/10 border-2 border-primary-foreground text-primary-foreground hover:bg-primary-foreground hover:text-primary"
 							>
 								<ExternalLinkIcon class="w-4 h-4 mr-2" />
 								View source
@@ -551,55 +528,6 @@ const faqItems = [
 		document.querySelectorAll('.animate-on-scroll').forEach((el) => {
 			observer.observe(el);
 		});
-
-		// Floating GitHub button scroll behavior
-		const floatingButton = document.getElementById('floating-github-button');
-		const button = floatingButton?.querySelector('.github-star-button');
-		const text = floatingButton?.querySelector('.github-text');
-		const icon = floatingButton?.querySelector('.github-icon');
-
-		if (floatingButton && button && text && icon) {
-			let ticking = false;
-
-			function updateButtonState() {
-				const scrollY = window.scrollY;
-				const isScrolled = scrollY > 100; // Start transition after 100px scroll
-
-				if (isScrolled) {
-					// Compact state
-					floatingButton.classList.add('scrolled');
-					button.classList.add('compact');
-					text.style.opacity = '0';
-					text.style.maxWidth = '0';
-					icon.classList.remove('lg:mr-2');
-					icon.classList.add('mr-0');
-					floatingButton.style.opacity = '0.85';
-				} else {
-					// Full state
-					floatingButton.classList.remove('scrolled');
-					button.classList.remove('compact');
-					text.style.opacity = '1';
-					text.style.maxWidth = '150px';
-					icon.classList.add('lg:mr-2');
-					icon.classList.remove('mr-0');
-					floatingButton.style.opacity = '1';
-				}
-
-				ticking = false;
-			}
-
-			function requestTick() {
-				if (!ticking) {
-					requestAnimationFrame(updateButtonState);
-					ticking = true;
-				}
-			}
-
-			window.addEventListener('scroll', requestTick, { passive: true });
-
-			// Initial state
-			updateButtonState();
-		}
 	});
 </script>
 
@@ -608,20 +536,13 @@ const faqItems = [
 		scroll-behavior: smooth;
 	}
 
-	.glass-effect {
-		backdrop-filter: blur(20px);
-		background: rgba(255, 255, 255, 0.8);
-		border-bottom: 1px solid rgba(0, 0, 0, 0.05);
-		transition: all 0.3s ease;
-	}
-
 	.grid-hero {
 		background-image:
 			linear-gradient(to right, rgba(148, 163, 184, 0.1) 1px, transparent 1px),
 			linear-gradient(to bottom, rgba(148, 163, 184, 0.1) 1px, transparent 1px);
 		background-size: 40px 40px;
 		position: relative;
-		min-height: 100vh;
+		min-height: calc(100svh - 72px);
 		display: flex;
 		align-items: center;
 	}
@@ -637,8 +558,8 @@ const faqItems = [
 			ellipse at center,
 			transparent 0%,
 			transparent 40%,
-			rgba(248, 250, 252, 0.8) 70%,
-			rgba(248, 250, 252, 1) 100%
+			color-mix(in srgb, var(--background) 80%, transparent) 70%,
+			var(--background) 100%
 		);
 		pointer-events: none;
 	}
@@ -652,9 +573,9 @@ const faqItems = [
 		bottom: 0;
 		background: linear-gradient(
 			to bottom,
-			rgba(248, 250, 252, 0) 0%,
-			rgba(248, 250, 252, 0.1) 80%,
-			rgba(248, 250, 252, 1) 100%
+			transparent 0%,
+			color-mix(in srgb, var(--background) 10%, transparent) 80%,
+			var(--background) 100%
 		);
 		pointer-events: none;
 	}
@@ -662,14 +583,6 @@ const faqItems = [
 	.hero-content {
 		position: relative;
 		z-index: 10;
-	}
-
-	.text-gradient {
-		background: linear-gradient(135deg, #0f172a, #334155);
-		-webkit-background-clip: text;
-		-webkit-text-fill-color: transparent;
-		background-clip: text;
-		display: inline-block;
 	}
 
 	/* Navigation link hover effect - only for nav menu links */
@@ -801,37 +714,5 @@ const faqItems = [
 
 	.counter-animation {
 		animation: count-up 0.6s ease-out;
-	}
-
-	/* Floating GitHub button styles */
-	.github-text {
-		transition: all 0.3s ease;
-		overflow: hidden;
-		white-space: nowrap;
-		max-width: 150px;
-	}
-
-	.github-star-button.compact {
-		min-width: auto;
-		padding: 0.5rem;
-	}
-
-	#floating-github-button.scrolled {
-		transform: scale(0.9);
-	}
-
-	.github-icon {
-		flex-shrink: 0;
-	}
-
-	/* Ensure smooth transitions on mobile */
-	@media (max-width: 1023px) {
-		.github-text {
-			display: none;
-		}
-
-		.github-star-button.compact {
-			padding: 0.4rem;
-		}
 	}
 </style>

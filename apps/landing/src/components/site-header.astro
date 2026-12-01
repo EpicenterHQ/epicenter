@@ -1,0 +1,100 @@
+---
+import { ArrowUpRight, Moon, Sun } from '@lucide/astro';
+import Brand from './brand.astro';
+---
+
+<a class="skip" href="#main">Skip to content</a>
+<header class="wrap">
+	<Brand size={28} />
+	<nav aria-label="Main navigation">
+		<a href="/#how">How it works</a>
+		<a href="https://github.com/EpicenterHQ/epicenter"
+			>GitHub <ArrowUpRight size={14} aria-hidden="true" /></a
+		>
+		<button
+			type="button"
+			data-theme-toggle
+			aria-label="Dark mode"
+			aria-pressed="false"
+		>
+			<Moon size={17} aria-hidden="true" class="moon" />
+			<Sun size={17} aria-hidden="true" class="sun" />
+		</button>
+	</nav>
+</header>
+
+<style>
+	.skip {
+		position: absolute;
+		top: 8px;
+		left: 12px;
+		z-index: 2;
+		padding: 8px 12px;
+		border-radius: 12px;
+		background: var(--primary);
+		color: var(--primary-foreground);
+		transform: translateY(-200%);
+	}
+	.skip:focus {
+		transform: none;
+	}
+	header {
+		display: flex;
+		flex: none;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px 12px;
+		min-height: 72px;
+	}
+	nav {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px 24px;
+		color: var(--muted-foreground);
+		font-size: 14px;
+	}
+	nav a {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+	}
+	nav a:hover {
+		color: var(--foreground);
+	}
+	button {
+		display: grid;
+		place-items: center;
+		width: 44px;
+		height: 44px;
+		margin: -12px -12px -12px -8px;
+		border-radius: 22px;
+		color: var(--foreground);
+		cursor: pointer;
+	}
+	button:hover {
+		background: var(--muted);
+	}
+	:global(html:not(.js)) button,
+	.sun,
+	:global(.dark) .moon {
+		display: none;
+	}
+	:global(.dark) .sun {
+		display: block;
+	}
+	@media (max-width: 760px) {
+		header {
+			min-height: 60px;
+		}
+		nav {
+			column-gap: 16px;
+		}
+	}
+	@media (max-width: 380px) {
+		nav {
+			column-gap: 12px;
+		}
+	}
+</style>

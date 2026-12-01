@@ -19,3 +19,17 @@ has a different privacy page and sends analytics directly to PostHog.
 Before publishing the Pages preview, check `/`, `/whispering`, `/blog`,
 `/terms`, `/mail`, and `/privacy`. Confirm that the Mail page and disclosure
 are present and that the homepage still uses the proxy.
+
+## Decisions
+
+**Every page uses `BaseLayout`, which brings the header and the saved theme.**
+The site opens light, and the switch saves `light` or `dark` under `theme` in
+`localStorage`. `theme-script.astro` sets the `.dark` class in `<head>`, before
+the page paints. `mode-watcher`, which shadcn-svelte uses, would do the same but
+ships a Svelte runtime to pages that otherwise need none. Following the system
+setting lost because the site should look the same on a first visit everywhere.
+
+**Pages take their colors from `styles/site.css`.** It replaces the shared blue
+tokens with the logo's black, gray and white, so a page that uses tokens works in
+both themes. Colors written into a page lost because each one needs its own dark
+version. The bike log demo is the exception: it looks the same in both themes.
