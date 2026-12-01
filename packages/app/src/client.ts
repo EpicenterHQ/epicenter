@@ -126,16 +126,15 @@ function lazyKeys<T>(make: (name: string) => T) {
 }
 
 /**
- * The URL of `path` under the home's `data/`, with each name encoded so a
- * space, `#` or `?` stays part of it. Read it with `<video src>` or
- * `fetch`; `PUT` a file to it.
+ * The URL of the file at `path` in the home, with each name encoded so a
+ * space, `#` or `?` stays part of it.
  *
  * ```ts
- * await fetch(dataUrl(`recordings/${id}.mp4`), { method: 'PUT', body: file });
+ * fileUrl(`data/recordings/${id}.mp4`); // <video src>, or fetch
  * ```
  */
-export const dataUrl = (path: string) =>
-	`/data/${path.split('/').map(encodeURIComponent).join('/')}`;
+export const fileUrl = (path: string) =>
+	`/files/${path.split('/').map(encodeURIComponent).join('/')}`;
 
 /**
  * A client for the home whose `epicenter.ts` default export is `H`. `url` is

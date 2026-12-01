@@ -84,14 +84,11 @@ Visible folders are yours. `.epicenter/` is this computer's:
 ```txt
 .epicenter/
   apps/<app>/   an app's sign-ins, caches and scratch files
-  replaced/     files an upload replaced, by time and path
   tmp/          writes in progress
 ```
 
-Deleting `.epicenter/` costs you sign-ins, rebuildable caches, and the saved
-copies of files an upload replaced. Git history is untouched, so anything
-committed can still be restored. `replaced/` matters only for files Git never
-had, such as ignored recordings.
+Deleting `.epicenter/` costs you sign-ins and rebuildable caches. Git history
+is untouched, so anything committed can still be restored.
 
 `epicenter.ts` is the only file that knows where the home is. It builds each
 path and hands an app exactly what it touches, so one file shows everything
@@ -166,9 +163,7 @@ changing code. Every other command asks serve and runs no app code.
 | --- | --- |
 | `POST /actions/<app>/<action>` | JSON lines: `{"update": ...}` for each update, then `{"answer": {data, error}}` |
 | `GET /apps/<app>/<file>` | the app's built page, from `apps/<app>/ui/dist/` |
-| `GET /data/<path>` | a file's bytes, with range requests for video and audio |
-| `PUT /data/<path>` | stores a file: 201 when new, 204 when it replaced one and kept the old copy |
-| `GET /files/<path>` | the home to look at: a folder's list, text with numbered lines (`#L42`) in a browser tab, any other file's bytes |
+| `GET /files/<path>` | a file in the home as it is, with range requests for video and audio, or a folder's list |
 | `POST /` | MCP, one tool per action not marked `mcp: false`, named `<app>_<action>` |
 | `GET /actions/` | every app, action, description and input schema |
 
@@ -202,26 +197,16 @@ Unreachable.
 
 ## Files
 
-Epicenter moves bytes to and from paths under `data/`. An app decides where
-its files go, how many a record has, and what replacing or deleting one
-means:
+A file's link is its path in the home, so a page shows one with:
 
 ```ts
-import { dataUrl } from '@epicenter/app/client';
+import { fileUrl } from '@epicenter/app/client';
 
-// One video beside each page.
-const videoPath = (id: string) => `pages/${id}.mp4`;
-
-await fetch(dataUrl(videoPath(id)), { method: 'PUT', body: file });
-await epicenter.pages.add({ id, title });
-// <video src={dataUrl(videoPath(id))} />
+// <video src={fileUrl(`data/pages/${id}.mp4`)} />
 ```
 
-```ts
-// The page's delete action removes what this layout put there.
-await rm(join(import.meta.dir, '../../data', videoPath(id)), { force: true });
-return pages.delete(id);
-```
+Only actions write. An app decides where its files go, how many a record has,
+and what replacing or deleting one means.
 
 ## Tests
 
@@ -375,7 +360,7 @@ a rule here in the same pull request as the code.
 
 ### Running the home
 
-- **Serve gzips action answers and pages, and sends `data/` byte for byte.**
+- **Serve gzips action answers and pages, and sends `/files/` byte for byte.**
   One action can answer with a whole document, and an app should not compress
   its own answers. Each write is flushed, so an update still arrives live.
   Refused: compressing inside an action, which hides it from every other app;
@@ -409,36 +394,30 @@ a rule here in the same pull request as the code.
   page must come from serve itself, and the folder is found by the layout
   every home already has.
   Refused: a setting naming each app's folder.
-- **A file's link is its path: `/files/<path>` shows the home, read-only.**
-  Any path an agent names opens on the owner's phone with nothing to compute
-  or start. A name starting with a dot is hidden, which covers `.env`, `.git`,
-  `.epicenter/` and `.tmp/`, and so is `node_modules`; `.agents` is shown. The
-  rule holds for the path asked for and for where links lead. Scripts run only
-  in `previews/`, with a sandbox that gives them no origin, so they cannot
-  read a file, use browser storage or call an action. Another site that knows
-  a preview's address can load its script or style, so those hold nothing
-  private.
-  Refused: a second port, whose previews could read every file; scripts
-  elsewhere; formatted Markdown, until someone wants a viewer; a list of
-  hidden files to keep up to date.
+- **A file's link is its path: `GET /files/<path>` is the one way to read
+  one.** Any path an agent names opens on the owner's phone with nothing to
+  compute, build or start. A name starting with a dot is hidden, which covers
+  `.env`, `.git`, `.epicenter/` and `.tmp/`, and so is `node_modules`;
+  `.agents` is shown. The rule holds for the path asked for and for where
+  links lead. Everything else is sent as it is. A page's scripts run in a
+  sandbox that gives them no origin, so they cannot read a file, use browser
+  storage or call an action. Another site that knows a file's address can load
+  a script or style from it, so those hold nothing private.
+  Refused: formatted Markdown and numbered lines, until someone wants a
+  viewer; scripts only in one folder; a second port, whose pages could read
+  every file; files at `/` itself, where `apps/` is both code and pages; a
+  list of hidden files to keep up to date.
+- **Nothing is uploaded to a path.** `PUT /data/<path>` had no callers. An app
+  that takes a file does it in an action, which knows what the file is for.
+  Refused: keeping the route, its saved copies and their folder for later.
 - **Serve has one owner, so it checks only what stops a website in that
-  owner's browser or an unrecoverable loss.** It keeps `Host`, `Origin`, the
-  Funnel check, one path check that stays inside the served folder, the
-  sandbox on `/data`, what `/files/` hides, and the saved copy `PUT` keeps. Each stopped a demonstrated
-  attack or protects bytes Git does not hold.
+  owner's browser.** It keeps `Host`, `Origin`, the
+  Funnel check, one path check that stays inside the served folder, and the
+  sandbox on `/files/` and what it hides. Each stops a demonstrated attack.
   Refused: other file name rules; refusing links the owner made; body size caps;
   `Sec-Fetch-Site`, which blocked links to the owner's own pages.
-- **Serve declares Markdown files as UTF-8.** Browsers may misread accented
-  text and punctuation when the media type leaves the encoding implicit.
-- **`PUT /data/<path>` replaces a file and keeps the old one in
-  `.epicenter/replaced/<time>/<path>`. Everything else about a file is an
-  action's.** A retry just works and a page needs no conflict prompt, while a
-  bad upload over media Git does not hold can still be undone by copying it
-  back. Epicenter knows paths, and each app owns its layout, so
-  `records.delete` removes only the `.md`.
-  Refused: create-only `PUT`; replacing with no saved copy; committing each
-  upload or sending media through Git LFS; a framework rule for which files
-  belong to a record; a pointer field; base64 in JSON.
+- **Serve declares text as UTF-8.** Browsers may misread accented text and
+  punctuation when the media type leaves the encoding implicit.
 - **MCP offers one tool per action and sends no instructions.** An agent
   learns each tool from its action's description. A home's `AGENTS.md`
   guides an agent working in the home's files, with steps an MCP client

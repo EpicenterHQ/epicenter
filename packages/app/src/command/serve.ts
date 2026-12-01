@@ -6,9 +6,7 @@
  * GET  /actions/                every app, action, description and input schema
  * POST /actions/<app>/<action>  run one action; the body is its input as JSON
  * GET  /apps/<app>/<file>       the app's built page, from apps/<app>/ui/dist/
- * GET  /data/<path>             a file's bytes
- * PUT  /data/<path>             a file's bytes, keeping any previous version
- * GET  /files/<path>            the home, read-only, to look at (`files.ts`)
+ * GET  /files/<path>            a file in the home, or a folder's list
  * ```
  *
  * Serve imports the home's `epicenter.ts` once, when it starts, and answers
@@ -18,8 +16,8 @@
  * is a 200 with that one line, a `NotStarted`; any other status means serve
  * did not take the call. An action runs to its end whether or not its
  * caller stays, and serve writes one line to stderr when it ends. Answers and
- * pages are gzipped for a caller that accepts it; a file under `data/` is sent
- * byte for byte.
+ * pages are gzipped for a caller that accepts it; a file is sent byte
+ * for byte.
  *
  * Serve has no sign-in: it listens only on 127.0.0.1, and another device
  * reaches it only through a proxy the owner runs on this computer, such as
@@ -37,10 +35,10 @@
  * another home with 409.
  */
 
-import { constants, realpathSync } from 'node:fs';
-import { copyFile, mkdir, rename, rm, stat } from 'node:fs/promises';
+import { realpathSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import { isIP } from 'node:net';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { pipeline, Readable } from 'node:stream';
 import { createGzip, constants as zlib } from 'node:zlib';
 import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
@@ -53,8 +51,7 @@ import { HOME_HEADER, type Listing, type ScheduleListing } from '../call.ts';
 import { prepareEpicenter } from '../disk.ts';
 import { parseJson } from '../json.ts';
 import { isName } from '../name.ts';
-import { timeId } from '../time.ts';
-import { DATA_HEADERS, showFile } from './files.ts';
+import { showFile } from './files.ts';
 import type { Home } from './home.ts';
 import { lockHome } from './home-lock.ts';
 import { createMcp } from './mcp.ts';
@@ -215,60 +212,12 @@ function inside(root: string, encoded: string) {
 /** Another site may not frame a page and trick a click. */
 const PAGE_HEADERS = { 'content-security-policy': "frame-ancestors 'self'" };
 
-/** The file at `path`, or 404 when there is none. */
-async function sendFile(
-	path: string | undefined,
-	headers: Record<string, string>,
-) {
+/** The built file at `path`, or 404 when there is none. */
+async function sendPage(path: string | undefined) {
 	if (path === undefined) return notFound();
 	const found = await stat(path).catch(() => undefined);
 	if (!found?.isFile()) return notFound();
-	const file = Bun.file(path);
-	return new Response(file, {
-		headers:
-			file.type === 'text/markdown'
-				? { ...headers, 'content-type': 'text/markdown; charset=utf-8' }
-				: headers,
-	});
-}
-
-/**
- * Store a request's body at `path` under `home`. It streams to a temporary
- * file, so a cut upload changes nothing. A file already there is first copied
- * to `.epicenter/replaced/<time>/<path>`, since some media exists only on this
- * disk and Git cannot bring it back. A clone makes that copy instant on APFS.
- */
-async function putFile(
-	home: string,
-	path: string | undefined,
-	request: Request,
-) {
-	if (path === undefined) return notFound();
-	const part = `${path}.${crypto.randomUUID()}.part`;
-	try {
-		await Bun.write(part, new Response(request.body));
-		const found = await stat(path).catch(() => undefined);
-		if (found && !found.isFile())
-			return new Response('A folder is already there', { status: 409 });
-		if (found) {
-			const saved = join(
-				home,
-				'.epicenter/replaced',
-				timeId(),
-				relative(home, path),
-			);
-			await mkdir(dirname(saved), { recursive: true });
-			await copyFile(
-				path,
-				saved,
-				constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE,
-			);
-		}
-		await rename(part, path);
-		return new Response(null, { status: found ? 204 : 201 });
-	} finally {
-		await rm(part, { force: true });
-	}
+	return new Response(Bun.file(path), { headers: PAGE_HEADERS });
 }
 
 /**
@@ -313,22 +262,12 @@ function createRoute(
 				});
 			const dist = join(folder, 'apps', app, 'ui', 'dist');
 			const file = pathname.slice(`/apps/${app}/`.length) || 'index.html';
-			return sendFile(inside(dist, file), PAGE_HEADERS);
-		}
-		if (first === 'data') {
-			const path = inside(
-				join(folder, 'data'),
-				pathname.slice('/data/'.length),
-			);
-			if (method === 'GET' || method === 'HEAD')
-				return sendFile(path, DATA_HEADERS);
-			if (method === 'PUT') return putFile(folder, path, request);
-			return methodNotAllowed('GET, HEAD, PUT');
+			return sendPage(inside(dist, file));
 		}
 		if (first === 'files') {
 			if (method !== 'GET' && method !== 'HEAD')
 				return methodNotAllowed('GET, HEAD');
-			return (await showFile(folder, pathname, request.headers)) ?? notFound();
+			return (await showFile(folder, pathname)) ?? notFound();
 		}
 		if (first !== 'actions' || app === undefined) return notFound();
 		if (method !== 'POST') return methodNotAllowed('POST');
@@ -354,7 +293,7 @@ const COMPRESSIBLE =
 /**
  * `response` gzipped when the caller accepts it. Each write is flushed, so an
  * action's update reaches its caller as it is sent rather than with the answer.
- * Files under `data/` stay exact, since a media player asks for byte ranges.
+ * Files stay exact, since a media player asks for byte ranges.
  */
 function gzipped(request: Request, response: Response) {
 	if (
