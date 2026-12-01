@@ -1,0 +1,51 @@
+---
+// Runs in <head> before anything paints, so a saved dark page never opens white.
+---
+
+<script is:inline>
+	(() => {
+		const key = 'theme';
+		const root = document.documentElement;
+		let theme = 'light';
+
+		function read() {
+			try {
+				return localStorage.getItem(key) ?? 'light';
+			} catch {
+				// Storage is blocked: keep this page's choice.
+				return theme;
+			}
+		}
+		function show(next) {
+			theme = next === 'dark' ? 'dark' : 'light';
+			const dark = theme === 'dark';
+			root.classList.toggle('dark', dark);
+			document
+				.querySelector('meta[name="theme-color"]')
+				?.setAttribute('content', dark ? '#000000' : '#ffffff');
+			document
+				.querySelector('[data-theme-toggle]')
+				?.setAttribute('aria-pressed', String(dark));
+		}
+
+		root.classList.add('js');
+		show(read());
+		// The switch does not exist until the body has been read.
+		document.addEventListener('DOMContentLoaded', () => show(theme));
+		// Back and Forward can restore a page saved before the last switch.
+		addEventListener('pageshow', (event) => {
+			if (event.persisted) show(read());
+		});
+		// Other open tabs follow along.
+		addEventListener('storage', (event) => {
+			if (event.key === key) show(event.newValue);
+		});
+		document.addEventListener('click', (event) => {
+			if (!event.target.closest?.('[data-theme-toggle]')) return;
+			show(theme === 'dark' ? 'light' : 'dark');
+			try {
+				localStorage.setItem(key, theme);
+			} catch {}
+		});
+	})();
+</script>

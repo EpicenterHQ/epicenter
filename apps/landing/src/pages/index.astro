@@ -1,6 +1,7 @@
 ---
-import { ArrowRight, ArrowUpRight } from '@lucide/astro';
+import { ArrowUpRight } from '@lucide/astro';
 import BikeLog from '../components/bike-log.astro';
+import Brand from '../components/brand.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 
 const repo = 'https://github.com/EpicenterHQ/epicenter';
@@ -11,266 +12,229 @@ const cliGuide = `${repo}#try-the-cli`;
 	title="Epicenter | A home for the apps you build"
 	description="Run small personal apps on your computer and keep the work in files you can open and edit."
 >
-	<div class="landing">
-		<a class="skip" href="#main">Skip to content</a>
-		<header class="mast wrap">
-			<a href="/" class="brand"
-				><img src="/favicon.svg" width="28" height="28" alt="">Epicenter</a
+	<main id="main" class="wrap">
+		<section class="hero">
+			<h1>A home for the apps you build.</h1>
+			<p>
+				Run your personal apps on your computer. Open what they save in any text
+				editor.
+			</p>
+			<a class="cta" href={cliGuide}
+				>Try the CLI <ArrowUpRight size={15} aria-hidden="true" /></a
 			>
-			<nav aria-label="Main navigation">
-				<a href="#how">How it works</a>
-				<a href={repo}>GitHub <ArrowUpRight size={14} aria-hidden="true" /></a>
-			</nav>
-		</header>
+			<small>Developer preview for macOS and Linux</small>
+		</section>
 
-		<main id="main">
-			<div class="intro wrap">
-				<section class="hero" aria-labelledby="hero-title">
-					<h1 id="hero-title">A home for the apps you build.</h1>
-					<p>
-						Run your personal apps on your computer. Open what they save in any
-						text editor.
-					</p>
-					<a class="text-action" href={cliGuide}
-						>Try the CLI <ArrowUpRight size={15} aria-hidden="true" /></a
-					>
-				</section>
+		<BikeLog />
 
-				<BikeLog />
+		<section class="how" id="how">
+			<h2>The app runs here.<br>The files stay yours.</h2>
+			<div>
+				<p>
+					Your Epicenter is a folder on a computer you control. It holds the
+					code for your apps and the files they save.
+				</p>
+				<p>
+					In the bike log, every repair is a Markdown file. Open it in any text
+					editor, even after the app stops running.
+				</p>
+				<p>
+					You can write an app yourself or build it with a coding agent. Once
+					it’s running, use it from your browser or terminal.
+				</p>
 			</div>
+		</section>
 
-			<section class="how wrap" id="how" aria-labelledby="how-title">
-				<h2 id="how-title">The app runs here.<br>The files stay yours.</h2>
-				<div class="explanation">
-					<p>
-						Your Epicenter is a folder on a computer you control. It holds the
-						code for your apps and the files they save.
-					</p>
-					<p>
-						In the bike log, every repair is a Markdown file. Open it in any
-						text editor, even after the app stops running.
-					</p>
-					<p>
-						You can write an app yourself or build it with a coding agent. Once
-						it’s running, use it from your browser or terminal.
-					</p>
-				</div>
-			</section>
-
-			<section class="start wrap" aria-labelledby="start-title">
+		<div class="next">
+			<section>
 				<div>
-					<h2 id="start-title">Start with one small app.</h2>
+					<h2>Start with one small app.</h2>
 					<p>The developer preview runs on macOS and Linux with Bun and Git.</p>
 				</div>
-				<a class="text-action" href={cliGuide}
+				<a class="link" href={cliGuide}
 					>Try the CLI <ArrowUpRight size={15} aria-hidden="true" /></a
 				>
 			</section>
-
-			<section class="start wrap" aria-labelledby="whispering-title">
+			<section>
 				<div>
-					<h2 id="whispering-title">Looking for Whispering?</h2>
+					<h2>Looking for Whispering?</h2>
 					<p>
 						Whispering records and transcribes speech on your device. It works
 						on its own and you can choose a local or hosted model.
 					</p>
 				</div>
-				<a class="text-action" href="/whispering"
-					>Get Whispering <ArrowRight size={15} aria-hidden="true" /></a
-				>
+				<a class="link" href="/whispering">Get Whispering</a>
 			</section>
-		</main>
+		</div>
+	</main>
 
-		<footer class="footer wrap">
-			<a href="/" class="brand"
-				><img src="/favicon.svg" width="23" height="23" alt="">Epicenter</a
-			>
-			<nav aria-label="Footer navigation">
-				<a href={repo}>GitHub</a>
-				<a href="https://go.epicenter.so/discord">Discord</a>
-				<a href="/blog">Blog</a>
-				<a href="/privacy">Privacy</a>
-				<a href="/terms">Terms</a>
-			</nav>
-		</footer>
-	</div>
+	<footer class="wrap">
+		<Brand size={23} />
+		<nav aria-label="Footer navigation">
+			<a href={repo}>GitHub</a>
+			<a href="https://go.epicenter.so/discord">Discord</a>
+			<a href="/blog">Blog</a>
+			<a href="/privacy">Privacy</a>
+			<a href="/terms">Terms</a>
+		</nav>
+	</footer>
 </BaseLayout>
 
 <style>
-	.landing {
-		--paper: #faf9f5;
-		--ink: #252620;
-		--quiet: #57584e;
-		--rule: #ddd9cd;
-		background: var(--paper);
-		color: var(--ink);
-		min-height: 100vh;
-	}
-	.wrap {
-		width: min(100% - 4rem, 71rem);
-		margin-inline: auto;
-	}
-	.skip {
-		position: absolute;
-		top: 0.5rem;
-		left: 0.8rem;
-		transform: translateY(-200%);
-		z-index: 2;
-		padding: 0.55rem 0.7rem;
-		background: var(--paper);
-	}
-	.skip:focus {
-		transform: none;
-	}
-	.mast,
-	.footer {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 1rem;
-		min-height: 4.15rem;
-	}
-	.mast {
-		border-bottom: 1px solid var(--rule);
-	}
-	.brand,
-	.mast nav a,
-	.text-action {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.45rem;
-	}
-	.brand {
-		font-weight: 685;
-		letter-spacing: -0.035em;
-		white-space: nowrap;
-	}
-	.mast nav,
-	.footer nav {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: end;
-		align-items: center;
-		gap: 0.55rem clamp(0.8rem, 2.7vw, 1.6rem);
-		color: var(--quiet);
-		font-size: 0.85rem;
-	}
-	.mast nav a:hover,
-	.footer nav a:hover {
-		text-decoration: underline;
-		text-underline-offset: 0.18em;
-	}
-	.text-action {
-		min-height: 2.75rem;
-		flex: none;
-		font-weight: 550;
-		text-decoration: underline;
-		text-decoration-color: #8b8473;
-		text-underline-offset: 0.27em;
-	}
-	.text-action:hover {
-		text-decoration-color: currentColor;
-	}
-	.intro {
-		padding-top: clamp(2.8rem, 5vw, 4rem);
-	}
-	h1 {
-		max-width: 24ch;
-		font:
-			450 clamp(3rem, 7.4vw, 5.7rem) / 0.98 Georgia,
-			"Times New Roman",
-			serif;
-		letter-spacing: -0.058em;
+	h1,
+	.how h2 {
+		font-family: Georgia, "Times New Roman", serif;
+		font-weight: 450;
 		text-wrap: balance;
 	}
+	h1 {
+		font-size: clamp(44px, 6.2vw, 84px);
+		line-height: 1.02;
+		letter-spacing: -0.042em;
+	}
+	.hero {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		padding-top: 40px;
+		text-align: center;
+	}
 	.hero p {
-		max-width: 31rem;
-		margin-block: 1rem 0.85rem;
-		color: var(--quiet);
-		font-size: clamp(1rem, 1.6vw, 1.15rem);
-		line-height: 1.55;
+		margin: 16px 0 20px;
+		color: var(--muted-foreground);
+		font-size: clamp(17px, 1.5vw, 19px);
+		line-height: 1.5;
 		text-wrap: pretty;
+	}
+	.hero small {
+		margin-top: 10px;
+		color: var(--muted-foreground);
+		font-size: 13px;
+	}
+	.cta,
+	.link {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		gap: 6px;
+		min-height: 44px;
+		font-weight: 550;
+	}
+	.cta {
+		min-height: 48px;
+		padding: 0 20px;
+		border-radius: 24px;
+		background: var(--primary);
+		color: var(--primary-foreground);
+		transition: background 0.2s;
+	}
+	.cta:hover {
+		background: var(--primary-hover);
+	}
+	.link {
+		text-decoration: underline 1px;
+		text-underline-offset: 0.28em;
 	}
 	.how {
 		display: grid;
-		grid-template-columns: minmax(0, 1.03fr) minmax(0, 1fr);
-		gap: clamp(1.1rem, 7vw, 5.7rem);
-		border-top: 1px solid var(--rule);
-		margin-top: clamp(2.25rem, 4.5vw, 4rem);
-		padding-block: clamp(1.45rem, 4.25vw, 3rem) clamp(2.5rem, 6vw, 4.25rem);
-		scroll-margin-top: 1.2rem;
+		grid-template-columns: 1fr 1fr;
+		gap: 24px 64px;
+		padding-block: 96px;
+		scroll-margin-top: 16px;
 	}
 	.how h2 {
-		font:
-			450 clamp(2.15rem, 4.25vw, 3.85rem) / 1.04 Georgia,
-			serif;
-		letter-spacing: -0.055em;
+		font-size: clamp(34px, 4vw, 54px);
+		line-height: 1.08;
+		letter-spacing: -0.038em;
 	}
-	.explanation p,
-	.start p {
-		color: var(--quiet);
-		font-size: 1rem;
+	.how p,
+	.next p {
+		color: var(--muted-foreground);
 		line-height: 1.6;
 	}
-	.explanation p + p {
-		margin-top: 0.6rem;
+	.how p + p {
+		margin-top: 16px;
 	}
-	.start {
+	.next {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 16px;
+		margin-bottom: 48px;
+	}
+	.next section {
 		display: flex;
+		flex-direction: column;
+		align-items: start;
+		justify-content: space-between;
+		gap: 12px;
+		padding: 28px;
+		border-radius: 24px;
+		background: var(--muted);
+	}
+	.next h2 {
+		font-size: 20px;
+		font-weight: 620;
+		letter-spacing: -0.025em;
+	}
+	.next p {
+		max-width: 36em;
+		margin-top: 4px;
+		font-size: 15px;
+	}
+	footer {
+		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
-		gap: 0.9rem 1.1rem;
-		border-block: 1px solid var(--rule);
-		padding-block: 1.25rem;
+		gap: 8px 12px;
+		min-height: 72px;
+		padding-block: 16px;
 	}
-	.start + .start {
-		border-top: 0;
+	footer nav {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px 24px;
+		color: var(--muted-foreground);
+		font-size: 14px;
 	}
-	.start h2 {
-		font-weight: 640;
-		font-size: 1.38rem;
-		letter-spacing: -0.035em;
+	footer a:hover {
+		color: var(--foreground);
 	}
-	.start p {
-		font-size: 0.88rem;
-	}
-	.footer {
-		padding-bottom: 0.25rem;
-	}
-	a:focus-visible {
-		outline: 2px solid #4b5644;
-		outline-offset: 3px;
-	}
-	@media (max-width: 740px) {
-		.wrap {
-			width: calc(100% - 2rem);
-		}
-		.how {
-			grid-template-columns: minmax(0, 1fr);
+	@supports (corner-shape: squircle) {
+		.next section {
+			corner-shape: superellipse(1.4);
 		}
 	}
-	@media (max-width: 590px) {
-		.mast {
-			min-height: 3.75rem;
-		}
-		.mast nav {
-			font-size: 0.76rem;
+	@media (max-width: 760px) {
+		.hero {
+			padding-top: 24px;
 		}
 		h1 {
-			font-size: clamp(2.85rem, 12vw, 4.4rem);
+			font-size: clamp(40px, 11.3vw, 64px);
 		}
-		.start {
-			flex-direction: column;
-			align-items: start;
+		.hero p {
+			margin: 12px 0 16px;
 		}
-		.footer {
-			flex-direction: column;
-			align-items: start;
-			gap: 0.65rem;
-			padding-block: 1rem;
+		.hero small {
+			margin-top: 8px;
 		}
-		.footer nav {
-			justify-content: start;
+		.how,
+		.next {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.how {
+			padding-block: 64px;
+		}
+		.next section {
+			padding: 24px;
+		}
+		footer nav {
+			column-gap: 16px;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.cta {
+			transition: none;
 		}
 	}
 </style>

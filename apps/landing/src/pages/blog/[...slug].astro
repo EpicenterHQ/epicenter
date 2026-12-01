@@ -18,24 +18,24 @@ const { Content } = await render(post);
 	title={`${post.data.title} - Epicenter`}
 	description={post.data.description}
 >
-	<main class="min-h-screen bg-white">
-		<article class="max-w-2xl mx-auto px-6 py-24">
+	<main id="main">
+		<article class="max-w-2xl mx-auto px-6 py-16">
 			<header class="mb-16">
 				<div class="mb-8">
 					<a
 						href="/blog"
-						class="text-gray-600 hover:text-gray-900 transition-colors"
+						class="text-muted-foreground hover:text-foreground transition-colors"
 						>← Back to blog</a
 					>
 				</div>
-				<time class="text-sm text-gray-500"
+				<time class="text-sm text-muted-foreground"
 					>{post.data.pubDate.toLocaleDateString('en-US', {
 						year: 'numeric',
 						month: 'long',
 						day: 'numeric',
 					})}</time
 				>
-				<h1 class="text-4xl font-semibold text-gray-900 mt-2 mb-8">
+				<h1 class="text-4xl font-semibold mt-2 mb-8">
 					{post.data.title}
 				</h1>
 			</header>

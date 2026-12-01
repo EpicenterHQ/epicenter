@@ -1,6 +1,8 @@
 ---
-import '@epicenter/ui/app.css';
+import '../styles/site.css';
 import PostHog from '../components/posthog.astro';
+import SiteHeader from '../components/site-header.astro';
+import ThemeScript from '../components/theme-script.astro';
 
 export type Props = {
 	title: string;
@@ -28,12 +30,14 @@ const { title, description = 'Epicenter - Building tools that matter' } =
 		<meta name="twitter:title" content={title}>
 		<meta name="twitter:description" content={description}>
 		<link rel="canonical" href="https://epicenter.so/">
-		<meta name="theme-color" content="#000000">
+		<meta name="theme-color" content="#ffffff">
 		<meta name="robots" content="index, follow">
 		<title>{title}</title>
+		<ThemeScript />
 		<PostHog />
 	</head>
 	<body>
+		<SiteHeader />
 		<slot />
 	</body>
 </html>
