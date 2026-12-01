@@ -322,10 +322,14 @@ if (!notes.length) throw new Error('The bike log needs a sample note');
 	.direct .showing-file .file-brand svg { color: var(--signal); }
 	.direct:not(.wide) .showing-file .notebook { display: none; }
 	.direct:not(.wide) .showing-file .workspace { grid-template-columns: minmax(0, 1fr); }
-	.focused.wide .intro { display: block; padding-top: clamp(3.15rem, 6vw, 5rem); }
+	.focused.wide .intro { display: block; padding-top: clamp(2.8rem, 5vw, 4rem); }
 	.focused.wide .hero h1 { max-width: 24ch; font-size: clamp(3rem, 7.4vw, 5.7rem); }
-	.focused.wide .hero p { max-width: 31rem; }
-	.focused.wide .example { margin-top: clamp(1.7rem, 3.6vw, 2.75rem); }
+	.focused.wide .hero p { max-width: 31rem; margin-block: 1rem .85rem; }
+	.focused.wide .example { margin-top: clamp(1.5rem, 3vw, 2.25rem); }
+	.wide .how {
+		margin-top: clamp(2.25rem, 4.5vw, 4rem);
+		padding-block: clamp(1.45rem, 4.25vw, 3rem) clamp(2.5rem, 6vw, 4.25rem);
+	}
 	.wide .demo { width: 100%; border-color: #282b24; }
 	.wide .topbar {
 		--mode-line: var(--demo-line);
