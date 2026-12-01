@@ -5,16 +5,20 @@ import notes from './focused-bike-notes.json';
 import FileModes from './focused-file-modes.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 
-interface Props { layout?: 'centered' | 'split' | 'wide' }
+interface Props {
+	layout?: 'centered' | 'split' | 'wide';
+	preview?: boolean;
+}
 
-const { layout = 'centered' } = Astro.props;
+const { layout = 'centered', preview = true } = Astro.props;
 const direct = layout !== 'centered';
 const wide = layout === 'wide';
 const repo = 'https://github.com/EpicenterHQ/epicenter';
+const cliGuide = `${repo}#try-the-cli`;
 if (!notes.length) throw new Error('The bike log needs a sample note');
 ---
 
-<BaseLayout preview title="Epicenter | A home for the apps you build" description="Run small personal apps on your computer and keep the work in files you can open and edit.">
+<BaseLayout preview={preview} title="Epicenter | A home for the apps you build" description="Run small personal apps on your computer and keep the work in files you can open and edit.">
 	<div class:list={['focused', { direct, wide }]}>
 		<a class="skip" href="#main">Skip to content</a>
 		<header class="mast wrap">
@@ -32,7 +36,11 @@ if (!notes.length) throw new Error('The bike log needs a sample note');
 					{direct ? (
 						<>
 							<p>Run your personal apps on your computer. Open what they save in any text editor.</p>
-							<Button href={repo + '#try-the-cli'} size="lg">Read the quickstart <ArrowUpRight size={15} aria-hidden="true" /></Button>
+							{wide ? (
+								<a class="text-action" href={cliGuide}>Try the CLI <ArrowUpRight size={15} aria-hidden="true" /></a>
+							) : (
+								<Button href={cliGuide} size="lg">Read the quickstart <ArrowUpRight size={15} aria-hidden="true" /></Button>
+							)}
 						</>
 					) : (
 						<>
@@ -84,8 +92,9 @@ if (!notes.length) throw new Error('The bike log needs a sample note');
 															<a class="back" href="#example" data-back>Back to app <ArrowRight size={13} aria-hidden="true" /></a>
 														</div>
 													)}
-													<pre><code>{note.markdown}</code></pre>
-													<div class="file-location"><FolderClosed size={15} aria-hidden="true" /><code>{note.path}</code></div>
+												{wide && <div class="file-location"><FolderClosed size={15} aria-hidden="true" /><code>{note.path}</code></div>}
+												<pre><code>{note.markdown}</code></pre>
+												{!wide && <div class="file-location"><FolderClosed size={15} aria-hidden="true" /><code>{note.path}</code></div>}
 												</article>
 											</div>
 									))}
@@ -117,13 +126,33 @@ if (!notes.length) throw new Error('The bike log needs a sample note');
 
 			<section class="start wrap" aria-labelledby="start-title">
 				<div><h2 id="start-title">Start with one small app.</h2><p>The developer preview runs on macOS and Linux with Bun and Git.</p></div>
-				<Button href={repo + '#try-the-cli'} size="lg">Read the quickstart <ArrowUpRight size={15} aria-hidden="true" /></Button>
+				{wide ? (
+					<a class="text-action" href={cliGuide}>Try the CLI <ArrowUpRight size={15} aria-hidden="true" /></a>
+				) : (
+					<Button href={cliGuide} size="lg">Read the quickstart <ArrowUpRight size={15} aria-hidden="true" /></Button>
+				)}
 			</section>
+			{wide && (
+				<section class="start wrap" aria-labelledby="whispering-title">
+					<div>
+						<h2 id="whispering-title">Looking for Whispering?</h2>
+						<p>Whispering records and transcribes speech on your device. It works on its own and you can choose a local or hosted model.</p>
+					</div>
+					<a class="text-action" href="/whispering">Get Whispering <ArrowRight size={15} aria-hidden="true" /></a>
+				</section>
+			)}
 		</main>
 
 		<footer class="footer wrap">
 			<a href="/" class="brand"><img src="/favicon.svg" width="23" height="23" alt="">Epicenter</a>
-			<nav aria-label="Footer navigation"><a href="/whispering">Whispering</a><a href={repo}>GitHub</a><a href="/privacy">Privacy</a></nav>
+			<nav aria-label="Footer navigation">
+				{!wide && <a href="/whispering">Whispering</a>}
+				<a href={repo}>GitHub</a>
+				{wide && <a href="https://go.epicenter.so/discord">Discord</a>}
+				{wide && <a href="/blog">Blog</a>}
+				<a href="/privacy">Privacy</a>
+				{wide && <a href="/terms">Terms</a>}
+			</nav>
 		</footer>
 	</div>
 </BaseLayout>
@@ -204,6 +233,18 @@ if (!notes.length) throw new Error('The bike log needs a sample note');
 	.brand { font-weight: 685; letter-spacing: -.035em; white-space: nowrap; }
 	.mast nav, .footer nav { display: flex; flex-wrap: wrap; justify-content: end; align-items: center; gap: .55rem clamp(.8rem, 2.7vw, 1.6rem); color: var(--quiet); font-size: .85rem; }
 	.mast nav a:hover, .footer nav a:hover { text-decoration: underline; text-underline-offset: .18em; }
+	.text-action {
+		display: inline-flex;
+		align-items: center;
+		gap: .45rem;
+		min-height: 2.75rem;
+		flex: none;
+		font-weight: 550;
+		text-decoration: underline;
+		text-decoration-color: #8b8473;
+		text-underline-offset: .27em;
+	}
+	.text-action:hover { text-decoration-color: currentColor; }
 	.hero { text-align: center; padding-block: clamp(2.6rem, 5vw, 4.35rem) clamp(1.75rem, 4vw, 2.9rem); }
 	h1 { max-width: 18ch; margin-inline: auto; font: 450 clamp(3.2rem, 6vw, 5.35rem)/.98 Georgia, 'Times New Roman', serif; letter-spacing: -.062em; }
 	.hero p { max-width: 35rem; margin: 1.15rem auto 1.3rem; color: var(--quiet); font-size: clamp(1rem, 1.6vw, 1.15rem); line-height: 1.55; text-wrap: pretty; }
@@ -252,6 +293,7 @@ if (!notes.length) throw new Error('The bike log needs a sample note');
 	.explanation p, .start p { color: var(--quiet); font-size: 1rem; line-height: 1.6; }
 	.explanation p + p { margin-top: .6rem; }
 	.start { display: flex; align-items: center; justify-content: space-between; gap: .9rem 1.1rem; border-block: 1px solid var(--rule); padding-block: 1.25rem; }
+	.start + .start { border-top: 0; }
 	.start h2 { font-weight: 640; font-size: 1.38rem; letter-spacing: -.035em; }
 	.start p { font-size: .88rem; }
 	.footer { padding-bottom: .25rem; }
@@ -278,8 +320,8 @@ if (!notes.length) throw new Error('The bike log needs a sample note');
 	.direct .showing-file .demo-brand { display: none; }
 	.direct .showing-file .file-brand { display: inline-flex; align-items: center; gap: .45rem; font-weight: 640; }
 	.direct .showing-file .file-brand svg { color: var(--signal); }
-	.direct .showing-file .notebook { display: none; }
-	.direct .showing-file .workspace { grid-template-columns: minmax(0, 1fr); }
+	.direct:not(.wide) .showing-file .notebook { display: none; }
+	.direct:not(.wide) .showing-file .workspace { grid-template-columns: minmax(0, 1fr); }
 	.focused.wide .intro { display: block; padding-top: clamp(3.15rem, 6vw, 5rem); }
 	.focused.wide .hero h1 { max-width: 24ch; font-size: clamp(3rem, 7.4vw, 5.7rem); }
 	.focused.wide .hero p { max-width: 31rem; }
@@ -302,6 +344,7 @@ if (!notes.length) throw new Error('The bike log needs a sample note');
 	.wide .notebook button { min-height: 2.85rem; font-size: .84rem; }
 	.wide .entry-body { max-width: 37rem; }
 	.wide .entry-body p { font-size: .98rem; }
+	.wide .file-location { margin: 0 0 .85rem; }
 	@media (min-width: 1000px) {
 		.direct .intro { display: grid; grid-template-columns: minmax(0, .77fr) minmax(0, 1.23fr); align-items: center; gap: clamp(2rem, 4vw, 3.6rem); }
 		.direct .example { margin-top: 0; }
@@ -334,10 +377,13 @@ if (!notes.length) throw new Error('The bike log needs a sample note');
 		.focused.wide .hero h1 { font-size: clamp(2.85rem, 12vw, 4.4rem); }
 		.wide .topbar { --mode-height: 2.4rem; --mode-side: .5rem; padding: .55rem .7rem; gap: .45rem; }
 		.wide .workspace { grid-template-columns: minmax(0, 1fr); }
+		.wide .showing-file .notebook { display: none; }
 		.wide .notebook { padding: .55rem .42rem; }
 		.wide .notebook button { min-height: 2.75rem; font-size: .72rem; }
 		.wide .document { min-height: 10.65rem; }
 		.wide .file-view { min-height: 17.5rem; }
 		.wide .entry-body p { font-size: .91rem; }
+		.wide .footer { flex-direction: column; align-items: start; gap: .65rem; padding-block: 1rem; }
+		.wide .footer nav { justify-content: start; }
 	}
 </style>
