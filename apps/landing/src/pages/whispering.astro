@@ -5,6 +5,7 @@ import {
 	ArrowRight as ArrowRightIcon,
 	Check as CheckIcon,
 	ChevronDown as ChevronDownIcon,
+	Download as DownloadIcon,
 	ExternalLink as ExternalLinkIcon,
 	Lightbulb as LightbulbIcon,
 	Lock as LockIcon,
@@ -14,6 +15,9 @@ import {
 import GitHubStars from '../components/whispering/GitHubStars.astro';
 import MicrophoneHero from '../components/whispering/MicrophoneHero.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
+
+const download =
+	'https://github.com/EpicenterHQ/epicenter/releases/tag/v7.11.0';
 
 const features = [
 	{
@@ -138,13 +142,25 @@ const faqItems = [
 						class="flex flex-col sm:flex-row items-center justify-center gap-4 animate-fade-up px-4 sm:px-0"
 					>
 						<Button
-							href="https://whispering.epicenter.so"
+							href={download}
 							target="_blank"
 							size="lg"
 							class="w-full sm:w-auto min-w-[200px] min-h-[48px] font-semibold"
 						>
+							<DownloadIcon class="w-5 h-5 mr-2" />
+							Download
+						</Button>
+
+						<!-- Browser version -->
+						<Button
+							href="https://whispering.epicenter.so"
+							target="_blank"
+							variant="outline"
+							size="lg"
+							class="w-full sm:w-auto min-w-[200px] min-h-[48px] font-semibold"
+						>
 							<ExternalLinkIcon class="w-5 h-5 mr-2" />
-							Open Whispering
+							Try it in your browser
 						</Button>
 
 						<!-- Secondary CTA -->
@@ -425,13 +441,22 @@ const faqItems = [
 							class="flex flex-col sm:flex-row items-center justify-center gap-4"
 						>
 							<Button
+								href={download}
+								size="lg"
+								variant="secondary"
+								class="min-w-[180px] min-h-[48px]"
+							>
+								<DownloadIcon class="w-4 h-4 mr-2" />
+								Download
+							</Button>
+							<Button
 								href="https://whispering.epicenter.so"
 								size="lg"
 								variant="secondary"
 								class="min-w-[180px] min-h-[48px]"
 							>
 								<ExternalLinkIcon class="w-4 h-4 mr-2" />
-								Open Whispering
+								Try it in your browser
 							</Button>
 							<Button
 								href="https://github.com/EpicenterHQ/epicenter/tree/main/apps/whispering"

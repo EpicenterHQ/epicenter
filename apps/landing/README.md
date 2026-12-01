@@ -7,18 +7,20 @@ or `bun run --cwd apps/landing build` to generate `apps/landing/dist/`.
 Pull requests get a Worker preview. A merge to main deploys the build to
 [the landing Worker](https://landing.epicenter.workers.dev/). The public domain
 is attached to a separate Cloudflare Pages project named `epicenter`, published
-by direct upload. That deployment also serves the Mail verification page,
-its privacy disclosures, and the archive.
+by direct upload.
 
-To publish a homepage change, start with the current Pages assets and overlay
-the new homepage and the assets it references. The Pages copy of `/privacy`
-includes the Mail disclosure, and the homepage sends analytics through
-`proxy.epicenter.so`. Keep both when preparing the upload. The Worker build
-has a different privacy page and sends analytics directly to PostHog.
+To publish, build, then copy three things into `dist/`: `pages/_worker.js` and
+`pages/_routes.json`, and the archived first homepage, which lives only on the
+public site (`/archive/index-v1/` and `/_astro/BaseLayout.Ddf0T65S.css`). Upload
+to a preview branch, check it, then upload the same folder to `main`:
 
-Before publishing the Pages preview, check `/`, `/whispering`, `/blog`,
-`/terms`, `/mail`, and `/privacy`. Confirm that the Mail page and disclosure
-are present and that the homepage still uses the proxy.
+```sh
+bunx wrangler pages deploy dist --project-name epicenter --branch <preview or main>
+```
+
+The worker answers 404 for `/mail/` and `/archive/mail-privacy/`. Both pages are
+retired, but Cloudflare served their old HTML from a static-only upload even
+after a cache purge. Check that both return 404 after publishing.
 
 ## Decisions
 
