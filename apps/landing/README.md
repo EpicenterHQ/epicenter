@@ -10,8 +10,12 @@ is attached to a separate Cloudflare Pages project named `epicenter`, published
 by direct upload. That deployment also serves the Mail verification page,
 its privacy disclosures, and the archive.
 
-To publish a homepage change on Pages, start with the current Pages site's
-assets and replace the homepage and the assets it references from the new
-build. Check the preview at `/`, `/mail`, and `/privacy` before publishing
-to the production branch. Uploading the Worker build alone would drop the
-Mail page.
+To publish a homepage change, start with the current Pages assets and overlay
+the new homepage and the assets it references. The Pages copy of `/privacy`
+includes the Mail disclosure, and the homepage sends analytics through
+`proxy.epicenter.so`. Keep both when preparing the upload. The Worker build
+has a different privacy page and sends analytics directly to PostHog.
+
+Before publishing the Pages preview, check `/`, `/whispering`, `/blog`,
+`/terms`, `/mail`, and `/privacy`. Confirm that the Mail page and disclosure
+are present and that the homepage still uses the proxy.

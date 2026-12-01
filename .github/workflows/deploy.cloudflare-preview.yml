@@ -68,10 +68,8 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          # Per-app failures are reported in the comment (:x:) without failing
-          # the job: previews are informational and main is unprotected. That is
-          # why we use `-uo pipefail` but deliberately NOT `set -e`, which would
-          # abort the loop on the first app that fails to build or upload.
+          # A preview failure goes in the PR comment so the remaining apps can
+          # still upload. The required quality check runs in its own workflow.
           set -uo pipefail
 
           # No whispering: it has a static web build, but no wrangler.jsonc,

@@ -9,7 +9,7 @@ All workflows live flat in `.github/workflows/` (GitHub Actions requirement). We
 | `deploy.{target}` | Web app deployment | Deployed web targets |
 | `ci.{name}` | Code quality checks | Whole repo |
 
-The landing site is the one web app; it deploys as a Cloudflare Worker. Its build lives in `apps/landing/wrangler.jsonc` `build.command`, which Wrangler runs for both `deploy` and `versions upload`, so production, previews, and local `wrangler deploy` build through one definition. Repo-wide lint, typecheck, and unrelated package builds belong to CI.
+The landing Worker uses the `build.command` in `apps/landing/wrangler.jsonc` for deployments and previews. The public homepage at `epicenter.so` has a [separate Pages release process](../../apps/landing/README.md). Repo-wide lint, typecheck, and unrelated package builds belong to CI.
 
 ## Workflows
 
@@ -58,4 +58,4 @@ on its own trigger.
 
 ## Rollback
 
-**Web apps**: Revert the commit on `main` and push, or for immediate rollback: `bunx wrangler rollback --name <worker-name>`.
+For the landing Worker, revert the commit on `main` or run `bunx wrangler rollback --name landing` for an immediate rollback. The [public Pages site](../../apps/landing/README.md) has its own deployments.

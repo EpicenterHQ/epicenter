@@ -35,11 +35,38 @@
 
 ## Try the CLI
 
-Epicenter needs [Bun](https://bun.sh) and Git; an AI account is not required.
-Make `~/Epicenter` as [your Epicenter](packages/app/README.md#a-home) shows: a
-`package.json` that names the port, an `epicenter.ts`, and one app. Then run
-`epicenter serve` there and call the app from the terminal. This repository
-ships no apps, so the first one is yours.
+The developer preview runs on macOS and Linux with [Bun](https://bun.sh) and
+Git. Build the CLI from a checkout of this repository.
+
+```sh
+bun install --frozen-lockfile
+mkdir -p .scratch
+epicenter_package_dir="$(mktemp -d "$PWD/.scratch/app-package.XXXXXX")"
+epicenter_package="$(cd packages/app && bun pm pack --quiet --destination "$epicenter_package_dir")"
+```
+
+In the same terminal, go to a new folder for your Epicenter. Give it a
+`package.json` with the following contents. Change the port if it is already
+in use.
+
+```json
+{"type": "module", "epicenter": {"port": 4747}}
+```
+
+Copy the two source files from [the Writing example](packages/app/README.md#a-home).
+Install the package you built and start your Epicenter.
+
+```sh
+bun add "$epicenter_package"
+bun x --no-install epicenter serve
+```
+
+From a second terminal in the same folder, save a note.
+
+```sh
+bun x --no-install epicenter writing add '{"body":"My first note"}'
+ls data/notes
+```
 
 For the command, MCP, and the routes serve answers, see
 [the command and serve](packages/app/README.md#the-command-and-serve).
@@ -58,11 +85,6 @@ returns its actions.
 
 `epicenter serve` imports your Epicenter's program once and runs every action; restart it
 after changing code. The `epicenter` command sends each call to it.
-
-```sh
-epicenter serve
-epicenter writing add '{"body":"Fares drop in late March"}'
-```
 
 `epicenter serve` offers actions over MCP and HTTP on your computer. Your
 private network, such as Tailscale, brings your other devices in. Your
