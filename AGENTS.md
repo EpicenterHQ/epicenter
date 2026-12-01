@@ -117,22 +117,6 @@ and register of their surfaces. A personal author-voice skill applies only when
 someone explicitly asks for prose in their own voice; project guidance must
 work without one.
 
-## Agent collaboration
-
-Codex owns the task from start to finish and decides what to accept. Use
-Claude Opus 5.5 at high effort for reasoning, design choices, investigations,
-and work where taste affects the result. Bring Claude in early instead of
-solving the hard part first and asking for an opinion afterward. Codex handles
-straightforward execution and supporting work.
-
-Use `consult-claude` for a read-only answer and `delegate-claude` for a change
-or experiment Claude delivers itself. Authorization for the task covers
-delegating part of it. Each checkout has one writer: Codex does not edit a
-checkout while Claude works in it, then checks the result without repeating
-the investigation. Resume the same Claude session for new evidence or
-corrections on the same assignment. `adversarial-review` owns independent
-review staffing and method; its reviews normally include a Claude seat.
-
 ## Review routing
 
 Keep procedures in skills; keep `AGENTS.md` to routing.
