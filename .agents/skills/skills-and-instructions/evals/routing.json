@@ -132,15 +132,6 @@
 			"why": "Near miss on an everyday phrase. 'hand off' is ordinary English and asks for no Claude session or prompt artifact."
 		},
 		{
-			"id": "agent-goal-line",
-			"cluster": "claude-consultation",
-			"prompt": "Write a /goal line for this long-running Codex work with a clear completion condition.",
-			"anchors": ["/goal", "completion condition"],
-			"expect": "agent-goal",
-			"forbid": ["handoff", "consult-claude"],
-			"why": "A goal line is a third artifact next to the handoff prompt and the launched session."
-		},
-		{
 			"id": "review-another-refactoring-pass",
 			"cluster": "review",
 			"prompt": "Another refactoring pass on the importer. Follow related callers for fresh opportunities.",

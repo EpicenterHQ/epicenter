@@ -95,6 +95,5 @@ Read the prompt as someone arriving cold: can they tell what to accomplish,
 what is known, and how to move forward without guessing at missing conversation?
 A thorough summary that leaves the next step unclear is not a finished handoff.
 
-For a one-line `/goal`, use [agent-goal](../agent-goal/SKILL.md). A progress
-summary for the user is an ordinary response grounded in branch and session
-state, not a handoff artifact.
+A progress summary for the user is an ordinary response grounded in branch and
+session state, not a handoff artifact.
