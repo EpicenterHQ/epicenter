@@ -10,10 +10,6 @@
 			"entry": ["scripts/*.ts", ".agents/skills/*/scripts/*.ts"],
 			"project": ["scripts/**/*.ts", ".agents/skills/**/*.ts"]
 		},
-		"apps/landing": {
-			// Copied into the Cloudflare Pages upload; nothing imports it.
-			"entry": ["pages/_worker.js"]
-		},
 		"apps/whispering": {
 			"entry": ["src/**/*.test.ts"],
 			// tsconfig.json extends `$app/tsconfig`, which SvelteKit 3 serves itself:
