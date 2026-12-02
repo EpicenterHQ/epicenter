@@ -99,9 +99,8 @@ current code and dirty work: several chats share this checkout.
 - Desired result: epicenter.so has one publisher, and every page earns its
   place. The site was cut to a homepage, `/whispering/`, privacy and terms.
 - Owed:
-  - The `landing` Worker serves epicenter.so, and the Cloudflare Pages project
-    is retired. Until then, uploading to Pages without a worker that answers
-    404 brings retired Mail pages back.
+  - The Cloudflare Pages project `epicenter` is deleted. It no longer serves
+    epicenter.so.
   - `www.epicenter.so` redirects to the homepage. On 2026-12-01 it showed
     Cloudflare error 1000.
   - The analytics proxy Worker at `proxy.epicenter.so` is deleted, once nothing

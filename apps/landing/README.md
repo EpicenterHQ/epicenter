@@ -4,16 +4,17 @@ This Astro app builds the homepage at [epicenter.so](https://epicenter.so/).
 From the repository root, run `bun install` and `bun dev:landing` to work on it,
 or `bun run --cwd apps/landing build` to generate `apps/landing/dist/`.
 
-Pull requests get a Worker preview. A merge to main deploys the build to
-[the landing Worker](https://landing.epicenter.workers.dev/). The public domain
-is attached to a separate Cloudflare Pages project named `epicenter`, published
-by direct upload.
-
-Do not upload this build to Pages. Pages keeps serving deleted pages for up to a
-week, and a build without a worker that answers 404 brings the retired Mail
-pages back. The plan is for the Worker to serve epicenter.so instead.
+Pull requests get a Worker preview. A merge to main deploys the build to the
+`landing` Worker, which serves [epicenter.so](https://epicenter.so/) and
+[landing.epicenter.workers.dev](https://landing.epicenter.workers.dev/). There
+is no other way to publish.
 
 ## Decisions
+
+**One Worker serves epicenter.so.** The domain is declared in `wrangler.jsonc`,
+so the site and its address change in the same commit. A Cloudflare Pages
+project used to serve the domain from hand uploads. It drifted from this code,
+and it kept serving deleted pages for up to a week.
 
 **The site is static HTML with one layout.** `BaseLayout` brings the header, the
 footer and the saved theme. It uses no UI framework, Tailwind or shared component
