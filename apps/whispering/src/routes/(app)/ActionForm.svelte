@@ -21,9 +21,12 @@
 
 	let {
 		input,
+		running = false,
 		onsubmit,
 	}: {
 		input: Listed['input'];
+		/** The action is running with what this form sent: it cannot be sent again yet. */
+		running?: boolean;
 		onsubmit: (values: Record<string, Value>) => void;
 	} = $props();
 
@@ -177,6 +180,6 @@
 		{/each}
 	</div>
 	<footer class="flex justify-end border-t p-3">
-		<Button type="submit">Run action</Button>
+		<Button type="submit" disabled={running}>{running ? 'Running…' : 'Run action'}</Button>
 	</footer>
 </form>

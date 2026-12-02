@@ -89,19 +89,21 @@
 
 	/**
 	 * Run the action `name`. Confirm a copy, or title a failure by the step
-	 * that failed when Whispering names it and by the action otherwise.
+	 * that failed when Whispering names it and by the action otherwise. It
+	 * answers what the action answered, which only the palette reads.
 	 */
 	async function perform(name: ActionName, input?: unknown) {
 		const answer = await run(name, input);
 		if (answer.error === null) {
 			if (name === 'copy-latest') toast.success('Copied');
-			return;
+			return answer;
 		}
 		const doing = DOING[answer.error.name];
 		// The pill sends a name over an event, so one this page lacks is titled by itself.
 		const description = listing.find((listed) => listed.name === name)?.description ?? name;
 		// A Whispering action's error carries its fix as `fix`, or none.
 		showAnswer(doing ? `Could not ${doing}` : description, answer);
+		return answer;
 	}
 	setActions({ perform: (name, input) => void perform(name, input), listing });
 
@@ -376,5 +378,5 @@
 </QueryClientProvider>
 
 <ConfirmationDialog />
-<CommandPalette />
+<CommandPalette {perform} />
 <Toaster offset={16} closeButton />
