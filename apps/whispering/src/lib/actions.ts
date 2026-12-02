@@ -40,11 +40,12 @@ type Dictation = {
 };
 
 /**
- * An absolute path on macOS, Linux or Windows. The app's working folder is
- * not the caller's, so a relative path would name some other file; Rust
- * refuses one too, and this refuses it before anything runs.
+ * An absolute path on macOS or Linux, where the command runs. The app's
+ * working folder is not the caller's, so a relative path would name some
+ * other file; Rust refuses one too, and this refuses it before anything
+ * runs.
  */
-const ABSOLUTE_PATH = '^(/|[A-Za-z]:[\\\\/])';
+const ABSOLUTE_PATH = '^/';
 
 const CopyLatestError = defineErrors({
 	/** The recordings could not be listed. */

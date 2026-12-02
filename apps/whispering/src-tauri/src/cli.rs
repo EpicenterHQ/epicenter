@@ -54,36 +54,8 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Asked, String> {
     Ok(Asked::App)
 }
 
-/// Run `action` with `input`, JSON as typed, in the open app `identifier`,
-/// and print its answer. Answers the exit code.
 #[cfg(unix)]
-pub fn call(identifier: &str, action: &str, input: Option<&str>) -> i32 {
-    use std::io::Write;
-
-    // Parsed and written again, so JSON typed over several lines is one line.
-    let request = match input.map(serde_json::from_str::<serde_json::Value>) {
-        None => serde_json::json!({ "action": action }),
-        Some(Ok(input)) => serde_json::json!({ "action": action, "input": input }),
-        Some(Err(error)) => {
-            eprintln!("The input is not JSON: {error}");
-            return 2;
-        }
-    };
-    let mut stream = match connect(identifier) {
-        Ok(stream) => stream,
-        Err(message) => {
-            eprintln!("{message}");
-            return 2;
-        }
-    };
-    // A line that did not arrive shows below as a connection that closed.
-    let _ = writeln!(stream, "{request}");
-    answer(
-        std::io::BufReader::new(stream),
-        &mut std::io::stdout().lock(),
-        &mut std::io::stderr().lock(),
-    )
-}
+pub use client::call;
 
 /// Windows has no listener to call yet.
 #[cfg(not(unix))]
@@ -92,70 +64,156 @@ pub fn call(_identifier: &str, _action: &str, _input: Option<&str>) -> i32 {
     2
 }
 
-/// Try once to connect to the open app.
+/// The client: one connection to the open app, and its answer printed.
 #[cfg(unix)]
-fn connect(identifier: &str) -> Result<std::os::unix::net::UnixStream, String> {
-    use std::io::ErrorKind;
-    use std::os::unix::net::UnixStream;
+mod client {
+    /// Run `action` with `input`, JSON as typed, in the open app `identifier`,
+    /// and print its answer. Answers the exit code.
+    pub fn call(identifier: &str, action: &str, input: Option<&str>) -> i32 {
+        use std::io::Write;
 
-    let path = crate::outside::socket_path(identifier)?;
-    UnixStream::connect(&path).map_err(|error| match error.kind() {
-        ErrorKind::ConnectionRefused | ErrorKind::NotFound => {
-            "Whispering is not open. Open Whispering, then run this again.".to_string()
+        // Parsed and written again, so JSON typed over several lines is one line.
+        let request = match input.map(serde_json::from_str::<serde_json::Value>) {
+            None => serde_json::json!({ "action": action }),
+            Some(Ok(input)) => serde_json::json!({ "action": action, "input": input }),
+            Some(Err(error)) => {
+                eprintln!("The input is not JSON: {error}");
+                return 2;
+            }
+        };
+        let mut stream = match connect(identifier) {
+            Ok(stream) => stream,
+            Err(message) => {
+                eprintln!("{message}");
+                return 2;
+            }
+        };
+        // A line that did not arrive shows below as a connection that closed.
+        let _ = writeln!(stream, "{request}");
+        answer(
+            std::io::BufReader::new(stream),
+            &mut std::io::stdout().lock(),
+            &mut std::io::stderr().lock(),
+        )
+    }
+
+    /// Try once to connect to the open app.
+    fn connect(identifier: &str) -> Result<std::os::unix::net::UnixStream, String> {
+        use std::io::ErrorKind;
+        use std::os::unix::net::UnixStream;
+
+        let path = crate::outside::socket_path(identifier)?;
+        UnixStream::connect(&path).map_err(|error| match error.kind() {
+            ErrorKind::ConnectionRefused | ErrorKind::NotFound => {
+                "Whispering is not open. Open Whispering, then run this again.".to_string()
+            }
+            _ => format!("{} could not be opened: {error}", path.display()),
+        })
+    }
+
+    /// Read the app's one line, the answer, from `lines`: its data to `out`
+    /// or its error to `err`. Answers the exit code.
+    fn answer(
+        mut lines: impl std::io::BufRead,
+        out: &mut impl std::io::Write,
+        err: &mut impl std::io::Write,
+    ) -> i32 {
+        use serde_json::Value;
+
+        /// A value as a person reads it: text as it is, anything else as JSON.
+        fn text(value: &Value) -> String {
+            match value {
+                Value::String(text) => text.clone(),
+                other => serde_json::to_string_pretty(other).unwrap_or_default(),
+            }
         }
-        _ => format!("{} could not be opened: {error}", path.display()),
-    })
-}
 
-/// Read the app's one line, the answer, from `lines`: its data to `out`
-/// or its error to `err`. Answers the exit code.
-#[cfg(unix)]
-fn answer(
-    mut lines: impl std::io::BufRead,
-    out: &mut impl std::io::Write,
-    err: &mut impl std::io::Write,
-) -> i32 {
-    use serde_json::Value;
-
-    /// A value as a person reads it: text as it is, anything else as JSON.
-    fn text(value: &Value) -> String {
-        match value {
-            Value::String(text) => text.clone(),
-            other => serde_json::to_string_pretty(other).unwrap_or_default(),
+        let mut line = String::new();
+        if !matches!(lines.read_line(&mut line), Ok(read) if read > 0) {
+            let _ = writeln!(
+                err,
+                "Whispering closed the connection before the answer; the action may still be running, or may have finished"
+            );
+            return 1;
+        }
+        let frame = serde_json::from_str::<Value>(&line).unwrap_or(Value::Null);
+        let (Some(data), Some(error)) = (
+            frame.pointer("/answer/data"),
+            frame.pointer("/answer/error"),
+        ) else {
+            let _ = writeln!(err, "Whispering sent an answer this command cannot read");
+            return 1;
+        };
+        if error.is_null() {
+            if !data.is_null() {
+                let _ = writeln!(out, "{}", text(data).trim_end_matches('\n'));
+            }
+            let _ = out.flush();
+            return 0;
+        }
+        let _ = writeln!(err, "{}", text(&error["message"]));
+        if let Some(next) = error["next"].as_str() {
+            let _ = writeln!(err, "Run: {next}");
+        }
+        if error["name"] == "NotStarted" {
+            2
+        } else {
+            1
         }
     }
 
-    let mut line = String::new();
-    if !matches!(lines.read_line(&mut line), Ok(read) if read > 0) {
-        let _ = writeln!(
-            err,
-            "Whispering closed the connection before the answer; the action may still be running, or may have finished"
-        );
-        return 1;
-    }
-    let frame = serde_json::from_str::<Value>(&line).unwrap_or(Value::Null);
-    let (Some(data), Some(error)) = (
-        frame.pointer("/answer/data"),
-        frame.pointer("/answer/error"),
-    ) else {
-        let _ = writeln!(err, "Whispering sent an answer this command cannot read");
-        return 1;
-    };
-    if error.is_null() {
-        if !data.is_null() {
-            let _ = writeln!(out, "{}", text(data).trim_end_matches('\n'));
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// What `answer` printed to stdout and stderr, and exited with, for the app's `lines`.
+        fn answered(lines: &str) -> (String, String, i32) {
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let code = answer(lines.as_bytes(), &mut out, &mut err);
+            (
+                String::from_utf8(out).unwrap(),
+                String::from_utf8(err).unwrap(),
+                code,
+            )
         }
-        let _ = out.flush();
-        return 0;
-    }
-    let _ = writeln!(err, "{}", text(&error["message"]));
-    if let Some(next) = error["next"].as_str() {
-        let _ = writeln!(err, "Run: {next}");
-    }
-    if error["name"] == "NotStarted" {
-        2
-    } else {
-        1
+
+        #[test]
+        fn text_prints_as_it_is_other_data_as_json_and_null_as_nothing() {
+            assert_eq!(
+                answered(r#"{"answer":{"data":"Hello there.","error":null}}"#),
+                ("Hello there.\n".to_string(), String::new(), 0)
+            );
+            let (out, _, code) = answered(r#"{"answer":{"data":{"recording":true},"error":null}}"#);
+            assert_eq!(out, "{\n  \"recording\": true\n}\n");
+            assert_eq!(code, 0);
+            assert_eq!(
+                answered(r#"{"answer":{"data":null,"error":null}}"#),
+                (String::new(), String::new(), 0)
+            );
+        }
+
+        #[test]
+        fn an_error_exits_2_only_when_the_action_never_began() {
+            let (out, err, code) = answered(
+                r#"{"answer":{"data":null,"error":{"name":"NotStarted","message":"No action","next":"whispering actions"}}}"#,
+            );
+            assert_eq!(out, "");
+            assert_eq!(err, "No action\nRun: whispering actions\n");
+            assert_eq!(code, 2);
+            let (_, err, code) = answered(
+                r#"{"answer":{"data":null,"error":{"name":"NotTranscribed","message":"No model","fix":{"label":"Set up transcription","href":"/settings/transcription"}}}}"#,
+            );
+            // A `fix` is a link in the window, for its toasts; it is not printed.
+            assert_eq!(err, "No model\n");
+            assert_eq!(code, 1);
+        }
+
+        #[test]
+        fn a_connection_that_closes_with_no_answer_exits_1() {
+            assert_eq!(answered("").2, 1);
+            assert_eq!(answered("not a frame\n").2, 1);
+            assert_eq!(answered("{\"answer\":{\"data\":1}}\n").2, 1);
+        }
     }
 }
 
@@ -192,58 +250,5 @@ mod tests {
             })
         );
         assert!(parse(args("set a b")).is_err(), "input in two arguments");
-    }
-
-    /// What `answer` printed to stdout and stderr, and exited with, for the app's `lines`.
-    #[cfg(unix)]
-    fn answered(lines: &str) -> (String, String, i32) {
-        let (mut out, mut err) = (Vec::new(), Vec::new());
-        let code = answer(lines.as_bytes(), &mut out, &mut err);
-        (
-            String::from_utf8(out).unwrap(),
-            String::from_utf8(err).unwrap(),
-            code,
-        )
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn text_prints_as_it_is_other_data_as_json_and_null_as_nothing() {
-        assert_eq!(
-            answered(r#"{"answer":{"data":"Hello there.","error":null}}"#),
-            ("Hello there.\n".to_string(), String::new(), 0)
-        );
-        let (out, _, code) = answered(r#"{"answer":{"data":{"recording":true},"error":null}}"#);
-        assert_eq!(out, "{\n  \"recording\": true\n}\n");
-        assert_eq!(code, 0);
-        assert_eq!(
-            answered(r#"{"answer":{"data":null,"error":null}}"#),
-            (String::new(), String::new(), 0)
-        );
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn an_error_exits_2_only_when_the_action_never_began() {
-        let (out, err, code) = answered(
-            r#"{"answer":{"data":null,"error":{"name":"NotStarted","message":"No action","next":"whispering actions"}}}"#,
-        );
-        assert_eq!(out, "");
-        assert_eq!(err, "No action\nRun: whispering actions\n");
-        assert_eq!(code, 2);
-        let (_, err, code) = answered(
-            r#"{"answer":{"data":null,"error":{"name":"NotTranscribed","message":"No model","fix":{"label":"Set up transcription","href":"/settings/transcription"}}}}"#,
-        );
-        // A `fix` is a link in the window, for its toasts; it is not printed.
-        assert_eq!(err, "No model\n");
-        assert_eq!(code, 1);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_connection_that_closes_with_no_answer_exits_1() {
-        assert_eq!(answered("").2, 1);
-        assert_eq!(answered("not a frame\n").2, 1);
-        assert_eq!(answered("{\"answer\":{\"data\":1}}\n").2, 1);
     }
 }

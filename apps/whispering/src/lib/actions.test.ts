@@ -129,14 +129,20 @@ describe('set', () => {
 
 describe('transcribe-file', () => {
 	test('answers the text of the file at an absolute path', async () => {
-		for (const path of ['/Users/me/talk.m4a', 'C:\\Users\\me\\talk.m4a']) {
-			expect(expectOk(await run('transcribe-file', { path }))).toBe('hello');
-		}
-		expect(asked).toEqual(['/Users/me/talk.m4a', 'C:\\Users\\me\\talk.m4a']);
+		expect(
+			expectOk(await run('transcribe-file', { path: '/Users/me/talk.m4a' })),
+		).toBe('hello');
+		expect(asked).toEqual(['/Users/me/talk.m4a']);
 	});
 
 	test('refuses a relative path before transcribing anything', async () => {
-		for (const path of ['talk.m4a', './talk.m4a', '~/talk.m4a', '']) {
+		for (const path of [
+			'talk.m4a',
+			'./talk.m4a',
+			'~/talk.m4a',
+			'C:\\Users\\me\\talk.m4a',
+			'',
+		]) {
 			expect(expectErr(await run('transcribe-file', { path }))).toMatchObject({
 				name: 'NotStarted',
 			});

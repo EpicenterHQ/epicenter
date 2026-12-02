@@ -25,14 +25,10 @@ use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::State;
 
-/// The longest request line read, in bytes. A longer one closes the
-/// connection unanswered.
+/// The longest request line read, in bytes. A longer one, or one that is
+/// not UTF-8, closes the connection unanswered.
 #[cfg(unix)]
 const REQUEST_LIMIT: u64 = 1 << 20;
-
-/// The longest socket path the system takes, in bytes.
-#[cfg(unix)]
-const PATH_LIMIT: usize = if cfg!(target_os = "macos") { 103 } else { 107 };
 
 /// What the page hears: a caller's request line, and the id its answer
 /// goes back under.
@@ -43,19 +39,12 @@ pub struct Call {
 }
 
 /// The app and command share this path so they always use the same socket.
+/// A path the system finds too long fails where it is bound or connected to.
 #[cfg(unix)]
 pub fn socket_path(identifier: &str) -> Result<PathBuf, String> {
     let dir = data_dir(identifier)
         .ok_or_else(|| "Whispering could not find its app data directory".to_string())?;
-    let path = dir.join("run").join("a.sock");
-    let length = path.as_os_str().len();
-    if length > PATH_LIMIT {
-        return Err(format!(
-            "{} is {length} bytes, and a socket path can be at most {PATH_LIMIT}",
-            path.display()
-        ));
-    }
-    Ok(path)
+    Ok(dir.join("run").join("a.sock"))
 }
 
 /// The app data directory follows Tauri's layout without a Tauri handle.
@@ -224,16 +213,16 @@ mod unix {
     /// line the page answers with.
     async fn serve(stream: UnixStream, inner: Arc<Mutex<Inner>>) {
         let mut stream = BufReader::new(stream);
-        let mut request = Vec::new();
+        let mut line = String::new();
         let whole = (&mut stream)
             .take(REQUEST_LIMIT + 1)
-            .read_until(b'\n', &mut request)
+            .read_line(&mut line)
             .await;
-        // No newline: the caller left, or the line is over the limit.
-        if whole.is_err() || request.pop() != Some(b'\n') {
+        // An error: the line is not UTF-8. No newline: the caller left, or
+        // the line is over the limit.
+        if whole.is_err() || line.pop() != Some('\n') {
             return;
         }
-        let line = String::from_utf8_lossy(&request).into_owned();
         let (answer, answered) = oneshot::channel();
         // The page that listens now hears the line, whichever page listened
         // when the caller connected.
@@ -379,27 +368,13 @@ mod unix {
         }
 
         #[test]
-        fn the_socket_path_fits_or_says_why() {
-            use super::super::{data_dir, socket_path, PATH_LIMIT};
-
-            let identifier = "so.epicenter.whispering.dev";
-            let path = data_dir(identifier).unwrap().join("run/a.sock");
-            if path.as_os_str().len() <= PATH_LIMIT {
-                assert_eq!(socket_path(identifier), Ok(path));
-            } else {
-                assert!(socket_path(identifier).is_err());
-            }
-
-            let long = "x".repeat(PATH_LIMIT + 1);
-            let path = data_dir(&long).unwrap().join("run/a.sock");
-            assert_eq!(
-                socket_path(&long),
-                Err(format!(
-                    "{} is {} bytes, and a socket path can be at most {PATH_LIMIT}",
-                    path.display(),
-                    path.as_os_str().len()
-                ))
-            );
+        fn a_line_that_is_not_utf8_is_closed_unanswered() {
+            let (_dir, path, _outside, events) = listening();
+            let mut caller = Caller::connect(&path).unwrap();
+            caller.set_read_timeout(Some(SOON)).unwrap();
+            caller.write_all(b"{\"action\":\"\xff\"}\n").unwrap();
+            assert_eq!(rest(caller), "");
+            assert!(events.recv_timeout(Duration::from_millis(100)).is_err());
         }
     }
 }
