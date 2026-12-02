@@ -23,16 +23,10 @@
  * `await connect()` is the client itself and never a call. An app or action
  * named `then` cannot be reached this way.
  */
-import { extractErrorMessage } from 'wellcrafted/error';
-import { Err, type Ok, type Result, trySync } from 'wellcrafted/result';
+import type { Err, Ok, Result } from 'wellcrafted/result';
 import type { ActionUpdate, CallOptions } from './action.ts';
-import {
-	ActionError,
-	type NotStarted,
-	type Threw,
-	type Unreachable,
-} from './answer.ts';
-import { actionPath, postAction } from './call.ts';
+import type { NotStarted, Threw, Unreachable } from './answer.ts';
+import { connectActions } from './connection.ts';
 import type { Epicenter } from './epicenter.ts';
 
 export type {
@@ -69,7 +63,7 @@ type Answered<A> = Promise<
 >;
 
 /** An action's input argument, which may be left out when every key is optional. */
-type InputArg<A> =
+export type InputArg<A> =
 	Record<string, never> extends ActionInput<A>
 		? [input?: ActionInput<A>]
 		: [input: ActionInput<A>];
@@ -90,7 +84,8 @@ export type ActionCall<A> = (
 	...args: [...InputArg<A>, ...OptionsArg<A>]
 ) => Answered<A>;
 
-type AppsOf<H> = H extends Epicenter<infer TApps> ? TApps : never;
+/** The apps of the home `H`, by name. */
+export type AppsOf<H> = H extends Epicenter<infer TApps> ? TApps : never;
 
 /** The client for the home `H`: each app, then each of its actions, by name. */
 export type Client<H> = {
@@ -100,21 +95,6 @@ export type Client<H> = {
 		>;
 	};
 };
-
-/**
- * A Proxy whose every string key but `then` is `make(key)`, made once per
- * key so the same name is the same value, and which has nothing else.
- */
-function lazyKeys<T>(make: (name: string) => T) {
-	const made = new Map<string, T>();
-	return new Proxy(Object.create(null) as Record<string, T>, {
-		get(_target, key) {
-			if (typeof key !== 'string' || key === 'then') return undefined;
-			if (!made.has(key)) made.set(key, make(key));
-			return made.get(key);
-		},
-	});
-}
 
 /**
  * The URL of the file at `path` in the home, with each name encoded so a
@@ -137,23 +117,8 @@ export function connect<H extends Epicenter>({
 }: {
 	url?: string;
 } = {}): Client<H> {
-	const base = url.replace(/\/$/, '');
-	return lazyKeys((app) =>
-		lazyKeys(
-			(action) => async (input?: unknown, options?: CallOptions<unknown>) => {
-				const { data: body, error } = trySync({
-					try: () => JSON.stringify(input ?? {}),
-					catch: (cause) =>
-						ActionError.NotStarted({
-							message: `The input is not JSON: ${extractErrorMessage(cause)}`,
-						}),
-				});
-				if (error !== null) return Err(error);
-				return postAction(`${base}${actionPath(app, action)}`, body, {
-					onUpdate: options?.onUpdate,
-					signal: options?.signal,
-				});
-			},
-		),
+	return connectActions(
+		url,
+		(_app, _action, call) => call,
 	) as unknown as Client<H>;
 }

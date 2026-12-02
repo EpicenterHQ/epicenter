@@ -36,6 +36,7 @@
 			"mode-watcher": "^1.1.0",
 			"svelte-sonner": "^1.0.6",
 			"@lucide/svelte": "^0.561.0",
+			"@tanstack/query-core": "^5.102.0",
 			"@tanstack/svelte-query": "^6.4.1",
 			"nanoid": "^5.1.14",
 			"wellcrafted": "^0.47.1",
