@@ -152,13 +152,6 @@ fn answer(
     if let Some(next) = error["next"].as_str() {
         let _ = writeln!(err, "Run: {next}");
     }
-    // Where in the app a person can fix it.
-    if let (Some(label), Some(href)) = (
-        error["fix"]["label"].as_str(),
-        error["fix"]["href"].as_str(),
-    ) {
-        let _ = writeln!(err, "In Whispering: {label} ({href})");
-    }
     if error["name"] == "NotStarted" {
         2
     } else {
@@ -241,10 +234,8 @@ mod tests {
         let (_, err, code) = answered(
             r#"{"answer":{"data":null,"error":{"name":"NotTranscribed","message":"No model","fix":{"label":"Set up transcription","href":"/settings/transcription"}}}}"#,
         );
-        assert_eq!(
-            err,
-            "No model\nIn Whispering: Set up transcription (/settings/transcription)\n"
-        );
+        // A `fix` is a link in the window, for its toasts; it is not printed.
+        assert_eq!(err, "No model\n");
         assert_eq!(code, 1);
     }
 
