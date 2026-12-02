@@ -8,13 +8,15 @@
 //! Requests to the person's servers run here too (`servers.rs`), with each
 //! server's API key read from the Keychain (`keys.rs`), and the global shortcuts the page
 //! names reach it from any app (`shortcuts.rs`). A second, small window floats the
-//! pill over every app while a take is under way (`pill.rs`). A recording
-//! can also be transcribed on this computer (`local.rs`), and so can any
-//! audio file from a terminal, with no window (`cli.rs`).
+//! pill over every app while a take is under way (`pill.rs`). A recording,
+//! or an audio file named by its absolute path (`audio.rs`), can also be
+//! transcribed on this computer (`local.rs`); so can any audio file from a
+//! terminal, with no window (`cli.rs`).
 
 // Keeps a console window from opening beside the app in a Windows release build.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod audio;
 mod autostart;
 mod cli;
 mod files;

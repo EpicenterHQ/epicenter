@@ -124,7 +124,11 @@ export function createBrowserServers(files: Files): Servers {
 	return {
 		keyKeptIn: 'this browser',
 
-		async transcribe(id, { baseUrl, model }, { prompt, language }) {
+		async transcribe(source, { baseUrl, model }, { prompt, language }) {
+			// A page cannot open a file by its path; only a recording it keeps.
+			if (source.kind === 'file')
+				return ServersError.NeedsDesktop({ path: source.path });
+			const { id } = source;
 			let audio: { blob: Blob; name: string } | undefined;
 			for (const extension of AUDIO) {
 				const url = await files.url(`recordings/${id}.${extension}`);

@@ -3,7 +3,8 @@
  * desktop app (`native.ts`, Rust and the Keychain) and in a browser
  * (`browser.ts`, `fetch` and the page's storage):
  *
- * - `transcribe`: send a recording to `POST <base>/audio/transcriptions`.
+ * - `transcribe`: send a recording, or an audio file, to
+ *   `POST <base>/audio/transcriptions`.
  * - `complete`: send text and instructions to `POST <base>/chat/completions`,
  *   which cleanup uses.
  * - `setKey` and `hasKey`: keep each server's API key.
@@ -39,6 +40,10 @@ export const ServersError = defineErrors({
 		message: extractErrorMessage(cause),
 		cause,
 	}),
+	/** Asked of a browser tab to read a file by its path, which only the desktop app can. */
+	NeedsDesktop: ({ path }: { path: string }) => ({
+		message: `Only the desktop app can read ${path}.`,
+	}),
 });
 export type ServersError = InferErrors<typeof ServersError>;
 
@@ -56,12 +61,12 @@ export type Servers = {
 	/** Where a key is kept, as a person reads it: "the macOS Keychain". */
 	keyKeptIn: string;
 	/**
-	 * The text of the recording `id`, from `server`. `hints.prompt`, when
+	 * The text of `source`'s audio, from `server`. `hints.prompt`, when
 	 * given, goes as the request's `prompt`: words the server should spell
 	 * as given. `hints.language` goes as its `language`.
 	 */
 	transcribe(
-		id: string,
+		source: AudioSource,
 		server: Server,
 		hints: TranscriptionHints,
 	): Promise<Result<string, ServerError | ServersError>>;
@@ -83,3 +88,13 @@ export type TranscriptionHints = {
 	/** The language spoken, as a two-letter code; left out to have it detected. */
 	language?: string;
 };
+
+/**
+ * Audio to transcribe: a saved recording, by its id, or any audio file, by
+ * its absolute path. The side that sends it reads it (`audio.rs` on the
+ * desktop), so the page never holds the audio. Only the desktop app reads
+ * a file, and it refuses a relative path.
+ */
+export type AudioSource =
+	| { kind: 'recording'; id: string }
+	| { kind: 'file'; path: string };

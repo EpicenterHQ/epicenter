@@ -1,5 +1,5 @@
 //! Asks the person's OpenAI-compatible servers: `transcribe` sends a
-//! recording's audio to `POST <base>/audio/transcriptions`, and `complete`
+//! recording's audio, or an audio file's, to `POST <base>/audio/transcriptions`, and `complete`
 //! sends text and instructions to `POST <base>/chat/completions`, which
 //! cleanup uses. Each answers the text the server gave.
 //!
@@ -12,7 +12,10 @@ use std::time::Duration;
 use serde::Serialize;
 use tauri::{AppHandle, Runtime};
 
-use crate::{files, keys};
+use crate::{
+    audio::{media_type, AudioSource},
+    files, keys,
+};
 
 /// How long a transcription may take in all: a long recording on a slow
 /// server takes minutes.
@@ -27,7 +30,7 @@ const EXCERPT: usize = 200;
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(tag = "name")]
 pub enum ServerError {
-    /// The recording's audio is not there to send.
+    /// The audio is not there to send, or its path is not absolute.
     NoAudio { message: String },
     /// The server refused the API key, or wanted one (401 or 403).
     Unauthorized { message: String },
@@ -41,36 +44,29 @@ pub enum ServerError {
     KeyUnreadable { message: String },
 }
 
-/// The transcript of the recording `id`, from the server at `base_url`
+/// The transcript of `source`, from the server at `base_url`
 /// with `model`. `prompt`, when given, is sent as the request's `prompt`:
 /// words the server should spell as written. The server's key, when one is
 /// kept, goes as a bearer token.
 #[tauri::command]
 pub async fn transcribe<R: Runtime>(
     app: AppHandle<R>,
-    id: String,
+    source: AudioSource,
     base_url: String,
     model: String,
     prompt: Option<String>,
     language: Option<String>,
 ) -> Result<String, ServerError> {
-    if !is_bare_name(&id) {
-        return Err(ServerError::NoAudio {
-            message: format!("{id:?} is not a recording"),
-        });
-    }
     keys::origin(&base_url).map_err(|message| ServerError::Unreachable { message })?;
-    let path = files::recordings_dir(&app)
-        .map_err(|message| ServerError::NoAudio { message })?
-        .join(format!("{id}.webm"));
+    let path = source
+        .path(|| files::recordings_dir(&app))
+        .map_err(|message| ServerError::NoAudio { message })?;
     let endpoint = endpoint(&base_url);
+    let reading = path.clone();
     let (audio, key) = tauri::async_runtime::spawn_blocking(move || {
-        let audio = std::fs::read(&path).map_err(|error| ServerError::NoAudio {
-            message: match error.kind() {
-                std::io::ErrorKind::NotFound => "This recording's audio is gone.".to_string(),
-                _ => format!("This recording's audio could not be read: {error}"),
-            },
-        })?;
+        let audio = source
+            .read(&reading)
+            .map_err(|message| ServerError::NoAudio { message })?;
         let key = keys::read(&app, &base_url)
             .map_err(|message| ServerError::KeyUnreadable { message })?;
         Ok((audio, key))
@@ -79,7 +75,7 @@ pub async fn transcribe<R: Runtime>(
     // The read stopped without finishing (it panicked); say so rather than
     // claim the audio is gone.
     .map_err(|error| ServerError::NoAudio {
-        message: format!("Reading the recording stopped: {error}"),
+        message: format!("Reading the audio stopped: {error}"),
     })??;
     send(
         &endpoint,
@@ -88,7 +84,7 @@ pub async fn transcribe<R: Runtime>(
         language.as_deref(),
         key.as_deref(),
         audio,
-        format!("{id}.webm"),
+        &path,
     )
     .await
 }
@@ -125,15 +121,6 @@ pub async fn complete<R: Runtime>(
         Duration::from_millis(timeout_ms),
     )
     .await
-}
-
-/// Whether `id` names a file in `recordings/` and nothing outside it:
-/// letters, digits, `-` and `_` only.
-pub(crate) fn is_bare_name(id: &str) -> bool {
-    !id.is_empty()
-        && id
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
 }
 
 /// Where a server at `base_url` takes audio.
@@ -174,7 +161,7 @@ async fn post(
     Ok((status, body.to_vec()))
 }
 
-/// Post `audio` as `file_name` to `endpoint`, with `prompt` when given,
+/// Post `audio`, read from `path`, under its file name to `endpoint`, with `prompt` when given,
 /// and read the answer.
 async fn send(
     endpoint: &str,
@@ -183,7 +170,7 @@ async fn send(
     language: Option<&str>,
     key: Option<&str>,
     audio: Vec<u8>,
-    file_name: String,
+    path: &std::path::Path,
 ) -> Result<String, ServerError> {
     let client = reqwest::Client::builder()
         .timeout(TIMEOUT)
@@ -191,8 +178,12 @@ async fn send(
         .build()
         .map_err(unreachable(endpoint))?;
     let file = reqwest::multipart::Part::bytes(audio)
-        .file_name(file_name)
-        .mime_str("audio/webm")
+        .file_name(
+            path.file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+        )
+        .mime_str(media_type(path))
         .map_err(unreachable(endpoint))?;
     let mut form = reqwest::multipart::Form::new().text("model", model.to_string());
     if let Some(prompt) = prompt.filter(|prompt| !prompt.is_empty()) {
@@ -322,14 +313,6 @@ mod tests {
 
     fn answer_text(status: u16, body: &[u8]) -> Result<String, ServerError> {
         answer(status, body, transcription_text)
-    }
-
-    #[test]
-    fn a_recording_id_is_a_bare_name() {
-        assert!(is_bare_name("2026-10-30T22-41-05-123Z-k3x9a2f8"));
-        for refused in ["", "../a", "a/b", "a.webm", "a b"] {
-            assert!(!is_bare_name(refused), "{refused}");
-        }
     }
 
     #[test]
@@ -464,7 +447,7 @@ mod tests {
             None,
             key,
             b"AUDIO".to_vec(),
-            "a.webm".to_string(),
+            std::path::Path::new("/r/a.webm"),
         ))
     }
 
@@ -503,7 +486,7 @@ mod tests {
             Some("fr"),
             None,
             b"AUDIO".to_vec(),
-            "a.webm".to_string(),
+            std::path::Path::new("/r/a.webm"),
         ));
         assert_eq!(sent, Ok("Hi.".to_string()));
         let request = request.recv().unwrap();

@@ -1,6 +1,6 @@
 /**
  * Transcription on this computer: the models that can do it, and running
- * one on a recording. Only the desktop app has it; a browser tab says so
+ * one on a recording or an audio file. Only the desktop app has it; a browser tab says so
  * through `available` and offers no models.
  *
  * A model's file lives in the shared Hugging Face cache
@@ -13,7 +13,7 @@ import {
 	type InferErrors,
 } from 'wellcrafted/error';
 import type { Result } from 'wellcrafted/result';
-import type { TranscriptionHints } from '../servers/servers';
+import type { AudioSource, TranscriptionHints } from '../servers/servers';
 
 /** A model Whispering can run here, and whether its file is downloaded. */
 export type LocalModel = {
@@ -27,7 +27,7 @@ export type LocalModel = {
 	downloaded: boolean;
 };
 
-/** Why a recording got no text here, as `LocalError` in `local.rs` says it. */
+/** Why audio got no text here, as `LocalError` in `local.rs` says it. */
 export type LocalError =
 	| { name: 'NoAudio'; message: string }
 	| { name: 'ModelMissing'; message: string }
@@ -64,11 +64,12 @@ export type Local = {
 	/** Show the model `id`'s folder in the file manager. */
 	reveal(id: string): Promise<Result<void, LocalFailure>>;
 	/**
-	 * The text of the recording `id`, from `model`; empty when the audio
-	 * holds no sound. Each hint reaches only a model that takes it.
+	 * The text of `source`'s audio, from `model`; empty when the audio holds
+	 * no sound. Each hint reaches only a model that takes it. A file's path
+	 * must be absolute; the desktop side reads it and refuses one that is not.
 	 */
 	transcribe(
-		id: string,
+		source: AudioSource,
 		model: string,
 		hints: TranscriptionHints,
 	): Promise<Result<string, LocalError | LocalFailure>>;

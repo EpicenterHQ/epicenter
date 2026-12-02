@@ -5,6 +5,10 @@
  * clean up, copy sequence is written. Screens read it through
  * `DictationView` (`dictation-view.ts`), never this module's internals.
  *
+ * `textOf` is the transcribe and clean-up part of that sequence alone: it
+ * answers the text of a recording or an audio file and saves, copies,
+ * pastes and reports nothing.
+ *
  * It tells a person nothing. A call answers a Result its caller presents;
  * what happens after a call returned is `outcome()`; what nobody waits on
  * (the microphone ending mid-take, a failure after the answer) goes to
@@ -23,25 +27,36 @@ import {
 	cleanupInstructions,
 	cleanupTimeoutMs,
 	DEFAULT_PROMPT,
+	type Dictionary,
 	hintPrompt,
 	parseDictionary,
 	rejectCleaned,
 	replaceWords,
 	shouldClean,
 } from './cleanup';
-import { cleanupServer, DEFAULTS, transcriber } from './data/settings';
+import {
+	cleanupServer,
+	DEFAULTS,
+	type Settings,
+	type Transcriber,
+	transcriber,
+} from './data/settings';
 import { CLEANUP_PROMPT, DICTIONARY } from './data/text-files';
 import type {
+	AudioSource,
 	DictationFailure,
 	Fix,
 	HandsFree,
 	NotCleaned,
 	Outcome,
 	Take,
+	Text,
+	TextFailure,
 	Toggled,
 	Trigger,
 } from './dictation-view';
 import { copyText, local, media, paste, recorder, servers } from './platform';
+import type { LocalError, LocalFailure } from './platform/local/local';
 import {
 	type EndedReason,
 	HEARD,
@@ -49,6 +64,7 @@ import {
 	type RecorderError,
 	type StoppedRecording,
 } from './platform/recorder/recorder';
+import type { ServerError, ServersError } from './platform/servers/servers';
 import {
 	queryClient,
 	recordingsMutations,
@@ -56,6 +72,7 @@ import {
 	textFilesQueries,
 } from './queries';
 import { sounds } from './sounds';
+import type { Server } from './transcription-server';
 
 /** A hold-to-talk press shorter than this is not a take. */
 const TAP_MS = 300;
@@ -181,6 +198,139 @@ export type Notice =
 async function currentSettings() {
 	const { data } = await runQuery(queryClient, settingsQueries.read());
 	return data ?? DEFAULTS;
+}
+
+/** What the model or the server answered instead of text. */
+type HeardError = LocalError | LocalFailure | ServerError | ServersError;
+
+/** Why `textOf` has no text, as `TextFailure` names it for screens and actions. */
+const TextError = defineErrors({
+	/** Neither a model on this computer nor a server is set up. */
+	NoTranscriber: () => ({
+		message: 'No transcription server is set.',
+		fix: SERVER_SETTINGS,
+	}),
+	/** The model or the server answered an error; the message is its own. */
+	NotTranscribed: ({ cause }: { cause: HeardError }) => ({
+		message: cause.message,
+		cause,
+		fix: needsOf(cause) ? SERVER_SETTINGS : undefined,
+	}),
+});
+
+/** What Settings can fix about a transcription error, as the pill calls it. */
+function needsOf(error: HeardError) {
+	switch (error.name) {
+		case 'Unauthorized':
+			return 'Needs a key';
+		case 'ModelMissing':
+			return 'Needs a model';
+		case 'Unavailable':
+			return 'Needs a server';
+		default:
+			return undefined;
+	}
+}
+
+/*
+ * The steps that turn audio into text. They live outside `createDictation`,
+ * so they cannot reach a take, `outcome`, `deliver` or `copy`: `textOf` is
+ * made of them alone, and `transcribe` adds saving and delivery around them.
+ */
+
+/** The dictionary's hints and replacements; none when it cannot be read. */
+async function readDictionary() {
+	const { data } = await runQuery(
+		queryClient,
+		textFilesQueries.read(DICTIONARY),
+	);
+	return parseDictionary(data ?? '');
+}
+
+/**
+ * The transcriber's own words for `source`, before any replacement. The
+ * dictionary's words go as hints, with the language when one is set.
+ */
+function hear(
+	source: AudioSource,
+	chosen: Transcriber,
+	settings: Settings,
+	words: Dictionary,
+): Promise<Result<string, HeardError>> {
+	const hints = {
+		prompt: hintPrompt(words.hints),
+		language: settings['transcription.language'] || undefined,
+	};
+	return chosen.kind === 'local'
+		? local.transcribe(source, chosen.model, hints)
+		: servers.transcribe(source, chosen, hints);
+}
+
+/** The cleanup server to ask about `replaced`; undefined when cleanup is off or the text is not worth it. */
+function cleanupFor(settings: Settings, replaced: string) {
+	const cleanup = cleanupServer(settings);
+	return cleanup && shouldClean(replaced) ? cleanup : undefined;
+}
+
+/**
+ * `replaced` cleaned up by `server`, with the dictionary's replacements
+ * applied again. When cleanup fails or answers something it cannot trust,
+ * the text is `replaced` as it was, and `notCleaned` says why.
+ */
+async function clean(
+	server: Server,
+	replaced: string,
+	words: Dictionary,
+): Promise<{ text: string; notCleaned?: NotCleaned }> {
+	const prompt =
+		(await runQuery(queryClient, textFilesQueries.read(CLEANUP_PROMPT))).data ??
+		DEFAULT_PROMPT;
+	const { data: cleaned, error } = await servers.complete(server, {
+		instructions: cleanupInstructions(prompt, words.hints),
+		text: replaced,
+		timeoutMs: cleanupTimeoutMs(replaced),
+	});
+	if (error)
+		return {
+			text: replaced,
+			notCleaned: {
+				why: error.message,
+				fix: error.name === 'Unauthorized' ? SERVER_SETTINGS : undefined,
+			},
+		};
+	const rejected = rejectCleaned(cleaned, replaced);
+	if (rejected) return { text: replaced, notCleaned: { why: rejected } };
+	return { text: replaceWords(cleaned, words.replacements) };
+}
+
+/**
+ * The text of `source` from the chosen model or server, with the
+ * dictionary and cleanup applied as they are to a take; the settings are
+ * read now when not given. Empty text means no speech was heard. It saves,
+ * copies and pastes nothing and sets no outcome, so a caller outside the
+ * page can run it on any file and nothing reaches the app in front.
+ */
+async function textOf(
+	source: AudioSource,
+	settings?: Settings,
+): Promise<Result<Text, TextFailure>> {
+	const current = settings ?? (await currentSettings());
+	const chosen = transcriber(current);
+	if (!chosen) return TextError.NoTranscriber();
+	const words = await readDictionary();
+	const { data: heard, error } = await hear(source, chosen, current, words);
+	if (error) return TextError.NotTranscribed({ cause: error });
+	if (!heard) return Ok({ text: '' });
+	const replaced = replaceWords(heard, words.replacements);
+	const server = cleanupFor(current, replaced);
+	const { text, notCleaned } = server
+		? await clean(server, replaced, words)
+		: { text: replaced, notCleaned: undefined };
+	return Ok({
+		text,
+		notCleaned,
+		original: !notCleaned && text !== heard ? heard : undefined,
+	});
 }
 
 function createDictation() {
@@ -526,11 +676,12 @@ function createDictation() {
 	 * clean up its transcript, save it and copy it. With neither set up, the
 	 * outcome says the recording is kept and where to set one.
 	 *
-	 * The order is fixed: the dictionary's words go as hints, its
-	 * replacements apply to the text, which is saved before anything else;
-	 * then the cleanup model, when set up, gets a few seconds to clean it up,
-	 * and the replacements apply again. When cleanup is skipped, fails, or
-	 * answers something it cannot trust, the person gets the text without it.
+	 * The steps are `textOf`'s, with the transcript saved between them: the
+	 * dictionary's words go as hints, its replacements apply to the text,
+	 * which is saved before anything else; then the cleanup model, when set
+	 * up, gets a few seconds to clean it up, and the replacements apply
+	 * again. When cleanup is skipped, fails, or answers something it cannot
+	 * trust, the person gets the text without it.
 	 */
 	async function transcribe(
 		id: string,
@@ -547,13 +698,14 @@ function createDictation() {
 		const settings = await currentSettings();
 		const chosen = transcriber(settings);
 		if (!chosen) {
+			const { message, fix } = TextError.NoTranscriber().error;
 			outcome = {
 				kind: 'failed',
 				reason: 'noTranscriber',
 				id,
 				label: 'Needs a server',
-				why: 'No transcription server is set.',
-				fix: SERVER_SETTINGS,
+				why: message,
+				fix,
 				voice,
 			};
 			return;
@@ -565,29 +717,16 @@ function createDictation() {
 		// is written for it after that.
 		const gone = () => !transcribing.has(id);
 		try {
-			const words = parseDictionary(
-				(await runQuery(queryClient, textFilesQueries.read(DICTIONARY))).data ??
-					'',
+			const words = await readDictionary();
+			const { data: heard, error } = await hear(
+				{ kind: 'recording', id },
+				chosen,
+				settings,
+				words,
 			);
-			const hints = {
-				prompt: hintPrompt(words.hints),
-				language: settings['transcription.language'] || undefined,
-			};
-			const { data: heard, error } =
-				chosen.kind === 'local'
-					? await local.transcribe(id, chosen.model, hints)
-					: await servers.transcribe(id, chosen, hints);
 			if (gone()) return;
 			if (error) {
-				/** What Settings can fix, and what the pill calls it. */
-				const needs =
-					error.name === 'Unauthorized'
-						? 'Needs a key'
-						: error.name === 'ModelMissing'
-							? 'Needs a model'
-							: error.name === 'Unavailable'
-								? 'Needs a server'
-								: undefined;
+				const needs = needsOf(error);
 				outcome = {
 					kind: 'failed',
 					reason: 'notTranscribed',
@@ -627,30 +766,15 @@ function createDictation() {
 			let delivered = replaced;
 			/** Why the text went out without cleanup, when cleanup was asked to run. */
 			let notCleaned: NotCleaned | undefined;
-			const cleanup = cleanupServer(settings);
-			if (cleanup && shouldClean(replaced)) {
+			const server = cleanupFor(settings, replaced);
+			if (server) {
 				cleaning.add(id);
-				const prompt =
-					(await runQuery(queryClient, textFilesQueries.read(CLEANUP_PROMPT)))
-						.data ?? DEFAULT_PROMPT;
-				const { data: cleaned, error } = await servers.complete(cleanup, {
-					instructions: cleanupInstructions(prompt, words.hints),
-					text: replaced,
-					timeoutMs: cleanupTimeoutMs(replaced),
-				});
+				const cleaned = await clean(server, replaced, words);
 				cleaning.delete(id);
 				if (gone()) return;
-				if (error)
-					notCleaned = {
-						why: error.message,
-						fix: error.name === 'Unauthorized' ? SERVER_SETTINGS : undefined,
-					};
-				else {
-					const rejected = rejectCleaned(cleaned, replaced);
-					if (rejected) notCleaned = { why: rejected };
-				}
-				if (!error && !notCleaned) {
-					delivered = replaceWords(cleaned, words.replacements);
+				notCleaned = cleaned.notCleaned;
+				if (!notCleaned) {
+					delivered = cleaned.text;
 					// The text without cleanup is already saved; copy the cleaned-up
 					// text even when saving it fails, and say so.
 					const saved = await save({
@@ -792,6 +916,12 @@ function createDictation() {
 
 		/** Transcribe the recording `id`, then clean up, save and copy its text. */
 		transcribe: (id: string) => void transcribe(id),
+
+		/**
+		 * The text of a recording or an audio file, cleaned up as a take's
+		 * is, and nothing more: it is not saved, copied or pasted.
+		 */
+		textOf,
 
 		/**
 		 * Drop the transcription of `id` under way, if any, so its text is

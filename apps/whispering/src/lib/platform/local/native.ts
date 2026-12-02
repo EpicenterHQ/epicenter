@@ -2,7 +2,7 @@
  * Local transcription in the desktop app: the transcription plugin's model
  * commands (`tauri-plugin-epicenter-transcription`), through its generated
  * bindings, and the app's own `transcribe_local` (`local.rs`), which reads
- * the recording in Rust.
+ * the recording or the file in Rust.
  */
 import {
 	commands,
@@ -77,11 +77,11 @@ export const nativeLocal: Local = {
 
 	reveal: (id) => act(() => commands.revealModel(id)),
 
-	transcribe: (id, model, { prompt, language }) =>
+	transcribe: (source, model, { prompt, language }) =>
 		tryAsync({
 			try: () =>
 				invoke<string>('transcribe_local', {
-					id,
+					source,
 					model,
 					prompt: prompt ?? null,
 					language: language ?? null,

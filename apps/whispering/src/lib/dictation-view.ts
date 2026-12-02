@@ -27,6 +27,8 @@
  */
 import { createContext } from 'svelte';
 
+export type { AudioSource } from './platform/servers/servers';
+
 /** What started a take. */
 export type Trigger =
 	/** `toggle-recording`: the Record button, the start-and-stop shortcut, the pill, or another call. */
@@ -100,6 +102,23 @@ export type Delivered = {
 	notCleaned?: NotCleaned;
 	/** The server's own words, when the text that went out differs from them. */
 	original?: string;
+};
+
+/**
+ * The text of some audio, as `textOf` answers it: the dictionary and
+ * cleanup applied, and nothing copied, pasted or saved. `text` is empty
+ * when no speech was heard.
+ */
+export type Text = { text: string } & Delivered;
+
+/**
+ * Why `textOf` has no text: no transcriber is set up, or the model or the
+ * server answered an error. `fix` says where to repair it when Settings can.
+ */
+export type TextFailure = {
+	name: 'NoTranscriber' | 'NotTranscribed';
+	message: string;
+	fix?: Fix;
 };
 
 /** Why text went out without cleanup, and where to fix that when Settings can. */
