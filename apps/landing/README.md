@@ -22,16 +22,19 @@ package, because every page is text, links and one small demo. Add one when a
 page needs it.
 
 **A page stays only if someone needs it.** `/whispering/` is where the released
-app and the old Whispering domains send people. The blog and logo pages had no
-such reader, so they are gone; Git keeps the posts.
+app and the old Whispering domains send people. The blog, logo, privacy and
+terms pages had no such reader, so they are gone; Git keeps them.
 
 **The site opens light and remembers the switch.** It saves `light` or `dark`
 under `theme` in `localStorage`, and `theme-script.astro` sets `.dark` before the
 page paints. `mode-watcher`, which shadcn-svelte uses, lost because it ships a
 Svelte runtime.
 
-**There is no analytics.** The privacy page can then say so plainly. Counting
-visits lost because it needs a claim about tracking that someone must keep true.
+**There is no analytics, and no privacy or terms page.** The site collects
+nothing, so a privacy page would have nothing to say, and the AGPL already
+grants use of the code without warranty. GitHub's download counts are the only
+usage numbers. Analytics lost because it needs a server and a promise someone
+must keep true.
 
 **Pages take their colors from `styles/site.css`.** The bike log demo is the
 exception: it looks the same in both themes.
