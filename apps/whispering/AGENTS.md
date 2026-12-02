@@ -23,5 +23,9 @@ rules keep that one page from asking where it runs. The
 - Screens read dictation through `getDictation()` (`DictationView` in
   `src/lib/dictation-view.ts`); only `(app)/+layout.svelte` imports
   `dictation.svelte.ts`.
+- The `whispering` command reaches actions only through `call` in
+  `src/lib/run.ts`, over the socket file in `src-tauri/src/outside.rs`. Rust
+  reads no line it moves, nothing listens on a port, and an outside call is
+  never toasted.
 - `dictation.svelte.ts` tells a person nothing: it answers Results and
   sets `outcome()`, and `(app)/+layout.svelte` makes every toast about them.
