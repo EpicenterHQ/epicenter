@@ -20,6 +20,8 @@ rules keep that one page from asking where it runs. The
   (`src/lib/actions.ts`) through `perform` from `getActions()`
   (`src/lib/run.ts`), never by calling dictation. Hold-to-talk is the one
   exception: the layout hands its key down and up to `dictation.hold`.
+  The command palette takes the layout's `perform` as a prop, because it
+  shows what an action answered.
 - Screens read dictation through `getDictation()` (`DictationView` in
   `src/lib/dictation-view.ts`); only `(app)/+layout.svelte` imports
   `dictation.svelte.ts`.
