@@ -99,17 +99,12 @@ current code and dirty work: several chats share this checkout.
 - Desired result: epicenter.so has one publisher, and every page earns its
   place. The site was cut to a homepage and `/whispering/`.
 - Owed:
-  - The Cloudflare Pages project `epicenter` is deleted. Since 2026-12-01 it
-    no longer serves epicenter.so, but `epicenter.md` is still attached to it,
-    waiting on DNS setup; decide that domain first.
   - Whispering 7.11.0 stops sending usage events: the owner deletes its app in
     the Aptabase dashboard. Whispering 8 has no analytics.
-  - `cdn.epicenter.so` is fixed or removed. Its A records point at
-    Cloudflare's own addresses, which is Cloudflare error 1000. (`www` had the
-    same fault; since 2026-12-01 a redirect rule and one proxied placeholder
-    record send it to epicenter.so.)
-  - `proxy.epicenter.so` answers with a bare 404. No Worker serves it any
-    more; remove whatever still routes it.
+  - Unknown names under epicenter.so, such as `proxy.` and `cdn.`, answer
+    from Cloudflare instead of failing to resolve, though the zone has no
+    record for them. Likely a leftover route from the retired hosted API; see
+    that entry.
   - `/whispering/` describes Whispering 8 when it ships.
 - Think about, with nothing promised: a page that shows how to build a first
   app, real apps people have made, and a place for writing.

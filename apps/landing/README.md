@@ -16,6 +16,13 @@ so the site and its address change in the same commit. A Cloudflare Pages
 project used to serve the domain from hand uploads. It drifted from this code,
 and it kept serving deleted pages for up to a week.
 
+**www.epicenter.so redirects in Cloudflare, not in this Worker.** A Redirect
+Rule on the epicenter.so zone, "Redirect www to epicenter.so", sends every
+`https://www.*` request to the same path and query on epicenter.so with a 301.
+A proxied `www` A record to `192.0.2.1`, an address that is never reached,
+lets that rule see the requests. Serving www from the Worker would need a
+script in front of static assets for one redirect; the rule needs none.
+
 **The site is static HTML with one layout.** `BaseLayout` brings the header, the
 footer and the saved theme. It uses no UI framework, Tailwind or shared component
 package, because every page is text, links and one small demo. Add one when a
