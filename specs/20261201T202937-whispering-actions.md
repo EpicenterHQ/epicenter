@@ -173,6 +173,21 @@ action the command exposes. The rules under "Action safety" below address that.
 | Browser build | 2 | Same actions, runner, and palette; no command | An action that needs the desktop answers its own named error through its `platform/` contract |
 | Platforms | 3 | macOS and Linux first; Windows named pipe later | tokio's `UnixListener` is not on Windows |
 
+### What each answer means
+
+- `toggle-recording` answers once the take state changed: `{"recording": true}`
+  when the microphone opened, or `{"recording": false, "id": ...}` once the take
+  is saved. Transcription after that is not part of the call.
+- Errors are made in three places only: the command (`NotStarted` when nothing
+  listens, `Unreachable` when the app closed without answering), the runner
+  (`NotStarted` for an unknown action or bad input, `Threw`), and the action
+  (its own named errors, with `fix` when there is one).
+- A person is told in two places, both in the layout: `showAnswer` for a call's
+  answer, and the `outcome()` effect for what happened after it. An outside
+  call is never toasted; its caller reads stderr.
+- TypeBox's `Compile` checks `Environment.CanEvaluate()` and falls back to a
+  dynamic check, so input checks work under the page's `script-src 'self'`.
+
 ### Action safety
 
 These rules hold for every action the command can reach:
@@ -222,21 +237,52 @@ caller has moved to the new command.
 
 ### Phase 1: one list, one runner, a palette (no outside calls)
 
-- [ ] **1.1** `packages/app`: add the `./action` export; split the web-safe
-      check-run-answer function out of `command/run.ts`; serve keeps calling it.
-- [ ] **1.2** `apps/whispering/src/lib/actions.ts` with `toggle-recording`,
-      `cancel-recording`, `copy-latest`; `run.ts`; the layout builds both.
-- [ ] **1.3** ⌘K palette with `Command.Dialog` listing every action; no-input
+Order matters: an action can only answer once dictation returns Results, and
+dictation cannot call a runner built from itself, so the shortcut map moves to
+the layout.
+
+- [ ] **1.1** `packages/app`: new web-safe `src/run.ts` with `runAction(found,
+      input, options)` holding `inputProblem`, the run, and `answerOf`;
+      `command/run.ts` `callAction` keeps lookup, program problem, and the log,
+      then calls it; `schedules.ts` imports `inputProblem` from it; `./action`
+      export. Existing tests pass unchanged.
+- [ ] **1.2** Dictation's `start`, `stop`, `cancel`, `listen`, `unlisten` return
+      Results. A failure carries its fix as data (`fix: {label, href}`), which
+      replaces the `openSettings` special cases.
+- [ ] **1.3** `dictation.svelte.ts` tells a person nothing: no `svelte-sonner`,
+      `toast-on-error`, or `$app/navigation` import. The layout renders answers
+      (`perform` = `run` + `showAnswer`) and one `$effect` on `outcome()` renders
+      what happens after a call returned. `Outcome` gains what the removed
+      toasts carried (no speech, not cleaned up with the original, mid-take
+      warnings).
+- [ ] **1.4** `src/lib/actions.ts` (`toggle-recording`, `cancel-recording`,
+      `toggle-hands-free`, `copy-latest`) and `src/lib/run.ts`
+      (`createRun(actions)`, unknown name answers `NotStarted` with
+      `next: 'whispering actions'`); the layout builds both and puts `perform`
+      in context.
+- [ ] **1.5** The layout's shortcut map replaces `press`: `hold` goes to
+      `dictation.hold(down)`, the rest to `perform(SHORTCUT[name])`. Merge the
+      `'button'` and `'shortcut'` triggers; no reader tells them apart.
+- [ ] **1.6** Screens and the pill call `perform`; `DictationView` becomes
+      read-only plus `dismiss`; `PillAction` becomes a call; update the
+      preview page's made-up view.
+- [ ] **1.7** ⌘K palette with `Command.Dialog` listing every action; no-input
       actions run on select.
-- [ ] **1.4** `press` routes `toggle` and `cancel` through `run`.
-- [ ] **1.5** README: the actions list and the palette under Code layout and
-      Decisions.
+- [ ] **1.8** README Code layout and Decisions; AGENTS.md (the shortcut map
+      lives in the layout; dictation tells a person nothing).
 
 ### Phase 2: actions that answer
 
-- [ ] **2.1** Dictation methods return Results; screen callers toast.
+- [ ] **2.1** Split `transcribe` into `textOf(source, settings)` (hints,
+      transcribe, replace, cleanup) and delivery. `transcribe(id)` is `textOf`
+      plus save and deliver; `transcribe-file` is `textOf` alone, so an outside
+      call can never copy or paste.
 - [ ] **2.2** `ActionForm.svelte`; the palette opens it for an action with input.
-- [ ] **2.3** `set` over `settings.ts` `SCHEMA`.
+- [ ] **2.3** `set` over `settings.ts` `SCHEMA` (export it; make every key
+      optional in the action's input; cover the `X | null` settings
+      `microphone` and `recordings.keepDays`). It writes through the settings
+      mutation in `queries.ts` so screens refresh, and makes the same shortcut
+      check the Shortcuts screen makes.
 - [ ] **2.4** `transcribe-file` as an action: read a path, transcribe with the
       chosen model, apply the dictionary and cleanup, return text. Needs a Rust
       command in `local.rs` that takes a path, not a recording id.
@@ -273,8 +319,9 @@ caller has moved to the new command.
 
 1. A call is under way; the window reloads.
 2. Rust holds the connection; the page that would answer is gone.
-3. Rust answers `Unreachable` for every open id when the page announces it is
-   ready again, and closes them.
+3. Rust closes every open connection when the page announces it is ready
+   again. The client reads a close without an answer as `Unreachable` and
+   exits 1. Rust writes no frame of its own.
 
 ### A call arrives before the page is ready
 
