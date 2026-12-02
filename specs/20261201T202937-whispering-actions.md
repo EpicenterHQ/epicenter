@@ -166,6 +166,7 @@ action the command exposes. The rules under "Action safety" below address that.
 | A TCP port | 3 | Refused | A website could reach it; the actions control a microphone and typing |
 | App not running | 1 (to verify) | The client starts it hidden through LaunchServices (`open -gj -b <bundle id> --args --hidden`), retries for a few seconds, then answers `NotStarted` | Exec'ing the binary may attribute Microphone and Accessibility grants to the terminal; verify on macOS |
 | `transcribe-file` | 2 | Moves into the app as an action; the headless path in `cli.rs` is deleted after the switch | One path; the dictionary and cleanup apply |
+| Paths in input | 3 | Absolute only, refused by the field's pattern | The pipe cannot tell a path field from text, and the app's working folder is not the caller's |
 | Settings | 3 | One `set` action whose input is every key of `data/settings.ts` `SCHEMA`, all optional | The schema is already one flat typebox object; one action instead of forty |
 | Dictation methods | 2 | Return Results; toasts move to the screen callers | A caller outside the page needs an answer to wait on |
 | Recording from the command | 3 | Allowed | No MCP, so the agent's shell prompt gates it; the pill always shows. Reverses the BACKLOG refusal |
@@ -297,7 +298,8 @@ caller has moved to the new command.
 
 1. `whispering transcribe-file '{"path":"reply.m4a"}'`.
 2. The pipe does not know which field is a path, and the app's working folder is
-   not the terminal's. See Open questions.
+   not the terminal's, so a path field requires an absolute path: its schema
+   pattern refuses a relative one, and the call answers `NotStarted` before it runs.
 
 ### The socket path is too long
 
@@ -311,22 +313,17 @@ file name, and fail with a clear message if it is still too long.
      (b) an action named `actions`.
    - **Recommendation**: (a). The listing is about the command, not the app.
 
-2. **Relative paths.**
-   - (a) Require absolute paths and say so in the field's description;
-     (b) the client sends its working folder and `field.path()` resolves it.
-   - **Recommendation**: (a) now; (b) when a second action takes a path.
-
-3. **Version skew.**
+2. **Version skew.**
    - (a) The request line carries the client's version, and a mismatch answers
      "restart Whispering"; (b) nothing, and an unknown action is enough.
    - **Recommendation**: (b) until a skew bug appears.
 
-4. **Dynamic choices in forms.** The model and microphone are chosen from lists
+3. **Dynamic choices in forms.** The model and microphone are chosen from lists
    known only at run time, and `field.select` is static.
    - **Recommendation**: a text box in the generic form, and keep the
      Settings screen's own pickers. Revisit if fields gain dynamic choices.
 
-5. **Does the hidden-start work with the macOS grants?** Verify in Phase 3
+4. **Does the hidden-start work with the macOS grants?** Verify in Phase 3
    before relying on it. If not, the client exits 2 with "Open Whispering
    first".
 
