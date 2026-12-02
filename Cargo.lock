@@ -6550,6 +6550,7 @@ dependencies = [
  "core-foundation-sys",
  "enigo",
  "keyring",
+ "libc",
  "log",
  "reqwest 0.12.28",
  "serde",

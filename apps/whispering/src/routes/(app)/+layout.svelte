@@ -4,7 +4,9 @@
 	screens the real dictation (`DictationView`), adding what dictation still
 	needs, which it reads from the settings, and the actions they call
 	(`perform`). It says what each global shortcut does, keeps the floating
-	pill's window told, and runs what the pill sends back.
+	pill's window told, and runs what the pill sends back. It also answers
+	the `whispering` command's calls, through the same runner and with no
+	toast.
 -->
 <script lang="ts">
 	import { ConfirmationDialog } from '@epicenter/ui/confirmation-dialog';
@@ -31,7 +33,7 @@
 		type Outcome,
 		setDictation,
 	} from '#lib/dictation-view.ts';
-	import { local, paste, pill, shortcuts } from '#lib/platform/index.ts';
+	import { local, outside, paste, pill, shortcuts } from '#lib/platform/index.ts';
 	import type { EndedReason } from '#lib/platform/recorder/recorder.ts';
 	import type { ShortcutName } from '#lib/platform/shortcuts/shortcuts.ts';
 	import { createRun, setActions } from '#lib/run.ts';
@@ -83,7 +85,7 @@
 		if (result.error) showAnswer(`Could not ${DOING[result.error.name]}`, result);
 	}
 
-	const { run, listing } = createRun(createActions(dictation));
+	const { run, listing, call } = createRun(createActions(dictation));
 
 	/**
 	 * Run the action `name`. Confirm a copy, or title a failure by the step
@@ -316,6 +318,17 @@
 			if (down) void perform(SHORTCUT[name]);
 		}),
 	);
+
+	/** Whether the `whispering` command may call; nothing listens until the settings are read. */
+	const outsideOn = $derived(settings.data?.['outside.enabled'] ?? false);
+	// A call from outside runs through the same runner as a click, and is
+	// never toasted: its caller reads the answer. Turned off, nothing listens.
+	$effect(() => {
+		if (!outsideOn) return;
+		return outside.listen(call, (why) =>
+			toast.error('The whispering command cannot reach this app', { description: why }),
+		);
+	});
 
 	const pillOn = $derived(settings.data?.['output.pill'] ?? true);
 	// The floating pill shows the take from any app and sends back what was

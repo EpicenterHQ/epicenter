@@ -20,9 +20,24 @@ bun dev:whispering:desktop   # the desktop app
 
 Run both from the repository root.
 
-The desktop app's program also transcribes a file from a terminal, with no
-window, using the model chosen in the app. Another program runs it this way
-to use Whispering as its transcription engine:
+The desktop app's program also runs any action from a terminal, in the
+Whispering that is open, and prints its answer. A script, an agent or
+another program uses Whispering this way:
+
+```bash
+whispering actions                                    # every action, and the keys its input takes
+whispering toggle-recording                           # start a take, or stop it
+whispering transcribe-file '{"path":"/Users/me/talk.m4a"}'
+whispering set '{"output.sounds":false}'
+```
+
+The answer's data goes to stdout and an error's message to stderr. The exit
+code is 0 when the action answered, 2 when it never began, and 1 otherwise.
+Ctrl-C stops the action. The setting `outside.enabled` turns this off. It
+works on macOS; Linux is untested and Windows is not built.
+
+An older way in runs the model in the terminal's own process, with no
+dictionary or cleanup, and goes away once its one caller has moved:
 
 ```bash
 whispering --transcribe-file talk.m4a   # prints the transcript; exits 1 with a reason on failure
@@ -77,7 +92,7 @@ src/
       preview/               development only: the screens fed a made-up dictation
   lib/
     actions.ts               every action a screen, the pill or a shortcut runs, as Epicenter actions
-    run.ts                   finds, checks and runs an action by name; `perform` reaches screens through context
+    run.ts                   finds, checks and runs an action by name; `perform` reaches screens through context, `call` answers the command
     dictation-view.ts        what a screen may know about dictation (`DictationView`)
     dictation.svelte.ts      live state, hands-free, and record → save → transcribe → clean up → deliver
     queries.ts               the cache: TanStack Query over data/, keys, models, and microphones
@@ -97,6 +112,7 @@ src/
       autostart/             autostart.ts (contract), native.ts, browser.ts: opening at login
       local/                 local.ts (contract), native.ts, browser.ts: models on this computer
       pill/                  pill.ts (contract), native.ts, browser.ts: the two windows talking
+      outside/               outside.ts (contract), native.ts, browser.ts: calls from the `whispering` command
     cleanup.ts               pure rules: the dictionary, when cleanup runs, what it is told
     shortcut.ts              pure rules: a shortcut's keys from a key press, and as a person reads them
     shortcut-holds.svelte.ts which shortcuts are held now, and why one is not
@@ -111,7 +127,8 @@ packages/                    what the app builds from, each with its own README
   transcription/             transcribe.cpp, and the models it runs
   whispering-files/          the path rule the recorder checks a take's path with
 src-tauri/src/
-  cli.rs                     `--transcribe-file`: a transcript from a terminal, with no window
+  cli.rs                     the program from a terminal: sends a call to the open app and prints its answer; `--transcribe-file`
+  outside.rs                 the socket file the command calls through: moves lines between a caller and the page
   files.rs                   reads many files in one call, sizes a directory, opens the folder
   keys.rs                    the Keychain
   servers.rs                 transcription and cleanup requests, with the key
@@ -194,6 +211,20 @@ The layers answer different questions:
   since the app's working folder is not the caller's. A browser tab cannot
   read a file by its path and says so. Refused: widening the file system
   scope so the page could read the file and send its bytes.
+- **The `whispering` command reaches the page through a socket file, and
+  through nothing else.** The file is in a folder only this account can
+  open, so no website and no other account can start the microphone or
+  change a setting. One connection is one call: a line of JSON in, and the
+  lines `epicenter serve` sends out. Rust moves the lines and reads none
+  (`outside.rs`); the runner gives them meaning (`call` in `run.ts`), so the
+  command runs exactly what a click runs. The socket exists only while the
+  main window's page listens: the page asks for it once its settings are
+  read and `outside.enabled` is on, and a page that reloads loses it and
+  its unanswered calls. Refused: a port on 127.0.0.1 with HTTP, which any
+  website can reach, guarded only by header checks; an MCP server of
+  Whispering's own, since an agent can run the command and its shell prompt
+  is a useful gate on a microphone; and binding at startup, which needs a
+  queue for the page that is not ready yet.
 - **Hands-free listens in the recorder plugin, with the microphone left
   open.** The plugin keeps the last half second it heard, so a take starts
   before the first syllable, ends it after 1.2 seconds without a voice,
@@ -282,17 +313,13 @@ The layers answer different questions:
   modifier alone, which the system's shortcut API cannot hold; they need
   a raw keyboard listener, which Whispering had and deleted
   (`docs/history.md`, 2026-06-18).
-- **`--transcribe-file` is the whole command line: the app's own model
-  code, the model chosen in the app, and an exit code.** It prints the
-  model's words and exits 0 before any window or plugin starts; audio
-  with no speech is an empty transcript, not a failure. Any failure exits 1
-  with one sentence on stderr, and the caller tells success from failure
-  by the exit code alone. Its one caller, an action that hands it a file
-  and reads the text, needs nothing more. Refused, until a caller needs
-  them: choosing a model per call (`--model`, `--list-models`), JSON output
-  and named failures (`--json`), downloading models, controlling the
-  running app, applying `dictionary.txt` or cleanup, whose rules are
-  TypeScript, and sending the file to a server, which needs the Keychain.
+- **`--transcribe-file` runs the model in the terminal's own process, and
+  stays only until its one caller moves to `whispering transcribe-file`.**
+  It uses the model chosen in the app, prints the model's words and exits 0
+  before any window or plugin starts; any failure exits 1 with one sentence
+  on stderr. It applies no dictionary and no cleanup, which is why the
+  action replaces it. Refused: growing it (`--model`, `--json`), since the
+  command now runs every action in the open app.
 - **The browser recorder turns voice processing off and writes on Stop.**
   Echo cancellation and noise suppression change the audio the server hears.
   Refused: writing chunks while recording, which would leave a half-written

@@ -10,8 +10,9 @@
 //! names reach it from any app (`shortcuts.rs`). A second, small window floats the
 //! pill over every app while a take is under way (`pill.rs`). A recording,
 //! or an audio file named by its absolute path (`audio.rs`), can also be
-//! transcribed on this computer (`local.rs`); so can any audio file from a
-//! terminal, with no window (`cli.rs`).
+//! transcribed on this computer (`local.rs`). From a terminal, the same
+//! program runs an action in the open app and prints its answer (`cli.rs`),
+//! through a socket file the page listens on (`outside.rs`).
 
 // Keeps a console window from opening beside the app in a Windows release build.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -23,11 +24,13 @@ mod files;
 mod keys;
 mod local;
 mod media;
+mod outside;
 mod paste;
 mod pill;
 mod servers;
 mod shortcuts;
 
+use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_fs::FsExt;
 
@@ -35,13 +38,19 @@ use tauri_plugin_fs::FsExt;
 pub(crate) const WINDOW: &str = "main";
 
 fn main() {
-    // `--transcribe-file` answers and exits; no window opens (`cli.rs`).
+    // A call or `--transcribe-file` answers and exits here, before any
+    // plugin starts: the single-instance plugin would end a second launch
+    // with nothing printed (`cli.rs`).
     let context = tauri::generate_context!();
+    let identifier = &context.config().identifier;
     match cli::parse(std::env::args().skip(1)) {
-        Ok(None) => {}
-        Ok(Some(file)) => {
-            tauri_plugin_epicenter_transcription::exit(cli::run(file, &context.config().identifier))
+        Ok(cli::Asked::App) => {}
+        Ok(cli::Asked::File(file)) => {
+            tauri_plugin_epicenter_transcription::exit(cli::run(file, identifier))
         }
+        Ok(cli::Asked::Call { action, input }) => tauri_plugin_epicenter_transcription::exit(
+            cli::call(identifier, &action, input.as_deref()),
+        ),
         Err(message) => {
             eprintln!("{message}");
             tauri_plugin_epicenter_transcription::exit(2)
@@ -62,6 +71,14 @@ fn main() {
             Some(vec![autostart::HIDDEN]),
         ))
         .manage(shortcuts::Held::default())
+        .manage(outside::Outside::default())
+        // A page that starts loading, as on a reload, can answer nothing it
+        // was asked: its socket goes, and its callers are let go.
+        .on_page_load(|webview, payload| {
+            if webview.label() == WINDOW && payload.event() == PageLoadEvent::Started {
+                webview.state::<outside::Outside>().page_gone();
+            }
+        })
         .on_window_event(|window, event| {
             if window.label() != WINDOW {
                 return;
@@ -107,7 +124,10 @@ fn main() {
             media::resume_playback,
             paste::paste_allowed,
             paste::paste_ask,
-            paste::paste
+            paste::paste,
+            outside::outside_listen,
+            outside::outside_stop,
+            outside::outside_send
         ])
         .build(context)
         .expect("Whispering could not start");

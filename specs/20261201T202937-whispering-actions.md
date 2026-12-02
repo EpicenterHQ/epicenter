@@ -29,18 +29,25 @@ In a terminal:
 
 ```bash
 $ whispering actions
-toggle-recording    Start a take, or stop the one under way
-cancel-recording    Stop the take under way and keep nothing
-copy-latest         Copy the latest transcript
-transcribe-file     Transcribe an audio file, then clean it up      {path, cleanup?}
-set                 Change one or more settings                     {<setting>?...}
+toggle-recording   Start a take, or stop the one under way
+cancel-recording   Stop the take under way and keep nothing
+copy-latest        Copy the latest transcript
+transcribe-file    Transcribe an audio file (path)
+set                Change one or more settings (transcription.provider?, ...)
+
+Run: whispering <action> '{"key":"value"}'
 
 $ whispering transcribe-file '{"path":"/Users/me/reply.m4a"}'
-Thanks, I'll send it over tonight.
+{
+  "text": "Thanks, I'll send it over tonight."
+}
 
 $ whispering set '{"transcription.local.model":"handy-computer/whisper-small-gguf@main/…"}'
-null
+$
 ```
+
+Data prints as `epicenter` prints it: text as it is, anything else as JSON,
+and `null` as nothing.
 
 The Settings screen shows the new model at once, because the same action ran.
 An Epicenter action runs the same command to turn a voice reply into text, and
@@ -87,6 +94,7 @@ Problems:
                 (forms from                    ^
                  the fields)                   | one JSON line per frame
                                      Rust: socket file in a 0700 folder,
+                                     open only while the page listens;
                                      moves lines, reads none of them
                                                ^
                                      whispering <action> '<json>'
@@ -99,9 +107,10 @@ Three invariants hold the shape together:
    `{"action": ..., "input": ...}`. The app answers with zero or more
    `{"update": ...}` lines, then one `{"answer": {data, error}}`, and closes.
    Closing early cancels the call: the page aborts its `signal`.
-2. **Rust moves lines; the page gives them meaning.** Rust never parses an
-   action, its input, or its answer, except that the client reads the last
-   line's `error` to choose an exit code.
+2. **Rust moves lines; the page gives them meaning.** The app's Rust parses
+   no line and writes none of its own. The client makes the request line
+   from its two arguments, and reads `update` and `answer` from the lines
+   that come back to print them and choose an exit code.
 3. **The frames are Epicenter's.** Updates and answers use the shapes in
    `packages/app/src/call.ts` and `answer.ts`, and the exit codes match
    `epicenter`: 0 done, 1 failed or may have run, 2 did not run.
@@ -199,7 +208,8 @@ These rules hold for every action the command can reach:
 - No action types caller-supplied text into the front app. `transcribe-file`
   returns text and does not paste.
 - An action that opens the microphone shows the pill.
-- One setting turns outside calls off: Rust does not bind the socket.
+- One setting, `outside.enabled`, turns outside calls off: the page does
+  not ask Rust to listen, so no socket exists.
 
 ## Architecture
 
@@ -207,19 +217,27 @@ These rules hold for every action the command can reach:
 
 ```txt
 1. whispering transcribe-file '{"path":"/abs/reply.m4a"}'
-     cli.rs sees a bare first word: it is a call, not the app.
-2. Connect to <socket>. Nothing listening:
-     open -gj -b <bundle id> --args --hidden, retry with backoff (about 5 s),
-     then print the NotStarted message and exit 2.
+     cli.rs sees a bare first word: it is a call, not the app. It exits
+     before the single-instance plugin or the Tauri builder runs.
+2. Connect to <socket>. Refused or missing:
+     open -gj -b <bundle id> --args --hidden, try again every 100 ms for
+     5 s, then print a plain message and exit 2.
 3. Write one line: {"action":"transcribe-file","input":{"path":"/abs/reply.m4a"}}
-4. Rust (app): accept, give the connection an id, emit
-     {id, line} to the main window only (not the pill's).
-5. Page: parse the line, run(action, input, {onUpdate, signal}).
-     onUpdate -> invoke outside_line(id, '{"update":...}')
-     answer   -> invoke outside_line(id, '{"answer":{...}}'); outside_end(id)
-6. Client: update lines to stderr; the answer's data to stdout
-     (a string as is, anything else as JSON); exit 0, 1, or 2.
-Ctrl-C: the client closes; Rust emits {id, closed}; the page aborts that signal.
+     The client parses the input argument and writes it again, so JSON
+     typed over several lines is one line. Input that is not JSON exits 2
+     here.
+4. Rust (app): accept, read one line (at most 1 MiB), give the call an id,
+     send {kind:"call", id, line} down the channel the main window's page
+     passed to outside_listen. The pill's window has no such channel.
+5. Page (run.ts `call`): parse the line, run(action, input, {onUpdate, signal}).
+     onUpdate -> invoke outside_send(id, '{"update":...}', last=false)
+     answer   -> invoke outside_send(id, '{"answer":{...}}', last=true)
+     The last line closes the connection.
+6. Client: update lines to stderr; the answer's data to stdout (text as it
+     is, anything else as JSON, null as nothing); an error's message, its
+     `next` as `Run: ...` and its `fix` to stderr; exit 0, 1, or 2.
+Ctrl-C: the client's end closes; Rust sends {kind:"closed", id}; the page
+     aborts that call's signal.
 ```
 
 ### What each piece knows
@@ -227,11 +245,11 @@ Ctrl-C: the client closes; Rust emits {id, closed}; the page aborts that signal.
 | Piece | Knows | Rough size |
 | --- | --- | --- |
 | `src/lib/actions.ts` | every action, its fields, its rules | grows with actions |
-| `src/lib/run.ts` | find, check, run, answer | ~40 lines over the shared function |
+| `src/lib/run.ts` | find, check, run, answer; `call` reads a request line and writes the frames; the `actions` listing | ~130 lines over the shared function |
 | Palette + `ActionForm.svelte` | the listing, fields to controls | ~200 lines |
-| `src/lib/platform/outside/` | listen to Rust's events, answer through two commands; `browser.ts` does nothing | ~60 lines |
-| Rust listener (`src-tauri/src/outside.rs`) | connections and lines | ~80 lines |
-| Rust client (`cli.rs`) | connect, start the app, copy lines, exit code | ~80 lines |
+| `src/lib/platform/outside/` | one channel from Rust, one command back, an `AbortController` per call; `browser.ts` does nothing | ~80 lines |
+| Rust listener (`src-tauri/src/outside.rs`) | the socket path, connections and lines | ~200 lines, plus tests |
+| Rust client (`cli.rs`) | connect, start the app, copy lines, exit code | ~150 lines |
 
 ## Implementation plan
 
@@ -294,13 +312,42 @@ the layout.
 
 ### Phase 3: the command reaches the runner (macOS)
 
-- [ ] **3.1** `src-tauri/src/outside.rs`: bind the socket in setup, unlink a stale
-      one, emit lines to the main window, `outside_line` and `outside_end`
-      commands, close notice. Skip binding when the setting is off.
-- [ ] **3.2** `platform/outside/` contract, `native.ts`, `browser.ts`.
-- [ ] **3.3** `cli.rs`: a bare first word is a call; `whispering actions` lists;
-      start the app hidden when nothing listens; exit codes.
-- [ ] **3.4** Verify with `nc -U <socket>` and from a terminal.
+The listener binds when the page asks, not at startup. That removed the
+queue of lines for a page that is not ready, and the "page is ready"
+announcement: the socket existing means a page can answer.
+
+Invariants, each of which the code and its tests hold:
+
+1. A connection is accepted only while the main window's page listens. Rust
+   binds on `outside_listen`, and unbinds on `outside_stop` or when that
+   window starts loading a page (`Builder::on_page_load`, `Started`).
+2. One connection is one call: one request line in, zero or more update
+   lines and one answer line out, then the app closes it.
+3. A call lives as long as the page that took it. Stopping listening leaves
+   calls under way to answer; a page load closes them with no answer.
+4. The app's Rust moves lines and writes none of its own.
+5. Every request line the page is handed ends in exactly one answer line.
+   A line that is not `{"action": name, ...}` answers `NotStarted`.
+6. `outside.enabled` off means the page never asks, so no socket exists.
+   Start-up needs no queue: the client tries the connection again.
+
+- [x] **3.1** `src-tauri/src/outside.rs`: `outside_listen(events)` makes the
+      0700 folder, unlinks a socket left behind, binds, and sends each
+      call down the page's channel; `outside_send(id, line, last)` writes a
+      line, and `last` closes; `outside_stop(page)` stops the channel that
+      listens now; a page load stops listening and closes its calls.
+- [x] **3.2** `platform/outside/` contract, `native.ts`, `browser.ts`; the
+      layout listens while `outside.enabled` is on, with `call` from
+      `run.ts` as the answerer. An outside call is never toasted.
+- [x] **3.3** `cli.rs`: a bare first word is a call; `whispering actions`
+      lists; start the app hidden when nothing listens; exit codes.
+      `actions` is a reserved word the page answers as text, so the client
+      sends it like any call and knows nothing about it.
+- [ ] **3.4** Verified with `nc -U <socket>` and from a terminal against the
+      dev app: calls, the listing, `set`, a relative path (exit 2), Ctrl-C,
+      a reload mid-call (exit 1), the setting turned off (no socket, exit
+      2), and no TCP listener. Not yet verified: the hidden start, which
+      needs an installed build that LaunchServices knows.
 
 ### Phase 4: one path
 
@@ -315,7 +362,12 @@ the layout.
 
 ### Later
 
-- Linux socket path (`$XDG_RUNTIME_DIR`) and Windows named pipe.
+- Linux: the socket path (`$XDG_RUNTIME_DIR/<identifier>/`) and the client
+  compile there and are untested; a call there does not start the app.
+- Windows named pipe. Today the command says it cannot call on Windows and
+  exits 2, and the app listens to nothing.
+- A row for `outside.enabled` on a Settings screen. Today it is changed
+  through `set`, in the palette or from the command.
 - Updates for long actions (`transcribe-file` stages).
 
 ## Edge cases
@@ -323,16 +375,48 @@ the layout.
 ### The page reloads during a call
 
 1. A call is under way; the window reloads.
-2. Rust holds the connection; the page that would answer is gone.
-3. Rust closes every open connection when the page announces it is ready
-   again. The client reads a close without an answer as `Unreachable` and
+2. Tauri tells Rust the main window started loading a page. Rust removes
+   the socket and drops every call under way, which closes each connection.
+3. The client reads a close without an answer as "it may have run" and
    exits 1. Rust writes no frame of its own.
+4. The new page listens when its settings are read, and the socket is back.
+   A client that connects in between is refused and tries again.
 
 ### A call arrives before the page is ready
 
-1. The app was just started hidden.
-2. Rust queues lines until the page announces ready.
-3. The call runs; the client's retry window covers the start-up.
+1. The app was just started hidden; no page has listened yet.
+2. No socket exists, so the connection is refused. Nothing is queued.
+3. The client tries again every 100 ms for 5 s, which covers the start-up.
+
+### Listening stops during a call
+
+1. `whispering set '{"outside.enabled":false}'` turns calls off from outside.
+2. The page stops listening and Rust removes the socket, but the call under
+   way still answers, since the page that took it is still there. The
+   command exits 0.
+3. The next call is refused, waits 5 s, and exits 2 naming the setting.
+
+### Whispering did not stop cleanly
+
+1. The app is killed; its socket file is left behind.
+2. A connection to it is refused, as if it were missing.
+3. The next listen unlinks the file and binds again. The single-instance
+   plugin makes that app the only one running.
+
+### A caller closes its writing side
+
+1. `echo '{"action":"copy-latest"}' | nc -U <socket>` ends its input at once,
+   and macOS `nc` then closes the writing side of the connection.
+2. Rust cannot tell that from the caller leaving, so the page aborts the
+   call and the answer goes nowhere.
+3. The `whispering` client keeps its side open until the answer. With `nc`,
+   keep its input open: `(echo '...'; sleep 2) | nc -U <socket>`.
+
+### A request line is too long, or is not a call
+
+1. A line over 1 MiB closes the connection with no answer (exit 1).
+2. A line that is not JSON, or has no `action` name, answers `NotStarted`
+   (exit 2), as an unknown action does.
 
 ### Two calls at once, or a call during a take
 
@@ -361,8 +445,16 @@ the layout.
 
 ### The socket path is too long
 
-macOS limits a socket path to 104 bytes. Use `$TMPDIR/<identifier>/` with a short
-file name, and fail with a clear message if it is still too long.
+macOS limits a socket path to 104 bytes. The socket is
+`<this account's temporary folder>/<identifier>/actions.sock`, about 85
+bytes. Listening fails with a message naming the path and the limit if it is
+longer, and the layout shows it as a toast.
+
+The folder comes from the system (`confstr(_CS_DARWIN_USER_TEMP_DIR)`), not
+from `$TMPDIR`, which a sandboxed or nix shell replaces: the app and the
+command must work out the same path. WebKit already keeps a folder of the
+same name there for the app; the socket shares it, and listening sets its
+mode to 0700.
 
 ## Open questions
 
@@ -370,6 +462,9 @@ file name, and fail with a clear message if it is still too long.
    - (a) `whispering actions` is a reserved word, like `epicenter <app>`;
      (b) an action named `actions`.
    - **Recommendation**: (a). The listing is about the command, not the app.
+   - **Built**: (a). `call` in `run.ts` answers the word `actions` with the
+     list as text, in the format `epicenter <app>` prints. The client sends
+     it like any call.
 
 2. **Version skew.**
    - (a) The request line carries the client's version, and a mismatch answers
@@ -381,9 +476,20 @@ file name, and fail with a clear message if it is still too long.
    - **Recommendation**: a text box in the generic form, and keep the
      Settings screen's own pickers. Revisit if fields gain dynamic choices.
 
-4. **Does the hidden-start work with the macOS grants?** Verify in Phase 3
-   before relying on it. If not, the client exits 2 with "Open Whispering
-   first".
+4. **Does the hidden-start work with the macOS grants?** Still open. The
+   client runs `open -gj -b <bundle id> --args --hidden` and the app already
+   opens with no window for `--hidden`, but no installed build was on hand
+   to try it. In development the bundle id is not registered, so `open`
+   fails and the client exits 2 after 5 s with "Open Whispering".
+
+5. **Does macOS ever delete the socket file?** The system clears files in
+   the temporary folder that nothing has used for three days. If that can
+   take a bound socket from a Whispering left open for days, move the
+   socket to the app's data folder.
+
+6. **Should `transcribe-file` answer the text alone?** It answers
+   `{"text": ...}`, so the command prints JSON. A caller that wants the
+   words reads `.text`, or the action answers a string.
 
 ## Success criteria
 

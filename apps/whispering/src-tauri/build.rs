@@ -26,6 +26,9 @@ fn main() {
         "paste_allowed",
         "paste_ask",
         "paste",
+        "outside_listen",
+        "outside_stop",
+        "outside_send",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
         .expect("failed to build Whispering's Tauri manifest");
