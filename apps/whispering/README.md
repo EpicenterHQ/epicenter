@@ -354,6 +354,9 @@ again so the model cannot undo them.
   command palette lists every action in `actions.ts`, so adding an action
   adds it to the palette. The palette builds its forms from action input
   schemas, and `set` takes any setting defined in `data/settings.ts`.
+  `transcribe-file` answers a file's text through `textOf` and never
+  copies, pastes or saves, so a caller outside the window cannot type into
+  the app in front.
   The preview page hands the same screens a made-up view, so the pill, hold
   to talk and Hands-free can be designed and checked before they are built.
   Refused: screens importing

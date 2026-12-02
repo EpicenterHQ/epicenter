@@ -8,7 +8,7 @@
  * its `fix`, and leaves its `cause` behind, since an `Error` crosses as `{}`
  * and the message already says what the cause said.
  */
-import { defineAction, Err, Ok } from '@epicenter/app/action';
+import { defineAction, Err, field, Ok } from '@epicenter/app/action';
 import { Type } from 'typebox';
 import {
 	defineErrors,
@@ -18,7 +18,15 @@ import {
 import { runMutation, runQuery } from 'wellcrafted/query';
 import { type Result, tryAsync } from 'wellcrafted/result';
 import { SCHEMA } from './data/settings';
-import type { DictationFailure, HandsFree, Toggled } from './dictation-view';
+import type {
+	AudioSource,
+	DictationFailure,
+	Fix,
+	HandsFree,
+	Text,
+	TextFailure,
+	Toggled,
+} from './dictation-view';
 import { copyText } from './platform';
 import { queryClient, recordingsQueries, settingsMutations } from './queries';
 import { isShortcut } from './shortcut';
@@ -31,7 +39,15 @@ type Dictation = {
 		on: boolean,
 	): Promise<Result<{ listening: boolean }, DictationFailure>>;
 	handsFree(): HandsFree;
+	textOf(source: AudioSource): Promise<Result<Text, TextFailure>>;
 };
+
+/**
+ * An absolute path on macOS, Linux or Windows. The app's working folder is
+ * not the caller's, so a relative path would name some other file; Rust
+ * refuses one too, and this refuses it before anything runs.
+ */
+const ABSOLUTE_PATH = '^(/|[A-Za-z]:[\\\\/])';
 
 const CopyLatestError = defineErrors({
 	/** The recordings could not be listed. */
@@ -56,11 +72,15 @@ const SetError = defineErrors({
 });
 
 /** A dictation answer as an action answers it: the failure's name, message and fix, without its cause. */
-async function answered<T>(call: Promise<Result<T, DictationFailure>>) {
+async function answered<
+	T,
+	E extends { name: string; message: string; fix?: Fix },
+>(call: Promise<Result<T, E>>) {
 	const { data, error } = await call;
 	if (error === null) return Ok(data);
+	// Destructured, the name widens to string; it is still `E`'s fixed name.
 	const { name, message, fix } = error;
-	return Err({ name, message, fix });
+	return Err({ name: name as E['name'], message, fix });
 }
 
 export function createActions(dictation: Dictation) {
@@ -107,6 +127,20 @@ export function createActions(dictation: Dictation) {
 				if (error) return Err(error);
 				return Ok({ id: latest.id });
 			},
+		}),
+		'transcribe-file': defineAction({
+			description: 'Transcribe an audio file',
+			input: {
+				path: field.text({
+					description:
+						'The audio file to transcribe, as a full path like /Users/me/talk.m4a.',
+					pattern: ABSOLUTE_PATH,
+				}),
+			},
+			// Answers the text and nothing else: it saves no recording and
+			// never copies or pastes, so a caller cannot type into the app
+			// in front.
+			run: ({ path }) => answered(dictation.textOf({ kind: 'file', path })),
 		}),
 		set: defineAction({
 			description: 'Change one or more settings',

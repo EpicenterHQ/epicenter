@@ -276,19 +276,21 @@ the layout.
 
 ### Phase 2: actions that answer
 
-- [ ] **2.1** Split `transcribe` into `textOf(source, settings)` (hints,
+- [x] **2.1** Split `transcribe` into `textOf(source, settings)` (hints,
       transcribe, replace, cleanup) and delivery. `transcribe(id)` is `textOf`
       plus save and deliver; `transcribe-file` is `textOf` alone, so an outside
       call can never copy or paste.
-- [ ] **2.2** `ActionForm.svelte`; the palette opens it for an action with input.
-- [ ] **2.3** `set` over `settings.ts` `SCHEMA` (export it; make every key
+- [x] **2.2** `ActionForm.svelte`; the palette opens it for an action with input.
+- [x] **2.3** `set` over `settings.ts` `SCHEMA` (export it; make every key
       optional in the action's input; cover the `X | null` settings
       `microphone` and `recordings.keepDays`). It writes through the settings
       mutation in `queries.ts` so screens refresh, and makes the same shortcut
       check the Shortcuts screen makes.
-- [ ] **2.4** `transcribe-file` as an action: read a path, transcribe with the
-      chosen model, apply the dictionary and cleanup, return text. Needs a Rust
-      command in `local.rs` that takes a path, not a recording id.
+- [x] **2.4** `transcribe-file` as an action: read a path, transcribe with the
+      chosen model, apply the dictionary and cleanup, return text. Rust's
+      transcribe commands take an `AudioSource` (`audio.rs`), which refuses
+      a relative path or a file not named as audio; the action's input
+      refuses a relative path before anything runs.
 
 ### Phase 3: the command reaches the runner (macOS)
 

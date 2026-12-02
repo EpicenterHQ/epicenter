@@ -17,6 +17,8 @@ import { createRun } from './run';
 let run: ReturnType<typeof createRun<ActionName>>['run'];
 let files: typeof platformFiles;
 let write: ReturnType<typeof spyOn<typeof files, 'write'>>;
+/** The sources `textOf` was asked for. */
+const asked: unknown[] = [];
 
 beforeAll(async () => {
 	// The browser adapter asks for persistent storage when the module loads.
@@ -34,6 +36,10 @@ beforeAll(async () => {
 				cancel: async () => Ok({ cancelled: false }),
 				setHandsFree: async () => Ok({ listening: false }),
 				handsFree: () => ({ kind: 'off' }),
+				textOf: async (source) => {
+					asked.push(source);
+					return Ok({ text: 'hello' });
+				},
 			}),
 		));
 	} finally {
@@ -54,7 +60,10 @@ beforeEach(() => {
 	write = spyOn(files, 'write').mockResolvedValue(Ok(undefined));
 });
 
-afterEach(() => mock.restore());
+afterEach(() => {
+	mock.restore();
+	asked.length = 0;
+});
 
 describe('set', () => {
 	test('writes the requested settings and keeps the other saved settings', async () => {
@@ -110,5 +119,28 @@ describe('set', () => {
 			'recordings.keepDays': null,
 			'output.sounds': true,
 		});
+	});
+});
+
+describe('transcribe-file', () => {
+	test('answers the text of the file at an absolute path', async () => {
+		for (const path of ['/Users/me/talk.m4a', 'C:\\Users\\me\\talk.m4a']) {
+			expect(expectOk(await run('transcribe-file', { path }))).toEqual({
+				text: 'hello',
+			});
+		}
+		expect(asked).toEqual([
+			{ kind: 'file', path: '/Users/me/talk.m4a' },
+			{ kind: 'file', path: 'C:\\Users\\me\\talk.m4a' },
+		]);
+	});
+
+	test('refuses a relative path before transcribing anything', async () => {
+		for (const path of ['talk.m4a', './talk.m4a', '~/talk.m4a', '']) {
+			expect(expectErr(await run('transcribe-file', { path }))).toMatchObject({
+				name: 'NotStarted',
+			});
+		}
+		expect(asked).toEqual([]);
 	});
 });
