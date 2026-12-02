@@ -16,8 +16,9 @@ The landing Worker uses the `build.command` in `apps/landing/wrangler.jsonc` for
 ### Package releases
 
 No workflow builds or publishes `@epicenter/core`. It holds the library and
-the `epicenter` command, and is the one package an Epicenter depends on; it is
-not on npm yet.
+the `epicenter` command, and is the one package an Epicenter depends on. The
+owner publishes it by hand; [its release rules](../../packages/core/README.md#releases)
+say how.
 
 ### Web Deployment (Cloudflare Workers)
 
