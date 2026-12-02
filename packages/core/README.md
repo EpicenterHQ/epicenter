@@ -198,6 +198,23 @@ Each call resolves to a Result typed by the action. Pass
 abandon the call; abandoning aborts the action's `signal` and answers
 Unreachable.
 
+A UI that uses TanStack Query connects through `@epicenter/core/query`
+instead. Each action is the same call, plus options for TanStack:
+
+```ts
+import { connectQueries } from '@epicenter/core/query';
+
+const writing = connectQueries<typeof home>().writing;
+createQuery(() => writing.page.query({ id }));        // key ['writing', 'page', [{ id }]]
+createMutation(() => writing['add-page'].mutation);   // key ['writing', 'add-page']
+await writing.add({ body: 'Fares drop in late March' });
+```
+
+`key` is the start of every cached answer of an action, for invalidating
+them. An `Err` reaches TanStack's error channel with the action's typed
+error. This entry needs `@tanstack/query-core`; `@epicenter/core/client`
+does not.
+
 ## Files
 
 A file's link is its path in the home, so a UI shows one with:
@@ -355,6 +372,17 @@ a rule here in the same pull request as the code.
   action decides which it is.
   Refused: aborting every action when its caller leaves; a stream that ends
   on a timer, which repeats the UI's own reconnect deadline on the server.
+- **`connectQueries` keys each action by its app's and its own name as
+  defined, and the UI chooses query or mutation where it uses one.** The
+  client already holds both names, since it posts to them, so a UI never
+  lists its actions again to get a cache key, and Go to Definition from
+  `writing['add-page']` lands on the action. Whether a call is observed or
+  run belongs to the UI: an action that writes a cache can still be read
+  as a query. It is its own entry, so a UI without TanStack Query never
+  loads it.
+  Refused: camelCase aliases for kebab-case names, a third spelling of
+  each name; an action declaring itself a read or a write; options on
+  `connect` itself, which would load TanStack into every UI.
 - **An action writes files and makes no commit and takes no lock. No
   command commits, stages or pushes.** Only the person or their agent knows
   why a change was made, and a commit per action could sweep in someone

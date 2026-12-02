@@ -106,9 +106,16 @@
         "wellcrafted": "catalog:",
       },
       "devDependencies": {
+        "@tanstack/query-core": "catalog:",
         "@types/bun": "catalog:",
         "typescript": "catalog:",
       },
+      "peerDependencies": {
+        "@tanstack/query-core": "^5.102.0",
+      },
+      "optionalPeers": [
+        "@tanstack/query-core",
+      ],
     },
     "packages/ui": {
       "name": "@epicenter/ui",
@@ -161,6 +168,7 @@
     "@sveltejs/kit": "3.4.0",
     "@sveltejs/vite-plugin-svelte": "^7.3.0",
     "@tailwindcss/vite": "^4.1.11",
+    "@tanstack/query-core": "^5.102.0",
     "@tanstack/svelte-query": "^6.4.1",
     "@tauri-apps/api": "^2.12.0",
     "@tauri-apps/cli": "^2.12.0",
