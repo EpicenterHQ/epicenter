@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Button } from '@epicenter/ui/button';
+	import * as Dialog from '@epicenter/ui/dialog';
 	import { Input } from '@epicenter/ui/input';
 	import { Label } from '@epicenter/ui/label';
 	import * as Select from '@epicenter/ui/select';
@@ -98,15 +99,15 @@
 	}
 </script>
 
-<form class="flex min-h-0 flex-col" onsubmit={submit}>
-	<div class="min-h-0 flex-1 overflow-y-auto px-4">
+<form class="flex min-h-0 flex-col gap-4" onsubmit={submit}>
+	<div class="min-h-0 space-y-4 overflow-y-auto p-1">
 		{#each fields as { key, id, required, description, nullable, choices, type, minimum, maximum } (key)}
 			{@const mode = modes.get(key)}
 			{@const included = required || mode !== undefined}
 			{@const disabled = !included || mode === 'null'}
 			{@const describedBy = description ? `${id}-help` : undefined}
 			{@const choice = selections.get(key)}
-			<div class="grid gap-2 border-t py-3">
+			<div class="grid gap-2">
 				<div class="flex items-center justify-between gap-2">
 					<Label for={id} class="min-w-0 break-all">
 						{key}
@@ -141,9 +142,11 @@
 							{choices.find((item) => item.id === choice)?.label ?? 'Choose a value'}
 						</Select.Trigger>
 						<Select.Content>
-							{#each choices as item (item.id)}
-								<Select.Item value={item.id} label={item.label}>{item.label}</Select.Item>
-							{/each}
+							<Select.Group>
+								{#each choices as item (item.id)}
+									<Select.Item value={item.id} label={item.label}>{item.label}</Select.Item>
+								{/each}
+							</Select.Group>
 						</Select.Content>
 					</Select.Root>
 				{:else if type === 'boolean'}
@@ -179,7 +182,7 @@
 			</div>
 		{/each}
 	</div>
-	<footer class="flex justify-end border-t p-3">
+	<Dialog.Footer>
 		<Button type="submit" disabled={running}>{running ? 'Running…' : 'Run action'}</Button>
-	</footer>
+	</Dialog.Footer>
 </form>

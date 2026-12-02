@@ -378,5 +378,5 @@
 </QueryClientProvider>
 
 <ConfirmationDialog />
-<CommandPalette {perform} />
+<CommandPalette {perform} settings={settings.data} />
 <Toaster offset={16} closeButton />

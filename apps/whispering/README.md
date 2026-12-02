@@ -75,8 +75,9 @@ src/
     (app)/                   the main window (a route group: no part of any address)
       +layout.svelte         the sidebar frame; hands the screens the real dictation and `perform`, maps the shortcuts, shows the toasts
       +page.svelte           Home: the recorder or the first run, what dictation needs, the latest take
-      CommandPalette.svelte  searches and runs actions with ⌘K or Ctrl+K
+      CommandPalette.svelte  searches grouped actions and pages with ⌘K or Ctrl+K
       ActionForm.svelte      builds a form from an action's input schema
+      navigation.ts          names and routes shared by the sidebar, settings, and palette
       recordings/            the list and the reading pane, chosen by `?id=`
       Page.svelte            a page that scrolls as one column, under its name
       PageHeader.svelte      a page's name and the line under it
@@ -395,8 +396,11 @@ again so the model cannot undo them.
   and what dictation still needs are read methods; Record, Stop, Cancel and
   Hands-free are actions a screen runs through `perform`, and the view
   keeps only dismissing an outcome, opening a page, and Transcribe. The
-  command palette lists every action in `actions.ts`, so adding an action
-  adds it to the palette. The palette builds its forms from action input
+  command palette lists every action in `actions.ts` and links to Home,
+  Recordings, and the settings sections. The palette's names and icons live
+  in its palette table, and the action descriptions are for the `whispering`
+  command and agents. Adding an action requires an entry in that table.
+  The palette builds its forms from action input
   schemas and shows what an action run from a form answered, text as it is
   and anything else as JSON, with a Copy button; the layout hands it
   `perform` directly, since it alone reads the answer. `set` takes any
