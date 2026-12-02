@@ -42,7 +42,10 @@ type Failure<A> = Exclude<Awaited<ReturnType<ActionCall<A>>>['error'], null>;
 export type QueryAction<A, TApp, TName> = ActionCall<A> & {
 	/** The start of every cached answer of this action, for invalidating them all. */
 	key: readonly [TApp, TName];
-	/** Options that observe this action's answer to `input`, keyed `[app, action, [input]]`. */
+	/**
+	 * Options that observe this action's answer to `input`, keyed
+	 * `[app, action, [input]]`. A left-out input is keyed `{}`, as it is sent.
+	 */
 	query(
 		...input: InputArg<A>
 	): ReturnType<
@@ -51,7 +54,7 @@ export type QueryAction<A, TApp, TName> = ActionCall<A> & {
 			Failure<A>,
 			ActionOutput<A>,
 			ActionOutput<A>,
-			readonly [TApp, TName, InputArg<A>]
+			readonly [TApp, TName, [ActionInput<A>]]
 		>
 	>;
 	/** Options that run this action with the mutation's variables as its input, keyed `[app, action]`. */
@@ -87,10 +90,10 @@ export function connectQueries<H extends Epicenter>({
 		const key = [app, action] as const;
 		return Object.assign(call, {
 			key,
-			query: (...input: [input?: unknown]) =>
+			query: (input: unknown = {}) =>
 				resultQueryOptions({
-					queryKey: [...key, input],
-					queryFn: () => call(...input),
+					queryKey: [...key, [input]],
+					queryFn: () => call(input),
 				}),
 			mutation: resultMutationOptions({
 				mutationKey: key,

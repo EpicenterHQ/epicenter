@@ -10,11 +10,13 @@ import { actionPath, postAction } from './call.ts';
 
 /**
  * A Proxy whose every string key but `then` is `make(key)`, made once per
- * key so the same name is the same value, and which has nothing else.
+ * key so the same name is the same value. Any other name is an action:
+ * the page imports its home only as a type, so there is no list to check.
+ * `then` is refused so that awaiting the client is never a call.
  */
 function lazyKeys<T>(make: (name: string) => T) {
 	const made = new Map<string, T>();
-	return new Proxy(Object.create(null) as Record<string, T>, {
+	return new Proxy({} as Record<string, T>, {
 		get(_target, key) {
 			if (typeof key !== 'string' || key === 'then') return undefined;
 			if (!made.has(key)) made.set(key, make(key));

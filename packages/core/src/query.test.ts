@@ -37,6 +37,11 @@ function flights({ watches }: typeof data) {
 					return Ok({ to: found.to, nights: found.nights });
 				},
 			}),
+			count: defineAction({
+				description: 'How many trip ideas there are',
+				input: { to: field.text({ optional: true }) },
+				run: async () => Ok(0),
+			}),
 			'add-idea': defineAction({
 				description: 'Add a trip idea',
 				input: { id: field.text(), to: field.text() },
@@ -70,6 +75,8 @@ test('keys are the app and action names as defined, then the input', () => {
 		'flights',
 		'add-idea',
 	]);
+	// A left-out input is sent as {}, so it is cached as {} too.
+	expect(trips.count.query().queryKey).toEqual(trips.count.query({}).queryKey);
 	expect(trips.idea).toBe(trips.idea);
 });
 
