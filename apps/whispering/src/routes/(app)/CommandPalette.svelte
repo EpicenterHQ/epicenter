@@ -106,7 +106,7 @@
 									value={item.title}
 									keywords={[name, ...(item.keywords ?? [])]}
 									onSelect={() => {
-									open = false;
+										open = false;
 										perform(name);
 									}}
 								>
@@ -128,7 +128,7 @@
 									value={item.label}
 									keywords={[heading]}
 									onSelect={() => {
-									open = false;
+										open = false;
 										void goto(item.href);
 									}}
 								>
