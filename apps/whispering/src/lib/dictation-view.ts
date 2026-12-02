@@ -7,18 +7,20 @@
  * screens a made-up one, so every state can be seen without a microphone.
  *
  * ```txt
- *  shortcut / hold / voice / button
- *            │
- *            ▼
+ *  button · pill · shortcut ── perform (run.ts) ──┐
+ *  hold-to-talk keys ─────────────────────────────┤
+ *                                                 ▼
  *   dictation.svelte.ts  ── records, transcribes, cleans up, delivers
  *            │
- *            ▼  DictationView (read methods + a few actions)
+ *            ▼  DictationView (read methods, plus dismiss and show)
  *            │
  *   Home · strip · pill · sidebar status
  * ```
  *
- * Dictation tells a person nothing itself: `(app)/+layout.svelte` shows a
- * failed call's answer, and a toast for each new `outcome()`.
+ * A screen changes a take by calling an action through `perform`
+ * (`run.ts`), never through this view. Dictation tells a person nothing
+ * itself: `(app)/+layout.svelte` shows a failed call's answer, and a toast
+ * for each new `outcome()`.
  *
  * Readers call the methods inside a template or `$derived`; each answers the
  * current value and Svelte tracks it.
@@ -27,10 +29,8 @@ import { createContext } from 'svelte';
 
 /** What started a take. */
 export type Trigger =
-	/** The Record button in the window. */
-	| 'button'
-	/** The start-and-stop shortcut, from any app. */
-	| 'shortcut'
+	/** `toggle-recording`: the Record button, the start-and-stop shortcut, the pill, or another call. */
+	| 'toggle'
 	/** The hold-to-talk shortcut: the take lasts while the key is down. */
 	| 'hold'
 	/** Hands-free heard speech. */
@@ -123,6 +123,31 @@ export type FailedReason =
 /** Where a person goes to fix something: a link in the window. */
 export type Fix = { label: string; href: string };
 
+/** Which step a dictation call failed at. */
+export type FailedStep =
+	| 'RecordingNotStarted'
+	| 'ListeningNotStarted'
+	| 'RecordingNotFinished'
+	| 'RecordingNotStopped'
+	| 'RecordingNotSaved'
+	| 'RecordingNotDeleted'
+	| 'OldRecordingsNotDeleted'
+	| 'CleanedTextNotSaved';
+
+/**
+ * A dictation call's failure: the step, what went wrong at it, and where
+ * to fix it when Settings can. `dictation.svelte.ts` makes each one, with
+ * its cause beside it for the log.
+ */
+export type DictationFailure = {
+	name: FailedStep;
+	message: string;
+	fix?: Fix;
+};
+
+/** What `toggle-recording` answers: whether a take records now, and the id of the one it saved. */
+export type Toggled = { recording: true } | { recording: false; id?: string };
+
 /**
  * One thing dictation still needs before it works end to end. Home says
  * each one, and the sidebar marks Settings while there is any.
@@ -159,16 +184,10 @@ export type DictationView = {
 	/** Whether the recording `id`'s text is with the cleanup model now. */
 	isCleaning(id: string): boolean;
 
-	/** Start a take from the window, or stop the one under way. */
-	toggle(): void;
-	/** Stop the take under way and throw it away: nothing is kept or transcribed. */
-	cancel(): void;
 	/** Clear the latest take's outcome, once the person has seen it. */
 	dismiss(): void;
 	/** Bring Whispering's window forward, at `href` (an address in the app, such as `/settings/microphone`). */
 	show(href: string): void;
-	/** Turn hands-free on or off; does nothing while it is unavailable. */
-	setHandsFree(on: boolean): void;
 	/** Transcribe the recording `id` again, then clean up and deliver it. */
 	transcribe(id: string): void;
 	/** Drop any transcription of `id` under way; call before deleting it. */

@@ -2,8 +2,9 @@
 	The main window's frame: the sidebar, and the strip that shows a take
 	under way on any screen but Home, which shows its own. It hands the
 	screens the real dictation (`DictationView`), adding what dictation still
-	needs, which it reads from the settings, and keeps the floating pill's
-	window told.
+	needs, which it reads from the settings, and the actions they call
+	(`perform`). It says what each global shortcut does, keeps the floating
+	pill's window told, and runs what the pill sends back.
 -->
 <script lang="ts">
 	import { ConfirmationDialog } from '@epicenter/ui/confirmation-dialog';
@@ -18,11 +19,22 @@
 	import { Err, type Result } from 'wellcrafted/result';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { type DictationFailure, dictation } from '#lib/dictation.svelte.ts';
+	import { type ActionName, type CopyLatestFailure, createActions } from '#lib/actions.ts';
+	import { dictation } from '#lib/dictation.svelte.ts';
 	import { transcriber } from '#lib/data/settings.ts';
-	import { type DictationView, type Fix, type Keys, type Need, type Outcome, setDictation } from '#lib/dictation-view.ts';
+	import {
+		type DictationFailure,
+		type DictationView,
+		type Fix,
+		type Keys,
+		type Need,
+		type Outcome,
+		setDictation,
+	} from '#lib/dictation-view.ts';
 	import { local, paste, pill, shortcuts } from '#lib/platform/index.ts';
 	import type { EndedReason } from '#lib/platform/recorder/recorder.ts';
+	import type { ShortcutName } from '#lib/platform/shortcuts/shortcuts.ts';
+	import { createRun, setActions } from '#lib/run.ts';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
 	import { shortcutHolds } from '#lib/shortcut-holds.svelte.ts';
 	import { runQuery } from 'wellcrafted/query';
@@ -37,21 +49,21 @@
 		fix && { label: 'Open settings', onClick: () => void goto(fix.href) };
 
 	/**
-	 * Tell a person a call failed: "Could not <label>", the failure's
-	 * message, and a button to where it can be fixed when it carries one.
-	 * A call that worked says nothing here.
+	 * Tell a person a call failed: `title`, the failure's message, and a
+	 * button to where it can be fixed when it carries one. A call that
+	 * worked says nothing here.
 	 */
-	function showAnswer(label: string, result: Result<unknown, { message: string; fix?: Fix }>) {
+	function showAnswer(title: string, result: Result<unknown, { message: string; fix?: Fix }>) {
 		if (result.error === null) return;
 		const { message, fix } = result.error;
-		toast.error(`Could not ${label}`, {
+		toast.error(title, {
 			description: message,
 			action: fix && { label: fix.label, onClick: () => void goto(fix.href) },
 		});
 	}
 
-	/** What each dictation failure was doing, as a person reads it after "Could not". */
-	const DOING = {
+	/** What each failure an action or dictation names was doing, as a person reads it after "Could not". */
+	const DOING: Record<string, string> = {
 		RecordingNotStarted: 'start recording',
 		ListeningNotStarted: 'start listening',
 		RecordingNotFinished: 'finish the recording',
@@ -60,12 +72,33 @@
 		RecordingNotDeleted: 'throw the recording away',
 		OldRecordingsNotDeleted: 'delete old recordings',
 		CleanedTextNotSaved: 'save the cleaned-up text',
-	} satisfies Record<DictationFailure['name'], string>;
+		RecordingsNotRead: 'read your recordings',
+		NothingToCopy: 'copy the latest transcript',
+		TranscriptNotCopied: 'copy the transcript',
+	} satisfies Record<DictationFailure['name'] | CopyLatestFailure['name'], string>;
 
 	/** Show a dictation call's answer, titled by the step that failed. */
 	function showDictation(result: Result<unknown, DictationFailure>) {
-		if (result.error) showAnswer(DOING[result.error.name], result);
+		if (result.error) showAnswer(`Could not ${DOING[result.error.name]}`, result);
 	}
+
+	const { run, listing } = createRun(createActions(dictation));
+
+	/**
+	 * Run the action `name`, and show its answer when it fails: titled by
+	 * the step that failed when Whispering names it, else by what the action
+	 * does, as when its input did not fit.
+	 */
+	async function perform(name: ActionName, input?: unknown) {
+		const answer = await run(name, input);
+		if (answer.error === null) return;
+		const doing = DOING[answer.error.name];
+		// The pill sends a name over an event, so one this page lacks is titled by itself.
+		const description = listing.find((listed) => listed.name === name)?.description ?? name;
+		// A Whispering action's error carries its fix as `fix`, or none.
+		showAnswer(doing ? `Could not ${doing}` : description, answer);
+	}
+	setActions({ perform: (name, input) => void perform(name, input), listing });
 
 	/** Why the microphone ended a take on its own. */
 	const ENDED: Record<EndedReason, string> = {
@@ -78,7 +111,7 @@
 	/** Copy a take's original words, the server's own, instead of the cleaned-up text. */
 	async function copyOriginal(text: string) {
 		const copied = await dictation.copy(text);
-		if (copied.error) return showAnswer('copy the original', copied);
+		if (copied.error) return showAnswer('Could not copy the original', copied);
 		toast.success('Copied the original');
 	}
 
@@ -228,14 +261,11 @@
 				: undefined,
 	});
 	const needs = $derived<Need[]>([...transcriptionNeeds, ...pasteNeed]);
-	/** The screens' dictation: each call's failure is shown here, so a screen only calls. */
+	/** The screens' dictation: what they read, and the two things they do that change no take. */
 	const view: DictationView = {
 		...dictation,
 		needs: () => needs,
 		keys: () => keys,
-		toggle: () => void dictation.toggle().then(showDictation),
-		cancel: () => void dictation.cancel().then(showDictation),
-		setHandsFree: (on) => void dictation.setHandsFree(on).then(showDictation),
 		show: (href) => void goto(href),
 	};
 	setDictation(view);
@@ -271,7 +301,18 @@
 			cancel: cancelKeys,
 		});
 	});
-	$effect(() => shortcuts.onPress((name, down) => void dictation.press(name, down)?.then(showDictation)));
+	/** What each global shortcut runs as it goes down; hold-to-talk is apart, since it needs the key coming up too. */
+	const SHORTCUT = {
+		toggle: 'toggle-recording',
+		cancel: 'cancel-recording',
+		handsFree: 'toggle-hands-free',
+	} satisfies Record<Exclude<ShortcutName, 'hold'>, ActionName>;
+	$effect(() =>
+		shortcuts.onPress((name, down) => {
+			if (name === 'hold') return void dictation.hold(down)?.then(showDictation);
+			if (down) void perform(SHORTCUT[name]);
+		}),
+	);
 
 	const pillOn = $derived(settings.data?.['output.pill'] ?? true);
 	// The floating pill shows the take from any app and sends back what was
@@ -290,10 +331,8 @@
 	});
 	$effect(() =>
 		pill.onAction((action) => {
-			if (action.kind === 'toggle') view.toggle();
-			else if (action.kind === 'cancel') view.cancel();
+			if (action.kind === 'run') void perform(action.name, action.input);
 			else if (action.kind === 'dismiss') view.dismiss();
-			else if (action.kind === 'setHandsFree') view.setHandsFree(action.on);
 			else view.show(action.href);
 		}),
 	);

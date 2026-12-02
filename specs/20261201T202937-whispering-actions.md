@@ -244,7 +244,7 @@ Order matters: an action can only answer once dictation returns Results, and
 dictation cannot call a runner built from itself, so the shortcut map moves to
 the layout.
 
-- [ ] **1.1** `packages/app`: new web-safe `src/run.ts` with `runAction(found,
+- [x] **1.1** `packages/app`: new web-safe `src/run.ts` with `runAction(found,
       input, options)` holding `inputProblem`, the run, and `answerOf`;
       `command/run.ts` `callAction` keeps lookup, program problem, and the log,
       then calls it; `schedules.ts` imports `inputProblem` from it; `./action`
@@ -258,15 +258,15 @@ the layout.
       what happens after a call returned. `Outcome` gains what the removed
       toasts carried (no speech, not cleaned up with the original, mid-take
       warnings).
-- [ ] **1.4** `src/lib/actions.ts` (`toggle-recording`, `cancel-recording`,
+- [x] **1.4** `src/lib/actions.ts` (`toggle-recording`, `cancel-recording`,
       `toggle-hands-free`, `copy-latest`) and `src/lib/run.ts`
       (`createRun(actions)`, unknown name answers `NotStarted` with
       `next: 'whispering actions'`); the layout builds both and puts `perform`
       in context.
-- [ ] **1.5** The layout's shortcut map replaces `press`: `hold` goes to
+- [x] **1.5** The layout's shortcut map replaces `press`: `hold` goes to
       `dictation.hold(down)`, the rest to `perform(SHORTCUT[name])`. Merge the
       `'button'` and `'shortcut'` triggers; no reader tells them apart.
-- [ ] **1.6** Screens and the pill call `perform`; `DictationView` becomes
+- [x] **1.6** Screens and the pill call `perform`; `DictationView` becomes
       read-only plus `dismiss`; `PillAction` becomes a call; update the
       preview page's made-up view.
 - [ ] **1.7** ⌘K palette with `Command.Dialog` listing every action; no-input

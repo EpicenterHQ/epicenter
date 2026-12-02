@@ -66,7 +66,7 @@ src/
     Pill.svelte              the floating pill, shared by its window and the preview
     pill/                    the pill's own window; shows what the main window sends
     (app)/                   the main window (a route group: no part of any address)
-      +layout.svelte         the sidebar frame; hands the screens the real dictation and shows its toasts
+      +layout.svelte         the sidebar frame; hands the screens the real dictation and `perform`, maps the shortcuts, shows the toasts
       +page.svelte           Home: the recorder or the first run, what dictation needs, the latest take
       recordings/            the list and the reading pane, chosen by `?id=`
       Page.svelte            a page that scrolls as one column, under its name
@@ -74,6 +74,8 @@ src/
       settings/<section>/    one page per settings section, built of SettingsSection and SettingsRow
       preview/               development only: the screens fed a made-up dictation
   lib/
+    actions.ts               every action a screen, the pill or a shortcut runs, as Epicenter actions
+    run.ts                   finds, checks and runs an action by name; `perform` reaches screens through context
     dictation-view.ts        what a screen may know about dictation (`DictationView`)
     dictation.svelte.ts      live state, hands-free, and record → save → transcribe → clean up → deliver
     queries.ts               the cache: TanStack Query over data/, keys, models, and microphones
@@ -336,8 +338,9 @@ again so the model cannot undo them.
 
 - **Screens read dictation through `DictationView` from context, never the
   module.** The take, the level, Hands-free, what became of the last take,
-  and what dictation still needs are read methods; Record, Stop and
-  Transcribe are its only actions. The preview page hands the same screens a
+  and what dictation still needs are read methods; Record, Stop, Cancel and
+  Hands-free are actions a screen runs through `perform`, and the view
+  keeps only dismissing an outcome, opening a page, and Transcribe. The preview page hands the same screens a
   made-up view, so the pill, hold to talk and Hands-free can be designed and
   checked before they are built. Refused: screens importing
   `dictation.svelte.ts`, which ties every state they show to a microphone

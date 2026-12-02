@@ -13,9 +13,13 @@ rules keep that one page from asking where it runs. The
 - `src/lib/queries.ts` is the only cache. Screens read through its queries
   and write through its mutations; every write refreshes every query.
 - `src/lib/dictation.svelte.ts` is the one place the record, save,
-  transcribe, clean up and deliver sequence is written, and what each
-  global shortcut does; `src/lib/cleanup.ts`
-  holds its pure rules.
+  transcribe, clean up and deliver sequence is written; `src/lib/cleanup.ts`
+  holds its pure rules. What each global shortcut does is the shortcut map
+  in `(app)/+layout.svelte`.
+- Screens, the pill and the shortcuts change a take by running an action
+  (`src/lib/actions.ts`) through `perform` from `getActions()`
+  (`src/lib/run.ts`), never by calling dictation. Hold-to-talk is the one
+  exception: the layout hands its key down and up to `dictation.hold`.
 - Screens read dictation through `getDictation()` (`DictationView` in
   `src/lib/dictation-view.ts`); only `(app)/+layout.svelte` imports
   `dictation.svelte.ts`.

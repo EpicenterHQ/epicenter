@@ -1,0 +1,86 @@
+/**
+ * The runner: find an action by name, check its input, run it, and answer
+ * the `{ data, error }` every caller gets. It wraps `runAction` from
+ * `@epicenter/app/action`, so a call here answers as `epicenter serve`
+ * answers. TypeBox's `Compile` falls back to a check without `eval`, so the
+ * input checks work under the page's content security policy.
+ *
+ * Screens call actions through `perform` from `getActions()`, which the main
+ * window's layout sets: it runs the action and shows a failed answer.
+ */
+import {
+	type Action,
+	ActionError,
+	type Answer,
+	type CallOptions,
+	runAction,
+} from '@epicenter/app/action';
+import { createContext } from 'svelte';
+import type { TSchema } from 'typebox';
+import { Compile } from 'typebox/compile';
+import type { ActionName } from './actions';
+
+/** One action as the palette and `whispering actions` list it. */
+export type Listed = {
+	name: string;
+	description: string;
+	input: Action['input'];
+};
+
+/**
+ * Compile each action's input check once, and answer a runner over them
+ * and the listing. An action whose input does not compile throws here, as
+ * the window opens: that is a bug in `actions.ts`, not a call that failed.
+ */
+export function createRun(actions: Record<string, Action>) {
+	const found = new Map(
+		Object.entries(actions).map(([name, action]) => [
+			name,
+			{ action, check: Compile(action.input as TSchema), name },
+		]),
+	);
+	const names = [...found.keys()];
+	return {
+		/** Every action, by name, with its description and its input as JSON Schema. */
+		listing: Object.entries(actions).map(
+			([name, { description, input }]): Listed => ({
+				name,
+				description,
+				input,
+			}),
+		),
+		/**
+		 * Run the action `name` with `input`. An unknown name answers
+		 * `NotStarted`, naming the actions there are.
+		 */
+		run(
+			name: string,
+			input: unknown = {},
+			options?: CallOptions<unknown>,
+		): Promise<Answer> {
+			const action = found.get(name);
+			if (!action)
+				return Promise.resolve(
+					ActionError.NotStarted({
+						message: `Whispering has no action "${name}"; it has ${names.join(', ')}`,
+						next: 'whispering actions',
+					}),
+				);
+			return runAction(action, input, options);
+		},
+	};
+}
+
+/** What screens call actions through: `perform`, and the listing for the palette. */
+export type ActionsView = {
+	/**
+	 * Run the action `name` with `input` (`{}` when absent), and show a
+	 * person its answer when it fails. A screen only calls.
+	 */
+	perform(name: ActionName, input?: unknown): void;
+	/** Every action the palette offers. The pill's window offers none. */
+	listing: Listed[];
+};
+
+/** The actions the screens under a layout call; the main window's layout sets the real ones. */
+export const [getActions, setActions] = createContext<ActionsView>();

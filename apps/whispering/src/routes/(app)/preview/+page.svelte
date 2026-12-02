@@ -1,8 +1,9 @@
 <!--
 	Development only. Home's recorder, the line saying what dictation needs,
 	the first-run panel, and the pill, handed a made-up `DictationView`
-	instead of the real one, so every state can be seen without a
-	microphone (hold to talk, Hands-free, a paste that fell back). The
+	instead of the real one, and actions that do nothing, so every state
+	can be seen without a microphone (hold to talk, Hands-free, a paste that
+	fell back). The
 	screens cannot tell the difference: that is the line between what they
 	show and how dictation happens.
 -->
@@ -20,6 +21,7 @@
 	import { setDictation } from '#lib/dictation-view.ts';
 	import { goto } from '$app/navigation';
 	import { pill } from '#lib/platform/index.ts';
+	import { setActions } from '#lib/run.ts';
 	import FirstRun from '../FirstRun.svelte';
 	import NeedsLine from '../NeedsLine.svelte';
 	import Pill from '../../Pill.svelte';
@@ -52,9 +54,9 @@
 	const SCENES: Scene[] = [
 		READY,
 		{ label: 'Needs fixing', needs: [SERVER, ACCESSIBILITY] },
-		{ label: 'Recording (shortcut)', take: { kind: 'recording', startedAt: started, trigger: 'shortcut' } },
+		{ label: 'Recording', take: { kind: 'recording', startedAt: started, trigger: 'toggle' } },
 		{ label: 'Recording (held key)', take: { kind: 'recording', startedAt: started, trigger: 'hold' } },
-		{ label: 'Recording, silent mic', take: { kind: 'recording', startedAt: started, trigger: 'button' }, silent: true },
+		{ label: 'Recording, silent mic', take: { kind: 'recording', startedAt: started, trigger: 'toggle' }, silent: true },
 		{ label: 'Hands-free, listening', handsFree: { kind: 'listening' } },
 		{ label: 'Hands-free, heard speech', handsFree: { kind: 'listening' }, take: { kind: 'recording', startedAt: started, trigger: 'voice' } },
 		{ label: 'Saving', take: { kind: 'stopping' } },
@@ -95,16 +97,15 @@
 		needs: () => shown().needs ?? [],
 		isTranscribing: () => false,
 		isCleaning: () => shown().cleaning ?? false,
-		toggle: () => {},
-		cancel: () => {},
 		dismiss: () => (scene = READY),
 		show: (href) => void goto(href),
-		setHandsFree: () => {},
 		transcribe: () => {},
 		forget: () => {},
 	});
 	const view = viewOf(() => scene, () => pickedAt);
 	setDictation(view);
+	// The layout's actions would record for real; here Stop, Cancel and the switch do nothing.
+	setActions({ perform: () => {}, listing: [] });
 
 	/**
 	 * In the desktop app, also send the chosen state to the real floating

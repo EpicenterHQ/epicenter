@@ -32,11 +32,13 @@ import {
 import { cleanupServer, DEFAULTS, transcriber } from './data/settings';
 import { CLEANUP_PROMPT, DICTIONARY } from './data/text-files';
 import type {
+	DictationFailure,
 	Fix,
 	HandsFree,
 	NotCleaned,
 	Outcome,
 	Take,
+	Toggled,
 	Trigger,
 } from './dictation-view';
 import { copyText, local, media, paste, recorder, servers } from './platform';
@@ -47,7 +49,6 @@ import {
 	type RecorderError,
 	type StoppedRecording,
 } from './platform/recorder/recorder';
-import type { ShortcutName } from './platform/shortcuts/shortcuts';
 import {
 	queryClient,
 	recordingsMutations,
@@ -105,8 +106,9 @@ const microphoneFix = (cause: RecorderError) =>
 		: undefined;
 
 /**
- * What a dictation call can fail at. Each name is the step that failed, and
- * the message is the cause's own, so it says what went wrong at that step.
+ * What a dictation call can fail at. Each name is the step that failed
+ * (`FailedStep` in `dictation-view.ts` lists them for the screens), and the
+ * message is the cause's own, so it says what went wrong at that step.
  */
 const DictationError = defineErrors({
 	/** The microphone did not open for a take. */
@@ -152,8 +154,6 @@ const DictationError = defineErrors({
 		cause,
 	}),
 });
-export type DictationFailure = InferErrors<typeof DictationError>;
-
 const CopyError = defineErrors({
 	CopyFailed: ({ cause }: { cause: unknown }) => ({
 		message: `The transcript is saved, but it could not be copied: ${extractErrorMessage(cause)}`,
@@ -162,11 +162,11 @@ const CopyError = defineErrors({
 });
 export type CopyFailed = InferErrors<typeof CopyError>;
 
-/** A dictation call's answer. */
+/**
+ * A dictation call's answer. Its error is one of `DictationError`'s, typed
+ * as the screens know it, so a name missing from `FailedStep` does not build.
+ */
 type Answer<T> = Promise<Result<T, DictationFailure>>;
-
-/** What `toggle` answers: whether a take records now, and the id of the one it saved. */
-export type Toggled = { recording: true } | { recording: false; id?: string };
 
 /**
  * Something no caller is waiting on, for the layout to tell a person.
@@ -694,19 +694,18 @@ function createDictation() {
 	}
 
 	/**
-	 * Start a take, or stop the one under way; `trigger` says what asked.
-	 * While hands-free listens, it turns hands-free off. Answers once the
+	 * Start a take, or stop the one under way. While hands-free listens, it turns hands-free off. Answers once the
 	 * take state changed: recording when the microphone opened, or not
 	 * recording with the saved take's id. While a take is starting or
 	 * stopping, it answers where that change is headed.
 	 */
-	async function toggle(trigger: Trigger = 'button'): Answer<Toggled> {
+	async function toggle(): Answer<Toggled> {
 		if (listening) {
 			const { error } = await setHandsFree(false);
 			if (error) return Err(error);
 			return Ok({ recording: false });
 		}
-		if (take.kind === 'idle') return start(trigger);
+		if (take.kind === 'idle') return start('toggle');
 		if (take.kind === 'recording') return stop();
 		return Ok(
 			take.kind === 'starting' ? { recording: true } : { recording: false },
@@ -757,17 +756,7 @@ function createDictation() {
 
 		toggle,
 
-		/**
-		 * A global shortcut went down, or came up. This is the one place that
-		 * says what each does. Answers the call it made, if any.
-		 */
-		press(name: ShortcutName, down: boolean): Answer<unknown> | undefined {
-			if (name === 'hold') return hold(down);
-			if (!down) return;
-			if (name === 'cancel') return cancel();
-			if (name === 'toggle') return toggle('shortcut');
-			return setHandsFree(!listening);
-		},
+		hold,
 
 		cancel,
 
