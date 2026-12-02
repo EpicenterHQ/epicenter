@@ -194,4 +194,3 @@ export function createActions(dictation: Dictation) {
 }
 
 export type Actions = ReturnType<typeof createActions>;
-export type ActionName = keyof Actions;
