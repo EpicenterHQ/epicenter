@@ -129,6 +129,23 @@ services stay unchanged. The prefix decides who waits, so key a write outside
 it when it must not hold up the others: a slow transcription keyed `['runs']`
 does not delay every save to the folder.
 
+## A home's actions already carry their options
+
+When the service is an Epicenter home's actions, connect through
+`connectQueries` from `@epicenter/core/query` and use each action's options
+where the UI uses it. Do not list the actions again in `resultQueries` or
+`resultMutations`:
+
+```ts
+const claude = connectQueries<typeof home>().claude;
+createQuery(() => claude.chat.query({ id }));               // ['claude', 'chat', [{ id }]]
+createMutation(() => ({ ...claude['set-pinned'].mutation, onError }));
+```
+
+Keys use the action's own name, brackets and all. Keep `resultMutations` for
+a write that does more than call one action, such as encoding files before
+choosing between two actions.
+
 ## Capture the submitted operation
 
 Read data, pending, error, and submitted variables from their query or mutation.
