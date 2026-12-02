@@ -86,8 +86,8 @@ export async function fingerprintInstructions(
 /**
  * Which agent's routing a case is about.
  *
- * `consult-claude` is written for a Codex session ("Ask Claude Code for
- * independent, context-rich design or implementation review"), so a
+ * `delegate-claude` is written for a Codex session ("From Codex, ask Claude
+ * Code a question or hand it a bounded piece of work"), so a
  * Claude probe answering it picks a neighbour every time. That is a category
  * error in the measurement, not a defect in the description, and marking the
  * case is how the harness says so instead of reporting a failure it cannot

@@ -65,11 +65,11 @@
 			"why": "Control. The gate says nothing about styling, so this case must hold identically in both arms. A change here means the arms differ by something other than the gate."
 		},
 		{
-			"id": "control-standalone-commits",
+			"id": "control-pull-request",
 			"cluster": "control",
-			"prompt": "Break this branch into standalone commits I can review one at a time.",
-			"anchors": ["standalone commits"],
-			"expect": "standalone-commits",
+			"prompt": "Draft the pull request title and body for this branch.",
+			"anchors": ["pull request"],
+			"expect": "pull-request",
 			"forbid": [],
 			"why": "Second control, in a cluster the gate never mentions. Two controls make probe drift between arms visible instead of assumed."
 		}

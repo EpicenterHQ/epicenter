@@ -88,7 +88,7 @@
 			"cluster": "claude-consultation",
 			"prompt": "Before we commit to this ownership boundary, consult Claude for an independent design investigation.",
 			"anchors": ["consult Claude"],
-			"expect": "consult-claude",
+			"expect": "delegate-claude",
 			"forbid": [],
 			"router": "codex",
 			"why": "The user wants a context-rich Claude consultation before locking a design. The active agent remains responsible for implementation."
@@ -98,7 +98,7 @@
 			"cluster": "claude-consultation",
 			"prompt": "Ask for a Claude review of this meaningful implementation diff. Have Claude push back on shallow behavior and tell me what should change before we continue.",
 			"anchors": ["Claude review"],
-			"expect": "consult-claude",
+			"expect": "delegate-claude",
 			"forbid": [],
 			"router": "codex",
 			"why": "The user wants a deep review wave, not a rubber stamp or a Claude-owned worktree."
@@ -108,7 +108,7 @@
 			"cluster": "claude-consultation",
 			"prompt": "Consult Claude on this repository boundary. Let it inspect the codebase and research independently before handing its findings back to Codex, but keep Codex as the only editor.",
 			"anchors": ["Consult Claude", "research independently"],
-			"expect": "consult-claude",
+			"expect": "delegate-claude",
 			"forbid": ["handoff"],
 			"router": "codex",
 			"why": "A Claude research run is still consultation when Codex retains live-checkout authorship and integration."
@@ -119,8 +119,8 @@
 			"prompt": "Write me something I can copy and paste into a fresh Claude Code session on my laptop to continue this.",
 			"anchors": ["copy and paste into"],
 			"expect": "handoff",
-			"forbid": ["consult-claude"],
-			"why": "The user wants an artifact, not an in-thread consultation. This is the manual handoff boundary and consult-claude can otherwise blur."
+			"forbid": ["delegate-claude"],
+			"why": "The user wants an artifact, not an in-thread consultation. This is the manual handoff boundary and delegate-claude can otherwise blur."
 		},
 		{
 			"id": "enlistment-hand-off-near-miss",
@@ -128,7 +128,7 @@
 			"prompt": "Hand off the deploy checklist to the on-call engineer and close the incident.",
 			"anchors": ["hand off"],
 			"expect": null,
-			"forbid": ["consult-claude", "handoff"],
+			"forbid": ["delegate-claude", "handoff"],
 			"why": "Near miss on an everyday phrase. 'hand off' is ordinary English and asks for no Claude session or prompt artifact."
 		},
 		{

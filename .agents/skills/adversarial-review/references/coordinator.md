@@ -28,14 +28,14 @@ Normally use three fresh, read-only reviewers at high reasoning effort:
 | Seats | Model and launch settings |
 |---|---|
 | Two Codex subagents | `gpt-6.1-sol`; `fork_turns: "none"`, `reasoning_effort: "high"` |
-| One Claude Opus reviewer | [consult-claude](../../consult-claude/SKILL.md), with `--model claude-opus-5-5 --effort high` |
+| One Claude Opus reviewer | [delegate-claude](../../delegate-claude/SKILL.md), with `--model claude-opus-5-5 --effort high` |
 
 Explicit user choices override these defaults. Select models explicitly and
 check execution metadata where available. Continue with available reviewers
 and report missing seats, substitutions, or verification limits. If none is
 available, review locally and say it was not independent.
 
-Use consult-claude for Claude's launch and follow-up procedures. Evidence
+Use delegate-claude for Claude's launch and follow-up procedures. Evidence
 helpers do not count as independent reviewers. Run reviewers in parallel
 when possible.
 
