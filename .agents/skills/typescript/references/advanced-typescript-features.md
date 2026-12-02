@@ -34,7 +34,7 @@ Use a `const` type parameter with a `readonly` array constraint to preserve lite
 
 The `const` modifier preserves literal types; the `readonly` constraint determines mutability.
 
-The complete `select` member of [`field`](../../../../packages/app/src/field.ts) shows how the declaration preserves the caller's literal choices. The helpers and schema types it uses are defined or imported in the same module.
+The complete `select` member of [`field`](../../../../packages/core/src/field.ts) shows how the declaration preserves the caller's literal choices. The helpers and schema types it uses are defined or imported in the same module.
 
 ```typescript
 select: <
@@ -58,7 +58,7 @@ select: <
 The first element in `readonly [string, ...string[]]` makes the list nonempty. The `const V` type parameter preserves the literal choices. The mapped `TUnion` type carries each choice into the returned schema, so `Static` can recover the union at the call site:
 
 ```typescript
-import { field } from '@epicenter/app';
+import { field } from '@epicenter/core';
 import type { Static } from 'typebox';
 
 const status = field.select(['draft', 'published']);

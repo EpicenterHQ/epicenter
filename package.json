@@ -63,10 +63,10 @@
 		"yaml": "^2.9.0"
 	},
 	"bin": {
-		"epicenter": "./packages/app/src/command/bin.ts"
+		"epicenter": "./packages/core/src/command/bin.ts"
 	},
 	"scripts": {
-		"epicenter": "bun --no-install packages/app/src/command/bin.ts",
+		"epicenter": "bun --no-install packages/core/src/command/bin.ts",
 		"build": "bun run --filter '*' build",
 		"check": "bun run scripts/check.ts",
 		"dev:landing": "bun run --cwd apps/landing dev",

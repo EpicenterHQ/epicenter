@@ -22,7 +22,7 @@ setDefaultTimeout(30_000);
 const bin = resolve(import.meta.dir, 'bin.ts');
 const library = resolve(import.meta.dir, '..', '..');
 
-const EPICENTER_TS = `import { defineData, defineEpicenter, field } from '@epicenter/app';
+const EPICENTER_TS = `import { defineData, defineEpicenter, field } from '@epicenter/core';
 import { writing } from './apps/writing';
 
 export const data = defineData(import.meta.dir, {
@@ -36,7 +36,7 @@ export type Data = typeof data;
 export default defineEpicenter({ apps: { writing: writing(data) } });
 `;
 
-const WRITING_TS = `import { defineAction, field, timeId, type Update } from '@epicenter/app';
+const WRITING_TS = `import { defineAction, field, timeId, type Update } from '@epicenter/core';
 import type { Data } from '../../epicenter';
 
 export function writing({ notes }: Data) {
@@ -97,7 +97,7 @@ beforeAll(async () => {
 	await writeFile(join(home, 'apps', 'writing', 'index.ts'), WRITING_TS);
 	// What `bun install` gives a home, without the network.
 	await mkdir(join(home, 'node_modules', '@epicenter'), { recursive: true });
-	await symlink(library, join(home, 'node_modules', '@epicenter', 'app'));
+	await symlink(library, join(home, 'node_modules', '@epicenter', 'core'));
 	serve = Bun.spawn(['bun', bin, 'serve'], {
 		cwd: home,
 		stdout: 'ignore',

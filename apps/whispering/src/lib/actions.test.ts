@@ -8,7 +8,7 @@ import {
 	spyOn,
 	test,
 } from 'bun:test';
-import { Ok } from '@epicenter/app/action';
+import { Ok } from '@epicenter/core/action';
 import { expectErr, expectOk } from 'wellcrafted/testing';
 import type { ActionName } from './actions';
 import type { files as platformFiles } from './platform';

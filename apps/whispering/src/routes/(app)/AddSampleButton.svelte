@@ -4,7 +4,7 @@
 	the files working without a microphone, in the desktop app or a browser.
 -->
 <script lang="ts">
-	import { timeId } from '@epicenter/app/time';
+	import { timeId } from '@epicenter/core/time';
 	import { Button } from '@epicenter/ui/button';
 	import { toastOnError } from '@epicenter/ui/toast-on-error';
 	import PlusIcon from '@lucide/svelte/icons/plus';

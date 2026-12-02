@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { defineAction, field, Ok } from '@epicenter/app/action';
+import { defineAction, field, Ok } from '@epicenter/core/action';
 import { createRun } from './run';
 
 const { run, listing, call } = createRun({

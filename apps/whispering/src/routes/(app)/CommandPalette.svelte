@@ -7,7 +7,7 @@
 	up to be corrected.
 -->
 <script lang="ts">
-	import type { Answer } from '@epicenter/app/action';
+	import type { Answer } from '@epicenter/core/action';
 	import { Button } from '@epicenter/ui/button';
 	import * as Command from '@epicenter/ui/command';
 	import { CopyButton } from '@epicenter/ui/copy-button';

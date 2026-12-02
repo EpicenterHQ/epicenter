@@ -1,7 +1,7 @@
 /**
  * The runner: find an action by name, check its input, run it, and answer
  * the `{ data, error }` every caller gets. It wraps `runAction` from
- * `@epicenter/app/action`, so a call here answers as `epicenter serve`
+ * `@epicenter/core/action`, so a call here answers as `epicenter serve`
  * answers. TypeBox's `Compile` falls back to a check without `eval`, so the
  * input checks work under the page's content security policy.
  *
@@ -26,7 +26,7 @@ import {
 	type Answer,
 	Ok,
 	runAction,
-} from '@epicenter/app/action';
+} from '@epicenter/core/action';
 import { createContext } from 'svelte';
 import type { TSchema } from 'typebox';
 import { Compile } from 'typebox/compile';

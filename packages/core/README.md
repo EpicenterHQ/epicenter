@@ -1,4 +1,4 @@
-# @epicenter/app
+# @epicenter/core
 
 What a home's `epicenter.ts` imports to define its records, apps and
 actions; the client an app's UI (its browser side) calls those actions
@@ -23,7 +23,7 @@ keeps are under [Decisions](#decisions).
 
 ```ts
 // epicenter.ts
-import { defineData, defineEpicenter, field } from '@epicenter/app';
+import { defineData, defineEpicenter, field } from '@epicenter/core';
 import { writing } from './apps/writing';
 
 export const data = defineData(import.meta.dir, {
@@ -39,7 +39,7 @@ export default defineEpicenter({ apps: { writing: writing(data) } });
 
 ```ts
 // apps/writing/index.ts
-import { defineAction, field, timeId } from '@epicenter/app';
+import { defineAction, field, timeId } from '@epicenter/core';
 import type { Data } from '../../epicenter';
 
 export function writing({ notes }: Data) {
@@ -109,7 +109,7 @@ An app reads and changes its files with Node and Bun. The library adds one
 call, because Node has no safe whole-file write:
 
 ```ts
-import { replaceFile } from '@epicenter/app';
+import { replaceFile } from '@epicenter/core';
 
 replaceFile(join(state, 'settings.md'), text);
 new Database(join(state, 'cache.sqlite'), { create: true });
@@ -149,6 +149,18 @@ call. An action whose `run` returns something other than a Result, or data
 JSON cannot carry, answers `Threw`. Add `mcp: false` to an action an agent
 must not call through MCP, such as one that sends as you.
 
+A page that runs its own actions without a home imports from
+`@epicenter/core/action`, which loads nothing from Bun: `defineAction`,
+`field`, `Ok`, `Err`, `ActionError`, and `runAction`. `runAction(found,
+input, options)` checks the input against the compiled schema, runs the
+action, and answers the same `{ data, error }` serve sends. Whispering runs
+every action its screens, palette, shortcuts and `whispering` command ask
+for through it.
+
+```ts
+import { defineAction, field, Ok, runAction } from '@epicenter/core/action';
+```
+
 ## The command and serve
 
 ```txt
@@ -186,7 +198,7 @@ for `NotStarted` and 1 otherwise.
 ## A UI's client
 
 ```ts
-import { connect } from '@epicenter/app/client';
+import { connect } from '@epicenter/core/client';
 import type home from '../../../../epicenter.ts';
 
 const epicenter = connect<typeof home>();
@@ -203,7 +215,7 @@ Unreachable.
 A file's link is its path in the home, so a UI shows one with:
 
 ```ts
-import { fileUrl } from '@epicenter/app/client';
+import { fileUrl } from '@epicenter/core/client';
 
 // <video src={fileUrl(`data/pages/${id}.mp4`)} />
 ```

@@ -14,7 +14,7 @@
  * (the microphone ending mid-take, a failure after the answer) goes to
  * `onNotice` listeners. The main window's layout turns all three into toasts.
  */
-import { timeId } from '@epicenter/app/time';
+import { timeId } from '@epicenter/core/time';
 import { SvelteSet } from 'svelte/reactivity';
 import {
 	defineErrors,

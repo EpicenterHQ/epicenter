@@ -8,7 +8,7 @@
  * its `fix`, and leaves its `cause` behind, since an `Error` crosses as `{}`
  * and the message already says what the cause said.
  */
-import { defineAction, Err, field, Ok } from '@epicenter/app/action';
+import { defineAction, Err, field, Ok } from '@epicenter/core/action';
 import { Type } from 'typebox';
 import {
 	defineErrors,

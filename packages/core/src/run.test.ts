@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { defineAction, field, Ok, runAction } from '@epicenter/app/action';
+import { defineAction, field, Ok, runAction } from '@epicenter/core/action';
 import { Compile } from 'typebox/compile';
 import { expectErr } from 'wellcrafted/testing';
 

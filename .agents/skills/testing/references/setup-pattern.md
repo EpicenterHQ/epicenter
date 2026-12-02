@@ -2,14 +2,14 @@
 
 When several tests need the same starting conditions, let each call a plain `setup()` function. Keep shared stateless declarations at module scope. Give each test fresh mutable state, and return the values it needs by name so it can destructure them. Adding a second fixture then leaves existing callers alone.
 
-This example, shaped like the [data handle tests](../../../../packages/app/src/data.test.ts), uses the named-object form. The data declaration is made in `setup()`, because it takes the folder, and the temporary folder's files belong to one test.
+This example, shaped like the [data handle tests](../../../../packages/core/src/data.test.ts), uses the named-object form. The data declaration is made in `setup()`, because it takes the folder, and the temporary folder's files belong to one test.
 
 ```typescript
 import { afterEach, expect, test } from 'bun:test';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { defineData, field, folderOnDisk, Ok } from '@epicenter/app';
+import { defineData, field, folderOnDisk, Ok } from '@epicenter/core';
 
 const dirs: string[] = [];
 afterEach(async () => {
