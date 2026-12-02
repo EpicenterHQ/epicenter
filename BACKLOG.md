@@ -97,16 +97,17 @@ current code and dirty work: several chats share this checkout.
 ### Build the website up from its landing page
 
 - Desired result: epicenter.so has one publisher, and every page earns its
-  place. The site was cut to a homepage, `/whispering/`, privacy and terms.
+  place. The site was cut to a homepage and `/whispering/`.
 - Owed:
   - The Cloudflare Pages project `epicenter` is deleted. It no longer serves
     epicenter.so.
+  - Whispering 7.11.0 stops sending usage events: the owner deletes its app in
+    the Aptabase dashboard. Whispering 8 has no analytics.
   - `www.epicenter.so` redirects to the homepage. On 2026-12-01 it showed
     Cloudflare error 1000.
   - The analytics proxy Worker at `proxy.epicenter.so` is deleted, once nothing
     else calls it.
-  - The owner reads the privacy and terms wording. It is a legal statement.
-  - `/whispering/` and the privacy page describe Whispering 8 when it ships.
+  - `/whispering/` describes Whispering 8 when it ships.
 - Think about, with nothing promised: a page that shows how to build a first
   app, real apps people have made, and a place for writing.
 
