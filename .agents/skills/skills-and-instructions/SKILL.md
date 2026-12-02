@@ -48,6 +48,17 @@ For an exact edit or a change whose wording is already settled, carry it
 through directly and say what you saved. Build on intent, vision, and wording
 already recognized in the conversation.
 
+## Keep what earns its place
+
+A passage earns its place by changing what the agent does. Keep what an agent
+would get wrong or never find alone: the user's rules, facts it cannot see,
+traps, and the intent behind the work. Leave out what a capable agent already
+does, such as method, standard commands, and restated defaults.
+
+When unsure, try a realistic request with no skill, a short version, and the
+current one. If a fresh agent does as well without a passage, delete it. If one
+sentence makes the difference, keep that sentence.
+
 ## Where the guidance goes
 
 Update an existing skill or instruction file when it already covers the work.
