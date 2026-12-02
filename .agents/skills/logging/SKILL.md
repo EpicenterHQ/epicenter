@@ -27,7 +27,7 @@ The program creates its logger once, where it starts, and writes:
 
 - one `info` line for each thing it ran. The action runner's line is the
   model: app, action, duration, and the error's name and message or `null`
-  ([run.ts](../../../packages/app/src/command/run.ts)). It is complete by
+  ([run.ts](../../../packages/core/src/command/run.ts)). It is complete by
   itself, so nothing else has to log the same call.
 - one `warn` or `error` line for each failure that reached it. `warn` means
   the program carried on with that work; `error` means that work was lost.
@@ -43,7 +43,7 @@ serveLog.error(ServeError.Unanswered({ cause }));
 
 A line holds names and messages. `Unanswered` reads its cause's message and
 stores neither the cause nor its fields
-([serve.ts](../../../packages/app/src/command/serve.ts)), so an input, a
+([serve.ts](../../../packages/core/src/command/serve.ts)), so an input, a
 result, a transcript, or a key reaches a line only if someone wrote it into
 an error's message. Write messages that are safe to log.
 
@@ -60,7 +60,7 @@ const log = createLogger('whispering', (event) => {
 ```
 
 `serve` writes JSON lines to stderr
-([output.ts](../../../packages/app/src/command/output.ts)), and whatever
+([output.ts](../../../packages/core/src/command/output.ts)), and whatever
 keeps `serve` running stores them.
 
 Showing a person a message is a separate call, made beside the log call by

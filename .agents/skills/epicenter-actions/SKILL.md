@@ -53,5 +53,5 @@ that reader:
 Describe each input field the same way: what to pass and what happens
 when it is left out.
 
-See [the actions contract](../../../packages/app/README.md#actions-and-apps)
+See [the actions contract](../../../packages/core/README.md#actions-and-apps)
 for `defineAction`, `update`, `signal` and `mcp: false`.

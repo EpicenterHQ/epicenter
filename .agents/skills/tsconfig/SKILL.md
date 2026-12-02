@@ -25,7 +25,7 @@ Pick the tier and copy its example.
 
 | Tier | Extends | Copy |
 | --- | --- | --- |
-| Bun library | `tsconfig.base.json` | `packages/app/tsconfig.json` |
+| Bun library | `tsconfig.base.json` | `packages/core/tsconfig.json` |
 | Browser or Svelte library | `tsconfig.dom.json` | `packages/ai/tsconfig.json` |
 | Bun scripts | `tsconfig.base.json` | `scripts/tsconfig.json` |
 | SvelteKit app | base, then `$app/tsconfig` | `apps/whispering/tsconfig.json` |
