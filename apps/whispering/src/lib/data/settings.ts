@@ -86,20 +86,15 @@ export const SCHEMA = Type.Object({
 	 */
 	'shortcut.toggle': Type.String({
 		default: 'CommandOrControl+Shift+Semicolon',
-		description: 'Starts and stops recording. Enter a chord like Control+KeyD.',
 	}),
 	'shortcut.hold': Type.String({
 		default: '',
-		description: 'Records while held. Enter a chord like Alt+Space.',
 	}),
 	'shortcut.handsFree': Type.String({
 		default: '',
-		description:
-			'Turns hands-free on and off. Enter a chord like Control+KeyD.',
 	}),
 	'shortcut.escapeCancels': Type.Boolean({
 		default: true,
-		description: 'Escape discards the current take.',
 	}),
 	/** The text is on the clipboard either way; this also presses the paste keys. */
 	'output.paste': Type.Boolean({

@@ -38,7 +38,7 @@
 		forget: () => {},
 	};
 	setDictation(view);
-	setActions({ perform: (name, input = {}) => pill.send({ kind: 'run', name, input }), listing: [] });
+	setActions({ perform: (name) => pill.send({ kind: 'run', name }) });
 </script>
 
 <svelte:head>

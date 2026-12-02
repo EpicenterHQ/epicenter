@@ -5,8 +5,8 @@
  * answers. TypeBox's `Compile` falls back to a check without `eval`, so the
  * input checks work under the page's content security policy.
  *
- * Screens call actions through `perform` from `getActions()`, which the main
- * window's layout sets: it runs the action and shows feedback.
+ * Screens call window actions through `perform` from `getActions()`, which
+ * the main window's layout sets: it runs the action and shows feedback.
  *
  * A call from outside the window, the `whispering` command, comes through
  * `call` as one line of JSON and leaves as one line of JSON, the answer
@@ -30,18 +30,11 @@ import {
 import { createContext } from 'svelte';
 import type { TSchema } from 'typebox';
 import { Compile } from 'typebox/compile';
-import type { ActionName } from './actions';
-
-/** One action as the palette and `whispering actions` list it. */
-export type Listed<TName extends string = string> = {
-	name: TName;
-	description: string;
-	input: Action['input'];
-};
+import type { WindowActionName } from './actions';
 
 /**
  * The word that lists the actions from outside. It is the command's, not
- * an action: the palette already is the list inside the window.
+ * an action: the palette already lists the window's own.
  */
 const LISTING = 'actions';
 
@@ -50,9 +43,7 @@ const LISTING = 'actions';
  * and the listing. An action whose input does not compile throws here, as
  * the window opens: that is a bug in `actions.ts`, not a call that failed.
  */
-export function createRun<TName extends string>(
-	actions: Record<TName, Action>,
-) {
+export function createRun(actions: Record<string, Action>) {
 	const entries = Object.entries<Action>(actions);
 	const found = new Map(
 		entries.map(([name, action]) => [
@@ -62,13 +53,11 @@ export function createRun<TName extends string>(
 	);
 	const names = [...found.keys()];
 	/** Every action, by name, with its description and its input as JSON Schema. */
-	const listing = entries.map(
-		([name, { description, input }]): Listed<TName> => ({
-			name: name as TName,
-			description,
-			input,
-		}),
-	);
+	const listing = entries.map(([name, { description, input }]) => ({
+		name,
+		description,
+		input,
+	}));
 	/**
 	 * Run the action `name` with `input`. An unknown name answers
 	 * `NotStarted`, naming the actions there are.
@@ -85,7 +74,6 @@ export function createRun<TName extends string>(
 		return runAction(action, input);
 	}
 	return {
-		listing,
 		run,
 		/**
 		 * Answer a call from outside the window. `request` is one line,
@@ -120,15 +108,14 @@ export function createRun<TName extends string>(
 	};
 }
 
-/** What screens call actions through: `perform`, and the listing for the palette. */
+/** What screens, the pill and the palette call actions through. */
 export type ActionsView = {
 	/**
-	 * Run the action `name` with `input` (`{}` when absent). The main window
-	 * handles feedback.
+	 * Run the window action `name`, which takes no input. The main window
+	 * handles feedback, and nothing is answered: only a caller outside
+	 * reads an action's answer.
 	 */
-	perform(name: ActionName, input?: unknown): void;
-	/** Every action the palette offers. The pill's window offers none. */
-	listing: Listed<ActionName>[];
+	perform(name: WindowActionName): void;
 };
 
 /** The actions the screens under a layout call; the main window's layout sets the real ones. */

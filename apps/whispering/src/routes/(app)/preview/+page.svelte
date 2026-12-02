@@ -105,7 +105,7 @@
 	const view = viewOf(() => scene, () => pickedAt);
 	setDictation(view);
 	// The layout's actions would record for real; here Stop, Cancel and the switch do nothing.
-	setActions({ perform: () => {}, listing: [] });
+	setActions({ perform: () => {} });
 
 	/**
 	 * In the desktop app, also send the chosen state to the real floating

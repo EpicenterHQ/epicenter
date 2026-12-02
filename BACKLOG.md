@@ -67,6 +67,9 @@ current code and dirty work: several chats share this checkout.
 - Refused: a folder picker and a background server for an Epicenter to call.
 - Set aside, not refused: a Whispering app to copy into an Epicenter, and
   Whispering sending each finished recording to one.
+- Set aside, not refused: transcribing a file from Home, chosen in the
+  system's file picker. The palette's typed-path form was removed, so
+  today only the command transcribes a file.
 - Owed: the command on Linux is built but untested. Its socket is
   `$XDG_DATA_HOME/<identifier>/run/a.sock`, or under `~/.local/share`.
   Windows needs a named pipe; today the command says it cannot call there

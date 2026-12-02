@@ -1,8 +1,10 @@
 /**
- * Everything a person, the pill or a shortcut can ask Whispering to do, as
- * Epicenter actions: one list for the screens, the palette and, later, the
- * `whispering` command. `(app)/+layout.svelte` builds it once from the real
- * dictation and runs it through `run.ts`.
+ * Everything Whispering can be asked to do, as Epicenter actions, in two
+ * records: the window actions a person runs by name from a screen, the
+ * pill, a shortcut or the palette, and the outside actions only the
+ * `whispering` command or an agent calls, with input. `createActions`
+ * spreads both into the one record `run.ts` runs; `(app)/+layout.svelte`
+ * builds it once from the real dictation.
  *
  * Each action answers JSON: an error keeps its fixed name, its message and
  * its `fix`, and leaves its `cause` behind, since an `Error` crosses as `{}`
@@ -88,7 +90,11 @@ async function answered<
 	return Err({ name: name as E['name'], message, fix });
 }
 
-export function createActions(dictation: Dictation) {
+/**
+ * What a person runs from a screen, the pill, a shortcut or the palette:
+ * by name alone, with no input. The palette lists exactly these.
+ */
+function windowActions(dictation: Dictation) {
 	return {
 		'toggle-recording': defineAction({
 			description: 'Start a take, or stop the one under way',
@@ -133,6 +139,20 @@ export function createActions(dictation: Dictation) {
 				return Ok({ id: latest.id });
 			},
 		}),
+	};
+}
+
+/** A window action's name: what `perform` runs and the palette lists. */
+export type WindowActionName = keyof ReturnType<typeof windowActions>;
+
+/**
+ * What only a caller outside the window runs, the `whispering` command or
+ * an agent: each takes input the caller writes as JSON, and no screen
+ * offers one. The `satisfies` refuses a window action's name here, which
+ * the spread in `createActions` would overwrite without a word.
+ */
+function outsideActions(dictation: Dictation) {
+	return {
 		'transcribe-file': defineAction({
 			description: 'Transcribe an audio file',
 			input: {
@@ -165,7 +185,12 @@ export function createActions(dictation: Dictation) {
 				return Ok(null);
 			},
 		}),
-	};
+	} satisfies Record<string, unknown> & { [K in WindowActionName]?: never };
+}
+
+/** Every action, window and outside, as `run` and the `whispering` command see them. */
+export function createActions(dictation: Dictation) {
+	return { ...windowActions(dictation), ...outsideActions(dictation) };
 }
 
 export type Actions = ReturnType<typeof createActions>;

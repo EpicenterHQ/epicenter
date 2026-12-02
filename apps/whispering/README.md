@@ -76,7 +76,6 @@ src/
       +layout.svelte         the sidebar frame; hands the screens the real dictation and `perform`, maps the shortcuts, shows the toasts
       +page.svelte           Home: the recorder or the first run, what dictation needs, the latest take
       CommandPalette.svelte  searches grouped actions and pages with ⌘K or Ctrl+K
-      ActionForm.svelte      builds a form from an action's input schema
       navigation.ts          names and routes shared by the sidebar, settings, and palette
       recordings/            the list and the reading pane, chosen by `?id=`
       Page.svelte            a page that scrolls as one column, under its name
@@ -84,8 +83,8 @@ src/
       settings/<section>/    one page per settings section, built of SettingsSection and SettingsRow
       preview/               development only: the screens fed a made-up dictation
   lib/
-    actions.ts               every action a screen, the pill or a shortcut runs, as Epicenter actions
-    run.ts                   finds, checks and runs an action by name; `perform` reaches screens through context, `call` answers the command
+    actions.ts               every action as an Epicenter action: the window's, run by name, and the ones only the command calls
+    run.ts                   finds, checks and runs an action by name; `perform` reaches screens and the palette through context, `call` answers the command
     dictation-view.ts        what a screen may know about dictation (`DictationView`)
     dictation.svelte.ts      live state, hands-free, and record → save → transcribe → clean up → deliver
     queries.ts               the cache: TanStack Query over data/, keys, models, and microphones
@@ -225,8 +224,8 @@ The layers answer different questions:
      answer is dropped.
   6. A line goes to the page that listens now. Rust keeps no stale channel
      and no page id.
-  7. Screens, the pill and the shortcuts run an action by name alone.
-     Input arrives through `call` or the palette's form.
+  7. Screens, the pill, the shortcuts and the palette run a window action
+     by name alone. Input arrives only through `call`.
   8. No action reachable from outside types, pastes or copies text the
      caller supplied.
   9. A path is absolute and names an audio file, and Rust reads it.
@@ -395,25 +394,29 @@ again so the model cannot undo them.
   module.** The take, the level, Hands-free, what became of the last take,
   and what dictation still needs are read methods; Record, Stop, Cancel and
   Hands-free are actions a screen runs through `perform`, and the view
-  keeps only dismissing an outcome, opening a page, and Transcribe. The
-  command palette lists every action in `actions.ts` and links to Home,
-  Recordings, and the settings sections. The palette's names and icons live
-  in its palette table, and the action descriptions are for the `whispering`
-  command and agents. Adding an action requires an entry in that table.
-  The palette builds its forms from action input
-  schemas and shows what an action run from a form answered, text as it is
-  and anything else as JSON, with a Copy button; the layout hands it
-  `perform` directly, since it alone reads the answer. `set` takes any
-  setting defined in `data/settings.ts` but the shortcuts, which change
-  only on the Shortcuts screen, where a chord is checked as it is pressed.
-  `transcribe-file` answers a file's text alone through `textOf` and never
-  copies, pastes or saves, so a caller outside the window cannot type into
-  the app in front.
+  keeps only dismissing an outcome, opening a page, and Transcribe.
+  `actions.ts` defines each action in one of two records. A window action
+  takes no input, and a screen, the pill, a shortcut or the palette runs
+  it by name through `perform`, which answers nothing. An outside action
+  takes input, and only the `whispering` command or an agent runs it,
+  through `call`: `set` takes any setting defined in `data/settings.ts`
+  but the shortcuts, which change only on the Shortcuts screen, where a
+  chord is checked as it is pressed, and `transcribe-file` answers a
+  file's text alone through `textOf` and never copies, pastes or saves, so
+  a caller outside the window cannot type into the app in front. The two
+  records are spread into the one the runner uses, and the types refuse a
+  name in both and an outside name given to `perform`. The command palette
+  lists every window action and links to Home, Recordings, Settings and
+  the settings sections. Its titles, icons and groups live in its palette
+  table, which does not compile until a new window action has a row; the
+  action descriptions are for the `whispering` command and agents.
   The preview page hands the same screens a made-up view, so the pill, hold
   to talk and Hands-free can be designed and checked before they are built.
   Refused: screens importing
   `dictation.svelte.ts`, which ties every state they show to a microphone
-  and to features that exist.
+  and to features that exist; and forms the palette built from an action's
+  input schema, which showed setting keys to a person, repeated the
+  settings screens, and asked for a file's path typed out.
 - **Dictation tells a person nothing; the main window's layout does.** Each
   call answers a Result whose error names the step that failed and carries
   its `fix` (a link into Settings) as data. `(app)/+layout.svelte` shows a

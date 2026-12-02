@@ -10,12 +10,12 @@ import {
 } from 'bun:test';
 import { Ok } from '@epicenter/core/action';
 import { expectErr, expectOk } from 'wellcrafted/testing';
-import type { ActionName } from './actions';
+import type { Actions } from './actions';
 import type { files as platformFiles } from './platform';
-import { createRun } from './run';
+import { type ActionsView, createRun } from './run';
 
-let run: ReturnType<typeof createRun<ActionName>>['run'];
-let listing: ReturnType<typeof createRun<ActionName>>['listing'];
+let actions: Actions;
+let run: ReturnType<typeof createRun>['run'];
 let files: typeof platformFiles;
 let write: ReturnType<typeof spyOn<typeof files, 'write'>>;
 /** The paths `textOf` was asked for. */
@@ -31,18 +31,17 @@ beforeAll(async () => {
 	try {
 		({ files } = await import('./platform'));
 		const { createActions } = await import('./actions');
-		({ run, listing } = createRun(
-			createActions({
-				toggle: async () => Ok({ recording: true }),
-				cancel: async () => Ok({ cancelled: false }),
-				setHandsFree: async () => Ok({ listening: false }),
-				handsFree: () => ({ kind: 'off' }),
-				textOf: async (path) => {
-					asked.push(path);
-					return Ok('hello');
-				},
-			}),
-		));
+		actions = createActions({
+			toggle: async () => Ok({ recording: true }),
+			cancel: async () => Ok({ cancelled: false }),
+			setHandsFree: async () => Ok({ listening: false }),
+			handsFree: () => ({ kind: 'off' }),
+			textOf: async (path) => {
+				asked.push(path);
+				return Ok('hello');
+			},
+		});
+		({ run } = createRun(actions));
 	} finally {
 		if (storage) Object.defineProperty(navigator, 'storage', storage);
 		else Reflect.deleteProperty(navigator, 'storage');
@@ -64,6 +63,15 @@ beforeEach(() => {
 afterEach(() => {
 	mock.restore();
 	asked.length = 0;
+});
+
+test('perform runs a window action and refuses an outside one, by type', () => {
+	const performed: string[] = [];
+	const perform: ActionsView['perform'] = (name) => void performed.push(name);
+	perform('copy-latest');
+	// @ts-expect-error An outside action takes input, and no screen runs one.
+	perform('set');
+	expect(performed).toEqual(['copy-latest', 'set']);
 });
 
 describe('set', () => {
@@ -102,10 +110,9 @@ describe('set', () => {
 		expect(error.name).toBe('NotStarted');
 		expect(error.message).toContain('"shortcut.hold" is not a key');
 		expect(write).not.toHaveBeenCalled();
-		const set = listing.find(({ name }) => name === 'set');
-		expect(set?.description).toContain('Shortcuts screen');
+		expect(actions.set.description).toContain('Shortcuts screen');
 		expect(
-			Object.keys(set?.input.properties ?? {}).filter((key) =>
+			Object.keys(actions.set.input.properties).filter((key) =>
 				key.startsWith('shortcut.'),
 			),
 		).toEqual([]);

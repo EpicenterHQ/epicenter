@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { defineAction, field, Ok } from '@epicenter/core/action';
 import { createRun } from './run';
 
-const { run, listing, call } = createRun({
+const { run, call } = createRun({
 	echo: defineAction({
 		description: 'Say a word back',
 		input: { word: field.text() },
@@ -47,14 +47,6 @@ describe('run', () => {
 	});
 });
 
-test('lists each action with its description and input schema', () => {
-	expect(listing.map(({ name, description }) => [name, description])).toEqual([
-		['echo', 'Say a word back'],
-		['ping', 'Answer at once'],
-	]);
-	expect(listing[0]?.input.required).toEqual(['word']);
-});
-
 describe('call, from outside the window', () => {
 	test('answers one line of JSON with the answer as one line', async () => {
 		const line = await call('{"action":"echo","input":{"word":"hi"}}');
@@ -94,11 +86,15 @@ describe('call, from outside the window', () => {
 
 	test('answers the listing as data for the word "actions"', async () => {
 		const { data } = await outside('{"action":"actions"}');
-		expect(data).toEqual(JSON.parse(JSON.stringify(listing)));
-		expect(data[0]).toMatchObject({
-			name: 'echo',
-			description: 'Say a word back',
-			input: { required: ['word'] },
-		});
+		expect(
+			data.map((listed: { name: string; description: string }) => [
+				listed.name,
+				listed.description,
+			]),
+		).toEqual([
+			['echo', 'Say a word back'],
+			['ping', 'Answer at once'],
+		]);
+		expect(data[0].input).toMatchObject({ required: ['word'] });
 	});
 });

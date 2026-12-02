@@ -21,7 +21,7 @@
 	import { Err, type Result } from 'wellcrafted/result';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { type ActionName, type CopyLatestFailure, createActions } from '#lib/actions.ts';
+	import { type CopyLatestFailure, createActions, type WindowActionName } from '#lib/actions.ts';
 	import { dictation } from '#lib/dictation.svelte.ts';
 	import { transcriber } from '#lib/data/settings.ts';
 	import {
@@ -85,27 +85,27 @@
 		if (result.error) showAnswer(`Could not ${DOING[result.error.name]}`, result);
 	}
 
-	const { run, listing, call } = createRun(createActions(dictation));
+	const actions = createActions(dictation);
+	const { run, call } = createRun(actions);
 
 	/**
-	 * Run the action `name`. Confirm a copy, or title a failure by the step
-	 * that failed when Whispering names it and by the action otherwise. It
-	 * answers what the action answered, which only the palette reads.
+	 * Run the window action `name`. Confirm a copy, or title a failure by
+	 * the step that failed when Whispering names it and by the action
+	 * otherwise.
 	 */
-	async function perform(name: ActionName, input?: unknown) {
-		const answer = await run(name, input);
+	async function perform(name: WindowActionName) {
+		const answer = await run(name);
 		if (answer.error === null) {
 			if (name === 'copy-latest') toast.success('Copied');
-			return answer;
+			return;
 		}
 		const doing = DOING[answer.error.name];
 		// The pill sends a name over an event, so one this page lacks is titled by itself.
-		const description = listing.find((listed) => listed.name === name)?.description ?? name;
+		const description = actions[name]?.description ?? name;
 		// A Whispering action's error carries its fix as `fix`, or none.
 		showAnswer(doing ? `Could not ${doing}` : description, answer);
-		return answer;
 	}
-	setActions({ perform: (name, input) => void perform(name, input), listing });
+	setActions({ perform: (name) => void perform(name) });
 
 	/** Why the microphone ended a take on its own. */
 	const ENDED: Record<EndedReason, string> = {
@@ -313,7 +313,7 @@
 		toggle: 'toggle-recording',
 		cancel: 'cancel-recording',
 		handsFree: 'toggle-hands-free',
-	} satisfies Record<Exclude<ShortcutName, 'hold'>, ActionName>;
+	} satisfies Record<Exclude<ShortcutName, 'hold'>, WindowActionName>;
 	$effect(() =>
 		shortcuts.onPress((name, down) => {
 			if (name === 'hold') return void dictation.hold(down)?.then(showDictation);
@@ -345,7 +345,7 @@
 	});
 	$effect(() =>
 		pill.onAction((action) => {
-			if (action.kind === 'run') void perform(action.name, action.input);
+			if (action.kind === 'run') void perform(action.name);
 			else if (action.kind === 'dismiss') view.dismiss();
 			else view.show(action.href);
 		}),
@@ -378,5 +378,5 @@
 </QueryClientProvider>
 
 <ConfirmationDialog />
-<CommandPalette {perform} settings={settings.data} />
+<CommandPalette settings={settings.data} />
 <Toaster offset={16} closeButton />
