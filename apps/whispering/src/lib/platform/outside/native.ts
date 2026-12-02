@@ -35,12 +35,8 @@ export const nativeOutside: Outside = {
 				send(line, true);
 			});
 		});
-		const listening = invoke('outside_listen', { events }).catch(
-			(error: unknown) => failed(String(error)),
+		invoke('outside_listen', { events }).catch((error: unknown) =>
+			failed(String(error)),
 		);
-		// Rust stops only the channel that listens now, so a stop that
-		// arrives after a newer listen does nothing.
-		return () =>
-			void listening.then(() => invoke('outside_stop', { page: events.id }));
 	},
 };

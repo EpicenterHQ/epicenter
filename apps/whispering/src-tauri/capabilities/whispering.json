@@ -33,7 +33,6 @@
 		"allow-paste-ask",
 		"allow-paste",
 		"allow-outside-listen",
-		"allow-outside-stop",
 		"allow-outside-send",
 		"epicenter-transcription:allow-list-models",
 		"epicenter-transcription:allow-download-model",

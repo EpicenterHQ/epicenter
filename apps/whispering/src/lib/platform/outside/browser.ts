@@ -2,5 +2,5 @@
 import type { Outside } from './outside';
 
 export const browserOutside: Outside = {
-	listen: () => () => {},
+	listen() {},
 };

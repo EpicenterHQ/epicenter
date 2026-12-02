@@ -100,9 +100,9 @@ fn connect(identifier: &str) -> Result<std::os::unix::net::UnixStream, String> {
 
     let path = crate::outside::socket_path(identifier)?;
     UnixStream::connect(&path).map_err(|error| match error.kind() {
-        ErrorKind::ConnectionRefused | ErrorKind::NotFound =>
-            "Whispering is not open, or its setting outside.enabled is off. Open Whispering, then run this again."
-                .to_string(),
+        ErrorKind::ConnectionRefused | ErrorKind::NotFound => {
+            "Whispering is not open. Open Whispering, then run this again.".to_string()
+        }
         _ => format!("{} could not be opened: {error}", path.display()),
     })
 }

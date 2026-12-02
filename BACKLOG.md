@@ -58,8 +58,8 @@ current code and dirty work: several chats share this checkout.
 - Open Whispering, then run `whispering transcribe-file '{"path":"/full/path/to/audio.m4a"}'`.
   The action uses the app's selected model or server, applies the dictionary
   and any configured cleanup, and prints the result as JSON. The command
-  needs `outside.enabled` and exits 2 if it cannot reach the app because the
-  socket is missing or refuses the connection.
+  exits 2 if it cannot reach the app because the socket is missing or
+  refuses the connection.
 - An Epicenter action can run the command by its full path. The Epicenter
   voice reply uses Handy today.
 - The command also runs recording actions. Whispering shows the recording

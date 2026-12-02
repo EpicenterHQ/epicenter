@@ -22,8 +22,7 @@
  * 	"recordings.keepDays": null,
  * 	"cleanup.enabled": false,
  * 	"cleanup.baseUrl": "",
- * 	"cleanup.model": "",
- * 	"outside.enabled": true
+ * 	"cleanup.model": ""
  * }
  * ```
  *
@@ -146,16 +145,6 @@ export const SCHEMA = Type.Object({
 	'cleanup.model': Type.String({
 		default: '',
 		description: 'The chat model that cleans up transcripts.',
-	}),
-	/**
-	 * Whether the `whispering` command reaches this app. Off, the desktop
-	 * app opens no socket file, so nothing outside the window can call an
-	 * action (`platform/outside`).
-	 */
-	'outside.enabled': Type.Boolean({
-		default: true,
-		description:
-			'Let the whispering command run actions from a terminal, a script or an agent on this computer.',
 	}),
 });
 

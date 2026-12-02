@@ -319,16 +319,12 @@
 		}),
 	);
 
-	/** Whether the `whispering` command may call; nothing listens until the settings are read. */
-	const outsideOn = $derived(settings.data?.['outside.enabled'] ?? false);
 	// A call from outside runs through the same runner as a click, and is
-	// never toasted: its caller reads the answer. Turned off, nothing listens.
-	$effect(() => {
-		if (!outsideOn) return;
-		return outside.listen(call, (why) =>
-			toast.error('The whispering command cannot reach this app', { description: why }),
-		);
-	});
+	// never toasted: its caller reads the answer. Listening lasts as long as
+	// this page, so nothing here stops it.
+	outside.listen(call, (why) =>
+		toast.error('The whispering command cannot reach this app', { description: why }),
+	);
 
 	const pillOn = $derived(settings.data?.['output.pill'] ?? true);
 	// The floating pill shows the take from any app and sends back what was

@@ -18,14 +18,13 @@ export type Caller = {
 
 export type Outside = {
 	/**
-	 * Take calls until the returned function is called: each caller's
-	 * request line goes to `answer`, and the line it resolves to goes back
-	 * as the call's last. `answer` must not reject. Calls under way when
-	 * listening stops still answer. `failed` hears why, when this place
+	 * Take calls for as long as this page lasts: each caller's request line
+	 * goes to `answer`, and the line it resolves to goes back as the call's
+	 * last. `answer` must not reject. `failed` hears why, when this place
 	 * could not start listening.
 	 */
 	listen(
 		answer: (request: string, caller: Caller) => Promise<string>,
 		failed: (why: string) => void,
-	): () => void;
+	): void;
 };

@@ -122,7 +122,6 @@ fn main() {
             paste::paste_ask,
             paste::paste,
             outside::outside_listen,
-            outside::outside_stop,
             outside::outside_send
         ])
         .build(context)

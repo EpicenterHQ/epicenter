@@ -32,8 +32,8 @@ whispering set '{"output.sounds":false}'
 
 The answer's data goes to stdout and an error's message to stderr. The exit
 code is 0 when the action answered, 2 when it never began, and 1 otherwise.
-Ctrl-C stops the action. The setting `outside.enabled` turns this off. It
-works on macOS; Linux is untested and Windows is not built.
+Ctrl-C stops the action. It works on macOS; Linux is untested and Windows
+is not built.
 
 ## What it stores
 
@@ -212,9 +212,11 @@ The layers answer different questions:
   the same format as `epicenter serve`. Rust moves the lines and reads none
   (`outside.rs`); the runner gives them meaning (`call` in `run.ts`), so the
   command runs exactly what a click runs. The socket exists only while the
-  main window's page listens: the page asks for it once its settings are
-  read and `outside.enabled` is on, and a page that reloads loses it and
-  its unanswered calls. Refused: a port on 127.0.0.1 with HTTP, which any
+  main window's page listens: the page asks for it as it mounts, and a
+  page that reloads loses it and its unanswered calls. Refused: a setting
+  that turns the command off, which needed a way to stop listening and a
+  guard against a stale page stopping a newer one, when quitting the app
+  already closes the socket; a port on 127.0.0.1 with HTTP, which any
   website can reach, guarded only by header checks; an MCP server of
   Whispering's own, since an agent can run the command and its shell prompt
   is a useful gate on a microphone; and binding at startup, which needs a

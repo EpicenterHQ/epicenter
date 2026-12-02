@@ -7,11 +7,11 @@
 //! the page's (`src/lib/run.ts`) and the caller's.
 //!
 //! The socket exists only while the main window's page listens. The page
-//! asks (`outside_listen`) and stops (`outside_stop`), and a page that
-//! starts loading has stopped ([`Outside::page_gone`]), so a connection is
-//! accepted only when a page can answer it. A call under way lives as long
-//! as that page: stopping leaves it to answer, and a page load closes it
-//! with no answer, which the caller reads as "it may have run".
+//! asks (`outside_listen`), and listening ends when that window starts
+//! loading a page ([`Outside::page_gone`]) or the app exits, so a
+//! connection is accepted only when a page can answer it. A call under way
+//! lives as long as that page: a page load closes it with no answer, which
+//! the caller reads as "it may have run".
 //!
 //! The socket is `run/a.sock` in the app's data directory. macOS can
 //! clear an idle file from its temporary folder while the app is open.
@@ -89,9 +89,8 @@ impl Outside {
     }
 }
 
-/// Take calls for the app's page, sending each down `events`, until
-/// `outside_stop` names the same channel or the page loads again. A second
-/// call replaces the first.
+/// Take calls for the app's page, sending each down `events`, until the
+/// page loads again. A second call replaces the first.
 #[tauri::command]
 pub async fn outside_listen<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
@@ -101,8 +100,7 @@ pub async fn outside_listen<R: tauri::Runtime>(
     #[cfg(unix)]
     {
         let path = socket_path(&app.config().identifier)?;
-        let page = events.id();
-        outside.listen(path, page, move |event| {
+        outside.listen(path, move |event| {
             let _ = events.send(event);
         })
     }
@@ -111,16 +109,6 @@ pub async fn outside_listen<R: tauri::Runtime>(
         let _ = (app, outside, events);
         Ok(())
     }
-}
-
-/// Stop taking calls, if `page` is the channel that listens now. Calls
-/// under way still answer.
-#[tauri::command]
-pub fn outside_stop(outside: State<'_, Outside>, page: u32) {
-    #[cfg(unix)]
-    outside.stop(page);
-    #[cfg(not(unix))]
-    let _ = (outside, page);
 }
 
 /// Write `line` to the caller of `id`; `last` closes the connection after
@@ -159,8 +147,8 @@ mod unix {
     /// The socket, bound for one page. Dropping it stops accepting and
     /// removes the file.
     pub(super) struct Listening {
-        /// The id of the channel the page listens on.
-        page: u32,
+        /// Where the page that listens now hears a call.
+        emit: Emit,
         accepting: JoinHandle<()>,
         path: PathBuf,
     }
@@ -181,12 +169,11 @@ mod unix {
     type Emit = Arc<dyn Fn(ToPage) + Send + Sync>;
 
     impl Outside {
-        /// Bind the socket at `path` for `page`, handing what callers send
-        /// to `emit`. Must run inside the async runtime.
+        /// Bind the socket at `path`, handing what callers send to `emit`.
+        /// Must run inside the async runtime.
         pub(super) fn listen(
             &self,
             path: PathBuf,
-            page: u32,
             emit: impl Fn(ToPage) + Send + Sync + 'static,
         ) -> Result<(), String> {
             let mut inner = lock(&self.0);
@@ -206,18 +193,12 @@ mod unix {
             let _ = std::fs::remove_file(&path);
             let listener = UnixListener::bind(&path)
                 .map_err(|error| format!("{} could not be opened: {error}", path.display()))?;
-            let emit: Emit = Arc::new(emit);
             let shared = self.0.clone();
             let accepting = tauri::async_runtime::spawn(async move {
                 loop {
                     match listener.accept().await {
                         Ok((stream, _)) => {
-                            tauri::async_runtime::spawn(serve(
-                                stream,
-                                page,
-                                shared.clone(),
-                                emit.clone(),
-                            ));
+                            tauri::async_runtime::spawn(serve(stream, shared.clone()));
                         }
                         // Out of file descriptors, say: wait for some to
                         // close rather than spin on the same failure.
@@ -226,18 +207,11 @@ mod unix {
                 }
             });
             inner.listening = Some(Listening {
-                page,
+                emit: Arc::new(emit),
                 accepting,
                 path,
             });
             Ok(())
-        }
-
-        pub(super) fn stop(&self, page: u32) {
-            let mut inner = lock(&self.0);
-            if inner.listening.as_ref().is_some_and(|now| now.page == page) {
-                inner.listening = None;
-            }
         }
 
         pub(super) fn send(&self, id: u64, line: String, last: bool) {
@@ -255,7 +229,7 @@ mod unix {
 
     /// One call: read the caller's line, hand it to the page, write what the
     /// page sends back, and tell the page if the caller leaves first.
-    async fn serve(stream: UnixStream, page: u32, inner: Arc<Mutex<Inner>>, emit: Emit) {
+    async fn serve(stream: UnixStream, inner: Arc<Mutex<Inner>>) {
         let (read, mut write) = stream.into_split();
         let mut read = BufReader::new(read);
         let mut request = Vec::new();
@@ -269,16 +243,17 @@ mod unix {
         }
         let line = String::from_utf8_lossy(&request).into_owned();
         let (lines, mut answer) = mpsc::unbounded_channel();
-        let id = {
+        // The page that listens now hears the line, whichever page listened
+        // when the caller connected.
+        let (id, emit) = {
             let mut inner = lock(&inner);
-            // The page stopped listening while this line was on its way.
-            if inner.listening.as_ref().map(|now| now.page) != Some(page) {
+            let Some(emit) = inner.listening.as_ref().map(|now| now.emit.clone()) else {
                 return;
-            }
+            };
             inner.last_id += 1;
             let id = inner.last_id;
             inner.calls.insert(id, lines);
-            id
+            (id, emit)
         };
         emit(ToPage::Call { id, line });
         let mut more = [0u8; 256];
@@ -319,13 +294,13 @@ mod unix {
         const SOON: Duration = Duration::from_secs(5);
 
         /// A listener in a folder of its own, and what its page hears.
-        fn listening(page: u32) -> (tempfile::TempDir, PathBuf, Outside, Receiver<ToPage>) {
+        fn listening() -> (tempfile::TempDir, PathBuf, Outside, Receiver<ToPage>) {
             let dir = tempfile::tempdir().unwrap();
             let path = dir.path().join("private").join("s");
             let outside = Outside::default();
             let (heard, events) = channel();
             let bound = tauri::async_runtime::block_on(async {
-                outside.listen(path.clone(), page, move |event| {
+                outside.listen(path.clone(), move |event| {
                     let _ = heard.send(event);
                 })
             });
@@ -350,7 +325,7 @@ mod unix {
 
         #[test]
         fn a_line_reaches_the_page_and_its_answer_closes_the_call() {
-            let (_dir, path, outside, events) = listening(1);
+            let (_dir, path, outside, events) = listening();
             let caller = call(&path, "{\"action\":\"x\"}\n");
             let Ok(ToPage::Call { id, line }) = events.recv_timeout(SOON) else {
                 panic!("the page heard no call");
@@ -365,7 +340,7 @@ mod unix {
 
         #[test]
         fn the_folder_is_this_persons_alone() {
-            let (_dir, path, _outside, _events) = listening(1);
+            let (_dir, path, _outside, _events) = listening();
             let mode = std::fs::metadata(path.parent().unwrap())
                 .unwrap()
                 .permissions()
@@ -375,7 +350,7 @@ mod unix {
 
         #[test]
         fn a_caller_that_leaves_is_told_to_the_page_once() {
-            let (_dir, path, outside, events) = listening(1);
+            let (_dir, path, outside, events) = listening();
             let caller = call(&path, "go\n");
             let Ok(ToPage::Call { id, .. }) = events.recv_timeout(SOON) else {
                 panic!("the page heard no call");
@@ -387,24 +362,8 @@ mod unix {
         }
 
         #[test]
-        fn stopping_removes_the_socket_and_leaves_a_call_to_answer() {
-            let (_dir, path, outside, events) = listening(7);
-            let caller = call(&path, "go\n");
-            let Ok(ToPage::Call { id, .. }) = events.recv_timeout(SOON) else {
-                panic!("the page heard no call");
-            };
-            outside.stop(8);
-            assert!(path.exists(), "another channel's stop is not this one's");
-            outside.stop(7);
-            assert!(!path.exists());
-            assert!(Caller::connect(&path).is_err());
-            outside.send(id, "done".into(), true);
-            assert_eq!(rest(caller), "done\n");
-        }
-
-        #[test]
         fn a_page_that_loads_again_closes_its_calls_unanswered() {
-            let (_dir, path, outside, events) = listening(1);
+            let (_dir, path, outside, events) = listening();
             let caller = call(&path, "go\n");
             assert!(matches!(events.recv_timeout(SOON), Ok(ToPage::Call { .. })));
             outside.page_gone();
@@ -414,10 +373,10 @@ mod unix {
 
         #[test]
         fn listening_again_replaces_a_socket_left_behind() {
-            let (_dir, path, outside, _events) = listening(1);
+            let (_dir, path, outside, _events) = listening();
             let (heard, events) = channel();
             let bound = tauri::async_runtime::block_on(async {
-                outside.listen(path.clone(), 2, move |event| {
+                outside.listen(path.clone(), move |event| {
                     let _ = heard.send(event);
                 })
             });
@@ -428,7 +387,7 @@ mod unix {
 
         #[test]
         fn a_line_over_the_limit_is_closed_unanswered() {
-            let (_dir, path, _outside, events) = listening(1);
+            let (_dir, path, _outside, events) = listening();
             let mut caller = Caller::connect(&path).unwrap();
             caller.set_read_timeout(Some(SOON)).unwrap();
             let long = vec![b'a'; REQUEST_LIMIT as usize + 2];
