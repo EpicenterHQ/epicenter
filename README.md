@@ -36,16 +36,9 @@
 ## Try the CLI
 
 The developer preview runs on macOS and Linux with [Bun](https://bun.sh) and
-Git. Build the CLI from a checkout of this repository.
+Git.
 
-```sh
-bun install --frozen-lockfile
-mkdir -p .scratch
-epicenter_package_dir="$(mktemp -d "$PWD/.scratch/core-package.XXXXXX")"
-epicenter_package="$(cd packages/core && bun pm pack --quiet --destination "$epicenter_package_dir")"
-```
-
-In the same terminal, go to a new folder for your Epicenter. Give it a
+Go to a new folder for your Epicenter. Give it a
 `package.json` with the following contents. Change the port if it is already
 in use.
 
@@ -54,10 +47,10 @@ in use.
 ```
 
 Copy the two source files from [the Writing example](packages/core/README.md#a-home).
-Install the package you built and start your Epicenter.
+Install the package and start your Epicenter.
 
 ```sh
-bun add "$epicenter_package"
+bun add @epicenter/core
 bun x --no-install epicenter serve
 ```
 
@@ -132,7 +125,7 @@ Applications under `apps/` are programs that work without an Epicenter.
 
 | Package | What it is |
 | --- | --- |
-| [`@epicenter/core`](packages/core) | What your Epicenter's `epicenter.ts` imports (`defineData`, `defineAction`, `defineEpicenter`, fields), the client an app's UI calls actions with, and the `epicenter` command, which serves every action to the command line and MCP. Your Epicenter depends on it and runs it with Bun. Git stores your Epicenter, one private root repository, and the command does not wrap it. Set up to publish; not on npm yet. |
+| [`@epicenter/core`](packages/core) | What your Epicenter's `epicenter.ts` imports (`defineData`, `defineAction`, `defineEpicenter`, fields), the client an app's UI calls actions with, and the `epicenter` command, which serves every action to the command line and MCP. Your Epicenter depends on it and runs it with Bun. Git stores your Epicenter, one private root repository, and the command does not wrap it. On npm as `@epicenter/core`. |
 | [`@epicenter/ui`](packages/ui) | Shared Svelte components. |
 | [`@epicenter/ai`](packages/ai) | Whispering's transcription models: every source of models as an endpoint, one OpenAI-compatible transcription client, and the model picker. |
 

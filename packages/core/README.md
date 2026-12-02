@@ -442,3 +442,27 @@ a rule here in the same pull request as the code.
   this limits a channel, not a person.
   Refused: a description telling agents not to call it; per-caller
   permissions.
+
+### Releases
+
+- **A release that makes any Epicenter change something to keep working
+  raises the middle number; every other release raises the last.** Before
+  1.0 a version is `0.x.y`. A removed or renamed export, a changed action
+  input or answer, a changed record format, a new serve address, or a newer
+  Bun is `0.(x+1).0`. A fix, or an addition nothing yet uses, is `0.x.(y+1)`.
+  In doubt, raise the middle number. A README change alone is no release.
+  A home that asks for `^0.1.0` takes `0.1.x` and stops before `0.2.0`, so
+  updating within its range never breaks it. `1.0.0` promises that only a
+  new first number breaks; make it once other people build apps on
+  Epicenter.
+  Refused: starting at `0.0.1`, where every release may break and a range
+  matches one version; carrying the unreleased `0.9.0`, which suggested an
+  API close to finished.
+- **A release publishes the file `bun pm pack` made, after a home has run
+  that same file.** Packing resolves `catalog:` versions, which `npm
+  publish` run in this folder would send unresolved. The owner's home keeps
+  the packed file in its `vendor/` folder to try a change before it is
+  released, so the bytes on npm are the bytes that home already ran. npm
+  never reuses a version: a broken release is fixed by the next one.
+  Refused: publishing from the folder; a workflow that publishes on merge,
+  before any home has run the change.
