@@ -68,6 +68,7 @@ src/
     (app)/                   the main window (a route group: no part of any address)
       +layout.svelte         the sidebar frame; hands the screens the real dictation and `perform`, maps the shortcuts, shows the toasts
       +page.svelte           Home: the recorder or the first run, what dictation needs, the latest take
+      CommandPalette.svelte  searches and runs actions with ⌘K or Ctrl+K
       recordings/            the list and the reading pane, chosen by `?id=`
       Page.svelte            a page that scrolls as one column, under its name
       PageHeader.svelte      a page's name and the line under it
@@ -340,7 +341,9 @@ again so the model cannot undo them.
   module.** The take, the level, Hands-free, what became of the last take,
   and what dictation still needs are read methods; Record, Stop, Cancel and
   Hands-free are actions a screen runs through `perform`, and the view
-  keeps only dismissing an outcome, opening a page, and Transcribe. The preview page hands the same screens a
+  keeps only dismissing an outcome, opening a page, and Transcribe. The
+  command palette lists every action in `actions.ts`, so adding an action
+  adds it to the palette. The preview page hands the same screens a
   made-up view, so the pill, hold to talk and Hands-free can be designed and
   checked before they are built. Refused: screens importing
   `dictation.svelte.ts`, which ties every state they show to a microphone

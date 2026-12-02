@@ -269,9 +269,9 @@ the layout.
 - [x] **1.6** Screens and the pill call `perform`; `DictationView` becomes
       read-only plus `dismiss`; `PillAction` becomes a call; update the
       preview page's made-up view.
-- [ ] **1.7** ⌘K palette with `Command.Dialog` listing every action; no-input
+- [x] **1.7** ⌘K palette with `Command.Dialog` listing every action; no-input
       actions run on select.
-- [ ] **1.8** README Code layout and Decisions; AGENTS.md (the shortcut map
+- [x] **1.8** README Code layout and Decisions; AGENTS.md (the shortcut map
       lives in the layout; dictation tells a person nothing).
 
 ### Phase 2: actions that answer

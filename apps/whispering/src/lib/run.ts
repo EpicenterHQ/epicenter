@@ -6,7 +6,7 @@
  * input checks work under the page's content security policy.
  *
  * Screens call actions through `perform` from `getActions()`, which the main
- * window's layout sets: it runs the action and shows a failed answer.
+ * window's layout sets: it runs the action and shows feedback.
  */
 import {
 	type Action,
@@ -21,8 +21,8 @@ import { Compile } from 'typebox/compile';
 import type { ActionName } from './actions';
 
 /** One action as the palette and `whispering actions` list it. */
-export type Listed = {
-	name: string;
+export type Listed<TName extends string = string> = {
+	name: TName;
 	description: string;
 	input: Action['input'];
 };
@@ -32,9 +32,12 @@ export type Listed = {
  * and the listing. An action whose input does not compile throws here, as
  * the window opens: that is a bug in `actions.ts`, not a call that failed.
  */
-export function createRun(actions: Record<string, Action>) {
+export function createRun<TName extends string>(
+	actions: Record<TName, Action>,
+) {
+	const entries = Object.entries<Action>(actions);
 	const found = new Map(
-		Object.entries(actions).map(([name, action]) => [
+		entries.map(([name, action]) => [
 			name,
 			{ action, check: Compile(action.input as TSchema), name },
 		]),
@@ -42,9 +45,9 @@ export function createRun(actions: Record<string, Action>) {
 	const names = [...found.keys()];
 	return {
 		/** Every action, by name, with its description and its input as JSON Schema. */
-		listing: Object.entries(actions).map(
-			([name, { description, input }]): Listed => ({
-				name,
+		listing: entries.map(
+			([name, { description, input }]): Listed<TName> => ({
+				name: name as TName,
 				description,
 				input,
 			}),
@@ -74,12 +77,12 @@ export function createRun(actions: Record<string, Action>) {
 /** What screens call actions through: `perform`, and the listing for the palette. */
 export type ActionsView = {
 	/**
-	 * Run the action `name` with `input` (`{}` when absent), and show a
-	 * person its answer when it fails. A screen only calls.
+	 * Run the action `name` with `input` (`{}` when absent). The main window
+	 * handles feedback.
 	 */
 	perform(name: ActionName, input?: unknown): void;
 	/** Every action the palette offers. The pill's window offers none. */
-	listing: Listed[];
+	listing: Listed<ActionName>[];
 };
 
 /** The actions the screens under a layout call; the main window's layout sets the real ones. */

@@ -40,6 +40,7 @@
 	import { runQuery } from 'wellcrafted/query';
 	import { modelsQueries, pasteQueries, queryClient, settingsQueries } from '#lib/queries.ts';
 	import AppSidebar from './AppSidebar.svelte';
+	import CommandPalette from './CommandPalette.svelte';
 	import RecordingBar from './RecordingBar.svelte';
 
 	let { children } = $props();
@@ -85,13 +86,15 @@
 	const { run, listing } = createRun(createActions(dictation));
 
 	/**
-	 * Run the action `name`, and show its answer when it fails: titled by
-	 * the step that failed when Whispering names it, else by what the action
-	 * does, as when its input did not fit.
+	 * Run the action `name`. Confirm a copy, or title a failure by the step
+	 * that failed when Whispering names it and by the action otherwise.
 	 */
 	async function perform(name: ActionName, input?: unknown) {
 		const answer = await run(name, input);
-		if (answer.error === null) return;
+		if (answer.error === null) {
+			if (name === 'copy-latest') toast.success('Copied');
+			return;
+		}
 		const doing = DOING[answer.error.name];
 		// The pill sends a name over an event, so one this page lacks is titled by itself.
 		const description = listing.find((listed) => listed.name === name)?.description ?? name;
@@ -364,4 +367,5 @@
 </QueryClientProvider>
 
 <ConfirmationDialog />
+<CommandPalette />
 <Toaster offset={16} closeButton />
