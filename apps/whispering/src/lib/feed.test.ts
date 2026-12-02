@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { timeId } from '@epicenter/app/time';
+import { timeId } from '@epicenter/core/time';
 import {
 	dayLabel,
 	excerpt,

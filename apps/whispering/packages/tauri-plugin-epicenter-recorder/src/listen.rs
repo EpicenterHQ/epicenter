@@ -122,7 +122,7 @@ pub struct HeardTake {
 
 /// A name for a take whose first sample was heard at `at`: the moment in
 /// UTC to the millisecond, then 8 random lowercase letters and digits. It is
-/// the format the page gives a recording (`timeId` in `@epicenter/app`), so
+/// the format the page gives a recording (`timeId` in `@epicenter/core`), so
 /// a take sorts and dates the same whoever named it.
 ///
 /// ```text

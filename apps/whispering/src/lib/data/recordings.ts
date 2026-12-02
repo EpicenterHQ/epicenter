@@ -11,7 +11,7 @@
  * The audio belongs to the recording: it is made with it, has its id, and
  * is deleted with it, so this module owns both files.
  */
-import { changeMarkdown, readMarkdown } from '@epicenter/app/markdown';
+import { changeMarkdown, readMarkdown } from '@epicenter/core/markdown';
 import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
 import { Ok } from 'wellcrafted/result';
 import { olderThan, recordedAt } from '../feed';
