@@ -17,6 +17,9 @@
  *   Home · strip · pill · sidebar status
  * ```
  *
+ * Dictation tells a person nothing itself: `(app)/+layout.svelte` shows a
+ * failed call's answer, and a toast for each new `outcome()`.
+ *
  * Readers call the methods inside a template or `$derived`; each answers the
  * current value and Svelte tracks it.
  */
@@ -52,21 +55,70 @@ export type Destination = 'clipboard' | 'cursor';
 
 /**
  * What became of the latest take after it stopped. The pill and Home show
- * it; a failure stays until the next take, so it can be acted on.
+ * it, and the main window's layout tells a person of each new one; a
+ * failure stays until the next take, so it can be acted on.
+ *
+ * `voice` marks a take hands-free started on its own: the pill reports it,
+ * and the layout stays quiet about it except when it fails.
  */
 export type Outcome =
 	| { kind: 'none' }
 	| { kind: 'transcribing'; id: string }
 	/** `at` is when it landed, so the pill can step aside a moment later. */
-	| { kind: 'delivered'; id: string; to: Destination; at: number }
+	| ({
+			kind: 'delivered';
+			id: string;
+			to: Destination;
+			at: number;
+			voice: boolean;
+	  } & Delivered)
 	/** Paste at the cursor could not land; the text is on the clipboard instead. */
-	| { kind: 'copiedInstead'; id: string; why: string }
+	| ({
+			kind: 'copiedInstead';
+			id: string;
+			why: string;
+			voice: boolean;
+	  } & Delivered)
 	/**
-	 * No text came out. The recording is kept. `label` is a few words that
-	 * fit the pill ("Needs a key"); `why` is the sentence Home shows; `fix`
-	 * says where to repair the cause.
+	 * No text came out. The recording is kept, unless `reason` is
+	 * `notSaved`. `label` is a few words that fit the pill ("Needs a key");
+	 * `why` is the sentence Home shows; `fix` says where to repair the cause.
 	 */
-	| { kind: 'failed'; id: string; label: string; why: string; fix?: Fix };
+	| {
+			kind: 'failed';
+			reason: FailedReason;
+			id: string;
+			label: string;
+			why: string;
+			fix?: Fix;
+			voice: boolean;
+	  };
+
+/** What else a person should hear of text that went out. */
+export type Delivered = {
+	/** Cleanup was asked to run, and the text went out without it. */
+	notCleaned?: NotCleaned;
+	/** The server's own words, when the text that went out differs from them. */
+	original?: string;
+};
+
+/** Why text went out without cleanup, and where to fix that when Settings can. */
+export type NotCleaned = { why: string; fix?: Fix };
+
+/** Which step left a finished take without text. */
+export type FailedReason =
+	/** The recording could not be saved; the call that stopped it answered why. */
+	| 'notSaved'
+	/** No transcription server or model is set. */
+	| 'noTranscriber'
+	/** The server or the model answered an error. */
+	| 'notTranscribed'
+	/** The take held no speech. */
+	| 'noSpeech'
+	/** The transcript could not be saved. */
+	| 'transcriptNotSaved'
+	/** The transcript could not be copied. */
+	| 'notCopied';
 
 /** Where a person goes to fix something: a link in the window. */
 export type Fix = { label: string; href: string };

@@ -61,10 +61,10 @@
 		{ label: 'Hands-free, previous phrase', handsFree: { kind: 'listening' }, outcome: { kind: 'transcribing', id: 'x' } },
 		{ label: 'Transcribing', outcome: { kind: 'transcribing', id: 'x' } },
 		{ label: 'Cleaning up', outcome: { kind: 'transcribing', id: 'x' }, cleaning: true },
-		{ label: 'Copied', outcome: { kind: 'delivered', id: 'x', to: 'clipboard', at: 0 } },
-		{ label: 'Pasted', outcome: { kind: 'delivered', id: 'x', to: 'cursor', at: 0 } },
-		{ label: 'Paste fell back', outcome: { kind: 'copiedInstead', id: 'x', why: 'the app in front would not take a paste.' } },
-		{ label: 'Failed: no key', outcome: { kind: 'failed', id: 'x', label: 'Needs a key', why: 'The server needs an API key.', fix: { label: 'Set up transcription', href: '/settings/transcription' } } },
+		{ label: 'Copied', outcome: { kind: 'delivered', id: 'x', to: 'clipboard', at: 0, voice: false } },
+		{ label: 'Pasted', outcome: { kind: 'delivered', id: 'x', to: 'cursor', at: 0, voice: false } },
+		{ label: 'Paste fell back', outcome: { kind: 'copiedInstead', id: 'x', why: 'the app in front would not take a paste.', voice: false } },
+		{ label: 'Failed: no key', outcome: { kind: 'failed', reason: 'notTranscribed', voice: false, id: 'x', label: 'Needs a key', why: 'The server needs an API key.', fix: { label: 'Set up transcription', href: '/settings/transcription' } } },
 	];
 
 	let scene = $state(READY);

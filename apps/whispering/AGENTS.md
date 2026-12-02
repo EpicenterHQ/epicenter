@@ -19,3 +19,5 @@ rules keep that one page from asking where it runs. The
 - Screens read dictation through `getDictation()` (`DictationView` in
   `src/lib/dictation-view.ts`); only `(app)/+layout.svelte` imports
   `dictation.svelte.ts`.
+- `dictation.svelte.ts` tells a person nothing: it answers Results and
+  sets `outcome()`, and `(app)/+layout.svelte` makes every toast about them.

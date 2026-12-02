@@ -66,7 +66,7 @@ src/
     Pill.svelte              the floating pill, shared by its window and the preview
     pill/                    the pill's own window; shows what the main window sends
     (app)/                   the main window (a route group: no part of any address)
-      +layout.svelte         the sidebar frame; hands the screens the real dictation
+      +layout.svelte         the sidebar frame; hands the screens the real dictation and shows its toasts
       +page.svelte           Home: the recorder or the first run, what dictation needs, the latest take
       recordings/            the list and the reading pane, chosen by `?id=`
       Page.svelte            a page that scrolls as one column, under its name
@@ -342,6 +342,14 @@ again so the model cannot undo them.
   checked before they are built. Refused: screens importing
   `dictation.svelte.ts`, which ties every state they show to a microphone
   and to features that exist.
+- **Dictation tells a person nothing; the main window's layout does.** Each
+  call answers a Result whose error names the step that failed and carries
+  its `fix` (a link into Settings) as data. `(app)/+layout.svelte` shows a
+  failed answer, a toast for each new `outcome()`, and the notices nobody
+  waits on: the microphone ending a take, or work after an answer failing.
+  A take hands-free started is toasted only when it fails. A caller outside
+  the page then gets the same answer a screen gets. Refused: toasts inside
+  `dictation.svelte.ts`, which left a caller nothing to wait on.
 - **The sidebar holds three places; Settings lists its own sections.** Home,
   Recordings and Settings, with a mark on Settings while dictation needs
   something set there; each section is its own page, so a fix links straight

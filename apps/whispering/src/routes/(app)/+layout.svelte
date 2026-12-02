@@ -12,12 +12,17 @@
 	import { toastOnError } from '@epicenter/ui/toast-on-error';
 	import * as Tooltip from '@epicenter/ui/tooltip';
 	import { createQuery, QueryClientProvider } from '@tanstack/svelte-query';
+	import { untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
+	import { toast } from 'svelte-sonner';
+	import { Err, type Result } from 'wellcrafted/result';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { dictation } from '#lib/dictation.svelte.ts';
+	import { type DictationFailure, dictation } from '#lib/dictation.svelte.ts';
 	import { transcriber } from '#lib/data/settings.ts';
-	import { type Keys, type Need, type Outcome, setDictation } from '#lib/dictation-view.ts';
+	import { type DictationView, type Fix, type Keys, type Need, type Outcome, setDictation } from '#lib/dictation-view.ts';
 	import { local, paste, pill, shortcuts } from '#lib/platform/index.ts';
+	import type { EndedReason } from '#lib/platform/recorder/recorder.ts';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
 	import { shortcutHolds } from '#lib/shortcut-holds.svelte.ts';
 	import { runQuery } from 'wellcrafted/query';
@@ -27,6 +32,126 @@
 
 	let { children } = $props();
 
+	/** A toast's button that opens where `fix` points, under the toasts' one label. */
+	const openSettings = (fix: Fix | undefined) =>
+		fix && { label: 'Open settings', onClick: () => void goto(fix.href) };
+
+	/**
+	 * Tell a person a call failed: "Could not <label>", the failure's
+	 * message, and a button to where it can be fixed when it carries one.
+	 * A call that worked says nothing here.
+	 */
+	function showAnswer(label: string, result: Result<unknown, { message: string; fix?: Fix }>) {
+		if (result.error === null) return;
+		const { message, fix } = result.error;
+		toast.error(`Could not ${label}`, {
+			description: message,
+			action: fix && { label: fix.label, onClick: () => void goto(fix.href) },
+		});
+	}
+
+	/** What each dictation failure was doing, as a person reads it after "Could not". */
+	const DOING = {
+		RecordingNotStarted: 'start recording',
+		ListeningNotStarted: 'start listening',
+		RecordingNotFinished: 'finish the recording',
+		RecordingNotStopped: 'stop the recording',
+		RecordingNotSaved: 'save the recording',
+		RecordingNotDeleted: 'throw the recording away',
+		OldRecordingsNotDeleted: 'delete old recordings',
+		CleanedTextNotSaved: 'save the cleaned-up text',
+	} satisfies Record<DictationFailure['name'], string>;
+
+	/** Show a dictation call's answer, titled by the step that failed. */
+	function showDictation(result: Result<unknown, DictationFailure>) {
+		if (result.error) showAnswer(DOING[result.error.name], result);
+	}
+
+	/** Why the microphone ended a take on its own. */
+	const ENDED: Record<EndedReason, string> = {
+		deviceDisconnected: 'The microphone was disconnected.',
+		permissionRevoked: 'Microphone access was turned off.',
+		streamFailed: 'The microphone stopped working.',
+		storageFailed: 'The disk could not take any more audio.',
+	};
+
+	/** Copy a take's original words, the server's own, instead of the cleaned-up text. */
+	async function copyOriginal(text: string) {
+		const copied = await dictation.copy(text);
+		if (copied.error) return showAnswer('copy the original', copied);
+		toast.success('Copied the original');
+	}
+
+	/**
+	 * Tell a person what became of a take after the call that stopped it
+	 * returned. A take hands-free started is told only when it fails, as the
+	 * pill already says where each phrase went.
+	 */
+	function showOutcome(outcome: Outcome) {
+		if (outcome.kind === 'failed') {
+			switch (outcome.reason) {
+				// The call that stopped the take, or a notice, already said so.
+				case 'notSaved':
+					return;
+				case 'noTranscriber':
+					return toast.info('Recording kept', {
+						description: 'Add a transcription server to get text after each recording.',
+						action: openSettings(outcome.fix),
+					});
+				case 'notTranscribed':
+					return toast.error('Could not transcribe', {
+						description: outcome.why,
+						action: openSettings(outcome.fix),
+					});
+				// The recording is kept either way; a take nobody started by
+				// hand does not also interrupt with a message.
+				case 'noSpeech':
+					if (!outcome.voice) toast.info('No speech was heard');
+					return;
+				case 'transcriptNotSaved':
+					return toast.error('Could not save the transcript', { description: outcome.why });
+				case 'notCopied':
+					return toast.error('Could not copy the transcript', { description: outcome.why });
+				default:
+					return outcome.reason satisfies never;
+			}
+		}
+		if (outcome.kind !== 'delivered' && outcome.kind !== 'copiedInstead') return;
+		if (outcome.voice) return;
+		const done = outcome.kind === 'delivered' && outcome.to === 'cursor' ? 'Pasted' : 'Copied';
+		if (outcome.notCleaned)
+			return toast.success(`${done} without cleanup`, {
+				description: outcome.notCleaned.why,
+				action: openSettings(outcome.notCleaned.fix),
+			});
+		const { original } = outcome;
+		toast.success(done, {
+			action:
+				original === undefined
+					? undefined
+					: { label: 'Use original', onClick: () => void copyOriginal(original) },
+		});
+	}
+
+	/** The outcome already told, so one is told once: the one there as the frame opens never is. */
+	let toldOutcome = dictation.outcome();
+	// Reading the outcome is this effect's only dependency.
+	$effect(() => {
+		const outcome = dictation.outcome();
+		if (outcome === toldOutcome) return;
+		toldOutcome = outcome;
+		untrack(() => showOutcome(outcome));
+	});
+	// What no caller waits on: the microphone ending on its own, and work after an answer failing.
+	$effect(() =>
+		dictation.onNotice((notice) => {
+			if (notice.kind === 'failed') return showDictation(Err(notice.error));
+			toast.warning(notice.handsFree ? 'Hands-free stopped' : 'Recording stopped', {
+				description: `${ENDED[notice.reason]} What was recorded is kept.`,
+			});
+		}),
+	);
+
 	/**
 	 * Settings are read into the cache before the first screen, so no page
 	 * shows the wrong server or opens a form empty. A file that cannot be
@@ -34,7 +159,7 @@
 	 */
 	const settingsRead = runQuery(queryClient, settingsQueries.read()).then((read) => {
 		if (read.error) toastOnError(read, 'Could not read your settings');
-		else dictation.forgetOld();
+		else void dictation.forgetOld().then(showDictation);
 	});
 
 	const settings = createQuery(() => settingsQueries.read(), () => queryClient);
@@ -103,7 +228,16 @@
 				: undefined,
 	});
 	const needs = $derived<Need[]>([...transcriptionNeeds, ...pasteNeed]);
-	const view = { ...dictation, needs: () => needs, keys: () => keys };
+	/** The screens' dictation: each call's failure is shown here, so a screen only calls. */
+	const view: DictationView = {
+		...dictation,
+		needs: () => needs,
+		keys: () => keys,
+		toggle: () => void dictation.toggle().then(showDictation),
+		cancel: () => void dictation.cancel().then(showDictation),
+		setHandsFree: (on) => void dictation.setHandsFree(on).then(showDictation),
+		show: (href) => void goto(href),
+	};
 	setDictation(view);
 
 	/**
@@ -137,7 +271,7 @@
 			cancel: cancelKeys,
 		});
 	});
-	$effect(() => shortcuts.onPress((name, down) => dictation.press(name, down)));
+	$effect(() => shortcuts.onPress((name, down) => void dictation.press(name, down)?.then(showDictation)));
 
 	const pillOn = $derived(settings.data?.['output.pill'] ?? true);
 	// The floating pill shows the take from any app and sends back what was
@@ -156,11 +290,11 @@
 	});
 	$effect(() =>
 		pill.onAction((action) => {
-			if (action.kind === 'toggle') dictation.toggle();
-			else if (action.kind === 'cancel') dictation.cancel();
-			else if (action.kind === 'dismiss') dictation.dismiss();
-			else if (action.kind === 'setHandsFree') dictation.setHandsFree(action.on);
-			else dictation.show(action.href);
+			if (action.kind === 'toggle') view.toggle();
+			else if (action.kind === 'cancel') view.cancel();
+			else if (action.kind === 'dismiss') view.dismiss();
+			else if (action.kind === 'setHandsFree') view.setHandsFree(action.on);
+			else view.show(action.href);
 		}),
 	);
 </script>

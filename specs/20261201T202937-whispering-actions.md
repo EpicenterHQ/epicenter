@@ -182,8 +182,11 @@ action the command exposes. The rules under "Action safety" below address that.
   listens, `Unreachable` when the app closed without answering), the runner
   (`NotStarted` for an unknown action or bad input, `Threw`), and the action
   (its own named errors, with `fix` when there is one).
-- A person is told in two places, both in the layout: `showAnswer` for a call's
-  answer, and the `outcome()` effect for what happened after it. An outside
+- A person is told in three places, all in the layout: `showAnswer` for a
+  call's answer, the `outcome()` effect for what became of a take after the
+  call returned, and the `onNotice` listener for what no caller waits on (the
+  microphone ending a take, work after an answer failing). Warnings are not
+  an `Outcome` kind, since one would replace the take's outcome. An outside
   call is never toasted; its caller reads stderr.
 - TypeBox's `Compile` checks `Environment.CanEvaluate()` and falls back to a
   dynamic check, so input checks work under the page's `script-src 'self'`.
@@ -246,10 +249,10 @@ the layout.
       `command/run.ts` `callAction` keeps lookup, program problem, and the log,
       then calls it; `schedules.ts` imports `inputProblem` from it; `./action`
       export. Existing tests pass unchanged.
-- [ ] **1.2** Dictation's `start`, `stop`, `cancel`, `listen`, `unlisten` return
+- [x] **1.2** Dictation's `start`, `stop`, `cancel`, `listen`, `unlisten` return
       Results. A failure carries its fix as data (`fix: {label, href}`), which
       replaces the `openSettings` special cases.
-- [ ] **1.3** `dictation.svelte.ts` tells a person nothing: no `svelte-sonner`,
+- [x] **1.3** `dictation.svelte.ts` tells a person nothing: no `svelte-sonner`,
       `toast-on-error`, or `$app/navigation` import. The layout renders answers
       (`perform` = `run` + `showAnswer`) and one `$effect` on `outcome()` renders
       what happens after a call returned. `Outcome` gains what the removed
@@ -334,6 +337,12 @@ the layout.
 1. `toggle-recording` arrives while a take is under way.
 2. The action does what the button does then. Each action answers "busy" the
    same way a shortcut does today.
+
+### Two outcomes in one tick
+
+1. Two takes finish almost together.
+2. The layout's `outcome()` effect runs once and shows only the latest.
+3. Accepted for now; a notice-style listener for outcomes would fix it.
 
 ### An old app and a new command
 
