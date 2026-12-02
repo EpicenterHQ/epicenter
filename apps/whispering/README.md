@@ -69,6 +69,7 @@ src/
       +layout.svelte         the sidebar frame; hands the screens the real dictation and `perform`, maps the shortcuts, shows the toasts
       +page.svelte           Home: the recorder or the first run, what dictation needs, the latest take
       CommandPalette.svelte  searches and runs actions with ⌘K or Ctrl+K
+      ActionForm.svelte      builds a form from an action's input schema
       recordings/            the list and the reading pane, chosen by `?id=`
       Page.svelte            a page that scrolls as one column, under its name
       PageHeader.svelte      a page's name and the line under it
@@ -114,7 +115,8 @@ src-tauri/src/
   files.rs                   reads many files in one call, sizes a directory, opens the folder
   keys.rs                    the Keychain
   servers.rs                 transcription and cleanup requests, with the key
-  local.rs                   transcribes a recording with a model on this computer
+  local.rs                   transcribes a recording or a file with a model on this computer
+  audio.rs                   the audio both read: a recording's id, or a file's absolute path
   pill.rs                    the pill's window: a panel over every app that never takes focus
   shortcuts.rs               holds the global shortcuts the page names
   paste.rs                   presses the paste keys, when macOS allows it
@@ -185,6 +187,13 @@ The layers answer different questions:
   dictionary's replacements still apply to its text. Refused: a server as
   the only way, which left a new install doing nothing until an address
   and a key were typed in.
+- **An audio file outside the app's folder is read by Rust, named by its
+  absolute path.** `servers.rs` and `local.rs` take a recording's id or a
+  file's path (`audio.rs`) and read either one themselves, so the page's
+  file system scope stays the app's own folder. A relative path is refused,
+  since the app's working folder is not the caller's. A browser tab cannot
+  read a file by its path and says so. Refused: widening the file system
+  scope so the page could read the file and send its bytes.
 - **Hands-free listens in the recorder plugin, with the microphone left
   open.** The plugin keeps the last half second it heard, so a take starts
   before the first syllable, ends it after 1.2 seconds without a voice,
@@ -343,9 +352,11 @@ again so the model cannot undo them.
   Hands-free are actions a screen runs through `perform`, and the view
   keeps only dismissing an outcome, opening a page, and Transcribe. The
   command palette lists every action in `actions.ts`, so adding an action
-  adds it to the palette. The preview page hands the same screens a
-  made-up view, so the pill, hold to talk and Hands-free can be designed and
-  checked before they are built. Refused: screens importing
+  adds it to the palette. The palette builds its forms from action input
+  schemas, and `set` takes any setting defined in `data/settings.ts`.
+  The preview page hands the same screens a made-up view, so the pill, hold
+  to talk and Hands-free can be designed and checked before they are built.
+  Refused: screens importing
   `dictation.svelte.ts`, which ties every state they show to a microphone
   and to features that exist.
 - **Dictation tells a person nothing; the main window's layout does.** Each

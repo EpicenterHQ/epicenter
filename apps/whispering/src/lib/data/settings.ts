@@ -40,55 +40,85 @@ import type { Server } from '../transcription-server';
 
 const PATH = 'settings.json';
 
-const SCHEMA = Type.Object({
+export const SCHEMA = Type.Object({
 	/** Which of the two below transcribes a take. */
 	'transcription.provider': Type.Union(
 		[Type.Literal('local'), Type.Literal('server')],
-		{ default: 'local' },
+		{ default: 'local', description: 'Where Whispering transcribes a take.' },
 	),
 	/** The on-device model's id, as the model catalog names it. Parakeet until another is chosen. */
 	'transcription.local.model': Type.String({
 		default:
 			'handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf',
+		description: 'The model ID from the on-device model catalog.',
 	}),
 	/**
 	 * The language dictated in, as a two-letter code (`languages.ts`); empty
 	 * to have it detected. It reaches a Whisper model and a server; Parakeet
 	 * always detects.
 	 */
-	'transcription.language': Type.String({ default: '' }),
+	'transcription.language': Type.String({
+		default: '',
+		description:
+			'A two-letter language code. Leave blank to detect the language.',
+	}),
 	/** The OpenAI-compatible server's address; empty until one is saved. */
-	'transcription.server.baseUrl': Type.String({ default: '' }),
-	'transcription.server.model': Type.String({ default: '' }),
+	'transcription.server.baseUrl': Type.String({
+		default: '',
+		description: 'The address of the OpenAI-compatible transcription server.',
+	}),
+	'transcription.server.model': Type.String({
+		default: '',
+		description: 'The transcription model name used by the server.',
+	}),
 	/**
 	 * The microphone's id, or null for the system default. An id means
 	 * something only on the computer that listed it.
 	 */
-	microphone: Type.Union([Type.String(), Type.Null()], { default: null }),
+	microphone: Type.Union([Type.String(), Type.Null()], {
+		default: null,
+		description:
+			'A microphone ID on this device. Leave it empty for the system default.',
+	}),
 	/**
 	 * The keys that record from any app, as the desktop app's shortcut
 	 * parser reads them (`shortcut.ts`). An empty one is off.
 	 */
 	'shortcut.toggle': Type.String({
 		default: 'CommandOrControl+Shift+Semicolon',
+		description: 'Starts and stops recording. Enter a chord like Control+KeyD.',
 	}),
-	/** Records while held. */
-	'shortcut.hold': Type.String({ default: '' }),
-	/** Turns hands-free on and off. */
-	'shortcut.handsFree': Type.String({ default: '' }),
-	/** Whether Escape throws away the take under way. */
-	'shortcut.escapeCancels': Type.Boolean({ default: true }),
-	/**
-	 * Whether a finished take is also pasted where the person is typing.
-	 * The text is on the clipboard either way.
-	 */
-	'output.paste': Type.Boolean({ default: false }),
-	/** Whether music and video are paused while a take records. */
-	'output.pauseMedia': Type.Boolean({ default: false }),
-	/** Whether a note plays as a take starts and as it ends. */
-	'output.sounds': Type.Boolean({ default: false }),
-	/** Whether the pill floats over other apps while something happens. */
-	'output.pill': Type.Boolean({ default: true }),
+	'shortcut.hold': Type.String({
+		default: '',
+		description: 'Records while held. Enter a chord like Alt+Space.',
+	}),
+	'shortcut.handsFree': Type.String({
+		default: '',
+		description:
+			'Turns hands-free on and off. Enter a chord like Control+KeyD.',
+	}),
+	'shortcut.escapeCancels': Type.Boolean({
+		default: true,
+		description: 'Escape discards the current take.',
+	}),
+	/** The text is on the clipboard either way; this also presses the paste keys. */
+	'output.paste': Type.Boolean({
+		default: false,
+		description:
+			'Paste the finished transcript at the cursor after copying it.',
+	}),
+	'output.pauseMedia': Type.Boolean({
+		default: false,
+		description: 'Pause music and video while recording.',
+	}),
+	'output.sounds': Type.Boolean({
+		default: false,
+		description: 'Play a sound when a take starts and stops.',
+	}),
+	'output.pill': Type.Boolean({
+		default: true,
+		description: 'Show the recording pill over other apps.',
+	}),
 	/**
 	 * How many days a recording is kept; null keeps every one. An older
 	 * recording is deleted, audio and note, after the next take and when
@@ -98,17 +128,24 @@ const SCHEMA = Type.Object({
 		[Type.Integer({ minimum: 1 }), Type.Null()],
 		{
 			default: null,
+			description:
+				'Older recordings and transcripts are deleted after the next take and when the app opens. Leave it empty to keep them all.',
 		},
 	),
-	/** Whether each transcript goes to the cleanup model. Off keeps the model saved. */
-	'cleanup.enabled': Type.Boolean({ default: false }),
-	/**
-	 * The cleanup model's server. Empty means the transcription server, so
-	 * a provider that does both needs one address and one key.
-	 */
-	'cleanup.baseUrl': Type.String({ default: '' }),
-	/** The chat model cleanup sends each transcript to; empty until one is saved. */
-	'cleanup.model': Type.String({ default: '' }),
+	/** Off keeps the cleanup model saved, so turning it back on needs nothing else. */
+	'cleanup.enabled': Type.Boolean({
+		default: false,
+		description: 'Send each transcript to the cleanup model.',
+	}),
+	'cleanup.baseUrl': Type.String({
+		default: '',
+		description:
+			'The cleanup server address. Leave blank to use the transcription server.',
+	}),
+	'cleanup.model': Type.String({
+		default: '',
+		description: 'The chat model that cleans up transcripts.',
+	}),
 });
 
 export type Settings = Static<typeof SCHEMA>;
