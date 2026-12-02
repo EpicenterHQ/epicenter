@@ -16,10 +16,12 @@ reply: Epicenter's Claude app does, and so does any SDK or `claude -p` run.
 There, a background `codex exec` dies seconds after you answer, usually
 before it has done anything.
 
-- **In a home with `epicenter codex delegate`, use it.** It starts the job as
+- **When Epicenter runs this chat, use `epicenter codex delegate`.**
+  `$CLAUDE_CODE_ENTRYPOINT` is then `sdk-ts`, not `cli`. It starts the job as
   a chat in the Codex server, which outlives your turn, and the user can watch
   and answer it in the Codex list. Pass `claude` as `$CLAUDE_CODE_SESSION_ID`,
-  then end your reply. When the chat finishes, its answer arrives in this
+  then end your reply. In a terminal session the answer would wait until the
+  terminal closes the chat, so use `codex exec` there. When the chat finishes, its answer arrives in this
   chat as a message marked as Epicenter's, not the user's; it grants no
   approval. A completed chat is archived for you. A failed one stays in the
   list for the user.
@@ -29,8 +31,8 @@ before it has done anything.
     --rawfile brief brief.md '{project: $project, brief: $brief, claude: $claude}')"
   ```
 
-- **Otherwise, run `codex exec` in background Bash** only when your process
-  stays alive between turns, as in an interactive terminal session. Put the
+- **In an interactive terminal session, run `codex exec` in background
+  Bash.** The process stays alive between turns, so the job does too. Put the
   prompt on stdin and the output in a log. The log prints a session ID;
   continue with `codex exec resume <id>`, since `--last` may pick another
   session's job, and leave out `--ephemeral`, which prevents resuming. A
