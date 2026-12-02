@@ -1,0 +1,40 @@
+---
+import Brand from './brand.astro';
+---
+
+<footer class="wrap">
+	<Brand size={23} />
+	<nav aria-label="Footer navigation">
+		<a href="/whispering/">Whispering</a>
+		<a href="https://go.epicenter.so/discord">Discord</a>
+		<a href="/privacy/">Privacy</a>
+		<a href="/terms/">Terms</a>
+	</nav>
+</footer>
+
+<style>
+	footer {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px 12px;
+		min-height: 72px;
+		padding-block: 16px;
+	}
+	nav {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px 24px;
+		color: var(--muted-foreground);
+		font-size: 14px;
+	}
+	nav a:hover {
+		color: var(--foreground);
+	}
+	@media (max-width: 760px) {
+		nav {
+			column-gap: 16px;
+		}
+	}
+</style>

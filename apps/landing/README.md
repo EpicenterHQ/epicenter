@@ -9,24 +9,28 @@ Pull requests get a Worker preview. A merge to main deploys the build to
 is attached to a separate Cloudflare Pages project named `epicenter`, published
 by direct upload.
 
-To publish, build `apps/landing/dist/` and upload it to a preview branch from a
-folder outside this app, so Wrangler does not read the Worker's
-`wrangler.jsonc`. Check the preview, then upload the same build to `main`:
-
-```sh
-wrangler pages deploy <dist> --project-name epicenter --branch <preview or main>
-```
+Do not upload this build to Pages. Pages keeps serving deleted pages for up to a
+week, and a build without a worker that answers 404 brings the retired Mail
+pages back. The plan is for the Worker to serve epicenter.so instead.
 
 ## Decisions
 
-**Every page uses `BaseLayout`, which brings the header and the saved theme.**
-The site opens light, and the switch saves `light` or `dark` under `theme` in
-`localStorage`. `theme-script.astro` sets the `.dark` class in `<head>`, before
-the page paints. `mode-watcher`, which shadcn-svelte uses, would do the same but
-ships a Svelte runtime to pages that otherwise need none. Following the system
-setting lost because the site should look the same on a first visit everywhere.
+**The site is static HTML with one layout.** `BaseLayout` brings the header, the
+footer and the saved theme. It uses no UI framework, Tailwind or shared component
+package, because every page is text, links and one small demo. Add one when a
+page needs it.
 
-**Pages take their colors from `styles/site.css`.** It replaces the shared blue
-tokens with the logo's black, gray and white, so a page that uses tokens works in
-both themes. Colors written into a page lost because each one needs its own dark
-version. The bike log demo is the exception: it looks the same in both themes.
+**A page stays only if someone needs it.** `/whispering/` is where the released
+app and the old Whispering domains send people. The blog and logo pages had no
+such reader, so they are gone; Git keeps the posts.
+
+**The site opens light and remembers the switch.** It saves `light` or `dark`
+under `theme` in `localStorage`, and `theme-script.astro` sets `.dark` before the
+page paints. `mode-watcher`, which shadcn-svelte uses, lost because it ships a
+Svelte runtime.
+
+**There is no analytics.** The privacy page can then say so plainly. Counting
+visits lost because it needs a claim about tracking that someone must keep true.
+
+**Pages take their colors from `styles/site.css`.** The bike log demo is the
+exception: it looks the same in both themes.

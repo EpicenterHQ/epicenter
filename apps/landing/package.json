@@ -8,22 +8,17 @@
 		"dev": "astro dev",
 		"build": "astro build",
 		"preview": "astro preview",
-		"astro": "astro",
 		"deploy": "wrangler deploy",
-		"typecheck": "astro check && svelte-check --tsconfig ./tsconfig.json"
+		"typecheck": "astro check"
 	},
 	"dependencies": {
 		"@astrojs/check": "0.9.9",
-		"@astrojs/svelte": "8.1.2",
-		"@epicenter/ui": "workspace:*",
-		"@tailwindcss/vite": "catalog:",
-		"astro": "6.4.6",
-		"svelte": "catalog:",
-		"tailwindcss": "catalog:"
+		"@fontsource-variable/geist": "^5.2.9",
+		"@fontsource-variable/geist-mono": "^5.2.8",
+		"astro": "6.4.6"
 	},
 	"devDependencies": {
 		"@lucide/astro": "^1.18.0",
-		"svelte-check": "catalog:",
 		"typescript": "catalog:"
 	},
 	"license": "AGPL-3.0-or-later"

@@ -94,24 +94,22 @@ current code and dirty work: several chats share this checkout.
   decides how to close paid plans and credit balances. This entry does not
   authorize production changes.
 
-### Bring the public pages in line with the Epicenter
+### Build the website up from its landing page
 
-- Desired result: Public pages describe Epicenter as where one
-  person's software lives, as `README.md` and `docs/vision.md` now do, and
-  no longer promise the retired Folder sync product.
-- Grounding: On 2026-11-17, `apps/landing/src/pages/privacy.astro` and
-  `terms.astro` still call Epicenter "local-first software". The blog posts
-  `apps/landing/src/content/blog/launch.md` and
-  `second-brain-infrastructure.md` describe the earlier product. The retired
-  account website's plan comparison said "All plans include cloud sync,
-  unlimited workspaces". On 2026-11-27, `apps/landing/src/pages/whispering.astro`
-  still sells "system-global shortcuts in Epicenter", "AI Processing" with
-  custom workflows, and a provider price table; the rewrite drops
-  transformations and has one server setting plus the on-device engine. The front-door rewrite
-  in `98a9930ac1` left these for a deliberate decision.
-- Revisit when: Before the next public announcement or pricing change. Privacy
-  and terms wording is a legal statement; change what it promises, not only its
-  vocabulary. An old blog post may stay as dated history with a note.
+- Desired result: epicenter.so has one publisher, and every page earns its
+  place. The site was cut to a homepage, `/whispering/`, privacy and terms.
+- Owed:
+  - The `landing` Worker serves epicenter.so, and the Cloudflare Pages project
+    is retired. Until then, uploading to Pages without a worker that answers
+    404 brings retired Mail pages back.
+  - `www.epicenter.so` redirects to the homepage. On 2026-12-01 it showed
+    Cloudflare error 1000.
+  - The analytics proxy Worker at `proxy.epicenter.so` is deleted, once nothing
+    else calls it.
+  - The owner reads the privacy and terms wording. It is a legal statement.
+  - `/whispering/` and the privacy page describe Whispering 8 when it ships.
+- Think about, with nothing promised: a page that shows how to build a first
+  app, real apps people have made, and a place for writing.
 
 ### Finish the logging cleanup
 

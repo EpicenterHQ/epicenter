@@ -2,17 +2,14 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 ---
 
-<BaseLayout title="Page Not Found">
-	<main
-		id="main"
-		class="flex flex-col items-center justify-center px-4 text-center"
-	>
-		<h1 class="text-4xl font-bold">404</h1>
-		<p class="text-muted-foreground mt-2 text-lg">Page not found.</p>
-		<a
-			href="/"
-			class="mt-6 text-sm underline underline-offset-4 hover:opacity-80"
-			>Back to home</a
-		>
+<BaseLayout
+	title="Page not found | Epicenter"
+	description="There is no page at this address."
+	indexed={false}
+>
+	<main id="main" class="wrap hero">
+		<h1 class="display">Page not found.</h1>
+		<p>There is no page at this address.</p>
+		<a class="cta" href="/">Go to the homepage</a>
 	</main>
 </BaseLayout>

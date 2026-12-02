@@ -1,43 +1,48 @@
 ---
+import '@fontsource-variable/geist/wght.css';
+import '@fontsource-variable/geist-mono/wght.css';
 import '../styles/site.css';
-import PostHog from '../components/posthog.astro';
+import SiteFooter from '../components/site-footer.astro';
 import SiteHeader from '../components/site-header.astro';
 import ThemeScript from '../components/theme-script.astro';
 
 export type Props = {
 	title: string;
-	description?: string;
+	description: string;
+	/** Search engines list this page. The 404 page turns it off. */
+	indexed?: boolean;
 };
 
-const { title, description = 'Epicenter - Building tools that matter' } =
-	Astro.props;
+const { title, description, indexed = true } = Astro.props;
+const url = new URL(Astro.url.pathname, Astro.site);
 ---
 
 <!doctype html>
 <html lang="en">
 	<head>
 		<meta charset="UTF-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<title>{title}</title>
 		<meta name="description" content={description}>
-		<meta name="viewport" content="width=device-width, initial-scale=1.0">
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg">
-		<meta name="generator" content={Astro.generator}>
+		<meta name="theme-color" content="#ffffff">
 		<meta property="og:type" content="website">
-		<meta property="og:url" content="https://epicenter.so/">
+		<meta property="og:site_name" content="Epicenter">
 		<meta property="og:title" content={title}>
 		<meta property="og:description" content={description}>
-		<meta property="og:site_name" content="Epicenter">
-		<meta name="twitter:card" content="summary">
-		<meta name="twitter:title" content={title}>
-		<meta name="twitter:description" content={description}>
-		<link rel="canonical" href="https://epicenter.so/">
-		<meta name="theme-color" content="#ffffff">
-		<meta name="robots" content="index, follow">
-		<title>{title}</title>
+		{indexed ? (
+			<>
+				<meta property="og:url" content={url}>
+				<link rel="canonical" href={url}>
+			</>
+		) : (
+			<meta name="robots" content="noindex">
+		)}
 		<ThemeScript />
-		<PostHog />
 	</head>
 	<body>
 		<SiteHeader />
 		<slot />
+		<SiteFooter />
 	</body>
 </html>
