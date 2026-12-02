@@ -20,9 +20,8 @@ bun dev:whispering:desktop   # the desktop app
 
 Run both from the repository root.
 
-The desktop app's program also runs any action from a terminal, in the
-Whispering that is open, and prints its answer. A script, an agent or
-another program uses Whispering this way:
+Open Whispering before you run an action from a terminal. The `whispering`
+command sends the action to the open app and prints its answer.
 
 ```bash
 whispering actions                                    # every action, and the keys its input takes
@@ -35,13 +34,6 @@ The answer's data goes to stdout and an error's message to stderr. The exit
 code is 0 when the action answered, 2 when it never began, and 1 otherwise.
 Ctrl-C stops the action. The setting `outside.enabled` turns this off. It
 works on macOS; Linux is untested and Windows is not built.
-
-An older way in runs the model in the terminal's own process, with no
-dictionary or cleanup, and goes away once its one caller has moved:
-
-```bash
-whispering --transcribe-file talk.m4a   # prints the transcript; exits 1 with a reason on failure
-```
 
 ## What it stores
 
@@ -127,7 +119,7 @@ packages/                    what the app builds from, each with its own README
   transcription/             transcribe.cpp, and the models it runs
   whispering-files/          the path rule the recorder checks a take's path with
 src-tauri/src/
-  cli.rs                     the program from a terminal: sends a call to the open app and prints its answer; `--transcribe-file`
+  cli.rs                     the program from a terminal: sends a call to the open app and prints its answer
   outside.rs                 the socket file the command calls through: moves lines between a caller and the page
   files.rs                   reads many files in one call, sizes a directory, opens the folder
   keys.rs                    the Keychain
@@ -211,11 +203,13 @@ The layers answer different questions:
   since the app's working folder is not the caller's. A browser tab cannot
   read a file by its path and says so. Refused: widening the file system
   scope so the page could read the file and send its bytes.
-- **The `whispering` command reaches the page through a socket file, and
-  through nothing else.** The file is in a folder only this account can
-  open, so no website and no other account can start the microphone or
-  change a setting. One connection is one call: a line of JSON in, and the
-  lines `epicenter serve` sends out. Rust moves the lines and reads none
+- **The `whispering` command reaches the page through `run/a.sock` in the
+  app's data directory.** Only this account can open the `run` folder, so
+  no website and no other account can start the microphone or change a
+  setting. macOS can clear an idle socket from its per-user temporary
+  folder after about three days, even while Whispering is open. Each
+  connection takes one JSON request and returns updates and an answer in
+  the same format as `epicenter serve`. Rust moves the lines and reads none
   (`outside.rs`); the runner gives them meaning (`call` in `run.ts`), so the
   command runs exactly what a click runs. The socket exists only while the
   main window's page listens: the page asks for it once its settings are
@@ -225,6 +219,10 @@ The layers answer different questions:
   Whispering's own, since an agent can run the command and its shell prompt
   is a useful gate on a microphone; and binding at startup, which needs a
   queue for the page that is not ready yet.
+- **An action command never starts Whispering.** It tries to connect once
+  and exits 2 if the socket is missing or refuses the connection. A hidden
+  start from the terminal could make macOS attribute microphone and paste
+  permissions to the terminal.
 - **Hands-free listens in the recorder plugin, with the microphone left
   open.** The plugin keeps the last half second it heard, so a take starts
   before the first syllable, ends it after 1.2 seconds without a voice,
@@ -313,13 +311,6 @@ The layers answer different questions:
   modifier alone, which the system's shortcut API cannot hold; they need
   a raw keyboard listener, which Whispering had and deleted
   (`docs/history.md`, 2026-06-18).
-- **`--transcribe-file` runs the model in the terminal's own process, and
-  stays only until its one caller moves to `whispering transcribe-file`.**
-  It uses the model chosen in the app, prints the model's words and exits 0
-  before any window or plugin starts; any failure exits 1 with one sentence
-  on stderr. It applies no dictionary and no cleanup, which is why the
-  action replaces it. Refused: growing it (`--model`, `--json`), since the
-  command now runs every action in the open app.
 - **The browser recorder turns voice processing off and writes on Stop.**
   Echo cancellation and noise suppression change the audio the server hears.
   Refused: writing chunks while recording, which would leave a half-written

@@ -42,8 +42,6 @@ tauri-plugin-single-instance = "2.5"
 transcribe-cpp = { version = "0.1.0", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
-# Asks macOS for this account's temporary folder, where the socket is (`outside.rs`).
-libc = "0.2"
 # The socket file the `whispering` command calls through (`outside.rs`).
 tokio = { version = "1", features = ["net", "io-util", "sync", "macros", "time"] }
 

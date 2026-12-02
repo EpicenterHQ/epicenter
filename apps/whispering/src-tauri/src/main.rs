@@ -38,22 +38,18 @@ use tauri_plugin_fs::FsExt;
 pub(crate) const WINDOW: &str = "main";
 
 fn main() {
-    // A call or `--transcribe-file` answers and exits here, before any
-    // plugin starts: the single-instance plugin would end a second launch
-    // with nothing printed (`cli.rs`).
+    // A call answers and exits before the single-instance plugin can end
+    // the second launch without printing anything.
     let context = tauri::generate_context!();
     let identifier = &context.config().identifier;
     match cli::parse(std::env::args().skip(1)) {
         Ok(cli::Asked::App) => {}
-        Ok(cli::Asked::File(file)) => {
-            tauri_plugin_epicenter_transcription::exit(cli::run(file, identifier))
+        Ok(cli::Asked::Call { action, input }) => {
+            std::process::exit(cli::call(identifier, &action, input.as_deref()))
         }
-        Ok(cli::Asked::Call { action, input }) => tauri_plugin_epicenter_transcription::exit(
-            cli::call(identifier, &action, input.as_deref()),
-        ),
         Err(message) => {
             eprintln!("{message}");
-            tauri_plugin_epicenter_transcription::exit(2)
+            std::process::exit(2)
         }
     }
     let builder = tauri::Builder::default();

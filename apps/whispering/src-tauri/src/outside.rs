@@ -13,10 +13,11 @@
 //! as that page: stopping leaves it to answer, and a page load closes it
 //! with no answer, which the caller reads as "it may have run".
 //!
-//! The socket is a file in a folder only this person can open, never a
-//! port, so no website and no other account can reach it. Windows has no
-//! listener yet.
+//! The socket is `run/a.sock` in the app's data directory. macOS can
+//! clear an idle file from its temporary folder while the app is open.
+//! Only this account can open the `run` folder. Windows has no listener yet.
 
+#[cfg(unix)]
 use std::path::PathBuf;
 
 use serde::Serialize;
@@ -27,10 +28,6 @@ use tauri::State;
 /// connection unanswered.
 #[cfg(unix)]
 const REQUEST_LIMIT: u64 = 1 << 20;
-
-/// The socket's file name, short because the whole path has a limit.
-#[cfg(unix)]
-const FILE: &str = "actions.sock";
 
 /// The longest socket path the system takes, in bytes.
 #[cfg(unix)]
@@ -46,12 +43,12 @@ pub enum ToPage {
     Closed { id: u64 },
 }
 
-/// Where the socket is for the app `identifier`: a per-person folder the
-/// system already keeps private, worked out the same way by the app and by
-/// the command, whatever `TMPDIR` a shell has set.
+/// The app and command share this path so they always use the same socket.
 #[cfg(unix)]
 pub fn socket_path(identifier: &str) -> Result<PathBuf, String> {
-    let path = private_dir()?.join(identifier).join(FILE);
+    let dir = data_dir(identifier)
+        .ok_or_else(|| "Whispering could not find its app data directory".to_string())?;
+    let path = dir.join("run").join("a.sock");
     let length = path.as_os_str().len();
     if length > PATH_LIMIT {
         return Err(format!(
@@ -62,37 +59,17 @@ pub fn socket_path(identifier: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// This person's temporary folder, from the system and not from `TMPDIR`.
-#[cfg(target_os = "macos")]
-fn private_dir() -> Result<PathBuf, String> {
-    use std::os::unix::ffi::OsStringExt;
-
-    let mut buffer = vec![0u8; libc::PATH_MAX as usize];
-    // SAFETY: `confstr` writes at most `buffer.len()` bytes into `buffer`.
-    let length = unsafe {
-        libc::confstr(
-            libc::_CS_DARWIN_USER_TEMP_DIR,
-            buffer.as_mut_ptr().cast(),
-            buffer.len(),
-        )
-    };
-    if length == 0 || length > buffer.len() {
-        return Err("macOS did not say where this account's temporary folder is".to_string());
-    }
-    // The length counts the closing NUL.
-    buffer.truncate(length - 1);
-    Ok(PathBuf::from(std::ffi::OsString::from_vec(buffer)))
-}
-
-/// This person's runtime folder, which the session makes for them alone.
-#[cfg(all(unix, not(target_os = "macos")))]
-fn private_dir() -> Result<PathBuf, String> {
-    std::env::var_os("XDG_RUNTIME_DIR")
-        .filter(|dir| !dir.is_empty())
+/// The app data directory follows Tauri's layout without a Tauri handle.
+#[cfg(unix)]
+fn data_dir(identifier: &str) -> Option<PathBuf> {
+    let home = || std::env::var_os("HOME").map(PathBuf::from);
+    #[cfg(target_os = "macos")]
+    let base = home().map(|home| home.join("Library/Application Support"));
+    #[cfg(not(target_os = "macos"))]
+    let base = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
-        .ok_or_else(|| {
-            "XDG_RUNTIME_DIR is not set, so there is no private folder for the socket".to_string()
-        })
+        .or_else(|| home().map(|home| home.join(".local/share")));
+    base.map(|base| base.join(identifier))
 }
 
 /// The listener, and the calls under way.
@@ -465,10 +442,26 @@ mod unix {
 
         #[test]
         fn the_socket_path_fits_or_says_why() {
-            assert!(super::super::socket_path("so.epicenter.whispering.dev").is_ok());
-            let long = "x".repeat(120);
-            let refused = super::super::socket_path(&long).unwrap_err();
-            assert!(refused.contains("at most"), "{refused}");
+            use super::super::{data_dir, socket_path, PATH_LIMIT};
+
+            let identifier = "so.epicenter.whispering.dev";
+            let path = data_dir(identifier).unwrap().join("run/a.sock");
+            if path.as_os_str().len() <= PATH_LIMIT {
+                assert_eq!(socket_path(identifier), Ok(path));
+            } else {
+                assert!(socket_path(identifier).is_err());
+            }
+
+            let long = "x".repeat(PATH_LIMIT + 1);
+            let path = data_dir(&long).unwrap().join("run/a.sock");
+            assert_eq!(
+                socket_path(&long),
+                Err(format!(
+                    "{} is {} bytes, and a socket path can be at most {PATH_LIMIT}",
+                    path.display(),
+                    path.as_os_str().len()
+                ))
+            );
         }
     }
 }

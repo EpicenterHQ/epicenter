@@ -12,7 +12,7 @@ Every Whispering action is defined once in the page with `defineAction`, and the
 ## How to read this spec
 
 ```txt
-Read first:          One sentence, What it is like, Current state, Target shape,
+Read first:          One sentence, What it is like, Before this work, Target shape,
                      Implementation plan, Success criteria
 Read to change it:   Design decisions, Rejected alternatives, Edge cases
 Open:                Open questions
@@ -25,7 +25,7 @@ press Enter. You type "transcribe a file", and the palette shows a form with one
 text box, `path`, and a switch, `cleanup`. Submitting runs it, and the transcript
 appears as a toast and on Home.
 
-In a terminal:
+With Whispering open, in a terminal:
 
 ```bash
 $ whispering actions
@@ -50,15 +50,14 @@ Data prints as `epicenter` prints it: text as it is, anything else as JSON,
 and `null` as nothing.
 
 The Settings screen shows the new model at once, because the same action ran.
-An Epicenter action runs the same command to turn a voice reply into text, and
-gets the dictionary and cleanup a take in the app gets. Adding an action to
-`actions.ts` makes it a palette entry and a command at once; nothing else
-changes.
+File transcription gets the dictionary and cleanup a take in the app gets.
+The Epicenter voice reply uses Handy. Adding an action to `actions.ts` makes
+it a palette entry and a command at once.
 
-## Current state
+## Before this work
 
-Behaviour lives in the page (`apps/whispering/src/lib/dictation.svelte.ts`,
-692 lines; `data/`; `cleanup.ts`). Its methods return nothing and report by
+Behaviour lived in the page (`apps/whispering/src/lib/dictation.svelte.ts`,
+692 lines; `data/`; `cleanup.ts`). Its methods returned nothing and reported by
 toast:
 
 ```ts
@@ -69,11 +68,10 @@ cancel: () => void cancel(),
 transcribe: (id: string) => void transcribe(id),
 ```
 
-The terminal is a second, separate path (`apps/whispering/src-tauri/src/cli.rs`,
-merged in #2828): `whispering --transcribe-file <path>` runs the engine headless,
-reads `settings.json` itself, keeps its own copy of the default model, and skips
-the dictionary and cleanup. The single-instance plugin hands a second launch's
-arguments to the open app, and `main.rs:54` ignores them.
+The terminal had a separate path (merged in #2828).
+`whispering --transcribe-file <path>` ran the engine headless, read
+`settings.json` itself, kept its own copy of the default model, and skipped
+the dictionary and cleanup.
 
 Problems:
 
@@ -168,13 +166,13 @@ action the command exposes. The rules under "Action safety" below address that.
 | An action with no input | 2 | Runs on select | The palette's common case is one keystroke |
 | Hold-to-talk | 2 | Stays in `dictation.press` | A key down and a key up with a slip rule is not one call |
 | Command syntax | 2 | `whispering <action> ['<json>']`; input is one JSON object; no flags made from fields | Mirrors `epicenter <app> <action> [<input>]`; one input syntax; the client knows no schema |
-| `whispering` alone | 2 | Opens the app, as today | Unchanged for people |
-| Transport | 3 | JSON lines over a socket file in a per-user 0700 folder | Two-way, cancellable, unreachable from websites and other users; constraint: the only client is our binary |
+| App launch | 2 | Launching the binary without a bare first word opens the app | The system can pass `-psn_…` on macOS or `--hidden` at login |
+| Transport | 3 | JSON lines over `run/a.sock` in the app's data directory, with `run` set to 0700 | Two-way, cancellable, unreachable from websites and other users. macOS can clear an idle socket from its temporary folder while the app is open |
 | HTTP | 3 | Refused | No client we do not ship needs it. Reopen if a caller must stream audio in; the frames stay the same |
 | MCP | 3 | Refused for Whispering | Agents can run the command; the shell permission prompt is a useful gate for a microphone. Reopen when an agent without a shell needs Whispering and going through an Epicenter will not do |
 | A TCP port | 3 | Refused | A website could reach it; the actions control a microphone and typing |
-| App not running | 1 (to verify) | The client starts it hidden through LaunchServices (`open -gj -b <bundle id> --args --hidden`), retries for a few seconds, then answers `NotStarted` | Exec'ing the binary may attribute Microphone and Accessibility grants to the terminal; verify on macOS |
-| `transcribe-file` | 2 | Moves into the app as an action; the headless path in `cli.rs` is deleted after the switch | One path; the dictionary and cleanup apply |
+| App not running | 1 | The client tries one connection and exits 2 if the socket is missing or refuses it | A hidden start from the terminal could make macOS attribute microphone and paste permissions to the terminal |
+| `transcribe-file` | 2 | Runs as an action in the open app | The action uses the same dictionary and cleanup as dictation |
 | Paths in input | 3 | Absolute only, refused by the field's pattern | The pipe cannot tell a path field from text, and the app's working folder is not the caller's |
 | Settings | 3 | One `set` action whose input is every key of `data/settings.ts` `SCHEMA`, all optional | The schema is already one flat typebox object; one action instead of forty |
 | Dictation methods | 2 | Return Results; toasts move to the screen callers | A caller outside the page needs an answer to wait on |
@@ -219,13 +217,11 @@ These rules hold for every action the command can reach:
 1. whispering transcribe-file '{"path":"/abs/reply.m4a"}'
      cli.rs sees a bare first word: it is a call, not the app. It exits
      before the single-instance plugin or the Tauri builder runs.
-2. Connect to <socket>. Refused or missing:
-     open -gj -b <bundle id> --args --hidden, try again every 100 ms for
-     5 s, then print a plain message and exit 2.
-3. Write one line: {"action":"transcribe-file","input":{"path":"/abs/reply.m4a"}}
-     The client parses the input argument and writes it again, so JSON
-     typed over several lines is one line. Input that is not JSON exits 2
-     here.
+2. Parse the input argument. Invalid JSON exits 2.
+3. Connect once to <app data dir>/run/a.sock. Refused or missing:
+     Whispering is not open, or its setting outside.enabled is off. Open Whispering, then run this again.
+     Exit 2. On success, write one line:
+     {"action":"transcribe-file","input":{"path":"/abs/reply.m4a"}}
 4. Rust (app): accept, read one line (at most 1 MiB), give the call an id,
      send {kind:"call", id, line} down the channel the main window's page
      passed to outside_listen. The pill's window has no such channel.
@@ -249,12 +245,9 @@ Ctrl-C: the client's end closes; Rust sends {kind:"closed", id}; the page
 | Palette + `ActionForm.svelte` | the listing, fields to controls | ~200 lines |
 | `src/lib/platform/outside/` | one channel from Rust, one command back, an `AbortController` per call; `browser.ts` does nothing | ~80 lines |
 | Rust listener (`src-tauri/src/outside.rs`) | the socket path, connections and lines | ~200 lines, plus tests |
-| Rust client (`cli.rs`) | connect, start the app, copy lines, exit code | ~150 lines |
+| Rust client (`cli.rs`) | connect once, copy lines, exit code | ~150 lines |
 
 ## Implementation plan
-
-Build, prove, remove: the headless `--transcribe-file` stays until its one
-caller has moved to the new command.
 
 ### Phase 1: one list, one runner, a palette (no outside calls)
 
@@ -329,10 +322,11 @@ Invariants, each of which the code and its tests hold:
 5. Every request line the page is handed ends in exactly one answer line.
    A line that is not `{"action": name, ...}` answers `NotStarted`.
 6. `outside.enabled` off means the page never asks, so no socket exists.
-   Start-up needs no queue: the client tries the connection again.
+   The client tries once. The app must be open and listening.
 
-- [x] **3.1** `src-tauri/src/outside.rs`: `outside_listen(events)` makes the
-      0700 folder, unlinks a socket left behind, binds, and sends each
+- [x] **3.1** `src-tauri/src/outside.rs`: `outside_listen(events)` sets the
+      app data directory's `run` folder to 0700, unlinks a socket left
+      behind, binds `a.sock`, and sends each
       call down the page's channel; `outside_send(id, line, last)` writes a
       line, and `last` closes; `outside_stop(page)` stops the channel that
       listens now; a page load stops listening and closes its calls.
@@ -340,30 +334,30 @@ Invariants, each of which the code and its tests hold:
       layout listens while `outside.enabled` is on, with `call` from
       `run.ts` as the answerer. An outside call is never toasted.
 - [x] **3.3** `cli.rs`: a bare first word is a call; `whispering actions`
-      lists; start the app hidden when nothing listens; exit codes.
+      lists. The client tries once and exits 2 when the socket is missing
+      or refuses the connection.
       `actions` is a reserved word the page answers as text, so the client
       sends it like any call and knows nothing about it.
-- [ ] **3.4** Verified with `nc -U <socket>` and from a terminal against the
+- [ ] **3.4** Verify with `nc -U <socket>` and from a terminal against the
       dev app: calls, the listing, `set`, a relative path (exit 2), Ctrl-C,
       a reload mid-call (exit 1), the setting turned off (no socket, exit
-      2), and no TCP listener. Not yet verified: the hidden start, which
-      needs an installed build that LaunchServices knows.
+      2), the app closed (exit 2 without a launch), and no TCP listener.
 
 ### Phase 4: one path
 
-- [ ] **4.1** Move the Epicenter voice-reply caller to
-      `whispering transcribe-file '{"path":...}'`.
-- [ ] **4.2** Delete `--transcribe-file`, `data_dir`, `chosen_model`,
-      `DEFAULT_MODEL` and their tests from `cli.rs`.
-- [ ] **4.3** README Decisions, BACKLOG "Whispering as a transcription engine",
-      and a proposed `docs/history.md` entry for the owner (recording from the
-      command allowed; a socket instead of a port; MCP refused), then delete
-      this spec.
+- [x] **4.1** No caller: the Epicenter voice reply calls Handy, not Whispering.
+- [x] **4.2** Delete `--transcribe-file`, `chosen_model`, `DEFAULT_MODEL`
+      and their tests. Move `data_dir` from `cli.rs` to `outside.rs` so the
+      app and client share the socket path.
+- [x] **4.3** Update README Decisions and BACKLOG "Whispering as a
+      transcription engine." Draft the history entry in the handoff.
+- [ ] The owner deletes this spec after a live check.
 
 ### Later
 
-- Linux: the socket path (`$XDG_RUNTIME_DIR/<identifier>/`) and the client
-  compile there and are untested; a call there does not start the app.
+- Linux: the listener and client are untested. The socket path is
+  `$XDG_DATA_HOME/<identifier>/run/a.sock`, with `~/.local/share` as the
+  fallback.
 - Windows named pipe. Today the command says it cannot call on Windows and
   exits 2, and the app listens to nothing.
 - A row for `outside.enabled` on a Settings screen. Today it is changed
@@ -380,13 +374,13 @@ Invariants, each of which the code and its tests hold:
 3. The client reads a close without an answer as "it may have run" and
    exits 1. Rust writes no frame of its own.
 4. The new page listens when its settings are read, and the socket is back.
-   A client that connects in between is refused and tries again.
+   A command run in between exits 2. Run it again once the page is ready.
 
 ### A call arrives before the page is ready
 
-1. The app was just started hidden; no page has listened yet.
-2. No socket exists, so the connection is refused. Nothing is queued.
-3. The client tries again every 100 ms for 5 s, which covers the start-up.
+1. The app has opened and the page is still loading.
+2. The socket is missing, so the command exits 2.
+3. Run the command again once the page is ready.
 
 ### Listening stops during a call
 
@@ -394,12 +388,12 @@ Invariants, each of which the code and its tests hold:
 2. The page stops listening and Rust removes the socket, but the call under
    way still answers, since the page that took it is still there. The
    command exits 0.
-3. The next call is refused, waits 5 s, and exits 2 naming the setting.
+3. The next call exits 2 immediately and names the setting.
 
 ### Whispering did not stop cleanly
 
 1. The app is killed; its socket file is left behind.
-2. A connection to it is refused, as if it were missing.
+2. A connection to it is refused, so the command exits 2.
 3. The next listen unlinks the file and binds again. The single-instance
    plugin makes that app the only one running.
 
@@ -433,8 +427,11 @@ Invariants, each of which the code and its tests hold:
 ### An old app and a new command
 
 1. Whispering updated on disk; the old version still runs.
-2. An action the old page does not know answers `NotStarted` with its name.
-3. See Open questions for a version line.
+2. If the old app listens at the former socket path, the command exits 2.
+   Quit and reopen Whispering to run the updated app.
+3. If the two versions share a socket path, an action the old page does not
+   know answers `NotStarted` with its name. See Open questions for a version
+   line.
 
 ### A relative path
 
@@ -445,16 +442,11 @@ Invariants, each of which the code and its tests hold:
 
 ### The socket path is too long
 
-macOS limits a socket path to 104 bytes. The socket is
-`<this account's temporary folder>/<identifier>/actions.sock`, about 85
-bytes. Listening fails with a message naming the path and the limit if it is
-longer, and the layout shows it as a toast.
-
-The folder comes from the system (`confstr(_CS_DARWIN_USER_TEMP_DIR)`), not
-from `$TMPDIR`, which a sandboxed or nix shell replaces: the app and the
-command must work out the same path. WebKit already keeps a folder of the
-same name there for the app; the socket shares it, and listening sets its
-mode to 0700.
+macOS allows 103 bytes for the socket path, plus its terminator. The path is
+`~/Library/Application Support/<identifier>/run/a.sock`. The app and
+command use the same lookup in `outside.rs`. If the path is too long, the
+layout shows the path and the limit as a toast. The command prints the
+same message and exits 2.
 
 ## Open questions
 
@@ -476,16 +468,13 @@ mode to 0700.
    - **Recommendation**: a text box in the generic form, and keep the
      Settings screen's own pickers. Revisit if fields gain dynamic choices.
 
-4. **Does the hidden-start work with the macOS grants?** Still open. The
-   client runs `open -gj -b <bundle id> --args --hidden` and the app already
-   opens with no window for `--hidden`, but no installed build was on hand
-   to try it. In development the bundle id is not registered, so `open`
-   fails and the client exits 2 after 5 s with "Open Whispering".
+4. **Should an action command start the app hidden?** Refused. Whispering
+   must already be open. macOS may attribute microphone and paste
+   permissions to the terminal when it launches the app.
 
-5. **Does macOS ever delete the socket file?** The system clears files in
-   the temporary folder that nothing has used for three days. If that can
-   take a bound socket from a Whispering left open for days, move the
-   socket to the app's data folder.
+5. **Can temporary-folder cleanup take the socket?** The socket moved to
+   `run/a.sock` in the app's data directory. macOS can clear idle files from
+   its temporary folder after about three days.
 
 6. **Should `transcribe-file` answer the text alone?** It answers
    `{"text": ...}`, so the command prints JSON. A caller that wants the
