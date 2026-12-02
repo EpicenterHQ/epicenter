@@ -32,7 +32,7 @@ whispering set '{"output.sounds":false}'
 
 The answer's data goes to stdout and an error's message to stderr. The exit
 code is 0 when the action answered, 2 when it never began, and 1 otherwise.
-Ctrl-C stops the action. It works on macOS; Linux is untested and Windows
+Ctrl-C stops nothing: the action runs to its end. It works on macOS; Linux is untested and Windows
 is not built.
 
 ## What it stores
@@ -208,8 +208,8 @@ The layers answer different questions:
   no website and no other account can start the microphone or change a
   setting. macOS can clear an idle socket from its per-user temporary
   folder after about three days, even while Whispering is open. Each
-  connection takes one JSON request and returns updates and an answer in
-  the same format as `epicenter serve`. Rust moves the lines and reads none
+  connection takes one JSON request line and returns one answer line, in
+  the format `epicenter serve` answers with. Rust moves the lines and reads none
   (`outside.rs`); the runner gives them meaning (`call` in `run.ts`), so the
   command runs exactly what a click runs. The socket exists only while the
   main window's page listens: the page asks for it as it mounts, and a

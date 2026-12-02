@@ -9,20 +9,21 @@
  * window's layout sets: it runs the action and shows feedback.
  *
  * A call from outside the window, the `whispering` command, comes through
- * `call` as one line of JSON and leaves as lines of JSON, the frames
- * `epicenter serve` sends:
+ * `call` as one line of JSON and leaves as one line of JSON, the answer
+ * frame `epicenter serve` sends:
  *
  * ```txt
  * in    {"action":"transcribe-file","input":{"path":"/Users/me/talk.m4a"}}
- * out   {"update":...}                       zero or more
- * out   {"answer":{"data":...,"error":null}}  once, last
+ * out   {"answer":{"data":...,"error":null}}
  * ```
+ *
+ * An action's updates go nowhere and no caller can stop one: an outside
+ * caller that leaves changes nothing here.
  */
 import {
 	type Action,
 	ActionError,
 	type Answer,
-	type CallOptions,
 	Ok,
 	runAction,
 } from '@epicenter/app/action';
@@ -87,11 +88,7 @@ export function createRun<TName extends string>(
 	 * Run the action `name` with `input`. An unknown name answers
 	 * `NotStarted`, naming the actions there are.
 	 */
-	function run(
-		name: string,
-		input: unknown = {},
-		options?: CallOptions<unknown>,
-	): Promise<Answer> {
+	function run(name: string, input: unknown = {}): Promise<Answer> {
 		const action = found.get(name);
 		if (!action)
 			return Promise.resolve(
@@ -100,7 +97,7 @@ export function createRun<TName extends string>(
 					next: `whispering ${LISTING}`,
 				}),
 			);
-		return runAction(action, input, options);
+		return runAction(action, input);
 	}
 	return {
 		listing,
@@ -108,18 +105,14 @@ export function createRun<TName extends string>(
 		/**
 		 * Answer a call from outside the window. `request` is one line,
 		 * `{"action": name, "input": {...}}`, with `input` left out for none.
-		 * Each update goes to `update` as a line, `{"update": value}`, and the
-		 * line this resolves to is the answer, `{"answer": {data, error}}`.
+		 * The line this resolves to is the answer, `{"answer": {data, error}}`.
 		 *
 		 * A line that is not that shape answers `NotStarted`, as an unknown
 		 * name does, and the name `actions` answers the list as text. It
 		 * never rejects, and it tells a person nothing: the caller reads the
 		 * answer.
 		 */
-		async call(
-			request: string,
-			{ update, signal }: { update(line: string): void; signal: AbortSignal },
-		): Promise<string> {
+		async call(request: string): Promise<string> {
 			const answered = async (): Promise<Answer> => {
 				let asked: unknown;
 				try {
@@ -135,11 +128,7 @@ export function createRun<TName extends string>(
 						next: `whispering ${LISTING}`,
 					});
 				if (action === LISTING) return Ok(listingText(listing));
-				return run(action, input, {
-					onUpdate: (value) =>
-						update(JSON.stringify({ update: value ?? null })),
-					signal,
-				});
+				return run(action, input);
 			};
 			return JSON.stringify({ answer: await answered() });
 		},

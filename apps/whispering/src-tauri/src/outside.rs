@@ -1,10 +1,11 @@
 //! Calls from outside the window: the `whispering` command (`cli.rs`)
 //! reaches the page's actions through a socket file here.
 //!
-//! One connection is one call. The caller writes one line; the page answers
-//! with lines of its own, and the last one closes the connection. This
-//! module moves those lines and reads none of them: what a line means is
-//! the page's (`src/lib/run.ts`) and the caller's.
+//! One connection is one call. The caller writes one line, the page answers
+//! with one line, and the connection closes. This module moves those lines
+//! and reads neither: what a line means is the page's (`src/lib/run.ts`)
+//! and the caller's. A caller that leaves early changes nothing: the page
+//! is not told, and its answer goes nowhere.
 //!
 //! The socket exists only while the main window's page listens. The page
 //! asks (`outside_listen`), and listening ends when that window starts
@@ -33,14 +34,12 @@ const REQUEST_LIMIT: u64 = 1 << 20;
 #[cfg(unix)]
 const PATH_LIMIT: usize = if cfg!(target_os = "macos") { 103 } else { 107 };
 
-/// What the page hears.
+/// What the page hears: a caller's request line, and the id its answer
+/// goes back under.
 #[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum ToPage {
-    /// A caller's request line, and the id its answer goes back under.
-    Call { id: u64, line: String },
-    /// The caller of `id` left before its answer.
-    Closed { id: u64 },
+pub struct Call {
+    id: u64,
+    line: String,
 }
 
 /// The app and command share this path so they always use the same socket.
@@ -95,7 +94,7 @@ impl Outside {
 pub async fn outside_listen<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     outside: State<'_, Outside>,
-    events: Channel<ToPage>,
+    events: Channel<Call>,
 ) -> Result<(), String> {
     #[cfg(unix)]
     {
@@ -111,14 +110,14 @@ pub async fn outside_listen<R: tauri::Runtime>(
     }
 }
 
-/// Write `line` to the caller of `id`; `last` closes the connection after
-/// it. A caller that already left is not an error.
+/// Answer the caller of `id` with `line`, which closes its connection. A
+/// caller that already left is not an error.
 #[tauri::command]
-pub fn outside_send(outside: State<'_, Outside>, id: u64, line: String, last: bool) {
+pub fn outside_send(outside: State<'_, Outside>, id: u64, line: String) {
     #[cfg(unix)]
-    outside.send(id, line, last);
+    outside.send(id, line);
     #[cfg(not(unix))]
-    let _ = (outside, id, line, last);
+    let _ = (outside, id, line);
 }
 
 #[cfg(unix)]
@@ -131,16 +130,16 @@ mod unix {
     use tauri::async_runtime::JoinHandle;
     use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
     use tokio::net::{UnixListener, UnixStream};
-    use tokio::sync::mpsc;
+    use tokio::sync::oneshot;
 
-    use super::{Outside, ToPage, REQUEST_LIMIT};
+    use super::{Call, Outside, REQUEST_LIMIT};
 
     #[derive(Default)]
     pub(super) struct Inner {
         pub(super) listening: Option<Listening>,
-        /// Each call under way, with where its answer's lines go. Dropping
-        /// one closes its connection once the lines already sent are written.
-        pub(super) calls: HashMap<u64, mpsc::UnboundedSender<String>>,
+        /// Each call under way, with where its answer goes. Dropping one
+        /// closes its connection unanswered.
+        pub(super) calls: HashMap<u64, oneshot::Sender<String>>,
         last_id: u64,
     }
 
@@ -166,7 +165,7 @@ mod unix {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    type Emit = Arc<dyn Fn(ToPage) + Send + Sync>;
+    type Emit = Arc<dyn Fn(Call) + Send + Sync>;
 
     impl Outside {
         /// Bind the socket at `path`, handing what callers send to `emit`.
@@ -174,7 +173,7 @@ mod unix {
         pub(super) fn listen(
             &self,
             path: PathBuf,
-            emit: impl Fn(ToPage) + Send + Sync + 'static,
+            emit: impl Fn(Call) + Send + Sync + 'static,
         ) -> Result<(), String> {
             let mut inner = lock(&self.0);
             // First, so the old listener's drop cannot remove the new file.
@@ -214,26 +213,19 @@ mod unix {
             Ok(())
         }
 
-        pub(super) fn send(&self, id: u64, line: String, last: bool) {
-            let mut inner = lock(&self.0);
-            let call = if last {
-                inner.calls.remove(&id)
-            } else {
-                inner.calls.get(&id).cloned()
-            };
-            if let Some(call) = call {
+        pub(super) fn send(&self, id: u64, line: String) {
+            if let Some(call) = lock(&self.0).calls.remove(&id) {
                 let _ = call.send(line);
             }
         }
     }
 
-    /// One call: read the caller's line, hand it to the page, write what the
-    /// page sends back, and tell the page if the caller leaves first.
+    /// One call: read the caller's line, hand it to the page, and write the
+    /// line the page answers with.
     async fn serve(stream: UnixStream, inner: Arc<Mutex<Inner>>) {
-        let (read, mut write) = stream.into_split();
-        let mut read = BufReader::new(read);
+        let mut stream = BufReader::new(stream);
         let mut request = Vec::new();
-        let whole = (&mut read)
+        let whole = (&mut stream)
             .take(REQUEST_LIMIT + 1)
             .read_until(b'\n', &mut request)
             .await;
@@ -242,7 +234,7 @@ mod unix {
             return;
         }
         let line = String::from_utf8_lossy(&request).into_owned();
-        let (lines, mut answer) = mpsc::unbounded_channel();
+        let (answer, answered) = oneshot::channel();
         // The page that listens now hears the line, whichever page listened
         // when the caller connected.
         let (id, emit) = {
@@ -252,33 +244,15 @@ mod unix {
             };
             inner.last_id += 1;
             let id = inner.last_id;
-            inner.calls.insert(id, lines);
+            inner.calls.insert(id, answer);
             (id, emit)
         };
-        emit(ToPage::Call { id, line });
-        let mut more = [0u8; 256];
-        loop {
-            tokio::select! {
-                line = answer.recv() => match line {
-                    Some(line) => {
-                        if write.write_all(format!("{line}\n").as_bytes()).await.is_err() {
-                            break;
-                        }
-                    }
-                    // The page sent its last line, or is gone.
-                    None => {
-                        let _ = write.shutdown().await;
-                        return;
-                    }
-                },
-                // Anything after the request line is ignored; the end is the caller leaving.
-                heard = read.read(&mut more) => if matches!(heard, Ok(0) | Err(_)) {
-                    break;
-                },
-            }
-        }
-        if lock(&inner).calls.remove(&id).is_some() {
-            emit(ToPage::Closed { id });
+        emit(Call { id, line });
+        // No answer: the page is gone, and the connection closes without one.
+        // A caller that left is found out only here, as a write that fails.
+        if let Ok(line) = answered.await {
+            let _ = stream.write_all(format!("{line}\n").as_bytes()).await;
+            let _ = stream.shutdown().await;
         }
     }
 
@@ -294,7 +268,7 @@ mod unix {
         const SOON: Duration = Duration::from_secs(5);
 
         /// A listener in a folder of its own, and what its page hears.
-        fn listening() -> (tempfile::TempDir, PathBuf, Outside, Receiver<ToPage>) {
+        fn listening() -> (tempfile::TempDir, PathBuf, Outside, Receiver<Call>) {
             let dir = tempfile::tempdir().unwrap();
             let path = dir.path().join("private").join("s");
             let outside = Outside::default();
@@ -327,15 +301,12 @@ mod unix {
         fn a_line_reaches_the_page_and_its_answer_closes_the_call() {
             let (_dir, path, outside, events) = listening();
             let caller = call(&path, "{\"action\":\"x\"}\n");
-            let Ok(ToPage::Call { id, line }) = events.recv_timeout(SOON) else {
-                panic!("the page heard no call");
-            };
+            let Call { id, line } = events.recv_timeout(SOON).expect("the page heard no call");
             assert_eq!(line, "{\"action\":\"x\"}");
-            outside.send(id, "{\"update\":1}".into(), false);
-            outside.send(id, "{\"answer\":2}".into(), true);
-            assert_eq!(rest(caller), "{\"update\":1}\n{\"answer\":2}\n");
-            // A line after the last one goes nowhere.
-            outside.send(id, "late".into(), true);
+            outside.send(id, "{\"answer\":2}".into());
+            assert_eq!(rest(caller), "{\"answer\":2}\n");
+            // A second line for the same call goes nowhere.
+            outside.send(id, "late".into());
         }
 
         #[test]
@@ -349,23 +320,31 @@ mod unix {
         }
 
         #[test]
-        fn a_caller_that_leaves_is_told_to_the_page_once() {
+        fn a_caller_that_closes_its_writing_side_is_still_answered() {
             let (_dir, path, outside, events) = listening();
             let caller = call(&path, "go\n");
-            let Ok(ToPage::Call { id, .. }) = events.recv_timeout(SOON) else {
-                panic!("the page heard no call");
-            };
+            caller.shutdown(std::net::Shutdown::Write).unwrap();
+            let Call { id, .. } = events.recv_timeout(SOON).expect("the page heard no call");
+            outside.send(id, "done".into());
+            assert_eq!(rest(caller), "done\n");
+        }
+
+        #[test]
+        fn a_caller_that_leaves_changes_nothing() {
+            let (_dir, path, outside, events) = listening();
+            let caller = call(&path, "go\n");
+            let Call { id, .. } = events.recv_timeout(SOON).expect("the page heard no call");
             drop(caller);
-            assert_eq!(events.recv_timeout(SOON), Ok(ToPage::Closed { id }));
-            outside.send(id, "too late".into(), true);
+            // The page hears nothing more, and its answer goes nowhere.
             assert!(events.recv_timeout(Duration::from_millis(100)).is_err());
+            outside.send(id, "too late".into());
         }
 
         #[test]
         fn a_page_that_loads_again_closes_its_calls_unanswered() {
             let (_dir, path, outside, events) = listening();
             let caller = call(&path, "go\n");
-            assert!(matches!(events.recv_timeout(SOON), Ok(ToPage::Call { .. })));
+            assert!(events.recv_timeout(SOON).is_ok());
             outside.page_gone();
             assert_eq!(rest(caller), "");
             assert!(!path.exists());
@@ -382,7 +361,7 @@ mod unix {
             });
             assert_eq!(bound, Ok(()));
             let _caller = call(&path, "again\n");
-            assert!(matches!(events.recv_timeout(SOON), Ok(ToPage::Call { .. })));
+            assert!(events.recv_timeout(SOON).is_ok());
         }
 
         #[test]
