@@ -23,21 +23,12 @@ Keep initial accounts private until all arrive. Where anchoring matters, let
 reviewers form accounts before seeing the proposed design and its rationale.
 Say when the request or visible source already reveals it.
 
-Normally use three fresh, read-only reviewers at high reasoning effort:
-
-| Seats | Model and launch settings |
-|---|---|
-| Two Codex subagents | `gpt-6.1-sol`; `fork_turns: "none"`, `reasoning_effort: "high"` |
-| One Claude Opus reviewer | [delegate-claude](../../delegate-claude/SKILL.md), with `--model claude-opus-5-5 --effort high` |
-
-Explicit user choices override these defaults. Select models explicitly and
-check execution metadata where available. Continue with available reviewers
-and report missing seats, substitutions, or verification limits. If none is
-available, review locally and say it was not independent.
-
-Use delegate-claude for Claude's launch and follow-up procedures. Evidence
-helpers do not count as independent reviewers. Run reviewers in parallel
-when possible.
+Use about three fresh, read-only reviewers at high effort, mixing Claude and
+Codex when you can: your own agents for your side, and
+[delegate-claude](../../delegate-claude/SKILL.md) or
+[delegate-codex](../../delegate-codex/SKILL.md) for the other. The person's
+choices override this. Evidence helpers don't count as reviewers. If no
+independent reviewer is available, review locally and say so.
 
 ## Run the exchange
 

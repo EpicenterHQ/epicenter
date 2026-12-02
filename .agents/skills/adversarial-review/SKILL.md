@@ -15,8 +15,7 @@ that intent back to the person through the coordinator.
 Before staffing or coordinating a review, read the
 [coordinator protocol](references/coordinator.md).
 Reviewers work read-only and perform the review themselves, without launching
-child agents. See the [example workflow](references/example-workflow.md)
-for worked exchanges and recommendations.
+child agents.
 
 ## Think independently
 
