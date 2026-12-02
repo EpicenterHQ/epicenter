@@ -16,12 +16,12 @@ rules keep that one page from asking where it runs. The
   transcribe, clean up and deliver sequence is written; `src/lib/cleanup.ts`
   holds its pure rules. What each global shortcut does is the shortcut map
   in `(app)/+layout.svelte`.
-- Screens, the pill and the shortcuts change a take by running an action
-  (`src/lib/actions.ts`) through `perform` from `getActions()`
-  (`src/lib/run.ts`), never by calling dictation. Hold-to-talk is the one
-  exception: the layout hands its key down and up to `dictation.hold`.
-  The command palette takes the layout's `perform` as a prop, because it
-  shows what an action answered.
+- `src/lib/actions.ts` puts each action in one of two records. A window
+  action takes no input; screens, the pill, the shortcuts and the palette
+  run it by name through `perform` from `getActions()` (`src/lib/run.ts`),
+  never by calling dictation. An outside action takes input, and only the
+  `whispering` command runs it. Hold-to-talk is the one exception: the
+  layout hands its key down and up to `dictation.hold`.
 - Screens read dictation through `getDictation()` (`DictationView` in
   `src/lib/dictation-view.ts`); only `(app)/+layout.svelte` imports
   `dictation.svelte.ts`.
