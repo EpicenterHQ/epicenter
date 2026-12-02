@@ -1,7 +1,7 @@
 /**
  * Read the routing surfaces and classify what they claim.
  *
- * Three scripts need the same two primitives: enumerate `<skills>/*\/SKILL.md`
+ * The audit scripts need the same two primitives: enumerate `<skills>/*\/SKILL.md`
  * and pull one frontmatter field out of it. This module owns both so the
  * frontmatter parser has one definition rather than one copy per script.
  *

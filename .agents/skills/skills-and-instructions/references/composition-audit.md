@@ -34,8 +34,8 @@ one lexical claimant, 1 means zero or several, and 2 means a usage error.
 This is substring matching with disclaimer heuristics, not model selection.
 A nonzero result asks for inspection, not automatic rewriting: legitimate
 composition can produce several matches, and intent can select a skill without
-any literal match. Use [evaluation](evaluation.md) when actual selection needs
-investigation.
+any literal match. When actual selection needs investigation, try the request
+in fresh sessions as [Keep what earns its place](../SKILL.md#keep-what-earns-its-place) describes.
 
 ## Repeated guidance
 

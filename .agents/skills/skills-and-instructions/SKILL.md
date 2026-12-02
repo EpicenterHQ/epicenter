@@ -56,8 +56,12 @@ traps, and the intent behind the work. Leave out what a capable agent already
 does, such as method, standard commands, and restated defaults.
 
 When unsure, try a realistic request with no skill, a short version, and the
-current one. If a fresh agent does as well without a passage, delete it. If one
-sentence makes the difference, keep that sentence.
+current one, each in a fresh session. Add a near miss and a request that did
+not shape the wording: passing only the motivating example proves little. Put
+test copies outside the repository so its instructions don't leak in. If a
+fresh agent does as well without a passage, delete it. If one sentence makes
+the difference, keep that sentence. When the user judges between versions,
+hide which is which until they have chosen.
 
 ## Where the guidance goes
 
@@ -116,10 +120,8 @@ and verify that the documented command fails for the intended reason. Keep
 historical context separate from current instructions. Recheck the affected
 guidance when it changes; ordinary maintenance does not need a standing audit.
 
-## Optional references
+## Optional reference
 
-- Read [evaluation](references/evaluation.md) when investigating how agents use
-  guidance or comparing whether a change helps.
 - Read [composition diagnostics](references/composition-audit.md) when
   investigating broken links, conflicting instructions, repeated guidance,
   or overlapping skill descriptions.
