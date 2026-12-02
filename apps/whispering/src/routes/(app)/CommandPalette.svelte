@@ -67,12 +67,6 @@
 	];
 
 	let open = $state(false);
-	let search = $state('');
-
-	function setOpen(next: boolean) {
-		if (next) search = '';
-		open = next;
-	}
 
 	function togglePalette(event: KeyboardEvent) {
 		// The shortcut recorder handles keydown during capture.
@@ -80,70 +74,72 @@
 		const hasModifier = isMac() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
 		if (!hasModifier || event.key.toLowerCase() !== 'k') return;
 		event.preventDefault();
-		if (!event.repeat) setOpen(!open);
+		if (!event.repeat) open = !open;
 	}
 </script>
 
 <svelte:window onkeydown={togglePalette} />
 
-<Dialog.Root bind:open={() => open, setOpen}>
-	<Dialog.Content showCloseButton={false} class="top-10 translate-y-0 p-0">
-		<Dialog.Header class="sr-only">
-			<Dialog.Title>Command palette</Dialog.Title>
-			<Dialog.Description>Search for actions and pages.</Dialog.Description>
-		</Dialog.Header>
-		<!-- Bits UI's Ctrl+K navigation would consume the palette toggle. -->
-		<Command.Root
-			vimBindings={false}
-			filter={(title, query, keywords = []) => {
-				const term = query.trim().toLowerCase();
-				return Number([title, ...keywords].some((text) => text.toLowerCase().includes(term)));
-			}}
-		>
-			<Command.Input aria-label="Search actions" placeholder="Search actions…" bind:value={search} />
-			<Command.List class="max-h-[calc(100dvh-6rem)]">
-				<Command.Empty>No matching actions or pages.</Command.Empty>
-				{#each ACTION_GROUPS as group (group)}
-					<Command.Group heading={group}>
-						{#each names.filter((name) => palette[name].group === group) as name (name)}
-							{@const item = palette[name]}
-							<Command.Item
-								value={item.title}
-								keywords={[name, ...(item.keywords ?? [])]}
-								onSelect={() => {
-									setOpen(false);
-									perform(name);
-								}}
-							>
-								<item.icon />
-								{item.title}
-								{#if shortcuts.available && item.shortcut}
-									<Command.Shortcut>{shortcutLabel(item.shortcut, isMac())}</Command.Shortcut>
-								{/if}
-							</Command.Item>
-						{/each}
-					</Command.Group>
-					<Command.Separator />
-				{/each}
-				{#each DESTINATIONS as { heading, pages }, index (heading)}
-					{#if index > 0}<Command.Separator />{/if}
-					<Command.Group {heading}>
-						{#each pages as item (item.href)}
-							<Command.Item
-								value={item.label}
-								keywords={[heading]}
-								onSelect={() => {
-									setOpen(false);
-									void goto(item.href);
-								}}
-							>
-								<item.icon />
-								{item.label}
-							</Command.Item>
-						{/each}
-					</Command.Group>
-				{/each}
-			</Command.List>
-		</Command.Root>
-	</Dialog.Content>
+<Dialog.Root bind:open>
+	{#if open}
+		<Dialog.Content showCloseButton={false} class="top-10 translate-y-0 p-0">
+			<Dialog.Header class="sr-only">
+				<Dialog.Title>Command palette</Dialog.Title>
+				<Dialog.Description>Search for actions and pages.</Dialog.Description>
+			</Dialog.Header>
+			<!-- Bits UI's Ctrl+K navigation would consume the palette toggle. -->
+			<Command.Root
+				vimBindings={false}
+				filter={(title, query, keywords = []) => {
+					const term = query.trim().toLowerCase();
+					return Number([title, ...keywords].some((text) => text.toLowerCase().includes(term)));
+				}}
+			>
+				<Command.Input aria-label="Search actions" placeholder="Search actions…" />
+				<Command.List class="max-h-[calc(100dvh-6rem)]">
+					<Command.Empty>No matching actions or pages.</Command.Empty>
+					{#each ACTION_GROUPS as group (group)}
+						<Command.Group heading={group}>
+							{#each names.filter((name) => palette[name].group === group) as name (name)}
+								{@const item = palette[name]}
+								<Command.Item
+									value={item.title}
+									keywords={[name, ...(item.keywords ?? [])]}
+									onSelect={() => {
+									open = false;
+										perform(name);
+									}}
+								>
+									<item.icon />
+									{item.title}
+									{#if shortcuts.available && item.shortcut}
+										<Command.Shortcut>{shortcutLabel(item.shortcut, isMac())}</Command.Shortcut>
+									{/if}
+								</Command.Item>
+							{/each}
+						</Command.Group>
+						<Command.Separator />
+					{/each}
+					{#each DESTINATIONS as { heading, pages }, index (heading)}
+						{#if index > 0}<Command.Separator />{/if}
+						<Command.Group {heading}>
+							{#each pages as item (item.href)}
+								<Command.Item
+									value={item.label}
+									keywords={[heading]}
+									onSelect={() => {
+									open = false;
+										void goto(item.href);
+									}}
+								>
+									<item.icon />
+									{item.label}
+								</Command.Item>
+							{/each}
+						</Command.Group>
+					{/each}
+				</Command.List>
+			</Command.Root>
+		</Dialog.Content>
+	{/if}
 </Dialog.Root>
