@@ -24,7 +24,7 @@ Open Whispering before you run an action from a terminal. The `whispering`
 command sends the action to the open app and prints its answer.
 
 ```bash
-whispering actions                                    # every action, and the keys its input takes
+whispering actions                                    # every action, with its input schema, as JSON
 whispering toggle-recording                           # start a take, or stop it
 whispering transcribe-file '{"path":"/Users/me/talk.m4a"}'
 whispering set '{"output.sounds":false}'

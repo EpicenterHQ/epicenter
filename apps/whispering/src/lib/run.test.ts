@@ -92,13 +92,13 @@ describe('call, from outside the window', () => {
 		expect(misfit.error).toMatchObject({ name: 'NotStarted' });
 	});
 
-	test('lists the actions for the word "actions", with the keys each takes', async () => {
+	test('answers the listing as data for the word "actions"', async () => {
 		const { data } = await outside('{"action":"actions"}');
-		expect(data.split('\n')).toEqual([
-			'echo  Say a word back (word)',
-			'ping  Answer at once',
-			'',
-			`Run: whispering <action> '{"key":"value"}'`,
-		]);
+		expect(data).toEqual(JSON.parse(JSON.stringify(listing)));
+		expect(data[0]).toMatchObject({
+			name: 'echo',
+			description: 'Say a word back',
+			input: { required: ['word'] },
+		});
 	});
 });

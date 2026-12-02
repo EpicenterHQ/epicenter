@@ -45,21 +45,6 @@ export type Listed<TName extends string = string> = {
  */
 const LISTING = 'actions';
 
-/** What `whispering actions` prints: each action, and the keys its input takes. */
-function listingText(listing: Listed[]) {
-	const width = Math.max(0, ...listing.map(({ name }) => name.length));
-	return [
-		...listing.map(({ name, description, input }) => {
-			const keys = Object.keys(input.properties)
-				.map((key) => (input.required.includes(key) ? key : `${key}?`))
-				.join(', ');
-			return `${name.padEnd(width)}  ${keys ? `${description} (${keys})` : description}`;
-		}),
-		'',
-		`Run: whispering <action> '{"key":"value"}'`,
-	].join('\n');
-}
-
 /**
  * Compile each action's input check once, and answer a runner over them
  * and the listing. An action whose input does not compile throws here, as
@@ -108,8 +93,8 @@ export function createRun<TName extends string>(
 		 * The line this resolves to is the answer, `{"answer": {data, error}}`.
 		 *
 		 * A line that is not that shape answers `NotStarted`, as an unknown
-		 * name does, and the name `actions` answers the list as text. It
-		 * never rejects, and it tells a person nothing: the caller reads the
+		 * name does, and the name `actions` answers the listing as data: each
+		 * action's name, description and input schema. It never rejects, and it tells a person nothing: the caller reads the
 		 * answer.
 		 */
 		async call(request: string): Promise<string> {
@@ -127,7 +112,7 @@ export function createRun<TName extends string>(
 							'A call is one line of JSON like {"action":"copy-latest","input":{}}',
 						next: `whispering ${LISTING}`,
 					});
-				if (action === LISTING) return Ok(listingText(listing));
+				if (action === LISTING) return Ok(listing);
 				return run(action, input);
 			};
 			return JSON.stringify({ answer: await answered() });
