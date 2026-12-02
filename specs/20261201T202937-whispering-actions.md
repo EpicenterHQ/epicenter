@@ -287,10 +287,12 @@ the layout.
 
 ### Phase 2: actions that answer
 
-- [x] **2.1** Split `transcribe` into `textOf(source, settings)` (hints,
-      transcribe, replace, cleanup) and delivery. `transcribe(id)` is `textOf`
-      plus save and deliver; `transcribe-file` is `textOf` alone, so an outside
-      call can never copy or paste.
+- [x] **2.1** `textOf(path)` answers a file's text as a string. It and
+      `transcribe(id)` are two sequences over the same steps (hints,
+      transcribe, replace, cleanup); neither is built from the other.
+      `transcribe` saves and delivers between and after the steps, and
+      `transcribe-file` is `textOf` alone, so an outside call can never copy
+      or paste.
 - [x] **2.2** `ActionForm.svelte`; the palette opens it for an action with input.
 - [x] **2.3** `set` over `settings.ts` `SCHEMA` (export it; make every key
       optional in the action's input; cover the `X | null` settings

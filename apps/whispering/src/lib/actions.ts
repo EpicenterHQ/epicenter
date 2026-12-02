@@ -19,11 +19,9 @@ import { runMutation, runQuery } from 'wellcrafted/query';
 import { type Result, tryAsync } from 'wellcrafted/result';
 import { SCHEMA } from './data/settings';
 import type {
-	AudioSource,
 	DictationFailure,
 	Fix,
 	HandsFree,
-	Text,
 	TextFailure,
 	Toggled,
 } from './dictation-view';
@@ -39,7 +37,7 @@ type Dictation = {
 		on: boolean,
 	): Promise<Result<{ listening: boolean }, DictationFailure>>;
 	handsFree(): HandsFree;
-	textOf(source: AudioSource): Promise<Result<Text, TextFailure>>;
+	textOf(path: string): Promise<Result<string, TextFailure>>;
 };
 
 /**
@@ -137,10 +135,10 @@ export function createActions(dictation: Dictation) {
 					pattern: ABSOLUTE_PATH,
 				}),
 			},
-			// Answers the text and nothing else: it saves no recording and
-			// never copies or pastes, so a caller cannot type into the app
-			// in front.
-			run: ({ path }) => answered(dictation.textOf({ kind: 'file', path })),
+			// Answers the text and nothing else, empty when no speech was
+			// heard: it saves no recording and never copies or pastes, so a
+			// caller cannot type into the app in front.
+			run: ({ path }) => answered(dictation.textOf(path)),
 		}),
 		set: defineAction({
 			description: 'Change one or more settings',

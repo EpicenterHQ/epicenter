@@ -5,9 +5,9 @@
  * clean up, copy sequence is written. Screens read it through
  * `DictationView` (`dictation-view.ts`), never this module's internals.
  *
- * `textOf` is the transcribe and clean-up part of that sequence alone: it
- * answers the text of a recording or an audio file and saves, copies,
- * pastes and reports nothing.
+ * `textOf` answers the text of an audio file and saves, copies, pastes and
+ * reports nothing. It and `transcribe` are two sequences over the same
+ * steps (`hear`, `replaceWords`, `clean`); neither is built from the other.
  *
  * It tells a person nothing. A call answers a Result its caller presents;
  * what happens after a call returned is `outcome()`; what nobody waits on
@@ -50,7 +50,6 @@ import type {
 	NotCleaned,
 	Outcome,
 	Take,
-	Text,
 	TextFailure,
 	Toggled,
 	Trigger,
@@ -234,8 +233,9 @@ function needsOf(error: HeardError) {
 
 /*
  * The steps that turn audio into text. They live outside `createDictation`,
- * so they cannot reach a take, `outcome`, `deliver` or `copy`: `textOf` is
- * made of them alone, and `transcribe` adds saving and delivery around them.
+ * so they cannot reach a take, `outcome`, `deliver` or `copy`. `textOf` and
+ * `transcribe` each run them in their own order: `textOf` uses nothing
+ * else, and `transcribe` saves and delivers between and after them.
  */
 
 /** The dictionary's hints and replacements; none when it cannot be read. */
@@ -304,33 +304,29 @@ async function clean(
 }
 
 /**
- * The text of `source` from the chosen model or server, with the
- * dictionary and cleanup applied as they are to a take; the settings are
- * read now when not given. Empty text means no speech was heard. It saves,
- * copies and pastes nothing and sets no outcome, so a caller outside the
- * page can run it on any file and nothing reaches the app in front.
+ * The text of the audio file at `path`, an absolute one, from the chosen
+ * model or server, with the dictionary and cleanup applied as they are to
+ * a take. Empty text means no speech was heard, and text that cleanup
+ * could not improve comes back without it. It saves, copies and pastes
+ * nothing and sets no outcome, so a caller outside the page can run it on
+ * any file and nothing reaches the app in front.
  */
-async function textOf(
-	source: AudioSource,
-	settings?: Settings,
-): Promise<Result<Text, TextFailure>> {
-	const current = settings ?? (await currentSettings());
-	const chosen = transcriber(current);
+async function textOf(path: string): Promise<Result<string, TextFailure>> {
+	const settings = await currentSettings();
+	const chosen = transcriber(settings);
 	if (!chosen) return TextError.NoTranscriber();
 	const words = await readDictionary();
-	const { data: heard, error } = await hear(source, chosen, current, words);
+	const { data: heard, error } = await hear(
+		{ kind: 'file', path },
+		chosen,
+		settings,
+		words,
+	);
 	if (error) return TextError.NotTranscribed({ cause: error });
-	if (!heard) return Ok({ text: '' });
+	if (!heard) return Ok('');
 	const replaced = replaceWords(heard, words.replacements);
-	const server = cleanupFor(current, replaced);
-	const { text, notCleaned } = server
-		? await clean(server, replaced, words)
-		: { text: replaced, notCleaned: undefined };
-	return Ok({
-		text,
-		notCleaned,
-		original: !notCleaned && text !== heard ? heard : undefined,
-	});
+	const server = cleanupFor(settings, replaced);
+	return Ok(server ? (await clean(server, replaced, words)).text : replaced);
 }
 
 function createDictation() {
@@ -676,8 +672,8 @@ function createDictation() {
 	 * clean up its transcript, save it and copy it. With neither set up, the
 	 * outcome says the recording is kept and where to set one.
 	 *
-	 * The steps are `textOf`'s, with the transcript saved between them: the
-	 * dictionary's words go as hints, its replacements apply to the text,
+	 * It shares its steps with `textOf` and saves the transcript between
+	 * them: the dictionary's words go as hints, its replacements apply to the text,
 	 * which is saved before anything else; then the cleanup model, when set
 	 * up, gets a few seconds to clean it up, and the replacements apply
 	 * again. When cleanup is skipped, fails, or answers something it cannot
