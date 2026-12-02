@@ -21,13 +21,11 @@ bun dev:whispering:desktop   # the desktop app
 Run both from the repository root.
 
 The desktop app's program also transcribes a file from a terminal, with no
-window, using a model already downloaded. Another program runs it this way
+window, using the model chosen in the app. Another program runs it this way
 to use Whispering as its transcription engine:
 
 ```bash
-whispering --transcribe-file talk.m4a --json   # {"text": ..., "model": ...}
-whispering --transcribe-file talk.m4a --model "whisper small"
-whispering --list-models
+whispering --transcribe-file talk.m4a   # prints the transcript; exits 1 with a reason on failure
 ```
 
 ## What it stores
@@ -109,7 +107,7 @@ packages/                    what the app builds from, each with its own README
   transcription/             transcribe.cpp, and the models it runs
   whispering-files/          the path rule the recorder checks a take's path with
 src-tauri/src/
-  cli.rs                     `--transcribe-file` and `--list-models`: a transcript from a terminal, with no window
+  cli.rs                     `--transcribe-file`: a transcript from a terminal, with no window
   files.rs                   reads many files in one call, sizes a directory, opens the folder
   keys.rs                    the Keychain
   servers.rs                 transcription and cleanup requests, with the key
@@ -272,14 +270,17 @@ The layers answer different questions:
   modifier alone, which the system's shortcut API cannot hold; they need
   a raw keyboard listener, which Whispering had and deleted
   (`docs/history.md`, 2026-06-18).
-- **`--transcribe-file` runs the app's own model code and reads one
-  setting.** It prints the model's words and exits before any window or
-  plugin starts. With no `--model` it uses the model chosen in the app,
-  read from `settings.json`. A failure exits 1 and has a name a caller can
-  switch on: `NoSpeech`, `ModelMissing`, `Unreadable`, `Failed`. Refused,
-  until someone needs them: applying `dictionary.txt` or cleanup, whose
-  rules are TypeScript, and sending the file to a server, which needs the
-  Keychain.
+- **`--transcribe-file` is the whole command line: the app's own model
+  code, the model chosen in the app, and an exit code.** It prints the
+  model's words and exits 0 before any window or plugin starts; audio
+  with no speech is an empty transcript, not a failure. Any failure exits 1
+  with one sentence on stderr, and the caller tells success from failure
+  by the exit code alone. Its one caller, an action that hands it a file
+  and reads the text, needs nothing more. Refused, until a caller needs
+  them: choosing a model per call (`--model`, `--list-models`), JSON output
+  and named failures (`--json`), downloading models, controlling the
+  running app, applying `dictionary.txt` or cleanup, whose rules are
+  TypeScript, and sending the file to a server, which needs the Keychain.
 - **The browser recorder turns voice processing off and writes on Stop.**
   Echo cancellation and noise suppression change the audio the server hears.
   Refused: writing chunks while recording, which would leave a half-written
