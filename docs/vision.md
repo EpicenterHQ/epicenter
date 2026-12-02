@@ -138,13 +138,13 @@ copy holds.
 
 **Keep what you make from an outside item with its source ID.** In Mail, a
 pull copies messages to the home for reading and search. You queue changes in
-the Outbox and run `epicenter mail apply` to send them to Gmail.
+the Outbox and press Apply to send them to Gmail.
 
 | Way | What it does | Example |
 | --- | --- | --- |
 | pull | copies a source's items inward; never writes the source | Gmail, a Todoist inbox |
 | move | writes a kept record carrying `from: <source>/<id>`, then closes the item at the source | a Todoist item becomes a task, then is completed in Todoist |
-| apply | changes the source through an action, then pulls what changed | Mail's `apply` |
+| apply | changes the source through an action, then pulls what changed | Mail's Apply |
 
 An item moves by transfer, never by link: it becomes a record, nothing flows back,
 and nothing is kept in step. Copying works only for what is never edited
@@ -193,12 +193,13 @@ These come from the author's own setup. Mail, Capture, Tasks and Todoist are the
 author's apps and do not ship here.
 
 - **Receipts.** You ask Claude Code to find last month's receipts for a
-  friend. It runs `epicenter mail search '{"query":"receipt after:2026/09/01"}'`
-  and reads a few, with their attachments, through `epicenter mail show`.
+  friend. It runs
+  `epicenter mail search '{"words":"receipt","where":"age_days <= 31"}'` and
+  reads a few through `epicenter mail message`.
   Gmail is unchanged.
-- **The inbox.** An agent searches the cached mailbox and queues newsletters
-  for archive in the Outbox. You review it and press Apply to send the changes
-  to Gmail. Any changes Gmail fails to confirm stay in the Outbox.
+- **The inbox.** An agent saves a view of newsletters you never open. You
+  open it, archive what it shows into the Outbox, and press Apply to send the
+  changes to Gmail. Any changes Gmail fails to confirm stay in the Outbox.
 - **A capture from the phone.** You ask the agent on your phone, connected to
   your computer over MCP, to save a quote. It calls `capture_add`; your Epicenter writes
   `data/captures/<time>.md`, and your next commit records it.

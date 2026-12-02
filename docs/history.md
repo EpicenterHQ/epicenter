@@ -928,3 +928,10 @@ See: b2b8cc62c7.
 Reopen if: a caller must stream audio in or follow a long action's progress, which adds update lines before the answer; or a caller cannot run a command, which is when an HTTP or MCP surface earns its risk.
 
 See: #2835.
+## 2026-12-02 · npm · adopted · `@epicenter/app` becomes `@epicenter/core`, and 0.1.0 is its first npm release
+
+In an Epicenter, "an app" is one folder such as Mail or Tasks, so `@epicenter/app` read as one app, when the package is what every app imports and the `epicenter` command. The bare name `epicenter` belongs on npm to an unrelated 2015 project with a real function, which npm's policy does not treat as squatted, so we did not claim it. `@epicenter/core` follows `@angular/core`, `@nestjs/core` and `@babel/core`. The package had never been published, so the rename retired no release. The 2026-11-12 entry's condition was met: the owner's own Epicenter depends on the package from outside this repository, and he gave the go. The first release is 0.1.0 rather than the unreleased 0.9.0, whose number suggested an API close to finished. We gave up the bare `bun add epicenter` install line.
+
+Reopen if: the bare `epicenter` name on npm becomes available.
+
+See: a7d845ba4f, #2833.
