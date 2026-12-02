@@ -373,7 +373,9 @@ again so the model cannot undo them.
   keeps only dismissing an outcome, opening a page, and Transcribe. The
   command palette lists every action in `actions.ts`, so adding an action
   adds it to the palette. The palette builds its forms from action input
-  schemas, and `set` takes any setting defined in `data/settings.ts`.
+  schemas, and `set` takes any setting defined in `data/settings.ts` but
+  the shortcuts, which change only on the Shortcuts screen, where a chord
+  is checked as it is pressed.
   `transcribe-file` answers a file's text alone through `textOf` and never
   copies, pastes or saves, so a caller outside the window cannot type into
   the app in front.

@@ -15,6 +15,7 @@ import type { files as platformFiles } from './platform';
 import { createRun } from './run';
 
 let run: ReturnType<typeof createRun<ActionName>>['run'];
+let listing: ReturnType<typeof createRun<ActionName>>['listing'];
 let files: typeof platformFiles;
 let write: ReturnType<typeof spyOn<typeof files, 'write'>>;
 /** The paths `textOf` was asked for. */
@@ -30,7 +31,7 @@ beforeAll(async () => {
 	try {
 		({ files } = await import('./platform'));
 		const { createActions } = await import('./actions');
-		({ run } = createRun(
+		({ run, listing } = createRun(
 			createActions({
 				toggle: async () => Ok({ recording: true }),
 				cancel: async () => Ok({ cancelled: false }),
@@ -71,7 +72,7 @@ describe('set', () => {
 			expectOk(
 				await run('set', {
 					'output.sounds': false,
-					'shortcut.toggle': 'CommandOrControl+Shift+KeyD',
+					'output.pill': false,
 				}),
 			),
 		).toBeNull();
@@ -80,7 +81,7 @@ describe('set', () => {
 		expect(path).toBe('settings.json');
 		expect(JSON.parse(String(contents))).toMatchObject({
 			'output.sounds': false,
-			'shortcut.toggle': 'CommandOrControl+Shift+KeyD',
+			'output.pill': false,
 			microphone: 'external-mic',
 			'recordings.keepDays': 30,
 		});
@@ -94,16 +95,20 @@ describe('set', () => {
 		expect(write).not.toHaveBeenCalled();
 	});
 
-	test('refuses the whole change when a shortcut would be lost to typing', async () => {
-		expect(
-			expectErr(
-				await run('set', {
-					'shortcut.hold': 'Alt+KeyE',
-					'output.sounds': false,
-				}),
-			),
-		).toMatchObject({ name: 'InvalidShortcut', key: 'shortcut.hold' });
+	test('refuses the whole change when it names a shortcut, and offers none', async () => {
+		const error = expectErr(
+			await run('set', { 'shortcut.hold': 'F5', 'output.sounds': false }),
+		);
+		expect(error.name).toBe('NotStarted');
+		expect(error.message).toContain('"shortcut.hold" is not a key');
 		expect(write).not.toHaveBeenCalled();
+		const set = listing.find(({ name }) => name === 'set');
+		expect(set?.description).toContain('Shortcuts screen');
+		expect(
+			Object.keys(set?.input.properties ?? {}).filter((key) =>
+				key.startsWith('shortcut.'),
+			),
+		).toEqual([]);
 	});
 
 	test('accepts null for the microphone and retention period', async () => {

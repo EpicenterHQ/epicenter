@@ -27,7 +27,6 @@ import type {
 } from './dictation-view';
 import { copyText } from './platform';
 import { queryClient, recordingsQueries, settingsMutations } from './queries';
-import { isShortcut } from './shortcut';
 
 /** The dictation calls the actions make; `dictation.svelte.ts`'s `dictation` is the real one. */
 type Dictation = {
@@ -63,11 +62,18 @@ export type CopyLatestFailure = InferErrors<typeof CopyLatestError>;
 
 const SetError = defineErrors({
 	NothingToChange: () => ({ message: 'Nothing to change' }),
-	InvalidShortcut: ({ key }: { key: string }) => ({
-		key,
-		message: `Enter a shortcut like Control+KeyD or F5 for ${key}.`,
-	}),
 });
+
+/**
+ * The settings `set` leaves out. A shortcut's keys are checked as they are
+ * pressed on the Shortcuts screen, which is the one place they change.
+ */
+const NOT_SETTABLE = [
+	'shortcut.toggle',
+	'shortcut.hold',
+	'shortcut.handsFree',
+	'shortcut.escapeCancels',
+] as const satisfies (keyof typeof SCHEMA.properties)[];
 
 /** A dictation answer as an action answers it: the failure's name, message and fix, without its cause. */
 async function answered<
@@ -141,20 +147,11 @@ export function createActions(dictation: Dictation) {
 			run: ({ path }) => answered(dictation.textOf(path)),
 		}),
 		set: defineAction({
-			description: 'Change one or more settings',
-			input: Type.Partial(SCHEMA).properties,
+			description:
+				'Change one or more settings. Shortcuts change on the Shortcuts screen.',
+			input: Type.Partial(Type.Omit(SCHEMA, NOT_SETTABLE)).properties,
 			async run(change) {
-				const entries = Object.entries(change);
-				if (entries.length === 0) return SetError.NothingToChange();
-				for (const [key, value] of entries) {
-					if (
-						key.startsWith('shortcut.') &&
-						typeof value === 'string' &&
-						value !== '' &&
-						!isShortcut(value)
-					)
-						return SetError.InvalidShortcut({ key });
-				}
+				if (Object.keys(change).length === 0) return SetError.NothingToChange();
 				const { error } = await runMutation(
 					queryClient,
 					settingsMutations.update,
