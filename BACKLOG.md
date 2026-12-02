@@ -56,10 +56,10 @@ current code and dirty work: several chats share this checkout.
 ### Whispering as a transcription engine
 
 - Built: the desktop program transcribes a file from a terminal
-  (`--transcribe-file`, `--model`, `--json`, `--list-models`), with the model
-  chosen in the app, any audio the decoder reads, and named failures. An
-  Epicenter reaches Whispering this way: an action written with
-  `defineAction` runs the command line by its full path.
+  (`--transcribe-file`), with the model chosen in the app and any audio the
+  decoder reads. It prints the transcript and exits 0, or exits 1 with a
+  reason on stderr. An Epicenter reaches Whispering this way: an action
+  written with `defineAction` runs the command line by its full path.
 - Open: whether it applies `dictionary.txt` and cleanup, whose rules are
   TypeScript today; whether it may send the file to the server the app is
   set to. Both wait for a caller that needs them.
