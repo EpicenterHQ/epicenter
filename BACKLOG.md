@@ -104,10 +104,10 @@ current code and dirty work: several chats share this checkout.
     waiting on DNS setup; decide that domain first.
   - Whispering 7.11.0 stops sending usage events: the owner deletes its app in
     the Aptabase dashboard. Whispering 8 has no analytics.
-  - `www.epicenter.so` redirects to the homepage. Its four A and AAAA records
-    point at Cloudflare's own addresses, which is Cloudflare error 1000; the
-    usual fix is one proxied `AAAA www 100::` record and a redirect rule.
-    `cdn.epicenter.so` has the same broken records.
+  - `cdn.epicenter.so` is fixed or removed. Its A records point at
+    Cloudflare's own addresses, which is Cloudflare error 1000. (`www` had the
+    same fault; since 2026-12-01 a redirect rule and one proxied placeholder
+    record send it to epicenter.so.)
   - `proxy.epicenter.so` answers with a bare 404. No Worker serves it any
     more; remove whatever still routes it.
   - `/whispering/` describes Whispering 8 when it ships.
