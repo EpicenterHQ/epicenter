@@ -206,17 +206,41 @@ The layers answer different questions:
 - **The `whispering` command reaches the page through `run/a.sock` in the
   app's data directory.** Only this account can open the `run` folder, so
   no website and no other account can start the microphone or change a
-  setting. macOS can clear an idle socket from its per-user temporary
-  folder after about three days, even while Whispering is open. Each
-  connection takes one JSON request line and returns one answer line, in
-  the format `epicenter serve` answers with. Rust moves the lines and reads none
-  (`outside.rs`); the runner gives them meaning (`call` in `run.ts`), so the
-  command runs exactly what a click runs. The socket exists only while the
-  main window's page listens: the page asks for it as it mounts, and a
-  page that reloads loses it and its unanswered calls. Refused: a setting
-  that turns the command off, which needed a way to stop listening and a
-  guard against a stale page stopping a newer one, when quitting the app
-  already closes the socket; a port on 127.0.0.1 with HTTP, which any
+  setting. The socket is not in the temporary folder, where macOS can
+  clear an idle file after about three days while Whispering is open. The
+  runner gives each line its meaning (`call` in `run.ts`), so the command
+  runs exactly what a click runs. These hold, in `outside.rs`, `cli.rs`,
+  `run.ts` and `actions.ts`:
+  1. The socket exists exactly while the main window's page listens. It is
+     bound when the page asks, as the layout mounts, and gone when that
+     window starts loading a page or the app exits.
+  2. One connection is one request line in and one answer line out, then
+     the app closes it.
+  3. Rust moves lines and neither reads nor writes one of its own. A line
+     over 1 MiB, or one that is not UTF-8, closes unanswered.
+  4. Every request line handed to the page ends in exactly one answer
+     line, `{"answer":{data,error}}`, and `call` never rejects.
+  5. A caller leaving changes nothing: the action runs to its end and its
+     answer is dropped.
+  6. A line goes to the page that listens now. Rust keeps no stale channel
+     and no page id.
+  7. Screens, the pill and the shortcuts run an action by name alone.
+     Input arrives through `call` or the palette's form.
+  8. No action reachable from outside types, pastes or copies text the
+     caller supplied.
+  9. A path is absolute and names an audio file, and Rust reads it.
+  10. Dictation tells a person nothing. The layout makes every toast, and
+      an outside call is never toasted.
+  11. The client knows no action, connects once, and never starts the app.
+
+  Refused: updates before the answer and stopping an action when its
+  caller leaves, which needed a second message to the page, a watch on
+  each caller's read side and an ordered send chain, and made
+  `echo ... | nc -U` cancel its own call; a setting that turns the command
+  off, which needed a way to stop listening and a guard against a stale
+  page stopping a newer one, when quitting the app already closes the
+  socket; `set` changing a shortcut, which needed the Shortcuts screen's
+  chord check a second time; a port on 127.0.0.1 with HTTP, which any
   website can reach, guarded only by header checks; an MCP server of
   Whispering's own, since an agent can run the command and its shell prompt
   is a useful gate on a microphone; and binding at startup, which needs a
