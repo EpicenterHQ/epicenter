@@ -5,7 +5,7 @@
  * clean up, copy sequence is written. Screens read it through
  * `DictationView` (`dictation-view.ts`), never this module's internals.
  */
-import { timeId } from '@epicenter/app/time';
+import { timeId } from '@epicenter/core/time';
 import { toastOnError } from '@epicenter/ui/toast-on-error';
 import { SvelteSet } from 'svelte/reactivity';
 import { toast } from 'svelte-sonner';

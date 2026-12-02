@@ -34,7 +34,7 @@
 		"vite": "catalog:"
 	},
 	"dependencies": {
-		"@epicenter/app": "workspace:*",
+		"@epicenter/core": "workspace:*",
 		"@epicenter/recorder": "workspace:*",
 		"@epicenter/transcription": "workspace:*",
 		"@tanstack/svelte-query": "catalog:",

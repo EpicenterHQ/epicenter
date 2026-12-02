@@ -13,7 +13,7 @@ folder, is one private Git repository and one Bun project: its root `epicenter.t
 declares the file-backed records and composes the apps. `epicenter serve` runs
 their actions on that computer. Your private network brings your other devices
 in. The package README shows the layout and a complete app.
-[Your Epicenter](../packages/app/README.md#a-home)
+[Your Epicenter](../packages/core/README.md#a-home)
 
 This page is the front door. Its core invariants state what Epicenter
 promises and what it gives up. The package READMEs describe the code that
@@ -29,7 +29,7 @@ a private connection, to your other devices. The computer can be a laptop you
 use, an older laptop you repurpose, or a desktop.
 
 `serve` listens only on that computer and signs no one in. Your private network
-decides which other devices reach it ([serve's rules](../packages/app/README.md#running-the-home)):
+decides which other devices reach it ([serve's rules](../packages/core/README.md#running-the-home)):
 
 ```text
 Your phone -------------\
@@ -44,7 +44,7 @@ for it. Never expose the port publicly; `serve` refuses Tailscale Funnel.
 Agents can run on that computer itself or reach its actions from another
 connected computer. If the computer sleeps or goes offline, your other devices
 cannot reach it. For the listener, see
-[the epicenter command](../packages/app/README.md#the-command-and-serve).
+[the epicenter command](../packages/core/README.md#the-command-and-serve).
 Keeping `serve` running is your job (a terminal, launchd or systemd); Epicenter
 writes no service job.
 
@@ -103,7 +103,7 @@ records.
 
 Apps save what needs to survive a reload. Progress updates are for whoever
 is watching now; configuration, caches, and temporary runtime state still
-exist. Git records the commits you make, not every event ([the rules for actions](../packages/app/README.md#actions)).
+exist. Git records the commits you make, not every event ([the rules for actions](../packages/core/README.md#actions)).
 
 ## Where edits count
 
@@ -153,7 +153,7 @@ elsewhere: recordings, arrivals in an inbox, received mail.
 Apps never import, call, or subscribe to each other. You or an agent join
 them through actions. A move you repeat often becomes a prompt, then an action
 in a personal app: an app you made to join others, which holds the actions
-that cross them. Your home declares [scheduled actions](../packages/app/README.md#scheduled-actions)
+that cross them. Your home declares [scheduled actions](../packages/core/README.md#scheduled-actions)
 in `epicenter.ts`. Serve calls them while it runs.
 
 | You want | Reach for |
@@ -163,7 +163,7 @@ in `epicenter.ts`. Serve calls them while it runs.
 | something that crosses apps | an agent, then an action in a personal app |
 
 For an app's shape, start from the `writing` example in
-[`@epicenter/app`'s README](../packages/app/README.md#a-home). This
+[`@epicenter/core`'s README](../packages/core/README.md#a-home). This
 repository ships no apps for an Epicenter: `apps/whispering` is a program.
 Mail (cached) and Messages (live) are the author's and are not published.
 
@@ -183,7 +183,7 @@ Agents make apps: you start Claude Code on that computer, ask for an app, and it
 writes its code in `apps/`, its data keys in `epicenter.ts`, and its records.
 An app can also start as a copy of another Epicenter's `apps/<app>/` folder, taken
 with ordinary file tools and kept without a remote or later merge (no command
-copies an app: [the package's rules](../packages/app/README.md#the-home)). The
+copies an app: [the package's rules](../packages/core/README.md#the-home)). The
 agent adds the data keys it reads and adapts any later source changes in
 place.
 
@@ -221,7 +221,7 @@ author's apps and do not ship here.
 | Noun | What it is |
 | --- | --- |
 | Epicenter | the folder `~/Epicenter` on your computer, together with the command that serves it; "your Epicenter" and "an Epicenter" mean one person's |
-| your computer | the computer your Epicenter is on, which you control: it runs `epicenter serve` from a terminal or under a job the person sets up ([serve's rules](../packages/app/README.md#running-the-home)); today one you own, and a rented one, later, puts your files and sign-ins in its provider's hands |
+| your computer | the computer your Epicenter is on, which you control: it runs `epicenter serve` from a terminal or under a job the person sets up ([serve's rules](../packages/core/README.md#running-the-home)); today one you own, and a rented one, later, puts your files and sign-ins in its provider's hands |
 | an app | a function of your Epicenter's data, usually in `~/Epicenter/apps/<app>/`, that returns its description and actions; the root `epicenter.ts` composes it into `defineEpicenter({ apps })`, and its key there is its name |
 | a data key | a kind of record in your Epicenter, declared in the root `epicenter.ts` with `defineData`: a folder (`words` holds `data/words/<id>.md`) and its fields; its handle has `list`, `get`, `create`, `patch`, `edit`, and `delete`, which an app's actions call |
 | a record | one piece of your work, such as a word, note, or task. A file-backed record is one file of a data key |
@@ -254,7 +254,7 @@ Mail brings in Gmail. "Local-first" is only for a product whose devices sync.
 Code goes where what it needs is. Recording needs the microphone, so it lives
 in Whispering. Searching Gmail needs your sign-in, so it is an action that
 runs on your computer. One `serve` there runs every action
-([running `serve`](../packages/app/README.md#running-the-home)).
+([running `serve`](../packages/core/README.md#running-the-home)).
 
 ## One ladder
 

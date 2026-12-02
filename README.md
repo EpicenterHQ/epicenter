@@ -41,8 +41,8 @@ Git. Build the CLI from a checkout of this repository.
 ```sh
 bun install --frozen-lockfile
 mkdir -p .scratch
-epicenter_package_dir="$(mktemp -d "$PWD/.scratch/app-package.XXXXXX")"
-epicenter_package="$(cd packages/app && bun pm pack --quiet --destination "$epicenter_package_dir")"
+epicenter_package_dir="$(mktemp -d "$PWD/.scratch/core-package.XXXXXX")"
+epicenter_package="$(cd packages/core && bun pm pack --quiet --destination "$epicenter_package_dir")"
 ```
 
 In the same terminal, go to a new folder for your Epicenter. Give it a
@@ -53,7 +53,7 @@ in use.
 {"type": "module", "epicenter": {"port": 4747}}
 ```
 
-Copy the two source files from [the Writing example](packages/app/README.md#a-home).
+Copy the two source files from [the Writing example](packages/core/README.md#a-home).
 Install the package you built and start your Epicenter.
 
 ```sh
@@ -69,7 +69,7 @@ ls data/notes
 ```
 
 For the command, MCP, and the routes serve answers, see
-[the command and serve](packages/app/README.md#the-command-and-serve).
+[the command and serve](packages/core/README.md#the-command-and-serve).
 
 ## How it works
 
@@ -79,7 +79,7 @@ file-backed records and composes the apps, whose code lives in `apps/`. See
 [where edits count](docs/vision.md#where-edits-count) for live records, exports,
 and backups.
 
-[Your Epicenter](packages/app/README.md#a-home) shows the files and a complete app:
+[Your Epicenter](packages/core/README.md#a-home) shows the files and a complete app:
 one `epicenter.ts` that declares the records, and one function per app that
 returns its actions.
 
@@ -88,18 +88,18 @@ after changing code. The `epicenter` command sends each call to it.
 
 `epicenter serve` offers actions over MCP and HTTP on your computer. Your
 private network, such as Tailscale, brings your other devices in. Your
-Epicenter can [schedule action calls](packages/app/README.md#scheduled-actions)
+Epicenter can [schedule action calls](packages/core/README.md#scheduled-actions)
 while `serve` is running.
 
 An app is code in your Epicenter. Software that works without one is a
 program, such as Whispering, or a service, such as Gmail or Todoist. An app
 can work with their data through actions.
 
-[The vision](docs/vision.md) | [What your Epicenter imports, and the `epicenter` command](packages/app/README.md)
+[The vision](docs/vision.md) | [What your Epicenter imports, and the `epicenter` command](packages/core/README.md)
 
 ## Status
 
-The CLI developer preview is one package, `@epicenter/app`, which your Epicenter
+The CLI developer preview is one package, `@epicenter/core`, which your Epicenter
 depends on: an Epicenter is one Bun workspace, and its `package.json` names the
 version it runs. Each app is ordinary editable source.
 `serve` is one process; keep it running as you would any program.
@@ -132,7 +132,7 @@ Applications under `apps/` are programs that work without an Epicenter.
 
 | Package | What it is |
 | --- | --- |
-| [`@epicenter/app`](packages/app) | What your Epicenter's `epicenter.ts` imports (`defineData`, `defineAction`, `defineEpicenter`, fields), the client an app's UI calls actions with, and the `epicenter` command, which serves every action to the command line and MCP. Your Epicenter depends on it and runs it with Bun. Git stores your Epicenter, one private root repository, and the command does not wrap it. Set up to publish; not on npm yet. |
+| [`@epicenter/core`](packages/core) | What your Epicenter's `epicenter.ts` imports (`defineData`, `defineAction`, `defineEpicenter`, fields), the client an app's UI calls actions with, and the `epicenter` command, which serves every action to the command line and MCP. Your Epicenter depends on it and runs it with Bun. Git stores your Epicenter, one private root repository, and the command does not wrap it. Set up to publish; not on npm yet. |
 | [`@epicenter/ui`](packages/ui) | Shared Svelte components. |
 | [`@epicenter/ai`](packages/ai) | Whispering's transcription models: every source of models as an endpoint, one OpenAI-compatible transcription client, and the model picker. |
 
@@ -150,8 +150,8 @@ Whispering's own packages are under
   data/<key>/<id>.md           the records, in the private root history
   .epicenter/                  this computer's caches, sign-ins and app state, ignored by Git
 
-packages/app                   what epicenter.ts imports
-packages/app/src/command       epicenter: serve, MCP, and calls to serve
+packages/core                   what epicenter.ts imports
+packages/core/src/command       epicenter: serve, MCP, and calls to serve
 ```
 
 [The vision](docs/vision.md)

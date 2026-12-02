@@ -2,7 +2,7 @@
  * How a UI calls a home's actions through serve:
  *
  * ```ts
- * import { connect } from '@epicenter/app/client';
+ * import { connect } from '@epicenter/core/client';
  * import type home from '../../../../epicenter.ts';
  *
  * const epicenter = connect<typeof home>();

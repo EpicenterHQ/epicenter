@@ -57,7 +57,7 @@ export type ScheduleListing = {
 
 /** Everything serve offers, as `GET /actions/` answers it. */
 export type Listing = {
-	/** The version of `@epicenter/app` serve runs. */
+	/** The version of `@epicenter/core` serve runs. */
 	version: string;
 	apps: AppListing[];
 	schedules?: ScheduleListing[];
