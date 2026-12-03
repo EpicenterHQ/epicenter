@@ -130,44 +130,36 @@ const DictationError = defineErrors({
 	/** The microphone did not open for a take. */
 	RecordingNotStarted: ({ cause }: { cause: RecorderError }) => ({
 		message: extractErrorMessage(cause),
-		cause,
 		fix: microphoneFix(cause),
 	}),
 	/** The microphone did not open for hands-free. */
 	ListeningNotStarted: ({ cause }: { cause: RecorderError }) => ({
 		message: extractErrorMessage(cause),
-		cause,
 		fix: microphoneFix(cause),
 	}),
 	/** The recorder did not hand back a take that was stopping to be kept. */
 	RecordingNotFinished: ({ cause }: { cause: RecorderError }) => ({
 		message: extractErrorMessage(cause),
-		cause,
 	}),
 	/** The recorder did not stop a take that was being thrown away. */
 	RecordingNotStopped: ({ cause }: { cause: RecorderError }) => ({
 		message: extractErrorMessage(cause),
-		cause,
 	}),
 	/** A finished take could not be added to the recordings. */
 	RecordingNotSaved: ({ cause }: { cause: unknown }) => ({
 		message: extractErrorMessage(cause),
-		cause,
 	}),
 	/** A take thrown away, or one hands-free dropped, could not be deleted. */
 	RecordingNotDeleted: ({ cause }: { cause: unknown }) => ({
 		message: extractErrorMessage(cause),
-		cause,
 	}),
 	/** The recordings older than the settings keep could not be deleted. */
 	OldRecordingsNotDeleted: ({ cause }: { cause: unknown }) => ({
 		message: extractErrorMessage(cause),
-		cause,
 	}),
 	/** The cleaned-up text was delivered, but could not be saved over the transcript. */
 	CleanedTextNotSaved: ({ cause }: { cause: unknown }) => ({
 		message: extractErrorMessage(cause),
-		cause,
 	}),
 });
 const CopyError = defineErrors({
@@ -212,7 +204,6 @@ const TextError = defineErrors({
 	/** The model or the server answered an error; the message is its own. */
 	NotTranscribed: ({ cause }: { cause: HeardError }) => ({
 		message: cause.message,
-		cause,
 		fix: needsOf(cause) ? SERVER_SETTINGS : undefined,
 	}),
 });

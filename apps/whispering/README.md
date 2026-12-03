@@ -431,10 +431,12 @@ again so the model cannot undo them.
   input schema, which showed setting keys to a person, repeated the
   settings screens, and asked for a file's path typed out.
 - **Dictation tells a person nothing; the main window's layout does.** Each
-  call answers a Result whose error names the step that failed and carries
-  its `fix` (a link into Settings) as data. `(app)/+layout.svelte` shows a
-  failed answer, a toast for each new `outcome()`, and the notices nobody
-  waits on: the microphone ending a take, or work after an answer failing.
+  dictation error holds its name, its message, and an optional `fix` (a
+  link into Settings). These fields can go straight into an action's JSON
+  answer. The cause supplies the message and fix when the error is made.
+  `(app)/+layout.svelte` shows a failed answer, a toast for each new
+  `outcome()`, and notices for the microphone ending a take or work
+  after an answer failing.
   A take hands-free started is toasted only when it fails. A caller outside
   the page then gets the same answer a screen gets. Refused: toasts inside
   `dictation.svelte.ts`, which left a caller nothing to wait on.

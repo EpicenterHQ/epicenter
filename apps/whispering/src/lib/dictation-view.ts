@@ -148,8 +148,7 @@ export type FailedStep =
 
 /**
  * A dictation call's failure: the step, what went wrong at it, and where
- * to fix it when Settings can. `dictation.svelte.ts` makes each one, with
- * its cause beside it for the log.
+ * to fix it when Settings can.
  */
 export type DictationFailure = {
 	name: FailedStep;
