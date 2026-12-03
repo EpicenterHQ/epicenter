@@ -83,13 +83,11 @@ impl Level {
     }
 }
 
-/// What `open_meter` answers: the id to close it by, and the name of the
-/// microphone it opened.
+/// The id used to close the meter opened by `open_meter`.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenedMeter {
     pub id: String,
-    pub device: String,
 }
 
 /// One open meter. Dropping it closes the stream and joins its worker, so
@@ -145,8 +143,7 @@ impl Drop for Meter {
 }
 
 /// Open the microphone whose id is `requested`, or the system default, and
-/// send its level on `signals` until the meter is dropped. Answers the meter
-/// and the name of the microphone it opened.
+/// send its level on `signals` until the meter is dropped.
 ///
 /// When the stream dies or a level cannot be sent, the worker stops and calls
 /// `on_gone` from a thread of its own, which drops the meter: dropping joins
@@ -159,9 +156,9 @@ pub(crate) fn open(
     requested: Option<&str>,
     signals: Channel<RecordingSignal>,
     on_gone: impl FnOnce() + Send + 'static,
-) -> Result<(Meter, String)> {
+) -> Result<Meter> {
     let host = cpal::default_host();
-    let (device, name) = resolve_device(&host, requested)?;
+    let (device, _) = resolve_device(&host, requested)?;
     let config = input_config(&device)?;
     let sample_format = config.sample_format();
     let channels = config.channels();
@@ -255,7 +252,7 @@ pub(crate) fn open(
         gone,
     };
     match ready_rx.recv() {
-        Ok(Ok(())) => Ok((meter, name)),
+        Ok(Ok(())) => Ok(meter),
         // The worker has returned, so dropping the meter joins it at once.
         Ok(Err(error)) => Err(error),
         Err(error) => Err(RecorderError::failed(format!(
