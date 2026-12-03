@@ -251,7 +251,6 @@
 		perform: (name) => void perform(name),
 		needs: () => needs,
 		keys: () => keys,
-		show: (href) => void goto(href),
 	};
 	setDictation(view);
 
@@ -316,8 +315,8 @@
 	$effect(() =>
 		pill.onAction((action) => {
 			if (action.kind === 'run') void perform(action.name);
-			else if (action.kind === 'dismiss') view.dismiss();
-			else view.show(action.href);
+			else if (action.kind === 'dismiss') dictation.dismiss();
+			else void goto(action.href);
 		}),
 	);
 </script>

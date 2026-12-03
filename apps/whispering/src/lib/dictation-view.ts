@@ -152,10 +152,6 @@ export type DictationView = {
 
 	/** Run a window action by name. The main window handles feedback. */
 	perform(name: WindowActionName): void;
-	/** Clear the latest take's outcome, once the person has seen it. */
-	dismiss(): void;
-	/** Bring Whispering's window forward, at `href` (an address in the app, such as `/settings/microphone`). */
-	show(href: string): void;
 	/** Transcribe the recording `id` again, then clean up and deliver it. */
 	transcribe(id: string): void;
 	/** Drop any transcription of `id` under way; call before deleting it. */

@@ -61,7 +61,6 @@ src/
   app.css                    the shared Epicenter styles, then Whispering's own colors
   routes/                    screens: read through queries, write through mutations
     +layout.svelte           the shared stylesheet and the Tauri startup check
-    Pill.svelte              the contents of the floating pill
     pill/                    the pill's own window; shows what the main window sends
     (app)/                   the main window (a route group: no part of any address)
       +layout.svelte         the sidebar frame; sets the real DictationView, maps the shortcuts, shows the toasts
@@ -352,9 +351,8 @@ apply again so the model cannot undo them.
 ### Screens
 
 - **A main-window screen reads dictation and changes a take through one
-  `DictationView` from context.** Besides `perform`, the view offers
-  `dismiss` and `show`, and the
-  recording detail uses `transcribe(id)` and `forget(id)` for saved takes.
+  `DictationView` from context.** The recording detail uses
+  `transcribe(id)` and `forget(id)` for saved takes.
   The layout calls `dictation.hold` directly for hold-to-talk key presses
   and releases. The view may import types from `dictation.svelte.ts` so
   failure names come from the errors that define them.

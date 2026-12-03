@@ -8,7 +8,7 @@
  *
  * ```txt
  *  main window                         pill window
- *  dictation ── publish(PillState) ──▶ onState ──▶ Pill.svelte
+ *  dictation ── publish(PillState) ──▶ onState ──▶ pill/+page.svelte
  *            ◀── onAction ── send(PillAction) ◀── Stop, Cancel, click
  *                                      setShown ──▶ Rust shows or hides it
  * ```
@@ -30,7 +30,7 @@ export type PillState = {
 };
 
 /** What the person pressed on the pill. */
-export type PillAction =
+type PillAction =
 	/** The main window runs the Stop or Cancel action. */
 	| { kind: 'run'; name: WindowActionName }
 	/** Cleared what became of the latest take. */
