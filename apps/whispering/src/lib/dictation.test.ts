@@ -73,8 +73,8 @@ const files = {
 				}),
 			),
 		),
-	write: async (path: string, contents: string | Uint8Array) => {
-		stored.set(path, String(contents));
+	write: async (path: string, contents: string) => {
+		stored.set(path, contents);
 		return Ok(undefined);
 	},
 	remove: async (path: string) => {

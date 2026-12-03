@@ -41,7 +41,7 @@ dictionary.txt          words to spell as written, and `heard -> written` fixes
 cleanup.md              your own cleanup prompt; without it, the built-in one
 recordings/<id>.md      the note: the text you got as the body; front matter holds
                         durationMs, and `original` when cleanup changed the text
-recordings/<id>.webm    the audio for new takes
+recordings/<id>.webm    the recording's audio
 ```
 
 A recording's id starts with the time it began, so a list of files sorts by

@@ -67,10 +67,6 @@ function checkPath(
 	return Ok(segments);
 }
 
-/** `contents` as bytes. */
-const toBytes = (contents: string | Uint8Array) =>
-	typeof contents === 'string' ? new TextEncoder().encode(contents) : contents;
-
 const baseDir = BaseDirectory.AppLocalData;
 
 /** Run `work` on `path` once it is checked, answering what failed as `Io`. */
@@ -122,12 +118,14 @@ export const files = {
 		}
 	},
 
-	write: (path: string, contents: string | Uint8Array) =>
+	write: (path: string, contents: string) =>
 		io('write', path, async (segments) => {
 			const parent = segments.slice(0, -1).join('/');
 			if (parent) await mkdir(parent, { baseDir, recursive: true });
 			const temporary = `${path}.tmp`;
-			await writeFile(temporary, toBytes(contents), { baseDir });
+			await writeFile(temporary, new TextEncoder().encode(contents), {
+				baseDir,
+			});
 			await rename(temporary, path, {
 				oldPathBaseDir: baseDir,
 				newPathBaseDir: baseDir,
