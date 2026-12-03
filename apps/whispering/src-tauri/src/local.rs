@@ -7,8 +7,7 @@
 //!
 //! Like `servers::transcribe`, it takes an `AudioSource` (a recording's id
 //! or a file's absolute path) and reads the audio here, so the page never
-//! carries it. It runs the model through `ModelCache::transcribe_bytes`, as
-//! `cli.rs` does.
+//! carries it. It runs the model through `ModelCache::transcribe_bytes`.
 
 use serde::Serialize;
 use tauri::{AppHandle, Runtime};

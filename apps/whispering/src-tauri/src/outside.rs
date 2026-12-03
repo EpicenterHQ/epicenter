@@ -15,9 +15,8 @@
 //! that listener. Replacing it, loading a page or quitting closes its
 //! pending calls unanswered.
 //!
-//! The socket is `run/a.sock` in the app's data directory. macOS can
-//! clear an idle file from its temporary folder while the app is open.
-//! Only this account can open the `run` folder. Windows has no listener yet.
+//! The socket is `run/a.sock` in the app's data directory. Only this account
+//! can open the `run` folder. Windows has no listener yet.
 
 #[cfg(unix)]
 use std::path::PathBuf;
