@@ -12,7 +12,9 @@
 //! recorded at `recordings/<id>.webm` in the folder and finished there at
 //! Stop.
 
-use std::path::PathBuf;
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use tauri::ipc::Channel;
@@ -23,13 +25,7 @@ use crate::ended::{EndedReason, RecordingSignal};
 use crate::error::RecorderError;
 use crate::meter::OpenedMeter;
 use crate::recorder::{Input, Result, StoppedRecording};
-use crate::recording_path::{self, FilesError};
 use crate::Recorders;
-
-/// The folder-relative path the recording `id`'s audio is recorded at.
-fn audio_path(id: &str) -> String {
-    format!("recordings/{id}.webm")
-}
 
 /// The folder at the absolute path `folder`, when the app's file system
 /// scope allows it: the default folder, or one the folder dialog granted.
@@ -53,31 +49,55 @@ fn allowed_folder<R: Runtime>(webview: &Webview<R>, folder: &str) -> Result<Path
     Ok(root)
 }
 
-/// The absolute path a new take `id` is recorded at in the folder `folder`
-/// (`allowed_folder`), with its directory made. Refused when `id` is not one
-/// plain name, or when its audio is already there.
+fn ensure_recordings_dir(dir: &Path) -> Result<()> {
+    let metadata = match fs::symlink_metadata(dir) {
+        Err(error) if error.kind() == ErrorKind::NotFound => match fs::create_dir(dir) {
+            Ok(()) => return Ok(()),
+            // Another process may have created a link here in the meantime.
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => fs::symlink_metadata(dir),
+            Err(error) => Err(error),
+        },
+        result => result,
+    };
+    let dir = dir.display();
+    let metadata = metadata.map_err(|error| RecorderError::failed(format!("{dir}: {error}")))?;
+
+    if metadata.is_dir() {
+        Ok(())
+    } else if metadata.file_type().is_symlink() {
+        Err(RecorderError::refused(format!("{dir} is a symbolic link")))
+    } else {
+        Err(RecorderError::failed(format!("{dir} is not a directory")))
+    }
+}
+
+/// Prepare `recordings/<id>.webm` in a folder the app may write to.
 fn new_take<R: Runtime>(webview: &Webview<R>, folder: &str, id: &str) -> Result<PathBuf> {
     let folder = allowed_folder(webview, folder)?;
-    if !recording_path::is_bare_name(id) {
+    if id.is_empty()
+        || !id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+    {
         return Err(RecorderError::refused(format!(
             "{id:?} is not a recording id: one or more of A-Z, a-z, 0-9, - and _"
         )));
     }
-    let audio = audio_path(id);
-    let take = recording_path::resolve(&folder, &audio).map_err(|error| match error {
-        FilesError::Io { .. } => RecorderError::failed(error.to_string()),
-        _ => RecorderError::refused(error.to_string()),
-    })?;
+    let recordings = folder.join("recordings");
+    ensure_recordings_dir(&recordings)?;
+    let take = recordings.join(format!("{id}.webm"));
     // Checked here as well as at creation, so an id whose audio is there is
     // refused before the microphone permission prompt.
-    if std::fs::symlink_metadata(&take).is_ok() {
-        return Err(RecorderError::refused(format!(
-            "a file is already at {audio}"
-        )));
+    match fs::symlink_metadata(&take) {
+        Ok(_) => Err(RecorderError::refused(format!(
+            "a file is already at recordings/{id}.webm"
+        ))),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(take),
+        Err(error) => Err(RecorderError::failed(format!(
+            "{}: {error}",
+            take.display()
+        ))),
     }
-    recording_path::make_parents(&folder, &audio)
-        .map_err(|error| RecorderError::failed(error.to_string()))?;
-    Ok(take)
 }
 
 /// The microphones connected now, each with the id to ask for it by. Opens

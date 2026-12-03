@@ -26,8 +26,7 @@ A page reaches it through `@epicenter/recorder`.
 | `src/webm.rs` | The WebM it is written in, a whole second at a time (`LiveWebm`), and how it is finished at Stop. |
 | `src/meter.rs` | A microphone opened for its level only, closed by its page or with it, or on its own when its stream dies or its page stops hearing it. |
 | `src/permission.rs` | Microphone access through AVFoundation, asked before any microphone opens. |
-| `src/commands.rs` | `inputs`, `open_meter`, `close_meter`, `start`, and `stop`. |
-| `src/recording_path.rs` | The recorder's private path checks and directory creation for a new take. |
+| `src/commands.rs` | `inputs`, `open_meter`, `close_meter`, `start`, and `stop`, including path checks and directory creation for a new take. |
 | `src/ended.rs`, `src/error.rs` | Why a capture ended on its own, and the refusals a page switches on by `name`. |
 | `../recorder/src/native/bindings.gen.ts` | TypeScript commands and types, generated from the plugin into `@epicenter/recorder`. Do not edit. |
 
@@ -65,9 +64,9 @@ the file system scope does not allow is refused.
 
 `start` refuses before it opens anything:
 
-- `Refused`: the folder is not one the file system scope allows, the id is
-  not one plain name, a link is on the way to `recordings/`, or the
-  recording's audio already exists.
+- `Refused`: the folder path is relative or outside the file system scope,
+  the id is invalid, `recordings/` is a symbolic link, or the audio path is
+  already occupied.
 - `PermissionDenied`: macOS does not allow Epicenter the microphone.
 - `InputUnavailable`: no microphone with the id `device` is connected.
   Another is never opened in its place. `open_meter` refuses the same way.
