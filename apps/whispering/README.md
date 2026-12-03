@@ -61,12 +61,14 @@ src/
   app.css                    the shared Epicenter styles, then Whispering's own colors
   routes/                    screens: read through queries, write through mutations
     +layout.svelte           the shared stylesheet and the Tauri startup check
+    Pill.svelte              the pill as it is drawn, from plain data
     pill/                    the pill's own window; shows what the main window sends
     (app)/                   the main window (a route group: no part of any address)
       +layout.svelte         the sidebar frame; sets the real DictationView, maps the shortcuts, tells the pill
       +page.svelte           Home: the recorder or the first run, what dictation needs, the latest take
       CommandPalette.svelte  searches grouped actions and pages with ⌘K or Ctrl+K
       navigation.ts          names and routes shared by the sidebar, settings, and palette
+      States.svelte          development only: every state a take can show, at `/?states`
       recordings/            the list and the reading pane, chosen by `?id=`
       Page.svelte            a page that scrolls as one column, under its name
       PageHeader.svelte      a page's name and the line under it
@@ -77,6 +79,7 @@ src/
     dictation-view.ts        what a screen may know about dictation (`DictationView`)
     dictation.svelte.ts      live state and record → save → transcribe → clean up → deliver
     take-result.ts           pure rules: what became of a take (`TakeResult`), and the words for it
+    take-result-samples.ts   one of every result and failure, keyed by the types, for the states page and tests
     queries.ts               the cache: TanStack Query over data/, keys, models, and microphones
     model-downloads.svelte.ts  how far each model download is, for any screen
     data/
@@ -393,7 +396,8 @@ apply again so the model cannot undo them.
   pill shows the words with the reason under them: a clean delivery steps
   aside in under a second, one that went out another way than asked or
   held nothing to transcribe in six, and a step that failed stays until
-  clicked or the next take. A
+  clicked or the next take. Starting a take clears how the last one
+  ended from the pill, and leaves one still being transcribed showing. A
   click opens the recording, whose row and reading pane give the reason
   in full with the fix, and "Use original" where cleanup changed the
   text. A take that made no recording (the microphone would not open, or
@@ -402,7 +406,8 @@ apply again so the model cannot undo them.
   result from its recording. Old
   recordings that could not be deleted are one of Home's needs. A result
   lives in memory: after a restart a recording with no text says only
-  "Not transcribed". Toasts are for what a person clicked in the main
+  "No transcript", which is true whether or not transcribing it was
+  tried. Toasts are for what a person clicked in the main
   window, such as Copy in the palette or saving a setting. With the pill
   turned off nothing floats, a take says nothing outside the main window,
   and its result is still on its recording. A caller outside the page
@@ -412,6 +417,18 @@ apply again so the model cannot undo them.
   is the pill a person said they did not want; and writing the result
   into the note, a new field in the file for a reason that matters the
   day it happens.
+- **Every state a take can show is one development page, drawn from
+  plain data.** `States.svelte` gives the real `Pill`, `ResultNote` and
+  `RecordingRow` the samples in `take-result-samples.ts`, whose tables are
+  keyed by the failure names, the result kinds, the reasons a microphone
+  ends a take and the steps of a take, so a new one does not compile
+  until it has a sample and is then on the page. It needs no microphone
+  and no made-up dictation, because `showResult` and the pill's drawing
+  read nothing live. The layout shows it at `/?states`, reached from the
+  palette, behind `import.meta.env.DEV`, so a release build drops the
+  import and holds none of it. Refused: a route, which a release would
+  still list and build; and a second `DictationView` to feed the screens,
+  which had to be kept in step with the real one.
 - **The sidebar holds three places; Settings lists its own sections.** Home,
   Recordings and Settings, with a mark on Settings while dictation needs
   something set there; each section is its own page, so a fix links straight

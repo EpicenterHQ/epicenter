@@ -1,3 +1,4 @@
+import FlaskConicalIcon from '@lucide/svelte/icons/flask-conical';
 import HouseIcon from '@lucide/svelte/icons/house';
 import ListIcon from '@lucide/svelte/icons/list';
 import SettingsIcon from '@lucide/svelte/icons/settings';
@@ -21,3 +22,8 @@ export const SETTINGS_SECTIONS = [
 	{ label: 'Clean up', href: '/settings/cleanup' },
 	{ label: 'Storage', href: '/settings/storage' },
 ];
+
+/** Pages a release does not have: every state a take can show, drawn from made-up data. */
+export const DEV_PAGES = import.meta.env.DEV
+	? [{ label: 'Every state', href: '/?states', icon: FlaskConicalIcon }]
+	: [];

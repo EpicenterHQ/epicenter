@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { DictationFailure } from './dictation-view';
 import { showResult, type TakeResult } from './take-result';
+import { FAILURES, RESULT_SAMPLES } from './take-result-samples';
 
 const SETTINGS = {
 	label: 'Set up transcription',
@@ -161,18 +162,7 @@ test('a failed step is bad, named for the step, and gives its own message', () =
 });
 
 test('no two failures read alike on the pill', () => {
-	const names = [
-		'RecordingNotStarted',
-		'RecordingNotFinished',
-		'RecordingNotStopped',
-		'RecordingNotSaved',
-		'RecordingNotDeleted',
-		'NoTranscriber',
-		'NotTranscribed',
-		'NoSpeech',
-		'TranscriptNotSaved',
-		'TranscriptNotCopied',
-	] satisfies DictationFailure['name'][];
+	const names = Object.keys(FAILURES) as DictationFailure['name'][];
 	const labels = names.map(
 		(name) =>
 			showResult(failed({ name, message: 'x' } as DictationFailure)).label,
@@ -188,4 +178,16 @@ test('a microphone that would not open offers its settings', () => {
 			failed({ name: 'RecordingNotStarted', message: 'No microphone', fix }),
 		).fix,
 	).toEqual(fix);
+});
+
+test('every sample result has its own name and words to show', () => {
+	const labels = RESULT_SAMPLES.map((sample) => sample.label);
+	expect(new Set(labels).size).toBe(labels.length);
+	for (const { result } of RESULT_SAMPLES)
+		expect(showResult(result).label).toBeTruthy();
+	// Every failure is among them, so each is on the development page.
+	const failed = RESULT_SAMPLES.flatMap(({ result }) =>
+		result.kind === 'failed' ? [result.error.name] : [],
+	);
+	expect(new Set<string>(failed)).toEqual(new Set(Object.keys(FAILURES)));
 });

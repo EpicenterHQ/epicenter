@@ -9,7 +9,7 @@
 	import type { Settings } from '#lib/data/settings.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
-	import { MAIN_PAGES, SETTINGS_PAGE, SETTINGS_SECTIONS } from './navigation';
+	import { DEV_PAGES, MAIN_PAGES, SETTINGS_PAGE, SETTINGS_SECTIONS } from './navigation';
 
 	const ACTION_GROUPS = ['Recording', 'Transcripts'] as const;
 	type PaletteItem = {
@@ -53,7 +53,7 @@
 			heading: SETTINGS_PAGE.label,
 			pages: SETTINGS_SECTIONS.map((section) => ({ ...section, icon: SETTINGS_PAGE.icon })),
 		},
-		{ heading: 'Go to', pages: [...MAIN_PAGES, SETTINGS_PAGE] },
+		{ heading: 'Go to', pages: [...MAIN_PAGES, SETTINGS_PAGE, ...DEV_PAGES] },
 	];
 
 	let open = $state(false);

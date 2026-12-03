@@ -18,7 +18,7 @@
 	import type { Recording } from '#lib/data/recordings.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { excerpt, formatDuration } from '#lib/feed.ts';
-	import { showResult } from '#lib/take-result.ts';
+	import { showResult, type TakeResult } from '#lib/take-result.ts';
 	import ResultNote from './ResultNote.svelte';
 
 	let {
@@ -26,6 +26,8 @@
 		query = '',
 		selected = false,
 		copy = false,
+		result,
+		class: className,
 	}: {
 		recording: Recording;
 		/** The search, whose words the line shows and marks. */
@@ -33,12 +35,15 @@
 		selected?: boolean;
 		/** Offer Copy at the end of the line, and the original where cleanup changed the text. */
 		copy?: boolean;
+		/** What became of its take, when the caller has it; dictation's own word for it otherwise. */
+		result?: TakeResult;
+		class?: string;
 	} = $props();
 
 	const dictation = getDictation();
 	const shown = $derived.by(() => {
-		const result = dictation.result(recording.id);
-		return result && showResult(result);
+		const became = result ?? dictation.result(recording.id);
+		return became && showResult(became);
 	});
 	const time = $derived(
 		recording.at?.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) ?? recording.id,
@@ -46,7 +51,7 @@
 	const length = $derived(recording.durationMs === undefined ? '' : formatDuration(recording.durationMs));
 </script>
 
-<div class={cn('flex flex-col gap-1 rounded-md px-3 py-2 text-sm hover:bg-muted', selected && 'bg-muted')}>
+<div class={cn('flex flex-col gap-1 rounded-md px-3 py-2 text-sm hover:bg-muted', selected && 'bg-muted', className)}>
 	<div class="flex items-center gap-3">
 		<a
 			href="/recordings?id={encodeURIComponent(recording.id)}"
@@ -61,7 +66,7 @@
 			{:else if !recording.transcript}
 				<span class="flex items-center gap-2 text-muted-foreground">
 					<CircleAlertIcon class="size-4 text-destructive" />
-					{recording.audio ? 'Not transcribed' : 'No transcript and no audio'}
+					{recording.audio ? 'No transcript' : 'No transcript and no audio'}
 				</span>
 			{:else}
 				<span class="min-w-0 flex-1 truncate">

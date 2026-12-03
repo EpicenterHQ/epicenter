@@ -41,6 +41,9 @@
 
 	let { children } = $props();
 
+	/** Development only: every state a take can show, at `/?states`. A release build drops the import. */
+	const loadStates = import.meta.env.DEV ? () => import('./States.svelte') : undefined;
+
 	const actions = createActions(dictation);
 	const { run, call } = createRun(actions);
 
@@ -249,7 +252,11 @@
 							</IconButton>
 						</div>
 					{/if}
-					{@render children()}
+					{#if loadStates && page.url.searchParams.has('states')}
+						{#await loadStates() then states}<states.default />{/await}
+					{:else}
+						{@render children()}
+					{/if}
 				</Sidebar.Inset>
 			</Sidebar.Provider>
 		{/await}
