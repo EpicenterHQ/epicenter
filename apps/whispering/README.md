@@ -404,7 +404,9 @@ again so the model cannot undo them.
 ### Screens
 
 - **Screens read dictation through `DictationView` from context, never the
-  module.** The take, the level, Hands-free, what became of the last take,
+  module.** The view may import types from `dictation.svelte.ts` so failure
+  names come from the errors that define them. The take, the level,
+  Hands-free, what became of the last take,
   and what dictation still needs are read methods; Record, Stop, Cancel and
   Hands-free are actions a screen runs through `perform`, and the view
   keeps only dismissing an outcome, opening a page, and Transcribe.

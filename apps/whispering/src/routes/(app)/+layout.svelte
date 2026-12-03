@@ -27,6 +27,7 @@
 	import {
 		type DictationFailure,
 		type DictationView,
+		type FailedStep,
 		type Fix,
 		type Keys,
 		type Need,
@@ -78,7 +79,7 @@
 		RecordingsNotRead: 'read your recordings',
 		NothingToCopy: 'copy the latest transcript',
 		TranscriptNotCopied: 'copy the transcript',
-	} satisfies Record<DictationFailure['name'] | CopyLatestFailure['name'], string>;
+	} satisfies Record<FailedStep | CopyLatestFailure['name'], string>;
 
 	/** Show a dictation call's answer, titled by the step that failed. */
 	function showDictation(result: Result<unknown, DictationFailure>) {

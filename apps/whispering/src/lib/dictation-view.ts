@@ -26,6 +26,8 @@
  * current value and Svelte tracks it.
  */
 import { createContext } from 'svelte';
+import type { InferErrors } from 'wellcrafted/error';
+import type { DictationError, TextError } from './dictation.svelte';
 
 export type { AudioSource } from './platform/servers/servers';
 
@@ -108,11 +110,7 @@ export type Delivered = {
  * Why `textOf` has no text: no transcriber is set up, or the model or the
  * server answered an error. `fix` says where to repair it when Settings can.
  */
-export type TextFailure = {
-	name: 'NoTranscriber' | 'NotTranscribed';
-	message: string;
-	fix?: Fix;
-};
+export type TextFailure = InferErrors<typeof TextError>;
 
 /** Why text went out without cleanup, and where to fix that when Settings can. */
 export type NotCleaned = { why: string; fix?: Fix };
@@ -136,25 +134,13 @@ export type FailedReason =
 export type Fix = { label: string; href: string };
 
 /** Which step a dictation call failed at. */
-export type FailedStep =
-	| 'RecordingNotStarted'
-	| 'ListeningNotStarted'
-	| 'RecordingNotFinished'
-	| 'RecordingNotStopped'
-	| 'RecordingNotSaved'
-	| 'RecordingNotDeleted'
-	| 'OldRecordingsNotDeleted'
-	| 'CleanedTextNotSaved';
+export type FailedStep = DictationFailure['name'];
 
 /**
  * A dictation call's failure: the step, what went wrong at it, and where
  * to fix it when Settings can.
  */
-export type DictationFailure = {
-	name: FailedStep;
-	message: string;
-	fix?: Fix;
-};
+export type DictationFailure = InferErrors<typeof DictationError>;
 
 /** What `toggle-recording` answers: whether a take records now, and the id of the one it saved. */
 export type Toggled = { recording: true } | { recording: false; id?: string };

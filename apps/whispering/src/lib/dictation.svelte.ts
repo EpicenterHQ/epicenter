@@ -122,11 +122,10 @@ const microphoneFix = (cause: RecorderError) =>
 		: undefined;
 
 /**
- * What a dictation call can fail at. Each name is the step that failed
- * (`FailedStep` in `dictation-view.ts` lists them for the screens), and the
- * message is the cause's own, so it says what went wrong at that step.
+ * Each dictation error names the step that failed. Its message says what
+ * went wrong at that step.
  */
-const DictationError = defineErrors({
+export const DictationError = defineErrors({
 	/** The microphone did not open for a take. */
 	RecordingNotStarted: ({ cause }: { cause: RecorderError }) => ({
 		message: extractErrorMessage(cause),
@@ -170,10 +169,7 @@ const CopyError = defineErrors({
 });
 export type CopyFailed = InferErrors<typeof CopyError>;
 
-/**
- * A dictation call's answer. Its error is one of `DictationError`'s, typed
- * as the screens know it, so a name missing from `FailedStep` does not build.
- */
+/** A dictation call's answer. */
 type Answer<T> = Promise<Result<T, DictationFailure>>;
 
 /**
@@ -195,7 +191,7 @@ async function currentSettings() {
 type HeardError = LocalError | LocalFailure | ServerError | ServersError;
 
 /** Why `textOf` has no text, as `TextFailure` names it for screens and actions. */
-const TextError = defineErrors({
+export const TextError = defineErrors({
 	/** Neither a model on this computer nor a server is set up. */
 	NoTranscriber: () => ({
 		message: 'No transcription server is set.',
