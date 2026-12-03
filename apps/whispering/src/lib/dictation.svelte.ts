@@ -38,22 +38,22 @@ import {
 } from './data/settings';
 import { CLEANUP_PROMPT, DICTIONARY } from './data/text-files';
 import type {
+	Delivered,
 	DictationFailure,
 	FailedReason,
 	Fix,
-	HandsFree,
 	NotCleaned,
 	Outcome,
 	Take,
 	TextFailure,
 	Toggled,
+	Trigger,
 } from './dictation-view';
 import { copyText, local, media, paste, recorder, servers } from './platform';
 import type { LocalError, LocalFailure } from './platform/local/local';
 import {
 	type EndedReason,
 	HEARD,
-	type HeardTake,
 	type RecorderError,
 	type StoppedRecording,
 } from './platform/recorder/recorder';
@@ -75,13 +75,6 @@ import type { Server } from './transcription-server';
 const TAP_MS = 300;
 
 /**
- * A take hands-free started with less voice in it than this was a cough, a
- * door or a key press, and is deleted without being transcribed. A short
- * word ("yes") runs longer.
- */
-const MIN_VOICED_MS = 150;
-
-/**
  * How long a finished take waits for the takes before it to be delivered.
  * Past this it goes out of turn, so one stuck request cannot hold back
  * everything said after it.
@@ -92,12 +85,6 @@ const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 /** How long a take may send only silence before the screens point it out. */
 const QUIET_MS = 3000;
-
-/** What a browser tab says of hands-free, which the recorder plugin does. */
-const NO_HANDS_FREE: HandsFree = {
-	kind: 'unavailable',
-	why: 'Hands-free needs the desktop app.',
-};
 
 export const SERVER_SETTINGS: Fix = {
 	label: 'Set up transcription',
@@ -129,11 +116,6 @@ export const DictationError = defineErrors({
 		message: extractErrorMessage(cause),
 		fix: microphoneFix(cause),
 	}),
-	/** The microphone did not open for hands-free. */
-	ListeningNotStarted: ({ cause }: { cause: RecorderError }) => ({
-		message: extractErrorMessage(cause),
-		fix: microphoneFix(cause),
-	}),
 	/** The recorder did not hand back a take that was stopping to be kept. */
 	RecordingNotFinished: ({ cause }: { cause: RecorderError }) => ({
 		message: extractErrorMessage(cause),
@@ -146,7 +128,7 @@ export const DictationError = defineErrors({
 	RecordingNotSaved: ({ cause }: { cause: unknown }) => ({
 		message: extractErrorMessage(cause),
 	}),
-	/** A take thrown away, or one hands-free dropped, could not be deleted. */
+	/** A cancelled take could not be deleted. */
 	RecordingNotDeleted: ({ cause }: { cause: unknown }) => ({
 		message: extractErrorMessage(cause),
 	}),
@@ -167,8 +149,8 @@ type TakeOutcome = Exclude<Outcome, { kind: 'none' }>;
 /** What the layout hears as a take progresses or work runs without a caller. */
 export type Notice =
 	| { kind: 'outcome'; outcome: TakeOutcome }
-	/** The microphone ended a take, or hands-free, on its own; what was recorded is kept. */
-	| { kind: 'ended'; handsFree: boolean; reason: EndedReason }
+	/** The microphone ended a take on its own. What was recorded is kept. */
+	| { kind: 'ended'; reason: EndedReason }
 	/** Work that runs after a call answered, or that no call started, failed. */
 	| { kind: 'failed'; error: DictationFailure };
 
@@ -294,28 +276,8 @@ async function textOf(path: string): Promise<Result<string, TextFailure>> {
 	return Ok(server ? (await clean(server, replaced, words)).text : replaced);
 }
 
-/** One hands-free session: what it has delivered so far, phrase by phrase. */
-type Session = { phrases: string[] };
-
-/**
- * The microphone, and what it is doing. It is one value, so every press
- * asks one question, and nothing can start while the microphone is still
- * opening or closing. A press then changes nothing.
- */
-type Mic =
-	| { kind: 'idle' }
-	/** Opening, for a take or, with `session`, for hands-free. */
-	| { kind: 'starting'; session?: Session }
-	| { kind: 'recording'; startedAt: number; trigger: 'toggle' | 'hold' }
-	/** Hands-free; `phraseAt` is when the phrase under way began, if one is. */
-	| { kind: 'listening'; session: Session; phraseAt?: number }
-	/** Closing; `take` when a take or a phrase was under way, so the screens show it stopping. */
-	| { kind: 'stopping'; take: boolean };
-
 function createDictation() {
-	// Raw: `mic` is only ever replaced, and must hold the very session its
-	// phrases hold, not a reactive copy of it.
-	let mic = $state.raw<Mic>({ kind: 'idle' });
+	let mic = $state.raw<Take>({ kind: 'idle' });
 	let outcome = $state<Outcome>({ kind: 'none' });
 	/**
 	 * The recordings whose audio is with the server now. It is apart from
@@ -378,32 +340,25 @@ function createDictation() {
 		if ((await currentSettings())['output.sounds']) sounds[which]();
 	}
 
-	/** Get the microphone ready to open for a take or a hands-free session. */
-	async function open() {
-		level = 0;
-		silent = false;
-		const { microphone } = await currentSettings();
-		await pauseMedia();
-		return microphone ?? null;
-	}
-
 	/** Free the microphone once the recorder stops. */
-	function close({ resetLevel = false, playSound = true } = {}) {
+	function close({ playSound = true } = {}) {
 		mic = { kind: 'idle' };
-		if (resetLevel) level = 0;
 		resumeMedia();
 		if (playSound) void sound('stop');
 	}
 
 	/** Open the microphone for a take; answers once it records, or why it does not. */
-	async function start(trigger: 'toggle' | 'hold'): Answer<Toggled> {
+	async function start(trigger: Trigger): Answer<Toggled> {
 		mic = { kind: 'starting' };
 		let heardAt = Date.now();
-		const device = await open();
+		level = 0;
+		silent = false;
+		const { microphone } = await currentSettings();
+		await pauseMedia();
 		const { error } = await recorder.start(timeId(), {
-			device,
+			device: microphone ?? null,
 			onEnded: (reason) => {
-				tell({ kind: 'ended', handsFree: false, reason });
+				tell({ kind: 'ended', reason });
 				void stop().then(unanswered);
 			},
 			onLevel: (next) => {
@@ -414,8 +369,7 @@ function createDictation() {
 			},
 		});
 		if (error) {
-			mic = { kind: 'idle' };
-			resumeMedia();
+			close({ playSound: false });
 			return DictationError.RecordingNotStarted({ cause: error });
 		}
 		// Timed from here, when the microphone is open: the clock, and a hold's
@@ -435,7 +389,7 @@ function createDictation() {
 	/** Stop the take under way and save it; answers once it is saved. */
 	async function stop(): Answer<Toggled> {
 		if (mic.kind !== 'recording') return Ok({ recording: false });
-		mic = { kind: 'stopping', take: true };
+		mic = { kind: 'stopping' };
 		const { data, error } = await recorder.stop();
 		close();
 		if (error) return DictationError.RecordingNotFinished({ cause: error });
@@ -443,19 +397,17 @@ function createDictation() {
 	}
 
 	/**
-	 * Save the finished take `recording`, then transcribe and deliver it.
-	 * `session` is the hands-free session that heard it, if one did. Answers once it is
-	 * saved; what transcription makes of it is `outcome`.
+	 * Save the finished take, then transcribe and deliver it.
+	 * Answers once it is saved. The transcription result goes to `outcome`.
 	 *
 	 * Takes are transcribed side by side and delivered in the order they
 	 * were made: each waits for the one before it, so a long sentence that
 	 * takes longer to transcribe still lands before the short one after it.
 	 */
-	async function keep(
-		{ id, durationMs }: StoppedRecording,
-		session?: Session,
-	): Answer<{ recording: false; id: string }> {
-		const voice = session !== undefined;
+	async function keep({
+		id,
+		durationMs,
+	}: StoppedRecording): Answer<{ recording: false; id: string }> {
 		// Taken now, before anything is awaited, so turns follow take order.
 		const before = lastDelivery;
 		let delivered = () => {};
@@ -474,15 +426,13 @@ function createDictation() {
 				id,
 				label: 'Not saved',
 				why: saved.error.message,
-				voice,
 			});
 			return DictationError.RecordingNotSaved({ cause: saved.error });
 		}
 		void forgetOld().then(unanswered);
-		void transcribe(id, {
-			session,
-			turn: Promise.race([before, wait(TURN_WAIT_MS)]),
-		}).finally(delivered);
+		void transcribe(id, Promise.race([before, wait(TURN_WAIT_MS)])).finally(
+			delivered,
+		);
 		return Ok({ recording: false, id });
 	}
 
@@ -502,141 +452,18 @@ function createDictation() {
 	}
 
 	/**
-	 * Keep a take hands-free heard, unless it holds too little voice to be
-	 * speech: that one is deleted here, before any model or server hears it.
-	 */
-	async function keepHeard(
-		{ id, durationMs, voicedMs }: HeardTake,
-		session: Session,
-	): Answer<unknown> {
-		if (voicedMs >= MIN_VOICED_MS) return keep({ id, durationMs }, session);
-		// The one place audio is deleted unasked, so it always leaves a line.
-		console.info(
-			`Hands-free dropped take ${id}: a voice for ${voicedMs} ms of ${durationMs} ms.`,
-		);
-		const removed = await runMutation(queryClient, recordingsMutations.delete, {
-			id,
-		});
-		if (removed.error)
-			return DictationError.RecordingNotDeleted({ cause: removed.error });
-		return Ok(undefined);
-	}
-
-	/**
-	 * Turn hands-free on: the microphone stays open, and each phrase spoken
-	 * is a take that ends on a pause and is delivered like any other. The
-	 * next phrase can start while the last one is transcribed. Music stays
-	 * paused for as long as it listens, since a song would be heard as speech.
-	 */
-	async function listen(): Answer<{ listening: boolean }> {
-		const handsFree = recorder.handsFree;
-		if (!handsFree || mic.kind !== 'idle')
-			return Ok({ listening: listening() });
-		// Each session is its own: a phrase still transcribing when the next
-		// session starts joins the text of the one that heard it.
-		const session: Session = { phrases: [] };
-		const ours = () =>
-			(mic.kind === 'starting' || mic.kind === 'listening') &&
-			mic.session === session;
-		/** The microphone ended while it was still opening; turn off once open. */
-		let ended = false;
-		mic = { kind: 'starting', session };
-		const device = await open();
-		const { error } = await handsFree.start({
-			device,
-			onLevel: (next) => {
-				level = next;
-			},
-			onSpeech: () => {
-				if (ours()) mic = { kind: 'listening', session, phraseAt: Date.now() };
-			},
-			onPhrase: (heard) => {
-				if (ours()) mic = { kind: 'listening', session };
-				void keepHeard(heard, session).then(unanswered);
-			},
-			onEnded: (reason) => {
-				if (!ours()) return;
-				tell({ kind: 'ended', handsFree: true, reason });
-				if (mic.kind === 'starting') ended = true;
-				else void unlisten().then(unanswered);
-			},
-		});
-		if (error) {
-			mic = { kind: 'idle' };
-			resumeMedia();
-			return DictationError.ListeningNotStarted({ cause: error });
-		}
-		// A phrase may already have begun.
-		if (mic.kind === 'starting') mic = { kind: 'listening', session };
-		void sound('start');
-		if (ended) void unlisten().then(unanswered);
-		return Ok({ listening: true });
-	}
-
-	/**
-	 * Turn hands-free off, keeping a phrase under way; answers once it is
-	 * saved. The microphone counts as busy until it has closed.
-	 */
-	async function unlisten(): Answer<{ listening: boolean }> {
-		const handsFree = recorder.handsFree;
-		if (!handsFree || mic.kind !== 'listening')
-			return Ok({ listening: listening() });
-		const { session, phraseAt } = mic;
-		mic = { kind: 'stopping', take: phraseAt !== undefined };
-		const { data, error } = await handsFree.stop();
-		close({ resetLevel: true });
-		if (error) return DictationError.RecordingNotFinished({ cause: error });
-		if (data) {
-			const { error } = await keepHeard(data, session);
-			if (error) return Err(error);
-		}
-		return Ok({ listening: false });
-	}
-
-	/** Whether hands-free is on, or turning on. */
-	function listening() {
-		return (
-			mic.kind === 'listening' || (mic.kind === 'starting' && !!mic.session)
-		);
-	}
-
-	/**
-	 * Turn hands-free on or off. While the microphone opens or closes, it
-	 * changes nothing and answers where hands-free is headed.
-	 */
-	function setHandsFree(on: boolean): Answer<{ listening: boolean }> {
-		return on ? listen() : unlisten();
-	}
-
-	/**
 	 * Put the take `id`'s `text` where the person wants it, and record where
 	 * it went in `outcome`, with `told` (what else the person should hear of
 	 * it). It always reaches the clipboard. With paste at the cursor on, the
 	 * paste keys are then pressed in the app in front, unless that app is
 	 * Whispering itself; a paste that cannot be made leaves the text on the
 	 * clipboard and says so.
-	 *
-	 * In a hands-free session without paste, the clipboard holds everything
-	 * `session` has heard so far, joined by spaces. With paste, each phrase is pasted on
-	 * its own, with a space before every one but the first, and the
-	 * clipboard is left holding that phrase: writing the whole session after
-	 * the keys would race an app that reads the clipboard late.
 	 */
-	async function deliver(
-		id: string,
-		text: string,
-		session: Session | undefined,
-		told: { notCleaned?: NotCleaned; original?: string },
-	) {
-		const voice = session !== undefined;
+	async function deliver(id: string, text: string, told: Delivered) {
 		const settings = await currentSettings();
 		const pasting =
 			settings['output.paste'] && paste.available && !document.hasFocus();
-		const piece = session && session.phrases.length > 0 ? ` ${text}` : text;
-		session?.phrases.push(text);
-		const whole = session ? session.phrases.join(' ') : text;
-
-		const copied = await copyText(pasting ? piece : whole);
+		const copied = await copyText(text);
 		if (copied.error !== null) {
 			settle({
 				kind: 'failed',
@@ -644,7 +471,6 @@ function createDictation() {
 				id,
 				label: 'Not copied',
 				why: `The transcript is saved, but it could not be copied: ${copied.error.message}`,
-				voice,
 			});
 			return;
 		}
@@ -655,7 +481,6 @@ function createDictation() {
 						kind: 'copiedInstead',
 						id,
 						why: pasted.error.message,
-						voice,
 						...told,
 					}
 				: {
@@ -663,7 +488,6 @@ function createDictation() {
 						id,
 						to: pasting ? 'cursor' : 'clipboard',
 						at: Date.now(),
-						voice,
 						...told,
 					},
 		);
@@ -681,21 +505,9 @@ function createDictation() {
 	 * again. When cleanup is skipped, fails, or answers something it cannot
 	 * trust, the person gets the text without it.
 	 */
-	async function transcribe(
-		id: string,
-		{
-			session,
-			turn = Promise.resolve(),
-		}: {
-			/** The hands-free session that heard it: the outcome says so, so the layout stays quiet. */
-			session?: Session;
-			/** Resolves when the takes before this one have been delivered. */
-			turn?: Promise<unknown>;
-		} = {},
-	) {
-		const voice = session !== undefined;
+	async function transcribe(id: string, turn = Promise.resolve()) {
 		function fail(reason: FailedReason, label: string, why: string, fix?: Fix) {
-			settle({ kind: 'failed', reason, id, label, why, fix, voice });
+			settle({ kind: 'failed', reason, id, label, why, fix });
 		}
 
 		const settings = await currentSettings();
@@ -761,7 +573,7 @@ function createDictation() {
 
 			await turn;
 			if (gone()) return;
-			await deliver(id, delivered, session, {
+			await deliver(id, delivered, {
 				notCleaned,
 				original: !notCleaned && delivered !== original ? original : undefined,
 			});
@@ -774,7 +586,7 @@ function createDictation() {
 	/** Stop the take under way and delete what it recorded. */
 	async function cancel(): Answer<{ cancelled: boolean }> {
 		if (mic.kind !== 'recording') return Ok({ cancelled: false });
-		mic = { kind: 'stopping', take: true };
+		mic = { kind: 'stopping' };
 		const { data, error } = await recorder.stop();
 		close({ playSound: false });
 		if (error) return DictationError.RecordingNotStopped({ cause: error });
@@ -787,20 +599,15 @@ function createDictation() {
 	}
 
 	/**
-	 * Start a take, or stop the one under way. While hands-free listens, it turns hands-free off. Answers once the
-	 * take state changed: recording when the microphone opened, or not
+	 * Start a take, or stop the one under way. Answers once the take state
+	 * changed: recording when the microphone opened, or not
 	 * recording with the saved take's id. While a take is starting or
 	 * stopping, it answers where that change is headed.
 	 */
 	async function toggle(): Answer<Toggled> {
-		if (mic.kind === 'listening') {
-			const { error } = await unlisten();
-			if (error) return Err(error);
-			return Ok({ recording: false });
-		}
 		if (mic.kind === 'idle') return start('toggle');
 		if (mic.kind === 'recording') return stop();
-		return Ok({ recording: mic.kind === 'starting' && !mic.session });
+		return Ok({ recording: mic.kind === 'starting' });
 	}
 
 	/**
@@ -826,28 +633,9 @@ function createDictation() {
 	}) => runMutation(queryClient, recordingsMutations.setTranscript, change);
 
 	return {
-		take: (): Take => {
-			switch (mic.kind) {
-				case 'listening':
-					return mic.phraseAt === undefined
-						? { kind: 'idle' }
-						: { kind: 'recording', startedAt: mic.phraseAt, trigger: 'voice' };
-				case 'starting':
-					return mic.session ? { kind: 'idle' } : mic;
-				case 'stopping':
-					return mic.take ? { kind: 'stopping' } : { kind: 'idle' };
-				default:
-					return mic;
-			}
-		},
+		take: () => mic,
 		level: () => level,
 		silent: () => silent,
-		handsFree: (): HandsFree =>
-			!recorder.handsFree
-				? NO_HANDS_FREE
-				: listening()
-					? { kind: 'listening' }
-					: { kind: 'off' },
 		outcome: () => outcome,
 
 		toggle,
@@ -862,8 +650,6 @@ function createDictation() {
 		dismiss() {
 			outcome = { kind: 'none' };
 		},
-
-		setHandsFree,
 
 		/** Subscribe to dictation notices. Returns the unsubscribe function. */
 		onNotice(listener: (notice: Notice) => void) {

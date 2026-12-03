@@ -15,7 +15,6 @@
 		outcome: { kind: 'none' },
 		level: 0,
 		silent: false,
-		handsFree: { kind: 'off' },
 		keys: { toggle: '' },
 		cleaning: false,
 	});
@@ -26,7 +25,6 @@
 		keys: () => state.keys,
 		level: () => state.level,
 		silent: () => state.silent,
-		handsFree: () => state.handsFree,
 		outcome: () => state.outcome,
 		needs: () => [],
 		isTranscribing: () => false,

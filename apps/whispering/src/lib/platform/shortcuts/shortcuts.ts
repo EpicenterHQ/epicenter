@@ -14,8 +14,6 @@ export type ShortcutName =
 	| 'toggle'
 	/** Records while the keys are down. */
 	| 'hold'
-	/** Turns hands-free on, and off. */
-	| 'handsFree'
 	/** Throws away the take under way. Held only while one records. */
 	| 'cancel';
 

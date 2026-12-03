@@ -7,12 +7,10 @@
 import {
 	commands,
 	type EndedReason,
-	type ListenSignal,
 	type RecordingSignal,
 } from '@epicenter/recorder/native';
 import { Channel } from '@tauri-apps/api/core';
 import { appLocalDataDir } from '@tauri-apps/api/path';
-import { Ok } from 'wellcrafted/result';
 import type { Recorder } from './recorder';
 
 /** A channel that hands each level the recorder sends to `onLevel`, and anything else to `onOther`. */
@@ -63,7 +61,7 @@ export const nativeRecorder: Recorder = {
 	 * Open `device` to hear its level on `onLevel`, recording nothing.
 	 * Answers the function that closes it.
 	 */
-	async listen(device: string | null, onLevel: (level: number) => void) {
+	async meter(device: string | null, onLevel: (level: number) => void) {
 		const opened = await commands.openMeter(device, levelChannel(onLevel));
 		if (opened.error) return opened;
 		const { id } = opened.data;
@@ -71,27 +69,5 @@ export const nativeRecorder: Recorder = {
 			data: () => void commands.closeMeter(id).catch(() => {}),
 			error: null,
 		};
-	},
-
-	/** Hands-free, in the recorder plugin (`listen.rs`), which names and writes each take. */
-	handsFree: {
-		async start({ device, onLevel, onSpeech, onPhrase, onEnded }) {
-			const signals = new Channel<ListenSignal>();
-			signals.onmessage = (signal) => {
-				if (signal.kind === 'level') return onLevel(signal.level ?? 0);
-				if (signal.kind === 'speech') return onSpeech(signal.id);
-				if (signal.kind === 'phrase') return onPhrase(signal.take);
-				onEnded(signal.reason);
-			};
-			return commands.listen(await appLocalDataDir(), device, signals);
-		},
-
-		async stop() {
-			const stopped = await commands.unlisten();
-			// Not listening is already stopped: a microphone that ended on
-			// its own and a second Stop both arrive here.
-			if (stopped.error?.name === 'NotRecording') return Ok(null);
-			return stopped;
-		},
 	},
 };

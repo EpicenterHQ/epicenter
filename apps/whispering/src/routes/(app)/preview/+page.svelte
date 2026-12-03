@@ -9,7 +9,6 @@
 	import { Label } from '@epicenter/ui/label';
 	import type {
 		DictationView,
-		HandsFree,
 		Need,
 		Outcome,
 		Take,
@@ -26,7 +25,6 @@
 	type Scene = {
 		label: string;
 		take?: Take;
-		handsFree?: HandsFree;
 		outcome?: Outcome;
 		silent?: boolean;
 		needs?: Need[];
@@ -52,16 +50,13 @@
 		{ label: 'Recording', take: { kind: 'recording', startedAt: started, trigger: 'toggle' } },
 		{ label: 'Recording (held key)', take: { kind: 'recording', startedAt: started, trigger: 'hold' } },
 		{ label: 'Recording, silent mic', take: { kind: 'recording', startedAt: started, trigger: 'toggle' }, silent: true },
-		{ label: 'Hands-free, listening', handsFree: { kind: 'listening' } },
-		{ label: 'Hands-free, heard speech', handsFree: { kind: 'listening' }, take: { kind: 'recording', startedAt: started, trigger: 'voice' } },
 		{ label: 'Saving', take: { kind: 'stopping' } },
-		{ label: 'Hands-free, previous phrase', handsFree: { kind: 'listening' }, outcome: { kind: 'transcribing', id: 'x' } },
 		{ label: 'Transcribing', outcome: { kind: 'transcribing', id: 'x' } },
 		{ label: 'Cleaning up', outcome: { kind: 'transcribing', id: 'x' }, cleaning: true },
-		{ label: 'Copied', outcome: { kind: 'delivered', id: 'x', to: 'clipboard', at: 0, voice: false } },
-		{ label: 'Pasted', outcome: { kind: 'delivered', id: 'x', to: 'cursor', at: 0, voice: false } },
-		{ label: 'Paste fell back', outcome: { kind: 'copiedInstead', id: 'x', why: 'the app in front would not take a paste.', voice: false } },
-		{ label: 'Failed: no key', outcome: { kind: 'failed', reason: 'notTranscribed', voice: false, id: 'x', label: 'Needs a key', why: 'The server needs an API key.', fix: { label: 'Set up transcription', href: '/settings/transcription' } } },
+		{ label: 'Copied', outcome: { kind: 'delivered', id: 'x', to: 'clipboard', at: 0 } },
+		{ label: 'Pasted', outcome: { kind: 'delivered', id: 'x', to: 'cursor', at: 0 } },
+		{ label: 'Paste fell back', outcome: { kind: 'copiedInstead', id: 'x', why: 'the app in front would not take a paste.' } },
+		{ label: 'Failed: no key', outcome: { kind: 'failed', reason: 'notTranscribed', id: 'x', label: 'Needs a key', why: 'The server needs an API key.', fix: { label: 'Set up transcription', href: '/settings/transcription' } } },
 	];
 
 	let scene = $state(READY);
@@ -84,7 +79,6 @@
 		keys: () => ({ toggle: '⌘⇧;', hold: '⌥ Space' }),
 		level: () => level,
 		silent: () => shown().silent ?? false,
-		handsFree: () => shown().handsFree ?? { kind: 'off' },
 		outcome: () => {
 			const outcome = shown().outcome ?? { kind: 'none' };
 			return outcome.kind === 'delivered' ? { ...outcome, at: landedAt() } : outcome;
@@ -115,7 +109,6 @@
 			outcome,
 			level: view.level(),
 			silent: view.silent(),
-			handsFree: view.handsFree(),
 			keys: view.keys(),
 			cleaning: outcome.kind === 'transcribing' && view.isCleaning(outcome.id),
 		});
@@ -125,7 +118,6 @@
 				outcome: { kind: 'none' },
 				level: 0,
 				silent: false,
-				handsFree: { kind: 'off' },
 				keys: view.keys(),
 				cleaning: false,
 			});
@@ -186,7 +178,7 @@
 	<section class="mx-auto flex w-full max-w-4xl flex-col gap-3 p-6" aria-label="Every pill">
 		<h2 class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Every pill</h2>
 		<div class="grid gap-x-8 gap-y-4 rounded-lg bg-gradient-to-br from-sky-200 via-neutral-300 to-neutral-500 p-6 sm:grid-cols-2">
-			{#each SCENES.filter((s) => s.take || s.outcome || s.handsFree) as option (option.label)}
+			{#each SCENES.filter((s) => s.take || s.outcome) as option (option.label)}
 				<div class="flex flex-col gap-1.5">
 					<span class="text-xs text-neutral-800">{option.label}</span>
 					<WithView view={viewOf(() => option, () => Date.now() + HOUR)}><Pill /></WithView>

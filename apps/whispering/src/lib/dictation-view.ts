@@ -23,9 +23,7 @@ export type Trigger =
 	/** `toggle-recording`: the Record button, the start-and-stop shortcut, the pill, or another call. */
 	| 'toggle'
 	/** The hold-to-talk shortcut: the take lasts while the key is down. */
-	| 'hold'
-	/** Hands-free heard speech. */
-	| 'voice';
+	| 'hold';
 
 /** The take under way, if any. */
 export type Take =
@@ -34,13 +32,6 @@ export type Take =
 	| { kind: 'recording'; startedAt: number; trigger: Trigger }
 	| { kind: 'stopping' };
 
-/** Hands-free: the microphone stays open between takes and a take starts on speech. */
-export type HandsFree =
-	/** Not offered here, and why: a browser tab has no hands-free. */
-	| { kind: 'unavailable'; why: string }
-	| { kind: 'off' }
-	| { kind: 'listening' };
-
 /** Where finished text went. */
 export type Destination = 'clipboard' | 'cursor';
 
@@ -48,9 +39,6 @@ export type Destination = 'clipboard' | 'cursor';
  * What became of the latest take after it stopped. The pill and Home show
  * it, and the main window's layout tells a person of each new one; a
  * failure stays until the next take, so it can be acted on.
- *
- * `voice` marks a take hands-free started on its own: the pill reports it,
- * and the layout stays quiet about it except when it fails.
  */
 export type Outcome =
 	| { kind: 'none' }
@@ -61,14 +49,12 @@ export type Outcome =
 			id: string;
 			to: Destination;
 			at: number;
-			voice: boolean;
 	  } & Delivered)
 	/** Paste at the cursor could not land; the text is on the clipboard instead. */
 	| ({
 			kind: 'copiedInstead';
 			id: string;
 			why: string;
-			voice: boolean;
 	  } & Delivered)
 	/**
 	 * No text came out. The recording is kept, unless `reason` is
@@ -82,7 +68,6 @@ export type Outcome =
 			label: string;
 			why: string;
 			fix?: Fix;
-			voice: boolean;
 	  };
 
 /** What else a person should hear of text that went out. */
@@ -155,11 +140,10 @@ export type DictationView = {
 	/** The take under way. */
 	take(): Take;
 	keys(): Keys;
-	/** The microphone's level, 0 to 1, while recording or listening. */
+	/** The microphone's level, 0 to 1, while recording. */
 	level(): number;
 	/** Whether the microphone has sent only silence for the last few seconds of this take. */
 	silent(): boolean;
-	handsFree(): HandsFree;
 	outcome(): Outcome;
 	/** What dictation still needs; empty when everything is set. */
 	needs(): Need[];

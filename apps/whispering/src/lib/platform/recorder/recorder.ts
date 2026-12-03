@@ -2,8 +2,7 @@
  * What a recorder does, in the desktop app (`native.ts`, the native recorder
  * plugin) and in a browser (`browser.ts`, `MediaRecorder`). Both write a take
  * to `recordings/<id>.<ext>` and answer its id and length; both list the
- * microphones and open a meter on one for settings. Only the desktop app
- * listens hands-free.
+ * microphones and open a meter on one for settings.
  *
  * A microphone is named by the id `inputs` lists it under; `null` is the
  * system default. A microphone that is not connected is refused, never
@@ -12,14 +11,13 @@
  */
 import type {
 	EndedReason,
-	HeardTake,
 	Input,
 	RecorderError,
 	StoppedRecording,
 } from '@epicenter/recorder/native';
 import type { Result } from 'wellcrafted/result';
 
-export type { EndedReason, HeardTake, Input, RecorderError, StoppedRecording };
+export type { EndedReason, Input, RecorderError, StoppedRecording };
 
 /**
  * A level above this is sound. A microphone that sends nothing louder (a
@@ -50,34 +48,8 @@ export type Recorder = {
 	/** The microphones connected now. */
 	inputs(): Answer<Input[]>;
 	/** Open `device` to hear its level on `onLevel`, recording nothing. Answers the function that closes it. */
-	listen(
+	meter(
 		device: string | null,
 		onLevel: (level: number) => void,
 	): Answer<() => void>;
-	/** Hands-free, or null where there is none: a browser tab. */
-	handsFree: HandsFreeRecorder | null;
-};
-
-/**
- * Hands-free: the microphone stays open and each phrase spoken becomes a
- * take of its own, starting half a second before the voice and ending on a
- * pause. While it runs, `start` is refused `Busy`.
- */
-export type HandsFreeRecorder = {
-	/**
-	 * Open `device` and listen. The recorder names each take from the time
-	 * its phrase began. `onSpeech` hears that a phrase started, with its
-	 * id; `onPhrase` hears its finished take, with how long a voice was
-	 * heard in it (`voicedMs`). `onEnded` hears a microphone or a disk that
-	 * stopped on its own; `stop` then answers what was being written.
-	 */
-	start(options: {
-		device: string | null;
-		onLevel: (level: number) => void;
-		onSpeech: (id: string) => void;
-		onPhrase: (take: HeardTake) => void;
-		onEnded: (reason: EndedReason) => void;
-	}): Answer<null>;
-	/** Close the microphone; answers the take being written, finished, or null between phrases. */
-	stop(): Answer<HeardTake | null>;
 };

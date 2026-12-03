@@ -48,10 +48,6 @@ current code and dirty work: several chats share this checkout.
   designed before it is built: where partial text shows, what the dictionary
   and cleanup do with text that arrives in pieces, and what a server that
   does not stream does.
-- Likely the same change: the shortcut and hold to talk record through the
-  listener hands-free uses, so every take keeps the half second before the
-  press and hold to talk works while hands-free listens. Two reviews
-  recommended it on 2026-11-27.
 
 ### Whispering as a transcription engine
 

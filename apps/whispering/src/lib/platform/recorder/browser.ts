@@ -86,7 +86,7 @@ async function open(device: string | null) {
 }
 
 /** Read `stream`'s level into `onLevel` until the returned function is called. Nothing is played. */
-function meter(stream: MediaStream, onLevel: (level: number) => void) {
+function watchLevel(stream: MediaStream, onLevel: (level: number) => void) {
 	const context = new AudioContext();
 	const source = context.createMediaStreamSource(stream);
 	const analyser = context.createAnalyser();
@@ -162,7 +162,7 @@ export function createBrowserRecorder(files: Files): Recorder {
 				recorder,
 				pieces,
 				startedAt: performance.now(),
-				stopMeter: meter(stream, onLevel),
+				stopMeter: watchLevel(stream, onLevel),
 			};
 			return Ok(null);
 		},
@@ -220,16 +220,14 @@ export function createBrowserRecorder(files: Files): Recorder {
 			);
 		},
 
-		async listen(device, onLevel) {
+		async meter(device, onLevel) {
 			const opened = await open(device);
 			if (opened.error) return opened;
-			const stopMeter = meter(opened.data, onLevel);
+			const stopMeter = watchLevel(opened.data, onLevel);
 			return Ok(() => {
 				stopMeter();
 				release(opened.data);
 			});
 		},
-
-		handsFree: null,
 	};
 }

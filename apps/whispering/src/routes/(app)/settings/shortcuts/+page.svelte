@@ -1,10 +1,9 @@
 <!--
 	Settings · Shortcuts. The keys that record from any app: one starts and
-	stops a take, one records while held, and one turns Hands-free on and
-	off; Escape cancels a take while one records. Under them, whether the
-	system opens Whispering at login. Each is changed by pressing the new keys, and saved at once. A
-	shortcut another app holds says so under its row. A browser tab has no
-	global shortcuts, and says that instead.
+	stops a take and one records while held. Escape cancels a take while it
+	records. Pressing new keys changes and saves a shortcut. The row shows
+	when another app holds it. Global shortcuts are available on desktop.
+	The last setting controls whether the system opens Whispering at login.
 -->
 <script lang="ts">
 	import { toastOnError } from '@epicenter/ui/toast-on-error';
@@ -69,7 +68,7 @@
 	</SettingsRow>
 	<SettingsRow
 		label="Hold to talk"
-		description="Records while the keys are held, and finishes when you let go. Off while Hands-free listens."
+		description="Records while the keys are held, and finishes when you let go."
 		for="shortcut-hold"
 		disabled={off}
 		error={shortcutHolds.problem('hold')}
@@ -80,21 +79,6 @@
 			removable
 			disabled={off}
 			onchange={(keys) => save({ 'shortcut.hold': keys })}
-		/>
-	</SettingsRow>
-	<SettingsRow
-		label="Hands-free on or off"
-		description="Keeps the microphone open and takes down each thing you say."
-		for="shortcut-hands-free"
-		disabled={off}
-		error={shortcutHolds.problem('handsFree')}
-	>
-		<ShortcutInput
-			id="shortcut-hands-free"
-			keys={settings.data?.['shortcut.handsFree'] ?? ''}
-			removable
-			disabled={off}
-			onchange={(keys) => save({ 'shortcut.handsFree': keys })}
 		/>
 	</SettingsRow>
 	<SettingsRow

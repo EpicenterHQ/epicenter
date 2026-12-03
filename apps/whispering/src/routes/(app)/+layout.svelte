@@ -52,7 +52,6 @@
 	/** What each failure an action or dictation names was doing, as a person reads it after "Could not". */
 	const DOING: Record<string, string> = {
 		RecordingNotStarted: 'start recording',
-		ListeningNotStarted: 'start listening',
 		RecordingNotFinished: 'finish the recording',
 		RecordingNotStopped: 'stop the recording',
 		RecordingNotSaved: 'save the recording',
@@ -112,8 +111,7 @@
 
 	/**
 	 * Tell a person what became of a take after the call that stopped it
-	 * returned. A take hands-free started is told only when it fails, as the
-	 * pill already says where each phrase went.
+	 * returned.
 	 */
 	function showOutcome(outcome: Outcome) {
 		if (outcome.kind === 'failed') {
@@ -131,11 +129,8 @@
 						description: outcome.why,
 						action: fixAction(outcome.fix),
 					});
-				// The recording is kept either way; a take nobody started by
-				// hand does not also interrupt with a message.
 				case 'noSpeech':
-					if (!outcome.voice) toast.info('No speech was heard');
-					return;
+					return toast.info('No speech was heard');
 				case 'transcriptNotSaved':
 					return toast.error('Could not save the transcript', { description: outcome.why });
 				case 'notCopied':
@@ -145,7 +140,6 @@
 			}
 		}
 		if (outcome.kind !== 'delivered' && outcome.kind !== 'copiedInstead') return;
-		if (outcome.voice) return;
 		const { original, notCleaned } = outcome;
 		const useOriginal = original === undefined
 			? undefined
@@ -172,7 +166,7 @@
 		dictation.onNotice((notice) => {
 			if (notice.kind === 'outcome') return showOutcome(notice.outcome);
 			if (notice.kind === 'failed') return showFailure(notice.error);
-			toast.warning(notice.handsFree ? 'Hands-free stopped' : 'Recording stopped', {
+			toast.warning('Recording stopped', {
 				description: `${ENDED[notice.reason]} What was recorded is kept.`,
 			});
 		}),
@@ -243,7 +237,6 @@
 	/** The shortcuts' keys, as `settings.json` writes them. */
 	const toggleKeys = $derived(settings.data?.['shortcut.toggle'] ?? '');
 	const holdKeys = $derived(settings.data?.['shortcut.hold'] ?? '');
-	const handsFreeKeys = $derived(settings.data?.['shortcut.handsFree'] ?? '');
 	/** The shortcuts as a person reads them; one that is off or not held is left out. */
 	const keys = $derived<Keys>({
 		toggle: shortcuts.available && !shortcutHolds.problem('toggle') ? shortcutLabel(toggleKeys, isMac()) : '',
@@ -270,16 +263,12 @@
 	let sidebarOpen = $state(true);
 
 	const settingsKnown = $derived(settings.data !== undefined);
-	/**
-	 * Escape, while a take a person started is recording and the settings
-	 * want it; nothing otherwise, so Escape is every other app's the rest
-	 * of the time. A hands-free take has no cancel: Stop listening ends it.
-	 */
-	const cancelKeys = $derived.by(() => {
-		const take = dictation.take();
-		const cancellable = take.kind === 'recording' && take.trigger !== 'voice';
-		return cancellable && settings.data?.['shortcut.escapeCancels'] ? 'Escape' : '';
-	});
+	/** Hold Escape only while a take records and the setting is on. */
+	const cancelKeys = $derived(
+		dictation.take().kind === 'recording' && settings.data?.['shortcut.escapeCancels']
+			? 'Escape'
+			: '',
+	);
 	// Hold the shortcuts the settings name, and Escape while a take records.
 	// Rust leaves alone a shortcut whose keys did not change, so a hold
 	// under way keeps its release when Escape comes and goes.
@@ -289,7 +278,6 @@
 		void shortcutHolds.apply({
 			toggle: toggleKeys,
 			hold: holdKeys,
-			handsFree: handsFreeKeys,
 			cancel: cancelKeys,
 		});
 	});
@@ -297,7 +285,6 @@
 	const SHORTCUT = {
 		toggle: 'toggle-recording',
 		cancel: 'cancel-recording',
-		handsFree: 'toggle-hands-free',
 	} satisfies Record<Exclude<ShortcutName, 'hold'>, WindowActionName>;
 	$effect(() =>
 		shortcuts.onPress((name, down) => {
@@ -323,7 +310,6 @@
 			outcome,
 			level: dictation.level(),
 			silent: dictation.silent(),
-			handsFree: pillOn ? dictation.handsFree() : { kind: 'off' },
 			keys,
 			cleaning: outcome.kind === 'transcribing' && dictation.isCleaning(outcome.id),
 		});

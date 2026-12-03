@@ -1,14 +1,18 @@
-/**
- * Dictation's microphone and hands-free sessions, driven through a fake
- * recorder. Each test holds the recorder or the model mid-answer to reach
- * the moments a person can press into.
- */
-import { afterEach, beforeAll, beforeEach, expect, mock, test } from 'bun:test';
+import {
+	afterEach,
+	beforeAll,
+	beforeEach,
+	expect,
+	mock,
+	setSystemTime,
+	test,
+} from 'bun:test';
 import { plugin } from 'bun';
 import { compileModule } from 'svelte/compiler';
 import { Ok } from 'wellcrafted/result';
+import { expectOk } from 'wellcrafted/testing';
 import type { dictation as Dictation } from './dictation.svelte';
-import type { HeardTake } from './platform/recorder/recorder';
+import type { Recorder } from './platform/recorder/recorder';
 
 // Runes in `.svelte.ts` need Svelte's compiler before Bun can run them.
 plugin({
@@ -34,7 +38,7 @@ function later<T>() {
 }
 
 /** Let every pending promise callback run. */
-const settled = () => new Promise((done) => setTimeout(done, 20));
+const settled = () => new Promise((done) => setTimeout(done, 0));
 
 const stored = new Map<string, string>([
 	[
@@ -77,36 +81,27 @@ const files = {
 	size: async () => Ok(0),
 };
 
-type Listening = {
-	onSpeech: (id: string) => void;
-	onPhrase: (take: HeardTake) => void;
-	onEnded: (reason: 'deviceLost') => void;
-};
-/** The callbacks of the hands-free session the recorder holds open now. */
-let session: Listening;
-/** What `handsFree.stop` answers: nothing at once, unless a test holds it. */
-let closing = later<HeardTake | null>();
-const recorderStarts: string[] = [];
-/** What each phrase transcribes to, settled by the test. */
+let activeId: string;
+let onEnded: Parameters<Recorder['start']>[1]['onEnded'];
+let opening: Promise<void> | undefined;
+let closing: Promise<void> | undefined;
 const heard = new Map<string, ReturnType<typeof later<string>>>();
 const copied: string[] = [];
 
 const recorder = {
-	start: async (id: string) => {
-		recorderStarts.push(id);
+	start: mock(async (id: string, options: Parameters<Recorder['start']>[1]) => {
+		activeId = id;
+		onEnded = options.onEnded;
+		await opening;
 		return Ok(null);
+	}),
+	stop: async () => {
+		const id = activeId;
+		await closing;
+		stored.set(`recordings/${id}.webm`, 'audio');
+		return Ok({ id, durationMs: 1000 });
 	},
-	stop: async () => Ok({ id: 'take', durationMs: 1000 }),
-	inputs: async () => Ok([]),
-	listen: async () => Ok(() => {}),
-	handsFree: {
-		start: async (options: Listening) => {
-			session = options;
-			return Ok(null);
-		},
-		stop: async () => Ok(await closing.promise),
-	},
-};
+} satisfies Pick<Recorder, 'start' | 'stop'>;
 
 let dictation: typeof Dictation;
 
@@ -136,105 +131,151 @@ beforeAll(async () => {
 	({ dictation } = await import('./dictation.svelte'));
 });
 
-/** A phrase long enough to be kept as speech. */
-const phrase = (id: string): HeardTake => ({
-	id,
-	durationMs: 2000,
-	voicedMs: 1500,
-});
-
 beforeEach(() => {
-	closing = later();
-	closing.settle(null);
-	recorderStarts.length = 0;
+	opening = undefined;
+	closing = undefined;
+	recorder.start.mockClear();
 	copied.length = 0;
 });
 
-// One dictation serves every test; each leaves the microphone closed and
-// nothing transcribing, so no test waits on another's turn.
 afterEach(async () => {
-	closing.settle(null);
-	await dictation.setHandsFree(false);
 	await dictation.cancel();
 	for (const text of heard.values()) text.settle('');
 	heard.clear();
 	await settled();
 });
 
-test('no press opens the microphone while hands-free is still closing', async () => {
-	await dictation.setHandsFree(true);
-	closing = later();
-	const off = dictation.setHandsFree(false);
-	await settled();
+test('toggle and hold leave the microphone alone while a take is stopping', async () => {
+	expect(expectOk(await dictation.toggle())).toEqual({ recording: true });
 
-	expect(dictation.handsFree()).toEqual({ kind: 'off' });
-	expect((await dictation.toggle()).data).toEqual({ recording: false });
-	dictation.hold(true);
-	dictation.hold(false);
-	expect((await dictation.setHandsFree(true)).data).toEqual({
-		listening: false,
-	});
-	expect(recorderStarts).toEqual([]);
-
-	closing.settle(null);
-	await off;
-	expect((await dictation.toggle()).data).toEqual({ recording: true });
-});
-
-test('a phrase from the last session does not join the next one', async () => {
-	await dictation.setHandsFree(true);
-	session.onPhrase(phrase('20260101T000000000-alpha'));
-	await dictation.setHandsFree(false);
-	await dictation.setHandsFree(true);
-	session.onPhrase(phrase('20260101T000001000-bravo'));
-	await settled();
-
-	heard.get('20260101T000000000-alpha')?.settle('alpha');
-	await settled();
-	heard.get('20260101T000001000-bravo')?.settle('bravo');
-	await settled();
-	expect(copied).toEqual(['alpha', 'bravo']);
-});
-
-test('a hands-free phrase shows as recording, then as stopping when hands-free turns off', async () => {
-	await dictation.setHandsFree(true);
-	session.onSpeech('20260101T000002000-charlie');
-	expect(dictation.take()).toMatchObject({
-		kind: 'recording',
-		trigger: 'voice',
-	});
-	closing = later();
-	const off = dictation.setHandsFree(false);
-	expect(dictation.take()).toEqual({ kind: 'stopping' });
-	closing.settle(null);
-	await off;
+	const closed = later<void>();
+	closing = closed.promise;
+	const stopping = dictation.toggle();
+	try {
+		expect(dictation.take()).toEqual({ kind: 'stopping' });
+		expect(expectOk(await dictation.toggle())).toEqual({ recording: false });
+		expect(dictation.hold(true)).toBeUndefined();
+		expect(dictation.hold(false)).toBeUndefined();
+		expect(recorder.start).toHaveBeenCalledTimes(1);
+	} finally {
+		closed.settle(undefined);
+		await stopping;
+	}
+	expect(expectOk(await stopping)).toEqual({ recording: false, id: activeId });
 	expect(dictation.take()).toEqual({ kind: 'idle' });
 });
 
-test('the phrase under way when hands-free turns off joins its session', async () => {
-	await dictation.setHandsFree(true);
-	session.onPhrase(phrase('20260101T000003000-delta'));
-	session.onSpeech('20260101T000004000-echo');
-	closing = later();
-	const off = dictation.setHandsFree(false);
-	closing.settle(phrase('20260101T000004000-echo'));
-	await off;
-	await settled();
+test('releasing a hold before the microphone opens leaves it idle and discards the take', async () => {
+	const opened = later<void>();
+	opening = opened.promise;
+	const starting = dictation.hold(true);
+	try {
+		await settled();
+		expect(recorder.start).toHaveBeenCalledTimes(1);
+		expect(dictation.take()).toEqual({ kind: 'starting' });
+		dictation.hold(false);
+	} finally {
+		opened.settle(undefined);
+		await starting;
+	}
 
-	heard.get('20260101T000003000-delta')?.settle('delta');
-	await settled();
-	heard.get('20260101T000004000-echo')?.settle('echo');
-	await settled();
-	expect(copied).toEqual(['delta', 'delta echo']);
+	expect(dictation.take()).toEqual({ kind: 'idle' });
+	expect(stored.has(`recordings/${activeId}.webm`)).toBe(false);
+	expect(stored.has(`recordings/${activeId}.md`)).toBe(false);
 });
 
-test('a microphone that ends on its own turns hands-free off and says so', async () => {
-	const told: string[] = [];
-	const stopTelling = dictation.onNotice((notice) => told.push(notice.kind));
-	await dictation.setHandsFree(true);
-	session.onEnded('deviceLost');
+test('releasing a hold after 299 ms discards the take', async () => {
+	const now = Date.now();
+	setSystemTime(now);
+	try {
+		await dictation.hold(true);
+		expect(dictation.take()).toMatchObject({
+			kind: 'recording',
+			trigger: 'hold',
+		});
+		setSystemTime(now + 299);
+		await dictation.hold(false);
+	} finally {
+		setSystemTime();
+	}
+
+	expect(dictation.take()).toEqual({ kind: 'idle' });
+	expect(stored.has(`recordings/${activeId}.webm`)).toBe(false);
+	expect(stored.has(`recordings/${activeId}.md`)).toBe(false);
+});
+
+test('releasing a hold after 301 ms keeps, transcribes, and delivers the take', async () => {
+	const now = Date.now();
+	setSystemTime(now);
+	try {
+		await dictation.hold(true);
+		setSystemTime(now + 301);
+		await dictation.hold(false);
+	} finally {
+		setSystemTime();
+	}
+	const id = activeId;
 	await settled();
-	stopTelling();
-	expect(told).toEqual(['ended']);
-	expect(dictation.handsFree()).toEqual({ kind: 'off' });
+
+	heard.get(id)?.settle('held long enough');
+	await settled();
+	expect(stored.has(`recordings/${id}.webm`)).toBe(true);
+	expect(stored.get(`recordings/${id}.md`)).toContain('held long enough');
+	expect(copied).toEqual(['held long enough']);
+});
+
+test('cancelling a recording discards the take and delivers nothing', async () => {
+	expect(expectOk(await dictation.toggle())).toEqual({ recording: true });
+	const id = activeId;
+	expectOk(await dictation.cancel());
+	await settled();
+	heard.get(id)?.settle('cancelled take');
+	await settled();
+
+	expect(dictation.take()).toEqual({ kind: 'idle' });
+	expect(stored.has(`recordings/${id}.webm`)).toBe(false);
+	expect(stored.has(`recordings/${id}.md`)).toBe(false);
+	expect(copied).toEqual([]);
+});
+
+test('a take transcribed first waits for the earlier take to reach the clipboard', async () => {
+	expectOk(await dictation.toggle());
+	const first = activeId;
+	expectOk(await dictation.toggle());
+	expectOk(await dictation.toggle());
+	const second = activeId;
+	expectOk(await dictation.toggle());
+	await settled();
+
+	heard.get(second)?.settle('second');
+	await settled();
+	expect(stored.get(`recordings/${second}.md`)).toContain('second');
+	expect(copied).toEqual([]);
+
+	heard.get(first)?.settle('first');
+	await settled();
+	expect(copied).toEqual(['first', 'second']);
+});
+
+test('an interrupted recording sends an ended notice and keeps the take', async () => {
+	const notices: unknown[] = [];
+	const stopTelling = dictation.onNotice((notice) => notices.push(notice));
+	try {
+		expectOk(await dictation.toggle());
+		const id = activeId;
+		onEnded('deviceDisconnected');
+		await settled();
+
+		expect(notices).toContainEqual({
+			kind: 'ended',
+			reason: 'deviceDisconnected',
+		});
+		expect(dictation.take()).toEqual({ kind: 'idle' });
+		heard.get(id)?.settle('what was recorded');
+		await settled();
+		expect(stored.get(`recordings/${id}.md`)).toContain('what was recorded');
+		expect(copied).toEqual(['what was recorded']);
+	} finally {
+		stopTelling();
+	}
 });
