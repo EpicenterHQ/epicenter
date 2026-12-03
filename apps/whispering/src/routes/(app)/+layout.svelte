@@ -15,8 +15,8 @@
 	import { toastOnError } from '@epicenter/ui/toast-on-error';
 	import * as Tooltip from '@epicenter/ui/tooltip';
 	import { createQuery, QueryClientProvider } from '@tanstack/svelte-query';
-	import { untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
+	import { onDestroy } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { Err, type Result } from 'wellcrafted/result';
 	import { goto } from '$app/navigation';
@@ -174,18 +174,10 @@
 		});
 	}
 
-	/** The outcome already told, so one is told once: the one there as the frame opens never is. */
-	let toldOutcome = dictation.outcome();
-	// Reading the outcome is this effect's only dependency.
-	$effect(() => {
-		const outcome = dictation.outcome();
-		if (outcome === toldOutcome) return;
-		toldOutcome = outcome;
-		untrack(() => showOutcome(outcome));
-	});
-	// What no caller waits on: the microphone ending on its own, and work after an answer failing.
-	$effect(() =>
+	// Subscribed during setup, so no notice lands before the layout listens.
+	onDestroy(
 		dictation.onNotice((notice) => {
+			if (notice.kind === 'outcome') return showOutcome(notice.outcome);
 			if (notice.kind === 'failed') return showDictation(Err(notice.error));
 			toast.warning(notice.handsFree ? 'Hands-free stopped' : 'Recording stopped', {
 				description: `${ENDED[notice.reason]} What was recorded is kept.`,

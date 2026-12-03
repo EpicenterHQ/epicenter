@@ -9,10 +9,9 @@
  * reports nothing. It and `transcribe` are two sequences over the same
  * steps (`heard` and `clean`).
  *
- * It tells a person nothing. A call answers a Result its caller presents;
- * what happens after a call returned is `outcome()`; what nobody waits on
- * (the microphone ending mid-take, a failure after the answer) goes to
- * `onNotice` listeners. The main window's layout turns all three into toasts.
+ * A call answers a Result. Take outcomes remain available as state and go
+ * to `onNotice` listeners, along with recorder interruptions and failures
+ * that have no caller. The main window's layout decides what to toast.
  */
 import { timeId } from '@epicenter/core/time';
 import { SvelteSet } from 'svelte/reactivity';
@@ -176,10 +175,11 @@ export type CopyFailed = InferErrors<typeof CopyError>;
 /** A dictation call's answer. */
 type Answer<T> = Promise<Result<T, DictationFailure>>;
 
-/**
- * Something no caller is waiting on, for the layout to tell a person.
- */
+type TakeOutcome = Exclude<Outcome, { kind: 'none' }>;
+
+/** What the layout hears as a take progresses or work runs without a caller. */
 export type Notice =
+	| { kind: 'outcome'; outcome: TakeOutcome }
 	/** The microphone ended a take, or hands-free, on its own; what was recorded is kept. */
 	| { kind: 'ended'; handsFree: boolean; reason: EndedReason }
 	/** Work that runs after a call answered, or that no call started, failed. */
@@ -338,11 +338,23 @@ function createDictation() {
 	let lastDelivery: Promise<void> = Promise.resolve();
 	/** What media pause paused, to play again after the take. */
 	let pausedMedia: string[] = [];
-	/** Who hears what no caller waits on. */
+	/** Who hears dictation notices. */
 	const listeners = new Set<(notice: Notice) => void>();
 
 	function tell(notice: Notice) {
-		for (const listener of listeners) listener(notice);
+		// A listener that throws must not stop the take that told it.
+		for (const listener of listeners) {
+			try {
+				listener(notice);
+			} catch (error) {
+				console.error(error);
+			}
+		}
+	}
+
+	function settle(next: TakeOutcome) {
+		outcome = next;
+		tell({ kind: 'outcome', outcome: next });
 	}
 
 	/** Pass on the failure of work nobody waits on. */
@@ -457,14 +469,14 @@ function createDictation() {
 		});
 		if (saved.error) {
 			delivered();
-			outcome = {
+			settle({
 				kind: 'failed',
 				reason: 'notSaved',
 				id,
 				label: 'Not saved',
 				why: saved.error.message,
 				voice,
-			};
+			});
 			return DictationError.RecordingNotSaved({ cause: saved.error });
 		}
 		void forgetOld().then(unanswered);
@@ -609,27 +621,35 @@ function createDictation() {
 
 		const copied = await copy(pasting ? piece : whole);
 		if (copied.error) {
-			outcome = {
+			settle({
 				kind: 'failed',
 				reason: 'notCopied',
 				id,
 				label: 'Not copied',
 				why: copied.error.message,
 				voice,
-			};
+			});
 			return;
 		}
 		const pasted = pasting ? await paste.press() : undefined;
-		outcome = pasted?.error
-			? { kind: 'copiedInstead', id, why: pasted.error.message, voice, ...told }
-			: {
-					kind: 'delivered',
-					id,
-					to: pasting ? 'cursor' : 'clipboard',
-					at: Date.now(),
-					voice,
-					...told,
-				};
+		settle(
+			pasted?.error
+				? {
+						kind: 'copiedInstead',
+						id,
+						why: pasted.error.message,
+						voice,
+						...told,
+					}
+				: {
+						kind: 'delivered',
+						id,
+						to: pasting ? 'cursor' : 'clipboard',
+						at: Date.now(),
+						voice,
+						...told,
+					},
+		);
 	}
 
 	/**
@@ -657,7 +677,7 @@ function createDictation() {
 		} = {},
 	) {
 		function fail(reason: FailedReason, label: string, why: string, fix?: Fix) {
-			outcome = { kind: 'failed', reason, id, label, why, fix, voice };
+			settle({ kind: 'failed', reason, id, label, why, fix, voice });
 		}
 
 		const settings = await currentSettings();
@@ -668,7 +688,7 @@ function createDictation() {
 		}
 		if (transcribing.has(id)) return;
 		transcribing.add(id);
-		outcome = { kind: 'transcribing', id };
+		settle({ kind: 'transcribing', id });
 		// Deleting the recording takes its id out of `transcribing`; nothing
 		// is written for it after that.
 		const gone = () => !transcribing.has(id);
@@ -824,7 +844,7 @@ function createDictation() {
 
 		setHandsFree,
 
-		/** Hear what no caller waits on; answers a function that stops hearing it. */
+		/** Subscribe to dictation notices. Returns the unsubscribe function. */
 		onNotice(listener: (notice: Notice) => void) {
 			listeners.add(listener);
 			return () => {

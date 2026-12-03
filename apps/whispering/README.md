@@ -243,7 +243,7 @@ The layers answer different questions:
      caller supplied.
   9. A path is absolute and names an audio file, and Rust reads it.
   10. Dictation tells a person nothing. The layout makes every toast, and
-      an outside call is never toasted.
+      the answer to an outside call is never toasted.
   11. The client knows no action, connects once, and never starts the app.
 
   Refused: updates before the answer and stopping an action when its
@@ -436,9 +436,11 @@ again so the model cannot undo them.
   dictation error holds its name, its message, and an optional `fix` (a
   link into Settings). These fields can go straight into an action's JSON
   answer. The cause supplies the message and fix when the error is made.
-  `(app)/+layout.svelte` shows a failed answer, a toast for each new
-  `outcome()`, and notices for the microphone ending a take or work
-  after an answer failing.
+  `(app)/+layout.svelte` reads local failures and listens for notices
+  about take outcomes, recorder interruptions, and failures without a
+  caller. Each outcome arrives as its own notice, even when two finish
+  together. Screens still read `outcome()` for the latest state. A save
+  failure is shown through the call's answer or its failure notice.
   A take hands-free started is toasted only when it fails. A caller outside
   the page then gets the same answer a screen gets. Refused: toasts inside
   `dictation.svelte.ts`, which left a caller nothing to wait on.

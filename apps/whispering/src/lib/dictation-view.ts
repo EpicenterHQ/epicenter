@@ -19,8 +19,8 @@
  *
  * A screen changes a take by calling an action through `perform`
  * (`run.ts`), never through this view. Dictation tells a person nothing
- * itself: `(app)/+layout.svelte` shows a failed call's answer, and a toast
- * for each new `outcome()`.
+ * itself. `(app)/+layout.svelte` decides what to toast from call failures
+ * and dictation notices.
  *
  * Readers call the methods inside a template or `$derived`; each answers the
  * current value and Svelte tracks it.
