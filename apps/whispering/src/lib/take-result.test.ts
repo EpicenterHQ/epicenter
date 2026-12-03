@@ -1,12 +1,16 @@
 import { expect, test } from 'bun:test';
-import { showResult, type TakeFailure, type TakeResult } from './take-result';
+import type { DictationFailure } from './dictation-view';
+import { showResult, type TakeResult } from './take-result';
 
 const SETTINGS = {
 	label: 'Set up transcription',
 	href: '/settings/transcription',
 };
 
-const failed = (error: TakeFailure): TakeResult => ({ kind: 'failed', error });
+const failed = (error: DictationFailure): TakeResult => ({
+	kind: 'failed',
+	error,
+});
 
 test('a take under way says which step it is at', () => {
 	expect(showResult({ kind: 'transcribing', cleaning: false })).toEqual({
@@ -93,10 +97,10 @@ test('a take the microphone ended says so, however it went on', () => {
 	).toBe('The disk could not take any more audio. What was recorded is kept.');
 });
 
-test('no speech is a note with nothing more to read', () => {
+test('no speech warns with nothing more to read', () => {
 	expect(
 		showResult(failed({ name: 'NoSpeech', message: 'No speech was heard.' })),
-	).toEqual({ tone: 'note', label: 'No speech heard' });
+	).toEqual({ tone: 'warn', label: 'No speech heard' });
 });
 
 test('a recording kept without a transcriber warns and offers the fix', () => {
@@ -141,24 +145,40 @@ test('a transcription failure names what Settings lacks, when that is the cause'
 	});
 });
 
-test('every other failure is named by its step, with its own message', () => {
-	const labels = {
-		RecordingNotStarted: 'Could not start recording',
-		RecordingNotFinished: 'Could not finish the recording',
-		RecordingNotStopped: 'Could not stop the recording',
-		RecordingNotSaved: 'Could not save the recording',
-		RecordingNotDeleted: 'Could not throw the recording away',
-		TranscriptNotSaved: 'Could not save the transcript',
-		TranscriptNotCopied: 'Could not copy the transcript',
-	} as const;
-	for (const [name, label] of Object.entries(labels)) {
-		const error = { name, message: 'It broke', fix: undefined } as TakeFailure;
-		expect(showResult(failed(error))).toEqual({
-			tone: 'bad',
-			label,
-			detail: 'It broke.',
-		});
-	}
+test('a failed step is bad, named for the step, and gives its own message', () => {
+	expect(
+		showResult(
+			failed({
+				name: 'TranscriptNotCopied',
+				message: 'The transcript is saved, but it could not be copied: denied',
+			}),
+		),
+	).toEqual({
+		tone: 'bad',
+		label: 'Could not copy the transcript',
+		detail: 'The transcript is saved, but it could not be copied: denied.',
+	});
+});
+
+test('no two failures read alike on the pill', () => {
+	const names = [
+		'RecordingNotStarted',
+		'RecordingNotFinished',
+		'RecordingNotStopped',
+		'RecordingNotSaved',
+		'RecordingNotDeleted',
+		'NoTranscriber',
+		'NotTranscribed',
+		'NoSpeech',
+		'TranscriptNotSaved',
+		'TranscriptNotCopied',
+	] satisfies DictationFailure['name'][];
+	const labels = names.map(
+		(name) =>
+			showResult(failed({ name, message: 'x' } as DictationFailure)).label,
+	);
+	expect(labels.every(Boolean)).toBe(true);
+	expect(new Set(labels).size).toBe(names.length);
 });
 
 test('a microphone that would not open offers its settings', () => {

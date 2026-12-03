@@ -9,9 +9,9 @@
 	and how the take ended, in the words `showResult` gives every screen: a
 	few words, and under them the reason when there is one. A clean delivery
 	steps aside after a moment, because the text is its own confirmation;
-	one that went out another way than asked stays long enough to read; a
-	take with no text stays until clicked or the next take, so it is not
-	missed. Clicking the pill opens Whispering: at the microphone settings
+	one that went out another way than asked, or had nothing to transcribe,
+	stays long enough to read; a step that failed stays until clicked or the
+	next take, so it is not missed. Clicking the pill opens Whispering: at the microphone settings
 	while it says No sound, else at the take's recording, where the reason
 	is in full with its fix, else at the fix, else at Home.
 
@@ -37,7 +37,7 @@
 	 * How long a result stays before the pill steps aside, by how it reads.
 	 * A take under way, and one with no text, stay.
 	 */
-	const HOLD_MS: Partial<Record<Shown['tone'], number>> = { good: 900, note: 2500, warn: 6000 };
+	const HOLD_MS: Partial<Record<Shown['tone'], number>> = { good: 900, warn: 6000 };
 
 	const BUTTON =
 		'flex size-6 shrink-0 items-center justify-center rounded-full transition duration-150 hover:scale-110 active:scale-95 motion-reduce:transition-none';
@@ -52,18 +52,22 @@
 	const { take, outcome } = $derived(pillState);
 
 	const shown = $derived(outcome && showResult(outcome));
-	const at = $derived(outcome?.at);
+	/** The outcome as text, to tell one from the next: the state arrives as a new object each time. */
+	const said = $derived(JSON.stringify(outcome));
 	const holdMs = $derived(shown && HOLD_MS[shown.tone]);
 
-	/** The `at` of the last outcome whose moment has passed, or that was clicked. */
-	let retired = $state<number>();
+	/** The last outcome whose moment has passed, or that was clicked. */
+	let retired = $state<string>();
 	$effect(() => {
-		if (at === undefined || holdMs === undefined) return;
-		const timer = setTimeout(() => (retired = at), Math.max(0, at + holdMs - Date.now()));
+		const saying = said;
+		// A new outcome is unsaid, even one that reads as the last one did.
+		retired = undefined;
+		if (holdMs === undefined) return;
+		const timer = setTimeout(() => (retired = saying), holdMs);
 		return () => clearTimeout(timer);
 	});
 
-	const hidden = $derived(take.kind === 'idle' && (!outcome || retired === outcome.at));
+	const hidden = $derived(take.kind === 'idle' && (!outcome || retired === said));
 	$effect(() => pill.setShown(!hidden));
 
 	/** The pill is as wide as its words, except while there is a level to show. */
@@ -76,7 +80,7 @@
 		if (silent) return pill.send({ kind: 'show', href: '/settings/microphone' });
 		const ended = take.kind === 'idle' ? outcome : undefined;
 		// The window says the rest, so the pill has said its part.
-		if (ended && shown?.tone !== 'busy') retired = ended.at;
+		if (ended && shown?.tone !== 'busy') retired = said;
 		pill.send({
 			kind: 'show',
 			href: ended?.id ? `/recordings?id=${encodeURIComponent(ended.id)}` : (ended && shown?.fix?.href) || '/',
@@ -133,7 +137,7 @@
 						<TriangleAlertIcon
 							class={cn(
 								'size-4 shrink-0',
-								shown.tone === 'bad' ? 'text-red-300' : shown.tone === 'warn' ? 'text-amber-300' : 'text-white/70',
+								shown.tone === 'bad' ? 'text-red-300' : 'text-amber-300',
 							)}
 						/>
 					{/if}

@@ -7,14 +7,11 @@
  * Nothing here reads live state, so a result that arrives from anywhere
  * (today `dictation.svelte.ts`) is shown the same way.
  */
-import type { DictationFailure, Fix, TextFailure } from './dictation-view';
+import type { DictationFailure, Fix } from './dictation-view';
 import type { EndedReason } from './platform/recorder.ts';
 
 /** Where finished text went. */
 type Destination = 'clipboard' | 'cursor';
-
-/** Why a take has no text, or never became a recording. */
-export type TakeFailure = DictationFailure | TextFailure;
 
 /** Why text went out without cleanup, and where to fix that when Settings can. */
 export type NotCleaned = { why: string; fix?: Fix };
@@ -33,7 +30,7 @@ export type TakeResult = (
 			/** Why the cleaned-up text that went out is not the text the recording holds. */
 			cleanedNotSaved?: string;
 	  }
-	| { kind: 'failed'; error: TakeFailure }
+	| { kind: 'failed'; error: DictationFailure }
 ) & {
 	/** The microphone ended the take on its own; what it recorded is kept. */
 	ended?: EndedReason;
@@ -41,17 +38,17 @@ export type TakeResult = (
 
 /**
  * The latest take's result. `id` is the recording it made; a take that
- * failed before it made one has none. `at` is when the result changed, so
- * the pill can step aside a moment later.
+ * failed before it made one has none.
  */
-export type Outcome = TakeResult & { id?: string; at: number };
+export type Outcome = TakeResult & { id?: string };
 
 /**
  * How a result reads: `busy` is still under way, `good` needs no one's
- * attention, `note` is worth a glance, `warn` means the text went out but
- * not as asked, and `bad` means there is no text.
+ * attention, `warn` is worth reading and nothing is broken (the text went
+ * out another way than asked, or there was nothing to transcribe), and
+ * `bad` means a step failed.
  */
-type Tone = 'busy' | 'good' | 'note' | 'warn' | 'bad';
+type Tone = 'busy' | 'good' | 'warn' | 'bad';
 
 /** A result as a person reads it. */
 export type Shown = {
@@ -73,7 +70,7 @@ const ENDED: Record<EndedReason, string> = {
 };
 
 /** What each failure is called. */
-const FAILED: Record<TakeFailure['name'], string> = {
+const FAILED: Record<DictationFailure['name'], string> = {
 	RecordingNotStarted: 'Could not start recording',
 	RecordingNotFinished: 'Could not finish the recording',
 	RecordingNotStopped: 'Could not stop the recording',
@@ -114,11 +111,9 @@ export function showResult(result: TakeResult): Shown {
 			const { error } = result;
 			return {
 				tone:
-					error.name === 'NoSpeech'
-						? 'note'
-						: error.name === 'NoTranscriber'
-							? 'warn'
-							: 'bad',
+					error.name === 'NoSpeech' || error.name === 'NoTranscriber'
+						? 'warn'
+						: 'bad',
 				label:
 					(error.name === 'NotTranscribed' &&
 						error.missing &&

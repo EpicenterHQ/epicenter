@@ -4,10 +4,8 @@
 	(`VoiceWave`). Under it, one sentence says what to do now; recording,
 	the light turns red and brightens with the voice, the clock takes the
 	sentence's place, and a Stop button appears. A strip under that holds
-	the microphone it records from on the left and, on the right, the
-	latest take while it transcribes and once its text is out. A take that
-	went wrong says so on its recording, below the card; one that made no
-	recording gets a line of its own here.
+	the microphone it records from. What became of a take is on its
+	recording, below the card.
 -->
 <script lang="ts">
 	import { Button } from '@epicenter/ui/button';
@@ -16,18 +14,14 @@
 	import studioMicrophone from '#lib/assets/studio-microphone.png';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { loudness } from '#lib/loudness.ts';
-	import { showResult } from '#lib/take-result.ts';
 	import Elapsed from '../Elapsed.svelte';
 	import Key from './Key.svelte';
 	import MicrophoneSelect from './MicrophoneSelect.svelte';
-	import ResultNote from './ResultNote.svelte';
 	import VoiceWave from './VoiceWave.svelte';
 
 	const dictation = getDictation();
 	const { perform } = dictation;
 	const take = $derived(dictation.take());
-	const outcome = $derived(dictation.outcome());
-	const shown = $derived(outcome && showResult(outcome));
 	const keys = $derived(dictation.keys());
 	const busy = $derived(take.kind === 'starting' || take.kind === 'stopping');
 	const live = $derived(take.kind === 'recording');
@@ -117,13 +111,5 @@
 
 	<div class="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t px-3 py-1.5">
 		<MicrophoneSelect compact disabled={take.kind !== 'idle'} />
-		{#if shown?.tone === 'busy' || shown?.tone === 'good'}
-			<ResultNote shown={{ tone: shown.tone, label: shown.label }} class="px-2 text-muted-foreground" />
-		{/if}
 	</div>
-
-	<!-- A take that made no recording has no row below to say why. -->
-	{#if shown && outcome?.id === undefined}
-		<div class="relative border-t px-5 py-2.5"><ResultNote {shown} /></div>
-	{/if}
 </section>

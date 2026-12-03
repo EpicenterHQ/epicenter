@@ -10,6 +10,7 @@
 -->
 <script lang="ts">
 	import { ConfirmationDialog } from '@epicenter/ui/confirmation-dialog';
+	import { IconButton } from '@epicenter/ui/icon-button';
 	import * as Sidebar from '@epicenter/ui/sidebar';
 	import { Toaster } from '@epicenter/ui/sonner';
 	import { toastOnError } from '@epicenter/ui/toast-on-error';
@@ -27,6 +28,8 @@
 	import { pill } from '#lib/platform/pill.ts';
 	import { shortcuts, type ShortcutName } from '#lib/platform/shortcuts.ts';
 	import { createRun } from '#lib/run.ts';
+	import { showResult } from '#lib/take-result.ts';
+	import XIcon from '@lucide/svelte/icons/x';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
 	import { shortcutHolds } from '#lib/shortcut-holds.svelte.ts';
 	import { runQuery } from 'wellcrafted/query';
@@ -34,6 +37,7 @@
 	import AppSidebar from './AppSidebar.svelte';
 	import CommandPalette from './CommandPalette.svelte';
 	import RecordingBar from './RecordingBar.svelte';
+	import ResultNote from './ResultNote.svelte';
 
 	let { children } = $props();
 
@@ -192,6 +196,12 @@
 		toast.error('The whispering command cannot reach this app', { description: why }),
 	);
 
+	/** The latest take's failure, when it made no recording. */
+	const unrecorded = $derived.by(() => {
+		const outcome = dictation.outcome();
+		return dictation.take().kind === 'idle' && outcome?.id === undefined ? outcome : undefined;
+	});
+
 	const pillOn = $derived(settings.data?.['output.pill'] ?? true);
 	// The floating pill shows the take from any app and sends back what was
 	// pressed. Turned off in the settings, it is told nothing is happening,
@@ -227,7 +237,18 @@
 			>
 				<AppSidebar />
 				<Sidebar.Inset class="min-h-0">
-					{#if page.url.pathname !== '/'}<RecordingBar />{/if}
+					{#if page.url.pathname !== '/' && dictation.take().kind !== 'idle'}
+						<RecordingBar />
+					{/if}
+					<!-- A take that made no recording has no row to say why, so every screen says it here. -->
+					{#if unrecorded}
+						<div class="flex items-center gap-3 border-b px-4 py-2">
+							<ResultNote shown={showResult(unrecorded)} class="flex-1" />
+							<IconButton label="Dismiss" variant="ghost" size="sm" onclick={() => dictation.dismiss()}>
+								<XIcon />
+							</IconButton>
+						</div>
+					{/if}
 					{@render children()}
 				</Sidebar.Inset>
 			</Sidebar.Provider>

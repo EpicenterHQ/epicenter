@@ -10,10 +10,10 @@
  * steps (`heard` and `clean`).
  *
  * A call answers a Result, and tells a person nothing. What became of a
- * take is state: `outcome()` for the latest one and `result(id)` for each
- * recording, a `TakeResult` that `showResult` (`take-result.ts`) words for
- * the pill and the main window. A failure a call answers is settled there
- * too, so it is seen whoever called.
+ * take is state: `result(id)` for each recording, a `TakeResult` that
+ * `showResult` (`take-result.ts`) words for the pill and the main window,
+ * and `outcome()`, which reads the latest take's. A failure a call answers
+ * is settled there too, so it is seen whoever called.
  */
 import { timeId } from '@epicenter/core/time';
 import { SvelteMap } from 'svelte/reactivity';
@@ -71,12 +71,7 @@ import {
 	textFilesQueries,
 } from './queries';
 import { sounds } from './sounds';
-import type {
-	NotCleaned,
-	Outcome,
-	TakeFailure,
-	TakeResult,
-} from './take-result';
+import type { NotCleaned, Outcome, TakeResult } from './take-result';
 import type { Server } from './transcription-server';
 
 /** A hold-to-talk press shorter than this is not a take. */
@@ -140,6 +135,24 @@ export const DictationError = defineErrors({
 	RecordingNotDeleted: ({ cause }: { cause: unknown }) => ({
 		message: extractErrorMessage(cause),
 	}),
+	/** Neither a model on this computer nor a server is set up. The recording is kept. */
+	NoTranscriber: () => ({
+		message: 'No transcription server is set.',
+		fix: SERVER_SETTINGS,
+	}),
+	/**
+	 * The model or the server answered an error, or a step after it threw;
+	 * the message is its own. `missing` is what Settings lacks, when that
+	 * is the cause.
+	 */
+	NotTranscribed: ({ cause }: { cause: HeardError | Error }) => {
+		const missing = MISSING[cause.name];
+		return {
+			message: cause.message,
+			missing,
+			fix: missing ? SERVER_SETTINGS : undefined,
+		};
+	},
 	/** The take held no speech. The recording is kept. */
 	NoSpeech: () => ({ message: 'No speech was heard.' }),
 	/** The transcript could not be saved. The recording is kept. */
@@ -163,29 +176,8 @@ async function currentSettings() {
 /** What the model or the server answered instead of text. */
 type HeardError = LocalError | LocalFailure | ServerError | ServersError;
 
-/** Why `textOf` has no text, as `TextFailure` names it for screens and actions. */
-export const TextError = defineErrors({
-	/** Neither a model on this computer nor a server is set up. */
-	NoTranscriber: () => ({
-		message: 'No transcription server is set.',
-		fix: SERVER_SETTINGS,
-	}),
-	/**
-	 * The model or the server answered an error; the message is its own.
-	 * `missing` is what Settings lacks, when that is the cause.
-	 */
-	NotTranscribed: ({ cause }: { cause: HeardError }) => {
-		const missing = MISSING[cause.name];
-		return {
-			message: cause.message,
-			missing,
-			fix: missing ? SERVER_SETTINGS : undefined,
-		};
-	},
-});
-
 /** What Settings lacks behind a transcription error. */
-const MISSING: Partial<Record<HeardError['name'], 'key' | 'model'>> = {
+const MISSING: Partial<Record<string, 'key' | 'model'>> = {
 	Unauthorized: 'key',
 	ModelMissing: 'model',
 };
@@ -266,9 +258,9 @@ async function clean(
 async function textOf(path: string): Promise<Result<string, TextFailure>> {
 	const settings = await currentSettings();
 	const chosen = transcriber(settings);
-	if (!chosen) return TextError.NoTranscriber();
+	if (!chosen) return DictationError.NoTranscriber();
 	const { data, error } = await heard({ kind: 'file', path }, chosen, settings);
-	if (error !== null) return TextError.NotTranscribed({ cause: error });
+	if (error !== null) return DictationError.NotTranscribed({ cause: error });
 	const { original, replaced, words } = data;
 	if (!original) return Ok('');
 	const server = cleanupFor(settings, replaced);
@@ -277,7 +269,17 @@ async function textOf(path: string): Promise<Result<string, TextFailure>> {
 
 function createDictation() {
 	let mic = $state.raw<Take>({ kind: 'idle' });
-	let outcome = $state.raw<Outcome>();
+	/**
+	 * The latest take: the id of the recording it made, whose result is in
+	 * `results`, or the failure of a take that made no recording. An earlier
+	 * take that finishes later changes its own result and leaves this alone.
+	 */
+	let latest = $state.raw<string | TakeResult>();
+	const outcome = $derived.by<Outcome | undefined>(() => {
+		if (typeof latest !== 'string') return latest;
+		const result = results.get(latest);
+		return result && { ...result, id: latest };
+	});
 	/**
 	 * What became of each recording's take since the app opened. It is apart
 	 * from `mic`, so the next take can start while the last one transcribes.
@@ -300,16 +302,25 @@ function createDictation() {
 	/** What media pause paused, to play again after the take. */
 	let pausedMedia: string[] = [];
 
-	/** Make `result` the latest outcome, and the result of the recording `id` when the take made one. */
+	/**
+	 * Make `result` what became of the recording `id`, or of the latest take
+	 * when it made no recording. Why the microphone ended a take stays with
+	 * its recording through every later step.
+	 */
 	function settle(result: TakeResult, id?: string) {
-		if (id !== undefined) results.set(id, result);
-		outcome = { ...result, id, at: Date.now() };
+		if (id === undefined) latest = result;
+		else
+			results.set(id, {
+				...result,
+				ended: result.ended ?? results.get(id)?.ended,
+			});
 	}
 
 	/** Settle a failure as what became of the take, and answer it to the caller. */
-	function fail<F extends { error: TakeFailure }>(
+	function fail<F extends { error: DictationFailure }>(
 		failure: F,
-		{ id, ended }: { id?: string; ended?: EndedReason } = {},
+		id?: string,
+		ended?: EndedReason,
 	) {
 		settle({ kind: 'failed', error: failure.error, ended }, id);
 		return failure;
@@ -343,8 +354,8 @@ function createDictation() {
 	/** Open the microphone for a take; answers once it records, or why it does not. */
 	async function start(trigger: Trigger): Answer<Toggled> {
 		mic = { kind: 'starting' };
-		// A failure stays until the next take, which is this one.
-		outcome = undefined;
+		// A take that made no recording stays until the next take, which is this one.
+		if (typeof latest !== 'string') latest = undefined;
 		let heardAt = Date.now();
 		level = 0;
 		silent = false;
@@ -388,9 +399,11 @@ function createDictation() {
 		const { data, error } = await recorder.stop();
 		close();
 		if (error)
-			return fail(DictationError.RecordingNotFinished({ cause: error }), {
+			return fail(
+				DictationError.RecordingNotFinished({ cause: error }),
+				undefined,
 				ended,
-			});
+			);
 		return keep(data, ended);
 	}
 
@@ -418,11 +431,14 @@ function createDictation() {
 		});
 		if (saved.error) {
 			delivered();
-			return fail(DictationError.RecordingNotSaved({ cause: saved.error }), {
-				id,
+			// Without its note it is no recording to show this on.
+			return fail(
+				DictationError.RecordingNotSaved({ cause: saved.error }),
+				undefined,
 				ended,
-			});
+			);
 		}
+		latest = id;
 		void forgetOld();
 		void transcribe(id, {
 			turn: Promise.race([before, wait(TURN_WAIT_MS)]),
@@ -462,17 +478,17 @@ function createDictation() {
 		text: string,
 		told: Pick<
 			Extract<TakeResult, { kind: 'delivered' }>,
-			'notCleaned' | 'cleanedNotSaved' | 'ended'
+			'notCleaned' | 'cleanedNotSaved'
 		>,
 	) {
 		const settings = await currentSettings();
 		const pasting = settings['output.paste'] && !document.hasFocus();
 		const copied = await copyText(text);
 		if (copied.error !== null)
-			return fail(DictationError.TranscriptNotCopied({ cause: copied.error }), {
+			return fail(
+				DictationError.TranscriptNotCopied({ cause: copied.error }),
 				id,
-				ended: told.ended,
-			});
+			);
 		const pasted = pasting ? await paste.press() : undefined;
 		settle(
 			{
@@ -509,7 +525,7 @@ function createDictation() {
 	) {
 		const settings = await currentSettings();
 		const chosen = transcriber(settings);
-		if (!chosen) return fail(TextError.NoTranscriber(), { id, ended });
+		if (!chosen) return fail(DictationError.NoTranscriber(), id, ended);
 		if (busy(id)) return;
 		settle({ kind: 'transcribing', cleaning: false, ended }, id);
 		// Deleting the recording takes its result out; nothing is written
@@ -523,15 +539,15 @@ function createDictation() {
 			);
 			if (gone()) return;
 			if (error !== null)
-				return fail(TextError.NotTranscribed({ cause: error }), { id, ended });
+				return fail(DictationError.NotTranscribed({ cause: error }), id);
 			const { original, replaced, words } = data;
-			if (!original) return fail(DictationError.NoSpeech(), { id, ended });
+			if (!original) return fail(DictationError.NoSpeech(), id);
 			const saved = await save({ id, transcript: replaced, original });
 			if (saved.error)
-				return fail(DictationError.TranscriptNotSaved({ cause: saved.error }), {
+				return fail(
+					DictationError.TranscriptNotSaved({ cause: saved.error }),
 					id,
-					ended,
-				});
+				);
 
 			let delivered = replaced;
 			/** Why the text went out without cleanup, when cleanup was asked to run. */
@@ -540,7 +556,7 @@ function createDictation() {
 			let cleanedNotSaved: string | undefined;
 			const server = cleanupFor(settings, replaced);
 			if (server) {
-				settle({ kind: 'transcribing', cleaning: true, ended }, id);
+				settle({ kind: 'transcribing', cleaning: true }, id);
 				const cleaned = await clean(server, replaced, words);
 				if (gone()) return;
 				notCleaned = cleaned.notCleaned;
@@ -559,20 +575,24 @@ function createDictation() {
 
 			await turn;
 			if (gone()) return;
-			await deliver(id, delivered, { notCleaned, cleanedNotSaved, ended });
-		} finally {
-			// Only something thrown leaves it transcribing here.
-			if (busy(id)) forget(id);
+			await deliver(id, delivered, { notCleaned, cleanedNotSaved });
+		} catch (thrown) {
+			// A step that throws still ends the take, and says so.
+			const cause =
+				thrown instanceof Error ? thrown : new Error(String(thrown));
+			if (!gone()) fail(DictationError.NotTranscribed({ cause }), id);
 		}
 	}
 
 	/**
-	 * Drop the transcription of `id` under way, if any, so its text is
-	 * not written after the recording is deleted. Call it before the delete.
+	 * Drop what became of the recording `id`'s take, and its transcription
+	 * under way, if any, so its text is not written after the recording is
+	 * deleted. Call it before the delete, and after a person saves their own
+	 * text over the take's.
 	 */
 	function forget(id: string) {
 		results.delete(id);
-		if (outcome?.id === id) outcome = undefined;
+		if (latest === id) latest = undefined;
 	}
 
 	/** Stop the take under way and delete what it recorded. */
@@ -646,7 +666,7 @@ function createDictation() {
 
 		/** Clear the latest outcome. Each recording keeps its own result. */
 		dismiss() {
-			outcome = undefined;
+			latest = undefined;
 		},
 
 		/** Transcribe the recording `id`, then clean up, save and copy its text. */

@@ -11,11 +11,24 @@
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import type { Shown } from '#lib/take-result.ts';
 
-	let { shown, class: className }: { shown: Shown; class?: string } = $props();
+	let {
+		shown,
+		compact = false,
+		class: className,
+	}: {
+		shown: Shown;
+		/** Small and grey, for under a line in a list. */
+		compact?: boolean;
+		class?: string;
+	} = $props();
 </script>
 
 <p
-	class={cn('flex flex-wrap items-center gap-x-2 gap-y-1 text-sm', className)}
+	class={cn(
+		'flex flex-wrap items-center gap-x-2 gap-y-1',
+		compact ? 'text-xs text-muted-foreground' : 'text-sm',
+		className,
+	)}
 	role={shown.tone === 'bad' ? 'alert' : 'status'}
 >
 	{#if shown.tone === 'busy'}
@@ -33,6 +46,6 @@
 	{/if}
 	<span>{shown.label}{shown.detail ? `: ${shown.detail}` : ''}</span>
 	{#if shown.fix}
-		<Button variant="link" size="sm" class="h-auto p-0" href={shown.fix.href}>{shown.fix.label}</Button>
+		<Button variant="link" size="sm" class={cn('h-auto p-0', compact && 'text-xs')} href={shown.fix.href}>{shown.fix.label}</Button>
 	{/if}
 </p>

@@ -382,8 +382,9 @@ apply again so the model cannot undo them.
   on its recording, and is never a toast.** The main window is often
   hidden while a person dictates into another app, so a toast there is
   unseen or repeats the pill. Dictation keeps one `TakeResult` per
-  recording since the app opened (`result(id)`) and the latest as
-  `outcome()`: transcribing or cleaning up; delivered, with whatever went
+  recording since the app opened (`result(id)`), and `outcome()` reads
+  the latest take's, so an earlier take that finishes later never covers
+  a newer one's failure. A result is transcribing or cleaning up; delivered, with whatever went
   wrong on the way (not pasted, not cleaned up, cleaned-up text not
   saved); or failed, holding the error the call answered, with its name,
   message and optional `fix` (a link into Settings). A result also says
@@ -391,12 +392,15 @@ apply again so the model cannot undo them.
   `take-result.ts` is the one function that words a result, as a tone, a
   few words, the reason and the fix, and every surface draws from it. The
   pill shows the words with the reason under them: a clean delivery steps
-  aside in under a second, one that went out another way than asked in
-  six, and a take with no text stays until clicked or the next take. A
+  aside in under a second, one that went out another way than asked or
+  held nothing to transcribe in six, and a step that failed stays until
+  clicked or the next take. A
   click opens the recording, whose row and reading pane give the reason
   in full with the fix, and "Use original" where cleanup changed the
-  text. A take that made no recording (the microphone would not open)
-  shows on Home's recorder and in the bar on other screens. Old
+  text. A take that made no recording (the microphone would not open, or
+  its note could not be written) is a line at the top of every screen
+  until dismissed or the next take. A person's own edit clears the take's
+  result from its recording. Old
   recordings that could not be deleted are one of Home's needs. A result
   lives in memory: after a restart a recording with no text says only
   "Not transcribed". Toasts are for what a person clicked in the main

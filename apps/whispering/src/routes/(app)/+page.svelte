@@ -126,11 +126,11 @@
 							{latest.at?.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
 							{#if latest.durationMs !== undefined}· {formatDuration(latest.durationMs)}{/if}
 						</a>
+						<span class="ml-auto"></span>
 						{#if latest.original}
-							<span class="ml-auto">Cleaned up</span>
 							<CopyButton text={latest.original} size="sm" variant="ghost">Use original</CopyButton>
 						{/if}
-						<CopyButton text={latest.transcript} size="sm" variant="ghost" class={latest.original ? '' : 'ml-auto'}>Copy</CopyButton>
+						<CopyButton text={latest.transcript} size="sm" variant="ghost">Copy</CopyButton>
 					</div>
 				</div>
 			{:else}

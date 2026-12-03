@@ -15,7 +15,7 @@
 import { createContext } from 'svelte';
 import type { InferErrors } from 'wellcrafted/error';
 import type { WindowActionName } from './actions';
-import type { DictationError, TextError } from './dictation.svelte';
+import type { DictationError } from './dictation.svelte';
 import type { Outcome, TakeResult } from './take-result';
 
 /** What started a take. */
@@ -36,7 +36,10 @@ export type Take =
  * Why `textOf` has no text: no transcriber is set up, or the model or the
  * server answered an error. `fix` says where to repair it when Settings can.
  */
-export type TextFailure = InferErrors<typeof TextError>;
+export type TextFailure = Extract<
+	DictationFailure,
+	{ name: 'NoTranscriber' | 'NotTranscribed' }
+>;
 
 /** Where a person goes to fix something: a link in the window. */
 export type Fix = { label: string; href: string };
@@ -80,8 +83,9 @@ export type DictationView = {
 	/** Whether the microphone has sent only silence for the last few seconds of this take. */
 	silent(): boolean;
 	/**
-	 * What became of the latest take; undefined before the first one and
-	 * once dismissed. A failure stays until the next take.
+	 * What became of the latest take, read from its recording's result, so
+	 * an earlier take that finishes later never covers it. Undefined before
+	 * the first take and once dismissed.
 	 */
 	outcome(): Outcome | undefined;
 	/** What became of the recording `id`'s take since the app opened. */

@@ -70,6 +70,8 @@
 			return;
 		}
 		saveError = undefined;
+		// The text is the person's now, so what became of the take no longer describes it.
+		dictation.forget(recording.id);
 		if (draft === submitted) draft = undefined;
 	}
 
