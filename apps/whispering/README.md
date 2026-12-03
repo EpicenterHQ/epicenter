@@ -283,14 +283,21 @@ The layers answer different questions:
 - **Hands-free is on for one run of the app.** Nothing in `settings.json`
   turns it on, so the app never opens a microphone at launch. While it
   listens, the Record button and the shortcut turn it off, and hold to
-  talk does nothing. Turning it on and off is done one change at a time,
-  in the order asked. Refused: a saved switch, which leaves a microphone
+  talk does nothing. Refused: a saved switch, which leaves a microphone
   open after a restart that the person did not ask for.
+- **The microphone has one state, and a press while it opens or closes
+  changes nothing.** Recording, hands-free, and opening and closing for
+  either are one value in `dictation.svelte.ts`, so a take cannot start
+  while hands-free is still closing. A press in that moment answers where
+  the microphone is headed, as Record does while a take starts. Refused:
+  queueing the presses, which kept on, off and on in order but needed a
+  chain of its own beside the state.
 - **Takes are transcribed side by side and delivered in the order they
   were made.** Each waits up to thirty seconds for the one before it, so
   a long sentence still lands before the short one said after it. In a
   hands-free session without paste, the clipboard holds everything said
-  so far, joined by spaces. Refused: delivering each take as its transcript arrives, which
+  in that session so far, joined by spaces; a phrase still transcribing
+  when the next session starts joins the session that heard it. Refused: delivering each take as its transcript arrives, which
   left the clipboard holding whichever finished last.
 - **The text always reaches the clipboard; paste at the cursor presses
   the paste keys as well.** The clipboard is never put back as it was, so
