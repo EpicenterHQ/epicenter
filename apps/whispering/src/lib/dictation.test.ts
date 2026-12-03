@@ -1,4 +1,12 @@
-import { afterEach, beforeAll, beforeEach, expect, mock, test } from 'bun:test';
+import {
+	afterEach,
+	beforeAll,
+	beforeEach,
+	expect,
+	mock,
+	setSystemTime,
+	test,
+} from 'bun:test';
 import { plugin } from 'bun';
 import { compileModule } from 'svelte/compiler';
 import { Ok } from 'wellcrafted/result';
@@ -75,6 +83,7 @@ const files = {
 
 let activeId: string;
 let onEnded: Parameters<Recorder['start']>[1]['onEnded'];
+let opening: Promise<void> | undefined;
 let closing: Promise<void> | undefined;
 const heard = new Map<string, ReturnType<typeof later<string>>>();
 const copied: string[] = [];
@@ -83,11 +92,13 @@ const recorder = {
 	start: mock(async (id: string, options: Parameters<Recorder['start']>[1]) => {
 		activeId = id;
 		onEnded = options.onEnded;
+		await opening;
 		return Ok(null);
 	}),
 	stop: async () => {
 		const id = activeId;
 		await closing;
+		stored.set(`recordings/${id}.webm`, 'audio');
 		return Ok({ id, durationMs: 1000 });
 	},
 } satisfies Pick<Recorder, 'start' | 'stop'>;
@@ -121,6 +132,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+	opening = undefined;
 	closing = undefined;
 	recorder.start.mockClear();
 	copied.length = 0;
@@ -151,6 +163,79 @@ test('toggle and hold leave the microphone alone while a take is stopping', asyn
 	}
 	expect(expectOk(await stopping)).toEqual({ recording: false, id: activeId });
 	expect(dictation.take()).toEqual({ kind: 'idle' });
+});
+
+test('releasing a hold before the microphone opens leaves it idle and discards the take', async () => {
+	const opened = later<void>();
+	opening = opened.promise;
+	const starting = dictation.hold(true);
+	try {
+		await settled();
+		expect(recorder.start).toHaveBeenCalledTimes(1);
+		expect(dictation.take()).toEqual({ kind: 'starting' });
+		dictation.hold(false);
+	} finally {
+		opened.settle(undefined);
+		await starting;
+	}
+
+	expect(dictation.take()).toEqual({ kind: 'idle' });
+	expect(stored.has(`recordings/${activeId}.webm`)).toBe(false);
+	expect(stored.has(`recordings/${activeId}.md`)).toBe(false);
+});
+
+test('releasing a hold after 299 ms discards the take', async () => {
+	const now = Date.now();
+	setSystemTime(now);
+	try {
+		await dictation.hold(true);
+		expect(dictation.take()).toMatchObject({
+			kind: 'recording',
+			trigger: 'hold',
+		});
+		setSystemTime(now + 299);
+		await dictation.hold(false);
+	} finally {
+		setSystemTime();
+	}
+
+	expect(dictation.take()).toEqual({ kind: 'idle' });
+	expect(stored.has(`recordings/${activeId}.webm`)).toBe(false);
+	expect(stored.has(`recordings/${activeId}.md`)).toBe(false);
+});
+
+test('releasing a hold after 301 ms keeps, transcribes, and delivers the take', async () => {
+	const now = Date.now();
+	setSystemTime(now);
+	try {
+		await dictation.hold(true);
+		setSystemTime(now + 301);
+		await dictation.hold(false);
+	} finally {
+		setSystemTime();
+	}
+	const id = activeId;
+	await settled();
+
+	heard.get(id)?.settle('held long enough');
+	await settled();
+	expect(stored.has(`recordings/${id}.webm`)).toBe(true);
+	expect(stored.get(`recordings/${id}.md`)).toContain('held long enough');
+	expect(copied).toEqual(['held long enough']);
+});
+
+test('cancelling a recording discards the take and delivers nothing', async () => {
+	expect(expectOk(await dictation.toggle())).toEqual({ recording: true });
+	const id = activeId;
+	expectOk(await dictation.cancel());
+	await settled();
+	heard.get(id)?.settle('cancelled take');
+	await settled();
+
+	expect(dictation.take()).toEqual({ kind: 'idle' });
+	expect(stored.has(`recordings/${id}.webm`)).toBe(false);
+	expect(stored.has(`recordings/${id}.md`)).toBe(false);
+	expect(copied).toEqual([]);
 });
 
 test('a take transcribed first waits for the earlier take to reach the clipboard', async () => {
