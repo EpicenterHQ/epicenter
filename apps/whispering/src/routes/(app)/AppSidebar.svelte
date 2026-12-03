@@ -6,19 +6,16 @@
 <script lang="ts">
 	import * as Sidebar from '@epicenter/ui/sidebar';
 	import FlaskConicalIcon from '@lucide/svelte/icons/flask-conical';
-	import HouseIcon from '@lucide/svelte/icons/house';
-	import ListIcon from '@lucide/svelte/icons/list';
-	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import { page } from '$app/state';
 	import studioMicrophone from '#lib/assets/studio-microphone.png';
 	import { getDictation } from '#lib/dictation-view.ts';
+	import { MAIN_PAGES, SETTINGS_PAGE } from './navigation';
 
 	const dictation = getDictation();
 
 	const PLACES = [
-		{ label: 'Home', href: '/', icon: HouseIcon },
-		{ label: 'Recordings', href: '/recordings', icon: ListIcon },
-		{ label: 'Settings', href: '/settings', icon: SettingsIcon },
+		...MAIN_PAGES,
+		SETTINGS_PAGE,
 		// The preview page has no address bar to reach it from in the desktop app.
 		...(import.meta.env.DEV ? [{ label: 'Preview', href: '/preview', icon: FlaskConicalIcon }] : []),
 	];
@@ -58,7 +55,7 @@
 									</a>
 								{/snippet}
 							</Sidebar.MenuButton>
-							{#if item.href === '/settings' && unmet}
+							{#if item.href === SETTINGS_PAGE.href && unmet}
 								<Sidebar.MenuBadge class="text-destructive">
 									<span aria-hidden="true">!</span>
 									<span class="sr-only">Needs attention</span>

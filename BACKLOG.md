@@ -55,19 +55,30 @@ current code and dirty work: several chats share this checkout.
 
 ### Whispering as a transcription engine
 
-- Built: the desktop program transcribes a file from a terminal
-  (`--transcribe-file`), with the model chosen in the app and any audio the
-  decoder reads. It prints the transcript and exits 0, or exits 1 with a
-  reason on stderr. An Epicenter reaches Whispering this way: an action
-  written with `defineAction` runs the command line by its full path.
-- Open: whether it applies `dictionary.txt` and cleanup, whose rules are
-  TypeScript today; whether it may send the file to the server the app is
-  set to. Both wait for a caller that needs them.
-- Then: `apps/codex` switches from Handy to it with one setting.
-- Refused: a folder picker; a background server for an Epicenter to call;
-  recording from the command line.
+- Open Whispering, then run `whispering transcribe-file '{"path":"/full/path/to/audio.m4a"}'`.
+  The action uses the app's selected model or server, applies the dictionary
+  and any configured cleanup, and prints the text alone. The command
+  exits 2 if it cannot reach the app because the socket is missing or
+  refuses the connection.
+- An Epicenter action can run the command by its full path. The Epicenter
+  voice reply uses Handy today.
+- The command also runs recording actions. Whispering shows the recording
+  pill.
+- Refused: a folder picker and a background server for an Epicenter to call.
 - Set aside, not refused: a Whispering app to copy into an Epicenter, and
   Whispering sending each finished recording to one.
+- Set aside, not refused: transcribing a file from Home, chosen in the
+  system's file picker. The palette's typed-path form was removed, so
+  today only the command transcribes a file.
+- Owed: the command on Linux is built but untested. Its socket is
+  `$XDG_DATA_HOME/<identifier>/run/a.sock`, or under `~/.local/share`.
+  Windows needs a named pipe; today the command says it cannot call there
+  and exits 2.
+- Later, when a bug shows the need: the request line carries the command's
+  version, so an app older than the command says to restart it. Today an
+  action the app lacks answers "no action" with exit 2.
+- Later: a palette form chooses a model or microphone from the live list,
+  as the Settings screens do; the generic form takes them as text.
 
 ### Dictation into other apps
 

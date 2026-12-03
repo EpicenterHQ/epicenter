@@ -41,6 +41,10 @@ tauri-plugin-single-instance = "2.5"
 # transcription plugin chooses its features.
 transcribe-cpp = { version = "0.1.0", default-features = false }
 
+[target.'cfg(unix)'.dependencies]
+# The socket file the `whispering` command calls through (`outside.rs`).
+tokio = { version = "1", features = ["net", "io-util", "sync", "time"] }
+
 [target.'cfg(windows)'.dependencies]
 # Pauses and resumes system media through GSMTC (`media/windows.rs`).
 windows = { version = "0.62", features = ["Media_Control", "Foundation", "Foundation_Collections", "Win32_System_Com"] }

@@ -1,8 +1,9 @@
 <!--
 	The floating pill: a take seen from any app, in one line. It is drawn in
 	its own small window that never takes focus (`pill/`), and on the
-	preview page. It reads only `DictationView`, which the pill's window
-	fills from what the main window sends.
+	preview page. It reads `DictationView` and runs actions through
+	`perform`; the pill's window fills the one from what the main window
+	sends, and sends the other back to it.
 
 	It shows only while something is happening. Recording: the clock, the
 	level, Cancel and Stop; a held key shows "Release" and no buttons, since letting go
@@ -27,6 +28,7 @@
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { getDictation } from '#lib/dictation-view.ts';
+	import { getActions } from '#lib/run.ts';
 	import Elapsed from './Elapsed.svelte';
 	import LevelMeter from './LevelMeter.svelte';
 
@@ -44,6 +46,7 @@
 	} = $props();
 
 	const dictation = getDictation();
+	const { perform } = getActions();
 	const take = $derived(dictation.take());
 	const outcome = $derived(dictation.outcome());
 	const listening = $derived(dictation.handsFree().kind === 'listening');
@@ -135,7 +138,7 @@
 					type="button"
 					class={cn(BUTTON, 'bg-white/10 hover:bg-white/20 hover:text-white')}
 					aria-label="Cancel"
-					onclick={() => dictation.cancel()}
+					onclick={() => perform('cancel-recording')}
 				>
 					<XIcon class="size-4" />
 				</button>
@@ -144,7 +147,7 @@
 				type="button"
 				class={cn(BUTTON, 'bg-red-500/60 text-white hover:bg-red-500/80')}
 				aria-label={take.trigger === 'voice' ? 'Stop listening' : 'Stop'}
-				onclick={() => (take.trigger === 'voice' ? dictation.setHandsFree(false) : dictation.toggle())}
+				onclick={() => perform(take.trigger === 'voice' ? 'toggle-hands-free' : 'toggle-recording')}
 			>
 				<SquareIcon class="size-3.5" />
 			</button>
@@ -153,7 +156,7 @@
 				type="button"
 				class={cn(BUTTON, 'bg-red-500/60 text-white hover:bg-red-500/80')}
 				aria-label="Stop listening"
-				onclick={() => dictation.setHandsFree(false)}
+				onclick={() => perform('toggle-hands-free')}
 			>
 				<SquareIcon class="size-3.5" />
 			</button>

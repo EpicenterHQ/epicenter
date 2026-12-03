@@ -1,11 +1,14 @@
-//! Transcribes a recording on this computer, with a model the transcription
-//! plugin keeps (`tauri-plugin-epicenter-transcription`: transcribe.cpp, and
-//! models in the shared Hugging Face cache). The page lists, downloads and
+//! Transcribes a recording, or any audio file, on this computer, with a
+//! model the transcription plugin keeps
+//! (`tauri-plugin-epicenter-transcription`: transcribe.cpp, and models in
+//! the shared Hugging Face cache). The page lists, downloads and
 //! removes models through that plugin's own commands; this is the one
 //! command that runs one.
 //!
-//! Like `servers::transcribe`, it takes a recording's id and reads the
-//! audio here, so the page never carries it.
+//! Like `servers::transcribe`, it takes an `AudioSource` (a recording's id
+//! or a file's absolute path) and reads the audio here, so the page never
+//! carries it. It runs the model through `ModelCache::transcribe_bytes`, as
+//! `cli.rs` does.
 
 use serde::Serialize;
 use tauri::{AppHandle, Runtime};
@@ -13,14 +16,15 @@ use tauri_plugin_epicenter_transcription::{
     model_cache, TranscriptionError, TranscriptionHints, TranscriptionOutcome,
 };
 
-use crate::{files, servers::is_bare_name};
+use crate::{audio::AudioSource, files};
 
-/// Why a recording got no text on this computer. The page switches on
+/// Why audio got no text on this computer. The page switches on
 /// `name`; `message` says it for a person.
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(tag = "name")]
 pub enum LocalError {
-    /// The recording's audio is not there, or could not be read as audio.
+    /// The audio is not there, its path is not absolute, or it could not be
+    /// read as audio.
     NoAudio { message: String },
     /// The model is not one Whispering knows, or is not downloaded.
     ModelMissing { message: String },
@@ -28,7 +32,7 @@ pub enum LocalError {
     Failed { message: String },
 }
 
-/// The transcript of the recording `id`, from `model` on this computer; an
+/// The transcript of `source`, from `model` on this computer; an
 /// empty string when the audio holds no sound. `prompt` is words to spell as
 /// written, and `language` is the language spoken, as a two-letter code;
 /// each reaches a model that takes it (Whisper) and is left out for one
@@ -36,27 +40,19 @@ pub enum LocalError {
 #[tauri::command]
 pub async fn transcribe_local<R: Runtime>(
     app: AppHandle<R>,
-    id: String,
+    source: AudioSource,
     model: String,
     prompt: Option<String>,
     language: Option<String>,
 ) -> Result<String, LocalError> {
-    if !is_bare_name(&id) {
-        return Err(LocalError::NoAudio {
-            message: format!("{id:?} is not a recording"),
-        });
-    }
-    let path = files::recordings_dir(&app)
-        .map_err(|message| LocalError::NoAudio { message })?
-        .join(format!("{id}.webm"));
+    let path = source
+        .path(|| files::recordings_dir(&app))
+        .map_err(|message| LocalError::NoAudio { message })?;
     let cache = model_cache(&app).map_err(|message| LocalError::Failed { message })?;
     tauri::async_runtime::spawn_blocking(move || {
-        let audio = std::fs::read(&path).map_err(|error| LocalError::NoAudio {
-            message: match error.kind() {
-                std::io::ErrorKind::NotFound => "This recording's audio is gone.".to_string(),
-                _ => format!("This recording's audio could not be read: {error}"),
-            },
-        })?;
+        let audio = source
+            .read(&path)
+            .map_err(|message| LocalError::NoAudio { message })?;
         let hints = TranscriptionHints {
             language,
             initial_prompt: prompt,

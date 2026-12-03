@@ -31,9 +31,9 @@ const asked = <T>(command: string, args: Record<string, unknown>) =>
 export const nativeServers: Servers = {
 	keyKeptIn: 'the macOS Keychain',
 
-	transcribe: (id, { baseUrl, model }, { prompt, language }) =>
+	transcribe: (source, { baseUrl, model }, { prompt, language }) =>
 		asked<string>('transcribe', {
-			id,
+			source,
 			baseUrl,
 			model,
 			prompt: prompt ?? null,

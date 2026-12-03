@@ -22,12 +22,14 @@
 	import studioMicrophone from '#lib/assets/studio-microphone.png';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { loudness } from '#lib/loudness.ts';
+	import { getActions } from '#lib/run.ts';
 	import Elapsed from '../Elapsed.svelte';
 	import Key from './Key.svelte';
 	import MicrophoneSelect from './MicrophoneSelect.svelte';
 	import VoiceWave from './VoiceWave.svelte';
 
 	const dictation = getDictation();
+	const { perform } = getActions();
 	const take = $derived(dictation.take());
 	const handsFree = $derived(dictation.handsFree());
 	const outcome = $derived(dictation.outcome());
@@ -62,7 +64,7 @@
 				class="flex size-28 shrink-0 items-center justify-center rounded-full transition-transform hover:brightness-110 active:scale-95 disabled:opacity-60 motion-reduce:transition-none"
 				aria-label={live ? 'Stop recording' : listening ? 'Stop listening' : 'Start recording'}
 				disabled={busy}
-				onclick={() => dictation.toggle()}
+				onclick={() => perform('toggle-recording')}
 			>
 				<img src={studioMicrophone} alt="" class="size-24 drop-shadow-lg" />
 			</button>
@@ -116,7 +118,7 @@
 				variant="outline"
 				size="sm"
 				class="rounded-full"
-				onclick={() => (take.trigger === 'voice' ? dictation.setHandsFree(false) : dictation.toggle())}
+				onclick={() => perform(take.trigger === 'voice' ? 'toggle-hands-free' : 'toggle-recording')}
 			>
 				<SquareIcon class="fill-destructive text-destructive" />
 				{take.trigger === 'voice' ? 'Stop listening' : 'Stop'}
@@ -145,7 +147,7 @@
 						size="sm"
 						checked={handsFree.kind === 'listening'}
 						disabled={handsFree.kind === 'off' && take.kind !== 'idle'}
-						onCheckedChange={(on) => dictation.setHandsFree(on)}
+						onCheckedChange={() => perform('toggle-hands-free')}
 					/>
 				</div>
 			{/if}

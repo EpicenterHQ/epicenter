@@ -20,13 +20,20 @@ bun dev:whispering:desktop   # the desktop app
 
 Run both from the repository root.
 
-The desktop app's program also transcribes a file from a terminal, with no
-window, using the model chosen in the app. Another program runs it this way
-to use Whispering as its transcription engine:
+Open Whispering before you run an action from a terminal. The `whispering`
+command sends the action to the open app and prints its answer.
 
 ```bash
-whispering --transcribe-file talk.m4a   # prints the transcript; exits 1 with a reason on failure
+whispering actions                                    # every action, with its input schema, as JSON
+whispering toggle-recording                           # start a take, or stop it
+whispering transcribe-file '{"path":"/Users/me/talk.m4a"}'
+whispering set '{"output.sounds":false}'
 ```
+
+The answer's data goes to stdout and an error's message to stderr. The exit
+code is 0 when the action answered, 2 when it never began, and 1 otherwise.
+Ctrl-C stops nothing: the action runs to its end. It works on macOS; Linux is untested and Windows
+is not built.
 
 ## What it stores
 
@@ -66,14 +73,18 @@ src/
     Pill.svelte              the floating pill, shared by its window and the preview
     pill/                    the pill's own window; shows what the main window sends
     (app)/                   the main window (a route group: no part of any address)
-      +layout.svelte         the sidebar frame; hands the screens the real dictation
+      +layout.svelte         the sidebar frame; hands the screens the real dictation and `perform`, maps the shortcuts, shows the toasts
       +page.svelte           Home: the recorder or the first run, what dictation needs, the latest take
+      CommandPalette.svelte  searches grouped actions and pages with ⌘K or Ctrl+K
+      navigation.ts          names and routes shared by the sidebar, settings, and palette
       recordings/            the list and the reading pane, chosen by `?id=`
       Page.svelte            a page that scrolls as one column, under its name
       PageHeader.svelte      a page's name and the line under it
       settings/<section>/    one page per settings section, built of SettingsSection and SettingsRow
       preview/               development only: the screens fed a made-up dictation
   lib/
+    actions.ts               every action as an Epicenter action: the window's, run by name, and the ones only the command calls
+    run.ts                   finds, checks and runs an action by name; `perform` reaches screens and the palette through context, `call` answers the command
     dictation-view.ts        what a screen may know about dictation (`DictationView`)
     dictation.svelte.ts      live state, hands-free, and record → save → transcribe → clean up → deliver
     queries.ts               the cache: TanStack Query over data/, keys, models, and microphones
@@ -93,6 +104,7 @@ src/
       autostart/             autostart.ts (contract), native.ts, browser.ts: opening at login
       local/                 local.ts (contract), native.ts, browser.ts: models on this computer
       pill/                  pill.ts (contract), native.ts, browser.ts: the two windows talking
+      outside/               outside.ts (contract), native.ts, browser.ts: calls from the `whispering` command
     cleanup.ts               pure rules: the dictionary, when cleanup runs, what it is told
     shortcut.ts              pure rules: a shortcut's keys from a key press, and as a person reads them
     shortcut-holds.svelte.ts which shortcuts are held now, and why one is not
@@ -107,11 +119,13 @@ packages/                    what the app builds from, each with its own README
   transcription/             transcribe.cpp, and the models it runs
   whispering-files/          the path rule the recorder checks a take's path with
 src-tauri/src/
-  cli.rs                     `--transcribe-file`: a transcript from a terminal, with no window
+  cli.rs                     the program from a terminal: sends a call to the open app and prints its answer
+  outside.rs                 the socket file the command calls through: moves lines between a caller and the page
   files.rs                   reads many files in one call, sizes a directory, opens the folder
   keys.rs                    the Keychain
   servers.rs                 transcription and cleanup requests, with the key
-  local.rs                   transcribes a recording with a model on this computer
+  local.rs                   transcribes a recording or a file with a model on this computer
+  audio.rs                   the audio both read: a recording's id, or a file's absolute path
   pill.rs                    the pill's window: a panel over every app that never takes focus
   shortcuts.rs               holds the global shortcuts the page names
   paste.rs                   presses the paste keys, when macOS allows it
@@ -182,6 +196,59 @@ The layers answer different questions:
   dictionary's replacements still apply to its text. Refused: a server as
   the only way, which left a new install doing nothing until an address
   and a key were typed in.
+- **An audio file outside the app's folder is read by Rust, named by its
+  absolute path.** `servers.rs` and `local.rs` take a recording's id or a
+  file's path (`audio.rs`) and read either one themselves, so the page's
+  file system scope stays the app's own folder. A relative path is refused,
+  since the app's working folder is not the caller's. A browser tab cannot
+  read a file by its path and says so. Refused: widening the file system
+  scope so the page could read the file and send its bytes.
+- **The `whispering` command reaches the page through `run/a.sock` in the
+  app's data directory.** Only this account can open the `run` folder, so
+  no website and no other account can start the microphone or change a
+  setting. The socket is not in the temporary folder, where macOS can
+  clear an idle file after about three days while Whispering is open. The
+  runner gives each line its meaning (`call` in `run.ts`), so the command
+  runs exactly what a click runs. These hold, in `outside.rs`, `cli.rs`,
+  `run.ts` and `actions.ts`:
+  1. The socket exists exactly while the main window's page listens. It is
+     bound when the page asks, as the layout mounts, and gone when that
+     window starts loading a page or the app exits.
+  2. One connection is one request line in and one answer line out, then
+     the app closes it.
+  3. Rust moves lines and neither reads nor writes one of its own. A line
+     over 1 MiB, or one that is not UTF-8, closes unanswered.
+  4. Every request line handed to the page ends in exactly one answer
+     line, `{"answer":{data,error}}`, and `call` never rejects.
+  5. A caller leaving changes nothing: the action runs to its end and its
+     answer is dropped.
+  6. A line goes to the page that listens now. Rust keeps no stale channel
+     and no page id.
+  7. Screens, the pill, the shortcuts and the palette run a window action
+     by name alone. Input arrives only through `call`.
+  8. No action reachable from outside types, pastes or copies text the
+     caller supplied.
+  9. A path is absolute and names an audio file, and Rust reads it.
+  10. Dictation tells a person nothing. The layout makes every toast, and
+      an outside call is never toasted.
+  11. The client knows no action, connects once, and never starts the app.
+
+  Refused: updates before the answer and stopping an action when its
+  caller leaves, which needed a second message to the page, a watch on
+  each caller's read side and an ordered send chain, and made
+  `echo ... | nc -U` cancel its own call; a setting that turns the command
+  off, which needed a way to stop listening and a guard against a stale
+  page stopping a newer one, when quitting the app already closes the
+  socket; `set` changing a shortcut, which needed the Shortcuts screen's
+  chord check a second time; a port on 127.0.0.1 with HTTP, which any
+  website can reach, guarded only by header checks; an MCP server of
+  Whispering's own, since an agent can run the command and its shell prompt
+  is a useful gate on a microphone; and binding at startup, which needs a
+  queue for the page that is not ready yet.
+- **An action command never starts Whispering.** It tries to connect once
+  and exits 2 if the socket is missing or refuses the connection. A hidden
+  start from the terminal could make macOS attribute microphone and paste
+  permissions to the terminal.
 - **Hands-free listens in the recorder plugin, with the microphone left
   open.** The plugin keeps the last half second it heard, so a take starts
   before the first syllable, ends it after 1.2 seconds without a voice,
@@ -270,17 +337,6 @@ The layers answer different questions:
   modifier alone, which the system's shortcut API cannot hold; they need
   a raw keyboard listener, which Whispering had and deleted
   (`docs/history.md`, 2026-06-18).
-- **`--transcribe-file` is the whole command line: the app's own model
-  code, the model chosen in the app, and an exit code.** It prints the
-  model's words and exits 0 before any window or plugin starts; audio
-  with no speech is an empty transcript, not a failure. Any failure exits 1
-  with one sentence on stderr, and the caller tells success from failure
-  by the exit code alone. Its one caller, an action that hands it a file
-  and reads the text, needs nothing more. Refused, until a caller needs
-  them: choosing a model per call (`--model`, `--list-models`), JSON output
-  and named failures (`--json`), downloading models, controlling the
-  running app, applying `dictionary.txt` or cleanup, whose rules are
-  TypeScript, and sending the file to a server, which needs the Keychain.
 - **The browser recorder turns voice processing off and writes on Stop.**
   Echo cancellation and noise suppression change the audio the server hears.
   Refused: writing chunks while recording, which would leave a half-written
@@ -336,12 +392,39 @@ again so the model cannot undo them.
 
 - **Screens read dictation through `DictationView` from context, never the
   module.** The take, the level, Hands-free, what became of the last take,
-  and what dictation still needs are read methods; Record, Stop and
-  Transcribe are its only actions. The preview page hands the same screens a
-  made-up view, so the pill, hold to talk and Hands-free can be designed and
-  checked before they are built. Refused: screens importing
+  and what dictation still needs are read methods; Record, Stop, Cancel and
+  Hands-free are actions a screen runs through `perform`, and the view
+  keeps only dismissing an outcome, opening a page, and Transcribe.
+  `actions.ts` defines each action in one of two records. A window action
+  takes no input, and a screen, the pill, a shortcut or the palette runs
+  it by name through `perform`, which answers nothing. An outside action
+  takes input, and only the `whispering` command or an agent runs it,
+  through `call`: `set` takes any setting defined in `data/settings.ts`
+  but the shortcuts, which change only on the Shortcuts screen, where a
+  chord is checked as it is pressed, and `transcribe-file` answers a
+  file's text alone through `textOf` and never copies, pastes or saves, so
+  a caller outside the window cannot type into the app in front. The two
+  records are spread into the one the runner uses, and the types refuse a
+  name in both and an outside name given to `perform`. The command palette
+  lists every window action and links to Home, Recordings, Settings and
+  the settings sections. Its titles, icons and groups live in its palette
+  table, which does not compile until a new window action has a row; the
+  action descriptions are for the `whispering` command and agents.
+  The preview page hands the same screens a made-up view, so the pill, hold
+  to talk and Hands-free can be designed and checked before they are built.
+  Refused: screens importing
   `dictation.svelte.ts`, which ties every state they show to a microphone
-  and to features that exist.
+  and to features that exist; and forms the palette built from an action's
+  input schema, which showed setting keys to a person, repeated the
+  settings screens, and asked for a file's path typed out.
+- **Dictation tells a person nothing; the main window's layout does.** Each
+  call answers a Result whose error names the step that failed and carries
+  its `fix` (a link into Settings) as data. `(app)/+layout.svelte` shows a
+  failed answer, a toast for each new `outcome()`, and the notices nobody
+  waits on: the microphone ending a take, or work after an answer failing.
+  A take hands-free started is toasted only when it fails. A caller outside
+  the page then gets the same answer a screen gets. Refused: toasts inside
+  `dictation.svelte.ts`, which left a caller nothing to wait on.
 - **The sidebar holds three places; Settings lists its own sections.** Home,
   Recordings and Settings, with a mark on Settings while dictation needs
   something set there; each section is its own page, so a fix links straight

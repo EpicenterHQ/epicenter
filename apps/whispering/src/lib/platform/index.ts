@@ -14,6 +14,7 @@
  * | `autostart` | the system opens Whispering at login (`autostart.rs`) | none |
  * | `media` | pauses music and video for a take (`media.rs`) | none |
  * | `pill` | a floating window over every app (`pill.rs`) | none |
+ * | `outside` | takes the `whispering` command's calls on a socket file (`outside.rs`) | none |
  *
  * ```txt
  * settings.json
@@ -31,6 +32,8 @@ import { browserLocal } from './local/browser';
 import { nativeLocal } from './local/native';
 import { browserMedia } from './media/browser';
 import { nativeMedia } from './media/native';
+import { browserOutside } from './outside/browser';
+import { nativeOutside } from './outside/native';
 import { browserPaste } from './paste/browser';
 import { nativePaste } from './paste/native';
 import { browserPill } from './pill/browser';
@@ -53,6 +56,7 @@ export const media = desktop ? nativeMedia : browserMedia;
 export const autostart = desktop ? nativeAutostart : browserAutostart;
 export const paste = desktop ? nativePaste : browserPaste;
 export const shortcuts = desktop ? nativeShortcuts : browserShortcuts;
+export const outside = desktop ? nativeOutside : browserOutside;
 export const copyText = desktop
 	? writeText
 	: (text: string) => navigator.clipboard.writeText(text);

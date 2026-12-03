@@ -149,6 +149,18 @@ call. An action whose `run` returns something other than a Result, or data
 JSON cannot carry, answers `Threw`. Add `mcp: false` to an action an agent
 must not call through MCP, such as one that sends as you.
 
+A page that runs its own actions without a home imports from
+`@epicenter/core/action`, which loads nothing from Bun: `defineAction`,
+`field`, `Ok`, `Err`, `ActionError`, and `runAction`. `runAction(found,
+input, options)` checks the input against the compiled schema, runs the
+action, and answers the same `{ data, error }` serve sends. Whispering runs
+every action its screens, palette, shortcuts and `whispering` command ask
+for through it.
+
+```ts
+import { defineAction, field, Ok, runAction } from '@epicenter/core/action';
+```
+
 ## The command and serve
 
 ```txt

@@ -15,6 +15,7 @@
  *
  * A browser tab has no floating window, so there every call does nothing.
  */
+import type { WindowActionName } from '../../actions';
 import type { HandsFree, Keys, Outcome, Take } from '../../dictation-view';
 
 /** What the pill shows, as the main window last sent it. */
@@ -31,10 +32,10 @@ export type PillState = {
 
 /** What the person pressed on the pill. */
 export type PillAction =
-	| { kind: 'toggle' }
-	| { kind: 'cancel' }
+	/** Stop, Cancel, or Stop listening: the main window runs the action `name`. */
+	| { kind: 'run'; name: WindowActionName }
+	/** Cleared what became of the latest take. */
 	| { kind: 'dismiss' }
-	| { kind: 'setHandsFree'; on: boolean }
 	/** Clicked the pill: open Whispering at `href`. */
 	| { kind: 'show'; href: string };
 
