@@ -155,5 +155,3 @@ function outsideActions(dictation: Dictation) {
 export function createActions(dictation: Dictation) {
 	return { ...windowActions(dictation), ...outsideActions(dictation) };
 }
-
-export type Actions = ReturnType<typeof createActions>;
