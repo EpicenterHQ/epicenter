@@ -354,8 +354,9 @@ function createDictation() {
 	/** Open the microphone for a take; answers once it records, or why it does not. */
 	async function start(trigger: Trigger): Answer<Toggled> {
 		mic = { kind: 'starting' };
-		// A take that made no recording stays until the next take, which is this one.
-		if (typeof latest !== 'string') latest = undefined;
+		// How the last take ended stays until the next take, which is this one.
+		// One still being transcribed keeps showing, and its ending will too.
+		if (typeof latest !== 'string' || !busy(latest)) latest = undefined;
 		let heardAt = Date.now();
 		level = 0;
 		silent = false;
