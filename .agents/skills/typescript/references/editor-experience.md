@@ -43,10 +43,10 @@ can redirect navigation. TypeScript 5.9.3's language service was checked for
 this example; editor commands can differ, so inspect the consumer when the
 shape crosses an annotation, wrapper, or re-export.
 
-A shared port is different. If browser and desktop implementations must expose
-the same API, publish the shared contract even when one implementation accepts
-fewer arguments. Keep the concrete implementation private when callers should
-not depend on its narrower shape.
+A shared port is different. If several implementations must expose the same
+API, publish the shared contract even when one implementation accepts fewer
+arguments. Keep the concrete implementation private when callers should not
+depend on its narrower shape.
 
 ## Navigation regressions
 
@@ -54,7 +54,7 @@ Concrete regressions to watch for:
 
 - **Destructure-re-export of a module-level object**: `const stub = { fn, gn } satisfies T; export const { fn, gn } = stub;` lands Go-to-Def on the destructuring line, not the real definition. Prefer per-export `satisfies` or a direct `export const fn = ... satisfies T['fn']`.
 - **`typeof Real` annotation over `satisfies`**: `export const fn: typeof Real = unreachable` hides the underlying value's identity from navigation. `export const fn = unreachable satisfies typeof Real` keeps the value as the source of truth.
-- **`: T` annotation over `satisfies` for a multi-impl port**: the complement of the rule above. When an interface `T` has several impls (such as a browser and desktop recorder) and one impl is deliberately narrower than `T` (e.g. ignores a param the contract declares), `export const x = {...} satisfies T` leaks that narrow concrete type, so a caller's view of the method changes by platform. Annotate `export const x: T = {...}` to publish the wide contract, and the narrower impl still type-checks. Whispering's [desktop recorder](../../../../apps/whispering/src/lib/platform/recorder/native.ts) is written this way: `export const nativeRecorder: Recorder = {...}`.
+- **`: T` annotation over `satisfies` for a multi-impl port**: the complement of the rule above. When an interface `T` has several impls and one impl is deliberately narrower than `T` (e.g. ignores a param the contract declares), `export const x = {...} satisfies T` leaks that narrow concrete type, so a caller's view of the method changes by platform. Annotate `export const x: T = {...}` to publish the wide contract, and the narrower impl still type-checks.
 - **Re-export chains in non-barrel files**: `export { X } from './alias'` outside `index.ts` costs an extra hop with nothing to show for it. Reserve `export { ... } from ...` for barrels; export at the declaration everywhere else.
 - **Adapter / proxy / wrapper with no behavior change**: a `fromX` translator or thin passthrough makes Go-to-Def land on the wrapper.
 - **Manual return type annotation duplicating the return object**: annotating a factory with a hand-written interface diverts Go-to-Def to the alias. Let the factory return its concrete object, then put the exported alias directly after it as `export type Thing = ReturnType<typeof createThing>`. This keeps navigation on the returned members and lets their JSDoc own the public documentation. See [factory method documentation](method-documentation-and-sibling-calls.md) when hover or navigation is in question.

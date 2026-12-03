@@ -21,9 +21,9 @@ Prefer `bun` over npm, yarn, pnpm, and node. Use `bun run`, `bun test`, `bun ins
 
 ## Local dev
 
-Start apps from the repo root with `bun dev:<app>`. Do not cd into an app to start it.
+Start apps from the repo root.
 
-- `bun dev:<app>` runs the app's dev server: Whispering's Vite server or the landing site.
+- `bun dev:landing` runs the landing site’s dev server.
 - `bun dev:whispering:desktop` runs Whispering in its native Tauri window.
 - `scripts/README.md` explains the root scripts and their names.
 

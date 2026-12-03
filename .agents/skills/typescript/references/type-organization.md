@@ -9,13 +9,11 @@ Keep a type beside what defines it. If a factory or schema defines the shape, de
 
 Keep a component’s own props and state types in the component. Several files can import a type from its existing home. Question a `types.ts` file when it collects unrelated types or repeats shapes already defined by code.
 
-## Shared contracts
+## Types derived from objects
 
-Whispering defines [`Recorder`](../../../../apps/whispering/src/lib/platform/recorder/recorder.ts) in `recorder.ts`, beside its two implementations. The [desktop](../../../../apps/whispering/src/lib/platform/recorder/native.ts) one annotates its object `nativeRecorder: Recorder`, and the [browser](../../../../apps/whispering/src/lib/platform/recorder/browser.ts) one is a factory that returns `Recorder`. The [platform index](../../../../apps/whispering/src/lib/platform/index.ts) picks one, and callers get the same contract either way:
-
-```typescript
-export const recorder = desktop ? nativeRecorder : createBrowserRecorder(files);
-```
+Whispering’s [recorder](../../../../apps/whispering/src/lib/platform/recorder.ts)
+exports `type Recorder = typeof recorder`. Dictation tests use it to type
+the methods they replace.
 
 ## Factory Return Types Should Follow the Factory
 
