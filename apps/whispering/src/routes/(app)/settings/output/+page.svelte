@@ -12,7 +12,7 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { runMutation } from 'wellcrafted/query';
 	import type { Settings } from '#lib/data/settings.ts';
-	import { paste } from '#lib/platform/index.ts';
+	import { paste } from '#lib/platform/paste.ts';
 	import { pasteQueries, queryClient, settingsMutations, settingsQueries } from '#lib/queries.ts';
 	import SettingsRow from '../SettingsRow.svelte';
 	import SettingsSection from '../SettingsSection.svelte';

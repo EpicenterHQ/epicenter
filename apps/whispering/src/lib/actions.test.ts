@@ -11,7 +11,7 @@ import { Ok } from '@epicenter/core/action';
 import { expectErr, expectOk } from 'wellcrafted/testing';
 import { createActions } from './actions';
 import type { DictationView } from './dictation-view';
-import { files } from './platform';
+import { files } from './platform/files.ts';
 import { createRun } from './run';
 
 let write: ReturnType<typeof spyOn<typeof files, 'write'>>;

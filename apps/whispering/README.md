@@ -82,7 +82,7 @@ src/
       recordings.ts          the rules for recordings/ (no cache)
       settings.ts            the rules for settings.json (no cache)
       text-files.ts          dictionary.txt and cleanup.md, read and written whole (no cache)
-    platform/                filesystem, recorder, clipboard, and other desktop services
+    platform/                desktop services in individual modules, such as files.ts and recorder.ts
     cleanup.ts               pure rules: the dictionary, when cleanup runs, what it is told
     shortcut.ts              pure rules: a shortcut's keys from a key press, and as a person reads them
     shortcut-holds.svelte.ts which shortcuts are held now, and why one is not
@@ -161,10 +161,9 @@ The layers answer different questions:
 
 ### Platform
 
-- **The root layout requires Tauri before mounting either window.** Only
-  `src/lib/platform/` imports the Tauri APIs. Each service owns its
-  implementation and types in one file. `platform/index.ts` gives callers
-  and the dictation tests a single import for the service objects.
+- **The root layout checks `isTauri` before mounting either window.**
+  The Tauri service calls live in `src/lib/platform/`. Callers import
+  each service directly from its module, where it defines its own types.
 - **The desktop app transcribes on this computer unless a server is
   chosen.** A fresh install needs one model download and no account, key or
   network after it. The engine is transcribe.cpp, in the transcription

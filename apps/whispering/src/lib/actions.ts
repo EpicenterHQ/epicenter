@@ -17,7 +17,7 @@ import { runMutation, runQuery } from 'wellcrafted/query';
 import type { Result } from 'wellcrafted/result';
 import { SCHEMA } from './data/settings';
 import type { DictationFailure, TextFailure, Toggled } from './dictation-view';
-import { copyText } from './platform';
+import { copyText } from './platform/clipboard.ts';
 import { queryClient, recordingsQueries, settingsMutations } from './queries';
 
 /** The dictation calls the actions make; `dictation.svelte.ts`'s `dictation` is the real one. */

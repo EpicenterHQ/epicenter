@@ -11,7 +11,7 @@
  */
 import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
 import { Ok } from 'wellcrafted/result';
-import { files } from '../platform';
+import { files } from '../platform/files.ts';
 
 export const DICTIONARY = 'dictionary.txt';
 export const CLEANUP_PROMPT = 'cleanup.md';

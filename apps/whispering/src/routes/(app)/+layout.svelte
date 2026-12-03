@@ -32,9 +32,11 @@
 		type Outcome,
 		setDictation,
 	} from '#lib/dictation-view.ts';
-	import { copyText, outside, pill, shortcuts } from '#lib/platform/index.ts';
+	import { copyText } from '#lib/platform/clipboard.ts';
+	import { outside } from '#lib/platform/outside.ts';
+	import { pill } from '#lib/platform/pill.ts';
 	import type { EndedReason } from '#lib/platform/recorder.ts';
-	import type { ShortcutName } from '#lib/platform/shortcuts.ts';
+	import { shortcuts, type ShortcutName } from '#lib/platform/shortcuts.ts';
 	import { createRun } from '#lib/run.ts';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
 	import { shortcutHolds } from '#lib/shortcut-holds.svelte.ts';

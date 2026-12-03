@@ -34,7 +34,7 @@ import { type Static, Type } from 'typebox';
 import { Value } from 'typebox/value';
 import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
 import { Ok } from 'wellcrafted/result';
-import { files } from '../platform';
+import { files } from '../platform/files.ts';
 import type { Server } from '../transcription-server';
 
 const PATH = 'settings.json';

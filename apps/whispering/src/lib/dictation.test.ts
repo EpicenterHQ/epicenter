@@ -13,11 +13,22 @@ import { compileModule } from 'svelte/compiler';
 import { Ok } from 'wellcrafted/result';
 import { expectOk } from 'wellcrafted/testing';
 import type { dictation as Dictation } from './dictation.svelte';
-import * as platform from './platform';
-import type { Recorder } from './platform/recorder.ts';
+import { copyText } from './platform/clipboard.ts';
+import { files as desktopFiles } from './platform/files.ts';
+import { local } from './platform/local.ts';
+import {
+	recorder as desktopRecorder,
+	HEARD,
+	type Recorder,
+} from './platform/recorder.ts';
 
-// Keep a snapshot because Bun updates the imported bindings when mocked.
-const realPlatform = { ...platform };
+// Bun 1.4.3 changes live bindings and leaves module mocks in place after this file.
+const originals = {
+	copyText,
+	files: desktopFiles,
+	local,
+	recorder: desktopRecorder,
+};
 
 // Runes in `.svelte.ts` need Svelte's compiler before Bun can run them.
 plugin({
@@ -110,18 +121,24 @@ const recorder = {
 let dictation: typeof Dictation;
 
 beforeAll(async () => {
-	mock.module('./platform', () => ({
-		...realPlatform,
-		files: { ...realPlatform.files, ...files },
-		recorder: { ...realPlatform.recorder, ...recorder },
+	mock.module('./platform/files.ts', () => ({
+		files: { ...originals.files, ...files },
+	}));
+	mock.module('./platform/recorder.ts', () => ({
+		HEARD,
+		recorder: { ...originals.recorder, ...recorder },
+	}));
+	mock.module('./platform/local.ts', () => ({
 		local: {
-			...realPlatform.local,
+			...originals.local,
 			transcribe: async (source: { kind: string; id: string }) => {
 				const text = later<string>();
 				heard.set(source.id, text);
 				return Ok(await text.promise);
 			},
 		},
+	}));
+	mock.module('./platform/clipboard.ts', () => ({
 		copyText: async (text: string) => {
 			copied.push(text);
 			return Ok(undefined);
@@ -131,7 +148,15 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
-	mock.module('./platform', () => realPlatform);
+	mock.module('./platform/clipboard.ts', () => ({
+		copyText: originals.copyText,
+	}));
+	mock.module('./platform/files.ts', () => ({ files: originals.files }));
+	mock.module('./platform/local.ts', () => ({ local: originals.local }));
+	mock.module('./platform/recorder.ts', () => ({
+		HEARD,
+		recorder: originals.recorder,
+	}));
 });
 
 beforeEach(() => {

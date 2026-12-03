@@ -14,7 +14,7 @@ import { changeMarkdown, readMarkdown } from '@epicenter/core/markdown';
 import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
 import { Ok } from 'wellcrafted/result';
 import { olderThan, recordedAt } from '../feed';
-import { files } from '../platform';
+import { files } from '../platform/files.ts';
 
 const DIR = 'recordings';
 const notePath = (id: string) => `${DIR}/${id}.md`;

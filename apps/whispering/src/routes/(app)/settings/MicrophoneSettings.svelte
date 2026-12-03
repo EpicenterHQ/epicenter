@@ -6,8 +6,7 @@
 -->
 <script lang="ts">
 	import { getDictation } from '#lib/dictation-view.ts';
-	import { recorder } from '#lib/platform/index.ts';
-	import { HEARD } from '#lib/platform/recorder.ts';
+	import { HEARD, recorder } from '#lib/platform/recorder.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { microphonesQueries, settingsQueries } from '#lib/queries.ts';
 	import LevelMeter from '../../LevelMeter.svelte';

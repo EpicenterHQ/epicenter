@@ -49,18 +49,22 @@ import type {
 	Toggled,
 	Trigger,
 } from './dictation-view';
-import { copyText, local, media, paste, recorder, servers } from './platform';
-import type { LocalError, LocalFailure } from './platform/local.ts';
+import { copyText } from './platform/clipboard.ts';
+import { type LocalError, type LocalFailure, local } from './platform/local.ts';
+import { media } from './platform/media.ts';
+import { paste } from './platform/paste.ts';
 import {
 	type EndedReason,
 	HEARD,
 	type RecorderError,
+	recorder,
 	type StoppedRecording,
 } from './platform/recorder.ts';
-import type {
-	AudioSource,
-	ServerError,
-	ServersError,
+import {
+	type AudioSource,
+	type ServerError,
+	type ServersError,
+	servers,
 } from './platform/servers.ts';
 import {
 	queryClient,

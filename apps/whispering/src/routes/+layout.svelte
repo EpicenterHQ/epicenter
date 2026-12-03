@@ -2,7 +2,7 @@
 	The main window and the pill share this stylesheet and need Tauri to run.
 -->
 <script lang="ts">
-	import { isTauri } from '#lib/platform/index.ts';
+	import { isTauri } from '@tauri-apps/api/core';
 	import '../app.css';
 
 	let { children } = $props();
