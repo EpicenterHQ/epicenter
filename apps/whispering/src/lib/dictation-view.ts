@@ -1,10 +1,8 @@
 /**
  * What a screen may know about dictation, apart from how it happens.
  *
- * Screens (Home, the sidebar, the recording strip, the pill) read this and
- * nothing else about a take. `dictation.svelte.ts` is the real one: it
- * records, transcribes, and delivers. The preview page hands the same
- * screens a made-up one, so every state can be seen without a microphone.
+ * The main window reads the live take from `dictation.svelte.ts`. The
+ * pill window reads the state sent by the main window.
  *
  * Screens run window actions by name through `perform`. The main window's
  * layout supplies the view and decides what to toast from failures and

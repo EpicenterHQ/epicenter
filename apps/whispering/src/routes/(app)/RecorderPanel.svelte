@@ -6,8 +6,6 @@
 	sentence's place, and a Stop button appears. A strip under that holds
 	the microphone it records from on the left and, on the right, what
 	became of the latest take. A take that went wrong gets a line of its own.
-	It reads dictation through `DictationView` so the preview page can show
-	each state.
 -->
 <script lang="ts">
 	import { Button } from '@epicenter/ui/button';

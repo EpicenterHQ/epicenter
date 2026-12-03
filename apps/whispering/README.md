@@ -68,7 +68,7 @@ src/
   app.css                    the shared Epicenter styles, then Whispering's own colors
   routes/                    screens: read through queries, write through mutations
     +layout.svelte           what every window shares: the stylesheet
-    Pill.svelte              the floating pill, shared by its window and the preview
+    Pill.svelte              the contents of the floating pill
     pill/                    the pill's own window; shows what the main window sends
     (app)/                   the main window (a route group: no part of any address)
       +layout.svelte         the sidebar frame; sets the real DictationView, maps the shortcuts, shows the toasts
@@ -79,7 +79,6 @@ src/
       Page.svelte            a page that scrolls as one column, under its name
       PageHeader.svelte      a page's name and the line under it
       settings/<section>/    one page per settings section, built of SettingsSection and SettingsRow
-      preview/               development only: the screens fed a made-up dictation
   lib/
     actions.ts               every action as an Epicenter action: the window's, run by name, and the ones only the command calls
     run.ts                   finds, checks and runs an action by name; `call` answers the command
@@ -397,8 +396,6 @@ again so the model cannot undo them.
   the settings sections. Its titles, icons and groups live in its palette
   table, which does not compile until a new window action has a row; the
   action descriptions are for the `whispering` command and agents.
-  The preview supplies a made-up view with inert actions, so the same
-  screens can show sample states without a microphone.
   Refused: screens importing the live `dictation.svelte.ts` module, which
   couples their display to a real microphone, and forms the palette
   built from an action's

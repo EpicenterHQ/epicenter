@@ -5,7 +5,6 @@
 -->
 <script lang="ts">
 	import * as Sidebar from '@epicenter/ui/sidebar';
-	import FlaskConicalIcon from '@lucide/svelte/icons/flask-conical';
 	import { page } from '$app/state';
 	import studioMicrophone from '#lib/assets/studio-microphone.png';
 	import { getDictation } from '#lib/dictation-view.ts';
@@ -13,12 +12,7 @@
 
 	const dictation = getDictation();
 
-	const PLACES = [
-		...MAIN_PAGES,
-		SETTINGS_PAGE,
-		// The preview page has no address bar to reach it from in the desktop app.
-		...(import.meta.env.DEV ? [{ label: 'Preview', href: '/preview', icon: FlaskConicalIcon }] : []),
-	];
+	const PLACES = [...MAIN_PAGES, SETTINGS_PAGE];
 
 	const unmet = $derived(dictation.needs().length > 0);
 </script>

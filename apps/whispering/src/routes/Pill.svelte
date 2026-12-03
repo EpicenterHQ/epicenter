@@ -1,9 +1,8 @@
 <!--
 	The floating pill: a take seen from any app, in one line. It is drawn in
-	its own small window that never takes focus (`pill/`), and on the
-	preview page. It reads `DictationView` and runs actions through
-	`perform`. In the pill's own window, the view is filled from what the
-	main window sends, and `perform` sends the action back to it.
+	its own small window that never takes focus (`pill/`). The main window
+	supplies the state shown in `DictationView` and receives the actions
+	triggered through `perform`.
 
 	It shows only while something is happening. Recording: the clock, the
 	level, Cancel and Stop. A held key shows "Release" until letting go
