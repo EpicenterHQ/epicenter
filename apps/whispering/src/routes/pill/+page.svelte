@@ -7,7 +7,7 @@
 	import type { DictationView } from '#lib/dictation-view.ts';
 	import { setDictation } from '#lib/dictation-view.ts';
 	import { pill } from '#lib/platform/index.ts';
-	import type { PillState } from '#lib/platform/pill/pill.ts';
+	import type { PillState } from '#lib/platform/pill.ts';
 	import Pill from '../Pill.svelte';
 
 	let state = $state<PillState>({

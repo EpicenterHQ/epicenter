@@ -7,7 +7,7 @@
  * change; the Shortcuts page reads `problem` and pauses.
  */
 import { shortcuts } from './platform';
-import type { ShortcutName } from './platform/shortcuts/shortcuts';
+import type { ShortcutName } from './platform/shortcuts.ts';
 import { isMac, sameShortcut } from './shortcut';
 
 const NONE: Record<ShortcutName, string> = {

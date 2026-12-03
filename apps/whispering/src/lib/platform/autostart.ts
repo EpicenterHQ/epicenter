@@ -2,12 +2,10 @@
 import { invoke } from '@tauri-apps/api/core';
 import { extractErrorMessage } from 'wellcrafted/error';
 import { Err, Ok } from 'wellcrafted/result';
-import type { Autostart } from './autostart';
 
-export const nativeAutostart: Autostart = {
-	available: true,
+export const autostart = {
 	enabled: () => invoke<boolean>('autostart_enabled').catch(() => false),
-	async set(on) {
+	async set(on: boolean) {
 		try {
 			await invoke('autostart_set', { on });
 			return Ok(undefined);

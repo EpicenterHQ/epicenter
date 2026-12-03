@@ -2,8 +2,7 @@
 	Settings · Storage. Where the recordings are, how many, how much room
 	they take, and how long they are kept. Keeping fewer days deletes the
 	older recordings at once, so it asks first and says how many. The folder
-	opens in the file manager on the desktop; a browser's files are its own
-	and no file manager shows them.
+	opens in the file manager.
 -->
 <script lang="ts">
 	import { Button } from '@epicenter/ui/button';
@@ -75,14 +74,14 @@
 	}
 
 	async function reveal() {
-		const shown = await files.reveal?.();
-		if (shown?.error) toast.error('Could not open the folder', { description: shown.error.message });
+		const shown = await files.reveal();
+		if (shown.error) toast.error('Could not open the folder', { description: shown.error.message });
 	}
 </script>
 
 <svelte:head><title>Storage · Whispering</title></svelte:head>
 
-<SettingsSection title="Storage" description="Each recording is a Markdown note and an audio file, kept in {files.keptIn}.">
+<SettingsSection title="Storage" description="Each recording is a Markdown note and an audio file, kept in this app's data folder.">
 	<SettingsRow label="Recordings">
 		<span class="text-sm tabular-nums">{count.toLocaleString()}</span>
 	</SettingsRow>
@@ -103,15 +102,7 @@
 			</Select.Content>
 		</Select.Root>
 	</SettingsRow>
-	{#if files.reveal}
-		<SettingsRow label="The folder" description="Plain files you can open, copy and back up.">
-			<Button variant="outline" size="sm" onclick={reveal}><FolderOpenIcon /> Open the folder</Button>
-		</SettingsRow>
-	{:else}
-		<SettingsRow
-			label="The folder"
-			description="A browser keeps these files where no file manager shows them. The desktop app keeps them in a folder you can open."
-			disabled
-		/>
-	{/if}
+	<SettingsRow label="The folder" description="Plain files you can open, copy and back up.">
+		<Button variant="outline" size="sm" onclick={reveal}><FolderOpenIcon /> Open the folder</Button>
+	</SettingsRow>
 </SettingsSection>

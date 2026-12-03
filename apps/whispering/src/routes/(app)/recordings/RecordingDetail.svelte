@@ -22,7 +22,6 @@
 	import { type Recording, recordings } from '#lib/data/recordings.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { formatDuration } from '#lib/feed.ts';
-	import { files } from '#lib/platform/index.ts';
 	import { queryClient, recordingsMutations } from '#lib/queries.ts';
 
 	let { recording }: { recording: Recording } = $props();
@@ -83,7 +82,7 @@
 	function confirmDelete() {
 		confirmationDialog.open({
 			title: 'Delete this recording?',
-			description: `Its audio and transcript are deleted from ${files.keptIn}.`,
+			description: "Its audio and transcript are deleted from this app's data folder.",
 			confirm: { text: 'Delete', variant: 'destructive' },
 			onConfirm: async () => {
 				dictation.forget(recording.id);
@@ -156,6 +155,6 @@
 		<dt>Audio</dt>
 		<dd class="truncate font-mono">{recording.audio ?? 'none'}</dd>
 		<dt>Kept in</dt>
-		<dd>{files.keptIn}</dd>
+		<dd>this app's data folder</dd>
 	</dl>
 </article>

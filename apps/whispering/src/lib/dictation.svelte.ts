@@ -50,18 +50,18 @@ import type {
 	Trigger,
 } from './dictation-view';
 import { copyText, local, media, paste, recorder, servers } from './platform';
-import type { LocalError, LocalFailure } from './platform/local/local';
+import type { LocalError, LocalFailure } from './platform/local.ts';
 import {
 	type EndedReason,
 	HEARD,
 	type RecorderError,
 	type StoppedRecording,
-} from './platform/recorder/recorder';
+} from './platform/recorder.ts';
 import type {
 	AudioSource,
 	ServerError,
 	ServersError,
-} from './platform/servers/servers';
+} from './platform/servers.ts';
 import {
 	queryClient,
 	recordingsMutations,
@@ -184,8 +184,6 @@ function needsOf(error: HeardError) {
 			return 'Needs a key';
 		case 'ModelMissing':
 			return 'Needs a model';
-		case 'Unavailable':
-			return 'Needs a server';
 		default:
 			return undefined;
 	}
@@ -461,8 +459,7 @@ function createDictation() {
 	 */
 	async function deliver(id: string, text: string, told: Delivered) {
 		const settings = await currentSettings();
-		const pasting =
-			settings['output.paste'] && paste.available && !document.hasFocus();
+		const pasting = settings['output.paste'] && !document.hasFocus();
 		const copied = await copyText(text);
 		if (copied.error !== null) {
 			settle({

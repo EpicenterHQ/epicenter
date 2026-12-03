@@ -1,6 +1,6 @@
 /**
  * Recordings, in `recordings/`. A recording is two files by id: its audio,
- * `<id>.webm` from the desktop recorder or `<id>.m4a` from Safari's, and its
+ * `<id>.webm` for new takes or `<id>.m4a` in existing folders, and its
  * note, `<id>.md`, whose front matter holds `durationMs` and whose body is
  * the transcript: the text the person got. When cleanup changed that text,
  * front matter also holds `original`, the server's own words. Either file

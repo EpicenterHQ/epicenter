@@ -8,7 +8,6 @@
 	import type { WindowActionName } from '#lib/actions.ts';
 	import type { Settings } from '#lib/data/settings.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
-	import { shortcuts } from '#lib/platform/index.ts';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
 	import { MAIN_PAGES, SETTINGS_PAGE, SETTINGS_SECTIONS } from './navigation';
 
@@ -103,7 +102,7 @@
 								>
 									<item.icon />
 									{item.title}
-									{#if shortcuts.available && item.shortcut}
+									{#if item.shortcut}
 										<Command.Shortcut>{shortcutLabel(item.shortcut, isMac())}</Command.Shortcut>
 									{/if}
 								</Command.Item>

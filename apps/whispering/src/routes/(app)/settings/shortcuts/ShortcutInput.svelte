@@ -15,7 +15,6 @@
 		id,
 		keys,
 		removable = false,
-		disabled = false,
 		onchange,
 	}: {
 		id?: string;
@@ -23,7 +22,6 @@
 		keys: string;
 		/** Whether the shortcut may be turned off. */
 		removable?: boolean;
-		disabled?: boolean;
 		/** Hears the new shortcut, or an empty string when it is removed. */
 		onchange: (keys: string) => void;
 	} = $props();
@@ -56,7 +54,6 @@
 	size="sm"
 	class="min-w-24"
 	aria-label={reading ? 'Press the new shortcut' : `Change shortcut${keys ? `, now ${shortcutLabel(keys, isMac())}` : ''}`}
-	{disabled}
 	onclick={() => (reading = !reading)}
 	onblur={() => (reading = false)}
 >
@@ -69,7 +66,7 @@
 	{/if}
 </Button>
 {#if removable && keys && !reading}
-	<Button variant="ghost" size="icon-sm" aria-label="Remove this shortcut" {disabled} onclick={() => onchange('')}>
+	<Button variant="ghost" size="icon-sm" aria-label="Remove this shortcut" onclick={() => onchange('')}>
 		<XIcon />
 	</Button>
 {/if}

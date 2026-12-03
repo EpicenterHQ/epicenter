@@ -12,7 +12,7 @@ import { compileModule } from 'svelte/compiler';
 import { Ok } from 'wellcrafted/result';
 import { expectOk } from 'wellcrafted/testing';
 import type { dictation as Dictation } from './dictation.svelte';
-import type { Recorder } from './platform/recorder/recorder';
+import type { Recorder } from './platform/recorder.ts';
 
 // Runes in `.svelte.ts` need Svelte's compiler before Bun can run them.
 plugin({
@@ -53,7 +53,6 @@ const stored = new Map<string, string>([
 	],
 ]);
 const files = {
-	keptIn: 'memory',
 	list: async (dir: string) =>
 		Ok(
 			[...stored.keys()]
@@ -118,7 +117,6 @@ beforeAll(async () => {
 		},
 		servers: {},
 		media: { pause: async () => [], resume: async () => {} },
-		paste: { available: false },
 		copyText: async (text: string) => {
 			copied.push(text);
 			return Ok(undefined);

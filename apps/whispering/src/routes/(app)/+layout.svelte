@@ -32,9 +32,9 @@
 		type Outcome,
 		setDictation,
 	} from '#lib/dictation-view.ts';
-	import { copyText, local, outside, paste, pill, shortcuts } from '#lib/platform/index.ts';
-	import type { EndedReason } from '#lib/platform/recorder/recorder.ts';
-	import type { ShortcutName } from '#lib/platform/shortcuts/shortcuts.ts';
+	import { copyText, outside, pill, shortcuts } from '#lib/platform/index.ts';
+	import type { EndedReason } from '#lib/platform/recorder.ts';
+	import type { ShortcutName } from '#lib/platform/shortcuts.ts';
 	import { createRun } from '#lib/run.ts';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
 	import { shortcutHolds } from '#lib/shortcut-holds.svelte.ts';
@@ -188,13 +188,13 @@
 	const pasteAllowed = createQuery(
 		() => ({
 			...pasteQueries.allowed(),
-			enabled: paste.available && settings.data?.['output.paste'] === true,
+			enabled: settings.data?.['output.paste'] === true,
 			refetchOnWindowFocus: 'always' as const,
 		}),
 		() => queryClient,
 	);
 	const pasteNeed = $derived<Need[]>(
-		settings.data?.['output.paste'] && paste.available && pasteAllowed.data === false
+		settings.data?.['output.paste'] && pasteAllowed.data === false
 			? [
 					{
 						id: 'accessibility',
@@ -214,7 +214,7 @@
 		if (!settings.data) return [];
 		const chosen = transcriber(settings.data);
 		if (chosen?.kind === 'server') return [];
-		if (chosen?.kind === 'local' && local.available) {
+		if (chosen?.kind === 'local') {
 			if (!models.data || models.data.some((model) => model.id === chosen.model && model.downloaded))
 				return [];
 			return [
@@ -239,9 +239,9 @@
 	const holdKeys = $derived(settings.data?.['shortcut.hold'] ?? '');
 	/** The shortcuts as a person reads them; one that is off or not held is left out. */
 	const keys = $derived<Keys>({
-		toggle: shortcuts.available && !shortcutHolds.problem('toggle') ? shortcutLabel(toggleKeys, isMac()) : '',
+		toggle: !shortcutHolds.problem('toggle') ? shortcutLabel(toggleKeys, isMac()) : '',
 		hold:
-			shortcuts.available && holdKeys && !shortcutHolds.problem('hold')
+			holdKeys && !shortcutHolds.problem('hold')
 				? shortcutLabel(holdKeys, isMac())
 				: undefined,
 	});

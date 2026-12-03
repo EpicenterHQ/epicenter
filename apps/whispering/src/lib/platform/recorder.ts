@@ -11,7 +11,20 @@ import {
 } from '@epicenter/recorder/native';
 import { Channel } from '@tauri-apps/api/core';
 import { appLocalDataDir } from '@tauri-apps/api/path';
-import type { Recorder } from './recorder';
+
+export type {
+	EndedReason,
+	Input,
+	RecorderError,
+	StoppedRecording,
+} from '@epicenter/recorder/native';
+
+/**
+ * A level above this is sound. A microphone that sends nothing louder (a
+ * muted one, or one that sends digital silence, about -91 dB) is worth
+ * pointing out.
+ */
+export const HEARD = 0.0005;
 
 /** A channel that hands each level the recorder sends to `onLevel`, and anything else to `onOther`. */
 function levelChannel(
@@ -28,7 +41,7 @@ function levelChannel(
 	return channel;
 }
 
-export const nativeRecorder: Recorder = {
+export const recorder = {
 	/**
 	 * Start recording `id` from `device`. `onLevel` hears its level, from 0 to
 	 * 1, about twenty times a second while it captures. `onEnded` hears a
@@ -71,3 +84,5 @@ export const nativeRecorder: Recorder = {
 		};
 	},
 };
+
+export type Recorder = typeof recorder;
