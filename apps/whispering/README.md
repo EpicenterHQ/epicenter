@@ -340,7 +340,7 @@ The layers answer different questions:
 - **A shortcut is a chord the system holds, and hold to talk is a chord
   held down.** `settings.json` names three (`shortcut.toggle`,
   `shortcut.hold`, `shortcut.handsFree`); Rust holds them and sends each
-  press and release, and `dictation.press` decides what they do. Hold to
+  press and release, and the main window's layout routes each shortcut. Hold to
   talk has no default: the comfortable chords (⌥Space) belong to launchers
   many people run. A new shortcut is refused when it would be lost to
   typing: a key that types needs Control or Command, and Shift alone is

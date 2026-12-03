@@ -29,8 +29,6 @@ import { createContext } from 'svelte';
 import type { InferErrors } from 'wellcrafted/error';
 import type { DictationError, TextError } from './dictation.svelte';
 
-export type { AudioSource } from './platform/servers/servers';
-
 /** What started a take. */
 export type Trigger =
 	/** `toggle-recording`: the Record button, the start-and-stop shortcut, the pill, or another call. */

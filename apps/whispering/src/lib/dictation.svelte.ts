@@ -7,7 +7,7 @@
  *
  * `textOf` answers the text of an audio file and saves, copies, pastes and
  * reports nothing. It and `transcribe` are two sequences over the same
- * steps (`hear`, `replaceWords`, `clean`); neither is built from the other.
+ * steps (`heard` and `clean`).
  *
  * It tells a person nothing. A call answers a Result its caller presents;
  * what happens after a call returned is `outcome()`; what nobody waits on
@@ -43,8 +43,8 @@ import {
 } from './data/settings';
 import { CLEANUP_PROMPT, DICTIONARY } from './data/text-files';
 import type {
-	AudioSource,
 	DictationFailure,
+	FailedReason,
 	Fix,
 	HandsFree,
 	NotCleaned,
@@ -63,7 +63,11 @@ import {
 	type RecorderError,
 	type StoppedRecording,
 } from './platform/recorder/recorder';
-import type { ServerError, ServersError } from './platform/servers/servers';
+import type {
+	AudioSource,
+	ServerError,
+	ServersError,
+} from './platform/servers/servers';
 import {
 	queryClient,
 	recordingsMutations,
@@ -218,39 +222,32 @@ function needsOf(error: HeardError) {
 	}
 }
 
-/*
- * The steps that turn audio into text. They live outside `createDictation`,
- * so they cannot reach a take, `outcome`, `deliver` or `copy`. `textOf` and
- * `transcribe` each run them in their own order: `textOf` uses nothing
- * else, and `transcribe` saves and delivers between and after them.
+/**
+ * The text `chosen` hears in `source`: its own words (`original`), and
+ * those words with the dictionary's replacements (`replaced`), empty when
+ * no speech was heard. The dictionary's words go as hints, with the
+ * language when one is set.
  */
-
-/** The dictionary's hints and replacements; none when it cannot be read. */
-async function readDictionary() {
+async function heard(
+	source: AudioSource,
+	chosen: Transcriber,
+	settings: Settings,
+) {
 	const { data } = await runQuery(
 		queryClient,
 		textFilesQueries.read(DICTIONARY),
 	);
-	return parseDictionary(data ?? '');
-}
-
-/**
- * The transcriber's own words for `source`, before any replacement. The
- * dictionary's words go as hints, with the language when one is set.
- */
-function hear(
-	source: AudioSource,
-	chosen: Transcriber,
-	settings: Settings,
-	words: Dictionary,
-): Promise<Result<string, HeardError>> {
+	const words = parseDictionary(data ?? '');
 	const hints = {
 		prompt: hintPrompt(words.hints),
 		language: settings['transcription.language'] || undefined,
 	};
-	return chosen.kind === 'local'
+	const { data: original, error } = await (chosen.kind === 'local'
 		? local.transcribe(source, chosen.model, hints)
-		: servers.transcribe(source, chosen, hints);
+		: servers.transcribe(source, chosen, hints));
+	if (error !== null) return Err(error);
+	const replaced = original ? replaceWords(original, words.replacements) : '';
+	return Ok({ original, replaced, words });
 }
 
 /** The cleanup server to ask about `replaced`; undefined when cleanup is off or the text is not worth it. */
@@ -302,16 +299,10 @@ async function textOf(path: string): Promise<Result<string, TextFailure>> {
 	const settings = await currentSettings();
 	const chosen = transcriber(settings);
 	if (!chosen) return TextError.NoTranscriber();
-	const words = await readDictionary();
-	const { data: heard, error } = await hear(
-		{ kind: 'file', path },
-		chosen,
-		settings,
-		words,
-	);
-	if (error) return TextError.NotTranscribed({ cause: error });
-	if (!heard) return Ok('');
-	const replaced = replaceWords(heard, words.replacements);
+	const { data, error } = await heard({ kind: 'file', path }, chosen, settings);
+	if (error !== null) return TextError.NotTranscribed({ cause: error });
+	const { original, replaced, words } = data;
+	if (!original) return Ok('');
 	const server = cleanupFor(settings, replaced);
 	return Ok(server ? (await clean(server, replaced, words)).text : replaced);
 }
@@ -377,16 +368,30 @@ function createDictation() {
 		if ((await currentSettings())['output.sounds']) sounds[which]();
 	}
 
+	/** Get the microphone ready to open for a take or a hands-free session. */
+	async function open() {
+		level = 0;
+		silent = false;
+		const { microphone } = await currentSettings();
+		await pauseMedia();
+		return microphone ?? null;
+	}
+
+	/** Clear the take once the recorder stops. */
+	function close({ resetLevel = false, playSound = true } = {}) {
+		take = { kind: 'idle' };
+		if (resetLevel) level = 0;
+		resumeMedia();
+		if (playSound) void sound('stop');
+	}
+
 	/** Open the microphone for a take; answers once it records, or why it does not. */
 	async function start(trigger: Trigger): Answer<Toggled> {
 		take = { kind: 'starting' };
-		level = 0;
-		silent = false;
 		let heardAt = Date.now();
-		const { microphone } = await currentSettings();
-		await pauseMedia();
+		const device = await open();
 		const { error } = await recorder.start(timeId(), {
-			device: microphone ?? null,
+			device,
 			onEnded: (reason) => {
 				tell({ kind: 'ended', handsFree: false, reason });
 				void stop().then(unanswered);
@@ -422,9 +427,7 @@ function createDictation() {
 		if (take.kind !== 'recording') return Ok({ recording: false });
 		take = { kind: 'stopping' };
 		const { data, error } = await recorder.stop();
-		take = { kind: 'idle' };
-		resumeMedia();
-		void sound('stop');
+		close();
 		if (error) return DictationError.RecordingNotFinished({ cause: error });
 		return keep(data);
 	}
@@ -521,13 +524,10 @@ function createDictation() {
 		if (!handsFree || listening || take.kind !== 'idle')
 			return Ok({ listening });
 		listening = true;
-		level = 0;
-		silent = false;
 		session = [];
-		const { microphone } = await currentSettings();
-		await pauseMedia();
+		const device = await open();
 		const { error } = await handsFree.start({
-			device: microphone ?? null,
+			device,
 			onLevel: (next) => {
 				level = next;
 			},
@@ -560,10 +560,7 @@ function createDictation() {
 		listening = false;
 		if (take.kind === 'recording') take = { kind: 'stopping' };
 		const { data, error } = await handsFree.stop();
-		take = { kind: 'idle' };
-		level = 0;
-		resumeMedia();
-		void sound('stop');
+		close({ resetLevel: true });
 		if (error) return DictationError.RecordingNotFinished({ cause: error });
 		if (data) {
 			const { error } = await keepHeard(data);
@@ -622,36 +619,17 @@ function createDictation() {
 			};
 			return;
 		}
-		if (!pasting) {
-			outcome = {
-				kind: 'delivered',
-				id,
-				to: 'clipboard',
-				at: Date.now(),
-				voice,
-				...told,
-			};
-			return;
-		}
-		const pasted = await paste.press();
-		if (pasted.error) {
-			outcome = {
-				kind: 'copiedInstead',
-				id,
-				why: pasted.error.message,
-				voice,
-				...told,
-			};
-			return;
-		}
-		outcome = {
-			kind: 'delivered',
-			id,
-			to: 'cursor',
-			at: Date.now(),
-			voice,
-			...told,
-		};
+		const pasted = pasting ? await paste.press() : undefined;
+		outcome = pasted?.error
+			? { kind: 'copiedInstead', id, why: pasted.error.message, voice, ...told }
+			: {
+					kind: 'delivered',
+					id,
+					to: pasting ? 'cursor' : 'clipboard',
+					at: Date.now(),
+					voice,
+					...told,
+				};
 	}
 
 	/**
@@ -678,20 +656,15 @@ function createDictation() {
 			turn?: Promise<unknown>;
 		} = {},
 	) {
+		function fail(reason: FailedReason, label: string, why: string, fix?: Fix) {
+			outcome = { kind: 'failed', reason, id, label, why, fix, voice };
+		}
+
 		const settings = await currentSettings();
 		const chosen = transcriber(settings);
 		if (!chosen) {
 			const { message, fix } = TextError.NoTranscriber().error;
-			outcome = {
-				kind: 'failed',
-				reason: 'noTranscriber',
-				id,
-				label: 'Needs a server',
-				why: message,
-				fix,
-				voice,
-			};
-			return;
+			return fail('noTranscriber', 'Needs a server', message, fix);
 		}
 		if (transcribing.has(id)) return;
 		transcribing.add(id);
@@ -700,51 +673,27 @@ function createDictation() {
 		// is written for it after that.
 		const gone = () => !transcribing.has(id);
 		try {
-			const words = await readDictionary();
-			const { data: heard, error } = await hear(
+			const { data, error } = await heard(
 				{ kind: 'recording', id },
 				chosen,
 				settings,
-				words,
 			);
 			if (gone()) return;
-			if (error) {
+			if (error !== null) {
 				const needs = needsOf(error);
-				outcome = {
-					kind: 'failed',
-					reason: 'notTranscribed',
-					id,
-					label: needs ?? 'Not transcribed',
-					why: error.message,
-					fix: needs ? SERVER_SETTINGS : undefined,
-					voice,
-				};
-				return;
+				return fail(
+					'notTranscribed',
+					needs ?? 'Not transcribed',
+					error.message,
+					needs ? SERVER_SETTINGS : undefined,
+				);
 			}
-			if (!heard) {
-				outcome = {
-					kind: 'failed',
-					reason: 'noSpeech',
-					id,
-					label: 'No speech heard',
-					why: 'No speech was heard.',
-					voice,
-				};
-				return;
-			}
-			const replaced = replaceWords(heard, words.replacements);
-			const saved = await save({ id, transcript: replaced, original: heard });
-			if (saved.error) {
-				outcome = {
-					kind: 'failed',
-					reason: 'transcriptNotSaved',
-					id,
-					label: 'Not saved',
-					why: saved.error.message,
-					voice,
-				};
-				return;
-			}
+			const { original, replaced, words } = data;
+			if (!original)
+				return fail('noSpeech', 'No speech heard', 'No speech was heard.');
+			const saved = await save({ id, transcript: replaced, original });
+			if (saved.error)
+				return fail('transcriptNotSaved', 'Not saved', saved.error.message);
 
 			let delivered = replaced;
 			/** Why the text went out without cleanup, when cleanup was asked to run. */
@@ -763,7 +712,7 @@ function createDictation() {
 					const saved = await save({
 						id,
 						transcript: delivered,
-						original: heard,
+						original,
 					});
 					if (saved.error)
 						unanswered(
@@ -776,7 +725,7 @@ function createDictation() {
 			if (gone()) return;
 			await deliver(id, delivered, voice, {
 				notCleaned,
-				original: !notCleaned && delivered !== heard ? heard : undefined,
+				original: !notCleaned && delivered !== original ? original : undefined,
 			});
 		} finally {
 			transcribing.delete(id);
@@ -789,8 +738,7 @@ function createDictation() {
 		if (take.kind !== 'recording' || listening) return Ok({ cancelled: false });
 		take = { kind: 'stopping' };
 		const { data, error } = await recorder.stop();
-		take = { kind: 'idle' };
-		resumeMedia();
+		close({ playSound: false });
 		if (error) return DictationError.RecordingNotStopped({ cause: error });
 		const removed = await runMutation(queryClient, recordingsMutations.delete, {
 			id: data.id,
@@ -900,10 +848,6 @@ function createDictation() {
 		/** Transcribe the recording `id`, then clean up, save and copy its text. */
 		transcribe: (id: string) => void transcribe(id),
 
-		/**
-		 * The text of a recording or an audio file, cleaned up as a take's
-		 * is, and nothing more: it is not saved, copied or pasted.
-		 */
 		textOf,
 
 		/**
