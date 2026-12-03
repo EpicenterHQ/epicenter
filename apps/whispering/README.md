@@ -196,6 +196,13 @@ The layers answer different questions:
   dictionary's replacements still apply to its text. Refused: a server as
   the only way, which left a new install doing nothing until an address
   and a key were typed in.
+- **The first on-device take after installing or updating Whispering lands
+  seconds late on macOS.** macOS compiles the Metal shaders that
+  transcribe.cpp ships as source. Later takes are fast because macOS caches
+  the compiled shaders, even across launches. The fix belongs in
+  transcribe.cpp, which can ship precompiled shaders. Refused: warming up
+  the GPU at launch. It adds a command and a trigger and spends CPU time
+  compiling shaders for people who never transcribe on this computer.
 - **An audio file outside the app's folder is read by Rust, named by its
   absolute path.** `servers.rs` and `local.rs` take a recording's id or a
   file's path (`audio.rs`) and read either one themselves, so the page's
