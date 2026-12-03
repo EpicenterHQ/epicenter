@@ -2,7 +2,6 @@
 	import * as Command from '@epicenter/ui/command';
 	import * as Dialog from '@epicenter/ui/dialog';
 	import CopyIcon from '@lucide/svelte/icons/copy';
-	import EarIcon from '@lucide/svelte/icons/ear';
 	import MicIcon from '@lucide/svelte/icons/mic';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { goto } from '$app/navigation';
@@ -27,12 +26,11 @@
 	const dictation = getDictation();
 	const { perform } = dictation;
 	const recording = $derived(dictation.take().kind === 'recording');
-	const listening = $derived(dictation.handsFree().kind === 'listening');
 	/** Every window action as the palette shows it; a new one does not compile until it has a row. */
 	const palette: Record<WindowActionName, PaletteItem> = $derived({
 		'toggle-recording': {
 			group: 'Recording',
-			title: recording ? 'Stop recording' : listening ? 'Stop listening' : 'Start recording',
+			title: recording ? 'Stop recording' : 'Start recording',
 			icon: MicIcon,
 			shortcut: settings?.['shortcut.toggle'],
 		},
@@ -41,12 +39,6 @@
 			title: 'Cancel recording',
 			icon: XIcon,
 			shortcut: settings?.['shortcut.escapeCancels'] ? 'Escape' : undefined,
-		},
-		'toggle-hands-free': {
-			group: 'Recording',
-			title: listening ? 'Turn off hands-free' : 'Turn on hands-free',
-			icon: EarIcon,
-			shortcut: settings?.['shortcut.handsFree'],
 		},
 		'copy-latest': {
 			group: 'Transcripts',

@@ -16,12 +16,7 @@ import {
 import { runMutation, runQuery } from 'wellcrafted/query';
 import type { Result } from 'wellcrafted/result';
 import { SCHEMA } from './data/settings';
-import type {
-	DictationFailure,
-	HandsFree,
-	TextFailure,
-	Toggled,
-} from './dictation-view';
+import type { DictationFailure, TextFailure, Toggled } from './dictation-view';
 import { copyText } from './platform';
 import { queryClient, recordingsQueries, settingsMutations } from './queries';
 
@@ -29,10 +24,6 @@ import { queryClient, recordingsQueries, settingsMutations } from './queries';
 type Dictation = {
 	toggle(): Promise<Result<Toggled, DictationFailure>>;
 	cancel(): Promise<Result<{ cancelled: boolean }, DictationFailure>>;
-	setHandsFree(
-		on: boolean,
-	): Promise<Result<{ listening: boolean }, DictationFailure>>;
-	handsFree(): HandsFree;
 	textOf(path: string): Promise<Result<string, TextFailure>>;
 };
 
@@ -67,7 +58,6 @@ const SetError = defineErrors({
 const NOT_SETTABLE = [
 	'shortcut.toggle',
 	'shortcut.hold',
-	'shortcut.handsFree',
 	'shortcut.escapeCancels',
 ] as const satisfies (keyof typeof SCHEMA.properties)[];
 
@@ -86,12 +76,6 @@ function windowActions(dictation: Dictation) {
 			description: 'Stop the take under way and keep nothing',
 			input: {},
 			run: () => dictation.cancel(),
-		}),
-		'toggle-hands-free': defineAction({
-			description: 'Turn hands-free on, or off',
-			input: {},
-			run: () =>
-				dictation.setHandsFree(dictation.handsFree().kind !== 'listening'),
 		}),
 		'copy-latest': defineAction({
 			description: 'Copy the latest transcript',

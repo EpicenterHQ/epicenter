@@ -43,8 +43,7 @@
 <SettingsSection title="When a take is ready" description="The text is always copied to the clipboard.">
 	<SettingsRow
 		label="Paste it where I am typing"
-		description={desktopOnly ??
-			'Presses the paste keys in the app in front. With Hands-free on, everything the microphone hears as speech is typed there.'}
+		description={desktopOnly ?? 'Presses the paste keys in the app in front.'}
 		for="to-cursor"
 		disabled={!paste.available}
 		error={blocked ? 'macOS has not allowed Whispering to paste yet. Until it does, the text stays on the clipboard.' : undefined}
@@ -64,7 +63,7 @@
 <SettingsSection title="While recording">
 	<SettingsRow
 		label="Pause music and video"
-		description={desktopOnly ?? 'Resumes after the take, and only if something was playing. With Hands-free on, it stays paused while Whispering listens.'}
+		description={desktopOnly ?? 'Resumes after the take, and only if something was playing.'}
 		for="pause-media"
 		disabled={!paste.available}
 	>
@@ -90,7 +89,7 @@
 	</SettingsRow>
 	<SettingsRow
 		label="Play start and stop sounds"
-		description="A short note as a take starts and as it ends. With Hands-free on, as listening starts and ends."
+		description="A short note as a take starts and as it ends."
 		for="sounds"
 	>
 		<Switch

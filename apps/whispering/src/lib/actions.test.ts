@@ -35,8 +35,6 @@ beforeAll(async () => {
 		actions = createActions({
 			toggle: async () => Ok({ recording: true }),
 			cancel: async () => Ok({ cancelled: false }),
-			setHandsFree: async () => Ok({ listening: false }),
-			handsFree: () => ({ kind: 'off' }),
 			textOf: async (path) => {
 				asked.push(path);
 				return Ok('hello');

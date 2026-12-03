@@ -13,7 +13,6 @@
  * 	"microphone": null,
  * 	"shortcut.toggle": "CommandOrControl+Shift+Semicolon",
  * 	"shortcut.hold": "",
- * 	"shortcut.handsFree": "",
  * 	"shortcut.escapeCancels": true,
  * 	"output.paste": false,
  * 	"output.pauseMedia": false,
@@ -88,9 +87,6 @@ export const SCHEMA = Type.Object({
 		default: 'CommandOrControl+Shift+Semicolon',
 	}),
 	'shortcut.hold': Type.String({
-		default: '',
-	}),
-	'shortcut.handsFree': Type.String({
 		default: '',
 	}),
 	'shortcut.escapeCancels': Type.Boolean({

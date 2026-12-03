@@ -6,9 +6,9 @@
 	main window sends, and `perform` sends the action back to it.
 
 	It shows only while something is happening. Recording: the clock, the
-	level, Cancel and Stop; a held key shows "Release" and no buttons, since letting go
-	stops it. Hands-free: listening, with Stop. Then saving, transcribing,
-	cleaning up, and where the text went. A clean delivery steps aside after
+	level, Cancel and Stop. A held key shows "Release" until letting go
+	stops the take. The pill then shows saving, transcribing, cleaning up,
+	and where the text went. A clean delivery steps aside after
 	a moment, because the text is its own confirmation; a fallback or a
 	failure stays until clicked or the next take, so it is not missed.
 	Clicking the pill opens Whispering: at the microphone settings while it
@@ -48,7 +48,6 @@
 	const { perform } = dictation;
 	const take = $derived(dictation.take());
 	const outcome = $derived(dictation.outcome());
-	const listening = $derived(dictation.handsFree().kind === 'listening');
 
 	/** The `at` of the last delivery whose moment has passed. */
 	let retired = $state<number>();
@@ -61,14 +60,13 @@
 
 	const hidden = $derived(
 		take.kind === 'idle' &&
-			!listening &&
 			(outcome.kind === 'none' || (outcome.kind === 'delivered' && retired === outcome.at)),
 	);
 	$effect(() => onshownchange?.(!hidden));
 
 	/** The pill is as wide as its words, except while there is a level to show. */
-	const wide = $derived(take.kind === 'recording' || (listening && take.kind === 'idle'));
-	const failed = $derived(take.kind === 'idle' && !listening && outcome.kind === 'failed');
+	const wide = $derived(take.kind === 'recording');
+	const failed = $derived(take.kind === 'idle' && outcome.kind === 'failed');
 
 	const silent = $derived(take.kind === 'recording' && dictation.silent());
 
@@ -108,14 +106,6 @@
 			{:else if take.kind !== 'idle'}
 				<Spinner class="text-white/70" />
 				<span>{take.kind === 'starting' ? 'Starting' : 'Saving'}</span>
-			{:else if listening}
-				{#if outcome.kind === 'transcribing'}
-					<Spinner class="size-3 shrink-0 text-white/60" />
-				{:else}
-					<span class="size-2.5 shrink-0 rounded-full border-2 border-white/50" aria-hidden="true"></span>
-				{/if}
-				<span class="shrink-0 text-white/70">Listening</span>
-				<LevelMeter level={dictation.level()} class="h-5 flex-1 text-white/50" />
 			{:else if outcome.kind === 'transcribing'}
 				<Spinner class="text-white/70" />
 				<span>{dictation.isCleaning(outcome.id) ? 'Cleaning up' : 'Transcribing'}</span>
@@ -131,31 +121,20 @@
 			{/if}
 		</button>
 
-		{#if take.kind === 'recording' && take.trigger !== 'hold'}
-			{#if take.trigger !== 'voice'}
-				<button
-					type="button"
-					class={cn(BUTTON, 'bg-white/10 hover:bg-white/20 hover:text-white')}
-					aria-label="Cancel"
-					onclick={() => perform('cancel-recording')}
-				>
-					<XIcon class="size-4" />
-				</button>
-			{/if}
+		{#if take.kind === 'recording' && take.trigger === 'toggle'}
 			<button
 				type="button"
-				class={cn(BUTTON, 'bg-red-500/60 text-white hover:bg-red-500/80')}
-				aria-label={take.trigger === 'voice' ? 'Stop listening' : 'Stop'}
-				onclick={() => perform(take.trigger === 'voice' ? 'toggle-hands-free' : 'toggle-recording')}
+				class={cn(BUTTON, 'bg-white/10 hover:bg-white/20 hover:text-white')}
+				aria-label="Cancel"
+				onclick={() => perform('cancel-recording')}
 			>
-				<SquareIcon class="size-3.5" />
+				<XIcon class="size-4" />
 			</button>
-		{:else if listening && take.kind === 'idle'}
 			<button
 				type="button"
 				class={cn(BUTTON, 'bg-red-500/60 text-white hover:bg-red-500/80')}
-				aria-label="Stop listening"
-				onclick={() => perform('toggle-hands-free')}
+				aria-label="Stop"
+				onclick={() => perform('toggle-recording')}
 			>
 				<SquareIcon class="size-3.5" />
 			</button>
