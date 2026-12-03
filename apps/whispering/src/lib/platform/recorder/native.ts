@@ -61,7 +61,7 @@ export const nativeRecorder: Recorder = {
 	 * Open `device` to hear its level on `onLevel`, recording nothing.
 	 * Answers the function that closes it.
 	 */
-	async listen(device: string | null, onLevel: (level: number) => void) {
+	async meter(device: string | null, onLevel: (level: number) => void) {
 		const opened = await commands.openMeter(device, levelChannel(onLevel));
 		if (opened.error) return opened;
 		const { id } = opened.data;

@@ -48,7 +48,7 @@ export type Recorder = {
 	/** The microphones connected now. */
 	inputs(): Answer<Input[]>;
 	/** Open `device` to hear its level on `onLevel`, recording nothing. Answers the function that closes it. */
-	listen(
+	meter(
 		device: string | null,
 		onLevel: (level: number) => void,
 	): Answer<() => void>;

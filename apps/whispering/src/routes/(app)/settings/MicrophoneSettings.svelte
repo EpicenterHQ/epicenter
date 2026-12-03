@@ -37,7 +37,7 @@
 		let close: (() => void) | undefined;
 		let gone = false;
 		void recorder
-			.listen(device, (next) => {
+			.meter(device, (next) => {
 				level = next;
 				if (next > HEARD) heard = true;
 			})

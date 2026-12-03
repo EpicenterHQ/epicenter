@@ -277,7 +277,7 @@ async function textOf(path: string): Promise<Result<string, TextFailure>> {
 }
 
 function createDictation() {
-	let mic = $state<Take>({ kind: 'idle' });
+	let mic = $state.raw<Take>({ kind: 'idle' });
 	let outcome = $state<Outcome>({ kind: 'none' });
 	/**
 	 * The recordings whose audio is with the server now. It is apart from
@@ -369,8 +369,7 @@ function createDictation() {
 			},
 		});
 		if (error) {
-			mic = { kind: 'idle' };
-			resumeMedia();
+			close({ playSound: false });
 			return DictationError.RecordingNotStarted({ cause: error });
 		}
 		// Timed from here, when the microphone is open: the clock, and a hold's
