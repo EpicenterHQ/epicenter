@@ -32,7 +32,7 @@
 		type Outcome,
 		setDictation,
 	} from '#lib/dictation-view.ts';
-	import { local, outside, paste, pill, shortcuts } from '#lib/platform/index.ts';
+	import { copyText, local, outside, paste, pill, shortcuts } from '#lib/platform/index.ts';
 	import type { EndedReason } from '#lib/platform/recorder/recorder.ts';
 	import type { ShortcutName } from '#lib/platform/shortcuts/shortcuts.ts';
 	import { createRun, setActions } from '#lib/run.ts';
@@ -103,7 +103,7 @@
 
 	/** Copy a take's original words, the server's own, instead of the cleaned-up text. */
 	async function copyOriginal(text: string) {
-		const copied = await dictation.copy(text);
+		const copied = await copyText(text);
 		if (copied.error) return showFailure(copied.error, 'Could not copy the original');
 		toast.success('Copied the original');
 	}

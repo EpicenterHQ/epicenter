@@ -15,13 +15,9 @@
  */
 import { timeId } from '@epicenter/core/time';
 import { SvelteSet } from 'svelte/reactivity';
-import {
-	defineErrors,
-	extractErrorMessage,
-	type InferErrors,
-} from 'wellcrafted/error';
+import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
 import { runMutation, runQuery } from 'wellcrafted/query';
-import { Err, Ok, type Result, tryAsync } from 'wellcrafted/result';
+import { Err, Ok, type Result } from 'wellcrafted/result';
 import {
 	cleanupInstructions,
 	cleanupTimeoutMs,
@@ -164,14 +160,6 @@ export const DictationError = defineErrors({
 		message: extractErrorMessage(cause),
 	}),
 });
-const CopyError = defineErrors({
-	CopyFailed: ({ cause }: { cause: unknown }) => ({
-		message: `The transcript is saved, but it could not be copied: ${extractErrorMessage(cause)}`,
-		cause,
-	}),
-});
-export type CopyFailed = InferErrors<typeof CopyError>;
-
 /** A dictation call's answer. */
 type Answer<T> = Promise<Result<T, DictationFailure>>;
 
@@ -619,14 +607,14 @@ function createDictation() {
 		if (voice) session.push(text);
 		const whole = voice ? session.join(' ') : text;
 
-		const copied = await copy(pasting ? piece : whole);
-		if (copied.error) {
+		const copied = await copyText(pasting ? piece : whole);
+		if (copied.error !== null) {
 			settle({
 				kind: 'failed',
 				reason: 'notCopied',
 				id,
 				label: 'Not copied',
-				why: copied.error.message,
+				why: `The transcript is saved, but it could not be copied: ${copied.error.message}`,
 				voice,
 			});
 			return;
@@ -809,14 +797,6 @@ function createDictation() {
 		original?: string;
 	}) => runMutation(queryClient, recordingsMutations.setTranscript, change);
 
-	/** Put `text` on the clipboard. */
-	function copy(text: string): Promise<Result<void, CopyFailed>> {
-		return tryAsync({
-			try: () => copyText(text),
-			catch: (cause) => CopyError.CopyFailed({ cause }),
-		});
-	}
-
 	return {
 		take: () => take,
 		level: () => level,
@@ -851,9 +831,6 @@ function createDictation() {
 				listeners.delete(listener);
 			};
 		},
-
-		/** Copy `text`, such as a take's original words, to the clipboard. */
-		copy,
 
 		/** Whether the recording `id` is with the server now. */
 		isTranscribing(id: string) {

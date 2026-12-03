@@ -14,7 +14,7 @@ import {
 	type InferErrors,
 } from 'wellcrafted/error';
 import { runMutation, runQuery } from 'wellcrafted/query';
-import { type Result, tryAsync } from 'wellcrafted/result';
+import type { Result } from 'wellcrafted/result';
 import { SCHEMA } from './data/settings';
 import type {
 	DictationFailure,
@@ -52,9 +52,7 @@ const CopyLatestError = defineErrors({
 	/** There is no recording yet, or the latest one has no text. */
 	NothingToCopy: ({ why }: { why: string }) => ({ message: why }),
 	/** The clipboard refused the text. */
-	TranscriptNotCopied: ({ cause }: { cause: unknown }) => ({
-		message: extractErrorMessage(cause),
-	}),
+	TranscriptNotCopied: ({ message }: { message: string }) => ({ message }),
 });
 export type CopyLatestFailure = InferErrors<typeof CopyLatestError>;
 
@@ -112,11 +110,11 @@ function windowActions(dictation: Dictation) {
 					return CopyLatestError.NothingToCopy({
 						why: 'The latest recording has no text.',
 					});
-				const { error } = await tryAsync({
-					try: () => copyText(latest.transcript),
-					catch: (cause) => CopyLatestError.TranscriptNotCopied({ cause }),
-				});
-				if (error) return Err(error);
+				const { error } = await copyText(latest.transcript);
+				if (error !== null)
+					return CopyLatestError.TranscriptNotCopied({
+						message: error.message,
+					});
 				return Ok({ id: latest.id });
 			},
 		}),

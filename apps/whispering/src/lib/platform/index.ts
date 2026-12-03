@@ -24,6 +24,8 @@
  */
 import { isTauri } from '@tauri-apps/api/core';
 import { writeText } from '@tauri-apps/plugin-clipboard-manager';
+import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
+import { tryAsync } from 'wellcrafted/result';
 import { browserAutostart } from './autostart/browser';
 import { nativeAutostart } from './autostart/native';
 import { opfsFiles } from './files/opfs';
@@ -57,6 +59,19 @@ export const autostart = desktop ? nativeAutostart : browserAutostart;
 export const paste = desktop ? nativePaste : browserPaste;
 export const shortcuts = desktop ? nativeShortcuts : browserShortcuts;
 export const outside = desktop ? nativeOutside : browserOutside;
-export const copyText = desktop
+const writeClipboard = desktop
 	? writeText
 	: (text: string) => navigator.clipboard.writeText(text);
+
+const ClipboardError = defineErrors({
+	ClipboardNotWritten: ({ cause }: { cause: unknown }) => ({
+		message: extractErrorMessage(cause),
+	}),
+});
+
+export function copyText(text: string) {
+	return tryAsync({
+		try: () => writeClipboard(text),
+		catch: (cause) => ClipboardError.ClipboardNotWritten({ cause }),
+	});
+}
