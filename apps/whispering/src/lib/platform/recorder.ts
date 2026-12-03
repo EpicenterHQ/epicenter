@@ -84,5 +84,3 @@ export const recorder = {
 		};
 	},
 };
-
-export type Recorder = typeof recorder;

@@ -19,6 +19,7 @@ import {
 	type InferErrors,
 } from 'wellcrafted/error';
 import { Err, tryAsync } from 'wellcrafted/result';
+import { isCommandError } from './command-error.ts';
 import type { AudioSource, TranscriptionHints } from './servers.ts';
 
 /** A model Whispering can run here, and whether its file is downloaded. */
@@ -71,16 +72,6 @@ const act = (command: () => Promise<{ error: unknown }>) =>
 		catch: failed,
 	});
 
-/** Whether `cause` is the error `transcribe_local` rejected with. */
-function isLocalError(cause: unknown): cause is LocalError {
-	return (
-		typeof cause === 'object' &&
-		cause !== null &&
-		'name' in cause &&
-		'message' in cause
-	);
-}
-
 export const local = {
 	models: () =>
 		tryAsync({
@@ -120,6 +111,8 @@ export const local = {
 					language: language ?? null,
 				}),
 			catch: (cause) =>
-				isLocalError(cause) ? Err(cause) : LocalFailure.Failed({ cause }),
+				isCommandError<LocalError>(cause)
+					? Err(cause)
+					: LocalFailure.Failed({ cause }),
 		}),
 };

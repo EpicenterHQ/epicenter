@@ -12,6 +12,7 @@ import {
 } from 'wellcrafted/error';
 import { Err, tryAsync } from 'wellcrafted/result';
 import type { Server } from '../transcription-server.ts';
+import { isCommandError } from './command-error.ts';
 
 /** Why a server gave no text, as `ServerError` in `servers.rs` says it. */
 export type ServerError =
@@ -62,24 +63,13 @@ export type AudioSource =
 	| { kind: 'recording'; id: string }
 	| { kind: 'file'; path: string };
 
-/**
- * Whether `cause` is the error a command rejected with. Tauri rejects a
- * command with the error it serialized; an IPC failure arrives as a string.
- */
-function isServerError(cause: unknown): cause is ServerError {
-	return (
-		typeof cause === 'object' &&
-		cause !== null &&
-		'name' in cause &&
-		'message' in cause
-	);
-}
-
 const asked = <T>(command: string, args: Record<string, unknown>) =>
 	tryAsync({
 		try: () => invoke<T>(command, args),
 		catch: (cause) =>
-			isServerError(cause) ? Err(cause) : ServersError.Failed({ cause }),
+			isCommandError<ServerError>(cause)
+				? Err(cause)
+				: ServersError.Failed({ cause }),
 	});
 
 export const servers = {

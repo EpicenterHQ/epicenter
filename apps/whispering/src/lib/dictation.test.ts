@@ -16,18 +16,14 @@ import type { dictation as Dictation } from './dictation.svelte';
 import { copyText } from './platform/clipboard.ts';
 import { files as desktopFiles } from './platform/files.ts';
 import { local } from './platform/local.ts';
-import {
-	recorder as desktopRecorder,
-	HEARD,
-	type Recorder,
-} from './platform/recorder.ts';
+import { HEARD, recorder } from './platform/recorder.ts';
 
 // Bun 1.4.3 changes live bindings and leaves module mocks in place after this file.
 const originals = {
 	copyText,
 	files: desktopFiles,
 	local,
-	recorder: desktopRecorder,
+	recorder,
 };
 
 // Runes in `.svelte.ts` need Svelte's compiler before Bun can run them.
@@ -96,15 +92,17 @@ const files = {
 	size: async () => Ok(0),
 };
 
+type StartOptions = Parameters<typeof recorder.start>[1];
+
 let activeId: string;
-let onEnded: Parameters<Recorder['start']>[1]['onEnded'];
+let onEnded: StartOptions['onEnded'];
 let opening: Promise<void> | undefined;
 let closing: Promise<void> | undefined;
 const heard = new Map<string, ReturnType<typeof later<string>>>();
 const copied: string[] = [];
 
-const recorder = {
-	start: mock(async (id: string, options: Parameters<Recorder['start']>[1]) => {
+const testRecorder = {
+	start: mock(async (id: string, options: StartOptions) => {
 		activeId = id;
 		onEnded = options.onEnded;
 		await opening;
@@ -116,7 +114,7 @@ const recorder = {
 		stored.set(`recordings/${id}.webm`, 'audio');
 		return Ok({ id, durationMs: 1000 });
 	},
-} satisfies Pick<Recorder, 'start' | 'stop'>;
+} satisfies Pick<typeof recorder, 'start' | 'stop'>;
 
 let dictation: typeof Dictation;
 
@@ -126,7 +124,7 @@ beforeAll(async () => {
 	}));
 	mock.module('./platform/recorder.ts', () => ({
 		HEARD,
-		recorder: { ...originals.recorder, ...recorder },
+		recorder: { ...originals.recorder, ...testRecorder },
 	}));
 	mock.module('./platform/local.ts', () => ({
 		local: {
@@ -162,7 +160,7 @@ afterAll(() => {
 beforeEach(() => {
 	opening = undefined;
 	closing = undefined;
-	recorder.start.mockClear();
+	testRecorder.start.mockClear();
 	copied.length = 0;
 });
 
@@ -184,7 +182,7 @@ test('toggle and hold leave the microphone alone while a take is stopping', asyn
 		expect(expectOk(await dictation.toggle())).toEqual({ recording: false });
 		expect(dictation.hold(true)).toBeUndefined();
 		expect(dictation.hold(false)).toBeUndefined();
-		expect(recorder.start).toHaveBeenCalledTimes(1);
+		expect(testRecorder.start).toHaveBeenCalledTimes(1);
 	} finally {
 		closed.settle(undefined);
 		await stopping;
@@ -199,7 +197,7 @@ test('releasing a hold before the microphone opens leaves it idle and discards t
 	const starting = dictation.hold(true);
 	try {
 		await settled();
-		expect(recorder.start).toHaveBeenCalledTimes(1);
+		expect(testRecorder.start).toHaveBeenCalledTimes(1);
 		expect(dictation.take()).toEqual({ kind: 'starting' });
 		dictation.hold(false);
 	} finally {
