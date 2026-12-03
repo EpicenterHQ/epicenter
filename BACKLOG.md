@@ -42,6 +42,27 @@ current code and dirty work: several chats share this checkout.
   - Launch at login through `SMAppService` on a Mac. The login item records
     the program's path today, which breaks when the app moves.
 
+### Hands-free, rebuilt on the Rust-owned take
+
+- Desired result: Dictation starts when a person speaks and ends after a
+  pause, without a key. Removed in
+  [#2840](https://github.com/EpicenterHQ/epicenter/pull/2840) so the take
+  could move into Rust first; git history keeps the old `listen.rs`
+  (earshot voice detection) and its page state.
+- Built after Rust owns the take: voice detection is a second producer of
+  finished takes into the same queue, so it needs no page state. Revisit the
+  whole-session clipboard and the short-phrase floor rather than restoring
+  them.
+
+### A browser version, if one is wanted again
+
+- Removed in [#2841](https://github.com/EpicenterHQ/epicenter/pull/2841):
+  every platform service had a browser twin. The old deployment at
+  whispering.epicenter.so still serves the last browser build, unchanged.
+- If it returns, it runs the Rust core compiled to WebAssembly with browser
+  ports (MediaRecorder, fetch, browser storage, clipboard), with no paste,
+  pill, global shortcuts or command.
+
 ### Text while speaking
 
 - Desired result: Words appear as they are said, in the way Handy does it,
