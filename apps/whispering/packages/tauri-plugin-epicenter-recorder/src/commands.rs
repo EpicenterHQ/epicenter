@@ -21,7 +21,6 @@ use tauri_plugin_fs::FsExt;
 
 use crate::ended::{EndedReason, RecordingSignal};
 use crate::error::RecorderError;
-use crate::meter::OpenedMeter;
 use crate::recorder::{Input, Result, StoppedRecording};
 use crate::Recorders;
 
@@ -99,7 +98,7 @@ pub async fn open_meter<R: Runtime>(
     webview: Webview<R>,
     device: Option<String>,
     levels: Channel<RecordingSignal>,
-) -> Result<OpenedMeter> {
+) -> Result<String> {
     let app = webview.app_handle().clone();
     let owner = webview.label().to_string();
     let recorders = webview.state::<Recorders>();
@@ -132,7 +131,7 @@ pub async fn open_meter<R: Runtime>(
     .await
     .map_err(|error| RecorderError::failed(error.to_string()))??;
     recorders.lock().add_meter(&id, page, &owner, meter)?;
-    Ok(OpenedMeter { id })
+    Ok(id)
 }
 
 /// Close the meter `id` this window opened, releasing its microphone.

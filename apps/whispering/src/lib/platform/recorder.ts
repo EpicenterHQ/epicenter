@@ -77,7 +77,7 @@ export const recorder = {
 	async meter(device: string | null, onLevel: (level: number) => void) {
 		const opened = await commands.openMeter(device, levelChannel(onLevel));
 		if (opened.error) return opened;
-		const { id } = opened.data;
+		const id = opened.data;
 		return {
 			data: () => void commands.closeMeter(id).catch(() => {}),
 			error: null,

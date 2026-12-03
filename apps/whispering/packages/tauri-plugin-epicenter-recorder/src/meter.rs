@@ -83,13 +83,6 @@ impl Level {
     }
 }
 
-/// The id used to close the meter opened by `open_meter`.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct OpenedMeter {
-    pub id: String,
-}
-
 /// One open meter. Dropping it closes the stream and joins its worker, so
 /// the microphone is released by the time the drop returns.
 pub(crate) struct Meter {

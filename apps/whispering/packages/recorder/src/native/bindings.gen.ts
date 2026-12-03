@@ -15,7 +15,7 @@ export const commands = {
 	 *  reloads or the window is destroyed. Nothing is recorded. Microphone access
 	 *  is asked for first, and a denial opens nothing. Returns the id to close.
 	 */
-	openMeter: (device: string | null, levels: Channel<RecordingSignal>) => typedError<OpenedMeter, RecorderError>(__TAURI_INVOKE("plugin:epicenter-recorder|open_meter", { device, levels })),
+	openMeter: (device: string | null, levels: Channel<RecordingSignal>) => typedError<string, RecorderError>(__TAURI_INVOKE("plugin:epicenter-recorder|open_meter", { device, levels })),
 	/**  Close the meter `id` this window opened, releasing its microphone. */
 	closeMeter: (id: string) => typedError<null, RecorderError>(__TAURI_INVOKE("plugin:epicenter-recorder|close_meter", { id })),
 	/**
@@ -89,11 +89,6 @@ export type Input = {
 	id: string,
 	name: string,
 	isDefault: boolean,
-};
-
-/**  The id used to close the meter opened by `open_meter`. */
-export type OpenedMeter = {
-	id: string,
 };
 
 export type RecorderError =
