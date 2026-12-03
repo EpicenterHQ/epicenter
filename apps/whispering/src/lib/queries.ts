@@ -14,7 +14,11 @@ import { Ok } from 'wellcrafted/result';
 import { recordings } from './data/recordings';
 import { settings } from './data/settings';
 import { textFiles } from './data/text-files';
-import { autostart, local, paste, recorder, servers } from './platform/index';
+import { autostart } from './platform/autostart.ts';
+import { local } from './platform/local.ts';
+import { paste } from './platform/paste.ts';
+import { recorder } from './platform/recorder.ts';
+import { servers } from './platform/servers.ts';
 
 export const queryClient = new QueryClient({
 	defaultOptions: {

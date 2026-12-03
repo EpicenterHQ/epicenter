@@ -21,11 +21,10 @@
 //! `recordings/<id>.webm` in the folder, never over a file there, and
 //! encodes the microphone into it as Opus as it captures, writing it a
 //! second at a time (`opus`, `webm`); `stop` finishes it in place and
-//! answers its id and length. Nothing deletes a recording's audio once
-//! capture has begun, and nothing repairs a take a crash cut off: it plays
-//! from its whole seconds as it is. When the page that started a recording
-//! reloads, or its window is destroyed, or the app exits, the recording is
-//! finished for it. A recording adds no Close or Quit warning.
+//! answers its id and length. The plugin never deletes a recording's audio.
+//! A take cut off by a crash plays from its whole seconds as it is.
+//! The plugin finishes the recording if its page reloads, its window is
+//! destroyed, or the app exits. A recording adds no Close or Quit warning.
 //!
 //! There is one recorder per host and at most one recording at a time; a
 //! second `start` from any window is refused `Busy`.

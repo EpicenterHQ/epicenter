@@ -107,7 +107,7 @@ There is no default grant. Every permission is prefixed
 `@epicenter/transcription/bindings` is `guest-js/bindings.gen.ts`: `commands`
 (`listModels`, `downloadModel`, `removeModel`, `revealModel`) and the wire
 types `ModelInfo`, `DownloadProgress`, and `CatalogError`. Whispering calls
-them from `src/lib/platform/local/native.ts`. A command that can refuse
+them from `src/lib/platform/local.ts`. A command that can refuse
 answers `{ data, error }`, where `error` is the `CatalogError`.
 
 ## Building an app

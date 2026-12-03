@@ -1,6 +1,5 @@
 import {
 	afterEach,
-	beforeAll,
 	beforeEach,
 	describe,
 	expect,
@@ -10,42 +9,24 @@ import {
 } from 'bun:test';
 import { Ok } from '@epicenter/core/action';
 import { expectErr, expectOk } from 'wellcrafted/testing';
-import type { Actions } from './actions';
+import { createActions } from './actions';
 import type { DictationView } from './dictation-view';
-import type { files as platformFiles } from './platform';
+import { files } from './platform/files.ts';
 import { createRun } from './run';
 
-let actions: Actions;
-let run: ReturnType<typeof createRun>['run'];
-let files: typeof platformFiles;
 let write: ReturnType<typeof spyOn<typeof files, 'write'>>;
 /** The paths `textOf` was asked for. */
 const asked: string[] = [];
 
-beforeAll(async () => {
-	// The browser adapter asks for persistent storage when the module loads.
-	const storage = Object.getOwnPropertyDescriptor(navigator, 'storage');
-	Object.defineProperty(navigator, 'storage', {
-		configurable: true,
-		value: { persist: async () => false },
-	});
-	try {
-		({ files } = await import('./platform'));
-		const { createActions } = await import('./actions');
-		actions = createActions({
-			toggle: async () => Ok({ recording: true }),
-			cancel: async () => Ok({ cancelled: false }),
-			textOf: async (path) => {
-				asked.push(path);
-				return Ok('hello');
-			},
-		});
-		({ run } = createRun(actions));
-	} finally {
-		if (storage) Object.defineProperty(navigator, 'storage', storage);
-		else Reflect.deleteProperty(navigator, 'storage');
-	}
+const actions = createActions({
+	toggle: async () => Ok({ recording: true }),
+	cancel: async () => Ok({ cancelled: false }),
+	textOf: async (path) => {
+		asked.push(path);
+		return Ok('hello');
+	},
 });
+const { run } = createRun(actions);
 
 beforeEach(() => {
 	const saved = {

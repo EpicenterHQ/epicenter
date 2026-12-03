@@ -1,8 +1,7 @@
 /**
  * Recordings, in `recordings/`. A recording is two files by id: its audio,
- * `<id>.webm` from the desktop recorder or `<id>.m4a` from Safari's, and its
- * note, `<id>.md`, whose front matter holds `durationMs` and whose body is
- * the transcript: the text the person got. When cleanup changed that text,
+ * `<id>.webm`, and its note, `<id>.md`. The note's front matter holds
+ * `durationMs` and its body is the transcript. When cleanup changed that text,
  * front matter also holds `original`, the server's own words. Either file
  * can be missing: a take that crashed before its note
  * was written is audio alone. Its time is in its id (`recordedAt` in
@@ -15,12 +14,9 @@ import { changeMarkdown, readMarkdown } from '@epicenter/core/markdown';
 import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
 import { Ok } from 'wellcrafted/result';
 import { olderThan, recordedAt } from '../feed';
-import { files } from '../platform';
+import { files } from '../platform/files.ts';
 
 const DIR = 'recordings';
-/** The extensions a recording's audio may have. */
-const AUDIO = ['webm', 'm4a'] as const;
-
 const notePath = (id: string) => `${DIR}/${id}.md`;
 
 /** A recording. */
@@ -66,8 +62,7 @@ function parseName(name: string) {
 	const extension = name.slice(dot + 1);
 	if (dot <= 0) return undefined;
 	if (extension === 'md') return { id, kind: 'note' as const };
-	if ((AUDIO as readonly string[]).includes(extension))
-		return { id, kind: 'audio' as const };
+	if (extension === 'webm') return { id, kind: 'audio' as const };
 	return undefined;
 }
 
@@ -220,10 +215,7 @@ export const recordings = {
 
 	/** Delete the recording's note and audio, whichever are there. */
 	async delete({ id }: { id: string }) {
-		for (const path of [
-			notePath(id),
-			...AUDIO.map((ext) => `${DIR}/${id}.${ext}`),
-		]) {
+		for (const path of [notePath(id), `${DIR}/${id}.webm`]) {
 			const removed = await files.remove(path);
 			if (removed.error)
 				return RecordingsError.DeleteFailed({ id, cause: removed.error });

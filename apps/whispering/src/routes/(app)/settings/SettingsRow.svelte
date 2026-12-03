@@ -4,14 +4,12 @@
 	window a wide control drops under its label.
 -->
 <script lang="ts">
-	import { cn } from '@epicenter/ui/utils';
 	import type { Snippet } from 'svelte';
 
 	let {
 		label,
 		description,
 		for: htmlFor,
-		disabled = false,
 		error,
 		children,
 	}: {
@@ -19,8 +17,6 @@
 		description?: string | Snippet;
 		/** The id of the control the label names. */
 		for?: string;
-		/** Greys the row, for a setting that cannot be changed now. */
-		disabled?: boolean;
 		/** What is wrong with the value, under the label. */
 		error?: string;
 		/** The control. */
@@ -29,7 +25,7 @@
 </script>
 
 <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3.5">
-	<div class={cn('flex min-w-0 flex-1 basis-48 flex-col gap-0.5', disabled && 'opacity-60')}>
+	<div class="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
 		<label for={htmlFor} class="text-sm font-medium">{label}</label>
 		{#if typeof description === 'string'}
 			<p class="text-sm text-muted-foreground">{description}</p>

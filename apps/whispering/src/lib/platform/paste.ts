@@ -1,11 +1,13 @@
-/** Paste at the cursor in the desktop app: Rust presses the keys (`paste.rs`). */
+/**
+ * Rust presses the paste keys after the text reaches the clipboard. On macOS
+ * it checks Accessibility permission on each request, since it can change
+ * while Whispering is open.
+ */
 import { invoke } from '@tauri-apps/api/core';
 import { extractErrorMessage } from 'wellcrafted/error';
 import { Err, Ok } from 'wellcrafted/result';
-import type { Paste } from './paste';
 
-export const nativePaste: Paste = {
-	available: true,
+export const paste = {
 	allowed: () => invoke<boolean>('paste_allowed').catch(() => false),
 	ask: () => invoke<void>('paste_ask').catch(() => {}),
 	async press() {

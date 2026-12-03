@@ -1,10 +1,8 @@
 /**
  * What a screen may know about dictation, apart from how it happens.
  *
- * Screens (Home, the sidebar, the recording strip, the pill) read this and
- * nothing else about a take. `dictation.svelte.ts` is the real one: it
- * records, transcribes, and delivers. The preview page hands the same
- * screens a made-up one, so every state can be seen without a microphone.
+ * The main window reads the live take from `dictation.svelte.ts`. The
+ * pill window reads the state sent by the main window.
  *
  * Screens run window actions by name through `perform`. The main window's
  * layout supplies the view and decides what to toast from failures and
@@ -130,7 +128,7 @@ export type Need = {
 
 /** The shortcuts that record from any app, as a person reads them: `⌘⇧;`. */
 export type Keys = {
-	/** Starts a take, and stops it; empty where no shortcut does, as in a browser tab. */
+	/** Starts a take, and stops it; empty when the shortcut is off or could not be held. */
 	toggle: string;
 	/** Records while held; undefined while there is none. */
 	hold?: string;
@@ -154,10 +152,6 @@ export type DictationView = {
 
 	/** Run a window action by name. The main window handles feedback. */
 	perform(name: WindowActionName): void;
-	/** Clear the latest take's outcome, once the person has seen it. */
-	dismiss(): void;
-	/** Bring Whispering's window forward, at `href` (an address in the app, such as `/settings/microphone`). */
-	show(href: string): void;
 	/** Transcribe the recording `id` again, then clean up and deliver it. */
 	transcribe(id: string): void;
 	/** Drop any transcription of `id` under way; call before deleting it. */

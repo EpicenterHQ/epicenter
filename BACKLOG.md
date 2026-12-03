@@ -138,8 +138,9 @@ current code and dirty work: several chats share this checkout.
   (Silero VAD tuning in settings), #2486 (Linux Super-key shortcuts), #2475
   (working tray icon, menu-bar-only mode), #2495 (quick-release push-to-talk),
   #2453 (audio compression on by default), and #2314 (WebKit hardware
-  acceleration off under remote displays). The current Whispering source does
-  not mention push-to-talk, VAD, or compression.
+  acceleration off under remote displays). Whispering supports hold-to-talk
+  through `shortcut.hold`. The current source does not mention VAD or
+  compression.
 - Revisit when: A Whispering pass, or before closing stale pull requests. Close
   nothing on the strength of this entry alone; a community pull request gets a
   comment that says what happened to its idea.

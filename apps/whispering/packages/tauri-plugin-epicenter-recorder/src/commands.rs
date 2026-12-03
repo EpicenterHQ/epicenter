@@ -21,7 +21,6 @@ use tauri_plugin_fs::FsExt;
 
 use crate::ended::{EndedReason, RecordingSignal};
 use crate::error::RecorderError;
-use crate::meter::OpenedMeter;
 use crate::recorder::{Input, Result, StoppedRecording};
 use crate::Recorders;
 
@@ -92,14 +91,14 @@ pub async fn inputs() -> Result<Vec<Input>> {
 /// Open the microphone whose id is `device`, or the system default, to send
 /// its level on `levels` until `close_meter`, or until this window's page
 /// reloads or the window is destroyed. Nothing is recorded. Microphone access
-/// is asked for first, and a denial opens nothing.
+/// is asked for first, and a denial opens nothing. Returns the id to close.
 #[tauri::command]
 #[specta::specta]
 pub async fn open_meter<R: Runtime>(
     webview: Webview<R>,
     device: Option<String>,
     levels: Channel<RecordingSignal>,
-) -> Result<OpenedMeter> {
+) -> Result<String> {
     let app = webview.app_handle().clone();
     let owner = webview.label().to_string();
     let recorders = webview.state::<Recorders>();
@@ -115,7 +114,7 @@ pub async fn open_meter<R: Runtime>(
             recorders.lock().remove_meter(&gone_id);
         }
     };
-    let (meter, device) = tauri::async_runtime::spawn_blocking(move || {
+    let meter = tauri::async_runtime::spawn_blocking(move || {
         access()?;
         // Permission may outlive the page. Like recording start, keep the
         // ownership check and microphone opening under the recorder lock.
@@ -132,7 +131,7 @@ pub async fn open_meter<R: Runtime>(
     .await
     .map_err(|error| RecorderError::failed(error.to_string()))??;
     recorders.lock().add_meter(&id, page, &owner, meter)?;
-    Ok(OpenedMeter { id, device })
+    Ok(id)
 }
 
 /// Close the meter `id` this window opened, releasing its microphone.

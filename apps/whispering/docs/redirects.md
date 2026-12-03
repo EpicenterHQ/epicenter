@@ -4,7 +4,6 @@ Whispering now lives in `EpicenterHQ/epicenter`:
 
 - Source: `https://github.com/EpicenterHQ/epicenter/tree/main/apps/whispering`
 - Downloads: `https://github.com/EpicenterHQ/epicenter/releases/latest`
-- Web app: `https://whispering.epicenter.so`
 - Product page: `https://epicenter.so/whispering`
 
 Keep `braden-w/whispering` archived. It preserves old issues, stars, forks, and release links, but its README should stay pointed at the current source and release locations. GitHub repository redirects are useful for renamed or transferred repositories, but they do not redirect cleanly to a subdirectory inside a monorepo.
@@ -20,9 +19,10 @@ Use permanent redirects for old public domains:
 | `https://whispering.studio/*` | `https://epicenter.so/whispering` |
 | `https://www.whispering.studio/*` | `https://epicenter.so/whispering` |
 | `https://whispering.bradenwong.com/*` | `https://epicenter.so/whispering` |
-| `https://whispering.epicenterhq.com/*` | `https://whispering.epicenter.so` |
+| `https://whispering.epicenterhq.com/*` | `https://epicenter.so/whispering` |
 
-Use the product page for old marketing/download links. Use the web app only when the old URL was already an app URL.
+The old browser deployment at `https://whispering.epicenter.so` still
+responds. The repository no longer publishes it.
 
 ## Cloudflare Setup
 
@@ -39,7 +39,7 @@ For each old zone:
 2. Go to `Rules` -> `Redirect Rules`.
 3. Create a rule matching the old hostnames.
 4. Set status code `301`.
-5. Set the target URL to `https://epicenter.so/whispering` or `https://whispering.epicenter.so`.
+5. Set the target URL to `https://epicenter.so/whispering`.
 6. Keep query strings only if they carry useful campaign data. Otherwise drop them.
 
 For `getwhispering.com`, one expression can cover both apex and `www`:
@@ -54,7 +54,7 @@ For `whispering.studio`:
 (http.host eq "whispering.studio" or http.host eq "www.whispering.studio")
 ```
 
-For old subdomains like `whispering.bradenwong.com` and `whispering.epicenterhq.com`, add redirect rules in the parent zones (`bradenwong.com` and `epicenterhq.com`). If those zones are not in this Cloudflare account, configure the same 301 at their DNS/hosting provider instead.
+For `whispering.bradenwong.com` and `whispering.epicenterhq.com`, add each rule in its parent zone (`bradenwong.com` or `epicenterhq.com`). If the zone is elsewhere, configure the same 301 at its hosting provider.
 
 ## Verification
 

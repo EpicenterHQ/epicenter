@@ -19,7 +19,6 @@
 	import { runMutation } from 'wellcrafted/query';
 	import { DEFAULT_PROMPT } from '#lib/cleanup.ts';
 	import { CLEANUP_PROMPT, DICTIONARY } from '#lib/data/text-files.ts';
-	import { servers } from '#lib/platform/index.ts';
 	import { keysMutations, queryClient, settingsMutations, settingsQueries } from '#lib/queries.ts';
 	import { originOf } from '#lib/transcription-server.ts';
 	import SettingsRow from './SettingsRow.svelte';
@@ -136,7 +135,7 @@
 			/>
 		</SettingsRow>
 		{#if otherOrigin}
-			<SettingsRow label="API key" description="Kept in {servers.keyKeptIn} for this server." for="cleanup-key">
+			<SettingsRow label="API key" description="Kept in the macOS Keychain for this server." for="cleanup-key">
 				<Input
 					id="cleanup-key"
 					type="password"

@@ -100,8 +100,7 @@ version it runs. Each app is ordinary editable source.
 The author's apps (including Capture, Mail, Messages, Notes, Tasks,
 and Zhongwen) run in their own Epicenter, outside this runtime repository.
 
-Whispering, a program, runs in a browser tab and as a desktop app, and
-needs no Epicenter. The hosted API is retired for now.
+Whispering runs as a desktop app and needs no Epicenter. The hosted API is retired for now.
 
 The folder sync product that came before is retired. Some of its
 code stays here while Whispering imports it.
@@ -118,7 +117,7 @@ Applications under `apps/` are programs that work without an Epicenter.
 
 | App | What it is |
 | --- | --- |
-| [Whispering](apps/whispering) | Dictation: press a shortcut, speak, and get the text. A desktop app that transcribes on your computer, and a browser tab that uses a server. Recordings, transcripts, and settings are plain files. |
+| [Whispering](apps/whispering) | Dictation: press a shortcut, speak, and get the text. A desktop app that transcribes on your computer or uses a server you choose. Recordings, transcripts, and settings are plain files. |
 | [Landing](apps/landing) | The website at epicenter.so. |
 
 ### Packages

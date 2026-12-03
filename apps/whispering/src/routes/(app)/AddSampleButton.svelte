@@ -1,7 +1,7 @@
 <!--
 	Development only: add a recording with a made-up length and transcript
 	and no audio, through the same mutation a finished take uses. It shows
-	the files working without a microphone, in the desktop app or a browser.
+	the files working without a microphone.
 -->
 <script lang="ts">
 	import { timeId } from '@epicenter/core/time';

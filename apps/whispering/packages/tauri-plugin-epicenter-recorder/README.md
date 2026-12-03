@@ -6,8 +6,8 @@ A recording is written at its final path a second at a time
 (Whispering's [`AGENTS.md`](../../AGENTS.md)):
 `start` creates `recordings/<id>.webm` in Whispering's folder and encodes
 the microphone into it as Opus as it captures, a second at a time, and
-`stop` finishes it there. Nothing deletes a recording's audio. A quit or a
-closed window finishes it; a crash keeps the audio up to the cut. A
+`stop` finishes it there. The plugin never deletes a recording's audio. A
+quit or a closed window finishes it. A crash keeps the audio up to the cut. A
 recording adds no Close or Quit warning.
 
 A microphone is opened at the rate it already runs at, never another: on
@@ -57,7 +57,7 @@ the file system scope does not allow is refused.
 | Command | What it does |
 | --- | --- |
 | `inputs()` | Lists the input devices connected now as `{ id, name, isDefault }`. Opens nothing, so it needs no microphone permission. |
-| `open_meter(device, levels)` | Opens the microphone with id `device`, or the system default, and sends its level on `levels` until `close_meter(id)`, or until the window's page reloads or the window is destroyed. Nothing is recorded. Answers the meter's `id` and the microphone's name. |
+| `open_meter(device, levels)` | Opens the microphone with id `device`, or the system default, and sends its level on `levels` until `close_meter(id)`, or until the window's page reloads or the window is destroyed. Nothing is recorded. Answers the meter's `id`. |
 | `close_meter(id)` | Closes a meter. Only the window that opened it may close it. |
 | `start(dir, id, device, signals)` | Records `recordings/<id>.webm` in the folder `dir`, from the microphone with id `device` or the system default, and sends its level on `signals` while it captures. Answers nothing. |
 | `stop()` | Finishes the recording this window started at its path and answers `{ id, durationMs }`. It takes the same few milliseconds for a recording of any length. When what was captured cannot be finished, it says so, and what reached the disk stays at its path as it is. Only the window that started it may stop it. |
