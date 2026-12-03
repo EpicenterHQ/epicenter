@@ -1,21 +1,45 @@
-//! The plain-name path rule, and where a path that passes it is in a folder.
+//! Path checks for the recorder's output file.
 //!
 //! A path is relative to the folder and `/`-separated. Every segment is one
 //! or more of `A-Z a-z 0-9 - _`, and only the last may carry one extension:
-//! a `.` and one or more of `A-Z a-z 0-9`. So `recordings/k3x9a2f8.md`,
-//! `recordings/2026-10-30T22-41-05-123Z-k3x9a2f8.webm`, and `settings.md`
-//! pass, and `..`, `/abs`, `.hidden`, `a.b.c`, `a\b`, `a//b`, an empty path,
-//! and a directory with an extension do not. A directory's path is the same
-//! without an extension, and the empty directory path is the folder itself.
+//! a `.` and one or more of `A-Z a-z 0-9`. The recorder builds
+//! `recordings/<id>.webm` after checking the id as a bare name.
 //!
-//! The rule leaves out every hidden name, so the temporary file a write
-//! keeps beside its target (`.<name>.<random>.tmp`, `beside.rs`) is never a path.
+//! The start command checks the folder against the app's file system scope
+//! before resolving the path and creating missing directories.
 
-use std::fs;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
+use std::{fmt, fs};
 
-use crate::error::{FilesError, Result};
+type Result<T> = std::result::Result<T, FilesError>;
+
+#[derive(Debug, thiserror::Error)]
+pub(super) enum FilesError {
+    #[error("{message}")]
+    NotFound { message: String },
+    #[error("{message}")]
+    Refused { message: String },
+    #[error("{message}")]
+    Io { message: String },
+}
+
+impl FilesError {
+    fn refused(message: impl Into<String>) -> Self {
+        Self::Refused {
+            message: message.into(),
+        }
+    }
+
+    fn from_io(what: impl fmt::Display, error: &io::Error) -> Self {
+        let message = format!("{what}: {error}");
+        match error.kind() {
+            ErrorKind::NotFound => Self::NotFound { message },
+            ErrorKind::AlreadyExists => Self::Refused { message },
+            _ => Self::Io { message },
+        }
+    }
+}
 
 /// Whether `byte` may be in a name.
 fn name_byte(byte: u8) -> bool {
@@ -24,13 +48,13 @@ fn name_byte(byte: u8) -> bool {
 
 /// Whether `segment` is a name with no extension: one or more of
 /// `A-Z a-z 0-9 - _`.
-pub fn is_bare_name(segment: &str) -> bool {
+pub(super) fn is_bare_name(segment: &str) -> bool {
     !segment.is_empty() && segment.bytes().all(name_byte)
 }
 
 /// Whether `segment` is a file's name: a bare name, with at most one
 /// extension of one or more letters or digits.
-pub(crate) fn is_file_name(segment: &str) -> bool {
+fn is_file_name(segment: &str) -> bool {
     match segment.split_once('.') {
         None => is_bare_name(segment),
         Some((base, extension)) => {
@@ -42,7 +66,7 @@ pub(crate) fn is_file_name(segment: &str) -> bool {
 }
 
 /// Why the folder-relative file path `relative` fails the rule, or `None`.
-pub(crate) fn file_problem(relative: &str) -> Option<String> {
+fn file_problem(relative: &str) -> Option<String> {
     if relative.is_empty() {
         return Some("the path is empty".into());
     }
@@ -61,18 +85,8 @@ pub(crate) fn file_problem(relative: &str) -> Option<String> {
     None
 }
 
-/// Why the folder-relative directory path `relative` fails the rule, or
-/// `None`. The empty path is the folder.
-pub(crate) fn dir_problem(relative: &str) -> Option<String> {
-    if relative.is_empty() || relative.split('/').all(is_bare_name) {
-        None
-    } else {
-        Some(format!("{relative:?} is not a plain directory name"))
-    }
-}
-
 /// Refuse a folder that is not an absolute path.
-pub(crate) fn check_folder(folder: &Path) -> Result<()> {
+fn check_folder(folder: &Path) -> Result<()> {
     if folder.is_absolute() {
         Ok(())
     } else {
@@ -85,23 +99,10 @@ pub(crate) fn check_folder(folder: &Path) -> Result<()> {
 
 /// The file `relative` in `folder`: rule-checked, and no part of it that
 /// exists is a symbolic link.
-pub fn resolve(folder: &Path, relative: &str) -> Result<PathBuf> {
+pub(super) fn resolve(folder: &Path, relative: &str) -> Result<PathBuf> {
     check_folder(folder)?;
     if let Some(problem) = file_problem(relative) {
         return Err(FilesError::refused(problem));
-    }
-    no_link_on_the_way(folder, relative)
-}
-
-/// The directory `relative` in `folder` (the folder itself for `""`):
-/// rule-checked, and no part of it that exists is a symbolic link.
-pub fn resolve_dir(folder: &Path, relative: &str) -> Result<PathBuf> {
-    check_folder(folder)?;
-    if let Some(problem) = dir_problem(relative) {
-        return Err(FilesError::refused(problem));
-    }
-    if relative.is_empty() {
-        return Ok(folder.to_path_buf());
     }
     no_link_on_the_way(folder, relative)
 }
@@ -128,9 +129,9 @@ fn no_link_on_the_way(folder: &Path, relative: &str) -> Result<PathBuf> {
     Ok(folder.join(relative))
 }
 
-/// Make the directories on the way to the file `relative` in `folder`, each
-/// checked: one that appears as a link refuses.
-pub fn make_parents(folder: &Path, relative: &str) -> Result<()> {
+/// Create missing directories for a path checked by `resolve`. Check each
+/// parent again in case another process created it in the meantime.
+pub(super) fn make_parents(folder: &Path, relative: &str) -> Result<()> {
     let Some((parent, _)) = relative.rsplit_once('/') else {
         return Ok(());
     };
@@ -150,7 +151,7 @@ pub fn make_parents(folder: &Path, relative: &str) -> Result<()> {
         }
         match fs::create_dir(&current) {
             Ok(()) => {}
-            // Made by someone else meanwhile: checked again on the next pass.
+            // Another process made this entry. Verify it before descending.
             Err(error) if error.kind() == ErrorKind::AlreadyExists => {
                 let metadata = fs::symlink_metadata(&current)
                     .map_err(|error| FilesError::from_io(current.display(), &error))?;
@@ -205,22 +206,12 @@ mod tests {
         ] {
             assert!(file_problem(refused).is_some(), "{refused:?}");
         }
-        for passes in ["", "recordings", "a/b-c/d_e"] {
-            assert_eq!(dir_problem(passes), None, "{passes:?}");
-        }
-        for refused in ["a.b", "/a", "a/", "..", ".git", "a//b"] {
-            assert!(dir_problem(refused).is_some(), "{refused:?}");
-        }
     }
 
     #[test]
     fn a_folder_must_be_absolute() {
         assert!(matches!(
             resolve(Path::new("relative"), "a.md"),
-            Err(FilesError::Refused { .. })
-        ));
-        assert!(matches!(
-            resolve_dir(Path::new("relative"), ""),
             Err(FilesError::Refused { .. })
         ));
     }
@@ -243,7 +234,6 @@ mod tests {
                 "{refused}"
             );
         }
-        assert!(resolve_dir(temp.path(), "recordings").is_err());
         assert!(make_parents(temp.path(), "recordings/2026/a.webm").is_err());
         assert_eq!(
             resolve(temp.path(), "other/a.webm").unwrap(),

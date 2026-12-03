@@ -27,6 +27,7 @@ A page reaches it through `@epicenter/recorder`.
 | `src/meter.rs` | A microphone opened for its level only, closed by its page or with it, or on its own when its stream dies or its page stops hearing it. |
 | `src/permission.rs` | Microphone access through AVFoundation, asked before any microphone opens. |
 | `src/commands.rs` | `inputs`, `open_meter`, `close_meter`, `start`, and `stop`. |
+| `src/recording_path.rs` | The recorder's private path checks and directory creation for a new take. |
 | `src/ended.rs`, `src/error.rs` | Why a capture ended on its own, and the refusals a page switches on by `name`. |
 | `../recorder/src/native/bindings.gen.ts` | TypeScript commands and types, generated from the plugin into `@epicenter/recorder`. Do not edit. |
 

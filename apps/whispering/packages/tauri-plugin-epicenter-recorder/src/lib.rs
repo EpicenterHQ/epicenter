@@ -48,6 +48,7 @@ mod opus;
 mod permission;
 mod rate;
 mod recorder;
+mod recording_path;
 mod webm;
 
 #[cfg(test)]

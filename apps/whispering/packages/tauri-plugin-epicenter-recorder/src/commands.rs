@@ -23,6 +23,7 @@ use crate::ended::{EndedReason, RecordingSignal};
 use crate::error::RecorderError;
 use crate::meter::OpenedMeter;
 use crate::recorder::{Input, Result, StoppedRecording};
+use crate::recording_path::{self, FilesError};
 use crate::Recorders;
 
 /// The folder-relative path the recording `id`'s audio is recorded at.
@@ -57,14 +58,14 @@ fn allowed_folder<R: Runtime>(webview: &Webview<R>, folder: &str) -> Result<Path
 /// plain name, or when its audio is already there.
 fn new_take<R: Runtime>(webview: &Webview<R>, folder: &str, id: &str) -> Result<PathBuf> {
     let folder = allowed_folder(webview, folder)?;
-    if !whispering_files::is_bare_name(id) {
+    if !recording_path::is_bare_name(id) {
         return Err(RecorderError::refused(format!(
             "{id:?} is not a recording id: one or more of A-Z, a-z, 0-9, - and _"
         )));
     }
     let audio = audio_path(id);
-    let take = whispering_files::resolve(&folder, &audio).map_err(|error| match error {
-        whispering_files::FilesError::Io { .. } => RecorderError::failed(error.to_string()),
+    let take = recording_path::resolve(&folder, &audio).map_err(|error| match error {
+        FilesError::Io { .. } => RecorderError::failed(error.to_string()),
         _ => RecorderError::refused(error.to_string()),
     })?;
     // Checked here as well as at creation, so an id whose audio is there is
@@ -74,7 +75,7 @@ fn new_take<R: Runtime>(webview: &Webview<R>, folder: &str, id: &str) -> Result<
             "a file is already at {audio}"
         )));
     }
-    whispering_files::make_parents(&folder, &audio)
+    recording_path::make_parents(&folder, &audio)
         .map_err(|error| RecorderError::failed(error.to_string()))?;
     Ok(take)
 }
