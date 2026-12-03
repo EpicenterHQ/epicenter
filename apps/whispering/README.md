@@ -7,8 +7,6 @@ once, or with a transcription server you choose, can have a chat model
 clean up the text, and keeps every recording and transcript as files you
 can open.
 
-![Whispering's Home: three numbers, the recorder, and the latest takes](docs/home.png)
-
 It runs in two places from the same page: a desktop app (Tauri) and a
 browser tab. Only the desktop app transcribes on the device; a browser tab
 needs a server.
@@ -86,7 +84,7 @@ src/
     actions.ts               every action as an Epicenter action: the window's, run by name, and the ones only the command calls
     run.ts                   finds, checks and runs an action by name; `call` answers the command
     dictation-view.ts        what a screen may know about dictation (`DictationView`)
-    dictation.svelte.ts      live state, hands-free, and record → save → transcribe → clean up → deliver
+    dictation.svelte.ts      live state and record → save → transcribe → clean up → deliver
     queries.ts               the cache: TanStack Query over data/, keys, models, and microphones
     model-downloads.svelte.ts  how far each model download is, for any screen
     data/
@@ -115,7 +113,7 @@ src/
     transcription-server.ts  the server's address and model, and presets
 packages/                    what the app builds from, each with its own README
   recorder/                  the native recorder's TypeScript commands and types
-  tauri-plugin-epicenter-recorder/  the microphone: takes, meters, hands-free
+  tauri-plugin-epicenter-recorder/  the microphone: takes and meters
   transcription/             transcribe.cpp, and the models it runs
   whispering-files/          the path rule the recorder checks a take's path with
 src-tauri/src/
@@ -262,71 +260,36 @@ The layers answer different questions:
   and exits 2 if the socket is missing or refuses the connection. A hidden
   start from the terminal could make macOS attribute microphone and paste
   permissions to the terminal.
-- **Hands-free listens in the recorder plugin, with the microphone left
-  open.** The plugin keeps the last half second it heard, so a take starts
-  before the first syllable, ends it after 1.2 seconds without a voice,
-  and cuts one that never pauses at two minutes; the detector is `earshot`,
-  about 95 KiB of Rust with no model file. The plugin names each take from
-  the time its first sample was heard, in the format the page names one.
-  Refused: watching the level in the page and starting a recording when it
-  rises, which opens the microphone after the speech began; Silero through
-  ONNX Runtime, about 8 MB more for the same job; and the page naming each
-  take, a round trip during which the phrase waited in memory and a slow
-  or refused answer lost it.
-- **Whether a hands-free take is speech is decided from its audio.** Each
-  take says how long the detector heard a voice in it; under 150 ms (a
-  cough, a door) it is deleted before anything transcribes it, with a line
-  in the console. A take that transcribes to nothing is kept and marked
-  "No speech heard". Refused: deleting a take because its transcript came
-  back empty, which deletes real speech when a model or server has a bad
-  moment and keeps the noise a model turns into "Thank you."
-- **Hands-free is on for one run of the app.** Nothing in `settings.json`
-  turns it on, so the app never opens a microphone at launch. While it
-  listens, the Record button and the shortcut turn it off, and hold to
-  talk does nothing. Refused: a saved switch, which leaves a microphone
-  open after a restart that the person did not ask for.
 - **The microphone has one state, and a press while it opens or closes
-  changes nothing.** Recording, hands-free, and opening and closing for
-  either are one value in `dictation.svelte.ts`, so a take cannot start
-  while hands-free is still closing. A press in that moment answers where
-  the microphone is headed, as Record does while a take starts. Refused:
-  queueing the presses, which kept on, off and on in order but needed a
-  chain of its own beside the state.
+  leaves it alone.** `dictation.svelte.ts` tracks whether the microphone
+  is idle, opening, recording, or closing. A toggle while it opens or closes
+  answers where the microphone is headed. Refused: queueing presses, which
+  needed a separate queue alongside the microphone state.
 - **Takes are transcribed side by side and delivered in the order they
   were made.** Each waits up to thirty seconds for the one before it, so
-  a long sentence still lands before the short one said after it. In a
-  hands-free session without paste, the clipboard holds everything said
-  in that session so far, joined by spaces; a phrase still transcribing
-  when the next session starts joins the session that heard it. Refused: delivering each take as its transcript arrives, which
-  left the clipboard holding whichever finished last.
+  a long sentence still lands before the short one said after it. Refused:
+  delivering each take as its transcript arrives, which left the clipboard
+  holding whichever finished last.
 - **The text always reaches the clipboard; paste at the cursor presses
   the paste keys as well.** The clipboard is never put back as it was, so
   a paste that cannot land costs one ⌘V. On a Mac the press needs the
   Accessibility permission, and Whispering asks macOS before each paste
-  and warns "Copied instead" when the text of a take started by hand is
-  copied but the paste fails. The warning gives the reason and says when
-  cleanup was asked for and failed. Nothing is pasted while Whispering's own window is in front.
-  With hands-free on, each
-  phrase is pasted as it is ready, so whatever the microphone hears as
-  speech is typed into the app in front; the setting says so. The first
-  time, "Allow in System Settings" has macOS ask and list Whispering under
+  and warns "Copied instead" when the text is copied but the paste fails.
+  The warning gives the reason and says when cleanup failed. Nothing is
+  pasted while Whispering's own window is in front. The first time,
+  "Allow in System Settings" has macOS ask and list Whispering under
   Accessibility, where it is otherwise not shown at all. Refused:
   borrowing the clipboard and restoring it after the paste, which needs a
   native copy of every clipboard format and a guess at when the other app
   has read it.
-- **Media pause resumes only when something was playing, and lasts a
-  whole hands-free session.** It is Whispering 7's code: the system's
-  media controls on each platform. On a Mac it cannot ask which app is
-  playing, so it resumes the system's current player when any app had
-  sound going as the take began. Refused: pausing at each phrase, since
-  the music itself would be heard as speech before it paused.
-- **The start and stop sounds mark a take a person started, and
-  hands-free going on and off.** They are two notes made in the page,
-  each on an audio output that closes with the note: one left open would
-  count as sound playing, and media pause would resume music the person
-  had paused.
-  Refused: a sound for each hands-free phrase, which the open microphone
-  would record into the next take.
+- **Media pause lasts for the take and resumes only when something was
+  playing.** Whispering uses the system's media controls. On a Mac it
+  cannot ask which app is playing, so it resumes the system's current
+  player when any app had sound going as the take began.
+- **The start and stop sounds mark the start and end of a take.** The
+  page plays each note through an audio output it closes when the note
+  ends. Leaving it open would count as sound playing, and media pause
+  would resume music the person had paused.
 - **Closing the window does not stop dictation on a Mac.** The window
   hides, the app stays in the Dock with its shortcuts working, and a click
   on the Dock icon brings the window back. Opened by the system at login,
@@ -338,20 +301,20 @@ The layers answer different questions:
   repeats it, so the two cannot disagree.
 - **Escape cancels a take, and is held only while one records.** Outside
   a take Whispering does not hold the key, so Escape is every other
-  app's. `shortcut.escapeCancels` turns it off, and a hands-free take has
-  no cancel: Stop listening ends it. Rust leaves a shortcut alone when its keys have not changed, so
-  holding and letting go of Escape never drops a hold-to-talk release.
+  app's. `shortcut.escapeCancels` turns it off. Rust leaves a shortcut
+  alone when its keys have not changed, so holding and letting go of
+  Escape never drops a hold-to-talk release.
   Refused: a cancel chord held all the time, one more shortcut to learn
   for something only ever wanted during a take.
 - **The language dictated in is one setting, sent to whatever takes it.**
   `transcription.language` is a two-letter code or empty to detect; it
   reaches a Whisper model and a server, and Parakeet ignores it.
 - **A shortcut is a chord the system holds, and hold to talk is a chord
-  held down.** `settings.json` names three (`shortcut.toggle`,
-  `shortcut.hold`, `shortcut.handsFree`); Rust holds them and sends each
-  press and release, and the main window's layout routes each shortcut. Hold to
-  talk has no default: the comfortable chords (⌥Space) belong to launchers
-  many people run. A new shortcut is refused when it would be lost to
+  held down.** `settings.json` names the start-and-stop and hold-to-talk
+  chords (`shortcut.toggle` and `shortcut.hold`). Rust holds them and sends
+  each press and release. The main window's layout routes each shortcut.
+  Hold to talk has no default: the comfortable chords (⌥Space) belong to
+  launchers many people run. A new shortcut is refused when it would be lost to
   typing: a key that types needs Control or Command, and Shift alone is
   never enough. A hold let go within 300 ms of the microphone opening is
   thrown away as a slip. A chord another app holds leaves that one
@@ -451,9 +414,8 @@ again so the model cannot undo them.
   Each outcome arrives as its own notice, even when two finish
   together. Screens still read `outcome()` for the latest state. A save
   failure is shown through the call's answer or its failure notice.
-  A take hands-free started is toasted only when it fails. A caller outside
-  the page then gets the same answer a screen gets. Refused: toasts inside
-  `dictation.svelte.ts`, which left a caller nothing to wait on.
+  A caller outside the page gets the same answer a screen gets. Refused:
+  toasts inside `dictation.svelte.ts`, which left a caller nothing to wait on.
 - **The sidebar holds three places; Settings lists its own sections.** Home,
   Recordings and Settings, with a mark on Settings while dictation needs
   something set there; each section is its own page, so a fix links straight
