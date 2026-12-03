@@ -438,7 +438,8 @@ again so the model cannot undo them.
   answer. The cause supplies the message and fix when the error is made.
   `(app)/+layout.svelte` reads local failures and listens for notices
   about take outcomes, recorder interruptions, and failures without a
-  caller. Each outcome arrives as its own notice, even when two finish
+  caller. When a toast offers a fix, its button uses the label on the fix.
+  Each outcome arrives as its own notice, even when two finish
   together. Screens still read `outcome()` for the latest state. A save
   failure is shown through the call's answer or its failure notice.
   A take hands-free started is toasted only when it fails. A caller outside

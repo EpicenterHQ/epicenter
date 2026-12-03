@@ -104,7 +104,7 @@ const NO_HANDS_FREE: HandsFree = {
 	why: 'Hands-free needs the desktop app.',
 };
 
-const SERVER_SETTINGS: Fix = {
+export const SERVER_SETTINGS: Fix = {
 	label: 'Set up transcription',
 	href: '/settings/transcription',
 };
