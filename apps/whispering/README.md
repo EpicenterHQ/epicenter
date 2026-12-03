@@ -73,7 +73,7 @@ src/
     Pill.svelte              the floating pill, shared by its window and the preview
     pill/                    the pill's own window; shows what the main window sends
     (app)/                   the main window (a route group: no part of any address)
-      +layout.svelte         the sidebar frame; hands the screens the real dictation and `perform`, maps the shortcuts, shows the toasts
+      +layout.svelte         the sidebar frame; sets the real DictationView, maps the shortcuts, shows the toasts
       +page.svelte           Home: the recorder or the first run, what dictation needs, the latest take
       CommandPalette.svelte  searches grouped actions and pages with ⌘K or Ctrl+K
       navigation.ts          names and routes shared by the sidebar, settings, and palette
@@ -84,7 +84,7 @@ src/
       preview/               development only: the screens fed a made-up dictation
   lib/
     actions.ts               every action as an Epicenter action: the window's, run by name, and the ones only the command calls
-    run.ts                   finds, checks and runs an action by name; `perform` reaches screens and the palette through context, `call` answers the command
+    run.ts                   finds, checks and runs an action by name; `call` answers the command
     dictation-view.ts        what a screen may know about dictation (`DictationView`)
     dictation.svelte.ts      live state, hands-free, and record → save → transcribe → clean up → deliver
     queries.ts               the cache: TanStack Query over data/, keys, models, and microphones
@@ -196,6 +196,13 @@ The layers answer different questions:
   dictionary's replacements still apply to its text. Refused: a server as
   the only way, which left a new install doing nothing until an address
   and a key were typed in.
+- **The first on-device take after installing or updating Whispering lands
+  seconds late on macOS.** macOS compiles the Metal shaders that
+  transcribe.cpp ships as source. Later takes are fast because macOS caches
+  the compiled shaders, even across launches. The fix belongs in
+  transcribe.cpp, which can ship precompiled shaders. Refused: warming up
+  the GPU at launch. It adds a command and a trigger and spends CPU time
+  compiling shaders for people who never transcribe on this computer.
 - **An audio file outside the app's folder is read by Rust, named by its
   absolute path.** `servers.rs` and `local.rs` take a recording's id or a
   file's path (`audio.rs`) and read either one themselves, so the page's
@@ -212,8 +219,8 @@ The layers answer different questions:
   runs exactly what a click runs. These hold, in `outside.rs`, `cli.rs`,
   `run.ts` and `actions.ts`:
   1. The socket exists exactly while the main window's page listens. It is
-     bound when the page asks, as the layout mounts, and gone when that
-     window starts loading a page or the app exits.
+     bound when the layout mounts and gone when the window starts loading a
+     page or the app exits.
   2. One connection is one request line in and one answer line out, then
      the app closes it.
   3. Rust moves lines and neither reads nor writes one of its own. A line
@@ -222,15 +229,21 @@ The layers answer different questions:
      line, `{"answer":{data,error}}`, and `call` never rejects.
   5. A caller leaving changes nothing: the action runs to its end and its
      answer is dropped.
-  6. A line goes to the page that listens now. Rust keeps no stale channel
-     and no page id.
+  6. A complete line goes to the listener in place when Rust finishes
+     receiving it. Replacing or dropping that listener closes its pending
+     calls unanswered. The command exits 1 and says the action may still
+     be running.
+
+     `outside_listen` is synchronous, so it runs on the main thread in
+     order with page loads. This assumes no IPC from a replaced page is
+     handled after `PageLoadEvent::Started`.
   7. Screens, the pill, the shortcuts and the palette run a window action
      by name alone. Input arrives only through `call`.
   8. No action reachable from outside types, pastes or copies text the
      caller supplied.
   9. A path is absolute and names an audio file, and Rust reads it.
   10. Dictation tells a person nothing. The layout makes every toast, and
-      an outside call is never toasted.
+      the answer to an outside call is never toasted.
   11. The client knows no action, connects once, and never starts the app.
 
   Refused: updates before the answer and stopping an action when its
@@ -283,8 +296,10 @@ The layers answer different questions:
   the paste keys as well.** The clipboard is never put back as it was, so
   a paste that cannot land costs one ⌘V. On a Mac the press needs the
   Accessibility permission, and Whispering asks macOS before each paste
-  and says "copied instead" when it is not granted. Nothing is pasted
-  while Whispering's own window is in front. With hands-free on, each
+  and warns "Copied instead" when the text of a take started by hand is
+  copied but the paste fails. The warning gives the reason and says when
+  cleanup was asked for and failed. Nothing is pasted while Whispering's own window is in front.
+  With hands-free on, each
   phrase is pasted as it is ready, so whatever the microphone hears as
   speech is typed into the app in front; the setting says so. The first
   time, "Allow in System Settings" has macOS ask and list Whispering under
@@ -327,7 +342,7 @@ The layers answer different questions:
 - **A shortcut is a chord the system holds, and hold to talk is a chord
   held down.** `settings.json` names three (`shortcut.toggle`,
   `shortcut.hold`, `shortcut.handsFree`); Rust holds them and sends each
-  press and release, and `dictation.press` decides what they do. Hold to
+  press and release, and the main window's layout routes each shortcut. Hold to
   talk has no default: the comfortable chords (⌥Space) belong to launchers
   many people run. A new shortcut is refused when it would be lost to
   typing: a key that types needs Control or Command, and Shift alone is
@@ -390,11 +405,13 @@ again so the model cannot undo them.
 
 ### Screens
 
-- **Screens read dictation through `DictationView` from context, never the
-  module.** The take, the level, Hands-free, what became of the last take,
-  and what dictation still needs are read methods; Record, Stop, Cancel and
-  Hands-free are actions a screen runs through `perform`, and the view
-  keeps only dismissing an outcome, opening a page, and Transcribe.
+- **A screen reads dictation and changes a take through one
+  `DictationView` from context.** Besides `perform`, the view offers
+  `dismiss` and `show`, and the
+  recording detail uses `transcribe(id)` and `forget(id)` for saved takes.
+  The layout calls `dictation.hold` directly for hold-to-talk key presses
+  and releases. The view may import types from `dictation.svelte.ts` so
+  failure names come from the errors that define them.
   `actions.ts` defines each action in one of two records. A window action
   takes no input, and a screen, the pill, a shortcut or the palette runs
   it by name through `perform`, which answers nothing. An outside action
@@ -410,18 +427,23 @@ again so the model cannot undo them.
   the settings sections. Its titles, icons and groups live in its palette
   table, which does not compile until a new window action has a row; the
   action descriptions are for the `whispering` command and agents.
-  The preview page hands the same screens a made-up view, so the pill, hold
-  to talk and Hands-free can be designed and checked before they are built.
-  Refused: screens importing
-  `dictation.svelte.ts`, which ties every state they show to a microphone
-  and to features that exist; and forms the palette built from an action's
+  The preview supplies a made-up view with inert actions, so the same
+  screens can show sample states without a microphone.
+  Refused: screens importing the live `dictation.svelte.ts` module, which
+  couples their display to a real microphone, and forms the palette
+  built from an action's
   input schema, which showed setting keys to a person, repeated the
   settings screens, and asked for a file's path typed out.
 - **Dictation tells a person nothing; the main window's layout does.** Each
-  call answers a Result whose error names the step that failed and carries
-  its `fix` (a link into Settings) as data. `(app)/+layout.svelte` shows a
-  failed answer, a toast for each new `outcome()`, and the notices nobody
-  waits on: the microphone ending a take, or work after an answer failing.
+  dictation error holds its name, its message, and an optional `fix` (a
+  link into Settings). These fields can go straight into an action's JSON
+  answer. The cause supplies the message and fix when the error is made.
+  `(app)/+layout.svelte` reads local failures and listens for notices
+  about take outcomes, recorder interruptions, and failures without a
+  caller. When a toast offers a fix, its button uses the label on the fix.
+  Each outcome arrives as its own notice, even when two finish
+  together. Screens still read `outcome()` for the latest state. A save
+  failure is shown through the call's answer or its failure notice.
   A take hands-free started is toasted only when it fails. A caller outside
   the page then gets the same answer a screen gets. Refused: toasts inside
   `dictation.svelte.ts`, which left a caller nothing to wait on.

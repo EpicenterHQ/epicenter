@@ -6,28 +6,17 @@
  * records, transcribes, and delivers. The preview page hands the same
  * screens a made-up one, so every state can be seen without a microphone.
  *
- * ```txt
- *  button · pill · shortcut ── perform (run.ts) ──┐
- *  hold-to-talk keys ─────────────────────────────┤
- *                                                 ▼
- *   dictation.svelte.ts  ── records, transcribes, cleans up, delivers
- *            │
- *            ▼  DictationView (read methods, plus dismiss and show)
- *            │
- *   Home · strip · pill · sidebar status
- * ```
- *
- * A screen changes a take by calling an action through `perform`
- * (`run.ts`), never through this view. Dictation tells a person nothing
- * itself: `(app)/+layout.svelte` shows a failed call's answer, and a toast
- * for each new `outcome()`.
+ * Screens run window actions by name through `perform`. The main window's
+ * layout supplies the view and decides what to toast from failures and
+ * dictation notices. It sends hold-to-talk key changes to dictation directly.
  *
  * Readers call the methods inside a template or `$derived`; each answers the
  * current value and Svelte tracks it.
  */
 import { createContext } from 'svelte';
-
-export type { AudioSource } from './platform/servers/servers';
+import type { InferErrors } from 'wellcrafted/error';
+import type { WindowActionName } from './actions';
+import type { DictationError, TextError } from './dictation.svelte';
 
 /** What started a take. */
 export type Trigger =
@@ -108,11 +97,7 @@ export type Delivered = {
  * Why `textOf` has no text: no transcriber is set up, or the model or the
  * server answered an error. `fix` says where to repair it when Settings can.
  */
-export type TextFailure = {
-	name: 'NoTranscriber' | 'NotTranscribed';
-	message: string;
-	fix?: Fix;
-};
+export type TextFailure = InferErrors<typeof TextError>;
 
 /** Why text went out without cleanup, and where to fix that when Settings can. */
 export type NotCleaned = { why: string; fix?: Fix };
@@ -136,26 +121,13 @@ export type FailedReason =
 export type Fix = { label: string; href: string };
 
 /** Which step a dictation call failed at. */
-export type FailedStep =
-	| 'RecordingNotStarted'
-	| 'ListeningNotStarted'
-	| 'RecordingNotFinished'
-	| 'RecordingNotStopped'
-	| 'RecordingNotSaved'
-	| 'RecordingNotDeleted'
-	| 'OldRecordingsNotDeleted'
-	| 'CleanedTextNotSaved';
+export type FailedStep = DictationFailure['name'];
 
 /**
  * A dictation call's failure: the step, what went wrong at it, and where
- * to fix it when Settings can. `dictation.svelte.ts` makes each one, with
- * its cause beside it for the log.
+ * to fix it when Settings can.
  */
-export type DictationFailure = {
-	name: FailedStep;
-	message: string;
-	fix?: Fix;
-};
+export type DictationFailure = InferErrors<typeof DictationError>;
 
 /** What `toggle-recording` answers: whether a take records now, and the id of the one it saved. */
 export type Toggled = { recording: true } | { recording: false; id?: string };
@@ -196,6 +168,8 @@ export type DictationView = {
 	/** Whether the recording `id`'s text is with the cleanup model now. */
 	isCleaning(id: string): boolean;
 
+	/** Run a window action by name. The main window handles feedback. */
+	perform(name: WindowActionName): void;
 	/** Clear the latest take's outcome, once the person has seen it. */
 	dismiss(): void;
 	/** Bring Whispering's window forward, at `href` (an address in the app, such as `/settings/microphone`). */

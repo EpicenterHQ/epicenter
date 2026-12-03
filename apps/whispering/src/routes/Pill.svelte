@@ -2,8 +2,8 @@
 	The floating pill: a take seen from any app, in one line. It is drawn in
 	its own small window that never takes focus (`pill/`), and on the
 	preview page. It reads `DictationView` and runs actions through
-	`perform`; the pill's window fills the one from what the main window
-	sends, and sends the other back to it.
+	`perform`. In the pill's own window, the view is filled from what the
+	main window sends, and `perform` sends the action back to it.
 
 	It shows only while something is happening. Recording: the clock, the
 	level, Cancel and Stop; a held key shows "Release" and no buttons, since letting go
@@ -28,7 +28,6 @@
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { getDictation } from '#lib/dictation-view.ts';
-	import { getActions } from '#lib/run.ts';
 	import Elapsed from './Elapsed.svelte';
 	import LevelMeter from './LevelMeter.svelte';
 
@@ -46,7 +45,7 @@
 	} = $props();
 
 	const dictation = getDictation();
-	const { perform } = getActions();
+	const { perform } = dictation;
 	const take = $derived(dictation.take());
 	const outcome = $derived(dictation.outcome());
 	const listening = $derived(dictation.handsFree().kind === 'listening');

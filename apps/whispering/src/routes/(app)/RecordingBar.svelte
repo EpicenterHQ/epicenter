@@ -9,12 +9,11 @@
 	import { Spinner } from '@epicenter/ui/spinner';
 	import SquareIcon from '@lucide/svelte/icons/square';
 	import { getDictation } from '#lib/dictation-view.ts';
-	import { getActions } from '#lib/run.ts';
 	import Elapsed from '../Elapsed.svelte';
 	import LevelMeter from '../LevelMeter.svelte';
 
 	const dictation = getDictation();
-	const { perform } = getActions();
+	const { perform } = dictation;
 	const take = $derived(dictation.take());
 </script>
 

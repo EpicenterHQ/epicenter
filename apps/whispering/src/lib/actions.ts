@@ -5,10 +5,6 @@
  * `whispering` command or an agent calls, with input. `createActions`
  * spreads both into the one record `run.ts` runs; `(app)/+layout.svelte`
  * builds it once from the real dictation.
- *
- * Each action answers JSON: an error keeps its fixed name, its message and
- * its `fix`, and leaves its `cause` behind, since an `Error` crosses as `{}`
- * and the message already says what the cause said.
  */
 import { defineAction, Err, field, Ok } from '@epicenter/core/action';
 import { Type } from 'typebox';
@@ -18,11 +14,10 @@ import {
 	type InferErrors,
 } from 'wellcrafted/error';
 import { runMutation, runQuery } from 'wellcrafted/query';
-import { type Result, tryAsync } from 'wellcrafted/result';
+import type { Result } from 'wellcrafted/result';
 import { SCHEMA } from './data/settings';
 import type {
 	DictationFailure,
-	Fix,
 	HandsFree,
 	TextFailure,
 	Toggled,
@@ -57,9 +52,7 @@ const CopyLatestError = defineErrors({
 	/** There is no recording yet, or the latest one has no text. */
 	NothingToCopy: ({ why }: { why: string }) => ({ message: why }),
 	/** The clipboard refused the text. */
-	TranscriptNotCopied: ({ cause }: { cause: unknown }) => ({
-		message: extractErrorMessage(cause),
-	}),
+	TranscriptNotCopied: ({ message }: { message: string }) => ({ message }),
 });
 export type CopyLatestFailure = InferErrors<typeof CopyLatestError>;
 
@@ -78,18 +71,6 @@ const NOT_SETTABLE = [
 	'shortcut.escapeCancels',
 ] as const satisfies (keyof typeof SCHEMA.properties)[];
 
-/** A dictation answer as an action answers it: the failure's name, message and fix, without its cause. */
-async function answered<
-	T,
-	E extends { name: string; message: string; fix?: Fix },
->(call: Promise<Result<T, E>>) {
-	const { data, error } = await call;
-	if (error === null) return Ok(data);
-	// Destructured, the name widens to string; it is still `E`'s fixed name.
-	const { name, message, fix } = error;
-	return Err({ name: name as E['name'], message, fix });
-}
-
 /**
  * What a person runs from a screen, the pill, a shortcut or the palette:
  * by name alone, with no input. The palette lists exactly these.
@@ -99,20 +80,18 @@ function windowActions(dictation: Dictation) {
 		'toggle-recording': defineAction({
 			description: 'Start a take, or stop the one under way',
 			input: {},
-			run: () => answered(dictation.toggle()),
+			run: () => dictation.toggle(),
 		}),
 		'cancel-recording': defineAction({
 			description: 'Stop the take under way and keep nothing',
 			input: {},
-			run: () => answered(dictation.cancel()),
+			run: () => dictation.cancel(),
 		}),
 		'toggle-hands-free': defineAction({
 			description: 'Turn hands-free on, or off',
 			input: {},
 			run: () =>
-				answered(
-					dictation.setHandsFree(dictation.handsFree().kind !== 'listening'),
-				),
+				dictation.setHandsFree(dictation.handsFree().kind !== 'listening'),
 		}),
 		'copy-latest': defineAction({
 			description: 'Copy the latest transcript',
@@ -131,11 +110,11 @@ function windowActions(dictation: Dictation) {
 					return CopyLatestError.NothingToCopy({
 						why: 'The latest recording has no text.',
 					});
-				const { error } = await tryAsync({
-					try: () => copyText(latest.transcript),
-					catch: (cause) => CopyLatestError.TranscriptNotCopied({ cause }),
-				});
-				if (error) return Err(error);
+				const { error } = await copyText(latest.transcript);
+				if (error !== null)
+					return CopyLatestError.TranscriptNotCopied({
+						message: error.message,
+					});
 				return Ok({ id: latest.id });
 			},
 		}),
@@ -165,7 +144,7 @@ function outsideActions(dictation: Dictation) {
 			// Answers the text and nothing else, empty when no speech was
 			// heard: it saves no recording and never copies or pastes, so a
 			// caller cannot type into the app in front.
-			run: ({ path }) => answered(dictation.textOf(path)),
+			run: ({ path }) => dictation.textOf(path),
 		}),
 		set: defineAction({
 			description:

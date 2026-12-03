@@ -7,22 +7,17 @@
  *
  * `textOf` answers the text of an audio file and saves, copies, pastes and
  * reports nothing. It and `transcribe` are two sequences over the same
- * steps (`hear`, `replaceWords`, `clean`); neither is built from the other.
+ * steps (`heard` and `clean`).
  *
- * It tells a person nothing. A call answers a Result its caller presents;
- * what happens after a call returned is `outcome()`; what nobody waits on
- * (the microphone ending mid-take, a failure after the answer) goes to
- * `onNotice` listeners. The main window's layout turns all three into toasts.
+ * A call answers a Result. Take outcomes remain available as state and go
+ * to `onNotice` listeners, along with recorder interruptions and failures
+ * that have no caller. The main window's layout decides what to toast.
  */
 import { timeId } from '@epicenter/core/time';
 import { SvelteSet } from 'svelte/reactivity';
-import {
-	defineErrors,
-	extractErrorMessage,
-	type InferErrors,
-} from 'wellcrafted/error';
+import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
 import { runMutation, runQuery } from 'wellcrafted/query';
-import { Err, Ok, type Result, tryAsync } from 'wellcrafted/result';
+import { Err, Ok, type Result } from 'wellcrafted/result';
 import {
 	cleanupInstructions,
 	cleanupTimeoutMs,
@@ -43,8 +38,8 @@ import {
 } from './data/settings';
 import { CLEANUP_PROMPT, DICTIONARY } from './data/text-files';
 import type {
-	AudioSource,
 	DictationFailure,
+	FailedReason,
 	Fix,
 	HandsFree,
 	NotCleaned,
@@ -63,7 +58,11 @@ import {
 	type RecorderError,
 	type StoppedRecording,
 } from './platform/recorder/recorder';
-import type { ServerError, ServersError } from './platform/servers/servers';
+import type {
+	AudioSource,
+	ServerError,
+	ServersError,
+} from './platform/servers/servers';
 import {
 	queryClient,
 	recordingsMutations,
@@ -101,7 +100,7 @@ const NO_HANDS_FREE: HandsFree = {
 	why: 'Hands-free needs the desktop app.',
 };
 
-const SERVER_SETTINGS: Fix = {
+export const SERVER_SETTINGS: Fix = {
 	label: 'Set up transcription',
 	href: '/settings/transcription',
 };
@@ -122,72 +121,53 @@ const microphoneFix = (cause: RecorderError) =>
 		: undefined;
 
 /**
- * What a dictation call can fail at. Each name is the step that failed
- * (`FailedStep` in `dictation-view.ts` lists them for the screens), and the
- * message is the cause's own, so it says what went wrong at that step.
+ * Each dictation error names the step that failed. Its message says what
+ * went wrong at that step.
  */
-const DictationError = defineErrors({
+export const DictationError = defineErrors({
 	/** The microphone did not open for a take. */
 	RecordingNotStarted: ({ cause }: { cause: RecorderError }) => ({
 		message: extractErrorMessage(cause),
-		cause,
 		fix: microphoneFix(cause),
 	}),
 	/** The microphone did not open for hands-free. */
 	ListeningNotStarted: ({ cause }: { cause: RecorderError }) => ({
 		message: extractErrorMessage(cause),
-		cause,
 		fix: microphoneFix(cause),
 	}),
 	/** The recorder did not hand back a take that was stopping to be kept. */
 	RecordingNotFinished: ({ cause }: { cause: RecorderError }) => ({
 		message: extractErrorMessage(cause),
-		cause,
 	}),
 	/** The recorder did not stop a take that was being thrown away. */
 	RecordingNotStopped: ({ cause }: { cause: RecorderError }) => ({
 		message: extractErrorMessage(cause),
-		cause,
 	}),
 	/** A finished take could not be added to the recordings. */
 	RecordingNotSaved: ({ cause }: { cause: unknown }) => ({
 		message: extractErrorMessage(cause),
-		cause,
 	}),
 	/** A take thrown away, or one hands-free dropped, could not be deleted. */
 	RecordingNotDeleted: ({ cause }: { cause: unknown }) => ({
 		message: extractErrorMessage(cause),
-		cause,
 	}),
 	/** The recordings older than the settings keep could not be deleted. */
 	OldRecordingsNotDeleted: ({ cause }: { cause: unknown }) => ({
 		message: extractErrorMessage(cause),
-		cause,
 	}),
 	/** The cleaned-up text was delivered, but could not be saved over the transcript. */
 	CleanedTextNotSaved: ({ cause }: { cause: unknown }) => ({
 		message: extractErrorMessage(cause),
-		cause,
 	}),
 });
-const CopyError = defineErrors({
-	CopyFailed: ({ cause }: { cause: unknown }) => ({
-		message: `The transcript is saved, but it could not be copied: ${extractErrorMessage(cause)}`,
-		cause,
-	}),
-});
-export type CopyFailed = InferErrors<typeof CopyError>;
-
-/**
- * A dictation call's answer. Its error is one of `DictationError`'s, typed
- * as the screens know it, so a name missing from `FailedStep` does not build.
- */
+/** A dictation call's answer. */
 type Answer<T> = Promise<Result<T, DictationFailure>>;
 
-/**
- * Something no caller is waiting on, for the layout to tell a person.
- */
+type TakeOutcome = Exclude<Outcome, { kind: 'none' }>;
+
+/** What the layout hears as a take progresses or work runs without a caller. */
 export type Notice =
+	| { kind: 'outcome'; outcome: TakeOutcome }
 	/** The microphone ended a take, or hands-free, on its own; what was recorded is kept. */
 	| { kind: 'ended'; handsFree: boolean; reason: EndedReason }
 	/** Work that runs after a call answered, or that no call started, failed. */
@@ -203,7 +183,7 @@ async function currentSettings() {
 type HeardError = LocalError | LocalFailure | ServerError | ServersError;
 
 /** Why `textOf` has no text, as `TextFailure` names it for screens and actions. */
-const TextError = defineErrors({
+export const TextError = defineErrors({
 	/** Neither a model on this computer nor a server is set up. */
 	NoTranscriber: () => ({
 		message: 'No transcription server is set.',
@@ -212,7 +192,6 @@ const TextError = defineErrors({
 	/** The model or the server answered an error; the message is its own. */
 	NotTranscribed: ({ cause }: { cause: HeardError }) => ({
 		message: cause.message,
-		cause,
 		fix: needsOf(cause) ? SERVER_SETTINGS : undefined,
 	}),
 });
@@ -231,39 +210,32 @@ function needsOf(error: HeardError) {
 	}
 }
 
-/*
- * The steps that turn audio into text. They live outside `createDictation`,
- * so they cannot reach a take, `outcome`, `deliver` or `copy`. `textOf` and
- * `transcribe` each run them in their own order: `textOf` uses nothing
- * else, and `transcribe` saves and delivers between and after them.
+/**
+ * The text `chosen` hears in `source`: its own words (`original`), and
+ * those words with the dictionary's replacements (`replaced`), empty when
+ * no speech was heard. The dictionary's words go as hints, with the
+ * language when one is set.
  */
-
-/** The dictionary's hints and replacements; none when it cannot be read. */
-async function readDictionary() {
+async function heard(
+	source: AudioSource,
+	chosen: Transcriber,
+	settings: Settings,
+) {
 	const { data } = await runQuery(
 		queryClient,
 		textFilesQueries.read(DICTIONARY),
 	);
-	return parseDictionary(data ?? '');
-}
-
-/**
- * The transcriber's own words for `source`, before any replacement. The
- * dictionary's words go as hints, with the language when one is set.
- */
-function hear(
-	source: AudioSource,
-	chosen: Transcriber,
-	settings: Settings,
-	words: Dictionary,
-): Promise<Result<string, HeardError>> {
+	const words = parseDictionary(data ?? '');
 	const hints = {
 		prompt: hintPrompt(words.hints),
 		language: settings['transcription.language'] || undefined,
 	};
-	return chosen.kind === 'local'
+	const { data: original, error } = await (chosen.kind === 'local'
 		? local.transcribe(source, chosen.model, hints)
-		: servers.transcribe(source, chosen, hints);
+		: servers.transcribe(source, chosen, hints));
+	if (error !== null) return Err(error);
+	const replaced = original ? replaceWords(original, words.replacements) : '';
+	return Ok({ original, replaced, words });
 }
 
 /** The cleanup server to ask about `replaced`; undefined when cleanup is off or the text is not worth it. */
@@ -315,16 +287,10 @@ async function textOf(path: string): Promise<Result<string, TextFailure>> {
 	const settings = await currentSettings();
 	const chosen = transcriber(settings);
 	if (!chosen) return TextError.NoTranscriber();
-	const words = await readDictionary();
-	const { data: heard, error } = await hear(
-		{ kind: 'file', path },
-		chosen,
-		settings,
-		words,
-	);
-	if (error) return TextError.NotTranscribed({ cause: error });
-	if (!heard) return Ok('');
-	const replaced = replaceWords(heard, words.replacements);
+	const { data, error } = await heard({ kind: 'file', path }, chosen, settings);
+	if (error !== null) return TextError.NotTranscribed({ cause: error });
+	const { original, replaced, words } = data;
+	if (!original) return Ok('');
 	const server = cleanupFor(settings, replaced);
 	return Ok(server ? (await clean(server, replaced, words)).text : replaced);
 }
@@ -360,11 +326,23 @@ function createDictation() {
 	let lastDelivery: Promise<void> = Promise.resolve();
 	/** What media pause paused, to play again after the take. */
 	let pausedMedia: string[] = [];
-	/** Who hears what no caller waits on. */
+	/** Who hears dictation notices. */
 	const listeners = new Set<(notice: Notice) => void>();
 
 	function tell(notice: Notice) {
-		for (const listener of listeners) listener(notice);
+		// A listener that throws must not stop the take that told it.
+		for (const listener of listeners) {
+			try {
+				listener(notice);
+			} catch (error) {
+				console.error(error);
+			}
+		}
+	}
+
+	function settle(next: TakeOutcome) {
+		outcome = next;
+		tell({ kind: 'outcome', outcome: next });
 	}
 
 	/** Pass on the failure of work nobody waits on. */
@@ -390,16 +368,30 @@ function createDictation() {
 		if ((await currentSettings())['output.sounds']) sounds[which]();
 	}
 
+	/** Get the microphone ready to open for a take or a hands-free session. */
+	async function open() {
+		level = 0;
+		silent = false;
+		const { microphone } = await currentSettings();
+		await pauseMedia();
+		return microphone ?? null;
+	}
+
+	/** Clear the take once the recorder stops. */
+	function close({ resetLevel = false, playSound = true } = {}) {
+		take = { kind: 'idle' };
+		if (resetLevel) level = 0;
+		resumeMedia();
+		if (playSound) void sound('stop');
+	}
+
 	/** Open the microphone for a take; answers once it records, or why it does not. */
 	async function start(trigger: Trigger): Answer<Toggled> {
 		take = { kind: 'starting' };
-		level = 0;
-		silent = false;
 		let heardAt = Date.now();
-		const { microphone } = await currentSettings();
-		await pauseMedia();
+		const device = await open();
 		const { error } = await recorder.start(timeId(), {
-			device: microphone ?? null,
+			device,
 			onEnded: (reason) => {
 				tell({ kind: 'ended', handsFree: false, reason });
 				void stop().then(unanswered);
@@ -435,9 +427,7 @@ function createDictation() {
 		if (take.kind !== 'recording') return Ok({ recording: false });
 		take = { kind: 'stopping' };
 		const { data, error } = await recorder.stop();
-		take = { kind: 'idle' };
-		resumeMedia();
-		void sound('stop');
+		close();
 		if (error) return DictationError.RecordingNotFinished({ cause: error });
 		return keep(data);
 	}
@@ -467,14 +457,14 @@ function createDictation() {
 		});
 		if (saved.error) {
 			delivered();
-			outcome = {
+			settle({
 				kind: 'failed',
 				reason: 'notSaved',
 				id,
 				label: 'Not saved',
 				why: saved.error.message,
 				voice,
-			};
+			});
 			return DictationError.RecordingNotSaved({ cause: saved.error });
 		}
 		void forgetOld().then(unanswered);
@@ -534,13 +524,10 @@ function createDictation() {
 		if (!handsFree || listening || take.kind !== 'idle')
 			return Ok({ listening });
 		listening = true;
-		level = 0;
-		silent = false;
 		session = [];
-		const { microphone } = await currentSettings();
-		await pauseMedia();
+		const device = await open();
 		const { error } = await handsFree.start({
-			device: microphone ?? null,
+			device,
 			onLevel: (next) => {
 				level = next;
 			},
@@ -573,10 +560,7 @@ function createDictation() {
 		listening = false;
 		if (take.kind === 'recording') take = { kind: 'stopping' };
 		const { data, error } = await handsFree.stop();
-		take = { kind: 'idle' };
-		level = 0;
-		resumeMedia();
-		void sound('stop');
+		close({ resetLevel: true });
 		if (error) return DictationError.RecordingNotFinished({ cause: error });
 		if (data) {
 			const { error } = await keepHeard(data);
@@ -623,48 +607,37 @@ function createDictation() {
 		if (voice) session.push(text);
 		const whole = voice ? session.join(' ') : text;
 
-		const copied = await copy(pasting ? piece : whole);
-		if (copied.error) {
-			outcome = {
+		const copied = await copyText(pasting ? piece : whole);
+		if (copied.error !== null) {
+			settle({
 				kind: 'failed',
 				reason: 'notCopied',
 				id,
 				label: 'Not copied',
-				why: copied.error.message,
+				why: `The transcript is saved, but it could not be copied: ${copied.error.message}`,
 				voice,
-			};
+			});
 			return;
 		}
-		if (!pasting) {
-			outcome = {
-				kind: 'delivered',
-				id,
-				to: 'clipboard',
-				at: Date.now(),
-				voice,
-				...told,
-			};
-			return;
-		}
-		const pasted = await paste.press();
-		if (pasted.error) {
-			outcome = {
-				kind: 'copiedInstead',
-				id,
-				why: pasted.error.message,
-				voice,
-				...told,
-			};
-			return;
-		}
-		outcome = {
-			kind: 'delivered',
-			id,
-			to: 'cursor',
-			at: Date.now(),
-			voice,
-			...told,
-		};
+		const pasted = pasting ? await paste.press() : undefined;
+		settle(
+			pasted?.error
+				? {
+						kind: 'copiedInstead',
+						id,
+						why: pasted.error.message,
+						voice,
+						...told,
+					}
+				: {
+						kind: 'delivered',
+						id,
+						to: pasting ? 'cursor' : 'clipboard',
+						at: Date.now(),
+						voice,
+						...told,
+					},
+		);
 	}
 
 	/**
@@ -691,73 +664,44 @@ function createDictation() {
 			turn?: Promise<unknown>;
 		} = {},
 	) {
+		function fail(reason: FailedReason, label: string, why: string, fix?: Fix) {
+			settle({ kind: 'failed', reason, id, label, why, fix, voice });
+		}
+
 		const settings = await currentSettings();
 		const chosen = transcriber(settings);
 		if (!chosen) {
 			const { message, fix } = TextError.NoTranscriber().error;
-			outcome = {
-				kind: 'failed',
-				reason: 'noTranscriber',
-				id,
-				label: 'Needs a server',
-				why: message,
-				fix,
-				voice,
-			};
-			return;
+			return fail('noTranscriber', 'Needs a server', message, fix);
 		}
 		if (transcribing.has(id)) return;
 		transcribing.add(id);
-		outcome = { kind: 'transcribing', id };
+		settle({ kind: 'transcribing', id });
 		// Deleting the recording takes its id out of `transcribing`; nothing
 		// is written for it after that.
 		const gone = () => !transcribing.has(id);
 		try {
-			const words = await readDictionary();
-			const { data: heard, error } = await hear(
+			const { data, error } = await heard(
 				{ kind: 'recording', id },
 				chosen,
 				settings,
-				words,
 			);
 			if (gone()) return;
-			if (error) {
+			if (error !== null) {
 				const needs = needsOf(error);
-				outcome = {
-					kind: 'failed',
-					reason: 'notTranscribed',
-					id,
-					label: needs ?? 'Not transcribed',
-					why: error.message,
-					fix: needs ? SERVER_SETTINGS : undefined,
-					voice,
-				};
-				return;
+				return fail(
+					'notTranscribed',
+					needs ?? 'Not transcribed',
+					error.message,
+					needs ? SERVER_SETTINGS : undefined,
+				);
 			}
-			if (!heard) {
-				outcome = {
-					kind: 'failed',
-					reason: 'noSpeech',
-					id,
-					label: 'No speech heard',
-					why: 'No speech was heard.',
-					voice,
-				};
-				return;
-			}
-			const replaced = replaceWords(heard, words.replacements);
-			const saved = await save({ id, transcript: replaced, original: heard });
-			if (saved.error) {
-				outcome = {
-					kind: 'failed',
-					reason: 'transcriptNotSaved',
-					id,
-					label: 'Not saved',
-					why: saved.error.message,
-					voice,
-				};
-				return;
-			}
+			const { original, replaced, words } = data;
+			if (!original)
+				return fail('noSpeech', 'No speech heard', 'No speech was heard.');
+			const saved = await save({ id, transcript: replaced, original });
+			if (saved.error)
+				return fail('transcriptNotSaved', 'Not saved', saved.error.message);
 
 			let delivered = replaced;
 			/** Why the text went out without cleanup, when cleanup was asked to run. */
@@ -776,7 +720,7 @@ function createDictation() {
 					const saved = await save({
 						id,
 						transcript: delivered,
-						original: heard,
+						original,
 					});
 					if (saved.error)
 						unanswered(
@@ -789,7 +733,7 @@ function createDictation() {
 			if (gone()) return;
 			await deliver(id, delivered, voice, {
 				notCleaned,
-				original: !notCleaned && delivered !== heard ? heard : undefined,
+				original: !notCleaned && delivered !== original ? original : undefined,
 			});
 		} finally {
 			transcribing.delete(id);
@@ -802,8 +746,7 @@ function createDictation() {
 		if (take.kind !== 'recording' || listening) return Ok({ cancelled: false });
 		take = { kind: 'stopping' };
 		const { data, error } = await recorder.stop();
-		take = { kind: 'idle' };
-		resumeMedia();
+		close({ playSound: false });
 		if (error) return DictationError.RecordingNotStopped({ cause: error });
 		const removed = await runMutation(queryClient, recordingsMutations.delete, {
 			id: data.id,
@@ -854,14 +797,6 @@ function createDictation() {
 		original?: string;
 	}) => runMutation(queryClient, recordingsMutations.setTranscript, change);
 
-	/** Put `text` on the clipboard. */
-	function copy(text: string): Promise<Result<void, CopyFailed>> {
-		return tryAsync({
-			try: () => copyText(text),
-			catch: (cause) => CopyError.CopyFailed({ cause }),
-		});
-	}
-
 	return {
 		take: () => take,
 		level: () => level,
@@ -889,16 +824,13 @@ function createDictation() {
 
 		setHandsFree,
 
-		/** Hear what no caller waits on; answers a function that stops hearing it. */
+		/** Subscribe to dictation notices. Returns the unsubscribe function. */
 		onNotice(listener: (notice: Notice) => void) {
 			listeners.add(listener);
 			return () => {
 				listeners.delete(listener);
 			};
 		},
-
-		/** Copy `text`, such as a take's original words, to the clipboard. */
-		copy,
 
 		/** Whether the recording `id` is with the server now. */
 		isTranscribing(id: string) {
@@ -913,10 +845,6 @@ function createDictation() {
 		/** Transcribe the recording `id`, then clean up, save and copy its text. */
 		transcribe: (id: string) => void transcribe(id),
 
-		/**
-		 * The text of a recording or an audio file, cleaned up as a take's
-		 * is, and nothing more: it is not saved, copied or pasted.
-		 */
 		textOf,
 
 		/**

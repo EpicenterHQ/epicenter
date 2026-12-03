@@ -2,8 +2,8 @@
 	The main window's frame: the sidebar, and the strip that shows a take
 	under way on any screen but Home, which shows its own. It hands the
 	screens the real dictation (`DictationView`), adding what dictation still
-	needs, which it reads from the settings, and the actions they call
-	(`perform`). It says what each global shortcut does, keeps the floating
+	needs from the settings and `perform` for window actions. It says what
+	each global shortcut does, keeps the floating
 	pill's window told, and runs what the pill sends back. It also answers
 	the `whispering` command's calls, through the same runner and with no
 	toast.
@@ -15,28 +15,27 @@
 	import { toastOnError } from '@epicenter/ui/toast-on-error';
 	import * as Tooltip from '@epicenter/ui/tooltip';
 	import { createQuery, QueryClientProvider } from '@tanstack/svelte-query';
-	import { untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
+	import { onDestroy } from 'svelte';
 	import { toast } from 'svelte-sonner';
-	import { Err, type Result } from 'wellcrafted/result';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { type CopyLatestFailure, createActions, type WindowActionName } from '#lib/actions.ts';
-	import { dictation } from '#lib/dictation.svelte.ts';
+	import { dictation, SERVER_SETTINGS } from '#lib/dictation.svelte.ts';
 	import { transcriber } from '#lib/data/settings.ts';
 	import {
-		type DictationFailure,
 		type DictationView,
+		type FailedStep,
 		type Fix,
 		type Keys,
 		type Need,
 		type Outcome,
 		setDictation,
 	} from '#lib/dictation-view.ts';
-	import { local, outside, paste, pill, shortcuts } from '#lib/platform/index.ts';
+	import { copyText, local, outside, paste, pill, shortcuts } from '#lib/platform/index.ts';
 	import type { EndedReason } from '#lib/platform/recorder/recorder.ts';
 	import type { ShortcutName } from '#lib/platform/shortcuts/shortcuts.ts';
-	import { createRun, setActions } from '#lib/run.ts';
+	import { createRun } from '#lib/run.ts';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
 	import { shortcutHolds } from '#lib/shortcut-holds.svelte.ts';
 	import { runQuery } from 'wellcrafted/query';
@@ -47,23 +46,8 @@
 
 	let { children } = $props();
 
-	/** A toast's button that opens where `fix` points, under the toasts' one label. */
-	const openSettings = (fix: Fix | undefined) =>
-		fix && { label: 'Open settings', onClick: () => void goto(fix.href) };
-
-	/**
-	 * Tell a person a call failed: `title`, the failure's message, and a
-	 * button to where it can be fixed when it carries one. A call that
-	 * worked says nothing here.
-	 */
-	function showAnswer(title: string, result: Result<unknown, { message: string; fix?: Fix }>) {
-		if (result.error === null) return;
-		const { message, fix } = result.error;
-		toast.error(title, {
-			description: message,
-			action: fix && { label: fix.label, onClick: () => void goto(fix.href) },
-		});
-	}
+	const fixAction = (fix?: Fix) =>
+		fix && { label: fix.label, onClick: () => void goto(fix.href) };
 
 	/** What each failure an action or dictation names was doing, as a person reads it after "Could not". */
 	const DOING: Record<string, string> = {
@@ -78,11 +62,16 @@
 		RecordingsNotRead: 'read your recordings',
 		NothingToCopy: 'copy the latest transcript',
 		TranscriptNotCopied: 'copy the transcript',
-	} satisfies Record<DictationFailure['name'] | CopyLatestFailure['name'], string>;
+	} satisfies Record<FailedStep | CopyLatestFailure['name'], string>;
 
-	/** Show a dictation call's answer, titled by the step that failed. */
-	function showDictation(result: Result<unknown, DictationFailure>) {
-		if (result.error) showAnswer(`Could not ${DOING[result.error.name]}`, result);
+	/** Title a failure by its step when Whispering names it. */
+	function showFailure(error: { name: string; message: string; fix?: Fix } | null, title?: string) {
+		if (error === null) return;
+		const doing = DOING[error.name];
+		toast.error(doing ? `Could not ${doing}` : title ?? error.name, {
+			description: error.message,
+			action: fixAction(error.fix),
+		});
 	}
 
 	const actions = createActions(dictation);
@@ -99,13 +88,9 @@
 			if (name === 'copy-latest') toast.success('Copied');
 			return;
 		}
-		const doing = DOING[answer.error.name];
 		// The pill sends a name over an event, so one this page lacks is titled by itself.
-		const description = actions[name]?.description ?? name;
-		// A Whispering action's error carries its fix as `fix`, or none.
-		showAnswer(doing ? `Could not ${doing}` : description, answer);
+		showFailure(answer.error, actions[name]?.description ?? name);
 	}
-	setActions({ perform: (name) => void perform(name) });
 
 	/** Why the microphone ended a take on its own. */
 	const ENDED: Record<EndedReason, string> = {
@@ -117,10 +102,13 @@
 
 	/** Copy a take's original words, the server's own, instead of the cleaned-up text. */
 	async function copyOriginal(text: string) {
-		const copied = await dictation.copy(text);
-		if (copied.error) return showAnswer('Could not copy the original', copied);
+		const copied = await copyText(text);
+		if (copied.error) return showFailure(copied.error, 'Could not copy the original');
 		toast.success('Copied the original');
 	}
+
+	/** End a reason with a full stop, so another sentence can follow it. */
+	const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
 
 	/**
 	 * Tell a person what became of a take after the call that stopped it
@@ -136,12 +124,12 @@
 				case 'noTranscriber':
 					return toast.info('Recording kept', {
 						description: 'Add a transcription server to get text after each recording.',
-						action: openSettings(outcome.fix),
+						action: fixAction(outcome.fix),
 					});
 				case 'notTranscribed':
 					return toast.error('Could not transcribe', {
 						description: outcome.why,
-						action: openSettings(outcome.fix),
+						action: fixAction(outcome.fix),
 					});
 				// The recording is kept either way; a take nobody started by
 				// hand does not also interrupt with a message.
@@ -158,34 +146,32 @@
 		}
 		if (outcome.kind !== 'delivered' && outcome.kind !== 'copiedInstead') return;
 		if (outcome.voice) return;
-		const done = outcome.kind === 'delivered' && outcome.to === 'cursor' ? 'Pasted' : 'Copied';
-		if (outcome.notCleaned)
-			return toast.success(`${done} without cleanup`, {
-				description: outcome.notCleaned.why,
-				action: openSettings(outcome.notCleaned.fix),
+		const { original, notCleaned } = outcome;
+		const useOriginal = original === undefined
+			? undefined
+			: { label: 'Use original', onClick: () => void copyOriginal(original) };
+		if (outcome.kind === 'copiedInstead') {
+			return toast.warning('Copied instead', {
+				description: notCleaned
+					? `${sentence(outcome.why)} Copied without cleanup. ${notCleaned.why}`
+					: outcome.why,
+				action: useOriginal ?? fixAction(notCleaned?.fix),
 			});
-		const { original } = outcome;
-		toast.success(done, {
-			action:
-				original === undefined
-					? undefined
-					: { label: 'Use original', onClick: () => void copyOriginal(original) },
-		});
+		}
+		const done = outcome.to === 'cursor' ? 'Pasted' : 'Copied';
+		if (notCleaned)
+			return toast.success(`${done} without cleanup`, {
+				description: notCleaned.why,
+				action: fixAction(notCleaned.fix),
+			});
+		toast.success(done, { action: useOriginal });
 	}
 
-	/** The outcome already told, so one is told once: the one there as the frame opens never is. */
-	let toldOutcome = dictation.outcome();
-	// Reading the outcome is this effect's only dependency.
-	$effect(() => {
-		const outcome = dictation.outcome();
-		if (outcome === toldOutcome) return;
-		toldOutcome = outcome;
-		untrack(() => showOutcome(outcome));
-	});
-	// What no caller waits on: the microphone ending on its own, and work after an answer failing.
-	$effect(() =>
+	// Subscribed during setup, so no notice lands before the layout listens.
+	onDestroy(
 		dictation.onNotice((notice) => {
-			if (notice.kind === 'failed') return showDictation(Err(notice.error));
+			if (notice.kind === 'outcome') return showOutcome(notice.outcome);
+			if (notice.kind === 'failed') return showFailure(notice.error);
 			toast.warning(notice.handsFree ? 'Hands-free stopped' : 'Recording stopped', {
 				description: `${ENDED[notice.reason]} What was recorded is kept.`,
 			});
@@ -199,12 +185,11 @@
 	 */
 	const settingsRead = runQuery(queryClient, settingsQueries.read()).then((read) => {
 		if (read.error) toastOnError(read, 'Could not read your settings');
-		else void dictation.forgetOld().then(showDictation);
+		else void dictation.forgetOld().then(({ error }) => showFailure(error));
 	});
 
 	const settings = createQuery(() => settingsQueries.read(), () => queryClient);
 	const models = createQuery(() => modelsQueries.list(), () => queryClient);
-	const SET_UP = { label: 'Set up transcription', href: '/settings/transcription' };
 	/** Whether macOS lets a paste land; asked again when the window comes back from System Settings. */
 	const pasteAllowed = createQuery(
 		() => ({
@@ -242,7 +227,7 @@
 				{
 					id: 'model',
 					problem: 'The transcription model is not downloaded. Recordings are kept, without text.',
-					fix: SET_UP,
+					fix: SERVER_SETTINGS,
 				},
 			];
 		}
@@ -250,7 +235,7 @@
 			{
 				id: 'server',
 				problem: 'No transcription server is set. Recordings are kept, without text.',
-				fix: SET_UP,
+				fix: SERVER_SETTINGS,
 			},
 		];
 	});
@@ -268,9 +253,9 @@
 				: undefined,
 	});
 	const needs = $derived<Need[]>([...transcriptionNeeds, ...pasteNeed]);
-	/** The screens' dictation: what they read, and the two things they do that change no take. */
 	const view: DictationView = {
 		...dictation,
+		perform: (name) => void perform(name),
 		needs: () => needs,
 		keys: () => keys,
 		show: (href) => void goto(href),
@@ -316,7 +301,7 @@
 	} satisfies Record<Exclude<ShortcutName, 'hold'>, WindowActionName>;
 	$effect(() =>
 		shortcuts.onPress((name, down) => {
-			if (name === 'hold') return void dictation.hold(down)?.then(showDictation);
+			if (name === 'hold') return void dictation.hold(down)?.then(({ error }) => showFailure(error));
 			if (down) void perform(SHORTCUT[name]);
 		}),
 	);

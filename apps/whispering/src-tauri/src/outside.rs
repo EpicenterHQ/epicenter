@@ -7,16 +7,16 @@
 //! and the caller's. A caller that leaves early changes nothing: the page
 //! is not told, and its answer goes nowhere.
 //!
-//! The socket exists only while the main window's page listens. The page
-//! asks (`outside_listen`), and listening ends when that window starts
-//! loading a page ([`Outside::page_gone`]) or the app exits, so a
-//! connection is accepted only when a page can answer it. A call under way
-//! lives as long as that page: a page load closes it with no answer, which
-//! the caller reads as "it may have run".
+//! The main window's page listens through a synchronous command so
+//! registration runs in order with page loads: Tauri runs a sync command
+//! inline in its IPC handler, which on macOS shares the main thread with
+//! `on_page_load`, and Wry reports `PageLoadEvent::Started` when navigation
+//! commits. Pending calls belong to
+//! that listener. Replacing it, loading a page or quitting closes its
+//! pending calls unanswered.
 //!
-//! The socket is `run/a.sock` in the app's data directory. macOS can
-//! clear an idle file from its temporary folder while the app is open.
-//! Only this account can open the `run` folder. Windows has no listener yet.
+//! The socket is `run/a.sock` in the app's data directory. Only this account
+//! can open the `run` folder. Windows has no listener yet.
 
 #[cfg(unix)]
 use std::path::PathBuf;
@@ -70,9 +70,7 @@ impl Outside {
     pub fn page_gone(&self) {
         #[cfg(unix)]
         {
-            let mut inner = unix::lock(&self.0);
-            inner.listening = None;
-            inner.calls.clear();
+            unix::lock(&self.0).listening = None;
         }
     }
 }
@@ -80,7 +78,7 @@ impl Outside {
 /// Take calls for the app's page, sending each down `events`, until the
 /// page loads again. A second call replaces the first.
 #[tauri::command]
-pub async fn outside_listen<R: tauri::Runtime>(
+pub fn outside_listen<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     outside: State<'_, Outside>,
     events: Channel<Call>,
@@ -114,7 +112,7 @@ mod unix {
     use std::collections::HashMap;
     use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
     use std::path::PathBuf;
-    use std::sync::{Arc, Mutex, MutexGuard};
+    use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
     use tauri::async_runtime::JoinHandle;
     use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
@@ -126,9 +124,6 @@ mod unix {
     #[derive(Default)]
     pub(super) struct Inner {
         pub(super) listening: Option<Listening>,
-        /// Each call under way, with where its answer goes. Dropping one
-        /// closes its connection unanswered.
-        pub(super) calls: HashMap<u64, oneshot::Sender<String>>,
         last_id: u64,
     }
 
@@ -137,6 +132,7 @@ mod unix {
     pub(super) struct Listening {
         /// Where the page that listens now hears a call.
         emit: Emit,
+        calls: HashMap<u64, oneshot::Sender<String>>,
         accepting: JoinHandle<()>,
         path: PathBuf,
     }
@@ -158,7 +154,6 @@ mod unix {
 
     impl Outside {
         /// Bind the socket at `path`, handing what callers send to `emit`.
-        /// Must run inside the async runtime.
         pub(super) fn listen(
             &self,
             path: PathBuf,
@@ -179,9 +174,20 @@ mod unix {
             // A file left by a Whispering that did not stop cleanly. The
             // single-instance plugin makes this the only one running.
             let _ = std::fs::remove_file(&path);
-            let listener = UnixListener::bind(&path)
-                .map_err(|error| format!("{} could not be opened: {error}", path.display()))?;
-            let shared = self.0.clone();
+            let listener = {
+                // Inside the runtime, so tokio can register the socket here
+                // and a failure reaches the page that asked.
+                let runtime = tauri::async_runtime::handle();
+                let _entered = runtime.inner().enter();
+                UnixListener::bind(&path)
+            }
+            .map_err(|error| {
+                let _ = std::fs::remove_file(&path);
+                format!("{} could not be opened: {error}", path.display())
+            })?;
+            // Weak, because `Inner` holds the accept task: a strong reference
+            // would keep both alive after `Outside` is dropped.
+            let shared = Arc::downgrade(&self.0);
             let accepting = tauri::async_runtime::spawn(async move {
                 loop {
                     match listener.accept().await {
@@ -196,6 +202,7 @@ mod unix {
             });
             inner.listening = Some(Listening {
                 emit: Arc::new(emit),
+                calls: HashMap::new(),
                 accepting,
                 path,
             });
@@ -203,7 +210,11 @@ mod unix {
         }
 
         pub(super) fn send(&self, id: u64, line: String) {
-            if let Some(call) = lock(&self.0).calls.remove(&id) {
+            if let Some(call) = lock(&self.0)
+                .listening
+                .as_mut()
+                .and_then(|listening| listening.calls.remove(&id))
+            {
                 let _ = call.send(line);
             }
         }
@@ -211,7 +222,7 @@ mod unix {
 
     /// One call: read the caller's line, hand it to the page, and write the
     /// line the page answers with.
-    async fn serve(stream: UnixStream, inner: Arc<Mutex<Inner>>) {
+    async fn serve(stream: UnixStream, inner: Weak<Mutex<Inner>>) {
         let mut stream = BufReader::new(stream);
         let mut line = String::new();
         let whole = (&mut stream)
@@ -227,17 +238,23 @@ mod unix {
         // The page that listens now hears the line, whichever page listened
         // when the caller connected.
         let (id, emit) = {
-            let mut inner = lock(&inner);
-            let Some(emit) = inner.listening.as_ref().map(|now| now.emit.clone()) else {
+            let Some(inner) = inner.upgrade() else {
                 return;
             };
-            inner.last_id += 1;
-            let id = inner.last_id;
-            inner.calls.insert(id, answer);
-            (id, emit)
+            let mut inner = lock(&inner);
+            let Inner { listening, last_id } = &mut *inner;
+            let Some(listening) = listening.as_mut() else {
+                return;
+            };
+            *last_id += 1;
+            let id = *last_id;
+            listening.calls.insert(id, answer);
+            (id, listening.emit.clone())
         };
         emit(Call { id, line });
-        // No answer: the page is gone, and the connection closes without one.
+        // The channel holds the page's webview; let it go while waiting.
+        drop(emit);
+        // Dropping the listener lets unanswered connections close.
         // A caller that left is found out only here, as a write that fails.
         if let Ok(line) = answered.await {
             let _ = stream.write_all(format!("{line}\n").as_bytes()).await;
@@ -262,10 +279,8 @@ mod unix {
             let path = dir.path().join("private").join("s");
             let outside = Outside::default();
             let (heard, events) = channel();
-            let bound = tauri::async_runtime::block_on(async {
-                outside.listen(path.clone(), move |event| {
-                    let _ = heard.send(event);
-                })
+            let bound = outside.listen(path.clone(), move |event| {
+                let _ = heard.send(event);
             });
             assert_eq!(bound, Ok(()));
             (dir, path, outside, events)
@@ -343,14 +358,39 @@ mod unix {
         fn listening_again_replaces_a_socket_left_behind() {
             let (_dir, path, outside, _events) = listening();
             let (heard, events) = channel();
-            let bound = tauri::async_runtime::block_on(async {
-                outside.listen(path.clone(), move |event| {
-                    let _ = heard.send(event);
-                })
+            let bound = outside.listen(path.clone(), move |event| {
+                let _ = heard.send(event);
             });
             assert_eq!(bound, Ok(()));
             let _caller = call(&path, "again\n");
             assert!(events.recv_timeout(SOON).is_ok());
+        }
+
+        #[test]
+        fn listening_again_closes_pending_calls_and_takes_new_ones() {
+            let (_dir, path, outside, events) = listening();
+            let first_caller = call(&path, "first\n");
+            let first = events
+                .recv_timeout(SOON)
+                .expect("the first page heard no call");
+
+            let (heard, events) = channel();
+            outside
+                .listen(path.clone(), move |event| {
+                    let _ = heard.send(event);
+                })
+                .unwrap();
+            assert_eq!(rest(first_caller), "");
+
+            let second_caller = call(&path, "second\n");
+            let second = events
+                .recv_timeout(SOON)
+                .expect("the new page heard no call");
+            assert_eq!(second.line, "second");
+            assert_ne!(first.id, second.id);
+            outside.send(first.id, "late".into());
+            outside.send(second.id, "done".into());
+            assert_eq!(rest(second_caller), "done\n");
         }
 
         #[test]

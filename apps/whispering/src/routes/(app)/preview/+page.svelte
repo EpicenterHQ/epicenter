@@ -1,11 +1,7 @@
 <!--
 	Development only. Home's recorder, the line saying what dictation needs,
-	the first-run panel, and the pill, handed a made-up `DictationView`
-	instead of the real one, and actions that do nothing, so every state
-	can be seen without a microphone (hold to talk, Hands-free, a paste that
-	fell back). The
-	screens cannot tell the difference: that is the line between what they
-	show and how dictation happens.
+	the first-run panel, and the pill read a made-up `DictationView`.
+	Its actions do nothing, so every state can be seen without a microphone.
 -->
 <script lang="ts">
 	import { Button } from '@epicenter/ui/button';
@@ -21,7 +17,6 @@
 	import { setDictation } from '#lib/dictation-view.ts';
 	import { goto } from '$app/navigation';
 	import { pill } from '#lib/platform/index.ts';
-	import { setActions } from '#lib/run.ts';
 	import FirstRun from '../FirstRun.svelte';
 	import NeedsLine from '../NeedsLine.svelte';
 	import Pill from '../../Pill.svelte';
@@ -97,6 +92,7 @@
 		needs: () => shown().needs ?? [],
 		isTranscribing: () => false,
 		isCleaning: () => shown().cleaning ?? false,
+		perform: () => {},
 		dismiss: () => (scene = READY),
 		show: (href) => void goto(href),
 		transcribe: () => {},
@@ -104,8 +100,6 @@
 	});
 	const view = viewOf(() => scene, () => pickedAt);
 	setDictation(view);
-	// The layout's actions would record for real; here Stop, Cancel and the switch do nothing.
-	setActions({ perform: () => {} });
 
 	/**
 	 * In the desktop app, also send the chosen state to the real floating

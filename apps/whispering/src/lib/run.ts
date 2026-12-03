@@ -5,9 +5,6 @@
  * answers. TypeBox's `Compile` falls back to a check without `eval`, so the
  * input checks work under the page's content security policy.
  *
- * Screens call window actions through `perform` from `getActions()`, which
- * the main window's layout sets: it runs the action and shows feedback.
- *
  * A call from outside the window, the `whispering` command, comes through
  * `call` as one line of JSON and leaves as one line of JSON, the answer
  * frame `epicenter serve` sends:
@@ -27,10 +24,8 @@ import {
 	Ok,
 	runAction,
 } from '@epicenter/core/action';
-import { createContext } from 'svelte';
 import type { TSchema } from 'typebox';
 import { Compile } from 'typebox/compile';
-import type { WindowActionName } from './actions';
 
 /**
  * The word that lists the actions from outside. It is the command's, not
@@ -107,16 +102,3 @@ export function createRun(actions: Record<string, Action>) {
 		},
 	};
 }
-
-/** What screens, the pill and the palette call actions through. */
-export type ActionsView = {
-	/**
-	 * Run the window action `name`, which takes no input. The main window
-	 * handles feedback, and nothing is answered: only a caller outside
-	 * reads an action's answer.
-	 */
-	perform(name: WindowActionName): void;
-};
-
-/** The actions the screens under a layout call; the main window's layout sets the real ones. */
-export const [getActions, setActions] = createContext<ActionsView>();
