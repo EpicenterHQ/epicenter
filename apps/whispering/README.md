@@ -95,7 +95,6 @@ packages/                    what the app builds from, each with its own README
   recorder/                  the native recorder's TypeScript commands and types
   tauri-plugin-epicenter-recorder/  the microphone: takes and meters
   transcription/             transcribe.cpp, and the models it runs
-  whispering-files/          the path rule the recorder checks a take's path with
 src-tauri/src/
   cli.rs                     the program from a terminal: sends a call to the open app and prints its answer
   outside.rs                 the socket file the command calls through: moves lines between a caller and the page

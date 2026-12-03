@@ -5365,7 +5365,6 @@ dependencies = [
  "tauri-specta",
  "tempfile",
  "thiserror 2.0.21",
- "whispering-files",
 ]
 
 [[package]]
@@ -6563,17 +6562,6 @@ dependencies = [
  "transcribe-cpp",
  "windows 0.62.2",
  "zbus",
-]
-
-[[package]]
-name = "whispering-files"
-version = "0.0.1"
-dependencies = [
- "libc",
- "log",
- "serde",
- "serde_json",
- "tempfile",
 ]
 
 [[package]]
