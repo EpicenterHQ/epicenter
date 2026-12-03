@@ -212,8 +212,8 @@ The layers answer different questions:
   runs exactly what a click runs. These hold, in `outside.rs`, `cli.rs`,
   `run.ts` and `actions.ts`:
   1. The socket exists exactly while the main window's page listens. It is
-     bound when the page asks, as the layout mounts, and gone when that
-     window starts loading a page or the app exits.
+     bound when the layout mounts and gone when the window starts loading a
+     page or the app exits.
   2. One connection is one request line in and one answer line out, then
      the app closes it.
   3. Rust moves lines and neither reads nor writes one of its own. A line
@@ -222,8 +222,14 @@ The layers answer different questions:
      line, `{"answer":{data,error}}`, and `call` never rejects.
   5. A caller leaving changes nothing: the action runs to its end and its
      answer is dropped.
-  6. A line goes to the page that listens now. Rust keeps no stale channel
-     and no page id.
+  6. A complete line goes to the listener in place when Rust finishes
+     receiving it. Replacing or dropping that listener closes its pending
+     calls unanswered. The command exits 1 and says the action may still
+     be running.
+
+     `outside_listen` is synchronous, so it runs on the main thread in
+     order with page loads. This assumes no IPC from a replaced page is
+     handled after `PageLoadEvent::Started`.
   7. Screens, the pill, the shortcuts and the palette run a window action
      by name alone. Input arrives only through `call`.
   8. No action reachable from outside types, pastes or copies text the
