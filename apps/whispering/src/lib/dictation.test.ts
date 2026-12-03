@@ -1,4 +1,5 @@
 import {
+	afterAll,
 	afterEach,
 	beforeAll,
 	beforeEach,
@@ -12,7 +13,11 @@ import { compileModule } from 'svelte/compiler';
 import { Ok } from 'wellcrafted/result';
 import { expectOk } from 'wellcrafted/testing';
 import type { dictation as Dictation } from './dictation.svelte';
+import * as platform from './platform';
 import type { Recorder } from './platform/recorder.ts';
+
+// Keep a snapshot because Bun updates the imported bindings when mocked.
+const realPlatform = { ...platform };
 
 // Runes in `.svelte.ts` need Svelte's compiler before Bun can run them.
 plugin({
@@ -106,27 +111,27 @@ let dictation: typeof Dictation;
 
 beforeAll(async () => {
 	mock.module('./platform', () => ({
-		files,
-		recorder,
+		...realPlatform,
+		files: { ...realPlatform.files, ...files },
+		recorder: { ...realPlatform.recorder, ...recorder },
 		local: {
+			...realPlatform.local,
 			transcribe: async (source: { kind: string; id: string }) => {
 				const text = later<string>();
 				heard.set(source.id, text);
 				return Ok(await text.promise);
 			},
 		},
-		servers: {},
-		media: { pause: async () => [], resume: async () => {} },
 		copyText: async (text: string) => {
 			copied.push(text);
 			return Ok(undefined);
 		},
-		autostart: {},
-		pill: {},
-		shortcuts: {},
-		outside: {},
 	}));
 	({ dictation } = await import('./dictation.svelte'));
+});
+
+afterAll(() => {
+	mock.module('./platform', () => realPlatform);
 });
 
 beforeEach(() => {
