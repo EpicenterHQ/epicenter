@@ -19,6 +19,7 @@ Use permanent redirects for old public domains:
 | `https://whispering.studio/*` | `https://epicenter.so/whispering` |
 | `https://www.whispering.studio/*` | `https://epicenter.so/whispering` |
 | `https://whispering.bradenwong.com/*` | `https://epicenter.so/whispering` |
+| `https://whispering.epicenterhq.com/*` | `https://epicenter.so/whispering` |
 
 The old browser deployment at `https://whispering.epicenter.so` still
 responds. The repository no longer publishes it.
@@ -53,7 +54,7 @@ For `whispering.studio`:
 (http.host eq "whispering.studio" or http.host eq "www.whispering.studio")
 ```
 
-For `whispering.bradenwong.com`, add the rule in the `bradenwong.com` zone. If the zone is elsewhere, configure the same 301 at its hosting provider.
+For `whispering.bradenwong.com` and `whispering.epicenterhq.com`, add each rule in its parent zone (`bradenwong.com` or `epicenterhq.com`). If the zone is elsewhere, configure the same 301 at its hosting provider.
 
 ## Verification
 
@@ -65,6 +66,7 @@ curl -I https://www.getwhispering.com
 curl -I https://whispering.studio
 curl -I https://www.whispering.studio
 curl -I https://whispering.bradenwong.com
+curl -I https://whispering.epicenterhq.com
 ```
 
 Each response should be `301` with a `Location` header pointing at the expected Epicenter URL.
