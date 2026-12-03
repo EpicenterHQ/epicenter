@@ -6,27 +6,16 @@
  * records, transcribes, and delivers. The preview page hands the same
  * screens a made-up one, so every state can be seen without a microphone.
  *
- * ```txt
- *  button · pill · shortcut ── perform (run.ts) ──┐
- *  hold-to-talk keys ─────────────────────────────┤
- *                                                 ▼
- *   dictation.svelte.ts  ── records, transcribes, cleans up, delivers
- *            │
- *            ▼  DictationView (read methods, plus dismiss and show)
- *            │
- *   Home · strip · pill · sidebar status
- * ```
- *
- * A screen changes a take by calling an action through `perform`
- * (`run.ts`), never through this view. Dictation tells a person nothing
- * itself. `(app)/+layout.svelte` decides what to toast from call failures
- * and dictation notices.
+ * Screens run window actions by name through `perform`. The main window's
+ * layout supplies the view and decides what to toast from failures and
+ * dictation notices. It sends hold-to-talk key changes to dictation directly.
  *
  * Readers call the methods inside a template or `$derived`; each answers the
  * current value and Svelte tracks it.
  */
 import { createContext } from 'svelte';
 import type { InferErrors } from 'wellcrafted/error';
+import type { WindowActionName } from './actions';
 import type { DictationError, TextError } from './dictation.svelte';
 
 /** What started a take. */
@@ -179,6 +168,8 @@ export type DictationView = {
 	/** Whether the recording `id`'s text is with the cleanup model now. */
 	isCleaning(id: string): boolean;
 
+	/** Run a window action by name. The main window handles feedback. */
+	perform(name: WindowActionName): void;
 	/** Clear the latest take's outcome, once the person has seen it. */
 	dismiss(): void;
 	/** Bring Whispering's window forward, at `href` (an address in the app, such as `/settings/microphone`). */

@@ -7,7 +7,6 @@
 	import type { DictationView } from '#lib/dictation-view.ts';
 	import { setDictation } from '#lib/dictation-view.ts';
 	import { pill } from '#lib/platform/index.ts';
-	import { setActions } from '#lib/run.ts';
 	import type { PillState } from '#lib/platform/pill/pill.ts';
 	import Pill from '../Pill.svelte';
 
@@ -32,13 +31,13 @@
 		needs: () => [],
 		isTranscribing: () => false,
 		isCleaning: () => state.cleaning,
+		perform: (name) => pill.send({ kind: 'run', name }),
 		dismiss: () => pill.send({ kind: 'dismiss' }),
 		show: (href) => pill.send({ kind: 'show', href }),
 		transcribe: () => {},
 		forget: () => {},
 	};
 	setDictation(view);
-	setActions({ perform: (name) => pill.send({ kind: 'run', name }) });
 </script>
 
 <svelte:head>

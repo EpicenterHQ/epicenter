@@ -2,8 +2,8 @@
 	The main window's frame: the sidebar, and the strip that shows a take
 	under way on any screen but Home, which shows its own. It hands the
 	screens the real dictation (`DictationView`), adding what dictation still
-	needs, which it reads from the settings, and the actions they call
-	(`perform`). It says what each global shortcut does, keeps the floating
+	needs from the settings and `perform` for window actions. It says what
+	each global shortcut does, keeps the floating
 	pill's window told, and runs what the pill sends back. It also answers
 	the `whispering` command's calls, through the same runner and with no
 	toast.
@@ -35,7 +35,7 @@
 	import { copyText, local, outside, paste, pill, shortcuts } from '#lib/platform/index.ts';
 	import type { EndedReason } from '#lib/platform/recorder/recorder.ts';
 	import type { ShortcutName } from '#lib/platform/shortcuts/shortcuts.ts';
-	import { createRun, setActions } from '#lib/run.ts';
+	import { createRun } from '#lib/run.ts';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
 	import { shortcutHolds } from '#lib/shortcut-holds.svelte.ts';
 	import { runQuery } from 'wellcrafted/query';
@@ -91,7 +91,6 @@
 		// The pill sends a name over an event, so one this page lacks is titled by itself.
 		showFailure(answer.error, actions[name]?.description ?? name);
 	}
-	setActions({ perform: (name) => void perform(name) });
 
 	/** Why the microphone ended a take on its own. */
 	const ENDED: Record<EndedReason, string> = {
@@ -245,9 +244,9 @@
 				: undefined,
 	});
 	const needs = $derived<Need[]>([...transcriptionNeeds, ...pasteNeed]);
-	/** The screens' dictation: what they read, and the two things they do that change no take. */
 	const view: DictationView = {
 		...dictation,
+		perform: (name) => void perform(name),
 		needs: () => needs,
 		keys: () => keys,
 		show: (href) => void goto(href),

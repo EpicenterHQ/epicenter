@@ -73,7 +73,7 @@ src/
     Pill.svelte              the floating pill, shared by its window and the preview
     pill/                    the pill's own window; shows what the main window sends
     (app)/                   the main window (a route group: no part of any address)
-      +layout.svelte         the sidebar frame; hands the screens the real dictation and `perform`, maps the shortcuts, shows the toasts
+      +layout.svelte         the sidebar frame; sets the real DictationView, maps the shortcuts, shows the toasts
       +page.svelte           Home: the recorder or the first run, what dictation needs, the latest take
       CommandPalette.svelte  searches grouped actions and pages with ⌘K or Ctrl+K
       navigation.ts          names and routes shared by the sidebar, settings, and palette
@@ -84,7 +84,7 @@ src/
       preview/               development only: the screens fed a made-up dictation
   lib/
     actions.ts               every action as an Epicenter action: the window's, run by name, and the ones only the command calls
-    run.ts                   finds, checks and runs an action by name; `perform` reaches screens and the palette through context, `call` answers the command
+    run.ts                   finds, checks and runs an action by name; `call` answers the command
     dictation-view.ts        what a screen may know about dictation (`DictationView`)
     dictation.svelte.ts      live state, hands-free, and record → save → transcribe → clean up → deliver
     queries.ts               the cache: TanStack Query over data/, keys, models, and microphones
@@ -403,13 +403,13 @@ again so the model cannot undo them.
 
 ### Screens
 
-- **Screens read dictation through `DictationView` from context, never the
-  module.** The view may import types from `dictation.svelte.ts` so failure
-  names come from the errors that define them. The take, the level,
-  Hands-free, what became of the last take,
-  and what dictation still needs are read methods; Record, Stop, Cancel and
-  Hands-free are actions a screen runs through `perform`, and the view
-  keeps only dismissing an outcome, opening a page, and Transcribe.
+- **A screen reads dictation and changes a take through one
+  `DictationView` from context.** Besides `perform`, the view offers
+  `dismiss` and `show`, and the
+  recording detail uses `transcribe(id)` and `forget(id)` for saved takes.
+  The layout calls `dictation.hold` directly for hold-to-talk key presses
+  and releases. The view may import types from `dictation.svelte.ts` so
+  failure names come from the errors that define them.
   `actions.ts` defines each action in one of two records. A window action
   takes no input, and a screen, the pill, a shortcut or the palette runs
   it by name through `perform`, which answers nothing. An outside action
@@ -425,11 +425,11 @@ again so the model cannot undo them.
   the settings sections. Its titles, icons and groups live in its palette
   table, which does not compile until a new window action has a row; the
   action descriptions are for the `whispering` command and agents.
-  The preview page hands the same screens a made-up view, so the pill, hold
-  to talk and Hands-free can be designed and checked before they are built.
-  Refused: screens importing
-  `dictation.svelte.ts`, which ties every state they show to a microphone
-  and to features that exist; and forms the palette built from an action's
+  The preview supplies a made-up view with inert actions, so the same
+  screens can show sample states without a microphone.
+  Refused: screens importing the live `dictation.svelte.ts` module, which
+  couples their display to a real microphone, and forms the palette
+  built from an action's
   input schema, which showed setting keys to a person, repeated the
   settings screens, and asked for a file's path typed out.
 - **Dictation tells a person nothing; the main window's layout does.** Each

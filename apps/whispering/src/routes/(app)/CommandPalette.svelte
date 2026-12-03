@@ -10,7 +10,6 @@
 	import type { Settings } from '#lib/data/settings.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { shortcuts } from '#lib/platform/index.ts';
-	import { getActions } from '#lib/run.ts';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
 	import { MAIN_PAGES, SETTINGS_PAGE, SETTINGS_SECTIONS } from './navigation';
 
@@ -25,8 +24,8 @@
 
 	let { settings }: { settings: Settings | undefined } = $props();
 
-	const { perform } = getActions();
 	const dictation = getDictation();
+	const { perform } = dictation;
 	const recording = $derived(dictation.take().kind === 'recording');
 	const listening = $derived(dictation.handsFree().kind === 'listening');
 	/** Every window action as the palette shows it; a new one does not compile until it has a row. */

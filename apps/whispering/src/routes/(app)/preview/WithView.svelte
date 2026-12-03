@@ -1,4 +1,4 @@
-<!-- Hands what is inside it its own made-up `DictationView`, so the preview can show several states at once. -->
+<!-- Sets a view for one preview scene, including its no-op actions. -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { type DictationView, setDictation } from '#lib/dictation-view.ts';

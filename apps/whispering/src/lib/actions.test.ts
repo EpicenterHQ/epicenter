@@ -11,8 +11,9 @@ import {
 import { Ok } from '@epicenter/core/action';
 import { expectErr, expectOk } from 'wellcrafted/testing';
 import type { Actions } from './actions';
+import type { DictationView } from './dictation-view';
 import type { files as platformFiles } from './platform';
-import { type ActionsView, createRun } from './run';
+import { createRun } from './run';
 
 let actions: Actions;
 let run: ReturnType<typeof createRun>['run'];
@@ -67,7 +68,7 @@ afterEach(() => {
 
 test('perform runs a window action and refuses an outside one, by type', () => {
 	const performed: string[] = [];
-	const perform: ActionsView['perform'] = (name) => void performed.push(name);
+	const perform: DictationView['perform'] = (name) => void performed.push(name);
 	perform('copy-latest');
 	// @ts-expect-error An outside action takes input, and no screen runs one.
 	perform('set');
