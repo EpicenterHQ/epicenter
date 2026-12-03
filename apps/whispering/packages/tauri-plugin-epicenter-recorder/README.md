@@ -6,8 +6,8 @@ A recording is written at its final path a second at a time
 (Whispering's [`AGENTS.md`](../../AGENTS.md)):
 `start` creates `recordings/<id>.webm` in Whispering's folder and encodes
 the microphone into it as Opus as it captures, a second at a time, and
-`stop` finishes it there. Nothing deletes a recording's audio. A quit or a
-closed window finishes it; a crash keeps the audio up to the cut. A
+`stop` finishes it there. The plugin never deletes a recording's audio. A
+quit or a closed window finishes it. A crash keeps the audio up to the cut. A
 recording adds no Close or Quit warning.
 
 A microphone is opened at the rate it already runs at, never another: on

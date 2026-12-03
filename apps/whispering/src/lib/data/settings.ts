@@ -5,7 +5,7 @@
  *
  * ```json
  * {
- * 	"transcription.provider": "server",
+ * 	"transcription.provider": "local",
  * 	"transcription.local.model": "...",
  * 	"transcription.language": "",
  * 	"transcription.server.baseUrl": "https://api.openai.com/v1",

@@ -301,14 +301,14 @@ The layers answer different questions:
   shortcut off and says so on its settings row. Refused: the Fn key or a
   modifier alone, which the system's shortcut API cannot hold; they need
   a raw keyboard listener, which Whispering had and deleted
-  (`docs/history.md`, 2026-06-18).
+  ([history](../../docs/history.md#2026-07-09--global-shortcut--dropped--global-shortcuts-are-plugin-chords-only-and-the-fn-key-and-rdev-go)).
 
 ### Cleanup
 
-The order is fixed: the dictionary's words go to the transcription server as
-hints, its replacements fix what comes back, that text is saved, then the
-cleanup model gets a few seconds to clean it up, and the replacements apply
-again so the model cannot undo them.
+The dictionary supplies hints to the transcription server and applies its
+replacements to the transcript before Whispering saves it. The cleanup model
+then gets more time for longer takes, up to 15 seconds. The replacements
+apply again so the model cannot undo them.
 
 - **Cleanup fixes the text and never reshapes it.** One prompt, run the
   same way on every transcript, whatever app it is going into. Refused: reading
