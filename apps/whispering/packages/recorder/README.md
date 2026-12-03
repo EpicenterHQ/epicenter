@@ -9,10 +9,8 @@ and types. Do not edit it by hand.
 
 ## Who imports it
 
-[Whispering](../../README.md) is the only importer. Its desktop recorder in
-`apps/whispering/src/lib/platform/recorder/` calls the generated `commands`
-and reads the generated types. The browser recorder in the same folder uses
-the page's own microphone and imports nothing from here.
+[Whispering’s recorder module](../../src/lib/platform/recorder.ts) calls the
+generated commands and uses their types.
 
 ```ts
 import { commands } from '@epicenter/recorder/native';

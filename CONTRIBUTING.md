@@ -22,8 +22,7 @@ its [README](apps/whispering/README.md) covers the app.
 
    | Command | Starts | Port |
    | --- | --- | --- |
-   | `bun dev:whispering` | Whispering in a browser tab | 1420 |
-   | `bun dev:whispering:desktop` | Whispering in its desktop window | |
+   | `bun dev:whispering:desktop` | Whispering in its desktop window | 1420 (Tauri’s Vite server) |
    | `bun dev:landing` | The landing site | 4321 |
 
    The desktop app also needs [Rust](https://www.rust-lang.org/tools/install)

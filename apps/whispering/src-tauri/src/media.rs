@@ -1,7 +1,7 @@
 //! Pause and resume system media playback around recording.
 //!
 //! The page calls `pause_playback` as a take starts and `resume_playback` as
-//! it ends (`platform/media/`), trading opaque `String` session tokens:
+//! it ends (`platform/media.ts`), trading opaque `String` session tokens:
 //! `pause_playback` returns a token for each session it paused, and the frontend
 //! hands that same set back to `resume_playback`. Token contents are
 //! platform-private (macOS output-active bundle ids, Windows AUMIDs, Linux MPRIS

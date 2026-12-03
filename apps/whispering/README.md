@@ -7,16 +7,14 @@ once, or with a transcription server you choose, can have a chat model
 clean up the text, and keeps every recording and transcript as files you
 can open.
 
-It runs in two places from the same page: a desktop app (Tauri) and a
-browser tab. Only the desktop app transcribes on the device; a browser tab
-needs a server.
+Run the desktop app from the repository root:
 
 ```bash
-bun dev:whispering           # the page in a browser, on port 1420
-bun dev:whispering:desktop   # the desktop app
+bun dev:whispering:desktop
 ```
 
-Run both from the repository root.
+Tauri loads its windows from Vite on port 1420 in development.
+Opening that URL in a browser tab shows “Open Whispering in the desktop app.”
 
 Open Whispering before you run an action from a terminal. The `whispering`
 command sends the action to the open app and prints its answer.
@@ -35,11 +33,7 @@ is not built.
 
 ## What it stores
 
-The desktop app keeps its files in the app's local data directory. A browser
-keeps the same files in its Origin Private File System, which belongs to the
-page's origin and is not visible in Finder. Whispering asks the browser to
-keep them when space runs low (`navigator.storage.persist()`); a browser
-that says no may clear them.
+Whispering keeps its files in the app's local data directory.
 
 ```txt
 settings.json           one key per setting: what transcribes, the microphone, shortcuts, output, cleanup
@@ -47,7 +41,7 @@ dictionary.txt          words to spell as written, and `heard -> written` fixes
 cleanup.md              your own cleanup prompt; without it, the built-in one
 recordings/<id>.md      the note: the text you got as the body; front matter holds
                         durationMs, and `original` when cleanup changed the text
-recordings/<id>.webm    the audio (.m4a when the recorder made MP4)
+recordings/<id>.webm    the audio for new takes
 ```
 
 A recording's id starts with the time it began, so a list of files sorts by
@@ -56,8 +50,7 @@ time and a recording whose note never got written still has a time.
 A model's file is not here either: it is in the Hugging Face cache
 (`~/.cache/huggingface/hub`), which other apps on the computer share.
 
-No server's API key is in these files. The desktop app
-keeps it in the macOS Keychain; a browser keeps it in `localStorage`.
+Rust keeps server API keys in the macOS Keychain.
 
 ## Code layout
 
@@ -67,7 +60,7 @@ Each layer imports only from the layers below it.
 src/
   app.css                    the shared Epicenter styles, then Whispering's own colors
   routes/                    screens: read through queries, write through mutations
-    +layout.svelte           what every window shares: the stylesheet
+    +layout.svelte           the shared stylesheet and the Tauri startup check
     Pill.svelte              the contents of the floating pill
     pill/                    the pill's own window; shows what the main window sends
     (app)/                   the main window (a route group: no part of any address)
@@ -90,18 +83,7 @@ src/
       recordings.ts          the rules for recordings/ (no cache)
       settings.ts            the rules for settings.json (no cache)
       text-files.ts          dictionary.txt and cleanup.md, read and written whole (no cache)
-    platform/
-      index.ts               chooses desktop or browser, once
-      files/                 files.ts (contract), tauri.ts, opfs.ts
-      recorder/              recorder.ts (contract), native.ts, browser.ts
-      servers/               servers.ts (contract), native.ts, browser.ts
-      shortcuts/             shortcuts.ts (contract), native.ts, browser.ts: keys that work from any app
-      paste/                 paste.ts (contract), native.ts, browser.ts: the paste keys, in the app in front
-      media/                 media.ts (contract), native.ts, browser.ts: pausing music for a take
-      autostart/             autostart.ts (contract), native.ts, browser.ts: opening at login
-      local/                 local.ts (contract), native.ts, browser.ts: models on this computer
-      pill/                  pill.ts (contract), native.ts, browser.ts: the two windows talking
-      outside/               outside.ts (contract), native.ts, browser.ts: calls from the `whispering` command
+    platform/                filesystem, recorder, clipboard, and other desktop services
     cleanup.ts               pure rules: the dictionary, when cleanup runs, what it is told
     shortcut.ts              pure rules: a shortcut's keys from a key press, and as a person reads them
     shortcut-holds.svelte.ts which shortcuts are held now, and why one is not
@@ -180,10 +162,10 @@ The layers answer different questions:
 
 ### Platform
 
-- **Desktop and browser are chosen in one file, `platform/index.ts`.** Each
-  capability that differs has a contract type and two implementations, and
-  nothing else imports Tauri. Refused: an `isTauri()` check inside each
-  module, which spreads the question of where the page runs across the code.
+- **The root layout requires Tauri before mounting either window.** Only
+  `src/lib/platform/` imports the Tauri APIs. Each service owns its
+  implementation and types in one file. `platform/index.ts` gives callers
+  and the dictation tests a single import for the service objects.
 - **The desktop app transcribes on this computer unless a server is
   chosen.** A fresh install needs one model download and no account, key or
   network after it. The engine is transcribe.cpp, in the transcription
@@ -204,9 +186,8 @@ The layers answer different questions:
   absolute path.** `servers.rs` and `local.rs` take a recording's id or a
   file's path (`audio.rs`) and read either one themselves, so the page's
   file system scope stays the app's own folder. A relative path is refused,
-  since the app's working folder is not the caller's. A browser tab cannot
-  read a file by its path and says so. Refused: widening the file system
-  scope so the page could read the file and send its bytes.
+  since the app's working folder is different from the caller's. Refused:
+  widening the file system scope so the page could read and send the bytes.
 - **The `whispering` command reaches the page through `run/a.sock` in the
   app's data directory.** Only this account can open the `run` folder, so
   no website and no other account can start the microphone or change a
@@ -321,10 +302,6 @@ The layers answer different questions:
   modifier alone, which the system's shortcut API cannot hold; they need
   a raw keyboard listener, which Whispering had and deleted
   (`docs/history.md`, 2026-06-18).
-- **The browser recorder turns voice processing off and writes on Stop.**
-  Echo cancellation and noise suppression change the audio the server hears.
-  Refused: writing chunks while recording, which would leave a half-written
-  file for every take a closed tab interrupts.
 
 ### Cleanup
 
