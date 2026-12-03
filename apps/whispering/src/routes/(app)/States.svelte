@@ -1,17 +1,19 @@
 <!--
 	Development only: every state a take can show, at once, from plain data
-	(`take-result-samples.ts`). The pill, the result note and a recording's
-	line are the real components; nothing here records, transcribes or
+	(`take-result-samples.ts`). The pill, the result alert and note and a
+	recording's line are the real components; nothing here records, transcribes or
 	touches dictation. The layout shows it at `/?states` and a release
 	build has no trace of it.
 -->
 <script lang="ts">
+	import { Badge } from '@epicenter/ui/badge';
 	import type { Recording } from '#lib/data/recordings.ts';
 	import { showResult } from '#lib/take-result.ts';
 	import { RESULT_SAMPLES, type ResultSample, takeSamples } from '#lib/take-result-samples.ts';
 	import Pill from '../Pill.svelte';
 	import Page from './Page.svelte';
 	import RecordingRow from './RecordingRow.svelte';
+	import ResultAlert from './ResultAlert.svelte';
 	import ResultNote from './ResultNote.svelte';
 
 	const now = Date.now();
@@ -67,13 +69,17 @@
 	</section>
 
 	<section class="flex flex-col gap-3" aria-label="Main window">
-		{@render heading('The main window: the note in full, the note under a line, and the line in a list')}
+		{@render heading('The main window: the alert, the banner over every screen, the note under a line, and the line in a list')}
 		{#each RESULT_SAMPLES as sample (sample.label)}
 			{@const shown = showResult(sample.result)}
 			<div class="flex flex-col gap-2 rounded-xl bg-card px-4 py-3 shadow-xs ring-1 ring-foreground/10">
-				<span class="font-mono text-xs text-muted-foreground">{sample.label} · {shown.tone}</span>
+				<div class="flex items-center gap-2 text-xs text-muted-foreground">
+					<span class="font-mono">{sample.label}</span>
+					<Badge variant="outline">{shown.tone}</Badge>
+				</div>
+				<ResultAlert {shown} />
+				<ResultAlert {shown} ondismiss={() => {}} class="rounded-none border-0 border-b" />
 				<ResultNote {shown} />
-				<ResultNote {shown} compact />
 				<RecordingRow recording={recordingOf(sample)} result={sample.result} copy class="border border-dashed" />
 			</div>
 		{/each}

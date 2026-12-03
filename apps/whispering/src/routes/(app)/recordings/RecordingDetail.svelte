@@ -26,7 +26,7 @@
 	import { formatDuration } from '#lib/feed.ts';
 	import { queryClient, recordingsMutations } from '#lib/queries.ts';
 	import { showResult } from '#lib/take-result.ts';
-	import ResultNote from '../ResultNote.svelte';
+	import ResultAlert from '../ResultAlert.svelte';
 
 	let { recording }: { recording: Recording } = $props();
 
@@ -124,7 +124,7 @@
 		</IconButton>
 	</header>
 
-	{#if shown && shown.tone !== 'good'}<ResultNote {shown} />{/if}
+	{#if shown && shown.tone !== 'good'}<ResultAlert {shown} />{/if}
 
 	<Textarea
 		aria-label="Transcript"

@@ -86,6 +86,6 @@
 	</div>
 	<!-- Outside the link, so the fix is its own press; under the text, past the time. -->
 	{#if shown && shown.tone !== 'busy' && shown.tone !== 'good'}
-		<ResultNote {shown} compact class="pl-19" />
+		<ResultNote {shown} class="pl-19" />
 	{/if}
 </div>

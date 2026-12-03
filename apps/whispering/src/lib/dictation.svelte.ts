@@ -116,7 +116,11 @@ const microphoneFix = (cause: RecorderError) =>
 export const DictationError = defineErrors({
 	/** The microphone did not open for a take. */
 	RecordingNotStarted: ({ cause }: { cause: RecorderError }) => ({
-		message: extractErrorMessage(cause),
+		message:
+			// Run from a terminal, the app is no signed bundle, so macOS asks the terminal's access.
+			import.meta.env.DEV && cause.name === 'PermissionDenied'
+				? `${extractErrorMessage(cause)}. In development macOS counts the terminal that started the app: allow it in System Settings > Privacy & Security > Microphone, then start the app again`
+				: extractErrorMessage(cause),
 		fix: microphoneFix(cause),
 	}),
 	/** The recorder did not hand back a take that was stopping to be kept. */

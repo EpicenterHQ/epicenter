@@ -20,7 +20,7 @@
 	import Page from './Page.svelte';
 	import RecorderPanel from './RecorderPanel.svelte';
 	import RecordingRow from './RecordingRow.svelte';
-	import ResultNote from './ResultNote.svelte';
+	import ResultAlert from './ResultAlert.svelte';
 
 	const dictation = getDictation();
 	const list = createQuery(() => recordingsQueries.list());
@@ -120,7 +120,7 @@
 			{#if latest.transcript && latestShown?.tone !== 'busy'}
 				<div class="flex flex-col gap-2 px-4">
 					<p class="line-clamp-4 text-base leading-relaxed">{latest.transcript}</p>
-					{#if latestShown && latestShown.tone !== 'good'}<ResultNote shown={latestShown} />{/if}
+					{#if latestShown && latestShown.tone !== 'good'}<ResultAlert shown={latestShown} />{/if}
 					<div class="flex items-center gap-2 text-xs text-muted-foreground">
 						<a class="hover:text-foreground" href="/recordings?id={encodeURIComponent(latest.id)}">
 							{latest.at?.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}

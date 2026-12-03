@@ -10,7 +10,6 @@
 -->
 <script lang="ts">
 	import { ConfirmationDialog } from '@epicenter/ui/confirmation-dialog';
-	import { IconButton } from '@epicenter/ui/icon-button';
 	import * as Sidebar from '@epicenter/ui/sidebar';
 	import { Toaster } from '@epicenter/ui/sonner';
 	import { toastOnError } from '@epicenter/ui/toast-on-error';
@@ -29,7 +28,6 @@
 	import { shortcuts, type ShortcutName } from '#lib/platform/shortcuts.ts';
 	import { createRun } from '#lib/run.ts';
 	import { showResult } from '#lib/take-result.ts';
-	import XIcon from '@lucide/svelte/icons/x';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
 	import { shortcutHolds } from '#lib/shortcut-holds.svelte.ts';
 	import { runQuery } from 'wellcrafted/query';
@@ -37,7 +35,7 @@
 	import AppSidebar from './AppSidebar.svelte';
 	import CommandPalette from './CommandPalette.svelte';
 	import RecordingBar from './RecordingBar.svelte';
-	import ResultNote from './ResultNote.svelte';
+	import ResultAlert from './ResultAlert.svelte';
 
 	let { children } = $props();
 
@@ -245,12 +243,11 @@
 					{/if}
 					<!-- A take that made no recording has no row to say why, so every screen says it here. -->
 					{#if unrecorded}
-						<div class="flex items-center gap-3 border-b px-4 py-2">
-							<ResultNote shown={showResult(unrecorded)} class="flex-1" />
-							<IconButton label="Dismiss" variant="ghost" size="sm" onclick={() => dictation.dismiss()}>
-								<XIcon />
-							</IconButton>
-						</div>
+						<ResultAlert
+							shown={showResult(unrecorded)}
+							ondismiss={() => dictation.dismiss()}
+							class="rounded-none border-0 border-b"
+						/>
 					{/if}
 					{#if loadStates && page.url.searchParams.has('states')}
 						{#await loadStates() then states}<states.default />{/await}

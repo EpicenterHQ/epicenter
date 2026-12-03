@@ -15,6 +15,9 @@ bun dev:whispering:desktop
 
 Tauri loads its windows from Vite on port 1420 in development.
 Opening that URL in a browser tab shows “Open Whispering in the desktop app.”
+Run this way the app is no signed bundle, so macOS counts microphone access
+against the terminal that started it: allow that terminal in System Settings >
+Privacy & Security > Microphone.
 
 Open Whispering before you run an action from a terminal. The `whispering`
 command sends the action to the open app and prints its answer.
@@ -418,7 +421,7 @@ apply again so the model cannot undo them.
   into the note, a new field in the file for a reason that matters the
   day it happens.
 - **Every state a take can show is one development page, drawn from
-  plain data.** `States.svelte` gives the real `Pill`, `ResultNote` and
+  plain data.** `States.svelte` gives the real `Pill`, `ResultAlert`, `ResultNote` and
   `RecordingRow` the samples in `take-result-samples.ts`, whose tables are
   keyed by the failure names, the result kinds, the reasons a microphone
   ends a take and the steps of a take, so a new one does not compile
