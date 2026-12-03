@@ -6,11 +6,14 @@
 	It shows only while something is happening. Recording: the clock, the
 	level, Cancel and Stop. A held key shows "Release" until letting go
 	stops the take. The pill then shows saving, transcribing, cleaning up,
-	and where the text went. A clean delivery steps aside after
-	a moment, because the text is its own confirmation; a fallback or a
-	failure stays until clicked or the next take, so it is not missed.
-	Clicking the pill opens Whispering: at the microphone settings while it
-	says No sound, else at the take's recording, else at Home.
+	and how the take ended, in the words `showResult` gives every screen: a
+	few words, and under them the reason when there is one. A clean delivery
+	steps aside after a moment, because the text is its own confirmation;
+	one that went out another way than asked stays long enough to read; a
+	take with no text stays until clicked or the next take, so it is not
+	missed. Clicking the pill opens Whispering: at the microphone settings
+	while it says No sound, else at the take's recording, where the reason
+	is in full with its fix, else at the fix, else at Home.
 
 	It is dark glass in either theme, because it floats over whatever app is
 	in front and must read on all of them. Stop is always the rightmost
@@ -26,52 +29,58 @@
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { pill, type PillState } from '#lib/platform/pill.ts';
+	import { type Shown, showResult } from '#lib/take-result.ts';
 	import Elapsed from '../Elapsed.svelte';
 	import LevelMeter from '../LevelMeter.svelte';
 
-	/** How long a clean delivery stays before the pill steps aside. */
-	const RETIRE_MS = 900;
+	/**
+	 * How long a result stays before the pill steps aside, by how it reads.
+	 * A take under way, and one with no text, stay.
+	 */
+	const HOLD_MS: Partial<Record<Shown['tone'], number>> = { good: 900, note: 2500, warn: 6000 };
 
 	const BUTTON =
 		'flex size-6 shrink-0 items-center justify-center rounded-full transition duration-150 hover:scale-110 active:scale-95 motion-reduce:transition-none';
 
 	let pillState = $state.raw<PillState>({
 		take: { kind: 'idle' },
-		outcome: { kind: 'none' },
 		level: 0,
 		silent: false,
-		cleaning: false,
 	});
 	$effect(() => pill.onState((next) => (pillState = next)));
 
 	const { take, outcome } = $derived(pillState);
 
-	/** The `at` of the last delivery whose moment has passed. */
+	const shown = $derived(outcome && showResult(outcome));
+	const at = $derived(outcome?.at);
+	const holdMs = $derived(shown && HOLD_MS[shown.tone]);
+
+	/** The `at` of the last outcome whose moment has passed, or that was clicked. */
 	let retired = $state<number>();
 	$effect(() => {
-		if (outcome.kind !== 'delivered') return;
-		const { at } = outcome;
-		const timer = setTimeout(() => (retired = at), Math.max(0, at + RETIRE_MS - Date.now()));
+		if (at === undefined || holdMs === undefined) return;
+		const timer = setTimeout(() => (retired = at), Math.max(0, at + holdMs - Date.now()));
 		return () => clearTimeout(timer);
 	});
 
-	const hidden = $derived(
-		take.kind === 'idle' &&
-			(outcome.kind === 'none' || (outcome.kind === 'delivered' && retired === outcome.at)),
-	);
+	const hidden = $derived(take.kind === 'idle' && (!outcome || retired === outcome.at));
 	$effect(() => pill.setShown(!hidden));
 
 	/** The pill is as wide as its words, except while there is a level to show. */
 	const wide = $derived(take.kind === 'recording');
-	const failed = $derived(take.kind === 'idle' && outcome.kind === 'failed');
+	const failed = $derived(take.kind === 'idle' && shown?.tone === 'bad');
 
 	const silent = $derived(take.kind === 'recording' && pillState.silent);
 
 	function open() {
 		if (silent) return pill.send({ kind: 'show', href: '/settings/microphone' });
-		const id = take.kind === 'idle' && outcome.kind !== 'none' ? outcome.id : undefined;
-		if (outcome.kind === 'copiedInstead' || outcome.kind === 'failed') pill.send({ kind: 'dismiss' });
-		pill.send({ kind: 'show', href: id ? `/recordings?id=${encodeURIComponent(id)}` : '/' });
+		const ended = take.kind === 'idle' ? outcome : undefined;
+		// The window says the rest, so the pill has said its part.
+		if (ended && shown?.tone !== 'busy') retired = ended.at;
+		pill.send({
+			kind: 'show',
+			href: ended?.id ? `/recordings?id=${encodeURIComponent(ended.id)}` : (ended && shown?.fix?.href) || '/',
+		});
 	}
 </script>
 
@@ -90,7 +99,7 @@
 	{#if !hidden}
 		<div
 			class={cn(
-				'flex h-10 max-w-56 items-center gap-1.5 rounded-full border px-2.5 text-[13px] font-medium text-white/90 backdrop-blur-md select-none',
+				'flex h-10 max-w-72 items-center gap-1.5 rounded-full border px-2.5 text-[13px] font-medium text-white/90 backdrop-blur-md select-none',
 				failed ? 'border-red-500/50 bg-red-950/90' : 'border-white/10 bg-neutral-950/85',
 				wide ? 'w-56' : 'w-fit pr-3.5',
 			)}
@@ -115,18 +124,25 @@
 				{:else if take.kind !== 'idle'}
 					<Spinner class="text-white/70" />
 					<span>{take.kind === 'starting' ? 'Starting' : 'Saving'}</span>
-				{:else if outcome.kind === 'transcribing'}
-					<Spinner class="text-white/70" />
-					<span>{pillState.cleaning ? 'Cleaning up' : 'Transcribing'}</span>
-				{:else if outcome.kind === 'delivered'}
-					<CheckIcon class="size-4 shrink-0 text-green-400" />
-					<span>{outcome.to === 'cursor' ? 'Pasted' : 'Copied'}</span>
-				{:else if outcome.kind === 'copiedInstead'}
-					<CheckIcon class="size-4 shrink-0 text-amber-300" />
-					<span class="truncate">Copied; press ⌘V to paste</span>
-				{:else if outcome.kind === 'failed'}
-					<TriangleAlertIcon class="size-4 shrink-0 text-red-300" />
-					<span class="truncate">{outcome.label}</span>
+				{:else if shown}
+					{#if shown.tone === 'busy'}
+						<Spinner class="text-white/70" />
+					{:else if shown.tone === 'good'}
+						<CheckIcon class="size-4 shrink-0 text-green-400" />
+					{:else}
+						<TriangleAlertIcon
+							class={cn(
+								'size-4 shrink-0',
+								shown.tone === 'bad' ? 'text-red-300' : shown.tone === 'warn' ? 'text-amber-300' : 'text-white/70',
+							)}
+						/>
+					{/if}
+					<span class="flex min-w-0 flex-col leading-tight">
+						<span class="truncate">{shown.label}</span>
+						{#if shown.detail}
+							<span class="truncate text-[11px] font-normal text-white/60">{shown.detail}</span>
+						{/if}
+					</span>
 				{/if}
 			</button>
 

@@ -17,24 +17,22 @@ import { invoke } from '@tauri-apps/api/core';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { WindowActionName } from '../actions.ts';
-import type { Outcome, Take } from '../dictation-view.ts';
+import type { Take } from '../dictation-view.ts';
+import type { Outcome } from '../take-result.ts';
 
 /** What the pill shows, as the main window last sent it. */
 export type PillState = {
 	take: Take;
-	outcome: Outcome;
+	/** What became of the latest take; undefined when there is nothing to say. */
+	outcome?: Outcome;
 	level: number;
 	silent: boolean;
-	/** Whether the outcome's recording is with the cleanup model now. */
-	cleaning: boolean;
 };
 
 /** What the person pressed on the pill. */
 type PillAction =
 	/** The main window runs the Stop or Cancel action. */
 	| { kind: 'run'; name: WindowActionName }
-	/** Cleared what became of the latest take. */
-	| { kind: 'dismiss' }
 	/** Clicked the pill: open Whispering at `href`. */
 	| { kind: 'show'; href: string };
 

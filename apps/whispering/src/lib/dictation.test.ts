@@ -283,25 +283,47 @@ test('a take transcribed first waits for the earlier take to reach the clipboard
 	expect(copied).toEqual(['first', 'second']);
 });
 
-test('an interrupted recording sends an ended notice and keeps the take', async () => {
-	const notices: unknown[] = [];
-	const stopTelling = dictation.onNotice((notice) => notices.push(notice));
-	try {
-		expectOk(await dictation.toggle());
-		const id = activeId;
-		onEnded('deviceDisconnected');
-		await settled();
+test('an interrupted recording keeps the take, and its result says why it ended', async () => {
+	expectOk(await dictation.toggle());
+	const id = activeId;
+	onEnded('deviceDisconnected');
+	await settled();
 
-		expect(notices).toContainEqual({
-			kind: 'ended',
-			reason: 'deviceDisconnected',
-		});
-		expect(dictation.take()).toEqual({ kind: 'idle' });
-		heard.get(id)?.settle('what was recorded');
-		await settled();
-		expect(stored.get(`recordings/${id}.md`)).toContain('what was recorded');
-		expect(copied).toEqual(['what was recorded']);
-	} finally {
-		stopTelling();
-	}
+	expect(dictation.take()).toEqual({ kind: 'idle' });
+	expect(dictation.result(id)).toEqual({
+		kind: 'transcribing',
+		cleaning: false,
+		ended: 'deviceDisconnected',
+	});
+	heard.get(id)?.settle('what was recorded');
+	await settled();
+	expect(stored.get(`recordings/${id}.md`)).toContain('what was recorded');
+	expect(copied).toEqual(['what was recorded']);
+	expect(dictation.result(id)).toEqual({
+		kind: 'delivered',
+		to: 'clipboard',
+		ended: 'deviceDisconnected',
+	});
+	expect(dictation.outcome()).toMatchObject({ id, kind: 'delivered' });
+});
+
+test("a take with no speech fails as the outcome and as its recording's result", async () => {
+	expectOk(await dictation.toggle());
+	expectOk(await dictation.toggle());
+	const id = activeId;
+	await settled();
+	heard.get(id)?.settle('');
+	await settled();
+
+	expect(dictation.result(id)).toMatchObject({
+		kind: 'failed',
+		error: { name: 'NoSpeech' },
+	});
+	expect(dictation.outcome()).toMatchObject({ id, kind: 'failed' });
+	expect(copied).toEqual([]);
+
+	// The next take clears the outcome; the recording keeps its result.
+	expectOk(await dictation.toggle());
+	expect(dictation.outcome()).toBeUndefined();
+	expect(dictation.result(id)).toMatchObject({ kind: 'failed' });
 });

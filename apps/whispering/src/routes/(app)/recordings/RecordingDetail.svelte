@@ -1,6 +1,8 @@
 <!--
-	One recording in the reading pane: its transcript to edit, what the server
-	wrote when cleanup changed it, its audio, and the files it lives in.
+	One recording in the reading pane: what became of its take when that
+	needs saying, its transcript to edit, what the server wrote when cleanup
+	changed it, its audio, and the files it lives in. The pill opens a take
+	here, so this is where its reason is read in full, with the fix.
 
 	An edit is a draft here until its save lands: a refetch of the list never
 	overwrites it, an edit made while the save was in flight stays, and a save
@@ -23,6 +25,8 @@
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { formatDuration } from '#lib/feed.ts';
 	import { queryClient, recordingsMutations } from '#lib/queries.ts';
+	import { showResult } from '#lib/take-result.ts';
+	import ResultNote from '../ResultNote.svelte';
 
 	let { recording }: { recording: Recording } = $props();
 
@@ -39,8 +43,11 @@
 	const audioUrl = $derived(audio && recordings.audioUrl(recording.id, audio));
 
 	const transcript = $derived(draft ?? recording.transcript);
-	const transcribing = $derived(dictation.isTranscribing(recording.id));
-	const cleaning = $derived(dictation.isCleaning(recording.id));
+	const shown = $derived.by(() => {
+		const result = dictation.result(recording.id);
+		return result && showResult(result);
+	});
+	const transcribing = $derived(shown?.tone === 'busy');
 	const when = $derived(
 		recording.at?.toLocaleString(undefined, {
 			weekday: 'short',
@@ -115,6 +122,8 @@
 		</IconButton>
 	</header>
 
+	{#if shown && shown.tone !== 'good'}<ResultNote {shown} />{/if}
+
 	<Textarea
 		aria-label="Transcript"
 		placeholder={transcribing ? 'Transcribing...' : 'No transcript yet. Type one here.'}
@@ -130,14 +139,12 @@
 		</Alert.Root>
 	{/if}
 
-	{#if cleaning}
-		<p class="text-sm text-muted-foreground">Cleaning up...</p>
-	{:else if recording.original}
+	{#if recording.original && !transcribing}
 		<details class="text-sm">
 			<summary class="cursor-pointer text-muted-foreground">Original, before cleanup</summary>
 			<div class="mt-2 flex items-start gap-2">
 				<p class="flex-1 whitespace-pre-wrap text-muted-foreground">{recording.original}</p>
-				<CopyButton text={recording.original} size="sm" variant="ghost">Copy</CopyButton>
+				<CopyButton text={recording.original} size="sm" variant="ghost">Use original</CopyButton>
 			</div>
 		</details>
 	{/if}

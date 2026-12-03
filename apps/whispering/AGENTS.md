@@ -18,5 +18,7 @@ The [README](README.md) describes the desktop app, its layout, and its
   reads no line it moves, nothing listens on a port, and the answer to an
   outside call is never toasted.
 - `dictation.svelte.ts` tells a person nothing: it answers Results and
-  sends notices through `onNotice`, and `(app)/+layout.svelte` makes every
-  toast.
+  keeps what became of each take as a `TakeResult`. `showResult` in
+  `src/lib/take-result.ts` is the only place a result is put into words;
+  the pill and the recordings draw from it. Nothing about a take is a
+  toast: a toast is for what a person clicked in the main window.

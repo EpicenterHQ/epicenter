@@ -8,11 +8,7 @@
  */
 import { defineAction, Err, field, Ok } from '@epicenter/core/action';
 import { Type } from 'typebox';
-import {
-	defineErrors,
-	extractErrorMessage,
-	type InferErrors,
-} from 'wellcrafted/error';
+import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
 import { runMutation, runQuery } from 'wellcrafted/query';
 import type { Result } from 'wellcrafted/result';
 import { SCHEMA } from './data/settings';
@@ -45,7 +41,6 @@ const CopyLatestError = defineErrors({
 	/** The clipboard refused the text. */
 	TranscriptNotCopied: ({ message }: { message: string }) => ({ message }),
 });
-export type CopyLatestFailure = InferErrors<typeof CopyLatestError>;
 
 const SetError = defineErrors({
 	NothingToChange: () => ({ message: 'Nothing to change' }),

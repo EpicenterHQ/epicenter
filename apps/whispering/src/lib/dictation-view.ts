@@ -5,8 +5,9 @@
  * pill window reads the state sent by the main window.
  *
  * Screens run window actions by name through `perform`. The main window's
- * layout supplies the view and decides what to toast from failures and
- * dictation notices. It sends hold-to-talk key changes to dictation directly.
+ * layout supplies the view and sends hold-to-talk key changes to dictation
+ * directly. What became of a take is `outcome()` and `result(id)`, worded
+ * by `showResult` in `take-result.ts`; nothing about a take is a toast.
  *
  * Readers call the methods inside a template or `$derived`; each answers the
  * current value and Svelte tracks it.
@@ -15,6 +16,7 @@ import { createContext } from 'svelte';
 import type { InferErrors } from 'wellcrafted/error';
 import type { WindowActionName } from './actions';
 import type { DictationError, TextError } from './dictation.svelte';
+import type { Outcome, TakeResult } from './take-result';
 
 /** What started a take. */
 export type Trigger =
@@ -30,85 +32,19 @@ export type Take =
 	| { kind: 'recording'; startedAt: number; trigger: Trigger }
 	| { kind: 'stopping' };
 
-/** Where finished text went. */
-export type Destination = 'clipboard' | 'cursor';
-
-/**
- * What became of the latest take after it stopped. The pill and Home show
- * it, and the main window's layout tells a person of each new one; a
- * failure stays until the next take, so it can be acted on.
- */
-export type Outcome =
-	| { kind: 'none' }
-	| { kind: 'transcribing'; id: string }
-	/** `at` is when it landed, so the pill can step aside a moment later. */
-	| ({
-			kind: 'delivered';
-			id: string;
-			to: Destination;
-			at: number;
-	  } & Delivered)
-	/** Paste at the cursor could not land; the text is on the clipboard instead. */
-	| ({
-			kind: 'copiedInstead';
-			id: string;
-			why: string;
-	  } & Delivered)
-	/**
-	 * No text came out. The recording is kept, unless `reason` is
-	 * `notSaved`. `label` is a few words that fit the pill ("Needs a key");
-	 * `why` is the sentence Home shows; `fix` says where to repair the cause.
-	 */
-	| {
-			kind: 'failed';
-			reason: FailedReason;
-			id: string;
-			label: string;
-			why: string;
-			fix?: Fix;
-	  };
-
-/** What else a person should hear of text that went out. */
-export type Delivered = {
-	/** Cleanup was asked to run, and the text went out without it. */
-	notCleaned?: NotCleaned;
-	/** The server's own words, when the text that went out differs from them. */
-	original?: string;
-};
-
 /**
  * Why `textOf` has no text: no transcriber is set up, or the model or the
  * server answered an error. `fix` says where to repair it when Settings can.
  */
 export type TextFailure = InferErrors<typeof TextError>;
 
-/** Why text went out without cleanup, and where to fix that when Settings can. */
-export type NotCleaned = { why: string; fix?: Fix };
-
-/** Which step left a finished take without text. */
-export type FailedReason =
-	/** The recording could not be saved; the call that stopped it answered why. */
-	| 'notSaved'
-	/** No transcription server or model is set. */
-	| 'noTranscriber'
-	/** The server or the model answered an error. */
-	| 'notTranscribed'
-	/** The take held no speech. */
-	| 'noSpeech'
-	/** The transcript could not be saved. */
-	| 'transcriptNotSaved'
-	/** The transcript could not be copied. */
-	| 'notCopied';
-
 /** Where a person goes to fix something: a link in the window. */
 export type Fix = { label: string; href: string };
 
-/** Which step a dictation call failed at. */
-export type FailedStep = DictationFailure['name'];
-
 /**
- * A dictation call's failure: the step, what went wrong at it, and where
- * to fix it when Settings can.
+ * A failure of a take: the step, what went wrong at it, and where to fix
+ * it when Settings can. The call that ran the step answers it, and it is
+ * the take's result (`take-result.ts`).
  */
 export type DictationFailure = InferErrors<typeof DictationError>;
 
@@ -116,11 +52,12 @@ export type DictationFailure = InferErrors<typeof DictationError>;
 export type Toggled = { recording: true } | { recording: false; id?: string };
 
 /**
- * One thing dictation still needs before it works end to end. Home says
- * each one, and the sidebar marks Settings while there is any.
+ * One thing dictation still needs before it works end to end, or that
+ * Settings can put right. Home says each one, and the sidebar marks
+ * Settings while there is any.
  */
 export type Need = {
-	id: 'server' | 'model' | 'accessibility';
+	id: 'server' | 'model' | 'accessibility' | 'storage';
 	/** What is wrong and what still works, as the person reads it. */
 	problem: string;
 	fix: Fix;
@@ -142,20 +79,24 @@ export type DictationView = {
 	level(): number;
 	/** Whether the microphone has sent only silence for the last few seconds of this take. */
 	silent(): boolean;
-	outcome(): Outcome;
+	/**
+	 * What became of the latest take; undefined before the first one and
+	 * once dismissed. A failure stays until the next take.
+	 */
+	outcome(): Outcome | undefined;
+	/** What became of the recording `id`'s take since the app opened. */
+	result(id: string): TakeResult | undefined;
 	/** What dictation still needs; empty when everything is set. */
 	needs(): Need[];
-	/** Whether the recording `id` is with the transcription server now. */
-	isTranscribing(id: string): boolean;
-	/** Whether the recording `id`'s text is with the cleanup model now. */
-	isCleaning(id: string): boolean;
 
-	/** Run a window action by name. The main window handles feedback. */
+	/** Run a window action by name. It answers nothing: a take's failure is its outcome. */
 	perform(name: WindowActionName): void;
 	/** Transcribe the recording `id` again, then clean up and deliver it. */
 	transcribe(id: string): void;
 	/** Drop any transcription of `id` under way; call before deleting it. */
 	forget(id: string): void;
+	/** Clear the latest take's outcome. Each recording keeps its own result. */
+	dismiss(): void;
 };
 
 /** The view the screens under a layout read; the main window's layout sets the real one. */

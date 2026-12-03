@@ -1,8 +1,8 @@
 <!--
 	Home: how much has been dictated, once there is any; the recorder, or
 	the first-run panel while the chosen model is not downloaded; anything
-	dictation still needs; and what you said last, to read and copy again, with the two takes before it. Finding an
-	older one is Recordings' job.
+	dictation still needs; and what you said last, to read and copy again, with the two takes before it. Each
+	says what became of its take when that needs saying. Finding an older one is Recordings' job.
 -->
 <script lang="ts">
 	import { Button } from '@epicenter/ui/button';
@@ -13,12 +13,14 @@
 	import { formatDuration, usage } from '#lib/feed.ts';
 	import { modelDownloads } from '#lib/model-downloads.svelte.ts';
 	import { modelsQueries, recordingsQueries, settingsQueries } from '#lib/queries.ts';
+	import { showResult } from '#lib/take-result.ts';
 	import AddSampleButton from './AddSampleButton.svelte';
 	import FirstRun from './FirstRun.svelte';
 	import NeedsLine from './NeedsLine.svelte';
 	import Page from './Page.svelte';
 	import RecorderPanel from './RecorderPanel.svelte';
 	import RecordingRow from './RecordingRow.svelte';
+	import ResultNote from './ResultNote.svelte';
 
 	const dictation = getDictation();
 	const list = createQuery(() => recordingsQueries.list());
@@ -26,6 +28,10 @@
 	/** Newest first; the list arrives oldest first. */
 	const recent = $derived((list.data ?? []).slice(-3).reverse());
 	const latest = $derived(recent[0]);
+	const latestShown = $derived.by(() => {
+		const result = latest && dictation.result(latest.id);
+		return result && showResult(result);
+	});
 	const stats = $derived(usage(list.data ?? []));
 	const chosen = $derived(settings.data && transcriber(settings.data));
 	const models = createQuery(() => modelsQueries.list());
@@ -111,15 +117,20 @@
 				<Button variant="link" size="sm" href="/recordings">All recordings</Button>
 			</div>
 
-			{#if latest.transcript && !dictation.isTranscribing(latest.id)}
+			{#if latest.transcript && latestShown?.tone !== 'busy'}
 				<div class="flex flex-col gap-2 px-4">
 					<p class="line-clamp-4 text-base leading-relaxed">{latest.transcript}</p>
+					{#if latestShown && latestShown.tone !== 'good'}<ResultNote shown={latestShown} />{/if}
 					<div class="flex items-center gap-2 text-xs text-muted-foreground">
 						<a class="hover:text-foreground" href="/recordings?id={encodeURIComponent(latest.id)}">
 							{latest.at?.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
 							{#if latest.durationMs !== undefined}· {formatDuration(latest.durationMs)}{/if}
 						</a>
-						<CopyButton text={latest.transcript} size="sm" variant="ghost" class="ml-auto">Copy</CopyButton>
+						{#if latest.original}
+							<span class="ml-auto">Cleaned up</span>
+							<CopyButton text={latest.original} size="sm" variant="ghost">Use original</CopyButton>
+						{/if}
+						<CopyButton text={latest.transcript} size="sm" variant="ghost" class={latest.original ? '' : 'ml-auto'}>Copy</CopyButton>
 					</div>
 				</div>
 			{:else}

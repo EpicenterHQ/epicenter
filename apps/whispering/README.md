@@ -63,7 +63,7 @@ src/
     +layout.svelte           the shared stylesheet and the Tauri startup check
     pill/                    the pill's own window; shows what the main window sends
     (app)/                   the main window (a route group: no part of any address)
-      +layout.svelte         the sidebar frame; sets the real DictationView, maps the shortcuts, shows the toasts
+      +layout.svelte         the sidebar frame; sets the real DictationView, maps the shortcuts, tells the pill
       +page.svelte           Home: the recorder or the first run, what dictation needs, the latest take
       CommandPalette.svelte  searches grouped actions and pages with ⌘K or Ctrl+K
       navigation.ts          names and routes shared by the sidebar, settings, and palette
@@ -76,6 +76,7 @@ src/
     run.ts                   finds, checks and runs an action by name; `call` answers the command
     dictation-view.ts        what a screen may know about dictation (`DictationView`)
     dictation.svelte.ts      live state and record → save → transcribe → clean up → deliver
+    take-result.ts           pure rules: what became of a take (`TakeResult`), and the words for it
     queries.ts               the cache: TanStack Query over data/, keys, models, and microphones
     model-downloads.svelte.ts  how far each model download is, for any screen
     data/
@@ -218,8 +219,9 @@ The layers answer different questions:
   8. No action reachable from outside types, pastes or copies text the
      caller supplied.
   9. A path is absolute and names an audio file, and Rust reads it.
-  10. Dictation tells a person nothing. The layout makes every toast, and
-      the answer to an outside call is never toasted.
+  10. Dictation tells a person nothing, and the answer to an outside call
+      is never toasted. A take the call started shows its result as any
+      take does.
   11. The client knows no action, connects once, and never starts the app.
 
   Refused: updates before the answer and stopping an action when its
@@ -252,8 +254,8 @@ The layers answer different questions:
   the paste keys as well.** The clipboard is never put back as it was, so
   a paste that cannot land costs one ⌘V. On a Mac the press needs the
   Accessibility permission, and Whispering asks macOS before each paste
-  and warns "Copied instead" when the text is copied but the paste fails.
-  The warning gives the reason and says when cleanup failed. Nothing is
+  and says "Copied, not pasted" when the text is copied but the paste
+  fails. The take's result gives the reason and says when cleanup failed. Nothing is
   pasted while Whispering's own window is in front. The first time,
   "Allow in System Settings" has macOS ask and list Whispering under
   Accessibility, where it is otherwise not shown at all. Refused:
@@ -376,18 +378,37 @@ apply again so the model cannot undo them.
   built from an action's
   input schema, which showed setting keys to a person, repeated the
   settings screens, and asked for a file's path typed out.
-- **Dictation tells a person nothing; the main window's layout does.** Each
-  dictation error holds its name, its message, and an optional `fix` (a
-  link into Settings). These fields can go straight into an action's JSON
-  answer. The cause supplies the message and fix when the error is made.
-  `(app)/+layout.svelte` reads local failures and listens for notices
-  about take outcomes, recorder interruptions, and failures without a
-  caller. When a toast offers a fix, its button uses the label on the fix.
-  Each outcome arrives as its own notice, even when two finish
-  together. Screens still read `outcome()` for the latest state. A save
-  failure is shown through the call's answer or its failure notice.
-  A caller outside the page gets the same answer a screen gets. Refused:
-  toasts inside `dictation.svelte.ts`, which left a caller nothing to wait on.
+- **What became of a take shows where the take is seen, in the pill and
+  on its recording, and is never a toast.** The main window is often
+  hidden while a person dictates into another app, so a toast there is
+  unseen or repeats the pill. Dictation keeps one `TakeResult` per
+  recording since the app opened (`result(id)`) and the latest as
+  `outcome()`: transcribing or cleaning up; delivered, with whatever went
+  wrong on the way (not pasted, not cleaned up, cleaned-up text not
+  saved); or failed, holding the error the call answered, with its name,
+  message and optional `fix` (a link into Settings). A result also says
+  when the microphone ended the take on its own. `showResult` in
+  `take-result.ts` is the one function that words a result, as a tone, a
+  few words, the reason and the fix, and every surface draws from it. The
+  pill shows the words with the reason under them: a clean delivery steps
+  aside in under a second, one that went out another way than asked in
+  six, and a take with no text stays until clicked or the next take. A
+  click opens the recording, whose row and reading pane give the reason
+  in full with the fix, and "Use original" where cleanup changed the
+  text. A take that made no recording (the microphone would not open)
+  shows on Home's recorder and in the bar on other screens. Old
+  recordings that could not be deleted are one of Home's needs. A result
+  lives in memory: after a restart a recording with no text says only
+  "Not transcribed". Toasts are for what a person clicked in the main
+  window, such as Copy in the palette or saving a setting. With the pill
+  turned off nothing floats, a take says nothing outside the main window,
+  and its result is still on its recording. A caller outside the page
+  gets the same answer a screen gets. Refused: a toast per outcome from
+  the layout, which needed a notice listener and worded each outcome a
+  second time; showing the pill for failures when it is turned off, which
+  is the pill a person said they did not want; and writing the result
+  into the note, a new field in the file for a reason that matters the
+  day it happens.
 - **The sidebar holds three places; Settings lists its own sections.** Home,
   Recordings and Settings, with a mark on Settings while dictation needs
   something set there; each section is its own page, so a fix links straight
