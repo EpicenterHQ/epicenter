@@ -351,7 +351,7 @@ apply again so the model cannot undo them.
 
 ### Screens
 
-- **A screen reads dictation and changes a take through one
+- **A main-window screen reads dictation and changes a take through one
   `DictationView` from context.** Besides `perform`, the view offers
   `dismiss` and `show`, and the
   recording detail uses `transcribe(id)` and `forget(id)` for saved takes.
@@ -359,9 +359,10 @@ apply again so the model cannot undo them.
   and releases. The view may import types from `dictation.svelte.ts` so
   failure names come from the errors that define them.
   `actions.ts` defines each action in one of two records. A window action
-  takes no input, and a screen, the pill, a shortcut or the palette runs
-  it by name through `perform`, which answers nothing. An outside action
-  takes input, and only the `whispering` command or an agent runs it,
+  takes no input, and a screen, a shortcut or the palette runs it by name
+  through `perform`, which answers nothing. The pill reads the state sent
+  by the main window and sends back the name of the action to run. An outside
+  action takes input, and only the `whispering` command or an agent runs it,
   through `call`: `set` takes any setting defined in `data/settings.ts`
   but the shortcuts, which change only on the Shortcuts screen, where a
   chord is checked as it is pressed, and `transcribe-file` answers a

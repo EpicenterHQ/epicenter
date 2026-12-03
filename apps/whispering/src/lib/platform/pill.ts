@@ -17,7 +17,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { WindowActionName } from '../actions.ts';
-import type { Keys, Outcome, Take } from '../dictation-view.ts';
+import type { Outcome, Take } from '../dictation-view.ts';
 
 /** What the pill shows, as the main window last sent it. */
 export type PillState = {
@@ -25,7 +25,6 @@ export type PillState = {
 	outcome: Outcome;
 	level: number;
 	silent: boolean;
-	keys: Keys;
 	/** Whether the outcome's recording is with the cleanup model now. */
 	cleaning: boolean;
 };

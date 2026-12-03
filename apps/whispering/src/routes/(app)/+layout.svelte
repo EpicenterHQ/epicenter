@@ -310,7 +310,6 @@
 			outcome,
 			level: dictation.level(),
 			silent: dictation.silent(),
-			keys,
 			cleaning: outcome.kind === 'transcribing' && dictation.isCleaning(outcome.id),
 		});
 	});

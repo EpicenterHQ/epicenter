@@ -1,8 +1,7 @@
 <!--
 	The floating pill: a take seen from any app, in one line. It is drawn in
 	its own small window that never takes focus (`pill/`). The main window
-	supplies the state shown in `DictationView` and receives the actions
-	triggered through `perform`.
+	sends the state to show and receives the actions triggered by the buttons.
 
 	It shows only while something is happening. Recording: the clock, the
 	level, Cancel and Stop. A held key shows "Release" until letting go
@@ -26,7 +25,7 @@
 	import SquareIcon from '@lucide/svelte/icons/square';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import XIcon from '@lucide/svelte/icons/x';
-	import { getDictation } from '#lib/dictation-view.ts';
+	import type { PillAction, PillState } from '#lib/platform/pill.ts';
 	import Elapsed from './Elapsed.svelte';
 	import LevelMeter from './LevelMeter.svelte';
 
@@ -37,16 +36,17 @@
 		'flex size-6 shrink-0 items-center justify-center rounded-full transition duration-150 hover:scale-110 active:scale-95 motion-reduce:transition-none';
 
 	let {
+		pillState,
+		onaction,
 		onshownchange,
 	}: {
+		pillState: PillState;
+		onaction: (action: PillAction) => void;
 		/** Hears whether the pill shows anything, so its window can hide when it does not. */
-		onshownchange?: (shown: boolean) => void;
+		onshownchange: (shown: boolean) => void;
 	} = $props();
 
-	const dictation = getDictation();
-	const { perform } = dictation;
-	const take = $derived(dictation.take());
-	const outcome = $derived(dictation.outcome());
+	const { take, outcome } = $derived(pillState);
 
 	/** The `at` of the last delivery whose moment has passed. */
 	let retired = $state<number>();
@@ -61,19 +61,19 @@
 		take.kind === 'idle' &&
 			(outcome.kind === 'none' || (outcome.kind === 'delivered' && retired === outcome.at)),
 	);
-	$effect(() => onshownchange?.(!hidden));
+	$effect(() => onshownchange(!hidden));
 
 	/** The pill is as wide as its words, except while there is a level to show. */
 	const wide = $derived(take.kind === 'recording');
 	const failed = $derived(take.kind === 'idle' && outcome.kind === 'failed');
 
-	const silent = $derived(take.kind === 'recording' && dictation.silent());
+	const silent = $derived(take.kind === 'recording' && pillState.silent);
 
 	function open() {
-		if (silent) return dictation.show('/settings/microphone');
+		if (silent) return onaction({ kind: 'show', href: '/settings/microphone' });
 		const id = take.kind === 'idle' && outcome.kind !== 'none' ? outcome.id : undefined;
-		if (outcome.kind === 'copiedInstead' || outcome.kind === 'failed') dictation.dismiss();
-		dictation.show(id ? `/recordings?id=${encodeURIComponent(id)}` : '/');
+		if (outcome.kind === 'copiedInstead' || outcome.kind === 'failed') onaction({ kind: 'dismiss' });
+		onaction({ kind: 'show', href: id ? `/recordings?id=${encodeURIComponent(id)}` : '/' });
 	}
 </script>
 
@@ -94,10 +94,10 @@
 		>
 			{#if take.kind === 'recording'}
 				<Elapsed since={take.startedAt} class="shrink-0 pl-1 tabular-nums" />
-				{#if dictation.silent()}
+				{#if silent}
 					<span class="min-w-0 flex-1 truncate text-red-300">No sound</span>
 				{:else}
-					<LevelMeter level={dictation.level()} class="h-5 flex-1 text-white/80" />
+					<LevelMeter level={pillState.level} class="h-5 flex-1 text-white/80" />
 				{/if}
 				{#if take.trigger === 'hold'}
 					<span class="shrink-0 text-xs text-white/60">Release</span>
@@ -107,7 +107,7 @@
 				<span>{take.kind === 'starting' ? 'Starting' : 'Saving'}</span>
 			{:else if outcome.kind === 'transcribing'}
 				<Spinner class="text-white/70" />
-				<span>{dictation.isCleaning(outcome.id) ? 'Cleaning up' : 'Transcribing'}</span>
+				<span>{pillState.cleaning ? 'Cleaning up' : 'Transcribing'}</span>
 			{:else if outcome.kind === 'delivered'}
 				<CheckIcon class="size-4 shrink-0 text-green-400" />
 				<span>{outcome.to === 'cursor' ? 'Pasted' : 'Copied'}</span>
@@ -125,7 +125,7 @@
 				type="button"
 				class={cn(BUTTON, 'bg-white/10 hover:bg-white/20 hover:text-white')}
 				aria-label="Cancel"
-				onclick={() => perform('cancel-recording')}
+				onclick={() => onaction({ kind: 'run', name: 'cancel-recording' })}
 			>
 				<XIcon class="size-4" />
 			</button>
@@ -133,7 +133,7 @@
 				type="button"
 				class={cn(BUTTON, 'bg-red-500/60 text-white hover:bg-red-500/80')}
 				aria-label="Stop"
-				onclick={() => perform('toggle-recording')}
+				onclick={() => onaction({ kind: 'run', name: 'toggle-recording' })}
 			>
 				<SquareIcon class="size-3.5" />
 			</button>

@@ -4,38 +4,18 @@
 	presses go back to it, and the actions they ask for run there. The window shows only while the pill does.
 -->
 <script lang="ts">
-	import type { DictationView } from '#lib/dictation-view.ts';
-	import { setDictation } from '#lib/dictation-view.ts';
 	import { pill } from '#lib/platform/index.ts';
 	import type { PillState } from '#lib/platform/pill.ts';
 	import Pill from '../Pill.svelte';
 
-	let state = $state<PillState>({
+	let pillState = $state.raw<PillState>({
 		take: { kind: 'idle' },
 		outcome: { kind: 'none' },
 		level: 0,
 		silent: false,
-		keys: { toggle: '' },
 		cleaning: false,
 	});
-	$effect(() => pill.onState((next) => (state = next)));
-
-	const view: DictationView = {
-		take: () => state.take,
-		keys: () => state.keys,
-		level: () => state.level,
-		silent: () => state.silent,
-		outcome: () => state.outcome,
-		needs: () => [],
-		isTranscribing: () => false,
-		isCleaning: () => state.cleaning,
-		perform: (name) => pill.send({ kind: 'run', name }),
-		dismiss: () => pill.send({ kind: 'dismiss' }),
-		show: (href) => pill.send({ kind: 'show', href }),
-		transcribe: () => {},
-		forget: () => {},
-	};
-	setDictation(view);
+	$effect(() => pill.onState((next) => (pillState = next)));
 </script>
 
 <svelte:head>
@@ -50,5 +30,5 @@
 </svelte:head>
 
 <main class="flex h-dvh items-center justify-center">
-	<Pill onshownchange={(shown) => pill.setShown(shown)} />
+	<Pill {pillState} onaction={pill.send} onshownchange={pill.setShown} />
 </main>
