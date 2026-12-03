@@ -296,8 +296,10 @@ The layers answer different questions:
   the paste keys as well.** The clipboard is never put back as it was, so
   a paste that cannot land costs one ⌘V. On a Mac the press needs the
   Accessibility permission, and Whispering asks macOS before each paste
-  and says "copied instead" when it is not granted. Nothing is pasted
-  while Whispering's own window is in front. With hands-free on, each
+  and warns "Copied instead" when the text of a take started by hand is
+  copied but the paste fails. The warning gives the reason and says when
+  cleanup was asked for and failed. Nothing is pasted while Whispering's own window is in front.
+  With hands-free on, each
   phrase is pasted as it is ready, so whatever the microphone hears as
   speech is typed into the app in front; the setting says so. The first
   time, "Allow in System Settings" has macOS ask and list Whispering under

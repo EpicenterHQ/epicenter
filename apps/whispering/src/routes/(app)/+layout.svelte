@@ -107,6 +107,9 @@
 		toast.success('Copied the original');
 	}
 
+	/** End a reason with a full stop, so another sentence can follow it. */
+	const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
+
 	/**
 	 * Tell a person what became of a take after the call that stopped it
 	 * returned. A take hands-free started is told only when it fails, as the
@@ -143,19 +146,25 @@
 		}
 		if (outcome.kind !== 'delivered' && outcome.kind !== 'copiedInstead') return;
 		if (outcome.voice) return;
-		const done = outcome.kind === 'delivered' && outcome.to === 'cursor' ? 'Pasted' : 'Copied';
-		if (outcome.notCleaned)
-			return toast.success(`${done} without cleanup`, {
-				description: outcome.notCleaned.why,
-				action: fixAction(outcome.notCleaned.fix),
+		const { original, notCleaned } = outcome;
+		const useOriginal = original === undefined
+			? undefined
+			: { label: 'Use original', onClick: () => void copyOriginal(original) };
+		if (outcome.kind === 'copiedInstead') {
+			return toast.warning('Copied instead', {
+				description: notCleaned
+					? `${sentence(outcome.why)} Copied without cleanup. ${notCleaned.why}`
+					: outcome.why,
+				action: useOriginal ?? fixAction(notCleaned?.fix),
 			});
-		const { original } = outcome;
-		toast.success(done, {
-			action:
-				original === undefined
-					? undefined
-					: { label: 'Use original', onClick: () => void copyOriginal(original) },
-		});
+		}
+		const done = outcome.to === 'cursor' ? 'Pasted' : 'Copied';
+		if (notCleaned)
+			return toast.success(`${done} without cleanup`, {
+				description: notCleaned.why,
+				action: fixAction(notCleaned.fix),
+			});
+		toast.success(done, { action: useOriginal });
 	}
 
 	// Subscribed during setup, so no notice lands before the layout listens.
