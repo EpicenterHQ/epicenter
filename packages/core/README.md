@@ -299,10 +299,12 @@ a rule here in the same pull request as the code.
   Refused: `local/`; treating every dot name as Epicenter's; separate state,
   cache and secrets folders; state under `~/Library`, which a renamed home
   would orphan.
-- **`epicenter.ts` builds every path and passes an app plain strings. An app
-  never receives the home.** One file then shows what each app can reach, and
-  a test passes a temporary folder. The library exports only `replaceFile`,
-  the one file operation Node lacks.
+- **`epicenter.ts` builds every path and passes an app plain strings. The
+  library hands an app nothing.** One file then shows what each app can
+  reach, and a test passes a temporary folder. An app that runs Git is passed
+  the repository's folder, which is the home: a path like any other, named in
+  that one file. The library exports only `replaceFile`, the one file
+  operation Node lacks.
   Refused: a `Folder` object or `defineLocal`, which wrapped paths without
   limiting them; passing `home` for each app to assemble paths; paths relative
   to the working directory, which a test run elsewhere would misplace.
@@ -369,16 +371,20 @@ a rule here in the same pull request as the code.
   action decides which it is.
   Refused: aborting every action when its caller leaves; a stream that ends
   on a timer, which repeats the UI's own reconnect deadline on the server.
-- **An action writes files and makes no commit and takes no lock. No
-  command commits, stages or pushes.** Only the person or their agent knows
-  why a change was made, and a commit per action could sweep in someone
-  else's edit. Git is the owner's tool, and Epicenter does not rename its
-  commands.
-  Refused: a commit per action; holding an app lock for a call;
-  `checkpoint`; serve committing on a clock.
+- **The library commits nothing. A record's `create`, `patch`, `edit` and
+  `delete` write files and take no lock, and no command commits, stages or
+  pushes.** Only the person or their agent knows why a change was made, and
+  a commit per write could sweep in someone else's edit. Git is the owner's
+  tool, and Epicenter does not rename its commands. A home's own action may
+  run Git, by path, where a record would otherwise exist only on one
+  computer with nobody there to commit it; that is the home's code and its
+  decision, written in its README.
+  Refused: the library committing per action; holding an app lock for a
+  call; `checkpoint`; serve committing on a clock.
 - **Epicenter exports no function for calling a model.** An action imports
-  a model client and reads its key itself, so its address stays in its
-  code.
+  a model client and reads its key itself, or is passed a client
+  `epicenter.ts` made, as it is passed a path, so one file shows which apps
+  can reach which model.
   Refused: `model(name)` over connections in `.env` (built and withdrawn in
   #2702); a `models` app or LiteLLM beside serve.
 
