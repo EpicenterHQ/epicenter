@@ -92,11 +92,13 @@ export const files = {
 			async () => {
 				if (dir && !(await exists(dir, { baseDir }))) return [];
 				const entries = await readDir(dir, { baseDir });
-				return entries
-					// A temporary `<name>.md.tmp` is no plain name, so it is not listed.
-					.filter((entry) => entry.isFile && NAME.test(entry.name))
-					.map((entry) => entry.name)
-					.sort();
+				return (
+					entries
+						// A temporary `<name>.md.tmp` is no plain name, so it is not listed.
+						.filter((entry) => entry.isFile && NAME.test(entry.name))
+						.map((entry) => entry.name)
+						.sort()
+				);
 			},
 			{ directory: true },
 		),
