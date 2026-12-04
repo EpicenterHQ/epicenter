@@ -410,8 +410,7 @@ apply again so the model cannot undo them.
   be cut. The row and pane also offer "Use original" where cleanup
   changed the text. A take that made no recording (the microphone would not open, or
   its note could not be written) is a line at the top of every screen
-  until dismissed or the next take; a warning there clears itself after
-  eight seconds. Why the microphone ended a take is said twice: in full
+  until dismissed or the next take. Why the microphone ended a take is said twice: in full
   in the window, and in a few words (`brief`) that fit the pill. A person's own edit clears the take's
   result from its recording. Old
   recordings that could not be deleted are one of Home's needs. A result
