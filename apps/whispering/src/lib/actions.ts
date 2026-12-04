@@ -7,13 +7,13 @@
  * builds it once from the real dictation.
  */
 import { defineAction, Err, field, Ok } from '@epicenter/core/action';
-import { type TSchema, Type } from 'typebox';
+import { Type } from 'typebox';
 import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
 import { runMutation, runQuery } from 'wellcrafted/query';
 import type { Result } from 'wellcrafted/result';
 import type { DictationFailure, TextFailure, Toggled } from './dictation-view';
 import { copyText } from './platform/clipboard.ts';
-import { SETTINGS_SCHEMA, type Settings } from './platform/settings.ts';
+import { DEFAULTS, type Settings } from './platform/settings.ts';
 import { queryClient, recordingsQueries, settingsMutations } from './queries';
 
 /** The dictation calls the actions make; `dictation.svelte.ts`'s `dictation` is the real one. */
@@ -60,14 +60,14 @@ const NOT_SETTABLE = [
 type SettableChange = Partial<Omit<Settings, (typeof NOT_SETTABLE)[number]>>;
 
 /**
- * `set`'s input: each settable key's JSON Schema, as Rust's `Settings`
- * defines it (`settings.rs`), and every one optional. Rust checks the
- * change again as it writes.
+ * `set`'s input: each settable key, optional and of any type. Rust, which
+ * defines the settings (`settings.rs`), refuses a value its key cannot
+ * hold and names it.
  */
 const SETTABLE = Object.fromEntries(
-	Object.entries<TSchema>(SETTINGS_SCHEMA)
-		.filter(([key]) => !(NOT_SETTABLE as readonly string[]).includes(key))
-		.map(([key, schema]) => [key, Type.Optional(schema)]),
+	Object.keys(DEFAULTS)
+		.filter((key) => !(NOT_SETTABLE as readonly string[]).includes(key))
+		.map((key) => [key, Type.Optional(Type.Unknown())]),
 );
 
 /**

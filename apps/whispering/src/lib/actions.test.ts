@@ -86,35 +86,21 @@ describe('set', () => {
 		expect(update.mock.calls).toEqual([[change]]);
 	});
 
-	// The input's schema is generated from Rust's `Settings`; this is what
-	// shows it is one a call is really checked by.
-	test('refuses a value its setting cannot hold, before Rust is asked', async () => {
-		for (const change of [
-			{ 'recordings.keepDays': 0 },
-			{ 'recordings.keepDays': 1.5 },
-			{ 'transcription.provider': 'cloud' },
-			{ 'output.paste': 'yes' },
-			{ 'output.sound': true },
-		]) {
-			expect(expectErr(await run('set', change)).name).toBe('NotStarted');
-		}
+	test('refuses a key that is no setting, before Rust is asked', async () => {
+		const error = expectErr(await run('set', { 'output.sound': true }));
+		expect(error.name).toBe('NotStarted');
 		expect(update).not.toHaveBeenCalled();
-		expect(actions.set.input.properties['output.paste']).toMatchObject({
-			type: 'boolean',
-			default: false,
-			description:
-				'Paste the finished transcript at the cursor after copying it.',
-		});
 	});
 
 	test('answers what Rust says when the change is not written', async () => {
+		// A value's type is Rust's to check: it refuses the change and names the key.
 		update.mockResolvedValue({
 			data: null,
-			error: 'settings.json could not be saved: the disk is full',
+			error: '"recordings.keepDays" cannot be 0',
 		});
-		expect(expectErr(await run('set', { 'output.pill': false }))).toEqual({
+		expect(expectErr(await run('set', { 'recordings.keepDays': 0 }))).toEqual({
 			name: 'WriteFailed',
-			message: 'settings.json could not be saved: the disk is full',
+			message: '"recordings.keepDays" cannot be 0',
 		});
 	});
 });

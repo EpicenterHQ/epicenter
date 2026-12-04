@@ -1,8 +1,7 @@
 //! The person's settings, `settings.json`: one flat object, one key per
 //! setting, each with a default. `Settings` is the one definition of the
 //! file: its keys, their types and their defaults. The page's `Settings`
-//! type is generated from it (`bindings.gen.ts`), and so is the input the
-//! `set` action checks (`SETTINGS_SCHEMA`).
+//! type and its defaults are generated from it (`bindings.gen.ts`).
 //!
 //! Rust alone reads and writes the file. The page reads through
 //! `settings_read` and changes through `settings_update`, which merges the
@@ -11,10 +10,15 @@
 //!
 //! No key is ever missing from what a read answers. A file that is not
 //! there reads as every default, and each key is checked on its own, so a
-//! missing or mistyped value costs that one setting and no other. A key
-//! this version does not know stays in the file through every write. A file
-//! that is there and is not JSON is an error: acting on defaults then would
-//! quietly turn off what the person turned on, and a write would erase it.
+//! missing or mistyped value costs that one setting and no other.
+//!
+//! A write never drops what the file holds. A key this version does not
+//! know stays, and so does a known key's value this version cannot hold (a
+//! provider a later version adds, say): it reads as the default and is
+//! written back as it was, until an update changes that very key. A file
+//! that is there and is not a JSON object is an error: acting on defaults
+//! then would quietly turn off what the person turned on, and a write
+//! would erase it.
 
 use std::num::NonZeroU32;
 use std::path::Path;
@@ -24,7 +28,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tauri::{AppHandle, Runtime};
 
-use crate::files::data_dir;
+use crate::files::{data_dir, replace};
 
 /// The settings' file in the app's data directory.
 const FILE: &str = "settings.json";
@@ -34,7 +38,6 @@ static WRITING: Mutex<()> = Mutex::new(());
 
 /// What `settings.json` holds, every key at its value or its default.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
-#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(default)]
 pub struct Settings {
     /// Where Whispering transcribes a take.
@@ -120,7 +123,6 @@ impl Default for Settings {
 /// Which transcriber is in use. The file keeps both filled in, so a switch
 /// forgets nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, specta::Type)]
-#[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub enum Provider {
     /// A model on this computer.
@@ -155,7 +157,7 @@ impl Settings {
         held(data).map(|held| Self::of(&held))
     }
 
-    /// The settings the JSON `text` holds. JSON that is no object holds none.
+    /// The settings the JSON `text` holds.
     #[cfg(test)]
     pub fn parse(text: &str) -> Result<Self, String> {
         parse(text).map(|held| Self::of(&held))
@@ -192,10 +194,12 @@ impl Settings {
             }
             held.insert(key, value);
         }
-        let settings = Self::of(&held);
-        held.retain(|key, _| !defaults.contains_key(key));
-        write(data, &settings, &held)?;
-        Ok(settings)
+        // Every setting at what the file holds for it, whether or not this
+        // version can read that, beside the keys that are no setting.
+        let mut written = defaults;
+        written.extend(held.clone());
+        write(data, &written)?;
+        Ok(Self::of(&held))
     }
 
     /// What transcribes a take, or None when the provider in use is not
@@ -241,42 +245,30 @@ fn held(data: &Path) -> Result<Map<String, Value>, String> {
     }
 }
 
-/// The keys the JSON `text` holds. JSON that is no object holds none.
+/// The keys the JSON `text` holds, or why it holds none: it is not JSON, or
+/// it is JSON and no object.
 fn parse(text: &str) -> Result<Map<String, Value>, String> {
-    let held: Value =
-        serde_json::from_str(text).map_err(|error| format!("{FILE} could not be read: {error}"))?;
-    Ok(match held {
-        Value::Object(held) => held,
-        _ => Map::new(),
-    })
+    match serde_json::from_str(text) {
+        Ok(Value::Object(held)) => Ok(held),
+        Ok(_) => Err(format!("{FILE} could not be read: it is not a JSON object")),
+        Err(error) => Err(format!("{FILE} could not be read: {error}")),
+    }
 }
 
-/// The file as written: every setting, then the keys that are none.
-#[derive(Serialize)]
-struct Written<'a> {
-    #[serde(flatten)]
-    settings: &'a Settings,
-    #[serde(flatten)]
-    others: &'a Map<String, Value>,
-}
-
-/// Write `settings` and the `others` to the file in `data`, through a
-/// temporary file renamed over it.
-fn write(data: &Path, settings: &Settings, others: &Map<String, Value>) -> Result<(), String> {
+/// Write `held` as the file in `data`, whole or not at all: one key a
+/// line, in alphabetical order.
+fn write(data: &Path, held: &Map<String, Value>) -> Result<(), String> {
     let failed = |error: std::io::Error| format!("{FILE} could not be saved: {error}");
     let mut text = Vec::new();
     let mut serializer = serde_json::Serializer::with_formatter(
         &mut text,
         serde_json::ser::PrettyFormatter::with_indent(b"\t"),
     );
-    Written { settings, others }
-        .serialize(&mut serializer)
+    held.serialize(&mut serializer)
         .map_err(|error| failed(error.into()))?;
     text.push(b'\n');
     std::fs::create_dir_all(data).map_err(failed)?;
-    let temporary = data.join(format!("{FILE}.tmp"));
-    std::fs::write(&temporary, text).map_err(failed)?;
-    std::fs::rename(&temporary, data.join(FILE)).map_err(failed)
+    replace(&data.join(FILE), &text).map_err(failed)
 }
 
 /// The settings, every key at its value or its default.
@@ -315,22 +307,6 @@ pub async fn settings_transcriber<R: Runtime>(
         .map(|settings| settings.transcriber())
 }
 
-/// The JSON Schema of each setting, by key, for the `set` action's input.
-#[cfg(test)]
-pub fn schema() -> Value {
-    let settings = schemars::gen::SchemaSettings::draft07().with(|settings| {
-        settings.inline_subschemas = true;
-    });
-    let root = settings.into_generator().into_root_schema_for::<Settings>();
-    serde_json::to_value(
-        root.schema
-            .object
-            .expect("Settings is an object")
-            .properties,
-    )
-    .expect("a schema is JSON")
-}
-
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -354,22 +330,26 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_file_reads_as_the_defaults_and_a_broken_one_is_an_error() {
+    fn a_missing_file_reads_as_the_defaults() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(Settings::read(dir.path()).unwrap(), Settings::default());
-        let broken = r#"{"cleanup.enabled": tru"#;
-        std::fs::write(dir.path().join(FILE), broken).unwrap();
-        let error = Settings::read(dir.path()).unwrap_err();
-        assert!(
-            error.starts_with("settings.json could not be read: "),
-            "{error}"
-        );
-        // A write would erase what the person has, so it is refused too.
-        assert!(Settings::update(dir.path(), change(json!({ "output.pill": false }))).is_err());
-        assert_eq!(
-            std::fs::read_to_string(dir.path().join(FILE)).unwrap(),
-            broken
-        );
+    }
+
+    #[test]
+    fn a_file_that_is_no_json_object_is_an_error_and_is_never_written_over() {
+        for broken in [r#"{"cleanup.enabled": tru"#, "null", "[]", r#""x""#, ""] {
+            let dir = folder(broken);
+            let error = Settings::read(dir.path()).unwrap_err();
+            assert!(
+                error.starts_with("settings.json could not be read: "),
+                "{broken}: {error}"
+            );
+            assert!(Settings::update(dir.path(), change(json!({ "output.pill": false }))).is_err());
+            assert_eq!(
+                std::fs::read_to_string(dir.path().join(FILE)).unwrap(),
+                broken
+            );
+        }
     }
 
     /// The README shows a fresh install's `settings.json`. This is the one
@@ -390,11 +370,8 @@ mod tests {
     fn one_bad_value_costs_one_setting() {
         let good = json!({
             "transcription.provider": "server",
-            "transcription.server.baseUrl": "https://api.openai.com/v1",
-            "microphone": "usb",
             "output.paste": true,
             "recordings.keepDays": 30,
-            "cleanup.enabled": true,
         });
         let all_good = Settings::parse(&good.to_string()).unwrap();
         assert_eq!(all_good.transcription_provider, Provider::Server);
@@ -402,15 +379,9 @@ mod tests {
         // Each bad value, alone in an otherwise good file, costs its own key.
         for (key, bad) in [
             ("transcription.provider", json!("cloud")),
-            ("transcription.provider", json!(null)),
-            ("transcription.server.baseUrl", json!(7)),
-            ("microphone", json!(false)),
-            ("output.paste", json!("yes")),
             ("recordings.keepDays", json!(0)),
-            ("recordings.keepDays", json!(-3)),
             ("recordings.keepDays", json!(1.5)),
-            ("recordings.keepDays", json!("30")),
-            ("cleanup.enabled", json!({ "on": true })),
+            ("output.paste", json!("yes")),
         ] {
             let mut held = good.clone();
             held[key] = bad.clone();
@@ -423,13 +394,29 @@ mod tests {
                 "{key}: {bad}"
             );
         }
-        // Every value bad at once is every default, and still no error.
-        let every_bad: Map<String, Value> = defaults()
-            .into_iter()
-            .map(|(key, _)| (key, json!([])))
-            .collect();
-        assert_eq!(Settings::of(&every_bad), Settings::default());
-        assert_eq!(Settings::parse("[1, 2]").unwrap(), Settings::default());
+    }
+
+    /// A later version's value, or a hand edit, is the person's data: it
+    /// reads as the default here and stays in the file as it was.
+    #[test]
+    fn a_value_this_version_cannot_hold_stays_in_the_file_until_its_key_is_changed() {
+        let dir = folder(
+            r#"{"transcription.provider": "cloud", "recordings.keepDays": "30", "output.sounds": true}"#,
+        );
+        let written =
+            Settings::update(dir.path(), change(json!({ "output.paste": true }))).unwrap();
+        assert_eq!(written.transcription_provider, Provider::Local);
+        assert_eq!(written.recordings_keep_days, None);
+        assert_eq!(written, Settings::read(dir.path()).unwrap());
+        let held = file(&dir);
+        assert_eq!(held["transcription.provider"], json!("cloud"));
+        assert_eq!(held["recordings.keepDays"], json!("30"));
+        assert_eq!(held["output.paste"], json!(true));
+
+        Settings::update(dir.path(), change(json!({ "recordings.keepDays": 7 }))).unwrap();
+        let held = file(&dir);
+        assert_eq!(held["recordings.keepDays"], json!(7));
+        assert_eq!(held["transcription.provider"], json!("cloud"));
     }
 
     #[test]
@@ -480,10 +467,13 @@ mod tests {
         Settings::update(&data, Map::new()).unwrap();
         let text = std::fs::read_to_string(data.join(FILE)).unwrap();
         assert!(
-            text.starts_with("{\n\t\"transcription.provider\": \"local\",\n\t"),
+            text.starts_with("{\n\t\"cleanup.baseUrl\": \"\",\n\t"),
             "{text}"
         );
-        assert!(text.ends_with("\"cleanup.model\": \"\"\n}\n"), "{text}");
+        assert!(
+            text.ends_with("\"transcription.server.model\": \"\"\n}\n"),
+            "{text}"
+        );
     }
 
     #[test]

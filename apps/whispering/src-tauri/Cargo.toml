@@ -67,7 +67,5 @@ core-foundation-sys = "0.8.7"
 tauri-nspanel = { git = "https://github.com/ahkohd/tauri-nspanel", rev = "a3122e894383aa068ec5365a42994e3ac94ba1b6" }
 
 [dev-dependencies]
-# Each setting's JSON Schema, for the `set` action's input (`settings.rs`).
-schemars = "0.8"
 specta-typescript = "=0.0.13"
 tempfile = "3.8"

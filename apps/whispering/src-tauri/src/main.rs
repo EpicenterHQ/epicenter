@@ -187,8 +187,8 @@ fn focus<R: Runtime>(app: &AppHandle<R>) {
 
 /// What the page shares with Rust as types: the note commands and their
 /// `Recording`, a transcription's `Transcript`, cleanup's command, result
-/// and built-in prompt, and the settings' commands, `Settings`, defaults
-/// and schema. `src/lib/platform/bindings.gen.ts` is
+/// and built-in prompt, and the settings' commands, `Settings` and
+/// defaults. `src/lib/platform/bindings.gen.ts` is
 /// generated from this builder; `main` registers the same commands with
 /// every other.
 #[cfg(test)]
@@ -209,7 +209,6 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             "DEFAULT_TRANSCRIBER",
             settings::Settings::default().transcriber(),
         )
-        .constant("SETTINGS_SCHEMA", settings::schema())
         .error_handling(tauri_specta::ErrorHandlingMode::DataError)
 }
 

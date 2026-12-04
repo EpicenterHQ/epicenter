@@ -1,8 +1,8 @@
 /**
  * The person's settings, `settings.json`, which Rust alone reads and writes
  * (`settings.rs`). Rust holds the one definition of the file: every key,
- * its type and its default. `Settings`, the defaults and each key's JSON
- * Schema are generated from it, and nothing here parses or writes the file.
+ * its type and its default. `Settings` and the defaults are generated from
+ * it, and nothing here parses or writes the file.
  *
  * No key is ever missing from what `read` answers: a file that is not
  * there, or a value of the wrong kind, reads as that key's default. So
@@ -16,7 +16,6 @@ import {
 	commands,
 	DEFAULT_SETTINGS,
 	DEFAULT_TRANSCRIBER,
-	SETTINGS_SCHEMA,
 	type Transcriber,
 } from './bindings.gen.ts';
 
@@ -31,11 +30,8 @@ export type { Transcriber };
 /** Every setting at its default: what a fresh install reads. */
 export const DEFAULTS: Settings = DEFAULT_SETTINGS;
 
-/**
- * What transcribes a take on a fresh install, and each setting's JSON
- * Schema, by key: its type, default and description.
- */
-export { DEFAULT_TRANSCRIBER, SETTINGS_SCHEMA };
+/** What transcribes a take on a fresh install. */
+export { DEFAULT_TRANSCRIBER };
 
 const SettingsError = defineErrors({
 	/** The file is there and could not be read; the message is Rust's. */
