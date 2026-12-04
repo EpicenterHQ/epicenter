@@ -10,7 +10,9 @@ import type { dictation as Dictation } from './dictation.svelte';
 import {
 	commands,
 	MICROPHONE,
+	MICROPHONE_OUTCOME,
 	type Microphone,
+	type PressOutcome,
 } from './platform/bindings.gen.ts';
 
 // Runes in `.svelte.ts` need Svelte's compiler before Bun can run them.
@@ -35,6 +37,10 @@ const listening = new Map<string, (event: { payload: unknown }) => void>();
 /** Send the page the microphone as Rust would. */
 const say = (microphone: Microphone) =>
 	listening.get(MICROPHONE)?.({ payload: microphone });
+
+/** Send the page what a press came to, as Rust would, once. */
+const come = (outcome: PressOutcome) =>
+	listening.get(MICROPHONE_OUTCOME)?.({ payload: outcome });
 
 const LISTENING: Microphone = {
 	kind: 'listening',
@@ -68,12 +74,11 @@ test('the microphone is read once at the start, and then is whatever Rust last s
 });
 
 test('a recording handed over is the latest, through the next one', () => {
-	say({ kind: 'idle', last: { kind: 'recorded', id: 'a' } });
+	come({ kind: 'recorded', id: 'a' });
 	expect(dictation.latest()).toEqual({ id: 'a' });
 	say({ kind: 'opening' });
 	say(LISTENING);
-	expect(dictation.latest()).toEqual({ id: 'a' });
-	say({ kind: 'idle', last: null });
+	say({ kind: 'idle' });
 	expect(dictation.latest()).toEqual({ id: 'a' });
 });
 
@@ -83,12 +88,12 @@ test('a press that made no recording is the latest failure, until the next press
 		message: 'Microphone access is off',
 		ended: null,
 	} as const;
-	say({ kind: 'idle', last: { kind: 'failed', failure } });
+	come({ kind: 'failed', failure });
 	expect(dictation.latest()).toEqual({ failure });
 	say({ kind: 'opening' });
 	expect(dictation.latest()).toBeUndefined();
 
-	say({ kind: 'idle', last: { kind: 'failed', failure } });
+	come({ kind: 'failed', failure });
 	dictation.dismiss();
 	expect(dictation.latest()).toBeUndefined();
 });

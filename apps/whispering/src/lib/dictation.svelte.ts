@@ -9,7 +9,8 @@
  * What became of a recording is its note, which a screen reads through the
  * recordings query. This module holds no recording's state: only which
  * press was the latest, for the pill, as its recording's id or the failure
- * of one that left no note to say it.
+ * of one that left no note to say it. Rust says each once
+ * (`microphone-outcome`), so a reload says none again.
  *
  * A call answers a Result, and tells a person nothing.
  */
@@ -19,8 +20,10 @@ import type { Latest } from './dictation-view';
 import {
 	commands,
 	MICROPHONE,
+	MICROPHONE_OUTCOME,
 	MICROPHONE_SOUND,
 	type Microphone,
+	type PressOutcome,
 	type Sound,
 } from './platform/bindings.gen.ts';
 import { sounds } from './sounds';
@@ -33,7 +36,7 @@ export const DictationError = defineErrors({
 });
 
 function createDictation() {
-	let mic = $state.raw<Microphone>({ kind: 'idle', last: null });
+	let mic = $state.raw<Microphone>({ kind: 'idle' });
 	/** The latest press: the recording it made, or the failure of one that made none. */
 	let latest = $state.raw<Latest>();
 
@@ -46,11 +49,6 @@ function createDictation() {
 		// A press that made no recording is said until the next press, which
 		// is this one. A recording keeps its own result.
 		if (next.kind === 'opening' && latest?.id === undefined) latest = undefined;
-		if (next.kind !== 'idle' || !next.last) return;
-		latest =
-			next.last.kind === 'recorded'
-				? { id: next.last.id }
-				: { failure: next.last.failure };
 	}
 
 	// Listen first, then read once: an event that arrives meanwhile is newer
@@ -64,6 +62,12 @@ function createDictation() {
 		.then((now) => {
 			if (!heard) hear(now);
 		});
+	void listen<PressOutcome>(MICROPHONE_OUTCOME, ({ payload }) => {
+		latest =
+			payload.kind === 'recorded'
+				? { id: payload.id }
+				: { failure: payload.failure };
+	});
 	// Rust says when a sound is due; this page has the audio output.
 	void listen<Sound>(MICROPHONE_SOUND, ({ payload }) => sounds[payload]());
 
@@ -107,7 +111,7 @@ function createDictation() {
 		 */
 		toggle: commands.microphoneToggle,
 
-		/** Stop the recording under way and delete what it recorded. */
+		/** Stop the recording under way and delete what it recorded, or give up on one that is opening. */
 		cancel: commands.microphoneCancel,
 
 		/** Clear the failure of a press that made no recording. */

@@ -95,7 +95,6 @@ const FAILURES: {
 		{ message: 'No space left on the disk' },
 		{ message: 'No space left on the disk', ended: 'DiskFull' },
 	],
-	NotDiscarded: [{ message: 'The file is in use' }],
 	RecordingNotTranscribed: [
 		{ message: 'This recording has no audio to transcribe.' },
 	],

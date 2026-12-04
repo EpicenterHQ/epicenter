@@ -8,13 +8,6 @@ import { Channel } from '@tauri-apps/api/core';
 
 export type { Input } from '@epicenter/recorder/native';
 
-/**
- * A level above this is sound. A microphone that sends nothing louder (a
- * muted one, or one that sends digital silence, about -91 dB) is worth
- * pointing out.
- */
-export const HEARD = 0.0005;
-
 /** A channel that hands each level the recorder sends to `onLevel`. */
 function levelChannel(onLevel: (level: number) => void) {
 	const channel = new Channel<RecordingSignal>();

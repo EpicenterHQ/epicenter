@@ -65,7 +65,7 @@
 				<div class="flex flex-col gap-1">
 					<span class="text-xs text-neutral-800">{label}</span>
 					<div class="flex h-10 w-64 items-center justify-center outline-1 outline-neutral-800/30 outline-dashed">
-						<Pill take={{ kind: 'idle', last: null }} {shown} />
+						<Pill take={{ kind: 'idle' }} {shown} />
 					</div>
 				</div>
 			{/each}

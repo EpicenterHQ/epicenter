@@ -47,9 +47,9 @@ function forProblem<T>(table: ByProblem<T>, recording: Recording): T {
 
 /**
  * A failure that leaves no recording to show it on: the microphone did not
- * open, the recording's note could not be written or its cancelled audio
- * deleted (Rust's `NotRecorded`, with why the microphone ended it when it
- * did), or a saved one could not be transcribed again.
+ * open or the recording's note could not be written (Rust's
+ * `NotRecorded`, with why the microphone ended it when it did), or a saved
+ * one could not be transcribed again.
  */
 export type Unrecorded = NotRecorded | InferErrors<typeof DictationError>;
 
@@ -150,7 +150,6 @@ const UNRECORDED: Record<Unrecorded['name'], string> = {
 	NoMicrophone: 'Could not start recording',
 	NotStarted: 'Could not start recording',
 	NotSaved: 'Could not save the recording',
-	NotDiscarded: 'Could not discard the recording',
 	RecordingNotTranscribed: 'Could not transcribe the recording again',
 };
 

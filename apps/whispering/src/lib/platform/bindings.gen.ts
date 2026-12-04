@@ -80,10 +80,11 @@ original?: string; problem?: CopiedProblem; reason?: string } |
 	 */
 	microphoneToggle: () => typedError<Toggled, NotRecorded>(__TAURI_INVOKE("microphone_toggle")),
 	/**
-	 *  Stop the recording under way and delete what it recorded. Answers
-	 *  whether there was one.
+	 *  Stop the recording under way and delete what it recorded, or give up
+	 *  on one that is opening. Answers whether there was one. It cannot fail,
+	 *  so it takes the app, not borrowed state, which would need a `Result`.
 	 */
-	microphoneCancel: () => typedError<Cancelled, NotRecorded>(__TAURI_INVOKE("microphone_cancel")),
+	microphoneCancel: () => __TAURI_INVOKE<Cancelled>("microphone_cancel"),
 };
 
 /* Constants */
@@ -91,7 +92,11 @@ export const DEFAULT_CLEANUP_PROMPT = "Clean up this dictated text so it reads t
 
 export const DEFAULT_SETTINGS = {"cleanup.baseUrl":"","cleanup.enabled":false,"cleanup.model":"","microphone":null,"output.paste":false,"output.pauseMedia":false,"output.pill":true,"output.sounds":false,"recordings.keepDays":null,"shortcut.escapeCancels":true,"shortcut.hold":"","shortcut.toggle":"CommandOrControl+Shift+Semicolon","transcription.language":"","transcription.local.model":"handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf","transcription.provider":"local","transcription.server.baseUrl":"","transcription.server.model":""} as const;
 
+export const HEARD = 0.0005 as const;
+
 export const MICROPHONE = "microphone" as const;
+
+export const MICROPHONE_OUTCOME = "microphone-outcome" as const;
 
 export const MICROPHONE_SOUND = "microphone-sound" as const;
 
@@ -163,13 +168,6 @@ export type KeptProblem =
  */
 "Interrupted";
 
-/**  What the last press came to. */
-export type Last =
-/**  The recording `id` is the worker's now, and its note says the rest. */
-{ kind: "recorded"; id: string } |
-/**  No recording has a note to say what happened, so this does. */
-{ kind: "failed"; failure: NotRecorded };
-
 /**  A recording as its files hold it, for the list. */
 export type Listed = Listed_Serialize | Listed_Deserialize;
 
@@ -209,9 +207,12 @@ export type Listed_Serialize = {
 
 /**  The microphone. */
 export type Microphone =
-/**  Closed. `last` is what the last press came to, until the next one. */
-{ kind: "idle"; last: Last | null } |
-/**  Asking for access and opening the device. A press here changes nothing. */
+/**  Closed. */
+{ kind: "idle" } |
+/**
+ *  Asking for access and opening the device. Only a cancel changes
+ *  anything here: it abandons the recording.
+ */
 { kind: "opening" } |
 /**  Recording. */
 { kind: "listening";
@@ -246,9 +247,7 @@ export type NotRecordedName =
 /**  The microphone did not open. */
 "NotStarted" |
 /**  The recording's note could not be written. Its audio is kept. */
-"NotSaved" |
-/**  A cancelled recording's audio could not be deleted. */
-"NotDiscarded";
+"NotSaved";
 
 /**  What can go wrong with text that was pasted. */
 export type PastedProblem =
@@ -262,6 +261,13 @@ export type PastedProblem =
 "DiskFull" |
 /**  Cleanup was asked to run, and the text went out without it. */
 "NotCleaned";
+
+/**  What a press came to, when it came to something worth saying. */
+export type PressOutcome =
+/**  The recording `id` is the worker's now, and its note says the rest. */
+{ kind: "recorded"; id: string } |
+/**  No recording has a note to say what happened, so this does. */
+{ kind: "failed"; failure: NotRecorded };
 
 /**
  *  Which transcriber is in use. The file keeps both filled in, so a switch

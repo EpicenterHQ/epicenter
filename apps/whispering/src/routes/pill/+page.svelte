@@ -1,7 +1,8 @@
 <!--
 	The floating pill: a take seen from any app, in one line. Its small,
-	transparent window never takes focus (`pill.rs`). The main window
-	sends the state to show and receives the actions triggered by the buttons.
+	transparent window never takes focus (`pill.rs`). It hears the
+	microphone from Rust; the main window sends whether the pill is on and
+	the latest result, and receives the actions triggered by the buttons.
 
 	It shows only while something is happening. Recording: the clock, the
 	level, Cancel and Stop. A held key shows "Release" until letting go
@@ -20,6 +21,7 @@
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import type { Microphone } from '#lib/platform/bindings.gen.ts';
 	import { pill, type PillState } from '#lib/platform/pill.ts';
 	import { type Shown, showOutcome } from '#lib/take-result.ts';
 	import Pill from '../Pill.svelte';
@@ -30,10 +32,14 @@
 	 */
 	const HOLD_MS: Partial<Record<Shown['tone'], number>> = { good: 900, warn: 6000 };
 
-	let pillState = $state.raw<PillState>({ take: { kind: 'idle', last: null } });
+	let pillState = $state.raw<PillState>({ on: false });
 	$effect(() => pill.onState((next) => (pillState = next)));
+	let microphone = $state.raw<Microphone>({ kind: 'idle' });
+	$effect(() => pill.onMicrophone((next) => (microphone = next)));
 
-	const { take, outcome } = $derived(pillState);
+	const { on, outcome } = $derived(pillState);
+	/** Turned off in the settings, the pill is told nothing is happening. */
+	const take = $derived<Microphone>(on ? microphone : { kind: 'idle' });
 
 	const shown = $derived(outcome && showOutcome(outcome));
 	/** The outcome as text, to tell one from the next: the state arrives as a new object each time. */

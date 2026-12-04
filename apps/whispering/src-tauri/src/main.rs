@@ -150,7 +150,11 @@ fn main() {
     // On a Mac this exits without running C++ static finalizers, which can
     // race a model still loaded on the GPU (the transcription plugin's README).
     tauri_plugin_epicenter_transcription::run(app, |app, event| match event {
-        tauri::RunEvent::Exit => app.state::<outside::Outside>().page_gone(),
+        tauri::RunEvent::Exit => {
+            app.state::<outside::Outside>().page_gone();
+            // A recording under way paused the music: it plays again.
+            app.state::<microphone::Engine>().shutdown();
+        }
         // A click on the Dock icon brings back a window that was closed.
         #[cfg(target_os = "macos")]
         tauri::RunEvent::Reopen { .. } => focus(app),
@@ -214,13 +218,16 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             settings::settings_transcriber::<tauri::Wry>,
             microphone::microphone_read,
             microphone::microphone_toggle,
-            microphone::microphone_cancel,
+            microphone::microphone_cancel::<tauri::Wry>,
         ])
         .typ::<worker::RecordingChanged>()
         .typ::<microphone::Sound>()
+        .typ::<microphone::PressOutcome>()
         .constant("RECORDINGS_CHANGED", worker::RECORDINGS_CHANGED)
         .constant("MICROPHONE", microphone::MICROPHONE)
+        .constant("MICROPHONE_OUTCOME", microphone::MICROPHONE_OUTCOME)
         .constant("MICROPHONE_SOUND", microphone::MICROPHONE_SOUND)
+        .constant("HEARD", microphone::HEARD)
         .constant("DEFAULT_CLEANUP_PROMPT", cleanup::DEFAULT_PROMPT)
         .constant("DEFAULT_SETTINGS", settings::Settings::default())
         .error_handling(tauri_specta::ErrorHandlingMode::DataError)

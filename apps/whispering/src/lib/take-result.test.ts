@@ -128,12 +128,12 @@ test('a transcription failure Settings can repair names what is missing and link
 test('a take that made no recording is bad, named for the step, and gives its own message', () => {
 	expect(
 		showOutcome({
-			failure: { name: 'NotDiscarded', message: 'The file is in use', ended: null },
+			failure: { name: 'NotStarted', message: 'Microphone access is off', ended: null },
 		}),
 	).toEqual({
 		tone: 'bad',
-		label: 'Could not discard the recording',
-		detail: 'The file is in use.',
+		label: 'Could not start recording',
+		detail: 'Microphone access is off.',
 	});
 });
 

@@ -10,7 +10,7 @@ const asked: string[] = [];
 
 const actions = createActions({
 	toggle: async () => Ok({ recording: true, id: null }),
-	cancel: async () => Ok({ cancelled: false }),
+	cancel: async () => ({ cancelled: false }),
 	textOf: async (path) => {
 		asked.push(path);
 		return path.endsWith('.txt')

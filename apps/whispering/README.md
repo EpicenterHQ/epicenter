@@ -439,20 +439,33 @@ The layers answer different questions:
   (`microphone_toggle`, `microphone_cancel`), the recorder's level and
   endings, and the answers of its own slow steps. Opening (the system's
   permission prompt, the device) and closing (finishing the file, the
-  first note) run off that task, so a press while the microphone opens or
-  closes is seen at once and leaves it alone, and its caller is answered
-  what the opening or closing came to. Every change is the event
-  `microphone`, and `microphone_read` answers the state to a window that
+  first note, deleting a cancelled take) run off that task, so a press
+  while the microphone opens or closes is seen at once and leaves it
+  alone, and its caller is answered what that very opening or closing
+  came to. Every change is the event `microphone`, to every window, the
+  pill's too, and `microphone_read` answers the state to a window that
   just loaded; the windows hold no copy, so reloading the page mid-take
-  loses nothing. Idle carries what the last press came to until the next
-  one: the id of the recording handed to the worker, or the failure of a
-  press that left no recording with a note (`NotRecorded`). Nothing of it
-  is on disk: after a crash the microphone is idle, and what was captured
-  is audio with no note. Refused: queueing presses, which needed a
+  loses nothing. What a press came to is said once, as the event
+  `microphone-outcome`: the id of the recording handed to the worker, or
+  the failure of a press that left no recording with a note
+  (`NotRecorded`). Rust keeps neither, so a reload says no failure a
+  second time. Nothing of the state is on disk: after a crash the
+  microphone is idle, and what was captured is audio with no note. Refused: queueing presses, which needed a
   separate queue alongside the microphone state; a lock around the state,
   which a slow open would hold against every press; and the state in the
   page, which a reload lost and which every other caller had to go
   through.
+- **Cancel gives up on a microphone that is still opening.** Media is
+  paused before the system's permission prompt and the device, either of
+  which may never answer. Escape is not held yet then, so this is
+  `whispering cancel-recording`, the palette, or letting go of the hold
+  key: the music plays again at once, and what the device records when it
+  does answer is thrown away. A cancelled take whose audio cannot be
+  deleted is logged and shows in the list as audio with no note.
+- **Quitting mid-take plays the music again.** On exit the microphone
+  resumes what the take paused, waiting half a second at most, and the
+  recorder finishes the file, which the next launch lists as audio with no
+  note.
 - **The settings are read once, when a recording starts, and ride with
   it.** That one reading chooses the microphone, whether media pauses and
   the sounds play, and everything the worker does with the recording
@@ -469,8 +482,9 @@ The layers answer different questions:
   over all the same, with a length of 0: the decoder reads the whole
   seconds that reached the disk. Only a note that cannot be written leaves
   no recording to say so, and that is the press's failure, with why the
-  microphone ended the take when it did. Cancel deletes the audio and
-  hands nothing over.
+  microphone ended the take when it did, even when that landed while
+  the take was closing: the note is written after the recorder has
+  stopped. Cancel deletes the audio and hands nothing over.
 - **One worker finishes recordings one at a time, oldest first.** A take
   that stops is handed over by its id, and one channel is the queue, so
   a long sentence lands before the short one said after it with no
@@ -498,7 +512,9 @@ The layers answer different questions:
 - **Media pause lasts for the take and resumes only when something was
   playing.** Whispering uses the system's media controls. On a Mac it
   cannot ask which app is playing, so it resumes the system's current
-  player when any app had sound going as the take began.
+  player when any app had sound going as the take began. Known: a take
+  started within a moment of the last stop sound can count Whispering's
+  own sound as playing, and resume a player the person had paused.
 - **The start and stop sounds mark the start and end of a take.** Rust
   says when each is due (the event `microphone-sound`): the start sound
   once the microphone is open, the stop sound once a kept take's file is
@@ -758,9 +774,10 @@ apply again so the model cannot undo them.
   wizard of steps, and a "set up" flag in `settings.json`, which can
   disagree with what is on disk.
 - **The pill is its own window, and the main window tells it what to show.**
-  Rust holds the microphone; for now the main window repeats its state
-  to the pill, about twenty times a second, with the latest take's note
-  from the recordings query; the pill sends back Stop, Cancel and clicks.
+  Rust holds the microphone, and the pill hears it from Rust as every
+  window does (`microphone`). The main window sends it only whether the
+  pill is turned on and the latest take's note from the recordings query,
+  again whenever the pill's page says it is listening; the pill sends back Stop, Cancel and clicks.
   On a Mac the window is a non-activating panel, so pressing Stop never
   pulls Whispering over the app being dictated into. Refused: a plain
   always-on-top window, which activates the app on every click, and a
