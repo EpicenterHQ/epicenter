@@ -298,7 +298,7 @@ The layers answer different questions:
   shortcut off and says so on its settings row. Refused: the Fn key or a
   modifier alone, which the system's shortcut API cannot hold; they need
   a raw keyboard listener, which Whispering had and deleted
-  ([history](../../docs/history.md#2026-07-09--global-shortcut--dropped--global-shortcuts-are-plugin-chords-only-and-the-fn-key-and-rdev-go)).
+  ([history](../../docs/history.md#2026-07-09-global-shortcut-dropped-global-shortcuts-are-plugin-chords-only-and-the-fn-key-and-go)).
 
 ### Cleanup
 
