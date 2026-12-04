@@ -105,7 +105,11 @@ describe('usage', () => {
 		const day = new Date(2026, 4, 1, 9);
 		expect(
 			usage([
-				{ at: day, note: { durationMs: 30_000 }, text: 'one two three four five' },
+				{
+					at: day,
+					note: { durationMs: 30_000 },
+					text: 'one two three four five',
+				},
 				{
 					at: new Date(2026, 4, 1, 17),
 					note: { durationMs: 30_000 },

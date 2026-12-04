@@ -174,9 +174,9 @@ test('a note left unfinished by a session that ended reads as interrupted, and a
 		durationMs: 4200,
 		problem: 'Interrupted',
 	});
-	expect(resultOf(undefined, { status: 'transcribing', durationMs: 7 })).toEqual(
-		{ status: 'kept', durationMs: 7, problem: 'Interrupted' },
-	);
+	expect(
+		resultOf(undefined, { status: 'transcribing', durationMs: 7 }),
+	).toEqual({ status: 'kept', durationMs: 7, problem: 'Interrupted' });
 	// Dictation is working on it now, so it is what its note says.
 	expect(resultOf(note, note)).toBe(note);
 	const copied: Recording = { status: 'copied', durationMs: 4200 };

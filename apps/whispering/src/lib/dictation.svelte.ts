@@ -33,6 +33,7 @@ import {
 	replaceWords,
 	shouldClean,
 } from './cleanup';
+import { type Recording, recordings } from './data/recordings';
 import {
 	cleanupServer,
 	DEFAULTS,
@@ -40,7 +41,6 @@ import {
 	type Transcriber,
 	transcriber,
 } from './data/settings';
-import { type Recording, recordings } from './data/recordings';
 import { CLEANUP_PROMPT, DICTIONARY } from './data/text-files';
 import type {
 	DictationFailure,
@@ -588,19 +588,17 @@ function createDictation() {
 				durationMs,
 				...(original === text ? {} : { original }),
 			};
-			const recording: Extract<
-				Recording,
-				{ status: 'pasted' | 'copied' }
-			> = pasted?.error
-				? {
-						status: 'copied',
-						...rest,
-						...(problem ?? {
-							problem: 'NotPasted',
-							reason: pasted.error.message,
-						}),
-					}
-				: { status: pasting ? 'pasted' : 'copied', ...rest, ...problem };
+			const recording: Extract<Recording, { status: 'pasted' | 'copied' }> =
+				pasted?.error
+					? {
+							status: 'copied',
+							...rest,
+							...(problem ?? {
+								problem: 'NotPasted',
+								reason: pasted.error.message,
+							}),
+						}
+					: { status: pasting ? 'pasted' : 'copied', ...rest, ...problem };
 			const lost = await settle(recording, text);
 			// The note still holds the text from before cleanup, and cannot say so.
 			if (
