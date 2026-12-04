@@ -528,6 +528,46 @@ test("a link in a UI's folder is followed only while it stays there", async () =
 	);
 });
 
+test('a ui written with a trailing slash serves the same files', async () => {
+	const folder = await mkdtemp(join(tmpdir(), 'epicenter-serve-'));
+	homes.push(folder);
+	const dist = join(folder, 'apps', 'a', 'ui', 'dist');
+	await mkdir(dist, { recursive: true });
+	await writeFile(join(dist, 'index.html'), 'a');
+	const answer = createHandler(
+		{ folder, port: 4747 },
+		programOf(
+			defineEpicenter({
+				apps: { a: { description: 'A', actions: {}, ui: `${dist}/` } },
+			}),
+		),
+	);
+	const response = await answer(
+		new Request('http://127.0.0.1:4747/apps/a/', {
+			headers: { host: '127.0.0.1:4747' },
+		}),
+	);
+	expect(await response.text()).toBe('a');
+});
+
+test('a Host that would add a script source gets none', async () => {
+	const { folder, request } = await setup();
+	await mkdir(join(folder, 'apps', 'writing', 'ui', 'dist'), {
+		recursive: true,
+	});
+	await writeFile(
+		join(folder, 'apps', 'writing', 'ui', 'dist', 'index.html'),
+		'w',
+	);
+	const policy = (
+		await request('/apps/writing/', {
+			headers: { host: 'evil.example;x.ts.net:4747' },
+		})
+	).headers.get('content-security-policy');
+	expect(policy).toContain("script-src 'none'");
+	expect(policy).not.toContain('evil.example');
+});
+
 test('an app with no ui has no UI address', async () => {
 	const folder = await mkdtemp(join(tmpdir(), 'epicenter-serve-'));
 	homes.push(folder);

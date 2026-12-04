@@ -84,3 +84,34 @@ test('serve refuses a ui that is not an absolute path, or that is the home or ho
 	// A sibling whose name starts like data/ is not inside it.
 	expect(withUi('/home/owner/database-ui')).toEqual([]);
 });
+
+test('serve follows links before deciding a ui holds the home or its records', async () => {
+	const { mkdtemp, mkdir, symlink, rm } = await import('node:fs/promises');
+	const { tmpdir } = await import('node:os');
+	const { join } = await import('node:path');
+	const base = await mkdtemp(join(tmpdir(), 'epicenter-ui-'));
+	try {
+		const home = join(base, 'home');
+		await mkdir(join(home, 'data'), { recursive: true });
+		await mkdir(join(home, 'apps', 'a', 'ui', 'dist'), { recursive: true });
+		await symlink(join(home, 'data'), join(base, 'to-data'));
+		await symlink(home, join(base, 'to-home'));
+		const problemOf = (ui: string) =>
+			programOf(
+				{ apps: { a: { description: 'A', actions: { count }, ui } } },
+				home,
+			).problem;
+		expect(problemOf(join(home, 'apps', 'a', 'ui', 'dist'))).toBeUndefined();
+		expect(
+			problemOf(join(home, 'apps', 'a', 'ui', 'dist') + '/'),
+		).toBeUndefined();
+		for (const ui of [
+			join(base, 'to-data'),
+			join(base, 'to-data', 'pages'),
+			join(base, 'to-home'),
+		])
+			expect(problemOf(ui)).toContain('must be a build folder');
+	} finally {
+		await rm(base, { recursive: true, force: true });
+	}
+});
