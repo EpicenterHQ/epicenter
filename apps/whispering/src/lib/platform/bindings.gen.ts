@@ -146,7 +146,7 @@ original?: string; problem?: CopiedProblem; reason?: string } |
 /* Constants */
 export const DEFAULT_CLEANUP_PROMPT = "Clean up this dictated text so it reads the way the speaker meant it.\n\n- Fix punctuation, capitals and words the speech model got wrong.\n- Remove filler words (um, uh, you know) and false starts.\n- When the speaker corrects themselves (\"actually\", \"no wait\", \"scratch that\", \"I mean\"), keep only the correction.\n- Write numbers, times and dates the way they are usually written (\"2:30\", \"the 12th\").\n- Keep the speaker's own words and tone. Do not add to it, summarize it or answer it.\n" as const;
 
-export const DEFAULT_SETTINGS = {"cleanup.baseUrl":"","cleanup.enabled":false,"cleanup.model":"","microphone":null,"output.paste":false,"output.pauseMedia":false,"output.pill":true,"output.sounds":false,"recordings.keepDays":null,"shortcut.escapeCancels":true,"shortcut.hold":"","shortcut.toggle":"CommandOrControl+Shift+Semicolon","transcription.language":"","transcription.local.model":"handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf","transcription.provider":"local","transcription.server.baseUrl":"","transcription.server.model":""} as const;
+export const DEFAULT_SETTINGS = {"cleanup.baseUrl":"","cleanup.enabled":false,"cleanup.model":"","microphone":null,"output.paste":false,"output.pauseMedia":false,"output.sounds":false,"recordings.keepDays":null,"shortcut.escapeCancels":true,"shortcut.hold":"","shortcut.toggle":"CommandOrControl+Shift+Semicolon","transcription.language":"","transcription.local.model":"handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf","transcription.provider":"local","transcription.server.baseUrl":"","transcription.server.model":""} as const;
 
 export const HEARD = 0.0005 as const;
 
@@ -437,8 +437,6 @@ export type Settings = {
 	"output.pauseMedia": boolean,
 	/**  Play a sound when a take starts and stops. */
 	"output.sounds": boolean,
-	/**  Show the recording pill over other apps. */
-	"output.pill": boolean,
 	/**  Older recordings and transcripts are deleted after the next take and when the app opens. Leave it empty to keep them all. */
 	"recordings.keepDays": number | null,
 	/**  Send each transcript to the cleanup model. */

@@ -211,24 +211,15 @@
 		dictation.take().kind === 'idle' && outcome?.id === undefined ? outcome : undefined,
 	);
 
-	const pillOn = $derived(settings.data?.['output.pill'] ?? true);
-	// The floating pill hears the microphone from Rust and sends back what
-	// was pressed. It is told here what only this window knows: whether it
-	// is turned on, and the latest take's result. Turned off, a take's
-	// result is in this window alone.
-	/** How many times the pill's page has said it is listening. */
-	let pillReady = $state(0);
-	$effect(() => {
-		void pillReady;
-		pill.publish({ on: pillOn, outcome: pillOn ? outcome : undefined });
-	});
+	// The pill can start listening after the latest result was sent.
 	$effect(() =>
 		pill.onAction((action) => {
 			if (action.kind === 'run') void perform(action.name);
 			else if (action.kind === 'show') void goto(action.href);
-			else pillReady += 1;
+			else pill.publish(outcome);
 		}),
 	);
+	$effect(() => pill.publish(outcome));
 </script>
 
 <QueryClientProvider client={queryClient}>

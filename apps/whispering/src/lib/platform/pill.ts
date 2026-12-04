@@ -3,14 +3,13 @@
  *
  * The pill is its own small window that floats over every app and never
  * takes focus. It hears the microphone from Rust itself, as every window
- * does. The main window sends it only what it cannot read: whether the
- * pill is turned on, and the latest result, which is a recording's note.
+ * does. The main window sends the latest take's outcome.
  * It sends back what the person pressed.
  *
  * ```txt
  *  Rust ──────── `microphone` ───────▶ onMicrophone ─┐
  *  main window                                       ▼
- *  the result ── publish(PillState) ─▶ onState ──▶ pill/+page.svelte
+ *  the result ── publish(outcome) ───▶ onOutcome ▶ pill/+page.svelte
  *            ◀── onAction ── send(PillAction) ◀── Stop, Cancel, click
  *                                      setShown ──▶ Rust shows or hides it
  * ```
@@ -22,26 +21,18 @@ import type { WindowActionName } from '../actions.ts';
 import { MICROPHONE, type Microphone } from './bindings.gen.ts';
 import type { Outcome } from '../take-result.ts';
 
-/** What the pill shows, as the main window last sent it. */
-export type PillState = {
-	/** Whether the pill is turned on in the settings. */
-	on: boolean;
-	/** What became of the latest take; undefined when there is nothing to say. */
-	outcome?: Outcome;
-};
-
-/** What the person pressed on the pill. */
+/** What the pill sends to the main window. */
 type PillAction =
 	/** The main window runs the Stop or Cancel action. */
 	| { kind: 'run'; name: WindowActionName }
 	/** Clicked the pill: open Whispering at `href`. */
 	| { kind: 'show'; href: string }
-	/** The pill's page is listening now: send it the state again. */
+	/** The pill's page is listening now and needs the latest outcome. */
 	| { kind: 'ready' };
 
 const MAIN = 'main';
 const PILL = 'pill';
-const STATE = 'pill-state';
+const OUTCOME = 'pill-outcome';
 const ACTION = 'pill-action';
 
 /** Listen for `event` until the returned function is called, even if that is before listening starts. */
@@ -51,8 +42,8 @@ function hear<T>(event: string, handle: (payload: T) => void): () => void {
 }
 
 export const pill = {
-	publish(state: PillState) {
-		void emitTo<PillState>(PILL, STATE, state);
+	publish(outcome: Outcome | undefined) {
+		void emitTo<Outcome | null>(PILL, OUTCOME, outcome ?? null);
 	},
 	onAction(handle: (action: PillAction) => void) {
 		return hear<PillAction>(ACTION, async (action) => {
@@ -66,14 +57,11 @@ export const pill = {
 		});
 	},
 	/**
-	 * Hear the state the main window sends, and ask for it once listening:
-	 * the main window sends it only when it changes, which may have been
-	 * before this page was there to hear.
+	 * Ask for the latest outcome after subscribing so a page that loads
+	 * late can recover an outcome the main window already sent.
 	 */
-	onState(handle: (state: PillState) => void) {
-		const listening = listen<PillState>(STATE, ({ payload }) =>
-			handle(payload),
-		);
+	onOutcome(handle: (outcome: Outcome | null) => void) {
+		const listening = listen<Outcome | null>(OUTCOME, ({ payload }) => handle(payload));
 		void listening.then(() => pill.send({ kind: 'ready' }));
 		return () => void listening.then((stop) => stop());
 	},

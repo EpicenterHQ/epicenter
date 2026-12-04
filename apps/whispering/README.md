@@ -617,7 +617,7 @@ apply again so the model cannot undo them.
   defined: Rust's `NotRecorded`, and `dictation.svelte.ts`'s own error.
   `actions.ts` defines each action in one of two records. A window action
   takes no input, and a screen, a shortcut or the palette runs it by name
-  through `perform`, which answers nothing. The pill reads the state sent
+  through `perform`, which answers nothing. The pill reads the outcome sent
   by the main window and sends back the name of the action to run. An outside
   action takes input, and only the `whispering` command or an agent runs it,
   through `call`: `transcribe-file` answers a
@@ -673,17 +673,13 @@ apply again so the model cannot undo them.
   recordings that could not be deleted are one of Home's needs. A result
   is in the note, so it is still on its recording after a restart; only
   audio whose note was never written says "No transcript". Toasts are for
-  what a person clicked in the main
-  window, such as Copy in the palette or saving a setting. With the pill
-  turned off nothing floats, a take says nothing outside the main window,
-  and its result is still on its recording. A caller outside the page
-  gets the same answer a screen gets. Refused: a toast per outcome from
-  the layout, which needed a notice listener and worded each outcome a
-  second time; showing the pill for failures when it is turned off, which
-  is the pill a person said they did not want; and keeping the result in
-  memory alone, which left a recording with no text saying only
-  "No transcript" after a restart, whether or not transcribing it was
-  tried.
+  what a person clicked in the main window, such as Copy in the palette
+  or saving a setting. A caller outside the page gets the same answer a
+  screen gets. Refused: a toast per outcome from the layout, which needed
+  a notice listener and worded each outcome a second time; and keeping
+  the result in memory alone, which left a recording with no text saying
+  only "No transcript" after a restart, whether or not transcribing it
+  was tried.
 - **A shown reason is one short sentence, and the banner is at most two
   lines.** A result is a title and at most one reason, short enough for
   one line at the banner's width (about 60 characters). `take-result.ts` holds each
@@ -765,11 +761,12 @@ apply again so the model cannot undo them.
   pill, which named each command in four places (`main.rs`, `build.rs`, a
   capability and a generated file) with a test to keep them equal, to
   fence off a window that loads the app's own page.
+- **The pill is always on.** It is the one place a take's failure is shown while the person works in another app.
 - **The pill is its own window, and the main window tells it what to show.**
   Rust holds the microphone, and the pill hears it from Rust as every
-  window does (`microphone`). The main window sends it only whether the
-  pill is turned on and the latest take's note from the recordings query,
-  again whenever the pill's page says it is listening; the pill sends back Stop, Cancel and clicks.
+  window does (`microphone`). The main window sends the latest take's
+  outcome when it changes and when the pill's page starts listening. The
+  pill sends back Stop, Cancel and clicks.
   On a Mac the window is a non-activating panel, so pressing Stop never
   pulls Whispering over the app being dictated into. Refused: a plain
   always-on-top window, which activates the app on every click, and a
