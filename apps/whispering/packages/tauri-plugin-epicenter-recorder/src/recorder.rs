@@ -35,8 +35,7 @@
 //!
 //! `stop` finishes the take in place, which is the same few milliseconds
 //! for a recording of any length (the last second, the Cues, and its
-//! length), and answers its id and length. Exit and a page that leaves do
-//! the same.
+//! length), and answers its id and length. Exit does the same.
 //!
 //! # The microphone keeps its rate; the file is 16 kHz
 //!
@@ -48,20 +47,16 @@
 //! ([`crate::rate`]): the rate local transcription reads, and the rate the
 //! encoder is tuned for in voice.
 //!
-//! # One recorder, owned by the window that started it
+//! # One recorder, which the host holds
 //!
 //! There is exactly one recorder for the whole host, and at most one
-//! recording in flight. A recording is addressed by the id the host minted
-//! for it and is owned by the window label that started it. Every lifecycle
-//! method takes both, so an application can only ever stop the recording it
-//! actually started: a competing `start` is refused with
-//! [`RecorderError::Busy`] rather than silently displacing the live one.
+//! recording in flight: a competing `start` is refused with
+//! [`RecorderError::Busy`] rather than silently displacing the live one. The
+//! host starts and stops it (`crate::record`, `crate::finish`); no window
+//! owns a recording, so no page's reload or closing ends one. Windows own
+//! only the meters they open.
 //!
-//! A window whose page reloads or closes can no longer stop its recording, so
-//! the host finalizes it for that window ([`Recorder::finish_owned_by`]): the
-//! audio is kept, and the slot is free for the next page.
-//!
-//! # An ended recording is still the owner's to claim
+//! # An ended recording is still the host's to stop
 //!
 //! Capture can stop without anyone asking: the microphone is unplugged, a
 //! permission is withdrawn, the stream dies, the disk fills. That releases
@@ -72,17 +67,11 @@
 //!
 //! That is the whole interruption design. There is no pending-interruption
 //! inbox, no acknowledgement, no restore call, and no second channel that pushes
-//! audio at the owner. `stop` remains the one path that finalizes a file,
+//! audio at the host. `stop` remains the one path that finalizes a file,
 //! whether or not capture is still running when it is called; nothing deletes
-//! a captured one. A competing `start` stays [`Busy`] until
-//! the owner resolves it, or until the owning window's page is gone.
+//! a captured one. A competing `start` stays [`Busy`] until the host stops it.
 //!
 //! [`Busy`]: RecorderError::Busy
-//!
-//! The label identifies a *window*, not an application: a window may change
-//! which page it is showing. Ownership here exists for resource correctness,
-//! not isolation. Labels are assigned by the shell and cannot be supplied by
-//! the frontend, which is what makes them usable at all.
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{Device, SampleFormat, Stream};
@@ -320,7 +309,7 @@ fn remove_recording(path: &Path) -> Result<()> {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct StoppedRecording {
-    /// The id the page started it with.
+    /// The id the host started it with.
     pub id: String,
     pub duration_ms: u32,
 }
@@ -330,22 +319,19 @@ pub struct StoppedRecording {
 /// owner. Never called on an audio thread.
 pub type OnEnded = Arc<dyn Fn(&str, EndedReason) + Send + Sync>;
 
-/// Where a recording's level and its ending go: a page's channel, or the
-/// host's own function (`record`). Called from the recorder's threads, so
-/// it must not block.
+/// Where a recording's level and its ending go: the function the host
+/// passes `record`. Called from the recorder's threads, so it must not block.
 pub type Signals = Arc<dyn Fn(RecordingSignal) + Send + Sync>;
 
-/// The one recording the recorder holds: its identity, its owner, and the
-/// worker carrying it.
+/// The one recording the recorder holds: its identity and the worker
+/// carrying it.
 ///
 /// "Held" rather than "in flight", because capture may already be over. The
 /// recording keeps this slot either way until its owner resolves it.
 struct HeldRecording {
     /// The serial the host minted at `start`, which a capture's ending names.
     serial: String,
-    /// Label of the window that called `start`. Stop is restricted to it.
-    owner_label: String,
-    /// The recording's id, as the page named it: its take is
+    /// The recording's id, as the host named it: its take is
     /// `recordings/<id>.webm`.
     id: String,
     /// `None` while capture is running. `Some` once capture ended on its own,
@@ -372,8 +358,8 @@ pub struct Recorder {
     /// Exit seals capture before finalization, including requests still
     /// waiting for microphone permission or a meter's worker.
     stopped: bool,
-    /// How many pages each window has shown, so a `start` a departed page
-    /// sent is refused rather than recording for a page that cannot stop it.
+    /// How many pages each window has shown, so a meter a departed page
+    /// asked for is refused rather than opened for a page that cannot close it.
     pages: HashMap<String, u64>,
     /// Open meters by id, each with the label of the window that opened it.
     /// Any number may be open, beside a recording or not: a meter holds no
@@ -402,13 +388,11 @@ impl Recorder {
     }
 
     /// The page `owner` showed is gone, by a reload or because the window
-    /// closed: finalize what it was recording, which nobody can stop now, and
-    /// count the next page. Its meters close with it.
-    pub fn page_ended(&mut self, owner: &str) -> Option<StoppedRecording> {
+    /// was destroyed: count the next page. Its meters close with it.
+    pub fn page_ended(&mut self, owner: &str) {
         *self.pages.entry(owner.to_string()).or_default() += 1;
         self.meters
             .retain(|_, (meter_owner, _)| meter_owner != owner);
-        self.finish_owned_by(owner)
     }
 
     /// Keep the meter `id` that `owner` opened while it showed page `page`. A
@@ -469,8 +453,8 @@ impl Recorder {
     /// Returns [`RecorderError::Busy`] when the slot is occupied, so a competing
     /// start is refused instead of displacing a recording some other window is
     /// relying on. A recording whose capture already ended still occupies it:
-    /// its audio is the owner's until it stops it or its page ends, and
-    /// quietly finalizing it to make room would take that from the owner.
+    /// its audio is the host's until it stops it, and quietly finalizing it
+    /// to make room would take that from the host.
     ///
     /// The device is resolved here rather than by the caller. `requested_device`
     /// is the id of the microphone the person chose; when none with that id
@@ -493,7 +477,6 @@ impl Recorder {
         requested_device: Option<&str>,
         take: PathBuf,
         id: String,
-        owner_label: String,
         signals: Signals,
         on_ended: OnEnded,
     ) -> Result<()> {
@@ -612,11 +595,10 @@ impl Recorder {
         }
 
         info!(
-            "Recording started: id={id}, serial={serial}, owner={owner_label}, device={device_name}, {device_rate} Hz, {device_channels} channels",
+            "Recording started: id={id}, serial={serial}, device={device_name}, {device_rate} Hz, {device_channels} channels",
         );
         self.active = Some(HeldRecording {
             serial,
-            owner_label,
             id,
             ended_reason: None,
             signals,
@@ -627,14 +609,14 @@ impl Recorder {
     }
 
     /// Mark the recording named by `id` as ended because its capture stopped
-    /// on its own, returning its owner's channel so the host can tell it.
+    /// on its own, returning where the host hears of it.
     ///
     /// This ends the *capture*, not the recording. The worker releases the
     /// microphone and keeps everything it captured, and the slot stays
-    /// occupied. The owner finalizes it with `stop`, or its page's end does.
+    /// occupied. The host finalizes it with `stop`.
     ///
-    /// Matched on the id, not just the owner: a stream error can arrive after
-    /// the owner already started a second recording, and killing that one
+    /// Matched on the id: a stream error can arrive after
+    /// the host already started a second recording, and killing that one
     /// because its predecessor's hardware failed would be its own bug. A
     /// non-matching or already-ended id makes this a no-op, which is what makes
     /// it idempotent when cpal reports the same failure more than once.
@@ -653,38 +635,20 @@ impl Recorder {
         Some(active.signals.clone())
     }
 
-    /// Stop the recording the window `caller_label` started, and finish its
-    /// take in place.
+    /// Stop the held recording, and finish its take in place.
     ///
     /// Works the same whether capture is still running or already ended. That is
     /// the point of holding an ended recording: `stop` is the one finalizing
     /// path, so the audio captured before a microphone died is reached by the
     /// same call as the audio captured before the person let go of the button.
-    pub fn stop(&mut self, caller_label: &str) -> Result<StoppedRecording> {
-        self.require_owned(caller_label)?;
-        let active = self.active.take().expect("ownership was just verified");
+    /// With nothing held it answers `NotRecording`.
+    pub fn stop(&mut self) -> Result<StoppedRecording> {
+        let Some(active) = self.active.take() else {
+            return Err(RecorderError::not_recording(
+                "no recording is held; it has already been stopped",
+            ));
+        };
         finish(active)
-    }
-
-    /// Finalize the held recording if `owner_label` owns it. The host's own
-    /// path, used when the owner's page is gone: nobody can stop the recording
-    /// now, so holding the single recorder slot for it would wedge every other
-    /// window, and deleting it would lose what the person said.
-    pub fn finish_owned_by(&mut self, owner_label: &str) -> Option<StoppedRecording> {
-        let active = self
-            .active
-            .take_if(|active| active.owner_label == owner_label)?;
-        let id = active.id.clone();
-        match finish(active) {
-            Ok(stopped) => {
-                info!("Recording {id} finalized because its page is gone");
-                Some(stopped)
-            }
-            Err(error) => {
-                warn!("Recording {id} could not be finalized after its page left: {error}");
-                None
-            }
-        }
     }
 
     /// Refuse further capture and finalize held audio for the app's exit, as
@@ -745,31 +709,9 @@ impl Recorder {
             Some(_) => "has ended and is waiting to be stopped",
         };
         Err(RecorderError::busy(format!(
-            "recording '{}' started by window '{}' {state}",
-            active.id, active.owner_label
+            "recording '{}' {state}",
+            active.id
         )))
-    }
-
-    /// The one ownership rule, in one place: a recording must be held, and
-    /// it must belong to the calling window.
-    ///
-    /// Both failures collapse to `NotRecording`. The caller cannot act
-    /// differently on "nothing is recording" versus "not yours" (both mean
-    /// "this window has nothing to stop"), and the distinguishing detail
-    /// still travels in `message` for diagnostics.
-    fn require_owned(&self, caller_label: &str) -> Result<()> {
-        let Some(active) = &self.active else {
-            return Err(RecorderError::not_recording(
-                "no recording is held; it has already been stopped",
-            ));
-        };
-        if active.owner_label != caller_label {
-            return Err(RecorderError::not_recording(format!(
-                "recording '{}' is owned by window '{}', not '{caller_label}'",
-                active.id, active.owner_label
-            )));
-        }
-        Ok(())
     }
 }
 
@@ -827,7 +769,7 @@ struct CaptureContext<'a> {
     id: &'a str,
     dropped_chunks: &'a AtomicU32,
     on_ended: OnEnded,
-    /// Where the recording's level goes, so the page can show the microphone
+    /// Where the recording's level goes, so a screen can show the microphone
     /// working without opening a meter beside the recording.
     levels: Signals,
 }
@@ -1181,7 +1123,7 @@ impl ChunkSink {
 /// What a live cpal stream error does to the recording it belongs to.
 ///
 /// A stream error used to be logged and nothing else, which left the one
-/// recorder slot occupied and the owner window waiting for audio that would
+/// recorder slot occupied and the host waiting for audio that would
 /// never arrive. Now a terminal error ends the
 /// capture, releases the microphone, and tells the owner why, while the
 /// recording itself stays claimable.
@@ -1390,7 +1332,7 @@ pub(crate) mod tests {
         capture
     }
 
-    /// An owner that hears nothing.
+    /// A host that hears nothing.
     fn no_page() -> Signals {
         Arc::new(|_| {})
     }
@@ -1408,26 +1350,20 @@ pub(crate) mod tests {
     /// recording rather than a mock of one, and a dropped recorder
     /// cannot hang its join: `await_resolution` returns on `Stop` and on a
     /// dropped channel.
-    fn recording_owned_by(recorder: &mut Recorder, root: &TempDir, id: &str, owner_label: &str) {
+    fn recording_held(recorder: &mut Recorder, root: &TempDir, id: &str) {
         std::fs::create_dir_all(root.path().join("recordings")).unwrap();
-        hold_recording(recorder, &take_in(root, id), id, id, owner_label);
+        hold_recording(recorder, &take_in(root, id), id, id);
     }
 
-    /// Where `recording_owned_by` records the recording `id`.
+    /// Where `recording_held` records the recording `id`.
     fn take_in(root: &TempDir, id: &str) -> PathBuf {
         root.path().join("recordings").join(format!("{id}.webm"))
     }
 
-    /// Hold a one-second take written at `take` for `owner_label`, as
+    /// Hold a one-second take written at `take`, as
     /// `start` would have, without a microphone. `id` is the host's own.
     /// The plugin's own tests use it too.
-    pub(crate) fn hold_recording(
-        recorder: &mut Recorder,
-        take: &Path,
-        id: &str,
-        serial: &str,
-        owner_label: &str,
-    ) {
+    pub(crate) fn hold_recording(recorder: &mut Recorder, take: &Path, id: &str, serial: &str) {
         let file = File::options()
             .write(true)
             .create_new(true)
@@ -1442,7 +1378,6 @@ pub(crate) mod tests {
         let worker = thread::spawn(move || await_resolution(capture, &cmd_rx));
         recorder.active = Some(HeldRecording {
             serial: serial.to_string(),
-            owner_label: owner_label.to_string(),
             id: id.to_string(),
             ended_reason: None,
             signals: no_page(),
@@ -1496,49 +1431,11 @@ pub(crate) mod tests {
         assert_eq!(samples_in(&path), 3 * TEST_RATE as usize);
     }
 
-    /// A page that reloads or closes cannot stop its recording, so the host
-    /// finishes it: the audio is kept and the slot is free. The
-    /// page count moves on, which is what refuses a `start` the departed page
-    /// sent late.
-    #[test]
-    fn a_departed_page_finalizes_its_recording_and_counts_the_next_page() {
-        let root = folder_root();
-        let mut recorder = Recorder::new();
-        recording_owned_by(&mut recorder, &root, "1", "app-notes");
-        let page = recorder.page("app-notes");
-
-        assert!(recorder.page_ended("whispering").is_none());
-        assert!(
-            recorder.is_capturing(),
-            "another window's page leaving changes nothing"
-        );
-        assert_eq!(recorder.page("app-notes"), page);
-
-        let stopped = recorder
-            .page_ended("app-notes")
-            .expect("the departed page's recording is finalized");
-        assert_eq!(
-            stopped,
-            StoppedRecording {
-                id: "1".to_string(),
-                duration_ms: 1_000
-            }
-        );
-        assert_eq!(
-            samples_in(&root.path().join("recordings/1.webm")),
-            TEST_RATE as usize
-        );
-        assert_ne!(recorder.page("app-notes"), page);
-        recorder
-            .require_free_slot()
-            .expect("the slot is free once the page is gone");
-    }
-
     #[test]
     fn a_dropped_recorder_finalizes_what_it_holds() {
         let root = folder_root();
         let mut recorder = Recorder::new();
-        recording_owned_by(&mut recorder, &root, "1", "app-notes");
+        recording_held(&mut recorder, &root, "1");
         drop(recorder);
         assert_eq!(
             samples_in(&root.path().join("recordings/1.webm")),
@@ -1546,30 +1443,14 @@ pub(crate) mod tests {
         );
     }
 
-    #[test]
-    fn a_non_owner_cannot_stop_and_the_recording_survives() {
-        let root = folder_root();
-        let mut recorder = Recorder::new();
-        recording_owned_by(&mut recorder, &root, "1", "app-notes");
-
-        let stop = recorder
-            .stop("whispering")
-            .expect_err("a non-owner must not stop another window's recording");
-        assert_eq!(error_name(&stop), "NotRecording");
-
-        // The refusal left the owner's recording completely untouched.
-        assert!(recorder.is_capturing());
-        assert!(recorder.active.is_some());
-    }
-
     /// Stop answers once the recording is finished at its path.
     #[test]
     fn a_stopped_recording_is_at_its_path_when_stop_answers() {
         let root = folder_root();
         let mut recorder = Recorder::new();
-        recording_owned_by(&mut recorder, &root, "1", "app-notes");
+        recording_held(&mut recorder, &root, "1");
 
-        let stopped = recorder.stop("app-notes").unwrap();
+        let stopped = recorder.stop().unwrap();
         assert_eq!(
             stopped,
             StoppedRecording {
@@ -1585,47 +1466,25 @@ pub(crate) mod tests {
             .require_free_slot()
             .expect("the slot is free once it stops");
 
-        let again = recorder
-            .stop("app-notes")
-            .expect_err("there is nothing left to stop");
+        let again = recorder.stop().expect_err("there is nothing left to stop");
         assert_eq!(error_name(&again), "NotRecording");
-    }
-
-    /// A destroyed window can never claim its recording, so the host finalizes
-    /// it, whether or not its capture already ended. This is the one route by
-    /// which an ended recording releases the slot without its owner.
-    #[test]
-    fn a_departed_owner_also_finalizes_an_ended_recording() {
-        let root = folder_root();
-        let mut recorder = Recorder::new();
-        recording_owned_by(&mut recorder, &root, "1", "app-notes");
-        recorder.end_capture("1", EndedReason::StreamFailed);
-
-        assert!(recorder.finish_owned_by("app-notes").is_some());
-        assert_eq!(
-            samples_in(&root.path().join("recordings/1.webm")),
-            TEST_RATE as usize
-        );
-        recorder
-            .require_free_slot()
-            .expect("the slot is free once the owner is gone");
     }
 
     /// The heart of the interruption design: a dead stream ends the capture and
     /// nothing else. The audio is still there, the slot is still claimed, and the
     /// owner still decides what happens to it.
     #[test]
-    fn a_dead_capture_keeps_the_recording_claimable_and_reaches_its_owner() {
+    fn a_dead_capture_keeps_the_recording_claimable_and_reaches_the_host() {
         let root = folder_root();
         let mut recorder = Recorder::new();
-        recording_owned_by(&mut recorder, &root, "1", "app-notes");
+        recording_held(&mut recorder, &root, "1");
         assert!(recorder.is_recording());
 
         assert!(
             recorder
                 .end_capture("1", EndedReason::DeviceDisconnected)
                 .is_some(),
-            "ending a capture must hand back the owner's channel so the host can tell it"
+            "ending a capture must hand back where the host hears of it"
         );
 
         // The microphone is closed, so the tray must stop claiming otherwise,
@@ -1633,14 +1492,13 @@ pub(crate) mod tests {
         assert!(!recorder.is_capturing());
         assert!(!recorder.is_recording());
 
-        // Everything else is unchanged: same recording, same owner, now carrying
+        // Everything else is unchanged: same recording, now carrying
         // the reason its capture ended.
         let held = recorder
             .active
             .as_ref()
             .expect("an ended recording is still held");
         assert_eq!(held.serial, "1");
-        assert_eq!(held.owner_label, "app-notes");
         assert_eq!(held.ended_reason, Some(EndedReason::DeviceDisconnected));
     }
 
@@ -1650,7 +1508,7 @@ pub(crate) mod tests {
     fn an_ended_recording_still_refuses_a_competing_start() {
         let root = folder_root();
         let mut recorder = Recorder::new();
-        recording_owned_by(&mut recorder, &root, "1", "app-notes");
+        recording_held(&mut recorder, &root, "1");
 
         let live = recorder
             .require_free_slot()
@@ -1681,12 +1539,12 @@ pub(crate) mod tests {
     fn stopping_an_ended_recording_returns_what_it_captured() {
         let root = folder_root();
         let mut recorder = Recorder::new();
-        recording_owned_by(&mut recorder, &root, "1", "app-notes");
+        recording_held(&mut recorder, &root, "1");
         recorder.end_capture("1", EndedReason::DeviceDisconnected);
 
         let stopped = recorder
-            .stop("app-notes")
-            .expect("an ended recording is still the owner's to stop");
+            .stop()
+            .expect("an ended recording is still there to stop");
         assert_eq!(stopped.duration_ms, 1_000, "the captured second survived");
         assert_eq!(
             samples_in(&root.path().join("recordings/1.webm")),
@@ -1699,22 +1557,6 @@ pub(crate) mod tests {
             .expect("a stopped recording releases the slot");
     }
 
-    /// A non-owner must not be able to reach an ended recording either. The
-    /// window that started it is the only one that can decide its audio's fate.
-    #[test]
-    fn a_non_owner_cannot_resolve_an_ended_recording() {
-        let root = folder_root();
-        let mut recorder = Recorder::new();
-        recording_owned_by(&mut recorder, &root, "1", "app-notes");
-        recorder.end_capture("1", EndedReason::DeviceDisconnected);
-
-        let error = recorder
-            .stop("whispering")
-            .expect_err("only the owner may claim the audio");
-        assert_eq!(error_name(&error), "NotRecording");
-        assert!(recorder.active.is_some());
-    }
-
     /// A stream error can arrive after its recording was already resolved and
     /// the owner started another one. Matching on the id keeps the late failure
     /// from ending the innocent successor's capture, and makes a repeated report
@@ -1723,7 +1565,7 @@ pub(crate) mod tests {
     fn ending_the_capture_of_a_stale_id_leaves_the_held_recording_alone() {
         let root = folder_root();
         let mut recorder = Recorder::new();
-        recording_owned_by(&mut recorder, &root, "2", "app-notes");
+        recording_held(&mut recorder, &root, "2");
 
         assert!(recorder
             .end_capture("1", EndedReason::StreamFailed)
@@ -1748,9 +1590,7 @@ pub(crate) mod tests {
     #[test]
     fn stopping_when_nothing_is_held_is_a_typed_refusal() {
         let mut recorder = Recorder::new();
-        let error = recorder
-            .stop("app-notes")
-            .expect_err("there is nothing to stop");
+        let error = recorder.stop().expect_err("there is nothing to stop");
         assert_eq!(error_name(&error), "NotRecording");
     }
 
@@ -2043,11 +1883,9 @@ pub(crate) mod tests {
     fn a_stop_closes_the_capture_before_the_slot_is_free() {
         let root = folder_root();
         let mut recorder = Recorder::new();
-        recording_owned_by(&mut recorder, &root, "1", "app-notes");
+        recording_held(&mut recorder, &root, "1");
 
-        let stopped = recorder
-            .stop("app-notes")
-            .expect("the owner may stop its recording");
+        let stopped = recorder.stop().expect("the host may stop its recording");
 
         // The worker is gone, not merely asked to go, and only now is the slot
         // admissible again.

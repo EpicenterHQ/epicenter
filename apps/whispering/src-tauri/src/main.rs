@@ -2,8 +2,8 @@
 //! app's local data directory, which the person cannot move: the native
 //! recorder writes `<id>.webm` there from the first second, and
 //! `recordings.rs` writes the note `<id>.md` beside it, as the one reader
-//! and writer of notes. The recorder and the page's own file calls check
-//! the file system scope, which allows only that directory. A second launch
+//! and writer of notes. The page's own file calls check the file system
+//! scope, which allows only that directory. A second launch
 //! focuses the open window, so the app is the directory's one writer.
 //!
 //! Rust holds the microphone (`microphone.rs`): a press opens it and
@@ -163,8 +163,8 @@ fn main() {
 }
 
 /// Make the data directory, allow it in the file system scope, then open
-/// the window. The recorder records into a folder the scope allows, and the
-/// file system plugin's commands check the same scope. The asset protocol,
+/// the window. The file system plugin's commands, which the page calls,
+/// check that scope; the recorder records where Rust tells it. The asset protocol,
 /// which the page's audio player streams from, may read `recordings/` only.
 fn start<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let folder = files::recordings_dir(app)?;

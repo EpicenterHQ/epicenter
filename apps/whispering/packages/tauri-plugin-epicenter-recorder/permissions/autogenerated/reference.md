@@ -1,14 +1,12 @@
 ## Default Permission
 
-List the microphones and read one's level, record a take into a folder the file system scope allows, and stop that recording.
+List the microphones and read one's level.
 
 #### This default permission set includes the following:
 
 - `allow-inputs`
 - `allow-open-meter`
 - `allow-close-meter`
-- `allow-start`
-- `allow-stop`
 
 ## Permission Table
 
@@ -93,58 +91,6 @@ Enables the open_meter command without any pre-configured scope.
 <td>
 
 Denies the open_meter command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
-`epicenter-recorder:allow-start`
-
-</td>
-<td>
-
-Enables the start command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
-`epicenter-recorder:deny-start`
-
-</td>
-<td>
-
-Denies the start command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
-`epicenter-recorder:allow-stop`
-
-</td>
-<td>
-
-Enables the stop command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
-`epicenter-recorder:deny-stop`
-
-</td>
-<td>
-
-Denies the stop command without any pre-configured scope.
 
 </td>
 </tr>

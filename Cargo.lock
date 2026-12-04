@@ -5361,7 +5361,6 @@ dependencies = [
  "tauri",
  "tauri-plugin",
  "tauri-plugin-epicenter-transcription",
- "tauri-plugin-fs",
  "tauri-specta",
  "tempfile",
  "thiserror 2.0.21",
