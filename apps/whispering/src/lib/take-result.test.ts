@@ -128,7 +128,11 @@ test('a transcription failure Settings can repair names what is missing and link
 test('a take that made no recording is bad, named for the step, and gives its own message', () => {
 	expect(
 		showOutcome({
-			failure: { name: 'NotStarted', message: 'Microphone access is off', ended: null },
+			failure: {
+				name: 'NotStarted',
+				message: 'Microphone access is off',
+				ended: null,
+			},
 		}),
 	).toEqual({
 		tone: 'bad',

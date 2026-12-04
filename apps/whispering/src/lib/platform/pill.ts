@@ -18,8 +18,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { WindowActionName } from '../actions.ts';
-import { MICROPHONE, type Microphone } from './bindings.gen.ts';
 import type { Outcome } from '../take-result.ts';
+import { MICROPHONE, type Microphone } from './bindings.gen.ts';
 
 /** What the pill sends to the main window. */
 type PillAction =
