@@ -71,7 +71,7 @@
 			return;
 		}
 		saveError = undefined;
-		// The text is the person's now, and the note says so; what dictation holds no longer describes it.
+		// The note holds the edit now, so it is what shows, not what dictation held.
 		dictation.forget(recording.id);
 		if (draft === submitted) draft = undefined;
 	}

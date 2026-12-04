@@ -1,20 +1,21 @@
 /**
  * What became of a recording, in words. A recording's note says it as a
  * `Recording` (its status, and the one problem it met; defined in Rust,
- * `recordings.rs`), and `showResult` is the one place that puts a
- * `Recording` into words: the pill and the main window both draw from it,
- * so neither can say something the other does not.
+ * `recordings.rs`), and `showResult` is the one place that puts one into
+ * words: the pill and the main window both draw from it, so neither can
+ * say something the other does not.
  *
- * A take that made no recording (the microphone would not open, or its
- * note could not be written) has no note to read. It is an `Outcome` with a
- * failure, and `showOutcome` words that too.
+ * Two things have no note to say them. A take that made no recording (the
+ * microphone would not open, or its note could not be written) is an
+ * `Outcome` with a failure, worded by `showOutcome`. And text that went out
+ * while its note could not be written is an `Unsaved` result, which
+ * dictation holds until the app closes.
  *
  * Nothing here reads live state, so a recording read from a file is shown
  * the same way as one dictation holds in memory.
  */
 import type { DictationFailure, Fix } from './dictation-view';
-import type { Recording } from './platform/notes.ts';
-import type { EndedReason } from './platform/recorder.ts';
+import type { EndedProblem, Recording } from './platform/notes.ts';
 
 /** Where transcription is set up: the fix for a recording it could not be made for. */
 export const SERVER_SETTINGS: Fix = {
@@ -22,8 +23,27 @@ export const SERVER_SETTINGS: Fix = {
 	href: '/settings/transcription',
 };
 
-type Status = Recording['status'];
-type Of<S extends Status> = Extract<Recording, { status: S }>;
+/**
+ * Text that went out while its note could not be written, so no note can
+ * say it: `TextNotSaved` when the note holds none of the text, and
+ * `CleanedNotSaved` when it holds the text from before cleanup. `reason`
+ * is the storage's own message. It is known only until the app closes.
+ */
+export type Unsaved = {
+	[S in 'pasted' | 'copied']: {
+		status: S;
+		durationMs: number;
+		original?: string;
+		problem: 'TextNotSaved' | 'CleanedNotSaved';
+		reason: string;
+	};
+}['pasted' | 'copied'];
+
+/** What became of a recording, as its note says it or as only dictation knows it. */
+export type LiveRecording = Recording | Unsaved;
+
+type Status = LiveRecording['status'];
+type Of<S extends Status> = Extract<LiveRecording, { status: S }>;
 
 /** The problems a recording of status `S` can carry, and `none` when it may carry none. */
 type ProblemKey<S extends Status> =
@@ -37,7 +57,7 @@ type ProblemKey<S extends Status> =
 export type ByProblem<T> = { [S in Status]: Record<ProblemKey<S>, T> };
 
 /** `table`'s entry for `recording`'s status and problem. */
-function forProblem<T>(table: ByProblem<T>, recording: Recording): T {
+function forProblem<T>(table: ByProblem<T>, recording: LiveRecording): T {
 	// The table's type holds an entry for every pair; the lookup cannot show it.
 	const byProblem: Partial<Record<string, T>> = table[recording.status];
 	return byProblem[recording.problem ?? 'none'] as T;
@@ -65,8 +85,8 @@ export type Unrecorded = Extract<
  * of a take that made none, with why the microphone ended it when it did.
  */
 export type Outcome =
-	| { id: string; recording: Recording }
-	| { id?: undefined; failure: Unrecorded; ended?: EndedReason };
+	| { id: string; recording: LiveRecording }
+	| { id?: undefined; failure: Unrecorded; ended?: EndedProblem };
 
 /**
  * How a result reads: `busy` is still under way, `good` needs no one's
@@ -92,18 +112,12 @@ export type Shown = {
  * pill can hold. What reached the disk stays there whatever came next, so
  * "kept" is true even of a take that then could not be finished or saved.
  */
-const ENDED: Record<EndedReason, string> = {
-	deviceDisconnected: 'Microphone disconnected. Audio kept.',
-	permissionRevoked: 'Microphone access off. Audio kept.',
-	streamFailed: 'Microphone stopped. Audio kept.',
-	storageFailed: 'Disk full. Audio kept.',
+const ENDED: Record<EndedProblem, string> = {
+	MicrophoneDisconnected: 'Microphone disconnected. Audio kept.',
+	MicrophoneAccessOff: 'Microphone access off. Audio kept.',
+	MicrophoneStopped: 'Microphone stopped. Audio kept.',
+	DiskFull: 'Disk full. Audio kept.',
 };
-
-/** The sentence for `reason` when it is the recorder's name for why the microphone ended. */
-const ended = (reason: string | undefined) =>
-	reason !== undefined && Object.hasOwn(ENDED, reason)
-		? ENDED[reason as EndedReason]
-		: undefined;
 
 /** The words for one status and problem. */
 type Words = {
@@ -113,24 +127,35 @@ type Words = {
 	fix?: Fix;
 };
 
+/** A recording the microphone ended reads as `label`, with why it ended. */
+const whenEnded = (label: string): Record<EndedProblem, Words> => ({
+	MicrophoneDisconnected: { label, detail: ENDED.MicrophoneDisconnected },
+	MicrophoneAccessOff: { label, detail: ENDED.MicrophoneAccessOff },
+	MicrophoneStopped: { label, detail: ENDED.MicrophoneStopped },
+	DiskFull: { label, detail: ENDED.DiskFull },
+});
+
 /** What each status and problem is called. */
 const WORDS: ByProblem<Words> = {
 	transcribing: { none: { label: 'Transcribing' } },
 	cleaning: { none: { label: 'Cleaning up' } },
 	pasted: {
 		none: { label: 'Pasted' },
+		...whenEnded('Pasted'),
 		NotCleaned: { label: 'Pasted without cleanup' },
+		TextNotSaved: { label: 'Pasted, not saved' },
 		CleanedNotSaved: { label: 'Pasted, cleanup not saved' },
-		MicrophoneEnded: { label: 'Pasted', detail: ENDED.streamFailed },
 	},
 	copied: {
 		none: { label: 'Copied' },
-		NotPasted: { label: 'Copied, not pasted' },
+		...whenEnded('Copied'),
 		NotCleaned: { label: 'Copied without cleanup' },
+		NotPasted: { label: 'Copied, not pasted' },
+		TextNotSaved: { label: 'Copied, not saved' },
 		CleanedNotSaved: { label: 'Copied, cleanup not saved' },
-		MicrophoneEnded: { label: 'Copied', detail: ENDED.streamFailed },
 	},
 	kept: {
+		...whenEnded('Recording kept, no text'),
 		NoSpeech: { label: 'No speech heard' },
 		NoTranscriber: {
 			label: 'Recording kept, no text',
@@ -165,12 +190,12 @@ const sentence = (text: string | undefined) =>
 
 /**
  * The words for `recording`, the same on the pill and in the main window.
- * The tone comes from the status alone: a failed step is bad, a kept
- * recording or any problem is worth reading, and text that went out with
- * no problem is good. The reason is the recording's own `reason`, else
- * ours for its problem.
+ * The tone comes from the status and whether there is a problem: a failed
+ * step is bad, a kept recording or a problem is worth reading, and text
+ * that went out with no problem is good. The reason is the recording's own
+ * `reason`, the cause's message, else ours for its problem.
  */
-export function showResult(recording: Recording): Shown {
+export function showResult(recording: LiveRecording): Shown {
 	const { status, problem, reason } = recording;
 	const words = forProblem(WORDS, recording);
 	const tone: Tone =
@@ -181,7 +206,7 @@ export function showResult(recording: Recording): Shown {
 				: status === 'kept' || problem
 					? 'warn'
 					: 'good';
-	const detail = ended(reason) ?? sentence(reason) ?? words.detail;
+	const detail = sentence(reason) ?? words.detail;
 	return {
 		tone,
 		label: words.label,
@@ -202,7 +227,7 @@ export function showOutcome(outcome: Outcome): Shown {
 	const cut =
 		failure.name === 'RecordingNotFinished' ||
 		failure.name === 'RecordingNotSaved'
-			? ended(outcome.ended)
+			? outcome.ended && ENDED[outcome.ended]
 			: undefined;
 	const detail = cut ?? sentence(failure.message);
 	const fix = 'fix' in failure ? failure.fix : undefined;
@@ -222,9 +247,9 @@ export function showOutcome(outcome: Outcome): Shown {
  * rewritten.
  */
 export function resultOf(
-	live: Recording | undefined,
+	live: LiveRecording | undefined,
 	note: Recording | undefined,
-): Recording | undefined {
+): LiveRecording | undefined {
 	if (live) return live;
 	if (note?.status === 'transcribing' || note?.status === 'cleaning')
 		return {

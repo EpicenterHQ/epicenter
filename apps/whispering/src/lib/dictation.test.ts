@@ -332,8 +332,7 @@ test('an interrupted recording keeps the take, and its result says why it ended'
 	const recording = {
 		status: 'copied',
 		durationMs: 1000,
-		problem: 'MicrophoneEnded',
-		reason: 'deviceDisconnected',
+		problem: 'MicrophoneDisconnected',
 	} as const;
 	expect(dictation.result(id)).toEqual(recording);
 	expect(noteOf(id)).toEqual({ id, recording, text: 'what was recorded' });
@@ -533,21 +532,48 @@ test('transcribing again and hearing nothing leaves the text the note holds', as
 	expect(copied).toEqual(['said the first time', 'said the second time']);
 });
 
-test('text that cannot be saved is not delivered, and its result says why', async () => {
+test('text that cannot be saved is still delivered, and its result says the note lacks it', async () => {
 	expectOk(await dictation.toggle());
 	expectOk(await dictation.toggle());
 	const id = activeId;
 	await settled();
 	diskFull = true;
-	heard.get(id)?.settle('lost words');
+	heard.get(id)?.settle('words worth more than the note');
 	await settled();
 
-	expect(copied).toEqual([]);
-	expect(dictation.result(id)).toMatchObject({
-		status: 'failed',
-		problem: 'NotTranscribed',
+	expect(copied).toEqual(['words worth more than the note']);
+	expect(dictation.result(id)).toEqual({
+		status: 'copied',
+		durationMs: 1000,
+		problem: 'TextNotSaved',
 		reason: expect.stringContaining('The disk is full'),
 	});
-	// The note is as the stop left it.
-	expect(noteOf(id)?.recording.status).toBe('transcribing');
+	// The note is as the stop left it, and reads as interrupted after a restart.
+	expect(noteOf(id)).toEqual({
+		id,
+		recording: { status: 'transcribing', durationMs: 1000 },
+		text: '',
+	});
+});
+
+test('text whose first save fails and whose last one lands has no problem', async () => {
+	expectOk(await dictation.toggle());
+	const first = activeId;
+	expectOk(await dictation.toggle());
+	expectOk(await dictation.toggle());
+	const id = activeId;
+	expectOk(await dictation.toggle());
+	await settled();
+	// The second take's text cannot be saved while it waits its turn.
+	diskFull = true;
+	heard.get(id)?.settle('second');
+	await settled();
+	diskFull = false;
+	heard.get(first)?.settle('first');
+	await settled();
+
+	expect(copied).toEqual(['first', 'second']);
+	const recording = { status: 'copied', durationMs: 1000 } as const;
+	expect(dictation.result(id)).toEqual(recording);
+	expect(noteOf(id)).toEqual({ id, recording, text: 'second' });
 });

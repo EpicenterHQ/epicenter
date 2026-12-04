@@ -6,6 +6,7 @@
  */
 import {
 	commands,
+	type KeptProblem,
 	type Note_Serialize,
 	type Recording_Serialize,
 } from './bindings.gen.ts';
@@ -16,6 +17,15 @@ import {
  * too.
  */
 export type Recording = Recording_Serialize;
+
+/**
+ * The problems that say the microphone ended the recording on its own.
+ * A recording that was pasted, copied or kept can carry one.
+ */
+export type EndedProblem = Exclude<
+	KeptProblem,
+	'NoSpeech' | 'NoTranscriber' | 'Interrupted'
+>;
 
 /** A note as read: the recording's id, its front matter and its text. */
 export type Note = Note_Serialize;

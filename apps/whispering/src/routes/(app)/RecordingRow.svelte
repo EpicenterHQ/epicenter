@@ -18,10 +18,10 @@
 	import { CopyButton } from '@epicenter/ui/copy-button';
 	import { Spinner } from '@epicenter/ui/spinner';
 	import { cn } from '@epicenter/ui/utils';
-	import type { Recording, SavedRecording } from '#lib/data/recordings.ts';
+	import type { SavedRecording } from '#lib/data/recordings.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { excerpt, formatDuration } from '#lib/feed.ts';
-	import { resultOf, showResult } from '#lib/take-result.ts';
+	import { type LiveRecording, resultOf, showResult } from '#lib/take-result.ts';
 	import ToneIcon from '../ToneIcon.svelte';
 
 	let {
@@ -39,7 +39,7 @@
 		/** Offer Copy at the end of the line, and the original where cleanup changed the text. */
 		copy?: boolean;
 		/** What became of it, when the caller says; else what dictation holds, else its note. */
-		result?: Recording;
+		result?: LiveRecording;
 		class?: string;
 	} = $props();
 

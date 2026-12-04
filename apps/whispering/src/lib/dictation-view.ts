@@ -17,8 +17,7 @@ import { createContext } from 'svelte';
 import type { InferErrors } from 'wellcrafted/error';
 import type { WindowActionName } from './actions';
 import type { DictationError } from './dictation.svelte';
-import type { Recording } from './platform/notes.ts';
-import type { Outcome } from './take-result';
+import type { LiveRecording, Outcome } from './take-result';
 
 /** What started a take. */
 export type Trigger =
@@ -94,9 +93,10 @@ export type DictationView = {
 	outcome(): Outcome | undefined;
 	/**
 	 * What became of the recording `id`, when it was worked on since the
-	 * app opened; its note says the same, and outlives the app (`resultOf`).
+	 * app opened; its note says the same, and outlives the app (`resultOf`),
+	 * but for text whose note could not be written (`Unsaved`).
 	 */
-	result(id: string): Recording | undefined;
+	result(id: string): LiveRecording | undefined;
 	/** What dictation still needs; empty when everything is set. */
 	needs(): Need[];
 

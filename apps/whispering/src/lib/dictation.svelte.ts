@@ -53,7 +53,7 @@ import type {
 import { copyText } from './platform/clipboard.ts';
 import { type LocalError, type LocalFailure, local } from './platform/local.ts';
 import { media } from './platform/media.ts';
-import type { Note } from './platform/notes.ts';
+import type { EndedProblem, Note } from './platform/notes.ts';
 import { paste } from './platform/paste.ts';
 import {
 	type EndedReason,
@@ -75,7 +75,7 @@ import {
 	textFilesQueries,
 } from './queries';
 import { sounds } from './sounds';
-import type { Outcome, Unrecorded } from './take-result';
+import type { LiveRecording, Outcome, Unrecorded } from './take-result';
 import type { Server } from './transcription-server';
 
 /** A hold-to-talk press shorter than this is not a take. */
@@ -155,6 +155,14 @@ async function currentSettings() {
 
 /** What the model or the server answered instead of text. */
 type HeardError = LocalError | LocalFailure | ServerError | ServersError;
+
+/** The problem a recording carries for each reason the microphone ends one on its own. */
+const ENDED: Record<EndedReason, EndedProblem> = {
+	deviceDisconnected: 'MicrophoneDisconnected',
+	permissionRevoked: 'MicrophoneAccessOff',
+	streamFailed: 'MicrophoneStopped',
+	storageFailed: 'DiskFull',
+};
 
 /** The problem behind a transcription error Settings can repair. */
 const SETTINGS_PROBLEM: Partial<Record<string, 'NoKey' | 'NoModel'>> = {
@@ -255,12 +263,12 @@ function createDictation() {
 	});
 	/**
 	 * What became of each recording worked on since the app opened, as its
-	 * note holds it. It is apart from `mic`, so the next take can start
+	 * note holds it, or as no note can say (`Unsaved`). It is apart from `mic`, so the next take can start
 	 * while the last one transcribes. Deleting a recording takes it out, and
 	 * a transcript that arrives for an id no longer transcribing here is
 	 * dropped.
 	 */
-	const results = new SvelteMap<string, Recording>();
+	const results = new SvelteMap<string, LiveRecording>();
 	/** Whether the recording `id` is with the server or the cleanup model now. */
 	const busy = (id: string) => {
 		const status = results.get(id)?.status;
@@ -285,7 +293,7 @@ function createDictation() {
 	 */
 	function fail<F extends { error: Unrecorded }>(
 		failure: F,
-		ended?: EndedReason,
+		ended?: EndedProblem,
 	) {
 		// When the microphone ended the take, the screen may say only that
 		// (`showOutcome`); the step's own message is here.
@@ -335,7 +343,7 @@ function createDictation() {
 		await pauseMedia();
 		const { error } = await recorder.start(timeId(), {
 			device: microphone ?? null,
-			onEnded: (reason) => void stop(reason),
+			onEnded: (reason) => void stop(ENDED[reason]),
 			onLevel: (next) => {
 				level = next;
 				const now = Date.now();
@@ -365,7 +373,7 @@ function createDictation() {
 	 * Stop the take under way and save it; answers once it is saved.
 	 * `ended` is why the microphone ended it, when no one asked it to stop.
 	 */
-	async function stop(ended?: EndedReason): Answer<Toggled> {
+	async function stop(ended?: EndedProblem): Answer<Toggled> {
 		if (mic.kind !== 'recording') return Ok({ recording: false });
 		mic = { kind: 'stopping' };
 		const { data, error } = await recorder.stop();
@@ -389,7 +397,7 @@ function createDictation() {
 	 */
 	async function keep(
 		{ id, durationMs }: StoppedRecording,
-		ended?: EndedReason,
+		ended?: EndedProblem,
 	): Answer<{ recording: false; id: string }> {
 		// Taken now, before anything is awaited, so turns follow take order.
 		const before = lastDelivery;
@@ -474,7 +482,9 @@ function createDictation() {
 	 * the clipboard and says so.
 	 *
 	 * A recording carries one problem, the first that happened: the
-	 * microphone ending it, then cleanup, then the paste, then the save.
+	 * microphone ending it, then cleanup, then the paste. Text always goes
+	 * out, even when its note cannot be written; the result then says so
+	 * in place of any other problem, since no note can.
 	 *
 	 * `turn` resolves when the takes before this one are delivered, `ended`
 	 * is why the microphone ended the take, when it did, and `kept` is the
@@ -490,7 +500,7 @@ function createDictation() {
 		}: {
 			durationMs: number;
 			turn?: Promise<void>;
-			ended?: EndedReason;
+			ended?: EndedProblem;
 			kept?: string;
 		},
 	) {
@@ -498,8 +508,9 @@ function createDictation() {
 		// for it after that.
 		const gone = () => !busy(id);
 		/**
-		 * Make `recording` the result and write it to the note with `text`.
-		 * An end with no text leaves a note that holds some as it is.
+		 * Make `recording` the result and write it to the note with `text`;
+		 * answers why the note could not be written, when it could not. An
+		 * end with no text leaves a note that holds some as it is.
 		 */
 		const settle = async (recording: Recording, text = '') => {
 			if (gone()) return;
@@ -516,7 +527,7 @@ function createDictation() {
 				return await settle({
 					status: 'kept',
 					durationMs,
-					problem: 'NoTranscriber',
+					problem: ended ?? 'NoTranscriber',
 				});
 			const { data, error } = await heard(
 				{ kind: 'recording', id },
@@ -535,33 +546,22 @@ function createDictation() {
 				return await settle({
 					status: 'kept',
 					durationMs,
-					problem: 'NoSpeech',
-					// Why there may be none: the microphone's own name for it.
-					...(ended ? { reason: ended } : {}),
+					problem: ended ?? 'NoSpeech',
 				});
 
-			// The text is saved before cleanup or delivery is tried. One that
-			// cannot be saved is not delivered, and the note cannot say so.
+			// The text is saved before cleanup or delivery is tried. When it
+			// cannot be, it still goes out: the words matter more than the note.
 			const server = cleanupFor(settings, replaced);
-			const notSaved = await settle(
+			const textNotSaved = await settle(
 				{ status: server ? 'cleaning' : 'transcribing', durationMs },
 				replaced,
 			);
-			if (notSaved !== undefined) {
-				if (!gone())
-					results.set(id, {
-						status: 'failed',
-						durationMs,
-						problem: 'NotTranscribed',
-						reason: notSaved,
-					});
-				return;
-			}
 
 			let text = replaced;
 			let problem:
-				| { problem: 'MicrophoneEnded' | 'NotCleaned'; reason: string }
-				| undefined = ended && { problem: 'MicrophoneEnded', reason: ended };
+				| { problem: EndedProblem }
+				| { problem: 'NotCleaned'; reason: string }
+				| undefined = ended && { problem: ended };
 			if (server) {
 				const cleaned = await clean(server, replaced, words);
 				if (cleaned.notCleaned === undefined) text = cleaned.text;
@@ -601,18 +601,24 @@ function createDictation() {
 						}),
 					}
 				: { status: pasting ? 'pasted' : 'copied', ...rest, ...problem };
-			const lost = await settle(recording, text);
-			// The note still holds the text from before cleanup, and cannot say so.
-			if (
-				lost !== undefined &&
-				text !== replaced &&
-				!recording.problem &&
-				results.get(id) === recording
-			)
+			const notSaved = await settle(recording, text);
+			// This write carries the whole text, so only its failure leaves the
+			// note without it: with none of it when the first write failed too,
+			// else with the text from before cleanup. The note cannot say so.
+			const unsaved =
+				notSaved === undefined
+					? undefined
+					: textNotSaved !== undefined
+						? 'TextNotSaved'
+						: text !== replaced
+							? 'CleanedNotSaved'
+							: undefined;
+			if (notSaved !== undefined && unsaved && results.get(id) === recording)
 				results.set(id, {
-					...recording,
-					problem: 'CleanedNotSaved',
-					reason: lost,
+					status: recording.status,
+					...rest,
+					problem: unsaved,
+					reason: notSaved,
 				});
 		} catch (thrown) {
 			// A step that throws still ends the recording, and says so.

@@ -26,10 +26,10 @@
 	});
 
 	/** The sample as the list would read it from its files. */
-	const savedOf = ({ label, recording, text }: RecordingSample): SavedRecording => ({
+	const savedOf = ({ label, note, text }: RecordingSample): SavedRecording => ({
 		id: label,
 		at: new Date(now),
-		note: recording,
+		note,
 		text,
 		audio: `recordings/${label}.webm`,
 	});

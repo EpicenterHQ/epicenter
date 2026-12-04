@@ -2,41 +2,55 @@
  * One of everything a recording can show, as plain data, for the
  * development page of every state (`States.svelte`). The recordings are
  * keyed by status and problem (`ByProblem`), and the other tables by their
- * types, so a new status, problem, failure, reason the microphone ends a
- * take or step of a take does not compile until it has a sample here, and
- * then it is on the page.
+ * types, so a new status, problem, failure or step of a take does not
+ * compile until it has a sample here, and then it is on the page.
  */
 import type { Fix, Take } from './dictation-view';
-import type { Recording } from './platform/notes.ts';
-import type { EndedReason } from './platform/recorder.ts';
-import type { ByProblem, Outcome, Unrecorded } from './take-result';
+import type { EndedProblem, Recording } from './platform/notes.ts';
+import type {
+	ByProblem,
+	LiveRecording,
+	Outcome,
+	Unrecorded,
+} from './take-result';
 
 const TEXT = 'Remind me to send the invoice before Friday.';
 
 /** What a sample adds to its status and problem; `text` is the note's body. */
 type Rest = { reason?: string; original?: string; text?: string };
 
-/** Every status and problem, each as dictation would write it. */
+/** A recording the microphone ended, with or without text. */
+const ended = (rest: Rest): Record<EndedProblem, Rest> => ({
+	MicrophoneDisconnected: rest,
+	MicrophoneAccessOff: rest,
+	MicrophoneStopped: rest,
+	DiskFull: rest,
+});
+
+/** Every status and problem, each as dictation would make it. */
 const RECORDINGS: ByProblem<Rest> = {
 	transcribing: { none: {} },
 	cleaning: { none: { text: TEXT } },
 	pasted: {
 		none: { text: TEXT, original: 'remind me to send the invoice b4 friday' },
+		...ended({ text: TEXT }),
 		NotCleaned: { text: TEXT, reason: 'The cleanup server took too long' },
+		TextNotSaved: { text: TEXT, reason: 'No space left on the disk' },
 		CleanedNotSaved: { text: TEXT, reason: 'No space left on the disk' },
-		MicrophoneEnded: { text: TEXT, reason: 'deviceDisconnected' },
 	},
 	copied: {
 		none: { text: TEXT },
-		NotPasted: { text: TEXT, reason: 'macOS has not allowed pasting' },
+		...ended({ text: TEXT }),
 		NotCleaned: {
 			text: TEXT,
 			reason: 'The cleanup server refused the API key',
 		},
+		NotPasted: { text: TEXT, reason: 'macOS has not allowed pasting' },
+		TextNotSaved: { text: TEXT, reason: 'No space left on the disk' },
 		CleanedNotSaved: { text: TEXT, reason: 'No space left on the disk' },
-		MicrophoneEnded: { text: TEXT, reason: 'deviceDisconnected' },
 	},
 	kept: {
+		...ended({}),
 		NoSpeech: {},
 		NoTranscriber: {},
 		Interrupted: { text: TEXT },
@@ -51,61 +65,41 @@ const RECORDINGS: ByProblem<Rest> = {
 	},
 };
 
-/** Every reason the microphone ends a take on its own. */
-const ENDED: Record<EndedReason, true> = {
-	deviceDisconnected: true,
-	permissionRevoked: true,
-	streamFailed: true,
-	storageFailed: true,
-};
-
-/** A recording, the text its note holds, and what to call it on the page. */
+/** A result, the note and text its file holds, and what to call it on the page. */
 export type RecordingSample = {
 	label: string;
-	recording: Recording;
+	recording: LiveRecording;
+	note: Recording;
 	text: string;
 };
 
 const DURATION_MS = 17_000;
 
-/** Every recording: each status with each problem, then each way the microphone ends one. */
-export const RECORDING_SAMPLES: RecordingSample[] = [
-	...Object.entries(RECORDINGS).flatMap(([status, samples]) =>
-		Object.entries(samples).map(([problem, { text = '', ...rest }]) => ({
+/** Every recording: each status with each problem. */
+export const RECORDING_SAMPLES: RecordingSample[] = Object.entries(
+	RECORDINGS,
+).flatMap(([status, samples]) =>
+	Object.entries(samples).map(([problem, { text = '', ...rest }]) => {
+		// The table's keys are the union's own statuses and problems.
+		const recording = {
+			status,
+			durationMs: DURATION_MS,
+			...(problem === 'none' ? {} : { problem }),
+			...rest,
+		} as LiveRecording;
+		return {
 			label: problem === 'none' ? status : `${status}, ${problem}`,
-			// The table's keys are the union's own statuses and problems.
-			recording: {
-				status,
-				durationMs: DURATION_MS,
-				...(problem === 'none' ? {} : { problem }),
-				...rest,
-			} as Recording,
+			recording,
+			// Text whose note could not be written leaves the note as the
+			// last write that landed left it.
+			note:
+				problem === 'TextNotSaved' || problem === 'CleanedNotSaved'
+					? { status: 'cleaning', durationMs: DURATION_MS }
+					: (recording as Recording),
 			text,
-		})),
-	),
-	...Object.keys(ENDED).flatMap((reason): RecordingSample[] => [
-		{
-			label: `copied, ended by ${reason}`,
-			recording: {
-				status: 'copied',
-				durationMs: DURATION_MS,
-				problem: 'MicrophoneEnded',
-				reason,
-			},
-			text: TEXT,
-		},
-		{
-			label: `no speech, ended by ${reason}`,
-			recording: {
-				status: 'kept',
-				durationMs: DURATION_MS,
-				problem: 'NoSpeech',
-				reason,
-			},
-			text: '',
-		},
-	]),
-];
+		};
+	}),
+);
 
 const MICROPHONE: Fix = {
 	label: 'Open settings',
@@ -115,7 +109,7 @@ const MICROPHONE: Fix = {
 /** Every failure that makes no recording, each as dictation would make it, some more than one way. */
 const FAILURES: {
 	[N in Unrecorded['name']]: (Omit<Extract<Unrecorded, { name: N }>, 'name'> & {
-		ended?: EndedReason;
+		ended?: EndedProblem;
 	})[];
 } = {
 	RecordingNotStarted: [
@@ -124,7 +118,7 @@ const FAILURES: {
 	],
 	RecordingNotFinished: [
 		{ message: 'The recorder stopped answering' },
-		{ message: 'The recorder stopped answering', ended: 'deviceDisconnected' },
+		{ message: 'The recorder stopped answering', ended: 'MicrophoneDisconnected' },
 	],
 	RecordingNotStopped: [{ message: 'The recorder stopped answering' }],
 	RecordingNotSaved: [{ message: 'No space left on the disk' }],

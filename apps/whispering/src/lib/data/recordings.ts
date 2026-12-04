@@ -2,7 +2,7 @@
  * Recordings, in `recordings/`. A recording is two files by id: its audio,
  * `<id>.webm`, and its note, `<id>.md`. The note's front matter says what
  * became of the recording (`Recording`, defined in Rust) and its body is
- * the text the person got. Either file can be missing: a recording that
+ * the transcribed text. Either file can be missing: a recording that
  * crashed before its note was written is audio alone. Its time is in its id
  * (`recordedAt` in `feed.ts`), so the note does not repeat it.
  *
@@ -29,7 +29,7 @@ export type SavedRecording = {
 	at: Date | undefined;
 	/** Its note's front matter; undefined for audio whose note was never written. */
 	note: Recording | undefined;
-	/** The text the person got: the note's body, empty when there is none. */
+	/** The transcribed text: the note's body, empty when there is none. */
 	text: string;
 	/** The path of its audio, when it has any. */
 	audio: string | undefined;
@@ -57,12 +57,16 @@ const RecordingsError = defineErrors({
 	}),
 });
 
+/** A recording's id: letters, digits, `-` and `_`. */
+const ID = /^[A-Za-z0-9_-]+$/;
+
 /** The id and kind of a file in `recordings/`, or undefined for a file that is neither a note nor audio. */
 function parseName(name: string) {
 	const dot = name.lastIndexOf('.');
 	const id = name.slice(0, dot);
 	const extension = name.slice(dot + 1);
-	if (dot <= 0) return undefined;
+	// A stray file, such as `notes copy.md`, is no recording.
+	if (!ID.test(id)) return undefined;
 	if (extension === 'md') return { id, kind: 'note' as const };
 	if (extension === 'webm') return { id, kind: 'audio' as const };
 	return undefined;
@@ -124,9 +128,9 @@ export const recordings = {
 	},
 
 	/**
-	 * Write the note of the recording `id`: what became of it, and the text
-	 * the person got. After a recording stops, the recorder has already
-	 * written the audio beside it.
+	 * Write the note of the recording `id`: what became of it, and its
+	 * text. After a recording stops, the recorder has already written the
+	 * audio beside it.
 	 */
 	async write(note: Note) {
 		const written = await notes.write(note);
@@ -139,25 +143,17 @@ export const recordings = {
 	},
 
 	/**
-	 * Replace the text of the recording `id` with a person's own. The text
-	 * is theirs now, so the note stops saying what went wrong on the way:
-	 * one that was pasted or copied stays so and keeps its `original`, and
-	 * any other reads as copied. A recording with audio and no note gets one.
+	 * Replace the text of the recording `id` with a person's own. Only the
+	 * body changes: the status says how the recording's text was delivered,
+	 * and an edit delivers nothing. Audio with no note gets one, as `copied`,
+	 * the status of a note that says nothing else.
 	 */
 	async edit({ id, text }: { id: string; text: string }) {
 		const read = await recordings.read(id);
 		if (read.error) return read;
-		const was = read.data?.recording;
-		const delivered = was?.status === 'pasted' || was?.status === 'copied';
 		return recordings.write({
 			id,
-			recording: {
-				status: delivered ? was.status : 'copied',
-				durationMs: was?.durationMs ?? 0,
-				...(delivered && was.original !== undefined
-					? { original: was.original }
-					: {}),
-			},
+			recording: read.data?.recording ?? { status: 'copied', durationMs: 0 },
 			text,
 		});
 	},
