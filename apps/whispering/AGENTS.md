@@ -8,8 +8,9 @@ The [README](README.md) describes the desktop app, its layout, and its
 - `src/lib/queries.ts` is the only cache. Screens read through its queries
   and write through its mutations; every write refreshes every query.
 - `src/lib/dictation.svelte.ts` is the one place the record, save,
-  transcribe, clean up and deliver sequence is written; `src/lib/cleanup.ts`
-  holds its pure rules. What each global shortcut does is the shortcut map
+  transcribe, clean up and deliver sequence is written. The dictionary's
+  and cleanup's rules are Rust's alone (`src-tauri/src/dictionary.rs` and
+  `cleanup.rs`). What each global shortcut does is the shortcut map
   in `(app)/+layout.svelte`.
 - Use `getDictation()` for screen state and window actions. See
   [Screens](README.md#screens) for the view contract and shortcut routing.
