@@ -94,7 +94,7 @@
 			<span class="flex min-w-0 flex-col leading-tight">
 				<span class="truncate">{shown.label}</span>
 				{#if shown.detail}
-					<span class="truncate text-[11px] font-normal text-white/60">{shown.detail}</span>
+					<span class="truncate text-[11px] font-normal text-white/60">{shown.brief ?? shown.detail}</span>
 				{/if}
 			</span>
 		{/if}

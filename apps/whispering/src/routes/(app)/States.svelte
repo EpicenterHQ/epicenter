@@ -78,7 +78,7 @@
 					<Badge variant="outline">{shown.tone}</Badge>
 				</div>
 				<ResultAlert {shown} />
-				<ResultAlert {shown} ondismiss={() => {}} class="rounded-none border-0 border-b" />
+				<ResultAlert {shown} ondismiss={() => {}} banner />
 				<ResultNote {shown} />
 				<RecordingRow recording={recordingOf(sample)} result={sample.result} copy class="border border-dashed" />
 			</div>

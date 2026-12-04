@@ -75,27 +75,42 @@ test('a paste that did not land says the text is copied, and every reason', () =
 });
 
 test('a take the microphone ended says so, however it went on', () => {
-	const kept = 'Mic disconnected. Recording kept.';
+	const kept = {
+		detail:
+			'The microphone was disconnected. What it recorded up to then is kept.',
+		brief: 'Microphone disconnected. Audio kept.',
+	};
 	expect(
 		showResult({
 			kind: 'delivered',
 			to: 'cursor',
 			ended: 'deviceDisconnected',
 		}),
-	).toEqual({ tone: 'warn', label: 'Pasted', detail: kept });
+	).toEqual({ tone: 'warn', label: 'Pasted', ...kept });
 	expect(
 		showResult({
 			kind: 'transcribing',
 			cleaning: false,
 			ended: 'deviceDisconnected',
 		}),
-	).toEqual({ tone: 'busy', label: 'Transcribing', detail: kept });
+	).toEqual({ tone: 'busy', label: 'Transcribing', ...kept });
 	expect(
 		showResult({
 			...failed({ name: 'NoSpeech', message: 'No speech was heard.' }),
 			ended: 'storageFailed',
-		}).detail,
-	).toBe('Disk write failed. Recording kept.');
+		}).brief,
+	).toBe('Disk full. Audio kept.');
+	// The take's own reason comes first, in both.
+	expect(
+		showResult({
+			...failed({ name: 'RecordingNotFinished', message: 'It hung' }),
+			ended: 'streamFailed',
+		}),
+	).toMatchObject({
+		detail:
+			'It hung. The microphone stopped working. What it recorded up to then is kept.',
+		brief: 'It hung. Microphone stopped. Audio kept.',
+	});
 });
 
 test('no speech warns with nothing more to read', () => {

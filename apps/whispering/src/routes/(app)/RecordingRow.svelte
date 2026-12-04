@@ -17,6 +17,7 @@
 	import { Spinner } from '@epicenter/ui/spinner';
 	import { cn } from '@epicenter/ui/utils';
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
+	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import type { Recording } from '#lib/data/recordings.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { excerpt, formatDuration } from '#lib/feed.ts';
@@ -76,7 +77,11 @@
 			{:else if noted}
 				<!-- With no text, what became of the take is the line. -->
 				<span class="flex items-center gap-2 self-center font-medium">
-					<CircleAlertIcon class={cn('size-4', noted.tone === 'bad' ? 'text-destructive' : 'text-warning')} />
+					{#if noted.tone === 'warn'}
+						<TriangleAlertIcon class="size-4 text-warning" />
+					{:else}
+						<CircleAlertIcon class="size-4 text-destructive" />
+					{/if}
 					{noted.label}
 				</span>
 			{:else}

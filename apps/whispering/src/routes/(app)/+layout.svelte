@@ -203,6 +203,15 @@
 		return dictation.take().kind === 'idle' && outcome?.id === undefined ? outcome : undefined;
 	});
 
+	/** How long a warning stays at the top of the window before it clears itself. */
+	const WARNING_MS = 8000;
+	// A warning says its piece and goes; a step that failed stays until dismissed or the next take.
+	$effect(() => {
+		if (!unrecorded || showResult(unrecorded).tone !== 'warn') return;
+		const timer = setTimeout(() => dictation.dismiss(), WARNING_MS);
+		return () => clearTimeout(timer);
+	});
+
 	const pillOn = $derived(settings.data?.['output.pill'] ?? true);
 	// The floating pill shows the take from any app and sends back what was
 	// pressed. Turned off in the settings, it is told nothing is happening,
@@ -246,7 +255,7 @@
 						<ResultAlert
 							shown={showResult(unrecorded)}
 							ondismiss={() => dictation.dismiss()}
-							class="rounded-none border-0 border-b"
+							banner
 						/>
 					{/if}
 					{#if loadStates && page.url.searchParams.has('states')}

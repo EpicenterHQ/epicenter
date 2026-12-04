@@ -57,16 +57,33 @@ export type Shown = {
 	label: string;
 	/** The reason, in full sentences, when there is one to give. */
 	detail?: string;
+	/** The reason in fewer words, for the pill alone, when `detail` is too long for it. */
+	brief?: string;
 	/** Where to repair the cause, when Settings can. */
 	fix?: Fix;
 };
 
-/** Why the microphone ended a take on its own, short enough for the pill to say in full. */
-const ENDED: Record<EndedReason, string> = {
-	deviceDisconnected: 'Mic disconnected.',
-	permissionRevoked: 'Mic access off.',
-	streamFailed: 'Mic stopped working.',
-	storageFailed: 'Disk write failed.',
+/**
+ * Why the microphone ended a take on its own, and that what it recorded is
+ * kept: in full for the main window, and in the few words the pill can hold.
+ */
+const ENDED: Record<EndedReason, { full: string; brief: string }> = {
+	deviceDisconnected: {
+		full: 'The microphone was disconnected. What it recorded up to then is kept.',
+		brief: 'Microphone disconnected. Audio kept.',
+	},
+	permissionRevoked: {
+		full: 'Microphone access was turned off. What was recorded up to then is kept.',
+		brief: 'Microphone access off. Audio kept.',
+	},
+	streamFailed: {
+		full: 'The microphone stopped working. What it recorded up to then is kept.',
+		brief: 'Microphone stopped. Audio kept.',
+	},
+	storageFailed: {
+		full: 'The disk ran out of space, so the recording stopped early. The audio up to that point is kept. Free up space before the next take.',
+		brief: 'Disk full. Audio kept.',
+	},
 };
 
 /** What each failure is called. */
@@ -98,13 +115,18 @@ const sentences = (...reasons: (string | undefined)[]) =>
 
 /** The words for `result`, the same on the pill and in the main window. */
 export function showResult(result: TakeResult): Shown {
-	const ended = result.ended && `${ENDED[result.ended]} Recording kept.`;
+	const ended = result.ended && ENDED[result.ended];
+	/** The take's own reasons, then why the microphone ended it: in full, and for the pill. */
+	const reasons = (...own: (string | undefined)[]) => ({
+		detail: sentences(...own, ended?.full),
+		brief: ended && sentences(...own, ended.brief),
+	});
 	switch (result.kind) {
 		case 'transcribing':
 			return {
 				tone: 'busy',
 				label: result.cleaning ? 'Cleaning up' : 'Transcribing',
-				detail: ended,
+				...reasons(),
 			};
 		case 'failed': {
 			const { error } = result;
@@ -119,32 +141,28 @@ export function showResult(result: TakeResult): Shown {
 						MISSING[error.missing]) ||
 					FAILED[error.name],
 				// "No speech heard" is the whole of it.
-				detail: sentences(
-					error.name === 'NoSpeech' ? undefined : error.message,
-					ended,
-				),
+				...reasons(error.name === 'NoSpeech' ? undefined : error.message),
 				fix: 'fix' in error ? error.fix : undefined,
 			};
 		}
 		case 'delivered': {
 			const { notPasted, notCleaned, cleanedNotSaved } = result;
 			const done = result.to === 'cursor' ? 'Pasted' : 'Copied';
-			const detail = sentences(
+			const said = reasons(
 				notPasted,
 				// The label says "without cleanup" unless it is busy saying "not pasted".
 				notCleaned &&
 					(notPasted ? `Not cleaned up: ${notCleaned.why}` : notCleaned.why),
 				cleanedNotSaved && `Cleaned text not saved: ${cleanedNotSaved}`,
-				ended,
 			);
 			return {
-				tone: detail ? 'warn' : 'good',
+				tone: said.detail ? 'warn' : 'good',
 				label: notPasted
 					? 'Copied, not pasted'
 					: notCleaned
 						? `${done} without cleanup`
 						: done,
-				detail,
+				...said,
 				fix: notCleaned?.fix,
 			};
 		}
