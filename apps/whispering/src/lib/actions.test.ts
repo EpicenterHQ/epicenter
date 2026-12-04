@@ -11,10 +11,11 @@ import { Ok } from '@epicenter/core/action';
 import { expectErr, expectOk } from 'wellcrafted/testing';
 import { createActions } from './actions';
 import type { DictationView } from './dictation-view';
-import { files } from './platform/files.ts';
+import { commands } from './platform/bindings.gen.ts';
+import { DEFAULTS } from './platform/settings.ts';
 import { createRun } from './run';
 
-let write: ReturnType<typeof spyOn<typeof files, 'write'>>;
+let update: ReturnType<typeof spyOn<typeof commands, 'settingsUpdate'>>;
 /** The paths `textOf` was asked for. */
 const asked: string[] = [];
 
@@ -29,15 +30,10 @@ const actions = createActions({
 const { run } = createRun(actions);
 
 beforeEach(() => {
-	const saved = {
-		microphone: 'external-mic',
-		'recordings.keepDays': 30,
-		'output.sounds': true,
-	};
-	spyOn(files, 'readMany').mockResolvedValue(
-		Ok(new Map([['settings.json', JSON.stringify(saved)]])),
+	// Rust merges the change into the file and answers what it wrote.
+	update = spyOn(commands, 'settingsUpdate').mockImplementation(
+		async (change) => ({ data: { ...DEFAULTS, ...change }, error: null }),
 	);
-	write = spyOn(files, 'write').mockResolvedValue(Ok(undefined));
 });
 
 afterEach(() => {
@@ -55,24 +51,10 @@ test('perform runs a window action and refuses an outside one, by type', () => {
 });
 
 describe('set', () => {
-	test('writes the requested settings and keeps the other saved settings', async () => {
-		expect(
-			expectOk(
-				await run('set', {
-					'output.sounds': false,
-					'output.pill': false,
-				}),
-			),
-		).toBeNull();
-		expect(write.mock.calls).toHaveLength(1);
-		const [path, contents] = write.mock.calls[0] ?? [];
-		expect(path).toBe('settings.json');
-		expect(JSON.parse(String(contents))).toMatchObject({
-			'output.sounds': false,
-			'output.pill': false,
-			microphone: 'external-mic',
-			'recordings.keepDays': 30,
-		});
+	test('hands Rust the requested settings and no others', async () => {
+		const change = { 'output.sounds': false, 'output.pill': false };
+		expect(expectOk(await run('set', change))).toBeNull();
+		expect(update.mock.calls).toEqual([[change]]);
 	});
 
 	test('answers nothing to change for an empty input', async () => {
@@ -80,7 +62,7 @@ describe('set', () => {
 			name: 'NothingToChange',
 			message: 'Nothing to change',
 		});
-		expect(write).not.toHaveBeenCalled();
+		expect(update).not.toHaveBeenCalled();
 	});
 
 	test('refuses the whole change when it names a shortcut, and offers none', async () => {
@@ -89,7 +71,7 @@ describe('set', () => {
 		);
 		expect(error.name).toBe('NotStarted');
 		expect(error.message).toContain('"shortcut.hold" is not a key');
-		expect(write).not.toHaveBeenCalled();
+		expect(update).not.toHaveBeenCalled();
 		expect(actions.set.description).toContain('Shortcuts screen');
 		expect(
 			Object.keys(actions.set.input.properties).filter((key) =>
@@ -99,17 +81,40 @@ describe('set', () => {
 	});
 
 	test('accepts null for the microphone and retention period', async () => {
-		expect(
-			expectOk(
-				await run('set', { microphone: null, 'recordings.keepDays': null }),
-			),
-		).toBeNull();
-		expect(write.mock.calls).toHaveLength(1);
-		const [, contents] = write.mock.calls[0] ?? [];
-		expect(JSON.parse(String(contents))).toMatchObject({
-			microphone: null,
-			'recordings.keepDays': null,
-			'output.sounds': true,
+		const change = { microphone: null, 'recordings.keepDays': null };
+		expect(expectOk(await run('set', change))).toBeNull();
+		expect(update.mock.calls).toEqual([[change]]);
+	});
+
+	// The input's schema is generated from Rust's `Settings`; this is what
+	// shows it is one a call is really checked by.
+	test('refuses a value its setting cannot hold, before Rust is asked', async () => {
+		for (const change of [
+			{ 'recordings.keepDays': 0 },
+			{ 'recordings.keepDays': 1.5 },
+			{ 'transcription.provider': 'cloud' },
+			{ 'output.paste': 'yes' },
+			{ 'output.sound': true },
+		]) {
+			expect(expectErr(await run('set', change)).name).toBe('NotStarted');
+		}
+		expect(update).not.toHaveBeenCalled();
+		expect(actions.set.input.properties['output.paste']).toMatchObject({
+			type: 'boolean',
+			default: false,
+			description:
+				'Paste the finished transcript at the cursor after copying it.',
+		});
+	});
+
+	test('answers what Rust says when the change is not written', async () => {
+		update.mockResolvedValue({
+			data: null,
+			error: 'settings.json could not be saved: the disk is full',
+		});
+		expect(expectErr(await run('set', { 'output.pill': false }))).toEqual({
+			name: 'WriteFailed',
+			message: 'settings.json could not be saved: the disk is full',
 		});
 	});
 });

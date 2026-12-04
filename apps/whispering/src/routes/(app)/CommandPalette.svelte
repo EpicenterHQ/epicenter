@@ -6,7 +6,7 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import { goto } from '$app/navigation';
 	import type { WindowActionName } from '#lib/actions.ts';
-	import type { Settings } from '#lib/data/settings.ts';
+	import type { Settings } from '#lib/platform/settings.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
 	import { DEV_PAGES, MAIN_PAGES, SETTINGS_PAGE, SETTINGS_SECTIONS } from './navigation';

@@ -6,6 +6,7 @@ import {
 	expect,
 	mock,
 	setSystemTime,
+	spyOn,
 	test,
 } from 'bun:test';
 import { plugin } from 'bun';
@@ -13,6 +14,7 @@ import { compileModule } from 'svelte/compiler';
 import { Err, Ok } from 'wellcrafted/result';
 import { expectOk } from 'wellcrafted/testing';
 import type { dictation as Dictation } from './dictation.svelte';
+import { commands } from './platform/bindings.gen.ts';
 import {
 	DEFAULT_CLEANUP_PROMPT,
 	cleanup as desktopCleanup,
@@ -22,6 +24,7 @@ import { files as desktopFiles } from './platform/files.ts';
 import { local } from './platform/local.ts';
 import { notes as desktopNotes, type Note } from './platform/notes.ts';
 import { HEARD, recorder } from './platform/recorder.ts';
+import { DEFAULTS } from './platform/settings.ts';
 
 // Bun 1.4.3 changes live bindings and leaves module mocks in place after this file.
 const originals = {
@@ -64,19 +67,8 @@ const settled = () => new Promise((done) => setTimeout(done, 0));
 /** Whether the next writes fail. */
 let diskFull = false;
 
-const stored = new Map<string, string>([
-	[
-		'settings.json',
-		JSON.stringify({
-			'cleanup.enabled': true,
-			'transcription.provider': 'local',
-			'transcription.local.model': 'test-model',
-			'output.paste': false,
-			'output.sounds': false,
-			'output.pauseMedia': false,
-		}),
-	],
-]);
+const stored = new Map<string, string>();
+
 const files = {
 	list: async (dir: string) =>
 		Ok(
@@ -164,6 +156,15 @@ beforeAll(async () => {
 		files: { ...originals.files, ...files },
 	}));
 	mock.module('./platform/notes.ts', () => ({ notes }));
+	// Rust's settings: cleanup on, and a model on this computer to transcribe.
+	spyOn(commands, 'settingsRead').mockResolvedValue({
+		data: { ...DEFAULTS, 'cleanup.enabled': true },
+		error: null,
+	});
+	spyOn(commands, 'settingsTranscriber').mockResolvedValue({
+		data: { kind: 'local', model: 'test-model' },
+		error: null,
+	});
 	mock.module('./platform/recorder.ts', () => ({
 		HEARD,
 		recorder: { ...originals.recorder, ...testRecorder },
@@ -206,6 +207,7 @@ afterAll(() => {
 	mock.module('./platform/files.ts', () => ({ files: originals.files }));
 	mock.module('./platform/local.ts', () => ({ local: originals.local }));
 	mock.module('./platform/notes.ts', () => ({ notes: originals.notes }));
+	mock.restore();
 	mock.module('./platform/recorder.ts', () => ({
 		HEARD,
 		recorder: originals.recorder,

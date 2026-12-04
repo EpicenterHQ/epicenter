@@ -8,7 +8,6 @@
 	import { Button } from '@epicenter/ui/button';
 	import { CopyButton } from '@epicenter/ui/copy-button';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { transcriber } from '#lib/data/settings.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { formatDuration, usage } from '#lib/feed.ts';
 	import { modelDownloads } from '#lib/model-downloads.svelte.ts';
@@ -24,7 +23,7 @@
 
 	const dictation = getDictation();
 	const list = createQuery(() => recordingsQueries.list());
-	const settings = createQuery(() => settingsQueries.read());
+	const transcriber = createQuery(() => settingsQueries.transcriber());
 	/** Newest first; the list arrives oldest first. */
 	const recent = $derived((list.data ?? []).slice(-3).reverse());
 	const latest = $derived(recent[0]);
@@ -33,7 +32,7 @@
 		return result && showResult(result);
 	});
 	const stats = $derived(usage(list.data ?? []));
-	const chosen = $derived(settings.data && transcriber(settings.data));
+	const chosen = $derived(transcriber.data);
 	const models = createQuery(() => modelsQueries.list());
 	/** What transcribes, as the line under the recorder names it. */
 	const transcribedBy = $derived.by(() => {

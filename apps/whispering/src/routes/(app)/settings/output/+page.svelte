@@ -11,7 +11,7 @@
 	import { toastOnError } from '@epicenter/ui/toast-on-error';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { runMutation } from 'wellcrafted/query';
-	import type { Settings } from '#lib/data/settings.ts';
+	import type { Settings } from '#lib/platform/settings.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { paste } from '#lib/platform/paste.ts';
 	import { queryClient, settingsMutations, settingsQueries } from '#lib/queries.ts';
