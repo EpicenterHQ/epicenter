@@ -159,7 +159,7 @@ src-tauri/src/
   paste.rs                   presses the paste keys, when macOS allows it
   autostart.rs               asks the system to open Whispering at login
   media.rs, media/           pauses and resumes the system's media, per platform
-  main.rs                    commands, plugins, and what closing the window does
+  main.rs                    the one list of commands, plugins, and what closing the window does
 ```
 
 The layers answer different questions:
@@ -645,6 +645,19 @@ apply again so the model cannot undo them.
   on the computer, so removing the model brings the panel back. Refused: a
   wizard of steps, and a "set up" flag in `settings.json`, which can
   disagree with what is on disk.
+- **Every window can call every app command, and one list names them.**
+  `commands()` in `main.rs` is the one list: it is what the app registers
+  and what the page's bindings (`platform/bindings.gen.ts`) are generated
+  from, so a command cannot be registered without being typed. The app
+  declares no command permissions (`build.rs` passes no `AppManifest` and
+  there is no `permissions/` directory), and Tauri then lets a local
+  window call any app command and refuses them all to a remote page. The
+  capabilities grant only the core's and the plugins' permissions, which
+  stay per window: the pill gets events and no file system, recorder or
+  clipboard. Refused: a permission per command and a smaller set for the
+  pill, which named each command in four places (`main.rs`, `build.rs`, a
+  capability and a generated file) with a test to keep them equal, to
+  fence off a window that loads the app's own page.
 - **The pill is its own window, and the main window tells it what to show.**
   Dictation runs once, in the main window, which sends the pill its state
   about twenty times a second; the pill sends back Stop, Cancel and clicks.
