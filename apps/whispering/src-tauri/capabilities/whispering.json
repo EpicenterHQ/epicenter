@@ -11,7 +11,6 @@
 		"core:window:allow-set-focus",
 		"epicenter-recorder:default",
 		"fs:allow-exists",
-		"fs:allow-read-dir",
 		"fs:allow-mkdir",
 		"fs:allow-write-file",
 		"fs:allow-rename",

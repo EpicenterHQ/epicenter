@@ -13,7 +13,6 @@
 	import { modelDownloads } from '#lib/model-downloads.svelte.ts';
 	import { modelsQueries, recordingsQueries, settingsQueries } from '#lib/queries.ts';
 	import { showResult } from '#lib/take-result.ts';
-	import AddSampleButton from './AddSampleButton.svelte';
 	import FirstRun from './FirstRun.svelte';
 	import NeedsLine from './NeedsLine.svelte';
 	import Page from './Page.svelte';
@@ -109,7 +108,6 @@
 				<h2 id="latest" class="flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
 					Latest
 				</h2>
-				{#if import.meta.env.DEV}<AddSampleButton />{/if}
 				<Button variant="link" size="sm" href="/recordings">All recordings</Button>
 			</div>
 
@@ -141,7 +139,5 @@
 				</div>
 			{/if}
 		</section>
-	{:else if import.meta.env.DEV}
-		<div class="flex justify-center"><AddSampleButton /></div>
 	{/if}
 </Page>
