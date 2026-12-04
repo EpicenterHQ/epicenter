@@ -8,8 +8,8 @@
  * });
  * ```
  *
- * An app is a function of the home's `Data` that returns its description
- * and its actions. Its name is its key in `apps`: the command word
+ * An app is a function of what it uses that returns its description, its
+ * actions and, when it has a UI, its `ui` folder. Its name is its key in `apps`: the command word
  * (`epicenter flights daily`), the MCP tool prefix (`flights_daily`) and the
  * route (`/actions/flights/daily`).
  */
