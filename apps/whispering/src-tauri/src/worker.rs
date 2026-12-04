@@ -1742,6 +1742,95 @@ mod tests {
     }
 
     #[test]
+    fn a_retry_with_nothing_heard_or_nothing_to_hear_with_keeps_the_text_too() {
+        let world = world();
+        let old = Recording::Pasted {
+            duration_ms: 4200,
+            original: None,
+            problem: None,
+            reason: None,
+        };
+        let kept = |problem| Recording::Kept {
+            duration_ms: 4200,
+            problem,
+            reason: None,
+        };
+
+        world.hands.hear("a", || said(""));
+        let job = again(&world, "a", &old, "hello");
+        assert_eq!(world.finish(job), Some(kept(KeptProblem::NoSpeech)));
+
+        let mut job = again(&world, "a", &old, "hello");
+        job.settings = Ok(no_transcriber());
+        assert_eq!(world.finish(job), Some(kept(KeptProblem::NoTranscriber)));
+
+        let mut job = again(&world, "a", &old, "hello");
+        job.settings = Err("settings.json could not be read".into());
+        assert_eq!(
+            world.finish(job),
+            Some(Recording::Failed {
+                duration_ms: 4200,
+                problem: FailedProblem::NotTranscribed,
+                reason: "settings.json could not be read".into()
+            })
+        );
+
+        assert_eq!(world.note("a"), Some((old, "hello".into())));
+        assert!(world.hands.delivered_nothing());
+        assert!(!world.folder.list().unwrap()[0].busy);
+    }
+
+    #[test]
+    fn a_recording_a_quit_left_unfinished_says_interrupted_at_the_next_launch_and_can_be_transcribed_then(
+    ) {
+        let world = world();
+        // The last session took the recording and quit before it was done.
+        world.recorded("a");
+        // The next session: the same files, and nothing in flight.
+        let relaunched = Arc::new(Folder::new(world.dir().to_path_buf(), Box::new(|_| {})));
+        let launch = |work: Vec<Work>| {
+            let (send, queue) = mpsc::unbounded_channel();
+            for next in work {
+                send.send(next).unwrap();
+            }
+            drop(send);
+            tauri::async_runtime::block_on(run(relaunched.clone(), world.hands.clone(), queue));
+        };
+
+        launch(vec![]);
+        assert_eq!(
+            world.note("a"),
+            Some((
+                Recording::Kept {
+                    duration_ms: 4200,
+                    problem: KeptProblem::Interrupted,
+                    reason: None
+                },
+                String::new()
+            ))
+        );
+        assert_eq!(world.hands.steps(), Vec::<String>::new());
+        let listed = relaunched.list().unwrap();
+        assert!(listed[0].audio && !listed[0].busy);
+
+        // Transcribe, pressed in the reading pane.
+        assert_eq!(relaunched.begin_again("a").unwrap(), 4200);
+        let (reply, answer) = oneshot::channel();
+        launch(vec![Work::Recording {
+            job: Job {
+                again: true,
+                ..job("a", pasting())
+            },
+            reply: Some(reply),
+        }]);
+        assert_eq!(answer.blocking_recv().unwrap(), None);
+        assert_eq!(
+            world.note("a"),
+            Some((copied(None, None, None), SAID.into()))
+        );
+    }
+
+    #[test]
     fn a_retry_deleted_while_it_is_transcribed_is_never_cleaned_up() {
         let world = world();
         let folder = world.folder.clone();
