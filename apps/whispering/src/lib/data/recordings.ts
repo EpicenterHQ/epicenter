@@ -1,34 +1,36 @@
 /**
  * Recordings, in `recordings/`. A recording is two files by id: its audio,
- * `<id>.webm`, and its note, `<id>.md`. The note's front matter holds
- * `durationMs` and its body is the transcript. When cleanup changed that text,
- * front matter also holds `original`, the server's own words. Either file
- * can be missing: a take that crashed before its note
- * was written is audio alone. Its time is in its id (`recordedAt` in
- * `feed.ts`), so the note does not repeat it.
+ * `<id>.webm`, and its note, `<id>.md`. The note's front matter says what
+ * became of the recording (`Recording`, defined in Rust) and its body is
+ * the text the person got. Either file can be missing: a recording that
+ * crashed before its note was written is audio alone. Its time is in its id
+ * (`recordedAt` in `feed.ts`), so the note does not repeat it.
  *
- * The audio belongs to the recording: it is made with it, has its id, and
- * is deleted with it, so this module owns both files.
+ * Rust reads and writes every note (`platform/notes.ts`); this module never
+ * sees a note's text as a file. The audio belongs to the recording: it is
+ * made with it, has its id, and is deleted with it, so this module owns
+ * both files.
  */
-import { changeMarkdown, readMarkdown } from '@epicenter/core/markdown';
 import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
 import { Ok } from 'wellcrafted/result';
 import { olderThan, recordedAt } from '../feed';
 import { files } from '../platform/files.ts';
+import { type Note, notes, type Recording } from '../platform/notes.ts';
+
+export type { Recording };
 
 const DIR = 'recordings';
 const notePath = (id: string) => `${DIR}/${id}.md`;
 
-/** A recording. */
-export type Recording = {
+/** A recording as its files hold it. */
+export type SavedRecording = {
 	id: string;
 	/** When it was made, read from its id, so audio with no note still has a time. */
 	at: Date | undefined;
-	durationMs: number | undefined;
-	/** The text the person got: the transcript after cleanup, when it ran. */
-	transcript: string;
-	/** What the transcription server wrote, when cleanup changed it; undefined otherwise. */
-	original: string | undefined;
+	/** Its note's front matter; undefined for audio whose note was never written. */
+	note: Recording | undefined;
+	/** The text the person got: the note's body, empty when there is none. */
+	text: string;
 	/** The path of its audio, when it has any. */
 	audio: string | undefined;
 };
@@ -84,27 +86,22 @@ export const recordings = {
 			else entry.audio = `${DIR}/${name}`;
 			byId.set(parsed.id, entry);
 		}
-		const notes = await files.readMany(
-			[...byId].filter(([, entry]) => entry.note).map(([id]) => notePath(id)),
+		const read = await notes.read(
+			[...byId].filter(([, entry]) => entry.note).map(([id]) => id),
 		);
-		if (notes.error) return RecordingsError.ListFailed({ cause: notes.error });
+		if (read.error !== null)
+			return RecordingsError.ListFailed({ cause: read.error });
+		const noteOf = new Map(read.data.map((note) => [note.id, note]));
 		return Ok(
 			[...byId]
 				.sort(([a], [b]) => (a < b ? -1 : 1))
-				.map(([id, { audio }]): Recording => {
-					const { fields, body } = readMarkdown(
-						notes.data.get(notePath(id)) ?? '',
-					);
+				.map(([id, { audio }]): SavedRecording => {
+					const note = noteOf.get(id);
 					return {
 						id,
 						at: recordedAt(id),
-						durationMs:
-							typeof fields.durationMs === 'number'
-								? fields.durationMs
-								: undefined,
-						transcript: body.trim(),
-						original:
-							typeof fields.original === 'string' ? fields.original : undefined,
+						note: note?.recording,
+						text: note?.text ?? '',
 						audio,
 					};
 				}),
@@ -118,65 +115,51 @@ export const recordings = {
 		return url;
 	},
 
-	/**
-	 * Write the note of the recording `id`: its length, and its transcript
-	 * when there is one. After a take, the recorder has already written the
-	 * audio beside it.
-	 */
-	async add({
-		id,
-		durationMs,
-		transcript = '',
-	}: {
-		id: string;
-		durationMs: number;
-		transcript?: string;
-	}) {
-		const written = await files.write(
-			notePath(id),
-			changeMarkdown('', {
-				set: { durationMs },
-				body: transcript ? `${transcript}\n` : '',
-			}),
-		);
-		if (written.error)
-			return RecordingsError.WriteFailed({ id, cause: written.error });
-		return written;
+	/** The note of the recording `id`; undefined when it has none. */
+	async read(id: string) {
+		const read = await notes.read([id]);
+		if (read.error !== null)
+			return RecordingsError.ReadFailed({ id, cause: read.error });
+		return Ok(read.data[0]);
 	},
 
 	/**
-	 * Replace the transcript of the recording `id`, keeping every other front
-	 * matter line as it is. A recording with audio and no note gets one.
-	 *
-	 * `original` is what the server wrote. Given, it is kept when cleanup
-	 * changed the text and removed when it did not, so a transcript never
-	 * carries an older take's original. Not given, as in an edit by hand, the
-	 * original stays as it is.
+	 * Write the note of the recording `id`: what became of it, and the text
+	 * the person got. After a recording stops, the recorder has already
+	 * written the audio beside it.
 	 */
-	async setTranscript({
-		id,
-		transcript,
-		original,
-	}: {
-		id: string;
-		transcript: string;
-		original?: string;
-	}) {
-		const read = await files.readMany([notePath(id)]);
-		if (read.error)
-			return RecordingsError.ReadFailed({ id, cause: read.error });
-		const changed = original !== undefined && original !== transcript;
-		const written = await files.write(
-			notePath(id),
-			changeMarkdown(read.data.get(notePath(id)) ?? '', {
-				set: changed ? { original } : {},
-				removed: original !== undefined && !changed ? ['original'] : [],
-				body: transcript ? `${transcript}\n` : '',
-			}),
-		);
-		if (written.error)
-			return RecordingsError.WriteFailed({ id, cause: written.error });
-		return written;
+	async write(note: Note) {
+		const written = await notes.write(note);
+		if (written.error !== null)
+			return RecordingsError.WriteFailed({
+				id: note.id,
+				cause: written.error,
+			});
+		return Ok(undefined);
+	},
+
+	/**
+	 * Replace the text of the recording `id` with a person's own. The text
+	 * is theirs now, so the note stops saying what went wrong on the way:
+	 * one that was pasted or copied stays so and keeps its `original`, and
+	 * any other reads as copied. A recording with audio and no note gets one.
+	 */
+	async edit({ id, text }: { id: string; text: string }) {
+		const read = await recordings.read(id);
+		if (read.error) return read;
+		const was = read.data?.recording;
+		const delivered = was?.status === 'pasted' || was?.status === 'copied';
+		return recordings.write({
+			id,
+			recording: {
+				status: delivered ? was.status : 'copied',
+				durationMs: was?.durationMs ?? 0,
+				...(delivered && was.original !== undefined
+					? { original: was.original }
+					: {}),
+			},
+			text,
+		});
 	},
 
 	/** How many bytes the recordings hold, notes and audio together. */

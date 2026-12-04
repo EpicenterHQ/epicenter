@@ -3,12 +3,13 @@
 	match (or its first words). A recording with no text says so. The line
 	links to the recording in Recordings, so the address names the open one.
 
-	What became of its take since the app opened (`result(id)`, in the words
-	`showResult` gives the pill too) shows with it: transcribing or cleaning
-	up in place of the text; with no text, why not, as the line itself, the
-	reason and the fix under it; and under a line of text, how it went out
-	another way than asked. A recording with no text and no result (after a
-	restart) says only "No transcript". Where cleanup changed the
+	What became of it shows with it, in the words `showResult` gives the pill
+	too: what dictation holds while it works on it, else what its note says
+	(`resultOf`), so the result is still there after a restart. Transcribing
+	or cleaning up shows in place of the text; with no text, why not, as the
+	line itself, the reason and the fix under it; and under a line of text,
+	how it went out another way than asked. Audio with no note says only
+	"No transcript". Where cleanup changed the
 	text, Home's lines offer the original beside Copy; in Recordings the
 	reading pane does.
 -->
@@ -17,10 +18,10 @@
 	import { CopyButton } from '@epicenter/ui/copy-button';
 	import { Spinner } from '@epicenter/ui/spinner';
 	import { cn } from '@epicenter/ui/utils';
-	import type { Recording } from '#lib/data/recordings.ts';
+	import type { Recording, SavedRecording } from '#lib/data/recordings.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { excerpt, formatDuration } from '#lib/feed.ts';
-	import { showResult, type TakeResult } from '#lib/take-result.ts';
+	import { resultOf, showResult } from '#lib/take-result.ts';
 	import ToneIcon from '../ToneIcon.svelte';
 
 	let {
@@ -31,20 +32,20 @@
 		result,
 		class: className,
 	}: {
-		recording: Recording;
+		recording: SavedRecording;
 		/** The search, whose words the line shows and marks. */
 		query?: string;
 		selected?: boolean;
 		/** Offer Copy at the end of the line, and the original where cleanup changed the text. */
 		copy?: boolean;
-		/** What became of its take, when the caller has it; dictation's own word for it otherwise. */
-		result?: TakeResult;
+		/** What became of it, when the caller says; else what dictation holds, else its note. */
+		result?: Recording;
 		class?: string;
 	} = $props();
 
 	const dictation = getDictation();
 	const shown = $derived.by(() => {
-		const became = result ?? dictation.result(recording.id);
+		const became = result ?? resultOf(dictation.result(recording.id), recording.note);
 		return became && showResult(became);
 	});
 	/** What is worth saying about a take that is over: one that went wrong, or another way than asked. */
@@ -52,7 +53,8 @@
 	const time = $derived(
 		recording.at?.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) ?? recording.id,
 	);
-	const length = $derived(recording.durationMs === undefined ? '' : formatDuration(recording.durationMs));
+	/** A note with no length, an old one or audio transcribed later, states none. */
+	const length = $derived(recording.note?.durationMs ? formatDuration(recording.note.durationMs) : '');
 </script>
 
 <div class={cn('flex flex-col gap-1 rounded-md px-3 py-2 text-sm hover:bg-muted', selected && 'bg-muted', className)}>
@@ -67,9 +69,9 @@
 			<span class="w-16 shrink-0 tabular-nums text-muted-foreground">{time}</span>
 			{#if shown?.tone === 'busy'}
 				<span class="flex items-center gap-2 text-muted-foreground"><Spinner /> {shown.label}</span>
-			{:else if recording.transcript}
+			{:else if recording.text}
 				<span class="min-w-0 flex-1 truncate">
-					{#each excerpt(recording.transcript, query) as part}
+					{#each excerpt(recording.text, query) as part}
 						{#if part.hit}<mark class="rounded-sm bg-yellow-500/30 text-inherit">{part.text}</mark>{:else}{part.text}{/if}
 					{/each}
 				</span>
@@ -87,18 +89,18 @@
 			{/if}
 			<span class="ml-auto shrink-0 tabular-nums text-muted-foreground">{length}</span>
 		</a>
-		{#if copy && recording.transcript && shown?.tone !== 'busy'}
-			{#if recording.original}
-				<CopyButton text={recording.original} size="sm" variant="ghost">Use original</CopyButton>
+		{#if copy && recording.text && shown?.tone !== 'busy'}
+			{#if recording.note?.original}
+				<CopyButton text={recording.note.original} size="sm" variant="ghost">Use original</CopyButton>
 			{/if}
-			<CopyButton text={recording.transcript} size="sm" variant="ghost">Copy</CopyButton>
+			<CopyButton text={recording.text} size="sm" variant="ghost">Copy</CopyButton>
 		{/if}
 	</div>
 	<!-- Outside the link, so the fix is its own press; under the text, past the time. -->
-	{#if noted && (recording.transcript || noted.detail || noted.fix)}
+	{#if noted && (recording.text || noted.detail || noted.fix)}
 		<p class="pl-19 text-xs text-muted-foreground" role={noted.tone === 'bad' ? 'alert' : 'status'}>
 			<!-- Under a line of text the note says what became of it; under the label above, only why. -->
-			{#if recording.transcript}
+			{#if recording.text}
 				<ToneIcon tone={noted.tone} class="mr-1 inline size-3.5 align-[-2px]" />
 				<span class="font-medium text-foreground">{noted.label}{noted.detail ? '.' : ''}</span>
 			{/if}

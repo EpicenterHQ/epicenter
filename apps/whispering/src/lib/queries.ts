@@ -42,8 +42,8 @@ export const recordingsQueries = resultQueries(['recordings'], {
 });
 
 export const recordingsMutations = resultMutations(['recordings'], {
-	add: recordings.add,
-	setTranscript: recordings.setTranscript,
+	write: recordings.write,
+	edit: recordings.edit,
 	delete: recordings.delete,
 	deleteOlderThan: recordings.deleteOlderThan,
 });

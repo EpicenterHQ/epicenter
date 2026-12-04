@@ -1,229 +1,247 @@
 import { expect, test } from 'bun:test';
-import type { DictationFailure } from './dictation-view';
-import { showResult, type TakeResult } from './take-result';
-import { FAILURES, RESULT_SAMPLES } from './take-result-samples';
+import type { Recording } from './platform/notes.ts';
+import {
+	type ByProblem,
+	resultOf,
+	type Shown,
+	showOutcome,
+	showResult,
+} from './take-result';
 
 const SETTINGS = {
 	label: 'Set up transcription',
 	href: '/settings/transcription',
 };
 
-const failed = (error: DictationFailure): TakeResult => ({
-	kind: 'failed',
-	error,
-});
+/**
+ * What a recording of each status and problem shows, given the reason
+ * `why` wherever one may be given. Typed by `ByProblem`, so a status or
+ * problem added in Rust does not compile until it is expected here.
+ */
+const EXPECTED: ByProblem<Shown> = {
+	transcribing: { none: { tone: 'busy', label: 'Transcribing' } },
+	cleaning: { none: { tone: 'busy', label: 'Cleaning up' } },
+	pasted: {
+		none: { tone: 'good', label: 'Pasted', detail: 'Why.' },
+		NotCleaned: {
+			tone: 'warn',
+			label: 'Pasted without cleanup',
+			detail: 'Why.',
+		},
+		CleanedNotSaved: {
+			tone: 'warn',
+			label: 'Pasted, cleanup not saved',
+			detail: 'Why.',
+		},
+		MicrophoneEnded: { tone: 'warn', label: 'Pasted', detail: 'Why.' },
+	},
+	copied: {
+		none: { tone: 'good', label: 'Copied', detail: 'Why.' },
+		NotPasted: { tone: 'warn', label: 'Copied, not pasted', detail: 'Why.' },
+		NotCleaned: {
+			tone: 'warn',
+			label: 'Copied without cleanup',
+			detail: 'Why.',
+		},
+		CleanedNotSaved: {
+			tone: 'warn',
+			label: 'Copied, cleanup not saved',
+			detail: 'Why.',
+		},
+		MicrophoneEnded: { tone: 'warn', label: 'Copied', detail: 'Why.' },
+	},
+	kept: {
+		NoSpeech: { tone: 'warn', label: 'No speech heard', detail: 'Why.' },
+		NoTranscriber: {
+			tone: 'warn',
+			label: 'Recording kept, no text',
+			detail: 'Why.',
+			fix: SETTINGS,
+		},
+		Interrupted: { tone: 'warn', label: 'Interrupted', detail: 'Why.' },
+	},
+	failed: {
+		NotTranscribed: {
+			tone: 'bad',
+			label: 'Could not transcribe',
+			detail: 'Why.',
+		},
+		NoKey: { tone: 'bad', label: 'Needs a key', detail: 'Why.', fix: SETTINGS },
+		NoModel: {
+			tone: 'bad',
+			label: 'Needs a model',
+			detail: 'Why.',
+			fix: SETTINGS,
+		},
+		NotCopied: { tone: 'bad', label: 'Saved, not copied', detail: 'Why.' },
+	},
+};
 
-test('a take under way says which step it is at', () => {
-	expect(showResult({ kind: 'transcribing', cleaning: false })).toEqual({
-		tone: 'busy',
-		label: 'Transcribing',
-	});
-	expect(showResult({ kind: 'transcribing', cleaning: true }).label).toBe(
-		'Cleaning up',
+/** Each status and problem `EXPECTED` names, as a recording that gives the reason `why`. */
+const everyRecording = () =>
+	Object.entries(EXPECTED).flatMap(([status, byProblem]) =>
+		Object.entries(byProblem).map(([problem, expected]) => {
+			const busy = status === 'transcribing' || status === 'cleaning';
+			const recording = {
+				status,
+				durationMs: 1000,
+				...(problem === 'none' ? {} : { problem }),
+				...(busy ? {} : { reason: 'Why' }),
+			} as Recording;
+			return { recording, expected };
+		}),
 	);
+
+test('every status and problem has its own tone, words, reason and fix', () => {
+	for (const { recording, expected } of everyRecording())
+		expect(showResult(recording), JSON.stringify(recording)).toEqual(expected);
 });
 
-test('a clean delivery says where the text went and nothing else', () => {
-	expect(showResult({ kind: 'delivered', to: 'cursor' })).toEqual({
-		tone: 'good',
-		label: 'Pasted',
-	});
-	expect(showResult({ kind: 'delivered', to: 'clipboard' })).toEqual({
-		tone: 'good',
+test('no two results read alike on the pill, but one the microphone ended, which reads as where its text went', () => {
+	const noted = everyRecording()
+		.filter(({ recording }) => recording.problem !== 'MicrophoneEnded')
+		.map(({ expected }) => expected.label);
+	expect(new Set(noted).size).toBe(noted.length);
+});
+
+test('a recording with no reason of its own gives ours for its problem, or none', () => {
+	const without = (recording: Recording) => showResult(recording).detail;
+	expect(without({ status: 'pasted', durationMs: 1 })).toBeUndefined();
+	expect(
+		without({ status: 'kept', durationMs: 1, problem: 'NoSpeech' }),
+	).toBeUndefined();
+	expect(
+		without({ status: 'copied', durationMs: 1, problem: 'NotPasted' }),
+	).toBeUndefined();
+	expect(
+		without({ status: 'kept', durationMs: 1, problem: 'NoTranscriber' }),
+	).toBe('No transcription server is set.');
+	expect(
+		without({ status: 'kept', durationMs: 1, problem: 'Interrupted' }),
+	).toBe('Whispering closed before it finished.');
+	expect(
+		without({ status: 'pasted', durationMs: 1, problem: 'MicrophoneEnded' }),
+	).toBe('Microphone stopped. Audio kept.');
+});
+
+test("the microphone's name for why it ended reads as a sentence, wherever it is the reason", () => {
+	expect(
+		showResult({
+			status: 'copied',
+			durationMs: 1,
+			problem: 'MicrophoneEnded',
+			reason: 'deviceDisconnected',
+		}),
+	).toEqual({
+		tone: 'warn',
 		label: 'Copied',
-	});
-});
-
-test('text that went out without cleanup says why and where to fix it', () => {
-	expect(
-		showResult({
-			kind: 'delivered',
-			to: 'cursor',
-			notCleaned: { why: 'The key was refused', fix: SETTINGS },
-		}),
-	).toEqual({
-		tone: 'warn',
-		label: 'Pasted without cleanup',
-		detail: 'The key was refused.',
-		fix: SETTINGS,
-	});
-});
-
-test('a paste that did not land says the text is copied, and the one reason that explains it', () => {
-	expect(
-		showResult({
-			kind: 'delivered',
-			to: 'clipboard',
-			notPasted: 'macOS has not allowed pasting',
-		}),
-	).toEqual({
-		tone: 'warn',
-		label: 'Copied, not pasted',
-		detail: 'macOS has not allowed pasting.',
+		detail: 'Microphone disconnected. Audio kept.',
 	});
 	expect(
 		showResult({
-			kind: 'delivered',
-			to: 'clipboard',
-			notPasted: 'macOS has not allowed pasting.',
-			notCleaned: { why: 'It took too long' },
-			cleanedNotSaved: 'The disk is full',
-		}).detail,
-	).toBe('macOS has not allowed pasting.');
-	expect(
-		showResult({
-			kind: 'delivered',
-			to: 'cursor',
-			cleanedNotSaved: 'The disk is full',
-			ended: 'deviceDisconnected',
-		}),
-	).toEqual({
-		tone: 'warn',
-		label: 'Pasted, cleanup not saved',
-		detail: 'The disk is full.',
-	});
-});
-
-test('a take the microphone ended says so, however it went on', () => {
-	const kept = { detail: 'Microphone disconnected. Audio kept.' };
-	expect(
-		showResult({
-			kind: 'delivered',
-			to: 'cursor',
-			ended: 'deviceDisconnected',
-		}),
-	).toEqual({ tone: 'warn', label: 'Pasted', ...kept });
-	expect(
-		showResult({
-			kind: 'transcribing',
-			cleaning: false,
-			ended: 'deviceDisconnected',
-		}),
-	).toEqual({ tone: 'busy', label: 'Transcribing', ...kept });
-	expect(
-		showResult({
-			...failed({ name: 'NoSpeech', message: 'No speech was heard.' }),
-			ended: 'storageFailed',
+			status: 'kept',
+			durationMs: 1,
+			problem: 'NoSpeech',
+			reason: 'storageFailed',
 		}).detail,
 	).toBe('Disk full. Audio kept.');
-});
-
-test('a recording step the microphone cut short says the microphone, not the recorder', () => {
-	for (const name of ['RecordingNotFinished', 'RecordingNotSaved'] as const)
-		expect(
-			showResult({
-				...failed({ name, message: 'the recording could not be written' }),
-				ended: 'streamFailed',
-			}),
-		).toMatchObject({ detail: 'Microphone stopped. Audio kept.' });
-	// Any other failure gives its own reason, which explains its label.
+	// A reason that only looks like an object's own key is a reason like any other.
 	expect(
 		showResult({
-			...failed({
-				name: 'NotTranscribed',
-				message: 'The server said 500',
-				missing: undefined,
-				fix: undefined,
-			}),
-			ended: 'streamFailed',
+			status: 'failed',
+			durationMs: 1,
+			problem: 'NotTranscribed',
+			reason: 'toString',
+		}).detail,
+	).toBe('toString.');
+});
+
+test('a reason that already ends its sentence is left as it is', () => {
+	expect(
+		showResult({
+			status: 'copied',
+			durationMs: 1,
+			problem: 'NotPasted',
+			reason: 'macOS has not allowed pasting.',
+		}).detail,
+	).toBe('macOS has not allowed pasting.');
+});
+
+test('a note left unfinished by a session that ended reads as interrupted, and a live result wins', () => {
+	const note: Recording = { status: 'cleaning', durationMs: 4200 };
+	expect(resultOf(undefined, note)).toEqual({
+		status: 'kept',
+		durationMs: 4200,
+		problem: 'Interrupted',
+	});
+	expect(resultOf(undefined, { status: 'transcribing', durationMs: 7 })).toEqual(
+		{ status: 'kept', durationMs: 7, problem: 'Interrupted' },
+	);
+	// Dictation is working on it now, so it is what its note says.
+	expect(resultOf(note, note)).toBe(note);
+	const copied: Recording = { status: 'copied', durationMs: 4200 };
+	expect(resultOf(undefined, copied)).toBe(copied);
+	expect(resultOf(copied, note)).toBe(copied);
+	expect(resultOf(undefined, undefined)).toBeUndefined();
+});
+
+test('a take that made no recording is bad, named for the step, and gives its own message', () => {
+	expect(
+		showOutcome({
+			failure: { name: 'RecordingNotDeleted', message: 'The file is in use' },
 		}),
 	).toEqual({
 		tone: 'bad',
-		label: 'Could not transcribe',
-		detail: 'The server said 500.',
+		label: 'Could not discard the recording',
+		detail: 'The file is in use.',
 	});
-});
-
-test('no speech warns with nothing more to read', () => {
-	expect(
-		showResult(failed({ name: 'NoSpeech', message: 'No speech was heard.' })),
-	).toEqual({ tone: 'warn', label: 'No speech heard' });
-});
-
-test('a recording kept without a transcriber warns and offers the fix', () => {
-	expect(
-		showResult(
-			failed({
-				name: 'NoTranscriber',
-				message: 'No transcription server is set.',
-				fix: SETTINGS,
-			}),
-		),
-	).toEqual({
-		tone: 'warn',
-		label: 'Recording kept, no text',
-		detail: 'No transcription server is set.',
-		fix: SETTINGS,
-	});
-});
-
-test('a transcription failure names what Settings lacks, when that is the cause', () => {
-	const error = {
-		name: 'NotTranscribed',
-		message: 'The server said 401',
-	} as const;
-	expect(
-		showResult(failed({ ...error, missing: 'key', fix: SETTINGS })),
-	).toEqual({
-		tone: 'bad',
-		label: 'Needs a key',
-		detail: 'The server said 401.',
-		fix: SETTINGS,
-	});
-	expect(
-		showResult(failed({ ...error, missing: 'model', fix: SETTINGS })).label,
-	).toBe('Needs a model');
-	expect(
-		showResult(failed({ ...error, missing: undefined, fix: undefined })),
-	).toEqual({
-		tone: 'bad',
-		label: 'Could not transcribe',
-		detail: 'The server said 401.',
-	});
-});
-
-test('a failed step is bad, named for the step, and gives its own message', () => {
-	expect(
-		showResult(
-			failed({
-				name: 'TranscriptNotCopied',
-				message: 'denied',
-			}),
-		),
-	).toEqual({
-		tone: 'bad',
-		label: 'Saved, not copied',
-		detail: 'denied.',
-	});
-});
-
-test('no two failures read alike on the pill', () => {
-	const names = Object.keys(FAILURES) as DictationFailure['name'][];
-	const labels = names.map(
+	const labels = (
+		[
+			'RecordingNotStarted',
+			'RecordingNotFinished',
+			'RecordingNotStopped',
+			'RecordingNotSaved',
+			'RecordingNotDeleted',
+		] as const
+	).map(
 		(name) =>
-			showResult(failed({ name, message: 'x' } as DictationFailure)).label,
+			showOutcome({ failure: { name, message: 'x', fix: undefined } }).label,
 	);
-	expect(labels.every(Boolean)).toBe(true);
-	expect(new Set(labels).size).toBe(names.length);
+	expect(new Set(labels).size).toBe(5);
 });
 
 test('a microphone that would not open offers its settings', () => {
 	const fix = { label: 'Open settings', href: '/settings/microphone' };
 	expect(
-		showResult(
-			failed({ name: 'RecordingNotStarted', message: 'No microphone', fix }),
-		).fix,
+		showOutcome({
+			failure: { name: 'RecordingNotStarted', message: 'No microphone', fix },
+		}).fix,
 	).toEqual(fix);
 });
 
-test('every sample result has its own name and words to show', () => {
-	const labels = RESULT_SAMPLES.map((sample) => sample.label);
-	expect(new Set(labels).size).toBe(labels.length);
-	for (const { result } of RESULT_SAMPLES)
-		expect(showResult(result).label).toBeTruthy();
-	// Every failure is among them, so each is on the development page.
-	const failed = RESULT_SAMPLES.flatMap(({ result }) =>
-		result.kind === 'failed' ? [result.error.name] : [],
-	);
-	expect(new Set<string>(failed)).toEqual(new Set(Object.keys(FAILURES)));
+test('a recording step the microphone cut short says the microphone, not the recorder', () => {
+	for (const name of ['RecordingNotFinished', 'RecordingNotSaved'] as const)
+		expect(
+			showOutcome({
+				failure: { name, message: 'the recording could not be written' },
+				ended: 'streamFailed',
+			}),
+		).toMatchObject({ detail: 'Microphone stopped. Audio kept.' });
+	// Any other failure gives its own reason, which explains its label.
+	expect(
+		showOutcome({
+			failure: { name: 'RecordingNotStopped', message: 'It hung' },
+			ended: 'streamFailed',
+		}).detail,
+	).toBe('It hung.');
+});
+
+test("the latest take's recording reads as the recording does", () => {
+	const recording: Recording = {
+		status: 'copied',
+		durationMs: 1,
+		problem: 'NotPasted',
+		reason: 'macOS has not allowed pasting',
+	};
+	expect(showOutcome({ id: 'a', recording })).toEqual(showResult(recording));
 });

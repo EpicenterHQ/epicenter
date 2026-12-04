@@ -1,6 +1,6 @@
 /**
  * A Markdown file as front matter fields and a body, read and changed line
- * by line. The data handles use it, and Whispering imports it as
+ * by line. The data handles use it, and an app imports it as
  * `@epicenter/core/markdown`.
  *
  * A file has front matter when its first line is `---` and a later line is

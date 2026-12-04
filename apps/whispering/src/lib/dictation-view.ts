@@ -7,7 +7,8 @@
  * Screens run window actions by name through `perform`. The main window's
  * layout supplies the view and sends hold-to-talk key changes to dictation
  * directly. What became of a take is `outcome()` and `result(id)`, worded
- * by `showResult` in `take-result.ts`; nothing about a take is a toast.
+ * by `showOutcome` and `showResult` in `take-result.ts`; nothing about a
+ * take is a toast.
  *
  * Readers call the methods inside a template or `$derived`; each answers the
  * current value and Svelte tracks it.
@@ -16,7 +17,8 @@ import { createContext } from 'svelte';
 import type { InferErrors } from 'wellcrafted/error';
 import type { WindowActionName } from './actions';
 import type { DictationError } from './dictation.svelte';
-import type { Outcome, TakeResult } from './take-result';
+import type { Recording } from './platform/notes.ts';
+import type { Outcome } from './take-result';
 
 /** What started a take. */
 export type Trigger =
@@ -34,7 +36,7 @@ export type Take =
 
 /**
  * Why `textOf` has no text: no transcriber is set up, or the model or the
- * server answered an error. `fix` says where to repair it when Settings can.
+ * server answered an error.
  */
 export type TextFailure = Extract<
 	DictationFailure,
@@ -45,9 +47,10 @@ export type TextFailure = Extract<
 export type Fix = { label: string; href: string };
 
 /**
- * A failure of a take: the step, what went wrong at it, and where to fix
- * it when Settings can. The call that ran the step answers it, and it is
- * the take's result (`take-result.ts`).
+ * A failure a dictation call answers: the step, what went wrong at it, and
+ * where to fix it when Settings can. One that left no recording is also
+ * the latest take's outcome (`Unrecorded` in `take-result.ts`); what goes
+ * wrong once a recording is saved is in its `Recording`.
  */
 export type DictationFailure = InferErrors<typeof DictationError>;
 
@@ -83,13 +86,17 @@ export type DictationView = {
 	/** Whether the microphone has sent only silence for the last few seconds of this take. */
 	silent(): boolean;
 	/**
-	 * What became of the latest take, read from its recording's result, so
-	 * an earlier take that finishes later never covers it. Undefined before
-	 * the first take and once dismissed.
+	 * What became of the latest take: its recording's result, so an earlier
+	 * take that finishes later never covers it, or the failure of a take
+	 * that made no recording. Undefined before the first take and once
+	 * dismissed.
 	 */
 	outcome(): Outcome | undefined;
-	/** What became of the recording `id`'s take since the app opened. */
-	result(id: string): TakeResult | undefined;
+	/**
+	 * What became of the recording `id`, when it was worked on since the
+	 * app opened; its note says the same, and outlives the app (`resultOf`).
+	 */
+	result(id: string): Recording | undefined;
 	/** What dictation still needs; empty when everything is set. */
 	needs(): Need[];
 

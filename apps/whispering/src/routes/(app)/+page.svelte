@@ -13,7 +13,7 @@
 	import { formatDuration, usage } from '#lib/feed.ts';
 	import { modelDownloads } from '#lib/model-downloads.svelte.ts';
 	import { modelsQueries, recordingsQueries, settingsQueries } from '#lib/queries.ts';
-	import { showResult } from '#lib/take-result.ts';
+	import { resultOf, showResult } from '#lib/take-result.ts';
 	import AddSampleButton from './AddSampleButton.svelte';
 	import FirstRun from './FirstRun.svelte';
 	import NeedsLine from './NeedsLine.svelte';
@@ -29,7 +29,7 @@
 	const recent = $derived((list.data ?? []).slice(-3).reverse());
 	const latest = $derived(recent[0]);
 	const latestShown = $derived.by(() => {
-		const result = latest && dictation.result(latest.id);
+		const result = latest && resultOf(dictation.result(latest.id), latest.note);
 		return result && showResult(result);
 	});
 	const stats = $derived(usage(list.data ?? []));
@@ -117,20 +117,20 @@
 				<Button variant="link" size="sm" href="/recordings">All recordings</Button>
 			</div>
 
-			{#if latest.transcript && latestShown?.tone !== 'busy'}
+			{#if latest.text && latestShown?.tone !== 'busy'}
 				<div class="flex flex-col gap-2 px-4">
-					<p class="line-clamp-4 text-base leading-relaxed">{latest.transcript}</p>
+					<p class="line-clamp-4 text-base leading-relaxed">{latest.text}</p>
 					{#if latestShown && latestShown.tone !== 'good'}<ResultAlert shown={latestShown} />{/if}
 					<div class="flex items-center gap-2 text-xs text-muted-foreground">
 						<a class="hover:text-foreground" href="/recordings?id={encodeURIComponent(latest.id)}">
 							{latest.at?.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
-							{#if latest.durationMs !== undefined}· {formatDuration(latest.durationMs)}{/if}
+							{#if latest.note?.durationMs}· {formatDuration(latest.note.durationMs)}{/if}
 						</a>
 						<span class="ml-auto"></span>
-						{#if latest.original}
-							<CopyButton text={latest.original} size="sm" variant="ghost">Use original</CopyButton>
+						{#if latest.note?.original}
+							<CopyButton text={latest.note.original} size="sm" variant="ghost">Use original</CopyButton>
 						{/if}
-						<CopyButton text={latest.transcript} size="sm" variant="ghost">Copy</CopyButton>
+						<CopyButton text={latest.text} size="sm" variant="ghost">Copy</CopyButton>
 					</div>
 				</div>
 			{:else}

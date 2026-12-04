@@ -105,18 +105,18 @@ describe('usage', () => {
 		const day = new Date(2026, 4, 1, 9);
 		expect(
 			usage([
-				{ at: day, durationMs: 30_000, transcript: 'one two three four five' },
+				{ at: day, note: { durationMs: 30_000 }, text: 'one two three four five' },
 				{
 					at: new Date(2026, 4, 1, 17),
-					durationMs: 30_000,
-					transcript: ' six  seven ',
+					note: { durationMs: 30_000 },
+					text: ' six  seven ',
 				},
 				{
 					at: new Date(2026, 4, 2),
-					durationMs: undefined,
-					transcript: 'eight',
+					note: undefined,
+					text: 'eight',
 				},
-				{ at: undefined, durationMs: 60_000, transcript: '' },
+				{ at: undefined, note: { durationMs: 60_000 }, text: '' },
 			]),
 		).toEqual({ days: 2, words: 8, wordsPerMinute: 7 });
 	});

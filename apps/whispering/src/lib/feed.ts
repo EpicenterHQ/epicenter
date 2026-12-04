@@ -83,17 +83,18 @@ export function groupByDay<T extends { at: Date | undefined }>(
 export function usage(
 	recordings: {
 		at: Date | undefined;
-		durationMs: number | undefined;
-		transcript: string;
+		note: { durationMs: number } | undefined;
+		text: string;
 	}[],
 ): { days: number; words: number; wordsPerMinute: number | undefined } {
 	const days = new Set<string>();
 	let words = 0;
 	let timedWords = 0;
 	let timedMs = 0;
-	for (const { at, durationMs, transcript } of recordings) {
+	for (const { at, note, text } of recordings) {
+		const durationMs = note?.durationMs;
 		if (at) days.add(localDay(at));
-		const count = transcript.split(/\s+/).filter(Boolean).length;
+		const count = text.split(/\s+/).filter(Boolean).length;
 		words += count;
 		if (count && durationMs) {
 			timedWords += count;

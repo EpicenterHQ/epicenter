@@ -42,13 +42,42 @@ Whispering keeps its files in the app's local data directory.
 settings.json           one key per setting: what transcribes, the microphone, shortcuts, output, cleanup
 dictionary.txt          words to spell as written, and `heard -> written` fixes
 cleanup.md              your own cleanup prompt; without it, the built-in one
-recordings/<id>.md      the note: the text you got as the body; front matter holds
-                        durationMs, and `original` when cleanup changed the text
+recordings/<id>.md      the note: the text you got as the body; front matter says
+                        what became of the recording
 recordings/<id>.webm    the recording's audio
 ```
 
 A recording's id starts with the time it began, so a list of files sorts by
 time and a recording whose note never got written still has a time.
+
+A note's front matter is one JSON value per line, and its body is the text
+and nothing else:
+
+```md
+---
+status: "copied"
+durationMs: 4200
+original: "remind me to send the invoice b4 friday"
+problem: "NotPasted"
+reason: "macOS has not allowed pasting"
+---
+Remind me to send the invoice before Friday.
+```
+
+| `status` | The text | `problem`, when there is one |
+| --- | --- | --- |
+| `transcribing`, `cleaning` | not out yet | none |
+| `pasted` | was pasted where you were typing | `NotCleaned`, `CleanedNotSaved`, `MicrophoneEnded` |
+| `copied` | reached the clipboard | `NotPasted`, `NotCleaned`, `CleanedNotSaved`, `MicrophoneEnded` |
+| `kept` | was never made; the audio is kept | always one: `NoSpeech`, `NoTranscriber`, `Interrupted` |
+| `failed` | did not reach you | always one: `NotTranscribed`, `NoKey`, `NoModel`, `NotCopied` |
+
+`durationMs` is how long the audio plays. `original` is what the
+transcription server wrote, on a `pasted` or `copied` note whose text is no
+longer those words. `problem` is Whispering's name for the first thing that
+went wrong, and `reason` is the cause's own message, from a server or the
+system. A note from before there was a `status` has none and reads as
+`copied`.
 
 A model's file is not here either: it is in the Hugging Face cache
 (`~/.cache/huggingface/hub`), which other apps on the computer share.
@@ -82,8 +111,8 @@ src/
     run.ts                   finds, checks and runs an action by name; `call` answers the command
     dictation-view.ts        what a screen may know about dictation (`DictationView`)
     dictation.svelte.ts      live state and record → save → transcribe → clean up → deliver
-    take-result.ts           pure rules: what became of a take (`TakeResult`), and the words for it
-    take-result-samples.ts   one of every result and failure, keyed by the types, for the states page and tests
+    take-result.ts           pure rules: the words for what became of a recording (`Recording`), or of a take that made none
+    take-result-samples.ts   one of every status, problem and failure, keyed by the types, for the states page
     queries.ts               the cache: TanStack Query over data/, keys, models, and microphones
     model-downloads.svelte.ts  how far each model download is, for any screen
     data/
@@ -107,6 +136,7 @@ src-tauri/src/
   cli.rs                     the program from a terminal: sends a call to the open app and prints its answer
   outside.rs                 the socket file the command calls through: moves lines between a caller and the page
   files.rs                   reads many files in one call, sizes a directory, opens the folder
+  recordings.rs              a note's front matter (`Recording`), and the one reader and writer of notes
   keys.rs                    the Keychain
   servers.rs                 transcription and cleanup requests, with the key
   local.rs                   transcribes a recording or a file with a model on this computer
@@ -137,9 +167,48 @@ The layers answer different questions:
   id.** The audio is made with the recording and deleted with it, so
   `data/recordings.ts` owns both files. Refused: a `recordedAt` field in the
   note, which a crash before the note is written would lose.
-- **The desktop app reads every note in one Rust call (`files_read`).** A
-  list of hundreds of recordings takes one trip across the bridge. Refused:
-  one plugin-fs read per note.
+- **The desktop app reads every note in one Rust call (`recordings_read`).**
+  A list of hundreds of recordings takes one trip across the bridge.
+  Refused: one plugin-fs read per note.
+- **Rust is the only reader and writer of a note.** `recordings.rs` defines
+  the front matter once, as the `Recording` type; `recordings_read` answers
+  each note parsed into `{ id, recording, text }`, and `recording_write`
+  writes one whole from the same three. TypeScript gets the type generated
+  (`platform/bindings.gen.ts`, checked fresh by `cargo test`) and holds no
+  front matter parser. A write replaces the whole note, so a line added by
+  hand does not survive one. Refused: a parser on each side, which are two
+  definitions of one file.
+- **A note's front matter is one union on `status`.** `transcribing` and
+  `cleaning` are under way; `pasted` and `copied` say where the text went;
+  `kept` is audio with no text and nothing broken; `failed` is a step that
+  broke. The status says what happened to the text, and the tone a screen
+  shows comes from it alone: failed is bad, kept or any problem is worth
+  reading, and text that went out with no problem is good. Refused:
+  separate fields for each thing that can go wrong, which allowed
+  combinations no recording has.
+- **A recording carries at most one problem.** `problem` is the first thing
+  that went wrong, in the order things happen: the microphone ending the
+  recording, then cleanup, then the paste, then the save. `reason` is that
+  cause's own message. A note cannot record that it could not be written,
+  so `CleanedNotSaved`, and text that could not be saved at all (which
+  shows as `failed`, `NotTranscribed`), are known only until the app
+  closes. Refused: a list of problems, which every screen would have to
+  rank again.
+- **A note with no `status` reads as `copied`, and no note fails to read.**
+  A note written before there was a status always had its text on the
+  clipboard, and whether it was pasted is not known. An unknown status
+  reads as `copied` too, and a value that cannot be read costs that one
+  field its default: a length of 0, which no screen shows; no `original`,
+  `problem` or `reason`; `Interrupted` on a `kept` note and
+  `NotTranscribed` on a `failed` one. Nothing on disk is rewritten to
+  bring it up to date.
+- **A note left `transcribing` or `cleaning` by a session that ended reads
+  as kept and `Interrupted`.** The note says so from the moment the
+  recording stops, so a crash leaves a recording that says why it has no
+  text, with Transcribe beside it. The file itself is not rewritten
+  (`resultOf` in `take-result.ts`). Transcribing a saved recording again
+  writes nothing until there is new text, so a try that fails never erases
+  the text the note holds.
 - **`settings.json` changes through `settings.update(change)`, which reads
   the file, merges, and writes.** The file is the only copy, and the query
   cache reads it. Refused: a Svelte copy of the settings kept
@@ -340,9 +409,11 @@ apply again so the model cannot undo them.
   instructions. The text is saved before cleanup
   starts. Refused: waiting on a slow model, which stands between the person
   and their clipboard.
-- **The note's body is the text the person got; `original` is the server's
-  own words.** Search finds what was pasted, and a hand edit keeps the
-  original; a new transcript removes an `original` that no longer applies.
+- **The note's body is only the text the person got; `original` is the
+  server's own words.** Search finds what was pasted, and a hand edit keeps
+  the original; a new transcript removes an `original` that no longer
+  applies. The body is empty until there is text, holds the text from
+  before cleanup while cleanup runs, and never holds a reason or a status.
   Refused: a second file beside the note.
 - **The dictionary is `dictionary.txt`, one entry per line.** The extension
   says what the parser reads. As `.md`, a bullet or a heading would invite
@@ -390,14 +461,14 @@ apply again so the model cannot undo them.
   recording, as the note on its row, the alert in Home's Latest card and
   the alert in the reading pane. The main window is often
   hidden while a person dictates into another app, so a toast there is
-  unseen or repeats the pill. Dictation keeps one `TakeResult` per
-  recording since the app opened (`result(id)`), and `outcome()` reads
+  unseen or repeats the pill. What became of a recording is its
+  `Recording`, the value its note holds: dictation sets it in memory the
+  moment it is known (`result(id)`) and writes it to the note, and a screen
+  shows the one in memory, else the note's (`resultOf`). `outcome()` reads
   the latest take's, so an earlier take that finishes later never covers
-  a newer one's failure. A result is transcribing or cleaning up; delivered, with whatever went
-  wrong on the way (not pasted, not cleaned up, cleaned-up text not
-  saved); or failed, holding the error the call answered, with its name,
-  message and optional `fix` (a link into Settings). A result also says
-  when the microphone ended the take on its own. `showResult` in
+  a newer one's failure. A take that made no recording has only its
+  failure, with its name, message and optional `fix` (a link into
+  Settings). `showResult` in
   `take-result.ts` is the one function that words a result, as a tone, a
   few words, the reason and the fix, and every surface draws from it. The
   pill shows the words with the reason under them: a clean delivery steps
@@ -414,28 +485,30 @@ apply again so the model cannot undo them.
   be cut. The row and pane also offer "Use original" where cleanup
   changed the text. A take that made no recording (the microphone would not open, or
   its note could not be written) is a line at the top of every screen
-  until dismissed or the next take. A person's own edit clears the take's
-  result from its recording. Old
+  until dismissed or the next take. A person's own edit makes the text
+  theirs: the note keeps `pasted` or `copied`, or becomes `copied`, and
+  loses its problem. Old
   recordings that could not be deleted are one of Home's needs. A result
-  lives in memory: after a restart a recording with no text says only
-  "No transcript", which is true whether or not transcribing it was
-  tried. Toasts are for what a person clicked in the main
+  is in the note, so it is still on its recording after a restart; only
+  audio whose note was never written says "No transcript". Toasts are for
+  what a person clicked in the main
   window, such as Copy in the palette or saving a setting. With the pill
   turned off nothing floats, a take says nothing outside the main window,
   and its result is still on its recording. A caller outside the page
   gets the same answer a screen gets. Refused: a toast per outcome from
   the layout, which needed a notice listener and worded each outcome a
   second time; showing the pill for failures when it is turned off, which
-  is the pill a person said they did not want; and writing the result
-  into the note, a new field in the file for a reason that matters the
-  day it happens.
+  is the pill a person said they did not want; and keeping the result in
+  memory alone, which left a recording with no text saying only
+  "No transcript" after a restart, whether or not transcribing it was
+  tried.
 - **A shown reason is one short sentence, and the banner is at most two
   lines.** A result is a title and at most one reason, short enough for
   one line at the banner's width (about 60 characters). `take-result.ts` holds each
-  result's title, and the reason under it is the error's own message
-  from `dictation.svelte.ts`. When a
-  take has several reasons, `showResult` gives the first that explains
-  its title and drops the rest. When the microphone ended a take and
+  result's title, in one table keyed by status and problem, and the
+  reason under it is the recording's `reason`, the cause's own message,
+  or ours for a problem that has none. A recording has one problem and so
+  one reason. When the microphone ended a take and
   finishing or saving the recording then failed, the reason is the
   microphone's cause alone and the step's own message goes to the
   console. "Audio kept" is true there too: the recorder never
@@ -448,8 +521,9 @@ apply again so the model cannot undo them.
 - **Every state a take can show is one development page, drawn from
   plain data.** `States.svelte` gives the real `Pill`, `ResultAlert` and
   `RecordingRow` the samples in `take-result-samples.ts`, whose tables are
-  keyed by the failure names, the result kinds, the reasons a microphone
-  ends a take and the steps of a take, so a new one does not compile
+  keyed by status and problem, the names of the failures that make no
+  recording, the reasons a microphone ends a take and the steps of a
+  take, so a new one does not compile
   until it has a sample and is then on the page. It needs no microphone
   and no made-up dictation, because `showResult` and the pill's drawing
   read nothing live. The layout shows it at `/?states`, reached from the
