@@ -11,7 +11,6 @@ macro_rules! timing_note {
 
 use super::catalog::{installed_model_path, supports_language};
 use super::error::{error_chain_message, TranscriptionError};
-use super::settings::{LocalTranscriptionSettings, UnloadPolicy};
 use super::{AppliedHints, TranscriptionHints, TranscriptionOutcome};
 use log::{debug, info, warn};
 use std::path::{Path, PathBuf};
@@ -43,11 +42,11 @@ struct ResolvedModel {
     supports_language: bool,
 }
 
-/// Owns the resident model's lifecycle: the loaded model and the unload-policy
-/// clock, plus the host-owned settings that hold the policy. The cache
-/// owns native mechanism only; the settings store owns the values. They share
-/// the struct because every command that touches one touches the other, and
-/// there is exactly one of each per device.
+/// How long after its last transcription the resident model is dropped.
+const IDLE_UNLOAD: Duration = Duration::from_secs(5 * 60);
+
+/// Owns the resident model's lifecycle: the loaded model and the clock that
+/// drops it once it has sat idle for [`IDLE_UNLOAD`].
 #[derive(Clone)]
 pub struct ModelCache {
     /// The currently-resident model and the path it was loaded from. The mutex
@@ -60,29 +59,14 @@ pub struct ModelCache {
     /// Atomic so the idle watcher can read it without contending with the
     /// cache mutex during long inference.
     last_activity_ms: Arc<AtomicU64>,
-
-    /// The host's device-local settings: when to drop the resident model. Read
-    /// at the point of use on every transcription and idle tick.
-    settings: Arc<LocalTranscriptionSettings>,
 }
 
 impl ModelCache {
-    pub fn new(settings: LocalTranscriptionSettings) -> Self {
+    pub fn new() -> Self {
         Self {
             cached: Arc::new(Mutex::new(None)),
             last_activity_ms: Arc::new(AtomicU64::new(now_millis())),
-            settings: Arc::new(settings),
         }
-    }
-
-    /// The host-owned settings store, for a host that reads or sets the
-    /// unload policy.
-    pub fn settings(&self) -> &LocalTranscriptionSettings {
-        &self.settings
-    }
-
-    fn current_policy(&self) -> UnloadPolicy {
-        self.settings.unload_policy()
     }
 
     /// Resolve an explicitly named catalog model: unknown and uninstalled
@@ -132,7 +116,6 @@ impl ModelCache {
             return Ok(TranscriptionOutcome::EmptyAudio);
         }
         let (text, applied) = self.run_loaded(&model, &hints, &sanitize_samples(samples))?;
-        self.evict_if_immediate();
         Ok(TranscriptionOutcome::Transcribed {
             text,
             model_id: model.id,
@@ -239,26 +222,11 @@ impl ModelCache {
         self.last_activity_ms.store(now_millis(), Ordering::Relaxed);
     }
 
-    /// Drop the resident model now if the current policy is `Immediately`.
-    /// Called at the end of every successful transcription.
-    fn evict_if_immediate(&self) {
-        if !matches!(self.current_policy(), UnloadPolicy::Immediately) {
-            return;
-        }
-        if let Some(path) = self.try_unload() {
-            debug!(
-                "[Transcription] unloaded model (immediate): {}",
-                path.display()
-            );
-        }
-    }
-
     /// Drop the resident model if the cache isn't mid-transcription, returning
     /// the path it unloaded (or `None` when busy or already empty). Uses
     /// `try_lock` so it never blocks behind an in-flight run: a busy cache keeps
     /// its model, which the next transcription reloads against its per-call spec
-    /// anyway. Both eviction policies (immediate and idle) unload through here,
-    /// so the lock discipline lives in one place and each caller logs its reason.
+    /// anyway.
     fn try_unload(&self) -> Option<PathBuf> {
         let mut guard = self.cached.try_lock().ok()?;
         guard.take().map(|cached| cached.path)
@@ -280,13 +248,10 @@ impl ModelCache {
     }
 
     fn tick_idle(&self) {
-        let Some(timeout) = idle_timeout_for(self.current_policy()) else {
-            return;
-        };
         let idle = Duration::from_millis(
             now_millis().saturating_sub(self.last_activity_ms.load(Ordering::Relaxed)),
         );
-        if idle < timeout {
+        if idle < IDLE_UNLOAD {
             return;
         }
         // A long transcription in progress just postpones eviction to the next
@@ -483,14 +448,6 @@ fn sanitize_samples(mut samples: Vec<f32>) -> Vec<f32> {
     samples
 }
 
-fn idle_timeout_for(policy: UnloadPolicy) -> Option<Duration> {
-    match policy {
-        UnloadPolicy::Never | UnloadPolicy::Immediately => None,
-        UnloadPolicy::AfterFiveMinutes => Some(Duration::from_secs(5 * 60)),
-        UnloadPolicy::AfterThirtyMinutes => Some(Duration::from_secs(30 * 60)),
-    }
-}
-
 fn now_millis() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -540,10 +497,7 @@ mod tests {
 
     #[test]
     fn unknown_explicit_model_is_refused_before_audio_is_decoded() {
-        let directory = tempfile::tempdir().unwrap();
-        let cache = ModelCache::new(LocalTranscriptionSettings::load(
-            directory.path().join("local-transcription.json"),
-        ));
+        let cache = ModelCache::new();
         // Decoding these bytes would answer AudioReadError.
         assert!(matches!(
             cache.transcribe_bytes(
@@ -611,24 +565,6 @@ mod tests {
         assert!(
             !encoded.contains("modelId") && !encoded.contains("applied"),
             "empty audio must not attribute a model or hints: {encoded}"
-        );
-    }
-
-    #[test]
-    fn idle_timeout_is_none_for_non_timed_policies() {
-        assert!(idle_timeout_for(UnloadPolicy::Never).is_none());
-        assert!(idle_timeout_for(UnloadPolicy::Immediately).is_none());
-    }
-
-    #[test]
-    fn idle_timeout_matches_minutes() {
-        assert_eq!(
-            idle_timeout_for(UnloadPolicy::AfterFiveMinutes),
-            Some(Duration::from_secs(300))
-        );
-        assert_eq!(
-            idle_timeout_for(UnloadPolicy::AfterThirtyMinutes),
-            Some(Duration::from_secs(1800))
         );
     }
 
@@ -711,12 +647,7 @@ mod explicit_inference_evidence {
             .expect("fixture audio");
         let invalid: &[u8] = b"invalid audio";
         let empty: &[u8] = b"";
-        let path = std::env::temp_dir().join(format!(
-            "epicenter-native-evidence-{}.json",
-            std::process::id()
-        ));
-        assert!(!path.exists());
-        let cache = ModelCache::new(LocalTranscriptionSettings::load(path.clone()));
+        let cache = ModelCache::new();
         let id = "handy-computer/whisper-tiny-gguf@main/whisper-tiny-Q8_0.gguf";
         assert!(cache
             .transcribe_bytes("unknown".into(), &audio, TranscriptionHints::default())
@@ -757,6 +688,5 @@ mod explicit_inference_evidence {
         assert_eq!(model_id, id);
         assert_eq!(applied.language.as_deref(), Some("en"));
         assert!(applied.initial_prompt);
-        assert!(!path.exists());
     }
 }

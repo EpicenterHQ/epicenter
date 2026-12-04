@@ -1,5 +1,5 @@
-//! The plugin driven through the mock runtime: where settings live, lazy
-//! cache creation, and what the commands refuse.
+//! The plugin driven through the mock runtime: lazy cache creation, and what
+//! the commands refuse.
 
 use super::*;
 use serde_json::{json, Value};
@@ -76,20 +76,13 @@ fn state(app: &App<MockRuntime>) -> tauri::State<'_, PluginState> {
 }
 
 #[test]
-fn settings_live_in_the_app_s_local_directory_and_the_cache_is_lazy() {
+fn the_cache_is_made_on_first_use() {
     let fixture = fixture();
     let app = &fixture.app;
-    let own = app.path().app_local_data_dir().unwrap();
-    assert!(own.ends_with(IDENTIFIER), "{}", own.display());
-    assert_eq!(
-        state(app).settings_path,
-        own.join(SETTINGS_DIR).join(SETTINGS_FILE)
-    );
     assert!(state(app).cache.lock().unwrap().is_none());
 
-    let first = model_cache(app.handle()).unwrap();
-    let second = model_cache(app.handle()).unwrap();
-    assert!(std::ptr::eq(first.settings(), second.settings()));
+    model_cache(app.handle()).unwrap();
+    assert!(state(app).cache.lock().unwrap().is_some());
 }
 
 #[test]
