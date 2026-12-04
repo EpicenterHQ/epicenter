@@ -63,7 +63,7 @@ import type { Home } from './home.ts';
 import { lockHome } from './home-lock.ts';
 import { createMcp } from './mcp.ts';
 import { stderrJsonLines, writeErr } from './output.ts';
-import { loadProgram, type Program } from './program.ts';
+import { holdsRecords, loadProgram, type Program } from './program.ts';
 import { callAction } from './run.ts';
 import { startSchedules } from './schedules.ts';
 
@@ -236,10 +236,17 @@ const uiPolicy = (host: string, app: string) =>
 
 /**
  * The built file `encoded` names in the UI folder `ui`, or 404 when there is
- * none. A link is followed only while it stays in that folder, so a link
- * cannot make a file elsewhere in the home a trusted page.
+ * none or the folder now holds the home `home`'s records. A link is followed
+ * only while it stays in that folder, so a link cannot make a file elsewhere
+ * in the home a trusted page.
  */
-async function sendUi(ui: string, encoded: string, policy: string) {
+async function sendUi(
+	ui: string,
+	home: string,
+	encoded: string,
+	policy: string,
+) {
+	if (holdsRecords(ui, home)) return notFound();
 	// `resolve` drops a trailing slash, which `inside` would otherwise never match.
 	const path = inside(resolve(ui), encoded);
 	if (path === undefined) return notFound();
@@ -301,7 +308,12 @@ function createRoute(
 					headers: { location: `/apps/${app}/` },
 				});
 			const file = pathname.slice(`/apps/${app}/`.length) || 'index.html';
-			return sendUi(ui, file, uiPolicy(request.headers.get('host') ?? '', app));
+			return sendUi(
+				ui,
+				folder,
+				file,
+				uiPolicy(request.headers.get('host') ?? '', app),
+			);
 		}
 		if (first === 'files') {
 			if (method !== 'GET' && method !== 'HEAD')
@@ -471,7 +483,9 @@ export async function serveHome(home: Home): Promise<Answer> {
 				fetch: createHandler(home, loading.promise, () => schedules?.list()),
 				error: (error) => {
 					serveLog.error(ServeError.Unanswered({ cause: error }));
-					return new Response('serve could not answer', { status: 500 });
+					return sandboxed(
+						new Response('serve could not answer', { status: 500 }),
+					);
 				},
 			}),
 		catch: (cause) =>

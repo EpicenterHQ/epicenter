@@ -69,17 +69,22 @@ function real(path: string): string {
 }
 
 /**
- * What serve refuses in an app's `ui`, or undefined. A page there may call
- * every action, so a folder that holds the home's records, or the home
- * itself, would trust whatever is saved in it, such as an attachment. Links
- * are followed before comparing.
+ * Whether the UI folder `ui` is the home `home`, holds it, or is in or
+ * around its data/. A page there may call every action, so such a folder
+ * would trust whatever is saved in it, such as an attachment. Links are
+ * followed before comparing, so serve asks again on every request: a folder
+ * that became a link since serve loaded is caught then.
  */
+export function holdsRecords(ui: string, home: string) {
+	const [folder, root, data] = [real(ui), real(home), real(join(home, 'data'))];
+	return within(folder, root) || within(data, folder) || within(folder, data);
+}
+
+/** What serve refuses in an app's `ui`, or undefined. */
 function uiProblem(name: string, ui: unknown, home?: string) {
 	if (typeof ui !== 'string' || !isAbsolute(ui))
 		return `apps.${name}.ui must be an absolute path, such as join(import.meta.dir, 'ui/dist')`;
-	if (home === undefined) return undefined;
-	const [folder, root, data] = [real(ui), real(home), real(join(home, 'data'))];
-	if (within(folder, root) || within(data, folder) || within(folder, data))
+	if (home !== undefined && holdsRecords(ui, home))
 		return `apps.${name}.ui must be a build folder, not the home or a folder in or around its data/`;
 	return undefined;
 }
