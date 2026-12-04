@@ -226,7 +226,10 @@ function inside(root: string, encoded: string) {
 const uiPolicy = (host: string, app: string) =>
 	[
 		"frame-ancestors 'self'",
-		`script-src ${host}/apps/${app}/`,
+		// A Host the guards pass may still hold `;` or `,`, which would add a source.
+		/^[a-z0-9.-]+(?::\d+)?$/i.test(host)
+			? `script-src ${host}/apps/${app}/`
+			: "script-src 'none'",
 		"object-src 'none'",
 		"base-uri 'none'",
 	].join('; ');
@@ -237,7 +240,8 @@ const uiPolicy = (host: string, app: string) =>
  * cannot make a file elsewhere in the home a trusted page.
  */
 async function sendUi(ui: string, encoded: string, policy: string) {
-	const path = inside(ui, encoded);
+	// `resolve` drops a trailing slash, which `inside` would otherwise never match.
+	const path = inside(resolve(ui), encoded);
 	if (path === undefined) return notFound();
 	const [real, root] = await Promise.all([
 		realpath(path).catch(() => undefined),
@@ -413,20 +417,9 @@ export function createHandler(
  * a file do. A route added later is then powerless by default, not trusted.
  */
 function sandboxed(response: Response) {
-	if (response.headers.has('content-security-policy')) return response;
-	try {
+	if (!response.headers.has('content-security-policy'))
 		response.headers.set('content-security-policy', 'sandbox');
-		return response;
-	} catch {
-		// Headers a fetch answered with cannot change; copy them.
-		const headers = new Headers(response.headers);
-		headers.set('content-security-policy', 'sandbox');
-		return new Response(response.body, {
-			status: response.status,
-			statusText: response.statusText,
-			headers,
-		});
-	}
+	return response;
 }
 
 /**

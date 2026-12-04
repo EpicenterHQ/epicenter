@@ -4,7 +4,8 @@
  * anything serve refuses (`programOf`), leaves serve with no apps and
  * that one problem. To run changed code, restart serve.
  */
-import { isAbsolute, join, relative, sep } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { TSchema } from 'typebox';
 import { Compile, type Validator } from 'typebox/compile';
@@ -57,17 +58,28 @@ const within = (outer: string, inner: string) => {
 	return path === '' || (!path.startsWith('..') && !isAbsolute(path));
 };
 
+/** `path` with its links followed as far as they exist, so a link cannot hide where it leads. */
+function real(path: string): string {
+	try {
+		return realpathSync(path);
+	} catch {
+		const parent = resolve(path, '..');
+		return parent === path ? path : join(real(parent), relative(parent, path));
+	}
+}
+
 /**
  * What serve refuses in an app's `ui`, or undefined. A page there may call
  * every action, so a folder that holds the home's records, or the home
- * itself, would trust whatever is saved in it, such as an attachment.
+ * itself, would trust whatever is saved in it, such as an attachment. Links
+ * are followed before comparing.
  */
 function uiProblem(name: string, ui: unknown, home?: string) {
 	if (typeof ui !== 'string' || !isAbsolute(ui))
 		return `apps.${name}.ui must be an absolute path, such as join(import.meta.dir, 'ui/dist')`;
 	if (home === undefined) return undefined;
-	const data = join(home, 'data');
-	if (within(ui, home) || within(data, ui) || within(ui, data))
+	const [folder, root, data] = [real(ui), real(home), real(join(home, 'data'))];
+	if (within(folder, root) || within(data, folder) || within(folder, data))
 		return `apps.${name}.ui must be a build folder, not the home or a folder in or around its data/`;
 	return undefined;
 }
