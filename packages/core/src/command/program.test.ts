@@ -57,3 +57,30 @@ test('serve refuses an app that is not one, an action not made by defineAction, 
 	);
 	expect(problems[2]).toBe('apps.counter.plain must be made with defineAction');
 });
+
+test('serve refuses a ui that is not an absolute path, or that is the home or holds or sits in its records', () => {
+	const home = '/home/owner';
+	const withUi = (ui: unknown) =>
+		programOf(
+			{ apps: { notes: { description: 'Notes', actions: { count }, ui } } },
+			home,
+		).problem?.split('\n') ?? [];
+	expect(withUi('/home/owner/apps/notes/ui/dist')).toEqual([]);
+	expect(withUi(undefined)).toEqual([]);
+	expect(withUi('ui/dist')).toEqual([
+		"apps.notes.ui must be an absolute path, such as join(import.meta.dir, 'ui/dist')",
+	]);
+	const refused = [
+		'apps.notes.ui must be a build folder, not the home or a folder in or around its data/',
+	];
+	for (const ui of [
+		'/home/owner',
+		'/home',
+		'/home/owner/data',
+		'/home/owner/data/pages',
+		'/home/owner/data/../data/x',
+	])
+		expect(withUi(ui)).toEqual(refused);
+	// A sibling whose name starts like data/ is not inside it.
+	expect(withUi('/home/owner/database-ui')).toEqual([]);
+});

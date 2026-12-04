@@ -5,7 +5,7 @@
  * POST /                        MCP, one tool per action
  * GET  /actions/                every app, action, description and input schema
  * POST /actions/<app>/<action>  run one action; the body is its input as JSON
- * GET  /apps/<app>/<file>       the app's built UI, from apps/<app>/ui/dist/
+ * GET  /apps/<app>/<file>       the app's built UI, from the folder it names as `ui`
  * GET  /files/<path>            a file in the home, or a folder's list
  * ```
  *
@@ -31,14 +31,21 @@
  * - An `Origin`, when there is one, must be that same host, so another site
  *   cannot run an action.
  *
+ * Every page shares one origin, so the browser draws one line: a page sent
+ * without a sandbox may call every action, and a sandboxed one may call
+ * none. Only an app's UI is sent without one. Everything else carries
+ * `sandbox`, and a file `/files/` sends runs its scripts on an origin of its
+ * own, whose `Origin: null` the guards refuse. A UI's scripts may come only
+ * from its own folder, so a file saved in the home cannot run as one.
+ *
  * A request from the command also names its home, and serve refuses one for
  * another home with 409.
  */
 
 import { realpathSync } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { realpath, stat } from 'node:fs/promises';
 import { isIP } from 'node:net';
-import { join, resolve, sep } from 'node:path';
+import { resolve, sep } from 'node:path';
 import { pipeline, Readable } from 'node:stream';
 import { createGzip, constants as zlib } from 'node:zlib';
 import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
@@ -209,15 +216,40 @@ function inside(root: string, encoded: string) {
 	}
 }
 
-/** Another site may not frame a UI and trick a click. */
-const UI_HEADERS = { 'content-security-policy': "frame-ancestors 'self'" };
+/**
+ * A UI page's policy. Another site may not frame it and trick a click. Its
+ * scripts, workers included, come only from its own folder's address, so a
+ * script saved anywhere else in the home, which `/files/` would send from
+ * the same origin, cannot run as the UI. `host` is the request's, which a
+ * guard has already checked.
+ */
+const uiPolicy = (host: string, app: string) =>
+	[
+		"frame-ancestors 'self'",
+		`script-src ${host}/apps/${app}/`,
+		"object-src 'none'",
+		"base-uri 'none'",
+	].join('; ');
 
-/** The built file at `path`, or 404 when there is none. */
-async function sendUi(path: string | undefined) {
+/**
+ * The built file `encoded` names in the UI folder `ui`, or 404 when there is
+ * none. A link is followed only while it stays in that folder, so a link
+ * cannot make a file elsewhere in the home a trusted page.
+ */
+async function sendUi(ui: string, encoded: string, policy: string) {
+	const path = inside(ui, encoded);
 	if (path === undefined) return notFound();
-	const found = await stat(path).catch(() => undefined);
+	const [real, root] = await Promise.all([
+		realpath(path).catch(() => undefined),
+		realpath(ui).catch(() => undefined),
+	]);
+	if (real === undefined || root === undefined) return notFound();
+	if (!real.startsWith(root + sep)) return notFound();
+	const found = await stat(real).catch(() => undefined);
 	if (!found?.isFile()) return notFound();
-	return new Response(Bun.file(path), { headers: UI_HEADERS });
+	return new Response(Bun.file(real), {
+		headers: { 'content-security-policy': policy },
+	});
 }
 
 /**
@@ -253,16 +285,19 @@ function createRoute(
 		if (first === 'apps' && app !== undefined) {
 			if (method !== 'GET' && method !== 'HEAD')
 				return methodNotAllowed('GET, HEAD');
-			if (!isName(app) || !Object.hasOwn(program.apps, app)) return notFound();
+			const ui =
+				isName(app) && Object.hasOwn(program.apps, app)
+					? program.apps[app]?.ui
+					: undefined;
+			if (ui === undefined) return notFound();
 			// A UI's URLs are relative, so they resolve only under the slash.
 			if (action === undefined)
 				return new Response(null, {
 					status: 308,
 					headers: { location: `/apps/${app}/` },
 				});
-			const dist = join(folder, 'apps', app, 'ui', 'dist');
 			const file = pathname.slice(`/apps/${app}/`.length) || 'index.html';
-			return sendUi(inside(dist, file));
+			return sendUi(ui, file, uiPolicy(request.headers.get('host') ?? '', app));
 		}
 		if (first === 'files') {
 			if (method !== 'GET' && method !== 'HEAD')
@@ -368,7 +403,30 @@ export function createHandler(
 		createRoute(loaded, home.folder, listSchedules),
 	);
 	return async (request: Request) =>
-		guard(request, home) ?? gzipped(request, await (await route)(request));
+		sandboxed(
+			guard(request, home) ?? gzipped(request, await (await route)(request)),
+		);
+}
+
+/**
+ * `response` with `sandbox` unless it names its own policy, as a UI page and
+ * a file do. A route added later is then powerless by default, not trusted.
+ */
+function sandboxed(response: Response) {
+	if (response.headers.has('content-security-policy')) return response;
+	try {
+		response.headers.set('content-security-policy', 'sandbox');
+		return response;
+	} catch {
+		// Headers a fetch answered with cannot change; copy them.
+		const headers = new Headers(response.headers);
+		headers.set('content-security-policy', 'sandbox');
+		return new Response(response.body, {
+			status: response.status,
+			statusText: response.statusText,
+			headers,
+		});
+	}
 }
 
 /**

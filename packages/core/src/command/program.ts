@@ -4,7 +4,7 @@
  * anything serve refuses (`programOf`), leaves serve with no apps and
  * that one problem. To run changed code, restart serve.
  */
-import { join, sep } from 'node:path';
+import { isAbsolute, join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { TSchema } from 'typebox';
 import { Compile, type Validator } from 'typebox/compile';
@@ -48,19 +48,41 @@ export async function loadProgram(folder: string): Promise<Program> {
 			Err(`epicenter.ts did not load: ${fromHome(extractErrorMessage(cause))}`),
 	});
 	if (error !== null) return refused(error);
-	return programOf(module.default);
+	return programOf(module.default, folder);
+}
+
+/** Whether `inner` is `outer` or inside it. */
+const within = (outer: string, inner: string) => {
+	const path = relative(outer, inner);
+	return path === '' || (!path.startsWith('..') && !isAbsolute(path));
+};
+
+/**
+ * What serve refuses in an app's `ui`, or undefined. A page there may call
+ * every action, so a folder that holds the home's records, or the home
+ * itself, would trust whatever is saved in it, such as an attachment.
+ */
+function uiProblem(name: string, ui: unknown, home?: string) {
+	if (typeof ui !== 'string' || !isAbsolute(ui))
+		return `apps.${name}.ui must be an absolute path, such as join(import.meta.dir, 'ui/dist')`;
+	if (home === undefined) return undefined;
+	const data = join(home, 'data');
+	if (within(ui, home) || within(data, ui) || within(ui, data))
+		return `apps.${name}.ui must be a build folder, not the home or a folder in or around its data/`;
+	return undefined;
 }
 
 /**
  * The program in what `epicenter.ts` default-exported, with each action's
  * input schema compiled, or what serve refuses in it, one sentence each: no
  * `apps` object, an app or action name that is not a name, an app that is
- * not `{ description, actions }`, an action that is not a function, or an
+ * not `{ description, actions }`, an action that is not a function, an
  * input schema TypeBox cannot compile, such as a raw `pattern` that is not
- * a regular expression. An MCP tool is `<app>_<action>`, so a name with
- * `_` would be read wrongly.
+ * a regular expression, or a `ui` that is not an absolute path or that is
+ * the home `home` or holds its records. An MCP tool is `<app>_<action>`, so
+ * a name with `_` would be read wrongly.
  */
-export function programOf(exported: unknown): Program {
+export function programOf(exported: unknown, home?: string): Program {
 	const apps = isPlainObject(exported) ? exported.apps : undefined;
 	if (!isPlainObject(apps))
 		return refused(
@@ -79,6 +101,10 @@ export function programOf(exported: unknown): Program {
 				`apps.${name} must be what its app returns: { description, actions }`,
 			);
 			continue;
+		}
+		if ((app as Partial<App>).ui !== undefined) {
+			const problem = uiProblem(name, (app as Partial<App>).ui, home);
+			if (problem !== undefined) problems.push(problem);
 		}
 		for (const [action, run] of Object.entries(actions)) {
 			if (!isName(action))
