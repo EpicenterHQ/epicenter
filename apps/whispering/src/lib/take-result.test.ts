@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { Recording } from './platform/notes.ts';
-import { resultOf, showOutcome, showResult } from './take-result';
+import { showOutcome, showResult } from './take-result';
 
 const SETTINGS = {
 	label: 'Set up transcription',
@@ -20,14 +20,6 @@ test('the tone comes from the status and whether there is a problem', () => {
 		expect(tone({ status: 'pasted', durationMs, problem })).toBe('warn');
 		expect(tone({ status: 'copied', durationMs, problem })).toBe('warn');
 	}
-	expect(
-		tone({
-			status: 'copied',
-			durationMs,
-			problem: 'TextNotSaved',
-			reason: 'x',
-		}),
-	).toBe('warn');
 	for (const problem of ['NoSpeech', 'NoTranscriber', 'DiskFull'] as const)
 		expect(tone({ status: 'kept', durationMs, problem })).toBe('warn');
 	for (const problem of ['NotTranscribed', 'NoKey', 'NotCopied'] as const)
@@ -131,40 +123,6 @@ test('a transcription failure Settings can repair names what is missing and link
 			reason: 'The server said 500',
 		}).fix,
 	).toBeUndefined();
-});
-
-test('text that went out while its note could not be written says which text the note lacks', () => {
-	const unsaved = {
-		status: 'pasted',
-		durationMs: 1,
-		reason: 'Disk full',
-	} as const;
-	expect(showResult({ ...unsaved, problem: 'TextNotSaved' } as const)).toEqual({
-		tone: 'warn',
-		label: 'Pasted, not saved',
-		detail: 'Disk full.',
-	});
-	expect(
-		showResult({ ...unsaved, problem: 'CleanedNotSaved' } as const).label,
-	).toBe('Pasted, cleanup not saved');
-});
-
-test('a note left unfinished by a session that ended reads as interrupted, and a live result wins', () => {
-	const note: Recording = { status: 'cleaning', durationMs: 4200 };
-	expect(resultOf(undefined, note)).toEqual({
-		status: 'kept',
-		durationMs: 4200,
-		problem: 'Interrupted',
-	});
-	expect(
-		resultOf(undefined, { status: 'transcribing', durationMs: 7 }),
-	).toEqual({ status: 'kept', durationMs: 7, problem: 'Interrupted' });
-	// Dictation is working on it now, so it is what its note says.
-	expect(resultOf(note, note)).toBe(note);
-	const copied: Recording = { status: 'copied', durationMs: 4200 };
-	expect(resultOf(undefined, copied)).toBe(copied);
-	expect(resultOf(copied, note)).toBe(copied);
-	expect(resultOf(undefined, undefined)).toBeUndefined();
 });
 
 test('a take that made no recording is bad, named for the step, and gives its own message', () => {

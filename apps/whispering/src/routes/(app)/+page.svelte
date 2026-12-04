@@ -12,7 +12,7 @@
 	import { formatDuration, usage } from '#lib/feed.ts';
 	import { modelDownloads } from '#lib/model-downloads.svelte.ts';
 	import { modelsQueries, recordingsQueries, settingsQueries } from '#lib/queries.ts';
-	import { resultOf, showResult } from '#lib/take-result.ts';
+	import { showResult } from '#lib/take-result.ts';
 	import AddSampleButton from './AddSampleButton.svelte';
 	import FirstRun from './FirstRun.svelte';
 	import NeedsLine from './NeedsLine.svelte';
@@ -27,10 +27,7 @@
 	/** Newest first; the list arrives oldest first. */
 	const recent = $derived((list.data ?? []).slice(-3).reverse());
 	const latest = $derived(recent[0]);
-	const latestShown = $derived.by(() => {
-		const result = latest && resultOf(dictation.result(latest.id), latest.note);
-		return result && showResult(result);
-	});
+	const latestShown = $derived(latest?.note && showResult(latest.note));
 	const stats = $derived(usage(list.data ?? []));
 	const chosen = $derived(transcriber.data);
 	const models = createQuery(() => modelsQueries.list());

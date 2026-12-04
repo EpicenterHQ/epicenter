@@ -1,21 +1,12 @@
 /**
- * A recording's note, `recordings/<id>.md`, read and written by Rust
- * (`recordings.rs`), which holds the one definition of its front matter.
- * Nothing here parses or writes a note's text: `Recording` is generated
- * from the Rust type, and a read answers each note already parsed.
+ * A recording's note, `recordings/<id>.md`, as the page sees it. Rust reads
+ * and writes every note (`recordings.rs`, `worker.rs`) and holds the one
+ * definition of its front matter; these are the generated types, as a note
+ * reads.
  */
-import {
-	commands,
-	type KeptProblem,
-	type Note_Serialize,
-	type Recording_Serialize,
-} from './bindings.gen.ts';
+import type { KeptProblem, Recording_Serialize } from './bindings.gen.ts';
 
-/**
- * A note's front matter: what became of the recording, by `status`. It is
- * the type as a note reads, plain strings and numbers, which a write takes
- * too.
- */
+/** A note's front matter: what became of the recording, by `status`. */
 export type Recording = Recording_Serialize;
 
 /**
@@ -26,15 +17,3 @@ export type EndedProblem = Exclude<
 	KeptProblem,
 	'NoSpeech' | 'NoTranscriber' | 'Interrupted'
 >;
-
-/** A note as read: the recording's id, its front matter and its text. */
-export type Note = Note_Serialize;
-
-export const notes = {
-	/** The note of each recording of `ids` that has one, every one in one call. */
-	read: (ids: readonly string[]) => commands.recordingsRead([...ids]),
-
-	/** Write the note of the recording `id`, replacing the one there. */
-	write: ({ id, recording, text }: Note) =>
-		commands.recordingWrite(id, recording, text),
-};

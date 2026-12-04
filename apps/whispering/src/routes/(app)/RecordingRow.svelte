@@ -4,8 +4,8 @@
 	links to the recording in Recordings, so the address names the open one.
 
 	What became of it shows with it, in the words `showResult` gives the pill
-	too: what dictation holds while it works on it, else what its note says
-	(`resultOf`), so the result is still there after a restart. Transcribing
+	too: what its note says, which the worker writes at each step, so the
+	result is still there after a restart. Transcribing
 	or cleaning up shows in place of the text; with no text, why not, as the
 	line itself, the reason and the fix under it; and under a line of text,
 	how it went out another way than asked. Audio with no note says only
@@ -19,9 +19,8 @@
 	import { Spinner } from '@epicenter/ui/spinner';
 	import { cn } from '@epicenter/ui/utils';
 	import type { SavedRecording } from '#lib/data/recordings.ts';
-	import { getDictation } from '#lib/dictation-view.ts';
 	import { excerpt, formatDuration } from '#lib/feed.ts';
-	import { type LiveRecording, resultOf, showResult } from '#lib/take-result.ts';
+	import { showResult } from '#lib/take-result.ts';
 	import ToneIcon from '../ToneIcon.svelte';
 
 	let {
@@ -29,7 +28,6 @@
 		query = '',
 		selected = false,
 		copy = false,
-		result,
 		class: className,
 	}: {
 		recording: SavedRecording;
@@ -38,16 +36,10 @@
 		selected?: boolean;
 		/** Offer Copy at the end of the line, and the original where cleanup changed the text. */
 		copy?: boolean;
-		/** What became of it, when the caller says; else what dictation holds, else its note. */
-		result?: LiveRecording;
 		class?: string;
 	} = $props();
 
-	const dictation = getDictation();
-	const shown = $derived.by(() => {
-		const became = result ?? resultOf(dictation.result(recording.id), recording.note);
-		return became && showResult(became);
-	});
+	const shown = $derived(recording.note && showResult(recording.note));
 	/** What is worth saying about a take that is over: one that went wrong, or another way than asked. */
 	const noted = $derived(shown && shown.tone !== 'busy' && shown.tone !== 'good' ? shown : undefined);
 	const time = $derived(

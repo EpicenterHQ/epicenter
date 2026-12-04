@@ -15,6 +15,7 @@
 	import { toastOnError } from '@epicenter/ui/toast-on-error';
 	import * as Tooltip from '@epicenter/ui/tooltip';
 	import { createQuery, QueryClientProvider } from '@tanstack/svelte-query';
+	import { listen } from '@tauri-apps/api/event';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';
@@ -22,15 +23,23 @@
 	import { createActions, type WindowActionName } from '#lib/actions.ts';
 	import { dictation } from '#lib/dictation.svelte.ts';
 	import { type DictationView, type Keys, type Need, setDictation } from '#lib/dictation-view.ts';
+	import { RECORDINGS_CHANGED, type RecordingChanged } from '#lib/platform/bindings.gen.ts';
 	import { outside } from '#lib/platform/outside.ts';
 	import { pill } from '#lib/platform/pill.ts';
 	import { shortcuts, type ShortcutName } from '#lib/platform/shortcuts.ts';
 	import { createRun } from '#lib/run.ts';
-	import { SERVER_SETTINGS, showOutcome } from '#lib/take-result.ts';
+	import { type Outcome, SERVER_SETTINGS, showOutcome } from '#lib/take-result.ts';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
 	import { shortcutHolds } from '#lib/shortcut-holds.svelte.ts';
-	import { runQuery } from 'wellcrafted/query';
-	import { modelsQueries, pasteQueries, queryClient, settingsQueries } from '#lib/queries.ts';
+	import { runMutation, runQuery } from 'wellcrafted/query';
+	import {
+		modelsQueries,
+		pasteQueries,
+		queryClient,
+		recordingsMutations,
+		recordingsQueries,
+		settingsQueries,
+	} from '#lib/queries.ts';
 	import AppSidebar from './AppSidebar.svelte';
 	import CommandPalette from './CommandPalette.svelte';
 	import RecordingBar from './RecordingBar.svelte';
@@ -56,15 +65,33 @@
 		else toast.success('Copied');
 	}
 
+	/** Why the recordings older than the settings keep are still here, when deleting them failed. */
+	let oldNotDeleted = $state<string>();
+
 	/**
 	 * Settings are read into the cache before the first screen, so no page
 	 * shows the wrong server or opens a form empty. A file that cannot be
-	 * read leaves nothing set, and says so.
+	 * read leaves nothing set, and says so. Once they are read, Rust deletes
+	 * the recordings older than they keep; it does so again after each
+	 * recording it finishes.
 	 */
-	const settingsRead = runQuery(queryClient, settingsQueries.read()).then((read) => {
-		if (read.error) toastOnError(read, 'Could not read your settings');
-		else void dictation.forgetOld();
+	const settingsRead = runQuery(queryClient, settingsQueries.read()).then(async (read) => {
+		if (read.error) return toastOnError(read, 'Could not read your settings');
+		const keepDays = read.data['recordings.keepDays'];
+		if (keepDays === null) return;
+		const deleted = await runMutation(queryClient, recordingsMutations.deleteOlderThan, { keepDays });
+		oldNotDeleted = deleted.error?.message;
 	});
+
+	// The worker writes a note at each step and says which; the list is read
+	// again, and every screen and the pill show what the note says now.
+	$effect(() => {
+		const listening = listen<RecordingChanged>(RECORDINGS_CHANGED, () =>
+			queryClient.invalidateQueries({ queryKey: recordingsQueries.list.key }),
+		);
+		return () => void listening.then((stop) => stop());
+	});
+	const recordings = createQuery(() => recordingsQueries.list(), () => queryClient);
 
 	const settings = createQuery(() => settingsQueries.read(), () => queryClient);
 	const transcriber = createQuery(() => settingsQueries.transcriber(), () => queryClient);
@@ -132,7 +159,7 @@
 	});
 	/** Old recordings the settings no longer keep, when deleting them failed. */
 	const storageNeed = $derived.by<Need[]>(() => {
-		const why = dictation.oldNotDeleted();
+		const why = oldNotDeleted;
 		return why === undefined
 			? []
 			: [
@@ -197,11 +224,24 @@
 		toast.error('The whispering command cannot reach this app', { description: why }),
 	);
 
-	/** The latest take's failure, when it made no recording. */
-	const unrecorded = $derived.by(() => {
-		const outcome = dictation.outcome();
-		return dictation.take().kind === 'idle' && outcome?.id === undefined ? outcome : undefined;
+	/**
+	 * What became of the latest take this session: what its recording's note
+	 * says, or what a try at transcribing it again came to when the note does
+	 * not say it, or the failure of a take that made no recording. A
+	 * recording from before this session is never the latest, so the pill
+	 * never shows yesterday's result at launch.
+	 */
+	const outcome = $derived.by<Outcome | undefined>(() => {
+		const latest = dictation.latest();
+		if (latest?.id === undefined) return latest;
+		const note = recordings.data?.find((recording) => recording.id === latest.id)?.note;
+		const recording = latest.tried ?? note;
+		return recording && { id: latest.id, recording };
 	});
+	/** The latest take's failure, when it made no recording. */
+	const unrecorded = $derived(
+		dictation.take().kind === 'idle' && outcome?.id === undefined ? outcome : undefined,
+	);
 
 	const pillOn = $derived(settings.data?.['output.pill'] ?? true);
 	// The floating pill shows the take from any app and sends back what was
@@ -210,7 +250,7 @@
 	$effect(() => {
 		pill.publish({
 			take: pillOn ? dictation.take() : { kind: 'idle' },
-			outcome: pillOn ? dictation.outcome() : undefined,
+			outcome: pillOn ? outcome : undefined,
 			level: dictation.level(),
 			silent: dictation.silent(),
 		});
