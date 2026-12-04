@@ -48,6 +48,13 @@ the whole would have to understand or do. Ask what can be reused or
 recomposed, and which distinctions still matter. Look for an organizing
 principle from which the parts follow.
 
+When an existing feature list would crowd the picture, set it aside. Start
+from one thing the person should be able to do and show the simplest design
+that does it from start to finish. Bring back one capability at a time when
+a concrete use case shows what's missing. When an earlier choice starts
+shaping the design, say where it came from and walk the same example
+through with the choice kept and reversed.
+
 Often a change only needs to take effect when something starts. For
 example, changing a setting may not require editing a running handle.
 Restarting the app or refreshing the page can reuse its startup process

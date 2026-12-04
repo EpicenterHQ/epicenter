@@ -43,13 +43,8 @@ work in practice. Show an example, draft, or mockup when it would help
 them judge the vision. Revise it in response to what they tell you. Use
 the confirmed vision to guide the work.
 
-When an existing feature list would crowd the vision, set it aside. Start
-from one thing the user should be able to do and show the simplest design
-that does it from start to finish. When an earlier choice or a new
-assumption starts shaping the design, say where it came from. Walk through
-the same concrete example with the choice kept and with it reversed, and
-let the user judge. Bring back one capability at a time when a concrete use
-case shows what's missing.
+When the vision is for a product or system that already exists, use
+[rethink](../rethink/SKILL.md) to imagine it afresh.
 
 ## Work backward and build
 
