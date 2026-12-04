@@ -12,11 +12,16 @@ fn main() {
         "files_read",
         "files_size",
         "files_reveal",
+        "recordings_read",
+        "recording_write",
         "key_set",
         "key_exists",
         "transcribe",
-        "complete",
         "transcribe_local",
+        "cleanup",
+        "settings_read",
+        "settings_update",
+        "settings_transcriber",
         "pill_show",
         "shortcuts_set",
         "autostart_enabled",
@@ -26,6 +31,8 @@ fn main() {
         "paste_allowed",
         "paste_ask",
         "paste",
+        "outside_listen",
+        "outside_send",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
         .expect("failed to build Whispering's Tauri manifest");

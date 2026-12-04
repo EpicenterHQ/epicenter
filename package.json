@@ -71,7 +71,6 @@
 		"build": "bun run --filter '*' build",
 		"check": "bun run scripts/check.ts",
 		"dev:landing": "bun run --cwd apps/landing dev",
-		"dev:whispering": "bun run --cwd apps/whispering dev",
 		"dev:whispering:desktop": "bun run --cwd apps/whispering dev:desktop",
 		"build:whispering:desktop": "bun run --cwd apps/whispering build:desktop",
 		"format": "biome check --write --linter-enabled=false",

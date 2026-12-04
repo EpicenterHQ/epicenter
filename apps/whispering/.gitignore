@@ -1,22 +1,4 @@
-node_modules
-
-# Output
-.output
-.vercel
-.netlify
-.wrangler
-/.svelte-kit
-/build
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Env
-.env
-.env.*
-!.env.example
-!.env.test
+# The root .gitignore covers node_modules, .svelte-kit and build.
 
 # Vite
 vite.config.js.timestamp-*

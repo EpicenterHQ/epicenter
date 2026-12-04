@@ -2,8 +2,11 @@
 	The main window's frame: the sidebar, and the strip that shows a take
 	under way on any screen but Home, which shows its own. It hands the
 	screens the real dictation (`DictationView`), adding what dictation still
-	needs, which it reads from the settings, and keeps the floating pill's
-	window told.
+	needs from the settings and `perform` for window actions. It says what
+	each global shortcut does, keeps the floating
+	pill's window told, and runs what the pill sends back. It also answers
+	the `whispering` command's calls, through the same runner. It toasts
+	only what a person clicked here; what became of a take is never a toast.
 -->
 <script lang="ts">
 	import { ConfirmationDialog } from '@epicenter/ui/confirmation-dialog';
@@ -13,19 +16,45 @@
 	import * as Tooltip from '@epicenter/ui/tooltip';
 	import { createQuery, QueryClientProvider } from '@tanstack/svelte-query';
 	import { MediaQuery } from 'svelte/reactivity';
+	import { toast } from 'svelte-sonner';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { createActions, type WindowActionName } from '#lib/actions.ts';
 	import { dictation } from '#lib/dictation.svelte.ts';
-	import { transcriber } from '#lib/data/settings.ts';
-	import { type Keys, type Need, type Outcome, setDictation } from '#lib/dictation-view.ts';
-	import { local, paste, pill, shortcuts } from '#lib/platform/index.ts';
+	import { type DictationView, type Keys, type Need, setDictation } from '#lib/dictation-view.ts';
+	import { outside } from '#lib/platform/outside.ts';
+	import { pill } from '#lib/platform/pill.ts';
+	import { shortcuts, type ShortcutName } from '#lib/platform/shortcuts.ts';
+	import { createRun } from '#lib/run.ts';
+	import { SERVER_SETTINGS, showOutcome } from '#lib/take-result.ts';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
 	import { shortcutHolds } from '#lib/shortcut-holds.svelte.ts';
 	import { runQuery } from 'wellcrafted/query';
 	import { modelsQueries, pasteQueries, queryClient, settingsQueries } from '#lib/queries.ts';
 	import AppSidebar from './AppSidebar.svelte';
+	import CommandPalette from './CommandPalette.svelte';
 	import RecordingBar from './RecordingBar.svelte';
+	import ResultAlert from './ResultAlert.svelte';
 
 	let { children } = $props();
+
+	/** Development only: every state a take can show, at `/?states`. A release build drops the import. */
+	const loadStates = import.meta.env.DEV ? () => import('./States.svelte') : undefined;
+
+	const actions = createActions(dictation);
+	const { run, call } = createRun(actions);
+
+	/**
+	 * Run the window action `name`. A take's failure is already its outcome,
+	 * which the pill and this window show, so only the copy, which a person
+	 * asks for here in the palette, gets a toast.
+	 */
+	async function perform(name: WindowActionName) {
+		const { error } = await run(name);
+		if (name !== 'copy-latest') return;
+		if (error) toast.error('Could not copy the latest transcript', { description: error.message });
+		else toast.success('Copied');
+	}
 
 	/**
 	 * Settings are read into the cache before the first screen, so no page
@@ -34,23 +63,23 @@
 	 */
 	const settingsRead = runQuery(queryClient, settingsQueries.read()).then((read) => {
 		if (read.error) toastOnError(read, 'Could not read your settings');
-		else dictation.forgetOld();
+		else void dictation.forgetOld();
 	});
 
 	const settings = createQuery(() => settingsQueries.read(), () => queryClient);
+	const transcriber = createQuery(() => settingsQueries.transcriber(), () => queryClient);
 	const models = createQuery(() => modelsQueries.list(), () => queryClient);
-	const SET_UP = { label: 'Set up transcription', href: '/settings/transcription' };
 	/** Whether macOS lets a paste land; asked again when the window comes back from System Settings. */
 	const pasteAllowed = createQuery(
 		() => ({
 			...pasteQueries.allowed(),
-			enabled: paste.available && settings.data?.['output.paste'] === true,
+			enabled: settings.data?.['output.paste'] === true,
 			refetchOnWindowFocus: 'always' as const,
 		}),
 		() => queryClient,
 	);
 	const pasteNeed = $derived<Need[]>(
-		settings.data?.['output.paste'] && paste.available && pasteAllowed.data === false
+		settings.data?.['output.paste'] && pasteAllowed.data === false
 			? [
 					{
 						id: 'accessibility',
@@ -67,17 +96,17 @@
 	 * so no screen flashes a need that is met.
 	 */
 	const transcriptionNeeds = $derived.by<Need[]>(() => {
-		if (!settings.data) return [];
-		const chosen = transcriber(settings.data);
+		const chosen = transcriber.data;
+		if (chosen === undefined) return [];
 		if (chosen?.kind === 'server') return [];
-		if (chosen?.kind === 'local' && local.available) {
+		if (chosen?.kind === 'local') {
 			if (!models.data || models.data.some((model) => model.id === chosen.model && model.downloaded))
 				return [];
 			return [
 				{
 					id: 'model',
 					problem: 'The transcription model is not downloaded. Recordings are kept, without text.',
-					fix: SET_UP,
+					fix: SERVER_SETTINGS,
 				},
 			];
 		}
@@ -85,7 +114,7 @@
 			{
 				id: 'server',
 				problem: 'No transcription server is set. Recordings are kept, without text.',
-				fix: SET_UP,
+				fix: SERVER_SETTINGS,
 			},
 		];
 	});
@@ -93,17 +122,34 @@
 	/** The shortcuts' keys, as `settings.json` writes them. */
 	const toggleKeys = $derived(settings.data?.['shortcut.toggle'] ?? '');
 	const holdKeys = $derived(settings.data?.['shortcut.hold'] ?? '');
-	const handsFreeKeys = $derived(settings.data?.['shortcut.handsFree'] ?? '');
 	/** The shortcuts as a person reads them; one that is off or not held is left out. */
 	const keys = $derived<Keys>({
-		toggle: shortcuts.available && !shortcutHolds.problem('toggle') ? shortcutLabel(toggleKeys, isMac()) : '',
+		toggle: !shortcutHolds.problem('toggle') ? shortcutLabel(toggleKeys, isMac()) : '',
 		hold:
-			shortcuts.available && holdKeys && !shortcutHolds.problem('hold')
+			holdKeys && !shortcutHolds.problem('hold')
 				? shortcutLabel(holdKeys, isMac())
 				: undefined,
 	});
-	const needs = $derived<Need[]>([...transcriptionNeeds, ...pasteNeed]);
-	const view = { ...dictation, needs: () => needs, keys: () => keys };
+	/** Old recordings the settings no longer keep, when deleting them failed. */
+	const storageNeed = $derived.by<Need[]>(() => {
+		const why = dictation.oldNotDeleted();
+		return why === undefined
+			? []
+			: [
+					{
+						id: 'storage',
+						problem: `Old recordings could not be deleted: ${why}`,
+						fix: { label: 'Open storage settings', href: '/settings/storage' },
+					},
+				];
+	});
+	const needs = $derived<Need[]>([...transcriptionNeeds, ...pasteNeed, ...storageNeed]);
+	const view: DictationView = {
+		...dictation,
+		perform: (name) => void perform(name),
+		needs: () => needs,
+		keys: () => keys,
+	};
 	setDictation(view);
 
 	/**
@@ -114,16 +160,12 @@
 	let sidebarOpen = $state(true);
 
 	const settingsKnown = $derived(settings.data !== undefined);
-	/**
-	 * Escape, while a take a person started is recording and the settings
-	 * want it; nothing otherwise, so Escape is every other app's the rest
-	 * of the time. A hands-free take has no cancel: Stop listening ends it.
-	 */
-	const cancelKeys = $derived.by(() => {
-		const take = dictation.take();
-		const cancellable = take.kind === 'recording' && take.trigger !== 'voice';
-		return cancellable && settings.data?.['shortcut.escapeCancels'] ? 'Escape' : '';
-	});
+	/** Hold Escape only while a take records and the setting is on. */
+	const cancelKeys = $derived(
+		dictation.take().kind === 'recording' && settings.data?.['shortcut.escapeCancels']
+			? 'Escape'
+			: '',
+	);
 	// Hold the shortcuts the settings name, and Escape while a take records.
 	// Rust leaves alone a shortcut whose keys did not change, so a hold
 	// under way keeps its release when Escape comes and goes.
@@ -133,34 +175,50 @@
 		void shortcutHolds.apply({
 			toggle: toggleKeys,
 			hold: holdKeys,
-			handsFree: handsFreeKeys,
 			cancel: cancelKeys,
 		});
 	});
-	$effect(() => shortcuts.onPress((name, down) => dictation.press(name, down)));
+	/** What each global shortcut runs as it goes down; hold-to-talk is apart, since it needs the key coming up too. */
+	const SHORTCUT = {
+		toggle: 'toggle-recording',
+		cancel: 'cancel-recording',
+	} satisfies Record<Exclude<ShortcutName, 'hold'>, WindowActionName>;
+	$effect(() =>
+		shortcuts.onPress((name, down) => {
+			if (name === 'hold') return void dictation.hold(down);
+			if (down) void perform(SHORTCUT[name]);
+		}),
+	);
+
+	// A call from outside runs through the same runner as a click, and its
+	// caller reads the answer. Listening lasts as long as
+	// this page, so nothing here stops it.
+	outside.listen(call, (why) =>
+		toast.error('The whispering command cannot reach this app', { description: why }),
+	);
+
+	/** The latest take's failure, when it made no recording. */
+	const unrecorded = $derived.by(() => {
+		const outcome = dictation.outcome();
+		return dictation.take().kind === 'idle' && outcome?.id === undefined ? outcome : undefined;
+	});
 
 	const pillOn = $derived(settings.data?.['output.pill'] ?? true);
 	// The floating pill shows the take from any app and sends back what was
-	// pressed. Turned off in the settings, it is told nothing is happening.
+	// pressed. Turned off in the settings, it is told nothing is happening,
+	// and a take's result is in this window alone.
 	$effect(() => {
-		const outcome: Outcome = pillOn ? dictation.outcome() : { kind: 'none' };
 		pill.publish({
 			take: pillOn ? dictation.take() : { kind: 'idle' },
-			outcome,
+			outcome: pillOn ? dictation.outcome() : undefined,
 			level: dictation.level(),
 			silent: dictation.silent(),
-			handsFree: pillOn ? dictation.handsFree() : { kind: 'off' },
-			keys,
-			cleaning: outcome.kind === 'transcribing' && dictation.isCleaning(outcome.id),
 		});
 	});
 	$effect(() =>
 		pill.onAction((action) => {
-			if (action.kind === 'toggle') dictation.toggle();
-			else if (action.kind === 'cancel') dictation.cancel();
-			else if (action.kind === 'dismiss') dictation.dismiss();
-			else if (action.kind === 'setHandsFree') dictation.setHandsFree(action.on);
-			else dictation.show(action.href);
+			if (action.kind === 'run') void perform(action.name);
+			else void goto(action.href);
 		}),
 	);
 </script>
@@ -183,7 +241,19 @@
 					{#if page.url.pathname !== '/' && dictation.take().kind !== 'idle'}
 						<RecordingBar />
 					{/if}
-					{@render children()}
+					<!-- A take that made no recording has no row to say why, so every screen says it here. -->
+					{#if unrecorded}
+						<ResultAlert
+							shown={showOutcome(unrecorded)}
+							ondismiss={() => dictation.dismiss()}
+							banner
+						/>
+					{/if}
+					{#if loadStates && page.url.searchParams.has('states')}
+						{#await loadStates() then states}<states.default />{/await}
+					{:else}
+						{@render children()}
+					{/if}
 				</Sidebar.Inset>
 			</Sidebar.Provider>
 		{/await}
@@ -191,4 +261,5 @@
 </QueryClientProvider>
 
 <ConfirmationDialog />
+<CommandPalette settings={settings.data} />
 <Toaster offset={16} closeButton />

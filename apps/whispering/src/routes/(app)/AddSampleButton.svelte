@@ -1,7 +1,7 @@
 <!--
-	Development only: add a recording with a made-up length and transcript
-	and no audio, through the same mutation a finished take uses. It shows
-	the files working without a microphone, in the desktop app or a browser.
+	Development only: add a recording with a made-up length and text and no
+	audio, through the same mutation a finished recording uses. It shows
+	the files working without a microphone.
 -->
 <script lang="ts">
 	import { timeId } from '@epicenter/core/time';
@@ -20,10 +20,10 @@
 
 	async function add() {
 		const id = timeId();
-		const added = await runMutation(queryClient, recordingsMutations.add, {
+		const added = await runMutation(queryClient, recordingsMutations.write, {
 			id,
-			durationMs: 1000 + Math.round(Math.random() * 30_000),
-			transcript: SAMPLES[Math.floor(Math.random() * SAMPLES.length)],
+			recording: { status: 'copied', durationMs: 1000 + Math.round(Math.random() * 30_000) },
+			text: SAMPLES[Math.floor(Math.random() * SAMPLES.length)] ?? '',
 		});
 		toastOnError(added, 'Could not add the sample');
 	}

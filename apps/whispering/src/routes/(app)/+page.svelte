@@ -1,33 +1,38 @@
 <!--
 	Home: how much has been dictated, once there is any; the recorder, or
 	the first-run panel while the chosen model is not downloaded; anything
-	dictation still needs; and what you said last, to read and copy again, with the two takes before it. Finding an
-	older one is Recordings' job.
+	dictation still needs; and what you said last, to read and copy again, with the two takes before it. Each
+	says what became of its take when that needs saying. Finding an older one is Recordings' job.
 -->
 <script lang="ts">
 	import { Button } from '@epicenter/ui/button';
 	import { CopyButton } from '@epicenter/ui/copy-button';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { transcriber } from '#lib/data/settings.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { formatDuration, usage } from '#lib/feed.ts';
 	import { modelDownloads } from '#lib/model-downloads.svelte.ts';
 	import { modelsQueries, recordingsQueries, settingsQueries } from '#lib/queries.ts';
+	import { resultOf, showResult } from '#lib/take-result.ts';
 	import AddSampleButton from './AddSampleButton.svelte';
 	import FirstRun from './FirstRun.svelte';
 	import NeedsLine from './NeedsLine.svelte';
 	import Page from './Page.svelte';
 	import RecorderPanel from './RecorderPanel.svelte';
 	import RecordingRow from './RecordingRow.svelte';
+	import ResultAlert from './ResultAlert.svelte';
 
 	const dictation = getDictation();
 	const list = createQuery(() => recordingsQueries.list());
-	const settings = createQuery(() => settingsQueries.read());
+	const transcriber = createQuery(() => settingsQueries.transcriber());
 	/** Newest first; the list arrives oldest first. */
 	const recent = $derived((list.data ?? []).slice(-3).reverse());
 	const latest = $derived(recent[0]);
+	const latestShown = $derived.by(() => {
+		const result = latest && resultOf(dictation.result(latest.id), latest.note);
+		return result && showResult(result);
+	});
 	const stats = $derived(usage(list.data ?? []));
-	const chosen = $derived(settings.data && transcriber(settings.data));
+	const chosen = $derived(transcriber.data);
 	const models = createQuery(() => modelsQueries.list());
 	/** What transcribes, as the line under the recorder names it. */
 	const transcribedBy = $derived.by(() => {
@@ -111,15 +116,20 @@
 				<Button variant="link" size="sm" href="/recordings">All recordings</Button>
 			</div>
 
-			{#if latest.transcript && !dictation.isTranscribing(latest.id)}
+			{#if latest.text && latestShown?.tone !== 'busy'}
 				<div class="flex flex-col gap-2 px-4">
-					<p class="line-clamp-4 text-base leading-relaxed">{latest.transcript}</p>
+					<p class="line-clamp-4 text-base leading-relaxed">{latest.text}</p>
+					{#if latestShown && latestShown.tone !== 'good'}<ResultAlert shown={latestShown} />{/if}
 					<div class="flex items-center gap-2 text-xs text-muted-foreground">
 						<a class="hover:text-foreground" href="/recordings?id={encodeURIComponent(latest.id)}">
 							{latest.at?.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
-							{#if latest.durationMs !== undefined}· {formatDuration(latest.durationMs)}{/if}
+							{#if latest.note?.durationMs}· {formatDuration(latest.note.durationMs)}{/if}
 						</a>
-						<CopyButton text={latest.transcript} size="sm" variant="ghost" class="ml-auto">Copy</CopyButton>
+						<span class="ml-auto"></span>
+						{#if latest.note?.original}
+							<CopyButton text={latest.note.original} size="sm" variant="ghost">Use original</CopyButton>
+						{/if}
+						<CopyButton text={latest.text} size="sm" variant="ghost">Copy</CopyButton>
 					</div>
 				</div>
 			{:else}

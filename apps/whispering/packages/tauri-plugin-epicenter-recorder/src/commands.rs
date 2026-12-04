@@ -12,7 +12,9 @@
 //! recorded at `recordings/<id>.webm` in the folder and finished there at
 //! Stop.
 
-use std::path::PathBuf;
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use tauri::ipc::Channel;
@@ -21,15 +23,8 @@ use tauri_plugin_fs::FsExt;
 
 use crate::ended::{EndedReason, RecordingSignal};
 use crate::error::RecorderError;
-use crate::listen::{HeardTake, ListenSignal};
-use crate::meter::OpenedMeter;
 use crate::recorder::{Input, Result, StoppedRecording};
 use crate::Recorders;
-
-/// The folder-relative path the recording `id`'s audio is recorded at.
-fn audio_path(id: &str) -> String {
-    format!("recordings/{id}.webm")
-}
 
 /// The folder at the absolute path `folder`, when the app's file system
 /// scope allows it: the default folder, or one the folder dialog granted.
@@ -53,31 +48,55 @@ fn allowed_folder<R: Runtime>(webview: &Webview<R>, folder: &str) -> Result<Path
     Ok(root)
 }
 
-/// The absolute path a new take `id` is recorded at in the folder `folder`
-/// (`allowed_folder`), with its directory made. Refused when `id` is not one
-/// plain name, or when its audio is already there.
+fn ensure_recordings_dir(dir: &Path) -> Result<()> {
+    let metadata = match fs::symlink_metadata(dir) {
+        Err(error) if error.kind() == ErrorKind::NotFound => match fs::create_dir(dir) {
+            Ok(()) => return Ok(()),
+            // Another process may have created a link here in the meantime.
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => fs::symlink_metadata(dir),
+            Err(error) => Err(error),
+        },
+        result => result,
+    };
+    let dir = dir.display();
+    let metadata = metadata.map_err(|error| RecorderError::failed(format!("{dir}: {error}")))?;
+
+    if metadata.is_dir() {
+        Ok(())
+    } else if metadata.file_type().is_symlink() {
+        Err(RecorderError::refused(format!("{dir} is a symbolic link")))
+    } else {
+        Err(RecorderError::failed(format!("{dir} is not a directory")))
+    }
+}
+
+/// Prepare `recordings/<id>.webm` in a folder the app may write to.
 fn new_take<R: Runtime>(webview: &Webview<R>, folder: &str, id: &str) -> Result<PathBuf> {
     let folder = allowed_folder(webview, folder)?;
-    if !whispering_files::is_bare_name(id) {
+    if id.is_empty()
+        || !id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+    {
         return Err(RecorderError::refused(format!(
             "{id:?} is not a recording id: one or more of A-Z, a-z, 0-9, - and _"
         )));
     }
-    let audio = audio_path(id);
-    let take = whispering_files::resolve(&folder, &audio).map_err(|error| match error {
-        whispering_files::FilesError::Io { .. } => RecorderError::failed(error.to_string()),
-        _ => RecorderError::refused(error.to_string()),
-    })?;
+    let recordings = folder.join("recordings");
+    ensure_recordings_dir(&recordings)?;
+    let take = recordings.join(format!("{id}.webm"));
     // Checked here as well as at creation, so an id whose audio is there is
     // refused before the microphone permission prompt.
-    if std::fs::symlink_metadata(&take).is_ok() {
-        return Err(RecorderError::refused(format!(
-            "a file is already at {audio}"
-        )));
+    match fs::symlink_metadata(&take) {
+        Ok(_) => Err(RecorderError::refused(format!(
+            "a file is already at recordings/{id}.webm"
+        ))),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(take),
+        Err(error) => Err(RecorderError::failed(format!(
+            "{}: {error}",
+            take.display()
+        ))),
     }
-    whispering_files::make_parents(&folder, &audio)
-        .map_err(|error| RecorderError::failed(error.to_string()))?;
-    Ok(take)
 }
 
 /// The microphones connected now, each with the id to ask for it by. Opens
@@ -93,14 +112,14 @@ pub async fn inputs() -> Result<Vec<Input>> {
 /// Open the microphone whose id is `device`, or the system default, to send
 /// its level on `levels` until `close_meter`, or until this window's page
 /// reloads or the window is destroyed. Nothing is recorded. Microphone access
-/// is asked for first, and a denial opens nothing.
+/// is asked for first, and a denial opens nothing. Returns the id to close.
 #[tauri::command]
 #[specta::specta]
 pub async fn open_meter<R: Runtime>(
     webview: Webview<R>,
     device: Option<String>,
     levels: Channel<RecordingSignal>,
-) -> Result<OpenedMeter> {
+) -> Result<String> {
     let app = webview.app_handle().clone();
     let owner = webview.label().to_string();
     let recorders = webview.state::<Recorders>();
@@ -116,7 +135,7 @@ pub async fn open_meter<R: Runtime>(
             recorders.lock().remove_meter(&gone_id);
         }
     };
-    let (meter, device) = tauri::async_runtime::spawn_blocking(move || {
+    let meter = tauri::async_runtime::spawn_blocking(move || {
         access()?;
         // Permission may outlive the page. Like recording start, keep the
         // ownership check and microphone opening under the recorder lock.
@@ -133,7 +152,7 @@ pub async fn open_meter<R: Runtime>(
     .await
     .map_err(|error| RecorderError::failed(error.to_string()))??;
     recorders.lock().add_meter(&id, page, &owner, meter)?;
-    Ok(OpenedMeter { id, device })
+    Ok(id)
 }
 
 /// Close the meter `id` this window opened, releasing its microphone.
@@ -210,57 +229,6 @@ pub async fn start<R: Runtime>(
 #[specta::specta]
 pub async fn stop<R: Runtime>(webview: Webview<R>) -> Result<StoppedRecording> {
     let stopped = webview.state::<Recorders>().lock().stop(webview.label());
-    stopped
-}
-
-/// Listen hands-free on the microphone whose id is `device`, or the system
-/// default: the microphone stays open, and `signals` hears its level, each
-/// phrase starting (`speech`), and each phrase's finished take (`phrase`).
-/// Each take is recorded in `recordings/` in the folder `folder`
-/// (`allowed_folder`), under an id made here from the time it began.
-/// Listening holds the host's one recorder slot until `unlisten`, or until
-/// this window's page reloads or the window is destroyed. Microphone access
-/// is asked for first, and a denial opens nothing.
-#[tauri::command]
-#[specta::specta]
-pub async fn listen<R: Runtime>(
-    webview: Webview<R>,
-    folder: String,
-    device: Option<String>,
-    signals: Channel<ListenSignal>,
-) -> Result<()> {
-    // The directory every take goes in, made now so a folder that cannot be
-    // written is refused before the microphone opens.
-    let takes = new_take(&webview, &folder, "listening")?
-        .parent()
-        .map(PathBuf::from)
-        .ok_or_else(|| RecorderError::failed("recordings/ has no directory"))?;
-    let app = webview.app_handle().clone();
-    let owner = webview.label().to_string();
-    let recorders = app.state::<Recorders>();
-    let page = recorders.lock().page(&owner);
-    let access = recorders.access;
-    tauri::async_runtime::spawn_blocking(access)
-        .await
-        .map_err(|error| RecorderError::failed(error.to_string()))??;
-    let mut recorder = recorders.lock();
-    if recorder.page(&owner) != page {
-        return Err(RecorderError::not_recording(
-            "the page that asked to listen has gone",
-        ));
-    }
-    recorder.listen(device.as_deref(), takes, owner, signals)
-}
-
-/// Stop this window's listener and release its microphone. Answers the take
-/// it was writing, finished in place, or null between phrases.
-#[tauri::command]
-#[specta::specta]
-pub async fn unlisten<R: Runtime>(webview: Webview<R>) -> Result<Option<HeardTake>> {
-    let stopped = webview
-        .state::<Recorders>()
-        .lock()
-        .unlisten(webview.label());
     stopped
 }
 

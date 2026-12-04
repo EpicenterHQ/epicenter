@@ -2,8 +2,9 @@ import { extractErrorMessage } from 'wellcrafted/error';
 import type { ScheduleListing } from '../call.ts';
 import { isPlainObject, parseJson } from '../json.ts';
 import { isName, NAME_RULE } from '../name.ts';
+import { inputProblem } from '../run.ts';
 import type { Program } from './program.ts';
-import { callAction, inputProblem } from './run.ts';
+import { callAction } from './run.ts';
 
 const MINUTE = 60_000;
 export type Schedule = {

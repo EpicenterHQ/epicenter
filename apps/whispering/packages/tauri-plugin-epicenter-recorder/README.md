@@ -6,8 +6,8 @@ A recording is written at its final path a second at a time
 (Whispering's [`AGENTS.md`](../../AGENTS.md)):
 `start` creates `recordings/<id>.webm` in Whispering's folder and encodes
 the microphone into it as Opus as it captures, a second at a time, and
-`stop` finishes it there. Nothing deletes a recording's audio. A quit or a
-closed window finishes it; a crash keeps the audio up to the cut. A
+`stop` finishes it there. The plugin never deletes a recording's audio. A
+quit or a closed window finishes it. A crash keeps the audio up to the cut. A
 recording adds no Close or Quit warning.
 
 A microphone is opened at the rate it already runs at, never another: on
@@ -24,10 +24,9 @@ A page reaches it through `@epicenter/recorder`.
 | `src/rate.rs` | The conversion from the microphone's rate to the recording's 16 kHz, on the writer thread. |
 | `src/opus.rs` | The encoder: 20 ms at a time, to Opus at 24 kbps, as the recording arrives. |
 | `src/webm.rs` | The WebM it is written in, a whole second at a time (`LiveWebm`), and how it is finished at Stop. |
-| `src/listen.rs` | Hands-free: the microphone left open, a detector (`earshot`) that hears where a phrase starts and ends, and a take per phrase that begins half a second before the voice and is named here. |
 | `src/meter.rs` | A microphone opened for its level only, closed by its page or with it, or on its own when its stream dies or its page stops hearing it. |
 | `src/permission.rs` | Microphone access through AVFoundation, asked before any microphone opens. |
-| `src/commands.rs` | `inputs`, `open_meter`, `close_meter`, `start`, `stop`, `listen`, and `unlisten`. |
+| `src/commands.rs` | `inputs`, `open_meter`, `close_meter`, `start`, and `stop`, including path checks and directory creation for a new take. |
 | `src/ended.rs`, `src/error.rs` | Why a capture ended on its own, and the refusals a page switches on by `name`. |
 | `../recorder/src/native/bindings.gen.ts` | TypeScript commands and types, generated from the plugin into `@epicenter/recorder`. Do not edit. |
 
@@ -58,18 +57,16 @@ the file system scope does not allow is refused.
 | Command | What it does |
 | --- | --- |
 | `inputs()` | Lists the input devices connected now as `{ id, name, isDefault }`. Opens nothing, so it needs no microphone permission. |
-| `open_meter(device, levels)` | Opens the microphone with id `device`, or the system default, and sends its level on `levels` until `close_meter(id)`, or until the window's page reloads or the window is destroyed. Nothing is recorded. Answers the meter's `id` and the microphone's name. |
+| `open_meter(device, levels)` | Opens the microphone with id `device`, or the system default, and sends its level on `levels` until `close_meter(id)`, or until the window's page reloads or the window is destroyed. Nothing is recorded. Answers the meter's `id`. |
 | `close_meter(id)` | Closes a meter. Only the window that opened it may close it. |
 | `start(dir, id, device, signals)` | Records `recordings/<id>.webm` in the folder `dir`, from the microphone with id `device` or the system default, and sends its level on `signals` while it captures. Answers nothing. |
 | `stop()` | Finishes the recording this window started at its path and answers `{ id, durationMs }`. It takes the same few milliseconds for a recording of any length. When what was captured cannot be finished, it says so, and what reached the disk stays at its path as it is. Only the window that started it may stop it. |
-| `listen(dir, device, signals)` | Hands-free. Opens the microphone and keeps it open, holding the host's one recorder slot. Each phrase is a take at `recordings/<id>.webm` in the folder `dir`, from half a second before the voice, under an id made here from the time it began (the page's `timeId` format). `signals` hears the level, `{ kind: 'speech', id }` when a phrase starts, and `{ kind: 'phrase', take }` when a pause of 1.2 seconds ends it; `take` is `{ id, durationMs, voicedMs }`, where `voicedMs` is how long a voice was heard. A phrase is cut at two minutes. |
-| `unlisten()` | Stops listening and releases the microphone. Answers the take it was writing, or `null` between phrases. |
 
 `start` refuses before it opens anything:
 
-- `Refused`: the folder is not one the file system scope allows, the id is
-  not one plain name, a link is on the way to `recordings/`, or the
-  recording's audio already exists.
+- `Refused`: the folder path is relative or outside the file system scope,
+  the id is invalid, `recordings/` is a symbolic link, or the audio path is
+  already occupied.
 - `PermissionDenied`: macOS does not allow Epicenter the microphone.
 - `InputUnavailable`: no microphone with the id `device` is connected.
   Another is never opened in its place. `open_meter` refuses the same way.

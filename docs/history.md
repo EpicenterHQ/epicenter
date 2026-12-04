@@ -928,3 +928,11 @@ In an Epicenter, "an app" is one folder such as Mail or Tasks, so `@epicenter/ap
 Reopen if: the bare `epicenter` name on npm becomes available.
 
 See: a7d845ba4f, #2833.
+
+## 2026-12-02 · whispering · adopted · The `whispering` command runs an action in the open app
+
+`whispering --transcribe-file` ran its own copy of the model in the terminal's process and skipped the app's dictionary and cleanup. We made every Whispering feature an Epicenter action that the screens, the ⌘K palette, the shortcuts and the command all run through one runner in the page; `whispering <action> '<json>'` sends one line over a private socket file in the app's data folder and prints the one answer line. We refused a port on 127.0.0.1 with HTTP, which any website can reach, and an MCP server of Whispering's own, since an agent can run the command and its shell prompt gates a microphone. The command never starts the app, because macOS may give the terminal the microphone and paste permissions of an app it launches. We also refused updates before the answer, stopping an action when its caller leaves, and a setting that turns the command off; quitting the app closes the socket. We gave up transcription from a terminal with Whispering closed.
+
+Reopen if: a caller must stream audio in or follow a long action's progress, which adds update lines before the answer; or a caller cannot run a command, which is when an HTTP or MCP surface earns its risk.
+
+See: #2835.

@@ -1,0 +1,104 @@
+/**
+ * The runner: find an action by name, check its input, run it, and answer
+ * the `{ data, error }` every caller gets. It wraps `runAction` from
+ * `@epicenter/core/action`, so a call here answers as `epicenter serve`
+ * answers. TypeBox's `Compile` falls back to a check without `eval`, so the
+ * input checks work under the page's content security policy.
+ *
+ * A call from outside the window, the `whispering` command, comes through
+ * `call` as one line of JSON and leaves as one line of JSON, the answer
+ * frame `epicenter serve` sends:
+ *
+ * ```txt
+ * in    {"action":"transcribe-file","input":{"path":"/Users/me/talk.m4a"}}
+ * out   {"answer":{"data":...,"error":null}}
+ * ```
+ *
+ * An action's updates go nowhere and no caller can stop one: an outside
+ * caller that leaves changes nothing here.
+ */
+import {
+	type Action,
+	ActionError,
+	type Answer,
+	Ok,
+	runAction,
+} from '@epicenter/core/action';
+import type { TSchema } from 'typebox';
+import { Compile } from 'typebox/compile';
+
+/**
+ * The word that lists the actions from outside. It is the command's, not
+ * an action: the palette already lists the window's own.
+ */
+const LISTING = 'actions';
+
+/**
+ * Compile each action's input check once, and answer a runner over them
+ * and the listing. An action whose input does not compile throws here, as
+ * the window opens: that is a bug in `actions.ts`, not a call that failed.
+ */
+export function createRun(actions: Record<string, Action>) {
+	const entries = Object.entries<Action>(actions);
+	const found = new Map(
+		entries.map(([name, action]) => [
+			name,
+			{ action, check: Compile(action.input as TSchema), name },
+		]),
+	);
+	const names = [...found.keys()];
+	/** Every action, by name, with its description and its input as JSON Schema. */
+	const listing = entries.map(([name, { description, input }]) => ({
+		name,
+		description,
+		input,
+	}));
+	/**
+	 * Run the action `name` with `input`. An unknown name answers
+	 * `NotStarted`, naming the actions there are.
+	 */
+	function run(name: string, input: unknown = {}): Promise<Answer> {
+		const action = found.get(name);
+		if (!action)
+			return Promise.resolve(
+				ActionError.NotStarted({
+					message: `Whispering has no action "${name}"; it has ${names.join(', ')}`,
+					next: `whispering ${LISTING}`,
+				}),
+			);
+		return runAction(action, input);
+	}
+	return {
+		run,
+		/**
+		 * Answer a call from outside the window. `request` is one line,
+		 * `{"action": name, "input": {...}}`, with `input` left out for none.
+		 * The line this resolves to is the answer, `{"answer": {data, error}}`.
+		 *
+		 * A line that is not that shape answers `NotStarted`, as an unknown
+		 * name does, and the name `actions` answers the listing as data: each
+		 * action's name, description and input schema. It never rejects, and it tells a person nothing: the caller reads the
+		 * answer.
+		 */
+		async call(request: string): Promise<string> {
+			const answered = async (): Promise<Answer> => {
+				let asked: unknown;
+				try {
+					asked = JSON.parse(request);
+				} catch {
+					// Not JSON is not a call, as a line of another shape is not.
+				}
+				const { action, input } = (asked ?? {}) as Record<string, unknown>;
+				if (typeof action !== 'string')
+					return ActionError.NotStarted({
+						message:
+							'A call is one line of JSON like {"action":"copy-latest","input":{}}',
+						next: `whispering ${LISTING}`,
+					});
+				if (action === LISTING) return Ok(listing);
+				return run(action, input);
+			};
+			return JSON.stringify({ answer: await answered() });
+		},
+	};
+}

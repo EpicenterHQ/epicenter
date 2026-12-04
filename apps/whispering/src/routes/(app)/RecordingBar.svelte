@@ -13,6 +13,7 @@
 	import LevelMeter from '../LevelMeter.svelte';
 
 	const dictation = getDictation();
+	const { perform } = dictation;
 	const take = $derived(dictation.take());
 </script>
 
@@ -25,7 +26,7 @@
 		{:else}
 			<LevelMeter level={dictation.level()} class="flex-1 text-destructive" />
 		{/if}
-		<Button variant="destructive" size="sm" onclick={() => dictation.toggle()}>
+		<Button variant="destructive" size="sm" onclick={() => perform('toggle-recording')}>
 			<SquareIcon class="fill-current" />
 			Stop
 			<kbd class="font-sans text-xs opacity-70">{dictation.keys().toggle}</kbd>

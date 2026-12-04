@@ -1,31 +1,44 @@
 //! Whispering's desktop window. Recordings live in `recordings/` in the
 //! app's local data directory, which the person cannot move: the native
-//! recorder writes `<id>.webm` there from the first second, and the page
-//! writes `<id>.md` beside it through `tauri-plugin-fs`. Both check the file
-//! system scope, which allows only that directory. A second launch focuses
-//! the open window, so the app is the directory's one writer.
+//! recorder writes `<id>.webm` there from the first second, and
+//! `recordings.rs` writes the note `<id>.md` beside it, as the one reader
+//! and writer of notes. The recorder and the page's own file calls check
+//! the file system scope, which allows only that directory. A second launch
+//! focuses the open window, so the app is the directory's one writer.
 //!
 //! Requests to the person's servers run here too (`servers.rs`), with each
-//! server's API key read from the Keychain (`keys.rs`), and the global shortcuts the page
+//! server's API key read from the Keychain (`keys.rs`). A transcription
+//! applies the dictionary (`dictionary.rs`), and cleanup is one command
+//! that reads what it needs itself (`cleanup.rs`). The settings are defined,
+//! read and written here and nowhere else (`settings.rs`). The global shortcuts the page
 //! names reach it from any app (`shortcuts.rs`). A second, small window floats the
-//! pill over every app while a take is under way (`pill.rs`). A recording
-//! can also be transcribed on this computer (`local.rs`), and so can any
-//! audio file from a terminal, with no window (`cli.rs`).
+//! pill over every app while a take is under way (`pill.rs`). A recording,
+//! or an audio file named by its absolute path (`audio.rs`), can also be
+//! transcribed on this computer (`local.rs`). From a terminal, the same
+//! program runs an action in the open app and prints its answer (`cli.rs`),
+//! through a socket file the page listens on (`outside.rs`).
 
 // Keeps a console window from opening beside the app in a Windows release build.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod audio;
 mod autostart;
+mod cleanup;
 mod cli;
+mod dictionary;
 mod files;
 mod keys;
 mod local;
 mod media;
+mod outside;
 mod paste;
 mod pill;
+mod recordings;
 mod servers;
+mod settings;
 mod shortcuts;
 
+use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_fs::FsExt;
 
@@ -33,16 +46,18 @@ use tauri_plugin_fs::FsExt;
 pub(crate) const WINDOW: &str = "main";
 
 fn main() {
-    // `--transcribe-file` answers and exits; no window opens (`cli.rs`).
+    // A call answers and exits before the single-instance plugin can end
+    // the second launch without printing anything.
     let context = tauri::generate_context!();
+    let identifier = &context.config().identifier;
     match cli::parse(std::env::args().skip(1)) {
-        Ok(None) => {}
-        Ok(Some(file)) => {
-            tauri_plugin_epicenter_transcription::exit(cli::run(file, &context.config().identifier))
+        Ok(cli::Asked::App) => {}
+        Ok(cli::Asked::Call { action, input }) => {
+            std::process::exit(cli::call(identifier, &action, input.as_deref()))
         }
         Err(message) => {
             eprintln!("{message}");
-            tauri_plugin_epicenter_transcription::exit(2)
+            std::process::exit(2)
         }
     }
     let builder = tauri::Builder::default();
@@ -60,6 +75,14 @@ fn main() {
             Some(vec![autostart::HIDDEN]),
         ))
         .manage(shortcuts::Held::default())
+        .manage(outside::Outside::default())
+        // A page that starts loading, as on a reload, can answer nothing it
+        // was asked: its socket goes, and its callers are let go.
+        .on_page_load(|webview, payload| {
+            if webview.label() == WINDOW && payload.event() == PageLoadEvent::Started {
+                webview.state::<outside::Outside>().page_gone();
+            }
+        })
         .on_window_event(|window, event| {
             if window.label() != WINDOW {
                 return;
@@ -92,11 +115,16 @@ fn main() {
             files::files_read,
             files::files_size,
             files::files_reveal,
+            recordings::recordings_read,
+            recordings::recording_write,
             keys::key_set,
             keys::key_exists,
             servers::transcribe,
-            servers::complete,
             local::transcribe_local,
+            cleanup::cleanup,
+            settings::settings_read,
+            settings::settings_update,
+            settings::settings_transcriber,
             pill::pill_show,
             shortcuts::shortcuts_set,
             autostart::autostart_enabled,
@@ -105,20 +133,20 @@ fn main() {
             media::resume_playback,
             paste::paste_allowed,
             paste::paste_ask,
-            paste::paste
+            paste::paste,
+            outside::outside_listen,
+            outside::outside_send
         ])
         .build(context)
         .expect("Whispering could not start");
     // On a Mac this exits without running C++ static finalizers, which can
     // race a model still loaded on the GPU (the transcription plugin's README).
-    tauri_plugin_epicenter_transcription::run(app, |app, event| {
+    tauri_plugin_epicenter_transcription::run(app, |app, event| match event {
+        tauri::RunEvent::Exit => app.state::<outside::Outside>().page_gone(),
         // A click on the Dock icon brings back a window that was closed.
         #[cfg(target_os = "macos")]
-        if let tauri::RunEvent::Reopen { .. } = event {
-            focus(app);
-        }
-        #[cfg(not(target_os = "macos"))]
-        let _ = (app, event);
+        tauri::RunEvent::Reopen { .. } => focus(app),
+        _ => {}
     });
 }
 
@@ -154,5 +182,115 @@ fn focus<R: Runtime>(app: &AppHandle<R>) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
+    }
+}
+
+/// What the page shares with Rust as types: the note commands and their
+/// `Recording`, a transcription's `Transcript`, cleanup's command, result
+/// and built-in prompt, and the settings' commands, `Settings` and
+/// defaults. `src/lib/platform/bindings.gen.ts` is
+/// generated from this builder; `main` registers the same commands with
+/// every other.
+#[cfg(test)]
+fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
+    tauri_specta::Builder::<tauri::Wry>::new()
+        .commands(tauri_specta::collect_commands![
+            recordings::recordings_read::<tauri::Wry>,
+            recordings::recording_write::<tauri::Wry>,
+            cleanup::cleanup::<tauri::Wry>,
+            settings::settings_read::<tauri::Wry>,
+            settings::settings_update::<tauri::Wry>,
+            settings::settings_transcriber::<tauri::Wry>,
+        ])
+        .typ::<dictionary::Transcript>()
+        .constant("DEFAULT_CLEANUP_PROMPT", cleanup::DEFAULT_PROMPT)
+        .constant("DEFAULT_SETTINGS", settings::Settings::default())
+        .constant(
+            "DEFAULT_TRANSCRIBER",
+            settings::Settings::default().transcriber(),
+        )
+        .error_handling(tauri_specta::ErrorHandlingMode::DataError)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::*;
+
+    /// The comma-separated items between `open` and the next `]` in `source`.
+    fn listed<'a>(source: &'a str, open: &str) -> impl Iterator<Item = &'a str> {
+        let from = source.find(open).expect("the list is there") + open.len();
+        let to = from + source[from..].find(']').expect("the list ends");
+        source[from..to]
+            .split(',')
+            .map(str::trim)
+            .filter(|item| !item.is_empty())
+    }
+
+    /// A window can call a command only when `main` registers it, `build.rs`
+    /// declares it and a capability allows it. One missing, and the call is
+    /// refused when the app runs, which no other test sees.
+    #[test]
+    fn every_command_is_registered_declared_and_allowed() {
+        let registered: BTreeSet<String> = listed(include_str!("main.rs"), "generate_handler![")
+            .map(|path| path.rsplit("::").next().unwrap().to_string())
+            .collect();
+        let declared: BTreeSet<String> = listed(include_str!("../build.rs"), ".commands(&[")
+            .map(|name| name.trim_matches('"').to_string())
+            .collect();
+        let capabilities = concat!(env!("CARGO_MANIFEST_DIR"), "/capabilities");
+        let allowed: BTreeSet<String> = std::fs::read_dir(capabilities)
+            .unwrap()
+            .flat_map(|file| {
+                let capability: serde_json::Value =
+                    serde_json::from_slice(&std::fs::read(file.unwrap().path()).unwrap()).unwrap();
+                capability["permissions"].as_array().unwrap().clone()
+            })
+            // The app's own permissions have no plugin's name before a colon.
+            .filter_map(|permission| {
+                Some(
+                    permission
+                        .as_str()?
+                        .strip_prefix("allow-")?
+                        .replace('-', "_"),
+                )
+            })
+            .collect();
+        assert_eq!(registered, declared, "main.rs and build.rs");
+        assert_eq!(registered, allowed, "main.rs and capabilities/");
+    }
+
+    const BINDINGS: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../src/lib/platform/bindings.gen.ts"
+    );
+
+    /// Set `WHISPERING_WRITE_BINDINGS=1` to rewrite the committed bindings.
+    #[test]
+    fn the_committed_typescript_bindings_match_the_commands() {
+        let generated =
+            std::env::temp_dir().join(format!("whispering-bindings-{}.ts", std::process::id()));
+        specta_builder()
+            .export(specta_typescript::Typescript::default(), &generated)
+            .expect("export the bindings");
+        let fresh = std::fs::read_to_string(&generated).unwrap();
+        // Specta leaves trailing whitespace in multiline unions. Generation and
+        // freshness compare the same normalized text, ending in one newline.
+        let fresh = fresh
+            .lines()
+            .map(str::trim_end)
+            .collect::<Vec<_>>()
+            .join("\n");
+        let fresh = format!("{}\n", fresh.trim_end());
+        let _ = std::fs::remove_file(&generated);
+        if std::env::var_os("WHISPERING_WRITE_BINDINGS").is_some() {
+            std::fs::write(BINDINGS, &fresh).unwrap();
+        }
+        let committed = std::fs::read_to_string(BINDINGS).unwrap_or_default();
+        assert!(
+            committed == fresh,
+            "apps/whispering/src/lib/platform/bindings.gen.ts is stale; run `WHISPERING_WRITE_BINDINGS=1 cargo test -p whispering bindings`"
+        );
     }
 }

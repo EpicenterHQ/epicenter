@@ -486,6 +486,20 @@ fn start_refuses_an_id_that_is_not_one_plain_name_before_opening_anything() {
 }
 
 #[test]
+fn start_creates_the_recordings_directory_when_missing() {
+    let fixture = fixture_with_access(|| {
+        Err(crate::RecorderError::PermissionDenied {
+            message: "denied".to_string(),
+        })
+    });
+    let main = window(&fixture.app, "main");
+    assert!(!fixture.takes.exists());
+    let refused = start(&main, "A-0_b").unwrap_err();
+    assert_eq!(name(&refused), "PermissionDenied", "{refused}");
+    assert_eq!(std::fs::read_dir(&fixture.takes).unwrap().count(), 0);
+}
+
+#[test]
 fn start_never_records_an_id_whose_audio_exists() {
     let fixture = fixture();
     let main = window(&fixture.app, "main");

@@ -10,7 +10,7 @@ export default defineConfig({
 	plugins: [
 		sveltekit({
 			compilerOptions: { runes: true },
-			// A single-page app: every route renders in the browser from `index.html`.
+			// Tauri loads `index.html` for both the main window and the pill.
 			adapter: adapter({ fallback: 'index.html' }),
 		}),
 		tailwindcss(),

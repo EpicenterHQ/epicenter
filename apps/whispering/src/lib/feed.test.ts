@@ -12,8 +12,7 @@ import {
 } from './feed';
 
 describe('recordedAt', () => {
-	test('reads the moment out of a take the recorder named', () => {
-		// The id the recorder plugin's own test makes (`time_id` in `listen.rs`).
+	test('reads the timestamp in a saved recording id', () => {
 		expect(recordedAt('2026-10-30T22-41-05-123Z-k3x9a2f8')?.getTime()).toBe(
 			1_793_400_065_123,
 		);
@@ -106,18 +105,22 @@ describe('usage', () => {
 		const day = new Date(2026, 4, 1, 9);
 		expect(
 			usage([
-				{ at: day, durationMs: 30_000, transcript: 'one two three four five' },
+				{
+					at: day,
+					note: { durationMs: 30_000 },
+					text: 'one two three four five',
+				},
 				{
 					at: new Date(2026, 4, 1, 17),
-					durationMs: 30_000,
-					transcript: ' six  seven ',
+					note: { durationMs: 30_000 },
+					text: ' six  seven ',
 				},
 				{
 					at: new Date(2026, 4, 2),
-					durationMs: undefined,
-					transcript: 'eight',
+					note: undefined,
+					text: 'eight',
 				},
-				{ at: undefined, durationMs: 60_000, transcript: '' },
+				{ at: undefined, note: { durationMs: 60_000 }, text: '' },
 			]),
 		).toEqual({ days: 2, words: 8, wordsPerMinute: 7 });
 	});
