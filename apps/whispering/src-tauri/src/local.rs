@@ -3,7 +3,7 @@
 //! (`tauri-plugin-epicenter-transcription`: transcribe.cpp, and models in
 //! the shared Hugging Face cache). The page lists, downloads and
 //! removes models through that plugin's own commands; this is the one
-//! command that runs one.
+//! place that runs one, for the worker (`worker.rs`).
 //!
 //! Like `servers::transcribe`, it takes an `AudioSource` (a recording's id
 //! or a file's absolute path) and reads the audio here, so the page never
@@ -42,7 +42,8 @@ pub enum LocalError {
 /// The dictionary's words are the words to spell as written, and `language`
 /// is the language spoken, as a two-letter code; each reaches a model that
 /// takes it (Whisper) and is left out for one that does not (Parakeet).
-#[tauri::command]
+/// The worker calls it (`worker.rs`), one recording at a time; it has no
+/// timeout, since a model running here cannot be stopped part way.
 pub async fn transcribe_local<R: Runtime>(
     app: AppHandle<R>,
     source: AudioSource,

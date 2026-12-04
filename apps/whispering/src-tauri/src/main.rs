@@ -6,15 +6,17 @@
 //! the file system scope, which allows only that directory. A second launch
 //! focuses the open window, so the app is the directory's one writer.
 //!
-//! Requests to the person's servers run here too (`servers.rs`), with each
-//! server's API key read from the Keychain (`keys.rs`). A transcription
-//! applies the dictionary (`dictionary.rs`), and cleanup is one command
-//! that reads what it needs itself (`cleanup.rs`). The settings are defined,
+//! Once the page stops a recording, the worker finishes it here
+//! (`worker.rs`), one at a time and oldest first: it transcribes with the
+//! person's server (`servers.rs`, the API key from the Keychain in
+//! `keys.rs`) or a model on this computer (`local.rs`), applies the
+//! dictionary (`dictionary.rs`), cleans up (`cleanup.rs`), delivers, and
+//! writes the note. It is the one owner of `recordings/`. The settings are defined,
 //! read and written here and nowhere else (`settings.rs`). The global shortcuts the page
 //! names reach it from any app (`shortcuts.rs`). A second, small window floats the
-//! pill over every app while a take is under way (`pill.rs`). A recording,
-//! or an audio file named by its absolute path (`audio.rs`), can also be
-//! transcribed on this computer (`local.rs`). From a terminal, the same
+//! pill over every app while a take is under way (`pill.rs`). An audio
+//! file named by its absolute path (`audio.rs`) is transcribed by the same
+//! worker for the `whispering` command. From a terminal, the same
 //! program runs an action in the open app and prints its answer (`cli.rs`),
 //! through a socket file the page listens on (`outside.rs`).
 
@@ -37,6 +39,7 @@ mod recordings;
 mod servers;
 mod settings;
 mod shortcuts;
+mod worker;
 
 use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
@@ -107,6 +110,7 @@ fn main() {
         .plugin(tauri_plugin_epicenter_transcription::init())
         .setup(|app| {
             start(app.handle())?;
+            worker::start(app.handle())?;
             pill::open(app.handle())
                 .map_err(|error| format!("The pill's window could not open: {error}"))?;
             Ok(())
@@ -115,13 +119,15 @@ fn main() {
             files::files_read,
             files::files_size,
             files::files_reveal,
-            recordings::recordings_read,
-            recordings::recording_write,
+            worker::recordings_list,
+            worker::recording_finish,
+            worker::recording_transcribe,
+            worker::recording_edit,
+            worker::recording_delete,
+            worker::recordings_delete_older,
+            worker::transcribe_file,
             keys::key_set,
             keys::key_exists,
-            servers::transcribe,
-            local::transcribe_local,
-            cleanup::cleanup,
             settings::settings_read,
             settings::settings_update,
             settings::settings_transcriber,
@@ -133,7 +139,6 @@ fn main() {
             media::resume_playback,
             paste::paste_allowed,
             paste::paste_ask,
-            paste::paste,
             outside::outside_listen,
             outside::outside_send
         ])
@@ -185,30 +190,30 @@ fn focus<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-/// What the page shares with Rust as types: the note commands and their
-/// `Recording`, a transcription's `Transcript`, cleanup's command, result
-/// and built-in prompt, and the settings' commands, `Settings` and
-/// defaults. `src/lib/platform/bindings.gen.ts` is
+/// What the page shares with Rust as types: the worker's commands, the
+/// note's `Recording` and the `recordings-changed` event, cleanup's
+/// built-in prompt, and the settings' commands, `Settings` and defaults. `src/lib/platform/bindings.gen.ts` is
 /// generated from this builder; `main` registers the same commands with
 /// every other.
 #[cfg(test)]
 fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::<tauri::Wry>::new()
         .commands(tauri_specta::collect_commands![
-            recordings::recordings_read::<tauri::Wry>,
-            recordings::recording_write::<tauri::Wry>,
-            cleanup::cleanup::<tauri::Wry>,
+            worker::recordings_list,
+            worker::recording_finish::<tauri::Wry>,
+            worker::recording_transcribe::<tauri::Wry>,
+            worker::recording_edit,
+            worker::recording_delete,
+            worker::recordings_delete_older::<tauri::Wry>,
+            worker::transcribe_file::<tauri::Wry>,
             settings::settings_read::<tauri::Wry>,
             settings::settings_update::<tauri::Wry>,
             settings::settings_transcriber::<tauri::Wry>,
         ])
-        .typ::<dictionary::Transcript>()
+        .typ::<worker::RecordingChanged>()
+        .constant("RECORDINGS_CHANGED", worker::RECORDINGS_CHANGED)
         .constant("DEFAULT_CLEANUP_PROMPT", cleanup::DEFAULT_PROMPT)
         .constant("DEFAULT_SETTINGS", settings::Settings::default())
-        .constant(
-            "DEFAULT_TRANSCRIBER",
-            settings::Settings::default().transcriber(),
-        )
         .error_handling(tauri_specta::ErrorHandlingMode::DataError)
 }
 
@@ -229,8 +234,9 @@ mod tests {
     }
 
     /// A window can call a command only when `main` registers it, `build.rs`
-    /// declares it and a capability allows it. One missing, and the call is
-    /// refused when the app runs, which no other test sees.
+    /// declares it and a capability allows it, and one in the generated
+    /// bindings must be among them. One missing, and the call is refused
+    /// when the app runs, which no other test sees.
     #[test]
     fn every_command_is_registered_declared_and_allowed() {
         let registered: BTreeSet<String> = listed(include_str!("main.rs"), "generate_handler![")
@@ -257,8 +263,20 @@ mod tests {
                 )
             })
             .collect();
+        // A command the page reaches through the generated bindings.
+        let typed: BTreeSet<String> = listed(include_str!("main.rs"), "collect_commands![")
+            .map(|path| {
+                let name = path.split("::<").next().unwrap();
+                name.rsplit("::").next().unwrap().to_string()
+            })
+            .collect();
         assert_eq!(registered, declared, "main.rs and build.rs");
         assert_eq!(registered, allowed, "main.rs and capabilities/");
+        assert!(
+            typed.is_subset(&registered),
+            "a command in the bindings is not registered: {:?}",
+            typed.difference(&registered).collect::<Vec<_>>()
+        );
     }
 
     const BINDINGS: &str = concat!(

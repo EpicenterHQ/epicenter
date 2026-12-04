@@ -21,15 +21,17 @@
 //! with whatever length and original it states. A write replaces the note
 //! through a temporary file renamed over it, so a crash mid-write leaves
 //! the old note whole, and keeps every front matter line it does not own,
-//! so a key someone added by hand stays.
+//! so a key someone added by hand stays. `update` is the write that refuses
+//! a note that is gone, so a recording deleted while the worker has it is
+//! never brought back. The worker (`worker.rs`) calls all of these under
+//! its one lock on the folder.
 
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use tauri::{AppHandle, Runtime};
 
-use crate::files::{self, recordings_dir};
+use crate::files;
 
 /// A note's front matter: what became of the recording, by `status`.
 ///
@@ -82,6 +84,25 @@ pub enum Recording {
         problem: FailedProblem,
         reason: String,
     },
+}
+
+impl Recording {
+    /// How long the audio plays.
+    pub fn duration_ms(&self) -> u32 {
+        match self {
+            Self::Transcribing { duration_ms }
+            | Self::Cleaning { duration_ms }
+            | Self::Pasted { duration_ms, .. }
+            | Self::Copied { duration_ms, .. }
+            | Self::Kept { duration_ms, .. }
+            | Self::Failed { duration_ms, .. } => *duration_ms,
+        }
+    }
+
+    /// Whether the note says the recording is being worked on.
+    pub fn is_busy(&self) -> bool {
+        matches!(self, Self::Transcribing { .. } | Self::Cleaning { .. })
+    }
 }
 
 /// What can go wrong with text that was pasted.
@@ -150,7 +171,7 @@ pub enum FailedProblem {
 }
 
 /// A note as read: the recording's id, its front matter and its body.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Note {
     pub id: String,
     pub recording: Recording,
@@ -158,39 +179,9 @@ pub struct Note {
     pub text: String,
 }
 
-/// The note of each recording of `ids` that has one, in the order asked. One
-/// call reads them all: a person can have 15,000 notes.
-#[tauri::command]
-#[specta::specta]
-pub async fn recordings_read<R: Runtime>(
-    app: AppHandle<R>,
-    ids: Vec<String>,
-) -> Result<Vec<Note>, String> {
-    let dir = recordings_dir(&app)?;
-    tauri::async_runtime::spawn_blocking(move || read(&dir, &ids))
-        .await
-        .map_err(|error| error.to_string())?
-}
-
-/// Write the note of the recording `id`: its front matter and its text. A
-/// front matter line the note already has under any other key stays.
-#[tauri::command]
-#[specta::specta]
-pub async fn recording_write<R: Runtime>(
-    app: AppHandle<R>,
-    id: String,
-    recording: Recording,
-    text: String,
-) -> Result<(), String> {
-    let dir = recordings_dir(&app)?;
-    tauri::async_runtime::spawn_blocking(move || write(&dir, &id, &recording, &text))
-        .await
-        .map_err(|error| error.to_string())?
-}
-
 /// Whether `id` names a recording: letters, digits, `-` and `_`, so it is
 /// one file name in `recordings/` and nothing outside it.
-fn is_id(id: &str) -> bool {
+pub fn is_id(id: &str) -> bool {
     !id.is_empty()
         && id
             .chars()
@@ -220,27 +211,198 @@ pub fn read(dir: &Path, ids: &[String]) -> Result<Vec<Note>, String> {
 }
 
 /// Write `recording` and `text` as the note of `id` in `dir`, keeping the
-/// front matter lines of the note there that are not a recording's own.
+/// front matter lines of the note there that are not a recording's own. A
+/// note that is not there is made.
 pub fn write(dir: &Path, id: &str, recording: &Recording, text: &str) -> Result<(), String> {
+    rewrite(dir, id, recording, Some(text), true).map_err(|refused| match refused {
+        NotUpdated::Gone => unreachable!("a write makes a missing note"),
+        NotUpdated::Failed(message) => message,
+    })
+}
+
+/// Why `update` wrote nothing.
+#[derive(Debug, PartialEq)]
+pub enum NotUpdated {
+    /// The note is not there: the recording was deleted, and stays deleted.
+    Gone,
+    /// The note could not be read or written; the message says why.
+    Failed(String),
+}
+
+/// Write `recording` over the front matter of the note of `id` in `dir`,
+/// with `text` as its body, or the body it has when `text` is None. Unlike
+/// `write`, it refuses a note that is not there, so a recording deleted
+/// while it is worked on is never brought back.
+pub fn update(
+    dir: &Path,
+    id: &str,
+    recording: &Recording,
+    text: Option<&str>,
+) -> Result<(), NotUpdated> {
+    rewrite(dir, id, recording, text, false)
+}
+
+/// The one way a note is written: `recording` as its front matter, the
+/// lines it holds under any other key after it, and `text` or the body it
+/// has. A missing note is made only when `create` says so.
+fn rewrite(
+    dir: &Path,
+    id: &str,
+    recording: &Recording,
+    text: Option<&str>,
+    create: bool,
+) -> Result<(), NotUpdated> {
     if !is_id(id) {
-        return Err(format!("{id:?} is not a recording's id"));
+        return Err(NotUpdated::Failed(format!(
+            "{id:?} is not a recording's id"
+        )));
     }
-    let failed = |error: std::io::Error| format!("{id}.md could not be written: {error}");
-    std::fs::create_dir_all(dir).map_err(failed)?;
+    let failed = |error: std::io::Error| {
+        NotUpdated::Failed(format!("{id}.md could not be written: {error}"))
+    };
     let path = dir.join(format!("{id}.md"));
     let old = match std::fs::read(&path) {
         Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound && create => String::new(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Err(NotUpdated::Gone),
         Err(error) => return Err(failed(error)),
     };
-    let added: Vec<&str> = split(&old)
-        .0
+    let (front, body) = split(&old);
+    let added: Vec<&str> = front
         .into_iter()
         .filter(|line| key_of(line).is_none_or(|key| !OWN.contains(&key)))
         .collect();
+    let text = text.unwrap_or(body);
+    std::fs::create_dir_all(dir).map_err(failed)?;
     // The temporary `<id>.md.tmp` has two extensions, so no listing of
     // notes and audio shows it.
     files::replace(&path, render(recording, &added, text).as_bytes()).map_err(failed)
+}
+
+/// Delete the recording `id` in `dir`: its note, then its audio. A file
+/// that is already gone is no error.
+pub fn remove(dir: &Path, id: &str) -> Result<(), String> {
+    if !is_id(id) {
+        return Err(format!("{id:?} is not a recording's id"));
+    }
+    for name in [format!("{id}.md"), format!("{id}.webm")] {
+        match std::fs::remove_file(dir.join(&name)) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("{name} could not be deleted: {error}")),
+        }
+    }
+    Ok(())
+}
+
+/// A recording as its files hold it, for the list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+pub struct Listed {
+    pub id: String,
+    /// Its note's front matter; null for audio whose note was never written.
+    pub note: Option<Recording>,
+    /// The transcribed text: the note's body, empty when there is none.
+    pub text: String,
+    /// Whether its audio, `<id>.webm`, is there.
+    pub audio: bool,
+}
+
+/// Every recording in `dir`, oldest first (an id starts with its time). A
+/// file whose name is no recording's note or audio is left out.
+pub fn list(dir: &Path) -> Result<Vec<Listed>, String> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(format!("The recordings could not be listed: {error}")),
+    };
+    // Each id, and whether it has a note and audio.
+    let mut found = std::collections::BTreeMap::<String, (bool, bool)>::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some((id, extension)) = name.to_str().and_then(|name| name.rsplit_once('.')) else {
+            continue;
+        };
+        if !is_id(id) {
+            continue;
+        }
+        let (note, audio) = found.entry(id.to_string()).or_default();
+        match extension {
+            "md" => *note = true,
+            "webm" => *audio = true,
+            _ => {}
+        }
+    }
+    found.retain(|_, (note, audio)| *note || *audio);
+    let with_notes: Vec<String> = found
+        .iter()
+        .filter(|(_, (note, _))| *note)
+        .map(|(id, _)| id.clone())
+        .collect();
+    let mut notes: std::collections::BTreeMap<String, Note> = read(dir, &with_notes)?
+        .into_iter()
+        .map(|note| (note.id.clone(), note))
+        .collect();
+    Ok(found
+        .into_iter()
+        .map(|(id, (_, audio))| {
+            let note = notes.remove(&id);
+            Listed {
+                note: note.as_ref().map(|note| note.recording.clone()),
+                text: note.map(|note| note.text).unwrap_or_default(),
+                id,
+                audio,
+            }
+        })
+        .collect())
+}
+
+/// When the recording `id` was made, in milliseconds since 1970, read from
+/// the id itself (`2026-10-30T22-41-05-123Z-k3x9a2f8`, as `timeId` makes
+/// it); None for an id with no time in it.
+pub fn recorded_at(id: &str) -> Option<i64> {
+    let stamp = id.get(..25)?;
+    let bytes = stamp.as_bytes();
+    let shape = "dddd-dd-ddTdd-dd-dd-dddZ-";
+    for (at, want) in shape.bytes().enumerate() {
+        let ok = match want {
+            b'd' => bytes[at].is_ascii_digit(),
+            other => bytes[at] == other,
+        };
+        if !ok {
+            return None;
+        }
+    }
+    let number = |from: usize, to: usize| stamp[from..to].parse::<i64>().ok();
+    let (year, month, day) = (number(0, 4)?, number(5, 7)?, number(8, 10)?);
+    let (hour, minute, second, milli) = (
+        number(11, 13)?,
+        number(14, 16)?,
+        number(17, 19)?,
+        number(20, 23)?,
+    );
+    if !(1..=12).contains(&month)
+        || !(1..=31).contains(&day)
+        || hour > 23
+        || minute > 59
+        || second > 60
+    {
+        return None;
+    }
+    // Days from 1970-01-01 to the date, by the civil calendar.
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let of_era = y - era * 400;
+    let of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
+    let of_cycle = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
+    let days = era * 146_097 + of_cycle - 719_468;
+    Some(((days * 24 + hour) * 60 + minute) * 60_000 + second * 1000 + milli)
+}
+
+/// Whether the recording `id` was made more than `keep_days` days before
+/// `now`, in milliseconds since 1970. An id with no time in it never is:
+/// nothing says it is old.
+pub fn is_older(id: &str, keep_days: u32, now: i64) -> bool {
+    recorded_at(id).is_some_and(|at| at < now - i64::from(keep_days) * 86_400_000)
 }
 
 /// The front matter keys a recording owns, in the order a note lists them.
@@ -554,5 +716,110 @@ mod tests {
             assert!(write(dir.path(), id, &recording, "").is_err(), "{id}");
         }
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn an_update_refuses_a_note_that_was_deleted_and_keeps_the_body_when_asked() {
+        let dir = tempfile::tempdir().unwrap();
+        let transcribing = Recording::Transcribing { duration_ms: 5 };
+        assert_eq!(
+            update(dir.path(), "a", &transcribing, Some("text")),
+            Err(NotUpdated::Gone)
+        );
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+
+        write(dir.path(), "a", &copied(5, None), "the old text").unwrap();
+        update(dir.path(), "a", &transcribing, None).unwrap();
+        let note = read(dir.path(), &["a".to_string()]).unwrap().remove(0);
+        assert_eq!(
+            (note.recording, note.text.as_str()),
+            (transcribing, "the old text")
+        );
+    }
+
+    #[test]
+    fn the_list_is_every_note_and_audio_by_id_oldest_first() {
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), "b", &copied(5, None), "hello").unwrap();
+        std::fs::write(dir.path().join("b.webm"), "audio").unwrap();
+        std::fs::write(dir.path().join("a.webm"), "audio").unwrap();
+        write(dir.path(), "c", &copied(1, None), "").unwrap();
+        for stray in ["notes copy.md", "c.md.tmp", "d.txt", ".hidden.md"] {
+            std::fs::write(dir.path().join(stray), "stray").unwrap();
+        }
+        let listed = list(dir.path()).unwrap();
+        assert_eq!(
+            listed,
+            vec![
+                Listed {
+                    id: "a".into(),
+                    note: None,
+                    text: String::new(),
+                    audio: true
+                },
+                Listed {
+                    id: "b".into(),
+                    note: Some(copied(5, None)),
+                    text: "hello".into(),
+                    audio: true
+                },
+                Listed {
+                    id: "c".into(),
+                    note: Some(copied(1, None)),
+                    text: String::new(),
+                    audio: false
+                },
+            ]
+        );
+        assert_eq!(list(&dir.path().join("missing")).unwrap(), vec![]);
+    }
+
+    #[test]
+    fn deleting_a_recording_removes_its_note_and_audio_whichever_are_there() {
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), "a", &copied(5, None), "hello").unwrap();
+        std::fs::write(dir.path().join("a.webm"), "audio").unwrap();
+        std::fs::write(dir.path().join("b.webm"), "audio").unwrap();
+        remove(dir.path(), "a").unwrap();
+        remove(dir.path(), "b").unwrap();
+        remove(dir.path(), "never").unwrap();
+        assert!(remove(dir.path(), "../a").is_err());
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    /// The same fixture as `feed.test.ts`, so Rust and TypeScript read one
+    /// time from one id.
+    #[test]
+    fn a_recordings_time_is_read_from_its_id() {
+        assert_eq!(
+            recorded_at("2026-10-30T22-41-05-123Z-k3x9a2f8"),
+            Some(1_793_400_065_123)
+        );
+        assert_eq!(recorded_at("1970-01-01T00-00-00-000Z-x"), Some(0));
+        assert_eq!(
+            recorded_at("2024-02-29T12-00-00-000Z-x"),
+            Some(1_709_208_000_000)
+        );
+        for id in [
+            "sample",
+            "2026-10-30T22-41-05-123Z",
+            "2026-13-30T22-41-05-123Z-x",
+            "2026-10-30 22-41-05-123Z-x",
+        ] {
+            assert_eq!(recorded_at(id), None, "{id}");
+        }
+        let at = 1_793_400_065_123;
+        let day = 86_400_000;
+        assert!(!is_older(
+            "2026-10-30T22-41-05-123Z-k3x9a2f8",
+            7,
+            at + 7 * day
+        ));
+        assert!(is_older(
+            "2026-10-30T22-41-05-123Z-k3x9a2f8",
+            7,
+            at + 7 * day + 1
+        ));
+        assert!(!is_older("sample", 1, i64::MAX));
     }
 }
