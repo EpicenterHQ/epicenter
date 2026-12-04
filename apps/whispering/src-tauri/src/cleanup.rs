@@ -121,13 +121,13 @@ impl Server {
     /// filled in. With no address of its own, cleanup asks the
     /// transcription server.
     fn chosen(settings: &Settings) -> Option<Self> {
-        let model = settings.text("cleanup.model");
-        if !settings.on("cleanup.enabled") || model.is_empty() {
+        let model = &settings.cleanup_model;
+        if !settings.cleanup_enabled || model.is_empty() {
             return None;
         }
-        let base_url = Some(settings.text("cleanup.baseUrl"))
+        let base_url = Some(&settings.cleanup_base_url)
             .filter(|base_url| !base_url.is_empty())
-            .unwrap_or_else(|| settings.text("transcription.server.baseUrl"));
+            .unwrap_or(&settings.transcription_server_base_url);
         (!base_url.is_empty()).then(|| Self {
             base_url: base_url.to_string(),
             model: model.to_string(),

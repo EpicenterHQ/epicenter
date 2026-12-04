@@ -84,6 +84,32 @@ system, when it gave one. A note from before there was a `status` has none
 and reads as `copied`. A line you add to the front matter under any other
 key stays there.
 
+`settings.json` is one flat object. A fresh install has no file and reads
+as this one, every key at its default; a key you add that Whispering does
+not know stays in the file:
+
+```json
+{
+	"transcription.provider": "local",
+	"transcription.local.model": "handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf",
+	"transcription.language": "",
+	"transcription.server.baseUrl": "",
+	"transcription.server.model": "",
+	"microphone": null,
+	"shortcut.toggle": "CommandOrControl+Shift+Semicolon",
+	"shortcut.hold": "",
+	"shortcut.escapeCancels": true,
+	"output.paste": false,
+	"output.pauseMedia": false,
+	"output.sounds": false,
+	"output.pill": true,
+	"recordings.keepDays": null,
+	"cleanup.enabled": false,
+	"cleanup.baseUrl": "",
+	"cleanup.model": ""
+}
+```
+
 A model's file is not here either: it is in the Hugging Face cache
 (`~/.cache/huggingface/hub`), which other apps on the computer share.
 
@@ -142,7 +168,7 @@ src-tauri/src/
   files.rs                   reads many files in one call, sizes a directory, opens the folder
   recordings.rs              a note's front matter (`Recording`), and the one reader and writer of notes
   keys.rs                    the Keychain
-  settings.rs                the keys of settings.json that Rust acts on
+  settings.rs                settings.json: every key, type and default (`Settings`), and its one reader and writer
   dictionary.rs              pure rules: what dictionary.txt says, its hints, and how its replacements apply
   cleanup.rs                 the one cleanup command: when it runs, what the model is told, when its answer is thrown away
   servers.rs                 transcription and cleanup requests, with the key
