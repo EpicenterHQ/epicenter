@@ -123,6 +123,9 @@ function createDictation() {
 	/** What media pause paused, to play again after the take. */
 	let pausedMedia: string[] = [];
 
+	/** The ids `transcribe` was asked for and has not heard back about. */
+	const transcribing = new Set<string>();
+
 	/**
 	 * Make a failure that left no recording the latest take, and answer it
 	 * to the caller.
@@ -251,11 +254,15 @@ function createDictation() {
 	 * makes no new text for a recording that had some leaves the note as it
 	 * was, so what it came to is kept here, for the pill alone. A refusal
 	 * (it is already being transcribed, or has no audio) is the latest
-	 * take's failure, shown as any other.
+	 * take's failure, shown as any other. A second press before the first
+	 * answered does nothing, so its refusal never covers the first's result.
 	 */
 	async function transcribe(id: string) {
+		if (transcribing.has(id)) return;
+		transcribing.add(id);
 		latest = { id };
 		const { data, error } = await commands.recordingTranscribe(id);
+		transcribing.delete(id);
 		if (error !== null) {
 			if (latest?.id === id)
 				fail(DictationError.RecordingNotTranscribed({ cause: error }));

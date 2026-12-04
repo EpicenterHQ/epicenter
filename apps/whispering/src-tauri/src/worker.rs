@@ -15,7 +15,7 @@
 //! `Folder` is the one owner of `recordings/`: every write, delete, edit and
 //! the retention sweep take its lock, which also guards the ids being worked
 //! on, and every change it makes emits `recordings-changed` with the id and
-//! nothing else. So deleting a recording cancels it (the worker's writes
+//! nothing else (a retention sweep emits one, with no id). So deleting a recording cancels it (the worker's writes
 //! refuse a recording that is gone, and nothing goes out for one), an edit
 //! waits until the recording is finished, and retention never deletes one
 //! still queued or in progress.
@@ -41,10 +41,11 @@ use crate::{files, keys, local, paste, servers};
 /// The event a note's change sends to every window, with `RecordingChanged`.
 pub const RECORDINGS_CHANGED: &str = "recordings-changed";
 
-/// Which recording changed: its id alone. A screen reads the note itself.
+/// Which recording changed: its id alone, or null when a retention sweep
+/// deleted recordings. A screen reads the notes themselves.
 #[derive(Debug, Clone, Serialize, specta::Type)]
 pub struct RecordingChanged {
-    pub id: String,
+    pub id: Option<String>,
 }
 
 /// Why the microphone ended a recording on its own. It outranks every
@@ -157,8 +158,9 @@ pub enum Work {
     },
 }
 
-/// What tells the windows a recording changed.
-type Notify = Box<dyn Fn(&str) + Send + Sync>;
+/// What tells the windows a recording changed: which, or None for the ones
+/// a retention sweep deleted.
+type Notify = Box<dyn Fn(Option<&str>) + Send + Sync>;
 
 /// `recordings/`, and the ids queued or being worked on. Every change to the
 /// folder holds the one lock, so a delete, an edit or the retention sweep
@@ -198,7 +200,7 @@ impl Folder {
         }
         recordings::write(&self.dir, id, &Recording::Transcribing { duration_ms }, "")?;
         in_flight.insert(id.to_string());
-        (self.changed)(id);
+        (self.changed)(Some(id));
         Ok(())
     }
 
@@ -219,7 +221,7 @@ impl Folder {
         }
         let note = recordings::read(&self.dir, &[id.to_string()])?.pop();
         in_flight.insert(id.to_string());
-        (self.changed)(id);
+        (self.changed)(Some(id));
         Ok(note.map_or(0, |note| note.recording.duration_ms()))
     }
 
@@ -240,7 +242,7 @@ impl Folder {
             recordings::update(&self.dir, id, recording, text)
         };
         if written.is_ok() {
-            (self.changed)(id);
+            (self.changed)(Some(id));
         }
         written
     }
@@ -262,7 +264,7 @@ impl Folder {
     /// The worker is done with `id`.
     pub fn done(&self, id: &str) {
         self.hold().remove(id);
-        (self.changed)(id);
+        (self.changed)(Some(id));
     }
 
     /// Replace the text of the recording `id` with a person's own. Only the
@@ -287,22 +289,25 @@ impl Folder {
             None => return Err("This recording was deleted.".to_string()),
         };
         recordings::write(&self.dir, id, &recording, text)?;
-        (self.changed)(id);
+        (self.changed)(Some(id));
         Ok(())
     }
 
     /// Delete the recording `id`, note and audio. One being worked on is
     /// cancelled: the worker writes nothing more for it and nothing goes out.
+    /// A delete that failed says the recording changed too: its audio may be
+    /// gone.
     pub fn delete(&self, id: &str) -> Result<(), String> {
         let _held = self.hold();
-        recordings::remove(&self.dir, id)?;
-        (self.changed)(id);
-        Ok(())
+        let removed = recordings::remove(&self.dir, id);
+        (self.changed)(Some(id));
+        removed
     }
 
     /// Delete every recording made more than `keep_days` days before `now`
     /// (milliseconds since 1970), note and audio, but one still queued or
-    /// being worked on. Only names are read. Answers the ids deleted.
+    /// being worked on. Only names are read. Answers the ids deleted. One
+    /// event says so, however many went, and when a delete failed part way.
     pub fn delete_older(&self, keep_days: u32, now: i64) -> Result<Vec<String>, String> {
         if keep_days == 0 {
             return Err("Recordings are kept for at least one day.".to_string());
@@ -312,11 +317,13 @@ impl Folder {
             .into_keys()
             .filter(|id| recordings::is_older(id, keep_days, now) && !in_flight.contains(id))
             .collect();
-        for id in &old {
-            recordings::remove(&self.dir, id)?;
-            (self.changed)(id);
+        let removed = old
+            .iter()
+            .try_for_each(|id| recordings::remove(&self.dir, id));
+        if !old.is_empty() {
+            (self.changed)(None);
         }
-        Ok(old)
+        removed.map(|()| old)
     }
 
     /// Every recording, oldest first, with whether the worker has it.
@@ -355,7 +362,7 @@ impl Folder {
             };
             match recordings::update(&self.dir, &id, &interrupted, None) {
                 Ok(()) => {
-                    (self.changed)(&id);
+                    (self.changed)(Some(&id));
                     marked.push(id);
                 }
                 Err(NotUpdated::Gone) => {}
@@ -590,6 +597,9 @@ async fn finish<H: Hands>(folder: Arc<Folder>, hands: Arc<H>, job: Job) -> Optio
         if !write(&saying, Some(&text)) {
             return None;
         }
+    } else if !folder.is_there(&id) {
+        // Deleted while it was transcribed: its text goes to no server.
+        return None;
     }
     let may_paste = !again && settings.output_paste;
     let (text, not_cleaned) = match hands.clean(settings, text.clone()).await {
@@ -769,7 +779,9 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let folder = Arc::new(Folder::new(
         files::recordings_dir(app)?,
         Box::new(move |id| {
-            let changed = RecordingChanged { id: id.to_string() };
+            let changed = RecordingChanged {
+                id: id.map(str::to_string),
+            };
             let _ = emitter.emit(RECORDINGS_CHANGED, changed);
         }),
     ));
@@ -1091,7 +1103,10 @@ mod tests {
         World {
             folder: Arc::new(Folder::new(
                 dir.path().to_path_buf(),
-                Box::new(move |id| log.lock().unwrap().push(format!("changed {id}"))),
+                Box::new(move |id| {
+                    let entry = format!("changed {}", id.unwrap_or("by retention"));
+                    log.lock().unwrap().push(entry);
+                }),
             )),
             _dir: dir,
             hands,
@@ -1665,6 +1680,25 @@ mod tests {
     }
 
     #[test]
+    fn a_retry_deleted_while_it_is_transcribed_is_never_cleaned_up() {
+        let world = world();
+        let folder = world.folder.clone();
+        world.hands.hear("a", move || {
+            folder.delete("a").unwrap();
+            said(SAID)
+        });
+        let log = world.hands.log.clone();
+        *world.hands.cleaned.lock().unwrap() = Some(Box::new(move || {
+            log.lock().unwrap().push("clean".into());
+            Cleanup::Skipped
+        }));
+        let job = again(&world, "a", &copied(None, None, None), "the old text");
+        assert_eq!(world.finish(job), None);
+        assert_eq!(world.hands.steps(), ["transcribe a"]);
+        assert_eq!(world.files(), 0);
+    }
+
+    #[test]
     fn a_failed_retry_of_a_recording_with_no_text_is_marked_failed() {
         let world = world();
         let kept = Recording::Kept {
@@ -1752,7 +1786,11 @@ mod tests {
         recordings::write(world.dir(), "sample", &copied(None, None, None), "no time").unwrap();
 
         let now = 10 * DAY;
+        world.hands.log.lock().unwrap().clear();
         assert_eq!(world.folder.delete_older(7, now).unwrap(), [done]);
+        assert_eq!(world.folder.delete_older(7, now).unwrap(), [""; 0]);
+        // One event for the sweep, and none for a sweep that deleted nothing.
+        assert_eq!(world.hands.log(), ["changed by retention"]);
         let left: Vec<String> = world
             .folder
             .list()
@@ -1835,7 +1873,7 @@ mod tests {
         );
         assert_eq!(
             world.hands.log(),
-            ["changed a", "changed b", &format!("changed {ANCIENT}")]
+            ["changed a", "changed b", "changed by retention"]
         );
     }
 
