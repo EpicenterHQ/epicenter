@@ -354,20 +354,6 @@ mod tests {
         }
     }
 
-    /// The README shows a fresh install's `settings.json`. This is the one
-    /// place a default is written twice, and the two must agree.
-    #[test]
-    fn the_defaults_are_the_ones_the_readme_states() {
-        let readme = include_str!("../../README.md");
-        let from = readme
-            .find("```json\n{\n\t\"transcription.provider\"")
-            .expect("the README shows the default settings.json")
-            + "```json\n".len();
-        let to = from + readme[from..].find("```").unwrap();
-        let stated: Value = serde_json::from_str(&readme[from..to]).unwrap();
-        assert_eq!(stated, Value::Object(defaults()));
-    }
-
     #[test]
     fn one_bad_value_costs_one_setting() {
         let good = json!({

@@ -86,31 +86,10 @@ and reads as `copied`. A line you add to the front matter under any other
 key stays there.
 
 `settings.json` is one flat object. A fresh install has no file and reads
-as this one, every key at its default. A save writes the keys in
-alphabetical order, and a key you add that Whispering does not know stays
-in the file:
-
-```json
-{
-	"transcription.provider": "local",
-	"transcription.local.model": "handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf",
-	"transcription.language": "",
-	"transcription.server.baseUrl": "",
-	"transcription.server.model": "",
-	"microphone": null,
-	"shortcut.toggle": "CommandOrControl+Shift+Semicolon",
-	"shortcut.hold": "",
-	"shortcut.escapeCancels": true,
-	"output.paste": false,
-	"output.pauseMedia": false,
-	"output.sounds": false,
-	"output.pill": true,
-	"recordings.keepDays": null,
-	"cleanup.enabled": false,
-	"cleanup.baseUrl": "",
-	"cleanup.model": ""
-}
-```
+every key at its default; the keys, their types and their defaults are the
+`Settings` struct in [`settings.rs`](src-tauri/src/settings.rs). A save
+writes the keys in alphabetical order, and a key you add that Whispering
+does not know stays in the file.
 
 A model's file is not here either: it is in the Hugging Face cache
 (`~/.cache/huggingface/hub`), which other apps on the computer share.
