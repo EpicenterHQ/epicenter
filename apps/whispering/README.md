@@ -26,8 +26,9 @@ command sends the action to the open app and prints its answer.
 whispering actions                                    # every action, with its input schema, as JSON
 whispering toggle-recording                           # start a take, or stop it
 whispering transcribe-file '{"path":"/Users/me/talk.m4a"}'
-whispering set '{"output.sounds":false}'
 ```
+
+No action changes a setting: edit `settings.json`, or use the window.
 
 The answer's data goes to stdout and an error's message to stderr. The exit
 code is 0 when the action answered, 2 when it never began, and 1 otherwise.
@@ -84,6 +85,33 @@ system, when it gave one. A note from before there was a `status` has none
 and reads as `copied`. A line you add to the front matter under any other
 key stays there.
 
+`settings.json` is one flat object. A fresh install has no file and reads
+as this one, every key at its default. A save writes the keys in
+alphabetical order, and a key you add that Whispering does not know stays
+in the file:
+
+```json
+{
+	"transcription.provider": "local",
+	"transcription.local.model": "handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf",
+	"transcription.language": "",
+	"transcription.server.baseUrl": "",
+	"transcription.server.model": "",
+	"microphone": null,
+	"shortcut.toggle": "CommandOrControl+Shift+Semicolon",
+	"shortcut.hold": "",
+	"shortcut.escapeCancels": true,
+	"output.paste": false,
+	"output.pauseMedia": false,
+	"output.sounds": false,
+	"output.pill": true,
+	"recordings.keepDays": null,
+	"cleanup.enabled": false,
+	"cleanup.baseUrl": "",
+	"cleanup.model": ""
+}
+```
+
 A model's file is not here either: it is in the Hugging Face cache
 (`~/.cache/huggingface/hub`), which other apps on the computer share.
 
@@ -122,7 +150,6 @@ src/
     model-downloads.svelte.ts  how far each model download is, for any screen
     data/
       recordings.ts          the rules for recordings/ (no cache)
-      settings.ts            the rules for settings.json (no cache)
       text-files.ts          dictionary.txt and cleanup.md, read and written whole (no cache)
     platform/                desktop services in individual modules, such as files.ts and recorder.ts
     shortcut.ts              pure rules: a shortcut's keys from a key press, and as a person reads them
@@ -142,7 +169,7 @@ src-tauri/src/
   files.rs                   reads many files in one call, sizes a directory, opens the folder
   recordings.rs              a note's front matter (`Recording`), and the one reader and writer of notes
   keys.rs                    the Keychain
-  settings.rs                the keys of settings.json that Rust acts on
+  settings.rs                settings.json: every key, type and default (`Settings`), and its one reader and writer
   dictionary.rs              pure rules: what dictionary.txt says, its hints, and how its replacements apply
   cleanup.rs                 the one cleanup command: when it runs, what the model is told, when its answer is thrown away
   servers.rs                 transcription and cleanup requests, with the key
@@ -235,22 +262,47 @@ The layers answer different questions:
   `status`, `problem`, `reason` and `original` stay as they were. Refused:
   an edit that cleared the problem and made a `kept` or `failed` note
   `copied`, which rewrote what happened.
-- **`settings.json` changes through `settings.update(change)`, which reads
-  the file, merges, and writes.** The file is the only copy, and the query
-  cache reads it. Refused: a Svelte copy of the settings kept
-  beside the query cache.
+- **Rust is the only reader and writer of `settings.json`, and its
+  `Settings` struct is the only definition of the file.** `settings.rs`
+  holds every key, its type and its default. The page's `Settings` type
+  and the defaults are generated from the struct
+  (`platform/bindings.gen.ts`, checked fresh by `cargo test`), and the
+  page reads through one command, `settings_read`, into the query cache.
+  Refused: a schema on each side, which are two definitions of one file;
+  and a Svelte copy of the settings kept beside the query cache.
+- **`settings.json` changes through `settings.update(change)`, one Rust
+  command that reads the file, merges the change, and writes.** The bytes
+  go to a temporary file, are flushed to the disk, and are renamed over
+  the old file, as a note's are; updates run one at a time. Outside the
+  window, settings change by editing the file: the settings queries are
+  always stale (`queries.ts`), so the file is read again for each take,
+  when a screen opens and when the window comes back, and an edit applies
+  with no restart. A change that
+  names no setting, or a value its setting cannot hold, is refused whole
+  and says which. Refused: the page writing the file through the file
+  system plugin, a second writer.
+- **A write never drops what `settings.json` holds.** A key this version
+  does not know stays in the file, as a note keeps its extra lines. So
+  does a known key's value this version cannot hold, such as a provider a
+  later version adds or `"30"` typed by hand: it reads as the default and
+  is written back as it was. Only an update that changes that key replaces
+  it. Refused: writing the default over it, which loses a newer version's
+  setting the first time an older one saves anything.
 - **`settings.json` is one flat object, and every key has a default.** A
-  key reads `group.name`, as in `transcription.server.baseUrl`; a typebox
-  schema in `data/settings.ts` holds each key's type and default, and the
-  `Settings` type comes from it. A missing file or a mistyped value reads
-  as the default, so no screen handles a missing key, and one bad value
-  costs one setting. Both transcription providers stay in the file while
-  `transcription.provider` names the one in use; code asks `transcriber()`
-  and gets exactly one of the two. Refused: nested groups with optional
-  fields, where changing one value meant rewriting its group and "not set
-  up" was a missing key; and a union in the file, which would forget the
-  server's address on a switch to the on-device model, though cleanup
-  still needs it.
+  key reads `group.name`, as in `transcription.server.baseUrl`. A missing
+  file or a mistyped value reads as the default, so no screen handles a
+  missing key, and one bad value costs one setting: Rust checks each key on
+  its own (`fits` in `settings.rs`), since reading the whole file into the
+  struct at once would turn one bad value into every default. A file that
+  is there and is not a JSON object (not JSON at all, or `null`, a list or
+  a string) is an error: it is never read as empty and never written over.
+  Both transcription providers stay in the file while
+  `transcription.provider` names the one in use; code asks `transcriber()`,
+  which is Rust's too, and gets exactly one of the two. Refused: nested
+  groups with optional fields, where changing one value meant rewriting
+  its group and "not set up" was a missing key; and a union in the file,
+  which would forget the server's address on a switch to the on-device
+  model, though cleanup still needs it.
 - **Recordings are kept forever unless a number of days is chosen.**
   `recordings.keepDays` is null or a count of days; an older recording is
   deleted, note and audio, after the next take and when the app opens. A
@@ -331,8 +383,8 @@ The layers answer different questions:
   `echo ... | nc -U` cancel its own call; a setting that turns the command
   off, which needed a way to stop listening and a guard against a stale
   page stopping a newer one, when quitting the app already closes the
-  socket; `set` changing a shortcut, which needed the Shortcuts screen's
-  chord check a second time; a port on 127.0.0.1 with HTTP, which any
+  socket; a `set` action that changed settings, when `settings.json` is a file
+  an agent or a person can edit and the app reads again; a port on 127.0.0.1 with HTTP, which any
   website can reach, guarded only by header checks; an MCP server of
   Whispering's own, since an agent can run the command and its shell prompt
   is a useful gate on a microphone; and binding at startup, which needs a
@@ -485,9 +537,7 @@ apply again so the model cannot undo them.
   through `perform`, which answers nothing. The pill reads the state sent
   by the main window and sends back the name of the action to run. An outside
   action takes input, and only the `whispering` command or an agent runs it,
-  through `call`: `set` takes any setting defined in `data/settings.ts`
-  but the shortcuts, which change only on the Shortcuts screen, where a
-  chord is checked as it is pressed, and `transcribe-file` answers a
+  through `call`: `transcribe-file` answers a
   file's text alone through `textOf` and never copies, pastes or saves, so
   a caller outside the window cannot type into the app in front. The two
   records are spread into the one the runner uses, and the types refuse a

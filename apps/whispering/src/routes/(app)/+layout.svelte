@@ -21,7 +21,6 @@
 	import { page } from '$app/state';
 	import { createActions, type WindowActionName } from '#lib/actions.ts';
 	import { dictation } from '#lib/dictation.svelte.ts';
-	import { transcriber } from '#lib/data/settings.ts';
 	import { type DictationView, type Keys, type Need, setDictation } from '#lib/dictation-view.ts';
 	import { outside } from '#lib/platform/outside.ts';
 	import { pill } from '#lib/platform/pill.ts';
@@ -68,6 +67,7 @@
 	});
 
 	const settings = createQuery(() => settingsQueries.read(), () => queryClient);
+	const transcriber = createQuery(() => settingsQueries.transcriber(), () => queryClient);
 	const models = createQuery(() => modelsQueries.list(), () => queryClient);
 	/** Whether macOS lets a paste land; asked again when the window comes back from System Settings. */
 	const pasteAllowed = createQuery(
@@ -96,8 +96,8 @@
 	 * so no screen flashes a need that is met.
 	 */
 	const transcriptionNeeds = $derived.by<Need[]>(() => {
-		if (!settings.data) return [];
-		const chosen = transcriber(settings.data);
+		const chosen = transcriber.data;
+		if (chosen === undefined) return [];
 		if (chosen?.kind === 'server') return [];
 		if (chosen?.kind === 'local') {
 			if (!models.data || models.data.some((model) => model.id === chosen.model && model.downloaded))

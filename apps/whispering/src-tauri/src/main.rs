@@ -9,7 +9,8 @@
 //! Requests to the person's servers run here too (`servers.rs`), with each
 //! server's API key read from the Keychain (`keys.rs`). A transcription
 //! applies the dictionary (`dictionary.rs`), and cleanup is one command
-//! that reads what it needs itself (`cleanup.rs`, `settings.rs`). The global shortcuts the page
+//! that reads what it needs itself (`cleanup.rs`). The settings are defined,
+//! read and written here and nowhere else (`settings.rs`). The global shortcuts the page
 //! names reach it from any app (`shortcuts.rs`). A second, small window floats the
 //! pill over every app while a take is under way (`pill.rs`). A recording,
 //! or an audio file named by its absolute path (`audio.rs`), can also be
@@ -121,6 +122,9 @@ fn main() {
             servers::transcribe,
             local::transcribe_local,
             cleanup::cleanup,
+            settings::settings_read,
+            settings::settings_update,
+            settings::settings_transcriber,
             pill::pill_show,
             shortcuts::shortcuts_set,
             autostart::autostart_enabled,
@@ -182,8 +186,9 @@ fn focus<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// What the page shares with Rust as types: the note commands and their
-/// `Recording`, a transcription's `Transcript`, and cleanup's command,
-/// result and built-in prompt. `src/lib/platform/bindings.gen.ts` is
+/// `Recording`, a transcription's `Transcript`, cleanup's command, result
+/// and built-in prompt, and the settings' commands, `Settings` and
+/// defaults. `src/lib/platform/bindings.gen.ts` is
 /// generated from this builder; `main` registers the same commands with
 /// every other.
 #[cfg(test)]
@@ -193,9 +198,17 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             recordings::recordings_read::<tauri::Wry>,
             recordings::recording_write::<tauri::Wry>,
             cleanup::cleanup::<tauri::Wry>,
+            settings::settings_read::<tauri::Wry>,
+            settings::settings_update::<tauri::Wry>,
+            settings::settings_transcriber::<tauri::Wry>,
         ])
         .typ::<dictionary::Transcript>()
         .constant("DEFAULT_CLEANUP_PROMPT", cleanup::DEFAULT_PROMPT)
+        .constant("DEFAULT_SETTINGS", settings::Settings::default())
+        .constant(
+            "DEFAULT_TRANSCRIBER",
+            settings::Settings::default().transcriber(),
+        )
         .error_handling(tauri_specta::ErrorHandlingMode::DataError)
 }
 

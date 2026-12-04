@@ -16,12 +16,35 @@ export const commands = {
 	recordingWrite: (id: string, recording: Recording_Deserialize, text: string) => typedError<null, string>(__TAURI_INVOKE("recording_write", { id, recording, text })),
 	/**  `text` cleaned up by the chat model the settings name, or why it was not. */
 	cleanup: (text: string) => __TAURI_INVOKE<Cleanup>("cleanup", { text }),
+	/**  The settings, every key at its value or its default. */
+	settingsRead: () => typedError<Settings, string>(__TAURI_INVOKE("settings_read")),
+	/**
+	 *  Set the keys of `change`, keeping every other key as the file holds it
+	 *  now. Answers the settings written.
+	 */
+	settingsUpdate: (change: Change) => typedError<Settings, string>(__TAURI_INVOKE("settings_update", { change })),
+	/**
+	 *  What transcribes a take with the settings as they are, or null when the
+	 *  provider in use is not filled in.
+	 */
+	settingsTranscriber: () => typedError<{ kind: "local"; model: string } | { kind: "server"; baseUrl: string; model: string } | null, string>(__TAURI_INVOKE("settings_transcriber")),
 };
 
 /* Constants */
 export const DEFAULT_CLEANUP_PROMPT = "Clean up this dictated text so it reads the way the speaker meant it.\n\n- Fix punctuation, capitals and words the speech model got wrong.\n- Remove filler words (um, uh, you know) and false starts.\n- When the speaker corrects themselves (\"actually\", \"no wait\", \"scratch that\", \"I mean\"), keep only the correction.\n- Write numbers, times and dates the way they are usually written (\"2:30\", \"the 12th\").\n- Keep the speaker's own words and tone. Do not add to it, summarize it or answer it.\n" as const;
 
+export const DEFAULT_SETTINGS = {"cleanup.baseUrl":"","cleanup.enabled":false,"cleanup.model":"","microphone":null,"output.paste":false,"output.pauseMedia":false,"output.pill":true,"output.sounds":false,"recordings.keepDays":null,"shortcut.escapeCancels":true,"shortcut.hold":"","shortcut.toggle":"CommandOrControl+Shift+Semicolon","transcription.language":"","transcription.local.model":"handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf","transcription.provider":"local","transcription.server.baseUrl":"","transcription.server.model":""} as const;
+
+export const DEFAULT_TRANSCRIBER = {"kind":"local","model":"handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf"} as const;
+
 /* Types */
+/**
+ *  Some settings and the value each is to have, by key. It stays JSON until
+ *  `update` has checked each key, so a bad one is named and not just
+ *  refused; the page's own type says which keys and values it sends.
+ */
+export type Change = { [key in string]: unknown };
+
 /**  What cleanup made of a text. */
 export type Cleanup =
 /**  The model's answer, with the dictionary's replacements applied again. */
@@ -117,6 +140,16 @@ export type PastedProblem =
 "NotCleaned";
 
 /**
+ *  Which transcriber is in use. The file keeps both filled in, so a switch
+ *  forgets nothing.
+ */
+export type Provider =
+/**  A model on this computer. */
+"local" |
+/**  An OpenAI-compatible server. */
+"server";
+
+/**
  *  A note's front matter: what became of the recording, by `status`.
  *
  *  A recording carries at most one `problem`, our fixed name for the first
@@ -174,6 +207,47 @@ original?: string; problem?: CopiedProblem; reason?: string } |
 ({ status: "kept"; durationMs: number; problem: KeptProblem; reason?: string }) & { original?: never } |
 /**  A step failed, and the text did not reach the person. */
 ({ status: "failed"; durationMs: number; problem: FailedProblem; reason: string }) & { original?: never };
+
+/**  What `settings.json` holds, every key at its value or its default. */
+export type Settings = {
+	/**  Where Whispering transcribes a take. */
+	"transcription.provider": Provider,
+	/**  The model ID from the on-device model catalog. */
+	"transcription.local.model": string,
+	/**  A two-letter language code. Leave blank to detect the language. */
+	"transcription.language": string,
+	/**  The address of the OpenAI-compatible transcription server. */
+	"transcription.server.baseUrl": string,
+	/**  The transcription model name used by the server. */
+	"transcription.server.model": string,
+	/**  A microphone ID on this device. Leave it empty for the system default. */
+	microphone: string | null,
+	/**  The keys that start and stop a take from any app. Empty is off. */
+	"shortcut.toggle": string,
+	/**  The keys that record while they are held, from any app. Empty is off. */
+	"shortcut.hold": string,
+	/**  Escape cancels the take under way. */
+	"shortcut.escapeCancels": boolean,
+	/**  Paste the finished transcript at the cursor after copying it. */
+	"output.paste": boolean,
+	/**  Pause music and video while recording. */
+	"output.pauseMedia": boolean,
+	/**  Play a sound when a take starts and stops. */
+	"output.sounds": boolean,
+	/**  Show the recording pill over other apps. */
+	"output.pill": boolean,
+	/**  Older recordings and transcripts are deleted after the next take and when the app opens. Leave it empty to keep them all. */
+	"recordings.keepDays": number | null,
+	/**  Send each transcript to the cleanup model. */
+	"cleanup.enabled": boolean,
+	/**  The cleanup server address. Leave blank to use the transcription server. */
+	"cleanup.baseUrl": string,
+	/**  The chat model that cleans up transcripts. */
+	"cleanup.model": string,
+};
+
+/**  What transcribes a take: a model on this computer, or a server. */
+export type Transcriber = { kind: "local"; model: string } | { kind: "server"; baseUrl: string; model: string };
 
 /**
  *  What a transcription answers: the model's own words, and those words

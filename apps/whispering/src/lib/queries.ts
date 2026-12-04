@@ -12,13 +12,13 @@ import { MutationCache, QueryClient } from '@tanstack/svelte-query';
 import { resultMutations, resultQueries } from 'wellcrafted/query';
 import { Ok } from 'wellcrafted/result';
 import { recordings } from './data/recordings';
-import { settings } from './data/settings';
 import { textFiles } from './data/text-files';
 import { autostart } from './platform/autostart.ts';
 import { local } from './platform/local.ts';
 import { paste } from './platform/paste.ts';
 import { recorder } from './platform/recorder.ts';
 import { servers } from './platform/servers.ts';
+import { settings } from './platform/settings.ts';
 
 export const queryClient = new QueryClient({
 	defaultOptions: {
@@ -50,6 +50,7 @@ export const recordingsMutations = resultMutations(['recordings'], {
 
 export const settingsQueries = resultQueries(['settings'], {
 	read: settings.read,
+	transcriber: settings.transcriber,
 });
 
 export const settingsMutations = resultMutations(['settings'], {
@@ -116,6 +117,11 @@ export const microphonesQueries = resultQueries(['microphones'], {
 });
 
 queryClient.setQueryDefaults(microphonesQueries.list.key, { staleTime: 0 });
+
+// `settings.json` is a file a person may edit: it is read again for each
+// take, when a screen opens and when the window comes back, so an edit
+// needs no restart.
+queryClient.setQueryDefaults(['settings'], { staleTime: 0 });
 
 queryClient.setMutationDefaults(['recordings'], {
 	scope: { id: 'recordings' },

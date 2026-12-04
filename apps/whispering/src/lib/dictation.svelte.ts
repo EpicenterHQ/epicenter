@@ -24,12 +24,6 @@ import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
 import { runMutation, runQuery } from 'wellcrafted/query';
 import { Err, Ok, type Result } from 'wellcrafted/result';
 import { type Recording, recordings } from './data/recordings';
-import {
-	DEFAULTS,
-	type Settings,
-	type Transcriber,
-	transcriber,
-} from './data/settings';
 import type {
 	DictationFailure,
 	Fix,
@@ -57,6 +51,12 @@ import {
 	type ServersError,
 	servers,
 } from './platform/servers.ts';
+import {
+	DEFAULT_TRANSCRIBER,
+	DEFAULTS,
+	type Settings,
+	type Transcriber,
+} from './platform/settings.ts';
 import { queryClient, recordingsMutations, settingsQueries } from './queries';
 import { sounds } from './sounds';
 import type { LiveRecording, Outcome, Unrecorded } from './take-result';
@@ -136,6 +136,19 @@ async function currentSettings() {
 	return data ?? DEFAULTS;
 }
 
+/**
+ * What transcribes a take, which Rust works out from the settings: null
+ * when the provider in use is not filled in, and a fresh install's when
+ * the settings cannot be read.
+ */
+async function currentTranscriber() {
+	const { data, error } = await runQuery(
+		queryClient,
+		settingsQueries.transcriber(),
+	);
+	return error === null ? data : DEFAULT_TRANSCRIBER;
+}
+
 /** What the model or the server answered instead of text. */
 type HeardError = LocalError | LocalFailure | ServerError | ServersError;
 
@@ -176,7 +189,7 @@ function heard(source: AudioSource, chosen: Transcriber, settings: Settings) {
  */
 async function textOf(path: string): Promise<Result<string, TextFailure>> {
 	const settings = await currentSettings();
-	const chosen = transcriber(settings);
+	const chosen = await currentTranscriber();
 	if (!chosen) return DictationError.NoTranscriber();
 	const { data, error } = await heard({ kind: 'file', path }, chosen, settings);
 	if (error !== null) return DictationError.NotTranscribed({ cause: error });
@@ -459,7 +472,7 @@ function createDictation() {
 		};
 		try {
 			const settings = await currentSettings();
-			const chosen = transcriber(settings);
+			const chosen = await currentTranscriber();
 			if (!chosen)
 				return await settle({
 					status: 'kept',

@@ -29,7 +29,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tauri::{AppHandle, Runtime};
 
-use crate::files::recordings_dir;
+use crate::files::{self, recordings_dir};
 
 /// A note's front matter: what became of the recording, by `status`.
 ///
@@ -238,10 +238,9 @@ pub fn write(dir: &Path, id: &str, recording: &Recording, text: &str) -> Result<
         .into_iter()
         .filter(|line| key_of(line).is_none_or(|key| !OWN.contains(&key)))
         .collect();
-    // Two extensions, so no listing of notes and audio shows it.
-    let temporary = dir.join(format!("{id}.md.tmp"));
-    std::fs::write(&temporary, render(recording, &added, text)).map_err(failed)?;
-    std::fs::rename(&temporary, path).map_err(failed)
+    // The temporary `<id>.md.tmp` has two extensions, so no listing of
+    // notes and audio shows it.
+    files::replace(&path, render(recording, &added, text).as_bytes()).map_err(failed)
 }
 
 /// The front matter keys a recording owns, in the order a note lists them.

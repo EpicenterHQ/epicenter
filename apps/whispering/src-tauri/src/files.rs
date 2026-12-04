@@ -17,6 +17,21 @@ pub fn data_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     })
 }
 
+/// Replace the file at `path` with `contents`, whole or not at all. The
+/// bytes go to `<path>.tmp` beside it and are flushed to the disk before the
+/// rename, so a crash or a power loss leaves the old file or the new one,
+/// never an empty one.
+pub fn replace(path: &Path, contents: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut temporary = path.as_os_str().to_owned();
+    temporary.push(".tmp");
+    let mut file = std::fs::File::create(&temporary)?;
+    file.write_all(contents)?;
+    file.sync_all()?;
+    drop(file);
+    std::fs::rename(&temporary, path)
+}
+
 /// The `recordings/` folder, where the recorder writes each take.
 pub fn recordings_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     data_dir(app).map(|data| data.join("recordings"))
