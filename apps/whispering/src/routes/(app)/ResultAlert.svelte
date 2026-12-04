@@ -26,6 +26,9 @@
 		class?: string;
 	} = $props();
 
+	/** Whether there is a fix or Dismiss to hold at the end. */
+	const acts = $derived(shown.fix !== undefined || ondismiss !== undefined);
+
 	const VARIANT = {
 		busy: 'default',
 		good: 'success',
@@ -34,11 +37,15 @@
 	} satisfies Record<Shown['tone'], Alert.AlertVariant>;
 </script>
 
-<!-- The fix and Dismiss take a column of their own, as wide as they are, so no words run under them. -->
+<!--
+	The fix and Dismiss take a column of their own, as wide as they are, so
+	no words run under them: the primitive keeps 72px for its action, which
+	holds a small button and not "Set up transcription" beside Dismiss.
+-->
 <Alert.Root
 	variant={VARIANT[shown.tone]}
 	role={shown.tone === 'bad' ? 'alert' : 'status'}
-	class={cn('has-[>svg]:grid-cols-[auto_1fr_auto] has-data-[slot=alert-action]:pr-3', className)}
+	class={cn(acts && 'has-[>svg]:grid-cols-[auto_1fr_auto] has-data-[slot=alert-action]:pr-3', className)}
 >
 	{#if shown.tone === 'busy'}
 		<Spinner />
@@ -48,8 +55,8 @@
 		<CircleAlertIcon />
 	{/if}
 	<Alert.Title>{shown.label}</Alert.Title>
-	{#if shown.detail}<Alert.Description>{shown.detail}</Alert.Description>{/if}
-	{#if shown.fix || ondismiss}
+	{#if shown.detail}<Alert.Description class="col-start-2">{shown.detail}</Alert.Description>{/if}
+	{#if acts}
 		<Alert.Action class="static col-start-3 row-span-2 row-start-1 flex items-center gap-1 self-center">
 			{#if shown.fix}
 				<Button variant="outline" size="sm" href={shown.fix.href}>{shown.fix.label}</Button>

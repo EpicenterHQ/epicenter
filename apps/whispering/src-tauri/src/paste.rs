@@ -99,7 +99,7 @@ pub fn paste_ask<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
 #[tauri::command]
 pub async fn paste() -> Result<(), String> {
     if !paste_allowed() {
-        return Err("macOS has not allowed Whispering to paste.".to_string());
+        return Err("macOS has not allowed pasting.".to_string());
     }
     let mut enigo = Enigo::new(&Settings::default()).map_err(|error| error.to_string())?;
     // Key codes, not characters: the V key pastes on every keyboard layout.

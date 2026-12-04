@@ -75,7 +75,7 @@ const FAILED: Record<DictationFailure['name'], string> = {
 	RecordingNotFinished: 'Could not finish the recording',
 	RecordingNotStopped: 'Could not stop the recording',
 	RecordingNotSaved: 'Could not save the recording',
-	RecordingNotDeleted: 'Could not throw the recording away',
+	RecordingNotDeleted: 'Could not discard the recording',
 	NoTranscriber: 'Recording kept, no text',
 	NotTranscribed: 'Could not transcribe',
 	NoSpeech: 'No speech heard',

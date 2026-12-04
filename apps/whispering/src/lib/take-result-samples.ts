@@ -81,7 +81,7 @@ const RESULTS: {
 		copied: { to: 'clipboard' },
 		'not pasted': {
 			to: 'clipboard',
-			notPasted: 'macOS has not allowed Whispering to paste',
+			notPasted: 'macOS has not allowed pasting',
 		},
 		'not cleaned up': {
 			to: 'cursor',
@@ -100,7 +100,7 @@ const RESULTS: {
 		},
 		'everything at once': {
 			to: 'clipboard',
-			notPasted: 'macOS has not allowed Whispering to paste',
+			notPasted: 'macOS has not allowed pasting',
 			notCleaned: { why: 'The cleanup server took too long' },
 			ended: 'deviceDisconnected',
 		},
