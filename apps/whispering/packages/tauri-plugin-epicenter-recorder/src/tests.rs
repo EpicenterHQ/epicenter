@@ -20,6 +20,8 @@
 //! - `stop` reaches only a recording the window started; no command deletes
 //!   one. It answers once the take is finished at its path.
 //! - A destroyed window's recording is finished in place, never deleted.
+//! - The host's own recording (`record`, `finish`) is no window's: no page
+//!   can stop it and no page ending finishes it.
 //! - A window without the plugin's permission cannot call it.
 
 use std::cell::RefCell;
@@ -599,6 +601,64 @@ fn a_destroyed_window_finalizes_its_recording() {
         decoded_samples(&path),
         crate::recorder::RECORDING_RATE as usize
     );
+}
+
+/// The host's recording outlives every page: a reload or a closed window
+/// finishes nothing, no window's `stop` reaches it, and `finish` finishes
+/// it in place.
+#[test]
+fn the_hosts_recording_is_no_windows_to_stop_or_end() {
+    let fixture = fixture();
+    let main = window(&fixture.app, "main");
+    let path = fixture.takes.join("a.webm");
+    std::fs::create_dir_all(&fixture.takes).unwrap();
+    crate::recorder::tests::hold_recording(&mut recorders(&fixture), &path, "a", "7", crate::HOST);
+
+    crate::page_ended(fixture.app.handle(), "main");
+    assert!(recording(&fixture), "a page ending leaves it recording");
+    let refused = invoke(&main, "stop", json!({})).unwrap_err();
+    assert_eq!(name(&refused), "NotRecording", "{refused}");
+    assert!(recording(&fixture));
+
+    let finished = crate::finish(fixture.app.handle()).unwrap();
+    assert_eq!((finished.id.as_str(), finished.duration_ms), ("a", 1000));
+    assert_eq!(
+        decoded_samples(&path),
+        crate::recorder::RECORDING_RATE as usize
+    );
+    assert!(!recording(&fixture));
+    let refused = crate::finish(fixture.app.handle()).unwrap_err();
+    assert!(matches!(refused, crate::RecorderError::NotRecording { .. }));
+}
+
+/// `record` refuses as `start` does, before any microphone opens: an id
+/// that is no plain name, audio already there, and microphone access off.
+#[test]
+fn the_host_is_refused_before_a_microphone_opens() {
+    let fixture = fixture_with_access(|| {
+        Err(crate::RecorderError::PermissionDenied {
+            message: "denied".to_string(),
+        })
+    });
+    let app = fixture.app.handle();
+    let record = |id: &str| {
+        crate::record(app, &fixture.root, id, None, std::sync::Arc::new(|_| {})).unwrap_err()
+    };
+    assert!(matches!(
+        record("../outside"),
+        crate::RecorderError::Refused { .. }
+    ));
+    assert!(matches!(
+        record("a"),
+        crate::RecorderError::PermissionDenied { .. }
+    ));
+    std::fs::write(fixture.takes.join("a.webm"), b"kept").unwrap();
+    assert!(matches!(record("a"), crate::RecorderError::Refused { .. }));
+    assert_eq!(
+        std::fs::read(fixture.takes.join("a.webm")).unwrap(),
+        b"kept"
+    );
+    assert!(!recording(&fixture));
 }
 
 #[test]

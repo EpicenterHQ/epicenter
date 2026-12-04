@@ -28,8 +28,13 @@
 //!
 //! There is one recorder per host and at most one recording at a time; a
 //! second `start` from any window is refused `Busy`.
+//!
+//! The host itself records with `record` and `finish`, plain functions and
+//! no commands: the recording is the host's, so no page can stop it and no
+//! page's reload ends it.
 
-use std::sync::{Mutex, MutexGuard};
+use std::path::Path;
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use tauri::plugin::TauriPlugin;
 use tauri::webview::PageLoadEvent;
@@ -49,8 +54,9 @@ mod rate;
 mod recorder;
 mod webm;
 
-#[cfg(test)]
-use error::RecorderError;
+pub use ended::{EndedReason, RecordingSignal};
+pub use error::RecorderError;
+pub use recorder::{Signals, StoppedRecording};
 
 const PLUGIN_NAME: &str = "epicenter-recorder";
 
@@ -148,6 +154,50 @@ fn specta_builder<R: Runtime>() -> tauri_specta::Builder<R> {
             commands::stop::<tauri::Wry>,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::DataError)
+}
+
+/// The owner of a recording the host itself started. No window has this
+/// label, so no page can stop the recording and none ending finishes it.
+const HOST: &str = "(host)";
+
+/// Record `recordings/<id>.webm` in `folder` for the host, from the
+/// microphone whose id is `device` or the system default. Its level arrives
+/// on `signals` while it captures, and so does an ending nobody asked for;
+/// `finish` then finishes what was captured, as it does any other.
+///
+/// It blocks while a person not yet asked answers the system's microphone
+/// prompt, so call it off the main thread and off the async runtime. The
+/// host names its own folder, so no file system scope is asked. Every other
+/// refusal is `start`'s.
+pub fn record<R: Runtime>(
+    app: &AppHandle<R>,
+    folder: &Path,
+    id: &str,
+    device: Option<&str>,
+    signals: Signals,
+) -> Result<(), RecorderError> {
+    let recorders = app.state::<Recorders>();
+    let take = commands::new_take(folder, id)?;
+    (recorders.access)()?;
+    let on_ended_app = app.clone();
+    let started = recorders.lock().start(
+        device,
+        take,
+        id.to_string(),
+        HOST.to_string(),
+        signals,
+        Arc::new(move |id: &str, reason| {
+            commands::end_recording_capture(&on_ended_app, id, reason)
+        }),
+    );
+    started
+}
+
+/// Finish the recording the host started (`record`) in place, and answer
+/// its id and how long it plays; `stop`, for the host's own recording.
+pub fn finish<R: Runtime>(app: &AppHandle<R>) -> Result<StoppedRecording, RecorderError> {
+    let finished = app.state::<Recorders>().lock().stop(HOST);
+    finished
 }
 
 /// The page `window` showed is gone: a new one started loading, or the window

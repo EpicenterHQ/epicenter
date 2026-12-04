@@ -14,7 +14,13 @@ A microphone is opened at the rate it already runs at, never another: on
 macOS a stream at another rate changes the device's rate for every app using
 it, and leaves it changed. The writer converts to 16 kHz.
 
-A page reaches it through `@epicenter/recorder`.
+A page reaches it through `@epicenter/recorder`. The host records for
+itself with two plain Rust functions, `record(app, folder, id, device,
+signals)` and `finish(app)`: `start` and `stop` without a window. That
+recording is no window's, so no page can stop it and no page's reload or
+closing finishes it, and its level and ending arrive at the function the
+host passes. Whispering records this way (`microphone.rs`) and gives its
+window only `allow-inputs`, `allow-open-meter` and `allow-close-meter`.
 
 ## Layout
 

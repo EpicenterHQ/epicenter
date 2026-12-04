@@ -96,7 +96,6 @@ use std::sync::mpsc;
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
-use tauri::ipc::Channel;
 
 use crate::ended::{EndedReason, RecordingSignal};
 use crate::error::RecorderError;
@@ -331,6 +330,11 @@ pub struct StoppedRecording {
 /// owner. Never called on an audio thread.
 pub type OnEnded = Arc<dyn Fn(&str, EndedReason) + Send + Sync>;
 
+/// Where a recording's level and its ending go: a page's channel, or the
+/// host's own function (`record`). Called from the recorder's threads, so
+/// it must not block.
+pub type Signals = Arc<dyn Fn(RecordingSignal) + Send + Sync>;
+
 /// The one recording the recorder holds: its identity, its owner, and the
 /// worker carrying it.
 ///
@@ -348,9 +352,9 @@ struct HeldRecording {
     /// which is a fact about this recording and not a separate state machine:
     /// everything else about it is unchanged.
     ended_reason: Option<EndedReason>,
-    /// The owner page's channel, for the one signal sent from outside the
-    /// worker: that capture ended.
-    signals: Channel<RecordingSignal>,
+    /// Where the owner hears the one signal sent from outside the worker:
+    /// that capture ended.
+    signals: Signals,
     cmd_tx: mpsc::Sender<RecorderCmd>,
     worker: JoinHandle<()>,
 }
@@ -490,7 +494,7 @@ impl Recorder {
         take: PathBuf,
         id: String,
         owner_label: String,
-        signals: Channel<RecordingSignal>,
+        signals: Signals,
         on_ended: OnEnded,
     ) -> Result<()> {
         self.require_free_slot()?;
@@ -634,11 +638,7 @@ impl Recorder {
     /// because its predecessor's hardware failed would be its own bug. A
     /// non-matching or already-ended id makes this a no-op, which is what makes
     /// it idempotent when cpal reports the same failure more than once.
-    pub fn end_capture(
-        &mut self,
-        serial: &str,
-        reason: EndedReason,
-    ) -> Option<Channel<RecordingSignal>> {
+    pub fn end_capture(&mut self, serial: &str, reason: EndedReason) -> Option<Signals> {
         let active = self.active.as_mut()?;
         if active.serial != serial || active.ended_reason.is_some() {
             return None;
@@ -829,7 +829,7 @@ struct CaptureContext<'a> {
     on_ended: OnEnded,
     /// Where the recording's level goes, so the page can show the microphone
     /// working without opening a meter beside the recording.
-    levels: Channel<RecordingSignal>,
+    levels: Signals,
 }
 
 /// What the capture phase left behind.
@@ -910,9 +910,7 @@ fn run_capture<S>(
             Ok(samples) => {
                 level.add(&samples);
                 if let Some(level) = level.take(Instant::now()) {
-                    // A page that cannot hear the level changes nothing:
-                    // the recording goes on.
-                    let _ = levels.send(RecordingSignal::Level { level });
+                    levels(RecordingSignal::Level { level });
                 }
                 if let Err(error) = capture.write(&samples) {
                     // A write that fails is terminal: the disk is full, or the
@@ -1392,9 +1390,9 @@ pub(crate) mod tests {
         capture
     }
 
-    /// A channel to a page that hears nothing.
-    fn no_page() -> Channel<RecordingSignal> {
-        Channel::new(|_| Ok(()))
+    /// An owner that hears nothing.
+    fn no_page() -> Signals {
+        Arc::new(|_| {})
     }
 
     /// Stand up a `HeldRecording` without opening a microphone.

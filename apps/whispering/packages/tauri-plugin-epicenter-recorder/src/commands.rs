@@ -70,9 +70,8 @@ fn ensure_recordings_dir(dir: &Path) -> Result<()> {
     }
 }
 
-/// Prepare `recordings/<id>.webm` in a folder the app may write to.
-fn new_take<R: Runtime>(webview: &Webview<R>, folder: &str, id: &str) -> Result<PathBuf> {
-    let folder = allowed_folder(webview, folder)?;
+/// Prepare `recordings/<id>.webm` in `folder`, one the app may write to.
+pub(crate) fn new_take(folder: &Path, id: &str) -> Result<PathBuf> {
     if id.is_empty()
         || !id
             .bytes()
@@ -191,7 +190,7 @@ pub async fn start<R: Runtime>(
     // time it would record, and nobody could stop what it started.
     let page = recorders.lock().page(&owner);
 
-    let take = new_take(&webview, &folder, &id)?;
+    let take = new_take(&allowed_folder(&webview, &folder)?, &id)?;
 
     // Asked before any device is resolved, off the async runtime: a person
     // not yet asked answers a system prompt.
@@ -213,7 +212,11 @@ pub async fn start<R: Runtime>(
             take,
             id,
             owner,
-            signals,
+            // A page that cannot hear a signal changes nothing: the
+            // recording goes on, and its `stop` answers the same.
+            Arc::new(move |signal| {
+                let _ = signals.send(signal);
+            }),
             Arc::new(move |id: &str, reason| end_recording_capture(&on_ended_app, id, reason)),
         )?;
     }
@@ -245,7 +248,7 @@ pub async fn stop<R: Runtime>(webview: Webview<R>) -> Result<StoppedRecording> {
 /// holding the one recorder slot, owned by the same window, with its file
 /// intact. The owner finalizes it by calling `stop`; if its page leaves
 /// first, it is finalized for it.
-fn end_recording_capture<R: Runtime>(app: &AppHandle<R>, id: &str, reason: EndedReason) {
+pub(crate) fn end_recording_capture<R: Runtime>(app: &AppHandle<R>, id: &str, reason: EndedReason) {
     let Some(recorders) = app.try_state::<Recorders>() else {
         return;
     };
@@ -256,10 +259,5 @@ fn end_recording_capture<R: Runtime>(app: &AppHandle<R>, id: &str, reason: Ended
         return;
     };
     log::warn!("Recording {id} lost its capture ({reason:?})");
-    // Dropped rather than propagated: the capture is already over and there is
-    // nothing to repair here. A page that misses it learns the same from its
-    // `stop` answer.
-    if let Err(error) = signals.send(RecordingSignal::Ended { reason }) {
-        log::warn!("Failed to tell the owner that recording {id} ended: {error}");
-    }
+    signals(RecordingSignal::Ended { reason });
 }
