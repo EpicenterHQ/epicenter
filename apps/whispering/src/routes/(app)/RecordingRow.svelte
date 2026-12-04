@@ -13,7 +13,7 @@
 	reading pane does.
 -->
 <script lang="ts">
-	import { AlertGlyph } from '@epicenter/ui/alert';
+	import { Button } from '@epicenter/ui/button';
 	import { CopyButton } from '@epicenter/ui/copy-button';
 	import { Spinner } from '@epicenter/ui/spinner';
 	import { cn } from '@epicenter/ui/utils';
@@ -21,7 +21,7 @@
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { excerpt, formatDuration } from '#lib/feed.ts';
 	import { showResult, type TakeResult } from '#lib/take-result.ts';
-	import ResultNote from './ResultNote.svelte';
+	import ToneIcon from '../ToneIcon.svelte';
 
 	let {
 		recording,
@@ -76,16 +76,12 @@
 			{:else if noted}
 				<!-- With no text, what became of the take is the line. -->
 				<span class="flex items-center gap-2 self-center font-medium">
-					{#if noted.tone === 'warn'}
-						<AlertGlyph kind="warning" class="size-4 text-warning" />
-					{:else}
-						<AlertGlyph kind="error" class="size-4 text-destructive" />
-					{/if}
+					<ToneIcon tone={noted.tone} class="size-4" />
 					{noted.label}
 				</span>
 			{:else}
 				<span class="flex items-center gap-2 self-center text-muted-foreground">
-					<AlertGlyph kind="error" class="size-4 text-destructive" />
+					<ToneIcon tone="bad" class="size-4" />
 					{recording.audio ? 'No transcript' : 'No transcript and no audio'}
 				</span>
 			{/if}
@@ -100,6 +96,16 @@
 	</div>
 	<!-- Outside the link, so the fix is its own press; under the text, past the time. -->
 	{#if noted && (recording.transcript || noted.detail || noted.fix)}
-		<ResultNote shown={noted} reasonOnly={!recording.transcript} class="pl-19" />
+		<p class="pl-19 text-xs text-muted-foreground" role={noted.tone === 'bad' ? 'alert' : 'status'}>
+			<!-- Under a line of text the note says what became of it; under the label above, only why. -->
+			{#if recording.transcript}
+				<ToneIcon tone={noted.tone} class="mr-1 inline size-3.5 align-[-2px]" />
+				<span class="font-medium text-foreground">{noted.label}{noted.detail ? '.' : ''}</span>
+			{/if}
+			{noted.detail}
+			{#if noted.fix}
+				<Button variant="link" size="sm" class="ml-1 h-auto p-0 text-xs" href={noted.fix.href}>{noted.fix.label}</Button>
+			{/if}
+		</p>
 	{/if}
 </div>

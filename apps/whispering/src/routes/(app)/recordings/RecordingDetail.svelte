@@ -26,6 +26,7 @@
 	import { formatDuration } from '#lib/feed.ts';
 	import { queryClient, recordingsMutations } from '#lib/queries.ts';
 	import { showResult } from '#lib/take-result.ts';
+	import ToneIcon from '../../ToneIcon.svelte';
 	import ResultAlert from '../ResultAlert.svelte';
 
 	let { recording }: { recording: Recording } = $props();
@@ -136,7 +137,7 @@
 	/>
 	{#if saveError}
 		<Alert.Root variant="destructive">
-			<Alert.Glyph kind="error" />
+			<ToneIcon tone="bad" />
 			<Alert.Description class="col-start-2">Your edit is not saved yet: {saveError}</Alert.Description>
 			<Alert.Action><Button size="sm" variant="outline" onclick={save}>Retry</Button></Alert.Action>
 		</Alert.Root>

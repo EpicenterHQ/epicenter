@@ -1,6 +1,6 @@
 <!--
 	Development only: every state a take can show, at once, from plain data
-	(`take-result-samples.ts`). The pill, the result alert and note and a
+	(`take-result-samples.ts`). The pill, the result alert and a
 	recording's line are the real components; nothing here records, transcribes or
 	touches dictation. The layout shows it at `/?states` and a release
 	build has no trace of it.
@@ -14,7 +14,6 @@
 	import Page from './Page.svelte';
 	import RecordingRow from './RecordingRow.svelte';
 	import ResultAlert from './ResultAlert.svelte';
-	import ResultNote from './ResultNote.svelte';
 
 	const now = Date.now();
 	const takes = takeSamples(now - 17_000);
@@ -69,7 +68,7 @@
 	</section>
 
 	<section class="flex flex-col gap-3" aria-label="Main window">
-		{@render heading('The main window: the alert, the banner over every screen, the note under a line, and the line in a list')}
+		{@render heading('The main window: the alert, the banner over every screen, and the line in a list with its note')}
 		{#each RESULT_SAMPLES as sample (sample.label)}
 			{@const shown = showResult(sample.result)}
 			<div class="flex flex-col gap-2 rounded-xl bg-card px-4 py-3 shadow-xs ring-1 ring-foreground/10">
@@ -79,7 +78,6 @@
 				</div>
 				<ResultAlert {shown} />
 				<ResultAlert {shown} ondismiss={() => {}} banner />
-				<ResultNote {shown} />
 				<RecordingRow recording={recordingOf(sample)} result={sample.result} copy class="border border-dashed" />
 			</div>
 		{/each}

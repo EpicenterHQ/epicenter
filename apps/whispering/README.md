@@ -65,6 +65,7 @@ src/
   routes/                    screens: read through queries, write through mutations
     +layout.svelte           the shared stylesheet and the Tauri startup check
     Pill.svelte              the pill as it is drawn, from plain data
+    ToneIcon.svelte          the mark for how a result reads, on the pill and in the main window
     pill/                    the pill's own window; shows what the main window sends
     (app)/                   the main window (a route group: no part of any address)
       +layout.svelte         the sidebar frame; sets the real DictationView, maps the shortcuts, tells the pill
@@ -383,8 +384,11 @@ apply again so the model cannot undo them.
   built from an action's
   input schema, which showed setting keys to a person, repeated the
   settings screens, and asked for a file's path typed out.
-- **What became of a take shows where the take is seen, in the pill and
-  on its recording, and is never a toast.** The main window is often
+- **What became of a take shows where the take is seen, and is never a
+  toast.** It shows in three places: on the pill; in the banner at the
+  top of every screen when the take made no recording; and with its
+  recording, as the note on its row, the alert in Home's Latest card and
+  the alert in the reading pane. The main window is often
   hidden while a person dictates into another app, so a toast there is
   unseen or repeats the pill. Dictation keeps one `TakeResult` per
   recording since the app opened (`result(id)`), and `outcome()` reads
@@ -410,8 +414,7 @@ apply again so the model cannot undo them.
   be cut. The row and pane also offer "Use original" where cleanup
   changed the text. A take that made no recording (the microphone would not open, or
   its note could not be written) is a line at the top of every screen
-  until dismissed or the next take. Why the microphone ended a take is said twice: as a sentence
-  in the window, and in a few words (`brief`) that fit the pill. A person's own edit clears the take's
+  until dismissed or the next take. A person's own edit clears the take's
   result from its recording. Old
   recordings that could not be deleted are one of Home's needs. A result
   lives in memory: after a restart a recording with no text says only
@@ -435,7 +438,7 @@ apply again so the model cannot undo them.
   its title and drops the rest. When the microphone ended a take and
   finishing or saving the recording then failed, the reason is the
   microphone's cause alone and the step's own message goes to the
-  console. "The audio is kept" is true there too: the recorder never
+  console. "Audio kept" is true there too: the recorder never
   deletes what reached the disk, so the take stays as audio with no note.
   Text Whispering does not word
   (a server's or the system's error) can run longer: the banner cuts it
@@ -443,7 +446,7 @@ apply again so the model cannot undo them.
   Refused: joining every reason into a paragraph, which made a three-line
   banner that read choppily.
 - **Every state a take can show is one development page, drawn from
-  plain data.** `States.svelte` gives the real `Pill`, `ResultAlert`, `ResultNote` and
+  plain data.** `States.svelte` gives the real `Pill`, `ResultAlert` and
   `RecordingRow` the samples in `take-result-samples.ts`, whose tables are
   keyed by the failure names, the result kinds, the reasons a microphone
   ends a take and the steps of a take, so a new one does not compile

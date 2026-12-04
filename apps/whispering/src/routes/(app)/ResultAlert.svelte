@@ -1,32 +1,28 @@
 <!--
 	What became of a take, as an alert: its few words as the title, the
 	reason under them, and the fix and Dismiss at its end. The words are
-	neutral and the icon alone says how it reads: a filled circle for a step
-	that failed, a filled triangle for a warning, as on the pill. The words come from `showResult`, as the pill's do.
-	`ResultNote` is the same thing as one small line under a recording.
+	neutral and the icon alone says how it reads (`ToneIcon`), as on the
+	pill. The words come from `showResult`, as the pill's do.
 -->
 <script lang="ts">
 	import * as Alert from '@epicenter/ui/alert';
 	import { Button } from '@epicenter/ui/button';
 	import { IconButton } from '@epicenter/ui/icon-button';
-	import { Spinner } from '@epicenter/ui/spinner';
 	import { cn } from '@epicenter/ui/utils';
-	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import XIcon from '@lucide/svelte/icons/x';
 	import type { Shown } from '#lib/take-result.ts';
+	import ToneIcon from '../ToneIcon.svelte';
 
 	let {
 		shown,
 		ondismiss,
 		banner = false,
-		class: className,
 	}: {
 		shown: Shown;
 		/** Offer Dismiss, and run this when it is pressed. */
 		ondismiss?: () => void;
 		/** A strip across the top of the window, flush under the title bar, and shorter. */
 		banner?: boolean;
-		class?: string;
 	} = $props();
 
 	/** Whether there is a fix or Dismiss to hold at the end. */
@@ -53,16 +49,9 @@
 		'*:[svg]:translate-y-0 *:[svg]:self-center',
 		acts && 'has-[>svg]:grid-cols-[auto_1fr_auto] has-data-[slot=alert-action]:pr-3',
 		banner && 'rounded-none border-0 border-b py-2',
-		className,
 	)}
 >
-	{#if shown.tone === 'busy'}
-		<Spinner />
-	{:else if shown.tone === 'good'}
-		<CircleCheckIcon />
-	{:else}
-		<Alert.Glyph kind={shown.tone === 'warn' ? 'warning' : 'error'} />
-	{/if}
+	<ToneIcon tone={shown.tone} />
 	<Alert.Title>{shown.label}</Alert.Title>
 	{#if shown.detail}
 		<!-- The banner is two lines at most: a reason from outside that runs longer is cut, and whole on hover. -->

@@ -57,45 +57,21 @@ export type Shown = {
 	label: string;
 	/** The reason, when there is one to give: one short sentence. */
 	detail?: string;
-	/** The reason in fewer words, for the pill alone, when `detail` is too long for it. */
-	brief?: string;
 	/** Where to repair the cause, when Settings can. */
 	fix?: Fix;
 };
 
 /**
- * Why the microphone ended a take on its own: one short sentence for the
- * main window, and the few words the pill can hold. What reached the disk
- * stays there whatever came next, so "kept" is true even of a take that
- * then could not be finished or saved.
+ * Why the microphone ended a take on its own, in the few words the pill
+ * can hold. What reached the disk stays there whatever came next, so
+ * "kept" is true even of a take that then could not be finished or saved.
  */
-const ENDED: Record<EndedReason, { full: string; brief: string }> = {
-	deviceDisconnected: {
-		full: 'The microphone was disconnected, but the audio is kept.',
-		brief: 'Microphone disconnected. Audio kept.',
-	},
-	permissionRevoked: {
-		full: 'Microphone access was turned off, but the audio is kept.',
-		brief: 'Microphone access off. Audio kept.',
-	},
-	streamFailed: {
-		full: 'The microphone stopped working, but the audio is kept.',
-		brief: 'Microphone stopped. Audio kept.',
-	},
-	storageFailed: {
-		full: 'The disk is full. Free up space and try again.',
-		brief: 'Disk full. Audio kept.',
-	},
+const ENDED: Record<EndedReason, string> = {
+	deviceDisconnected: 'Microphone disconnected. Audio kept.',
+	permissionRevoked: 'Microphone access off. Audio kept.',
+	streamFailed: 'Microphone stopped. Audio kept.',
+	storageFailed: 'Disk full. Audio kept.',
 };
-
-/**
- * The recording steps the microphone's own ending explains: the reason
- * shown is that cause, and the step's message is left to the log.
- */
-const ENDED_EXPLAINS: ReadonlySet<DictationFailure['name']> = new Set([
-	'RecordingNotFinished',
-	'RecordingNotSaved',
-]);
 
 /** What each failure is called. Its reason is the error's own message. */
 const FAILED: Record<DictationFailure['name'], string> = {
@@ -115,27 +91,22 @@ const FAILED: Record<DictationFailure['name'], string> = {
 const MISSING = { key: 'Needs a key', model: 'Needs a model' };
 
 /** End a reason with a full stop. */
-const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
+const sentence = (text: string | undefined) =>
+	text && (/[.!?]$/.test(text) ? text : `${text}.`);
 
-/** The words for `result`, the same on the pill and in the main window. */
+/**
+ * The words for `result`, the same on the pill and in the main window. It
+ * gives one reason: the take's own, which explains its label, else why the
+ * microphone ended it.
+ */
 export function showResult(result: TakeResult): Shown {
 	const ended = result.ended && ENDED[result.ended];
-	/**
-	 * The one reason to show: the first of the take's `own` there is, which
-	 * explains its label, else why the microphone ended it. A result says
-	 * one thing; a second reason would make the banner a paragraph.
-	 */
-	const reason = (...own: (string | undefined)[]) => {
-		const first = own.find((text) => text !== undefined);
-		if (first !== undefined) return { detail: sentence(first) };
-		return ended ? { detail: ended.full, brief: ended.brief } : {};
-	};
 	switch (result.kind) {
 		case 'transcribing':
 			return {
 				tone: 'busy',
 				label: result.cleaning ? 'Cleaning up' : 'Transcribing',
-				...reason(),
+				detail: ended,
 			};
 		case 'failed': {
 			const { error } = result;
@@ -149,31 +120,34 @@ export function showResult(result: TakeResult): Shown {
 						error.missing &&
 						MISSING[error.missing]) ||
 					FAILED[error.name],
-				// "No speech heard" is the whole of it.
-				...reason(
-					error.name === 'NoSpeech' || (ended && ENDED_EXPLAINS.has(error.name))
-						? undefined
-						: error.message,
-				),
+				detail:
+					// "No speech heard" is the whole of it. When the microphone ended a
+					// take, that explains a recording that could not be finished or
+					// saved, and the step's own message is left to the log.
+					error.name === 'NoSpeech' ||
+					(ended &&
+						(error.name === 'RecordingNotFinished' ||
+							error.name === 'RecordingNotSaved'))
+						? ended
+						: sentence(error.message),
 				fix: 'fix' in error ? error.fix : undefined,
 			};
 		}
 		case 'delivered': {
 			const { notPasted, notCleaned, cleanedNotSaved } = result;
 			const done = result.to === 'cursor' ? 'Pasted' : 'Copied';
-			const said = reason(
-				notPasted,
-				notCleaned?.why,
-				cleanedNotSaved && `Cleaned text not saved: ${cleanedNotSaved}`,
-			);
+			const detail =
+				sentence(notPasted ?? notCleaned?.why ?? cleanedNotSaved) ?? ended;
 			return {
-				tone: said.detail ? 'warn' : 'good',
+				tone: detail ? 'warn' : 'good',
 				label: notPasted
 					? 'Copied, not pasted'
 					: notCleaned
 						? `${done} without cleanup`
-						: done,
-				...said,
+						: cleanedNotSaved
+							? `${done}, cleanup not saved`
+							: done,
+				detail,
 				fix: notCleaned?.fix,
 			};
 		}

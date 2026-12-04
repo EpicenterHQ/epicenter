@@ -79,16 +79,13 @@ test('a paste that did not land says the text is copied, and the one reason that
 		}),
 	).toEqual({
 		tone: 'warn',
-		label: 'Pasted',
-		detail: 'Cleaned text not saved: The disk is full.',
+		label: 'Pasted, cleanup not saved',
+		detail: 'The disk is full.',
 	});
 });
 
 test('a take the microphone ended says so, however it went on', () => {
-	const kept = {
-		detail: 'The microphone was disconnected, but the audio is kept.',
-		brief: 'Microphone disconnected. Audio kept.',
-	};
+	const kept = { detail: 'Microphone disconnected. Audio kept.' };
 	expect(
 		showResult({
 			kind: 'delivered',
@@ -107,7 +104,7 @@ test('a take the microphone ended says so, however it went on', () => {
 		showResult({
 			...failed({ name: 'NoSpeech', message: 'No speech was heard.' }),
 			ended: 'storageFailed',
-		}).brief,
+		}).detail,
 	).toBe('Disk full. Audio kept.');
 });
 
@@ -118,10 +115,7 @@ test('a recording step the microphone cut short says the microphone, not the rec
 				...failed({ name, message: 'the recording could not be written' }),
 				ended: 'streamFailed',
 			}),
-		).toMatchObject({
-			detail: 'The microphone stopped working, but the audio is kept.',
-			brief: 'Microphone stopped. Audio kept.',
-		});
+		).toMatchObject({ detail: 'Microphone stopped. Audio kept.' });
 	// Any other failure gives its own reason, which explains its label.
 	expect(
 		showResult({
