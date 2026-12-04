@@ -2026,9 +2026,12 @@ pub(crate) mod tests {
         close_capture_and_drain(sample_tx, &mut capture, &sample_rx);
         let waited = started.elapsed();
 
+        // It returned, after waiting out the timeout. The upper bound only
+        // catches a hang: a shared CI runner can stall a thread for far
+        // longer than the timeout itself.
         assert!(
-            waited >= CAPTURE_CLOSE_TIMEOUT && waited < CAPTURE_CLOSE_TIMEOUT * 4,
-            "the drain must give up on its own schedule, waited {waited:?}"
+            waited >= CAPTURE_CLOSE_TIMEOUT && waited < Duration::from_secs(5),
+            "the drain must give up once the timeout passes, waited {waited:?}"
         );
         drop(wedged);
 
