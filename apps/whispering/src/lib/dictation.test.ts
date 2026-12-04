@@ -243,3 +243,48 @@ test('a retry that made no new text is the latest result, for the pill alone', a
 	await settled();
 	expect(dictation.latest()).toEqual({ id: 'b' });
 });
+
+test('a second press of Transcribe before the first answers asks the worker once', async () => {
+	const answered = later();
+	const transcribe = spyOn(commands, 'recordingTranscribe');
+	transcribe.mockClear();
+	transcribe.mockImplementation(async () => {
+		await answered.promise;
+		return { data: null, error: null };
+	});
+	dictation.transcribe('c');
+	dictation.transcribe('c');
+	expect(transcribe).toHaveBeenCalledTimes(1);
+	answered.settle();
+	await settled();
+	expect(dictation.latest()).toEqual({ id: 'c' });
+
+	// Once it has answered, a press is a new try.
+	dictation.transcribe('c');
+	expect(transcribe).toHaveBeenCalledTimes(2);
+	await settled();
+});
+
+test('a retry the worker refuses is the latest failure', async () => {
+	spyOn(commands, 'recordingTranscribe').mockResolvedValue({
+		data: null,
+		error: 'This recording has no audio to transcribe.',
+	});
+	dictation.transcribe('d');
+	await settled();
+	expect(dictation.latest()).toMatchObject({
+		failure: {
+			name: 'RecordingNotTranscribed',
+			message: 'This recording has no audio to transcribe.',
+		},
+	});
+});
+
+test('stopping a take with toggle answers the id of the recording it made', async () => {
+	expect(expectOk(await dictation.toggle())).toEqual({ recording: true });
+	expect(expectOk(await dictation.toggle())).toEqual({
+		recording: false,
+		id: activeId,
+	});
+	expect(handed).toEqual([activeId]);
+});
