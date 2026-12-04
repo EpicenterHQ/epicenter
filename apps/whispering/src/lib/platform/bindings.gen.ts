@@ -17,37 +17,72 @@ export const commands = {
 	/**  Show Whispering's folder in the system's file manager. */
 	filesReveal: () => typedError<null, string>(__TAURI_INVOKE("files_reveal")),
 	/**
-	 *  The note of each recording of `ids` that has one, in the order asked. One
-	 *  call reads them all: a person can have 15,000 notes.
+	 *  Every recording, oldest first: its id, its note's front matter and text,
+	 *  whether its audio is there, and whether the worker has it now. One call
+	 *  reads them all.
 	 */
-	recordingsRead: (ids: string[]) => typedError<Note_Serialize[], string>(__TAURI_INVOKE("recordings_read", { ids })),
+	recordingsList: () => typedError<Listed_Serialize[], string>(__TAURI_INVOKE("recordings_list")),
 	/**
-	 *  Write the note of the recording `id`: its front matter and its text. A
-	 *  front matter line the note already has under any other key stays.
+	 *  Hand a recording the page just stopped to the worker: its note says
+	 *  `transcribing` now, and the worker transcribes, cleans up and delivers
+	 *  it in turn. `ended` is why the microphone ended it, when it did. The
+	 *  settings are read now. For now the page records, so this is how a
+	 *  recording reaches Rust; it goes once Rust holds the microphone.
 	 */
-	recordingWrite: (id: string, recording: Recording_Deserialize, text: string) => typedError<null, string>(__TAURI_INVOKE("recording_write", { id, recording, text })),
+	recordingFinish: (id: string, durationMs: number, ended: "MicrophoneDisconnected" | "MicrophoneAccessOff" | "MicrophoneStopped" | "DiskFull" | null) => typedError<null, string>(__TAURI_INVOKE("recording_finish", { id, durationMs, ended })),
+	/**
+	 *  Transcribe the saved recording `id` again, in turn after any recording
+	 *  before it, then clean up and copy its text; it is never pasted. The
+	 *  list says it is busy meanwhile, and its note is left as it was until
+	 *  there is new text. Answers once it is done, with what became of the try
+	 *  when the note does not say it: a recording that had text keeps it, and
+	 *  everything its note says, when the try makes none, and the answer is
+	 *  the failure, for the pill. Refused while the recording is being
+	 *  transcribed, and for one with no audio.
+	 */
+	recordingTranscribe: (id: string) => typedError<
+/**  With the model or the server. */
+({ status: "transcribing"; durationMs: number }) & { original?: never; problem?: never; reason?: never } |
+/**  With the cleanup model; the body is the text before cleanup. */
+({ status: "cleaning"; durationMs: number }) & { original?: never; problem?: never; reason?: never } |
+/**  The text was pasted where the person was typing. */
+{ status: "pasted"; durationMs: number;
+/**  The server's own words, when the text is no longer those. */
+original?: string; problem?: PastedProblem; reason?: string } |
+/**  The text reached the clipboard. */
+{ status: "copied"; durationMs: number;
+/**  The server's own words, when the text is no longer those. */
+original?: string; problem?: CopiedProblem; reason?: string } |
+/**  The audio is kept and there was nothing to deliver, with no step broken. */
+({ status: "kept"; durationMs: number; problem: KeptProblem; reason?: string }) & { original?: never } |
+/**  A step failed, and the text did not reach the person. */
+({ status: "failed"; durationMs: number; problem: FailedProblem; reason: string }) & { original?: never } | null, string>(__TAURI_INVOKE("recording_transcribe", { id })),
+	/**
+	 *  Replace the text of the recording `id` with a person's own. Only the
+	 *  text changes. Refused while the recording is being transcribed, and for
+	 *  one that was deleted.
+	 */
+	recordingEdit: (id: string, text: string) => typedError<null, string>(__TAURI_INVOKE("recording_edit", { id, text })),
+	/**
+	 *  Delete the recording `id`, note and audio. One being transcribed is
+	 *  cancelled: nothing of it goes out, and its note does not come back.
+	 */
+	recordingDelete: (id: string) => typedError<null, string>(__TAURI_INVOKE("recording_delete", { id })),
+	/**
+	 *  Delete every recording made more than `keep_days` days ago, note and
+	 *  audio, but one still queued or being transcribed. Answers how many went.
+	 */
+	recordingsDeleteOlder: (keepDays: number) => typedError<number, string>(__TAURI_INVOKE("recordings_delete_older", { keepDays })),
+	/**
+	 *  The text of the audio file at `path`, an absolute one, transcribed and
+	 *  cleaned up as a recording is, in turn after any recording before it.
+	 *  Empty when no speech was heard. It saves, copies and pastes nothing.
+	 */
+	transcribeFile: (path: string) => typedError<string, string>(__TAURI_INVOKE("transcribe_file", { path })),
 	/**  Keep `key` for `base_url`'s origin; an empty key forgets the one kept. */
 	keySet: (baseUrl: string, key: string) => typedError<null, string>(__TAURI_INVOKE("key_set", { baseUrl, key })),
 	/**  Whether a key is kept for `base_url`'s origin. */
 	keyExists: (baseUrl: string) => typedError<boolean, string>(__TAURI_INVOKE("key_exists", { baseUrl })),
-	/**
-	 *  The transcript of `source`, from the server at `base_url` with `model`.
-	 *  The dictionary's words are sent as the request's `prompt`, words the
-	 *  server should spell as written, and its replacements apply to the text
-	 *  that comes back. The server's key, when one is kept, goes as a bearer
-	 *  token.
-	 */
-	transcribe: (source: AudioSource, baseUrl: string, model: string, language: string | null) => typedError<Transcript, ServerError>(__TAURI_INVOKE("transcribe", { source, baseUrl, model, language })),
-	/**
-	 *  The transcript of `source`, from `model` on this computer, with the
-	 *  dictionary's replacements applied; empty when the audio holds no sound.
-	 *  The dictionary's words are the words to spell as written, and `language`
-	 *  is the language spoken, as a two-letter code; each reaches a model that
-	 *  takes it (Whisper) and is left out for one that does not (Parakeet).
-	 */
-	transcribeLocal: (source: AudioSource, model: string, language: string | null) => typedError<Transcript, LocalError>(__TAURI_INVOKE("transcribe_local", { source, model, language })),
-	/**  `text` cleaned up by the chat model the settings name, or why it was not. */
-	cleanup: (text: string) => __TAURI_INVOKE<Cleanup>("cleanup", { text }),
 	/**  The settings, every key at its value or its default. */
 	settingsRead: () => typedError<Settings, string>(__TAURI_INVOKE("settings_read")),
 	/**
@@ -105,11 +140,6 @@ export const commands = {
 	 */
 	pasteAsk: () => typedError<null, string>(__TAURI_INVOKE("paste_ask")),
 	/**
-	 *  Press the paste keys in the app in front. Refused when macOS has not
-	 *  allowed it, since the press would be dropped without a word.
-	 */
-	paste: () => typedError<null, string>(__TAURI_INVOKE("paste")),
-	/**
 	 *  Take calls for the app's page, sending each down `events`, until the
 	 *  page loads again. A second call replaces the first.
 	 */
@@ -126,22 +156,9 @@ export const DEFAULT_CLEANUP_PROMPT = "Clean up this dictated text so it reads t
 
 export const DEFAULT_SETTINGS = {"cleanup.baseUrl":"","cleanup.enabled":false,"cleanup.model":"","microphone":null,"output.paste":false,"output.pauseMedia":false,"output.pill":true,"output.sounds":false,"recordings.keepDays":null,"shortcut.escapeCancels":true,"shortcut.hold":"","shortcut.toggle":"CommandOrControl+Shift+Semicolon","transcription.language":"","transcription.local.model":"handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf","transcription.provider":"local","transcription.server.baseUrl":"","transcription.server.model":""} as const;
 
-export const DEFAULT_TRANSCRIBER = {"kind":"local","model":"handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf"} as const;
+export const RECORDINGS_CHANGED = "recordings-changed" as const;
 
 /* Types */
-/**
- *  What to transcribe, as the page names it:
- *  `{ "kind": "recording", "id": ... }` or `{ "kind": "file", "path": ... }`.
- */
-export type AudioSource =
-/**  The recording `id`'s audio, `<id>.webm` in `recordings/`. */
-{ kind: "recording"; id: string } |
-/**
- *  The audio file at `path`, which must be absolute: the app's working
- *  folder is not the caller's, so a relative path means nothing here.
- */
-{ kind: "file"; path: string };
-
 /**
  *  What the page hears: a caller's request line, and the id its answer
  *  goes back under.
@@ -158,22 +175,6 @@ export type Call = {
  */
 export type Change = { [key in string]: unknown };
 
-/**  What cleanup made of a text. */
-export type Cleanup =
-/**  The model's answer, with the dictionary's replacements applied again. */
-{ outcome: "cleaned"; text: string } |
-/**
- *  The model was not asked, and nothing is wrong: cleanup is off or not
- *  filled in, or the text is a few words.
- */
-{ outcome: "skipped" } |
-/**
- *  Cleanup was to run and the text stays as it was. `reason` is the
- *  cause's own message: the server's, the system's, or the rule the
- *  answer broke.
- */
-{ outcome: "notCleaned"; reason: string };
-
 /**  What can go wrong with text that was copied. */
 export type CopiedProblem =
 /**  The microphone went away while recording. */
@@ -188,6 +189,12 @@ export type CopiedProblem =
 "NotCleaned" |
 /**  Paste at the cursor was asked for and did not land. */
 "NotPasted";
+
+/**
+ *  Why the microphone ended a recording on its own. It outranks every
+ *  problem after it, so the note says it whatever came next.
+ */
+export type Ended = "MicrophoneDisconnected" | "MicrophoneAccessOff" | "MicrophoneStopped" | "DiskFull";
 
 /**  The step that failed. */
 export type FailedProblem =
@@ -220,38 +227,41 @@ export type KeptProblem =
  */
 "Interrupted";
 
-/**
- *  Why audio got no text on this computer. The page switches on
- *  `name`; `message` says it for a person.
- */
-export type LocalError =
-/**
- *  The audio is not there, its path is not absolute, or it could not be
- *  read as audio.
- */
-{ name: "NoAudio"; message: string } |
-/**  The model is not one Whispering knows, or is not downloaded. */
-{ name: "ModelMissing"; message: string } |
-/**  The model is there and could not be loaded or run. */
-{ name: "Failed"; message: string };
+/**  A recording as its files hold it, for the list. */
+export type Listed = Listed_Serialize | Listed_Deserialize;
 
-/**  A note as read: the recording's id, its front matter and its body. */
-export type Note = Note_Serialize | Note_Deserialize;
-
-/**  A note as read: the recording's id, its front matter and its body. */
-export type Note_Deserialize = {
+/**  A recording as its files hold it, for the list. */
+export type Listed_Deserialize = {
 	id: string,
-	recording: Recording_Deserialize,
-	/**  The transcribed text; empty when there is none. */
+	/**  Its note's front matter; null for audio whose note was never written. */
+	note: Recording_Deserialize | null,
+	/**  The transcribed text: the note's body, empty when there is none. */
 	text: string,
+	/**  Whether its audio, `<id>.webm`, is there. */
+	audio: boolean,
+	/**
+	 *  Whether the worker has it now, queued or under way. A recording
+	 *  transcribed again says so here alone: its note is left as it was
+	 *  until there is new text.
+	 */
+	busy: boolean,
 };
 
-/**  A note as read: the recording's id, its front matter and its body. */
-export type Note_Serialize = {
+/**  A recording as its files hold it, for the list. */
+export type Listed_Serialize = {
 	id: string,
-	recording: Recording_Serialize,
-	/**  The transcribed text; empty when there is none. */
+	/**  Its note's front matter; null for audio whose note was never written. */
+	note: Recording_Serialize | null,
+	/**  The transcribed text: the note's body, empty when there is none. */
 	text: string,
+	/**  Whether its audio, `<id>.webm`, is there. */
+	audio: boolean,
+	/**
+	 *  Whether the worker has it now, queued or under way. A recording
+	 *  transcribed again says so here alone: its note is left as it was
+	 *  until there is new text.
+	 */
+	busy: boolean,
 };
 
 /**  What can go wrong with text that was pasted. */
@@ -285,6 +295,14 @@ export type Provider =
  *  or the system. The status says whether and how the person got the text.
  */
 export type Recording = Recording_Serialize | Recording_Deserialize;
+
+/**
+ *  Which recording changed: its id alone, or null when a retention sweep
+ *  deleted recordings. A screen reads the notes themselves.
+ */
+export type RecordingChanged = {
+	id: string | null,
+};
 
 /**
  *  A note's front matter: what became of the recording, by `status`.
@@ -336,24 +354,6 @@ original?: string; problem?: CopiedProblem; reason?: string } |
 /**  A step failed, and the text did not reach the person. */
 ({ status: "failed"; durationMs: number; problem: FailedProblem; reason: string }) & { original?: never };
 
-/**
- *  Why a server gave no text. The page switches on `name`; `message`
- *  says it for a person. No variant carries the API key.
- */
-export type ServerError =
-/**  The audio is not there to send, or its path is not absolute. */
-{ name: "NoAudio"; message: string } |
-/**  The server refused the API key, or wanted one (401 or 403). */
-{ name: "Unauthorized"; message: string } |
-/**  The server answered with another error status. */
-{ name: "Rejected"; status: number; message: string } |
-/**  The server could not be reached or did not answer in time. */
-{ name: "Unreachable"; message: string } |
-/**  The server answered success without a `text`. */
-{ name: "BadResponse"; message: string } |
-/**  The Keychain did not give up the key it keeps for the server. */
-{ name: "KeyUnreadable"; message: string };
-
 /**  What `settings.json` holds, every key at its value or its default. */
 export type Settings = {
 	/**  Where Whispering transcribes a take. */
@@ -394,18 +394,6 @@ export type Settings = {
 
 /**  What transcribes a take: a model on this computer, or a server. */
 export type Transcriber = { kind: "local"; model: string } | { kind: "server"; baseUrl: string; model: string };
-
-/**
- *  What a transcription answers: the model's own words, and those words
- *  with the dictionary's replacements. Both are empty when no speech was
- *  heard.
- */
-export type Transcript = {
-	/**  What the model or the server wrote. */
-	original: string,
-	/**  `original` with the dictionary's replacements applied. */
-	text: string,
-};
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ data: T; error: null } | { data: null; error: E }> {

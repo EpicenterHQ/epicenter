@@ -7,12 +7,7 @@
  */
 import type { Fix, Take } from './dictation-view';
 import type { EndedProblem, Recording } from './platform/notes.ts';
-import type {
-	ByProblem,
-	LiveRecording,
-	Outcome,
-	Unrecorded,
-} from './take-result';
+import type { ByProblem, Outcome, Unrecorded } from './take-result';
 
 const TEXT = 'Remind me to send the invoice before Friday.';
 
@@ -35,8 +30,6 @@ const RECORDINGS: ByProblem<Rest> = {
 		none: { text: TEXT, original: 'remind me to send the invoice b4 friday' },
 		...ended({ text: TEXT }),
 		NotCleaned: { text: TEXT, reason: 'The cleanup server took too long' },
-		TextNotSaved: { text: TEXT, reason: 'No space left on the disk' },
-		CleanedNotSaved: { text: TEXT, reason: 'No space left on the disk' },
 	},
 	copied: {
 		none: { text: TEXT },
@@ -46,8 +39,6 @@ const RECORDINGS: ByProblem<Rest> = {
 			reason: 'The cleanup server refused the API key',
 		},
 		NotPasted: { text: TEXT, reason: 'macOS has not allowed pasting' },
-		TextNotSaved: { text: TEXT, reason: 'No space left on the disk' },
-		CleanedNotSaved: { text: TEXT, reason: 'No space left on the disk' },
 	},
 	kept: {
 		...ended({}),
@@ -65,11 +56,10 @@ const RECORDINGS: ByProblem<Rest> = {
 	},
 };
 
-/** A result, the note and text its file holds, and what to call it on the page. */
+/** A note's front matter and text, and what to call it on the page. */
 export type RecordingSample = {
 	label: string;
-	recording: LiveRecording;
-	note: Recording;
+	recording: Recording;
 	text: string;
 };
 
@@ -86,16 +76,10 @@ export const RECORDING_SAMPLES: RecordingSample[] = Object.entries(
 			durationMs: DURATION_MS,
 			...(problem === 'none' ? {} : { problem }),
 			...rest,
-		} as LiveRecording;
+		} as Recording;
 		return {
 			label: problem === 'none' ? status : `${status}, ${problem}`,
 			recording,
-			// Text whose note could not be written leaves the note as the
-			// last write that landed left it.
-			note:
-				problem === 'TextNotSaved' || problem === 'CleanedNotSaved'
-					? { status: 'cleaning', durationMs: DURATION_MS }
-					: (recording as Recording),
 			text,
 		};
 	}),
@@ -125,6 +109,9 @@ const FAILURES: {
 	],
 	RecordingNotStopped: [{ message: 'The recorder stopped answering' }],
 	RecordingNotSaved: [{ message: 'No space left on the disk' }],
+	RecordingNotTranscribed: [
+		{ message: 'This recording has no audio to transcribe.' },
+	],
 	RecordingNotDeleted: [{ message: 'The file is in use' }],
 };
 

@@ -6,9 +6,9 @@
  *
  * Screens run window actions by name through `perform`. The main window's
  * layout supplies the view and sends hold-to-talk key changes to dictation
- * directly. What became of a take is `outcome()` and `result(id)`, worded
- * by `showOutcome` and `showResult` in `take-result.ts`; nothing about a
- * take is a toast.
+ * directly. What became of a recording is its note, which a screen reads
+ * from the recordings query and words with `showResult` in
+ * `take-result.ts`; nothing about a take is a toast.
  *
  * Readers call the methods inside a template or `$derived`; each answers the
  * current value and Svelte tracks it.
@@ -17,7 +17,8 @@ import { createContext } from 'svelte';
 import type { InferErrors } from 'wellcrafted/error';
 import type { WindowActionName } from './actions';
 import type { DictationError } from './dictation.svelte';
-import type { LiveRecording, Outcome } from './take-result';
+import type { EndedProblem, Recording } from './platform/notes.ts';
+import type { Unrecorded } from './take-result';
 
 /** What started a take. */
 export type Trigger =
@@ -34,13 +35,14 @@ export type Take =
 	| { kind: 'stopping' };
 
 /**
- * Why `textOf` has no text: no transcriber is set up, or the model or the
- * server answered an error.
+ * The latest take this session: the recording it handed to the worker, or
+ * the failure of one that made no recording. `tried` is what a try at
+ * transcribing again came to when the note does not say it: one that made
+ * no new text leaves the note as it was, and the pill alone says so.
  */
-export type TextFailure = Extract<
-	DictationFailure,
-	{ name: 'NoTranscriber' | 'NotTranscribed' }
->;
+export type Latest =
+	| { id: string; tried?: Recording }
+	| { id?: undefined; failure: Unrecorded; ended?: EndedProblem };
 
 /** Where a person goes to fix something: a link in the window. */
 export type Fix = { label: string; href: string };
@@ -53,7 +55,7 @@ export type Fix = { label: string; href: string };
  */
 export type DictationFailure = InferErrors<typeof DictationError>;
 
-/** What `toggle-recording` answers: whether a take records now, and the id of the one it saved. */
+/** What `toggle-recording` answers: whether a take records now, and the id of the one it handed over. */
 export type Toggled = { recording: true } | { recording: false; id?: string };
 
 /**
@@ -62,7 +64,7 @@ export type Toggled = { recording: true } | { recording: false; id?: string };
  * Settings while there is any.
  */
 export type Need = {
-	id: 'server' | 'model' | 'accessibility' | 'storage';
+	id: 'server' | 'model' | 'accessibility';
 	/** What is wrong and what still works, as the person reads it. */
 	problem: string;
 	fix: Fix;
@@ -84,30 +86,13 @@ export type DictationView = {
 	level(): number;
 	/** Whether the microphone has sent only silence for the last few seconds of this take. */
 	silent(): boolean;
-	/**
-	 * What became of the latest take: its recording's result, so an earlier
-	 * take that finishes later never covers it, or the failure of a take
-	 * that made no recording. Undefined before the first take and once
-	 * dismissed.
-	 */
-	outcome(): Outcome | undefined;
-	/**
-	 * What became of the recording `id`, when it was worked on since the
-	 * app opened; its note says the same, and outlives the app (`resultOf`),
-	 * but for text whose note could not be written (`Unsaved`).
-	 */
-	result(id: string): LiveRecording | undefined;
 	/** What dictation still needs; empty when everything is set. */
 	needs(): Need[];
 
 	/** Run a window action by name. It answers nothing: a take's failure is its outcome. */
 	perform(name: WindowActionName): void;
-	/** Transcribe the recording `id` again, then clean up and deliver it. */
+	/** Transcribe the recording `id` again, then clean up and copy it. */
 	transcribe(id: string): void;
-	/** Drop any transcription of `id` under way; call before deleting it. */
-	forget(id: string): void;
-	/** Clear the latest take's outcome. Each recording keeps its own result. */
-	dismiss(): void;
 };
 
 /** The view the screens under a layout read; the main window's layout sets the real one. */

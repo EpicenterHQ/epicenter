@@ -18,7 +18,7 @@
 	import { toast } from 'svelte-sonner';
 	import { runMutation } from 'wellcrafted/query';
 	import { CLEANUP_PROMPT, DICTIONARY } from '#lib/data/text-files.ts';
-	import { DEFAULT_CLEANUP_PROMPT } from '#lib/platform/cleanup.ts';
+	import { DEFAULT_CLEANUP_PROMPT } from '#lib/platform/bindings.gen.ts';
 	import { keysMutations, queryClient, settingsMutations, settingsQueries } from '#lib/queries.ts';
 	import { originOf } from '#lib/transcription-server.ts';
 	import SettingsRow from '../SettingsRow.svelte';

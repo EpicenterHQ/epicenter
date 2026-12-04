@@ -5,14 +5,11 @@
  * words: the pill and the main window both draw from it, so neither can
  * say something the other does not.
  *
- * Two things have no note to say them. A take that made no recording (the
- * microphone would not open, or its note could not be written) is an
- * `Outcome` with a failure, worded by `showOutcome`. And text that went out
- * while its note could not be written is an `Unsaved` result, which
- * dictation holds until the app closes.
+ * A take that made no recording (the microphone would not open, or its
+ * note could not be written) has no note to say it: it is an `Outcome`
+ * with a failure, worded by `showOutcome`.
  *
- * Nothing here reads live state, so a recording read from a file is shown
- * the same way as one dictation holds in memory.
+ * Nothing here reads live state: a result is worded from plain data.
  */
 import type { DictationFailure, Fix } from './dictation-view';
 import type { EndedProblem, Recording } from './platform/notes.ts';
@@ -23,27 +20,8 @@ export const SERVER_SETTINGS: Fix = {
 	href: '/settings/transcription',
 };
 
-/**
- * Text that went out while its note could not be written, so no note can
- * say it: `TextNotSaved` when the note holds none of the text, and
- * `CleanedNotSaved` when it holds the text from before cleanup. `reason`
- * is the storage's own message. It is known only until the app closes.
- */
-export type Unsaved = {
-	[S in 'pasted' | 'copied']: {
-		status: S;
-		durationMs: number;
-		original?: string;
-		problem: 'TextNotSaved' | 'CleanedNotSaved';
-		reason: string;
-	};
-}['pasted' | 'copied'];
-
-/** What became of a recording, as its note says it or as only dictation knows it. */
-export type LiveRecording = Recording | Unsaved;
-
-type Status = LiveRecording['status'];
-type Of<S extends Status> = Extract<LiveRecording, { status: S }>;
+type Status = Recording['status'];
+type Of<S extends Status> = Extract<Recording, { status: S }>;
 
 /** The problems a recording of status `S` can carry, and `none` when it may carry none. */
 type ProblemKey<S extends Status> =
@@ -57,7 +35,7 @@ type ProblemKey<S extends Status> =
 export type ByProblem<T> = { [S in Status]: Record<ProblemKey<S>, T> };
 
 /** `table`'s entry for `recording`'s status and problem. */
-function forProblem<T>(table: ByProblem<T>, recording: LiveRecording): T {
+function forProblem<T>(table: ByProblem<T>, recording: Recording): T {
 	// The table's type holds an entry for every pair; the lookup cannot show it.
 	const byProblem: Partial<Record<string, T>> = table[recording.status];
 	return byProblem[recording.problem ?? 'none'] as T;
@@ -65,8 +43,8 @@ function forProblem<T>(table: ByProblem<T>, recording: LiveRecording): T {
 
 /**
  * A failure that leaves no recording to show it on: the microphone did not
- * open, the recorder did not hand the take back, or its note could not be
- * written.
+ * open, the recorder did not hand the take back, its note could not be
+ * written, or a saved one could not be transcribed again.
  */
 export type Unrecorded = Extract<
 	DictationFailure,
@@ -76,16 +54,18 @@ export type Unrecorded = Extract<
 			| 'RecordingNotFinished'
 			| 'RecordingNotStopped'
 			| 'RecordingNotSaved'
+			| 'RecordingNotTranscribed'
 			| 'RecordingNotDeleted';
 	}
 >;
 
 /**
- * What became of the latest take: the recording it made, or the failure
- * of a take that made none, with why the microphone ended it when it did.
+ * What became of the latest take: the recording it made, as its note says
+ * or as a try at transcribing again came to, or the failure of a take that
+ * made none, with why the microphone ended it when it did.
  */
 export type Outcome =
-	| { id: string; recording: LiveRecording }
+	| { id: string; recording: Recording }
 	| { id?: undefined; failure: Unrecorded; ended?: EndedProblem };
 
 /**
@@ -143,16 +123,12 @@ const WORDS: ByProblem<Words> = {
 		none: { label: 'Pasted' },
 		...whenEnded('Pasted'),
 		NotCleaned: { label: 'Pasted without cleanup' },
-		TextNotSaved: { label: 'Pasted, not saved' },
-		CleanedNotSaved: { label: 'Pasted, cleanup not saved' },
 	},
 	copied: {
 		none: { label: 'Copied' },
 		...whenEnded('Copied'),
 		NotCleaned: { label: 'Copied without cleanup' },
 		NotPasted: { label: 'Copied, not pasted' },
-		TextNotSaved: { label: 'Copied, not saved' },
-		CleanedNotSaved: { label: 'Copied, cleanup not saved' },
 	},
 	kept: {
 		...whenEnded('Recording kept, no text'),
@@ -181,6 +157,7 @@ const UNRECORDED: Record<Unrecorded['name'], string> = {
 	RecordingNotFinished: 'Could not finish the recording',
 	RecordingNotStopped: 'Could not stop the recording',
 	RecordingNotSaved: 'Could not save the recording',
+	RecordingNotTranscribed: 'Could not transcribe the recording again',
 	RecordingNotDeleted: 'Could not discard the recording',
 };
 
@@ -195,7 +172,7 @@ const sentence = (text: string | undefined) =>
  * that went out with no problem is good. The reason is the recording's own
  * `reason`, the cause's message, else ours for its problem.
  */
-export function showResult(recording: LiveRecording): Shown {
+export function showResult(recording: Recording): Shown {
 	const { status, problem, reason } = recording;
 	const words = forProblem(WORDS, recording);
 	const tone: Tone =
@@ -237,25 +214,4 @@ export function showOutcome(outcome: Outcome): Shown {
 		...(detail ? { detail } : {}),
 		...(fix ? { fix } : {}),
 	};
-}
-
-/**
- * What to show for a recording: what dictation holds for it in memory
- * (`live`), else what its note says. A note still `transcribing` or
- * `cleaning` that nothing here is working on was left by a session that
- * ended first, so it reads as kept and interrupted; the file is not
- * rewritten.
- */
-export function resultOf(
-	live: LiveRecording | undefined,
-	note: Recording | undefined,
-): LiveRecording | undefined {
-	if (live) return live;
-	if (note?.status === 'transcribing' || note?.status === 'cleaning')
-		return {
-			status: 'kept',
-			durationMs: note.durationMs,
-			problem: 'Interrupted',
-		};
-	return note;
 }

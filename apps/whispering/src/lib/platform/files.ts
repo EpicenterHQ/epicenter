@@ -2,12 +2,12 @@
  * `Files` on the desktop: the app's local data directory, which `main.rs`
  * allows in the file system scope and nothing outside it.
  *
- * Listing, writing and removing go through `tauri-plugin-fs`. Reading goes
+ * Writing and removing go through `tauri-plugin-fs`. Reading goes
  * through the app's own `files_read` command (`files.rs`), which reads every
  * path asked for in one call. A recording's note is neither read nor
  * written here (`notes.ts`). A write goes to `<path>.tmp` beside the
  * file and is renamed over it, so a crash mid-write leaves the old file
- * whole; a listing never shows the `.tmp`, whose name has two extensions.
+ * whole.
  */
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { appLocalDataDir, join } from '@tauri-apps/api/path';
@@ -15,7 +15,6 @@ import {
 	BaseDirectory,
 	exists,
 	mkdir,
-	readDir,
 	remove,
 	rename,
 	writeFile,
@@ -85,24 +84,6 @@ async function io<T>(
 }
 
 export const files = {
-	list: (dir: string) =>
-		io(
-			'list',
-			dir,
-			async () => {
-				if (dir && !(await exists(dir, { baseDir }))) return [];
-				const entries = await readDir(dir, { baseDir });
-				return (
-					entries
-						// A temporary `<name>.md.tmp` is no plain name, so it is not listed.
-						.filter((entry) => entry.isFile && NAME.test(entry.name))
-						.map((entry) => entry.name)
-						.sort()
-				);
-			},
-			{ directory: true },
-		),
-
 	async readMany(paths: readonly string[]) {
 		for (const path of paths) {
 			const checked = checkPath(path);

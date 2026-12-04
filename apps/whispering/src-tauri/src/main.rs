@@ -6,15 +6,17 @@
 //! the file system scope, which allows only that directory. A second launch
 //! focuses the open window, so the app is the directory's one writer.
 //!
-//! Requests to the person's servers run here too (`servers.rs`), with each
-//! server's API key read from the Keychain (`keys.rs`). A transcription
-//! applies the dictionary (`dictionary.rs`), and cleanup is one command
-//! that reads what it needs itself (`cleanup.rs`). The settings are defined,
+//! Once the page stops a recording, the worker finishes it here
+//! (`worker.rs`), one at a time and oldest first: it transcribes with the
+//! person's server (`servers.rs`, the API key from the Keychain in
+//! `keys.rs`) or a model on this computer (`local.rs`), applies the
+//! dictionary (`dictionary.rs`), cleans up (`cleanup.rs`), delivers, and
+//! writes the note. It is the one owner of `recordings/`. The settings are defined,
 //! read and written here and nowhere else (`settings.rs`). The global shortcuts the page
 //! names reach it from any app (`shortcuts.rs`). A second, small window floats the
-//! pill over every app while a take is under way (`pill.rs`). A recording,
-//! or an audio file named by its absolute path (`audio.rs`), can also be
-//! transcribed on this computer (`local.rs`). From a terminal, the same
+//! pill over every app while a take is under way (`pill.rs`). An audio
+//! file named by its absolute path (`audio.rs`) is transcribed by the same
+//! worker for the `whispering` command. From a terminal, the same
 //! program runs an action in the open app and prints its answer (`cli.rs`),
 //! through a socket file the page listens on (`outside.rs`).
 
@@ -37,6 +39,7 @@ mod recordings;
 mod servers;
 mod settings;
 mod shortcuts;
+mod worker;
 
 use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
@@ -114,6 +117,7 @@ fn main() {
         .plugin(tauri_plugin_epicenter_transcription::init())
         .setup(|app| {
             start(app.handle())?;
+            worker::start(app.handle())?;
             pill::open(app.handle())
                 .map_err(|error| format!("The pill's window could not open: {error}"))?;
             Ok(())
@@ -168,8 +172,8 @@ fn focus<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// Every command a window can call, and what the page shares with Rust as
-/// types: `Recording`, `Transcript`, cleanup's result and built-in prompt,
-/// and `Settings` with its defaults. This one list is both what `main`
+/// types: the note's `Recording`, the `recordings-changed` event, cleanup's
+/// built-in prompt, and `Settings` with its defaults. This one list is both what `main`
 /// registers and what `src/lib/platform/bindings.gen.ts` is generated from,
 /// so a command cannot be registered without being typed.
 fn commands() -> tauri_specta::Builder<tauri::Wry> {
@@ -178,13 +182,15 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             files::files_read::<tauri::Wry>,
             files::files_size::<tauri::Wry>,
             files::files_reveal::<tauri::Wry>,
-            recordings::recordings_read::<tauri::Wry>,
-            recordings::recording_write::<tauri::Wry>,
+            worker::recordings_list,
+            worker::recording_finish::<tauri::Wry>,
+            worker::recording_transcribe::<tauri::Wry>,
+            worker::recording_edit,
+            worker::recording_delete,
+            worker::recordings_delete_older,
+            worker::transcribe_file::<tauri::Wry>,
             keys::key_set::<tauri::Wry>,
             keys::key_exists::<tauri::Wry>,
-            servers::transcribe::<tauri::Wry>,
-            local::transcribe_local::<tauri::Wry>,
-            cleanup::cleanup::<tauri::Wry>,
             settings::settings_read::<tauri::Wry>,
             settings::settings_update::<tauri::Wry>,
             settings::settings_transcriber::<tauri::Wry>,
@@ -196,16 +202,13 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             media::resume_playback,
             paste::paste_allowed,
             paste::paste_ask::<tauri::Wry>,
-            paste::paste,
             outside::outside_listen::<tauri::Wry>,
             outside::outside_send,
         ])
+        .typ::<worker::RecordingChanged>()
+        .constant("RECORDINGS_CHANGED", worker::RECORDINGS_CHANGED)
         .constant("DEFAULT_CLEANUP_PROMPT", cleanup::DEFAULT_PROMPT)
         .constant("DEFAULT_SETTINGS", settings::Settings::default())
-        .constant(
-            "DEFAULT_TRANSCRIBER",
-            settings::Settings::default().transcriber(),
-        )
         .error_handling(tauri_specta::ErrorHandlingMode::DataError)
         // The two 64-bit numbers that cross are a folder's size in bytes and
         // a call's id, counted from one: both are JSON numbers on the wire

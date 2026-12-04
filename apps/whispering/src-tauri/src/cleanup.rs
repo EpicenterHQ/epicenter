@@ -1,8 +1,9 @@
 //! Cleanup: a chat model fixes a transcript, and the person gets the text
-//! without it rather than a wrong rewrite. `cleanup` is the one command,
-//! and everything it needs it reads itself, when it runs: the settings
-//! (`settings.rs`), the person's prompt `cleanup.md` or the built-in one,
-//! the dictionary (`dictionary.rs`) and the server's API key (`keys.rs`).
+//! without it rather than a wrong rewrite. The worker (`worker.rs`) calls
+//! `clean_with` with the settings read when the recording started; the
+//! rest it reads when it runs: the person's prompt `cleanup.md` or the
+//! built-in one, the dictionary (`dictionary.rs`) and the server's API key
+//! (`keys.rs`).
 //!
 //! The order is fixed. Text of fewer than four words is left as it is.
 //! The model gets the prompt, then the lines the app adds to every prompt,
@@ -18,12 +19,10 @@ use std::time::Duration;
 
 use regex::Regex;
 use serde::Serialize;
-use tauri::{AppHandle, Runtime};
 
 use crate::dictionary::{is_space, Dictionary};
 use crate::servers;
 use crate::settings::Settings;
-use crate::{files, keys};
 
 /// The person's own prompt, in the app's data directory.
 const PROMPT_FILE: &str = "cleanup.md";
@@ -51,7 +50,7 @@ const OWN_LINES: [&str; 2] = [SPELL, "The next message is the dictated text."];
 const MIN_WORDS: usize = 4;
 
 /// What cleanup made of a text.
-#[derive(Debug, PartialEq, Serialize, specta::Type)]
+#[derive(Debug, PartialEq, Serialize)]
 #[serde(tag = "outcome", rename_all = "camelCase")]
 pub enum Cleanup {
     /// The model's answer, with the dictionary's replacements applied again.
@@ -73,20 +72,19 @@ impl Cleanup {
     }
 }
 
-/// `text` cleaned up by the chat model the settings name, or why it was not.
-#[tauri::command]
-#[specta::specta]
-pub async fn cleanup<R: Runtime>(app: AppHandle<R>, text: String) -> Cleanup {
-    match files::data_dir(&app) {
-        Ok(data) => clean(data, text, move |base_url| keys::read(&app, base_url)).await,
-        Err(message) => Cleanup::not_cleaned(message),
-    }
+/// Whether cleanup will ask a model about `text` with `settings`: it is on,
+/// filled in, and the text is long enough. The worker writes `cleaning` to
+/// the note only then.
+pub fn will_clean(settings: &Settings, text: &str) -> bool {
+    should_clean(text) && Server::chosen(settings).is_some()
 }
 
-/// `text` cleaned up as the files in `data`, the app's data directory, say,
-/// with the key `read_key` finds for the server's address.
-async fn clean(
+/// `text` cleaned up as `settings` say, the settings read when the recording
+/// started, with the prompt and the dictionary in `data`, the app's data
+/// directory, and the key `read_key` finds for the server's address.
+pub async fn clean_with(
     data: PathBuf,
+    settings: Settings,
     text: String,
     read_key: impl FnOnce(&str) -> Result<Option<String>, String> + Send + 'static,
 ) -> Cleanup {
@@ -94,7 +92,6 @@ async fn clean(
         return Cleanup::Skipped;
     }
     let read = tauri::async_runtime::spawn_blocking(move || {
-        let settings = Settings::read(&data).map_err(Cleanup::not_cleaned)?;
         let Some(server) = Server::chosen(&settings) else {
             return Err(Cleanup::Skipped);
         };
@@ -526,14 +523,19 @@ mod tests {
         );
     }
 
-    /// What `clean` answers for `SAID` with `settings` as the settings file.
+    /// What `clean_with` answers for `SAID` with `settings` as the settings file.
     fn cleaned_with(
         settings: &str,
         read_key: impl FnOnce(&str) -> Result<Option<String>, String> + Send + 'static,
     ) -> Cleanup {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("settings.json"), settings).unwrap();
-        tauri::async_runtime::block_on(clean(dir.path().to_path_buf(), SAID.to_string(), read_key))
+        let read = Settings::parse(settings).unwrap();
+        tauri::async_runtime::block_on(clean_with(
+            dir.path().to_path_buf(),
+            read,
+            SAID.to_string(),
+            read_key,
+        ))
     }
 
     const ON: &str = r#"{"cleanup.enabled":true,"cleanup.model":"llama","cleanup.baseUrl":"http://localhost:1/v1"}"#;
@@ -542,17 +544,6 @@ mod tests {
     fn cleanup_that_is_off_is_skipped_without_reading_a_key() {
         let skipped = cleaned_with(r#"{"cleanup.model":"llama"}"#, |_| panic!("no key is read"));
         assert_eq!(skipped, Cleanup::Skipped);
-    }
-
-    #[test]
-    fn a_settings_file_that_cannot_be_read_is_said_and_not_skipped() {
-        let Cleanup::NotCleaned { reason } = cleaned_with("{", |_| Ok(None)) else {
-            panic!("the text is not cleaned");
-        };
-        assert!(
-            reason.starts_with("settings.json could not be read: "),
-            "{reason}"
-        );
     }
 
     #[test]

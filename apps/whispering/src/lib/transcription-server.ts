@@ -4,9 +4,6 @@
  */
 import { Ok, trySync } from 'wellcrafted/result';
 
-/** A server to ask and the model to ask it for. */
-export type Server = { baseUrl: string; model: string };
-
 /**
  * Servers the settings form can fill in. A preset only fills the fields; a
  * preset without a model leaves the model field as it is.

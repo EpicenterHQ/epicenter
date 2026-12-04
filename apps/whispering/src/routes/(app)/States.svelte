@@ -26,10 +26,10 @@
 	});
 
 	/** The sample as the list would read it from its files. */
-	const savedOf = ({ label, note, text }: RecordingSample): SavedRecording => ({
+	const savedOf = ({ label, recording, text }: RecordingSample): SavedRecording => ({
 		id: label,
 		at: new Date(now),
-		note,
+		note: recording,
 		text,
 		audio: `recordings/${label}.webm`,
 	});
@@ -84,7 +84,7 @@
 				<ResultAlert {shown} ondismiss={() => {}} banner />
 				<!-- A take that made no recording has no row. -->
 				{#if sample}
-					<RecordingRow recording={savedOf(sample)} result={sample.recording} copy class="border border-dashed" />
+					<RecordingRow recording={savedOf(sample)} copy class="border border-dashed" />
 				{/if}
 			</div>
 		{/each}

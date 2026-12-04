@@ -12,7 +12,9 @@ const actions = createActions({
 	cancel: async () => Ok({ cancelled: false }),
 	textOf: async (path) => {
 		asked.push(path);
-		return Ok('hello');
+		return path.endsWith('.txt')
+			? { data: null, error: 'No transcription server is set.' }
+			: Ok('hello');
 	},
 });
 const { run } = createRun(actions);
@@ -27,6 +29,15 @@ describe('transcribe-file', () => {
 			expectOk(await run('transcribe-file', { path: '/Users/me/talk.m4a' })),
 		).toBe('hello');
 		expect(asked).toEqual(['/Users/me/talk.m4a']);
+	});
+
+	test("names Rust's reason when the file has no text", async () => {
+		expect(
+			expectErr(await run('transcribe-file', { path: '/Users/me/notes.txt' })),
+		).toMatchObject({
+			name: 'FileNotTranscribed',
+			message: 'No transcription server is set.',
+		});
 	});
 
 	test('refuses a relative path before transcribing anything', async () => {

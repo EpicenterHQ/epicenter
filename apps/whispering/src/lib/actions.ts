@@ -10,7 +10,7 @@ import { defineAction, field, Ok } from '@epicenter/core/action';
 import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
 import { runQuery } from 'wellcrafted/query';
 import type { Result } from 'wellcrafted/result';
-import type { DictationFailure, TextFailure, Toggled } from './dictation-view';
+import type { DictationFailure, Toggled } from './dictation-view';
 import { copyText } from './platform/clipboard.ts';
 import { queryClient, recordingsQueries } from './queries';
 
@@ -18,7 +18,8 @@ import { queryClient, recordingsQueries } from './queries';
 type Dictation = {
 	toggle(): Promise<Result<Toggled, DictationFailure>>;
 	cancel(): Promise<Result<{ cancelled: boolean }, DictationFailure>>;
-	textOf(path: string): Promise<Result<string, TextFailure>>;
+	/** The text of an audio file, or why it has none, as Rust says it. */
+	textOf(path: string): Promise<Result<string, string>>;
 };
 
 /**
@@ -38,6 +39,11 @@ const CopyLatestError = defineErrors({
 	NothingToCopy: ({ why }: { why: string }) => ({ message: why }),
 	/** The clipboard refused the text. */
 	TranscriptNotCopied: ({ message }: { message: string }) => ({ message }),
+});
+
+const TranscribeFileError = defineErrors({
+	/** No transcriber is set up, the settings could not be read, or the model or server failed. */
+	FileNotTranscribed: ({ message }: { message: string }) => ({ message }),
 });
 
 /**
@@ -107,7 +113,12 @@ function outsideActions(dictation: Dictation) {
 			// Answers the text and nothing else, empty when no speech was
 			// heard: it saves no recording and never copies or pastes, so a
 			// caller cannot type into the app in front.
-			run: ({ path }) => dictation.textOf(path),
+			async run({ path }) {
+				const { data, error } = await dictation.textOf(path);
+				if (error !== null)
+					return TranscribeFileError.FileNotTranscribed({ message: error });
+				return Ok(data);
+			},
 		}),
 	} satisfies Record<string, unknown> & { [K in WindowActionName]?: never };
 }

@@ -11,21 +11,12 @@
  */
 import { defineErrors } from 'wellcrafted/error';
 import { Ok } from 'wellcrafted/result';
-import {
-	commands,
-	DEFAULT_SETTINGS,
-	DEFAULT_TRANSCRIBER,
-	type Settings,
-	type Transcriber,
-} from './bindings.gen.ts';
+import { commands, DEFAULT_SETTINGS, type Settings } from './bindings.gen.ts';
 
-export type { Settings, Transcriber };
+export type { Settings };
 
 /** Every setting at its default: what a fresh install reads. */
 export const DEFAULTS: Settings = DEFAULT_SETTINGS;
-
-/** What transcribes a take on a fresh install. */
-export { DEFAULT_TRANSCRIBER };
 
 const SettingsError = defineErrors({
 	/** The file is there and could not be read; the message is Rust's. */
