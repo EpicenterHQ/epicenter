@@ -53,7 +53,7 @@
 
 <div
 	class={cn(
-		'flex h-10 max-w-72 items-center gap-1.5 rounded-full border px-2.5 text-[13px] font-medium text-white/90 backdrop-blur-md select-none',
+		'flex h-10 max-w-64 items-center gap-1.5 rounded-full border px-2.5 text-[13px] font-medium text-white/90 backdrop-blur-md select-none',
 		failed ? 'border-red-500/50 bg-red-950/90' : 'border-white/10 bg-neutral-950/85',
 		wide ? 'w-56' : 'w-fit pr-3.5',
 	)}

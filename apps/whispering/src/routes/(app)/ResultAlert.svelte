@@ -1,8 +1,7 @@
 <!--
 	What became of a take, as an alert: its few words as the title, the
-	reason under them, and the fix and Dismiss at its end. A step that
-	failed reads as destructive; anything else is plain, with a mark for how
-	it reads. The words come from `showResult`, as the pill's do.
+	reason under them, and the fix and Dismiss at its end. The words are
+	neutral and the icon alone says how it reads. The words come from `showResult`, as the pill's do.
 	`ResultNote` is the same thing as one small line under a recording.
 -->
 <script lang="ts">
@@ -26,11 +25,18 @@
 		ondismiss?: () => void;
 		class?: string;
 	} = $props();
+
+	const VARIANT = {
+		busy: 'default',
+		good: 'success',
+		warn: 'warning',
+		bad: 'destructive',
+	} satisfies Record<Shown['tone'], Alert.AlertVariant>;
 </script>
 
 <!-- The fix and Dismiss take a column of their own, as wide as they are, so no words run under them. -->
 <Alert.Root
-	variant={shown.tone === 'bad' ? 'destructive' : 'default'}
+	variant={VARIANT[shown.tone]}
 	role={shown.tone === 'bad' ? 'alert' : 'status'}
 	class={cn('has-[>svg]:grid-cols-[auto_1fr_auto] has-data-[slot=alert-action]:pr-3', className)}
 >

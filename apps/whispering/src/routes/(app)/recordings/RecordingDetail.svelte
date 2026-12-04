@@ -17,6 +17,7 @@
 	import { Spinner } from '@epicenter/ui/spinner';
 	import { Textarea } from '@epicenter/ui/textarea';
 	import { toastOnError } from '@epicenter/ui/toast-on-error';
+	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import { runMutation } from 'wellcrafted/query';
@@ -136,7 +137,8 @@
 	/>
 	{#if saveError}
 		<Alert.Root variant="destructive">
-			<Alert.Description>Your edit is not saved yet: {saveError}</Alert.Description>
+			<CircleAlertIcon />
+			<Alert.Description class="col-start-2">Your edit is not saved yet: {saveError}</Alert.Description>
 			<Alert.Action><Button size="sm" variant="outline" onclick={save}>Retry</Button></Alert.Action>
 		</Alert.Root>
 	{/if}

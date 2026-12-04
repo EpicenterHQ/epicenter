@@ -61,12 +61,12 @@ export type Shown = {
 	fix?: Fix;
 };
 
-/** Why the microphone ended a take on its own. */
+/** Why the microphone ended a take on its own, short enough for the pill to say in full. */
 const ENDED: Record<EndedReason, string> = {
-	deviceDisconnected: 'The microphone was disconnected.',
-	permissionRevoked: 'Microphone access was turned off.',
-	streamFailed: 'The microphone stopped working.',
-	storageFailed: 'The disk could not take any more audio.',
+	deviceDisconnected: 'Mic disconnected.',
+	permissionRevoked: 'Mic access off.',
+	streamFailed: 'Mic stopped working.',
+	storageFailed: 'Disk write failed.',
 };
 
 /** What each failure is called. */
@@ -98,8 +98,7 @@ const sentences = (...reasons: (string | undefined)[]) =>
 
 /** The words for `result`, the same on the pill and in the main window. */
 export function showResult(result: TakeResult): Shown {
-	const ended =
-		result.ended && `${ENDED[result.ended]} What was recorded is kept.`;
+	const ended = result.ended && `${ENDED[result.ended]} Recording kept.`;
 	switch (result.kind) {
 		case 'transcribing':
 			return {
@@ -135,8 +134,7 @@ export function showResult(result: TakeResult): Shown {
 				// The label says "without cleanup" unless it is busy saying "not pasted".
 				notCleaned &&
 					(notPasted ? `Not cleaned up: ${notCleaned.why}` : notCleaned.why),
-				cleanedNotSaved &&
-					`The recording holds the text before cleanup: ${cleanedNotSaved}`,
+				cleanedNotSaved && `Cleaned text not saved: ${cleanedNotSaved}`,
 				ended,
 			);
 			return {

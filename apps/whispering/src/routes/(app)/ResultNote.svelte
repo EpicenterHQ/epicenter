@@ -1,8 +1,10 @@
 <!--
 	What became of a take, as one small grey line under its recording in a
 	list: a mark for how it reads, its few words, the reason when there is
-	one, and the way to fix it. The words come from `showResult`, as the
-	pill's do. Where there is room it is an alert (`ResultAlert`).
+	one, and the way to fix it. Where the line above already leads with the
+	mark and the words (`reasonOnly`), it is the reason and the fix alone.
+	The words come from `showResult`, as the pill's do. Where there is room
+	it is an alert (`ResultAlert`).
 -->
 <script lang="ts">
 	import { Button } from '@epicenter/ui/button';
@@ -12,27 +14,39 @@
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import type { Shown } from '#lib/take-result.ts';
 
-	let { shown, class: className }: { shown: Shown; class?: string } = $props();
+	let {
+		shown,
+		reasonOnly = false,
+		class: className,
+	}: {
+		shown: Shown;
+		/** Leave out the mark and the label, which the line above has said. */
+		reasonOnly?: boolean;
+		class?: string;
+	} = $props();
 </script>
 
 <p
 	class={cn('flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground', className)}
 	role={shown.tone === 'bad' ? 'alert' : 'status'}
 >
-	{#if shown.tone === 'busy'}
-		<Spinner />
-	{:else if shown.tone === 'good'}
-		<CircleCheckIcon class="size-4 shrink-0 text-green-600 dark:text-green-400" />
+	{#if reasonOnly}
+		{#if shown.detail}<span>{shown.detail}</span>{/if}
 	{:else}
-		<CircleAlertIcon
-			class={cn(
-				'size-4 shrink-0',
-				shown.tone === 'bad' && 'text-destructive',
-				shown.tone === 'warn' && 'text-amber-600 dark:text-amber-400',
-			)}
-		/>
+		{#if shown.tone === 'busy'}
+			<Spinner />
+		{:else if shown.tone === 'good'}
+			<CircleCheckIcon class="size-3.5 shrink-0 text-success" />
+		{:else}
+			<CircleAlertIcon
+				class={cn('size-3.5 shrink-0', shown.tone === 'bad' ? 'text-destructive' : 'text-warning')}
+			/>
+		{/if}
+		<span>
+			<span class="font-medium text-foreground">{shown.label}{shown.detail ? '.' : ''}</span>
+			{shown.detail}
+		</span>
 	{/if}
-	<span>{shown.label}{shown.detail ? `: ${shown.detail}` : ''}</span>
 	{#if shown.fix}
 		<Button variant="link" size="sm" class="h-auto p-0 text-xs" href={shown.fix.href}>{shown.fix.label}</Button>
 	{/if}

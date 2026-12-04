@@ -45,14 +45,14 @@
 
 <Page title="Every state" description="Development only. Made-up takes, drawn by the real components." class="max-w-5xl">
 	<section class="flex flex-col gap-3" aria-label="Pill">
-		{@render heading("The pill. Each dashed box is the pill's whole window, 288 by 40.")}
+		{@render heading("The pill. Each dashed box is the pill's whole window, 256 by 40.")}
 		<div
-			class="grid grid-cols-[repeat(auto-fill,18rem)] justify-center gap-x-8 gap-y-4 rounded-lg bg-linear-to-br from-sky-200 via-neutral-300 to-neutral-600 p-6"
+			class="grid grid-cols-[repeat(auto-fill,16rem)] justify-center gap-x-8 gap-y-4 rounded-lg bg-linear-to-br from-sky-200 via-neutral-300 to-neutral-600 p-6"
 		>
 			{#each takes as { label, take, silent } (label)}
 				<div class="flex flex-col gap-1">
 					<span class="text-xs text-neutral-800">{label}</span>
-					<div class="flex h-10 w-72 items-center justify-center outline-1 outline-neutral-800/30 outline-dashed">
+					<div class="flex h-10 w-64 items-center justify-center outline-1 outline-neutral-800/30 outline-dashed">
 						<Pill {take} {level} {silent} />
 					</div>
 				</div>
@@ -60,7 +60,7 @@
 			{#each RESULT_SAMPLES as { label, result } (label)}
 				<div class="flex flex-col gap-1">
 					<span class="text-xs text-neutral-800">{label}</span>
-					<div class="flex h-10 w-72 items-center justify-center outline-1 outline-neutral-800/30 outline-dashed">
+					<div class="flex h-10 w-64 items-center justify-center outline-1 outline-neutral-800/30 outline-dashed">
 						<Pill take={{ kind: 'idle' }} shown={showResult(result)} />
 					</div>
 				</div>

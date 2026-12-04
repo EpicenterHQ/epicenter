@@ -165,7 +165,7 @@ export const DictationError = defineErrors({
 	}),
 	/** The transcript is saved, and the clipboard refused it. */
 	TranscriptNotCopied: ({ cause }: { cause: unknown }) => ({
-		message: `The transcript is saved, but it could not be copied: ${extractErrorMessage(cause)}`,
+		message: `Saved, but not copied: ${extractErrorMessage(cause)}`,
 	}),
 });
 /** A dictation call's answer. */

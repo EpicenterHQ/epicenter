@@ -70,12 +70,12 @@ test('a paste that did not land says the text is copied, and every reason', () =
 			cleanedNotSaved: 'The disk is full',
 		}).detail,
 	).toBe(
-		'macOS has not allowed pasting. Not cleaned up: It took too long. The recording holds the text before cleanup: The disk is full.',
+		'macOS has not allowed pasting. Not cleaned up: It took too long. Cleaned text not saved: The disk is full.',
 	);
 });
 
 test('a take the microphone ended says so, however it went on', () => {
-	const kept = 'The microphone was disconnected. What was recorded is kept.';
+	const kept = 'Mic disconnected. Recording kept.';
 	expect(
 		showResult({
 			kind: 'delivered',
@@ -95,7 +95,7 @@ test('a take the microphone ended says so, however it went on', () => {
 			...failed({ name: 'NoSpeech', message: 'No speech was heard.' }),
 			ended: 'storageFailed',
 		}).detail,
-	).toBe('The disk could not take any more audio. What was recorded is kept.');
+	).toBe('Disk write failed. Recording kept.');
 });
 
 test('no speech warns with nothing more to read', () => {
@@ -151,13 +151,13 @@ test('a failed step is bad, named for the step, and gives its own message', () =
 		showResult(
 			failed({
 				name: 'TranscriptNotCopied',
-				message: 'The transcript is saved, but it could not be copied: denied',
+				message: 'Saved, but not copied: denied',
 			}),
 		),
 	).toEqual({
 		tone: 'bad',
 		label: 'Could not copy the transcript',
-		detail: 'The transcript is saved, but it could not be copied: denied.',
+		detail: 'Saved, but not copied: denied.',
 	});
 });
 

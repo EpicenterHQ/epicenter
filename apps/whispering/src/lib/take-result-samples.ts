@@ -60,8 +60,7 @@ export const FAILURES: {
 	TranscriptNotSaved: [{ message: 'No space left on the disk' }],
 	TranscriptNotCopied: [
 		{
-			message:
-				'The transcript is saved, but it could not be copied: the clipboard is busy',
+			message: 'Saved, but not copied: the clipboard is busy',
 		},
 	],
 };

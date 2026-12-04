@@ -402,8 +402,13 @@ apply again so the model cannot undo them.
   clicked or the next take. Starting a take clears how the last one
   ended from the pill, and leaves one still being transcribed showing. A
   click opens the recording, whose row and reading pane give the reason
-  in full with the fix, and "Use original" where cleanup changed the
-  text. A take that made no recording (the microphone would not open, or
+  in full with the fix: a row with no text leads with the result's few
+  words and one icon, the reason and fix beneath. In the window the words
+  are neutral and the icon alone carries the tone (`@epicenter/ui/alert`).
+  The pill is at most 256 wide, and the reasons Whispering words itself
+  are short enough to show there in full; a server's own error may still
+  be cut. The row and pane also offer "Use original" where cleanup
+  changed the text. A take that made no recording (the microphone would not open, or
   its note could not be written) is a line at the top of every screen
   until dismissed or the next take. A person's own edit clears the take's
   result from its recording. Old

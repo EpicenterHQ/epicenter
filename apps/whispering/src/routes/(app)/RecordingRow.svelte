@@ -5,8 +5,10 @@
 
 	What became of its take since the app opened (`result(id)`, in the words
 	`showResult` gives the pill too) shows with it: transcribing or cleaning
-	up in place of the text, and under the line why it has no text or went
-	out another way than asked, with the fix. Where cleanup changed the
+	up in place of the text; with no text, why not, as the line itself, the
+	reason and the fix under it; and under a line of text, how it went out
+	another way than asked. A recording with no text and no result (after a
+	restart) says only "No transcript". Where cleanup changed the
 	text, Home's lines offer the original beside Copy; in Recordings the
 	reading pane does.
 -->
@@ -45,6 +47,8 @@
 		const became = result ?? dictation.result(recording.id);
 		return became && showResult(became);
 	});
+	/** What is worth saying about a take that is over: one that went wrong, or another way than asked. */
+	const noted = $derived(shown && shown.tone !== 'busy' && shown.tone !== 'good' ? shown : undefined);
 	const time = $derived(
 		recording.at?.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) ?? recording.id,
 	);
@@ -63,16 +67,22 @@
 			<span class="w-16 shrink-0 tabular-nums text-muted-foreground">{time}</span>
 			{#if shown?.tone === 'busy'}
 				<span class="flex items-center gap-2 text-muted-foreground"><Spinner /> {shown.label}</span>
-			{:else if !recording.transcript}
-				<span class="flex items-center gap-2 text-muted-foreground">
-					<CircleAlertIcon class="size-4 text-destructive" />
-					{recording.audio ? 'No transcript' : 'No transcript and no audio'}
-				</span>
-			{:else}
+			{:else if recording.transcript}
 				<span class="min-w-0 flex-1 truncate">
 					{#each excerpt(recording.transcript, query) as part}
 						{#if part.hit}<mark class="rounded-sm bg-yellow-500/30 text-inherit">{part.text}</mark>{:else}{part.text}{/if}
 					{/each}
+				</span>
+			{:else if noted}
+				<!-- With no text, what became of the take is the line. -->
+				<span class="flex items-center gap-2 self-center font-medium">
+					<CircleAlertIcon class={cn('size-4', noted.tone === 'bad' ? 'text-destructive' : 'text-warning')} />
+					{noted.label}
+				</span>
+			{:else}
+				<span class="flex items-center gap-2 self-center text-muted-foreground">
+					<CircleAlertIcon class="size-4 text-destructive" />
+					{recording.audio ? 'No transcript' : 'No transcript and no audio'}
 				</span>
 			{/if}
 			<span class="ml-auto shrink-0 tabular-nums text-muted-foreground">{length}</span>
@@ -85,7 +95,7 @@
 		{/if}
 	</div>
 	<!-- Outside the link, so the fix is its own press; under the text, past the time. -->
-	{#if shown && shown.tone !== 'busy' && shown.tone !== 'good'}
-		<ResultNote {shown} class="pl-19" />
+	{#if noted && (recording.transcript || noted.detail || noted.fix)}
+		<ResultNote shown={noted} reasonOnly={!recording.transcript} class="pl-19" />
 	{/if}
 </div>

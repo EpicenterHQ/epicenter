@@ -1,4 +1,4 @@
-//! The floating pill's window: 288 by 40, transparent, over every app and
+//! The floating pill's window: 256 by 40, transparent, over every app and
 //! every Space, at the bottom centre of the screen with the pointer. It
 //! opens hidden at startup on the page `/pill`; that page shows or hides it
 //! through `pill_show` as the pill has something to say.
@@ -13,8 +13,8 @@ use tauri::{AppHandle, Manager, PhysicalPosition, Runtime, WebviewUrl, WebviewWi
 
 /// The window's label, which `capabilities/pill.json` selects and the page's events name.
 pub const LABEL: &str = "pill";
-/// Matches the pill's widest state (`pill/+page.svelte`, `max-w-72`).
-const WIDTH: f64 = 288.0;
+/// Matches the pill's widest state (`Pill.svelte`, `max-w-64`).
+const WIDTH: f64 = 256.0;
 const HEIGHT: f64 = 40.0;
 /// How far above the bottom of the screen's usable area the pill sits, clear of the Dock.
 const ABOVE_BOTTOM: f64 = 72.0;
