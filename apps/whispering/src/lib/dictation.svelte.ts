@@ -33,6 +33,7 @@ import {
 	replaceWords,
 	shouldClean,
 } from './cleanup';
+import { type Recording, recordings } from './data/recordings';
 import {
 	cleanupServer,
 	DEFAULTS,
@@ -40,7 +41,6 @@ import {
 	type Transcriber,
 	transcriber,
 } from './data/settings';
-import { type Recording, recordings } from './data/recordings';
 import { CLEANUP_PROMPT, DICTIONARY } from './data/text-files';
 import type {
 	DictationFailure,

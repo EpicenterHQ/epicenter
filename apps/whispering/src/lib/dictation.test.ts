@@ -16,7 +16,7 @@ import type { dictation as Dictation } from './dictation.svelte';
 import { copyText } from './platform/clipboard.ts';
 import { files as desktopFiles } from './platform/files.ts';
 import { local } from './platform/local.ts';
-import { type Note, notes as desktopNotes } from './platform/notes.ts';
+import { notes as desktopNotes, type Note } from './platform/notes.ts';
 import { HEARD, recorder } from './platform/recorder.ts';
 
 // Bun 1.4.3 changes live bindings and leaves module mocks in place after this file.
