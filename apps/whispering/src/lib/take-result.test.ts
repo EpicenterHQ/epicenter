@@ -21,7 +21,12 @@ test('the tone comes from the status and whether there is a problem', () => {
 		expect(tone({ status: 'copied', durationMs, problem })).toBe('warn');
 	}
 	expect(
-		tone({ status: 'copied', durationMs, problem: 'TextNotSaved', reason: 'x' }),
+		tone({
+			status: 'copied',
+			durationMs,
+			problem: 'TextNotSaved',
+			reason: 'x',
+		}),
 	).toBe('warn');
 	for (const problem of ['NoSpeech', 'NoTranscriber', 'DiskFull'] as const)
 		expect(tone({ status: 'kept', durationMs, problem })).toBe('warn');

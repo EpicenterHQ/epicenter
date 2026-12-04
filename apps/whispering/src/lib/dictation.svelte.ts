@@ -588,19 +588,17 @@ function createDictation() {
 				durationMs,
 				...(original === text ? {} : { original }),
 			};
-			const recording: Extract<
-				Recording,
-				{ status: 'pasted' | 'copied' }
-			> = pasted?.error
-				? {
-						status: 'copied',
-						...rest,
-						...(problem ?? {
-							problem: 'NotPasted',
-							reason: pasted.error.message,
-						}),
-					}
-				: { status: pasting ? 'pasted' : 'copied', ...rest, ...problem };
+			const recording: Extract<Recording, { status: 'pasted' | 'copied' }> =
+				pasted?.error
+					? {
+							status: 'copied',
+							...rest,
+							...(problem ?? {
+								problem: 'NotPasted',
+								reason: pasted.error.message,
+							}),
+						}
+					: { status: pasting ? 'pasted' : 'copied', ...rest, ...problem };
 			const notSaved = await settle(recording, text);
 			// This write carries the whole text, so only its failure leaves the
 			// note without it: with none of it when the first write failed too,

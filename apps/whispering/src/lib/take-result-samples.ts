@@ -118,7 +118,10 @@ const FAILURES: {
 	],
 	RecordingNotFinished: [
 		{ message: 'The recorder stopped answering' },
-		{ message: 'The recorder stopped answering', ended: 'MicrophoneDisconnected' },
+		{
+			message: 'The recorder stopped answering',
+			ended: 'MicrophoneDisconnected',
+		},
 	],
 	RecordingNotStopped: [{ message: 'The recorder stopped answering' }],
 	RecordingNotSaved: [{ message: 'No space left on the disk' }],
