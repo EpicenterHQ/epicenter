@@ -28,7 +28,7 @@
  * No key is ever missing from what `read` answers: a file that is not
  * there, or a value of the wrong kind, reads as that key's default. So
  * "not set up" is never a missing key; it is an empty address or model,
- * which `transcriber` and `cleanupServer` work out.
+ * which `transcriber` works out, and Rust for cleanup (`cleanup.rs`).
  */
 import { type Static, Type } from 'typebox';
 import { Value } from 'typebox/value';
@@ -158,15 +158,6 @@ export function transcriber(settings: Settings): Transcriber | undefined {
 	const baseUrl = settings['transcription.server.baseUrl'];
 	const model = settings['transcription.server.model'];
 	return baseUrl && model ? { kind: 'server', baseUrl, model } : undefined;
-}
-
-/** The server cleanup asks with `settings`, or undefined when cleanup is off or not filled in. */
-export function cleanupServer(settings: Settings): Server | undefined {
-	const model = settings['cleanup.model'];
-	if (!settings['cleanup.enabled'] || !model) return undefined;
-	const baseUrl =
-		settings['cleanup.baseUrl'] || settings['transcription.server.baseUrl'];
-	return baseUrl ? { baseUrl, model } : undefined;
 }
 
 const SettingsError = defineErrors({

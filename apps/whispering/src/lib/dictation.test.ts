@@ -13,6 +13,10 @@ import { compileModule } from 'svelte/compiler';
 import { Err, Ok } from 'wellcrafted/result';
 import { expectOk } from 'wellcrafted/testing';
 import type { dictation as Dictation } from './dictation.svelte';
+import {
+	DEFAULT_CLEANUP_PROMPT,
+	cleanup as desktopCleanup,
+} from './platform/cleanup.ts';
 import { copyText } from './platform/clipboard.ts';
 import { files as desktopFiles } from './platform/files.ts';
 import { local } from './platform/local.ts';
@@ -21,6 +25,7 @@ import { HEARD, recorder } from './platform/recorder.ts';
 
 // Bun 1.4.3 changes live bindings and leaves module mocks in place after this file.
 const originals = {
+	cleanup: desktopCleanup,
 	copyText,
 	files: desktopFiles,
 	local,
@@ -63,6 +68,7 @@ const stored = new Map<string, string>([
 	[
 		'settings.json',
 		JSON.stringify({
+			'cleanup.enabled': true,
 			'transcription.provider': 'local',
 			'transcription.local.model': 'test-model',
 			'output.paste': false,
@@ -130,6 +136,12 @@ let closing: Promise<void> | undefined;
 const heard = new Map<string, ReturnType<typeof later<string>>>();
 const copied: string[] = [];
 
+/** Rust's cleanup: skipped, as with cleanup off, unless a test sets it. */
+const skipped: typeof desktopCleanup.clean = async () => ({
+	outcome: 'skipped',
+});
+let clean = skipped;
+
 const testRecorder = {
 	start: mock(async (id: string, options: StartOptions) => {
 		activeId = id;
@@ -162,8 +174,16 @@ beforeAll(async () => {
 			transcribe: async (source: { kind: string; id: string }) => {
 				const text = later<string>();
 				heard.set(source.id, text);
-				return Ok(await text.promise);
+				const said = await text.promise;
+				return Ok({ original: said, text: said });
 			},
+		},
+	}));
+	mock.module('./platform/cleanup.ts', () => ({
+		DEFAULT_CLEANUP_PROMPT,
+		cleanup: {
+			clean: (...asked: Parameters<typeof desktopCleanup.clean>) =>
+				clean(...asked),
 		},
 	}));
 	mock.module('./platform/clipboard.ts', () => ({
@@ -176,6 +196,10 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
+	mock.module('./platform/cleanup.ts', () => ({
+		DEFAULT_CLEANUP_PROMPT,
+		cleanup: originals.cleanup,
+	}));
 	mock.module('./platform/clipboard.ts', () => ({
 		copyText: originals.copyText,
 	}));
@@ -192,6 +216,7 @@ beforeEach(() => {
 	opening = undefined;
 	closing = undefined;
 	diskFull = false;
+	clean = skipped;
 	testRecorder.start.mockClear();
 	copied.length = 0;
 });
@@ -576,4 +601,62 @@ test('text whose first save fails and whose last one lands has no problem', asyn
 	const recording = { status: 'copied', durationMs: 1000 } as const;
 	expect(dictation.result(id)).toEqual(recording);
 	expect(noteOf(id)).toEqual({ id, recording, text: 'second' });
+});
+
+test('a take says cleaning while cleanup runs, then goes out cleaned with its original kept', async () => {
+	const answer = later<void>();
+	clean = async () => {
+		await answer.promise;
+		return { outcome: 'cleaned', text: 'Ship it on Friday.' };
+	};
+	expectOk(await dictation.toggle());
+	expectOk(await dictation.toggle());
+	const id = activeId;
+	await settled();
+	heard.get(id)?.settle('ship it on friday');
+	await settled();
+
+	// The text from before cleanup is in the note while the model is asked.
+	const cleaning = { status: 'cleaning', durationMs: 1000 } as const;
+	expect(dictation.result(id)).toEqual(cleaning);
+	expect(noteOf(id)).toEqual({
+		id,
+		recording: cleaning,
+		text: 'ship it on friday',
+	});
+	expect(copied).toEqual([]);
+
+	answer.settle();
+	await settled();
+	const recording = {
+		status: 'copied',
+		durationMs: 1000,
+		original: 'ship it on friday',
+	} as const;
+	expect(copied).toEqual(['Ship it on Friday.']);
+	expect(dictation.result(id)).toEqual(recording);
+	expect(noteOf(id)).toEqual({ id, recording, text: 'Ship it on Friday.' });
+});
+
+test('a take cleanup could not clean goes out as transcribed, and says why', async () => {
+	clean = async () => ({
+		outcome: 'notCleaned',
+		reason: 'Cleanup answered nothing.',
+	});
+	expectOk(await dictation.toggle());
+	expectOk(await dictation.toggle());
+	const id = activeId;
+	await settled();
+	heard.get(id)?.settle('ship it on friday');
+	await settled();
+
+	const recording = {
+		status: 'copied',
+		durationMs: 1000,
+		problem: 'NotCleaned',
+		reason: 'Cleanup answered nothing.',
+	} as const;
+	expect(copied).toEqual(['ship it on friday']);
+	expect(dictation.result(id)).toEqual(recording);
+	expect(noteOf(id)).toEqual({ id, recording, text: 'ship it on friday' });
 });

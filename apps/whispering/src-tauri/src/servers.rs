@@ -1,7 +1,9 @@
 //! Asks the person's OpenAI-compatible servers: `transcribe` sends a
-//! recording's audio, or an audio file's, to `POST <base>/audio/transcriptions`, and `complete`
-//! sends text and instructions to `POST <base>/chat/completions`, which
-//! cleanup uses. Each answers the text the server gave.
+//! recording's audio, or an audio file's, to `POST <base>/audio/transcriptions`,
+//! with the dictionary's words as hints, and answers the server's text with
+//! the dictionary's replacements applied (`dictionary.rs`). `chat` sends
+//! text and instructions to `POST <base>/chat/completions`, for cleanup
+//! (`cleanup.rs`).
 //!
 //! The requests are made here rather than in the page: the API key stays in
 //! Rust (`keys.rs`), and the page's content security policy keeps allowing
@@ -14,6 +16,7 @@ use tauri::{AppHandle, Runtime};
 
 use crate::{
     audio::{media_type, AudioSource},
+    dictionary::{Dictionary, Transcript},
     files, keys,
 };
 
@@ -44,32 +47,47 @@ pub enum ServerError {
     KeyUnreadable { message: String },
 }
 
-/// The transcript of `source`, from the server at `base_url`
-/// with `model`. `prompt`, when given, is sent as the request's `prompt`:
-/// words the server should spell as written. The server's key, when one is
-/// kept, goes as a bearer token.
+impl ServerError {
+    /// What the error says, for a person.
+    pub fn into_message(self) -> String {
+        match self {
+            Self::NoAudio { message }
+            | Self::Unauthorized { message }
+            | Self::Rejected { message, .. }
+            | Self::Unreachable { message }
+            | Self::BadResponse { message }
+            | Self::KeyUnreadable { message } => message,
+        }
+    }
+}
+
+/// The transcript of `source`, from the server at `base_url` with `model`.
+/// The dictionary's words are sent as the request's `prompt`, words the
+/// server should spell as written, and its replacements apply to the text
+/// that comes back. The server's key, when one is kept, goes as a bearer
+/// token.
 #[tauri::command]
 pub async fn transcribe<R: Runtime>(
     app: AppHandle<R>,
     source: AudioSource,
     base_url: String,
     model: String,
-    prompt: Option<String>,
     language: Option<String>,
-) -> Result<String, ServerError> {
+) -> Result<Transcript, ServerError> {
     keys::origin(&base_url).map_err(|message| ServerError::Unreachable { message })?;
     let path = source
         .path(|| files::recordings_dir(&app))
         .map_err(|message| ServerError::NoAudio { message })?;
+    let data = files::data_dir(&app).map_err(|message| ServerError::NoAudio { message })?;
     let endpoint = endpoint(&base_url);
     let reading = path.clone();
-    let (audio, key) = tauri::async_runtime::spawn_blocking(move || {
+    let (audio, key, dictionary) = tauri::async_runtime::spawn_blocking(move || {
         let audio = source
             .read(&reading)
             .map_err(|message| ServerError::NoAudio { message })?;
         let key = keys::read(&app, &base_url)
             .map_err(|message| ServerError::KeyUnreadable { message })?;
-        Ok((audio, key))
+        Ok((audio, key, Dictionary::read(&data)))
     })
     .await
     // The read stopped without finishing (it panicked); say so rather than
@@ -77,50 +95,17 @@ pub async fn transcribe<R: Runtime>(
     .map_err(|error| ServerError::NoAudio {
         message: format!("Reading the audio stopped: {error}"),
     })??;
-    send(
+    let original = send(
         &endpoint,
         &model,
-        prompt.as_deref(),
+        dictionary.hint_prompt().as_deref(),
         language.as_deref(),
         key.as_deref(),
         audio,
         &path,
     )
-    .await
-}
-
-/// The answer of the chat model `model` at `base_url` to `instructions`
-/// (the system message) and `text` (the user message), trimmed. The request
-/// is given up after `timeout_ms`: cleanup waits only so long before the
-/// person gets the text without it.
-#[tauri::command]
-pub async fn complete<R: Runtime>(
-    app: AppHandle<R>,
-    base_url: String,
-    model: String,
-    instructions: String,
-    text: String,
-    timeout_ms: u64,
-) -> Result<String, ServerError> {
-    keys::origin(&base_url).map_err(|message| ServerError::Unreachable { message })?;
-    let key = {
-        let base_url = base_url.clone();
-        tauri::async_runtime::spawn_blocking(move || keys::read(&app, &base_url))
-            .await
-            .map_err(|error| ServerError::KeyUnreadable {
-                message: format!("Reading the key stopped: {error}"),
-            })?
-            .map_err(|message| ServerError::KeyUnreadable { message })?
-    };
-    chat(
-        &chat_endpoint(&base_url),
-        &model,
-        &instructions,
-        &text,
-        key.as_deref(),
-        Duration::from_millis(timeout_ms),
-    )
-    .await
+    .await?;
+    Ok(dictionary.transcript(original))
 }
 
 /// Where a server at `base_url` takes audio.
@@ -129,7 +114,7 @@ fn endpoint(base_url: &str) -> String {
 }
 
 /// Where a server at `base_url` takes a chat request.
-fn chat_endpoint(base_url: &str) -> String {
+pub fn chat_endpoint(base_url: &str) -> String {
     format!("{}/chat/completions", base_url.trim_end_matches('/'))
 }
 
@@ -208,8 +193,11 @@ fn transcription_text(body: &[u8]) -> Option<String> {
         .map(|transcription| transcription.text)
 }
 
-/// Post a chat request to `endpoint` and read the first choice's message.
-async fn chat(
+/// The answer of the chat model `model` at `endpoint` to `instructions`
+/// (the system message) and `text` (the user message), trimmed. The request
+/// is given up after `timeout`: cleanup waits only so long before the
+/// person gets the text without it.
+pub async fn chat(
     endpoint: &str,
     model: &str,
     instructions: &str,
@@ -304,7 +292,7 @@ fn excerpt(body: &[u8]) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
     use std::sync::mpsc;
@@ -341,6 +329,30 @@ mod tests {
             answer_text(200, b"<html>"),
             Err(ServerError::BadResponse { .. })
         ));
+        assert!(matches!(
+            answer(200, b"{}", chat_text),
+            Err(ServerError::BadResponse { .. })
+        ));
+    }
+
+    #[test]
+    fn a_chat_that_does_not_answer_in_time_is_given_up_on() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let endpoint = chat_endpoint(&format!("http://{}/v1", listener.local_addr().unwrap()));
+        let answered = tauri::async_runtime::block_on(chat(
+            &endpoint,
+            "llama",
+            "Clean this up.",
+            "ship it tomorrow no friday",
+            None,
+            Duration::from_millis(50),
+        ));
+        assert_eq!(
+            answered,
+            Err(ServerError::Unreachable {
+                message: format!("{endpoint} did not answer in time.")
+            })
+        );
     }
 
     #[test]
@@ -406,7 +418,10 @@ mod tests {
 
     /// A server on a local port that answers one request with `status` and
     /// `body`, and hands back the request it read.
-    fn serve_once(status: &'static str, body: &'static str) -> (String, mpsc::Receiver<String>) {
+    pub fn serve_once(
+        status: &'static str,
+        body: &'static str,
+    ) -> (String, mpsc::Receiver<String>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}/v1", listener.local_addr().unwrap());
         let (sent, received) = mpsc::channel();
@@ -498,40 +513,6 @@ mod tests {
             request.contains("name=\"language\"\r\n\r\nfr\r\n"),
             "{request}"
         );
-    }
-
-    #[test]
-    fn a_chat_answers_the_first_message() {
-        let (base, request) = serve_once(
-            "200 OK",
-            r#"{"choices":[{"message":{"role":"assistant","content":" Ship it Friday. "}}]}"#,
-        );
-        let answered = tauri::async_runtime::block_on(chat(
-            &chat_endpoint(&base),
-            "llama",
-            "Clean this up.",
-            "ship it tomorrow no friday",
-            Some("sk-test"),
-            Duration::from_secs(5),
-        ));
-        assert_eq!(answered, Ok("Ship it Friday.".to_string()));
-        let request = request.recv().unwrap();
-        assert!(
-            request.starts_with("POST /v1/chat/completions HTTP/1.1\r\n"),
-            "{request}"
-        );
-        assert!(
-            request.contains(r#"{"content":"Clean this up.","role":"system"}"#),
-            "{request}"
-        );
-        assert!(
-            request.contains(r#"{"content":"ship it tomorrow no friday","role":"user"}"#),
-            "{request}"
-        );
-        assert!(matches!(
-            answer(200, b"{}", chat_text),
-            Err(ServerError::BadResponse { .. })
-        ),);
     }
 
     #[test]

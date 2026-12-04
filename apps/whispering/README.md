@@ -125,7 +125,6 @@ src/
       settings.ts            the rules for settings.json (no cache)
       text-files.ts          dictionary.txt and cleanup.md, read and written whole (no cache)
     platform/                desktop services in individual modules, such as files.ts and recorder.ts
-    cleanup.ts               pure rules: the dictionary, when cleanup runs, what it is told
     shortcut.ts              pure rules: a shortcut's keys from a key press, and as a person reads them
     shortcut-holds.svelte.ts which shortcuts are held now, and why one is not
     sounds.ts                the notes that mark a take starting and ending
@@ -143,6 +142,9 @@ src-tauri/src/
   files.rs                   reads many files in one call, sizes a directory, opens the folder
   recordings.rs              a note's front matter (`Recording`), and the one reader and writer of notes
   keys.rs                    the Keychain
+  settings.rs                the keys of settings.json that Rust acts on
+  dictionary.rs              pure rules: what dictionary.txt says, its hints, and how its replacements apply
+  cleanup.rs                 the one cleanup command: when it runs, what the model is told, when its answer is thrown away
   servers.rs                 transcription and cleanup requests, with the key
   local.rs                   transcribes a recording or a file with a model on this computer
   audio.rs                   the audio both read: a recording's id, or a file's absolute path
@@ -408,6 +410,24 @@ The dictionary supplies hints to the transcription server and applies its
 replacements to the transcript before Whispering saves it. The cleanup model
 then gets more time for longer takes, up to 15 seconds. The replacements
 apply again so the model cannot undo them.
+
+- **Everything between the audio and the text to deliver is Rust's.** A
+  transcription (`servers.rs`, `local.rs`) reads `dictionary.txt` itself,
+  sends its words as hints, and answers the model's words beside the text
+  with the replacements applied (`Transcript`, from `dictionary.rs`).
+  `cleanup` (`cleanup.rs`) is one command given only the text: it reads the
+  settings, the prompt, the dictionary and the key when it runs, and
+  answers one result, `cleaned` with the text, `skipped` when the model was
+  not asked and nothing is wrong, or `notCleaned` with the cause's own
+  message. A `settings.json` that cannot be read is `notCleaned` and says
+  so, never a silent skip. `dictation.svelte.ts` calls the two and
+  delivers, and the note says `cleaning` meanwhile when cleanup is turned
+  on.
+  The types and the built-in prompt reach TypeScript generated
+  (`platform/bindings.gen.ts`). Refused: the rules in TypeScript as well,
+  which is two dictionaries to keep the same; and the page passing the
+  server, the prompt or the hints, which made the page read what only
+  Rust uses.
 
 - **Cleanup fixes the text and never reshapes it.** One prompt, run the
   same way on every transcript, whatever app it is going into. Refused: reading

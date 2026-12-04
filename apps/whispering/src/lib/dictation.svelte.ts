@@ -7,7 +7,8 @@
  *
  * `textOf` answers the text of an audio file and saves, copies, pastes and
  * reports nothing. It and `transcribe` are two sequences over the same
- * steps (`heard` and `clean`).
+ * steps, both Rust's: `heard`, which transcribes and applies the
+ * dictionary, and `cleanup.clean`.
  *
  * A call answers a Result, and tells a person nothing. What became of a
  * recording is its `Recording`, the same value its note holds: it is set
@@ -22,26 +23,13 @@ import { SvelteMap } from 'svelte/reactivity';
 import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
 import { runMutation, runQuery } from 'wellcrafted/query';
 import { Err, Ok, type Result } from 'wellcrafted/result';
-import {
-	cleanupInstructions,
-	cleanupTimeoutMs,
-	DEFAULT_PROMPT,
-	type Dictionary,
-	hintPrompt,
-	parseDictionary,
-	rejectCleaned,
-	replaceWords,
-	shouldClean,
-} from './cleanup';
 import { type Recording, recordings } from './data/recordings';
 import {
-	cleanupServer,
 	DEFAULTS,
 	type Settings,
 	type Transcriber,
 	transcriber,
 } from './data/settings';
-import { CLEANUP_PROMPT, DICTIONARY } from './data/text-files';
 import type {
 	DictationFailure,
 	Fix,
@@ -50,6 +38,7 @@ import type {
 	Toggled,
 	Trigger,
 } from './dictation-view';
+import { cleanup } from './platform/cleanup.ts';
 import { copyText } from './platform/clipboard.ts';
 import { type LocalError, type LocalFailure, local } from './platform/local.ts';
 import { media } from './platform/media.ts';
@@ -68,15 +57,9 @@ import {
 	type ServersError,
 	servers,
 } from './platform/servers.ts';
-import {
-	queryClient,
-	recordingsMutations,
-	settingsQueries,
-	textFilesQueries,
-} from './queries';
+import { queryClient, recordingsMutations, settingsQueries } from './queries';
 import { sounds } from './sounds';
 import type { LiveRecording, Outcome, Unrecorded } from './take-result';
-import type { Server } from './transcription-server';
 
 /** A hold-to-talk press shorter than this is not a take. */
 const TAP_MS = 300;
@@ -171,61 +154,16 @@ const SETTINGS_PROBLEM: Partial<Record<string, 'NoKey' | 'NoModel'>> = {
 };
 
 /**
- * The text `chosen` hears in `source`: its own words (`original`), and
- * those words with the dictionary's replacements (`replaced`), empty when
- * no speech was heard. The dictionary's words go as hints, with the
- * language when one is set.
+ * What `chosen` hears in `source`: its own words (`original`), and those
+ * words with the dictionary's replacements (`text`), both empty when no
+ * speech was heard. Rust reads the dictionary and sends its words as
+ * hints; the language goes with them when one is set.
  */
-async function heard(
-	source: AudioSource,
-	chosen: Transcriber,
-	settings: Settings,
-) {
-	const { data } = await runQuery(
-		queryClient,
-		textFilesQueries.read(DICTIONARY),
-	);
-	const words = parseDictionary(data ?? '');
-	const hints = {
-		prompt: hintPrompt(words.hints),
-		language: settings['transcription.language'] || undefined,
-	};
-	const { data: original, error } = await (chosen.kind === 'local'
-		? local.transcribe(source, chosen.model, hints)
-		: servers.transcribe(source, chosen, hints));
-	if (error !== null) return Err(error);
-	const replaced = original ? replaceWords(original, words.replacements) : '';
-	return Ok({ original, replaced, words });
-}
-
-/** The cleanup server to ask about `replaced`; undefined when cleanup is off or the text is not worth it. */
-function cleanupFor(settings: Settings, replaced: string) {
-	const cleanup = cleanupServer(settings);
-	return cleanup && shouldClean(replaced) ? cleanup : undefined;
-}
-
-/**
- * `replaced` cleaned up by `server`, with the dictionary's replacements
- * applied again. When cleanup fails or answers something it cannot trust,
- * the text is `replaced` as it was, and `notCleaned` is the cause's message.
- */
-async function clean(
-	server: Server,
-	replaced: string,
-	words: Dictionary,
-): Promise<{ text: string; notCleaned?: string }> {
-	const prompt =
-		(await runQuery(queryClient, textFilesQueries.read(CLEANUP_PROMPT))).data ??
-		DEFAULT_PROMPT;
-	const { data: cleaned, error } = await servers.complete(server, {
-		instructions: cleanupInstructions(prompt, words.hints),
-		text: replaced,
-		timeoutMs: cleanupTimeoutMs(replaced),
-	});
-	if (error) return { text: replaced, notCleaned: error.message };
-	const rejected = rejectCleaned(cleaned, replaced);
-	if (rejected) return { text: replaced, notCleaned: rejected };
-	return { text: replaceWords(cleaned, words.replacements) };
+function heard(source: AudioSource, chosen: Transcriber, settings: Settings) {
+	const language = settings['transcription.language'] || undefined;
+	return chosen.kind === 'local'
+		? local.transcribe(source, chosen.model, language)
+		: servers.transcribe(source, chosen, language);
 }
 
 /**
@@ -242,10 +180,9 @@ async function textOf(path: string): Promise<Result<string, TextFailure>> {
 	if (!chosen) return DictationError.NoTranscriber();
 	const { data, error } = await heard({ kind: 'file', path }, chosen, settings);
 	if (error !== null) return DictationError.NotTranscribed({ cause: error });
-	const { original, replaced, words } = data;
-	if (!original) return Ok('');
-	const server = cleanupFor(settings, replaced);
-	return Ok(server ? (await clean(server, replaced, words)).text : replaced);
+	if (!data.original) return Ok('');
+	const cleaned = await cleanup.clean(data.text);
+	return Ok(cleaned.outcome === 'cleaned' ? cleaned.text : data.text);
 }
 
 function createDictation() {
@@ -470,11 +407,11 @@ function createDictation() {
 	 * where to set one.
 	 *
 	 * It shares its steps with `textOf` and saves the text between them:
-	 * the dictionary's words go as hints, its replacements apply to the
-	 * text, which is saved before anything else; then the cleanup model,
-	 * when set up, gets a few seconds to clean it up, and the replacements
-	 * apply again. When cleanup is skipped, fails, or answers something it
-	 * cannot trust, the person gets the text without it.
+	 * the text comes back with the dictionary applied and is saved before
+	 * anything else; then cleanup gets its turn, and the note says
+	 * `cleaning` meanwhile when cleanup is turned on. When cleanup is
+	 * skipped, fails, or answers something it cannot trust, the person gets
+	 * the text without it.
 	 *
 	 * The text always reaches the clipboard. With paste at the cursor on,
 	 * the paste keys are then pressed in the app in front, unless that app
@@ -541,7 +478,7 @@ function createDictation() {
 					problem: SETTINGS_PROBLEM[error.name] ?? 'NotTranscribed',
 					reason: error.message,
 				});
-			const { original, replaced, words } = data;
+			const { original, text: replaced } = data;
 			if (!original)
 				return await settle({
 					status: 'kept',
@@ -551,9 +488,11 @@ function createDictation() {
 
 			// The text is saved before cleanup or delivery is tried. When it
 			// cannot be, it still goes out: the words matter more than the note.
-			const server = cleanupFor(settings, replaced);
 			const textNotSaved = await settle(
-				{ status: server ? 'cleaning' : 'transcribing', durationMs },
+				{
+					status: settings['cleanup.enabled'] ? 'cleaning' : 'transcribing',
+					durationMs,
+				},
 				replaced,
 			);
 
@@ -562,11 +501,10 @@ function createDictation() {
 				| { problem: EndedProblem }
 				| { problem: 'NotCleaned'; reason: string }
 				| undefined = ended && { problem: ended };
-			if (server) {
-				const cleaned = await clean(server, replaced, words);
-				if (cleaned.notCleaned === undefined) text = cleaned.text;
-				else problem ??= { problem: 'NotCleaned', reason: cleaned.notCleaned };
-			}
+			const cleaned = await cleanup.clean(replaced);
+			if (cleaned.outcome === 'cleaned') text = cleaned.text;
+			else if (cleaned.outcome === 'notCleaned')
+				problem ??= { problem: 'NotCleaned', reason: cleaned.reason };
 
 			await turn;
 			if (gone()) return;

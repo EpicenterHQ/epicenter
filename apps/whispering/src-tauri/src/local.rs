@@ -7,7 +7,9 @@
 //!
 //! Like `servers::transcribe`, it takes an `AudioSource` (a recording's id
 //! or a file's absolute path) and reads the audio here, so the page never
-//! carries it. It runs the model through `ModelCache::transcribe_bytes`.
+//! carries it. It runs the model through `ModelCache::transcribe_bytes`,
+//! with the dictionary's words as hints, and applies the dictionary's
+//! replacements to the text (`dictionary.rs`).
 
 use serde::Serialize;
 use tauri::{AppHandle, Runtime};
@@ -15,7 +17,11 @@ use tauri_plugin_epicenter_transcription::{
     model_cache, TranscriptionError, TranscriptionHints, TranscriptionOutcome,
 };
 
-use crate::{audio::AudioSource, files};
+use crate::{
+    audio::AudioSource,
+    dictionary::{Dictionary, Transcript},
+    files,
+};
 
 /// Why audio got no text on this computer. The page switches on
 /// `name`; `message` says it for a person.
@@ -31,34 +37,37 @@ pub enum LocalError {
     Failed { message: String },
 }
 
-/// The transcript of `source`, from `model` on this computer; an
-/// empty string when the audio holds no sound. `prompt` is words to spell as
-/// written, and `language` is the language spoken, as a two-letter code;
-/// each reaches a model that takes it (Whisper) and is left out for one
-/// that does not (Parakeet).
+/// The transcript of `source`, from `model` on this computer, with the
+/// dictionary's replacements applied; empty when the audio holds no sound.
+/// The dictionary's words are the words to spell as written, and `language`
+/// is the language spoken, as a two-letter code; each reaches a model that
+/// takes it (Whisper) and is left out for one that does not (Parakeet).
 #[tauri::command]
 pub async fn transcribe_local<R: Runtime>(
     app: AppHandle<R>,
     source: AudioSource,
     model: String,
-    prompt: Option<String>,
     language: Option<String>,
-) -> Result<String, LocalError> {
+) -> Result<Transcript, LocalError> {
     let path = source
         .path(|| files::recordings_dir(&app))
         .map_err(|message| LocalError::NoAudio { message })?;
+    let data = files::data_dir(&app).map_err(|message| LocalError::NoAudio { message })?;
     let cache = model_cache(&app).map_err(|message| LocalError::Failed { message })?;
     tauri::async_runtime::spawn_blocking(move || {
         let audio = source
             .read(&path)
             .map_err(|message| LocalError::NoAudio { message })?;
+        let dictionary = Dictionary::read(&data);
         let hints = TranscriptionHints {
             language,
-            initial_prompt: prompt,
+            initial_prompt: dictionary.hint_prompt(),
         };
         match cache.transcribe_bytes(model, &audio, hints) {
-            Ok(TranscriptionOutcome::Transcribed { text, .. }) => Ok(text.trim().to_string()),
-            Ok(TranscriptionOutcome::EmptyAudio) => Ok(String::new()),
+            Ok(TranscriptionOutcome::Transcribed { text, .. }) => {
+                Ok(dictionary.transcript(text.trim().to_string()))
+            }
+            Ok(TranscriptionOutcome::EmptyAudio) => Ok(dictionary.transcript(String::new())),
             Err(TranscriptionError::AudioReadError { message }) => {
                 Err(LocalError::NoAudio { message })
             }

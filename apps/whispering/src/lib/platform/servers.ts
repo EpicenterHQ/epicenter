@@ -1,8 +1,8 @@
 /**
  * Servers in the desktop app, through its own commands (`servers.rs`,
- * `keys.rs`). Rust reads the audio, keeps the API key in the Keychain and
- * talks to the server; the page passes what to send and the server's
- * address, and never holds the key.
+ * `keys.rs`). Rust reads the audio and the dictionary, keeps the API key in
+ * the Keychain and talks to the server; the page passes what to send and
+ * the server's address, and never holds the key.
  */
 import { invoke } from '@tauri-apps/api/core';
 import {
@@ -12,6 +12,7 @@ import {
 } from 'wellcrafted/error';
 import { Err, tryAsync } from 'wellcrafted/result';
 import type { Server } from '../transcription-server.ts';
+import type { Transcript } from './bindings.gen.ts';
 import { isCommandError } from './command-error.ts';
 
 /** Why a server gave no text, as `ServerError` in `servers.rs` says it. */
@@ -36,24 +37,6 @@ const ServersError = defineErrors({
 });
 export type ServersError = InferErrors<typeof ServersError>;
 
-/** What `complete` sends: instructions, and the text they apply to. */
-type Completion = {
-	/** The system message: what to do with `text`. */
-	instructions: string;
-	/** The user message, alone, so nothing else in it reads as text to change. */
-	text: string;
-	/** How long the server may take before the request is given up. */
-	timeoutMs: number;
-};
-
-/** What helps a transcription, when the person has given any. */
-export type TranscriptionHints = {
-	/** Words to spell as written. */
-	prompt?: string;
-	/** The language spoken, as a two-letter code; left out to have it detected. */
-	language?: string;
-};
-
 /**
  * Audio to transcribe: a saved recording, by its id, or any audio file, by
  * its absolute path. Rust reads it in `audio.rs`, so the page never holds
@@ -73,29 +56,21 @@ const asked = <T>(command: string, args: Record<string, unknown>) =>
 	});
 
 export const servers = {
+	/**
+	 * What the server hears in `source`, with the dictionary applied.
+	 * `language` is the language spoken, as a two-letter code; left out to
+	 * have it detected.
+	 */
 	transcribe: (
 		source: AudioSource,
 		{ baseUrl, model }: Server,
-		{ prompt, language }: TranscriptionHints,
+		language?: string,
 	) =>
-		asked<string>('transcribe', {
+		asked<Transcript>('transcribe', {
 			source,
 			baseUrl,
 			model,
-			prompt: prompt ?? null,
 			language: language ?? null,
-		}),
-
-	complete: (
-		{ baseUrl, model }: Server,
-		{ instructions, text, timeoutMs }: Completion,
-	) =>
-		asked<string>('complete', {
-			baseUrl,
-			model,
-			instructions,
-			text,
-			timeoutMs,
 		}),
 
 	setKey: (baseUrl: string, key: string) =>

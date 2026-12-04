@@ -331,19 +331,6 @@ fn split(note: &str) -> (Vec<&str>, &str) {
     (Vec::new(), note)
 }
 
-/// The typed contract of the note commands. The TypeScript in
-/// `src/lib/platform/bindings.gen.ts` is generated from this builder;
-/// `main.rs` registers the same commands with every other.
-#[cfg(test)]
-fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
-    tauri_specta::Builder::<tauri::Wry>::new()
-        .commands(tauri_specta::collect_commands![
-            recordings_read::<tauri::Wry>,
-            recording_write::<tauri::Wry>,
-        ])
-        .error_handling(tauri_specta::ErrorHandlingMode::DataError)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -568,38 +555,5 @@ mod tests {
             assert!(write(dir.path(), id, &recording, "").is_err(), "{id}");
         }
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
-    }
-
-    const BINDINGS: &str = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../src/lib/platform/bindings.gen.ts"
-    );
-
-    /// Set `WHISPERING_WRITE_BINDINGS=1` to rewrite the committed bindings.
-    #[test]
-    fn the_committed_typescript_bindings_match_the_note_commands() {
-        let generated =
-            std::env::temp_dir().join(format!("whispering-bindings-{}.ts", std::process::id()));
-        specta_builder()
-            .export(specta_typescript::Typescript::default(), &generated)
-            .expect("export the bindings");
-        let fresh = std::fs::read_to_string(&generated).unwrap();
-        // Specta leaves trailing whitespace in multiline unions. Generation and
-        // freshness compare the same normalized text, ending in one newline.
-        let fresh = fresh
-            .lines()
-            .map(str::trim_end)
-            .collect::<Vec<_>>()
-            .join("\n");
-        let fresh = format!("{}\n", fresh.trim_end());
-        let _ = std::fs::remove_file(&generated);
-        if std::env::var_os("WHISPERING_WRITE_BINDINGS").is_some() {
-            std::fs::write(BINDINGS, &fresh).unwrap();
-        }
-        let committed = std::fs::read_to_string(BINDINGS).unwrap_or_default();
-        assert!(
-            committed == fresh,
-            "apps/whispering/src/lib/platform/bindings.gen.ts is stale; run `WHISPERING_WRITE_BINDINGS=1 cargo test -p whispering bindings`"
-        );
     }
 }

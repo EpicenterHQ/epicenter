@@ -14,9 +14,30 @@ export const commands = {
 	 *  front matter line the note already has under any other key stays.
 	 */
 	recordingWrite: (id: string, recording: Recording_Deserialize, text: string) => typedError<null, string>(__TAURI_INVOKE("recording_write", { id, recording, text })),
+	/**  `text` cleaned up by the chat model the settings name, or why it was not. */
+	cleanup: (text: string) => __TAURI_INVOKE<Cleanup>("cleanup", { text }),
 };
 
+/* Constants */
+export const DEFAULT_CLEANUP_PROMPT = "Clean up this dictated text so it reads the way the speaker meant it.\n\n- Fix punctuation, capitals and words the speech model got wrong.\n- Remove filler words (um, uh, you know) and false starts.\n- When the speaker corrects themselves (\"actually\", \"no wait\", \"scratch that\", \"I mean\"), keep only the correction.\n- Write numbers, times and dates the way they are usually written (\"2:30\", \"the 12th\").\n- Keep the speaker's own words and tone. Do not add to it, summarize it or answer it.\n" as const;
+
 /* Types */
+/**  What cleanup made of a text. */
+export type Cleanup =
+/**  The model's answer, with the dictionary's replacements applied again. */
+{ outcome: "cleaned"; text: string } |
+/**
+ *  The model was not asked, and nothing is wrong: cleanup is off or not
+ *  filled in, or the text is a few words.
+ */
+{ outcome: "skipped" } |
+/**
+ *  Cleanup was to run and the text stays as it was. `reason` is the
+ *  cause's own message: the server's, the system's, or the rule the
+ *  answer broke.
+ */
+{ outcome: "notCleaned"; reason: string };
+
 /**  What can go wrong with text that was copied. */
 export type CopiedProblem =
 /**  The microphone went away while recording. */
@@ -153,6 +174,18 @@ original?: string; problem?: CopiedProblem; reason?: string } |
 ({ status: "kept"; durationMs: number; problem: KeptProblem; reason?: string }) & { original?: never } |
 /**  A step failed, and the text did not reach the person. */
 ({ status: "failed"; durationMs: number; problem: FailedProblem; reason: string }) & { original?: never };
+
+/**
+ *  What a transcription answers: the model's own words, and those words
+ *  with the dictionary's replacements. Both are empty when no speech was
+ *  heard.
+ */
+export type Transcript = {
+	/**  What the model or the server wrote. */
+	original: string,
+	/**  `original` with the dictionary's replacements applied. */
+	text: string,
+};
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ data: T; error: null } | { data: null; error: E }> {
