@@ -77,5 +77,4 @@ export const local = {
 	remove: (id: string) => act(() => commands.removeModel(id)),
 
 	reveal: (id: string) => act(() => commands.revealModel(id)),
-
 };

@@ -91,7 +91,8 @@ export const recordings = {
 	 */
 	async edit({ id, text }: { id: string; text: string }) {
 		const { error } = await commands.recordingEdit(id, text);
-		if (error !== null) return RecordingsError.WriteFailed({ id, cause: error });
+		if (error !== null)
+			return RecordingsError.WriteFailed({ id, cause: error });
 		return Ok(undefined);
 	},
 
