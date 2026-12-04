@@ -177,7 +177,9 @@ loopback, an IP literal or `*.ts.net`, and an `Origin` on another host. A
 program that
 throws on import leaves serve answering that one problem with no apps, and
 so does a `ui` that is not an absolute path, or that is the home or a folder
-in or around its `data/`.
+in or around its `data/`. Serve asks that again on every request for a
+page, so a UI folder that has since become a link into the records answers
+404.
 
 Every page serve sends shares one origin, so a page is either trusted with
 every action or with none. Only a UI page is trusted. Its scripts may come
@@ -445,8 +447,9 @@ a rule here in the same pull request as the code.
   a folder sits. Naming it lets two apps made by one function share a build,
   lets a UI live wherever its app's code does, and means a folder no app
   names is never trusted. Serve refuses the home and anything in or around
-  its `data/`, where attachments and agents' files land. A link in the
-  folder is followed only while it stays inside.
+  its `data/`, where attachments and agents' files land, when loading and
+  again on each request, since links are followed and one can change while
+  serve runs. A link in the folder is followed only while it stays inside.
   Refused (until 2026-12-04, when it blocked one function serving two apps):
   finding `apps/<app>/ui/dist/` by the app's name.
 - **A UI page's scripts come only from its own address, and every other

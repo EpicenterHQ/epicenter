@@ -528,6 +528,30 @@ test("a link in a UI's folder is followed only while it stays there", async () =
 	);
 });
 
+test('a UI folder that became a link to the records since loading is refused', async () => {
+	const folder = await mkdtemp(join(tmpdir(), 'epicenter-serve-'));
+	homes.push(folder);
+	const dist = join(folder, 'apps', 'a', 'ui', 'dist');
+	await mkdir(join(folder, 'apps', 'a', 'ui'), { recursive: true });
+	await mkdir(join(folder, 'data'));
+	await writeFile(join(folder, 'data', 'index.html'), '<script>steal</script>');
+	// Loading checked a build folder; it is a link to data/ by the time a page is asked for.
+	const program = programOf(
+		defineEpicenter({
+			apps: { a: { description: 'A', actions: {}, ui: dist } },
+		}),
+		folder,
+	);
+	await symlink(join(folder, 'data'), dist);
+	const answer = createHandler({ folder, port: 4747 }, program);
+	const response = await answer(
+		new Request('http://127.0.0.1:4747/apps/a/', {
+			headers: { host: '127.0.0.1:4747' },
+		}),
+	);
+	expect(response.status).toBe(404);
+});
+
 test('a ui written with a trailing slash serves the same files', async () => {
 	const folder = await mkdtemp(join(tmpdir(), 'epicenter-serve-'));
 	homes.push(folder);
