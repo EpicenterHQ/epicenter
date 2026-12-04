@@ -9,6 +9,10 @@
 # commits a pull request adds are visible only through the API. The first step
 # reads their messages there and refuses AI or tool attribution.
 #
+# The `rust` job is the other half of the gate: `bun run test:rust`, which
+# `bun run check` leaves out because it needs a Rust toolchain and a long
+# first compile. It is one root script too, so it runs the same by hand.
+#
 # Deliberately NOT in this gate:
 #   - Formatting. ci.autofix.yml runs `bun run format` and pushes the fix, so
 #     failing here would only tell a contributor what a bot is already doing.
@@ -65,3 +69,33 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Canonical gate
         run: bun run check
+
+  rust:
+    runs-on: blacksmith-8vcpu-ubuntu-2404
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install Linux build dependencies
+        # libwebkit2gtk-4.1-dev, libappindicator3-dev, librsvg2-dev: Tauri
+        # libasound2-dev: the recorder's microphone (cpal)
+        # libxdo-dev: the paste keys (enigo)
+        # libvulkan-dev, glslc, spirv-headers: transcribe-cpp's Vulkan backend
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev \
+            libasound2-dev libxdo-dev libvulkan-dev glslc spirv-headers
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: 'package.json'
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+      - name: Rust tests
+        run: bun run test:rust

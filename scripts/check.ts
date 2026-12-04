@@ -1,7 +1,12 @@
 #!/usr/bin/env bun
 /**
- * The local merge gate, and the one step CI runs. To add or remove a check,
- * edit this list.
+ * The local merge gate, and the one step CI's `quality` job runs. To add or
+ * remove a check, edit this list.
+ *
+ * One check is not here: `bun run test:rust`, the Rust tests of Whispering
+ * and its plugins. It needs a Rust toolchain and minutes of compiling in a
+ * fresh checkout, so CI runs it as its own job on every pull request and you
+ * run it by name after changing Rust.
  */
 import { $ } from 'bun';
 
