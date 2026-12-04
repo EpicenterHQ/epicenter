@@ -4,20 +4,21 @@
 //! transcribed with the dictionary's hints and replacements, the note says
 //! `cleaning` while cleanup runs, the text goes to the clipboard and is
 //! pasted when that is asked for and allowed, and the note says what became
-//! of it. Each write to a note emits `recordings-changed` with the
-//! recording's id and nothing else; a screen reads the note.
+//! of it.
 //!
 //! One channel is the queue, and one task takes from it, so recordings are
 //! finished in the order they were handed over without any ordering code.
 //! The settings are read when a recording is handed over, and cleanup uses
-//! those same settings.
+//! those same settings. Retention reads them afresh: at launch, and after
+//! each recording.
 //!
 //! `Folder` is the one owner of `recordings/`: every write, delete, edit and
 //! the retention sweep take its lock, which also guards the ids being worked
-//! on. So deleting a recording cancels it (the worker's writes refuse a note
-//! that is gone, and nothing goes out for one), an edit waits until the
-//! recording is finished, and retention never deletes one still queued or
-//! in progress.
+//! on, and every change it makes emits `recordings-changed` with the id and
+//! nothing else. So deleting a recording cancels it (the worker's writes
+//! refuse a recording that is gone, and nothing goes out for one), an edit
+//! waits until the recording is finished, and retention never deletes one
+//! still queued or in progress.
 
 use std::collections::BTreeSet;
 use std::future::Future;
@@ -85,43 +86,23 @@ impl Ended {
     }
 }
 
-/// Why a transcription gave no text, as a note names it.
+/// Why a transcription gave no text: the problem a note names, and the
+/// cause's own message.
 #[derive(Debug, Clone, PartialEq)]
-pub enum Unheard {
-    /// The server refused the API key.
-    NoKey(String),
-    /// The chosen model is not on this computer.
-    NoModel(String),
-    /// Anything else; the message is the cause's own.
-    Other(String),
-}
-
-impl Unheard {
-    fn message(self) -> String {
-        match self {
-            Self::NoKey(message) | Self::NoModel(message) | Self::Other(message) => message,
-        }
-    }
-
-    fn failed(self, duration_ms: u32) -> Recording {
-        let problem = match self {
-            Self::NoKey(_) => FailedProblem::NoKey,
-            Self::NoModel(_) => FailedProblem::NoModel,
-            Self::Other(_) => FailedProblem::NotTranscribed,
-        };
-        Recording::Failed {
-            duration_ms,
-            problem,
-            reason: self.message(),
-        }
-    }
+pub struct Unheard {
+    pub problem: FailedProblem,
+    pub message: String,
 }
 
 impl From<servers::ServerError> for Unheard {
     fn from(error: servers::ServerError) -> Self {
-        match error {
-            servers::ServerError::Unauthorized { message } => Self::NoKey(message),
-            other => Self::Other(other.into_message()),
+        let problem = match error {
+            servers::ServerError::Unauthorized { .. } => FailedProblem::NoKey,
+            _ => FailedProblem::NotTranscribed,
+        };
+        Self {
+            problem,
+            message: error.into_message(),
         }
     }
 }
@@ -129,22 +110,18 @@ impl From<servers::ServerError> for Unheard {
 impl From<local::LocalError> for Unheard {
     fn from(error: local::LocalError) -> Self {
         match error {
-            local::LocalError::ModelMissing { message } => Self::NoModel(message),
+            local::LocalError::ModelMissing { message } => Self {
+                problem: FailedProblem::NoModel,
+                message,
+            },
             local::LocalError::NoAudio { message } | local::LocalError::Failed { message } => {
-                Self::Other(message)
+                Self {
+                    problem: FailedProblem::NotTranscribed,
+                    message,
+                }
             }
         }
     }
-}
-
-/// Why an audio file has no text for `transcribe_file`.
-#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
-#[serde(tag = "name")]
-pub enum FileTextError {
-    /// Neither a model on this computer nor a server is set up.
-    NoTranscriber { message: String },
-    /// The model or the server answered an error; the message is its own.
-    NotTranscribed { message: String },
 }
 
 /// A recording for the worker to finish.
@@ -156,25 +133,17 @@ pub struct Job {
     pub ended: Option<Ended>,
     /// The settings when it was handed over, or why they could not be read.
     pub settings: Result<Settings, String>,
-    pub kind: Kind,
-}
-
-/// A new recording, or a saved one transcribed again.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Kind {
-    /// Just recorded: the text is pasted when that is asked for and allowed.
-    New,
-    /// Transcribed again from the reading pane: the text is copied, never
-    /// pasted, since the person may be in another app by now. `before` is
-    /// the note's front matter when it holds text, which a try that makes
-    /// no new text puts back.
-    Again { before: Option<Recording> },
+    /// Transcribed again from the reading pane: its note is left as it was
+    /// until there is new text, and the text is copied, never pasted, since
+    /// the person may be in another app by now.
+    pub again: bool,
 }
 
 /// What the worker takes from its channel.
 pub enum Work {
     /// Finish a recording; `reply` hears the result the note does not say,
-    /// when there is one (a failed retry that kept the old text).
+    /// when there is one (a retry that made no new text for a recording
+    /// that had some).
     Recording {
         job: Job,
         reply: Option<oneshot::Sender<Option<Recording>>>,
@@ -184,23 +153,29 @@ pub enum Work {
     File {
         path: String,
         settings: Result<Settings, String>,
-        reply: oneshot::Sender<Result<String, FileTextError>>,
+        reply: oneshot::Sender<Result<String, String>>,
     },
 }
 
+/// What tells the windows a recording changed.
+type Notify = Box<dyn Fn(&str) + Send + Sync>;
+
 /// `recordings/`, and the ids queued or being worked on. Every change to the
 /// folder holds the one lock, so a delete, an edit or the retention sweep
-/// never lands inside a worker's write.
+/// never lands inside a worker's write, and every change says which
+/// recording it was.
 pub struct Folder {
     dir: PathBuf,
     in_flight: Mutex<BTreeSet<String>>,
+    changed: Notify,
 }
 
 impl Folder {
-    pub fn new(dir: PathBuf) -> Self {
+    pub fn new(dir: PathBuf, changed: Notify) -> Self {
         Self {
             dir,
             in_flight: Mutex::new(BTreeSet::new()),
+            changed,
         }
     }
 
@@ -208,6 +183,10 @@ impl Folder {
         self.in_flight
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn has(&self, id: &str, extension: &str) -> bool {
+        recordings::is_id(id) && self.dir.join(format!("{id}.{extension}")).exists()
     }
 
     /// Take a recording that just stopped: its note says `transcribing`, and
@@ -219,15 +198,15 @@ impl Folder {
         }
         recordings::write(&self.dir, id, &Recording::Transcribing { duration_ms }, "")?;
         in_flight.insert(id.to_string());
+        (self.changed)(id);
         Ok(())
     }
 
-    /// Take a saved recording to transcribe again: its note says
-    /// `transcribing` with the text it holds, and audio with no note gets
-    /// one. Answers its length and, when the note holds text, its front
-    /// matter, to put back if the try makes no new text. Refused while it
-    /// is in flight, and for a recording with no audio.
-    pub fn begin_again(&self, id: &str) -> Result<(u32, Option<Recording>), String> {
+    /// Take a saved recording to transcribe again, and answer its length.
+    /// Its note is not touched: the list says it is busy, and a quit part
+    /// way leaves the note as it was. Refused while it is in flight, and
+    /// for a recording with no audio.
+    pub fn begin_again(&self, id: &str) -> Result<u32, String> {
         if !recordings::is_id(id) {
             return Err(format!("{id:?} is not a recording's id"));
         }
@@ -235,27 +214,18 @@ impl Folder {
         if in_flight.contains(id) {
             return Err("This recording is already being transcribed.".to_string());
         }
-        if !self.dir.join(format!("{id}.webm")).exists() {
+        if !self.has(id, "webm") {
             return Err("This recording has no audio to transcribe.".to_string());
         }
         let note = recordings::read(&self.dir, &[id.to_string()])?.pop();
-        let duration_ms = note.as_ref().map_or(0, |note| note.recording.duration_ms());
-        let text = note.as_ref().map_or("", |note| note.text.as_str());
-        recordings::write(
-            &self.dir,
-            id,
-            &Recording::Transcribing { duration_ms },
-            text,
-        )?;
         in_flight.insert(id.to_string());
-        let before = note
-            .filter(|note| !note.text.is_empty())
-            .map(|note| note.recording);
-        Ok((duration_ms, before))
+        (self.changed)(id);
+        Ok(note.map_or(0, |note| note.recording.duration_ms()))
     }
 
     /// Write `recording` over the note of `id`, with `text` or the body it
-    /// has; refused when the note was deleted.
+    /// has. Audio with no note gets one; a recording that was deleted is
+    /// not brought back.
     pub fn update(
         &self,
         id: &str,
@@ -263,24 +233,42 @@ impl Folder {
         text: Option<&str>,
     ) -> Result<(), NotUpdated> {
         let _held = self.hold();
-        recordings::update(&self.dir, id, recording, text)
+        let written = if !self.has(id, "md") && self.has(id, "webm") {
+            recordings::write(&self.dir, id, recording, text.unwrap_or_default())
+                .map_err(NotUpdated::Failed)
+        } else {
+            recordings::update(&self.dir, id, recording, text)
+        };
+        if written.is_ok() {
+            (self.changed)(id);
+        }
+        written
     }
 
-    /// Whether the recording `id` still has its note: deleting one cancels it.
-    pub fn exists(&self, id: &str) -> bool {
+    /// Whether the recording `id` is still there, as a note or as audio:
+    /// deleting one cancels it.
+    pub fn is_there(&self, id: &str) -> bool {
         let _held = self.hold();
-        recordings::is_id(id) && self.dir.join(format!("{id}.md")).exists()
+        self.has(id, "md") || self.has(id, "webm")
+    }
+
+    /// Whether the note of `id` holds text.
+    fn has_text(&self, id: &str) -> bool {
+        let _held = self.hold();
+        recordings::read(&self.dir, &[id.to_string()])
+            .is_ok_and(|notes| notes.iter().any(|note| !note.text.is_empty()))
     }
 
     /// The worker is done with `id`.
     pub fn done(&self, id: &str) {
         self.hold().remove(id);
+        (self.changed)(id);
     }
 
     /// Replace the text of the recording `id` with a person's own. Only the
     /// body changes; audio with no note gets one, as `copied`. Refused while
     /// the recording is queued or being worked on, so the worker never
-    /// writes over an edit.
+    /// writes over an edit, and for a recording that is gone.
     pub fn edit(&self, id: &str, text: &str) -> Result<(), String> {
         let in_flight = self.hold();
         if in_flight.contains(id) {
@@ -288,47 +276,57 @@ impl Folder {
                 "This recording is still being transcribed. Edit it once it is done.".to_string(),
             );
         }
-        let recording = recordings::read(&self.dir, &[id.to_string()])?
-            .pop()
-            .map(|note| note.recording)
-            .unwrap_or(Recording::Copied {
+        let recording = match recordings::read(&self.dir, &[id.to_string()])?.pop() {
+            Some(note) => note.recording,
+            None if self.has(id, "webm") => Recording::Copied {
                 duration_ms: 0,
                 original: None,
                 problem: None,
                 reason: None,
-            });
-        recordings::write(&self.dir, id, &recording, text)
+            },
+            None => return Err("This recording was deleted.".to_string()),
+        };
+        recordings::write(&self.dir, id, &recording, text)?;
+        (self.changed)(id);
+        Ok(())
     }
 
     /// Delete the recording `id`, note and audio. One being worked on is
     /// cancelled: the worker writes nothing more for it and nothing goes out.
     pub fn delete(&self, id: &str) -> Result<(), String> {
         let _held = self.hold();
-        recordings::remove(&self.dir, id)
+        recordings::remove(&self.dir, id)?;
+        (self.changed)(id);
+        Ok(())
     }
 
     /// Delete every recording made more than `keep_days` days before `now`
     /// (milliseconds since 1970), note and audio, but one still queued or
-    /// being worked on. Answers the ids deleted.
+    /// being worked on. Only names are read. Answers the ids deleted.
     pub fn delete_older(&self, keep_days: u32, now: i64) -> Result<Vec<String>, String> {
         if keep_days == 0 {
             return Err("Recordings are kept for at least one day.".to_string());
         }
         let in_flight = self.hold();
-        let old: Vec<String> = recordings::list(&self.dir)?
-            .into_iter()
-            .map(|listed| listed.id)
+        let old: Vec<String> = recordings::ids(&self.dir)?
+            .into_keys()
             .filter(|id| recordings::is_older(id, keep_days, now) && !in_flight.contains(id))
             .collect();
         for id in &old {
             recordings::remove(&self.dir, id)?;
+            (self.changed)(id);
         }
         Ok(old)
     }
 
-    /// Every recording, oldest first.
+    /// Every recording, oldest first, with whether the worker has it.
     pub fn list(&self) -> Result<Vec<Listed>, String> {
-        recordings::list(&self.dir)
+        let mut listed = recordings::list(&self.dir)?;
+        let in_flight = self.hold().clone();
+        for recording in &mut listed {
+            recording.busy = in_flight.contains(&recording.id);
+        }
+        Ok(listed)
     }
 
     /// Mark each note a session that ended left `transcribing` or `cleaning`
@@ -356,7 +354,10 @@ impl Folder {
                 reason: None,
             };
             match recordings::update(&self.dir, &id, &interrupted, None) {
-                Ok(()) => marked.push(id),
+                Ok(()) => {
+                    (self.changed)(&id);
+                    marked.push(id);
+                }
                 Err(NotUpdated::Gone) => {}
                 Err(NotUpdated::Failed(message)) => return Err(message),
             }
@@ -365,8 +366,20 @@ impl Folder {
     }
 }
 
+/// How text that reached the clipboard went on.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Delivered {
+    /// Copied, and no paste was asked for or allowed here.
+    Copied,
+    /// Copied, then pasted in the app in front.
+    Pasted,
+    /// Copied, and the paste did not land; the cause's message.
+    NotPasted(String),
+}
+
 /// Everything the worker does outside the folder, so a test can stand in
-/// for the servers, the clipboard, the keyboard, the window and the clock.
+/// for the servers, the clipboard, the keyboard, the window and the
+/// settings file.
 pub trait Hands: Send + Sync + 'static {
     /// The transcript of `source` from `with`, in `language` when one is set.
     fn transcribe(
@@ -376,25 +389,29 @@ pub trait Hands: Send + Sync + 'static {
         language: Option<String>,
     ) -> impl Future<Output = Result<Transcript, Unheard>> + Send;
     /// `text` cleaned up as `settings` say.
-    fn clean(
+    fn clean(&self, settings: Settings, text: String) -> impl Future<Output = Cleanup> + Send;
+    /// Put `text` on the clipboard, or say why it could not; then, when
+    /// `may_paste` and Whispering's own window is not in front, press the
+    /// paste keys.
+    fn deliver(
         &self,
-        settings: Result<Settings, String>,
-        text: String,
-    ) -> impl Future<Output = Cleanup> + Send;
-    /// Put `text` on the clipboard.
-    fn copy(&self, text: &str) -> Result<(), String>;
-    /// Press the paste keys in the app in front.
-    fn paste(&self) -> impl Future<Output = Result<(), String>> + Send;
-    /// Whether Whispering's own window is in front, where nothing is pasted.
-    fn in_front(&self) -> bool;
-    /// Tell every window the note of `id` changed.
-    fn changed(&self, id: &str);
-    /// Now, in milliseconds since 1970.
-    fn now(&self) -> i64;
+        text: &str,
+        may_paste: bool,
+    ) -> impl Future<Output = Result<Delivered, String>> + Send;
+    /// The settings as the file holds them now.
+    fn settings(&self) -> Result<Settings, String>;
+}
+
+/// Now, in milliseconds since 1970.
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_millis() as i64)
 }
 
 /// Finish what comes down `work`, one at a time, until it closes. First,
-/// notes a session that ended left unfinished are marked interrupted.
+/// notes a session that ended left unfinished are marked interrupted, and
+/// recordings older than the settings keep are deleted.
 pub async fn run<H: Hands>(
     folder: Arc<Folder>,
     hands: Arc<H>,
@@ -402,10 +419,11 @@ pub async fn run<H: Hands>(
 ) {
     let recovering = folder.clone();
     match tauri::async_runtime::spawn_blocking(move || recovering.recover()).await {
-        Ok(Ok(marked)) => marked.iter().for_each(|id| hands.changed(id)),
+        Ok(Ok(_)) => {}
         Ok(Err(message)) => log::warn!("Unfinished recordings could not be marked: {message}"),
         Err(error) => log::warn!("Unfinished recordings could not be marked: {error}"),
     }
+    sweep(&folder, &hands).await;
     while let Some(next) = work.recv().await {
         match next {
             Work::Recording { job, reply } => {
@@ -419,87 +437,102 @@ pub async fn run<H: Hands>(
                 settings,
                 reply,
             } => {
-                let _ = reply.send(file_text(&*hands, path, settings).await);
+                // A step that panics answers so, and the worker goes on.
+                let text = tauri::async_runtime::spawn(file_text(hands.clone(), path, settings))
+                    .await
+                    .unwrap_or_else(|error| Err(format!("Transcription stopped: {error}")));
+                let _ = reply.send(text);
             }
         }
     }
+}
+
+/// Delete the recordings older than the settings keep now, when they keep a
+/// limit. The settings are read here, not taken from a recording, so
+/// choosing "Forever" while recordings wait deletes nothing.
+async fn sweep<H: Hands>(folder: &Arc<Folder>, hands: &Arc<H>) {
+    let (folder, hands) = (folder.clone(), hands.clone());
+    let swept = tauri::async_runtime::spawn_blocking(move || {
+        match hands.settings()?.recordings_keep_days {
+            Some(keep_days) => folder.delete_older(keep_days.get(), now_ms()).map(drop),
+            None => Ok(()),
+        }
+    })
+    .await;
+    match swept {
+        Ok(Ok(())) => {}
+        Ok(Err(message)) => log::warn!("Old recordings could not be deleted: {message}"),
+        Err(error) => log::warn!("Old recordings could not be deleted: {error}"),
+    }
+}
+
+/// End a try that made no new text with `recording`. A recording
+/// transcribed again whose note holds text keeps it and everything its note
+/// says, and `recording` is answered for the pill alone; any other is
+/// written.
+fn unmade(folder: &Folder, id: &str, again: bool, recording: Recording) -> Option<Recording> {
+    if again && folder.has_text(id) {
+        return Some(recording);
+    }
+    if let Err(NotUpdated::Failed(message)) = folder.update(id, &recording, None) {
+        log::warn!("{message}");
+    }
+    None
 }
 
 /// Finish `job`, and then let go of its id and sweep away old recordings.
 /// A step that panics still ends the recording: the note never stays
 /// `transcribing` or `cleaning`.
 async fn settle<H: Hands>(folder: &Arc<Folder>, hands: &Arc<H>, job: Job) -> Option<Recording> {
-    let id = job.id.clone();
-    let duration_ms = job.duration_ms;
-    let before = match &job.kind {
-        Kind::Again { before } => before.clone(),
-        Kind::New => None,
-    };
-    let keep_days = job
-        .settings
-        .as_ref()
-        .ok()
-        .and_then(|settings| settings.recordings_keep_days);
+    let (id, duration_ms, again) = (job.id.clone(), job.duration_ms, job.again);
     let finishing = tauri::async_runtime::spawn(finish(folder.clone(), hands.clone(), job));
     let unwritten = match finishing.await {
         Ok(unwritten) => unwritten,
-        Err(error) => {
-            let failed = Recording::Failed {
+        Err(error) => unmade(
+            folder,
+            &id,
+            again,
+            Recording::Failed {
                 duration_ms,
                 problem: FailedProblem::NotTranscribed,
                 reason: format!("Transcription stopped: {error}"),
-            };
-            let (written, unwritten) = match before {
-                Some(before) => (before, Some(failed)),
-                None => (failed, None),
-            };
-            if folder.update(&id, &written, None).is_ok() {
-                hands.changed(&id);
-            }
-            unwritten
-        }
+            },
+        ),
     };
     folder.done(&id);
-    if let Some(keep_days) = keep_days {
-        let sweeping = folder.clone();
-        let now = hands.now();
-        match tauri::async_runtime::spawn_blocking(move || {
-            sweeping.delete_older(keep_days.get(), now)
-        })
-        .await
-        {
-            Ok(Ok(deleted)) => deleted.iter().for_each(|id| hands.changed(id)),
-            Ok(Err(message)) => log::warn!("Old recordings could not be deleted: {message}"),
-            Err(error) => log::warn!("Old recordings could not be deleted: {error}"),
-        }
-    }
+    sweep(folder, hands).await;
     unwritten
 }
 
+/// The transcript of `source` from what the settings choose, in their
+/// language; None when neither a model on this computer nor a server is
+/// set up.
+async fn hear<H: Hands>(
+    hands: &H,
+    settings: &Settings,
+    source: AudioSource,
+) -> Option<Result<Transcript, Unheard>> {
+    let transcriber = settings.transcriber()?;
+    let language =
+        Some(settings.transcription_language.clone()).filter(|language| !language.is_empty());
+    Some(hands.transcribe(source, transcriber, language).await)
+}
+
 /// Transcribe the recording, clean up its text, deliver it, and write each
-/// step to its note. Answers the result the note does not say: a try at a
-/// recording that already had text which made no new text puts the note
-/// back as it was, so its result is for the pill alone.
+/// step to its note. Answers the result the note does not say (`unmade`).
 async fn finish<H: Hands>(folder: Arc<Folder>, hands: Arc<H>, job: Job) -> Option<Recording> {
     let Job {
         id,
         duration_ms,
         ended,
         settings,
-        kind,
+        again,
     } = job;
-    let (pastes, before) = match kind {
-        Kind::New => (true, None),
-        Kind::Again { before } => (false, before),
-    };
     // Write `recording`, with `text` or the body the note has. False when
-    // the note is gone: the recording was deleted, and nothing more is done.
+    // the recording is gone: it was deleted, and nothing more is done.
     let write =
         |recording: &Recording, text: Option<&str>| match folder.update(&id, recording, text) {
-            Ok(()) => {
-                hands.changed(&id);
-                true
-            }
+            Ok(()) => true,
             Err(NotUpdated::Gone) => false,
             // The text still goes out: the words matter more than the note.
             Err(NotUpdated::Failed(message)) => {
@@ -507,39 +540,36 @@ async fn finish<H: Hands>(folder: Arc<Folder>, hands: Arc<H>, job: Job) -> Optio
                 true
             }
         };
-    // An end with no new text. A note that holds text keeps it and its
-    // front matter, and the result is answered for the pill.
-    let unmade = |recording: Recording| match &before {
-        Some(before) => {
-            write(before, None);
-            Some(recording)
-        }
-        None => {
-            write(&recording, None);
-            None
+    let unmade = |recording| unmade(&folder, &id, again, recording);
+
+    // Settings that cannot be read transcribe nothing, rather than guess.
+    let settings = match settings {
+        Ok(settings) => settings,
+        Err(reason) => {
+            return unmade(Recording::Failed {
+                duration_ms,
+                problem: FailedProblem::NotTranscribed,
+                reason,
+            })
         }
     };
-
-    let chosen = settings.clone().unwrap_or_default();
-    let Some(transcriber) = chosen.transcriber() else {
+    let source = AudioSource::Recording { id: id.clone() };
+    let Some(heard) = hear(&*hands, &settings, source).await else {
         return unmade(Recording::Kept {
             duration_ms,
             problem: ended.map_or(KeptProblem::NoTranscriber, Ended::kept),
             reason: None,
         });
     };
-    let language =
-        Some(chosen.transcription_language.clone()).filter(|language| !language.is_empty());
-    let heard = hands
-        .transcribe(
-            AudioSource::Recording { id: id.clone() },
-            transcriber,
-            language,
-        )
-        .await;
     let Transcript { original, text } = match heard {
         Ok(transcript) => transcript,
-        Err(unheard) => return unmade(unheard.failed(duration_ms)),
+        Err(Unheard { problem, message }) => {
+            return unmade(Recording::Failed {
+                duration_ms,
+                problem,
+                reason: message,
+            })
+        }
     };
     if original.is_empty() {
         return unmade(Recording::Kept {
@@ -549,90 +579,80 @@ async fn finish<H: Hands>(folder: Arc<Folder>, hands: Arc<H>, job: Job) -> Optio
         });
     }
 
-    // The text is saved before cleanup or delivery is tried.
-    let saying = if cleanup::will_clean(&settings, &text) {
-        Recording::Cleaning { duration_ms }
-    } else {
-        Recording::Transcribing { duration_ms }
-    };
-    if !write(&saying, Some(&text)) {
-        return None;
+    // A new recording's text is saved before cleanup or delivery is tried.
+    // One transcribed again keeps its note as it was until the end.
+    if !again {
+        let saying = if cleanup::will_clean(&settings, &text) {
+            Recording::Cleaning { duration_ms }
+        } else {
+            Recording::Transcribing { duration_ms }
+        };
+        if !write(&saying, Some(&text)) {
+            return None;
+        }
     }
+    let may_paste = !again && settings.output_paste;
     let (text, not_cleaned) = match hands.clean(settings, text.clone()).await {
         Cleanup::Cleaned { text } => (text, None),
         Cleanup::Skipped => (text, None),
         Cleanup::NotCleaned { reason } => (text, Some(reason)),
     };
 
-    // Deleting the recording cancels it: nothing goes out for a note that is gone.
-    if !folder.exists(&id) {
+    // Deleting the recording cancels it: nothing goes out for one that is gone.
+    if !folder.is_there(&id) {
         return None;
     }
-    if let Err(reason) = hands.copy(&text) {
-        write(
-            &Recording::Failed {
-                duration_ms,
-                problem: FailedProblem::NotCopied,
-                reason,
-            },
-            Some(&text),
-        );
-        return None;
-    }
-    let pasting = pastes && chosen.output_paste && !hands.in_front();
-    let pasted = if pasting {
-        Some(hands.paste().await)
-    } else {
-        None
+    let recording = match hands.deliver(&text, may_paste).await {
+        Ok(went) => delivered(duration_ms, ended, &original, &text, not_cleaned, went),
+        Err(reason) => Recording::Failed {
+            duration_ms,
+            problem: FailedProblem::NotCopied,
+            reason,
+        },
     };
-    write(
-        &delivered(duration_ms, ended, &original, &text, not_cleaned, pasted),
-        Some(&text),
-    );
+    write(&recording, Some(&text));
     None
 }
 
 /// What became of text that reached the clipboard. It carries one problem,
 /// the first that happened: the microphone ending the recording, then
 /// cleanup, then the paste. `original` is kept when the text is no longer
-/// the server's own words. `pasted` is None when no paste was asked for.
+/// the server's own words.
 fn delivered(
     duration_ms: u32,
     ended: Option<Ended>,
     original: &str,
     text: &str,
     not_cleaned: Option<String>,
-    pasted: Option<Result<(), String>>,
+    went: Delivered,
 ) -> Recording {
     let original = (original != text).then(|| original.to_string());
-    match pasted {
-        Some(Ok(())) => {
-            let (problem, reason) = match (ended, not_cleaned) {
-                (Some(ended), _) => (Some(ended.pasted()), None),
-                (None, Some(reason)) => (Some(PastedProblem::NotCleaned), Some(reason)),
-                (None, None) => (None, None),
-            };
-            Recording::Pasted {
-                duration_ms,
-                original,
-                problem,
-                reason,
-            }
+    if went == Delivered::Pasted {
+        let (problem, reason) = match (ended, not_cleaned) {
+            (Some(ended), _) => (Some(ended.pasted()), None),
+            (None, Some(reason)) => (Some(PastedProblem::NotCleaned), Some(reason)),
+            (None, None) => (None, None),
+        };
+        return Recording::Pasted {
+            duration_ms,
+            original,
+            problem,
+            reason,
+        };
+    }
+    let (problem, reason) = match (ended, not_cleaned, went) {
+        (Some(ended), _, _) => (Some(ended.copied()), None),
+        (None, Some(reason), _) => (Some(CopiedProblem::NotCleaned), Some(reason)),
+        (None, None, Delivered::NotPasted(reason)) => {
+            (Some(CopiedProblem::NotPasted), Some(reason))
         }
-        not_pasted => {
-            let (problem, reason) = match (ended, not_cleaned, not_pasted) {
-                (Some(ended), _, _) => (Some(ended.copied()), None),
-                (None, Some(reason), _) => (Some(CopiedProblem::NotCleaned), Some(reason)),
-                (None, None, Some(Err(reason))) => (Some(CopiedProblem::NotPasted), Some(reason)),
-                (None, None, _) => (None, None),
-            };
-            Recording::Copied {
-                duration_ms,
-                original,
-                problem,
-                reason,
-            }
-        }
+        (None, None, _) => (None, None),
+    };
+    Recording::Copied {
+        duration_ms,
+        original,
+        problem,
+        reason,
     }
 }
 
@@ -640,24 +660,15 @@ fn delivered(
 /// `settings` say; empty when no speech was heard, and without cleanup
 /// when cleanup could not improve it.
 async fn file_text<H: Hands>(
-    hands: &H,
+    hands: Arc<H>,
     path: String,
     settings: Result<Settings, String>,
-) -> Result<String, FileTextError> {
-    let chosen = settings.clone().unwrap_or_default();
-    let Some(transcriber) = chosen.transcriber() else {
-        return Err(FileTextError::NoTranscriber {
-            message: "No transcription server is set.".to_string(),
-        });
-    };
-    let language =
-        Some(chosen.transcription_language.clone()).filter(|language| !language.is_empty());
-    let heard = hands
-        .transcribe(AudioSource::File { path }, transcriber, language)
+) -> Result<String, String> {
+    let settings = settings?;
+    let heard = hear(&*hands, &settings, AudioSource::File { path })
         .await
-        .map_err(|unheard| FileTextError::NotTranscribed {
-            message: unheard.message(),
-        })?;
+        .ok_or_else(|| "No transcription server is set.".to_string())?
+        .map_err(|unheard| unheard.message)?;
     if heard.original.is_empty() {
         return Ok(String::new());
     }
@@ -674,7 +685,7 @@ pub struct Worker {
 }
 
 /// The worker's hands in the app: the servers, the model here, the
-/// clipboard, the paste keys and the main window.
+/// clipboard, the paste keys, the main window and `settings.json`.
 struct Desktop<R: Runtime> {
     app: AppHandle<R>,
     data: PathBuf,
@@ -707,56 +718,61 @@ impl<R: Runtime> Hands for Desktop<R> {
         }
     }
 
-    fn clean(
-        &self,
-        settings: Result<Settings, String>,
-        text: String,
-    ) -> impl Future<Output = Cleanup> + Send {
+    fn clean(&self, settings: Settings, text: String) -> impl Future<Output = Cleanup> + Send {
         let app = self.app.clone();
         cleanup::clean_with(self.data.clone(), settings, text, move |base_url| {
             keys::read(&app, base_url)
         })
     }
 
-    fn copy(&self, text: &str) -> Result<(), String> {
+    fn deliver(
+        &self,
+        text: &str,
+        may_paste: bool,
+    ) -> impl Future<Output = Result<Delivered, String>> + Send {
         use tauri_plugin_clipboard_manager::ClipboardExt;
-        self.app
+        let copied = self
+            .app
             .clipboard()
             .write_text(text.to_string())
-            .map_err(|error| format!("The clipboard refused the text: {error}"))
+            .map_err(|error| format!("The clipboard refused the text: {error}"));
+        // Nothing is pasted into Whispering's own window.
+        let pasting = copied.is_ok()
+            && may_paste
+            && !self
+                .app
+                .get_webview_window(crate::WINDOW)
+                .and_then(|window| window.is_focused().ok())
+                .unwrap_or(false);
+        async move {
+            copied?;
+            if !pasting {
+                return Ok(Delivered::Copied);
+            }
+            Ok(match paste::paste().await {
+                Ok(()) => Delivered::Pasted,
+                Err(reason) => Delivered::NotPasted(reason),
+            })
+        }
     }
 
-    fn paste(&self) -> impl Future<Output = Result<(), String>> + Send {
-        paste::paste()
+    fn settings(&self) -> Result<Settings, String> {
+        Settings::read(&self.data)
     }
-
-    fn in_front(&self) -> bool {
-        self.app
-            .get_webview_window(crate::WINDOW)
-            .and_then(|window| window.is_focused().ok())
-            .unwrap_or(false)
-    }
-
-    fn changed(&self, id: &str) {
-        changed(&self.app, id);
-    }
-
-    fn now(&self) -> i64 {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |since| since.as_millis() as i64)
-    }
-}
-
-/// Tell every window the note of `id` changed.
-fn changed<R: Runtime>(app: &AppHandle<R>, id: &str) {
-    let _ = app.emit(RECORDINGS_CHANGED, RecordingChanged { id: id.to_string() });
 }
 
 /// Start the worker for the app: it marks what the last session left
-/// unfinished, off the main thread, then takes recordings as they come.
+/// unfinished and deletes recordings older than the settings keep, off the
+/// main thread, then takes recordings as they come.
 pub fn start<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
-    let folder = Arc::new(Folder::new(files::recordings_dir(app)?));
+    let emitter = app.clone();
+    let folder = Arc::new(Folder::new(
+        files::recordings_dir(app)?,
+        Box::new(move |id| {
+            let changed = RecordingChanged { id: id.to_string() };
+            let _ = emitter.emit(RECORDINGS_CHANGED, changed);
+        }),
+    ));
     let (work, queue) = mpsc::unbounded_channel();
     app.manage(Worker {
         folder: folder.clone(),
@@ -803,13 +819,12 @@ pub async fn recording_finish<R: Runtime>(
     let settings = settings_now(&app);
     let beginning = id.clone();
     on_folder(&worker, move |folder| folder.begin(&beginning, duration_ms)).await?;
-    changed(&app, &id);
     let job = Job {
         id: id.clone(),
         duration_ms,
         ended,
         settings,
-        kind: Kind::New,
+        again: false,
     };
     worker
         .work
@@ -821,11 +836,13 @@ pub async fn recording_finish<R: Runtime>(
 }
 
 /// Transcribe the saved recording `id` again, in turn after any recording
-/// before it, then clean up and copy its text; it is never pasted. Answers
-/// once it is done, with what became of the try when the note does not say
-/// it: a recording that had text keeps its text and front matter when the
-/// try makes none, and the answer is the failure, for the pill. Refused
-/// while the recording is being transcribed, and for one with no audio.
+/// before it, then clean up and copy its text; it is never pasted. The
+/// list says it is busy meanwhile, and its note is left as it was until
+/// there is new text. Answers once it is done, with what became of the try
+/// when the note does not say it: a recording that had text keeps it, and
+/// everything its note says, when the try makes none, and the answer is
+/// the failure, for the pill. Refused while the recording is being
+/// transcribed, and for one with no audio.
 #[tauri::command]
 #[specta::specta]
 pub async fn recording_transcribe<R: Runtime>(
@@ -835,16 +852,14 @@ pub async fn recording_transcribe<R: Runtime>(
 ) -> Result<Option<Recording>, String> {
     let settings = settings_now(&app);
     let beginning = id.clone();
-    let (duration_ms, before) =
-        on_folder(&worker, move |folder| folder.begin_again(&beginning)).await?;
-    changed(&app, &id);
+    let duration_ms = on_folder(&worker, move |folder| folder.begin_again(&beginning)).await?;
     let (reply, answer) = oneshot::channel();
     let job = Job {
         id: id.clone(),
         duration_ms,
         ended: None,
         settings,
-        kind: Kind::Again { before },
+        again: true,
     };
     if worker
         .work
@@ -863,7 +878,8 @@ pub async fn recording_transcribe<R: Runtime>(
 }
 
 /// Every recording, oldest first: its id, its note's front matter and text,
-/// and whether its audio is there. One call reads them all.
+/// whether its audio is there, and whether the worker has it now. One call
+/// reads them all.
 #[tauri::command]
 #[specta::specta]
 pub async fn recordings_list(worker: State<'_, Worker>) -> Result<Vec<Listed>, String> {
@@ -871,7 +887,8 @@ pub async fn recordings_list(worker: State<'_, Worker>) -> Result<Vec<Listed>, S
 }
 
 /// Replace the text of the recording `id` with a person's own. Only the
-/// text changes. Refused while the recording is being transcribed.
+/// text changes. Refused while the recording is being transcribed, and for
+/// one that was deleted.
 #[tauri::command]
 #[specta::specta]
 pub async fn recording_edit(
@@ -894,16 +911,12 @@ pub async fn recording_delete(worker: State<'_, Worker>, id: String) -> Result<(
 /// audio, but one still queued or being transcribed. Answers how many went.
 #[tauri::command]
 #[specta::specta]
-pub async fn recordings_delete_older<R: Runtime>(
-    app: AppHandle<R>,
+pub async fn recordings_delete_older(
     worker: State<'_, Worker>,
     keep_days: u32,
 ) -> Result<u32, String> {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_millis() as i64);
+    let now = now_ms();
     let deleted = on_folder(&worker, move |folder| folder.delete_older(keep_days, now)).await?;
-    deleted.iter().for_each(|id| changed(&app, id));
     Ok(deleted.len() as u32)
 }
 
@@ -916,10 +929,8 @@ pub async fn transcribe_file<R: Runtime>(
     app: AppHandle<R>,
     worker: State<'_, Worker>,
     path: String,
-) -> Result<String, FileTextError> {
-    let stopped = || FileTextError::NotTranscribed {
-        message: "Whispering's worker has stopped.".to_string(),
-    };
+) -> Result<String, String> {
+    let stopped = || "Whispering's worker has stopped.".to_string();
     let (reply, answer) = oneshot::channel();
     worker
         .work
@@ -941,14 +952,14 @@ mod tests {
 
     const SAID: &str = "remind me to send the invoice b4 friday";
     const DAY: i64 = 86_400_000;
-    /// 2026-10-30T22:41:05.123Z, the time in `OLD`.
-    const OLD_AT: i64 = 1_793_400_065_123;
-    const OLD: &str = "2026-10-30T22-41-05-123Z-k3x9a2f8";
+    /// A recording made long before any test runs, whatever the date.
+    const ANCIENT: &str = "1970-01-02T00-00-00-000Z-ancient1";
 
     /// What the fake does when asked to transcribe one source.
-    type Step = Box<dyn Fn() -> Result<Transcript, Unheard> + Send + Sync>;
+    type Step = Arc<dyn Fn() -> Result<Transcript, Unheard> + Send + Sync>;
 
-    /// The worker's hands, standing in for the servers, clipboard and window.
+    /// The worker's hands, standing in for the servers, clipboard, window
+    /// and settings file.
     #[derive(Default)]
     struct Fake {
         /// What each recording or file is heard as; `SAID` by default.
@@ -957,11 +968,12 @@ mod tests {
         slow: Mutex<HashMap<String, Duration>>,
         /// What cleanup answers; skipped by default.
         cleaned: Mutex<Option<Box<dyn Fn() -> Cleanup + Send + Sync>>>,
-        copy_refused: Mutex<Option<String>>,
-        paste_refused: Mutex<Option<String>>,
-        in_front: std::sync::atomic::AtomicBool,
+        /// What delivery answers; copied by default.
+        delivers: Mutex<Option<Result<Delivered, String>>>,
+        /// What `settings.json` holds now; the defaults by default.
+        settings: Mutex<Option<Settings>>,
         /// What happened, in order.
-        log: Mutex<Vec<String>>,
+        log: Arc<Mutex<Vec<String>>>,
     }
 
     impl Fake {
@@ -973,11 +985,23 @@ mod tests {
             self.heard
                 .lock()
                 .unwrap()
-                .insert(source.to_string(), Box::new(step));
+                .insert(source.to_string(), Arc::new(step));
         }
 
         fn log(&self) -> Vec<String> {
             self.log.lock().unwrap().clone()
+        }
+
+        /// What was done, without the change events.
+        fn steps(&self) -> Vec<String> {
+            self.log()
+                .into_iter()
+                .filter(|entry| !entry.starts_with("changed"))
+                .collect()
+        }
+
+        fn delivered_nothing(&self) -> bool {
+            !self.log().iter().any(|entry| entry.starts_with("deliver"))
         }
 
         fn note(&self, entry: String) {
@@ -1005,10 +1029,9 @@ mod tests {
             };
             self.note(format!("transcribe {key}"));
             let slow = self.slow.lock().unwrap().get(&key).copied();
-            let heard = match self.heard.lock().unwrap().get(&key) {
-                Some(step) => step(),
-                None => said(SAID),
-            };
+            // Taken out of the lock first, so a step that panics poisons nothing.
+            let step = self.heard.lock().unwrap().get(&key).cloned();
+            let heard = step.map_or_else(|| said(SAID), |step| step());
             async move {
                 if let Some(slow) = slow {
                     tokio::time::sleep(slow).await;
@@ -1019,7 +1042,7 @@ mod tests {
 
         fn clean(
             &self,
-            _settings: Result<Settings, String>,
+            _settings: Settings,
             _text: String,
         ) -> impl Future<Output = Cleanup> + Send {
             let cleaned = self
@@ -1031,34 +1054,26 @@ mod tests {
             async move { cleaned }
         }
 
-        fn copy(&self, text: &str) -> Result<(), String> {
-            match self.copy_refused.lock().unwrap().clone() {
-                Some(reason) => Err(reason),
-                None => {
-                    self.note(format!("copy {text}"));
-                    Ok(())
-                }
+        fn deliver(
+            &self,
+            text: &str,
+            may_paste: bool,
+        ) -> impl Future<Output = Result<Delivered, String>> + Send {
+            let went = self
+                .delivers
+                .lock()
+                .unwrap()
+                .clone()
+                .unwrap_or(Ok(Delivered::Copied));
+            if went.is_ok() {
+                let pasting = if may_paste { ", may paste" } else { "" };
+                self.note(format!("deliver {text}{pasting}"));
             }
+            async move { went }
         }
 
-        fn paste(&self) -> impl Future<Output = Result<(), String>> + Send {
-            let refused = self.paste_refused.lock().unwrap().clone();
-            if refused.is_none() {
-                self.note("paste".to_string());
-            }
-            async move { refused.map_or(Ok(()), Err) }
-        }
-
-        fn in_front(&self) -> bool {
-            self.in_front.load(std::sync::atomic::Ordering::SeqCst)
-        }
-
-        fn changed(&self, id: &str) {
-            self.note(format!("changed {id}"));
-        }
-
-        fn now(&self) -> i64 {
-            OLD_AT + 30 * DAY
+        fn settings(&self) -> Result<Settings, String> {
+            Ok(self.settings.lock().unwrap().clone().unwrap_or_default())
         }
     }
 
@@ -1071,10 +1086,15 @@ mod tests {
 
     fn world() -> World {
         let dir = tempfile::tempdir().unwrap();
+        let hands = Arc::new(Fake::default());
+        let log = hands.log.clone();
         World {
-            folder: Arc::new(Folder::new(dir.path().to_path_buf())),
+            folder: Arc::new(Folder::new(
+                dir.path().to_path_buf(),
+                Box::new(move |id| log.lock().unwrap().push(format!("changed {id}"))),
+            )),
             _dir: dir,
-            hands: Arc::new(Fake::default()),
+            hands,
         }
     }
 
@@ -1083,11 +1103,15 @@ mod tests {
             &self.folder.dir
         }
 
+        fn files(&self) -> usize {
+            std::fs::read_dir(self.dir()).unwrap().count()
+        }
+
         /// A recording `id` with audio, its note written as `begin` writes it.
         fn recorded(&self, id: &str) -> Job {
             std::fs::write(self.dir().join(format!("{id}.webm")), "audio").unwrap();
             self.folder.begin(id, 4200).unwrap();
-            job(id, Settings::default(), Kind::New)
+            job(id, Settings::default())
         }
 
         /// The note of `id`, as the folder holds it.
@@ -1116,15 +1140,25 @@ mod tests {
             }]);
             answer.blocking_recv().unwrap()
         }
+
+        fn file_text(&self, path: &str, settings: Settings) -> Result<String, String> {
+            let (reply, answer) = oneshot::channel();
+            self.run(vec![Work::File {
+                path: path.into(),
+                settings: Ok(settings),
+                reply,
+            }]);
+            answer.blocking_recv().unwrap()
+        }
     }
 
-    fn job(id: &str, settings: Settings, kind: Kind) -> Job {
+    fn job(id: &str, settings: Settings) -> Job {
         Job {
             id: id.to_string(),
             duration_ms: 4200,
             ended: None,
             settings: Ok(settings),
-            kind,
+            again: false,
         }
     }
 
@@ -1141,6 +1175,15 @@ mod tests {
         }
     }
 
+    fn unsaid() -> Recording {
+        Recording::Copied {
+            duration_ms: 0,
+            original: None,
+            problem: None,
+            reason: None,
+        }
+    }
+
     fn pasting() -> Settings {
         Settings {
             output_paste: true,
@@ -1148,12 +1191,26 @@ mod tests {
         }
     }
 
+    fn no_transcriber() -> Settings {
+        Settings {
+            transcription_provider: crate::settings::Provider::Server,
+            ..Settings::default()
+        }
+    }
+
+    fn keeping_a_week() -> Settings {
+        Settings {
+            recordings_keep_days: std::num::NonZeroU32::new(7),
+            ..Settings::default()
+        }
+    }
+
     #[test]
-    fn a_new_recording_is_transcribed_copied_pasted_and_its_note_says_so() {
+    fn a_new_recording_is_transcribed_delivered_and_its_note_says_so() {
         let world = world();
-        let job = job("a", pasting(), Kind::New);
-        std::fs::write(world.dir().join("a.webm"), "audio").unwrap();
-        world.folder.begin("a", 4200).unwrap();
+        *world.hands.delivers.lock().unwrap() = Some(Ok(Delivered::Pasted));
+        let mut job = world.recorded("a");
+        job.settings = Ok(pasting());
         assert_eq!(
             world.note("a"),
             Some((Recording::Transcribing { duration_ms: 4200 }, String::new()))
@@ -1175,10 +1232,11 @@ mod tests {
         assert_eq!(
             world.hands.log(),
             [
+                "changed a",
                 "transcribe a",
                 "changed a",
-                &format!("copy {SAID}"),
-                "paste",
+                &format!("deliver {SAID}, may paste"),
+                "changed a",
                 "changed a"
             ]
         );
@@ -1187,32 +1245,12 @@ mod tests {
     }
 
     #[test]
-    fn nothing_is_pasted_into_whispering_itself_or_when_paste_is_off() {
-        let world = world();
-        world
-            .hands
-            .in_front
-            .store(true, std::sync::atomic::Ordering::SeqCst);
-        let mut first = world.recorded("a");
-        first.settings = Ok(pasting());
-        world.finish(first);
-        assert_eq!(world.note("a").unwrap().0, copied(None, None, None));
-        world
-            .hands
-            .in_front
-            .store(false, std::sync::atomic::Ordering::SeqCst);
-        world.finish(world.recorded("b"));
-        assert_eq!(world.note("b").unwrap().0, copied(None, None, None));
-        assert!(!world.hands.log().contains(&"paste".to_string()));
-    }
-
-    #[test]
     fn a_paste_that_cannot_land_leaves_the_text_copied_and_says_why() {
         let world = world();
-        *world.hands.paste_refused.lock().unwrap() = Some("macOS has not allowed pasting.".into());
-        let mut job = world.recorded("a");
-        job.settings = Ok(pasting());
-        world.finish(job);
+        *world.hands.delivers.lock().unwrap() = Some(Ok(Delivered::NotPasted(
+            "macOS has not allowed pasting.".into(),
+        )));
+        world.finish(world.recorded("a"));
         assert_eq!(
             world.note("a").unwrap().0,
             copied(
@@ -1247,84 +1285,42 @@ mod tests {
                 reply: None,
             },
         ]);
-        let steps: Vec<String> = world
-            .hands
-            .log()
-            .into_iter()
-            .filter(|entry| !entry.starts_with("changed"))
-            .collect();
         assert_eq!(
-            steps,
+            world.hands.steps(),
             [
                 "transcribe a",
-                "copy the long one",
+                "deliver the long one",
                 "transcribe b",
-                "copy the short one"
+                "deliver the short one"
             ]
         );
     }
 
     #[test]
-    fn a_server_that_times_out_fails_its_recording_and_the_next_goes_on() {
-        let world = world();
-        world.hands.hear("a", || {
-            Err(Unheard::Other(
-                "http://localhost:9999/v1/audio/transcriptions did not answer in time.".into(),
-            ))
-        });
-        let (first, second) = (world.recorded("a"), world.recorded("b"));
-        world.run(vec![
-            Work::Recording {
-                job: first,
-                reply: None,
-            },
-            Work::Recording {
-                job: second,
-                reply: None,
-            },
-        ]);
+    fn server_and_local_errors_name_what_settings_can_repair() {
+        use crate::local::LocalError;
+        use crate::servers::ServerError;
+        let message = || "said".to_string();
+        let problem = |unheard: Unheard| unheard.problem;
         assert_eq!(
-            world.note("a"),
-            Some((
-                Recording::Failed {
-                    duration_ms: 4200,
-                    problem: FailedProblem::NotTranscribed,
-                    reason: "http://localhost:9999/v1/audio/transcriptions did not answer in time."
-                        .into()
-                },
-                String::new()
-            ))
+            problem(ServerError::Unauthorized { message: message() }.into()),
+            FailedProblem::NoKey
         );
-        assert_eq!(world.note("b").unwrap().0, copied(None, None, None));
-    }
-
-    #[test]
-    fn a_refused_key_or_a_missing_model_names_what_settings_can_repair() {
-        let world = world();
-        world.hands.hear("a", || {
-            Err(Unheard::NoKey(
-                "The server did not accept the API key (401).".into(),
-            ))
-        });
-        world.hands.hear("b", || {
-            Err(Unheard::NoModel("The model is not downloaded.".into()))
-        });
-        world.finish(world.recorded("a"));
-        world.finish(world.recorded("b"));
-        assert!(matches!(
-            world.note("a").unwrap().0,
-            Recording::Failed {
-                problem: FailedProblem::NoKey,
-                ..
+        assert_eq!(
+            problem(ServerError::Unreachable { message: message() }.into()),
+            FailedProblem::NotTranscribed
+        );
+        assert_eq!(
+            problem(LocalError::ModelMissing { message: message() }.into()),
+            FailedProblem::NoModel
+        );
+        assert_eq!(
+            Unheard::from(LocalError::Failed { message: message() }),
+            Unheard {
+                problem: FailedProblem::NotTranscribed,
+                message: message()
             }
-        ));
-        assert!(matches!(
-            world.note("b").unwrap().0,
-            Recording::Failed {
-                problem: FailedProblem::NoModel,
-                ..
-            }
-        ));
+        );
     }
 
     #[test]
@@ -1336,13 +1332,8 @@ mod tests {
             said(SAID)
         });
         world.finish(world.recorded("a"));
-        assert_eq!(world.note("a"), None);
-        assert_eq!(std::fs::read_dir(world.dir()).unwrap().count(), 0);
-        assert!(!world
-            .hands
-            .log()
-            .iter()
-            .any(|entry| entry.starts_with("copy")));
+        assert_eq!(world.files(), 0);
+        assert!(world.hands.delivered_nothing());
     }
 
     #[test]
@@ -1356,26 +1347,18 @@ mod tests {
             }
         }));
         world.finish(world.recorded("a"));
-        assert_eq!(world.note("a"), None);
-        assert!(!world
-            .hands
-            .log()
-            .iter()
-            .any(|entry| entry.starts_with("copy")));
+        assert_eq!(world.files(), 0);
+        assert!(world.hands.delivered_nothing());
     }
 
     #[test]
-    fn a_recording_deleted_while_it_waits_its_turn_is_never_transcribed_back() {
+    fn a_recording_deleted_while_it_waits_its_turn_is_never_written_back() {
         let world = world();
         let job = world.recorded("a");
         world.folder.delete("a").unwrap();
         world.finish(job);
-        assert_eq!(std::fs::read_dir(world.dir()).unwrap().count(), 0);
-        assert!(!world
-            .hands
-            .log()
-            .iter()
-            .any(|entry| entry.starts_with("copy")));
+        assert_eq!(world.files(), 0);
+        assert!(world.hands.delivered_nothing());
     }
 
     #[test]
@@ -1433,19 +1416,8 @@ mod tests {
     }
 
     #[test]
-    fn the_microphone_ending_a_recording_is_its_problem_whatever_came_after() {
+    fn a_recording_the_microphone_ended_with_nothing_said_is_kept_for_that_reason() {
         let world = world();
-        *world.hands.cleaned.lock().unwrap() = Some(Box::new(|| Cleanup::NotCleaned {
-            reason: "Too slow.".into(),
-        }));
-        let mut job = world.recorded("a");
-        job.ended = Some(Ended::MicrophoneDisconnected);
-        world.finish(job);
-        assert_eq!(
-            world.note("a").unwrap().0,
-            copied(None, Some(CopiedProblem::MicrophoneDisconnected), None)
-        );
-
         world.hands.hear("b", || said(""));
         let mut job = world.recorded("b");
         job.ended = Some(Ended::DiskFull);
@@ -1462,7 +1434,7 @@ mod tests {
 
     #[test]
     fn the_first_problem_wins_the_microphone_then_cleanup_then_the_paste() {
-        let refused = || Some(Err("No Accessibility.".to_string()));
+        let refused = || Delivered::NotPasted("No Accessibility.".to_string());
         assert_eq!(
             delivered(
                 1,
@@ -1498,7 +1470,7 @@ mod tests {
             }
         );
         assert_eq!(
-            delivered(1, None, "a", "a", Some("slow".into()), Some(Ok(()))),
+            delivered(1, None, "a", "a", Some("slow".into()), Delivered::Pasted),
             Recording::Pasted {
                 duration_ms: 1,
                 original: None,
@@ -1512,10 +1484,7 @@ mod tests {
     fn with_nothing_to_transcribe_with_or_nothing_said_the_audio_is_kept() {
         let world = world();
         let mut job = world.recorded("a");
-        job.settings = Ok(Settings {
-            transcription_provider: crate::settings::Provider::Server,
-            ..Settings::default()
-        });
+        job.settings = Ok(no_transcriber());
         world.finish(job);
         assert_eq!(
             world.note("a").unwrap().0,
@@ -1535,17 +1504,38 @@ mod tests {
                 reason: None
             }
         );
-        assert!(!world
-            .hands
-            .log()
-            .iter()
-            .any(|entry| entry.starts_with("copy")));
+        assert!(world.hands.delivered_nothing());
+    }
+
+    #[test]
+    fn settings_that_cannot_be_read_transcribe_nothing_and_the_note_says_why() {
+        let world = world();
+        let unreadable = "settings.json could not be read: it is not a JSON object";
+        let mut job = world.recorded("a");
+        job.settings = Err(unreadable.into());
+        world.finish(job);
+        assert_eq!(
+            world.note("a").unwrap().0,
+            Recording::Failed {
+                duration_ms: 4200,
+                problem: FailedProblem::NotTranscribed,
+                reason: unreadable.into()
+            }
+        );
+        let (reply, answer) = oneshot::channel();
+        world.run(vec![Work::File {
+            path: "/tmp/talk.m4a".into(),
+            settings: Err(unreadable.into()),
+            reply,
+        }]);
+        assert_eq!(answer.blocking_recv().unwrap(), Err(unreadable.into()));
+        assert_eq!(world.hands.steps(), Vec::<String>::new());
     }
 
     #[test]
     fn text_the_clipboard_refuses_is_kept_in_the_note() {
         let world = world();
-        *world.hands.copy_refused.lock().unwrap() = Some("The clipboard is busy".into());
+        *world.hands.delivers.lock().unwrap() = Some(Err("The clipboard is busy".into()));
         world.finish(world.recorded("a"));
         assert_eq!(
             world.note("a"),
@@ -1570,49 +1560,60 @@ mod tests {
             matches!(&recording, Recording::Failed { problem: FailedProblem::NotTranscribed, reason, .. } if reason.starts_with("Transcription stopped")),
             "{recording:?}"
         );
-        // The id is let go of: the recording can be edited and transcribed again.
+        // The id is let go of: the recording can be edited again.
         world.folder.edit("a", "typed").unwrap();
+    }
+
+    #[test]
+    fn a_file_that_panics_answers_so_and_the_worker_goes_on() {
+        let world = world();
+        world
+            .hands
+            .hear("/tmp/broken.wav", || panic!("the decoder crashed"));
+        let (first, first_text) = oneshot::channel();
+        let (second, second_text) = oneshot::channel();
+        world.run(vec![
+            Work::File {
+                path: "/tmp/broken.wav".into(),
+                settings: Ok(Settings::default()),
+                reply: first,
+            },
+            Work::File {
+                path: "/tmp/talk.m4a".into(),
+                settings: Ok(Settings::default()),
+                reply: second,
+            },
+        ]);
+        let broken = first_text.blocking_recv().unwrap().unwrap_err();
+        assert!(broken.starts_with("Transcription stopped"), "{broken}");
+        assert_eq!(second_text.blocking_recv().unwrap(), Ok(SAID.into()));
     }
 
     /// A saved recording `id` with audio and a note that says `recording`
     /// with `text`, handed to the worker again.
-    fn again(
-        world: &World,
-        id: &str,
-        recording: &Recording,
-        text: &str,
-    ) -> (Job, Option<Recording>) {
+    fn again(world: &World, id: &str, recording: &Recording, text: &str) -> Job {
         std::fs::write(world.dir().join(format!("{id}.webm")), "audio").unwrap();
         recordings::write(world.dir(), id, recording, text).unwrap();
-        let (duration_ms, before) = world.folder.begin_again(id).unwrap();
+        let duration_ms = world.folder.begin_again(id).unwrap();
         assert_eq!(duration_ms, recording.duration_ms());
-        let job = job(
-            id,
-            pasting(),
-            Kind::Again {
-                before: before.clone(),
-            },
-        );
-        (job, before)
+        Job {
+            again: true,
+            ..job(id, pasting())
+        }
     }
 
     #[test]
-    fn transcribing_again_says_transcribing_with_the_old_text_until_there_is_new_text() {
+    fn transcribing_again_leaves_the_note_alone_until_there_is_new_text() {
         let world = world();
         let old = copied(
-            None,
+            Some("helo"),
             Some(CopiedProblem::NotPasted),
             Some("No Accessibility."),
         );
-        let (job, before) = again(&world, "a", &old, "the old text");
-        assert_eq!(before, Some(old));
-        assert_eq!(
-            world.note("a"),
-            Some((
-                Recording::Transcribing { duration_ms: 4200 },
-                "the old text".into()
-            ))
-        );
+        let job = again(&world, "a", &old, "the old text");
+        // The note is untouched, so a quit now loses nothing; the list says busy.
+        assert_eq!(world.note("a"), Some((old.clone(), "the old text".into())));
+        assert!(world.folder.list().unwrap()[0].busy);
         // A recording being worked on is neither edited nor queued twice.
         assert!(world.folder.edit("a", "typed").is_err());
         assert!(world.folder.begin_again("a").is_err());
@@ -1623,7 +1624,11 @@ mod tests {
             world.note("a"),
             Some((copied(None, None, None), SAID.into()))
         );
-        assert!(!world.hands.log().contains(&"paste".to_string()));
+        assert_eq!(
+            world.hands.steps(),
+            ["transcribe a", &format!("deliver {SAID}")]
+        );
+        assert!(!world.folder.list().unwrap()[0].busy);
     }
 
     #[test]
@@ -1635,9 +1640,12 @@ mod tests {
             Some("No Accessibility."),
         );
         world.hands.hear("a", || {
-            Err(Unheard::Other("The server answered 500: overloaded".into()))
+            Err(Unheard {
+                problem: FailedProblem::NotTranscribed,
+                message: "The server answered 500: overloaded".into(),
+            })
         });
-        let (job, _) = again(&world, "a", &old, "hello");
+        let job = again(&world, "a", &old, "hello");
         let failed = Recording::Failed {
             duration_ms: 4200,
             problem: FailedProblem::NotTranscribed,
@@ -1646,15 +1654,12 @@ mod tests {
         assert_eq!(world.finish(job), Some(failed));
         assert_eq!(world.note("a"), Some((old.clone(), "hello".into())));
 
-        // Hearing nothing the second time is no new text either.
-        world.hands.hear("a", || said(""));
-        let (job, _) = again(&world, "a", &old, "hello");
+        // A panic is no new text either.
+        world.hands.hear("a", || panic!("the model crashed"));
+        let job = again(&world, "a", &old, "hello");
         assert!(matches!(
             world.finish(job),
-            Some(Recording::Kept {
-                problem: KeptProblem::NoSpeech,
-                ..
-            })
+            Some(Recording::Failed { reason, .. }) if reason.starts_with("Transcription stopped")
         ));
         assert_eq!(world.note("a"), Some((old, "hello".into())));
     }
@@ -1668,10 +1673,12 @@ mod tests {
             reason: None,
         };
         world.hands.hear("a", || {
-            Err(Unheard::Other("The server answered 500".into()))
+            Err(Unheard {
+                problem: FailedProblem::NotTranscribed,
+                message: "The server answered 500".into(),
+            })
         });
-        let (job, before) = again(&world, "a", &kept, "");
-        assert_eq!(before, None);
+        let job = again(&world, "a", &kept, "");
         assert_eq!(world.finish(job), None);
         assert_eq!(
             world.note("a").unwrap().0,
@@ -1687,23 +1694,13 @@ mod tests {
     fn audio_with_no_note_can_be_transcribed_and_a_recording_without_audio_cannot() {
         let world = world();
         std::fs::write(world.dir().join("a.webm"), "audio").unwrap();
-        let (duration_ms, before) = world.folder.begin_again("a").unwrap();
-        assert_eq!((duration_ms, before.clone()), (0, None));
-        let mut job = job("a", Settings::default(), Kind::Again { before });
-        job.duration_ms = 0;
-        world.finish(job);
-        assert_eq!(
-            world.note("a"),
-            Some((
-                Recording::Copied {
-                    duration_ms: 0,
-                    original: None,
-                    problem: None,
-                    reason: None
-                },
-                SAID.into()
-            ))
-        );
+        assert_eq!(world.folder.begin_again("a").unwrap(), 0);
+        world.finish(Job {
+            duration_ms: 0,
+            again: true,
+            ..job("a", Settings::default())
+        });
+        assert_eq!(world.note("a"), Some((unsaid(), SAID.into())));
         recordings::write(world.dir(), "b", &copied(None, None, None), "text").unwrap();
         assert!(world.folder.begin_again("b").is_err());
         assert!(world.folder.begin_again("../a").is_err());
@@ -1721,30 +1718,41 @@ mod tests {
             Some((copied(None, None, None), "typed by hand".into()))
         );
         // Audio with no note gets one, which says nothing else.
+        std::fs::write(world.dir().join("b.webm"), "audio").unwrap();
         world.folder.edit("b", "typed").unwrap();
-        let unsaid = Recording::Copied {
-            duration_ms: 0,
-            original: None,
-            problem: None,
-            reason: None,
-        };
-        assert_eq!(world.note("b"), Some((unsaid, "typed".into())));
+        assert_eq!(world.note("b"), Some((unsaid(), "typed".into())));
+    }
+
+    #[test]
+    fn an_edit_after_a_delete_does_not_bring_the_recording_back() {
+        let world = world();
+        world.finish(world.recorded("a"));
+        world.folder.delete("a").unwrap();
+        assert!(world.folder.edit("a", "typed").is_err());
+        assert_eq!(world.files(), 0);
+    }
+
+    #[test]
+    fn edits_and_deletes_say_which_recording_changed() {
+        let world = world();
+        world.finish(world.recorded("a"));
+        world.hands.log.lock().unwrap().clear();
+        world.folder.edit("a", "typed").unwrap();
+        world.folder.delete("a").unwrap();
+        assert_eq!(world.hands.log(), ["changed a", "changed a"]);
     }
 
     #[test]
     fn retention_never_deletes_a_recording_still_queued_or_in_progress() {
         let world = world();
-        let queued = format!("{OLD}-queued");
-        let done = format!("{OLD}-done");
-        let recent = "2026-11-28T09-00-00-000Z-recent1";
+        let queued = format!("{ANCIENT}-queued");
+        let done = format!("{ANCIENT}-done");
         world.recorded(&queued);
-        std::fs::write(world.dir().join(format!("{done}.webm")), "audio").unwrap();
         recordings::write(world.dir(), &done, &copied(None, None, None), "old").unwrap();
-        recordings::write(world.dir(), recent, &copied(None, None, None), "new").unwrap();
         recordings::write(world.dir(), "sample", &copied(None, None, None), "no time").unwrap();
 
-        let deleted = world.folder.delete_older(7, OLD_AT + 30 * DAY).unwrap();
-        assert_eq!(deleted, [done]);
+        let now = 10 * DAY;
+        assert_eq!(world.folder.delete_older(7, now).unwrap(), [done]);
         let left: Vec<String> = world
             .folder
             .list()
@@ -1752,36 +1760,34 @@ mod tests {
             .into_iter()
             .map(|listed| listed.id)
             .collect();
-        assert_eq!(
-            left,
-            [queued.clone(), recent.to_string(), "sample".to_string()]
-        );
+        assert_eq!(left, [queued.clone(), "sample".to_string()]);
 
         world.folder.done(&queued);
-        assert_eq!(
-            world.folder.delete_older(7, OLD_AT + 30 * DAY).unwrap(),
-            [queued]
-        );
-        assert!(world.folder.delete_older(0, OLD_AT).is_err());
+        assert_eq!(world.folder.delete_older(7, now).unwrap(), [queued]);
+        assert!(world.folder.delete_older(0, now).is_err());
     }
 
     #[test]
-    fn the_worker_sweeps_old_recordings_after_each_recording_when_settings_keep_days() {
+    fn retention_after_a_recording_reads_the_settings_as_they_are_now() {
         let world = world();
-        recordings::write(world.dir(), OLD, &copied(None, None, None), "old").unwrap();
-        let mut job = world.recorded("2026-11-29T09-00-00-000Z-newone1");
-        job.settings = Ok(Settings {
-            recordings_keep_days: std::num::NonZeroU32::new(7),
-            ..Settings::default()
-        });
+        recordings::write(world.dir(), ANCIENT, &copied(None, None, None), "old").unwrap();
+        // Handed over while a week was kept; "Forever" was chosen since.
+        let mut job = world.recorded("a");
+        job.settings = Ok(keeping_a_week());
         world.finish(job);
-        assert_eq!(world.note(OLD), None);
-        assert!(world.hands.log().contains(&format!("changed {OLD}")));
-        assert!(world.note("2026-11-29T09-00-00-000Z-newone1").is_some());
+        assert!(world.note(ANCIENT).is_some());
+
+        // And the other way about.
+        let job = world.recorded("b");
+        *world.hands.settings.lock().unwrap() = Some(keeping_a_week());
+        world.finish(job);
+        assert_eq!(world.note(ANCIENT), None);
+        assert!(world.note("a").is_some() && world.note("b").is_some());
     }
 
     #[test]
-    fn at_launch_unfinished_notes_are_marked_interrupted_and_nothing_is_transcribed() {
+    fn at_launch_unfinished_notes_are_marked_interrupted_old_ones_deleted_and_nothing_transcribed()
+    {
         let world = world();
         recordings::write(
             world.dir(),
@@ -1799,8 +1805,11 @@ mod tests {
         .unwrap();
         recordings::write(world.dir(), "c", &copied(None, None, None), "done").unwrap();
         std::fs::write(world.dir().join("d.webm"), "audio with no note").unwrap();
-        // Handed over by this session before the sweep reached it.
+        recordings::write(world.dir(), ANCIENT, &copied(None, None, None), "old").unwrap();
+        *world.hands.settings.lock().unwrap() = Some(keeping_a_week());
+        // Handed over by this session before the launch reached it.
         world.folder.begin("e", 300).unwrap();
+        world.hands.log.lock().unwrap().clear();
 
         world.run(vec![]);
         let interrupted = |duration_ms| Recording::Kept {
@@ -1818,58 +1827,43 @@ mod tests {
             Some((copied(None, None, None), "done".into()))
         );
         assert_eq!(world.note("d"), None);
+        assert!(world.dir().join("d.webm").exists());
+        assert_eq!(world.note(ANCIENT), None);
         assert_eq!(
             world.note("e").unwrap().0,
             Recording::Transcribing { duration_ms: 300 }
         );
-        assert_eq!(world.hands.log(), ["changed a", "changed b"]);
+        assert_eq!(
+            world.hands.log(),
+            ["changed a", "changed b", &format!("changed {ANCIENT}")]
+        );
     }
 
     #[test]
     fn a_files_text_is_transcribed_and_cleaned_and_goes_nowhere() {
         let world = world();
+        let defaults = Settings::default;
+        assert_eq!(
+            world.file_text("/tmp/talk.m4a", defaults()),
+            Ok(SAID.into())
+        );
+        world.hands.hear("/tmp/silence.wav", || said(""));
+        assert_eq!(
+            world.file_text("/tmp/silence.wav", defaults()),
+            Ok(String::new())
+        );
         *world.hands.cleaned.lock().unwrap() = Some(Box::new(|| Cleanup::Cleaned {
             text: "Cleaned.".into(),
         }));
-        world.hands.hear("/tmp/silence.wav", || said(""));
-        let (first, first_text) = oneshot::channel();
-        let (second, second_text) = oneshot::channel();
-        let (third, third_text) = oneshot::channel();
-        let none = Settings {
-            transcription_provider: crate::settings::Provider::Server,
-            ..Settings::default()
-        };
-        world.run(vec![
-            Work::File {
-                path: "/tmp/talk.m4a".into(),
-                settings: Ok(Settings::default()),
-                reply: first,
-            },
-            Work::File {
-                path: "/tmp/silence.wav".into(),
-                settings: Ok(Settings::default()),
-                reply: second,
-            },
-            Work::File {
-                path: "/tmp/talk.m4a".into(),
-                settings: Ok(none),
-                reply: third,
-            },
-        ]);
-        assert_eq!(first_text.blocking_recv().unwrap(), Ok("Cleaned.".into()));
-        assert_eq!(second_text.blocking_recv().unwrap(), Ok(String::new()));
-        assert!(matches!(
-            third_text.blocking_recv().unwrap(),
-            Err(FileTextError::NoTranscriber { .. })
-        ));
-        assert!(!world
-            .hands
-            .log()
-            .iter()
-            .any(|entry| entry.starts_with("copy") || entry.starts_with("changed")));
         assert_eq!(
-            std::fs::read_dir(world.dir()).map_or(0, |entries| entries.count()),
-            0
+            world.file_text("/tmp/talk.m4a", defaults()),
+            Ok("Cleaned.".into())
         );
+        assert_eq!(
+            world.file_text("/tmp/talk.m4a", no_transcriber()),
+            Err("No transcription server is set.".into())
+        );
+        assert!(world.hands.delivered_nothing());
+        assert_eq!(world.files(), 0);
     }
 }

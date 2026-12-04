@@ -17,7 +17,6 @@ import { createContext } from 'svelte';
 import type { InferErrors } from 'wellcrafted/error';
 import type { WindowActionName } from './actions';
 import type { DictationError } from './dictation.svelte';
-import type { FileTextError } from './platform/bindings.gen.ts';
 import type { EndedProblem, Recording } from './platform/notes.ts';
 import type { Unrecorded } from './take-result';
 
@@ -34,12 +33,6 @@ export type Take =
 	| { kind: 'starting' }
 	| { kind: 'recording'; startedAt: number; trigger: Trigger }
 	| { kind: 'stopping' };
-
-/**
- * Why `textOf` has no text: no transcriber is set up, or the model or the
- * server answered an error (`worker.rs`).
- */
-export type TextFailure = FileTextError;
 
 /**
  * The latest take this session: the recording it handed to the worker, or
@@ -71,7 +64,7 @@ export type Toggled = { recording: true } | { recording: false; id?: string };
  * Settings while there is any.
  */
 export type Need = {
-	id: 'server' | 'model' | 'accessibility' | 'storage';
+	id: 'server' | 'model' | 'accessibility';
 	/** What is wrong and what still works, as the person reads it. */
 	problem: string;
 	fix: Fix;

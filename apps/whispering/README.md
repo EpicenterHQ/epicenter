@@ -215,7 +215,8 @@ The layers answer different questions:
 - **Rust is the only reader and writer of a note, and its type is the only
   definition of one.** `recordings.rs` defines the front matter as the
   `Recording` type; `recordings_list` answers each recording as
-  `{ id, note, text, audio }`, its note already parsed. Reading is that type's own deserialising, with nothing typed out
+  `{ id, note, text, audio, busy }`, its note already parsed, and `busy`
+  when the worker has it. Reading is that type's own deserialising, with nothing typed out
   a second time. TypeScript gets the type generated
   (`platform/bindings.gen.ts`, checked fresh by `cargo test`) and holds no
   front matter parser. Refused: a parser on each side, which are two
@@ -265,24 +266,34 @@ The layers answer different questions:
   Audio with no note is left as it is. Refused: transcribing what the last
   session left, which would send old audio, possibly years of it, to a
   server nobody asked.
-- **Transcribing a saved recording again keeps what it had until there is
-  new text.** The note says `transcribing` with its text while the worker
-  has it. A try that makes no new text (the server failed, or heard
-  nothing) puts the note's text and front matter back as they were, and
-  the failure shows on the pill alone. A recording with no text is marked
-  as any other. The new text is copied and never pasted: the person may be
-  in another app by then.
-- **Deleting a recording cancels it.** The worker's writes refuse a note
-  that is gone (`recordings::update`), so a deleted recording never comes
-  back, and the worker checks the note is still there before the text goes
-  out.
+- **Transcribing a saved recording again leaves its note alone until
+  there is new text.** While the worker has it, `recordings_list` says
+  `busy` and the screens show it transcribing; the note is not written, so
+  quitting part way loses nothing. A try that makes no new text (the
+  server failed, heard nothing, or the step panicked) leaves the note's
+  text and front matter as they were, and the failure shows on the pill
+  alone. A recording with no text is marked as any other. The new text is
+  copied and never pasted: the person may be in another app by then. A
+  refused try (already being transcribed, or no audio) is the latest
+  take's failure, shown as any other. Refused: writing `transcribing` over
+  the note and putting it back after, which a quit in between lost.
+- **Deleting a recording cancels it.** The worker's writes refuse a
+  recording that is gone, note and audio (`Folder::update`), so a deleted
+  recording never comes back, and the worker checks it is still there
+  before the text goes out.
+- **Settings that cannot be read transcribe nothing.** A recording handed
+  over while `settings.json` is unreadable is marked `failed`, with the
+  file's error as the reason, and `transcribe_file` answers that error.
+  Refused: transcribing with the defaults, which sends audio somewhere the
+  person never chose.
 - **An edit changes only the body, and waits until the recording is
   finished.** The status records how the recording's text was delivered,
   and an edit delivers nothing, so `status`, `problem`, `reason` and
   `original` stay as they were. While the worker has a recording, its text
-  cannot be edited, so the worker never writes over an edit. Refused: an
-  edit that cleared the problem and made a `kept` or `failed` note
-  `copied`, which rewrote what happened.
+  cannot be edited, so the worker never writes over an edit. Audio with no
+  note gets one; a recording that was deleted is refused, so an edit never
+  brings it back. Refused: an edit that cleared the problem and made a
+  `kept` or `failed` note `copied`, which rewrote what happened.
 - **Rust is the only reader and writer of `settings.json`, and its
   `Settings` struct is the only definition of the file.** `settings.rs`
   holds every key, its type and its default. The page's `Settings` type
@@ -326,8 +337,10 @@ The layers answer different questions:
   model, though cleanup still needs it.
 - **Recordings are kept forever unless a number of days is chosen.**
   `recordings.keepDays` is null or a count of days; an older recording is
-  deleted, note and audio, after each recording the worker finishes and
-  when the app opens, but never one still queued or being worked on. A
+  deleted, note and audio, by the worker when the app opens and after each
+  recording it finishes, but never one still queued or being worked on.
+  The worker reads the settings afresh each time, so choosing "Forever"
+  while recordings wait deletes nothing. Only file names are read. A
   recording's age is read from its id. Choosing fewer days asks first and
   says how many recordings go. Refused: a limit by count ("the last 100")
   beside the limit by days, a second mode for the same wish.

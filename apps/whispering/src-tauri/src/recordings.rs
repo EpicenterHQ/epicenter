@@ -26,6 +26,7 @@
 //! never brought back. The worker (`worker.rs`) calls all of these under
 //! its one lock on the folder.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -305,40 +306,52 @@ pub struct Listed {
     pub text: String,
     /// Whether its audio, `<id>.webm`, is there.
     pub audio: bool,
+    /// Whether the worker has it now, queued or under way. A recording
+    /// transcribed again says so here alone: its note is left as it was
+    /// until there is new text.
+    pub busy: bool,
 }
 
-/// Every recording in `dir`, oldest first (an id starts with its time). A
-/// file whose name is no recording's note or audio is left out.
-pub fn list(dir: &Path) -> Result<Vec<Listed>, String> {
+/// The id of every recording in `dir`, oldest first (an id starts with its
+/// time), with whether it has a note and whether it has audio. Nothing is
+/// read but the folder's names; a file whose name is no recording's note or
+/// audio is left out.
+pub fn ids(dir: &Path) -> Result<BTreeMap<String, (bool, bool)>, String> {
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
         Err(error) => return Err(format!("The recordings could not be listed: {error}")),
     };
-    // Each id, and whether it has a note and audio.
-    let mut found = std::collections::BTreeMap::<String, (bool, bool)>::new();
+    let mut found = BTreeMap::<String, (bool, bool)>::new();
     for entry in entries.flatten() {
         let name = entry.file_name();
         let Some((id, extension)) = name.to_str().and_then(|name| name.rsplit_once('.')) else {
             continue;
         };
+        let (note, audio) = match extension {
+            "md" => (true, false),
+            "webm" => (false, true),
+            _ => continue,
+        };
         if !is_id(id) {
             continue;
         }
-        let (note, audio) = found.entry(id.to_string()).or_default();
-        match extension {
-            "md" => *note = true,
-            "webm" => *audio = true,
-            _ => {}
-        }
+        let both = found.entry(id.to_string()).or_default();
+        both.0 |= note;
+        both.1 |= audio;
     }
-    found.retain(|_, (note, audio)| *note || *audio);
+    Ok(found)
+}
+
+/// Every recording in `dir`, oldest first, with its note read.
+pub fn list(dir: &Path) -> Result<Vec<Listed>, String> {
+    let found = ids(dir)?;
     let with_notes: Vec<String> = found
         .iter()
         .filter(|(_, (note, _))| *note)
         .map(|(id, _)| id.clone())
         .collect();
-    let mut notes: std::collections::BTreeMap<String, Note> = read(dir, &with_notes)?
+    let mut notes: BTreeMap<String, Note> = read(dir, &with_notes)?
         .into_iter()
         .map(|note| (note.id.clone(), note))
         .collect();
@@ -351,6 +364,7 @@ pub fn list(dir: &Path) -> Result<Vec<Listed>, String> {
                 text: note.map(|note| note.text).unwrap_or_default(),
                 id,
                 audio,
+                busy: false,
             }
         })
         .collect())
@@ -755,19 +769,22 @@ mod tests {
                     id: "a".into(),
                     note: None,
                     text: String::new(),
-                    audio: true
+                    audio: true,
+                    busy: false,
                 },
                 Listed {
                     id: "b".into(),
                     note: Some(copied(5, None)),
                     text: "hello".into(),
-                    audio: true
+                    audio: true,
+                    busy: false,
                 },
                 Listed {
                     id: "c".into(),
                     note: Some(copied(1, None)),
                     text: String::new(),
-                    audio: false
+                    audio: false,
+                    busy: false,
                 },
             ]
         );

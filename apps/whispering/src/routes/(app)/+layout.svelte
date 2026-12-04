@@ -31,12 +31,11 @@
 	import { type Outcome, SERVER_SETTINGS, showOutcome } from '#lib/take-result.ts';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
 	import { shortcutHolds } from '#lib/shortcut-holds.svelte.ts';
-	import { runMutation, runQuery } from 'wellcrafted/query';
+	import { runQuery } from 'wellcrafted/query';
 	import {
 		modelsQueries,
 		pasteQueries,
 		queryClient,
-		recordingsMutations,
 		recordingsQueries,
 		settingsQueries,
 	} from '#lib/queries.ts';
@@ -65,22 +64,14 @@
 		else toast.success('Copied');
 	}
 
-	/** Why the recordings older than the settings keep are still here, when deleting them failed. */
-	let oldNotDeleted = $state<string>();
-
 	/**
 	 * Settings are read into the cache before the first screen, so no page
 	 * shows the wrong server or opens a form empty. A file that cannot be
-	 * read leaves nothing set, and says so. Once they are read, Rust deletes
-	 * the recordings older than they keep; it does so again after each
-	 * recording it finishes.
+	 * read leaves nothing set, and says so. Rust deletes the recordings older
+	 * than they keep, at launch and after each recording it finishes.
 	 */
-	const settingsRead = runQuery(queryClient, settingsQueries.read()).then(async (read) => {
+	const settingsRead = runQuery(queryClient, settingsQueries.read()).then((read) => {
 		if (read.error) return toastOnError(read, 'Could not read your settings');
-		const keepDays = read.data['recordings.keepDays'];
-		if (keepDays === null) return;
-		const deleted = await runMutation(queryClient, recordingsMutations.deleteOlderThan, { keepDays });
-		oldNotDeleted = deleted.error?.message;
 	});
 
 	// The worker writes a note at each step and says which; the list is read
@@ -157,20 +148,7 @@
 				? shortcutLabel(holdKeys, isMac())
 				: undefined,
 	});
-	/** Old recordings the settings no longer keep, when deleting them failed. */
-	const storageNeed = $derived.by<Need[]>(() => {
-		const why = oldNotDeleted;
-		return why === undefined
-			? []
-			: [
-					{
-						id: 'storage',
-						problem: `Old recordings could not be deleted: ${why}`,
-						fix: { label: 'Open storage settings', href: '/settings/storage' },
-					},
-				];
-	});
-	const needs = $derived<Need[]>([...transcriptionNeeds, ...pasteNeed, ...storageNeed]);
+	const needs = $derived<Need[]>([...transcriptionNeeds, ...pasteNeed]);
 	const view: DictationView = {
 		...dictation,
 		perform: (name) => void perform(name),

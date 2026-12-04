@@ -75,18 +75,16 @@ impl Cleanup {
 /// Whether cleanup will ask a model about `text` with `settings`: it is on,
 /// filled in, and the text is long enough. The worker writes `cleaning` to
 /// the note only then.
-pub fn will_clean(settings: &Result<Settings, String>, text: &str) -> bool {
-    should_clean(text) && matches!(settings, Ok(settings) if Server::chosen(settings).is_some())
+pub fn will_clean(settings: &Settings, text: &str) -> bool {
+    should_clean(text) && Server::chosen(settings).is_some()
 }
 
 /// `text` cleaned up as `settings` say, the settings read when the recording
 /// started, with the prompt and the dictionary in `data`, the app's data
 /// directory, and the key `read_key` finds for the server's address.
-/// Settings that could not be read are `notCleaned` with why, never a
-/// silent skip.
 pub async fn clean_with(
     data: PathBuf,
-    settings: Result<Settings, String>,
+    settings: Settings,
     text: String,
     read_key: impl FnOnce(&str) -> Result<Option<String>, String> + Send + 'static,
 ) -> Cleanup {
@@ -94,7 +92,6 @@ pub async fn clean_with(
         return Cleanup::Skipped;
     }
     let read = tauri::async_runtime::spawn_blocking(move || {
-        let settings = settings.map_err(Cleanup::not_cleaned)?;
         let Some(server) = Server::chosen(&settings) else {
             return Err(Cleanup::Skipped);
         };
@@ -532,8 +529,7 @@ mod tests {
         read_key: impl FnOnce(&str) -> Result<Option<String>, String> + Send + 'static,
     ) -> Cleanup {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("settings.json"), settings).unwrap();
-        let read = Settings::read(dir.path());
+        let read = Settings::parse(settings).unwrap();
         tauri::async_runtime::block_on(clean_with(
             dir.path().to_path_buf(),
             read,
@@ -548,17 +544,6 @@ mod tests {
     fn cleanup_that_is_off_is_skipped_without_reading_a_key() {
         let skipped = cleaned_with(r#"{"cleanup.model":"llama"}"#, |_| panic!("no key is read"));
         assert_eq!(skipped, Cleanup::Skipped);
-    }
-
-    #[test]
-    fn a_settings_file_that_cannot_be_read_is_said_and_not_skipped() {
-        let Cleanup::NotCleaned { reason } = cleaned_with("{", |_| Ok(None)) else {
-            panic!("the text is not cleaned");
-        };
-        assert!(
-            reason.starts_with("settings.json could not be read: "),
-            "{reason}"
-        );
     }
 
     #[test]

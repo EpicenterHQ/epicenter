@@ -43,8 +43,8 @@ function forProblem<T>(table: ByProblem<T>, recording: Recording): T {
 
 /**
  * A failure that leaves no recording to show it on: the microphone did not
- * open, the recorder did not hand the take back, or its note could not be
- * written.
+ * open, the recorder did not hand the take back, its note could not be
+ * written, or a saved one could not be transcribed again.
  */
 export type Unrecorded = Extract<
 	DictationFailure,
@@ -54,6 +54,7 @@ export type Unrecorded = Extract<
 			| 'RecordingNotFinished'
 			| 'RecordingNotStopped'
 			| 'RecordingNotSaved'
+			| 'RecordingNotTranscribed'
 			| 'RecordingNotDeleted';
 	}
 >;
@@ -156,6 +157,7 @@ const UNRECORDED: Record<Unrecorded['name'], string> = {
 	RecordingNotFinished: 'Could not finish the recording',
 	RecordingNotStopped: 'Could not stop the recording',
 	RecordingNotSaved: 'Could not save the recording',
+	RecordingNotTranscribed: 'Could not transcribe the recording again',
 	RecordingNotDeleted: 'Could not discard the recording',
 };
 

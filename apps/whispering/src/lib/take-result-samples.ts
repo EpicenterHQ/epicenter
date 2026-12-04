@@ -109,6 +109,9 @@ const FAILURES: {
 	],
 	RecordingNotStopped: [{ message: 'The recorder stopped answering' }],
 	RecordingNotSaved: [{ message: 'No space left on the disk' }],
+	RecordingNotTranscribed: [
+		{ message: 'This recording has no audio to transcribe.' },
+	],
 	RecordingNotDeleted: [{ message: 'The file is in use' }],
 };
 

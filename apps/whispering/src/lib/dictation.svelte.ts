@@ -84,6 +84,10 @@ export const DictationError = defineErrors({
 	RecordingNotSaved: ({ cause }: { cause: unknown }) => ({
 		message: extractErrorMessage(cause),
 	}),
+	/** The worker refused to transcribe a saved recording again. */
+	RecordingNotTranscribed: ({ cause }: { cause: unknown }) => ({
+		message: extractErrorMessage(cause),
+	}),
 	/** A cancelled take could not be deleted. */
 	RecordingNotDeleted: ({ cause }: { cause: unknown }) => ({
 		message: extractErrorMessage(cause),
@@ -242,15 +246,21 @@ function createDictation() {
 	}
 
 	/**
-	 * Transcribe the saved recording `id` again, through the worker. Its
-	 * note says how it goes. A try that makes no new text for a recording
-	 * that had some leaves the note as it was, so what it came to is kept
-	 * here, for the pill alone.
+	 * Transcribe the saved recording `id` again, through the worker. The
+	 * list says it is busy, and its note says what it came to. A try that
+	 * makes no new text for a recording that had some leaves the note as it
+	 * was, so what it came to is kept here, for the pill alone. A refusal
+	 * (it is already being transcribed, or has no audio) is the latest
+	 * take's failure, shown as any other.
 	 */
 	async function transcribe(id: string) {
 		latest = { id };
 		const { data, error } = await commands.recordingTranscribe(id);
-		if (error !== null) return console.warn(error);
+		if (error !== null) {
+			if (latest?.id === id)
+				fail(DictationError.RecordingNotTranscribed({ cause: error }));
+			return;
+		}
 		if (data && latest?.id === id) latest = { id, tried: data };
 	}
 

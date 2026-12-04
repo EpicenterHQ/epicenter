@@ -27,7 +27,12 @@ export type SavedRecording = {
 	id: string;
 	/** When it was made, read from its id, so audio with no note still has a time. */
 	at: Date | undefined;
-	/** Its note's front matter; undefined for audio whose note was never written. */
+	/**
+	 * Its note's front matter; undefined for audio whose note was never
+	 * written. `transcribing` while the worker has it: a recording
+	 * transcribed again keeps its note as it was until there is new text,
+	 * and the list alone says it is busy.
+	 */
 	note: Recording | undefined;
 	/** The transcribed text: the note's body, empty when there is none. */
 	text: string;
@@ -66,10 +71,13 @@ export const recordings = {
 		if (error !== null) return RecordingsError.ListFailed({ cause: error });
 		return Ok(
 			data.map(
-				({ id, note, text, audio }): SavedRecording => ({
+				({ id, note, text, audio, busy }): SavedRecording => ({
 					id,
 					at: recordedAt(id),
-					note: note ?? undefined,
+					note:
+						busy && note?.status !== 'cleaning'
+							? { status: 'transcribing', durationMs: note?.durationMs ?? 0 }
+							: (note ?? undefined),
 					text,
 					audio: audio ? `${DIR}/${id}.webm` : undefined,
 				}),

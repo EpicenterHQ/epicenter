@@ -204,7 +204,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             worker::recording_transcribe::<tauri::Wry>,
             worker::recording_edit,
             worker::recording_delete,
-            worker::recordings_delete_older::<tauri::Wry>,
+            worker::recordings_delete_older,
             worker::transcribe_file::<tauri::Wry>,
             settings::settings_read::<tauri::Wry>,
             settings::settings_update::<tauri::Wry>,

@@ -6,7 +6,8 @@ import { invoke as __TAURI_INVOKE } from "@tauri-apps/api/core";
 export const commands = {
 	/**
 	 *  Every recording, oldest first: its id, its note's front matter and text,
-	 *  and whether its audio is there. One call reads them all.
+	 *  whether its audio is there, and whether the worker has it now. One call
+	 *  reads them all.
 	 */
 	recordingsList: () => typedError<Listed_Serialize[], string>(__TAURI_INVOKE("recordings_list")),
 	/**
@@ -19,11 +20,13 @@ export const commands = {
 	recordingFinish: (id: string, durationMs: number, ended: "MicrophoneDisconnected" | "MicrophoneAccessOff" | "MicrophoneStopped" | "DiskFull" | null) => typedError<null, string>(__TAURI_INVOKE("recording_finish", { id, durationMs, ended })),
 	/**
 	 *  Transcribe the saved recording `id` again, in turn after any recording
-	 *  before it, then clean up and copy its text; it is never pasted. Answers
-	 *  once it is done, with what became of the try when the note does not say
-	 *  it: a recording that had text keeps its text and front matter when the
-	 *  try makes none, and the answer is the failure, for the pill. Refused
-	 *  while the recording is being transcribed, and for one with no audio.
+	 *  before it, then clean up and copy its text; it is never pasted. The
+	 *  list says it is busy meanwhile, and its note is left as it was until
+	 *  there is new text. Answers once it is done, with what became of the try
+	 *  when the note does not say it: a recording that had text keeps it, and
+	 *  everything its note says, when the try makes none, and the answer is
+	 *  the failure, for the pill. Refused while the recording is being
+	 *  transcribed, and for one with no audio.
 	 */
 	recordingTranscribe: (id: string) => typedError<
 /**  With the model or the server. */
@@ -44,7 +47,8 @@ original?: string; problem?: CopiedProblem; reason?: string } |
 ({ status: "failed"; durationMs: number; problem: FailedProblem; reason: string }) & { original?: never } | null, string>(__TAURI_INVOKE("recording_transcribe", { id })),
 	/**
 	 *  Replace the text of the recording `id` with a person's own. Only the
-	 *  text changes. Refused while the recording is being transcribed.
+	 *  text changes. Refused while the recording is being transcribed, and for
+	 *  one that was deleted.
 	 */
 	recordingEdit: (id: string, text: string) => typedError<null, string>(__TAURI_INVOKE("recording_edit", { id, text })),
 	/**
@@ -62,7 +66,7 @@ original?: string; problem?: CopiedProblem; reason?: string } |
 	 *  cleaned up as a recording is, in turn after any recording before it.
 	 *  Empty when no speech was heard. It saves, copies and pastes nothing.
 	 */
-	transcribeFile: (path: string) => typedError<string, FileTextError>(__TAURI_INVOKE("transcribe_file", { path })),
+	transcribeFile: (path: string) => typedError<string, string>(__TAURI_INVOKE("transcribe_file", { path })),
 	/**  The settings, every key at its value or its default. */
 	settingsRead: () => typedError<Settings, string>(__TAURI_INVOKE("settings_read")),
 	/**
@@ -124,13 +128,6 @@ export type FailedProblem =
 /**  The clipboard refused the text, which the body holds. */
 "NotCopied";
 
-/**  Why an audio file has no text for `transcribe_file`. */
-export type FileTextError =
-/**  Neither a model on this computer nor a server is set up. */
-{ name: "NoTranscriber"; message: string } |
-/**  The model or the server answered an error; the message is its own. */
-{ name: "NotTranscribed"; message: string };
-
 /**  Why a recording is kept with nothing delivered. */
 export type KeptProblem =
 /**  The microphone went away while recording. */
@@ -163,6 +160,12 @@ export type Listed_Deserialize = {
 	text: string,
 	/**  Whether its audio, `<id>.webm`, is there. */
 	audio: boolean,
+	/**
+	 *  Whether the worker has it now, queued or under way. A recording
+	 *  transcribed again says so here alone: its note is left as it was
+	 *  until there is new text.
+	 */
+	busy: boolean,
 };
 
 /**  A recording as its files hold it, for the list. */
@@ -174,6 +177,12 @@ export type Listed_Serialize = {
 	text: string,
 	/**  Whether its audio, `<id>.webm`, is there. */
 	audio: boolean,
+	/**
+	 *  Whether the worker has it now, queued or under way. A recording
+	 *  transcribed again says so here alone: its note is left as it was
+	 *  until there is new text.
+	 */
+	busy: boolean,
 };
 
 /**  What can go wrong with text that was pasted. */

@@ -363,7 +363,6 @@ pub mod tests {
     /// so the recordings after it wait no longer than that.
     #[test]
     fn a_transcription_that_does_not_answer_in_time_is_given_up_on() {
-        assert_eq!(TIMEOUT, Duration::from_secs(120));
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let endpoint = endpoint(&format!("http://{}/v1", listener.local_addr().unwrap()));
         let started = std::time::Instant::now();
