@@ -9,12 +9,9 @@ use tauri::utils::acl::ExecutionContext;
 use tauri::webview::InvokeRequest;
 use tauri::{App, WebviewWindow, WebviewWindowBuilder};
 
-const IDENTIFIER: &str = "so.epicenter.transcription-plugin-test";
-
 /// The mock context, allowing every command of the plugin when `allow`.
 fn context(allow: bool) -> tauri::Context<MockRuntime> {
     let mut context = mock_context(noop_assets());
-    context.config_mut().identifier = IDENTIFIER.into();
     if allow {
         for command in COMMANDS {
             context.runtime_authority_mut().__allow_command(
