@@ -6,15 +6,13 @@
  * spreads both into the one record `run.ts` runs; `(app)/+layout.svelte`
  * builds it once from the real dictation.
  */
-import { defineAction, Err, field, Ok } from '@epicenter/core/action';
-import { Type } from 'typebox';
+import { defineAction, field, Ok } from '@epicenter/core/action';
 import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
-import { runMutation, runQuery } from 'wellcrafted/query';
+import { runQuery } from 'wellcrafted/query';
 import type { Result } from 'wellcrafted/result';
 import type { DictationFailure, TextFailure, Toggled } from './dictation-view';
 import { copyText } from './platform/clipboard.ts';
-import { DEFAULTS, type Settings } from './platform/settings.ts';
-import { queryClient, recordingsQueries, settingsMutations } from './queries';
+import { queryClient, recordingsQueries } from './queries';
 
 /** The dictation calls the actions make; `dictation.svelte.ts`'s `dictation` is the real one. */
 type Dictation = {
@@ -41,34 +39,6 @@ const CopyLatestError = defineErrors({
 	/** The clipboard refused the text. */
 	TranscriptNotCopied: ({ message }: { message: string }) => ({ message }),
 });
-
-const SetError = defineErrors({
-	NothingToChange: () => ({ message: 'Nothing to change' }),
-});
-
-/**
- * The settings `set` leaves out. A shortcut's keys are checked as they are
- * pressed on the Shortcuts screen, which is the one place they change.
- */
-const NOT_SETTABLE = [
-	'shortcut.toggle',
-	'shortcut.hold',
-	'shortcut.escapeCancels',
-] as const satisfies (keyof Settings)[];
-
-/** The change `set` is given: any of the settings it takes. */
-type SettableChange = Partial<Omit<Settings, (typeof NOT_SETTABLE)[number]>>;
-
-/**
- * `set`'s input: each settable key, optional and of any type. Rust, which
- * defines the settings (`settings.rs`), refuses a value its key cannot
- * hold and names it.
- */
-const SETTABLE = Object.fromEntries(
-	Object.keys(DEFAULTS)
-		.filter((key) => !(NOT_SETTABLE as readonly string[]).includes(key))
-		.map((key) => [key, Type.Optional(Type.Unknown())]),
-);
 
 /**
  * What a person runs from a screen, the pill, a shortcut or the palette:
@@ -138,24 +108,6 @@ function outsideActions(dictation: Dictation) {
 			// heard: it saves no recording and never copies or pastes, so a
 			// caller cannot type into the app in front.
 			run: ({ path }) => dictation.textOf(path),
-		}),
-		set: defineAction({
-			description:
-				'Change one or more settings. Shortcuts change on the Shortcuts screen.',
-			input: SETTABLE,
-			async run(change: SettableChange) {
-				if (Object.keys(change).length === 0) return SetError.NothingToChange();
-				const { error } = await runMutation(
-					queryClient,
-					settingsMutations.update,
-					change,
-				);
-				if (error !== null) {
-					const { name, message } = error;
-					return Err({ name, message });
-				}
-				return Ok(null);
-			},
 		}),
 	} satisfies Record<string, unknown> & { [K in WindowActionName]?: never };
 }

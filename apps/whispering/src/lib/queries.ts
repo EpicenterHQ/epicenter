@@ -118,6 +118,11 @@ export const microphonesQueries = resultQueries(['microphones'], {
 
 queryClient.setQueryDefaults(microphonesQueries.list.key, { staleTime: 0 });
 
+// `settings.json` is a file a person may edit: it is read again for each
+// take, when a screen opens and when the window comes back, so an edit
+// needs no restart.
+queryClient.setQueryDefaults(['settings'], { staleTime: 0 });
+
 queryClient.setMutationDefaults(['recordings'], {
 	scope: { id: 'recordings' },
 });

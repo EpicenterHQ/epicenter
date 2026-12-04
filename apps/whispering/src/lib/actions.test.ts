@@ -1,21 +1,10 @@
-import {
-	afterEach,
-	beforeEach,
-	describe,
-	expect,
-	mock,
-	spyOn,
-	test,
-} from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 import { Ok } from '@epicenter/core/action';
 import { expectErr, expectOk } from 'wellcrafted/testing';
 import { createActions } from './actions';
 import type { DictationView } from './dictation-view';
-import { commands } from './platform/bindings.gen.ts';
-import { DEFAULTS } from './platform/settings.ts';
 import { createRun } from './run';
 
-let update: ReturnType<typeof spyOn<typeof commands, 'settingsUpdate'>>;
 /** The paths `textOf` was asked for. */
 const asked: string[] = [];
 
@@ -29,15 +18,7 @@ const actions = createActions({
 });
 const { run } = createRun(actions);
 
-beforeEach(() => {
-	// Rust merges the change into the file and answers what it wrote.
-	update = spyOn(commands, 'settingsUpdate').mockImplementation(
-		async (change) => ({ data: { ...DEFAULTS, ...change }, error: null }),
-	);
-});
-
 afterEach(() => {
-	mock.restore();
 	asked.length = 0;
 });
 
@@ -46,63 +27,8 @@ test('perform runs a window action and refuses an outside one, by type', () => {
 	const perform: DictationView['perform'] = (name) => void performed.push(name);
 	perform('copy-latest');
 	// @ts-expect-error An outside action takes input, and no screen runs one.
-	perform('set');
-	expect(performed).toEqual(['copy-latest', 'set']);
-});
-
-describe('set', () => {
-	test('hands Rust the requested settings and no others', async () => {
-		const change = { 'output.sounds': false, 'output.pill': false };
-		expect(expectOk(await run('set', change))).toBeNull();
-		expect(update.mock.calls).toEqual([[change]]);
-	});
-
-	test('answers nothing to change for an empty input', async () => {
-		expect(expectErr(await run('set', {}))).toMatchObject({
-			name: 'NothingToChange',
-			message: 'Nothing to change',
-		});
-		expect(update).not.toHaveBeenCalled();
-	});
-
-	test('refuses the whole change when it names a shortcut, and offers none', async () => {
-		const error = expectErr(
-			await run('set', { 'shortcut.hold': 'F5', 'output.sounds': false }),
-		);
-		expect(error.name).toBe('NotStarted');
-		expect(error.message).toContain('"shortcut.hold" is not a key');
-		expect(update).not.toHaveBeenCalled();
-		expect(actions.set.description).toContain('Shortcuts screen');
-		expect(
-			Object.keys(actions.set.input.properties).filter((key) =>
-				key.startsWith('shortcut.'),
-			),
-		).toEqual([]);
-	});
-
-	test('accepts null for the microphone and retention period', async () => {
-		const change = { microphone: null, 'recordings.keepDays': null };
-		expect(expectOk(await run('set', change))).toBeNull();
-		expect(update.mock.calls).toEqual([[change]]);
-	});
-
-	test('refuses a key that is no setting, before Rust is asked', async () => {
-		const error = expectErr(await run('set', { 'output.sound': true }));
-		expect(error.name).toBe('NotStarted');
-		expect(update).not.toHaveBeenCalled();
-	});
-
-	test('answers what Rust says when the change is not written', async () => {
-		// A value's type is Rust's to check: it refuses the change and names the key.
-		update.mockResolvedValue({
-			data: null,
-			error: '"recordings.keepDays" cannot be 0',
-		});
-		expect(expectErr(await run('set', { 'recordings.keepDays': 0 }))).toEqual({
-			name: 'WriteFailed',
-			message: '"recordings.keepDays" cannot be 0',
-		});
-	});
+	perform('transcribe-file');
+	expect(performed).toEqual(['copy-latest', 'transcribe-file']);
 });
 
 describe('transcribe-file', () => {

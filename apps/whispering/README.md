@@ -26,8 +26,9 @@ command sends the action to the open app and prints its answer.
 whispering actions                                    # every action, with its input schema, as JSON
 whispering toggle-recording                           # start a take, or stop it
 whispering transcribe-file '{"path":"/Users/me/talk.m4a"}'
-whispering set '{"output.sounds":false}'
 ```
+
+No action changes a setting: edit `settings.json`, or use the window.
 
 The answer's data goes to stdout and an error's message to stderr. The exit
 code is 0 when the action answered, 2 when it never began, and 1 otherwise.
@@ -272,7 +273,11 @@ The layers answer different questions:
 - **`settings.json` changes through `settings.update(change)`, one Rust
   command that reads the file, merges the change, and writes.** The bytes
   go to a temporary file, are flushed to the disk, and are renamed over
-  the old file, as a note's are; updates run one at a time. A change that
+  the old file, as a note's are; updates run one at a time. Outside the
+  window, settings change by editing the file: the settings queries are
+  always stale (`queries.ts`), so the file is read again for each take,
+  when a screen opens and when the window comes back, and an edit applies
+  with no restart. A change that
   names no setting, or a value its setting cannot hold, is refused whole
   and says which. Refused: the page writing the file through the file
   system plugin, a second writer.
@@ -378,8 +383,8 @@ The layers answer different questions:
   `echo ... | nc -U` cancel its own call; a setting that turns the command
   off, which needed a way to stop listening and a guard against a stale
   page stopping a newer one, when quitting the app already closes the
-  socket; `set` changing a shortcut, which needed the Shortcuts screen's
-  chord check a second time; a port on 127.0.0.1 with HTTP, which any
+  socket; a `set` action that changed settings, when `settings.json` is a file
+  an agent or a person can edit and the app reads again; a port on 127.0.0.1 with HTTP, which any
   website can reach, guarded only by header checks; an MCP server of
   Whispering's own, since an agent can run the command and its shell prompt
   is a useful gate on a microphone; and binding at startup, which needs a
@@ -532,9 +537,7 @@ apply again so the model cannot undo them.
   through `perform`, which answers nothing. The pill reads the state sent
   by the main window and sends back the name of the action to run. An outside
   action takes input, and only the `whispering` command or an agent runs it,
-  through `call`: `set` takes any setting Rust's `Settings` defines, which Rust checks,
-  but the shortcuts, which change only on the Shortcuts screen, where a
-  chord is checked as it is pressed, and `transcribe-file` answers a
+  through `call`: `transcribe-file` answers a
   file's text alone through `textOf` and never copies, pastes or saves, so
   a caller outside the window cannot type into the app in front. The two
   records are spread into the one the runner uses, and the types refuse a

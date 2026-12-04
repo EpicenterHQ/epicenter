@@ -241,14 +241,17 @@ mod tests {
                 input: None
             })
         );
-        let input = r#"{"output.sounds": false}"#;
+        let input = r#"{"path": "/Users/me/talk.m4a"}"#;
         assert_eq!(
-            parse(vec!["set".to_string(), input.to_string()]),
+            parse(vec!["transcribe-file".to_string(), input.to_string()]),
             Ok(Asked::Call {
-                action: "set".into(),
+                action: "transcribe-file".into(),
                 input: Some(input.into())
             })
         );
-        assert!(parse(args("set a b")).is_err(), "input in two arguments");
+        assert!(
+            parse(args("transcribe-file a b")).is_err(),
+            "input in two arguments"
+        );
     }
 }
