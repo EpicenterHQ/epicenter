@@ -12,12 +12,14 @@ pub const HIDDEN: &str = "--hidden";
 
 /// Whether the system opens Whispering at login.
 #[tauri::command]
+#[specta::specta]
 pub fn autostart_enabled<R: Runtime>(app: AppHandle<R>) -> bool {
     app.autolaunch().is_enabled().unwrap_or(false)
 }
 
 /// Have the system open Whispering at login, or stop it.
 #[tauri::command]
+#[specta::specta]
 pub fn autostart_set<R: Runtime>(app: AppHandle<R>, on: bool) -> Result<(), String> {
     let launcher = app.autolaunch();
     let changed = if on {

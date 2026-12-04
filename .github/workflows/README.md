@@ -33,7 +33,14 @@ say how.
 machine. Every step in it is a root script, so a check is added or removed in
 `scripts/check.ts` and nowhere else. Do not re-list the steps here or in the workflow.
 
-The one exception is the commit message step, which runs on pull requests
+The Rust tests are the gate's second job, `rust`: `bun run test:rust`, which
+is `cargo test` over the workspace (Whispering and its two plugins). They are
+not in `bun run check`, because they need a Rust toolchain and a long first
+compile; run them by name after changing Rust. The job installs Tauri's Linux
+libraries and the Vulkan headers transcribe-cpp builds against, and caches
+cargo's registry and `target/`.
+
+The one other exception is the commit message step, which runs on pull requests
 only. The job checks out a single merge commit, so the step reads the pull
 request's commit messages from the GitHub API and refuses AI or tool
 attribution. No root script can see those messages, so `bun run check` does
@@ -41,7 +48,7 @@ not run it.
 
 | File | Trigger | What it does |
 |---|---|---|
-| `ci.format.yml` | Push to `main`, pull requests | The merge gate: `bun run check`: lint, typecheck, test, and the structural checks. Cancels older runs for the same branch or PR. |
+| `ci.format.yml` | Push to `main`, pull requests | The merge gate, in two jobs: `bun run check` (lint, typecheck, test, and the structural checks) and `bun run test:rust` (the Rust tests). Cancels older runs for the same branch or PR. |
 | `ci.autofix.yml` | Push to `main`, pull requests | Runs `bun run format` and commits fixes back via autofix-ci. This is why the gate does not check formatting. Cancels older runs for the same branch or PR. |
 
 Formatting stays off the gate because autofix owns it. Anything needing a
