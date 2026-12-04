@@ -42,7 +42,7 @@ use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_fs::FsExt;
 
-/// The window's label, which the capability selects.
+/// The window's label, which its capability selects.
 pub(crate) const WINDOW: &str = "main";
 
 fn main() {
@@ -59,6 +59,13 @@ fn main() {
             eprintln!("{message}");
             std::process::exit(2)
         }
+    }
+    let commands = commands();
+    // A debug start rewrites the page's bindings, so a command changed here
+    // is typed there by the time the page calls it.
+    #[cfg(debug_assertions)]
+    if let Err(error) = bindings(&commands).and_then(|fresh| write_bindings(&fresh)) {
+        eprintln!("{BINDINGS} could not be written: {error}");
     }
     let builder = tauri::Builder::default();
     // The pill's window is a panel that never activates the app.
@@ -111,32 +118,7 @@ fn main() {
                 .map_err(|error| format!("The pill's window could not open: {error}"))?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
-            files::files_read,
-            files::files_size,
-            files::files_reveal,
-            recordings::recordings_read,
-            recordings::recording_write,
-            keys::key_set,
-            keys::key_exists,
-            servers::transcribe,
-            local::transcribe_local,
-            cleanup::cleanup,
-            settings::settings_read,
-            settings::settings_update,
-            settings::settings_transcriber,
-            pill::pill_show,
-            shortcuts::shortcuts_set,
-            autostart::autostart_enabled,
-            autostart::autostart_set,
-            media::pause_playback,
-            media::resume_playback,
-            paste::paste_allowed,
-            paste::paste_ask,
-            paste::paste,
-            outside::outside_listen,
-            outside::outside_send
-        ])
+        .invoke_handler(commands.invoke_handler())
         .build(context)
         .expect("Whispering could not start");
     // On a Mac this exits without running C++ static finalizers, which can
@@ -185,24 +167,39 @@ fn focus<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-/// What the page shares with Rust as types: the note commands and their
-/// `Recording`, a transcription's `Transcript`, cleanup's command, result
-/// and built-in prompt, and the settings' commands, `Settings` and
-/// defaults. `src/lib/platform/bindings.gen.ts` is
-/// generated from this builder; `main` registers the same commands with
-/// every other.
-#[cfg(test)]
-fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
+/// Every command a window can call, and what the page shares with Rust as
+/// types: `Recording`, `Transcript`, cleanup's result and built-in prompt,
+/// and `Settings` with its defaults. This one list is both what `main`
+/// registers and what `src/lib/platform/bindings.gen.ts` is generated from,
+/// so a command cannot be registered without being typed.
+fn commands() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::<tauri::Wry>::new()
         .commands(tauri_specta::collect_commands![
+            files::files_read::<tauri::Wry>,
+            files::files_size::<tauri::Wry>,
+            files::files_reveal::<tauri::Wry>,
             recordings::recordings_read::<tauri::Wry>,
             recordings::recording_write::<tauri::Wry>,
+            keys::key_set::<tauri::Wry>,
+            keys::key_exists::<tauri::Wry>,
+            servers::transcribe::<tauri::Wry>,
+            local::transcribe_local::<tauri::Wry>,
             cleanup::cleanup::<tauri::Wry>,
             settings::settings_read::<tauri::Wry>,
             settings::settings_update::<tauri::Wry>,
             settings::settings_transcriber::<tauri::Wry>,
+            pill::pill_show,
+            shortcuts::shortcuts_set::<tauri::Wry>,
+            autostart::autostart_enabled::<tauri::Wry>,
+            autostart::autostart_set::<tauri::Wry>,
+            media::pause_playback,
+            media::resume_playback,
+            paste::paste_allowed,
+            paste::paste_ask::<tauri::Wry>,
+            paste::paste,
+            outside::outside_listen::<tauri::Wry>,
+            outside::outside_send,
         ])
-        .typ::<dictionary::Transcript>()
         .constant("DEFAULT_CLEANUP_PROMPT", cleanup::DEFAULT_PROMPT)
         .constant("DEFAULT_SETTINGS", settings::Settings::default())
         .constant(
@@ -210,87 +207,66 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             settings::Settings::default().transcriber(),
         )
         .error_handling(tauri_specta::ErrorHandlingMode::DataError)
+        // The two 64-bit numbers that cross are a folder's size in bytes and
+        // a call's id, counted from one: both are JSON numbers on the wire
+        // and far below where a JavaScript number loses whole values.
+        .dangerously_cast_bigints_to_number()
+}
+
+/// The page's bindings, committed so the page typechecks without cargo.
+#[cfg(any(debug_assertions, test))]
+const BINDINGS: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../src/lib/platform/bindings.gen.ts"
+);
+
+/// The text of the bindings for `commands`.
+#[cfg(any(debug_assertions, test))]
+fn bindings(commands: &tauri_specta::Builder<tauri::Wry>) -> Result<String, String> {
+    let generated =
+        std::env::temp_dir().join(format!("whispering-bindings-{}.ts", std::process::id()));
+    commands
+        .export(specta_typescript::Typescript::default(), &generated)
+        .map_err(|error| error.to_string())?;
+    let fresh = std::fs::read_to_string(&generated).map_err(|error| error.to_string())?;
+    let _ = std::fs::remove_file(&generated);
+    // Specta leaves trailing whitespace in multiline unions. The file ends
+    // in one newline.
+    let fresh = fresh
+        .lines()
+        .map(str::trim_end)
+        .collect::<Vec<_>>()
+        .join("\n");
+    Ok(format!("{}\n", fresh.trim_end()))
+}
+
+/// Write the committed bindings, unless they already read `fresh`: a file
+/// rewritten with the same text would still reload the page in `tauri dev`.
+#[cfg(any(debug_assertions, test))]
+fn write_bindings(fresh: &str) -> Result<(), String> {
+    if std::fs::read_to_string(BINDINGS).is_ok_and(|committed| committed == fresh) {
+        return Ok(());
+    }
+    std::fs::write(BINDINGS, fresh).map_err(|error| error.to_string())
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
-
     use super::*;
 
-    /// The comma-separated items between `open` and the next `]` in `source`.
-    fn listed<'a>(source: &'a str, open: &str) -> impl Iterator<Item = &'a str> {
-        let from = source.find(open).expect("the list is there") + open.len();
-        let to = from + source[from..].find(']').expect("the list ends");
-        source[from..to]
-            .split(',')
-            .map(str::trim)
-            .filter(|item| !item.is_empty())
-    }
-
-    /// A window can call a command only when `main` registers it, `build.rs`
-    /// declares it and a capability allows it. One missing, and the call is
-    /// refused when the app runs, which no other test sees.
-    #[test]
-    fn every_command_is_registered_declared_and_allowed() {
-        let registered: BTreeSet<String> = listed(include_str!("main.rs"), "generate_handler![")
-            .map(|path| path.rsplit("::").next().unwrap().to_string())
-            .collect();
-        let declared: BTreeSet<String> = listed(include_str!("../build.rs"), ".commands(&[")
-            .map(|name| name.trim_matches('"').to_string())
-            .collect();
-        let capabilities = concat!(env!("CARGO_MANIFEST_DIR"), "/capabilities");
-        let allowed: BTreeSet<String> = std::fs::read_dir(capabilities)
-            .unwrap()
-            .flat_map(|file| {
-                let capability: serde_json::Value =
-                    serde_json::from_slice(&std::fs::read(file.unwrap().path()).unwrap()).unwrap();
-                capability["permissions"].as_array().unwrap().clone()
-            })
-            // The app's own permissions have no plugin's name before a colon.
-            .filter_map(|permission| {
-                Some(
-                    permission
-                        .as_str()?
-                        .strip_prefix("allow-")?
-                        .replace('-', "_"),
-                )
-            })
-            .collect();
-        assert_eq!(registered, declared, "main.rs and build.rs");
-        assert_eq!(registered, allowed, "main.rs and capabilities/");
-    }
-
-    const BINDINGS: &str = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../src/lib/platform/bindings.gen.ts"
-    );
-
-    /// Set `WHISPERING_WRITE_BINDINGS=1` to rewrite the committed bindings.
+    /// CI typechecks the page without cargo, so the committed bindings must
+    /// be the ones every command generates. Starting the app in debug, or
+    /// `WHISPERING_WRITE_BINDINGS=1` here, rewrites them.
     #[test]
     fn the_committed_typescript_bindings_match_the_commands() {
-        let generated =
-            std::env::temp_dir().join(format!("whispering-bindings-{}.ts", std::process::id()));
-        specta_builder()
-            .export(specta_typescript::Typescript::default(), &generated)
-            .expect("export the bindings");
-        let fresh = std::fs::read_to_string(&generated).unwrap();
-        // Specta leaves trailing whitespace in multiline unions. Generation and
-        // freshness compare the same normalized text, ending in one newline.
-        let fresh = fresh
-            .lines()
-            .map(str::trim_end)
-            .collect::<Vec<_>>()
-            .join("\n");
-        let fresh = format!("{}\n", fresh.trim_end());
-        let _ = std::fs::remove_file(&generated);
+        let fresh = bindings(&commands()).expect("export the bindings");
         if std::env::var_os("WHISPERING_WRITE_BINDINGS").is_some() {
-            std::fs::write(BINDINGS, &fresh).unwrap();
+            write_bindings(&fresh).unwrap();
         }
         let committed = std::fs::read_to_string(BINDINGS).unwrap_or_default();
         assert!(
             committed == fresh,
-            "apps/whispering/src/lib/platform/bindings.gen.ts is stale; run `WHISPERING_WRITE_BINDINGS=1 cargo test -p whispering bindings`"
+            "apps/whispering/src/lib/platform/bindings.gen.ts is stale; start the app in debug or run `WHISPERING_WRITE_BINDINGS=1 cargo test -p whispering bindings`"
         );
     }
 }

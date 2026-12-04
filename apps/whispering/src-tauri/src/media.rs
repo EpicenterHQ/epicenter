@@ -25,6 +25,7 @@ mod windows;
 /// never *start* playback: only sessions observed playing are touched, and the
 /// dedicated pause command (never a play/pause toggle) is sent.
 #[tauri::command]
+#[specta::specta]
 pub async fn pause_playback() -> Vec<String> {
     // Infallible across IPC: recording never waits on, nor fails because of,
     // playback control, and the frontend has no recovery for a pause failure.
@@ -51,6 +52,7 @@ pub async fn pause_playback() -> Vec<String> {
 /// user, or can't be resumed is silently skipped. Safety rule: we only ever send
 /// *play* to a session we personally paused.
 #[tauri::command]
+#[specta::specta]
 pub async fn resume_playback(sessions: Vec<String>) {
     // Infallible across IPC, mirroring `pause_playback`: a resume failure is not
     // something the frontend can act on, so the cause is logged here rather than
