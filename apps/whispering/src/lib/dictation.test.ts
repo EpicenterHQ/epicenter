@@ -1,31 +1,17 @@
 /**
- * The microphone's rules, which stay in the page until Rust holds the
- * microphone: a press while it opens or closes leaves it alone, a hold let
- * go too soon is thrown away, and a stopped take is handed to the worker by
- * its id. What the worker does with it is tested in Rust (`worker.rs`).
+ * What the page keeps of dictation: the microphone as Rust last said it,
+ * and which press was the latest. The microphone's own rules are tested in
+ * Rust (`microphone.rs`), and what the worker does in `worker.rs`.
  */
-import {
-	afterAll,
-	afterEach,
-	beforeAll,
-	beforeEach,
-	expect,
-	mock,
-	setSystemTime,
-	spyOn,
-	test,
-} from 'bun:test';
+import { beforeAll, expect, mock, spyOn, test } from 'bun:test';
 import { plugin } from 'bun';
 import { compileModule } from 'svelte/compiler';
-import { Ok } from 'wellcrafted/result';
-import { expectOk } from 'wellcrafted/testing';
 import type { dictation as Dictation } from './dictation.svelte';
-import { commands } from './platform/bindings.gen.ts';
-import { HEARD, recorder } from './platform/recorder.ts';
-import { DEFAULTS } from './platform/settings.ts';
-
-// Bun 1.4.3 leaves module mocks in place after this file.
-const originalRecorder = recorder;
+import {
+	commands,
+	MICROPHONE,
+	type Microphone,
+} from './platform/bindings.gen.ts';
 
 // Runes in `.svelte.ts` need Svelte's compiler before Bun can run them.
 plugin({
@@ -41,183 +27,69 @@ plugin({
 	},
 });
 
-/** A promise and the function that settles it. */
-function later() {
-	let settle!: () => void;
-	const promise = new Promise<void>((done) => {
-		settle = done;
-	});
-	return { promise, settle };
-}
-
 /** Let every pending promise callback run. */
 const settled = () => new Promise((done) => setTimeout(done, 0));
 
-let activeId: string;
-let opening: Promise<void> | undefined;
-let closing: Promise<void> | undefined;
+/** What the page listens for, by event. */
+const listening = new Map<string, (event: { payload: unknown }) => void>();
+/** Send the page the microphone as Rust would. */
+const say = (microphone: Microphone) =>
+	listening.get(MICROPHONE)?.({ payload: microphone });
 
-const testRecorder = {
-	start: mock(async (id: string) => {
-		activeId = id;
-		await opening;
-		return Ok(null);
-	}),
-	stop: async () => {
-		const id = activeId;
-		await closing;
-		return Ok({ id, durationMs: 1000 });
-	},
-} satisfies Pick<typeof recorder, 'start' | 'stop'>;
-
-/** The ids handed to the worker, and those deleted. */
-const handed: string[] = [];
-const deleted: string[] = [];
-/** Why the worker refuses the next hand-over, as when the note cannot be written. */
-let refused: string | undefined;
+const LISTENING: Microphone = {
+	kind: 'listening',
+	startedAt: 0,
+	trigger: 'toggle',
+	level: 0,
+	silent: false,
+};
 
 let dictation: typeof Dictation;
 
 beforeAll(async () => {
-	spyOn(commands, 'settingsRead').mockResolvedValue({
-		data: DEFAULTS,
-		error: null,
-	});
-	spyOn(commands, 'recordingFinish').mockImplementation(async (id) => {
-		if (refused) return { data: null, error: refused };
-		handed.push(id);
-		return { data: null, error: null };
-	});
-	spyOn(commands, 'recordingDelete').mockImplementation(async (id) => {
-		deleted.push(id);
-		return { data: null, error: null };
-	});
-	mock.module('./platform/recorder.ts', () => ({
-		HEARD,
-		recorder: { ...originalRecorder, ...testRecorder },
+	mock.module('@tauri-apps/api/event', () => ({
+		listen: async (
+			event: string,
+			handle: (event: { payload: unknown }) => void,
+		) => {
+			listening.set(event, handle);
+			return () => {};
+		},
 	}));
+	spyOn(commands, 'microphoneRead').mockResolvedValue(LISTENING);
 	({ dictation } = await import('./dictation.svelte'));
-});
-
-afterAll(() => {
-	mock.restore();
-	mock.module('./platform/recorder.ts', () => ({
-		HEARD,
-		recorder: originalRecorder,
-	}));
-});
-
-beforeEach(() => {
-	opening = undefined;
-	closing = undefined;
-	refused = undefined;
-	testRecorder.start.mockClear();
-	handed.length = 0;
-	deleted.length = 0;
-});
-
-afterEach(async () => {
-	await dictation.cancel();
 	await settled();
 });
 
-test('toggle and hold leave the microphone alone while a take is stopping', async () => {
-	expect(expectOk(await dictation.toggle())).toEqual({ recording: true });
-
-	const closed = later();
-	closing = closed.promise;
-	const stopping = dictation.toggle();
-	try {
-		expect(dictation.take()).toEqual({ kind: 'stopping' });
-		expect(expectOk(await dictation.toggle())).toEqual({ recording: false });
-		expect(dictation.hold(true)).toBeUndefined();
-		expect(dictation.hold(false)).toBeUndefined();
-		expect(testRecorder.start).toHaveBeenCalledTimes(1);
-	} finally {
-		closed.settle();
-		await stopping;
-	}
-	expect(expectOk(await stopping)).toEqual({ recording: false, id: activeId });
-	expect(dictation.take()).toEqual({ kind: 'idle' });
-	expect(handed).toEqual([activeId]);
+test('the microphone is read once at the start, and then is whatever Rust last said', () => {
+	expect(dictation.take()).toEqual(LISTENING);
+	say({ kind: 'closing' });
+	expect(dictation.take()).toEqual({ kind: 'closing' });
 });
 
-test('releasing a hold before the microphone opens leaves it idle and discards the take', async () => {
-	const opened = later();
-	opening = opened.promise;
-	const starting = dictation.hold(true);
-	try {
-		await settled();
-		expect(testRecorder.start).toHaveBeenCalledTimes(1);
-		expect(dictation.take()).toEqual({ kind: 'starting' });
-		dictation.hold(false);
-	} finally {
-		opened.settle();
-		await starting;
-	}
-
-	expect(dictation.take()).toEqual({ kind: 'idle' });
-	expect(deleted).toEqual([activeId]);
-	expect(handed).toEqual([]);
+test('a recording handed over is the latest, through the next one', () => {
+	say({ kind: 'idle', last: { kind: 'recorded', id: 'a' } });
+	expect(dictation.latest()).toEqual({ id: 'a' });
+	say({ kind: 'opening' });
+	say(LISTENING);
+	expect(dictation.latest()).toEqual({ id: 'a' });
+	say({ kind: 'idle', last: null });
+	expect(dictation.latest()).toEqual({ id: 'a' });
 });
 
-test('releasing a hold after 299 ms discards the take', async () => {
-	const now = Date.now();
-	setSystemTime(now);
-	try {
-		await dictation.hold(true);
-		expect(dictation.take()).toMatchObject({
-			kind: 'recording',
-			trigger: 'hold',
-		});
-		setSystemTime(now + 299);
-		await dictation.hold(false);
-	} finally {
-		setSystemTime();
-	}
+test('a press that made no recording is the latest failure, until the next press or a dismissal', () => {
+	const failure = {
+		name: 'NotStarted',
+		message: 'Microphone access is off',
+		ended: null,
+	} as const;
+	say({ kind: 'idle', last: { kind: 'failed', failure } });
+	expect(dictation.latest()).toEqual({ failure });
+	say({ kind: 'opening' });
+	expect(dictation.latest()).toBeUndefined();
 
-	expect(dictation.take()).toEqual({ kind: 'idle' });
-	expect(deleted).toEqual([activeId]);
-	expect(handed).toEqual([]);
-});
-
-test('releasing a hold after 301 ms hands the take to the worker', async () => {
-	const now = Date.now();
-	setSystemTime(now);
-	try {
-		await dictation.hold(true);
-		setSystemTime(now + 301);
-		await dictation.hold(false);
-	} finally {
-		setSystemTime();
-	}
-
-	expect(handed).toEqual([activeId]);
-	expect(deleted).toEqual([]);
-	expect(dictation.latest()).toEqual({ id: activeId });
-});
-
-test('cancelling a recording discards the take and hands nothing over', async () => {
-	expect(expectOk(await dictation.toggle())).toEqual({ recording: true });
-	expectOk(await dictation.cancel());
-
-	expect(dictation.take()).toEqual({ kind: 'idle' });
-	expect(deleted).toEqual([activeId]);
-	expect(handed).toEqual([]);
-});
-
-test('a take the worker cannot take is the latest failure, until the next take starts', async () => {
-	expectOk(await dictation.toggle());
-	refused = 'recordings/x.md could not be written: No space left on device';
-	const { error } = await dictation.toggle();
-
-	expect(error?.name).toBe('RecordingNotSaved');
-	expect(dictation.latest()).toMatchObject({
-		failure: { name: 'RecordingNotSaved' },
-	});
-
-	refused = undefined;
-	expectOk(await dictation.toggle());
+	say({ kind: 'idle', last: { kind: 'failed', failure } });
+	dictation.dismiss();
 	expect(dictation.latest()).toBeUndefined();
 });
 
@@ -242,4 +114,17 @@ test('a retry that made no new text is the latest result, for the pill alone', a
 	dictation.transcribe('b');
 	await settled();
 	expect(dictation.latest()).toEqual({ id: 'b' });
+
+	transcribe.mockResolvedValue({
+		data: null,
+		error: 'This recording has no audio to transcribe.',
+	});
+	dictation.transcribe('c');
+	await settled();
+	expect(dictation.latest()).toMatchObject({
+		failure: {
+			name: 'RecordingNotTranscribed',
+			message: 'This recording has no audio to transcribe.',
+		},
+	});
 });

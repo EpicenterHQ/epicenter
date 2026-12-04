@@ -6,14 +6,15 @@
 //! the file system scope, which allows only that directory. A second launch
 //! focuses the open window, so the app is the directory's one writer.
 //!
-//! Once the page stops a recording, the worker finishes it here
-//! (`worker.rs`), one at a time and oldest first: it transcribes with the
+//! Rust holds the microphone (`microphone.rs`): a press opens it and
+//! records, and the next hands the recording to the worker, which finishes
+//! it here (`worker.rs`), one at a time and oldest first: it transcribes with the
 //! person's server (`servers.rs`, the API key from the Keychain in
 //! `keys.rs`) or a model on this computer (`local.rs`), applies the
 //! dictionary (`dictionary.rs`), cleans up (`cleanup.rs`), delivers, and
 //! writes the note. It is the one owner of `recordings/`. The settings are defined,
 //! read and written here and nowhere else (`settings.rs`). The global shortcuts the page
-//! names reach it from any app (`shortcuts.rs`). A second, small window floats the
+//! names reach the microphone from any app (`shortcuts.rs`). A second, small window floats the
 //! pill over every app while a take is under way (`pill.rs`). An audio
 //! file named by its absolute path (`audio.rs`) is transcribed by the same
 //! worker for the `whispering` command. From a terminal, the same
@@ -32,6 +33,7 @@ mod files;
 mod keys;
 mod local;
 mod media;
+mod microphone;
 mod outside;
 mod paste;
 mod pill;
@@ -110,7 +112,8 @@ fn main() {
         .plugin(tauri_plugin_epicenter_transcription::init())
         .setup(|app| {
             start(app.handle())?;
-            worker::start(app.handle())?;
+            let worker = worker::start(app.handle())?;
+            app.manage(microphone::start(app.handle(), worker)?);
             pill::open(app.handle())
                 .map_err(|error| format!("The pill's window could not open: {error}"))?;
             Ok(())
@@ -120,7 +123,6 @@ fn main() {
             files::files_size,
             files::files_reveal,
             worker::recordings_list,
-            worker::recording_finish,
             worker::recording_transcribe,
             worker::recording_edit,
             worker::recording_delete,
@@ -135,8 +137,9 @@ fn main() {
             shortcuts::shortcuts_set,
             autostart::autostart_enabled,
             autostart::autostart_set,
-            media::pause_playback,
-            media::resume_playback,
+            microphone::microphone_read,
+            microphone::microphone_toggle,
+            microphone::microphone_cancel,
             paste::paste_allowed,
             paste::paste_ask,
             outside::outside_listen,
@@ -190,7 +193,8 @@ fn focus<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-/// What the page shares with Rust as types: the worker's commands, the
+/// What the page shares with Rust as types: the microphone's commands,
+/// state and events, the worker's commands, the
 /// note's `Recording` and the `recordings-changed` event, cleanup's
 /// built-in prompt, and the settings' commands, `Settings` and defaults. `src/lib/platform/bindings.gen.ts` is
 /// generated from this builder; `main` registers the same commands with
@@ -200,7 +204,6 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::<tauri::Wry>::new()
         .commands(tauri_specta::collect_commands![
             worker::recordings_list,
-            worker::recording_finish::<tauri::Wry>,
             worker::recording_transcribe::<tauri::Wry>,
             worker::recording_edit,
             worker::recording_delete,
@@ -209,9 +212,15 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             settings::settings_read::<tauri::Wry>,
             settings::settings_update::<tauri::Wry>,
             settings::settings_transcriber::<tauri::Wry>,
+            microphone::microphone_read,
+            microphone::microphone_toggle,
+            microphone::microphone_cancel,
         ])
         .typ::<worker::RecordingChanged>()
+        .typ::<microphone::Sound>()
         .constant("RECORDINGS_CHANGED", worker::RECORDINGS_CHANGED)
+        .constant("MICROPHONE", microphone::MICROPHONE)
+        .constant("MICROPHONE_SOUND", microphone::MICROPHONE_SOUND)
         .constant("DEFAULT_CLEANUP_PROMPT", cleanup::DEFAULT_PROMPT)
         .constant("DEFAULT_SETTINGS", settings::Settings::default())
         .error_handling(tauri_specta::ErrorHandlingMode::DataError)

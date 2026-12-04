@@ -1,12 +1,12 @@
 /**
  * What a screen may know about dictation, apart from how it happens.
  *
- * The main window reads the live take from `dictation.svelte.ts`. The
- * pill window reads the state sent by the main window.
+ * The main window reads the microphone from `dictation.svelte.ts`, which
+ * repeats what Rust says it is. The pill window reads the state sent by
+ * the main window.
  *
  * Screens run window actions by name through `perform`. The main window's
- * layout supplies the view and sends hold-to-talk key changes to dictation
- * directly. What became of a recording is its note, which a screen reads
+ * layout supplies the view. What became of a recording is its note, which a screen reads
  * from the recordings query and words with `showResult` in
  * `take-result.ts`; nothing about a take is a toast.
  *
@@ -14,49 +14,29 @@
  * current value and Svelte tracks it.
  */
 import { createContext } from 'svelte';
-import type { InferErrors } from 'wellcrafted/error';
 import type { WindowActionName } from './actions';
-import type { DictationError } from './dictation.svelte';
-import type { EndedProblem, Recording } from './platform/notes.ts';
+import type { Microphone } from './platform/bindings.gen.ts';
+import type { Recording } from './platform/notes.ts';
 import type { Unrecorded } from './take-result';
 
-/** What started a take. */
-export type Trigger =
-	/** `toggle-recording`: the Record button, the start-and-stop shortcut, the pill, or another call. */
-	| 'toggle'
-	/** The hold-to-talk shortcut: the take lasts while the key is down. */
-	| 'hold';
-
-/** The take under way, if any. */
-export type Take =
-	| { kind: 'idle' }
-	| { kind: 'starting' }
-	| { kind: 'recording'; startedAt: number; trigger: Trigger }
-	| { kind: 'stopping' };
+/**
+ * The microphone, as Rust holds it (`microphone.rs`): idle, opening,
+ * listening or closing. A take is under way while it is not idle.
+ */
+export type Take = Microphone;
 
 /**
- * The latest take this session: the recording it handed to the worker, or
+ * The latest press this session: the recording it handed to the worker, or
  * the failure of one that made no recording. `tried` is what a try at
  * transcribing again came to when the note does not say it: one that made
  * no new text leaves the note as it was, and the pill alone says so.
  */
 export type Latest =
 	| { id: string; tried?: Recording }
-	| { id?: undefined; failure: Unrecorded; ended?: EndedProblem };
+	| { id?: undefined; failure: Unrecorded };
 
 /** Where a person goes to fix something: a link in the window. */
 export type Fix = { label: string; href: string };
-
-/**
- * A failure a dictation call answers: the step, what went wrong at it, and
- * where to fix it when Settings can. One that left no recording is also
- * the latest take's outcome (`Unrecorded` in `take-result.ts`); what goes
- * wrong once a recording is saved is in its `Recording`.
- */
-export type DictationFailure = InferErrors<typeof DictationError>;
-
-/** What `toggle-recording` answers: whether a take records now, and the id of the one it handed over. */
-export type Toggled = { recording: true } | { recording: false; id?: string };
 
 /**
  * One thing dictation still needs before it works end to end, or that
@@ -79,13 +59,9 @@ export type Keys = {
 };
 
 export type DictationView = {
-	/** The take under way. */
+	/** The microphone now: its level and whether it hears only silence are on it while it listens. */
 	take(): Take;
 	keys(): Keys;
-	/** The microphone's level, 0 to 1, while recording. */
-	level(): number;
-	/** Whether the microphone has sent only silence for the last few seconds of this take. */
-	silent(): boolean;
 	/** What dictation still needs; empty when everything is set. */
 	needs(): Need[];
 

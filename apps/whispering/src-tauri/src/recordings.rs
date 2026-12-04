@@ -412,6 +412,49 @@ pub fn recorded_at(id: &str) -> Option<i64> {
     Some(((days * 24 + hour) * 60 + minute) * 60_000 + second * 1000 + milli)
 }
 
+/// A new recording's id at `now` (milliseconds since 1970): the moment in
+/// UTC to the millisecond, then 8 random lowercase letters and digits, so
+/// two made in one millisecond differ. It is the shape `timeId` in
+/// `@epicenter/core/time` writes, which `recorded_at` and the page's
+/// `feed.ts` read the time back out of.
+///
+/// ```txt
+/// 2026-10-30T22-41-05-123Z-k3x9a2f8
+/// ```
+pub fn time_id(now: i64) -> String {
+    use std::hash::{BuildHasher, Hasher};
+    let (days, of_day) = (now.div_euclid(86_400_000), now.rem_euclid(86_400_000));
+    // The civil date `days` after 1970-01-01.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let of_era = z - era * 146_097;
+    let year_of_era = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted = (5 * of_year + 2) / 153;
+    let day = of_year - (153 * shifted + 2) / 5 + 1;
+    let month = if shifted < 10 {
+        shifted + 3
+    } else {
+        shifted - 9
+    };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    let (hour, minute) = (of_day / 3_600_000, of_day / 60_000 % 60);
+    let (second, milli) = (of_day / 1000 % 60, of_day % 1000);
+    // Each `RandomState` is keyed apart from the last, from the system's
+    // randomness: enough to tell two ids of one millisecond apart.
+    let mut random = std::collections::hash_map::RandomState::new()
+        .build_hasher()
+        .finish();
+    let suffix: String = (0..8)
+        .map(|_| {
+            let digit = (random % 36) as u32;
+            random /= 36;
+            char::from_digit(digit, 36).unwrap_or('0')
+        })
+        .collect();
+    format!("{year:04}-{month:02}-{day:02}T{hour:02}-{minute:02}-{second:02}-{milli:03}Z-{suffix}")
+}
+
 /// Whether the recording `id` was made more than `keep_days` days before
 /// `now`, in milliseconds since 1970. An id with no time in it never is:
 /// nothing says it is old.
@@ -509,6 +552,26 @@ fn split(note: &str) -> (Vec<&str>, &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The page reads a recording's time out of its id (`feed.ts`), and so
+    /// does retention, so Rust writes exactly what `timeId` writes.
+    #[test]
+    fn a_new_id_is_its_moment_then_eight_random_characters() {
+        // 2026-10-30T22:41:05.123Z, the example `@epicenter/core/time` gives.
+        let at = 1_793_400_065_123;
+        let id = time_id(at);
+        let (stamp, suffix) = id.split_at(25);
+        assert_eq!(stamp, "2026-10-30T22-41-05-123Z-");
+        assert_eq!(suffix.len(), 8);
+        assert!(suffix
+            .chars()
+            .all(|c| c.is_ascii_digit() || c.is_ascii_lowercase()));
+        assert!(is_id(&id));
+        assert_ne!(id, time_id(at), "two ids of one millisecond differ");
+        for at in [0, 951_782_400_000, 1_709_251_199_999, 4_102_444_800_000] {
+            assert_eq!(recorded_at(&time_id(at)), Some(at));
+        }
+    }
 
     const TEXT: &str = "Remind me to send the invoice before Friday.";
 

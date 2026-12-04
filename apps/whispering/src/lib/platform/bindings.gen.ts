@@ -11,14 +11,6 @@ export const commands = {
 	 */
 	recordingsList: () => typedError<Listed_Serialize[], string>(__TAURI_INVOKE("recordings_list")),
 	/**
-	 *  Hand a recording the page just stopped to the worker: its note says
-	 *  `transcribing` now, and the worker transcribes, cleans up and delivers
-	 *  it in turn. `ended` is why the microphone ended it, when it did. The
-	 *  settings are read now. For now the page records, so this is how a
-	 *  recording reaches Rust; it goes once Rust holds the microphone.
-	 */
-	recordingFinish: (id: string, durationMs: number, ended: "MicrophoneDisconnected" | "MicrophoneAccessOff" | "MicrophoneStopped" | "DiskFull" | null) => typedError<null, string>(__TAURI_INVOKE("recording_finish", { id, durationMs, ended })),
-	/**
 	 *  Transcribe the saved recording `id` again, in turn after any recording
 	 *  before it, then clean up and copy its text; it is never pasted. The
 	 *  list says it is busy meanwhile, and its note is left as it was until
@@ -79,6 +71,19 @@ original?: string; problem?: CopiedProblem; reason?: string } |
 	 *  provider in use is not filled in.
 	 */
 	settingsTranscriber: () => typedError<{ kind: "local"; model: string } | { kind: "server"; baseUrl: string; model: string } | null, string>(__TAURI_INVOKE("settings_transcriber")),
+	/**  The microphone now. Every change after is the event `microphone`. */
+	microphoneRead: () => __TAURI_INVOKE<Microphone>("microphone_read"),
+	/**
+	 *  Start a recording, or stop the one under way and hand it to the worker.
+	 *  Answers once the microphone records, or with the id of the recording
+	 *  handed over. An error is a press that left no recording with a note.
+	 */
+	microphoneToggle: () => typedError<Toggled, NotRecorded>(__TAURI_INVOKE("microphone_toggle")),
+	/**
+	 *  Stop the recording under way and delete what it recorded. Answers
+	 *  whether there was one.
+	 */
+	microphoneCancel: () => typedError<Cancelled, NotRecorded>(__TAURI_INVOKE("microphone_cancel")),
 };
 
 /* Constants */
@@ -86,9 +91,18 @@ export const DEFAULT_CLEANUP_PROMPT = "Clean up this dictated text so it reads t
 
 export const DEFAULT_SETTINGS = {"cleanup.baseUrl":"","cleanup.enabled":false,"cleanup.model":"","microphone":null,"output.paste":false,"output.pauseMedia":false,"output.pill":true,"output.sounds":false,"recordings.keepDays":null,"shortcut.escapeCancels":true,"shortcut.hold":"","shortcut.toggle":"CommandOrControl+Shift+Semicolon","transcription.language":"","transcription.local.model":"handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf","transcription.provider":"local","transcription.server.baseUrl":"","transcription.server.model":""} as const;
 
+export const MICROPHONE = "microphone" as const;
+
+export const MICROPHONE_SOUND = "microphone-sound" as const;
+
 export const RECORDINGS_CHANGED = "recordings-changed" as const;
 
 /* Types */
+/**  What `microphone_cancel` answers: whether there was a recording to throw away. */
+export type Cancelled = {
+	cancelled: boolean,
+};
+
 /**
  *  Some settings and the value each is to have, by key. It stays JSON until
  *  `update` has checked each key, so a bad one is named and not just
@@ -112,8 +126,9 @@ export type CopiedProblem =
 "NotPasted";
 
 /**
- *  Why the microphone ended a recording on its own. It outranks every
- *  problem after it, so the note says it whatever came next.
+ *  Why the microphone ended a recording on its own, as the recorder said
+ *  it. It outranks every problem after it, so the note says it whatever
+ *  came next.
  */
 export type Ended = "MicrophoneDisconnected" | "MicrophoneAccessOff" | "MicrophoneStopped" | "DiskFull";
 
@@ -147,6 +162,13 @@ export type KeptProblem =
  *  whatever text there was.
  */
 "Interrupted";
+
+/**  What the last press came to. */
+export type Last =
+/**  The recording `id` is the worker's now, and its note says the rest. */
+{ kind: "recorded"; id: string } |
+/**  No recording has a note to say what happened, so this does. */
+{ kind: "failed"; failure: NotRecorded };
 
 /**  A recording as its files hold it, for the list. */
 export type Listed = Listed_Serialize | Listed_Deserialize;
@@ -184,6 +206,49 @@ export type Listed_Serialize = {
 	 */
 	busy: boolean,
 };
+
+/**  The microphone. */
+export type Microphone =
+/**  Closed. `last` is what the last press came to, until the next one. */
+{ kind: "idle"; last: Last | null } |
+/**  Asking for access and opening the device. A press here changes nothing. */
+{ kind: "opening" } |
+/**  Recording. */
+{ kind: "listening";
+/**
+ *  When the microphone opened, in milliseconds since 1970. It is
+ *  typed as a whole number for the page, as is `level`: specta
+ *  writes a float as `number | null`, for a NaN these never are.
+ */
+startedAt: number; trigger: Trigger;
+/**  The latest level, from 0 to 1, about twenty times a second. */
+level: number;
+/**  Whether only silence has arrived for the last few seconds. */
+silent: boolean } |
+/**  Finishing the file and writing its note. A press here changes nothing. */
+{ kind: "closing" };
+
+/**  Why a press left no recording with a note. */
+export type NotRecorded = {
+	name: NotRecordedName,
+	/**  The cause's own message. */
+	message: string,
+	/**  Why the microphone ended the recording on its own, when it did. */
+	ended: Ended | null,
+};
+
+export type NotRecordedName =
+/**
+ *  No microphone is connected, or the chosen one is not: another can
+ *  be chosen in the settings.
+ */
+"NoMicrophone" |
+/**  The microphone did not open. */
+"NotStarted" |
+/**  The recording's note could not be written. Its audio is kept. */
+"NotSaved" |
+/**  A cancelled recording's audio could not be deleted. */
+"NotDiscarded";
 
 /**  What can go wrong with text that was pasted. */
 export type PastedProblem =
@@ -310,8 +375,27 @@ export type Settings = {
 	"cleanup.model": string,
 };
 
+/**  The sound that marks a recording starting or stopping. */
+export type Sound = "start" | "stop";
+
+/**
+ *  What `microphone_toggle` answers: whether the microphone records now,
+ *  and the id of the recording it handed to the worker.
+ */
+export type Toggled = {
+	recording: boolean,
+	id: string | null,
+};
+
 /**  What transcribes a take: a model on this computer, or a server. */
 export type Transcriber = { kind: "local"; model: string } | { kind: "server"; baseUrl: string; model: string };
+
+/**  What started a recording. */
+export type Trigger =
+/**  The start-and-stop shortcut, the Record button, the pill, or a call. */
+"toggle" |
+/**  The hold-to-talk shortcut: it records while the keys are down. */
+"hold";
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ data: T; error: null } | { data: null; error: E }> {

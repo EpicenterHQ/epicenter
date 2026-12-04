@@ -5,13 +5,17 @@
  * words: the pill and the main window both draw from it, so neither can
  * say something the other does not.
  *
- * A take that made no recording (the microphone would not open, or its
- * note could not be written) has no note to say it: it is an `Outcome`
- * with a failure, worded by `showOutcome`.
+ * A press that left no recording with a note (the microphone would not
+ * open, or the note could not be written) has no note to say it: Rust says
+ * it as a `NotRecorded` (`microphone.rs`), which is an `Outcome` with a
+ * failure, worded by `showOutcome`.
  *
  * Nothing here reads live state: a result is worded from plain data.
  */
-import type { DictationFailure, Fix } from './dictation-view';
+import type { InferErrors } from 'wellcrafted/error';
+import type { DictationError } from './dictation.svelte';
+import type { Fix } from './dictation-view';
+import type { NotRecorded } from './platform/bindings.gen.ts';
 import type { EndedProblem, Recording } from './platform/notes.ts';
 
 /** Where transcription is set up: the fix for a recording it could not be made for. */
@@ -43,30 +47,20 @@ function forProblem<T>(table: ByProblem<T>, recording: Recording): T {
 
 /**
  * A failure that leaves no recording to show it on: the microphone did not
- * open, the recorder did not hand the take back, its note could not be
- * written, or a saved one could not be transcribed again.
+ * open, the recording's note could not be written or its cancelled audio
+ * deleted (Rust's `NotRecorded`, with why the microphone ended it when it
+ * did), or a saved one could not be transcribed again.
  */
-export type Unrecorded = Extract<
-	DictationFailure,
-	{
-		name:
-			| 'RecordingNotStarted'
-			| 'RecordingNotFinished'
-			| 'RecordingNotStopped'
-			| 'RecordingNotSaved'
-			| 'RecordingNotTranscribed'
-			| 'RecordingNotDeleted';
-	}
->;
+export type Unrecorded = NotRecorded | InferErrors<typeof DictationError>;
 
 /**
- * What became of the latest take: the recording it made, as its note says
- * or as a try at transcribing again came to, or the failure of a take that
- * made none, with why the microphone ended it when it did.
+ * What became of the latest press: the recording it made, as its note says
+ * or as a try at transcribing again came to, or the failure of one that
+ * made none.
  */
 export type Outcome =
 	| { id: string; recording: Recording }
-	| { id?: undefined; failure: Unrecorded; ended?: EndedProblem };
+	| { id?: undefined; failure: Unrecorded };
 
 /**
  * How a result reads: `busy` is still under way, `good` needs no one's
@@ -153,12 +147,20 @@ const WORDS: ByProblem<Words> = {
 
 /** What each failure that made no recording is called. Its reason is the error's own message. */
 const UNRECORDED: Record<Unrecorded['name'], string> = {
-	RecordingNotStarted: 'Could not start recording',
-	RecordingNotFinished: 'Could not finish the recording',
-	RecordingNotStopped: 'Could not stop the recording',
-	RecordingNotSaved: 'Could not save the recording',
+	NoMicrophone: 'Could not start recording',
+	NotStarted: 'Could not start recording',
+	NotSaved: 'Could not save the recording',
+	NotDiscarded: 'Could not discard the recording',
 	RecordingNotTranscribed: 'Could not transcribe the recording again',
-	RecordingNotDeleted: 'Could not discard the recording',
+};
+
+/**
+ * Where another microphone is chosen. A chosen one that is unplugged is
+ * refused, never swapped for another.
+ */
+const MICROPHONE_SETTINGS: Fix = {
+	label: 'Open settings',
+	href: '/settings/microphone',
 };
 
 /** End a reason with a full stop. */
@@ -195,19 +197,15 @@ export function showResult(recording: Recording): Shown {
 /**
  * The words for the latest take: its recording's, or its failure's when it
  * made no recording. When the microphone ended a take, that explains a
- * recording that could not be finished or saved, and the step's own
- * message is left to the log.
+ * recording that could not be saved, and the step's own message is left
+ * out.
  */
 export function showOutcome(outcome: Outcome): Shown {
 	if (outcome.id !== undefined) return showResult(outcome.recording);
 	const { failure } = outcome;
-	const cut =
-		failure.name === 'RecordingNotFinished' ||
-		failure.name === 'RecordingNotSaved'
-			? outcome.ended && ENDED[outcome.ended]
-			: undefined;
-	const detail = cut ?? sentence(failure.message);
-	const fix = 'fix' in failure ? failure.fix : undefined;
+	const cut = 'ended' in failure && failure.ended && ENDED[failure.ended];
+	const detail = cut || sentence(failure.message);
+	const fix = failure.name === 'NoMicrophone' ? MICROPHONE_SETTINGS : undefined;
 	return {
 		tone: 'bad',
 		label: UNRECORDED[failure.name],

@@ -9,7 +9,7 @@ import { createRun } from './run';
 const asked: string[] = [];
 
 const actions = createActions({
-	toggle: async () => Ok({ recording: true }),
+	toggle: async () => Ok({ recording: true, id: null }),
 	cancel: async () => Ok({ cancelled: false }),
 	textOf: async (path) => {
 		asked.push(path);

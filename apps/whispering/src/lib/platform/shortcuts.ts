@@ -1,6 +1,5 @@
-/** The global shortcuts in the desktop app: Rust holds the keys and sends each press (`shortcuts.rs`). */
+/** The global shortcuts in the desktop app: Rust holds the keys and sends each press to the microphone (`shortcuts.rs`). */
 import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
 
 /** What a shortcut does. */
 export type ShortcutName =
@@ -17,11 +16,4 @@ export const shortcuts = {
 		invoke<Partial<Record<ShortcutName, string>>>('shortcuts_set', {
 			shortcuts: keys,
 		}),
-	onPress(handle: (name: ShortcutName, down: boolean) => void) {
-		const listening = listen<{ name: ShortcutName; down: boolean }>(
-			'shortcut',
-			({ payload }) => handle(payload.name, payload.down),
-		);
-		return () => void listening.then((stop) => stop());
-	},
 };

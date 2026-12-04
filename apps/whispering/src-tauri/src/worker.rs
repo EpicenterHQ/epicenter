@@ -1,6 +1,6 @@
 //! The worker: finishes recordings one at a time, oldest first. A recording
-//! the page has stopped is handed here (`recording_finish`), and from then on
-//! Rust does everything: the note says `transcribing`, the audio is
+//! the microphone has stopped is handed here (`Worker::finish`, from
+//! `microphone.rs`), and from then on: the note says `transcribing`, the audio is
 //! transcribed with the dictionary's hints and replacements, the note says
 //! `cleaning` while cleanup runs, the text goes to the clipboard and is
 //! pasted when that is asked for and allowed, and the note says what became
@@ -8,8 +8,8 @@
 //!
 //! One channel is the queue, and one task takes from it, so recordings are
 //! finished in the order they were handed over without any ordering code.
-//! The settings are read when a recording is handed over, and cleanup uses
-//! those same settings. Retention reads them afresh: at launch, and after
+//! The settings are read once, when a recording starts, and ride with it:
+//! cleanup uses those same settings. Retention reads them afresh: at launch, and after
 //! each recording.
 //!
 //! `Folder` is the one owner of `recordings/`: every write, delete, edit and
@@ -25,8 +25,9 @@ use std::future::Future;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
+use tauri_plugin_epicenter_recorder::EndedReason;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::audio::AudioSource;
@@ -47,9 +48,10 @@ pub struct RecordingChanged {
     pub id: String,
 }
 
-/// Why the microphone ended a recording on its own. It outranks every
-/// problem after it, so the note says it whatever came next.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, specta::Type)]
+/// Why the microphone ended a recording on its own, as the recorder said
+/// it. It outranks every problem after it, so the note says it whatever
+/// came next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 pub enum Ended {
     MicrophoneDisconnected,
     MicrophoneAccessOff,
@@ -57,31 +59,46 @@ pub enum Ended {
     DiskFull,
 }
 
-impl Ended {
-    fn pasted(self) -> PastedProblem {
-        match self {
-            Self::MicrophoneDisconnected => PastedProblem::MicrophoneDisconnected,
-            Self::MicrophoneAccessOff => PastedProblem::MicrophoneAccessOff,
-            Self::MicrophoneStopped => PastedProblem::MicrophoneStopped,
-            Self::DiskFull => PastedProblem::DiskFull,
+impl From<EndedReason> for Ended {
+    fn from(reason: EndedReason) -> Self {
+        match reason {
+            EndedReason::DeviceDisconnected => Self::MicrophoneDisconnected,
+            EndedReason::PermissionRevoked => Self::MicrophoneAccessOff,
+            EndedReason::StreamFailed => Self::MicrophoneStopped,
+            EndedReason::StorageFailed => Self::DiskFull,
         }
     }
+}
 
-    fn copied(self) -> CopiedProblem {
-        match self {
-            Self::MicrophoneDisconnected => CopiedProblem::MicrophoneDisconnected,
-            Self::MicrophoneAccessOff => CopiedProblem::MicrophoneAccessOff,
-            Self::MicrophoneStopped => CopiedProblem::MicrophoneStopped,
-            Self::DiskFull => CopiedProblem::DiskFull,
+impl From<Ended> for PastedProblem {
+    fn from(ended: Ended) -> Self {
+        match ended {
+            Ended::MicrophoneDisconnected => Self::MicrophoneDisconnected,
+            Ended::MicrophoneAccessOff => Self::MicrophoneAccessOff,
+            Ended::MicrophoneStopped => Self::MicrophoneStopped,
+            Ended::DiskFull => Self::DiskFull,
         }
     }
+}
 
-    fn kept(self) -> KeptProblem {
-        match self {
-            Self::MicrophoneDisconnected => KeptProblem::MicrophoneDisconnected,
-            Self::MicrophoneAccessOff => KeptProblem::MicrophoneAccessOff,
-            Self::MicrophoneStopped => KeptProblem::MicrophoneStopped,
-            Self::DiskFull => KeptProblem::DiskFull,
+impl From<Ended> for CopiedProblem {
+    fn from(ended: Ended) -> Self {
+        match ended {
+            Ended::MicrophoneDisconnected => Self::MicrophoneDisconnected,
+            Ended::MicrophoneAccessOff => Self::MicrophoneAccessOff,
+            Ended::MicrophoneStopped => Self::MicrophoneStopped,
+            Ended::DiskFull => Self::DiskFull,
+        }
+    }
+}
+
+impl From<Ended> for KeptProblem {
+    fn from(ended: Ended) -> Self {
+        match ended {
+            Ended::MicrophoneDisconnected => Self::MicrophoneDisconnected,
+            Ended::MicrophoneAccessOff => Self::MicrophoneAccessOff,
+            Ended::MicrophoneStopped => Self::MicrophoneStopped,
+            Ended::DiskFull => Self::DiskFull,
         }
     }
 }
@@ -131,7 +148,8 @@ pub struct Job {
     pub duration_ms: u32,
     /// Why the microphone ended it, when no one asked it to stop.
     pub ended: Option<Ended>,
-    /// The settings when it was handed over, or why they could not be read.
+    /// The settings when it started recording (or, transcribed again, when
+    /// that was asked), or why they could not be read.
     pub settings: Result<Settings, String>,
     /// Transcribed again from the reading pane: its note is left as it was
     /// until there is new text, and the text is copied, never pasted, since
@@ -167,6 +185,10 @@ type Notify = Box<dyn Fn(&str) + Send + Sync>;
 pub struct Folder {
     dir: PathBuf,
     in_flight: Mutex<BTreeSet<String>>,
+    /// The recording the microphone is writing now, if any. Its audio grows
+    /// in the folder, and it is no one's to list or transcribe until it
+    /// stops.
+    live: Mutex<Option<String>>,
     changed: Notify,
 }
 
@@ -175,6 +197,7 @@ impl Folder {
         Self {
             dir,
             in_flight: Mutex::new(BTreeSet::new()),
+            live: Mutex::new(None),
             changed,
         }
     }
@@ -189,17 +212,43 @@ impl Folder {
         recordings::is_id(id) && self.dir.join(format!("{id}.{extension}")).exists()
     }
 
-    /// Take a recording that just stopped: its note says `transcribing`, and
-    /// its id is in flight until the worker is done with it.
+    fn live(&self) -> MutexGuard<'_, Option<String>> {
+        self.live
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// The microphone is about to record `id`: until it stops, the list
+    /// leaves it out and it cannot be transcribed.
+    pub fn record(&self, id: &str) {
+        *self.live() = Some(id.to_string());
+    }
+
+    /// Take the recording the microphone just stopped: its note says
+    /// `transcribing`, and its id is in flight until the worker is done
+    /// with it. The id is the microphone's own and new, so nothing else
+    /// can have it in flight. A note that cannot be written leaves the
+    /// audio, listed with no note.
     pub fn begin(&self, id: &str, duration_ms: u32) -> Result<(), String> {
         let mut in_flight = self.hold();
-        if in_flight.contains(id) {
-            return Err(format!("Recording {id} is already being transcribed."));
+        self.live().take_if(|live| live == id);
+        let written =
+            recordings::write(&self.dir, id, &Recording::Transcribing { duration_ms }, "");
+        if written.is_ok() {
+            in_flight.insert(id.to_string());
         }
-        recordings::write(&self.dir, id, &Recording::Transcribing { duration_ms }, "")?;
-        in_flight.insert(id.to_string());
         (self.changed)(id);
-        Ok(())
+        written
+    }
+
+    /// Throw away the recording the microphone just stopped, or could not
+    /// start: whatever audio it left is deleted.
+    pub fn discard(&self, id: &str) -> Result<(), String> {
+        let _held = self.hold();
+        self.live().take_if(|live| live == id);
+        let removed = recordings::remove(&self.dir, id);
+        (self.changed)(id);
+        removed
     }
 
     /// Take a saved recording to transcribe again, and answer its length.
@@ -213,6 +262,9 @@ impl Folder {
         let mut in_flight = self.hold();
         if in_flight.contains(id) {
             return Err("This recording is already being transcribed.".to_string());
+        }
+        if self.live().as_deref() == Some(id) {
+            return Err("This recording is still being recorded.".to_string());
         }
         if !self.has(id, "webm") {
             return Err("This recording has no audio to transcribe.".to_string());
@@ -319,10 +371,14 @@ impl Folder {
         Ok(old)
     }
 
-    /// Every recording, oldest first, with whether the worker has it.
+    /// Every recording, oldest first, with whether the worker has it. The
+    /// one the microphone is writing now is left out until it stops.
     pub fn list(&self) -> Result<Vec<Listed>, String> {
         let mut listed = recordings::list(&self.dir)?;
         let in_flight = self.hold().clone();
+        if let Some(live) = self.live().clone() {
+            listed.retain(|recording| recording.id != live);
+        }
         for recording in &mut listed {
             recording.busy = in_flight.contains(&recording.id);
         }
@@ -557,7 +613,7 @@ async fn finish<H: Hands>(folder: Arc<Folder>, hands: Arc<H>, job: Job) -> Optio
     let Some(heard) = hear(&*hands, &settings, source).await else {
         return unmade(Recording::Kept {
             duration_ms,
-            problem: ended.map_or(KeptProblem::NoTranscriber, Ended::kept),
+            problem: ended.map_or(KeptProblem::NoTranscriber, KeptProblem::from),
             reason: None,
         });
     };
@@ -574,7 +630,7 @@ async fn finish<H: Hands>(folder: Arc<Folder>, hands: Arc<H>, job: Job) -> Optio
     if original.is_empty() {
         return unmade(Recording::Kept {
             duration_ms,
-            problem: ended.map_or(KeptProblem::NoSpeech, Ended::kept),
+            problem: ended.map_or(KeptProblem::NoSpeech, KeptProblem::from),
             reason: None,
         });
     }
@@ -629,7 +685,7 @@ fn delivered(
     let original = (original != text).then(|| original.to_string());
     if went == Delivered::Pasted {
         let (problem, reason) = match (ended, not_cleaned) {
-            (Some(ended), _) => (Some(ended.pasted()), None),
+            (Some(ended), _) => (Some(ended.into()), None),
             (None, Some(reason)) => (Some(PastedProblem::NotCleaned), Some(reason)),
             (None, None) => (None, None),
         };
@@ -641,7 +697,7 @@ fn delivered(
         };
     }
     let (problem, reason) = match (ended, not_cleaned, went) {
-        (Some(ended), _, _) => (Some(ended.copied()), None),
+        (Some(ended), _, _) => (Some(ended.into()), None),
         (None, Some(reason), _) => (Some(CopiedProblem::NotCleaned), Some(reason)),
         (None, None, Delivered::NotPasted(reason)) => {
             (Some(CopiedProblem::NotPasted), Some(reason))
@@ -679,9 +735,47 @@ async fn file_text<H: Hands>(
 }
 
 /// The worker as the app holds it: the folder and the queue.
+#[derive(Clone)]
 pub struct Worker {
-    folder: Arc<Folder>,
-    work: mpsc::UnboundedSender<Work>,
+    pub folder: Arc<Folder>,
+    pub work: mpsc::UnboundedSender<Work>,
+}
+
+impl Worker {
+    /// Hand over the recording the microphone just stopped: its note says
+    /// `transcribing` when this answers, and the worker transcribes, cleans
+    /// up and delivers it in turn. `ended` is why the microphone ended it,
+    /// when it did, and `settings` are the ones read as it started. An
+    /// error is why its note could not be written; the audio is kept.
+    pub fn finish(
+        &self,
+        id: &str,
+        duration_ms: u32,
+        ended: Option<Ended>,
+        settings: Result<Settings, String>,
+    ) -> Result<(), String> {
+        self.folder.begin(id, duration_ms)?;
+        let job = Job {
+            id: id.to_string(),
+            duration_ms,
+            ended,
+            settings,
+            again: false,
+        };
+        // A worker that has stopped leaves the note `transcribing`, which
+        // the next launch marks interrupted.
+        if self
+            .work
+            .send(Work::Recording { job, reply: None })
+            .is_err()
+        {
+            self.folder.done(id);
+            log::warn!(
+                "Whispering's worker has stopped; recording {id} waits for the next launch."
+            );
+        }
+        Ok(())
+    }
 }
 
 /// The worker's hands in the app: the servers, the model here, the
@@ -764,7 +858,7 @@ impl<R: Runtime> Hands for Desktop<R> {
 /// Start the worker for the app: it marks what the last session left
 /// unfinished and deletes recordings older than the settings keep, off the
 /// main thread, then takes recordings as they come.
-pub fn start<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+pub fn start<R: Runtime>(app: &AppHandle<R>) -> Result<Worker, String> {
     let emitter = app.clone();
     let folder = Arc::new(Folder::new(
         files::recordings_dir(app)?,
@@ -774,16 +868,17 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
         }),
     ));
     let (work, queue) = mpsc::unbounded_channel();
-    app.manage(Worker {
+    let worker = Worker {
         folder: folder.clone(),
         work,
-    });
+    };
+    app.manage(worker.clone());
     let hands = Arc::new(Desktop {
         app: app.clone(),
         data: files::data_dir(app)?,
     });
     tauri::async_runtime::spawn(run(folder, hands, queue));
-    Ok(())
+    Ok(worker)
 }
 
 /// The settings as they are now, or why they could not be read.
@@ -800,39 +895,6 @@ async fn on_folder<T: Send + 'static>(
     tauri::async_runtime::spawn_blocking(move || work(&folder))
         .await
         .map_err(|error| error.to_string())?
-}
-
-/// Hand a recording the page just stopped to the worker: its note says
-/// `transcribing` now, and the worker transcribes, cleans up and delivers
-/// it in turn. `ended` is why the microphone ended it, when it did. The
-/// settings are read now. For now the page records, so this is how a
-/// recording reaches Rust; it goes once Rust holds the microphone.
-#[tauri::command]
-#[specta::specta]
-pub async fn recording_finish<R: Runtime>(
-    app: AppHandle<R>,
-    worker: State<'_, Worker>,
-    id: String,
-    duration_ms: u32,
-    ended: Option<Ended>,
-) -> Result<(), String> {
-    let settings = settings_now(&app);
-    let beginning = id.clone();
-    on_folder(&worker, move |folder| folder.begin(&beginning, duration_ms)).await?;
-    let job = Job {
-        id: id.clone(),
-        duration_ms,
-        ended,
-        settings,
-        again: false,
-    };
-    worker
-        .work
-        .send(Work::Recording { job, reply: None })
-        .map_err(|_| {
-            worker.folder.done(&id);
-            "Whispering's worker has stopped.".to_string()
-        })
 }
 
 /// Transcribe the saved recording `id` again, in turn after any recording

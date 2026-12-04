@@ -26,9 +26,11 @@
 	let heard = $state(false);
 	let meterError = $state<string>();
 
+	const idle = $derived(dictation.take().kind === 'idle');
+
 	// Listen to the chosen microphone while the page is open and nothing records.
 	$effect(() => {
-		if (dictation.take().kind !== 'idle') return;
+		if (!idle) return;
 		const device = microphone ?? null;
 		level = 0;
 		heard = false;
@@ -60,14 +62,14 @@
 	</SettingsRow>
 	<SettingsRow
 		label="Level"
-		description={dictation.take().kind !== 'idle'
+		description={!idle
 			? 'Recording now; the level shows on Home and the pill.'
 			: heard
 				? 'This microphone hears you.'
 				: 'Say something: the bars should move.'}
 		error={meterError}
 	>
-		{#if dictation.take().kind === 'idle' && !meterError}
+		{#if idle && !meterError}
 			<LevelMeter {level} class="w-24 text-primary" />
 		{/if}
 	</SettingsRow>

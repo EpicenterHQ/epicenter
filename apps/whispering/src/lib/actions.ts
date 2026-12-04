@@ -10,14 +10,19 @@ import { defineAction, field, Ok } from '@epicenter/core/action';
 import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
 import { runQuery } from 'wellcrafted/query';
 import type { Result } from 'wellcrafted/result';
-import type { DictationFailure, Toggled } from './dictation-view';
+import type {
+	Cancelled,
+	NotRecorded,
+	Toggled,
+} from './platform/bindings.gen.ts';
 import { copyText } from './platform/clipboard.ts';
 import { queryClient, recordingsQueries } from './queries';
 
 /** The dictation calls the actions make; `dictation.svelte.ts`'s `dictation` is the real one. */
 type Dictation = {
-	toggle(): Promise<Result<Toggled, DictationFailure>>;
-	cancel(): Promise<Result<{ cancelled: boolean }, DictationFailure>>;
+	/** Whether the microphone records now, and the id of the recording it handed over. */
+	toggle(): Promise<Result<Toggled, NotRecorded>>;
+	cancel(): Promise<Result<Cancelled, NotRecorded>>;
 	/** The text of an audio file, or why it has none, as Rust says it. */
 	textOf(path: string): Promise<Result<string, string>>;
 };

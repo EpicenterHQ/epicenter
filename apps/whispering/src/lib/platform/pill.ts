@@ -1,14 +1,14 @@
 /**
  * The floating pill's window and the main window, talking.
  *
- * Dictation runs in the main window. The pill is its own small window that
- * floats over every app and never takes focus, so it cannot read dictation
- * directly: the main window sends it what to show, and it sends back what
- * the person pressed.
+ * The pill is its own small window that floats over every app and never
+ * takes focus. For now the main window sends it what to show, the
+ * microphone as Rust says it is and the latest result, and it sends back
+ * what the person pressed.
  *
  * ```txt
  *  main window                         pill window
- *  dictation ── publish(PillState) ──▶ onState ──▶ pill/+page.svelte
+ *  microphone ─ publish(PillState) ──▶ onState ──▶ pill/+page.svelte
  *            ◀── onAction ── send(PillAction) ◀── Stop, Cancel, click
  *                                      setShown ──▶ Rust shows or hides it
  * ```
@@ -22,11 +22,10 @@ import type { Outcome } from '../take-result.ts';
 
 /** What the pill shows, as the main window last sent it. */
 export type PillState = {
+	/** The microphone, with its level while it listens. */
 	take: Take;
 	/** What became of the latest take; undefined when there is nothing to say. */
 	outcome?: Outcome;
-	level: number;
-	silent: boolean;
 };
 
 /** What the person pressed on the pill. */

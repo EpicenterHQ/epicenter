@@ -5,7 +5,7 @@
  * types, so a new status, problem, failure or step of a take does not
  * compile until it has a sample here, and then it is on the page.
  */
-import type { Fix, Take } from './dictation-view';
+import type { Take } from './dictation-view';
 import type { EndedProblem, Recording } from './platform/notes.ts';
 import type { ByProblem, Outcome, Unrecorded } from './take-result';
 
@@ -85,34 +85,20 @@ export const RECORDING_SAMPLES: RecordingSample[] = Object.entries(
 	}),
 );
 
-const MICROPHONE: Fix = {
-	label: 'Open settings',
-	href: '/settings/microphone',
-};
-
-/** Every failure that makes no recording, each as dictation would make it, some more than one way. */
+/** Every failure that makes no recording, each as it arrives, some more than one way. */
 const FAILURES: {
-	[N in Unrecorded['name']]: (Omit<Extract<Unrecorded, { name: N }>, 'name'> & {
-		ended?: EndedProblem;
-	})[];
+	[N in Unrecorded['name']]: { message: string; ended?: EndedProblem }[];
 } = {
-	RecordingNotStarted: [
-		{ message: 'No microphone was found', fix: MICROPHONE },
-		{ message: 'Microphone access is off', fix: undefined },
+	NoMicrophone: [{ message: 'No microphone was found' }],
+	NotStarted: [{ message: 'Microphone access is off' }],
+	NotSaved: [
+		{ message: 'No space left on the disk' },
+		{ message: 'No space left on the disk', ended: 'DiskFull' },
 	],
-	RecordingNotFinished: [
-		{ message: 'The recorder stopped answering' },
-		{
-			message: 'The recorder stopped answering',
-			ended: 'MicrophoneDisconnected',
-		},
-	],
-	RecordingNotStopped: [{ message: 'The recorder stopped answering' }],
-	RecordingNotSaved: [{ message: 'No space left on the disk' }],
+	NotDiscarded: [{ message: 'The file is in use' }],
 	RecordingNotTranscribed: [
 		{ message: 'This recording has no audio to transcribe.' },
 	],
-	RecordingNotDeleted: [{ message: 'The file is in use' }],
 };
 
 /** A take that made no recording, and what to call it on the page. */
@@ -122,39 +108,38 @@ type FailureSample = { label: string; outcome: Outcome };
 export const FAILURE_SAMPLES: FailureSample[] = Object.entries(
 	FAILURES,
 ).flatMap(([name, failures]) =>
-	failures.map(({ ended, ...failure }, index) => ({
+	failures.map(({ message, ended = null }, index) => ({
 		label: failures.length > 1 ? `${name} (${index + 1})` : name,
-		outcome: { failure: { name, ...failure } as Unrecorded, ended },
+		outcome: { failure: { name, message, ended } as Unrecorded },
 	})),
 );
 
 /** A take as the pill hears of it. */
-type TakeSample = { label: string; take: Take; silent?: boolean };
+type TakeSample = { label: string; take: Take };
 
-/** Every step of a take under way; `startedAt` is filled in when shown. */
+/** Every step of a take under way; `startedAt` and the level are filled in when shown. */
 const TAKES: {
 	[K in Exclude<Take['kind'], 'idle'>]: Record<
 		string,
-		Omit<Extract<Take, { kind: K }>, 'kind' | 'startedAt'> & {
+		Omit<Extract<Take, { kind: K }>, 'kind' | 'startedAt' | 'level' | 'silent'> & {
 			silent?: boolean;
 		}
 	>;
 } = {
-	starting: { starting: {} },
-	recording: {
+	opening: { starting: {} },
+	listening: {
 		recording: { trigger: 'toggle' },
 		'recording, key held': { trigger: 'hold' },
 		'recording, no sound': { trigger: 'toggle', silent: true },
 	},
-	stopping: { saving: {} },
+	closing: { saving: {} },
 };
 
 /** Every step of a take, with a recording that began `startedAt`. */
 export const takeSamples = (startedAt: number): TakeSample[] =>
 	Object.entries(TAKES).flatMap(([kind, samples]) =>
-		Object.entries(samples).map(([label, { silent, ...rest }]) => ({
+		Object.entries(samples).map(([label, { silent = false, ...rest }]) => ({
 			label,
-			silent,
-			take: { kind, startedAt, ...rest } as Take,
+			take: { kind, startedAt, level: 0, silent, ...rest } as Take,
 		})),
 	);

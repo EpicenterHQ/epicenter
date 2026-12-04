@@ -30,11 +30,7 @@
 	 */
 	const HOLD_MS: Partial<Record<Shown['tone'], number>> = { good: 900, warn: 6000 };
 
-	let pillState = $state.raw<PillState>({
-		take: { kind: 'idle' },
-		level: 0,
-		silent: false,
-	});
+	let pillState = $state.raw<PillState>({ take: { kind: 'idle', last: null } });
 	$effect(() => pill.onState((next) => (pillState = next)));
 
 	const { take, outcome } = $derived(pillState);
@@ -67,7 +63,7 @@
 	const hidden = $derived(take.kind === 'idle' && (!outcome || retired === said));
 	$effect(() => pill.setShown(!hidden));
 
-	const silent = $derived(take.kind === 'recording' && pillState.silent);
+	const silent = $derived(take.kind === 'listening' && take.silent);
 
 	function open() {
 		if (silent) return pill.send({ kind: 'show', href: '/settings/microphone' });
@@ -94,6 +90,6 @@
 
 <main class="flex h-dvh items-center justify-center">
 	{#if !hidden}
-		<Pill {take} {shown} level={pillState.level} {silent} onopen={open} onrun={(name) => pill.send({ kind: 'run', name })} />
+		<Pill {take} {shown} onopen={open} onrun={(name) => pill.send({ kind: 'run', name })} />
 	{/if}
 </main>
