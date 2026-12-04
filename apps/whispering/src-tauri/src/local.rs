@@ -25,7 +25,7 @@ use crate::{
 
 /// Why audio got no text on this computer. The page switches on
 /// `name`; `message` says it for a person.
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Serialize, specta::Type)]
 #[serde(tag = "name")]
 pub enum LocalError {
     /// The audio is not there, its path is not absolute, or it could not be

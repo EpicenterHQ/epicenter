@@ -27,6 +27,7 @@ pub struct Held(Mutex<HashMap<String, String>>);
 /// go and holding them again loses a release under way, and one shortcut
 /// (Escape, to cancel) comes and goes while another may be held down.
 #[tauri::command]
+#[specta::specta]
 pub fn shortcuts_set<R: Runtime>(
     app: AppHandle<R>,
     held: State<'_, Held>,

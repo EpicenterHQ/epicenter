@@ -31,7 +31,7 @@ const EXCERPT: usize = 200;
 
 /// Why a server gave no text. The page switches on `name`; `message`
 /// says it for a person. No variant carries the API key.
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Serialize, specta::Type)]
 #[serde(tag = "name")]
 pub enum ServerError {
     /// The audio is not there to send, or its path is not absolute.

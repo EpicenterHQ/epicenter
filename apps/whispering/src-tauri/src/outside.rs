@@ -32,7 +32,7 @@ const REQUEST_LIMIT: u64 = 1 << 20;
 
 /// What the page hears: a caller's request line, and the id its answer
 /// goes back under.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
 pub struct Call {
     id: u64,
     line: String,
@@ -78,6 +78,7 @@ impl Outside {
 /// Take calls for the app's page, sending each down `events`, until the
 /// page loads again. A second call replaces the first.
 #[tauri::command]
+#[specta::specta]
 pub fn outside_listen<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     outside: State<'_, Outside>,
@@ -100,6 +101,7 @@ pub fn outside_listen<R: tauri::Runtime>(
 /// Answer the caller of `id` with `line`, which closes its connection. A
 /// caller that already left is not an error.
 #[tauri::command]
+#[specta::specta]
 pub fn outside_send(outside: State<'_, Outside>, id: u64, line: String) {
     #[cfg(unix)]
     outside.send(id, line);
