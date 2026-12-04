@@ -12,6 +12,8 @@ fn main() {
         "files_read",
         "files_size",
         "files_reveal",
+        "recordings_read",
+        "recording_write",
         "key_set",
         "key_exists",
         "transcribe",

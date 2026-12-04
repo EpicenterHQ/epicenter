@@ -27,6 +27,7 @@ mod media;
 mod outside;
 mod paste;
 mod pill;
+mod recordings;
 mod servers;
 mod shortcuts;
 
@@ -107,6 +108,8 @@ fn main() {
             files::files_read,
             files::files_size,
             files::files_reveal,
+            recordings::recordings_read,
+            recordings::recording_write,
             keys::key_set,
             keys::key_exists,
             servers::transcribe,
