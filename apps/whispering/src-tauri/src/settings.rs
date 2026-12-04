@@ -38,7 +38,6 @@ static WRITING: Mutex<()> = Mutex::new(());
 
 /// What `settings.json` holds, every key at its value or its default.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
-#[serde(default)]
 pub struct Settings {
     /// Where Whispering transcribes a take.
     #[serde(rename = "transcription.provider")]
@@ -143,12 +142,15 @@ pub enum Transcriber {
     Server { base_url: String, model: String },
 }
 
-/// Some settings and the value each is to have, by key: any of the keys of
-/// `Settings`, as the page's type says. It stays JSON until `update` has
-/// checked each key, so one bad value is named and not just refused.
+/// Some settings and the value each is to have, by key. It stays JSON until
+/// `update` has checked each key, so a bad one is named and not just
+/// refused; the page's own type says which keys and values it sends.
 #[derive(Deserialize, specta::Type)]
 #[serde(transparent)]
-pub struct Change(#[specta(type = Settings)] Map<String, Value>);
+pub struct Change(
+    #[specta(type = std::collections::BTreeMap<String, specta_typescript::Unknown>)]
+    Map<String, Value>,
+);
 
 impl Settings {
     /// The settings in `data`, the app's data directory, or why the file

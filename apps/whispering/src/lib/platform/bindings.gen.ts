@@ -39,11 +39,11 @@ export const DEFAULT_TRANSCRIBER = {"kind":"local","model":"handy-computer/parak
 
 /* Types */
 /**
- *  Some settings and the value each is to have, by key: any of the keys of
- *  `Settings`, as the page's type says. It stays JSON until `update` has
- *  checked each key, so one bad value is named and not just refused.
+ *  Some settings and the value each is to have, by key. It stays JSON until
+ *  `update` has checked each key, so a bad one is named and not just
+ *  refused; the page's own type says which keys and values it sends.
  */
-export type Change = Settings;
+export type Change = { [key in string]: unknown };
 
 /**  What cleanup made of a text. */
 export type Cleanup =
@@ -211,39 +211,39 @@ original?: string; problem?: CopiedProblem; reason?: string } |
 /**  What `settings.json` holds, every key at its value or its default. */
 export type Settings = {
 	/**  Where Whispering transcribes a take. */
-	"transcription.provider"?: Provider,
+	"transcription.provider": Provider,
 	/**  The model ID from the on-device model catalog. */
-	"transcription.local.model"?: string,
+	"transcription.local.model": string,
 	/**  A two-letter language code. Leave blank to detect the language. */
-	"transcription.language"?: string,
+	"transcription.language": string,
 	/**  The address of the OpenAI-compatible transcription server. */
-	"transcription.server.baseUrl"?: string,
+	"transcription.server.baseUrl": string,
 	/**  The transcription model name used by the server. */
-	"transcription.server.model"?: string,
+	"transcription.server.model": string,
 	/**  A microphone ID on this device. Leave it empty for the system default. */
-	microphone?: string | null,
+	microphone: string | null,
 	/**  The keys that start and stop a take from any app. Empty is off. */
-	"shortcut.toggle"?: string,
+	"shortcut.toggle": string,
 	/**  The keys that record while they are held, from any app. Empty is off. */
-	"shortcut.hold"?: string,
+	"shortcut.hold": string,
 	/**  Escape cancels the take under way. */
-	"shortcut.escapeCancels"?: boolean,
+	"shortcut.escapeCancels": boolean,
 	/**  Paste the finished transcript at the cursor after copying it. */
-	"output.paste"?: boolean,
+	"output.paste": boolean,
 	/**  Pause music and video while recording. */
-	"output.pauseMedia"?: boolean,
+	"output.pauseMedia": boolean,
 	/**  Play a sound when a take starts and stops. */
-	"output.sounds"?: boolean,
+	"output.sounds": boolean,
 	/**  Show the recording pill over other apps. */
-	"output.pill"?: boolean,
+	"output.pill": boolean,
 	/**  Older recordings and transcripts are deleted after the next take and when the app opens. Leave it empty to keep them all. */
-	"recordings.keepDays"?: number | null,
+	"recordings.keepDays": number | null,
 	/**  Send each transcript to the cleanup model. */
-	"cleanup.enabled"?: boolean,
+	"cleanup.enabled": boolean,
 	/**  The cleanup server address. Leave blank to use the transcription server. */
-	"cleanup.baseUrl"?: string,
+	"cleanup.baseUrl": string,
 	/**  The chat model that cleans up transcripts. */
-	"cleanup.model"?: string,
+	"cleanup.model": string,
 };
 
 /**  What transcribes a take: a model on this computer, or a server. */

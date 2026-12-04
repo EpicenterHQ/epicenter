@@ -12,20 +12,14 @@
 import { defineErrors } from 'wellcrafted/error';
 import { Ok } from 'wellcrafted/result';
 import {
-	type Settings as Change,
 	commands,
 	DEFAULT_SETTINGS,
 	DEFAULT_TRANSCRIBER,
+	type Settings,
 	type Transcriber,
 } from './bindings.gen.ts';
 
-/**
- * Every setting, by its `group.name` key. The generated type marks each key
- * optional, which is what a change is; a read answers them all.
- */
-export type Settings = Required<Change>;
-
-export type { Transcriber };
+export type { Settings, Transcriber };
 
 /** Every setting at its default: what a fresh install reads. */
 export const DEFAULTS: Settings = DEFAULT_SETTINGS;
@@ -45,17 +39,17 @@ export const settings = {
 	async read() {
 		const { data, error } = await commands.settingsRead();
 		if (error !== null) return SettingsError.ReadFailed({ message: error });
-		return Ok(data as Settings);
+		return Ok(data);
 	},
 
 	/**
 	 * Set the keys of `change`, keeping the rest as the file holds them
 	 * now. Answers the settings written.
 	 */
-	async update(change: Change) {
+	async update(change: Partial<Settings>) {
 		const { data, error } = await commands.settingsUpdate(change);
 		if (error !== null) return SettingsError.WriteFailed({ message: error });
-		return Ok(data as Settings);
+		return Ok(data);
 	},
 
 	/**
