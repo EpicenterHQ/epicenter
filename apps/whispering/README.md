@@ -148,7 +148,6 @@ src/
     model-downloads.svelte.ts  how far each model download is, for any screen
     data/
       recordings.ts          the rules for recordings/ (no cache)
-      settings.ts            the rules for settings.json (no cache)
       text-files.ts          dictionary.txt and cleanup.md, read and written whole (no cache)
     platform/                desktop services in individual modules, such as files.ts and recorder.ts
     shortcut.ts              pure rules: a shortcut's keys from a key press, and as a person reads them
@@ -261,22 +260,36 @@ The layers answer different questions:
   `status`, `problem`, `reason` and `original` stay as they were. Refused:
   an edit that cleared the problem and made a `kept` or `failed` note
   `copied`, which rewrote what happened.
-- **`settings.json` changes through `settings.update(change)`, which reads
-  the file, merges, and writes.** The file is the only copy, and the query
-  cache reads it. Refused: a Svelte copy of the settings kept
-  beside the query cache.
+- **Rust is the only reader and writer of `settings.json`, and its
+  `Settings` struct is the only definition of the file.** `settings.rs`
+  holds every key, its type and its default. The page's `Settings` type,
+  the defaults and the JSON Schema that checks the `set` action's input
+  are generated from the struct (`platform/bindings.gen.ts`, checked fresh
+  by `cargo test`), and the page reads through one command,
+  `settings_read`, into the query cache. Refused: a schema on each side,
+  which are two definitions of one file; and a Svelte copy of the settings
+  kept beside the query cache.
+- **`settings.json` changes through `settings.update(change)`, one Rust
+  command that reads the file, merges the change, and writes.** The write
+  goes to a temporary file renamed over the old one, and updates run one
+  at a time. A change that names no setting, or a value its setting cannot
+  hold, is refused whole and says which. Every write keeps the keys this
+  version does not know, as a note keeps its extra lines. Refused: the
+  page writing the file through the file system plugin, a second writer.
 - **`settings.json` is one flat object, and every key has a default.** A
-  key reads `group.name`, as in `transcription.server.baseUrl`; a typebox
-  schema in `data/settings.ts` holds each key's type and default, and the
-  `Settings` type comes from it. A missing file or a mistyped value reads
-  as the default, so no screen handles a missing key, and one bad value
-  costs one setting. Both transcription providers stay in the file while
-  `transcription.provider` names the one in use; code asks `transcriber()`
-  and gets exactly one of the two. Refused: nested groups with optional
-  fields, where changing one value meant rewriting its group and "not set
-  up" was a missing key; and a union in the file, which would forget the
-  server's address on a switch to the on-device model, though cleanup
-  still needs it.
+  key reads `group.name`, as in `transcription.server.baseUrl`. A missing
+  file or a mistyped value reads as the default, so no screen handles a
+  missing key, and one bad value costs one setting: Rust checks each key on
+  its own (`fits` in `settings.rs`), since reading the whole file into the
+  struct at once would turn one bad value into every default. A file that
+  is not JSON is an error and is never written over. Both transcription
+  providers stay in the file while `transcription.provider` names the one
+  in use; code asks `transcriber()`, which is Rust's too, and gets exactly
+  one of the two. Refused: nested groups with optional fields, where
+  changing one value meant rewriting its group and "not set up" was a
+  missing key; and a union in the file, which would forget the server's
+  address on a switch to the on-device model, though cleanup still needs
+  it.
 - **Recordings are kept forever unless a number of days is chosen.**
   `recordings.keepDays` is null or a count of days; an older recording is
   deleted, note and audio, after the next take and when the app opens. A
@@ -511,7 +524,7 @@ apply again so the model cannot undo them.
   through `perform`, which answers nothing. The pill reads the state sent
   by the main window and sends back the name of the action to run. An outside
   action takes input, and only the `whispering` command or an agent runs it,
-  through `call`: `set` takes any setting defined in `data/settings.ts`
+  through `call`: `set` takes any setting Rust's `Settings` defines
   but the shortcuts, which change only on the Shortcuts screen, where a
   chord is checked as it is pressed, and `transcribe-file` answers a
   file's text alone through `textOf` and never copies, pastes or saves, so
