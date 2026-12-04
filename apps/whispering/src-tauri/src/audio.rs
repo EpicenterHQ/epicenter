@@ -10,7 +10,7 @@ use serde::Deserialize;
 
 /// What to transcribe, as the page names it:
 /// `{ "kind": "recording", "id": ... }` or `{ "kind": "file", "path": ... }`.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum AudioSource {
     /// The recording `id`'s audio, `<id>.webm` in `recordings/`.

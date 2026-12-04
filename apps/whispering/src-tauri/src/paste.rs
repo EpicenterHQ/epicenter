@@ -64,6 +64,7 @@ const ACCESSIBILITY_SETTINGS: &str =
 /// Whether a paste can land: on a Mac, whether Accessibility is granted now.
 /// Windows and Linux need no permission.
 #[tauri::command]
+#[specta::specta]
 pub fn paste_allowed() -> bool {
     #[cfg(target_os = "macos")]
     // SAFETY: a C function that takes nothing and reads the process's grant.
@@ -76,6 +77,7 @@ pub fn paste_allowed() -> bool {
 /// lists Whispering under Accessibility, and System Settings opens there.
 /// Elsewhere there is nothing to allow.
 #[tauri::command]
+#[specta::specta]
 pub fn paste_ask<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {

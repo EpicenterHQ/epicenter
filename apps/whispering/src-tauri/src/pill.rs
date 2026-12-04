@@ -93,6 +93,7 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
 /// Show the pill's window at the bottom centre of the screen with the
 /// pointer, or hide it. It never takes focus from the app in front.
 #[tauri::command]
+#[specta::specta]
 pub fn pill_show(app: AppHandle, shown: bool) -> Result<(), String> {
     let window = app
         .get_webview_window(LABEL)

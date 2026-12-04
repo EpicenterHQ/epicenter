@@ -6,36 +6,11 @@ use std::{
 
 fn main() {
     link_runtime();
-    // Declaring the app's own commands makes each `allow-<command>` the one
-    // permission that lets a window call it (`capabilities/whispering.json`).
-    let manifest = tauri_build::AppManifest::new().commands(&[
-        "files_read",
-        "files_size",
-        "files_reveal",
-        "recordings_list",
-        "recording_finish",
-        "recording_transcribe",
-        "recording_edit",
-        "recording_delete",
-        "recordings_delete_older",
-        "transcribe_file",
-        "key_set",
-        "key_exists",
-        "settings_read",
-        "settings_update",
-        "settings_transcriber",
-        "pill_show",
-        "shortcuts_set",
-        "autostart_enabled",
-        "autostart_set",
-        "pause_playback",
-        "resume_playback",
-        "paste_allowed",
-        "paste_ask",
-        "outside_listen",
-        "outside_send",
-    ]);
-    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
+    // No `AppManifest` and no `permissions/` directory: an app that declares
+    // no commands of its own has no app ACL, so Tauri lets every local window
+    // call every app command and refuses them all to a remote page
+    // (README, "Every window can call every app command").
+    tauri_build::try_build(tauri_build::Attributes::new())
         .expect("failed to build Whispering's Tauri manifest");
 }
 

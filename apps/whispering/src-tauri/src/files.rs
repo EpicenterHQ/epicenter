@@ -40,6 +40,7 @@ pub fn recordings_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String>
 /// The text of each file of `paths` in the folder that is there, by path; a
 /// missing one is left out.
 #[tauri::command]
+#[specta::specta]
 pub async fn files_read<R: Runtime>(
     app: AppHandle<R>,
     paths: Vec<String>,
@@ -53,6 +54,7 @@ pub async fn files_read<R: Runtime>(
 /// How many bytes the files directly in `dir`, a directory in the folder,
 /// hold. A directory that is not there holds none.
 #[tauri::command]
+#[specta::specta]
 pub async fn files_size<R: Runtime>(app: AppHandle<R>, dir: String) -> Result<u64, String> {
     if !is_plain(&dir) {
         return Err(format!(
@@ -82,6 +84,7 @@ pub fn size(dir: &Path) -> Result<u64, String> {
 
 /// Show Whispering's folder in the system's file manager.
 #[tauri::command]
+#[specta::specta]
 pub fn files_reveal<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
     let dir = data_dir(&app)?;
