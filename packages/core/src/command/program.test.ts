@@ -79,10 +79,21 @@ test('serve refuses a ui that is not an absolute path, or that is the home or ho
 		'/home/owner/data',
 		'/home/owner/data/pages',
 		'/home/owner/data/../data/x',
+		// A name that starts with two dots is still a folder in data/.
+		'/home/owner/data/..drafts',
+		'/home/owner/data/..x/dist',
 	])
 		expect(withUi(ui)).toEqual(refused);
 	// A sibling whose name starts like data/ is not inside it.
 	expect(withUi('/home/owner/database-ui')).toEqual([]);
+	expect(withUi('/home/owner/..dist')).toEqual([]);
+	// A home whose own name starts with two dots is still inside its parent.
+	expect(
+		programOf(
+			{ apps: { a: { description: 'A', actions: { count }, ui: '/srv' } } },
+			'/srv/..home',
+		).problem,
+	).toContain('must be a build folder');
 });
 
 test('serve follows links before deciding a ui holds the home or its records', async () => {
@@ -96,6 +107,9 @@ test('serve follows links before deciding a ui holds the home or its records', a
 		await mkdir(join(home, 'apps', 'a', 'ui', 'dist'), { recursive: true });
 		await symlink(join(home, 'data'), join(base, 'to-data'));
 		await symlink(home, join(base, 'to-home'));
+		// A link in data/ that leads out, as to another disk: a ui written under data/ is still in it.
+		await mkdir(join(base, 'disk', 'clips'), { recursive: true });
+		await symlink(join(base, 'disk', 'clips'), join(home, 'data', 'clips'));
 		const problemOf = (ui: string) =>
 			programOf(
 				{ apps: { a: { description: 'A', actions: { count }, ui } } },
@@ -109,8 +123,31 @@ test('serve follows links before deciding a ui holds the home or its records', a
 			join(base, 'to-data'),
 			join(base, 'to-data', 'pages'),
 			join(base, 'to-home'),
+			join(home, 'data', 'clips'),
 		])
 			expect(problemOf(ui)).toContain('must be a build folder');
+		// A data/ that is itself a link out of the home: the folder around where it leads is refused.
+		const linked = join(base, 'linked');
+		await mkdir(join(linked, 'home'), { recursive: true });
+		await mkdir(join(linked, 'disk', 'records'), { recursive: true });
+		await symlink(
+			join(linked, 'disk', 'records'),
+			join(linked, 'home', 'data'),
+		);
+		expect(
+			programOf(
+				{
+					apps: {
+						a: {
+							description: 'A',
+							actions: { count },
+							ui: join(linked, 'disk'),
+						},
+					},
+				},
+				join(linked, 'home'),
+			).problem,
+		).toContain('must be a build folder');
 	} finally {
 		await rm(base, { recursive: true, force: true });
 	}

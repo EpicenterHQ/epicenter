@@ -4,7 +4,8 @@
  */
 
 import { readdir, realpath, stat } from 'node:fs/promises';
-import { join, relative, sep } from 'node:path';
+import { join, relative } from 'node:path';
+import { within } from './program.ts';
 
 /**
  * Whether a path may be shown. No name in it starts with a dot, which hides
@@ -54,8 +55,8 @@ export async function showFile(folder: string, pathname: string) {
 		if (!isShown(asked)) return undefined;
 		const home = await realpath(folder);
 		const path = await realpath(join(home, asked));
-		const inHome = path === home || path.startsWith(home + sep);
-		if (!isShown(inHome ? relative(home, path) : path)) return undefined;
+		if (!isShown(within(home, path) ? relative(home, path) : path))
+			return undefined;
 		const found = await stat(path);
 		if (found.isFile()) {
 			const file = Bun.file(path);

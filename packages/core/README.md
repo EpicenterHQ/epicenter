@@ -418,10 +418,15 @@ a rule here in the same pull request as the code.
   is a grant, and a grant is written in the program, not inferred from where
   a folder sits. Naming it lets two apps made by one function share a build,
   lets a UI live wherever its app's code does, and means a folder no app
-  names is never trusted. Serve refuses the home and anything in or around
-  its `data/`, where attachments and agents' files land, when loading and
-  again on each request, since links are followed and one can change while
-  serve runs. A link in the folder is followed only while it stays inside.
+  names is never trusted. Serve refuses a folder that holds the home's
+  `data/` or sits in it, where attachments and agents' files land, whether
+  the path is written that way or a link leads there; that covers the home
+  itself. It judges the path the app names: it does not search `data/` for a
+  link that leads into a UI folder. It asks when loading, where the owner hears of it, and again on
+  each request, since a link can change while serve runs: that catches a
+  link that stands, not one swapped in the instant of a request, which only
+  someone who can already write the build folder could do. A link in the
+  folder is followed only while it stays inside.
   Refused (until 2026-12-04, when it blocked one function serving two apps):
   finding `apps/<app>/ui/dist/` by the app's name.
 - **A UI page's scripts come only from its own address, and every other

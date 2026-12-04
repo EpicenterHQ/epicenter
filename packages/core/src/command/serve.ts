@@ -45,7 +45,7 @@
 import { realpathSync } from 'node:fs';
 import { realpath, stat } from 'node:fs/promises';
 import { isIP } from 'node:net';
-import { resolve, sep } from 'node:path';
+import { join } from 'node:path';
 import { pipeline, Readable } from 'node:stream';
 import { createGzip, constants as zlib } from 'node:zlib';
 import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
@@ -63,7 +63,7 @@ import type { Home } from './home.ts';
 import { lockHome } from './home-lock.ts';
 import { createMcp } from './mcp.ts';
 import { stderrJsonLines, writeErr } from './output.ts';
-import { holdsRecords, loadProgram, type Program } from './program.ts';
+import { holdsRecords, loadProgram, type Program, within } from './program.ts';
 import { callAction } from './run.ts';
 import { startSchedules } from './schedules.ts';
 
@@ -202,21 +202,6 @@ function offeredToMcp(program: Program): Program {
 }
 
 /**
- * The file an encoded URL path names under `root`, or undefined when it is
- * malformed or leaves `root`. The URL parser removes a plain `..`, but
- * decoding turns `..%2F` into one, so this check is what keeps `.env` out of
- * reach. A link inside `root` is the owner's and is followed.
- */
-function inside(root: string, encoded: string) {
-	try {
-		const path = resolve(root, decodeURIComponent(encoded));
-		return path.startsWith(root + sep) ? path : undefined;
-	} catch {
-		return undefined;
-	}
-}
-
-/**
  * A UI page's policy. Another site may not frame it and trick a click. Its
  * scripts, workers included, come only from its own folder's address, so a
  * script saved anywhere else in the home, which `/files/` would send from
@@ -236,9 +221,12 @@ const uiPolicy = (host: string, app: string) =>
 
 /**
  * The built file `encoded` names in the UI folder `ui`, or 404 when there is
- * none or the folder now holds the home `home`'s records. A link is followed
- * only while it stays in that folder, so a link cannot make a file elsewhere
- * in the home a trusted page.
+ * none or the folder now holds the home `home`'s records. Where the folder
+ * leads is found once, and that one answer is both checked and served from.
+ * The URL parser removes a plain `..`, but decoding turns `..%2F` into one,
+ * so the file's links are followed too and it is sent only while it stays in
+ * that folder: neither a `..` nor a link can make a file elsewhere in the
+ * home a trusted page.
  */
 async function sendUi(
 	ui: string,
@@ -246,21 +234,18 @@ async function sendUi(
 	encoded: string,
 	policy: string,
 ) {
-	if (holdsRecords(ui, home)) return notFound();
-	// `resolve` drops a trailing slash, which `inside` would otherwise never match.
-	const path = inside(resolve(ui), encoded);
-	if (path === undefined) return notFound();
-	const [real, root] = await Promise.all([
-		realpath(path).catch(() => undefined),
-		realpath(ui).catch(() => undefined),
-	]);
-	if (real === undefined || root === undefined) return notFound();
-	if (!real.startsWith(root + sep)) return notFound();
-	const found = await stat(real).catch(() => undefined);
-	if (!found?.isFile()) return notFound();
-	return new Response(Bun.file(real), {
-		headers: { 'content-security-policy': policy },
-	});
+	try {
+		const root = await realpath(ui);
+		if (holdsRecords(ui, home, root)) return notFound();
+		const file = await realpath(join(root, decodeURIComponent(encoded)));
+		if (!within(root, file) || !(await stat(file)).isFile()) return notFound();
+		return new Response(Bun.file(file), {
+			headers: { 'content-security-policy': policy },
+		});
+	} catch {
+		// Malformed, or not there.
+		return notFound();
+	}
 }
 
 /**
