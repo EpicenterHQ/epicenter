@@ -29,8 +29,8 @@ export const FAILURES: {
 	[N in DictationFailure['name']]: Omit<Failure<N>, 'name'>[];
 } = {
 	RecordingNotStarted: [
-		{ message: 'No microphone was found', denied: false, fix: MICROPHONE },
-		{ message: 'Microphone access is off', denied: true, fix: undefined },
+		{ message: 'No microphone was found', fix: MICROPHONE },
+		{ message: 'Microphone access is off', fix: undefined },
 	],
 	RecordingNotFinished: [{ message: 'The recorder stopped answering' }],
 	RecordingNotStopped: [{ message: 'The recorder stopped answering' }],
@@ -56,11 +56,11 @@ export const FAILURES: {
 			fix: TRANSCRIPTION,
 		},
 	],
-	NoSpeech: [{ message: 'No speech heard' }],
+	NoSpeech: [{ message: 'No speech was heard.' }],
 	TranscriptNotSaved: [{ message: 'No space left on the disk' }],
 	TranscriptNotCopied: [
 		{
-			message: 'the clipboard is busy',
+			message: 'The clipboard is busy',
 		},
 	],
 };
@@ -137,7 +137,7 @@ export const RESULT_SAMPLES: ResultSample[] = [
 				label: `no speech, ended by ${ended}`,
 				result: {
 					kind: 'failed',
-					error: { name: 'NoSpeech', message: 'No speech heard' },
+					error: { name: 'NoSpeech', message: 'No speech was heard.' },
 					ended,
 				},
 			},

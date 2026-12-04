@@ -428,10 +428,9 @@ apply again so the model cannot undo them.
   day it happens.
 - **A shown reason is one short sentence, and the banner is at most two
   lines.** A result is a title and at most one reason, short enough for
-  one line at the banner's width (about 60 characters). Every word
-  Whispering writes for a result is in `take-result.ts`: an error in
-  `dictation.svelte.ts` carries the step's name, the cause's own message
-  and where to fix it. When a
+  one line at the banner's width (about 60 characters). `take-result.ts` holds each
+  result's title, and the reason under it is the error's own message
+  from `dictation.svelte.ts`. When a
   take has several reasons, `showResult` gives the first that explains
   its title and drops the rest. When the microphone ended a take and
   finishing or saving the recording then failed, the reason is the

@@ -97,62 +97,19 @@ const ENDED_EXPLAINS: ReadonlySet<DictationFailure['name']> = new Set([
 	'RecordingNotSaved',
 ]);
 
-/**
- * The message of each failure that has no cause to quote. An error must
- * carry one, and the `whispering` command prints it, so `dictation.svelte.ts`
- * takes it from here.
- */
-export const CAUSELESS = {
-	NoTranscriber: 'No transcription server is set.',
+/** What each failure is called. Its reason is the error's own message. */
+const FAILED: Record<DictationFailure['name'], string> = {
+	RecordingNotStarted: 'Could not start recording',
+	RecordingNotFinished: 'Could not finish the recording',
+	RecordingNotStopped: 'Could not stop the recording',
+	RecordingNotSaved: 'Could not save the recording',
+	RecordingNotDeleted: 'Could not discard the recording',
+	NoTranscriber: 'Recording kept, no text',
+	NotTranscribed: 'Could not transcribe',
 	NoSpeech: 'No speech heard',
-} as const;
-
-/**
- * What each failure is called, and its reason where Whispering words one.
- * Without `reason`, the reason is the cause's own message.
- */
-const FAILED: {
-	[Name in DictationFailure['name']]: {
-		label: string;
-		reason?: (
-			error: Extract<DictationFailure, { name: Name }>,
-		) => string | undefined;
-	};
-} = {
-	RecordingNotStarted: {
-		label: 'Could not start recording',
-		// Run from a terminal, the app is no signed bundle, so macOS asks the terminal's access.
-		reason: ({ message, denied }) =>
-			import.meta.env.DEV && denied
-				? `${message}. In development macOS counts the terminal that started the app: allow it in System Settings > Privacy & Security > Microphone, then start the app again`
-				: message,
-	},
-	RecordingNotFinished: { label: 'Could not finish the recording' },
-	RecordingNotStopped: { label: 'Could not stop the recording' },
-	RecordingNotSaved: { label: 'Could not save the recording' },
-	RecordingNotDeleted: { label: 'Could not discard the recording' },
-	NoTranscriber: {
-		label: 'Recording kept, no text',
-		reason: () => CAUSELESS.NoTranscriber,
-	},
-	NotTranscribed: { label: 'Could not transcribe' },
-	// "No speech heard" is the whole of it.
-	NoSpeech: { label: CAUSELESS.NoSpeech, reason: () => undefined },
-	TranscriptNotSaved: { label: 'Could not save the transcript' },
-	TranscriptNotCopied: {
-		label: 'Could not copy the transcript',
-		reason: ({ message }) => `Saved, but not copied: ${message}`,
-	},
+	TranscriptNotSaved: 'Could not save the transcript',
+	TranscriptNotCopied: 'Saved, not copied',
 };
-
-/** Why `error` happened, as a person reads it; undefined when its name says it all. */
-function reasonOf(error: DictationFailure): string | undefined {
-	const words = FAILED[error.name] as {
-		reason?: (error: DictationFailure) => string | undefined;
-	};
-	if (words.reason) return words.reason(error);
-	return error.message;
-}
 
 /** What Settings is missing, as the label of a transcription failure. */
 const MISSING = { key: 'Needs a key', model: 'Needs a model' };
@@ -191,9 +148,12 @@ export function showResult(result: TakeResult): Shown {
 					(error.name === 'NotTranscribed' &&
 						error.missing &&
 						MISSING[error.missing]) ||
-					FAILED[error.name].label,
+					FAILED[error.name],
+				// "No speech heard" is the whole of it.
 				...reason(
-					ended && ENDED_EXPLAINS.has(error.name) ? undefined : reasonOf(error),
+					error.name === 'NoSpeech' || (ended && ENDED_EXPLAINS.has(error.name))
+						? undefined
+						: error.message,
 				),
 				fix: 'fix' in error ? error.fix : undefined,
 			};

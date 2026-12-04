@@ -105,7 +105,7 @@ test('a take the microphone ended says so, however it went on', () => {
 	).toEqual({ tone: 'busy', label: 'Transcribing', ...kept });
 	expect(
 		showResult({
-			...failed({ name: 'NoSpeech', message: 'No speech heard' }),
+			...failed({ name: 'NoSpeech', message: 'No speech was heard.' }),
 			ended: 'storageFailed',
 		}).brief,
 	).toBe('Disk full. Audio kept.');
@@ -142,7 +142,7 @@ test('a recording step the microphone cut short says the microphone, not the rec
 
 test('no speech warns with nothing more to read', () => {
 	expect(
-		showResult(failed({ name: 'NoSpeech', message: 'No speech heard' })),
+		showResult(failed({ name: 'NoSpeech', message: 'No speech was heard.' })),
 	).toEqual({ tone: 'warn', label: 'No speech heard' });
 });
 
@@ -198,8 +198,8 @@ test('a failed step is bad, named for the step, and gives its own message', () =
 		),
 	).toEqual({
 		tone: 'bad',
-		label: 'Could not copy the transcript',
-		detail: 'Saved, but not copied: denied.',
+		label: 'Saved, not copied',
+		detail: 'denied.',
 	});
 });
 
@@ -217,12 +217,7 @@ test('a microphone that would not open offers its settings', () => {
 	const fix = { label: 'Open settings', href: '/settings/microphone' };
 	expect(
 		showResult(
-			failed({
-				name: 'RecordingNotStarted',
-				message: 'No microphone',
-				denied: false,
-				fix,
-			}),
+			failed({ name: 'RecordingNotStarted', message: 'No microphone', fix }),
 		).fix,
 	).toEqual(fix);
 });

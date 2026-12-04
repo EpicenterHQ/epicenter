@@ -71,12 +71,7 @@ import {
 	textFilesQueries,
 } from './queries';
 import { sounds } from './sounds';
-import {
-	CAUSELESS,
-	type NotCleaned,
-	type Outcome,
-	type TakeResult,
-} from './take-result';
+import type { NotCleaned, Outcome, TakeResult } from './take-result';
 import type { Server } from './transcription-server';
 
 /** A hold-to-talk press shorter than this is not a take. */
@@ -116,15 +111,13 @@ const microphoneFix = (cause: RecorderError) =>
 
 /**
  * Each dictation error names the step that failed and carries facts: the
- * cause's own message (`CAUSELESS` when there is no cause) and where to fix it. The
+ * cause's own message, or a plain one when there is no cause, and where to fix it. The
  * words a person reads are `take-result.ts`'s.
  */
 export const DictationError = defineErrors({
 	/** The microphone did not open for a take. */
 	RecordingNotStarted: ({ cause }: { cause: RecorderError }) => ({
 		message: extractErrorMessage(cause),
-		/** Whether the system refused microphone access. */
-		denied: cause.name === 'PermissionDenied',
 		fix: microphoneFix(cause),
 	}),
 	/** The recorder did not hand back a take that was stopping to be kept. */
@@ -145,7 +138,7 @@ export const DictationError = defineErrors({
 	}),
 	/** Neither a model on this computer nor a server is set up. The recording is kept. */
 	NoTranscriber: () => ({
-		message: CAUSELESS.NoTranscriber,
+		message: 'No transcription server is set.',
 		fix: SERVER_SETTINGS,
 	}),
 	/**
@@ -162,7 +155,7 @@ export const DictationError = defineErrors({
 		};
 	},
 	/** The take held no speech. The recording is kept. */
-	NoSpeech: () => ({ message: CAUSELESS.NoSpeech }),
+	NoSpeech: () => ({ message: 'No speech was heard.' }),
 	/** The transcript could not be saved. The recording is kept. */
 	TranscriptNotSaved: ({ cause }: { cause: unknown }) => ({
 		message: extractErrorMessage(cause),
