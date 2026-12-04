@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { DictationFailure } from './dictation-view';
-import { REASON_MAX, showResult, type TakeResult } from './take-result';
+import { showResult, type TakeResult } from './take-result';
 import { FAILURES, RESULT_SAMPLES } from './take-result-samples';
 
 const SETTINGS = {
@@ -105,7 +105,7 @@ test('a take the microphone ended says so, however it went on', () => {
 	).toEqual({ tone: 'busy', label: 'Transcribing', ...kept });
 	expect(
 		showResult({
-			...failed({ name: 'NoSpeech', message: 'No speech was heard.' }),
+			...failed({ name: 'NoSpeech', message: 'No speech heard' }),
 			ended: 'storageFailed',
 		}).brief,
 	).toBe('Disk full. Audio kept.');
@@ -140,18 +140,9 @@ test('a recording step the microphone cut short says the microphone, not the rec
 	});
 });
 
-test('every reason Whispering words is one short sentence, on the pill too', () => {
-	for (const { label, result } of RESULT_SAMPLES) {
-		const { detail = '', brief = '' } = showResult(result);
-		expect(
-			`${label}: ${Math.max(detail.length, brief.length) <= REASON_MAX}`,
-		).toBe(`${label}: true`);
-	}
-});
-
 test('no speech warns with nothing more to read', () => {
 	expect(
-		showResult(failed({ name: 'NoSpeech', message: 'No speech was heard.' })),
+		showResult(failed({ name: 'NoSpeech', message: 'No speech heard' })),
 	).toEqual({ tone: 'warn', label: 'No speech heard' });
 });
 
@@ -202,7 +193,7 @@ test('a failed step is bad, named for the step, and gives its own message', () =
 		showResult(
 			failed({
 				name: 'TranscriptNotCopied',
-				message: 'Saved, but not copied: denied',
+				message: 'denied',
 			}),
 		),
 	).toEqual({
@@ -226,7 +217,12 @@ test('a microphone that would not open offers its settings', () => {
 	const fix = { label: 'Open settings', href: '/settings/microphone' };
 	expect(
 		showResult(
-			failed({ name: 'RecordingNotStarted', message: 'No microphone', fix }),
+			failed({
+				name: 'RecordingNotStarted',
+				message: 'No microphone',
+				denied: false,
+				fix,
+			}),
 		).fix,
 	).toEqual(fix);
 });

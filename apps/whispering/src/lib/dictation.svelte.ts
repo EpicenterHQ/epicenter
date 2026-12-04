@@ -71,7 +71,12 @@ import {
 	textFilesQueries,
 } from './queries';
 import { sounds } from './sounds';
-import type { NotCleaned, Outcome, TakeResult } from './take-result';
+import {
+	CAUSELESS,
+	type NotCleaned,
+	type Outcome,
+	type TakeResult,
+} from './take-result';
 import type { Server } from './transcription-server';
 
 /** A hold-to-talk press shorter than this is not a take. */
@@ -110,17 +115,16 @@ const microphoneFix = (cause: RecorderError) =>
 		: undefined;
 
 /**
- * Each dictation error names the step that failed. Its message says what
- * went wrong at that step.
+ * Each dictation error names the step that failed and carries facts: the
+ * cause's own message (`CAUSELESS` when there is no cause) and where to fix it. The
+ * words a person reads are `take-result.ts`'s.
  */
 export const DictationError = defineErrors({
 	/** The microphone did not open for a take. */
 	RecordingNotStarted: ({ cause }: { cause: RecorderError }) => ({
-		message:
-			// Run from a terminal, the app is no signed bundle, so macOS asks the terminal's access.
-			import.meta.env.DEV && cause.name === 'PermissionDenied'
-				? `${extractErrorMessage(cause)}. In development macOS counts the terminal that started the app: allow it in System Settings > Privacy & Security > Microphone, then start the app again`
-				: extractErrorMessage(cause),
+		message: extractErrorMessage(cause),
+		/** Whether the system refused microphone access. */
+		denied: cause.name === 'PermissionDenied',
 		fix: microphoneFix(cause),
 	}),
 	/** The recorder did not hand back a take that was stopping to be kept. */
@@ -141,7 +145,7 @@ export const DictationError = defineErrors({
 	}),
 	/** Neither a model on this computer nor a server is set up. The recording is kept. */
 	NoTranscriber: () => ({
-		message: 'No transcription server is set.',
+		message: CAUSELESS.NoTranscriber,
 		fix: SERVER_SETTINGS,
 	}),
 	/**
@@ -158,14 +162,14 @@ export const DictationError = defineErrors({
 		};
 	},
 	/** The take held no speech. The recording is kept. */
-	NoSpeech: () => ({ message: 'No speech was heard.' }),
+	NoSpeech: () => ({ message: CAUSELESS.NoSpeech }),
 	/** The transcript could not be saved. The recording is kept. */
 	TranscriptNotSaved: ({ cause }: { cause: unknown }) => ({
 		message: extractErrorMessage(cause),
 	}),
 	/** The transcript is saved, and the clipboard refused it. */
 	TranscriptNotCopied: ({ cause }: { cause: unknown }) => ({
-		message: `Saved, but not copied: ${extractErrorMessage(cause)}`,
+		message: extractErrorMessage(cause),
 	}),
 });
 /** A dictation call's answer. */

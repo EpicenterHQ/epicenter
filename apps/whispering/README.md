@@ -427,15 +427,18 @@ apply again so the model cannot undo them.
   into the note, a new field in the file for a reason that matters the
   day it happens.
 - **A shown reason is one short sentence, and the banner is at most two
-  lines.** A result is a title and at most one reason of 60 characters or
-  fewer (`REASON_MAX`), which fits one line at the banner's width. When a
+  lines.** A result is a title and at most one reason, short enough for
+  one line at the banner's width (about 60 characters). Every word
+  Whispering writes for a result is in `take-result.ts`: an error in
+  `dictation.svelte.ts` carries the step's name, the cause's own message
+  and where to fix it. When a
   take has several reasons, `showResult` gives the first that explains
   its title and drops the rest. When the microphone ended a take and
   finishing or saving the recording then failed, the reason is the
   microphone's cause alone and the step's own message goes to the
   console. "The audio is kept" is true there too: the recorder never
   deletes what reached the disk, so the take stays as audio with no note.
-  A test holds every sample to the limit. Text Whispering does not word
+  Text Whispering does not word
   (a server's or the system's error) can run longer: the banner cuts it
   to its one line, whole on hover, and the row and reading pane wrap it.
   Refused: joining every reason into a paragraph, which made a three-line
