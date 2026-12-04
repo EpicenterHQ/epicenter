@@ -10,7 +10,7 @@ import {
 } from 'bun:test';
 import { plugin } from 'bun';
 import { compileModule } from 'svelte/compiler';
-import { Ok } from 'wellcrafted/result';
+import { Err, Ok } from 'wellcrafted/result';
 import { expectOk } from 'wellcrafted/testing';
 import type { dictation as Dictation } from './dictation.svelte';
 import { copyText } from './platform/clipboard.ts';
@@ -40,17 +40,22 @@ plugin({
 	},
 });
 
-/** A promise and the function that settles it. */
+/** A promise and the functions that settle it. */
 function later<T>() {
 	let settle!: (value: T) => void;
-	const promise = new Promise<T>((done) => {
+	let fail!: (thrown: Error) => void;
+	const promise = new Promise<T>((done, reject) => {
 		settle = done;
+		fail = reject;
 	});
-	return { promise, settle };
+	return { promise, settle, fail };
 }
 
 /** Let every pending promise callback run. */
 const settled = () => new Promise((done) => setTimeout(done, 0));
+
+/** Whether the next writes fail. */
+let diskFull = false;
 
 const stored = new Map<string, string>([
 	[
@@ -81,6 +86,8 @@ const files = {
 			),
 		),
 	write: async (path: string, contents: string) => {
+		if (diskFull)
+			return Err({ name: 'WriteFailed', message: 'The disk is full' });
 		stored.set(path, contents);
 		return Ok(undefined);
 	},
@@ -160,6 +167,7 @@ afterAll(() => {
 beforeEach(() => {
 	opening = undefined;
 	closing = undefined;
+	diskFull = false;
 	testRecorder.start.mockClear();
 	copied.length = 0;
 });
@@ -283,25 +291,170 @@ test('a take transcribed first waits for the earlier take to reach the clipboard
 	expect(copied).toEqual(['first', 'second']);
 });
 
-test('an interrupted recording sends an ended notice and keeps the take', async () => {
-	const notices: unknown[] = [];
-	const stopTelling = dictation.onNotice((notice) => notices.push(notice));
-	try {
-		expectOk(await dictation.toggle());
-		const id = activeId;
-		onEnded('deviceDisconnected');
-		await settled();
+test('an interrupted recording keeps the take, and its result says why it ended', async () => {
+	expectOk(await dictation.toggle());
+	const id = activeId;
+	onEnded('deviceDisconnected');
+	await settled();
 
-		expect(notices).toContainEqual({
-			kind: 'ended',
-			reason: 'deviceDisconnected',
-		});
-		expect(dictation.take()).toEqual({ kind: 'idle' });
-		heard.get(id)?.settle('what was recorded');
-		await settled();
-		expect(stored.get(`recordings/${id}.md`)).toContain('what was recorded');
-		expect(copied).toEqual(['what was recorded']);
-	} finally {
-		stopTelling();
-	}
+	expect(dictation.take()).toEqual({ kind: 'idle' });
+	expect(dictation.result(id)).toEqual({
+		kind: 'transcribing',
+		cleaning: false,
+		ended: 'deviceDisconnected',
+	});
+	heard.get(id)?.settle('what was recorded');
+	await settled();
+	expect(stored.get(`recordings/${id}.md`)).toContain('what was recorded');
+	expect(copied).toEqual(['what was recorded']);
+	expect(dictation.result(id)).toEqual({
+		kind: 'delivered',
+		to: 'clipboard',
+		ended: 'deviceDisconnected',
+	});
+	expect(dictation.outcome()).toMatchObject({ id, kind: 'delivered' });
+});
+
+test("a take with no speech fails as the outcome and as its recording's result", async () => {
+	expectOk(await dictation.toggle());
+	expectOk(await dictation.toggle());
+	const id = activeId;
+	await settled();
+	heard.get(id)?.settle('');
+	await settled();
+
+	expect(dictation.result(id)).toMatchObject({
+		kind: 'failed',
+		error: { name: 'NoSpeech' },
+	});
+	expect(dictation.outcome()).toMatchObject({ id, kind: 'failed' });
+	expect(copied).toEqual([]);
+});
+
+test("an earlier take that lands later does not cover a newer take's failure", async () => {
+	expectOk(await dictation.toggle());
+	const first = activeId;
+	expectOk(await dictation.toggle());
+	expectOk(await dictation.toggle());
+	const second = activeId;
+	expectOk(await dictation.toggle());
+	await settled();
+
+	// The second take fails while the first is still with the model.
+	heard.get(second)?.settle('');
+	await settled();
+	expect(dictation.outcome()).toMatchObject({
+		id: second,
+		kind: 'failed',
+		error: { name: 'NoSpeech' },
+	});
+
+	heard.get(first)?.settle('first');
+	await settled();
+	expect(copied).toEqual(['first']);
+	expect(dictation.result(first)).toMatchObject({ kind: 'delivered' });
+	expect(dictation.outcome()).toMatchObject({
+		id: second,
+		kind: 'failed',
+		error: { name: 'NoSpeech' },
+	});
+});
+
+test('a take whose note cannot be written fails as an outcome with no recording', async () => {
+	expectOk(await dictation.toggle());
+	diskFull = true;
+	const { error } = await dictation.toggle();
+	const id = activeId;
+
+	expect(error?.name).toBe('RecordingNotSaved');
+	expect(dictation.outcome()).toMatchObject({
+		kind: 'failed',
+		error: { name: 'RecordingNotSaved' },
+	});
+	expect(dictation.outcome()?.id).toBeUndefined();
+	expect(dictation.result(id)).toBeUndefined();
+
+	// It stays until the next take starts.
+	diskFull = false;
+	expectOk(await dictation.toggle());
+	expect(dictation.outcome()).toBeUndefined();
+});
+
+test("a person's own edit clears what became of the take", async () => {
+	expectOk(await dictation.toggle());
+	expectOk(await dictation.toggle());
+	const id = activeId;
+	await settled();
+	heard.get(id)?.settle('');
+	await settled();
+	expect(dictation.result(id)).toMatchObject({ kind: 'failed' });
+
+	dictation.forget(id);
+	expect(dictation.result(id)).toBeUndefined();
+	expect(dictation.outcome()).toBeUndefined();
+});
+
+test('a take whose step throws is settled as failed, with what was thrown', async () => {
+	expectOk(await dictation.toggle());
+	expectOk(await dictation.toggle());
+	const id = activeId;
+	await settled();
+	expect(dictation.result(id)).toMatchObject({ kind: 'transcribing' });
+
+	heard.get(id)?.fail(new Error('The model crashed'));
+	await settled();
+	expect(dictation.result(id)).toMatchObject({
+		kind: 'failed',
+		error: { name: 'NotTranscribed', message: 'The model crashed' },
+	});
+	expect(dictation.outcome()).toMatchObject({ id, kind: 'failed' });
+	expect(copied).toEqual([]);
+});
+
+test('a take whose step throws after its recording is deleted says nothing', async () => {
+	expectOk(await dictation.toggle());
+	expectOk(await dictation.toggle());
+	const id = activeId;
+	await settled();
+
+	dictation.forget(id);
+	heard.get(id)?.fail(new Error('The model crashed'));
+	await settled();
+	expect(dictation.result(id)).toBeUndefined();
+	expect(dictation.outcome()).toBeUndefined();
+});
+
+test('a take still transcribing keeps showing while the next one records', async () => {
+	expectOk(await dictation.toggle());
+	expectOk(await dictation.toggle());
+	const first = activeId;
+	await settled();
+	const transcribing = { kind: 'transcribing', cleaning: false } as const;
+	expect(dictation.result(first)).toEqual(transcribing);
+
+	// Starting the next take leaves the last one's result, and it is still the latest.
+	expectOk(await dictation.toggle());
+	expect(dictation.take()).toMatchObject({ kind: 'recording' });
+	expect(dictation.result(first)).toEqual(transcribing);
+	expect(dictation.outcome()).toEqual({ ...transcribing, id: first });
+
+	// The next take becomes the latest once it is saved, not before.
+	expectOk(await dictation.toggle());
+	await settled();
+	expect(activeId).not.toBe(first);
+	expect(dictation.outcome()).toEqual({ ...transcribing, id: activeId });
+});
+
+test('how a take ended stays on its recording, and leaves the pill when the next take starts', async () => {
+	expectOk(await dictation.toggle());
+	expectOk(await dictation.toggle());
+	const id = activeId;
+	await settled();
+	heard.get(id)?.settle('');
+	await settled();
+	expect(dictation.outcome()).toMatchObject({ id, kind: 'failed' });
+
+	expectOk(await dictation.toggle());
+	expect(dictation.outcome()).toBeUndefined();
+	expect(dictation.result(id)).toMatchObject({ kind: 'failed' });
 });

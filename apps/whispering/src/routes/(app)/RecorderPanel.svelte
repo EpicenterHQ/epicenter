@@ -4,14 +4,12 @@
 	(`VoiceWave`). Under it, one sentence says what to do now; recording,
 	the light turns red and brightens with the voice, the clock takes the
 	sentence's place, and a Stop button appears. A strip under that holds
-	the microphone it records from on the left and, on the right, what
-	became of the latest take. A take that went wrong gets a line of its own.
+	the microphone it records from. What became of a take is on its
+	recording, below the card.
 -->
 <script lang="ts">
 	import { Button } from '@epicenter/ui/button';
 	import { Spinner } from '@epicenter/ui/spinner';
-	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
-	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import SquareIcon from '@lucide/svelte/icons/square';
 	import studioMicrophone from '#lib/assets/studio-microphone.png';
 	import { getDictation } from '#lib/dictation-view.ts';
@@ -24,7 +22,6 @@
 	const dictation = getDictation();
 	const { perform } = dictation;
 	const take = $derived(dictation.take());
-	const outcome = $derived(dictation.outcome());
 	const keys = $derived(dictation.keys());
 	const busy = $derived(take.kind === 'starting' || take.kind === 'stopping');
 	const live = $derived(take.kind === 'recording');
@@ -114,33 +111,5 @@
 
 	<div class="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t px-3 py-1.5">
 		<MicrophoneSelect compact disabled={take.kind !== 'idle'} />
-		{#if outcome.kind === 'transcribing'}
-			<p class="flex items-center gap-2 px-2 text-sm text-muted-foreground" role="status">
-				<Spinner /> Transcribing the last take
-			</p>
-		{:else if outcome.kind === 'delivered'}
-			<p class="flex items-center gap-2 px-2 text-sm text-muted-foreground" role="status">
-				<CircleCheckIcon class="size-4 text-green-600 dark:text-green-400" />
-				{outcome.to === 'cursor' ? 'Pasted where you were typing' : 'Copied to the clipboard'}
-			</p>
-		{/if}
 	</div>
-
-	<!-- A take that went wrong gets its own line: it has a reason to read, and often a link. -->
-	{#if outcome.kind === 'copiedInstead' || outcome.kind === 'failed'}
-		<div class="relative border-t px-5 py-2.5 text-sm">
-			{#if outcome.kind === 'copiedInstead'}
-				<p class="flex items-center gap-2" role="status">
-					<CircleAlertIcon class="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
-					Copied instead: {outcome.why}
-				</p>
-			{:else}
-				<p class="flex flex-wrap items-center gap-2" role="alert">
-					<CircleAlertIcon class="size-4 shrink-0 text-destructive" />
-					No text from the last take: {outcome.why}
-					{#if outcome.fix}<Button variant="link" size="sm" class="h-auto p-0" href={outcome.fix.href}>{outcome.fix.label}</Button>{/if}
-				</p>
-			{/if}
-		</div>
-	{/if}
 </section>

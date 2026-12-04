@@ -147,14 +147,11 @@ export function rejectCleaned(
 	cleaned: string,
 	input: string,
 ): string | undefined {
-	if (!cleaned.trim()) return 'The cleanup model answered nothing.';
-	if (cleaned.length > 2 * input.length + 40)
-		return 'The cleanup model answered far more than was said.';
-	if (cleaned.length < 0.3 * input.length)
-		return 'The cleanup model dropped most of what was said.';
-	if (PREAMBLE.test(cleaned.trim()))
-		return 'The cleanup model answered as if in a chat.';
+	if (!cleaned.trim()) return 'Cleanup answered nothing.';
+	if (cleaned.length > 2 * input.length + 40) return 'Cleanup added too much.';
+	if (cleaned.length < 0.3 * input.length) return 'Cleanup dropped too much.';
+	if (PREAMBLE.test(cleaned.trim())) return 'Cleanup answered like a chat.';
 	if (OWN_LINES.some((line) => cleaned.includes(line) && !input.includes(line)))
-		return 'The cleanup model repeated its instructions.';
+		return 'Cleanup repeated its instructions.';
 	return undefined;
 }

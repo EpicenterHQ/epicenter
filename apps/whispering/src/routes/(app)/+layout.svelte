@@ -5,8 +5,8 @@
 	needs from the settings and `perform` for window actions. It says what
 	each global shortcut does, keeps the floating
 	pill's window told, and runs what the pill sends back. It also answers
-	the `whispering` command's calls, through the same runner and with no
-	toast.
+	the `whispering` command's calls, through the same runner. It toasts
+	only what a person clicked here; what became of a take is never a toast.
 -->
 <script lang="ts">
 	import { ConfirmationDialog } from '@epicenter/ui/confirmation-dialog';
@@ -16,28 +16,18 @@
 	import * as Tooltip from '@epicenter/ui/tooltip';
 	import { createQuery, QueryClientProvider } from '@tanstack/svelte-query';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { onDestroy } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { type CopyLatestFailure, createActions, type WindowActionName } from '#lib/actions.ts';
+	import { createActions, type WindowActionName } from '#lib/actions.ts';
 	import { dictation, SERVER_SETTINGS } from '#lib/dictation.svelte.ts';
 	import { transcriber } from '#lib/data/settings.ts';
-	import {
-		type DictationView,
-		type FailedStep,
-		type Fix,
-		type Keys,
-		type Need,
-		type Outcome,
-		setDictation,
-	} from '#lib/dictation-view.ts';
-	import { copyText } from '#lib/platform/clipboard.ts';
+	import { type DictationView, type Keys, type Need, setDictation } from '#lib/dictation-view.ts';
 	import { outside } from '#lib/platform/outside.ts';
 	import { pill } from '#lib/platform/pill.ts';
-	import type { EndedReason } from '#lib/platform/recorder.ts';
 	import { shortcuts, type ShortcutName } from '#lib/platform/shortcuts.ts';
 	import { createRun } from '#lib/run.ts';
+	import { showResult } from '#lib/take-result.ts';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
 	import { shortcutHolds } from '#lib/shortcut-holds.svelte.ts';
 	import { runQuery } from 'wellcrafted/query';
@@ -45,134 +35,27 @@
 	import AppSidebar from './AppSidebar.svelte';
 	import CommandPalette from './CommandPalette.svelte';
 	import RecordingBar from './RecordingBar.svelte';
+	import ResultAlert from './ResultAlert.svelte';
 
 	let { children } = $props();
 
-	const fixAction = (fix?: Fix) =>
-		fix && { label: fix.label, onClick: () => void goto(fix.href) };
-
-	/** What each failure an action or dictation names was doing, as a person reads it after "Could not". */
-	const DOING: Record<string, string> = {
-		RecordingNotStarted: 'start recording',
-		RecordingNotFinished: 'finish the recording',
-		RecordingNotStopped: 'stop the recording',
-		RecordingNotSaved: 'save the recording',
-		RecordingNotDeleted: 'throw the recording away',
-		OldRecordingsNotDeleted: 'delete old recordings',
-		CleanedTextNotSaved: 'save the cleaned-up text',
-		RecordingsNotRead: 'read your recordings',
-		NothingToCopy: 'copy the latest transcript',
-		TranscriptNotCopied: 'copy the transcript',
-	} satisfies Record<FailedStep | CopyLatestFailure['name'], string>;
-
-	/** Title a failure by its step when Whispering names it. */
-	function showFailure(error: { name: string; message: string; fix?: Fix } | null, title?: string) {
-		if (error === null) return;
-		const doing = DOING[error.name];
-		toast.error(doing ? `Could not ${doing}` : title ?? error.name, {
-			description: error.message,
-			action: fixAction(error.fix),
-		});
-	}
+	/** Development only: every state a take can show, at `/?states`. A release build drops the import. */
+	const loadStates = import.meta.env.DEV ? () => import('./States.svelte') : undefined;
 
 	const actions = createActions(dictation);
 	const { run, call } = createRun(actions);
 
 	/**
-	 * Run the window action `name`. Confirm a copy, or title a failure by
-	 * the step that failed when Whispering names it and by the action
-	 * otherwise.
+	 * Run the window action `name`. A take's failure is already its outcome,
+	 * which the pill and this window show, so only the copy, which a person
+	 * asks for here in the palette, gets a toast.
 	 */
 	async function perform(name: WindowActionName) {
-		const answer = await run(name);
-		if (answer.error === null) {
-			if (name === 'copy-latest') toast.success('Copied');
-			return;
-		}
-		// The pill sends a name over an event, so one this page lacks is titled by itself.
-		showFailure(answer.error, actions[name]?.description ?? name);
+		const { error } = await run(name);
+		if (name !== 'copy-latest') return;
+		if (error) toast.error('Could not copy the latest transcript', { description: error.message });
+		else toast.success('Copied');
 	}
-
-	/** Why the microphone ended a take on its own. */
-	const ENDED: Record<EndedReason, string> = {
-		deviceDisconnected: 'The microphone was disconnected.',
-		permissionRevoked: 'Microphone access was turned off.',
-		streamFailed: 'The microphone stopped working.',
-		storageFailed: 'The disk could not take any more audio.',
-	};
-
-	/** Copy a take's original words, the server's own, instead of the cleaned-up text. */
-	async function copyOriginal(text: string) {
-		const copied = await copyText(text);
-		if (copied.error) return showFailure(copied.error, 'Could not copy the original');
-		toast.success('Copied the original');
-	}
-
-	/** End a reason with a full stop, so another sentence can follow it. */
-	const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
-
-	/**
-	 * Tell a person what became of a take after the call that stopped it
-	 * returned.
-	 */
-	function showOutcome(outcome: Outcome) {
-		if (outcome.kind === 'failed') {
-			switch (outcome.reason) {
-				// The call that stopped the take, or a notice, already said so.
-				case 'notSaved':
-					return;
-				case 'noTranscriber':
-					return toast.info('Recording kept', {
-						description: 'Add a transcription server to get text after each recording.',
-						action: fixAction(outcome.fix),
-					});
-				case 'notTranscribed':
-					return toast.error('Could not transcribe', {
-						description: outcome.why,
-						action: fixAction(outcome.fix),
-					});
-				case 'noSpeech':
-					return toast.info('No speech was heard');
-				case 'transcriptNotSaved':
-					return toast.error('Could not save the transcript', { description: outcome.why });
-				case 'notCopied':
-					return toast.error('Could not copy the transcript', { description: outcome.why });
-				default:
-					return outcome.reason satisfies never;
-			}
-		}
-		if (outcome.kind !== 'delivered' && outcome.kind !== 'copiedInstead') return;
-		const { original, notCleaned } = outcome;
-		const useOriginal = original === undefined
-			? undefined
-			: { label: 'Use original', onClick: () => void copyOriginal(original) };
-		if (outcome.kind === 'copiedInstead') {
-			return toast.warning('Copied instead', {
-				description: notCleaned
-					? `${sentence(outcome.why)} Copied without cleanup. ${notCleaned.why}`
-					: outcome.why,
-				action: useOriginal ?? fixAction(notCleaned?.fix),
-			});
-		}
-		const done = outcome.to === 'cursor' ? 'Pasted' : 'Copied';
-		if (notCleaned)
-			return toast.success(`${done} without cleanup`, {
-				description: notCleaned.why,
-				action: fixAction(notCleaned.fix),
-			});
-		toast.success(done, { action: useOriginal });
-	}
-
-	// Subscribed during setup, so no notice lands before the layout listens.
-	onDestroy(
-		dictation.onNotice((notice) => {
-			if (notice.kind === 'outcome') return showOutcome(notice.outcome);
-			if (notice.kind === 'failed') return showFailure(notice.error);
-			toast.warning('Recording stopped', {
-				description: `${ENDED[notice.reason]} What was recorded is kept.`,
-			});
-		}),
-	);
 
 	/**
 	 * Settings are read into the cache before the first screen, so no page
@@ -181,7 +64,7 @@
 	 */
 	const settingsRead = runQuery(queryClient, settingsQueries.read()).then((read) => {
 		if (read.error) toastOnError(read, 'Could not read your settings');
-		else void dictation.forgetOld().then(({ error }) => showFailure(error));
+		else void dictation.forgetOld();
 	});
 
 	const settings = createQuery(() => settingsQueries.read(), () => queryClient);
@@ -247,7 +130,20 @@
 				? shortcutLabel(holdKeys, isMac())
 				: undefined,
 	});
-	const needs = $derived<Need[]>([...transcriptionNeeds, ...pasteNeed]);
+	/** Old recordings the settings no longer keep, when deleting them failed. */
+	const storageNeed = $derived.by<Need[]>(() => {
+		const why = dictation.oldNotDeleted();
+		return why === undefined
+			? []
+			: [
+					{
+						id: 'storage',
+						problem: `Old recordings could not be deleted: ${why}`,
+						fix: { label: 'Open storage settings', href: '/settings/storage' },
+					},
+				];
+	});
+	const needs = $derived<Need[]>([...transcriptionNeeds, ...pasteNeed, ...storageNeed]);
 	const view: DictationView = {
 		...dictation,
 		perform: (name) => void perform(name),
@@ -289,35 +185,39 @@
 	} satisfies Record<Exclude<ShortcutName, 'hold'>, WindowActionName>;
 	$effect(() =>
 		shortcuts.onPress((name, down) => {
-			if (name === 'hold') return void dictation.hold(down)?.then(({ error }) => showFailure(error));
+			if (name === 'hold') return void dictation.hold(down);
 			if (down) void perform(SHORTCUT[name]);
 		}),
 	);
 
-	// A call from outside runs through the same runner as a click, and is
-	// never toasted: its caller reads the answer. Listening lasts as long as
+	// A call from outside runs through the same runner as a click, and its
+	// caller reads the answer. Listening lasts as long as
 	// this page, so nothing here stops it.
 	outside.listen(call, (why) =>
 		toast.error('The whispering command cannot reach this app', { description: why }),
 	);
 
+	/** The latest take's failure, when it made no recording. */
+	const unrecorded = $derived.by(() => {
+		const outcome = dictation.outcome();
+		return dictation.take().kind === 'idle' && outcome?.id === undefined ? outcome : undefined;
+	});
+
 	const pillOn = $derived(settings.data?.['output.pill'] ?? true);
 	// The floating pill shows the take from any app and sends back what was
-	// pressed. Turned off in the settings, it is told nothing is happening.
+	// pressed. Turned off in the settings, it is told nothing is happening,
+	// and a take's result is in this window alone.
 	$effect(() => {
-		const outcome: Outcome = pillOn ? dictation.outcome() : { kind: 'none' };
 		pill.publish({
 			take: pillOn ? dictation.take() : { kind: 'idle' },
-			outcome,
+			outcome: pillOn ? dictation.outcome() : undefined,
 			level: dictation.level(),
 			silent: dictation.silent(),
-			cleaning: outcome.kind === 'transcribing' && dictation.isCleaning(outcome.id),
 		});
 	});
 	$effect(() =>
 		pill.onAction((action) => {
 			if (action.kind === 'run') void perform(action.name);
-			else if (action.kind === 'dismiss') dictation.dismiss();
 			else void goto(action.href);
 		}),
 	);
@@ -341,7 +241,19 @@
 					{#if page.url.pathname !== '/' && dictation.take().kind !== 'idle'}
 						<RecordingBar />
 					{/if}
-					{@render children()}
+					<!-- A take that made no recording has no row to say why, so every screen says it here. -->
+					{#if unrecorded}
+						<ResultAlert
+							shown={showResult(unrecorded)}
+							ondismiss={() => dictation.dismiss()}
+							banner
+						/>
+					{/if}
+					{#if loadStates && page.url.searchParams.has('states')}
+						{#await loadStates() then states}<states.default />{/await}
+					{:else}
+						{@render children()}
+					{/if}
 				</Sidebar.Inset>
 			</Sidebar.Provider>
 		{/await}
