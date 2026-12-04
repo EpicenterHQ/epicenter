@@ -10,7 +10,7 @@
  */
 
 /** A dictionary line `heard -> written`: what the server wrote, and what to write instead. */
-export type Replacement = { heard: string; written: string };
+type Replacement = { heard: string; written: string };
 
 export type Dictionary = {
 	/** Words to spell as written: the bare lines, then each replacement's `written`. */

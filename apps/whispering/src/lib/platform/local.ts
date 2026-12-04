@@ -49,18 +49,8 @@ const LocalFailure = defineErrors({
 });
 export type LocalFailure = InferErrors<typeof LocalFailure>;
 
-/**
- * What a command refused or rejected with, as a message. The plugin refuses
- * with `{ name, message }`; an IPC failure arrives as a string.
- */
-function messageOf(cause: unknown): unknown {
-	return typeof cause === 'object' && cause !== null && 'message' in cause
-		? cause.message
-		: cause;
-}
-
-const failed = (cause: unknown) =>
-	LocalFailure.Failed({ cause: messageOf(cause) });
+/** The plugin refuses with `{ name, message }`; an IPC failure arrives as a string. */
+const failed = (cause: unknown) => LocalFailure.Failed({ cause });
 
 /** Run a model command that answers nothing; its refusal is a `Failed`. */
 const act = (command: () => Promise<{ error: unknown }>) =>
@@ -111,8 +101,6 @@ export const local = {
 					language: language ?? null,
 				}),
 			catch: (cause) =>
-				isCommandError<LocalError>(cause)
-					? Err(cause)
-					: LocalFailure.Failed({ cause }),
+				isCommandError<LocalError>(cause) ? Err(cause) : failed(cause),
 		}),
 };

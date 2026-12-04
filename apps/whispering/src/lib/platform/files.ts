@@ -38,9 +38,6 @@ const SEGMENT = /^[A-Za-z0-9_-]+$/;
 /** A file's name: a directory's name, then at most one extension. */
 const NAME = /^[A-Za-z0-9_-]+(\.[A-Za-z0-9]+)?$/;
 
-/** Whether `name` is a plain file name, as a listing shows it. A temporary `<name>.md.tmp` is not. */
-const isPlainName = (name: string) => NAME.test(name);
-
 /**
  * The segments of `path` when it is a plain path in the folder: each segment
  * letters, digits, `-` and `_`, and a file's may end in one extension. No
@@ -96,7 +93,8 @@ export const files = {
 				if (dir && !(await exists(dir, { baseDir }))) return [];
 				const entries = await readDir(dir, { baseDir });
 				return entries
-					.filter((entry) => entry.isFile && isPlainName(entry.name))
+					// A temporary `<name>.md.tmp` is no plain name, so it is not listed.
+					.filter((entry) => entry.isFile && NAME.test(entry.name))
 					.map((entry) => entry.name)
 					.sort();
 			},

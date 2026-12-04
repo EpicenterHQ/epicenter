@@ -155,7 +155,7 @@ export const RESULT_SAMPLES: ResultSample[] = [
 ];
 
 /** A take as the pill hears of it. */
-export type TakeSample = { label: string; take: Take; silent?: boolean };
+type TakeSample = { label: string; take: Take; silent?: boolean };
 
 /** Every step of a take under way; `startedAt` is filled in when shown. */
 const TAKES: {
