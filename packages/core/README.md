@@ -17,7 +17,7 @@ keeps are under [Decisions](#decisions).
   epicenter.ts     the program serve imports
   .env             secrets and this computer's settings, read through process.env
   data/            record files, exports and attachments
-  apps/            code only: each app is a function of the home's data
+  apps/            code only: each app is a function epicenter.ts calls
   .epicenter/      this computer's working state, private and ignored by Git
 ```
 
