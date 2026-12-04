@@ -4,8 +4,8 @@
  *
  * Listing, writing and removing go through `tauri-plugin-fs`. Reading goes
  * through the app's own `files_read` command (`files.rs`), which reads every
- * path asked for in one call: a person can have 15,000 notes, and one call
- * each would be 15,000 round trips. A write goes to `<path>.tmp` beside the
+ * path asked for in one call. A recording's note is neither read nor
+ * written here (`notes.ts`). A write goes to `<path>.tmp` beside the
  * file and is renamed over it, so a crash mid-write leaves the old file
  * whole; a listing never shows the `.tmp`, whose name has two extensions.
  */

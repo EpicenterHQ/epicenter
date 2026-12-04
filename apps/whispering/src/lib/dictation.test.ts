@@ -16,6 +16,7 @@ import type { dictation as Dictation } from './dictation.svelte';
 import { copyText } from './platform/clipboard.ts';
 import { files as desktopFiles } from './platform/files.ts';
 import { local } from './platform/local.ts';
+import { notes as desktopNotes, type Note } from './platform/notes.ts';
 import { HEARD, recorder } from './platform/recorder.ts';
 
 // Bun 1.4.3 changes live bindings and leaves module mocks in place after this file.
@@ -23,6 +24,7 @@ const originals = {
 	copyText,
 	files: desktopFiles,
 	local,
+	notes: desktopNotes,
 	recorder,
 };
 
@@ -99,6 +101,26 @@ const files = {
 	size: async () => Ok(0),
 };
 
+/** Rust's note reader and writer, over the same files: a note is kept as its JSON. */
+const notes = {
+	read: async (ids: readonly string[]) => ({
+		data: ids.flatMap((id) => {
+			const note = stored.get(`recordings/${id}.md`);
+			return note === undefined ? [] : [JSON.parse(note) as Note];
+		}),
+		error: null,
+	}),
+	write: async (note: Note) => {
+		if (diskFull) return { data: null, error: 'The disk is full' };
+		stored.set(`recordings/${note.id}.md`, JSON.stringify(note));
+		return { data: null, error: null };
+	},
+} satisfies typeof desktopNotes;
+
+/** The note of the recording `id`, as the files hold it. */
+const noteOf = (id: string): Note | undefined =>
+	JSON.parse(stored.get(`recordings/${id}.md`) ?? 'null') ?? undefined;
+
 type StartOptions = Parameters<typeof recorder.start>[1];
 
 let activeId: string;
@@ -129,6 +151,7 @@ beforeAll(async () => {
 	mock.module('./platform/files.ts', () => ({
 		files: { ...originals.files, ...files },
 	}));
+	mock.module('./platform/notes.ts', () => ({ notes }));
 	mock.module('./platform/recorder.ts', () => ({
 		HEARD,
 		recorder: { ...originals.recorder, ...testRecorder },
@@ -158,6 +181,7 @@ afterAll(() => {
 	}));
 	mock.module('./platform/files.ts', () => ({ files: originals.files }));
 	mock.module('./platform/local.ts', () => ({ local: originals.local }));
+	mock.module('./platform/notes.ts', () => ({ notes: originals.notes }));
 	mock.module('./platform/recorder.ts', () => ({
 		HEARD,
 		recorder: originals.recorder,
@@ -299,23 +323,23 @@ test('an interrupted recording keeps the take, and its result says why it ended'
 
 	expect(dictation.take()).toEqual({ kind: 'idle' });
 	expect(dictation.result(id)).toEqual({
-		kind: 'transcribing',
-		cleaning: false,
-		ended: 'deviceDisconnected',
+		status: 'transcribing',
+		durationMs: 1000,
 	});
 	heard.get(id)?.settle('what was recorded');
 	await settled();
-	expect(stored.get(`recordings/${id}.md`)).toContain('what was recorded');
 	expect(copied).toEqual(['what was recorded']);
-	expect(dictation.result(id)).toEqual({
-		kind: 'delivered',
-		to: 'clipboard',
-		ended: 'deviceDisconnected',
-	});
-	expect(dictation.outcome()).toMatchObject({ id, kind: 'delivered' });
+	const recording = {
+		status: 'copied',
+		durationMs: 1000,
+		problem: 'MicrophoneDisconnected',
+	} as const;
+	expect(dictation.result(id)).toEqual(recording);
+	expect(noteOf(id)).toEqual({ id, recording, text: 'what was recorded' });
+	expect(dictation.outcome()).toEqual({ id, recording });
 });
 
-test("a take with no speech fails as the outcome and as its recording's result", async () => {
+test("a take with no speech is kept, as the outcome, its recording's result and its note", async () => {
 	expectOk(await dictation.toggle());
 	expectOk(await dictation.toggle());
 	const id = activeId;
@@ -323,11 +347,14 @@ test("a take with no speech fails as the outcome and as its recording's result",
 	heard.get(id)?.settle('');
 	await settled();
 
-	expect(dictation.result(id)).toMatchObject({
-		kind: 'failed',
-		error: { name: 'NoSpeech' },
-	});
-	expect(dictation.outcome()).toMatchObject({ id, kind: 'failed' });
+	const recording = {
+		status: 'kept',
+		durationMs: 1000,
+		problem: 'NoSpeech',
+	} as const;
+	expect(dictation.result(id)).toEqual(recording);
+	expect(dictation.outcome()).toEqual({ id, recording });
+	expect(noteOf(id)).toEqual({ id, recording, text: '' });
 	expect(copied).toEqual([]);
 });
 
@@ -345,18 +372,16 @@ test("an earlier take that lands later does not cover a newer take's failure", a
 	await settled();
 	expect(dictation.outcome()).toMatchObject({
 		id: second,
-		kind: 'failed',
-		error: { name: 'NoSpeech' },
+		recording: { status: 'kept', problem: 'NoSpeech' },
 	});
 
 	heard.get(first)?.settle('first');
 	await settled();
 	expect(copied).toEqual(['first']);
-	expect(dictation.result(first)).toMatchObject({ kind: 'delivered' });
+	expect(dictation.result(first)).toMatchObject({ status: 'copied' });
 	expect(dictation.outcome()).toMatchObject({
 		id: second,
-		kind: 'failed',
-		error: { name: 'NoSpeech' },
+		recording: { status: 'kept', problem: 'NoSpeech' },
 	});
 });
 
@@ -368,8 +393,7 @@ test('a take whose note cannot be written fails as an outcome with no recording'
 
 	expect(error?.name).toBe('RecordingNotSaved');
 	expect(dictation.outcome()).toMatchObject({
-		kind: 'failed',
-		error: { name: 'RecordingNotSaved' },
+		failure: { name: 'RecordingNotSaved' },
 	});
 	expect(dictation.outcome()?.id).toBeUndefined();
 	expect(dictation.result(id)).toBeUndefined();
@@ -387,7 +411,7 @@ test("a person's own edit clears what became of the take", async () => {
 	await settled();
 	heard.get(id)?.settle('');
 	await settled();
-	expect(dictation.result(id)).toMatchObject({ kind: 'failed' });
+	expect(dictation.result(id)).toMatchObject({ status: 'kept' });
 
 	dictation.forget(id);
 	expect(dictation.result(id)).toBeUndefined();
@@ -399,15 +423,23 @@ test('a take whose step throws is settled as failed, with what was thrown', asyn
 	expectOk(await dictation.toggle());
 	const id = activeId;
 	await settled();
-	expect(dictation.result(id)).toMatchObject({ kind: 'transcribing' });
+	expect(dictation.result(id)).toMatchObject({ status: 'transcribing' });
+	expect(noteOf(id)?.recording).toEqual({
+		status: 'transcribing',
+		durationMs: 1000,
+	});
 
 	heard.get(id)?.fail(new Error('The model crashed'));
 	await settled();
-	expect(dictation.result(id)).toMatchObject({
-		kind: 'failed',
-		error: { name: 'NotTranscribed', message: 'The model crashed' },
-	});
-	expect(dictation.outcome()).toMatchObject({ id, kind: 'failed' });
+	const recording = {
+		status: 'failed',
+		durationMs: 1000,
+		problem: 'NotTranscribed',
+		reason: 'The model crashed',
+	} as const;
+	expect(dictation.result(id)).toEqual(recording);
+	expect(noteOf(id)).toEqual({ id, recording, text: '' });
+	expect(dictation.outcome()).toEqual({ id, recording });
 	expect(copied).toEqual([]);
 });
 
@@ -429,20 +461,23 @@ test('a take still transcribing keeps showing while the next one records', async
 	expectOk(await dictation.toggle());
 	const first = activeId;
 	await settled();
-	const transcribing = { kind: 'transcribing', cleaning: false } as const;
+	const transcribing = { status: 'transcribing', durationMs: 1000 } as const;
 	expect(dictation.result(first)).toEqual(transcribing);
 
 	// Starting the next take leaves the last one's result, and it is still the latest.
 	expectOk(await dictation.toggle());
 	expect(dictation.take()).toMatchObject({ kind: 'recording' });
 	expect(dictation.result(first)).toEqual(transcribing);
-	expect(dictation.outcome()).toEqual({ ...transcribing, id: first });
+	expect(dictation.outcome()).toEqual({ id: first, recording: transcribing });
 
 	// The next take becomes the latest once it is saved, not before.
 	expectOk(await dictation.toggle());
 	await settled();
 	expect(activeId).not.toBe(first);
-	expect(dictation.outcome()).toEqual({ ...transcribing, id: activeId });
+	expect(dictation.outcome()).toEqual({
+		id: activeId,
+		recording: transcribing,
+	});
 });
 
 test('how a take ended stays on its recording, and leaves the pill when the next take starts', async () => {
@@ -452,9 +487,93 @@ test('how a take ended stays on its recording, and leaves the pill when the next
 	await settled();
 	heard.get(id)?.settle('');
 	await settled();
-	expect(dictation.outcome()).toMatchObject({ id, kind: 'failed' });
+	expect(dictation.outcome()).toMatchObject({ id });
 
 	expectOk(await dictation.toggle());
 	expect(dictation.outcome()).toBeUndefined();
-	expect(dictation.result(id)).toMatchObject({ kind: 'failed' });
+	expect(dictation.result(id)).toMatchObject({ status: 'kept' });
+});
+
+test('transcribing again and hearing nothing leaves the text the note holds', async () => {
+	expectOk(await dictation.toggle());
+	expectOk(await dictation.toggle());
+	const id = activeId;
+	await settled();
+	heard.get(id)?.settle('said the first time');
+	await settled();
+	const note = noteOf(id);
+	expect(note).toEqual({
+		id,
+		recording: { status: 'copied', durationMs: 1000 },
+		text: 'said the first time',
+	});
+
+	dictation.transcribe(id);
+	await settled();
+	expect(dictation.result(id)).toEqual({
+		status: 'transcribing',
+		durationMs: 1000,
+	});
+	// Nothing is written until there is new text.
+	expect(noteOf(id)).toEqual(note);
+	heard.get(id)?.settle('');
+	await settled();
+	expect(dictation.result(id)).toMatchObject({
+		status: 'kept',
+		problem: 'NoSpeech',
+	});
+	expect(noteOf(id)).toEqual(note);
+
+	dictation.transcribe(id);
+	await settled();
+	heard.get(id)?.settle('said the second time');
+	await settled();
+	expect(noteOf(id)?.text).toBe('said the second time');
+	expect(copied).toEqual(['said the first time', 'said the second time']);
+});
+
+test('text that cannot be saved is still delivered, and its result says the note lacks it', async () => {
+	expectOk(await dictation.toggle());
+	expectOk(await dictation.toggle());
+	const id = activeId;
+	await settled();
+	diskFull = true;
+	heard.get(id)?.settle('words worth more than the note');
+	await settled();
+
+	expect(copied).toEqual(['words worth more than the note']);
+	expect(dictation.result(id)).toEqual({
+		status: 'copied',
+		durationMs: 1000,
+		problem: 'TextNotSaved',
+		reason: expect.stringContaining('The disk is full'),
+	});
+	// The note is as the stop left it, and reads as interrupted after a restart.
+	expect(noteOf(id)).toEqual({
+		id,
+		recording: { status: 'transcribing', durationMs: 1000 },
+		text: '',
+	});
+});
+
+test('text whose first save fails and whose last one lands has no problem', async () => {
+	expectOk(await dictation.toggle());
+	const first = activeId;
+	expectOk(await dictation.toggle());
+	expectOk(await dictation.toggle());
+	const id = activeId;
+	expectOk(await dictation.toggle());
+	await settled();
+	// The second take's text cannot be saved while it waits its turn.
+	diskFull = true;
+	heard.get(id)?.settle('second');
+	await settled();
+	diskFull = false;
+	heard.get(first)?.settle('first');
+	await settled();
+
+	expect(copied).toEqual(['first', 'second']);
+	const recording = { status: 'copied', durationMs: 1000 } as const;
+	expect(dictation.result(id)).toEqual(recording);
+	expect(noteOf(id)).toEqual({ id, recording, text: 'second' });
 });

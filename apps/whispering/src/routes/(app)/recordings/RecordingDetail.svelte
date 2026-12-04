@@ -21,15 +21,15 @@
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import { runMutation } from 'wellcrafted/query';
 	import { goto } from '$app/navigation';
-	import { type Recording, recordings } from '#lib/data/recordings.ts';
+	import { recordings, type SavedRecording } from '#lib/data/recordings.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { formatDuration } from '#lib/feed.ts';
 	import { queryClient, recordingsMutations } from '#lib/queries.ts';
-	import { showResult } from '#lib/take-result.ts';
+	import { resultOf, showResult } from '#lib/take-result.ts';
 	import ToneIcon from '../../ToneIcon.svelte';
 	import ResultAlert from '../ResultAlert.svelte';
 
-	let { recording }: { recording: Recording } = $props();
+	let { recording }: { recording: SavedRecording } = $props();
 
 	const dictation = getDictation();
 
@@ -43,9 +43,9 @@
 	const audio = $derived(recording.audio);
 	const audioUrl = $derived(audio && recordings.audioUrl(recording.id, audio));
 
-	const transcript = $derived(draft ?? recording.transcript);
+	const transcript = $derived(draft ?? recording.text);
 	const shown = $derived.by(() => {
-		const result = dictation.result(recording.id);
+		const result = resultOf(dictation.result(recording.id), recording.note);
 		return result && showResult(result);
 	});
 	const transcribing = $derived(shown?.tone === 'busy');
@@ -62,22 +62,22 @@
 	async function save() {
 		const submitted = draft;
 		if (submitted === undefined) return;
-		const saved = await runMutation(queryClient, recordingsMutations.setTranscript, {
+		const saved = await runMutation(queryClient, recordingsMutations.edit, {
 			id: recording.id,
-			transcript: submitted,
+			text: submitted,
 		});
 		if (saved.error) {
 			saveError = saved.error.message;
 			return;
 		}
 		saveError = undefined;
-		// The text is the person's now, so what became of the take no longer describes it.
+		// The note holds the edit now, so it is what shows, not what dictation held.
 		dictation.forget(recording.id);
 		if (draft === submitted) draft = undefined;
 	}
 
 	function transcribe() {
-		if (!recording.transcript) return dictation.transcribe(recording.id);
+		if (!recording.text) return dictation.transcribe(recording.id);
 		confirmationDialog.open({
 			title: 'Transcribe this recording again?',
 			description: 'The new transcript replaces the text here, including any edits.',
@@ -110,13 +110,13 @@
 			<ArrowLeftIcon />
 		</IconButton>
 		<h2 class="flex-1 text-sm text-muted-foreground tabular-nums">
-			{when}{recording.durationMs === undefined ? '' : ` · ${formatDuration(recording.durationMs)}`}
+			{when}{recording.note?.durationMs ? ` · ${formatDuration(recording.note.durationMs)}` : ''}
 		</h2>
 		{#if transcribing}
 			<Spinner class="text-muted-foreground" />
 		{:else if recording.audio}
 			<Button size="sm" variant="ghost" onclick={transcribe}>
-				{recording.transcript ? 'Transcribe again' : 'Transcribe'}
+				{recording.text ? 'Transcribe again' : 'Transcribe'}
 			</Button>
 		{/if}
 		<CopyButton text={transcript} size="sm" variant="outline" disabled={!transcript}>Copy</CopyButton>
@@ -143,12 +143,12 @@
 		</Alert.Root>
 	{/if}
 
-	{#if recording.original && !transcribing}
+	{#if recording.note?.original && !transcribing}
 		<details class="text-sm">
 			<summary class="cursor-pointer text-muted-foreground">Original, before cleanup</summary>
 			<div class="mt-2 flex items-start gap-2">
-				<p class="flex-1 whitespace-pre-wrap text-muted-foreground">{recording.original}</p>
-				<CopyButton text={recording.original} size="sm" variant="ghost">Use original</CopyButton>
+				<p class="flex-1 whitespace-pre-wrap text-muted-foreground">{recording.note.original}</p>
+				<CopyButton text={recording.note.original} size="sm" variant="ghost">Use original</CopyButton>
 			</div>
 		</details>
 	{/if}

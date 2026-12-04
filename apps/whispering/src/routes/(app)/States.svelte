@@ -7,9 +7,9 @@
 -->
 <script lang="ts">
 	import { Badge } from '@epicenter/ui/badge';
-	import type { Recording } from '#lib/data/recordings.ts';
-	import { showResult } from '#lib/take-result.ts';
-	import { RESULT_SAMPLES, type ResultSample, takeSamples } from '#lib/take-result-samples.ts';
+	import type { SavedRecording } from '#lib/data/recordings.ts';
+	import { showOutcome, showResult } from '#lib/take-result.ts';
+	import { FAILURE_SAMPLES, RECORDING_SAMPLES, type RecordingSample, takeSamples } from '#lib/take-result-samples.ts';
 	import Pill from '../Pill.svelte';
 	import Page from './Page.svelte';
 	import RecordingRow from './RecordingRow.svelte';
@@ -25,15 +25,20 @@
 		return () => clearInterval(timer);
 	});
 
-	/** A recording such a take would leave: text only when it was delivered. */
-	const recordingOf = ({ label, result }: ResultSample): Recording => ({
+	/** The sample as the list would read it from its files. */
+	const savedOf = ({ label, note, text }: RecordingSample): SavedRecording => ({
 		id: label,
 		at: new Date(now),
-		durationMs: 17_000,
-		transcript: result.kind === 'delivered' ? 'Remind me to send the invoice before Friday.' : '',
-		original: undefined,
+		note,
+		text,
 		audio: `recordings/${label}.webm`,
 	});
+
+	/** What each sample shows: every recording, then every take that made none. */
+	const shownSamples = [
+		...RECORDING_SAMPLES.map((sample) => ({ label: sample.label, shown: showResult(sample.recording), sample })),
+		...FAILURE_SAMPLES.map(({ label, outcome }) => ({ label, shown: showOutcome(outcome), sample: undefined })),
+	];
 </script>
 
 {#snippet heading(text: string)}
@@ -56,11 +61,11 @@
 					</div>
 				</div>
 			{/each}
-			{#each RESULT_SAMPLES as { label, result } (label)}
+			{#each shownSamples as { label, shown } (label)}
 				<div class="flex flex-col gap-1">
 					<span class="text-xs text-neutral-800">{label}</span>
 					<div class="flex h-10 w-64 items-center justify-center outline-1 outline-neutral-800/30 outline-dashed">
-						<Pill take={{ kind: 'idle' }} shown={showResult(result)} />
+						<Pill take={{ kind: 'idle' }} {shown} />
 					</div>
 				</div>
 			{/each}
@@ -69,16 +74,18 @@
 
 	<section class="flex flex-col gap-3" aria-label="Main window">
 		{@render heading('The main window: the alert, the banner over every screen, and the line in a list with its note')}
-		{#each RESULT_SAMPLES as sample (sample.label)}
-			{@const shown = showResult(sample.result)}
+		{#each shownSamples as { label, shown, sample } (label)}
 			<div class="flex flex-col gap-2 rounded-xl bg-card px-4 py-3 shadow-xs ring-1 ring-foreground/10">
 				<div class="flex items-center gap-2 text-xs text-muted-foreground">
-					<span class="font-mono">{sample.label}</span>
+					<span class="font-mono">{label}</span>
 					<Badge variant="outline">{shown.tone}</Badge>
 				</div>
 				<ResultAlert {shown} />
 				<ResultAlert {shown} ondismiss={() => {}} banner />
-				<RecordingRow recording={recordingOf(sample)} result={sample.result} copy class="border border-dashed" />
+				<!-- A take that made no recording has no row. -->
+				{#if sample}
+					<RecordingRow recording={savedOf(sample)} result={sample.recording} copy class="border border-dashed" />
+				{/if}
 			</div>
 		{/each}
 	</section>

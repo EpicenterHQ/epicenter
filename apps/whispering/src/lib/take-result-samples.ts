@@ -1,158 +1,145 @@
 /**
- * One of everything a take can show, as plain data: for the development
- * page of every state (`States.svelte`) and for tests. Each table is keyed
- * by its type, so a new failure, a new kind of result, a new reason the
- * microphone ends a take or a new step of a take does not compile until
- * it has a sample here, and then it is on the page.
+ * One of everything a recording can show, as plain data, for the
+ * development page of every state (`States.svelte`). The recordings are
+ * keyed by status and problem (`ByProblem`), and the other tables by their
+ * types, so a new status, problem, failure or step of a take does not
+ * compile until it has a sample here, and then it is on the page.
  */
-import type { DictationFailure, Fix, Take } from './dictation-view';
-import type { EndedReason } from './platform/recorder.ts';
-import type { TakeResult } from './take-result';
+import type { Fix, Take } from './dictation-view';
+import type { EndedProblem, Recording } from './platform/notes.ts';
+import type {
+	ByProblem,
+	LiveRecording,
+	Outcome,
+	Unrecorded,
+} from './take-result';
 
-type Kind<K extends TakeResult['kind']> = Extract<TakeResult, { kind: K }>;
-type Failure<N extends DictationFailure['name']> = Extract<
-	DictationFailure,
-	{ name: N }
->;
+const TEXT = 'Remind me to send the invoice before Friday.';
 
-const TRANSCRIPTION: Fix = {
-	label: 'Set up transcription',
-	href: '/settings/transcription',
+/** What a sample adds to its status and problem; `text` is the note's body. */
+type Rest = { reason?: string; original?: string; text?: string };
+
+/** A recording the microphone ended, with or without text. */
+const ended = (rest: Rest): Record<EndedProblem, Rest> => ({
+	MicrophoneDisconnected: rest,
+	MicrophoneAccessOff: rest,
+	MicrophoneStopped: rest,
+	DiskFull: rest,
+});
+
+/** Every status and problem, each as dictation would make it. */
+const RECORDINGS: ByProblem<Rest> = {
+	transcribing: { none: {} },
+	cleaning: { none: { text: TEXT } },
+	pasted: {
+		none: { text: TEXT, original: 'remind me to send the invoice b4 friday' },
+		...ended({ text: TEXT }),
+		NotCleaned: { text: TEXT, reason: 'The cleanup server took too long' },
+		TextNotSaved: { text: TEXT, reason: 'No space left on the disk' },
+		CleanedNotSaved: { text: TEXT, reason: 'No space left on the disk' },
+	},
+	copied: {
+		none: { text: TEXT },
+		...ended({ text: TEXT }),
+		NotCleaned: {
+			text: TEXT,
+			reason: 'The cleanup server refused the API key',
+		},
+		NotPasted: { text: TEXT, reason: 'macOS has not allowed pasting' },
+		TextNotSaved: { text: TEXT, reason: 'No space left on the disk' },
+		CleanedNotSaved: { text: TEXT, reason: 'No space left on the disk' },
+	},
+	kept: {
+		...ended({}),
+		NoSpeech: {},
+		NoTranscriber: {},
+		Interrupted: { text: TEXT },
+	},
+	failed: {
+		NotTranscribed: {
+			reason: 'The server answered 500: the model is overloaded',
+		},
+		NoKey: { reason: 'The server refused the API key' },
+		NoModel: { reason: 'The model is not downloaded' },
+		NotCopied: { text: TEXT, reason: 'The clipboard is busy' },
+	},
 };
+
+/** A result, the note and text its file holds, and what to call it on the page. */
+export type RecordingSample = {
+	label: string;
+	recording: LiveRecording;
+	note: Recording;
+	text: string;
+};
+
+const DURATION_MS = 17_000;
+
+/** Every recording: each status with each problem. */
+export const RECORDING_SAMPLES: RecordingSample[] = Object.entries(
+	RECORDINGS,
+).flatMap(([status, samples]) =>
+	Object.entries(samples).map(([problem, { text = '', ...rest }]) => {
+		// The table's keys are the union's own statuses and problems.
+		const recording = {
+			status,
+			durationMs: DURATION_MS,
+			...(problem === 'none' ? {} : { problem }),
+			...rest,
+		} as LiveRecording;
+		return {
+			label: problem === 'none' ? status : `${status}, ${problem}`,
+			recording,
+			// Text whose note could not be written leaves the note as the
+			// last write that landed left it.
+			note:
+				problem === 'TextNotSaved' || problem === 'CleanedNotSaved'
+					? { status: 'cleaning', durationMs: DURATION_MS }
+					: (recording as Recording),
+			text,
+		};
+	}),
+);
+
 const MICROPHONE: Fix = {
 	label: 'Open settings',
 	href: '/settings/microphone',
 };
 
-/** Every failure, each as dictation would make it, some more than one way. */
-export const FAILURES: {
-	[N in DictationFailure['name']]: Omit<Failure<N>, 'name'>[];
+/** Every failure that makes no recording, each as dictation would make it, some more than one way. */
+const FAILURES: {
+	[N in Unrecorded['name']]: (Omit<Extract<Unrecorded, { name: N }>, 'name'> & {
+		ended?: EndedProblem;
+	})[];
 } = {
 	RecordingNotStarted: [
 		{ message: 'No microphone was found', fix: MICROPHONE },
 		{ message: 'Microphone access is off', fix: undefined },
 	],
-	RecordingNotFinished: [{ message: 'The recorder stopped answering' }],
+	RecordingNotFinished: [
+		{ message: 'The recorder stopped answering' },
+		{
+			message: 'The recorder stopped answering',
+			ended: 'MicrophoneDisconnected',
+		},
+	],
 	RecordingNotStopped: [{ message: 'The recorder stopped answering' }],
 	RecordingNotSaved: [{ message: 'No space left on the disk' }],
 	RecordingNotDeleted: [{ message: 'The file is in use' }],
-	NoTranscriber: [
-		{ message: 'No transcription server is set.', fix: TRANSCRIPTION },
-	],
-	NotTranscribed: [
-		{
-			message: 'The server answered 500: the model is overloaded',
-			missing: undefined,
-			fix: undefined,
-		},
-		{
-			message: 'The server refused the API key',
-			missing: 'key',
-			fix: TRANSCRIPTION,
-		},
-		{
-			message: 'The model is not downloaded',
-			missing: 'model',
-			fix: TRANSCRIPTION,
-		},
-	],
-	NoSpeech: [{ message: 'No speech was heard.' }],
-	TranscriptNotSaved: [{ message: 'No space left on the disk' }],
-	TranscriptNotCopied: [
-		{
-			message: 'The clipboard is busy',
-		},
-	],
 };
 
-/** Every other kind of result, by what the sample shows. */
-const RESULTS: {
-	[K in Exclude<TakeResult['kind'], 'failed'>]: Record<
-		string,
-		Omit<Kind<K>, 'kind'>
-	>;
-} = {
-	transcribing: {
-		transcribing: { cleaning: false },
-		'cleaning up': { cleaning: true },
-	},
-	delivered: {
-		pasted: { to: 'cursor' },
-		copied: { to: 'clipboard' },
-		'not pasted': {
-			to: 'clipboard',
-			notPasted: 'macOS has not allowed pasting',
-		},
-		'not cleaned up': {
-			to: 'cursor',
-			notCleaned: { why: 'The cleanup server took too long' },
-		},
-		'not cleaned up, with a fix': {
-			to: 'clipboard',
-			notCleaned: {
-				why: 'The cleanup server refused the API key',
-				fix: TRANSCRIPTION,
-			},
-		},
-		'cleaned-up text not saved': {
-			to: 'cursor',
-			cleanedNotSaved: 'No space left on the disk',
-		},
-		'everything at once': {
-			to: 'clipboard',
-			notPasted: 'macOS has not allowed pasting',
-			notCleaned: { why: 'The cleanup server took too long' },
-			ended: 'deviceDisconnected',
-		},
-	},
-};
+/** A take that made no recording, and what to call it on the page. */
+type FailureSample = { label: string; outcome: Outcome };
 
-/** Every reason the microphone ends a take on its own. */
-const ENDED: Record<EndedReason, true> = {
-	deviceDisconnected: true,
-	permissionRevoked: true,
-	streamFailed: true,
-	storageFailed: true,
-};
-
-/** A result and what to call it on the page. */
-export type ResultSample = { label: string; result: TakeResult };
-
-/** Every result: under way, delivered each way, ended by the microphone, and every failure. */
-export const RESULT_SAMPLES: ResultSample[] = [
-	...Object.entries(RESULTS).flatMap(([kind, samples]) =>
-		Object.entries(samples).map(([label, rest]) => ({
-			label,
-			result: { kind, ...rest } as TakeResult,
-		})),
-	),
-	...Object.keys(ENDED).flatMap((reason) => {
-		const ended = reason as EndedReason;
-		return [
-			{
-				label: `copied, ended by ${ended}`,
-				result: { kind: 'delivered', to: 'clipboard', ended },
-			},
-			{
-				label: `no speech, ended by ${ended}`,
-				result: {
-					kind: 'failed',
-					error: { name: 'NoSpeech', message: 'No speech was heard.' },
-					ended,
-				},
-			},
-		] satisfies ResultSample[];
-	}),
-	...Object.entries(FAILURES).flatMap(([name, failures]) =>
-		failures.map((failure, index) => ({
-			label: failures.length > 1 ? `${name} (${index + 1})` : name,
-			result: {
-				kind: 'failed',
-				error: { name, ...failure } as DictationFailure,
-			} satisfies TakeResult,
-		})),
-	),
-];
+/** Every failure that makes no recording. */
+export const FAILURE_SAMPLES: FailureSample[] = Object.entries(
+	FAILURES,
+).flatMap(([name, failures]) =>
+	failures.map(({ ended, ...failure }, index) => ({
+		label: failures.length > 1 ? `${name} (${index + 1})` : name,
+		outcome: { failure: { name, ...failure } as Unrecorded, ended },
+	})),
+);
 
 /** A take as the pill hears of it. */
 type TakeSample = { label: string; take: Take; silent?: boolean };

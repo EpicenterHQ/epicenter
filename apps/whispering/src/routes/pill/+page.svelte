@@ -6,7 +6,7 @@
 	It shows only while something is happening. Recording: the clock, the
 	level, Cancel and Stop. A held key shows "Release" until letting go
 	stops the take. The pill then shows saving, transcribing, cleaning up,
-	and how the take ended, in the words `showResult` gives every screen: a
+	and how the take ended, in the words `showOutcome` gives every screen: a
 	few words, and under them the reason when there is one. A clean delivery
 	steps aside after a moment, because the text is its own confirmation;
 	one that went out another way than asked, or had nothing to transcribe,
@@ -20,7 +20,7 @@
 -->
 <script lang="ts">
 	import { pill, type PillState } from '#lib/platform/pill.ts';
-	import { type Shown, showResult } from '#lib/take-result.ts';
+	import { type Shown, showOutcome } from '#lib/take-result.ts';
 	import Pill from '../Pill.svelte';
 
 	/**
@@ -38,7 +38,7 @@
 
 	const { take, outcome } = $derived(pillState);
 
-	const shown = $derived(outcome && showResult(outcome));
+	const shown = $derived(outcome && showOutcome(outcome));
 	/** The outcome as text, to tell one from the next: the state arrives as a new object each time. */
 	const said = $derived(JSON.stringify(outcome));
 	const holdMs = $derived(shown && HOLD_MS[shown.tone]);

@@ -23,6 +23,9 @@ log = "0.4"
 reqwest = { version = "0.12", default-features = false, features = ["multipart", "rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# The note's front matter as a TypeScript type (`recordings.rs`); pinned with the plugins.
+specta = "=2.0.0-rc.26"
+tauri-specta = { git = "https://github.com/specta-rs/tauri-specta", rev = "0922b06408f9dc9ed443589639b067adcef62ba4", features = ["derive", "typescript"] }
 # `macos-private-api` lets the pill's window be transparent on a Mac (`pill.rs`).
 tauri = { version = "2.12", features = ["protocol-asset", "macos-private-api"] }
 # Copies a transcript the moment it arrives, with no click to allow it.
@@ -62,4 +65,5 @@ core-foundation-sys = "0.8.7"
 tauri-nspanel = { git = "https://github.com/ahkohd/tauri-nspanel", rev = "a3122e894383aa068ec5365a42994e3ac94ba1b6" }
 
 [dev-dependencies]
+specta-typescript = "=0.0.13"
 tempfile = "3.8"

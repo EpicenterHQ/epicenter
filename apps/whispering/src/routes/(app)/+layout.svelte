@@ -20,14 +20,14 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { createActions, type WindowActionName } from '#lib/actions.ts';
-	import { dictation, SERVER_SETTINGS } from '#lib/dictation.svelte.ts';
+	import { dictation } from '#lib/dictation.svelte.ts';
 	import { transcriber } from '#lib/data/settings.ts';
 	import { type DictationView, type Keys, type Need, setDictation } from '#lib/dictation-view.ts';
 	import { outside } from '#lib/platform/outside.ts';
 	import { pill } from '#lib/platform/pill.ts';
 	import { shortcuts, type ShortcutName } from '#lib/platform/shortcuts.ts';
 	import { createRun } from '#lib/run.ts';
-	import { showResult } from '#lib/take-result.ts';
+	import { SERVER_SETTINGS, showOutcome } from '#lib/take-result.ts';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
 	import { shortcutHolds } from '#lib/shortcut-holds.svelte.ts';
 	import { runQuery } from 'wellcrafted/query';
@@ -244,7 +244,7 @@
 					<!-- A take that made no recording has no row to say why, so every screen says it here. -->
 					{#if unrecorded}
 						<ResultAlert
-							shown={showResult(unrecorded)}
+							shown={showOutcome(unrecorded)}
 							ondismiss={() => dictation.dismiss()}
 							banner
 						/>

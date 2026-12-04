@@ -85,11 +85,11 @@ function windowActions(dictation: Dictation) {
 					return CopyLatestError.NothingToCopy({
 						why: 'There is no recording yet.',
 					});
-				if (!latest.transcript)
+				if (!latest.text)
 					return CopyLatestError.NothingToCopy({
 						why: 'The latest recording has no text.',
 					});
-				const { error } = await copyText(latest.transcript);
+				const { error } = await copyText(latest.text);
 				if (error !== null)
 					return CopyLatestError.TranscriptNotCopied({
 						message: error.message,

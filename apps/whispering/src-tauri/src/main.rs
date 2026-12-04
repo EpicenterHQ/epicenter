@@ -1,9 +1,10 @@
 //! Whispering's desktop window. Recordings live in `recordings/` in the
 //! app's local data directory, which the person cannot move: the native
-//! recorder writes `<id>.webm` there from the first second, and the page
-//! writes `<id>.md` beside it through `tauri-plugin-fs`. Both check the file
-//! system scope, which allows only that directory. A second launch focuses
-//! the open window, so the app is the directory's one writer.
+//! recorder writes `<id>.webm` there from the first second, and
+//! `recordings.rs` writes the note `<id>.md` beside it, as the one reader
+//! and writer of notes. The recorder and the page's own file calls check
+//! the file system scope, which allows only that directory. A second launch
+//! focuses the open window, so the app is the directory's one writer.
 //!
 //! Requests to the person's servers run here too (`servers.rs`), with each
 //! server's API key read from the Keychain (`keys.rs`), and the global shortcuts the page
@@ -27,6 +28,7 @@ mod media;
 mod outside;
 mod paste;
 mod pill;
+mod recordings;
 mod servers;
 mod shortcuts;
 
@@ -107,6 +109,8 @@ fn main() {
             files::files_read,
             files::files_size,
             files::files_reveal,
+            recordings::recordings_read,
+            recordings::recording_write,
             keys::key_set,
             keys::key_exists,
             servers::transcribe,
