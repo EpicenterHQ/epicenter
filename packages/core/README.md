@@ -254,6 +254,15 @@ import { fileUrl } from '@epicenter/core/client';
 Only actions write. An app decides where its files go, how many a record has,
 and what replacing or deleting one means.
 
+An app that keeps a Markdown file of its own, one that is no record, reads it
+the way a record is read:
+
+```ts
+import { readMarkdown } from '@epicenter/core/markdown';
+
+const { fields, body } = readMarkdown(await Bun.file(path).text());
+```
+
 ## Tests
 
 A test rebinds the home's data to a temporary folder and calls the app
