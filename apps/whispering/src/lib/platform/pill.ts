@@ -61,7 +61,9 @@ export const pill = {
 	 * late can recover an outcome the main window already sent.
 	 */
 	onOutcome(handle: (outcome: Outcome | null) => void) {
-		const listening = listen<Outcome | null>(OUTCOME, ({ payload }) => handle(payload));
+		const listening = listen<Outcome | null>(OUTCOME, ({ payload }) =>
+			handle(payload),
+		);
 		void listening.then(() => pill.send({ kind: 'ready' }));
 		return () => void listening.then((stop) => stop());
 	},
