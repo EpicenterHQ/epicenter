@@ -7,7 +7,9 @@
 //! focuses the open window, so the app is the directory's one writer.
 //!
 //! Requests to the person's servers run here too (`servers.rs`), with each
-//! server's API key read from the Keychain (`keys.rs`), and the global shortcuts the page
+//! server's API key read from the Keychain (`keys.rs`). A transcription
+//! applies the dictionary (`dictionary.rs`), and cleanup is one command
+//! that reads what it needs itself (`cleanup.rs`, `settings.rs`). The global shortcuts the page
 //! names reach it from any app (`shortcuts.rs`). A second, small window floats the
 //! pill over every app while a take is under way (`pill.rs`). A recording,
 //! or an audio file named by its absolute path (`audio.rs`), can also be
@@ -20,7 +22,9 @@
 
 mod audio;
 mod autostart;
+mod cleanup;
 mod cli;
+mod dictionary;
 mod files;
 mod keys;
 mod local;
@@ -30,6 +34,7 @@ mod paste;
 mod pill;
 mod recordings;
 mod servers;
+mod settings;
 mod shortcuts;
 
 use tauri::webview::PageLoadEvent;
@@ -114,8 +119,8 @@ fn main() {
             keys::key_set,
             keys::key_exists,
             servers::transcribe,
-            servers::complete,
             local::transcribe_local,
+            cleanup::cleanup,
             pill::pill_show,
             shortcuts::shortcuts_set,
             autostart::autostart_enabled,
@@ -173,5 +178,61 @@ fn focus<R: Runtime>(app: &AppHandle<R>) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
+    }
+}
+
+/// What the page shares with Rust as types: the note commands and their
+/// `Recording`, a transcription's `Transcript`, and cleanup's command,
+/// result and built-in prompt. `src/lib/platform/bindings.gen.ts` is
+/// generated from this builder; `main` registers the same commands with
+/// every other.
+#[cfg(test)]
+fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
+    tauri_specta::Builder::<tauri::Wry>::new()
+        .commands(tauri_specta::collect_commands![
+            recordings::recordings_read::<tauri::Wry>,
+            recordings::recording_write::<tauri::Wry>,
+            cleanup::cleanup::<tauri::Wry>,
+        ])
+        .typ::<dictionary::Transcript>()
+        .constant("DEFAULT_CLEANUP_PROMPT", cleanup::DEFAULT_PROMPT)
+        .error_handling(tauri_specta::ErrorHandlingMode::DataError)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const BINDINGS: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../src/lib/platform/bindings.gen.ts"
+    );
+
+    /// Set `WHISPERING_WRITE_BINDINGS=1` to rewrite the committed bindings.
+    #[test]
+    fn the_committed_typescript_bindings_match_the_commands() {
+        let generated =
+            std::env::temp_dir().join(format!("whispering-bindings-{}.ts", std::process::id()));
+        specta_builder()
+            .export(specta_typescript::Typescript::default(), &generated)
+            .expect("export the bindings");
+        let fresh = std::fs::read_to_string(&generated).unwrap();
+        // Specta leaves trailing whitespace in multiline unions. Generation and
+        // freshness compare the same normalized text, ending in one newline.
+        let fresh = fresh
+            .lines()
+            .map(str::trim_end)
+            .collect::<Vec<_>>()
+            .join("\n");
+        let fresh = format!("{}\n", fresh.trim_end());
+        let _ = std::fs::remove_file(&generated);
+        if std::env::var_os("WHISPERING_WRITE_BINDINGS").is_some() {
+            std::fs::write(BINDINGS, &fresh).unwrap();
+        }
+        let committed = std::fs::read_to_string(BINDINGS).unwrap_or_default();
+        assert!(
+            committed == fresh,
+            "apps/whispering/src/lib/platform/bindings.gen.ts is stale; run `WHISPERING_WRITE_BINDINGS=1 cargo test -p whispering bindings`"
+        );
     }
 }
