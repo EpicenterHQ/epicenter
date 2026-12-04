@@ -12,10 +12,10 @@
 import { defineErrors } from 'wellcrafted/error';
 import { Ok } from 'wellcrafted/result';
 import {
+	type Settings as Change,
 	commands,
 	DEFAULT_SETTINGS,
 	DEFAULT_TRANSCRIBER,
-	type Settings as Change,
 	SETTINGS_SCHEMA,
 	type Transcriber,
 } from './bindings.gen.ts';
