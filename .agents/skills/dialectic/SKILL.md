@@ -54,10 +54,10 @@ case shows what's missing.
 ## Work backward and build
 
 Start with the agreed vision and ask what has to be true for it to become
-real. Then show the thing itself in pieces the user can take in at once,
-numbered so they can point to one. When a piece rests on something you're
-assuming, ask about that first, in a line. Their reaction decides what you
-bring next.
+real. Then make it a piece at a time and show the user each piece. Number
+the pieces so they can point to one. If you're guessing about something,
+ask in one line before you build on it. Let what they say shape the next
+piece.
 
 If the user asked you to build it, carry out that work and check the
 result against the vision. Bring back decisions that would change the
