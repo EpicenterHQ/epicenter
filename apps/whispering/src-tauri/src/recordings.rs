@@ -280,13 +280,15 @@ fn rewrite(
     files::replace(&path, render(recording, &added, text).as_bytes()).map_err(failed)
 }
 
-/// Delete the recording `id` in `dir`: its note, then its audio. A file
-/// that is already gone is no error.
+/// Delete the recording `id` in `dir`: its audio, then its note, so a
+/// delete that fails part way never leaves audio with no note, which a
+/// later write would give a note again. A file that is already gone is no
+/// error.
 pub fn remove(dir: &Path, id: &str) -> Result<(), String> {
     if !is_id(id) {
         return Err(format!("{id:?} is not a recording's id"));
     }
-    for name in [format!("{id}.md"), format!("{id}.webm")] {
+    for name in [format!("{id}.webm"), format!("{id}.md")] {
         match std::fs::remove_file(dir.join(&name)) {
             Ok(()) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}

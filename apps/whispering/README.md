@@ -647,7 +647,8 @@ apply again so the model cannot undo them.
   hidden while a person dictates into another app, so a toast there is
   unseen or repeats the pill. What became of a recording is its
   `Recording`, the value its note holds: the worker writes it at each step
-  and emits `recordings-changed` with the recording's id and nothing else,
+  and emits `recordings-changed` with the recording's id and nothing else
+  (a retention sweep emits one event with no id, however many it deleted),
   and every screen reads the note again. The pill shows the latest take
   this session (`latest()` in `dictation.svelte.ts`: an id, or the failure
   of a take that made no recording), so an earlier take that finishes

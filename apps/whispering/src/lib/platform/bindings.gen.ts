@@ -282,9 +282,12 @@ export type Provider =
  */
 export type Recording = Recording_Serialize | Recording_Deserialize;
 
-/**  Which recording changed: its id alone. A screen reads the note itself. */
+/**
+ *  Which recording changed: its id alone, or null when a retention sweep
+ *  deleted recordings. A screen reads the notes themselves.
+ */
 export type RecordingChanged = {
-	id: string,
+	id: string | null,
 };
 
 /**

@@ -74,11 +74,13 @@
 	});
 
 	// The worker writes a note at each step and says which; the list is read
-	// again, and every screen and the pill show what the note says now.
+	// again, and every screen and the pill show what the note says now. It is
+	// read once more when listening starts, for a change at launch that came
+	// before.
 	$effect(() => {
-		const listening = listen<RecordingChanged>(RECORDINGS_CHANGED, () =>
-			queryClient.invalidateQueries({ queryKey: recordingsQueries.list.key }),
-		);
+		const reread = () => queryClient.invalidateQueries({ queryKey: recordingsQueries.list.key });
+		const listening = listen<RecordingChanged>(RECORDINGS_CHANGED, reread);
+		void listening.then(reread);
 		return () => void listening.then((stop) => stop());
 	});
 	const recordings = createQuery(() => recordingsQueries.list(), () => queryClient);
