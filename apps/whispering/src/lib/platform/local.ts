@@ -2,7 +2,7 @@
  * Local transcription in the desktop app: the transcription plugin's model
  * commands (`tauri-plugin-epicenter-transcription`), through its generated
  * bindings, and the app's own `transcribe_local` (`local.rs`), which reads
- * the recording or the file in Rust.
+ * the recording or the file, and the dictionary, in Rust.
  *
  * A model's file lives in the shared Hugging Face cache
  * (`~/.cache/huggingface/hub`), so every app on the computer that uses the
@@ -19,8 +19,9 @@ import {
 	type InferErrors,
 } from 'wellcrafted/error';
 import { Err, tryAsync } from 'wellcrafted/result';
+import type { Transcript } from './bindings.gen.ts';
 import { isCommandError } from './command-error.ts';
-import type { AudioSource, TranscriptionHints } from './servers.ts';
+import type { AudioSource } from './servers.ts';
 
 /** A model Whispering can run here, and whether its file is downloaded. */
 type LocalModel = {
@@ -87,17 +88,17 @@ export const local = {
 
 	reveal: (id: string) => act(() => commands.revealModel(id)),
 
-	transcribe: (
-		source: AudioSource,
-		model: string,
-		{ prompt, language }: TranscriptionHints,
-	) =>
+	/**
+	 * What `model` hears in `source`, with the dictionary applied.
+	 * `language` is the language spoken, as a two-letter code; left out to
+	 * have it detected.
+	 */
+	transcribe: (source: AudioSource, model: string, language?: string) =>
 		tryAsync({
 			try: () =>
-				invoke<string>('transcribe_local', {
+				invoke<Transcript>('transcribe_local', {
 					source,
 					model,
-					prompt: prompt ?? null,
 					language: language ?? null,
 				}),
 			catch: (cause) =>

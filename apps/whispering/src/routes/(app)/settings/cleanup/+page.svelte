@@ -17,8 +17,8 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 	import { runMutation } from 'wellcrafted/query';
-	import { DEFAULT_PROMPT } from '#lib/cleanup.ts';
 	import { CLEANUP_PROMPT, DICTIONARY } from '#lib/data/text-files.ts';
+	import { DEFAULT_CLEANUP_PROMPT } from '#lib/platform/cleanup.ts';
 	import { keysMutations, queryClient, settingsMutations, settingsQueries } from '#lib/queries.ts';
 	import { originOf } from '#lib/transcription-server.ts';
 	import SettingsRow from '../SettingsRow.svelte';
@@ -154,7 +154,7 @@
 	</Button>
 </form>
 
-<TextFileEditor path={CLEANUP_PROMPT} legend="Cleanup prompt" fallback={DEFAULT_PROMPT} rows={12}>
+<TextFileEditor path={CLEANUP_PROMPT} legend="Cleanup prompt" fallback={DEFAULT_CLEANUP_PROMPT} rows={12}>
 	What the cleanup model is told, kept in cleanup.md once you change it. It is also given your
 	dictionary's words.
 </TextFileEditor>
