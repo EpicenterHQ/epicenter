@@ -9,21 +9,28 @@ export const commands = {
 	 *  call reads them all: a person can have 15,000 notes.
 	 */
 	recordingsRead: (ids: string[]) => typedError<Note_Serialize[], string>(__TAURI_INVOKE("recordings_read", { ids })),
-	/**  Write the note of the recording `id`, replacing the one there. */
+	/**
+	 *  Write the note of the recording `id`: its front matter and its text. A
+	 *  front matter line the note already has under any other key stays.
+	 */
 	recordingWrite: (id: string, recording: Recording_Deserialize, text: string) => typedError<null, string>(__TAURI_INVOKE("recording_write", { id, recording, text })),
 };
 
 /* Types */
 /**  What can go wrong with text that was copied. */
 export type CopiedProblem =
-/**  Paste at the cursor was asked for and did not land. */
-"NotPasted" |
+/**  The microphone went away while recording. */
+"MicrophoneDisconnected" |
+/**  The system withdrew microphone access while recording. */
+"MicrophoneAccessOff" |
+/**  The microphone's stream failed while recording. */
+"MicrophoneStopped" |
+/**  The audio could not be written to its end. */
+"DiskFull" |
 /**  Cleanup was asked to run, and the text went out without it. */
 "NotCleaned" |
-/**  The cleaned-up text went out, and the note could not be written with it. */
-"CleanedNotSaved" |
-/**  The microphone ended the recording on its own. */
-"MicrophoneEnded";
+/**  Paste at the cursor was asked for and did not land. */
+"NotPasted";
 
 /**  The step that failed. */
 export type FailedProblem =
@@ -38,6 +45,14 @@ export type FailedProblem =
 
 /**  Why a recording is kept with nothing delivered. */
 export type KeptProblem =
+/**  The microphone went away while recording. */
+"MicrophoneDisconnected" |
+/**  The system withdrew microphone access while recording. */
+"MicrophoneAccessOff" |
+/**  The microphone's stream failed while recording. */
+"MicrophoneStopped" |
+/**  The audio could not be written to its end. */
+"DiskFull" |
 /**  The recording held no speech. */
 "NoSpeech" |
 /**  Neither a model on this computer nor a server is set up. */
@@ -55,7 +70,7 @@ export type Note = Note_Serialize | Note_Deserialize;
 export type Note_Deserialize = {
 	id: string,
 	recording: Recording_Deserialize,
-	/**  The text the person got; empty when there is none. */
+	/**  The transcribed text; empty when there is none. */
 	text: string,
 };
 
@@ -63,25 +78,29 @@ export type Note_Deserialize = {
 export type Note_Serialize = {
 	id: string,
 	recording: Recording_Serialize,
-	/**  The text the person got; empty when there is none. */
+	/**  The transcribed text; empty when there is none. */
 	text: string,
 };
 
 /**  What can go wrong with text that was pasted. */
 export type PastedProblem =
+/**  The microphone went away while recording. */
+"MicrophoneDisconnected" |
+/**  The system withdrew microphone access while recording. */
+"MicrophoneAccessOff" |
+/**  The microphone's stream failed while recording. */
+"MicrophoneStopped" |
+/**  The audio could not be written to its end. */
+"DiskFull" |
 /**  Cleanup was asked to run, and the text went out without it. */
-"NotCleaned" |
-/**  The cleaned-up text went out, and the note could not be written with it. */
-"CleanedNotSaved" |
-/**  The microphone ended the recording on its own. */
-"MicrophoneEnded";
+"NotCleaned";
 
 /**
  *  A note's front matter: what became of the recording, by `status`.
  *
  *  A recording carries at most one `problem`, our fixed name for the first
  *  thing that went wrong; `reason` is the cause's own message, from a server
- *  or the system. The status says what happened to the text.
+ *  or the system. The status says whether and how the person got the text.
  */
 export type Recording = Recording_Serialize | Recording_Deserialize;
 
@@ -90,7 +109,7 @@ export type Recording = Recording_Serialize | Recording_Deserialize;
  *
  *  A recording carries at most one `problem`, our fixed name for the first
  *  thing that went wrong; `reason` is the cause's own message, from a server
- *  or the system. The status says what happened to the text.
+ *  or the system. The status says whether and how the person got the text.
  */
 export type Recording_Deserialize =
 /**  With the model or the server. */
@@ -105,7 +124,7 @@ original?: string | null; problem?: PastedProblem | null; reason?: string | null
 { status: "copied"; durationMs: number;
 /**  The server's own words, when the text is no longer those. */
 original?: string | null; problem?: CopiedProblem | null; reason?: string | null } |
-/**  The audio is kept and nothing was delivered, with nothing broken. */
+/**  The audio is kept and there was nothing to deliver, with no step broken. */
 ({ status: "kept"; durationMs: number; problem: KeptProblem; reason?: string | null }) & { original?: never } |
 /**  A step failed, and the text did not reach the person. */
 ({ status: "failed"; durationMs: number; problem: FailedProblem; reason: string }) & { original?: never };
@@ -115,7 +134,7 @@ original?: string | null; problem?: CopiedProblem | null; reason?: string | null
  *
  *  A recording carries at most one `problem`, our fixed name for the first
  *  thing that went wrong; `reason` is the cause's own message, from a server
- *  or the system. The status says what happened to the text.
+ *  or the system. The status says whether and how the person got the text.
  */
 export type Recording_Serialize =
 /**  With the model or the server. */
@@ -130,7 +149,7 @@ original?: string; problem?: PastedProblem; reason?: string } |
 { status: "copied"; durationMs: number;
 /**  The server's own words, when the text is no longer those. */
 original?: string; problem?: CopiedProblem; reason?: string } |
-/**  The audio is kept and nothing was delivered, with nothing broken. */
+/**  The audio is kept and there was nothing to deliver, with no step broken. */
 ({ status: "kept"; durationMs: number; problem: KeptProblem; reason?: string }) & { original?: never } |
 /**  A step failed, and the text did not reach the person. */
 ({ status: "failed"; durationMs: number; problem: FailedProblem; reason: string }) & { original?: never };
