@@ -409,9 +409,9 @@ function createDictation() {
 	 * It shares its steps with `textOf` and saves the text between them:
 	 * the text comes back with the dictionary applied and is saved before
 	 * anything else; then cleanup gets its turn, and the note says
-	 * `cleaning` once the cleanup model is asked. When cleanup is skipped,
-	 * fails, or answers something it cannot trust, the person gets the text
-	 * without it.
+	 * `cleaning` meanwhile when cleanup is turned on. When cleanup is
+	 * skipped, fails, or answers something it cannot trust, the person gets
+	 * the text without it.
 	 *
 	 * The text always reaches the clipboard. With paste at the cursor on,
 	 * the paste keys are then pressed in the app in front, unless that app
@@ -488,8 +488,11 @@ function createDictation() {
 
 			// The text is saved before cleanup or delivery is tried. When it
 			// cannot be, it still goes out: the words matter more than the note.
-			let textNotSaved = await settle(
-				{ status: 'transcribing', durationMs },
+			const textNotSaved = await settle(
+				{
+					status: settings['cleanup.enabled'] ? 'cleaning' : 'transcribing',
+					durationMs,
+				},
 				replaced,
 			);
 
@@ -498,17 +501,10 @@ function createDictation() {
 				| { problem: EndedProblem }
 				| { problem: 'NotCleaned'; reason: string }
 				| undefined = ended && { problem: ended };
-			const cleaned = await cleanup.clean(replaced, async () => {
-				// This write holds the text too, so when it lands the note has it.
-				const notSaved = await settle(
-					{ status: 'cleaning', durationMs },
-					replaced,
-				);
-				if (notSaved === undefined) textNotSaved = undefined;
-			});
+			const cleaned = await cleanup.clean(replaced);
 			if (cleaned.outcome === 'cleaned') text = cleaned.text;
 			else if (cleaned.outcome === 'notCleaned')
-				problem ??= { problem: cleaned.problem, reason: cleaned.reason };
+				problem ??= { problem: 'NotCleaned', reason: cleaned.reason };
 
 			await turn;
 			if (gone()) return;

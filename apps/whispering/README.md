@@ -418,10 +418,11 @@ apply again so the model cannot undo them.
   `cleanup` (`cleanup.rs`) is one command given only the text: it reads the
   settings, the prompt, the dictionary and the key when it runs, and
   answers one result, `cleaned` with the text, `skipped` when the model was
-  not asked and nothing is wrong, or `notCleaned` with the problem a note
-  carries, the cause's own message, and whether Settings can fix it. The
-  page hears once when the model is about to be asked, which is when the
-  note says `cleaning`. `dictation.svelte.ts` calls the two and delivers.
+  not asked and nothing is wrong, or `notCleaned` with the cause's own
+  message. A `settings.json` that cannot be read is `notCleaned` and says
+  so, never a silent skip. `dictation.svelte.ts` calls the two and
+  delivers, and the note says `cleaning` meanwhile when cleanup is turned
+  on.
   The types and the built-in prompt reach TypeScript generated
   (`platform/bindings.gen.ts`). Refused: the rules in TypeScript as well,
   which is two dictionaries to keep the same; and the page passing the

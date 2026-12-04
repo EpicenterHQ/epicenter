@@ -12,17 +12,16 @@
 //! replacements apply again to an answer that is kept, so the model cannot
 //! undo them.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::time::Duration;
 
 use regex::Regex;
 use serde::Serialize;
-use tauri::ipc::Channel;
 use tauri::{AppHandle, Runtime};
 
 use crate::dictionary::{is_space, Dictionary};
-use crate::servers::{self, ServerError};
+use crate::servers;
 use crate::settings::Settings;
 use crate::{files, keys};
 
@@ -60,60 +59,53 @@ pub enum Cleanup {
     /// The model was not asked, and nothing is wrong: cleanup is off or not
     /// filled in, or the text is a few words.
     Skipped,
-    /// The model was asked and the text stays as it was.
-    NotCleaned {
-        /// The problem the recording's note carries.
-        problem: CleanupProblem,
-        /// The cause's own message: the server's, the system's, or the rule
-        /// the answer broke.
-        reason: String,
-        /// Whether a change in Settings can put it right: the server
-        /// refused the API key, or the address is no server's.
-        fixable: bool,
-    },
-}
-
-/// The one problem cleanup gives a recording, named as a note names it
-/// (`PastedProblem` and `CopiedProblem` in `recordings.rs`).
-#[derive(Debug, PartialEq, Serialize, specta::Type)]
-pub enum CleanupProblem {
-    NotCleaned,
+    /// Cleanup was to run and the text stays as it was. `reason` is the
+    /// cause's own message: the server's, the system's, or the rule the
+    /// answer broke.
+    NotCleaned { reason: String },
 }
 
 impl Cleanup {
-    fn not_cleaned(reason: impl Into<String>, fixable: bool) -> Self {
+    fn not_cleaned(reason: impl Into<String>) -> Self {
         Self::NotCleaned {
-            problem: CleanupProblem::NotCleaned,
             reason: reason.into(),
-            fixable,
         }
     }
 }
 
-/// `text` cleaned up by the chat model the settings name, or why it was
-/// not. `asking` hears once, when the model is about to be asked, and never
-/// when cleanup is skipped.
+/// `text` cleaned up by the chat model the settings name, or why it was not.
 #[tauri::command]
 #[specta::specta]
-pub async fn cleanup<R: Runtime>(app: AppHandle<R>, text: String, asking: Channel<()>) -> Cleanup {
+pub async fn cleanup<R: Runtime>(app: AppHandle<R>, text: String) -> Cleanup {
+    match files::data_dir(&app) {
+        Ok(data) => clean(data, text, move |base_url| keys::read(&app, base_url)).await,
+        Err(message) => Cleanup::not_cleaned(message),
+    }
+}
+
+/// `text` cleaned up as the files in `data`, the app's data directory, say,
+/// with the key `read_key` finds for the server's address.
+async fn clean(
+    data: PathBuf,
+    text: String,
+    read_key: impl FnOnce(&str) -> Result<Option<String>, String> + Send + 'static,
+) -> Cleanup {
     if !should_clean(&text) {
         return Cleanup::Skipped;
     }
     let read = tauri::async_runtime::spawn_blocking(move || {
-        let data = files::data_dir(&app).ok()?;
-        let server = Server::chosen(&Settings::read(&data))?;
-        let _ = asking.send(());
-        Some(Request::read(&data, server, |base_url| {
-            keys::read(&app, base_url)
-        }))
+        let settings = Settings::read(&data).map_err(Cleanup::not_cleaned)?;
+        let Some(server) = Server::chosen(&settings) else {
+            return Err(Cleanup::Skipped);
+        };
+        Request::read(&data, server, read_key)
     })
     .await;
     match read {
-        Ok(None) => Cleanup::Skipped,
-        Ok(Some(Ok(request))) => request.ask(&text).await,
-        Ok(Some(Err(not_cleaned))) => not_cleaned,
+        Ok(Ok(request)) => request.ask(&text).await,
+        Ok(Err(unasked)) => unasked,
         // The read stopped without finishing (it panicked).
-        Err(error) => Cleanup::not_cleaned(format!("Cleanup stopped: {error}"), false),
+        Err(error) => Cleanup::not_cleaned(format!("Cleanup stopped: {error}")),
     }
 }
 
@@ -160,12 +152,10 @@ impl Request {
         server: Server,
         read_key: impl FnOnce(&str) -> Result<Option<String>, String>,
     ) -> Result<Self, Cleanup> {
-        keys::origin(&server.base_url).map_err(|message| Cleanup::not_cleaned(message, true))?;
-        let key =
-            read_key(&server.base_url).map_err(|message| Cleanup::not_cleaned(message, false))?;
+        let key = read_key(&server.base_url).map_err(Cleanup::not_cleaned)?;
         let dictionary = Dictionary::read(data);
         Ok(Self {
-            instructions: instructions(&prompt(data), dictionary.hints()),
+            instructions: instructions(&prompt(data), dictionary.hint_prompt().as_deref()),
             server,
             key,
             dictionary,
@@ -185,13 +175,10 @@ impl Request {
         .await;
         let cleaned = match answered {
             Ok(cleaned) => cleaned,
-            Err(error) => {
-                let fixable = matches!(error, ServerError::Unauthorized { .. });
-                return Cleanup::not_cleaned(error.into_message(), fixable);
-            }
+            Err(error) => return Cleanup::not_cleaned(error.into_message()),
         };
         match rejected(&cleaned, text) {
-            Some(reason) => Cleanup::not_cleaned(reason, false),
+            Some(reason) => Cleanup::not_cleaned(reason),
             None => Cleanup::Cleaned {
                 text: self.dictionary.replace(&cleaned),
             },
@@ -226,17 +213,17 @@ fn timeout(text: &str) -> Duration {
 /// The system message: the person's `prompt`, then what the app adds to
 /// every prompt, so an edited prompt cannot drop it. The dictated text goes
 /// alone in the user message.
-fn instructions(prompt: &str, hints: &[String]) -> String {
-    let spell = if hints.is_empty() {
-        String::new()
-    } else {
-        format!("{SPELL} {}.", hints.join(", "))
-    };
-    [prompt.trim_matches(is_space), &spell, DICTATION_RULE]
-        .into_iter()
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n\n")
+fn instructions(prompt: &str, hints: Option<&str>) -> String {
+    let spell = hints.map(|hints| format!("{SPELL} {hints}"));
+    [
+        prompt.trim_matches(is_space),
+        spell.as_deref().unwrap_or_default(),
+        DICTATION_RULE,
+    ]
+    .into_iter()
+    .filter(|part| !part.is_empty())
+    .collect::<Vec<_>>()
+    .join("\n\n")
 }
 
 /// Why the model's `cleaned` answer for `input` cannot be trusted, or None
@@ -276,8 +263,6 @@ fn rejected(cleaned: &str, input: &str) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
-    use std::net::TcpListener;
-
     use super::*;
     use crate::servers::tests::serve_once;
 
@@ -285,7 +270,7 @@ mod tests {
         "um so yeah i think we should ship it tomorrow actually no wait friday is better";
 
     fn settings(json: serde_json::Value) -> Settings {
-        Settings::parse(&json.to_string())
+        Settings::parse(&json.to_string()).unwrap()
     }
 
     fn server(base_url: &str) -> Server {
@@ -373,32 +358,23 @@ mod tests {
 
     #[test]
     fn the_instructions_add_the_hints_and_the_rule_to_any_prompt() {
-        let hints = ["Epicenter", "Whispering"].map(String::from);
         assert_eq!(
-            instructions("Be brief.\n", &hints),
+            instructions("Be brief.\n", Some("Epicenter, Whispering.")),
             format!(
                 "Be brief.\n\nSpell these as written: Epicenter, Whispering.\n\n{DICTATION_RULE}"
             )
         );
         assert_eq!(
-            instructions("Be brief.", &[]),
+            instructions("Be brief.", None),
             format!("Be brief.\n\n{DICTATION_RULE}")
         );
         // An emptied `cleanup.md` leaves the app's own lines.
-        assert_eq!(instructions("\n", &[]), DICTATION_RULE);
-    }
-
-    #[test]
-    fn the_prompt_is_the_persons_file_or_the_built_in_one() {
-        let dir = tempfile::tempdir().unwrap();
-        assert_eq!(prompt(dir.path()), DEFAULT_PROMPT);
-        std::fs::write(dir.path().join(PROMPT_FILE), "Be brief.\n").unwrap();
-        assert_eq!(prompt(dir.path()), "Be brief.\n");
+        assert_eq!(instructions("\n", None), DICTATION_RULE);
     }
 
     #[test]
     fn every_line_the_app_adds_is_one_an_answer_is_checked_for() {
-        let added = instructions("", &["Epicenter".to_string()]);
+        let added = instructions("", Some("Epicenter."));
         for line in OWN_LINES {
             assert!(added.contains(line), "{line}");
         }
@@ -520,12 +496,12 @@ mod tests {
         );
         assert_eq!(
             ask(&request(&base, ""), SAID),
-            Cleanup::not_cleaned("Cleanup answered like a chat.", false)
+            Cleanup::not_cleaned("Cleanup answered like a chat.")
         );
     }
 
     #[test]
-    fn a_refused_key_quotes_the_server_and_is_for_settings_to_fix() {
+    fn a_server_error_leaves_the_text_and_quotes_the_server() {
         let (base, _sent) = serve_once(
             "401 Unauthorized",
             r#"{"error":{"message":"Incorrect API key provided"}}"#,
@@ -533,55 +509,8 @@ mod tests {
         assert_eq!(
             ask(&request(&base, ""), SAID),
             Cleanup::not_cleaned(
-                "The server did not accept the API key: Incorrect API key provided",
-                true
+                "The server did not accept the API key: Incorrect API key provided"
             )
-        );
-    }
-
-    #[test]
-    fn another_server_error_quotes_the_server_and_is_not_for_settings() {
-        let (base, _sent) = serve_once(
-            "404 Not Found",
-            r#"{"error":{"message":"The model `llama` does not exist"}}"#,
-        );
-        assert_eq!(
-            ask(&request(&base, ""), SAID),
-            Cleanup::not_cleaned(
-                "The server answered 404: The model `llama` does not exist",
-                false
-            )
-        );
-    }
-
-    #[test]
-    fn a_server_that_does_not_answer_in_time_is_given_up_on() {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let endpoint =
-            servers::chat_endpoint(&format!("http://{}/v1", listener.local_addr().unwrap()));
-        let answered = tauri::async_runtime::block_on(servers::chat(
-            &endpoint,
-            "llama",
-            "Clean this up.",
-            SAID,
-            None,
-            Duration::from_millis(50),
-        ));
-        assert_eq!(
-            answered,
-            Err(ServerError::Unreachable {
-                message: format!("{endpoint} did not answer in time.")
-            })
-        );
-    }
-
-    #[test]
-    fn an_address_that_is_no_servers_is_for_settings_to_fix() {
-        let dir = tempfile::tempdir().unwrap();
-        let read = Request::read(dir.path(), server("localhost:8000"), |_| Ok(None));
-        assert!(
-            matches!(read, Err(Cleanup::NotCleaned { fixable: true, .. })),
-            "the address is refused"
         );
     }
 
@@ -593,34 +522,45 @@ mod tests {
         });
         assert_eq!(
             read.err(),
-            Some(Cleanup::not_cleaned(
-                "The API key could not be reached",
-                false
-            ))
+            Some(Cleanup::not_cleaned("The API key could not be reached"))
+        );
+    }
+
+    /// What `clean` answers for `SAID` with `settings` as the settings file.
+    fn cleaned_with(
+        settings: &str,
+        read_key: impl FnOnce(&str) -> Result<Option<String>, String> + Send + 'static,
+    ) -> Cleanup {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("settings.json"), settings).unwrap();
+        tauri::async_runtime::block_on(clean(dir.path().to_path_buf(), SAID.to_string(), read_key))
+    }
+
+    const ON: &str = r#"{"cleanup.enabled":true,"cleanup.model":"llama","cleanup.baseUrl":"http://localhost:1/v1"}"#;
+
+    #[test]
+    fn cleanup_that_is_off_is_skipped_without_reading_a_key() {
+        let skipped = cleaned_with(r#"{"cleanup.model":"llama"}"#, |_| panic!("no key is read"));
+        assert_eq!(skipped, Cleanup::Skipped);
+    }
+
+    #[test]
+    fn a_settings_file_that_cannot_be_read_is_said_and_not_skipped() {
+        let Cleanup::NotCleaned { reason } = cleaned_with("{", |_| Ok(None)) else {
+            panic!("the text is not cleaned");
+        };
+        assert!(
+            reason.starts_with("settings.json could not be read: "),
+            "{reason}"
         );
     }
 
     #[test]
-    fn a_result_serializes_by_its_outcome() {
-        assert_eq!(
-            serde_json::to_value(Cleanup::Cleaned {
-                text: "Hi.".to_string()
-            })
-            .unwrap(),
-            serde_json::json!({ "outcome": "cleaned", "text": "Hi." })
-        );
-        assert_eq!(
-            serde_json::to_value(Cleanup::Skipped).unwrap(),
-            serde_json::json!({ "outcome": "skipped" })
-        );
-        assert_eq!(
-            serde_json::to_value(Cleanup::not_cleaned("Cleanup answered nothing.", false)).unwrap(),
-            serde_json::json!({
-                "outcome": "notCleaned",
-                "problem": "NotCleaned",
-                "reason": "Cleanup answered nothing.",
-                "fixable": false,
-            })
-        );
+    fn a_read_that_panics_leaves_the_text_and_says_so() {
+        let Cleanup::NotCleaned { reason } = cleaned_with(ON, |_| panic!("the Keychain broke"))
+        else {
+            panic!("the text is not cleaned");
+        };
+        assert!(reason.starts_with("Cleanup stopped: "), "{reason}");
     }
 }

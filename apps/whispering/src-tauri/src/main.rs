@@ -201,7 +201,52 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::*;
+
+    /// The comma-separated items between `open` and the next `]` in `source`.
+    fn listed<'a>(source: &'a str, open: &str) -> impl Iterator<Item = &'a str> {
+        let from = source.find(open).expect("the list is there") + open.len();
+        let to = from + source[from..].find(']').expect("the list ends");
+        source[from..to]
+            .split(',')
+            .map(str::trim)
+            .filter(|item| !item.is_empty())
+    }
+
+    /// A window can call a command only when `main` registers it, `build.rs`
+    /// declares it and a capability allows it. One missing, and the call is
+    /// refused when the app runs, which no other test sees.
+    #[test]
+    fn every_command_is_registered_declared_and_allowed() {
+        let registered: BTreeSet<String> = listed(include_str!("main.rs"), "generate_handler![")
+            .map(|path| path.rsplit("::").next().unwrap().to_string())
+            .collect();
+        let declared: BTreeSet<String> = listed(include_str!("../build.rs"), ".commands(&[")
+            .map(|name| name.trim_matches('"').to_string())
+            .collect();
+        let capabilities = concat!(env!("CARGO_MANIFEST_DIR"), "/capabilities");
+        let allowed: BTreeSet<String> = std::fs::read_dir(capabilities)
+            .unwrap()
+            .flat_map(|file| {
+                let capability: serde_json::Value =
+                    serde_json::from_slice(&std::fs::read(file.unwrap().path()).unwrap()).unwrap();
+                capability["permissions"].as_array().unwrap().clone()
+            })
+            // The app's own permissions have no plugin's name before a colon.
+            .filter_map(|permission| {
+                Some(
+                    permission
+                        .as_str()?
+                        .strip_prefix("allow-")?
+                        .replace('-', "_"),
+                )
+            })
+            .collect();
+        assert_eq!(registered, declared, "main.rs and build.rs");
+        assert_eq!(registered, allowed, "main.rs and capabilities/");
+    }
 
     const BINDINGS: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),

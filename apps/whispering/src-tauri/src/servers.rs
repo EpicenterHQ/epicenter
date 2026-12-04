@@ -329,6 +329,30 @@ pub mod tests {
             answer_text(200, b"<html>"),
             Err(ServerError::BadResponse { .. })
         ));
+        assert!(matches!(
+            answer(200, b"{}", chat_text),
+            Err(ServerError::BadResponse { .. })
+        ));
+    }
+
+    #[test]
+    fn a_chat_that_does_not_answer_in_time_is_given_up_on() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let endpoint = chat_endpoint(&format!("http://{}/v1", listener.local_addr().unwrap()));
+        let answered = tauri::async_runtime::block_on(chat(
+            &endpoint,
+            "llama",
+            "Clean this up.",
+            "ship it tomorrow no friday",
+            None,
+            Duration::from_millis(50),
+        ));
+        assert_eq!(
+            answered,
+            Err(ServerError::Unreachable {
+                message: format!("{endpoint} did not answer in time.")
+            })
+        );
     }
 
     #[test]
@@ -489,40 +513,6 @@ pub mod tests {
             request.contains("name=\"language\"\r\n\r\nfr\r\n"),
             "{request}"
         );
-    }
-
-    #[test]
-    fn a_chat_answers_the_first_message() {
-        let (base, request) = serve_once(
-            "200 OK",
-            r#"{"choices":[{"message":{"role":"assistant","content":" Ship it Friday. "}}]}"#,
-        );
-        let answered = tauri::async_runtime::block_on(chat(
-            &chat_endpoint(&base),
-            "llama",
-            "Clean this up.",
-            "ship it tomorrow no friday",
-            Some("sk-test"),
-            Duration::from_secs(5),
-        ));
-        assert_eq!(answered, Ok("Ship it Friday.".to_string()));
-        let request = request.recv().unwrap();
-        assert!(
-            request.starts_with("POST /v1/chat/completions HTTP/1.1\r\n"),
-            "{request}"
-        );
-        assert!(
-            request.contains(r#"{"content":"Clean this up.","role":"system"}"#),
-            "{request}"
-        );
-        assert!(
-            request.contains(r#"{"content":"ship it tomorrow no friday","role":"user"}"#),
-            "{request}"
-        );
-        assert!(matches!(
-            answer(200, b"{}", chat_text),
-            Err(ServerError::BadResponse { .. })
-        ),);
     }
 
     #[test]

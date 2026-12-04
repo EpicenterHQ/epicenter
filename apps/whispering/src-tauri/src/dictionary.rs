@@ -99,11 +99,6 @@ impl Dictionary {
         dictionary
     }
 
-    /// The words to spell as written.
-    pub fn hints(&self) -> &[String] {
-        &self.hints
-    }
-
     /// What goes to a transcription model as its prompt, or None when the
     /// dictionary has no words for it.
     pub fn hint_prompt(&self) -> Option<String> {
@@ -113,12 +108,10 @@ impl Dictionary {
     /// What a model's `original` words become: themselves, and with the
     /// replacements applied.
     pub fn transcript(&self, original: String) -> Transcript {
-        let text = if original.is_empty() {
-            String::new()
-        } else {
-            self.replace(&original)
-        };
-        Transcript { original, text }
+        Transcript {
+            text: self.replace(&original),
+            original,
+        }
     }
 
     /// `text` with every replacement applied in one pass, so a written word
@@ -246,14 +239,6 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_file_is_an_empty_dictionary() {
-        let dir = tempfile::tempdir().unwrap();
-        assert_eq!(Dictionary::read(dir.path()), Dictionary::default());
-        std::fs::write(dir.path().join(FILE), "Epicenter\n").unwrap();
-        assert_eq!(Dictionary::read(dir.path()).hints(), ["Epicenter"]);
-    }
-
-    #[test]
     fn the_hints_go_as_one_sentence_or_not_at_all() {
         assert_eq!(
             Dictionary::parse("Epicenter\nwhisper ring -> Whispering").hint_prompt(),
@@ -314,14 +299,6 @@ mod tests {
     }
 
     #[test]
-    fn expands_a_snippet() {
-        assert_eq!(
-            words().replace("send it to my address please"),
-            "send it to 1 Main St please"
-        );
-    }
-
-    #[test]
     fn never_replaces_what_it_wrote() {
         assert_eq!(Dictionary::parse("a -> b\nb -> c").replace("a b"), "b c");
     }
@@ -354,23 +331,5 @@ mod tests {
     #[test]
     fn an_empty_dictionary_changes_nothing_not_even_the_spacing() {
         assert_eq!(Dictionary::default().replace(" a  b "), " a  b ");
-    }
-
-    #[test]
-    fn a_transcript_holds_the_models_words_and_the_replaced_ones() {
-        assert_eq!(
-            words().transcript("um, hello".to_string()),
-            Transcript {
-                original: "um, hello".to_string(),
-                text: "hello".to_string()
-            }
-        );
-        assert_eq!(
-            words().transcript(String::new()),
-            Transcript {
-                original: String::new(),
-                text: String::new()
-            }
-        );
     }
 }

@@ -68,6 +68,7 @@ const stored = new Map<string, string>([
 	[
 		'settings.json',
 		JSON.stringify({
+			'cleanup.enabled': true,
 			'transcription.provider': 'local',
 			'transcription.local.model': 'test-model',
 			'output.paste': false,
@@ -602,10 +603,9 @@ test('text whose first save fails and whose last one lands has no problem', asyn
 	expect(noteOf(id)).toEqual({ id, recording, text: 'second' });
 });
 
-test('a take the cleanup model is asked about says cleaning, then goes out cleaned with its original kept', async () => {
+test('a take says cleaning while cleanup runs, then goes out cleaned with its original kept', async () => {
 	const answer = later<void>();
-	clean = async (_text, onAsking) => {
-		onAsking?.();
+	clean = async () => {
 		await answer.promise;
 		return { outcome: 'cleaned', text: 'Ship it on Friday.' };
 	};
@@ -641,9 +641,7 @@ test('a take the cleanup model is asked about says cleaning, then goes out clean
 test('a take cleanup could not clean goes out as transcribed, and says why', async () => {
 	clean = async () => ({
 		outcome: 'notCleaned',
-		problem: 'NotCleaned',
 		reason: 'Cleanup answered nothing.',
-		fixable: false,
 	});
 	expectOk(await dictation.toggle());
 	expectOk(await dictation.toggle());
