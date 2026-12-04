@@ -78,7 +78,7 @@ pub fn files_reveal<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
 /// Whether `path` is a plain path in the folder: `/`-separated parts of
 /// letters, digits, `-`, `_` and `.`, none empty and none starting with a
 /// dot, so `..`, a hidden file and an absolute path are refused. The page
-/// checks more strictly (`checkPath` in `files/files.ts`); this keeps a read
+/// checks more strictly (`checkPath` in `platform/files.ts`); this keeps a read
 /// inside the folder whatever it is asked.
 fn is_plain(path: &str) -> bool {
     path.split('/').all(|part| {

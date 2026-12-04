@@ -203,7 +203,7 @@ mod client {
             let (_, err, code) = answered(
                 r#"{"answer":{"data":null,"error":{"name":"NotTranscribed","message":"No model","fix":{"label":"Set up transcription","href":"/settings/transcription"}}}}"#,
             );
-            // A `fix` is a link in the window, for its toasts; it is not printed.
+            // A `fix` is a link in the window; it is not printed.
             assert_eq!(err, "No model\n");
             assert_eq!(code, 1);
         }
