@@ -51,6 +51,19 @@ the same concrete example with the choice kept and with it reversed, and
 let the user judge. Bring back one capability at a time when a concrete use
 case shows what's missing.
 
+## Build on the vision in layers
+
+When the user wants to build the idea up in layers, use the agreed intent
+and vision as the starting point. Leave unstated design assumptions open.
+Number each new assumption or decision and show what it changes in a
+concrete example. Offer one layer in a pass when the answer shapes what
+comes next. Offer several together when the user can judge each on its own.
+
+Keep the numbers stable across passes. Show which layers the user has
+agreed to and which are open, so they can accept, revise, or set aside
+each by number. If they reopen a layer, revisit the later layers that
+depended on it.
+
 ## Work backward and build
 
 Start with the agreed vision and ask what has to be true for it to become
