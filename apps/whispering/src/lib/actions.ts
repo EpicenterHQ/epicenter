@@ -64,7 +64,8 @@ function windowActions(dictation: Dictation) {
 			run: () => dictation.toggle(),
 		}),
 		'cancel-recording': defineAction({
-			description: 'Stop the take under way, or one still starting, and keep nothing',
+			description:
+				'Stop the take under way, or one still starting, and keep nothing',
 			input: {},
 			run: async () => Ok(await dictation.cancel()),
 		}),

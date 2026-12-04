@@ -120,7 +120,10 @@ type TakeSample = { label: string; take: Take };
 const TAKES: {
 	[K in Exclude<Take['kind'], 'idle'>]: Record<
 		string,
-		Omit<Extract<Take, { kind: K }>, 'kind' | 'startedAt' | 'level' | 'silent'> & {
+		Omit<
+			Extract<Take, { kind: K }>,
+			'kind' | 'startedAt' | 'level' | 'silent'
+		> & {
 			silent?: boolean;
 		}
 	>;
