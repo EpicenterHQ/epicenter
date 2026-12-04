@@ -119,7 +119,7 @@ export function formatDuration(ms: number): string {
 }
 
 /** A run of text, and whether it is a word the search asked for. */
-export type Part = { text: string; hit: boolean };
+type Part = { text: string; hit: boolean };
 
 /**
  * The words of `text` around the first word of `query` it holds, about

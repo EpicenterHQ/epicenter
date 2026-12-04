@@ -12,20 +12,17 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { runMutation } from 'wellcrafted/query';
 	import type { Settings } from '#lib/data/settings.ts';
+	import { getDictation } from '#lib/dictation-view.ts';
 	import { paste } from '#lib/platform/paste.ts';
-	import { pasteQueries, queryClient, settingsMutations, settingsQueries } from '#lib/queries.ts';
+	import { queryClient, settingsMutations, settingsQueries } from '#lib/queries.ts';
 	import SettingsRow from '../SettingsRow.svelte';
 	import SettingsSection from '../SettingsSection.svelte';
 
+	const dictation = getDictation();
 	const settings = createQuery(() => settingsQueries.read());
 	const pasting = $derived(settings.data?.['output.paste'] === true);
-	/** Whether macOS lets a paste land; asked again when the window comes back from System Settings. */
-	const allowed = createQuery(() => ({
-		...pasteQueries.allowed(),
-		enabled: pasting,
-		refetchOnWindowFocus: 'always' as const,
-	}));
-	const blocked = $derived(pasting && allowed.data === false);
+	/** The layout asks macOS whether a paste can land, and says so as a need. */
+	const blocked = $derived(dictation.needs().some((need) => need.id === 'accessibility'));
 
 	async function save(change: Partial<Settings>) {
 		const saved = await runMutation(queryClient, settingsMutations.update, change);
