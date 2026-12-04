@@ -128,6 +128,7 @@ async function setup() {
 			apps: {
 				writing: {
 					description: 'Notes for later',
+					ui: join(folder, 'apps', 'writing', 'ui', 'dist'),
 					actions: {
 						add,
 						fail,
@@ -161,6 +162,7 @@ type Json = any;
 
 const post = (body: unknown) => ({
 	method: 'POST',
+	headers: { 'content-type': 'application/json' },
 	body: typeof body === 'string' ? body : JSON.stringify(body),
 });
 
@@ -466,13 +468,97 @@ test("an app's UI is its built files, and nothing outside them", async () => {
 	);
 });
 
+test("a UI's scripts come only from its own folder, and every other answer is sandboxed", async () => {
+	const { folder, request } = await setup();
+	const dist = join(folder, 'apps', 'writing', 'ui', 'dist');
+	await mkdir(dist, { recursive: true });
+	await writeFile(join(dist, 'index.html'), '<h1>Writing</h1>');
+	await writeFile(join(folder, 'page.html'), '<script>hi</script>');
+
+	const policy = (await request('/apps/writing/')).headers.get(
+		'content-security-policy',
+	);
+	expect(policy?.split('; ')).toEqual([
+		"frame-ancestors 'self'",
+		'script-src 127.0.0.1:4747/apps/writing/',
+		"object-src 'none'",
+		"base-uri 'none'",
+	]);
+	for (const [path, init] of [
+		['/actions/', {}],
+		['/actions/writing/add', post({ id: 'a', body: 'x' })],
+		['/nowhere', {}],
+		['/apps/writing/missing.js', {}],
+	] as const)
+		expect(
+			(await request(path, init)).headers.get('content-security-policy'),
+		).toBe('sandbox');
+	// A file keeps its own policy: its scripts run cut off from serve's origin.
+	expect(
+		(await request('/files/page.html')).headers.get('content-security-policy'),
+	).toStartWith('sandbox allow-scripts');
+	// A refusal by the guards is sandboxed too.
+	const foreign = await request('/actions/', {
+		headers: { origin: 'https://example.com' },
+	});
+	expect(foreign.status).toBe(403);
+	expect(foreign.headers.get('content-security-policy')).toBe('sandbox');
+});
+
+test("a link in a UI's folder is followed only while it stays there", async () => {
+	const { folder, request } = await setup();
+	const dist = join(folder, 'apps', 'writing', 'ui', 'dist');
+	await mkdir(join(dist, 'assets'), { recursive: true });
+	await mkdir(join(folder, 'data'), { recursive: true });
+	await writeFile(join(dist, 'assets', 'app.js'), 'ok');
+	await writeFile(
+		join(folder, 'data', 'attachment.html'),
+		'<script>steal</script>',
+	);
+	await symlink(join(dist, 'assets', 'app.js'), join(dist, 'same.js'));
+	await symlink(
+		join(folder, 'data', 'attachment.html'),
+		join(dist, 'out.html'),
+	);
+	await symlink(join(folder, 'data'), join(dist, 'records'));
+	expect(await (await request('/apps/writing/same.js')).text()).toBe('ok');
+	expect((await request('/apps/writing/out.html')).status).toBe(404);
+	expect((await request('/apps/writing/records/attachment.html')).status).toBe(
+		404,
+	);
+});
+
+test('an app with no ui has no UI address', async () => {
+	const folder = await mkdtemp(join(tmpdir(), 'epicenter-serve-'));
+	homes.push(folder);
+	await mkdir(join(folder, 'apps', 'quiet', 'ui', 'dist'), { recursive: true });
+	await writeFile(
+		join(folder, 'apps', 'quiet', 'ui', 'dist', 'index.html'),
+		'found by name',
+	);
+	const answer = createHandler(
+		{ folder, port: 4747 },
+		programOf(
+			defineEpicenter({
+				apps: { quiet: { description: 'No UI', actions: {} } },
+			}),
+		),
+	);
+	const response = await answer(
+		new Request('http://127.0.0.1:4747/apps/quiet/', {
+			headers: { host: '127.0.0.1:4747' },
+		}),
+	);
+	expect(response.status).toBe(404);
+});
+
 const GZIP = { 'accept-encoding': 'gzip' };
 
 test('an answer is gzipped for a caller that accepts it, and its update arrives before the answer', async () => {
 	const { request, release } = await setup();
 	const response = await request('/actions/writing/waits', {
 		...post({}),
-		headers: GZIP,
+		headers: { 'content-type': 'application/json', ...GZIP },
 	});
 	expect(response.headers.get('content-encoding')).toBe('gzip');
 	expect(response.headers.get('vary')).toContain('accept-encoding');
@@ -493,7 +579,7 @@ test("an action's signal aborts when its caller cancels the stream, gzipped or n
 	for (const [index, headers] of [{}, GZIP].entries()) {
 		const response = await request('/actions/writing/listens', {
 			...post({}),
-			headers,
+			headers: { 'content-type': 'application/json', ...headers },
 		});
 		const reader = (response.body as ReadableStream<Uint8Array>).getReader();
 		await reader.read();

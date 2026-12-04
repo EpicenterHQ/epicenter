@@ -138,7 +138,9 @@ or abandoned the call, the command stopped, or the connection dropped. An
 action that ignores it runs to the end. One that only streams, such as a
 feed of changes, returns when it aborts.
 
-An app is a function of `Data` returning `{ description, actions }`. Its
+An app is a function of what it uses, returning `{ description, actions }`
+and, when it has a UI, `ui`: the absolute path of its built folder, such as
+`join(import.meta.dir, 'ui/dist')`. Its
 name is its key in `defineEpicenter({ apps })`. Serve refuses an app or
 action name that is not lowercase letters, digits and dashes, starting
 with a letter, since an MCP tool is `<app>_<action>`; the type refuses an
@@ -165,7 +167,7 @@ changing code. Every other command asks serve and runs no app code.
 | Route | What it answers |
 | --- | --- |
 | `POST /actions/<app>/<action>` | JSON lines: `{"update": ...}` for each update, then `{"answer": {data, error}}` |
-| `GET /apps/<app>/<file>` | the app's built UI, from `apps/<app>/ui/dist/` |
+| `GET /apps/<app>/<file>` | the app's built UI, from the folder it returns as `ui` |
 | `GET /files/<path>` | a file in the home as it is, with range requests for video and audio, or a folder's list |
 | `POST /` | MCP, one tool per action not marked `mcp: false`, named `<app>_<action>` |
 | `GET /actions/` | every app, action, description and input schema |
@@ -173,7 +175,17 @@ changing code. Every other command asks serve and runs no app code.
 Serve refuses a request Tailscale Funnel delivered, a `Host` that is not
 loopback, an IP literal or `*.ts.net`, and an `Origin` on another host. A
 program that
-throws on import leaves serve answering that one problem with no apps.
+throws on import leaves serve answering that one problem with no apps, and
+so does a `ui` that is not an absolute path, or that is the home or a folder
+in or around its `data/`.
+
+Every page serve sends shares one origin, so a page is either trusted with
+every action or with none. Only a UI page is trusted. Its scripts may come
+only from its own address, `/apps/<app>/`, and a link in its folder is
+followed only while it stays there. Every other answer carries the
+`sandbox` policy. A UI never acts on its address alone: any website can send
+the owner's browser to a UI's address, so a query or fragment chooses what
+to show, never what to do.
 
 An answer's error names whether the action ran: `NotStarted` (it never
 began), `Threw` (it began and threw), `Unreachable` (the outcome is
@@ -427,11 +439,26 @@ a rule here in the same pull request as the code.
   answer, and a restart would hide the rest.
   Refused: `epicenter service` with a LaunchAgent; a parent process that
   restarts serve.
-- **Serve answers `/apps/<app>/` from `apps/<app>/ui/dist/` for an app in
-  `epicenter.ts`.** Guards refuse a UI's calls from another origin, so a
-  UI must come from serve itself, and the folder is found by the layout
-  every home already has.
-  Refused: a setting naming each app's folder.
+- **An app names its UI folder as `ui`, and serve answers `/apps/<app>/`
+  from it** (2026-12-04). A UI page may call every action, so trusting one
+  is a grant, and a grant is written in the program, not inferred from where
+  a folder sits. Naming it lets two apps made by one function share a build,
+  lets a UI live wherever its app's code does, and means a folder no app
+  names is never trusted. Serve refuses the home and anything in or around
+  its `data/`, where attachments and agents' files land. A link in the
+  folder is followed only while it stays inside.
+  Refused (until 2026-12-04, when it blocked one function serving two apps):
+  finding `apps/<app>/ui/dist/` by the app's name.
+- **A UI page's scripts come only from its own address, and every other
+  answer is sandboxed** (2026-12-04). One origin serves UIs and files, so
+  `script-src 'self'` would let a UI load a script from `/files/`; a chat UI
+  that shows hostile Markdown is one injection away from that. The policy
+  names `<host>/apps/<app>/`, which covers its chunks, its service worker and
+  a preview built in a subfolder. Every answer without its own policy gets
+  `sandbox`, so a route added later is powerless until it opts in.
+  Refused: requiring `application/json` on calls, which the `Origin` guard
+  already makes redundant (a form from another site carries its origin, and
+  a sandboxed page carries `null`).
 - **A file's link is its path: `GET /files/<path>` is the one way to read
   one.** Any path an agent names opens on the owner's phone with nothing to
   compute, build or start. A name starting with a dot is hidden, which covers
@@ -450,10 +477,13 @@ a rule here in the same pull request as the code.
   Refused: keeping the route, its saved copies and their folder for later.
 - **Serve has one owner, so it checks only what stops a website in that
   owner's browser.** It keeps `Host`, `Origin`, the
-  Funnel check, one path check that stays inside the served folder, and the
-  sandbox on `/files/` and what it hides. Each stops a demonstrated attack.
-  Refused: other file name rules; refusing links the owner made; body size caps;
-  `Sec-Fetch-Site`, which blocked links to the owner's own UIs.
+  Funnel check, one path check that stays inside the served folder, the
+  sandbox on `/files/` and what it hides, and, for a UI, the folder its app
+  names, its script policy, and links that stay in that folder. Each stops a
+  demonstrated attack.
+  Refused: other file name rules; refusing links the owner made under
+  `/files/`; body size caps; `Sec-Fetch-Site`, which blocked links to the
+  owner's own UIs.
 - **Serve declares text as UTF-8.** Browsers may misread accented text and
   punctuation when the media type leaves the encoding implicit.
 - **MCP offers one tool per action and sends no instructions.** An agent

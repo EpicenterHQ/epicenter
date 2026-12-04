@@ -19,6 +19,18 @@ import type { Action } from './action.ts';
 export type App = {
 	readonly description: string;
 	readonly actions: { readonly [name: string]: Action };
+	/**
+	 * The folder of the app's built UI, as an absolute path, which serve
+	 * answers at `/apps/<app>/`. A page there may call every action in the
+	 * home, so only a folder the owner's build writes belongs here; serve
+	 * refuses the home itself and anything in or around its `data/`. An app
+	 * without one has no UI.
+	 *
+	 * ```ts
+	 * return { description, actions, ui: join(import.meta.dir, 'ui/dist') };
+	 * ```
+	 */
+	readonly ui?: string;
 };
 
 /** One scheduled call, with the input of its named action. */
