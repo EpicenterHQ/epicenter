@@ -410,7 +410,7 @@ apply again so the model cannot undo them.
   be cut. The row and pane also offer "Use original" where cleanup
   changed the text. A take that made no recording (the microphone would not open, or
   its note could not be written) is a line at the top of every screen
-  until dismissed or the next take. Why the microphone ended a take is said twice: in full
+  until dismissed or the next take. Why the microphone ended a take is said twice: as a sentence
   in the window, and in a few words (`brief`) that fit the pill. A person's own edit clears the take's
   result from its recording. Old
   recordings that could not be deleted are one of Home's needs. A result
@@ -426,6 +426,20 @@ apply again so the model cannot undo them.
   is the pill a person said they did not want; and writing the result
   into the note, a new field in the file for a reason that matters the
   day it happens.
+- **A shown reason is one short sentence, and the banner is at most two
+  lines.** A result is a title and at most one reason of 60 characters or
+  fewer (`REASON_MAX`), which fits one line at the banner's width. When a
+  take has several reasons, `showResult` gives the first that explains
+  its title and drops the rest. When the microphone ended a take and
+  finishing or saving the recording then failed, the reason is the
+  microphone's cause alone and the step's own message goes to the
+  console. "The audio is kept" is true there too: the recorder never
+  deletes what reached the disk, so the take stays as audio with no note.
+  A test holds every sample to the limit. Text Whispering does not word
+  (a server's or the system's error) can run longer: the banner cuts it
+  to its one line, whole on hover, and the row and reading pane wrap it.
+  Refused: joining every reason into a paragraph, which made a three-line
+  banner that read choppily.
 - **Every state a take can show is one development page, drawn from
   plain data.** `States.svelte` gives the real `Pill`, `ResultAlert`, `ResultNote` and
   `RecordingRow` the samples in `take-result-samples.ts`, whose tables are

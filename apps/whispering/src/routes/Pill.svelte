@@ -12,11 +12,11 @@
 	pill's small window could not hold.
 -->
 <script lang="ts">
+	import { AlertGlyph } from '@epicenter/ui/alert';
 	import { Spinner } from '@epicenter/ui/spinner';
 	import { cn } from '@epicenter/ui/utils';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import SquareIcon from '@lucide/svelte/icons/square';
-	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import XIcon from '@lucide/svelte/icons/x';
 	import type { Take } from '#lib/dictation-view.ts';
 	import type { Shown } from '#lib/take-result.ts';
@@ -53,7 +53,8 @@
 
 <div
 	class={cn(
-		'flex h-10 max-w-64 items-center gap-1.5 rounded-full border px-2.5 text-[13px] font-medium text-white/90 backdrop-blur-md select-none',
+		// Dark in either theme, so the tokens inside are the dark ones.
+		'dark flex h-10 max-w-64 items-center gap-1.5 rounded-full border px-2.5 text-[13px] font-medium text-white/90 backdrop-blur-md select-none',
 		failed ? 'border-red-500/50 bg-red-950/90' : 'border-white/10 bg-neutral-950/85',
 		wide ? 'w-56' : 'w-fit pr-3.5',
 	)}
@@ -84,11 +85,11 @@
 			{:else if shown.tone === 'good'}
 				<CheckIcon class="size-4 shrink-0 text-green-400" />
 			{:else}
-				<TriangleAlertIcon
-					class={cn(
-						'size-4 shrink-0',
-						shown.tone === 'bad' ? 'text-red-300' : 'text-amber-300',
-					)}
+				<!-- The "!" is cut out in the pill's own dark, not the window's card. -->
+				<AlertGlyph
+					kind={shown.tone === 'warn' ? 'warning' : 'error'}
+					class={cn('size-4', shown.tone === 'warn' ? 'text-warning' : 'text-destructive')}
+					style="--card: #171717"
 				/>
 			{/if}
 			<span class="flex min-w-0 flex-col leading-tight">

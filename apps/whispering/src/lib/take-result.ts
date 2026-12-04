@@ -55,7 +55,7 @@ export type Shown = {
 	tone: Tone;
 	/** A few words that fit the pill. */
 	label: string;
-	/** The reason, in full sentences, when there is one to give. */
+	/** The reason, when there is one to give: one short sentence. */
 	detail?: string;
 	/** The reason in fewer words, for the pill alone, when `detail` is too long for it. */
 	brief?: string;
@@ -64,27 +64,44 @@ export type Shown = {
 };
 
 /**
- * Why the microphone ended a take on its own, and that what it recorded is
- * kept: in full for the main window, and in the few words the pill can hold.
+ * The longest reason Whispering words itself, in characters: one short
+ * sentence, which fits one line under its title at the banner's width.
+ */
+export const REASON_MAX = 60;
+
+/**
+ * Why the microphone ended a take on its own: one short sentence for the
+ * main window, and the few words the pill can hold. What reached the disk
+ * stays there whatever came next, so "kept" is true even of a take that
+ * then could not be finished or saved.
  */
 const ENDED: Record<EndedReason, { full: string; brief: string }> = {
 	deviceDisconnected: {
-		full: 'The microphone was disconnected. What it recorded up to then is kept.',
+		full: 'The microphone was disconnected, but the audio is kept.',
 		brief: 'Microphone disconnected. Audio kept.',
 	},
 	permissionRevoked: {
-		full: 'Microphone access was turned off. What was recorded up to then is kept.',
+		full: 'Microphone access was turned off, but the audio is kept.',
 		brief: 'Microphone access off. Audio kept.',
 	},
 	streamFailed: {
-		full: 'The microphone stopped working. What it recorded up to then is kept.',
+		full: 'The microphone stopped working, but the audio is kept.',
 		brief: 'Microphone stopped. Audio kept.',
 	},
 	storageFailed: {
-		full: 'The disk ran out of space, so the recording stopped early. The audio up to that point is kept. Free up space before the next take.',
+		full: 'The disk is full. Free up space and try again.',
 		brief: 'Disk full. Audio kept.',
 	},
 };
+
+/**
+ * The recording steps the microphone's own ending explains: the reason
+ * shown is that cause, and the step's message is left to the log.
+ */
+const ENDED_EXPLAINS: ReadonlySet<DictationFailure['name']> = new Set([
+	'RecordingNotFinished',
+	'RecordingNotSaved',
+]);
 
 /** What each failure is called. */
 const FAILED: Record<DictationFailure['name'], string> = {
@@ -103,30 +120,28 @@ const FAILED: Record<DictationFailure['name'], string> = {
 /** What Settings is missing, as the label of a transcription failure. */
 const MISSING = { key: 'Needs a key', model: 'Needs a model' };
 
-/** End a reason with a full stop, so another sentence can follow it. */
+/** End a reason with a full stop. */
 const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
-
-/** Join the reasons there are into one line; undefined when there are none. */
-const sentences = (...reasons: (string | undefined)[]) =>
-	reasons
-		.filter((reason) => reason !== undefined)
-		.map(sentence)
-		.join(' ') || undefined;
 
 /** The words for `result`, the same on the pill and in the main window. */
 export function showResult(result: TakeResult): Shown {
 	const ended = result.ended && ENDED[result.ended];
-	/** The take's own reasons, then why the microphone ended it: in full, and for the pill. */
-	const reasons = (...own: (string | undefined)[]) => ({
-		detail: sentences(...own, ended?.full),
-		brief: ended && sentences(...own, ended.brief),
-	});
+	/**
+	 * The one reason to show: the first of the take's `own` there is, which
+	 * explains its label, else why the microphone ended it. A result says
+	 * one thing; a second reason would make the banner a paragraph.
+	 */
+	const reason = (...own: (string | undefined)[]) => {
+		const first = own.find((text) => text !== undefined);
+		if (first !== undefined) return { detail: sentence(first) };
+		return ended ? { detail: ended.full, brief: ended.brief } : {};
+	};
 	switch (result.kind) {
 		case 'transcribing':
 			return {
 				tone: 'busy',
 				label: result.cleaning ? 'Cleaning up' : 'Transcribing',
-				...reasons(),
+				...reason(),
 			};
 		case 'failed': {
 			const { error } = result;
@@ -141,18 +156,20 @@ export function showResult(result: TakeResult): Shown {
 						MISSING[error.missing]) ||
 					FAILED[error.name],
 				// "No speech heard" is the whole of it.
-				...reasons(error.name === 'NoSpeech' ? undefined : error.message),
+				...reason(
+					error.name === 'NoSpeech' || (ended && ENDED_EXPLAINS.has(error.name))
+						? undefined
+						: error.message,
+				),
 				fix: 'fix' in error ? error.fix : undefined,
 			};
 		}
 		case 'delivered': {
 			const { notPasted, notCleaned, cleanedNotSaved } = result;
 			const done = result.to === 'cursor' ? 'Pasted' : 'Copied';
-			const said = reasons(
+			const said = reason(
 				notPasted,
-				// The label says "without cleanup" unless it is busy saying "not pasted".
-				notCleaned &&
-					(notPasted ? `Not cleaned up: ${notCleaned.why}` : notCleaned.why),
+				notCleaned?.why,
 				cleanedNotSaved && `Cleaned text not saved: ${cleanedNotSaved}`,
 			);
 			return {

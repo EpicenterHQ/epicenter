@@ -1,8 +1,8 @@
 <!--
 	What became of a take, as an alert: its few words as the title, the
 	reason under them, and the fix and Dismiss at its end. The words are
-	neutral and the icon alone says how it reads: a circle for a step that
-	failed, a triangle for a warning, as on the pill. The words come from `showResult`, as the pill's do.
+	neutral and the icon alone says how it reads: a filled circle for a step
+	that failed, a filled triangle for a warning, as on the pill. The words come from `showResult`, as the pill's do.
 	`ResultNote` is the same thing as one small line under a recording.
 -->
 <script lang="ts">
@@ -11,9 +11,7 @@
 	import { IconButton } from '@epicenter/ui/icon-button';
 	import { Spinner } from '@epicenter/ui/spinner';
 	import { cn } from '@epicenter/ui/utils';
-	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
-	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import XIcon from '@lucide/svelte/icons/x';
 	import type { Shown } from '#lib/take-result.ts';
 
@@ -62,13 +60,16 @@
 		<Spinner />
 	{:else if shown.tone === 'good'}
 		<CircleCheckIcon />
-	{:else if shown.tone === 'warn'}
-		<TriangleAlertIcon />
 	{:else}
-		<CircleAlertIcon />
+		<Alert.Glyph kind={shown.tone === 'warn' ? 'warning' : 'error'} />
 	{/if}
 	<Alert.Title>{shown.label}</Alert.Title>
-	{#if shown.detail}<Alert.Description class="col-start-2">{shown.detail}</Alert.Description>{/if}
+	{#if shown.detail}
+		<!-- The banner is two lines at most: a reason from outside that runs longer is cut, and whole on hover. -->
+		<Alert.Description class={cn('col-start-2', banner && 'truncate')} title={banner ? shown.detail : undefined}>
+			{shown.detail}
+		</Alert.Description>
+	{/if}
 	{#if acts}
 		<Alert.Action class="static col-start-3 row-span-2 row-start-1 flex items-center gap-1 self-center">
 			{#if shown.fix}

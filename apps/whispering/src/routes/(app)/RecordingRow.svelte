@@ -13,11 +13,10 @@
 	reading pane does.
 -->
 <script lang="ts">
+	import { AlertGlyph } from '@epicenter/ui/alert';
 	import { CopyButton } from '@epicenter/ui/copy-button';
 	import { Spinner } from '@epicenter/ui/spinner';
 	import { cn } from '@epicenter/ui/utils';
-	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
-	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import type { Recording } from '#lib/data/recordings.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { excerpt, formatDuration } from '#lib/feed.ts';
@@ -78,15 +77,15 @@
 				<!-- With no text, what became of the take is the line. -->
 				<span class="flex items-center gap-2 self-center font-medium">
 					{#if noted.tone === 'warn'}
-						<TriangleAlertIcon class="size-4 text-warning" />
+						<AlertGlyph kind="warning" class="size-4 text-warning" />
 					{:else}
-						<CircleAlertIcon class="size-4 text-destructive" />
+						<AlertGlyph kind="error" class="size-4 text-destructive" />
 					{/if}
 					{noted.label}
 				</span>
 			{:else}
 				<span class="flex items-center gap-2 self-center text-muted-foreground">
-					<CircleAlertIcon class="size-4 text-destructive" />
+					<AlertGlyph kind="error" class="size-4 text-destructive" />
 					{recording.audio ? 'No transcript' : 'No transcript and no audio'}
 				</span>
 			{/if}

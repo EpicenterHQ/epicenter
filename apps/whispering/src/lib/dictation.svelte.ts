@@ -326,6 +326,12 @@ function createDictation() {
 		id?: string,
 		ended?: EndedReason,
 	) {
+		// When the microphone ended the take, the screen may say only that
+		// (`showResult`); the step's own message is here.
+		if (ended)
+			console.warn(
+				`${failure.error.name} after ${ended}: ${failure.error.message}`,
+			);
 		settle({ kind: 'failed', error: failure.error, ended }, id);
 		return failure;
 	}
@@ -403,6 +409,9 @@ function createDictation() {
 		mic = { kind: 'stopping' };
 		const { data, error } = await recorder.stop();
 		close();
+		// What reached the disk stays there as audio with no note, so the list
+		// is read again to show it.
+		if (error) void queryClient.invalidateQueries();
 		if (error)
 			return fail(
 				DictationError.RecordingNotFinished({ cause: error }),

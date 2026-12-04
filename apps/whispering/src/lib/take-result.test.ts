@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { DictationFailure } from './dictation-view';
-import { showResult, type TakeResult } from './take-result';
+import { REASON_MAX, showResult, type TakeResult } from './take-result';
 import { FAILURES, RESULT_SAMPLES } from './take-result-samples';
 
 const SETTINGS = {
@@ -49,7 +49,7 @@ test('text that went out without cleanup says why and where to fix it', () => {
 	});
 });
 
-test('a paste that did not land says the text is copied, and every reason', () => {
+test('a paste that did not land says the text is copied, and the one reason that explains it', () => {
 	expect(
 		showResult({
 			kind: 'delivered',
@@ -69,15 +69,24 @@ test('a paste that did not land says the text is copied, and every reason', () =
 			notCleaned: { why: 'It took too long' },
 			cleanedNotSaved: 'The disk is full',
 		}).detail,
-	).toBe(
-		'macOS has not allowed pasting. Not cleaned up: It took too long. Cleaned text not saved: The disk is full.',
-	);
+	).toBe('macOS has not allowed pasting.');
+	expect(
+		showResult({
+			kind: 'delivered',
+			to: 'cursor',
+			cleanedNotSaved: 'The disk is full',
+			ended: 'deviceDisconnected',
+		}),
+	).toEqual({
+		tone: 'warn',
+		label: 'Pasted',
+		detail: 'Cleaned text not saved: The disk is full.',
+	});
 });
 
 test('a take the microphone ended says so, however it went on', () => {
 	const kept = {
-		detail:
-			'The microphone was disconnected. What it recorded up to then is kept.',
+		detail: 'The microphone was disconnected, but the audio is kept.',
 		brief: 'Microphone disconnected. Audio kept.',
 	};
 	expect(
@@ -100,17 +109,44 @@ test('a take the microphone ended says so, however it went on', () => {
 			ended: 'storageFailed',
 		}).brief,
 	).toBe('Disk full. Audio kept.');
-	// The take's own reason comes first, in both.
+});
+
+test('a recording step the microphone cut short says the microphone, not the recorder', () => {
+	for (const name of ['RecordingNotFinished', 'RecordingNotSaved'] as const)
+		expect(
+			showResult({
+				...failed({ name, message: 'the recording could not be written' }),
+				ended: 'streamFailed',
+			}),
+		).toMatchObject({
+			detail: 'The microphone stopped working, but the audio is kept.',
+			brief: 'Microphone stopped. Audio kept.',
+		});
+	// Any other failure gives its own reason, which explains its label.
 	expect(
 		showResult({
-			...failed({ name: 'RecordingNotFinished', message: 'It hung' }),
+			...failed({
+				name: 'NotTranscribed',
+				message: 'The server said 500',
+				missing: undefined,
+				fix: undefined,
+			}),
 			ended: 'streamFailed',
 		}),
-	).toMatchObject({
-		detail:
-			'It hung. The microphone stopped working. What it recorded up to then is kept.',
-		brief: 'It hung. Microphone stopped. Audio kept.',
+	).toEqual({
+		tone: 'bad',
+		label: 'Could not transcribe',
+		detail: 'The server said 500.',
 	});
+});
+
+test('every reason Whispering words is one short sentence, on the pill too', () => {
+	for (const { label, result } of RESULT_SAMPLES) {
+		const { detail = '', brief = '' } = showResult(result);
+		expect(
+			`${label}: ${Math.max(detail.length, brief.length) <= REASON_MAX}`,
+		).toBe(`${label}: true`);
+	}
 });
 
 test('no speech warns with nothing more to read', () => {

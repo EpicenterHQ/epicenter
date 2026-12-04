@@ -3,7 +3,55 @@ description muted, buttons as anywhere) and its variant colours only the icon,
 so a screen holding several alerts stays calm and the icon still says which
 kind each is. Upstream colours all of a destructive alert's text. `warning`
 and `success` are added on the theme's tokens, for Whispering's take results.
+`Glyph` is a filled circle or triangle with "!" cut out, which reads at 14px
+where an outline icon thins away; the pill and a recording's row use it too.
 
+diff --git a/ours/alert/alert-glyph.svelte b/alert/alert-glyph.svelte
+new file mode 100644
+index 0000000..221905b
+--- /dev/null
++++ b/alert/alert-glyph.svelte
+@@ -0,0 +1,40 @@
++<script lang="ts">
++	import { cn } from "../utils.js";
++	import type { SVGAttributes } from "svelte/elements";
++
++	let {
++		kind,
++		class: className,
++		...restProps
++	}: SVGAttributes<SVGSVGElement> & {
++		/** A filled circle for an error, a filled triangle for a warning. */
++		kind: "error" | "warning";
++	} = $props();
++</script>
++
++<!--
++	An alert's mark as a filled shape with "!" cut out of it, which reads at 14px
++	where an outline thins away. It is an `svg`, so the alert places, sizes and
++	colours it as it does any icon; elsewhere give it `size-*` and `text-*`. The
++	"!" takes `--card`, so set that where the surface behind is another colour.
++-->
++<svg
++	data-slot="alert-glyph"
++	viewBox="0 0 16 16"
++	aria-hidden="true"
++	class={cn("shrink-0", className)}
++	{...restProps}
++>
++	{#if kind === "error"}
++		<circle cx="8" cy="8" r="8" fill="currentColor" />
++		<rect x="7.1" y="3.6" width="1.8" height="5.6" rx=".9" fill="var(--card)" />
++		<circle cx="8" cy="11.6" r="1.05" fill="var(--card)" />
++	{:else}
++		<path
++			d="M6.6 1.6a1.6 1.6 0 0 1 2.8 0l6.1 10.9A1.6 1.6 0 0 1 14.1 15H1.9a1.6 1.6 0 0 1-1.4-2.5z"
++			fill="currentColor"
++		/>
++		<rect x="7.1" y="5" width="1.8" height="5" rx=".9" fill="var(--card)" />
++		<circle cx="8" cy="12.2" r="1.05" fill="var(--card)" />
++	{/if}
++</svg>
 diff --git a/alert/alert.svelte b/alert/alert.svelte
 index 1e76f3f..d7d0ca5 100644
 --- a/alert/alert.svelte
@@ -25,3 +73,24 @@ index 1e76f3f..d7d0ca5 100644
  			},
  		},
  		defaultVariants: {
+diff --git a/alert/index.ts b/alert/index.ts
+index 792264c..61ea1c8 100644
+--- a/alert/index.ts
++++ b/alert/index.ts
+@@ -1,6 +1,7 @@
+ import Root from './alert.svelte';
+ import Action from './alert-action.svelte';
+ import Description from './alert-description.svelte';
++import Glyph from './alert-glyph.svelte';
+ import Title from './alert-title.svelte';
+ 
+ export { type AlertVariant, alertVariants } from './alert.svelte';
+@@ -10,6 +11,8 @@ export {
+ 	Action as AlertAction,
+ 	Description,
+ 	Description as AlertDescription,
++	Glyph,
++	Glyph as AlertGlyph,
+ 	Root,
+ 	//
+ 	Root as Alert,

@@ -10,9 +10,8 @@
 	import { Button } from '@epicenter/ui/button';
 	import { Spinner } from '@epicenter/ui/spinner';
 	import { cn } from '@epicenter/ui/utils';
-	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
+	import { AlertGlyph } from '@epicenter/ui/alert';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
-	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import type { Shown } from '#lib/take-result.ts';
 
 	let {
@@ -39,9 +38,9 @@
 		{:else if shown.tone === 'good'}
 			<CircleCheckIcon class="size-3.5 shrink-0 text-success" />
 		{:else if shown.tone === 'warn'}
-			<TriangleAlertIcon class="size-3.5 shrink-0 text-warning" />
+			<AlertGlyph kind="warning" class="size-3.5 text-warning" />
 		{:else}
-			<CircleAlertIcon class="size-3.5 shrink-0 text-destructive" />
+			<AlertGlyph kind="error" class="size-3.5 text-destructive" />
 		{/if}
 		<span>
 			<span class="font-medium text-foreground">{shown.label}{shown.detail ? '.' : ''}</span>
