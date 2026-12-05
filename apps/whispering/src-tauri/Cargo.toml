@@ -50,7 +50,7 @@ tauri-plugin-opener = "2.5"
 tauri-plugin-single-instance = "2.5"
 # Named here so `build.rs` gets its `DEP_TRANSCRIBE_CPP_*` paths; the
 # transcription plugin chooses its features.
-transcribe-cpp = { version = "0.1.0", default-features = false }
+transcribe-cpp = { version = "0.5.2", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
 # The socket file the `whispering` command calls through (`outside.rs`).

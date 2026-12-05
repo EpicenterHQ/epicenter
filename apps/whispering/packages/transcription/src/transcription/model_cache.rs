@@ -272,7 +272,9 @@ fn load_gguf_model(model_path: &Path) -> Result<Model, String> {
     init_transcribe_cpp_backends();
     let options = ModelOptions {
         backend: default_backend(),
-        gpu_device: 0,
+        // Other tools can replace a cached model while it is resident.
+        no_mmap: true,
+        ..Default::default()
     };
     Model::load_with(model_path, &options).map_err(|e| {
         format!(

@@ -22,7 +22,7 @@ tokio = { version = "1", features = ["full"] }
 thiserror = "2.0.12"
 log = "0.4"
 tempfile = "3.8"
-transcribe-cpp = { version = "0.1.0", default-features = false }
+transcribe-cpp = { version = "0.5.2", default-features = false }
 hf-hub = { version = "0.5", default-features = false, features = ["ureq", "default-tls"] }
 rubato = "5.1"
 symphonia = { version = "0.6.1", features = ["mp3", "aac", "isomp4"] }
@@ -38,15 +38,15 @@ tauri = { version = "2.13", features = ["test"] }
 # ggml-vulkan requires SPIRV-Headers' CMake package. The Vulkan SDK provides
 # the loader but not that package, so Windows x64 builders must install
 # `spirv-headers` through vcpkg and add its prefix to CMAKE_PREFIX_PATH.
-transcribe-cpp = { version = "0.1.0", default-features = false, features = ["dynamic-backends", "vulkan"] }
+transcribe-cpp = { version = "0.5.2", default-features = false, features = ["dynamic-backends", "vulkan"] }
 
 [target.'cfg(all(windows, target_arch = "aarch64"))'.dependencies]
-transcribe-cpp = { version = "0.1.0", default-features = false }
+transcribe-cpp = { version = "0.5.2", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
 plist = "1"
-transcribe-cpp = { version = "0.1.0", default-features = false, features = ["metal"] }
+transcribe-cpp = { version = "0.5.2", default-features = false, features = ["metal"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-transcribe-cpp = { version = "0.1.0", default-features = false, features = ["dynamic-backends", "vulkan"] }
+transcribe-cpp = { version = "0.5.2", default-features = false, features = ["dynamic-backends", "vulkan"] }
