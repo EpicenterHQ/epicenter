@@ -54,10 +54,15 @@ A leaf `include` replaces the inherited one. The SvelteKit app sets `include` to
      "type": "module",
      "license": "AGPL-3.0-or-later",
      "exports": { ".": "./src/index.ts" },
-     "scripts": { "typecheck": "tsc --noEmit", "test": "bun test" },
-     "devDependencies": { "@types/bun": "catalog:", "typescript": "catalog:" }
+     "scripts": { "typecheck": "bun ../../node_modules/@typescript/native/bin/tsc --noEmit", "test": "bun test" },
+     "devDependencies": { "@types/bun": "catalog:" }
    }
    ```
 
-   Use `exports` only, with no `main` or `types`. Internal dependencies use `"workspace:*"`; shared versions use `"catalog:"`. A Svelte package typechecks with `svelte-check --tsconfig ./tsconfig.json` instead, as in `packages/ai`.
+   Use `exports` only, with no `main` or `types`. Internal dependencies use
+   `"workspace:*"` and shared versions use `"catalog:"`. A Svelte package
+   declares `"typescript": "catalog:"` and typechecks with
+   `svelte-check --tsconfig ./tsconfig.json`, as in `packages/ai`. For plain
+   TypeScript packages at a different depth, adjust the path to the root
+   compiler. See [the compiler decision](../../../README.md#decisions).
 3. Run `bun install` at the repo root, then `bun typecheck`.
