@@ -6,13 +6,8 @@
  * compile until it has a sample here, and then it is on the page.
  */
 
-import type {
-	Ended,
-	Microphone,
-	NotRecordedName,
-	Recording_Serialize as Recording,
-} from './bindings.gen.ts';
-import type { ByProblem, Outcome } from './take-result';
+import type { Ended, Microphone, NotRecordedName } from './bindings.gen.ts';
+import type { ByProblem, Outcome, Recording } from './take-result';
 
 const TEXT = 'Remind me to send the invoice before Friday.';
 

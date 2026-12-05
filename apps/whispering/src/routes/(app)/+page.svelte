@@ -112,7 +112,6 @@
 			</div>
 
 			{#if latest.text && latestShown?.tone !== 'busy'}
-				{@const note = latest.note}
 				<div class="flex flex-col gap-2 px-4">
 					<p class="line-clamp-4 text-base leading-relaxed">{latest.text}</p>
 					{#if latestShown && latestShown.tone !== 'good'}<ResultAlert shown={latestShown} />{/if}
@@ -122,8 +121,8 @@
 							{#if latest.note?.durationMs}· {formatDuration(latest.note.durationMs)}{/if}
 						</a>
 						<span class="ml-auto"></span>
-						{#if note && 'original' in note && note.original}
-							<CopyButton text={note.original} size="sm" variant="ghost">Use original</CopyButton>
+						{#if latest.note?.original}
+							<CopyButton text={latest.note.original} size="sm" variant="ghost">Use original</CopyButton>
 						{/if}
 						<CopyButton text={latest.text} size="sm" variant="ghost">Copy</CopyButton>
 					</div>

@@ -24,13 +24,13 @@
 	import { runMutation } from 'wellcrafted/query';
 	import { goto } from '$app/navigation';
 	import { formatDuration } from '#lib/feed.ts';
-	import { commands, type Listed_Serialize } from '#lib/bindings.gen.ts';
+	import { commands } from '#lib/bindings.gen.ts';
 	import { queryClient, recordingsMutations } from '#lib/queries.ts';
-	import { showResult } from '#lib/take-result.ts';
+	import { type Listed, showResult } from '#lib/take-result.ts';
 	import ToneIcon from '../../ToneIcon.svelte';
 	import ResultAlert from '../ResultAlert.svelte';
 
-	let { recording }: { recording: Listed_Serialize } = $props();
+	let { recording }: { recording: Listed } = $props();
 
 
 	let draft = $state<string>();
@@ -47,8 +47,7 @@
 	});
 
 	const transcript = $derived(draft ?? recording.text);
-	const note = $derived(recording.note);
-	const shown = $derived(note && showResult(note));
+	const shown = $derived(recording.note && showResult(recording.note));
 	const transcribing = $derived(shown?.tone === 'busy');
 	const when = $derived(
 		recording.at === null ? recording.id : new Date(recording.at).toLocaleString(undefined, {
@@ -142,12 +141,12 @@
 		</Alert.Root>
 	{/if}
 
-	{#if note && 'original' in note && note.original && !transcribing}
+	{#if recording.note?.original && !transcribing}
 		<details class="text-sm">
 			<summary class="cursor-pointer text-muted-foreground">Original, before cleanup</summary>
 			<div class="mt-2 flex items-start gap-2">
-				<p class="flex-1 whitespace-pre-wrap text-muted-foreground">{note.original}</p>
-				<CopyButton text={note.original} size="sm" variant="ghost">Use original</CopyButton>
+				<p class="flex-1 whitespace-pre-wrap text-muted-foreground">{recording.note.original}</p>
+				<CopyButton text={recording.note.original} size="sm" variant="ghost">Use original</CopyButton>
 			</div>
 		</details>
 	{/if}

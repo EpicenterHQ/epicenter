@@ -51,10 +51,7 @@
 	 * asks for here in the palette, gets a toast.
 	 */
 	async function perform(name: WindowActionName) {
-		if (name !== 'copy-latest') {
-			await windowActions[name]();
-			return;
-		}
+		if (name !== 'copy-latest') return void (await windowActions[name]());
 		const { error } = await windowActions[name]();
 		if (error) toast.error('Could not copy the latest transcript', { description: error });
 		else toast.success('Copied');

@@ -16,9 +16,10 @@
 
 import type {
 	Ended,
+	Listed_Serialize,
 	NotRecordedName,
 	Outcome_Serialize,
-	Recording_Serialize as Recording,
+	Recording_Serialize,
 } from './bindings.gen.ts';
 import type { Fix } from './dictation-view';
 
@@ -28,21 +29,33 @@ export const SERVER_SETTINGS: Fix = {
 	href: '/settings/transcription',
 };
 
+/** Each status of `R`, with a field it omits read as undefined. */
+type Readable<R> = R extends unknown
+	? R & { [F in Exclude<'original' | 'problem' | 'reason', keyof R>]?: never }
+	: never;
+
+/**
+ * A note's front matter as Rust writes it, by `status`. A screen reads
+ * `original`, `problem` or `reason` without asking the status first.
+ */
+export type Recording = Readable<Recording_Serialize>;
+
+/** A recording as Rust lists it, its note read as a `Recording`. */
+export type Listed = Listed_Serialize & { note: Recording | null };
+
 type Status = Recording['status'];
 type Of<S extends Status> = Extract<Recording, { status: S }>;
 
 /** The problems a recording of status `S` can carry, and `none` when it may carry none. */
-type ProblemKey<R> = R extends { problem: infer P extends string }
-	? P
-	: R extends { problem?: infer P extends string }
-		? P | 'none'
-		: 'none';
+type ProblemKey<S extends Status> =
+	| NonNullable<Of<S>['problem']>
+	| (undefined extends Of<S>['problem'] ? 'none' : never);
 
 /**
  * One `T` for every status and problem a recording can have. A new status
  * or problem in Rust does not compile here until it has its own.
  */
-export type ByProblem<T> = { [S in Status]: Record<ProblemKey<Of<S>>, T> };
+export type ByProblem<T> = { [S in Status]: Record<ProblemKey<S>, T> };
 
 /**
  * What became of the latest press, as Rust says it once (the event
@@ -163,9 +176,7 @@ const sentence = (text: string | undefined) =>
  * `reason`, the cause's message, else ours for its problem.
  */
 export function showResult(recording: Recording): Shown {
-	const { status } = recording;
-	const problem = 'problem' in recording ? recording.problem : undefined;
-	const reason = 'reason' in recording ? recording.reason : undefined;
+	const { status, problem, reason } = recording;
 	// ByProblem requires an entry for every status and problem pair.
 	const byProblem: Partial<Record<string, Words>> = WORDS[status];
 	const words = byProblem[problem ?? 'none'] as Words;

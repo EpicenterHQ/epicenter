@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test';
-import type { Recording_Serialize as Recording } from './bindings.gen.ts';
-import { showOutcome, showResult } from './take-result';
+import { type Recording, showOutcome, showResult } from './take-result';
 
 const SETTINGS = {
 	label: 'Set up transcription',

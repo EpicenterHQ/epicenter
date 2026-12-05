@@ -7,8 +7,7 @@
 -->
 <script lang="ts">
 	import { Badge } from '@epicenter/ui/badge';
-	import type { Listed_Serialize } from '#lib/bindings.gen.ts';
-	import { showOutcome, showResult } from '#lib/take-result.ts';
+	import { type Listed, showOutcome, showResult } from '#lib/take-result.ts';
 	import { FAILURE_SAMPLES, RECORDING_SAMPLES, type RecordingSample, takeSamples } from '#lib/take-result-samples.ts';
 	import Pill from '../Pill.svelte';
 	import Page from './Page.svelte';
@@ -26,7 +25,7 @@
 	});
 
 	/** The sample as the list would read it from its files. */
-	const savedOf = ({ label, recording, text }: RecordingSample): Listed_Serialize => ({
+	const savedOf = ({ label, recording, text }: RecordingSample): Listed => ({
 		id: label,
 		at: now,
 		note: recording,

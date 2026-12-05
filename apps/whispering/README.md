@@ -196,7 +196,8 @@ The layers answer different questions:
 - **Rust is the one owner of `recordings/`.** The worker (`worker.rs`)
   writes every note, and the window lists, edits and deletes recordings and
   sweeps away old ones only through its commands (`recordings_list`,
-  `recording_edit`, `recording_delete`, `recordings_delete_older`). Each
+  `recording_edit`, `recording_delete`, `recordings_delete_older`, and
+  `recordings_count_older` to ask how many would go). Each
   write takes one lock, which also guards the ids the worker has queued or
   is working on, so no two writers meet.
 - **Rust is the only reader and writer of a note, and its type is the only
@@ -206,9 +207,10 @@ The layers answer different questions:
   id as milliseconds since 1970, or returns null for an id without a time.
   The worker supplies the current status for queued or in-progress rows:
   `transcribing`, or `cleaning` when the note says so. TypeScript reads the
-  generated type directly. The Storage preview uses the same `at` as the
-  list. Refused: parsing notes, decoding timestamps, or applying worker
-  status again in the page.
+  generated type, adding only that a field a status omits reads as
+  undefined (`Recording` in `take-result.ts`), so a screen reads `original`
+  without asking the status first. Refused: parsing notes, decoding
+  timestamps, or applying worker status again in the page.
 - **A write keeps every front matter line that is not a recording's own.**
   The five keys of a `Recording` are rewritten; any other line in the note
   is written back as it was, after them. Refused: writing only what the
@@ -338,7 +340,8 @@ The layers answer different questions:
   The worker reads the settings afresh each time, so choosing "Forever"
   while recordings wait deletes nothing. Only file names are read. A
   recording's age is read from its id. Choosing fewer days asks first and
-  says how many recordings go. Refused: a limit by count ("the last 100")
+  says how many recordings go: Rust counts them (`recordings_count_older`)
+  by the rule that deletes them, so what is old is decided in one place. Refused: a limit by count ("the last 100")
   beside the limit by days, a second mode for the same wish.
 - **The desktop API key lives in the Keychain and only Rust reads it.** The
   page sends a request and never holds the key. Refused: `localStorage` on
@@ -691,8 +694,8 @@ apply again so the model cannot undo them.
   a banner until dismissed or the next take. That failure carries a name,
   the cause's message and any microphone ending. A missing microphone
   links to its settings.
-  A clean delivery leaves the pill in under a second, a partial delivery or
-  a take with nothing to transcribe in six seconds, and a failed step stays
+  A clean delivery leaves the pill in under a second, one that went out another
+  way than asked or a take with nothing to transcribe in six seconds, and a failed step stays
   until clicked or the next take. The pill is at most 256 pixels wide.
   Whispering's own reasons fit there. A server's error can be cut.
   Clicking opens the recording or fix, where the full reason can be read.

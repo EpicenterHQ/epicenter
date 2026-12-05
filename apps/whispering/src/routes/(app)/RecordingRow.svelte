@@ -18,9 +18,8 @@
 	import { CopyButton } from '@epicenter/ui/copy-button';
 	import { Spinner } from '@epicenter/ui/spinner';
 	import { cn } from '@epicenter/ui/utils';
-	import type { Listed_Serialize } from '#lib/bindings.gen.ts';
 	import { excerpt, formatDuration } from '#lib/feed.ts';
-	import { showResult } from '#lib/take-result.ts';
+	import { type Listed, showResult } from '#lib/take-result.ts';
 	import ToneIcon from '../ToneIcon.svelte';
 
 	let {
@@ -30,7 +29,7 @@
 		copy = false,
 		class: className,
 	}: {
-		recording: Listed_Serialize;
+		recording: Listed;
 		/** The search, whose words the line shows and marks. */
 		query?: string;
 		selected?: boolean;
@@ -82,9 +81,8 @@
 			<span class="ml-auto shrink-0 tabular-nums text-muted-foreground">{length}</span>
 		</a>
 		{#if copy && recording.text && shown?.tone !== 'busy'}
-			{@const note = recording.note}
-			{#if note && 'original' in note && note.original}
-				<CopyButton text={note.original} size="sm" variant="ghost">Use original</CopyButton>
+			{#if recording.note?.original}
+				<CopyButton text={recording.note.original} size="sm" variant="ghost">Use original</CopyButton>
 			{/if}
 			<CopyButton text={recording.text} size="sm" variant="ghost">Copy</CopyButton>
 		{/if}
