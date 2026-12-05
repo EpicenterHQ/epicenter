@@ -11,7 +11,7 @@ Keep a component’s own props and state types in the component. Several files c
 
 ## Types derived from objects
 
-Whispering’s [recorder](../../../../apps/whispering/src/lib/platform/recorder.ts)
+Whispering’s [recorder](../../../../apps/whispering/src/lib/recorder.ts)
 exports `type Recorder = typeof recorder`. Dictation tests use it to type
 the methods they replace.
 
