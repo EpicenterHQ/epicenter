@@ -75,7 +75,7 @@ export const commands = {
 	 *  go and holding them again loses a release under way, and one shortcut
 	 *  (Escape, to cancel) comes and goes while another may be held down.
 	 */
-	shortcutsSet: (shortcuts: { [key in string]: string }) => typedError<{ [key in string]: string }, string>(__TAURI_INVOKE("shortcuts_set", { shortcuts })),
+	shortcutsSet: (shortcuts: Partial<{ [key in ShortcutName]: string }>) => typedError<Partial<{ [key in ShortcutName]: string }>, string>(__TAURI_INVOKE("shortcuts_set", { shortcuts })),
 	/**  Whether the system opens Whispering at login. */
 	autostartEnabled: () => __TAURI_INVOKE<boolean>("autostart_enabled"),
 	/**  Have the system open Whispering at login, or stop it. */
@@ -450,6 +450,15 @@ export type Settings = {
 	/**  The chat model that cleans up transcripts. */
 	"cleanup.model": string,
 };
+
+/**  What a shortcut does. The page's names are generated from these. */
+export type ShortcutName =
+/**  Starts a take, and stops it. */
+"toggle" |
+/**  Records while the keys are down. */
+"hold" |
+/**  Throws away the take under way. Held only while one records. */
+"cancel";
 
 /**  What transcribes a take: a model on this computer, or a server. */
 export type Transcriber = { kind: "local"; model: string } | { kind: "server"; baseUrl: string; model: string };
