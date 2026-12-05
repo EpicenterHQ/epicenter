@@ -23,7 +23,7 @@ import {
 	MICROPHONE_OUTCOME,
 	MICROPHONE_SOUND,
 	type Microphone,
-	type PressOutcome,
+	type PressOutcome_Serialize as PressOutcome,
 	type Sound,
 } from './platform/bindings.gen.ts';
 import { sounds } from './sounds';

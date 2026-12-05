@@ -15,7 +15,7 @@
 import type { InferErrors } from 'wellcrafted/error';
 import type { DictationError } from './dictation.svelte';
 import type { Fix } from './dictation-view';
-import type { NotRecorded } from './platform/bindings.gen.ts';
+import type { NotRecorded_Serialize as NotRecorded } from './platform/bindings.gen.ts';
 import type { EndedProblem, Recording } from './platform/notes.ts';
 
 /** Where transcription is set up: the fix for a recording it could not be made for. */

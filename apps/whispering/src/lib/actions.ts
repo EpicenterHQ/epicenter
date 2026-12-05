@@ -12,8 +12,8 @@ import { runQuery } from 'wellcrafted/query';
 import type { Result } from 'wellcrafted/result';
 import type {
 	Cancelled,
-	NotRecorded,
-	Toggled,
+	NotRecorded_Serialize as NotRecorded,
+	Toggled_Serialize as Toggled,
 } from './platform/bindings.gen.ts';
 import { copyText } from './platform/clipboard.ts';
 import { queryClient, recordingsQueries } from './queries';
