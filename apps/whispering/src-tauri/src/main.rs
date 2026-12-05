@@ -171,7 +171,13 @@ fn start<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether `href` is a path in this app: one `/`, so no other site or scheme.
+fn is_route(href: &str) -> bool {
+    href.starts_with('/') && !href.starts_with("//")
+}
+
 /// Bring the main window forward and pass it the pill's route when given.
+/// The window follows the route, so one that is no path here is dropped.
 #[tauri::command]
 #[specta::specta]
 fn main_show<R: Runtime>(app: AppHandle<R>, href: Option<String>) {
@@ -179,7 +185,7 @@ fn main_show<R: Runtime>(app: AppHandle<R>, href: Option<String>) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
-        if let Some(href) = href {
+        if let Some(href) = href.filter(|href| is_route(href)) {
             let _ = app.emit_to(WINDOW, MAIN_NAVIGATE, href);
         }
     }
@@ -205,6 +211,7 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             worker::recording_edit,
             worker::recording_delete,
             worker::recordings_delete_older,
+            worker::recordings_count_older,
             keys::key_set::<tauri::Wry>,
             keys::key_exists::<tauri::Wry>,
             settings::settings_read::<tauri::Wry>,
@@ -271,6 +278,20 @@ fn write_bindings(fresh: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_window_is_sent_only_a_path_in_this_app() {
+        assert!(is_route("/recordings?id=a"));
+        for href in [
+            "",
+            "recordings",
+            "//example.com",
+            "https://example.com",
+            "javascript:alert(1)",
+        ] {
+            assert!(!is_route(href), "{href}");
+        }
+    }
 
     /// CI typechecks the page without cargo, so the committed bindings must
     /// be the ones every command generates. Starting the app in debug, or
