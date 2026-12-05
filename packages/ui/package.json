@@ -36,7 +36,7 @@
 	"dependencies": {
 		"@fontsource-variable/geist": "^5.3.0",
 		"@fontsource-variable/geist-mono": "^5.3.0",
-		"@lucide/svelte": "^1.7.0",
+		"@lucide/svelte": "catalog:",
 		"bits-ui": "catalog:",
 		"clsx": "^2.1.1",
 		"paneforge": "^1.0.2",
