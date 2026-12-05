@@ -14,24 +14,16 @@ links = "tauri-plugin-epicenter-recorder"
 tauri-plugin = { version = "2", features = ["build"] }
 
 [dependencies]
-# The folder a take is recorded into must be in the app's file system scope.
-tauri-plugin-fs = "2.4"
-# The path rule the shell's file commands share.
-whispering-files = { path = "../whispering-files" }
 cpal = "0.18.1"
 # Encodes a recording to Opus as it records (`opus.rs`); the same libopus the
 # transcription plugin decodes with, built from source (`.cargo/config.toml`).
 audiopus = "0.3.0-rc.0"
 # Converts the microphone's own rate to the recording's 16 kHz; the transcription plugin's decoder uses the same crate.
 rubato = "0.15"
-# Hears where a phrase starts and ends while listening hands-free (`listen.rs`):
-# pure Rust, about 95 KiB, no model file or runtime to ship.
-earshot = "1.2"
 log = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 specta = "=2.0.0-rc.26"
-specta-typescript = "=0.0.13"
 tauri = "2.12"
 tauri-specta = { git = "https://github.com/specta-rs/tauri-specta", rev = "0922b06408f9dc9ed443589639b067adcef62ba4", features = ["derive", "typescript"] }
 thiserror = "2.0.12"
@@ -43,6 +35,7 @@ objc2 = "0.6"
 objc2-av-foundation = { version = "0.3.2", default-features = false, features = ["std", "block2", "AVCaptureDevice", "AVMediaFormat"] }
 
 [dev-dependencies]
+specta-typescript = "=0.0.13"
 tempfile = "3.8"
 # The decoder a recording is transcribed with, to check what the encoder wrote.
 tauri-plugin-epicenter-transcription = { path = "../transcription" }

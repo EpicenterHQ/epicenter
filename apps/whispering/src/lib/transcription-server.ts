@@ -1,11 +1,8 @@
 /**
  * The transcription server: an OpenAI-compatible address and model. Its API
- * key is not here; `platform/servers` keeps one per origin.
+ * key is not here; `platform/servers.ts` keeps one per origin.
  */
 import { Ok, trySync } from 'wellcrafted/result';
-
-/** A server to ask and the model to ask it for. */
-export type Server = { baseUrl: string; model: string };
 
 /**
  * Servers the settings form can fill in. A preset only fills the fields; a

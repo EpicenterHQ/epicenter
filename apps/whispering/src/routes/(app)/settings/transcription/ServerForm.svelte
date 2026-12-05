@@ -3,8 +3,7 @@
 	server what transcribes. A preset only fills the fields. There is no
 	Test button: the next recording is the test.
 
-	The API key is kept where `servers` keeps it (the Keychain on the
-	desktop, the browser's storage in a browser) and is never read back; when
+	The API key stays in the Keychain and is never read back by the page. When
 	one is kept for the address's server, the field says so instead.
 -->
 <script lang="ts">
@@ -22,7 +21,6 @@
 		settingsMutations,
 		settingsQueries,
 	} from '#lib/queries.ts';
-	import { servers } from '#lib/platform/index.ts';
 	import SettingsRow from '../SettingsRow.svelte';
 	import SettingsSection from '../SettingsSection.svelte';
 
@@ -125,7 +123,7 @@
 		</SettingsRow>
 		<SettingsRow label="API key" for="api-key">
 			{#snippet description()}
-				Kept in {servers.keyKeptIn} for this server.
+				Kept in the macOS Keychain for this server.
 				{#if keySaved.data}
 					<Button variant="link" size="sm" class="h-auto p-0" onclick={forgetKey}>Remove the saved key</Button>
 				{/if}

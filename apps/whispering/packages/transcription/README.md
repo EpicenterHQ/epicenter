@@ -2,7 +2,7 @@
 
 `tauri-plugin-epicenter-transcription` gives a standalone desktop app local
 transcription: a curated model catalog, downloads into the shared Hugging Face
-cache, an unload policy, audio decoding, and a resident inference cache over
+cache, audio decoding, and a resident inference cache over
 transcribe.cpp (whisper.cpp). Whispering installs it. The recorder plugin's
 tests use its decoder (`audio::decode_to_pcm16k_mono`).
 
@@ -33,18 +33,10 @@ inference. Quit does not wait for inference. `request_restart` keeps Tauri's
 replacement-executable lookup and arguments; calling `process::restart`
 directly bypasses this path. Other platforms run the ordinary event loop.
 
-## Settings and model files
+## Model files
 
-Each app owns its settings in its local data directory's `local/`,
-`app.path().app_local_data_dir()/local/local-transcription.json`, where the
-app keeps what belongs to this computer alone: the directory named
-by the app's bundle identifier, so `so.epicenter.whispering` and
-`so.epicenter.whispering.dev` keep separate choices. Plugin setup fails if that
-directory cannot be resolved. The file holds the unload policy, which is
-device-local and never synchronizes. No command reads or sets it: a missing
-file means the default, five minutes after the last transcription, and a host
-changes it through `model_cache(app)?.settings()`. The app names its model on
-every transcription and keeps that choice in its own settings.
+The plugin keeps no settings. The app names its model on every transcription
+and keeps that choice in its own settings.
 
 Model files live in the shared Hugging Face cache (`~/.cache/huggingface/hub`,
 or under `HF_HOME`), so every app and Hugging Face tool on the machine reuses
@@ -82,8 +74,9 @@ naming the model that ran and which hints it applied.
 ## Memory
 
 A transcription loads its model on first use, replacing any other resident
-model, and keeps it resident under the unload policy. Removing a model unloads
-it first, once a transcription with it finishes.
+model, and keeps it resident until five minutes after its last transcription.
+Removing a model unloads it first, once a transcription with it
+finishes.
 
 A download outlives its waiter: stopping the page's wait does not stop the
 transfer. The worker keeps a per-model reservation until it finishes, so another
@@ -107,7 +100,7 @@ There is no default grant. Every permission is prefixed
 `@epicenter/transcription/bindings` is `guest-js/bindings.gen.ts`: `commands`
 (`listModels`, `downloadModel`, `removeModel`, `revealModel`) and the wire
 types `ModelInfo`, `DownloadProgress`, and `CatalogError`. Whispering calls
-them from `src/lib/platform/local/native.ts`. A command that can refuse
+them from `src/lib/platform/local.ts`. A command that can refuse
 answers `{ data, error }`, where `error` is the `CatalogError`.
 
 ## Building an app

@@ -3,7 +3,7 @@
 //! server origin: switching servers and back keeps each server's key.
 //!
 //! The page can set a key and ask whether one is kept; it never reads one
-//! back. `servers.rs` reads it in Rust when it sends a request.
+//! back. `servers.rs` and `cleanup.rs` read it in Rust when they send a request.
 
 use tauri::{AppHandle, Runtime};
 
@@ -30,6 +30,7 @@ pub fn read<R: Runtime>(app: &AppHandle<R>, base_url: &str) -> Result<Option<Str
 
 /// Keep `key` for `base_url`'s origin; an empty key forgets the one kept.
 #[tauri::command]
+#[specta::specta]
 pub async fn key_set<R: Runtime>(
     app: AppHandle<R>,
     base_url: String,
@@ -54,6 +55,7 @@ pub async fn key_set<R: Runtime>(
 
 /// Whether a key is kept for `base_url`'s origin.
 #[tauri::command]
+#[specta::specta]
 pub async fn key_exists<R: Runtime>(app: AppHandle<R>, base_url: String) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || read(&app, &base_url).map(|key| key.is_some()))
         .await

@@ -12,7 +12,7 @@
 	import { toastOnError } from '@epicenter/ui/toast-on-error';
 	import { cn } from '@epicenter/ui/utils';
 	import MicIcon from '@lucide/svelte/icons/mic';
-	import type { Input } from '#lib/platform/recorder/recorder.ts';
+	import type { Input } from '#lib/platform/recorder.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { runMutation } from 'wellcrafted/query';
 	import {

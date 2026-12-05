@@ -4,8 +4,4 @@ pub const COMMANDS: &[&str] = &[
     "inputs",
     "open_meter",
     "close_meter",
-    "start",
-    "stop",
-    "listen",
-    "unlisten",
 ];

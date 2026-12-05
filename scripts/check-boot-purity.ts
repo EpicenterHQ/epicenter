@@ -1,12 +1,8 @@
 // Boot-purity check. Deterministic, fixable-in-loop, CI-optional.
 //
-// Browser app lib modules must not top-level await: a module-evaluation
-// rejection (for example the named held-storage failure when a suspended
-// Safari tab retains the OPFS access handles) blanks the page before any
-// Svelte error surface can mount. The Safari gate falsified exactly this on
-// 2026-07-18. The contract: Whispering's library modules are inert when
-// imported, and everything that can fail (reading the settings, opening a
-// microphone) runs from a mounted component, which can show the failure.
+// Whispering imports its library modules before either window can show an
+// error. Read settings, open the microphone, and run other work that can
+// fail from a component so it can report the failure.
 //
 // This is a tripwire, not a parser: it flags `await` at module scope using a
 // brace/paren depth heuristic over the app lib trees. Top-level await inside

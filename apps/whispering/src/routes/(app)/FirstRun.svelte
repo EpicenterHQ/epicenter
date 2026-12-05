@@ -4,8 +4,6 @@
 	made now would get no text. No setting says "first run": Home shows this
 	whenever the chosen model is not on the computer, so removing the model
 	brings it back.
-
-	It only shows what it is given, so the preview page can show each state.
 -->
 <script lang="ts">
 	import { Button } from '@epicenter/ui/button';

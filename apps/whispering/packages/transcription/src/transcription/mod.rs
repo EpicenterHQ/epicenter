@@ -1,14 +1,12 @@
 mod catalog;
 mod error;
 mod model_cache;
-mod settings;
 
 pub use catalog::{
     download_model, list_models, remove_model, reveal_model, CatalogError, ModelInfo,
 };
 pub use error::TranscriptionError;
 pub use model_cache::ModelCache;
-pub use settings::{LocalTranscriptionSettings, SettingsError, UnloadPolicy};
 
 use serde::{Deserialize, Serialize};
 

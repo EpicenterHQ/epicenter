@@ -151,6 +151,18 @@ call. An action whose `run` returns something other than a Result, or data
 JSON cannot carry, answers `Threw`. Add `mcp: false` to an action an agent
 must not call through MCP, such as one that sends as you.
 
+A page that runs its own actions without a home imports from
+`@epicenter/core/action`, which loads nothing from Bun: `defineAction`,
+`field`, `Ok`, `Err`, `ActionError`, and `runAction`. `runAction(found,
+input, options)` checks the input against the compiled schema, runs the
+action, and answers the same `{ data, error }` serve sends. Whispering runs
+every action its screens, palette, shortcuts and `whispering` command ask
+for through it.
+
+```ts
+import { defineAction, field, Ok, runAction } from '@epicenter/core/action';
+```
+
 ## The command and serve
 
 ```txt
@@ -211,6 +223,23 @@ Each call resolves to a Result typed by the action. Pass
 `{ onUpdate, signal }` as the second argument to hear its updates and to
 abandon the call; abandoning aborts the action's `signal` and answers
 Unreachable.
+
+A UI that uses TanStack Query connects through `@epicenter/core/query`
+instead. Each action is the same call, plus options for TanStack:
+
+```ts
+import { connectQueries } from '@epicenter/core/query';
+
+const writing = connectQueries<typeof home>().writing;
+createQuery(() => writing.page.query({ id }));        // key ['writing', 'page', [{ id }]]
+createMutation(() => writing['add-page'].mutation);   // key ['writing', 'add-page']
+await writing.add({ body: 'Fares drop in late March' });
+```
+
+`key` is the start of every cached answer of an action, for invalidating
+them. An `Err` reaches TanStack's error channel with the action's typed
+error. This entry needs `@tanstack/query-core`; `@epicenter/core/client`
+does not.
 
 ## Files
 
@@ -371,6 +400,17 @@ a rule here in the same pull request as the code.
   action decides which it is.
   Refused: aborting every action when its caller leaves; a stream that ends
   on a timer, which repeats the UI's own reconnect deadline on the server.
+- **`connectQueries` keys each action by its app's and its own name as
+  defined, and the UI chooses query or mutation where it uses one.** The
+  client already holds both names, since it posts to them, so a UI never
+  lists its actions again to get a cache key, and Go to Definition from
+  `writing['add-page']` lands on the action. Whether a call is observed or
+  run belongs to the UI: an action that writes a cache can still be read
+  as a query. It is its own entry, so a UI without TanStack Query never
+  loads it.
+  Refused: camelCase aliases for kebab-case names, a third spelling of
+  each name; an action declaring itself a read or a write; options on
+  `connect` itself, which would load TanStack into every UI.
 - **The library commits nothing. A record's `create`, `patch`, `edit` and
   `delete` write files and take no lock, and no command commits, stages or
   pushes.** Only the person or their agent knows why a change was made, and

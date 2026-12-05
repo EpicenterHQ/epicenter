@@ -16,7 +16,7 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import type { Recording } from '#lib/data/recordings.ts';
+	import type { SavedRecording } from '#lib/data/recordings.ts';
 	import { groupByDay, matches } from '#lib/feed.ts';
 	import { recordingsQueries } from '#lib/queries.ts';
 	import RecordingRow from '../RecordingRow.svelte';
@@ -27,9 +27,9 @@
 	const PAGE = 100;
 
 	const FILTERS = {
-		all: { label: 'All', keep: (_: Recording) => true },
-		attention: { label: 'Needs attention', keep: (r: Recording) => !r.transcript },
-		edited: { label: 'Edited', keep: (r: Recording) => r.original !== undefined },
+		all: { label: 'All', keep: (_: SavedRecording) => true },
+		attention: { label: 'Needs attention', keep: (r: SavedRecording) => !r.text },
+		edited: { label: 'Edited', keep: (r: SavedRecording) => r.note?.original !== undefined },
 	};
 	type Filter = keyof typeof FILTERS;
 
@@ -42,7 +42,7 @@
 	/** Newest first; the list arrives oldest first, and `filter` makes a new array to reverse. */
 	const found = $derived(
 		(list.data ?? [])
-			.filter((r) => FILTERS[filter].keep(r) && matches(r.transcript, search))
+			.filter((r) => FILTERS[filter].keep(r) && matches(r.text, search))
 			.reverse(),
 	);
 	const groups = $derived(groupByDay(found.slice(0, shown)));

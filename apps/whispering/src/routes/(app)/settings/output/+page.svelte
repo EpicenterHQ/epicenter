@@ -3,10 +3,7 @@
 	does around a take. The text always reaches the clipboard, which needs no
 	permission. Paste at the cursor also presses the paste keys in the app in
 	front; on a Mac that needs the Accessibility permission, and until it is
-	granted the row says so and offers the place to grant it. Media pause is
-	off by default: it resumes only if something was playing, but it is still the
-	app reaching into another one. A browser tab copies and plays the sounds;
-	it cannot paste, pause media or show the pill, and those rows say so.
+	granted the row says so and offers the place to grant it.
 -->
 <script lang="ts">
 	import { Button } from '@epicenter/ui/button';
@@ -14,23 +11,18 @@
 	import { toastOnError } from '@epicenter/ui/toast-on-error';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { runMutation } from 'wellcrafted/query';
-	import type { Settings } from '#lib/data/settings.ts';
-	import { paste, pill } from '#lib/platform/index.ts';
-	import { pasteQueries, queryClient, settingsMutations, settingsQueries } from '#lib/queries.ts';
+	import type { Settings } from '#lib/platform/settings.ts';
+	import { getDictation } from '#lib/dictation-view.ts';
+	import { paste } from '#lib/platform/paste.ts';
+	import { queryClient, settingsMutations, settingsQueries } from '#lib/queries.ts';
 	import SettingsRow from '../SettingsRow.svelte';
 	import SettingsSection from '../SettingsSection.svelte';
 
+	const dictation = getDictation();
 	const settings = createQuery(() => settingsQueries.read());
 	const pasting = $derived(settings.data?.['output.paste'] === true);
-	/** Whether macOS lets a paste land; asked again when the window comes back from System Settings. */
-	const allowed = createQuery(() => ({
-		...pasteQueries.allowed(),
-		enabled: paste.available && pasting,
-		refetchOnWindowFocus: 'always' as const,
-	}));
-	const blocked = $derived(pasting && paste.available && allowed.data === false);
-	/** A browser tab has no other app to reach. */
-	const desktopOnly = paste.available ? undefined : 'Needs the desktop app.';
+	/** The layout asks macOS whether a paste can land, and says so as a need. */
+	const blocked = $derived(dictation.needs().some((need) => need.id === 'accessibility'));
 
 	async function save(change: Partial<Settings>) {
 		const saved = await runMutation(queryClient, settingsMutations.update, change);
@@ -43,10 +35,8 @@
 <SettingsSection title="When a take is ready" description="The text is always copied to the clipboard.">
 	<SettingsRow
 		label="Paste it where I am typing"
-		description={desktopOnly ??
-			'Presses the paste keys in the app in front. With Hands-free on, everything the microphone hears as speech is typed there.'}
+		description="Presses the paste keys in the app in front."
 		for="to-cursor"
-		disabled={!paste.available}
 		error={blocked ? 'macOS has not allowed Whispering to paste yet. Until it does, the text stays on the clipboard.' : undefined}
 	>
 		{#if blocked}
@@ -55,7 +45,6 @@
 		<Switch
 			id="to-cursor"
 			checked={pasting}
-			disabled={!paste.available}
 			onCheckedChange={(on) => save({ 'output.paste': on })}
 		/>
 	</SettingsRow>
@@ -64,33 +53,18 @@
 <SettingsSection title="While recording">
 	<SettingsRow
 		label="Pause music and video"
-		description={desktopOnly ?? 'Resumes after the take, and only if something was playing. With Hands-free on, it stays paused while Whispering listens.'}
+		description="Resumes after the take, and only if something was playing."
 		for="pause-media"
-		disabled={!paste.available}
 	>
 		<Switch
 			id="pause-media"
 			checked={settings.data?.['output.pauseMedia'] === true}
-			disabled={!paste.available}
 			onCheckedChange={(on) => save({ 'output.pauseMedia': on })}
 		/>
 	</SettingsRow>
 	<SettingsRow
-		label="Show the floating pill over other apps"
-		description={pill.available ? 'A small bar with the clock, the level and Stop, while something is happening.' : 'Needs the desktop app.'}
-		for="pill"
-		disabled={!pill.available}
-	>
-		<Switch
-			id="pill"
-			checked={pill.available && settings.data?.['output.pill'] !== false}
-			disabled={!pill.available}
-			onCheckedChange={(on) => save({ 'output.pill': on })}
-		/>
-	</SettingsRow>
-	<SettingsRow
 		label="Play start and stop sounds"
-		description="A short note as a take starts and as it ends. With Hands-free on, as listening starts and ends."
+		description="A short note as a take starts and as it ends."
 		for="sounds"
 	>
 		<Switch

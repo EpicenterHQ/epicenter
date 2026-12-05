@@ -42,32 +42,60 @@ current code and dirty work: several chats share this checkout.
   - Launch at login through `SMAppService` on a Mac. The login item records
     the program's path today, which breaks when the app moves.
 
+### Hands-free, rebuilt on the Rust-owned take
+
+- Desired result: Dictation starts when a person speaks and ends after a
+  pause, without a key. Removed in
+  [#2840](https://github.com/EpicenterHQ/epicenter/pull/2840) so the take
+  could move into Rust first; git history keeps the old `listen.rs`
+  (earshot voice detection) and its page state.
+- Built after Rust owns the take: voice detection is a second producer of
+  finished takes into the same queue, so it needs no page state. Revisit the
+  whole-session clipboard and the short-phrase floor rather than restoring
+  them.
+
+### A browser version, if one is wanted again
+
+- Removed in [#2841](https://github.com/EpicenterHQ/epicenter/pull/2841):
+  every platform service had a browser twin. The old deployment at
+  whispering.epicenter.so still serves the last browser build, unchanged.
+- If it returns, it runs the Rust core compiled to WebAssembly with browser
+  ports (MediaRecorder, fetch, browser storage, clipboard), with no paste,
+  pill, global shortcuts or command.
+
 ### Text while speaking
 
 - Desired result: Words appear as they are said, in the way Handy does it,
   designed before it is built: where partial text shows, what the dictionary
   and cleanup do with text that arrives in pieces, and what a server that
   does not stream does.
-- Likely the same change: the shortcut and hold to talk record through the
-  listener hands-free uses, so every take keeps the half second before the
-  press and hold to talk works while hands-free listens. Two reviews
-  recommended it on 2026-11-27.
 
 ### Whispering as a transcription engine
 
-- Built: the desktop program transcribes a file from a terminal
-  (`--transcribe-file`), with the model chosen in the app and any audio the
-  decoder reads. It prints the transcript and exits 0, or exits 1 with a
-  reason on stderr. An Epicenter reaches Whispering this way: an action
-  written with `defineAction` runs the command line by its full path.
-- Open: whether it applies `dictionary.txt` and cleanup, whose rules are
-  TypeScript today; whether it may send the file to the server the app is
-  set to. Both wait for a caller that needs them.
-- Then: `apps/codex` switches from Handy to it with one setting.
-- Refused: a folder picker; a background server for an Epicenter to call;
-  recording from the command line.
+- Open Whispering, then run `whispering transcribe-file '{"path":"/full/path/to/audio.m4a"}'`.
+  The action uses the app's selected model or server, applies the dictionary
+  and any configured cleanup, and prints the text alone. The command
+  exits 2 if it cannot reach the app because the socket is missing or
+  refuses the connection.
+- An Epicenter action can run the command by its full path. The Epicenter
+  voice reply uses Handy today.
+- The command also runs recording actions. Whispering shows the recording
+  pill.
+- Refused: a folder picker and a background server for an Epicenter to call.
 - Set aside, not refused: a Whispering app to copy into an Epicenter, and
   Whispering sending each finished recording to one.
+- Set aside, not refused: transcribing a file from Home, chosen in the
+  system's file picker. The palette's typed-path form was removed, so
+  today only the command transcribes a file.
+- Owed: the command on Linux is built but untested. Its socket is
+  `$XDG_DATA_HOME/<identifier>/run/a.sock`, or under `~/.local/share`.
+  Windows needs a named pipe; today the command says it cannot call there
+  and exits 2.
+- Later, when a bug shows the need: the request line carries the command's
+  version, so an app older than the command says to restart it. Today an
+  action the app lacks answers "no action" with exit 2.
+- Later: a palette form chooses a model or microphone from the live list,
+  as the Settings screens do; the generic form takes them as text.
 
 ### Dictation into other apps
 
@@ -131,8 +159,9 @@ current code and dirty work: several chats share this checkout.
   (Silero VAD tuning in settings), #2486 (Linux Super-key shortcuts), #2475
   (working tray icon, menu-bar-only mode), #2495 (quick-release push-to-talk),
   #2453 (audio compression on by default), and #2314 (WebKit hardware
-  acceleration off under remote displays). The current Whispering source does
-  not mention push-to-talk, VAD, or compression.
+  acceleration off under remote displays). Whispering supports hold-to-talk
+  through `shortcut.hold`. The current source does not mention VAD or
+  compression.
 - Revisit when: A Whispering pass, or before closing stale pull requests. Close
   nothing on the strength of this entry alone; a community pull request gets a
   comment that says what happened to its idea.

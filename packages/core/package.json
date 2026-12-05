@@ -14,8 +14,9 @@
 	},
 	"exports": {
 		".": "./src/index.ts",
+		"./action": "./src/action-exports.ts",
 		"./client": "./src/client.ts",
-		"./markdown": "./src/markdown.ts",
+		"./query": "./src/query.ts",
 		"./time": "./src/time.ts"
 	},
 	"files": [
@@ -32,7 +33,16 @@
 		"typebox": "catalog:",
 		"wellcrafted": "catalog:"
 	},
+	"peerDependencies": {
+		"@tanstack/query-core": "^5.102.0"
+	},
+	"peerDependenciesMeta": {
+		"@tanstack/query-core": {
+			"optional": true
+		}
+	},
 	"devDependencies": {
+		"@tanstack/query-core": "catalog:",
 		"@types/bun": "catalog:",
 		"typescript": "catalog:"
 	},

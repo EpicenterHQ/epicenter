@@ -2,7 +2,8 @@
  * The two sounds around a take: a rising note as it starts and a falling
  * one as it ends, so a person looking at another app hears both. Each is
  * made here from a sine wave, so there is no audio file to ship. A page
- * that may not play sound yet stays silent.
+ * that may not play sound yet stays silent. Rust says when each is due
+ * (`microphone.rs`); the page plays it, having the audio output.
  *
  * Each note opens its own audio output and closes it when the note ends.
  * An output left open counts as an app playing sound, and media pause

@@ -2,8 +2,11 @@
  * The text files a person edits beside `settings.json`, by path:
  *
  * - `dictionary.txt`: words to spell as written, and `heard -> written`
- *   replacements (`cleanup.ts` reads it).
+ *   replacements.
  * - `cleanup.md`: the person's own cleanup prompt, as plain prose.
+ *
+ * These are the editor's reads and writes. Rust reads both files itself
+ * when it transcribes and cleans up (`dictionary.rs`, `cleanup.rs`).
  *
  * A missing file reads as null, and the reader decides what stands in for
  * it: an empty dictionary, or the built-in prompt, which improves with each
@@ -11,7 +14,7 @@
  */
 import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
 import { Ok } from 'wellcrafted/result';
-import { files } from '../platform';
+import { files } from '../platform/files.ts';
 
 export const DICTIONARY = 'dictionary.txt';
 export const CLEANUP_PROMPT = 'cleanup.md';

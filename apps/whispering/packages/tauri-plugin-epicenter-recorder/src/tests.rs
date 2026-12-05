@@ -1,5 +1,5 @@
-//! The plugin through Tauri's real invoke path, on the mock runtime, beside
-//! the file system plugin whose scope says which folders it may write.
+//! The plugin through Tauri's real invoke path, on the mock runtime, and
+//! the host's own `record` and `finish`.
 //!
 //! No test opens a microphone: every refusal checked here happens before the
 //! device is resolved, and the lifecycle of a held recording is driven with
@@ -13,17 +13,15 @@
 //!   an open microphone while it is open.
 //! - Without microphone access no meter or recording resolves a device;
 //!   listing asks for nothing.
-//! - Permission granted after page departure resolves no device for that page.
-//! - `start` records only for a folder the file system scope allows, with an
-//!   id that is one plain name, whose audio does not exist yet, and records
-//!   at its audio's path.
-//! - `stop` reaches only a recording the window started; no command deletes
-//!   one. It answers once the take is finished at its path.
-//! - A destroyed window's recording is finished in place, never deleted.
+//! - Permission granted after page departure opens no meter for that page.
+//! - `record` records only an id that is one plain name, whose audio does
+//!   not exist yet, never through a link, at its audio's path.
+//! - The host's recording is no window's: no page ending finishes it, and
+//!   `finish` answers once the take is finished at its path.
 //! - A window without the plugin's permission cannot call it.
 
-use std::cell::RefCell;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use serde_json::{json, Value};
 use tauri::ipc::{CallbackFn, InvokeBody};
@@ -31,7 +29,6 @@ use tauri::test::{mock_builder, mock_context, noop_assets, MockRuntime, INVOKE_K
 use tauri::utils::acl::ExecutionContext;
 use tauri::webview::InvokeRequest;
 use tauri::{App, Manager, WebviewWindow, WebviewWindowBuilder};
-use tauri_plugin_fs::FsExt;
 
 use crate::{init, Builder, Recorders, COMMANDS};
 
@@ -77,7 +74,7 @@ fn the_committed_typescript_bindings_match_the_registered_commands() {
 
 struct Fixture {
     app: App<MockRuntime>,
-    /// The folder the scope allows.
+    /// The host's folder.
     root: PathBuf,
     /// Where the recorder records its takes: `recordings/` in the folder.
     takes: PathBuf,
@@ -96,14 +93,7 @@ fn context() -> tauri::Context<MockRuntime> {
     context
 }
 
-thread_local! {
-    /// The folder this test's fixture allows, which `invoke` names as `dir`
-    /// for `start` when a test names none.
-    static FOLDER: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
-}
-
-/// An app with the file system plugin and the recorder, its scope allowing
-/// the folder `notes`, as the shell allows its default folder.
+/// An app with the recorder, and a folder `notes` for the host to record in.
 fn fixture() -> Fixture {
     fixture_with_access(|| Ok(()))
 }
@@ -115,13 +105,10 @@ fn fixture_with_access(access: fn() -> crate::recorder::Result<()>) -> Fixture {
     let root = real.join("notes");
     let takes = root.join("recordings");
     let app = mock_builder()
-        .plugin(tauri_plugin_fs::init())
         .plugin(Builder::new().access(access).build())
         .build(context())
         .expect("mock app");
     std::fs::create_dir_all(&root).unwrap();
-    app.fs_scope().allow_directory(&root, true).unwrap();
-    FOLDER.with(|folder| *folder.borrow_mut() = Some(root.clone()));
     Fixture {
         app,
         root,
@@ -159,27 +146,21 @@ fn call(
     .map(|body| body.deserialize::<Value>().expect("a JSON response"))
 }
 
-fn invoke(
-    window: &WebviewWindow<MockRuntime>,
-    command: &str,
-    mut args: Value,
-) -> Result<Value, Value> {
-    if command == "start" && args.get("folder").is_none() {
-        if let Some(folder) = FOLDER.with(|folder| folder.borrow().clone()) {
-            args["folder"] = json!(folder);
-        }
-    }
+fn invoke(window: &WebviewWindow<MockRuntime>, command: &str, args: Value) -> Result<Value, Value> {
     call(window, "epicenter-recorder", command, args)
 }
 
-/// `start` the take `id` for the fixture's folder, from the system default
-/// microphone.
-fn start(window: &WebviewWindow<MockRuntime>, id: &str) -> Result<Value, Value> {
-    invoke(
-        window,
-        "start",
-        json!({ "id": id, "device": null, "signals": "__CHANNEL__:1" }),
+/// `record` the take `id` in the fixture's folder for the host, from the
+/// microphone `device`, with nothing hearing its signals.
+fn record(fixture: &Fixture, id: &str, device: Option<&str>) -> crate::RecorderError {
+    crate::record(
+        fixture.app.handle(),
+        &fixture.root,
+        id,
+        device,
+        Arc::new(|_| {}),
     )
+    .expect_err("no test opens a microphone")
 }
 
 /// Whether the fixture's recorder holds a recording that is still capturing.
@@ -223,13 +204,11 @@ fn a_microphone_that_is_not_connected_is_refused_not_replaced() {
         )
         .unwrap_err();
         assert_eq!(name(&refused), "InputUnavailable", "{device}: {refused}");
-        let refused = invoke(
-            &main,
-            "start",
-            json!({ "id": "a", "device": device, "signals": "__CHANNEL__:1" }),
-        )
-        .unwrap_err();
-        assert_eq!(name(&refused), "InputUnavailable", "{device}: {refused}");
+        let refused = record(&fixture, "a", Some(device));
+        assert!(
+            matches!(refused, crate::RecorderError::InputUnavailable { .. }),
+            "{device}: {refused}"
+        );
     }
     assert_eq!(fixture.app.state::<Recorders>().lock().open_meters(), 0);
     assert!(takes_in(&fixture.takes).is_empty());
@@ -330,20 +309,18 @@ fn without_microphone_access_no_meter_or_recording_resolves_a_device() {
     )
     .unwrap_err();
     assert_eq!(name(&refused), "PermissionDenied", "{refused}");
-    let refused = invoke(
-        &main,
-        "start",
-        json!({ "id": "a", "device": "not an id", "signals": "__CHANNEL__:1" }),
-    )
-    .unwrap_err();
-    assert_eq!(name(&refused), "PermissionDenied", "{refused}");
+    let refused = record(&fixture, "a", Some("not an id"));
+    assert!(matches!(
+        refused,
+        crate::RecorderError::PermissionDenied { .. }
+    ));
     assert!(takes_in(&fixture.takes).is_empty());
     // Listing asks for nothing.
     assert!(invoke(&main, "inputs", json!({})).is_ok());
 }
 
 #[test]
-fn permission_granted_after_page_departure_resolves_no_device() {
+fn permission_granted_after_page_departure_opens_no_meter() {
     use std::sync::{mpsc, Mutex};
     use std::time::Duration;
 
@@ -351,36 +328,28 @@ fn permission_granted_after_page_departure_resolves_no_device() {
     // to this test, and take it before waiting so departure holds no test lock.
     static PERMISSION: Mutex<Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>> = Mutex::new(None);
 
-    for command in ["open_meter", "start"] {
-        let (asking, asked) = mpsc::channel();
-        let (grant, granted) = mpsc::channel();
-        *PERMISSION.lock().unwrap() = Some((asking, granted));
-        let fixture = fixture_with_access(|| {
-            let (asking, granted) = PERMISSION.lock().unwrap().take().unwrap();
-            asking.send(()).unwrap();
-            granted.recv_timeout(Duration::from_secs(5)).unwrap();
-            Ok(())
-        });
-        let main = window(&fixture.app, "main");
-        let args = match command {
-            "open_meter" => json!({ "device": "not an id", "levels": "__CHANNEL__:1" }),
-            _ => {
-                json!({ "folder": fixture.root, "id": "a", "device": "not an id", "signals": "__CHANNEL__:1" })
-            }
-        };
-        let calling = std::thread::spawn(move || invoke(&main, command, args));
+    let (asking, asked) = mpsc::channel();
+    let (grant, granted) = mpsc::channel();
+    *PERMISSION.lock().unwrap() = Some((asking, granted));
+    let fixture = fixture_with_access(|| {
+        let (asking, granted) = PERMISSION.lock().unwrap().take().unwrap();
+        asking.send(()).unwrap();
+        granted.recv_timeout(Duration::from_secs(5)).unwrap();
+        Ok(())
+    });
+    let main = window(&fixture.app, "main");
+    let args = json!({ "device": "not an id", "levels": "__CHANNEL__:1" });
+    let calling = std::thread::spawn(move || invoke(&main, "open_meter", args));
 
-        asked.recv_timeout(Duration::from_secs(5)).unwrap();
-        crate::page_ended(fixture.app.handle(), "main");
-        grant.send(()).unwrap();
+    asked.recv_timeout(Duration::from_secs(5)).unwrap();
+    crate::page_ended(fixture.app.handle(), "main");
+    grant.send(()).unwrap();
 
-        let refused = calling.join().unwrap().unwrap_err();
-        // Resolving the deliberately invalid id would answer InputUnavailable.
-        // Page ownership must be checked first, without attempting a microphone.
-        assert_eq!(name(&refused), "NotRecording", "{command}: {refused}");
-        assert!(!fixture.app.state::<Recorders>().lock().is_capturing());
-        assert!(takes_in(&fixture.takes).is_empty());
-    }
+    let refused = calling.join().unwrap().unwrap_err();
+    // Resolving the deliberately invalid id would answer InputUnavailable.
+    // Page ownership must be checked first, without attempting a microphone.
+    assert_eq!(name(&refused), "NotRecording", "{refused}");
+    assert!(!fixture.app.state::<Recorders>().lock().is_capturing());
 }
 
 #[test]
@@ -410,8 +379,7 @@ fn permission_granted_after_exit_finalization_resolves_no_device() {
     use std::time::Duration;
 
     static PERMISSION: Mutex<Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>> = Mutex::new(None);
-    let mut refusals = Vec::new();
-    for command in ["open_meter", "start"] {
+    for command in ["open_meter", "record"] {
         let (asking, asked) = mpsc::channel();
         let (grant, granted) = mpsc::channel();
         *PERMISSION.lock().unwrap() = Some((asking, granted));
@@ -422,122 +390,31 @@ fn permission_granted_after_exit_finalization_resolves_no_device() {
             Ok(())
         });
         let main = window(&fixture.app, "main");
-        let args = match command {
-            "open_meter" => json!({ "device": "not an id", "levels": "__CHANNEL__:1" }),
-            _ => {
-                json!({ "folder": fixture.root, "id": "a", "device": "not an id", "signals": "__CHANNEL__:1" })
+        let (app, root) = (fixture.app.handle().clone(), fixture.root.clone());
+        // Resolving the deliberately invalid id would answer InputUnavailable.
+        let calling = std::thread::spawn(move || match command {
+            "open_meter" => {
+                let args = json!({ "device": "not an id", "levels": "__CHANNEL__:1" });
+                name(&invoke(&main, command, args).unwrap_err()).to_owned()
             }
-        };
-        let calling = std::thread::spawn(move || invoke(&main, command, args));
+            _ => match crate::record(&app, &root, "a", Some("not an id"), Arc::new(|_| {})) {
+                Err(crate::RecorderError::NotRecording { .. }) => "NotRecording".to_owned(),
+                other => format!("{other:?}"),
+            },
+        });
 
         asked.recv_timeout(Duration::from_secs(5)).unwrap();
         // The exact recorder operation dispatched by the plugin's RunEvent::Exit.
         fixture.app.state::<Recorders>().lock().shutdown();
         grant.send(()).unwrap();
 
-        let refused = calling.join().unwrap().unwrap_err();
-        eprintln!("{command} after exit finalization: {refused}");
-        refusals.push(name(&refused).to_owned());
+        assert_eq!(
+            calling.join().unwrap(),
+            "NotRecording",
+            "{command}: exit finalization must reject deferred capture before device resolution"
+        );
         assert!(takes_in(&fixture.takes).is_empty());
     }
-    assert_eq!(
-        refusals,
-        vec!["NotRecording", "NotRecording"],
-        "exit finalization must reject deferred capture before device resolution"
-    );
-}
-
-#[test]
-fn start_refuses_a_folder_the_scope_does_not_allow() {
-    let fixture = fixture();
-    let main = window(&fixture.app, "main");
-    let outside = fixture.root.with_file_name("elsewhere");
-    std::fs::create_dir_all(&outside).unwrap();
-    for folder in [json!(outside), json!("relative/notes")] {
-        let refused = invoke(
-            &main,
-            "start",
-            json!({ "folder": folder, "id": "a", "device": null, "signals": "__CHANNEL__:1" }),
-        )
-        .unwrap_err();
-        assert_eq!(name(&refused), "Refused", "{refused}");
-    }
-    assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
-}
-
-#[test]
-fn start_refuses_an_id_that_is_not_one_plain_name_before_opening_anything() {
-    let fixture = fixture();
-    let main = window(&fixture.app, "main");
-    for id in [
-        "../outside",
-        "/absolute",
-        "recordings/a",
-        "a.webm",
-        ".a",
-        "a b",
-        "",
-    ] {
-        let refused = start(&main, id).unwrap_err();
-        assert_eq!(name(&refused), "Refused", "{id:?}: {refused}");
-    }
-    assert!(!fixture.root.join("recordings").exists());
-    assert!(takes_in(&fixture.takes).is_empty());
-}
-
-#[test]
-fn start_never_records_an_id_whose_audio_exists() {
-    let fixture = fixture();
-    let main = window(&fixture.app, "main");
-    std::fs::create_dir_all(fixture.root.join("recordings")).unwrap();
-    std::fs::write(fixture.root.join("recordings/a.webm"), b"kept").unwrap();
-    let refused = start(&main, "a").unwrap_err();
-    assert_eq!(name(&refused), "Refused", "{refused}");
-    assert_eq!(
-        std::fs::read(fixture.root.join("recordings/a.webm")).unwrap(),
-        b"kept"
-    );
-}
-
-#[cfg(unix)]
-#[test]
-fn start_never_records_through_a_link() {
-    let fixture = fixture();
-    let main = window(&fixture.app, "main");
-    let outside = fixture.root.parent().unwrap().join("outside");
-    std::fs::create_dir_all(&outside).unwrap();
-    std::os::unix::fs::symlink(&outside, fixture.root.join("recordings")).unwrap();
-    let refused = start(&main, "a").unwrap_err();
-    assert_eq!(name(&refused), "Refused", "{refused}");
-    assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
-}
-
-#[test]
-fn stop_reaches_only_a_recording_this_window_started() {
-    let fixture = fixture();
-    let main = window(&fixture.app, "main");
-    let other = window(&fixture.app, "other");
-    let refused = invoke(&main, "stop", json!({})).unwrap_err();
-    assert_eq!(name(&refused), "NotRecording", "{refused}");
-
-    let path = fixture.takes.join("a.webm");
-    std::fs::create_dir_all(&fixture.takes).unwrap();
-    crate::recorder::tests::hold_recording(&mut recorders(&fixture), &path, "a", "7", "main");
-    assert!(path.exists(), "a recording is at its path while it records");
-    let refused = invoke(&other, "stop", json!({})).unwrap_err();
-    assert_eq!(name(&refused), "NotRecording", "{refused}");
-    let stopped = invoke(&main, "stop", json!({})).unwrap();
-    assert_eq!(stopped, json!({ "id": "a", "durationMs": 1000 }));
-    // Finished at its path when Stop answers.
-    assert_eq!(
-        decoded_samples(&path),
-        crate::recorder::RECORDING_RATE as usize
-    );
-    assert_eq!(takes_in(&fixture.takes), ["a.webm"], "nothing beside it");
-    assert!(
-        !recording(&fixture),
-        "the recorder is free for the next start"
-    );
 }
 
 /// How many 16 kHz samples the audio file at `path` decodes to, through the
@@ -565,32 +442,95 @@ fn recorders(fixture: &Fixture) -> std::sync::MutexGuard<'_, crate::recorder::Re
     fixture.app.state::<Recorders>().inner().lock()
 }
 
-/// What the plugin does when a window is destroyed: its page can no longer
-/// stop the recording, so it is finished in place for it and the slot is
-/// free.
+/// The host's recording outlives every page: a reload or a closed window
+/// finishes nothing, and `finish` finishes it in place, answering once the
+/// take is finished at its path.
 #[test]
-fn a_destroyed_window_finalizes_its_recording() {
+fn the_hosts_recording_is_no_windows_to_end_and_finish_finishes_it_in_place() {
     let fixture = fixture();
     let path = fixture.takes.join("a.webm");
     std::fs::create_dir_all(&fixture.takes).unwrap();
-    crate::recorder::tests::hold_recording(&mut recorders(&fixture), &path, "a", "7", "main");
-    assert!(recording(&fixture));
-    crate::page_ended(fixture.app.handle(), "other");
-    // Another window going leaves this one recording.
-    assert!(recording(&fixture));
+    let refused = crate::finish(fixture.app.handle()).unwrap_err();
+    assert!(matches!(refused, crate::RecorderError::NotRecording { .. }));
 
+    crate::recorder::tests::hold_recording(&mut recorders(&fixture), &path, "a", "7");
+    assert!(path.exists(), "a recording is at its path while it records");
     crate::page_ended(fixture.app.handle(), "main");
-    assert!(!recording(&fixture));
+    assert!(recording(&fixture), "a page ending leaves it recording");
+
+    let finished = crate::finish(fixture.app.handle()).unwrap();
+    assert_eq!((finished.id.as_str(), finished.duration_ms), ("a", 1000));
     assert_eq!(
         decoded_samples(&path),
         crate::recorder::RECORDING_RATE as usize
     );
+    assert_eq!(takes_in(&fixture.takes), ["a.webm"], "nothing beside it");
+    assert!(
+        !recording(&fixture),
+        "the recorder is free for the next record"
+    );
+}
+
+/// `record` is refused before any microphone opens, and before the person
+/// is asked for access: an id that is not one plain name, audio already
+/// there, and `recordings/` being a link. It makes `recordings/` when
+/// missing, and with access off it creates nothing in it.
+#[test]
+fn the_host_is_refused_before_a_microphone_opens() {
+    let fixture = fixture_with_access(|| {
+        Err(crate::RecorderError::PermissionDenied {
+            message: "denied".to_string(),
+        })
+    });
+    for id in [
+        "../outside",
+        "/absolute",
+        "recordings/a",
+        "a.webm",
+        ".a",
+        "a b",
+        "",
+    ] {
+        let refused = record(&fixture, id, None);
+        assert!(
+            matches!(refused, crate::RecorderError::Refused { .. }),
+            "{id:?}: {refused}"
+        );
+    }
+    assert!(!fixture.takes.exists());
+
+    let refused = record(&fixture, "A-0_b", None);
+    assert!(matches!(
+        refused,
+        crate::RecorderError::PermissionDenied { .. }
+    ));
+    assert_eq!(std::fs::read_dir(&fixture.takes).unwrap().count(), 0);
+
+    std::fs::write(fixture.takes.join("a.webm"), b"kept").unwrap();
+    let refused = record(&fixture, "a", None);
+    assert!(matches!(refused, crate::RecorderError::Refused { .. }));
+    assert_eq!(
+        std::fs::read(fixture.takes.join("a.webm")).unwrap(),
+        b"kept"
+    );
+    assert!(!recording(&fixture));
+}
+
+#[cfg(unix)]
+#[test]
+fn the_host_never_records_through_a_link() {
+    let fixture = fixture();
+    let outside = fixture.root.parent().unwrap().join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::os::unix::fs::symlink(&outside, fixture.root.join("recordings")).unwrap();
+    let refused = record(&fixture, "a", None);
+    assert!(matches!(refused, crate::RecorderError::Refused { .. }));
+    assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
 }
 
 #[test]
 fn a_window_without_the_permission_cannot_call_the_plugin() {
     let app = mock_builder()
-        .plugin(tauri_plugin_fs::init())
         .plugin(init())
         .build(mock_context(noop_assets()))
         .unwrap();
