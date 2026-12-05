@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import { dayLabel, excerpt, formatDuration, groupByDay, matches, usage } from './feed';
+import {
+	dayLabel,
+	excerpt,
+	formatDuration,
+	groupByDay,
+	matches,
+	usage,
+} from './feed';
 
 test('matches needs every word, in any order and case', () => {
 	expect(matches('Tell Sam I will be late', 'sam LATE')).toBe(true);

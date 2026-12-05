@@ -36,7 +36,8 @@ export function groupByDay<T extends { at: number | null }>(
 ): { label: string; items: T[] }[] {
 	const groups: { label: string; items: T[] }[] = [];
 	for (const item of items) {
-		const label = item.at === null ? 'Unknown date' : dayLabel(new Date(item.at), now);
+		const label =
+			item.at === null ? 'Unknown date' : dayLabel(new Date(item.at), now);
 		const last = groups.at(-1);
 		if (last?.label === label) last.items.push(item);
 		else groups.push({ label, items: [item] });
