@@ -6,7 +6,8 @@
 //! Rust alone reads and writes the file. The page reads through
 //! `settings_read` and changes through `settings_update`, which merges the
 //! keys it is given into the file and writes through a temporary file
-//! renamed over it, so a crash mid-write leaves the old file whole.
+//! renamed over it, so a crash mid-write leaves the old file whole. It then
+//! holds the shortcuts the file names now (`shortcuts.rs`).
 //!
 //! No key is ever missing from what a read answers. A file that is not
 //! there reads as every default, and each key is checked on its own, so a
@@ -26,9 +27,10 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use tauri::{AppHandle, Runtime};
+use tauri::{AppHandle, Manager, Runtime};
 
 use crate::files::{in_data, replace};
+use crate::shortcuts::Shortcuts;
 
 /// The settings' file in the app's data directory.
 const FILE: &str = "settings.json";
@@ -277,14 +279,17 @@ pub async fn settings_read<R: Runtime>(app: AppHandle<R>) -> Result<Settings, St
 }
 
 /// Set the keys of `change`, keeping every other key as the file holds it
-/// now. Answers the settings written.
+/// now, and hold the shortcuts the file names after. Answers the settings
+/// written.
 #[tauri::command]
 #[specta::specta]
 pub async fn settings_update<R: Runtime>(
     app: AppHandle<R>,
     change: Change,
 ) -> Result<Settings, String> {
-    in_data(app, move |data| Settings::update(data, change.0)).await
+    let written = in_data(app.clone(), move |data| Settings::update(data, change.0)).await?;
+    app.state::<Shortcuts>().settings(&written);
+    Ok(written)
 }
 
 /// What transcribes a take with the settings as they are, or null when the

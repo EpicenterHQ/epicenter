@@ -15,8 +15,8 @@
 //! `keys.rs`) or a model on this computer (`local.rs`), applies the
 //! dictionary (`dictionary.rs`), cleans up (`cleanup.rs`), delivers, and
 //! writes the note. It is the one owner of `recordings/`. The settings are defined,
-//! read and written here and nowhere else (`settings.rs`). The global shortcuts the page
-//! names reach the microphone from any app (`shortcuts.rs`). A second, small window floats the
+//! read and written here and nowhere else (`settings.rs`). The global shortcuts they
+//! name are held here too, and reach the microphone from any app (`shortcuts.rs`). A second, small window floats the
 //! pill over every app while a take is under way (`pill.rs`). An audio
 //! file named by its absolute path (`audio.rs`) is transcribed by the same
 //! worker for the `whispering` command. From a terminal, the same
@@ -48,6 +48,7 @@ mod shortcuts;
 mod sounds;
 mod worker;
 
+use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 /// The window's label, which its capability selects.
@@ -88,7 +89,20 @@ fn main() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec![autostart::HIDDEN]),
         ))
-        .manage(shortcuts::Held::default())
+        .on_page_load(|webview, load| {
+            if webview.label() != WINDOW || load.event() != PageLoadEvent::Started {
+                return;
+            }
+            // A page that was reading a new shortcut and loads again never
+            // says it has stopped, so the shortcuts resume here. Off this
+            // thread, which is the main one (`shortcuts.rs`).
+            let app = webview.app_handle().clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                if let Some(shortcuts) = app.try_state::<shortcuts::Shortcuts>() {
+                    shortcuts.pause(false);
+                }
+            });
+        })
         .on_window_event(|window, event| {
             if window.label() != WINDOW {
                 return;
@@ -114,14 +128,18 @@ fn main() {
         .setup(|app| {
             start(app.handle())?;
             let worker = worker::start(app.handle())?;
-            let engine = microphone::start(app.handle(), worker.clone())?;
+            let data = files::data_dir(app.handle())?;
+            // Held from here, before any window has loaded a page.
+            let shortcuts = shortcuts::start(app.handle(), settings::Settings::read(&data));
+            app.manage(shortcuts.clone());
+            let engine = microphone::start(app.handle(), worker.clone(), shortcuts)?;
             app.manage(engine.clone());
             // The app is no worse for a socket that cannot be bound: only
             // the `whispering` command goes without.
             let calls = outside::Calls {
                 engine,
                 worker,
-                data: files::data_dir(app.handle())?,
+                data,
             };
             if let Err(why) = outside::open(&app.config().identifier, calls) {
                 log::warn!("The whispering command cannot reach this app: {why}");
@@ -204,7 +222,8 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             settings::settings_update::<tauri::Wry>,
             settings::settings_transcriber::<tauri::Wry>,
             pill::pill_show,
-            shortcuts::shortcuts_set::<tauri::Wry>,
+            shortcuts::shortcuts_pause,
+            shortcuts::shortcuts_problems,
             autostart::autostart_enabled::<tauri::Wry>,
             autostart::autostart_set::<tauri::Wry>,
             microphone::microphone_read,

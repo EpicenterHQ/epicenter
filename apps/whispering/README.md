@@ -119,7 +119,7 @@ src/
     ToneIcon.svelte          the mark for how a result reads, on the pill and in the main window
     pill/                    the pill's own window; shows what Rust says, and presses the microphone
     (app)/                   the main window (a route group: no part of any address)
-      +layout.svelte         the sidebar frame; sets the real DictationView, names the shortcuts to hold
+      +layout.svelte         the sidebar frame; sets the real DictationView
       +page.svelte           Home: the recorder or the first run, what dictation needs, the latest take
       CommandPalette.svelte  searches grouped actions and pages with ⌘K or Ctrl+K
       navigation.ts          names and routes shared by the sidebar, settings, and palette
@@ -141,7 +141,6 @@ src/
       recordings.ts          a recording as a screen lists it, from what Rust listed
     platform/                what is not Rust's own commands: the recorder plugin (recorder.ts: the microphones and a level meter), the transcription plugin (local.ts: the models), and the events between the two windows (pill.ts)
     shortcut.ts              pure rules: a shortcut's keys from a key press, and as a person reads them
-    shortcut-holds.svelte.ts which shortcuts are held now, and why one is not
     languages.ts             the languages a person can say they dictate in
     loudness.ts              a microphone's level as how loud it sounds, for every meter
     feed.ts                  pure rules: a recording's time, day, search match, and how much was dictated
@@ -167,7 +166,7 @@ src-tauri/src/
   local.rs                   transcribes a recording or a file with a model on this computer
   audio.rs                   the audio both read: a recording's id, or a file's absolute path
   pill.rs                    the pill's window: a panel over every app that never takes focus
-  shortcuts.rs               holds the global shortcuts the page names, and sends each press to the microphone
+  shortcuts.rs               works out which global shortcuts to hold, holds them, and sends each press to the microphone
   paste.rs                   presses the paste keys, when macOS allows it
   autostart.rs               asks the system to open Whispering at login
   media.rs, media/           pauses and resumes the system's media, per platform
@@ -511,10 +510,10 @@ The layers answer different questions:
   last outcome, which would say a failure again on every reload.
 - **Cancel gives up on a microphone that is still opening.** Media is
   paused before the system's permission prompt and the device, either of
-  which may never answer. Escape is not held yet then, so this is
-  `whispering cancel-recording`, the palette, or letting go of the hold
-  key: the music plays again at once, and what the device records when it
-  does answer is thrown away. A cancelled take whose audio cannot be
+  which may never answer. Escape, `whispering cancel-recording`, the
+  palette, or letting go of the hold key: the music plays again at once,
+  Escape is let go at once, and what the device records when it does
+  answer is thrown away. A cancelled take whose audio cannot be
   deleted is logged and shows in the list as audio with no note.
 - **Quitting mid-take plays the music again.** On exit the microphone
   resumes what the take paused, waiting half a second at most, and the
@@ -603,11 +602,15 @@ The layers answer different questions:
 - **Whether Whispering opens at login is the system's to remember.** The
   switch asks the system and changes it there; nothing in `settings.json`
   repeats it, so the two cannot disagree.
-- **Escape cancels a take, and is held only while one records.** Outside
-  a take Whispering does not hold the key, so Escape is every other
-  app's. `shortcut.escapeCancels` turns it off. Rust leaves a shortcut
-  alone when its keys have not changed, so holding and letting go of
-  Escape never drops a hold-to-talk release.
+- **Escape cancels a take, and is held only while one opens or records.**
+  Outside a take Whispering does not hold the key, so Escape is every
+  other app's. The microphone says at each change of its state whether a
+  cancel would throw something away, and that alone holds Escape and lets
+  it go, so every way out of a take (a stop, a cancel, a microphone that
+  will not open or is unplugged) lets it go. `shortcut.escapeCancels`
+  turns it off. Rust leaves a shortcut alone when its keys have not
+  changed, so holding and letting go of Escape never drops a hold-to-talk
+  release.
   Refused: a cancel chord held all the time, one more shortcut to learn
   for something only ever wanted during a take.
 - **The language dictated in is one setting, sent to whatever takes it.**
@@ -616,18 +619,34 @@ The layers answer different questions:
 - **A shortcut is a chord the system holds, and hold to talk is a chord
   held down.** `settings.json` names the start-and-stop and hold-to-talk
   chords (`shortcut.toggle` and `shortcut.hold`). Rust holds them and sends
-  each press and release straight to the microphone (`Engine::key`), so a
-  shortcut works while the page reloads. The main window's layout only
-  names the chords to hold.
+  each press and release straight to the microphone (`Engine::key`).
   Hold to talk has no default: the comfortable chords (⌥Space) belong to
   launchers many people run. A new shortcut is refused when it would be lost to
   typing: a key that types needs Control or Command, and Shift alone is
   never enough. A hold let go within 300 ms of the microphone opening is
   thrown away as a slip. A chord another app holds leaves that one
-  shortcut off and says so on its settings row. Refused: the Fn key or a
+  shortcut off and says so on its settings row, as does hold to talk set
+  to the chord that starts and stops. Refused: the Fn key or a
   modifier alone, which the system's shortcut API cannot hold; they need
   a raw keyboard listener, which Whispering had and deleted
   ([history](../../docs/history.md#2026-07-09-global-shortcut-dropped-global-shortcuts-are-plugin-chords-only-and-the-fn-key-and-go)).
+- **Rust works out which shortcuts to hold; no window does.**
+  `shortcuts.rs` holds them when the app starts, when `settings_update`
+  writes, when a recording starts, and when the microphone says whether a
+  cancel would do anything. So a shortcut works with the main window
+  closed, reloading, or never opened. A window keeps two commands:
+  `shortcuts_pause`, while it reads a new shortcut from the keyboard so
+  that pressing the old one starts nothing, and `shortcuts_problems`, to
+  show what could not be held. A window that loads again resumes paused
+  shortcuts, since the page that paused them is gone. The cost: a
+  shortcut edited in `settings.json` by hand is held from the next
+  recording or the next settings change, not when the window comes back.
+  Refused: the main window's layout reading the settings, working out the
+  keys and Escape, and naming them for Rust to hold (`shortcuts_set`),
+  which left no shortcut until that page had loaded and wrote in the page
+  what the microphone already knows; and watching `settings.json` for a
+  hand edit, a file watcher for something a recording's own reading
+  covers.
 
 ### Cleanup
 

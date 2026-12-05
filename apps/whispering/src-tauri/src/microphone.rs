@@ -13,7 +13,9 @@
 //!
 //! The settings are read once, as a recording starts: which microphone,
 //! whether media pauses and sounds play, and everything the worker does
-//! with it after.
+//! with it after. The shortcuts are told them too, and told at every change
+//! whether a cancel would throw something away, which is when they hold
+//! Escape (`shortcuts.rs`).
 //!
 //! Every change is the event `microphone`, to every window; a window that
 //! missed some reads the state with `microphone_read`. What a press came to
@@ -33,7 +35,7 @@ use tauri_plugin_epicenter_recorder::{RecorderError, RecordingSignal, Signals, S
 use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::settings::Settings;
-use crate::shortcuts::ShortcutName;
+use crate::shortcuts::{ShortcutName, Shortcuts};
 use crate::worker::{now_ms, Ended, NotRecorded, NotRecordedName, Worker};
 use crate::{files, media, recordings, sounds};
 
@@ -213,6 +215,7 @@ struct Take {
 struct Machine<H: Hands> {
     hands: Arc<H>,
     worker: Worker,
+    shortcuts: Shortcuts,
     inputs: mpsc::UnboundedSender<Input>,
     state: watch::Sender<Microphone>,
     /// The recording from its press until its closing finishes.
@@ -224,6 +227,12 @@ struct Machine<H: Hands> {
 impl<H: Hands> Machine<H> {
     fn set(&self, microphone: Microphone) {
         self.hands.say(&microphone);
+        // Escape cancels a recording that opens or listens, and is let go
+        // on every way out of those two, since each one comes through here.
+        self.shortcuts.cancellable(matches!(
+            microphone,
+            Microphone::Opening | Microphone::Listening { .. }
+        ));
         self.state.send_replace(microphone);
     }
 
@@ -382,6 +391,10 @@ impl<H: Hands> Machine<H> {
     fn open(&mut self, trigger: Trigger) {
         let id = recordings::time_id(now_ms());
         let settings = self.hands.settings();
+        // A shortcut changed in the file by hand is held from here on.
+        if let Ok(read) = &settings {
+            self.shortcuts.settings(read);
+        }
         // The file that cannot be read records from the default microphone.
         let using = settings.clone().unwrap_or_default();
         let now = Instant::now();
@@ -435,6 +448,8 @@ impl<H: Hands> Machine<H> {
             return;
         };
         take.abandoned = true;
+        // Nothing is left to cancel, and the opening may never answer.
+        self.shortcuts.cancellable(false);
         let paused = std::mem::take(&mut take.paused);
         self.resume(paused);
     }
@@ -603,13 +618,15 @@ pub struct Engine {
 }
 
 impl Engine {
-    /// Start the microphone's task, idle. It hands what it records to `worker`.
-    pub fn start<H: Hands>(hands: Arc<H>, worker: Worker) -> Self {
+    /// Start the microphone's task, idle. It hands what it records to
+    /// `worker`, and tells `shortcuts` when Escape cancels.
+    pub fn start<H: Hands>(hands: Arc<H>, worker: Worker, shortcuts: Shortcuts) -> Self {
         let (inputs, mut queue) = mpsc::unbounded_channel();
         let (state, read) = watch::channel(Microphone::Idle);
         let mut machine = Machine {
             hands,
             worker,
+            shortcuts,
             inputs: inputs.clone(),
             state,
             take: None,
@@ -711,12 +728,16 @@ impl<R: Runtime> Hands for Desktop<R> {
 }
 
 /// Start the microphone for the app, idle, handing what it records to `worker`.
-pub fn start<R: Runtime>(app: &AppHandle<R>, worker: Worker) -> Result<Engine, String> {
+pub fn start<R: Runtime>(
+    app: &AppHandle<R>,
+    worker: Worker,
+    shortcuts: Shortcuts,
+) -> Result<Engine, String> {
     let hands = Arc::new(Desktop {
         app: app.clone(),
         data: files::data_dir(app)?,
     });
-    Ok(Engine::start(hands, worker))
+    Ok(Engine::start(hands, worker, shortcuts))
 }
 
 /// The microphone now. Every change after is the event `microphone`.
@@ -746,6 +767,7 @@ pub(crate) mod tests {
 
     use super::*;
     use crate::recordings::Recording;
+    use crate::shortcuts::tests::Keyboard;
     use crate::worker::{Folder, Job, Outcome, Told, Work};
 
     /// A step of the fake recorder that waits to be let through.
@@ -873,6 +895,8 @@ pub(crate) mod tests {
         pub(crate) hands: Arc<Fake>,
         pub(crate) folder: Arc<Folder>,
         pub(crate) engine: Engine,
+        /// The system's shortcuts, to read which keys are held.
+        keys: Arc<Keyboard>,
         pub(crate) worker: Worker,
         pub(crate) handed: mpsc::UnboundedReceiver<Work>,
         /// Every outcome the windows were told, in order.
@@ -907,12 +931,17 @@ pub(crate) mod tests {
             folder: folder.clone(),
             work,
         };
-        let engine = Engine::start(hands.clone(), worker.clone());
+        // As the app starts: the settings' shortcuts are held before a press.
+        let keys = Arc::new(Keyboard::default());
+        let shortcuts = Shortcuts::new(keys.clone());
+        shortcuts.settings(&Settings::default());
+        let engine = Engine::start(hands.clone(), worker.clone(), shortcuts);
         World {
             dir,
             hands,
             folder,
             engine,
+            keys,
             worker,
             handed,
             outcomes,
@@ -1306,6 +1335,93 @@ pub(crate) mod tests {
             None
         );
         assert!(world.files().is_empty());
+    }
+
+    /// Held while idle, Escape would be taken from every other app.
+    #[test]
+    fn escape_is_held_while_it_opens_and_listens_and_let_go_on_every_way_out() {
+        const TOGGLE: &str = "CommandOrControl+Shift+Semicolon";
+        let world = world();
+        let escape = || world.keys.held().contains(&"Escape".to_string());
+        assert_eq!(world.keys.held(), [TOGGLE]);
+
+        // Stopped, and kept.
+        let open = world.hands.opening.shut();
+        let starting = world.toggling();
+        world.until(|microphone| *microphone == Microphone::Opening);
+        assert!(escape(), "held while it opens");
+        drop(open);
+        assert!(recording(starting.join().unwrap()));
+        assert!(escape(), "held while it listens");
+        let closing = world.hands.closing.shut();
+        let stopping = world.toggling();
+        world.until(|microphone| *microphone == Microphone::Closing);
+        assert!(!escape(), "let go as it closes");
+        drop(closing);
+        stopping.join().unwrap().unwrap();
+        assert_eq!(world.keys.held(), [TOGGLE]);
+
+        // Cancelled, by Escape itself.
+        world.toggle().unwrap();
+        assert!(escape());
+        world.idle_after(|| world.engine.key(ShortcutName::Cancel, true));
+        assert!(!escape(), "let go after a cancel");
+
+        // Hold to talk let go.
+        world.engine.key(ShortcutName::Hold, true);
+        world.until_listening();
+        assert!(escape());
+        world.idle_after(|| world.engine.key(ShortcutName::Hold, false));
+        assert!(!escape(), "let go after a hold");
+
+        // The microphone is unplugged.
+        world.toggle().unwrap();
+        assert!(escape());
+        let signals = world.hands.signals();
+        world.idle_after(|| signals(ended(EndedReason::DeviceDisconnected)));
+        assert!(!escape(), "let go when the microphone is lost");
+
+        // The microphone will not open.
+        *world.hands.refuses.lock().unwrap() = Some(RecorderError::PermissionDenied {
+            message: "Microphone access is off".to_string(),
+        });
+        world.toggle().unwrap_err();
+        assert!(!escape(), "let go when it will not open");
+
+        // Given up on while it opens: let go before the device answers,
+        // which it may never do.
+        let open = world.hands.opening.shut();
+        let starting = world.toggling();
+        eventually(|| world.hands.held.lock().unwrap().is_some());
+        assert!(escape());
+        world.engine.key(ShortcutName::Cancel, true);
+        eventually(|| !escape());
+        assert_eq!(world.engine.read(), Microphone::Opening);
+        world.idle_after(|| drop(open));
+        assert_eq!(starting.join().unwrap(), Ok(NOTHING));
+        assert_eq!(world.keys.held(), [TOGGLE]);
+    }
+
+    #[test]
+    fn escape_is_never_held_when_the_setting_is_off() {
+        let world = world().with(|settings| settings.shortcut_escape_cancels = false);
+        world.toggle().unwrap();
+        assert_eq!(world.keys.held(), ["CommandOrControl+Shift+Semicolon"]);
+    }
+
+    /// Nothing watches `settings.json`: a recording's own reading of it is
+    /// when a shortcut edited there by hand is first held.
+    #[test]
+    fn a_shortcut_edited_in_the_file_is_held_from_the_next_recording() {
+        let world = world().with(|settings| {
+            settings.shortcut_toggle = "Alt+KeyA".to_string();
+            settings.shortcut_hold = "Alt+Space".to_string();
+        });
+        assert_eq!(world.keys.held(), ["CommandOrControl+Shift+Semicolon"]);
+        world.toggle().unwrap();
+        assert_eq!(world.keys.held(), ["Alt+KeyA", "Alt+Space", "Escape"]);
+        world.toggle().unwrap();
+        assert_eq!(world.keys.held(), ["Alt+KeyA", "Alt+Space"]);
     }
 
     #[test]

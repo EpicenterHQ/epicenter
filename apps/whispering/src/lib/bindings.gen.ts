@@ -52,7 +52,8 @@ export const commands = {
 	settingsRead: (options?: InvokeOptions) => typedError<Settings_Serialize, string>(__TAURI_INVOKE("settings_read", undefined, options)),
 	/**
 	 *  Set the keys of `change`, keeping every other key as the file holds it
-	 *  now. Answers the settings written.
+	 *  now, and hold the shortcuts the file names after. Answers the settings
+	 *  written.
 	 */
 	settingsUpdate: (change: Change, options?: InvokeOptions) => typedError<Settings_Serialize, string>(__TAURI_INVOKE("settings_update", { change }, options)),
 	/**
@@ -66,15 +67,15 @@ export const commands = {
 	 */
 	pillShow: (shown: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("pill_show", { shown }, options)),
 	/**
-	 *  Hold exactly the shortcuts in `shortcuts`, each a name and its keys
-	 *  (`Alt+Space`); a name with no keys holds nothing. Answers, by name, why
-	 *  each one that could not be held was not.
-	 *
-	 *  A shortcut already held with the same keys is left alone. Letting keys
-	 *  go and holding them again loses a release under way, and one shortcut
-	 *  (Escape, to cancel) comes and goes while another may be held down.
+	 *  Let every shortcut go while `on`, so the window can read a key press as
+	 *  a new one. A window that loads again resumes them (`main.rs`).
 	 */
-	shortcutsSet: (shortcuts: Partial<{ [key in ShortcutName]: string }>, options?: InvokeOptions) => typedError<Partial<{ [key in ShortcutName]: string }>, string>(__TAURI_INVOKE("shortcuts_set", { shortcuts }, options)),
+	shortcutsPause: (on: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("shortcuts_pause", { on }, options)),
+	/**
+	 *  Why each shortcut that could not be held was not, by name: keys the
+	 *  system refused, or hold to talk set to the keys that start and stop.
+	 */
+	shortcutsProblems: (options?: InvokeOptions) => typedError<Partial<{ [key in ShortcutName]: string }>, string>(__TAURI_INVOKE("shortcuts_problems", undefined, options)),
 	/**  Whether the system opens Whispering at login. */
 	autostartEnabled: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("autostart_enabled", undefined, options),
 	/**  Have the system open Whispering at login, or stop it. */
@@ -546,7 +547,7 @@ export type ShortcutName =
 "toggle" |
 /**  Records while the keys are down. */
 "hold" |
-/**  Throws away the take under way. Held only while one records. */
+/**  Throws away the take under way. Held only while one opens or records. */
 "cancel";
 
 /**

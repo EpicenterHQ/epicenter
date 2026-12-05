@@ -18,13 +18,15 @@
 		queryClient,
 		settingsMutations,
 		settingsQueries,
+		shortcutsQueries,
 	} from '#lib/queries.ts';
-	import { shortcutHolds } from '#lib/shortcut-holds.svelte.ts';
 	import SettingsRow from '../SettingsRow.svelte';
 	import SettingsSection from '../SettingsSection.svelte';
 	import ShortcutInput from './ShortcutInput.svelte';
 
 	const settings = createQuery(() => settingsQueries.read());
+	/** Why Rust holds no keys for a shortcut: another app has them, or both are set the same. */
+	const unheld = createQuery(() => shortcutsQueries.problems());
 	const startsAtLogin = createQuery(() => autostartQueries.enabled());
 
 	async function setAutostart(on: boolean) {
@@ -49,7 +51,7 @@
 		label="Start and stop"
 		description="Press once to start a take, and again to finish it."
 		for="shortcut-toggle"
-		error={shortcutHolds.problem('toggle')}
+		error={unheld.data?.toggle}
 	>
 		<ShortcutInput
 			id="shortcut-toggle"
@@ -61,7 +63,7 @@
 		label="Hold to talk"
 		description="Records while the keys are held, and finishes when you let go."
 		for="shortcut-hold"
-		error={shortcutHolds.problem('hold')}
+		error={unheld.data?.hold}
 	>
 		<ShortcutInput
 			id="shortcut-hold"

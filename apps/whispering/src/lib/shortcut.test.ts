@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { sameShortcut, shortcutLabel, shortcutOf } from './shortcut';
+import { shortcutLabel, shortcutOf } from './shortcut';
 
 const press = (
 	code: string,
@@ -57,11 +57,4 @@ test('keys that would be lost to typing are not a shortcut', () => {
 	expect(shortcutOf(press('KeyE', { altKey: true, ctrlKey: true }))).toBe(
 		'Control+Alt+KeyE',
 	);
-});
-
-test('the same keys are the same shortcut however they are written', () => {
-	const written = 'CommandOrControl+Shift+Semicolon';
-	expect(sameShortcut(written, 'Shift+Command+Semicolon', true)).toBe(true);
-	expect(sameShortcut(written, 'Shift+Command+Semicolon', false)).toBe(false);
-	expect(sameShortcut('Alt+Space', 'Alt+Shift+Space', true)).toBe(false);
 });

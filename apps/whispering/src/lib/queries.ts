@@ -141,6 +141,22 @@ export const autostartMutations = resultMutations(['autostart'], {
 
 queryClient.setQueryDefaults(autostartQueries.enabled.key, { staleTime: 0 });
 
+/**
+ * Why each global shortcut Rust could not hold was not, by name. Rust
+ * decides which keys to hold and holds them; a screen only reads this.
+ */
+export const shortcutsQueries = resultQueries(['shortcuts'], {
+	problems: () => said(commands.shortcutsProblems()),
+});
+
+export const shortcutsMutations = resultMutations(['shortcuts'], {
+	/** Let every shortcut go while `on`, so a key press can be read as a new one. */
+	pause: ({ on }: { on: boolean }) => said(commands.shortcutsPause(on)),
+});
+
+// Another app may take or let go of the keys at any time.
+queryClient.setQueryDefaults(shortcutsQueries.problems.key, { staleTime: 0 });
+
 /** The microphones connected now. Asked again each time a screen opens it. */
 export const microphonesQueries = resultQueries(['microphones'], {
 	list: () => recorder.inputs(),
@@ -157,6 +173,8 @@ queryClient.setMutationDefaults(['recordings'], {
 	scope: { id: 'recordings' },
 });
 queryClient.setMutationDefaults(['settings'], { scope: { id: 'settings' } });
+// A pause and the resume after it reach Rust in the order made.
+queryClient.setMutationDefaults(['shortcuts'], { scope: { id: 'shortcuts' } });
 queryClient.setMutationDefaults(['textFiles'], {
 	scope: { id: 'textFiles' },
 });

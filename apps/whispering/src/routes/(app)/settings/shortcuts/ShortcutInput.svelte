@@ -7,8 +7,9 @@
 <script lang="ts">
 	import { Button } from '@epicenter/ui/button';
 	import XIcon from '@lucide/svelte/icons/x';
+	import { runMutation } from 'wellcrafted/query';
+	import { queryClient, shortcutsMutations } from '#lib/queries.ts';
 	import { isMac, shortcutLabel, shortcutOf } from '#lib/shortcut.ts';
-	import { shortcutHolds } from '#lib/shortcut-holds.svelte.ts';
 	import Key from '../../Key.svelte';
 
 	let {
@@ -28,9 +29,12 @@
 
 	let reading = $state(false);
 
+	/** Rust lets every shortcut go while `on`; a page that loads again resumes them there. */
+	const pause = (on: boolean) => void runMutation(queryClient, shortcutsMutations.pause, { on });
+
 	$effect(() => {
 		if (!reading) return;
-		shortcutHolds.pause(true);
+		pause(true);
 		const read = (event: KeyboardEvent) => {
 			event.preventDefault();
 			event.stopPropagation();
@@ -43,7 +47,7 @@
 		window.addEventListener('keydown', read, true);
 		return () => {
 			window.removeEventListener('keydown', read, true);
-			shortcutHolds.pause(false);
+			pause(false);
 		};
 	});
 </script>

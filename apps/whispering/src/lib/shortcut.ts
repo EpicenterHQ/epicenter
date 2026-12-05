@@ -46,23 +46,6 @@ export function shortcutOf(press: Press): string | undefined {
 	return [...modifiers, press.code].join('+');
 }
 
-/**
- * Whether `a` and `b` are the same keys here, however each is written:
- * `CommandOrControl` is Command on a Mac and Control elsewhere, and the
- * order of modifiers does not matter.
- */
-export function sameShortcut(a: string, b: string, mac: boolean): boolean {
-	const keys = (shortcut: string) =>
-		shortcut
-			.split('+')
-			.map((part) =>
-				part === 'CommandOrControl' ? (mac ? 'Command' : 'Control') : part,
-			)
-			.sort()
-			.join('+');
-	return keys(a) === keys(b);
-}
-
 const MAC: Record<string, string> = {
 	CommandOrControl: '⌘',
 	Command: '⌘',
