@@ -6,8 +6,15 @@
  */
 import type { Ended, Recording_Serialize } from './bindings.gen.ts';
 
+// A read of one of these fields returns undefined when its status omits it.
+type ReadableRecording<T> = T extends Recording_Serialize
+	? T & {
+			[Field in Exclude<'original' | 'problem' | 'reason', keyof T>]?: never;
+		}
+	: never;
+
 /** A note's front matter: what became of the recording, by `status`. */
-export type Recording = Recording_Serialize;
+export type Recording = ReadableRecording<Recording_Serialize>;
 
 /**
  * The problems that say the microphone ended the recording on its own.

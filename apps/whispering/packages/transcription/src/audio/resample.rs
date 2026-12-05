@@ -5,7 +5,8 @@
 //! and an uploaded file reach the transcriber converted the same way.
 
 use rubato::{
-    Resampler, SincFixedIn, SincInterpolationParameters, SincInterpolationType, WindowFunction,
+    audioadapter_buffers::direct::InterleavedSlice, Async, FixedAsync, Resampler,
+    SincInterpolationParameters, SincInterpolationType, WindowFunction,
 };
 
 use super::error::AudioError;
@@ -34,39 +35,26 @@ pub fn resample_mono(
 
     let params = SincInterpolationParameters {
         sinc_len: 64,
-        f_cutoff: 0.95,
+        f_cutoff: Some(0.95),
         interpolation: SincInterpolationType::Linear,
         oversampling_factor: 128,
         window: WindowFunction::BlackmanHarris2,
     };
 
     let chunk_size = 1024;
-    let mut resampler = SincFixedIn::<f32>::new(ratio, MAX_RATIO, params, chunk_size, 1)
-        .map_err(|e| AudioError::resample(format!("resampler init failed: {e}")))?;
+    let mut resampler =
+        Async::<f32>::new_sinc(ratio, MAX_RATIO, &params, chunk_size, 1, FixedAsync::Input)
+            .map_err(|e| AudioError::resample(format!("resampler init failed: {e}")))?;
 
+    let input = InterleavedSlice::new(&samples, 1, samples.len())
+        .map_err(|e| AudioError::resample(format!("invalid mono audio: {e}")))?;
     let expected_len = (samples.len() as f64 * ratio).round() as usize;
-    let mut output = Vec::with_capacity(expected_len);
-
-    let mut pos = 0;
-    while pos < samples.len() {
-        let end = (pos + chunk_size).min(samples.len());
-        let mut chunk: Vec<f32> = samples[pos..end].to_vec();
-        if chunk.len() < chunk_size {
-            // rubato's fixed-input variant requires every call to be the full
-            // chunk size; pad the trailing chunk with silence.
-            chunk.resize(chunk_size, 0.0);
-        }
-
-        let waves_out = resampler
-            .process(&[chunk], None)
-            .map_err(|e| AudioError::resample(format!("resample step failed: {e}")))?;
-
-        output.extend_from_slice(&waves_out[0]);
-        pos += chunk_size;
-    }
-
-    // Trim the synthetic tail produced by the zero-padded final chunk.
-    output.truncate(expected_len);
-
-    Ok(output)
+    resampler
+        .process_all(&input, samples.len(), None)
+        .map(|output| {
+            let mut samples = output.take_data();
+            samples.truncate(expected_len);
+            samples
+        })
+        .map_err(|e| AudioError::resample(format!("resample failed: {e}")))
 }

@@ -12,7 +12,8 @@
 //! transcriber.
 
 use rubato::{
-    Resampler, SincFixedIn, SincInterpolationParameters, SincInterpolationType, WindowFunction,
+    audioadapter_buffers::direct::InterleavedSlice, Async, FixedAsync, Indexing, Resampler,
+    SincInterpolationParameters, SincInterpolationType, WindowFunction,
 };
 
 use crate::error::RecorderError;
@@ -24,7 +25,9 @@ const CHUNK_FRAMES: usize = 1024;
 
 /// A stateful mono converter from one fixed rate to another.
 pub(crate) struct RateConverter {
-    resampler: SincFixedIn<f32>,
+    resampler: Async<f32>,
+    /// Startup frames to discard before emitting samples.
+    delay: usize,
     ratio: f64,
     /// Input not yet a whole chunk.
     pending: Vec<f32>,
@@ -53,19 +56,16 @@ impl RateConverter {
         let ratio = to as f64 / from as f64;
         let parameters = SincInterpolationParameters {
             sinc_len: 64,
-            f_cutoff: 0.95,
+            f_cutoff: Some(0.95),
             interpolation: SincInterpolationType::Linear,
             oversampling_factor: 128,
             window: WindowFunction::BlackmanHarris2,
         };
-        // rubato's fixed-input sinc resampler starts its output already
-        // compensated for the filter: from 48 kHz, output n is computed at
-        // input 3(n + 1), about one output sample late, so there is no
-        // filter delay to skip. `finish` pushes out the tail the filter
-        // still holds.
         let resampler =
-            SincFixedIn::<f32>::new(ratio, 1.0, parameters, CHUNK_FRAMES, 1).map_err(failed)?;
+            Async::new_sinc(ratio, 1.0, &parameters, CHUNK_FRAMES, 1, FixedAsync::Input)
+                .map_err(failed)?;
         Ok(Self {
+            delay: resampler.output_delay(),
             resampler,
             ratio,
             pending: Vec::with_capacity(CHUNK_FRAMES),
@@ -81,9 +81,9 @@ impl RateConverter {
         for &sample in samples {
             self.pending.push(to_f32(sample));
             if self.pending.len() == CHUNK_FRAMES {
-                let chunk = std::mem::replace(&mut self.pending, Vec::with_capacity(CHUNK_FRAMES));
-                let converted = self.resampler.process(&[chunk], None).map_err(failed)?;
-                self.take(&converted[0], &mut output);
+                let converted = convert_chunk(&mut self.resampler, &self.pending)?;
+                self.pending.clear();
+                self.take(&converted, &mut output);
             }
         }
         Ok(output)
@@ -97,21 +97,15 @@ impl RateConverter {
         let mut output = Vec::new();
         let pending = std::mem::take(&mut self.pending);
         if !pending.is_empty() {
-            let converted = self
-                .resampler
-                .process_partial(Some(&[pending]), None)
-                .map_err(failed)?;
-            self.take(&converted[0], &mut output);
+            let converted = convert_chunk(&mut self.resampler, &pending)?;
+            self.take(&converted, &mut output);
         }
         while self.emitted < owed {
-            let converted = self
-                .resampler
-                .process_partial(None::<&[Vec<f32>]>, None)
-                .map_err(failed)?;
-            if converted[0].is_empty() {
+            let converted = convert_chunk(&mut self.resampler, &[])?;
+            if converted.is_empty() {
                 break;
             }
-            self.take(&converted[0], &mut output);
+            self.take(&converted, &mut output);
         }
         let surplus = (self.emitted.saturating_sub(owed)) as usize;
         output.truncate(output.len().saturating_sub(surplus));
@@ -119,9 +113,21 @@ impl RateConverter {
     }
 
     fn take(&mut self, converted: &[f32], output: &mut Vec<i16>) {
+        let startup = self.delay.min(converted.len());
+        self.delay -= startup;
+        let converted = &converted[startup..];
         self.emitted += converted.len() as u64;
         output.extend(converted.iter().map(|&sample| to_i16(sample)));
     }
+}
+
+fn convert_chunk(resampler: &mut Async<f32>, samples: &[f32]) -> Result<Vec<f32>> {
+    let input = InterleavedSlice::new(samples, 1, samples.len()).map_err(failed)?;
+    let indexing = Indexing::new().partial_len(samples.len());
+    resampler
+        .process(&input, Some(&indexing))
+        .map(|output| output.take_data())
+        .map_err(failed)
 }
 
 #[cfg(test)]

@@ -27,7 +27,6 @@ body:
 
         ### Proposed solution:
 
-
     validations:
       required: true
 
