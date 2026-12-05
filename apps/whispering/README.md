@@ -135,10 +135,10 @@ src/
     take-result.ts           pure rules: the words for what became of a recording (`Recording`), or of a press that made none (`NotRecorded`)
     take-result-samples.ts   one of every status, problem and failure, keyed by the types, for the states page
     bindings.gen.ts          generated from `main.rs`: every command, and the types and constants Rust shares; the page's one way to call Rust
-    queries.ts               the cache: TanStack Query over the commands, data/, models, and microphones
+    queries.ts               the cache: TanStack Query over the commands, models, and microphones
     model-downloads.svelte.ts  how far each model download is, for any screen
     data/
-      recordings.ts          the recordings as Rust lists, edits and deletes them (no cache)
+      recordings.ts          a recording as a screen lists it, from what Rust listed
     platform/                what is not Rust's own commands: the recorder plugin (recorder.ts: the microphones and a level meter), the transcription plugin (local.ts: the models), and the events between the two windows (pill.ts)
     shortcut.ts              pure rules: a shortcut's keys from a key press, and as a person reads them
     shortcut-holds.svelte.ts which shortcuts are held now, and why one is not
@@ -202,9 +202,7 @@ The layers answer different questions:
   `recording_edit`, `recording_delete`, `recordings_delete_older`). Each
   takes one lock, which also guards the ids the worker has queued or is
   working on, so no two writers meet. A list of hundreds of recordings is
-  one trip across the bridge. Refused: the page writing and removing files
-  through the file system plugin beside the worker, two writers of one
-  folder.
+  one trip across the bridge.
 - **Rust is the only reader and writer of a note, and its type is the only
   definition of one.** `recordings.rs` defines the front matter as the
   `Recording` type; `recordings_list` answers each recording as
@@ -314,8 +312,7 @@ The layers answer different questions:
   when a screen opens and when the window comes back, and an edit applies
   with no restart. A change that
   names no setting, or a value its setting cannot hold, is refused whole
-  and says which. Refused: the page writing the file through the file
-  system plugin, a second writer.
+  and says which.
 - **A write never drops what `settings.json` holds.** A key this version
   does not know stays in the file, as a note keeps its extra lines. So
   does a known key's value this version cannot hold, such as a provider a
@@ -363,8 +360,8 @@ The layers answer different questions:
   `main.rs`, so a call's name, its arguments, its answer and its error are
   Rust's own, and a command renamed in Rust stops the page compiling. A
   screen reads and writes through `queries.ts`, where `said` turns a
-  command's error, a sentence Rust wrote, into the `message` a screen
-  shows; a call no screen watches (a press, Transcribe again) uses
+  command's error, a sentence Rust wrote and shown as it is, into the
+  `message` a screen reads; a call no screen watches (a press, Transcribe again) uses
   `commands` as it is. Refused: a module per group of commands that typed
   `invoke('name')` by hand and copied Rust's types beside it, a second
   definition that still compiled when it was wrong.
@@ -704,12 +701,13 @@ apply again so the model cannot undo them.
   files through `text_file_read`, `text_file_write` and
   `text_file_delete`, which take one of the two names and no path. No
   command takes a path in the folder, so there is none to check: the size
-  on the Storage page is `recordings_size`, which takes nothing. A save goes to a temporary file, is flushed
-  to the disk and renamed over the old one, as a note's and the settings'
-  are (`files::replace`). The file system plugin is not installed.
-  Refused: the page writing the two files through that plugin, which
-  needed five permissions, a scope set at startup, and a path check
-  written once in TypeScript and again in Rust.
+  on the Storage page is `recordings_size`, which takes nothing. A save
+  goes to a temporary file, is flushed to the disk and renamed over the
+  old one, as a note's and the settings' are (`files::replace`). The file
+  system plugin is not installed. Refused: the page writing files through
+  that plugin beside Rust, a second writer of one folder, which needed
+  five permissions, a scope set at startup, and a path check written once
+  in TypeScript and again in Rust.
 
 ### Screens
 
@@ -855,7 +853,7 @@ apply again so the model cannot undo them.
   there is no `permissions/` directory), and Tauri then lets a local
   window call any app command and refuses them all to a remote page. The
   capabilities grant only the core's and the plugins' permissions, which
-  stay per window: the pill gets events and no file system, recorder or
+  stay per window: the pill gets events and no recorder, models or
   clipboard. Refused: a permission per command and a smaller set for the
   pill, which named each command in four places (`main.rs`, `build.rs`, a
   capability and a generated file) with a test to keep them equal, to
@@ -887,8 +885,3 @@ apply again so the model cannot undo them.
   The files are local, so a full refresh is cheap and never misses a screen.
   Refused: a list of queries to refresh on each mutation, which goes stale as
   screens are added.
-- **`data/recordings.ts` has no tests; using the app checks it.** It is
-  a short mapping from a call to a Rust command, and the rules behind the
-  commands are Rust's, tested there with a temporary folder. Refused:
-  in-memory file systems and factories to test them, about 185 lines that
-  only tested themselves.

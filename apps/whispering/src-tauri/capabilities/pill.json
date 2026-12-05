@@ -1,7 +1,7 @@
 {
 	"$schema": "../gen/schemas/desktop-schema.json",
 	"identifier": "pill",
-	"description": "The floating pill's window (`pill.rs`). It hears the microphone and the latest outcome from Rust's events, presses the microphone through `microphone_press`, asks the main window to come forward when it is clicked, and shows or hides itself through `pill_show`. The app's own commands need no permission: the app declares none, so every local window may call them all and no remote page may call any. This grants the pill events and nothing of a plugin's: no file system, recorder, models or clipboard.",
+	"description": "The floating pill's window (`pill.rs`). It hears the microphone and the latest outcome from Rust's events, presses the microphone through `microphone_press`, asks the main window to come forward when it is clicked, and shows or hides itself through `pill_show`. The app's own commands need no permission: the app declares none, so every local window may call them all and no remote page may call any. This grants the pill events and nothing of a plugin's: no recorder, models or clipboard.",
 	"local": true,
 	"windows": ["pill"],
 	"permissions": ["core:event:default"]
