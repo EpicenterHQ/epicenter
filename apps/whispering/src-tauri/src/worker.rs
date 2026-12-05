@@ -463,19 +463,36 @@ impl Folder {
         removed
     }
 
-    /// Delete every recording made more than `keep_days` days before `now`
-    /// (milliseconds since 1970), note and audio, but one still queued or
-    /// being worked on. Only names are read. Answers the ids deleted. One
-    /// event says so, however many went, and when a delete failed part way.
-    pub fn delete_older(&self, keep_days: u32, now: i64) -> Result<Vec<String>, String> {
+    /// The recordings made more than `keep_days` days before `now`
+    /// (milliseconds since 1970) that are not in `in_flight`: what retention
+    /// deletes. Only names are read.
+    fn older(
+        &self,
+        in_flight: &BTreeSet<String>,
+        keep_days: u32,
+        now: i64,
+    ) -> Result<Vec<String>, String> {
         if keep_days == 0 {
             return Err("Recordings are kept for at least one day.".to_string());
         }
-        let in_flight = self.hold();
-        let old: Vec<String> = recordings::ids(&self.dir)?
+        Ok(recordings::ids(&self.dir)?
             .into_keys()
             .filter(|id| recordings::is_older(id, keep_days, now) && !in_flight.contains(id))
-            .collect();
+            .collect())
+    }
+
+    /// How many recordings `delete_older` would delete now.
+    pub fn count_older(&self, keep_days: u32, now: i64) -> Result<usize, String> {
+        Ok(self.older(&self.hold(), keep_days, now)?.len())
+    }
+
+    /// Delete every recording made more than `keep_days` days before `now`,
+    /// note and audio, but one still queued or being worked on. Answers the
+    /// ids deleted. One event says so, however many went, and when a delete
+    /// failed part way.
+    pub fn delete_older(&self, keep_days: u32, now: i64) -> Result<Vec<String>, String> {
+        let in_flight = self.hold();
+        let old = self.older(&in_flight, keep_days, now)?;
         let removed = old
             .iter()
             .try_for_each(|id| recordings::remove(&self.dir, id));
@@ -1129,6 +1146,19 @@ pub async fn recordings_delete_older(
     let now = now_ms();
     let deleted = on_folder(&worker, move |folder| folder.delete_older(keep_days, now)).await?;
     Ok(deleted.len() as u32)
+}
+
+/// How many recordings `recordings_delete_older` would delete now, for the
+/// question asked before it does.
+#[tauri::command]
+#[specta::specta]
+pub async fn recordings_count_older(
+    worker: State<'_, Worker>,
+    keep_days: u32,
+) -> Result<u32, String> {
+    let now = now_ms();
+    let count = on_folder(&worker, move |folder| folder.count_older(keep_days, now)).await?;
+    Ok(count as u32)
 }
 
 #[cfg(test)]
@@ -2081,7 +2111,10 @@ pub(crate) mod tests {
 
         let now = 10 * DAY;
         world.hands.log.lock().unwrap().clear();
+        // The count asked first is of what goes: not the queued one.
+        assert_eq!(world.folder.count_older(7, now), Ok(1));
         assert_eq!(world.folder.delete_older(7, now).unwrap(), [done]);
+        assert_eq!(world.folder.count_older(7, now), Ok(0));
         assert_eq!(world.folder.delete_older(7, now).unwrap(), [""; 0]);
         // One event for the sweep, and none for a sweep that deleted nothing.
         assert_eq!(world.hands.log(), ["changed by retention"]);
@@ -2096,6 +2129,7 @@ pub(crate) mod tests {
 
         world.folder.done(&queued);
         assert_eq!(world.folder.delete_older(7, now).unwrap(), [queued]);
+        assert!(world.folder.count_older(0, now).is_err());
         assert!(world.folder.delete_older(0, now).is_err());
     }
 

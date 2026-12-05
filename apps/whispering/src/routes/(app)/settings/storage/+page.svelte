@@ -59,12 +59,12 @@
 			toast.success(`Deleted ${deleted.data.toLocaleString()} old ${deleted.data === 1 ? 'recording' : 'recordings'}`);
 	}
 
-	function choose(value: string) {
+	async function choose(value: string) {
 		if (value === keepValue) return;
 		const days = value === '' ? null : Number(value);
 		if (days === null) return void keep(days);
-		const cutoff = Date.now() - days * 86_400_000;
-		const old = (list.data ?? []).filter(({ at }) => at !== null && at < cutoff).length;
+		const { data: old, error } = await commands.recordingsCountOlder(days);
+		if (error !== null) return void toast.error('Could not count the old recordings', { description: error });
 		if (old === 0) return void keep(days);
 		confirmationDialog.open({
 			title: `Delete ${old.toLocaleString()} ${old === 1 ? 'recording' : 'recordings'}?`,

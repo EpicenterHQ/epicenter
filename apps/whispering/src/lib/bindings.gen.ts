@@ -45,6 +45,11 @@ export const commands = {
 	 *  audio, but one still queued or being transcribed. Answers how many went.
 	 */
 	recordingsDeleteOlder: (keepDays: number, options?: InvokeOptions) => typedError<number, string>(__TAURI_INVOKE("recordings_delete_older", { keepDays }, options)),
+	/**
+	 *  How many recordings `recordings_delete_older` would delete now, for the
+	 *  question asked before it does.
+	 */
+	recordingsCountOlder: (keepDays: number, options?: InvokeOptions) => typedError<number, string>(__TAURI_INVOKE("recordings_count_older", { keepDays }, options)),
 	/**  Keep `key` for `base_url`'s origin; an empty key forgets the one kept. */
 	keySet: (baseUrl: string, key: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("key_set", { baseUrl, key }, options)),
 	/**  Whether a key is kept for `base_url`'s origin. */
@@ -66,7 +71,10 @@ export const commands = {
 	 *  pointer, or hide it. It never takes focus from the app in front.
 	 */
 	pillShow: (shown: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("pill_show", { shown }, options)),
-	/**  Bring the main window forward and pass it the pill's route when given. */
+	/**
+	 *  Bring the main window forward and pass it the pill's route when given.
+	 *  The window follows the route, so one that is no path here is dropped.
+	 */
 	mainShow: (href: string | null, options?: InvokeOptions) => __TAURI_INVOKE<void>("main_show", { href }, options),
 	/**
 	 *  Hold exactly the shortcuts in `shortcuts`, each a name and its keys
