@@ -137,14 +137,12 @@ src/
     bindings.gen.ts          generated from `main.rs`: every command, and the types and constants Rust shares; the page's one way to call Rust
     queries.ts               the cache: TanStack Query over the commands, models, and microphones
     model-downloads.svelte.ts  how far each model download is, for any screen
-    data/
-      recordings.ts          a recording as a screen lists it, from what Rust listed
     platform/                what is not Rust's own commands: the recorder plugin (recorder.ts: the microphones and a level meter), the transcription plugin (local.ts: the models), and the events between the two windows (pill.ts)
     shortcut.ts              pure rules: a shortcut's keys from a key press, and as a person reads them
     shortcut-holds.svelte.ts which shortcuts are held now, and why one is not
     languages.ts             the languages a person can say they dictate in
     loudness.ts              a microphone's level as how loud it sounds, for every meter
-    feed.ts                  pure rules: a recording's time, day, search match, and how much was dictated
+    feed.ts                  pure rules: day headings, search matches, and how much was dictated
     transcription-server.ts  the server's address and model, and presets
 packages/                    what the app builds from, each with its own README
   recorder/                  the native recorder's TypeScript commands and types
@@ -180,7 +178,6 @@ The layers answer different questions:
 | --- | --- |
 | `bindings.gen.ts` | What can the page ask of Rust, and what is it answered? |
 | `platform/` | What do the plugins and the other window offer? |
-| `data/` | What is a recording, and which files make one? |
 | `queries.ts` | What does the screen show now, and when does it refresh? |
 | `dictation-view.ts` | What may a screen know about a take? |
 | `dictation.svelte.ts` | What did Rust last say the microphone is, and that the latest press came to? |
@@ -200,18 +197,18 @@ The layers answer different questions:
   writes every note, and the window lists, edits and deletes recordings and
   sweeps away old ones only through its commands (`recordings_list`,
   `recording_edit`, `recording_delete`, `recordings_delete_older`). Each
-  takes one lock, which also guards the ids the worker has queued or is
-  working on, so no two writers meet. A list of hundreds of recordings is
-  one trip across the bridge.
+  write takes one lock, which also guards the ids the worker has queued or
+  is working on, so no two writers meet.
 - **Rust is the only reader and writer of a note, and its type is the only
   definition of one.** `recordings.rs` defines the front matter as the
-  `Recording` type; `recordings_list` answers each recording as
-  `{ id, note, text, audio, busy }`, its note already parsed, and `busy`
-  when the worker has it. Reading is that type's own deserialising, with nothing typed out
-  a second time. TypeScript gets the type generated
-  (`bindings.gen.ts`, checked fresh by `cargo test`) and holds no
-  front matter parser. Refused: a parser on each side, which are two
-  definitions of one file.
+  `Recording` type. `recordings_list` returns display-ready rows in one
+  call. Each has `{ id, at, note, text, audio }`. Rust reads `at` from the
+  id as milliseconds since 1970, or returns null for an id without a time.
+  The worker supplies the current status for queued or in-progress rows:
+  `transcribing`, or `cleaning` when the note says so. TypeScript reads the
+  generated type directly. The Storage preview uses the same `at` as the
+  list. Refused: parsing notes, decoding timestamps, or applying worker
+  status again in the page.
 - **A write keeps every front matter line that is not a recording's own.**
   The five keys of a `Recording` are rewritten; any other line in the note
   is written back as it was, after them. Refused: writing only what the
@@ -259,10 +256,9 @@ The layers answer different questions:
   session left, which would send old audio, possibly years of it, to a
   server nobody asked.
 - **Transcribing a saved recording again leaves its note alone until
-  the try ends, and a try that fails is written to the note.** While the
-  worker has it, `recordings_list` says `busy` and the screens show it
-  transcribing; the note is not written, so quitting part way loses
-  nothing. A try that makes no new text (the server failed, heard nothing,
+  the try ends, and a try that fails is written to the note.** Quitting
+  during a retry leaves the previous note intact. A try that makes no new
+  text (the server failed, heard nothing,
   or the step panicked) is written as a new recording's is: the note's
   status becomes what the try came to, `failed` with its `problem` and
   `reason` when a step failed, and the note keeps the text it had. So the

@@ -221,9 +221,7 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
         .constant("DEFAULT_CLEANUP_PROMPT", cleanup::DEFAULT_PROMPT)
         .constant("DEFAULT_SETTINGS", settings::Settings::default())
         .error_handling(tauri_specta::ErrorHandlingMode::DataError)
-        // The one 64-bit number that crosses is a folder's size in bytes: a
-        // JSON number on the wire, and far below where a JavaScript number
-        // loses whole values.
+        // Folder sizes and timestamps fit exactly in a JavaScript number.
         .dangerously_cast_bigints_to_number()
 }
 

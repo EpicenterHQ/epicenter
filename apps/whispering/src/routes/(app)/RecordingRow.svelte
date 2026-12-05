@@ -18,7 +18,7 @@
 	import { CopyButton } from '@epicenter/ui/copy-button';
 	import { Spinner } from '@epicenter/ui/spinner';
 	import { cn } from '@epicenter/ui/utils';
-	import type { SavedRecording } from '#lib/data/recordings.ts';
+	import type { Listed_Serialize } from '#lib/bindings.gen.ts';
 	import { excerpt, formatDuration } from '#lib/feed.ts';
 	import { showResult } from '#lib/take-result.ts';
 	import ToneIcon from '../ToneIcon.svelte';
@@ -30,7 +30,7 @@
 		copy = false,
 		class: className,
 	}: {
-		recording: SavedRecording;
+		recording: Listed_Serialize;
 		/** The search, whose words the line shows and marks. */
 		query?: string;
 		selected?: boolean;
@@ -43,7 +43,7 @@
 	/** What is worth saying about a take that is over: one that went wrong, or another way than asked. */
 	const noted = $derived(shown && shown.tone !== 'busy' && shown.tone !== 'good' ? shown : undefined);
 	const time = $derived(
-		recording.at?.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) ?? recording.id,
+		recording.at === null ? recording.id : new Date(recording.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }),
 	);
 	/** A note with no length, an old one or audio transcribed later, states none. */
 	const length = $derived(recording.note?.durationMs ? formatDuration(recording.note.durationMs) : '');
@@ -82,8 +82,9 @@
 			<span class="ml-auto shrink-0 tabular-nums text-muted-foreground">{length}</span>
 		</a>
 		{#if copy && recording.text && shown?.tone !== 'busy'}
-			{#if recording.note?.original}
-				<CopyButton text={recording.note.original} size="sm" variant="ghost">Use original</CopyButton>
+			{@const note = recording.note}
+			{#if note && 'original' in note && note.original}
+				<CopyButton text={note.original} size="sm" variant="ghost">Use original</CopyButton>
 			{/if}
 			<CopyButton text={recording.text} size="sm" variant="ghost">Copy</CopyButton>
 		{/if}

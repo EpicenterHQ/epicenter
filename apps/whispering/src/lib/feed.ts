@@ -1,40 +1,9 @@
 /**
- * The feed's pure rules: when a recording was made and which are old, its
- * day heading, whether it matches a search and the words around the match,
+ * The feed's pure rules: day headings, search matches and the words around them,
  * a length as a clock, and how much was dictated. Nothing here reads a file.
  */
 
 import { localDay } from '@epicenter/core/time';
-
-/** `timeId`'s stamp: `2026-10-30T22-41-05-123Z-k3x9a2f8`. */
-const STAMP = /^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z-/;
-
-/**
- * When the recording `id` was made, read from the id itself, so audio with
- * no note still has a time. Undefined for an id `timeId` did not make.
- */
-export function recordedAt(id: string): Date | undefined {
-	const match = STAMP.exec(id);
-	if (!match) return undefined;
-	const [, day, h, m, s, ms] = match;
-	return new Date(`${day}T${h}:${m}:${s}.${ms}Z`);
-}
-
-/**
- * The ids among `ids` whose recording was made more than `keepDays` days
- * before `now`. An id with no time in it is never one: nothing says it is old.
- */
-export function olderThan(
-	ids: readonly string[],
-	keepDays: number,
-	now: Date,
-): string[] {
-	const cutoff = now.getTime() - keepDays * 86_400_000;
-	return ids.filter((id) => {
-		const at = recordedAt(id);
-		return at !== undefined && at.getTime() < cutoff;
-	});
-}
 
 /** Whether `text` holds every word of `query`, ignoring case. */
 export function matches(text: string, query: string): boolean {
@@ -61,13 +30,13 @@ export function dayLabel(at: Date, now = new Date()): string {
 }
 
 /** `items` in runs of one local day each, in the order given. */
-export function groupByDay<T extends { at: Date | undefined }>(
+export function groupByDay<T extends { at: number | null }>(
 	items: T[],
 	now = new Date(),
 ): { label: string; items: T[] }[] {
 	const groups: { label: string; items: T[] }[] = [];
 	for (const item of items) {
-		const label = item.at ? dayLabel(item.at, now) : 'Unknown date';
+		const label = item.at === null ? 'Unknown date' : dayLabel(new Date(item.at), now);
 		const last = groups.at(-1);
 		if (last?.label === label) last.items.push(item);
 		else groups.push({ label, items: [item] });
@@ -82,8 +51,8 @@ export function groupByDay<T extends { at: Date | undefined }>(
  */
 export function usage(
 	recordings: {
-		at: Date | undefined;
-		note: { durationMs: number } | undefined;
+		at: number | null;
+		note: { durationMs: number } | null;
 		text: string;
 	}[],
 ): { days: number; words: number; wordsPerMinute: number | undefined } {
@@ -93,7 +62,7 @@ export function usage(
 	let timedMs = 0;
 	for (const { at, note, text } of recordings) {
 		const durationMs = note?.durationMs;
-		if (at) days.add(localDay(at));
+		if (at !== null) days.add(localDay(new Date(at)));
 		const count = text.split(/\s+/).filter(Boolean).length;
 		words += count;
 		if (count && durationMs) {

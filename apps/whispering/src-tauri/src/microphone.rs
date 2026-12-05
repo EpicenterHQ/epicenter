@@ -1484,7 +1484,10 @@ pub(crate) mod tests {
         world.toggle().unwrap();
         let listed = world.folder.list().unwrap();
         assert_eq!(listed.len(), 1);
-        assert!(listed[0].busy && listed[0].note.is_some());
+        assert!(matches!(
+            listed[0].note,
+            Some(crate::recordings::Recording::Transcribing { .. })
+        ));
     }
 
     #[test]

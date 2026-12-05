@@ -16,9 +16,8 @@ export const commands = {
 	/**  Show Whispering's folder in the system's file manager. */
 	filesReveal: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("files_reveal", undefined, options)),
 	/**
-	 *  Every recording, oldest first: its id, its note's front matter and text,
-	 *  whether its audio is there, and whether the worker has it now. One call
-	 *  reads them all.
+	 *  Every recording, oldest first, with its time, current status, text and
+	 *  whether its audio is there.
 	 */
 	recordingsList: (options?: InvokeOptions) => typedError<Listed_Serialize[], string>(__TAURI_INVOKE("recordings_list", undefined, options)),
 	/**
@@ -174,41 +173,39 @@ export type KeptProblem =
  */
 "Interrupted";
 
-/**  A recording as its files hold it, for the list. */
+/**  A recording as it appears in the list. */
 export type Listed = Listed_Serialize | Listed_Deserialize;
 
-/**  A recording as its files hold it, for the list. */
+/**  A recording as it appears in the list. */
 export type Listed_Deserialize = {
 	id: string,
-	/**  Its note's front matter; null for audio whose note was never written. */
+	/**  Milliseconds since 1970, from the id. Null for ids without a time. */
+	at?: number | null,
+	/**
+	 *  The note's front matter, or the worker's current status while it has
+	 *  the recording. Null for idle audio whose note was never written.
+	 */
 	note?: Recording_Deserialize | null,
 	/**  The transcribed text: the note's body, empty when there is none. */
 	text: string,
 	/**  Whether its audio, `<id>.webm`, is there. */
 	audio: boolean,
-	/**
-	 *  Whether the worker has it now, queued or under way. A recording
-	 *  transcribed again says so here alone: its note is left as it was
-	 *  until the try ends.
-	 */
-	busy: boolean,
 };
 
-/**  A recording as its files hold it, for the list. */
+/**  A recording as it appears in the list. */
 export type Listed_Serialize = {
 	id: string,
-	/**  Its note's front matter; null for audio whose note was never written. */
+	/**  Milliseconds since 1970, from the id. Null for ids without a time. */
+	at: number | null,
+	/**
+	 *  The note's front matter, or the worker's current status while it has
+	 *  the recording. Null for idle audio whose note was never written.
+	 */
 	note: Recording_Serialize | null,
 	/**  The transcribed text: the note's body, empty when there is none. */
 	text: string,
 	/**  Whether its audio, `<id>.webm`, is there. */
 	audio: boolean,
-	/**
-	 *  Whether the worker has it now, queued or under way. A recording
-	 *  transcribed again says so here alone: its note is left as it was
-	 *  until the try ends.
-	 */
-	busy: boolean,
 };
 
 /**  The microphone. */

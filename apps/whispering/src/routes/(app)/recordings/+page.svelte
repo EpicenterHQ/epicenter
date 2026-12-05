@@ -16,7 +16,7 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import type { SavedRecording } from '#lib/data/recordings.ts';
+	import type { Listed_Serialize } from '#lib/bindings.gen.ts';
 	import { groupByDay, matches } from '#lib/feed.ts';
 	import { recordingsQueries } from '#lib/queries.ts';
 	import RecordingRow from '../RecordingRow.svelte';
@@ -27,9 +27,9 @@
 	const PAGE = 100;
 
 	const FILTERS = {
-		all: { label: 'All', keep: (_: SavedRecording) => true },
-		attention: { label: 'Needs attention', keep: (r: SavedRecording) => !r.text },
-		edited: { label: 'Edited', keep: (r: SavedRecording) => r.note?.original !== undefined },
+		all: { label: 'All', keep: (_: Listed_Serialize) => true },
+		attention: { label: 'Needs attention', keep: (r: Listed_Serialize) => !r.text },
+		edited: { label: 'Edited', keep: (r: Listed_Serialize) => r.note !== null && 'original' in r.note && r.note.original !== undefined },
 	};
 	type Filter = keyof typeof FILTERS;
 
