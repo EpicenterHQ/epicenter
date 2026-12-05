@@ -4,20 +4,28 @@
 //! the microphone says when each is due (`microphone.rs`).
 //!
 //! Each note opens the default output on a thread of its own and closes it
-//! when the note ends. An output left open counts as an app playing sound,
+//! once the output has taken the whole note, however late it started. An output left open counts as an app playing sound,
 //! and media pause would then take Whispering itself for music to resume.
 //! An output that will not open, or takes no float samples, plays nothing:
 //! no sound is better than a recording that fails over one.
 
 use std::f32::consts::TAU;
+use std::sync::mpsc;
 use std::time::Duration;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
 use crate::microphone::Sound;
 
-/// How long a note sounds, in seconds; the output stays open a moment longer.
+/// How long a note sounds, in seconds.
 const LENGTH: f32 = 0.15;
+
+/// How much silence the output is given after the note before it closes,
+/// in seconds, so what it has buffered is played to the end.
+const TAIL: f32 = 0.1;
+
+/// The longest an output is kept open, for one that stops asking for sound.
+const GIVE_UP: Duration = Duration::from_secs(3);
 
 /// The note `sound` at `at` seconds in, from -1 to 1: it slides between
 /// 587 and 880 hertz in under a tenth of a second, up to start and down to
@@ -44,17 +52,24 @@ pub fn play(sound: Sound) {
         };
         let (rate, channels) = (config.sample_rate as f32, config.channels as usize);
         let (mut frame, mut phase) = (0_u32, 0.0);
+        // The output keeps its own time: a slow one (Bluetooth waking up)
+        // asks for the note late, and is done when it has taken all of it.
+        let last = ((LENGTH + TAIL) * rate) as u32;
+        let (done, taken) = mpsc::channel();
         let write = move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
             for samples in data.chunks_mut(channels) {
                 samples.fill(sample(sound, frame as f32 / rate, rate, &mut phase));
                 frame += 1;
+            }
+            if frame >= last {
+                let _ = done.send(());
             }
         };
         let Ok(stream) = device.build_output_stream(config, write, |_| {}, None) else {
             return;
         };
         if stream.play().is_ok() {
-            std::thread::sleep(Duration::from_secs_f32(LENGTH + 0.05));
+            let _ = taken.recv_timeout(GIVE_UP);
         }
     });
 }

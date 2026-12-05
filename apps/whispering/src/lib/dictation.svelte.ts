@@ -27,27 +27,19 @@ function createDictation() {
 	/** What the latest press came to, as Rust last said it. */
 	let outcome = $state.raw<Outcome>();
 
-	/** Take the microphone as Rust says it is now. */
-	function hear(next: Microphone) {
-		mic = next;
-		// A press that made no recording is said until the next press, which
-		// is this one. A recording keeps its own result.
-		if (next.kind === 'opening' && outcome?.kind === 'failed')
-			outcome = undefined;
-	}
-
 	// Listen first, then read once: an event that arrives meanwhile is newer
 	// than what the read answers.
 	let heard = false;
 	void listen<Microphone>(MICROPHONE, ({ payload }) => {
 		heard = true;
-		hear(payload);
+		mic = payload;
 	})
 		.then(() => commands.microphoneRead())
 		.then((now) => {
-			if (!heard) hear(now);
+			if (!heard) mic = now;
 		});
-	// Null: the latest recording was deleted, and nothing is left to say.
+	// Null: a new take began, or the latest recording was deleted, and
+	// nothing is left to say.
 	void listen<Outcome | null>(OUTCOME, ({ payload }) => {
 		outcome = payload ?? undefined;
 	});
@@ -62,12 +54,6 @@ function createDictation() {
 		dismiss() {
 			if (outcome?.kind === 'failed') outcome = undefined;
 		},
-
-		/**
-		 * Transcribe the saved recording `id` again, through the worker. The
-		 * list says it is busy, and the outcome says what the try comes to.
-		 */
-		transcribe: (id: string) => void commands.recordingTranscribe(id),
 	};
 }
 

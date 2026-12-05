@@ -52,7 +52,15 @@ const LISTENING: Microphone = {
 
 let dictation: typeof Dictation;
 
-beforeAll(async () => {
+/** Load the module afresh, as a window that just opened does, with what the first read answers. */
+async function load(read: Promise<Microphone>) {
+	spyOn(commands, 'microphoneRead').mockReturnValue(read);
+	delete require.cache[require.resolve('./dictation.svelte.ts')];
+	({ dictation } = await import('./dictation.svelte'));
+	await settled();
+}
+
+beforeAll(() => {
 	mock.module('@tauri-apps/api/event', () => ({
 		listen: async (
 			event: string,
@@ -62,18 +70,27 @@ beforeAll(async () => {
 			return () => {};
 		},
 	}));
-	spyOn(commands, 'microphoneRead').mockResolvedValue(LISTENING);
-	({ dictation } = await import('./dictation.svelte'));
-	await settled();
 });
 
-test('the microphone is read once at the start, and then is whatever Rust last said', () => {
+test('an event that arrives before the first read answers is newer, and wins', async () => {
+	const read = Promise.withResolvers<Microphone>();
+	await load(read.promise);
+	expect(dictation.take()).toEqual({ kind: 'idle' });
+	say({ kind: 'closing' });
+	// The read was asked while the microphone still listened.
+	read.resolve(LISTENING);
+	await settled();
+	expect(dictation.take()).toEqual({ kind: 'closing' });
+});
+
+test('the microphone is read once at the start, and then is whatever Rust last said', async () => {
+	await load(Promise.resolve(LISTENING));
 	expect(dictation.take()).toEqual(LISTENING);
 	say({ kind: 'closing' });
 	expect(dictation.take()).toEqual({ kind: 'closing' });
 });
 
-test('the latest recording is the outcome at each step, through the next press', () => {
+test('the outcome is whatever Rust last said, and null is none', () => {
 	const transcribing = {
 		kind: 'recording',
 		id: 'a',
@@ -81,22 +98,16 @@ test('the latest recording is the outcome at each step, through the next press',
 	} as const;
 	come(transcribing);
 	expect(dictation.outcome()).toEqual(transcribing);
-	const copied = {
-		kind: 'recording',
-		id: 'a',
-		recording: { status: 'copied', durationMs: 1000 },
-	} as const;
-	come(copied);
+	// The microphone's changes leave it alone: Rust says when it is over.
 	say({ kind: 'opening' });
-	say(LISTENING);
 	say({ kind: 'idle' });
-	expect(dictation.outcome()).toEqual(copied);
-	// Deleted: Rust says nothing is left to say.
+	expect(dictation.outcome()).toEqual(transcribing);
+	// A new take began, or the recording was deleted.
 	come(null);
 	expect(dictation.outcome()).toBeUndefined();
 });
 
-test('a press that made no recording is the outcome until the next press or a dismissal', () => {
+test('a dismissal clears a failure, and leaves a recording showing', () => {
 	const failed = {
 		kind: 'failed',
 		failure: {
@@ -107,17 +118,15 @@ test('a press that made no recording is the outcome until the next press or a di
 	} as const;
 	come(failed);
 	expect(dictation.outcome()).toEqual(failed);
-	say({ kind: 'opening' });
-	expect(dictation.outcome()).toBeUndefined();
-
-	come(failed);
 	dictation.dismiss();
 	expect(dictation.outcome()).toBeUndefined();
-});
 
-test('transcribing again asks Rust and keeps nothing: the outcome says what it came to', () => {
-	const transcribe = spyOn(commands, 'recordingTranscribe').mockResolvedValue();
-	dictation.transcribe('a');
-	expect(transcribe).toHaveBeenCalledWith('a');
-	expect(dictation.outcome()).toBeUndefined();
+	const copied = {
+		kind: 'recording',
+		id: 'a',
+		recording: { status: 'copied', durationMs: 1000 },
+	} as const;
+	come(copied);
+	dictation.dismiss();
+	expect(dictation.outcome()).toEqual(copied);
 });

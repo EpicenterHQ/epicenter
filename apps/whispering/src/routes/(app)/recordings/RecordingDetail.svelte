@@ -22,8 +22,8 @@
 	import { runMutation } from 'wellcrafted/query';
 	import { goto } from '$app/navigation';
 	import { recordings, type SavedRecording } from '#lib/data/recordings.ts';
-	import { getDictation } from '#lib/dictation-view.ts';
 	import { formatDuration } from '#lib/feed.ts';
+	import { commands } from '#lib/platform/bindings.gen.ts';
 	import { queryClient, recordingsMutations } from '#lib/queries.ts';
 	import { showResult } from '#lib/take-result.ts';
 	import ToneIcon from '../../ToneIcon.svelte';
@@ -31,7 +31,6 @@
 
 	let { recording }: { recording: SavedRecording } = $props();
 
-	const dictation = getDictation();
 
 	let draft = $state<string>();
 	let saveError = $state<string>();
@@ -72,14 +71,14 @@
 	}
 
 	function transcribe() {
-		if (!recording.text) return dictation.transcribe(recording.id);
+		if (!recording.text) return void commands.recordingTranscribe(recording.id);
 		confirmationDialog.open({
 			title: 'Transcribe this recording again?',
 			description: 'The new transcript replaces the text here, including any edits.',
 			confirm: { text: 'Transcribe again' },
 			onConfirm: () => {
 				draft = undefined;
-				dictation.transcribe(recording.id);
+				void commands.recordingTranscribe(recording.id);
 			},
 		});
 	}

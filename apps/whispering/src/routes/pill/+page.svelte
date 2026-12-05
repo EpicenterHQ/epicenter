@@ -21,7 +21,6 @@
 	click does.
 -->
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { dictation } from '#lib/dictation.svelte.ts';
 	import { commands } from '#lib/platform/bindings.gen.ts';
 	import { pill } from '#lib/platform/pill.ts';
@@ -51,15 +50,6 @@
 		if (holdMs === undefined) return;
 		const timer = setTimeout(() => (retired = saying), holdMs);
 		return () => clearTimeout(timer);
-	});
-
-	// Starting a take clears how the last one ended, and leaves one still
-	// being transcribed showing.
-	let wasIdle = true;
-	$effect(() => {
-		const idle = take.kind === 'idle';
-		if (wasIdle && !idle && untrack(() => shown?.tone) !== 'busy') retired = untrack(() => said);
-		wasIdle = idle;
 	});
 
 	const hidden = $derived(take.kind === 'idle' && (!outcome || retired === said));

@@ -16,7 +16,7 @@
 	import { cn } from '@epicenter/ui/utils';
 	import SquareIcon from '@lucide/svelte/icons/square';
 	import XIcon from '@lucide/svelte/icons/x';
-	import type { Take } from '#lib/dictation-view.ts';
+	import type { Microphone } from '#lib/platform/bindings.gen.ts';
 	import type { Shown } from '#lib/take-result.ts';
 	import Elapsed from './Elapsed.svelte';
 	import LevelMeter from './LevelMeter.svelte';
@@ -28,7 +28,7 @@
 		onopen,
 		onpress,
 	}: {
-		take: Take;
+		take: Microphone;
 		/** What became of the latest take, shown while no take is under way. */
 		shown?: Shown;
 		/** The pill was clicked. */

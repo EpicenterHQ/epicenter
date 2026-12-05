@@ -16,12 +16,6 @@ import { createContext } from 'svelte';
 import type { WindowActionName } from './actions';
 import type { Microphone } from './platform/bindings.gen.ts';
 
-/**
- * The microphone, as Rust holds it (`microphone.rs`): idle, opening,
- * listening or closing. A take is under way while it is not idle.
- */
-export type Take = Microphone;
-
 /** Where a person goes to fix something: a link in the window. */
 export type Fix = { label: string; href: string };
 
@@ -47,15 +41,13 @@ export type Keys = {
 
 export type DictationView = {
 	/** The microphone now: its level and whether it hears only silence are on it while it listens. */
-	take(): Take;
+	take(): Microphone;
 	keys(): Keys;
 	/** What dictation still needs; empty when everything is set. */
 	needs(): Need[];
 
 	/** Run a window action by name. It answers nothing: a take's failure is its outcome. */
 	perform(name: WindowActionName): void;
-	/** Transcribe the recording `id` again, then clean up and copy it. */
-	transcribe(id: string): void;
 };
 
 /** The view the screens under a layout read; the main window's layout sets the real one. */

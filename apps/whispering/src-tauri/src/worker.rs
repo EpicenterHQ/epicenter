@@ -57,7 +57,8 @@ pub struct RecordingChanged {
 }
 
 /// The event that says what the latest press came to, with `Outcome`, or
-/// null when its recording was deleted.
+/// null when there is none now: a new take began, or its recording was
+/// deleted.
 pub const OUTCOME: &str = "outcome";
 
 /// What the latest press came to. A window shows it and keeps no other
@@ -224,7 +225,8 @@ pub enum Told<'a> {
     /// A recording changed: which, or None for the ones a retention sweep
     /// deleted.
     Changed(Option<&'a str>),
-    /// What the latest press came to, or None when its recording was deleted.
+    /// What the latest press came to, or None when a new take began or its
+    /// recording was deleted.
     Outcome(Option<&'a Outcome>),
 }
 
@@ -314,8 +316,18 @@ impl Folder {
 
     /// The microphone is about to record `id`: until it stops, the list
     /// leaves it out and it cannot be transcribed.
+    ///
+    /// A new take clears how the last one ended, so the windows are told
+    /// there is no outcome now. One the worker still has stays the latest,
+    /// and goes on saying what becomes of it.
     pub fn record(&self, id: &str) {
+        let in_flight = self.hold();
         *self.live() = Some(id.to_string());
+        let mut latest = self.latest();
+        if !latest.as_ref().is_some_and(|id| in_flight.contains(id)) {
+            *latest = None;
+            (self.tell)(Told::Outcome(None));
+        }
     }
 
     /// Take the recording the microphone just stopped: its note says
@@ -568,7 +580,7 @@ pub trait Hands: Send + Sync + 'static {
 }
 
 /// Now, in milliseconds since 1970.
-fn now_ms() -> i64 {
+pub fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_millis() as i64)
@@ -2177,6 +2189,34 @@ pub(crate) mod tests {
         assert_eq!(world.told(), []);
         world.folder.delete("c").unwrap();
         world.folder.delete("c").unwrap();
+        assert_eq!(world.told(), [None]);
+    }
+
+    #[test]
+    fn a_new_take_clears_the_last_outcome_unless_its_recording_is_still_with_the_worker() {
+        let world = world();
+        let job = world.recorded("a");
+        world.told();
+        // The next take starts while the worker has the last one: it stays
+        // the latest, and goes on saying what becomes of it.
+        world.folder.record("b");
+        assert_eq!(world.told(), []);
+        world.folder.discard("b").unwrap();
+        world.finish(job);
+        assert_eq!(
+            world.told().pop(),
+            Some(outcome("a", copied(None, None, None)))
+        );
+        // Finished: the next take clears it, as it clears a failure.
+        world.folder.record("c");
+        assert_eq!(world.told(), [None]);
+        world.folder.unrecorded(NotRecorded {
+            name: NotRecordedName::NotStarted,
+            message: "Microphone access is off".into(),
+            ended: None,
+        });
+        world.told();
+        world.folder.record("d");
         assert_eq!(world.told(), [None]);
     }
 

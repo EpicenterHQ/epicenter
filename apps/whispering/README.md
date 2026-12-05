@@ -50,6 +50,7 @@ Whispering keeps its files in the app's local data directory.
 
 ```txt
 settings.json           one key per setting: what transcribes, the microphone, shortcuts, output, cleanup
+whispering.log          what went wrong that no screen says, one line each
 dictionary.txt          words to spell as written, and `heard -> written` fixes
 cleanup.md              your own cleanup prompt; without it, the built-in one
 recordings/<id>.md      the note: the transcribed text as the body; front matter
@@ -158,6 +159,7 @@ src-tauri/src/
   worker.rs                  finishes recordings one at a time: transcribe, clean up, deliver, write the note; owns recordings/, and says the latest outcome
   sounds.rs                  the notes that mark a recording starting and stopping, played through the default output
   keys.rs                    the Keychain
+  logs.rs                    where log lines go: stderr, and whispering.log
   settings.rs                settings.json: every key, type and default (`Settings`), and its one reader and writer
   dictionary.rs              pure rules: what dictionary.txt says, its hints, and how its replacements apply
   cleanup.rs                 cleanup for the worker: when it runs, what the model is told, when its answer is thrown away
@@ -380,10 +382,14 @@ The layers answer different questions:
   `outside.rs` and `cli.rs`:
   1. The socket exists exactly while the app runs. It is bound at startup
      and removed when the app exits. A socket that cannot be bound is
-     logged, and the app runs without the command.
+     logged (`whispering.log`), and the app runs without the command: no
+     window is told, since the failure comes before any window listens
+     and the app itself works. A socket file that something answers at is
+     another Whispering's and is left to it; one nothing answers at was
+     left by a crash and is replaced.
   2. One connection is one request line in and one answer line out, then
-     the app closes it. A line over 1 MiB, or one that is not UTF-8,
-     closes unanswered.
+     the app closes it. A line over 1 MiB, one that is not UTF-8, and one
+     that has not arrived whole within five seconds close unanswered.
   3. Every other request line ends in exactly one answer line,
      `{"answer":{data,error}}`. A line that is no call, an unknown name
      and a path that is not absolute answer the error `NotStarted`, before
@@ -391,7 +397,10 @@ The layers answer different questions:
   4. There are five actions: `start-recording`, `stop-recording`,
      `toggle-recording` and `cancel-recording` press the microphone, and
      `transcribe-file` takes `{"path"}`. Start never stops a recording and
-     stop never starts one.
+     stop never starts one. A start and then a stop always leave the
+     microphone closed: a stop while it opens gives up on the recording,
+     and a start while the last one closes is refused with an error, not
+     answered as done.
   5. A press answers `{recording, id}` once the microphone is listening or
      idle: whether it records now, and the id of the recording the call
      started, or stopped and handed to the worker. The id is null when
@@ -438,7 +447,11 @@ The layers answer different questions:
   file, the first note, deleting a cancelled take) run off that task, so a
   press while the microphone opens or closes is seen at once and leaves it
   alone, and its caller is answered what that very opening or closing
-  came to. Start never stops a recording, and stop never starts one: the
+  came to. Two presses are not left alone, because their caller would be
+  answered the opposite of what it asked: a stop while the microphone
+  opens gives up on the recording as a cancel does, since nothing has been
+  said into it, and a start while the last recording closes is refused.
+  Start never stops a recording, and stop never starts one: the
   pill's Stop is a stop, so a click that lands just after a recording
   ended does nothing. Every change is the event `microphone`, to every
   window, the pill's too, and `microphone_read` answers the state to a
@@ -463,7 +476,9 @@ The layers answer different questions:
   try at transcribing it again came to when the note is left as it was),
   or the failure of a press that left no note to say it: a microphone
   that would not open, a note that could not be written, a refused retry.
-  It is null when the latest recording is deleted. The folder says it
+  It is null when a new take begins, which clears how the last one ended
+  unless the worker still has it, and when the latest recording is
+  deleted. The folder says it
   (`Folder` in `worker.rs`) and holds only the latest recording's id, so
   an earlier recording that finishes later says nothing over a newer one,
   or over a newer press's failure, and yesterday's result never shows at
@@ -474,8 +489,9 @@ The layers answer different questions:
   sending it to the pill, which left the pill blank while that window
   reloaded and needed a handshake for a pill that loaded late; the page
   holding which retry was under way and what it came to, a recording's
-  state in a view; and a command that reads the last outcome, which would
-  say a failure again on every reload.
+  state in a view; each window clearing the outcome itself when the
+  microphone opened, one rule written twice; and a command that reads the
+  last outcome, which would say a failure again on every reload.
 - **Cancel gives up on a microphone that is still opening.** Media is
   paused before the system's permission prompt and the device, either of
   which may never answer. Escape is not held yet then, so this is
@@ -542,7 +558,9 @@ The layers answer different questions:
   kept take's file is finished, and none for a cancelled take, a slip of
   the hold key, or a microphone that would not open. Each note is a sine
   wave made in code, played through the system's default output on a
-  thread of its own, which closes the output when the note ends. Leaving
+  thread of its own, which closes the output once it has taken the whole
+  note and a moment of silence after it, however late it started (three
+  seconds at most), so a slow output does not cut the note short. Leaving
   it open would count as sound playing, and media pause would resume music
   the person had paused. Media pauses before the microphone opens and
   before any sound of ours. An output that will not open plays nothing.
@@ -556,6 +574,15 @@ The layers answer different questions:
   it starts hidden the same way. Elsewhere, closing the window quits.
   Refused: letting the window be destroyed, which left the app running on
   the pill's hidden window with no page to hear a shortcut.
+- **What Whispering can only log goes to stderr and to `whispering.log`
+  in the app's data directory.** A socket that would not bind, a
+  cancelled recording that could not be deleted, a note that could not be
+  written: `logs.rs` writes each as one line with its time, level and
+  module. The file is appended to, and a launch that finds it over a
+  megabyte starts it afresh. Before this, every `log::` call went nowhere,
+  since nothing was installed to take them. Refused: a logging plugin
+  with rotation, formats and a console bridge, a dependency tree for some
+  forty lines; and a toast for these, which are not what a person did.
 - **Whether Whispering opens at login is the system's to remember.** The
   switch asks the system and changes it there; nothing in `settings.json`
   repeats it, so the two cannot disagree.
@@ -656,8 +683,8 @@ apply again so the model cannot undo them.
 ### Screens
 
 - **A main-window screen reads dictation and changes a take through one
-  `DictationView` from context.** The recording detail uses
-  `transcribe(id)` for saved takes; deleting one cancels it in Rust.
+  `DictationView` from context.** The recording detail asks Rust to
+  transcribe a saved take again (`recording_transcribe`); deleting one cancels it in Rust.
   The view's `take()` is the microphone as Rust last said it is, with its
   level and whether it hears only silence while it listens; the shortcuts
   never pass through the page. `actions.ts` holds the window actions: each

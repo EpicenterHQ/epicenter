@@ -311,11 +311,15 @@ export type PastedProblem =
 
 /**  What a window or the `whispering` command asks of the microphone. */
 export type Press =
-/**  Start recording; one under way goes on. */
+/**
+ *  Start recording; one under way goes on. Refused while the last one
+ *  is still closing.
+ */
 "start" |
 /**
- *  Stop and keep the recording under way. It never starts one, so a
- *  Stop that lands just after a recording ended does nothing.
+ *  Stop and keep the recording under way, or give up on one that is
+ *  still opening. It never starts one, so a Stop that lands just after
+ *  a recording ended does nothing.
  */
 "stop" |
 /**  Start recording, or stop and keep it. */

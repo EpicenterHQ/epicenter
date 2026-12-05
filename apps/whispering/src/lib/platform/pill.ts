@@ -12,9 +12,9 @@
  *  main window ◀── onShow ── show(href) ◀── a click on the pill
  * ```
  */
-import { invoke } from '@tauri-apps/api/core';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { commands } from './bindings.gen.ts';
 
 const MAIN = 'main';
 const SHOW = 'pill-show';
@@ -39,6 +39,6 @@ export const pill = {
 		return () => void listening.then((stop) => stop());
 	},
 	setShown(shown: boolean) {
-		void invoke('pill_show', { shown });
+		void commands.pillShow(shown);
 	},
 };

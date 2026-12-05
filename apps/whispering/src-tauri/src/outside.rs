@@ -12,7 +12,8 @@
 //! ```
 //!
 //! A caller that leaves early changes nothing: what it asked for runs to
-//! its end, and the answer goes nowhere.
+//! its end, and the answer goes nowhere. One that sends no line within a
+//! few seconds is closed unanswered.
 //!
 //! The socket is `run/a.sock` in the app's data directory, bound when the
 //! app starts and removed when it quits. Only this account can open the
@@ -30,6 +31,12 @@ use crate::worker::Worker;
 /// not UTF-8, closes the connection unanswered.
 #[cfg(unix)]
 const REQUEST_LIMIT: u64 = 1 << 20;
+
+/// How long a caller has to send its line. One that connects and says
+/// nothing is closed unanswered. A test does not wait five seconds for it.
+#[cfg(unix)]
+const REQUEST_WAIT: std::time::Duration =
+    std::time::Duration::from_millis(if cfg!(test) { 200 } else { 5000 });
 
 /// The app and command share this path so they always use the same socket.
 /// A path the system finds too long fails where it is bound or connected to.
@@ -191,8 +198,16 @@ fn listen(path: PathBuf, calls: Calls) -> Result<Listening, String> {
         // A folder already there keeps its old mode until this.
         .and_then(|()| std::fs::set_permissions(folder, private))
         .map_err(|error| format!("{} could not be made: {error}", folder.display()))?;
-    // A file left by a Whispering that did not stop cleanly. The
-    // single-instance plugin makes this the only one running.
+    // A socket that answers is another Whispering's, which the
+    // single-instance plugin did not stop (a development build beside the
+    // installed app, say): it keeps the command.
+    if std::os::unix::net::UnixStream::connect(&path).is_ok() {
+        return Err(format!(
+            "another Whispering is answering at {}",
+            path.display()
+        ));
+    }
+    // A file left by a Whispering that did not stop cleanly.
     let _ = std::fs::remove_file(&path);
     let listener = {
         // Inside the runtime, so tokio can register the socket here.
@@ -200,10 +215,7 @@ fn listen(path: PathBuf, calls: Calls) -> Result<Listening, String> {
         let _entered = runtime.inner().enter();
         tokio::net::UnixListener::bind(&path)
     }
-    .map_err(|error| {
-        let _ = std::fs::remove_file(&path);
-        format!("{} could not be opened: {error}", path.display())
-    })?;
+    .map_err(|error| format!("{} could not be opened: {error}", path.display()))?;
     let accepting = tauri::async_runtime::spawn(async move {
         loop {
             match listener.accept().await {
@@ -227,13 +239,11 @@ async fn serve(stream: tokio::net::UnixStream, calls: Calls) {
 
     let mut stream = BufReader::new(stream);
     let mut line = String::new();
-    let whole = (&mut stream)
-        .take(REQUEST_LIMIT + 1)
-        .read_line(&mut line)
-        .await;
-    // An error: the line is not UTF-8. No newline: the caller left, or the
-    // line is over the limit.
-    if whole.is_err() || line.pop() != Some('\n') {
+    let mut limited = (&mut stream).take(REQUEST_LIMIT + 1);
+    let whole = tokio::time::timeout(REQUEST_WAIT, limited.read_line(&mut line)).await;
+    // Timed out: the caller sent no line. An error: the line is not UTF-8.
+    // No newline: the caller left, or the line is over the limit.
+    if !matches!(whole, Ok(Ok(_))) || line.pop() != Some('\n') {
         return;
     }
     let answer = calls.answer(&line).await;
@@ -264,26 +274,30 @@ mod tests {
     struct App {
         world: World,
         path: PathBuf,
-        _listening: Listening,
+        _listening: Option<Listening>,
     }
 
     fn app() -> App {
         let world = world();
         let path = world.dir.path().join("run").join("a.sock");
-        let calls = Calls {
-            engine: world.engine.clone(),
-            worker: world.worker.clone(),
-            data: world.dir.path().to_path_buf(),
-        };
-        let listening = listen(path.clone(), calls).unwrap();
-        App {
+        let mut app = App {
             world,
             path,
-            _listening: listening,
-        }
+            _listening: None,
+        };
+        app._listening = Some(listen(app.path.clone(), app.calls()).unwrap());
+        app
     }
 
     impl App {
+        fn calls(&self) -> Calls {
+            Calls {
+                engine: self.world.engine.clone(),
+                worker: self.world.worker.clone(),
+                data: self.world.dir.path().to_path_buf(),
+            }
+        }
+
         /// Connect and send `line`, as the command does.
         fn calling(&self, line: &str) -> Caller {
             let mut caller = Caller::connect(&self.path).unwrap();
@@ -321,63 +335,46 @@ mod tests {
         json!({ "data": { "recording": recording, "id": id }, "error": null })
     }
 
+    /// Every press from idle, and again while it records: whether it
+    /// records now, and the id of the recording the call started or kept.
     #[test]
-    fn toggle_reports_the_recording_s_id_when_it_starts_and_when_it_stops() {
-        let app = app();
-        let started = app.call("toggle-recording");
-        let id = started["data"]["id"].clone();
-        assert!(
-            recordings::recorded_at(id.as_str().unwrap()).is_some(),
-            "{started}"
-        );
-        assert_eq!(started, data(true, &id));
-        assert!(matches!(
-            app.world.engine.read(),
-            Microphone::Listening { .. }
-        ));
+    fn each_press_answers_whether_it_records_and_the_recording_s_id() {
+        for (action, press) in PRESSES {
+            let app = app();
+            let starts = matches!(press, Press::Start | Press::Toggle);
+            let idle = app.call(action);
+            let mut id = idle["data"]["id"].clone();
+            assert_eq!(idle, data(starts, &id), "{action} when idle");
+            assert_eq!(id.is_string(), starts, "{action} when idle");
+            if !starts {
+                id = app.call("start-recording")["data"]["id"].clone();
+            }
 
-        assert_eq!(app.call("toggle-recording"), data(false, &id));
-        // Its note is written before the call is answered, and the windows
-        // are told which recording the call made, as for any press.
-        let id = id.as_str().unwrap();
-        let transcribing = Recording::Transcribing { duration_ms: 4200 };
-        assert_eq!(
-            recordings::read(app.world.dir.path(), &[id.to_string()]).unwrap()[0].recording,
-            transcribing
-        );
-        assert_eq!(
-            *app.world.outcomes.lock().unwrap(),
-            [Outcome::Recording {
-                id: id.to_string(),
-                recording: transcribing
-            }]
-        );
-    }
-
-    #[test]
-    fn start_stop_and_cancel_each_do_one_thing() {
-        let app = app();
-        let nothing = data(false, &Value::Null);
-        // Nothing to stop or cancel.
-        assert_eq!(app.call("stop-recording"), nothing);
-        assert_eq!(app.call("cancel-recording"), nothing);
-
-        let started = app.call("start-recording");
-        let id = started["data"]["id"].clone();
-        assert_eq!(started, data(true, &id));
-        // Start never stops one.
-        assert_eq!(app.call("start-recording"), started);
-        assert_eq!(app.call("stop-recording"), data(false, &id));
-        assert_eq!(app.world.folder.list().unwrap().len(), 1);
-
-        // Cancel keeps nothing, and says so with no id.
-        app.call("start-recording");
-        assert_eq!(app.call("cancel-recording"), nothing);
-        assert_eq!(app.world.folder.list().unwrap().len(), 1);
-        assert_eq!(
-            app.world.hands.log(),
-            ["open default", "close", "open default", "close"]
-        );
+            let kept = matches!(press, Press::Stop | Press::Toggle);
+            let expected = match press {
+                Press::Start => data(true, &id),
+                Press::Cancel => data(false, &Value::Null),
+                Press::Stop | Press::Toggle => data(false, &id),
+            };
+            assert_eq!(app.call(action), expected, "{action} while it records");
+            assert_eq!(app.world.folder.list().unwrap().len(), usize::from(kept));
+            if !kept {
+                assert!(app.world.outcomes.lock().unwrap().is_empty());
+                continue;
+            }
+            // Its note is written before the call is answered, and the
+            // windows are told which recording the call made, as for any press.
+            let id = id.as_str().unwrap().to_string();
+            let recording = Recording::Transcribing { duration_ms: 4200 };
+            assert_eq!(
+                recordings::read(app.world.dir.path(), &[id.clone()]).unwrap()[0].recording,
+                recording
+            );
+            assert_eq!(
+                *app.world.outcomes.lock().unwrap(),
+                [Outcome::Recording { id, recording }]
+            );
+        }
     }
 
     #[test]
@@ -506,22 +503,44 @@ mod tests {
     }
 
     #[test]
-    fn binding_again_replaces_a_socket_left_behind() {
+    fn binding_replaces_a_socket_file_nothing_answers_at() {
         let app = app();
         // A Whispering that did not stop cleanly left its file.
-        std::mem::forget(app._listening);
-        let calls = Calls {
-            engine: app.world.engine.clone(),
-            worker: app.world.worker.clone(),
-            data: app.world.dir.path().to_path_buf(),
-        };
-        let _again = listen(app.path.clone(), calls).unwrap();
-        let caller = Caller::connect(&app.path).unwrap();
+        let stale = app.world.dir.path().join("stale").join("a.sock");
+        std::fs::create_dir(stale.parent().unwrap()).unwrap();
+        drop(std::os::unix::net::UnixListener::bind(&stale).unwrap());
+        assert!(stale.exists());
+        let _listening = listen(stale.clone(), app.calls()).unwrap();
+        let mut caller = Caller::connect(&stale).unwrap();
         caller.set_read_timeout(Some(SOON)).unwrap();
-        (&caller)
+        caller
             .write_all(b"{\"action\":\"stop-recording\"}\n")
             .unwrap();
         assert_eq!(answer(caller), data(false, &Value::Null));
+    }
+
+    /// A second Whispering (a development build beside the installed app)
+    /// must not take the command from the one that has it.
+    #[test]
+    fn a_socket_that_answers_is_left_to_the_app_that_has_it() {
+        let app = app();
+        let second = listen(app.path.clone(), app.calls());
+        assert!(second.is_err_and(|why| why.contains("another Whispering")));
+        assert!(app.path.exists());
+        assert_eq!(app.call("stop-recording"), data(false, &Value::Null));
+    }
+
+    #[test]
+    fn a_caller_that_connects_and_sends_nothing_is_closed_unanswered() {
+        let app = app();
+        let silent = Caller::connect(&app.path).unwrap();
+        silent.set_read_timeout(Some(SOON)).unwrap();
+        let half = app.calling("{\"action\":");
+        let started = std::time::Instant::now();
+        assert_eq!(rest(silent), "");
+        assert_eq!(rest(half), "");
+        assert!(started.elapsed() < SOON, "closed by the app, not this test");
+        assert!(started.elapsed() >= REQUEST_WAIT / 2);
     }
 
     #[test]

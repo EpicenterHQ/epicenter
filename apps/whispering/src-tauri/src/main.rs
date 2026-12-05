@@ -34,6 +34,7 @@ mod dictionary;
 mod files;
 mod keys;
 mod local;
+mod logs;
 mod media;
 mod microphone;
 mod outside;
@@ -159,6 +160,8 @@ fn start<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     std::fs::create_dir_all(&folder)
         .map_err(|error| format!("{} could not be made: {error}", folder.display()))?;
     let data = folder.parent().unwrap_or(&folder).to_path_buf();
+    // From here on, what is only logged is in `whispering.log` there.
+    logs::start(&data);
     app.fs_scope()
         .allow_directory(&data, true)
         .map_err(|error| format!("{} could not be opened: {error}", data.display()))?;

@@ -5,8 +5,7 @@
  * types, so a new status, problem, failure or step of a take does not
  * compile until it has a sample here, and then it is on the page.
  */
-import type { Take } from './dictation-view';
-import type { NotRecordedName } from './platform/bindings.gen.ts';
+import type { Microphone, NotRecordedName } from './platform/bindings.gen.ts';
 import type { EndedProblem, Recording } from './platform/notes.ts';
 import type { ByProblem, Outcome } from './take-result';
 
@@ -119,14 +118,14 @@ export const FAILURE_SAMPLES: FailureSample[] = Object.entries(
 );
 
 /** A take as the pill hears of it. */
-type TakeSample = { label: string; take: Take };
+type TakeSample = { label: string; take: Microphone };
 
 /** Every step of a take under way; `startedAt` and the level are filled in when shown. */
 const TAKES: {
-	[K in Exclude<Take['kind'], 'idle'>]: Record<
+	[K in Exclude<Microphone['kind'], 'idle'>]: Record<
 		string,
 		Omit<
-			Extract<Take, { kind: K }>,
+			Extract<Microphone, { kind: K }>,
 			'kind' | 'startedAt' | 'level' | 'silent'
 		> & {
 			silent?: boolean;
@@ -147,6 +146,6 @@ export const takeSamples = (startedAt: number): TakeSample[] =>
 	Object.entries(TAKES).flatMap(([kind, samples]) =>
 		Object.entries(samples).map(([label, { silent = false, ...rest }]) => ({
 			label,
-			take: { kind, startedAt, level: 0, silent, ...rest } as Take,
+			take: { kind, startedAt, level: 0, silent, ...rest } as Microphone,
 		})),
 	);

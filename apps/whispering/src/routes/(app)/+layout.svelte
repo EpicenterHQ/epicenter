@@ -144,7 +144,6 @@
 	const needs = $derived<Need[]>([...transcriptionNeeds, ...pasteNeed]);
 	const view: DictationView = {
 		take: dictation.take,
-		transcribe: dictation.transcribe,
 		perform: (name) => void perform(name),
 		needs: () => needs,
 		keys: () => keys,
