@@ -140,7 +140,7 @@ fn pause_session_if_playing(
     if info.PlaybackStatus()? != GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing {
         return Ok(None);
     }
-    let aumid = session.SourceAppUserModelId()?.to_string();
+    let aumid = session.SourceAppUserModelId()?.to_string_lossy();
     // Dedicated pause, never the toggle, so we never start idle playback.
     if session.TryPauseAsync()?.join()? {
         Ok(Some(aumid))
@@ -155,7 +155,7 @@ fn resume_session_if_remembered(
     session: &GlobalSystemMediaTransportControlsSession,
     aumids: &[String],
 ) -> windows::core::Result<()> {
-    let aumid = session.SourceAppUserModelId()?.to_string();
+    let aumid = session.SourceAppUserModelId()?.to_string_lossy();
     // Safety rule: only ever play a session we personally paused.
     if !aumids.iter().any(|remembered| remembered == &aumid) {
         return Ok(());
