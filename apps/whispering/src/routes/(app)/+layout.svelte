@@ -68,11 +68,12 @@
 		if (read.error) return toastOnError(read, 'Could not read your settings');
 	});
 
-	// The worker writes a note at each step and says which; the list is read
-	// again, and every screen shows what the note says now. It is read once
-	// more when listening starts, for a change at launch that came before.
+	// The worker writes a note at each step and says which; the list and
+	// the folder's size are read again, and every screen shows what the note
+	// says now. They are read once more when listening starts, for a change
+	// at launch that came before.
 	$effect(() => {
-		const reread = () => queryClient.invalidateQueries({ queryKey: recordingsQueries.list.key });
+		const reread = () => queryClient.invalidateQueries({ queryKey: ['recordings'] });
 		const listening = listen<RecordingChanged>(RECORDINGS_CHANGED, reread);
 		void listening.then(reread);
 		return () => void listening.then((stop) => stop());
