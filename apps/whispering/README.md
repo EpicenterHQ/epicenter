@@ -137,7 +137,9 @@ src/
     bindings.gen.ts          generated from `main.rs`: every command, and the types and constants Rust shares; the page's one way to call Rust
     queries.ts               the cache: TanStack Query over the commands, models, and microphones
     model-downloads.svelte.ts  how far each model download is, for any screen
-    platform/                what is not Rust's own commands: the recorder plugin (recorder.ts: the microphones and a level meter), the transcription plugin (local.ts: the models), and the events between the two windows (pill.ts)
+    recorder.ts              the recorder plugin's microphone meter
+    local.ts                 the transcription plugin's models
+    pill.ts                  events between the main window and the pill
     shortcut.ts              pure rules: a shortcut's keys from a key press, and as a person reads them
     shortcut-holds.svelte.ts which shortcuts are held now, and why one is not
     languages.ts             the languages a person can say they dictate in
@@ -177,7 +179,6 @@ The layers answer different questions:
 | Layer | Answers |
 | --- | --- |
 | `bindings.gen.ts` | What can the page ask of Rust, and what is it answered? |
-| `platform/` | What do the plugins and the other window offer? |
 | `queries.ts` | What does the screen show now, and when does it refresh? |
 | `dictation-view.ts` | What may a screen know about a take? |
 | `dictation.svelte.ts` | What did Rust last say the microphone is, and that the latest press came to? |
@@ -347,10 +348,8 @@ The layers answer different questions:
 ### Platform
 
 - **The root layout checks `isTauri` before mounting either window.**
-  Calls to Rust's own commands go through `src/lib/bindings.gen.ts`.
-  `src/lib/platform/` holds what is not one of those: a plugin's commands
-  with the channel each needs (`recorder.ts`, `local.ts`), and the events
-  between the windows (`pill.ts`).
+  The plugin calls that need channels live in `src/lib/recorder.ts` and
+  `src/lib/local.ts`. The window event lives in `src/lib/pill.ts`.
 - **The page calls Rust only through the generated commands.** `commands`
   in `bindings.gen.ts` is generated from the one list in
   `main.rs`, so a call's name, its arguments, its answer and its error are

@@ -15,7 +15,7 @@ import { defineErrors } from 'wellcrafted/error';
 import { resultMutations, resultQueries } from 'wellcrafted/query';
 import { Ok, type Result } from 'wellcrafted/result';
 import { commands, type Settings, type TextFile } from './bindings.gen.ts';
-import { local } from './platform/local.ts';
+import { local } from './local.ts';
 
 const CommandError = defineErrors({
 	/** Rust refused, or failed; the message is its own sentence. */
