@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import type { Recording } from './platform/notes.ts';
+import type { Recording } from './data/recordings';
 import { showOutcome, showResult } from './take-result';
 
 const SETTINGS = {

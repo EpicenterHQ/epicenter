@@ -33,6 +33,7 @@ use tauri_plugin_epicenter_recorder::{RecorderError, RecordingSignal, Signals, S
 use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::settings::Settings;
+use crate::shortcuts::ShortcutName;
 use crate::worker::{now_ms, Ended, NotRecorded, NotRecordedName, Worker};
 use crate::{files, media, recordings, sounds};
 
@@ -632,11 +633,11 @@ impl Engine {
 
     /// A global shortcut's keys went down or came up (`shortcuts.rs`). It
     /// only sends: the shortcut's callback runs on the main thread.
-    pub fn key(&self, name: &str, down: bool) {
+    pub fn key(&self, name: ShortcutName, down: bool) {
         let input = match name {
-            "hold" => Input::Hold(down),
-            "toggle" if down => Input::Press(Press::Toggle, None),
-            "cancel" if down => Input::Press(Press::Cancel, None),
+            ShortcutName::Hold => Input::Hold(down),
+            ShortcutName::Toggle if down => Input::Press(Press::Toggle, None),
+            ShortcutName::Cancel if down => Input::Press(Press::Cancel, None),
             _ => return,
         };
         let _ = self.inputs.send(input);
@@ -1153,7 +1154,7 @@ pub(crate) mod tests {
         let first = world.toggling();
         world.until(|microphone| *microphone == Microphone::Opening);
         let second = world.toggling();
-        world.engine.key("hold", true);
+        world.engine.key(ShortcutName::Hold, true);
         a_moment();
         assert_eq!(world.engine.read(), Microphone::Opening);
         drop(open);
@@ -1223,9 +1224,9 @@ pub(crate) mod tests {
     fn a_hold_let_go_while_it_opens_records_nothing() {
         let mut world = world().with(|settings| settings.output_sounds = true);
         let open = world.hands.opening.shut();
-        world.engine.key("hold", true);
+        world.engine.key(ShortcutName::Hold, true);
         world.until(|microphone| *microphone == Microphone::Opening);
-        world.engine.key("hold", false);
+        world.engine.key(ShortcutName::Hold, false);
         a_moment();
         assert_eq!(world.idle_after(|| drop(open)), None);
         assert!(world.files().is_empty(), "{:?}", world.files());
@@ -1236,22 +1237,22 @@ pub(crate) mod tests {
     #[test]
     fn a_hold_records_while_the_keys_are_down_and_a_tap_is_thrown_away() {
         let mut world = world().with(|settings| settings.output_sounds = true);
-        world.engine.key("hold", true);
+        world.engine.key(ShortcutName::Hold, true);
         world.until_listening();
         // Key repeat, and the other shortcut's release, change nothing.
-        world.engine.key("hold", true);
-        world.engine.key("toggle", false);
-        let tapped = world.idle_after(|| world.engine.key("hold", false));
+        world.engine.key(ShortcutName::Hold, true);
+        world.engine.key(ShortcutName::Toggle, false);
+        let tapped = world.idle_after(|| world.engine.key(ShortcutName::Hold, false));
         assert_eq!(tapped, None, "let go within the tap");
         assert!(world.files().is_empty());
         assert!(world.job().is_none());
         assert_eq!(world.hands.log(), ["open default", "sound Start", "close"]);
 
-        world.engine.key("hold", true);
+        world.engine.key(ShortcutName::Hold, true);
         world.until_listening();
         std::thread::sleep(TAP + Duration::from_millis(50));
         let Some(Outcome::Recording { id, .. }) =
-            world.idle_after(|| world.engine.key("hold", false))
+            world.idle_after(|| world.engine.key(ShortcutName::Hold, false))
         else {
             panic!("a hold longer than a tap is kept");
         };
@@ -1263,8 +1264,8 @@ pub(crate) mod tests {
     fn a_toggle_recording_ignores_the_hold_keys_coming_up() {
         let world = world();
         world.toggle().unwrap();
-        world.engine.key("hold", true);
-        world.engine.key("hold", false);
+        world.engine.key(ShortcutName::Hold, true);
+        world.engine.key(ShortcutName::Hold, false);
         a_moment();
         assert!(matches!(world.engine.read(), Microphone::Listening { .. }));
     }
@@ -1300,7 +1301,10 @@ pub(crate) mod tests {
         );
         // The Escape shortcut is the same press.
         world.toggle().unwrap();
-        assert_eq!(world.idle_after(|| world.engine.key("cancel", true)), None);
+        assert_eq!(
+            world.idle_after(|| world.engine.key(ShortcutName::Cancel, true)),
+            None
+        );
         assert!(world.files().is_empty());
     }
 
@@ -1335,7 +1339,7 @@ pub(crate) mod tests {
     fn a_microphone_lost_as_it_opens_is_still_kept_with_why() {
         let mut world = world();
         let open = world.hands.opening.shut();
-        world.engine.key("toggle", true);
+        world.engine.key(ShortcutName::Toggle, true);
         eventually(|| world.hands.held.lock().unwrap().is_some());
         // The signal is queued ahead of `Opened`.
         world.hands.signals()(ended(EndedReason::PermissionRevoked));

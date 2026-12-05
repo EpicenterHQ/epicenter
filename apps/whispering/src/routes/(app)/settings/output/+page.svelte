@@ -11,9 +11,8 @@
 	import { toastOnError } from '@epicenter/ui/toast-on-error';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { runMutation } from 'wellcrafted/query';
-	import type { Settings } from '#lib/platform/settings.ts';
+	import { commands, type Settings } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
-	import { paste } from '#lib/platform/paste.ts';
 	import { queryClient, settingsMutations, settingsQueries } from '#lib/queries.ts';
 	import SettingsRow from '../SettingsRow.svelte';
 	import SettingsSection from '../SettingsSection.svelte';
@@ -40,7 +39,7 @@
 		error={blocked ? 'macOS has not allowed Whispering to paste yet. Until it does, the text stays on the clipboard.' : undefined}
 	>
 		{#if blocked}
-			<Button variant="outline" size="sm" onclick={() => paste.ask()}>Allow in System Settings</Button>
+			<Button variant="outline" size="sm" onclick={() => void commands.pasteAsk()}>Allow in System Settings</Button>
 		{/if}
 		<Switch
 			id="to-cursor"

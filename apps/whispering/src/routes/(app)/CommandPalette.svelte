@@ -6,7 +6,7 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import { goto } from '$app/navigation';
 	import type { WindowActionName } from '#lib/actions.ts';
-	import type { Settings } from '#lib/platform/settings.ts';
+	import type { Settings_Serialize } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
 	import { DEV_PAGES, MAIN_PAGES, SETTINGS_PAGE, SETTINGS_SECTIONS } from './navigation';
@@ -20,7 +20,7 @@
 		keywords?: string[];
 	};
 
-	let { settings }: { settings: Settings | undefined } = $props();
+	let { settings }: { settings: Settings_Serialize | undefined } = $props();
 
 	const dictation = getDictation();
 	const { perform } = dictation;

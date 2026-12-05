@@ -6,7 +6,7 @@
 -->
 <script lang="ts">
 	import { getDictation } from '#lib/dictation-view.ts';
-	import { HEARD } from '#lib/platform/bindings.gen.ts';
+	import { HEARD } from '#lib/bindings.gen.ts';
 	import { recorder } from '#lib/platform/recorder.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { microphonesQueries, settingsQueries } from '#lib/queries.ts';

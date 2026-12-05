@@ -8,13 +8,12 @@
  * ```txt
  *  Rust ── `microphone`, `outcome` ──▶ pill/+page.svelte
  *       ◀── microphone_press ───────── Stop, Cancel
- *       ◀── setShown ───────────────── shows or hides the window
+ *       ◀── pill_show ──────────────── shows or hides the window
  *  main window ◀── onShow ── show(href) ◀── a click on the pill
  * ```
  */
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { commands } from './bindings.gen.ts';
 
 const MAIN = 'main';
 const SHOW = 'pill-show';
@@ -37,8 +36,5 @@ export const pill = {
 			handle(payload);
 		});
 		return () => void listening.then((stop) => stop());
-	},
-	setShown(shown: boolean) {
-		void commands.pillShow(shown);
 	},
 };

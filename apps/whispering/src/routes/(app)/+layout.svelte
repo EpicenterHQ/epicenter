@@ -23,7 +23,7 @@
 	import { type WindowActionName, windowActions } from '#lib/actions.ts';
 	import { dictation } from '#lib/dictation.svelte.ts';
 	import { type DictationView, type Keys, type Need, setDictation } from '#lib/dictation-view.ts';
-	import { RECORDINGS_CHANGED, type RecordingChanged } from '#lib/platform/bindings.gen.ts';
+	import { RECORDINGS_CHANGED, type RecordingChanged } from '#lib/bindings.gen.ts';
 	import { pill } from '#lib/platform/pill.ts';
 	import { SERVER_SETTINGS, showOutcome } from '#lib/take-result.ts';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
@@ -68,11 +68,12 @@
 		if (read.error) return toastOnError(read, 'Could not read your settings');
 	});
 
-	// The worker writes a note at each step and says which; the list is read
-	// again, and every screen shows what the note says now. It is read once
-	// more when listening starts, for a change at launch that came before.
+	// The worker writes a note at each step and says which; the list and
+	// the folder's size are read again, and every screen shows what the note
+	// says now. They are read once more when listening starts, for a change
+	// at launch that came before.
 	$effect(() => {
-		const reread = () => queryClient.invalidateQueries({ queryKey: recordingsQueries.list.key });
+		const reread = () => queryClient.invalidateQueries({ queryKey: ['recordings'] });
 		const listening = listen<RecordingChanged>(RECORDINGS_CHANGED, reread);
 		void listening.then(reread);
 		return () => void listening.then((stop) => stop());

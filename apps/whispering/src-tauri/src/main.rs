@@ -2,9 +2,10 @@
 //! app's local data directory, which the person cannot move: the native
 //! recorder writes `<id>.webm` there from the first second, and
 //! `recordings.rs` writes the note `<id>.md` beside it, as the one reader
-//! and writer of notes. The page's own file calls check the file system
-//! scope, which allows only that directory. A second launch
-//! focuses the open window, so the app is the directory's one writer.
+//! and writer of notes. The page touches no file: it asks through the
+//! commands here, and plays a recording through the asset protocol. A
+//! second launch focuses the open window, so the app is the directory's
+//! one writer.
 //!
 //! Rust holds the microphone (`microphone.rs`): a press opens it and
 //! records, with a sound at each end (`sounds.rs`), and the next hands the
@@ -48,7 +49,6 @@ mod sounds;
 mod worker;
 
 use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
-use tauri_plugin_fs::FsExt;
 
 /// The window's label, which its capability selects.
 pub(crate) const WINDOW: &str = "main";
@@ -82,7 +82,6 @@ fn main() {
     let app = builder
         // First, so a second launch stops before anything else starts.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| focus(app)))
-        .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(
@@ -148,9 +147,7 @@ fn main() {
     });
 }
 
-/// Make the data directory, allow it in the file system scope, then open
-/// the window. The file system plugin's commands, which the page calls,
-/// check that scope; the recorder records where Rust tells it. The asset protocol,
+/// Make the data directory, then open the window. The asset protocol,
 /// which the page's audio player streams from, may read `recordings/` only.
 fn start<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let folder = files::recordings_dir(app)?;
@@ -159,9 +156,6 @@ fn start<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let data = folder.parent().unwrap_or(&folder).to_path_buf();
     // From here on, what is only logged is in `whispering.log` there.
     logs::start(&data);
-    app.fs_scope()
-        .allow_directory(&data, true)
-        .map_err(|error| format!("{} could not be opened: {error}", data.display()))?;
     app.asset_protocol_scope()
         .allow_directory(&folder, false)
         .map_err(|error| format!("{} could not be opened: {error}", folder.display()))?;
@@ -189,13 +183,15 @@ fn focus<R: Runtime>(app: &AppHandle<R>) {
 /// types: the microphone's state and event, the `outcome` event, the note's
 /// `Recording`, the `recordings-changed` event, cleanup's built-in prompt,
 /// and `Settings` with its defaults. This one list is both what `main` registers and what
-/// `src/lib/platform/bindings.gen.ts` is generated from, so a command cannot
+/// `src/lib/bindings.gen.ts` is generated from, so a command cannot
 /// be registered without being typed.
 fn commands() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::<tauri::Wry>::new()
         .commands(tauri_specta::collect_commands![
-            files::files_read::<tauri::Wry>,
-            files::files_size::<tauri::Wry>,
+            files::text_file_read::<tauri::Wry>,
+            files::text_file_write::<tauri::Wry>,
+            files::text_file_delete::<tauri::Wry>,
+            files::recordings_size::<tauri::Wry>,
             files::files_reveal::<tauri::Wry>,
             worker::recordings_list,
             worker::recording_transcribe::<tauri::Wry>,
@@ -233,10 +229,7 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
 
 /// The page's bindings, committed so the page typechecks without cargo.
 #[cfg(any(debug_assertions, test))]
-const BINDINGS: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../src/lib/platform/bindings.gen.ts"
-);
+const BINDINGS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../src/lib/bindings.gen.ts");
 
 /// The text of the bindings for `commands`.
 #[cfg(any(debug_assertions, test))]
@@ -284,7 +277,7 @@ mod tests {
         let committed = std::fs::read_to_string(BINDINGS).unwrap_or_default();
         assert!(
             committed == fresh,
-            "apps/whispering/src/lib/platform/bindings.gen.ts is stale; start the app in debug or run `WHISPERING_WRITE_BINDINGS=1 cargo test -p whispering bindings`"
+            "apps/whispering/src/lib/bindings.gen.ts is stale; start the app in debug or run `WHISPERING_WRITE_BINDINGS=1 cargo test -p whispering bindings`"
         );
     }
 }

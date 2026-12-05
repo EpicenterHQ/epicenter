@@ -6,7 +6,7 @@
  * The main window's layout calls `apply` whenever the settings' shortcuts
  * change; the Shortcuts page reads `problem` and pauses.
  */
-import { type ShortcutName, shortcuts } from './platform/shortcuts.ts';
+import { commands, type ShortcutName } from './bindings.gen.ts';
 import { isMac, sameShortcut } from './shortcut';
 
 const NONE: Record<ShortcutName, string> = {
@@ -33,7 +33,10 @@ export const shortcutHolds = {
 		const wanted = paused
 			? NONE
 			: { toggle, hold: duplicate ? '' : hold, cancel };
-		const unheld = await shortcuts.set(wanted).catch(() => ({}));
+		const unheld = await commands.shortcutsSet(wanted).then(
+			({ data }) => data ?? {},
+			() => ({}),
+		);
 		problems = duplicate
 			? { ...unheld, hold: 'Start and stop already uses these keys.' }
 			: unheld;

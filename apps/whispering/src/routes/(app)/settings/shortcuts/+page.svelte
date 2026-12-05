@@ -10,7 +10,7 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 	import { runMutation } from 'wellcrafted/query';
-	import type { Settings } from '#lib/platform/settings.ts';
+	import type { Settings } from '#lib/bindings.gen.ts';
 	import { Switch } from '@epicenter/ui/switch';
 	import {
 		autostartMutations,

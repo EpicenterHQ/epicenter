@@ -20,8 +20,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde::Serialize;
 
-/// The dictionary's file in the app's data directory.
-const FILE: &str = "dictionary.txt";
+use crate::files::TextFile;
 
 /// A dictionary line `heard -> written`: what the model wrote, and what to
 /// write instead.
@@ -67,9 +66,10 @@ impl Dictionary {
     /// The dictionary in `data`, the app's data directory. A file that is
     /// not there, or cannot be read, is an empty dictionary.
     pub fn read(data: &Path) -> Self {
-        std::fs::read(data.join(FILE))
-            .map(|bytes| Self::parse(&String::from_utf8_lossy(&bytes)))
-            .unwrap_or_default()
+        match TextFile::Dictionary.read(data) {
+            Ok(Some(text)) => Self::parse(&text),
+            _ => Self::default(),
+        }
     }
 
     /// The dictionary `text` holds, one entry per line.

@@ -2,7 +2,7 @@
 //! front matter, and the transcribed text as the body. This is the one
 //! place a note is read or written, and `Recording` is the one definition of
 //! its front matter; TypeScript gets the type from here
-//! (`src/lib/platform/bindings.gen.ts`).
+//! (`src/lib/bindings.gen.ts`).
 //!
 //! ```txt
 //! ---

@@ -14,7 +14,7 @@
 	import { toast } from 'svelte-sonner';
 	import { runMutation } from 'wellcrafted/query';
 	import { olderThan } from '#lib/feed.ts';
-	import { files } from '#lib/platform/files.ts';
+	import { commands } from '#lib/bindings.gen.ts';
 	import { queryClient, recordingsMutations, recordingsQueries, settingsMutations, settingsQueries } from '#lib/queries.ts';
 	import SettingsRow from '../SettingsRow.svelte';
 	import SettingsSection from '../SettingsSection.svelte';
@@ -74,8 +74,8 @@
 	}
 
 	async function reveal() {
-		const shown = await files.reveal();
-		if (shown.error) toast.error('Could not open the folder', { description: shown.error.message });
+		const { error } = await commands.filesReveal();
+		if (error !== null) toast.error('Could not open the folder', { description: error });
 	}
 </script>
 

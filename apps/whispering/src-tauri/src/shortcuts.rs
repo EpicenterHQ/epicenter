@@ -1,7 +1,7 @@
 //! The global shortcuts: keys that reach Whispering from any app.
 //!
-//! The page says which keys to hold, by name, each time the settings
-//! change (`shortcuts_set`): `toggle`, `hold` and `cancel`. Every press and
+//! The page says which keys to hold, by name ([`ShortcutName`]), each time
+//! the settings change (`shortcuts_set`). Every press and
 //! release of one goes straight to the microphone (`Engine::key`), which
 //! decides what it does; hold to talk is the release as much as the press.
 //! Another app holding the same keys leaves that one shortcut off and says
@@ -10,14 +10,27 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime, State};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 use crate::microphone::Engine;
 
+/// What a shortcut does. The page's names are generated from these.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ShortcutName {
+    /// Starts a take, and stops it.
+    Toggle,
+    /// Records while the keys are down.
+    Hold,
+    /// Throws away the take under way. Held only while one records.
+    Cancel,
+}
+
 /// The shortcuts held now, each name with its keys.
 #[derive(Default)]
-pub struct Held(Mutex<HashMap<String, String>>);
+pub struct Held(Mutex<HashMap<ShortcutName, String>>);
 
 /// Hold exactly the shortcuts in `shortcuts`, each a name and its keys
 /// (`Alt+Space`); a name with no keys holds nothing. Answers, by name, why
@@ -31,8 +44,8 @@ pub struct Held(Mutex<HashMap<String, String>>);
 pub fn shortcuts_set<R: Runtime>(
     app: AppHandle<R>,
     held: State<'_, Held>,
-    shortcuts: HashMap<String, String>,
-) -> Result<HashMap<String, String>, String> {
+    shortcuts: HashMap<ShortcutName, String>,
+) -> Result<HashMap<ShortcutName, String>, String> {
     let system = app.global_shortcut();
     let mut held = held
         .0
@@ -69,11 +82,10 @@ pub fn shortcuts_set<R: Runtime>(
                 continue;
             }
         };
-        let pressed = name.clone();
         let registered = system.on_shortcut(shortcut, move |app, _shortcut, event| {
             // This runs on the main thread, and only sends.
             app.state::<Engine>()
-                .key(&pressed, event.state == ShortcutState::Pressed);
+                .key(name, event.state == ShortcutState::Pressed);
         });
         match registered {
             Ok(()) => {
@@ -94,6 +106,13 @@ pub fn shortcuts_set<R: Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_page_names_each_shortcut_as_the_enum_reads_it() {
+        let named: HashMap<ShortcutName, String> =
+            serde_json::from_str(r#"{"toggle":"A","hold":"B","cancel":"C"}"#).unwrap();
+        assert_eq!(named.len(), 3);
+    }
 
     /// The defaults in `settings.ts`, and what the page writes for a key it
     /// reads from a key press (`shortcut.ts`).

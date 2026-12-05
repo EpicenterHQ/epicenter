@@ -5,16 +5,14 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 
 /** Commands */
 export const commands = {
-	/**
-	 *  The text of each file of `paths` in the folder that is there, by path; a
-	 *  missing one is left out.
-	 */
-	filesRead: (paths: string[], options?: InvokeOptions) => typedError<{ [key in string]: string }, string>(__TAURI_INVOKE("files_read", { paths }, options)),
-	/**
-	 *  How many bytes the files directly in `dir`, a directory in the folder,
-	 *  hold. A directory that is not there holds none.
-	 */
-	filesSize: (dir: string, options?: InvokeOptions) => typedError<number, string>(__TAURI_INVOKE("files_size", { dir }, options)),
+	/**  The text of `file`, or null when there is none. */
+	textFileRead: (file: TextFile, options?: InvokeOptions) => typedError<string | null, string>(__TAURI_INVOKE("text_file_read", { file }, options)),
+	/**  Replace `file` with `text`, ending in one newline. */
+	textFileWrite: (file: TextFile, text: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("text_file_write", { file, text }, options)),
+	/**  Delete `file`, so its reader falls back to the built-in text. */
+	textFileDelete: (file: TextFile, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("text_file_delete", { file }, options)),
+	/**  How many bytes the recordings hold, notes and audio together. */
+	recordingsSize: (options?: InvokeOptions) => typedError<number, string>(__TAURI_INVOKE("recordings_size", undefined, options)),
 	/**  Show Whispering's folder in the system's file manager. */
 	filesReveal: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("files_reveal", undefined, options)),
 	/**
@@ -76,7 +74,7 @@ export const commands = {
 	 *  go and holding them again loses a release under way, and one shortcut
 	 *  (Escape, to cancel) comes and goes while another may be held down.
 	 */
-	shortcutsSet: (shortcuts: { [key in string]: string }, options?: InvokeOptions) => typedError<{ [key in string]: string }, string>(__TAURI_INVOKE("shortcuts_set", { shortcuts }, options)),
+	shortcutsSet: (shortcuts: Partial<{ [key in ShortcutName]: string }>, options?: InvokeOptions) => typedError<Partial<{ [key in ShortcutName]: string }>, string>(__TAURI_INVOKE("shortcuts_set", { shortcuts }, options)),
 	/**  Whether the system opens Whispering at login. */
 	autostartEnabled: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("autostart_enabled", undefined, options),
 	/**  Have the system open Whispering at login, or stop it. */
@@ -541,6 +539,31 @@ export type Settings_Serialize = {
 	/**  The chat model that cleans up transcripts. */
 	"cleanup.model": string,
 };
+
+/**  What a shortcut does. The page's names are generated from these. */
+export type ShortcutName =
+/**  Starts a take, and stops it. */
+"toggle" |
+/**  Records while the keys are down. */
+"hold" |
+/**  Throws away the take under way. Held only while one records. */
+"cancel";
+
+/**
+ *  A text file a person edits in the folder, by the name it has there.
+ *  These two are every file the page can name, so no path crosses from it.
+ */
+export type TextFile =
+/**
+ *  Words to spell as written, and `heard -> written` replacements
+ *  (`dictionary.rs`). Without it the dictionary is empty.
+ */
+"dictionary.txt" |
+/**
+ *  The person's own cleanup prompt, as plain prose (`cleanup.rs`).
+ *  Without it cleanup uses the built-in one.
+ */
+"cleanup.md";
 
 /**  What transcribes a take: a model on this computer, or a server. */
 export type Transcriber = { kind: "local"; model: string } | { kind: "server"; baseUrl: string; model: string };

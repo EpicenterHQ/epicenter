@@ -6,13 +6,13 @@
 import { beforeAll, expect, mock, spyOn, test } from 'bun:test';
 import { plugin } from 'bun';
 import { compileModule } from 'svelte/compiler';
-import type { dictation as Dictation } from './dictation.svelte';
 import {
 	commands,
 	MICROPHONE,
 	type Microphone,
 	OUTCOME,
-} from './platform/bindings.gen.ts';
+} from './bindings.gen.ts';
+import type { dictation as Dictation } from './dictation.svelte';
 import type { Outcome } from './take-result';
 
 // Runes in `.svelte.ts` need Svelte's compiler before Bun can run them.

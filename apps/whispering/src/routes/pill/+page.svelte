@@ -22,7 +22,7 @@
 -->
 <script lang="ts">
 	import { dictation } from '#lib/dictation.svelte.ts';
-	import { commands } from '#lib/platform/bindings.gen.ts';
+	import { commands } from '#lib/bindings.gen.ts';
 	import { pill } from '#lib/platform/pill.ts';
 	import { type Shown, showOutcome } from '#lib/take-result.ts';
 	import Pill from '../Pill.svelte';
@@ -53,7 +53,7 @@
 	});
 
 	const hidden = $derived(take.kind === 'idle' && (!outcome || retired === said));
-	$effect(() => pill.setShown(!hidden));
+	$effect(() => void commands.pillShow(!hidden));
 
 	const silent = $derived(take.kind === 'listening' && take.silent);
 
