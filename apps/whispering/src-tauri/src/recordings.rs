@@ -310,7 +310,7 @@ pub struct Listed {
     pub audio: bool,
     /// Whether the worker has it now, queued or under way. A recording
     /// transcribed again says so here alone: its note is left as it was
-    /// until there is new text.
+    /// until the try ends.
     pub busy: bool,
 }
 

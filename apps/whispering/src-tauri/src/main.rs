@@ -90,7 +90,6 @@ fn main() {
             Some(vec![autostart::HIDDEN]),
         ))
         .manage(shortcuts::Held::default())
-        .manage(outside::Outside::default())
         .on_window_event(|window, event| {
             if window.label() != WINDOW {
                 return;
@@ -125,8 +124,7 @@ fn main() {
                 worker,
                 data: files::data_dir(app.handle())?,
             };
-            let outside = app.state::<outside::Outside>();
-            if let Err(why) = outside.open(&app.config().identifier, calls) {
+            if let Err(why) = outside::open(&app.config().identifier, calls) {
                 log::warn!("The whispering command cannot reach this app: {why}");
             }
             pill::open(app.handle())
@@ -140,7 +138,6 @@ fn main() {
     // race a model still loaded on the GPU (the transcription plugin's README).
     tauri_plugin_epicenter_transcription::run(app, |app, event| match event {
         tauri::RunEvent::Exit => {
-            app.state::<outside::Outside>().close();
             // A recording under way paused the music: it plays again.
             app.state::<microphone::Engine>().shutdown();
         }

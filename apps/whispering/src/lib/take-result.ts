@@ -49,8 +49,8 @@ function forProblem<T>(table: ByProblem<T>, recording: Recording): T {
 
 /**
  * What became of the latest press, as Rust says it once (the event
- * `outcome`): the recording it made, as its note says or as a try at
- * transcribing again came to, or the failure of one that left no note.
+ * `outcome`): the recording it made or transcribed again, as its note
+ * says, or the failure of one that left no note.
  */
 export type Outcome = Outcome_Serialize;
 

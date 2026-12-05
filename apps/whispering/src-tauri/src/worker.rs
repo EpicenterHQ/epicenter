@@ -21,8 +21,7 @@
 //! still queued or in progress.
 //!
 //! The folder also says what the latest press came to, as the event
-//! `outcome`: what its recording's note says at each step, what a try at
-//! transcribing again came to when the note does not say it, or the failure
+//! `outcome`: what its recording's note says at each step, or the failure
 //! of a press that left no note. Each is said once, to every window, and
 //! kept nowhere: only the latest recording's id is held, so an earlier one
 //! that finishes later says nothing over a newer one.
@@ -66,8 +65,8 @@ pub const OUTCOME: &str = "outcome";
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Outcome {
-    /// The latest recording, and what became of it so far: what its note
-    /// says, or what a try at transcribing it again came to.
+    /// The latest recording, and what became of it so far, as its note
+    /// says. While it is transcribed again the note does not say so yet.
     Recording { id: String, recording: Recording },
     /// No recording has a note to say what happened, so this does.
     Failed { failure: NotRecorded },
@@ -202,8 +201,8 @@ pub struct Job {
     /// that was asked), or why they could not be read.
     pub settings: Result<Settings, String>,
     /// Transcribed again from the reading pane: its note is left as it was
-    /// until there is new text, and the text is copied, never pasted, since
-    /// the person may be in another app by now.
+    /// until the try ends, and the text is copied, never pasted, since the
+    /// person may be in another app by now.
     pub again: bool,
 }
 
@@ -283,7 +282,7 @@ impl Folder {
     /// Say what has become of the recording `id`, when it is still the
     /// latest: an earlier one that finishes later says nothing over a
     /// newer one, or over a newer press's failure.
-    pub fn say(&self, id: &str, recording: &Recording) {
+    fn say(&self, id: &str, recording: &Recording) {
         let latest = self.latest();
         if latest.as_deref() == Some(id) {
             let (id, recording) = (id.to_string(), recording.clone());
@@ -414,13 +413,6 @@ impl Folder {
     pub fn is_there(&self, id: &str) -> bool {
         let _held = self.hold();
         self.has(id, "md") || self.has(id, "webm")
-    }
-
-    /// Whether the note of `id` holds text.
-    fn has_text(&self, id: &str) -> bool {
-        let _held = self.hold();
-        recordings::read(&self.dir, &[id.to_string()])
-            .is_ok_and(|notes| notes.iter().any(|note| !note.text.is_empty()))
     }
 
     /// The worker is done with `id`.
@@ -638,14 +630,10 @@ async fn sweep<H: Hands>(folder: &Arc<Folder>, hands: &Arc<H>) {
     }
 }
 
-/// End a try that made no new text with `recording`. A recording
-/// transcribed again whose note holds text keeps it and everything its note
-/// says, and `recording` is said as the outcome alone; any other is
-/// written.
-fn unmade(folder: &Folder, id: &str, again: bool, recording: Recording) {
-    if again && folder.has_text(id) {
-        return folder.say(id, &recording);
-    }
+/// End a try that made no new text: its note says `recording`, and keeps
+/// the text it has. So a recording transcribed again that fails is marked
+/// as a new one is, whether or not it is still the latest.
+fn unmade(folder: &Folder, id: &str, recording: Recording) {
     if let Err(NotUpdated::Failed(message)) = folder.update(id, &recording, None) {
         log::warn!("{message}");
     }
@@ -655,13 +643,12 @@ fn unmade(folder: &Folder, id: &str, again: bool, recording: Recording) {
 /// A step that panics still ends the recording: the note never stays
 /// `transcribing` or `cleaning`.
 async fn settle<H: Hands>(folder: &Arc<Folder>, hands: &Arc<H>, job: Job) {
-    let (id, duration_ms, again) = (job.id.clone(), job.duration_ms, job.again);
+    let (id, duration_ms) = (job.id.clone(), job.duration_ms);
     let finishing = tauri::async_runtime::spawn(finish(folder.clone(), hands.clone(), job));
     if let Err(error) = finishing.await {
         unmade(
             folder,
             &id,
-            again,
             Recording::Failed {
                 duration_ms,
                 problem: FailedProblem::NotTranscribed,
@@ -709,7 +696,7 @@ async fn finish<H: Hands>(folder: Arc<Folder>, hands: Arc<H>, job: Job) {
                 true
             }
         };
-    let unmade = |recording| unmade(&folder, &id, again, recording);
+    let unmade = |recording| unmade(&folder, &id, recording);
 
     // Settings that cannot be read transcribe nothing, rather than guess.
     let settings = match settings {
@@ -749,7 +736,7 @@ async fn finish<H: Hands>(folder: Arc<Folder>, hands: Arc<H>, job: Job) {
     }
 
     // A new recording's text is saved before cleanup or delivery is tried.
-    // One transcribed again keeps its note as it was until the end.
+    // One transcribed again keeps its note as it was until delivery ends.
     if !again {
         let saying = if cleanup::will_clean(&settings, &text) {
             Recording::Cleaning { duration_ms }
@@ -891,11 +878,11 @@ impl Worker {
     /// Transcribe the saved recording `id` again, in turn after any
     /// recording before it, then clean up and copy its text; it is never
     /// pasted. `settings` are the ones read now. The list says it is busy
-    /// meanwhile, and its note is left as it was until there is new text.
-    /// What it comes to is the outcome: its note's steps, the failure of a
-    /// try that made no new text for a recording that had some, or a
-    /// refusal (it has no audio), said as any failure is. One already
-    /// being transcribed is left to it, so a second press never covers the
+    /// meanwhile, and its note is left as it was until the try ends: then
+    /// it says what the try came to, and one that made no new text keeps
+    /// the text it had. A refusal (it has no audio) leaves no note to say
+    /// it, and is said as any such failure is. One already being
+    /// transcribed is left to it, so a second press never covers the
     /// first's result.
     pub fn again(&self, id: &str, settings: Result<Settings, String>) {
         let refused = match self.folder.begin_again(id) {
@@ -1791,7 +1778,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn transcribing_again_leaves_the_note_alone_until_there_is_new_text() {
+    fn transcribing_again_leaves_the_note_alone_until_the_try_ends() {
         let world = world();
         let old = copied(
             Some("helo"),
@@ -1824,7 +1811,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_failed_retry_of_a_recording_with_text_keeps_its_text_and_front_matter() {
+    fn a_failed_retry_is_written_to_its_note_which_keeps_its_text() {
         let world = world();
         let old = copied(
             Some("helo"),
@@ -1845,24 +1832,64 @@ pub(crate) mod tests {
         };
         world.told();
         world.finish(job);
-        // The failure is the outcome alone: the note keeps what it said.
+        // The note says the failure, and the outcome is what the note says.
+        assert_eq!(world.note("a"), Some((failed.clone(), "hello".into())));
         assert_eq!(world.told(), [outcome("a", failed)]);
-        assert_eq!(world.note("a"), Some((old.clone(), "hello".into())));
 
-        // A panic is no new text either.
+        // A panic is a failure too.
         world.hands.hear("a", || panic!("the model crashed"));
         let job = again(&world, "a", &old, "hello");
         world.finish(job);
+        let (stopped, text) = world.note("a").unwrap();
         assert!(matches!(
-            world.told().pop(),
-            Some(Some(Outcome::Recording { recording: Recording::Failed { reason, .. }, .. }))
+            &stopped,
+            Recording::Failed { problem: FailedProblem::NotTranscribed, reason, .. }
                 if reason.starts_with("Transcription stopped")
         ));
-        assert_eq!(world.note("a"), Some((old, "hello".into())));
+        assert_eq!(text, "hello");
+        assert_eq!(world.told().pop(), Some(outcome("a", stopped)));
+        assert!(world.hands.delivered_nothing());
+        assert!(!world.folder.list().unwrap()[0].busy);
+    }
+
+    /// The pill follows the latest press alone, so the note is the one
+    /// place an earlier retry's failure can be read.
+    #[test]
+    fn a_retry_that_fails_after_a_newer_recording_is_the_latest_is_still_failed_in_its_note() {
+        let world = world();
+        world.hands.hear("a", || {
+            Err(Unheard {
+                problem: FailedProblem::NotTranscribed,
+                message: "The server answered 500: overloaded".into(),
+            })
+        });
+        let retry = again(&world, "a", &copied(None, None, None), "hello");
+        // A new recording stops while the retry waits its turn.
+        let newer = world.recorded("b");
+        world.told();
+        world.finish(retry);
+        assert_eq!(
+            world.note("a"),
+            Some((
+                Recording::Failed {
+                    duration_ms: 4200,
+                    problem: FailedProblem::NotTranscribed,
+                    reason: "The server answered 500: overloaded".into(),
+                },
+                "hello".into()
+            ))
+        );
+        // Nothing is said over the newer recording.
+        assert_eq!(world.told(), []);
+        world.finish(newer);
+        assert_eq!(
+            world.told().pop(),
+            Some(outcome("b", copied(None, None, None)))
+        );
     }
 
     #[test]
-    fn a_retry_with_nothing_heard_or_nothing_to_hear_with_keeps_the_text_too() {
+    fn a_retry_with_nothing_heard_or_nothing_to_hear_with_says_so_in_its_note_and_keeps_the_text() {
         let world = world();
         let old = Recording::Pasted {
             duration_ms: 4200,
@@ -1875,34 +1902,31 @@ pub(crate) mod tests {
             problem,
             reason: None,
         };
+        // Each try ends in the note, with the text it had, and as the outcome.
+        let ended = |recording: Recording| {
+            assert_eq!(world.note("a"), Some((recording.clone(), "hello".into())));
+            assert_eq!(world.told().pop(), Some(outcome("a", recording)));
+        };
 
         world.hands.hear("a", || said(""));
         let job = again(&world, "a", &old, "hello");
         world.finish(job);
-        assert_eq!(
-            world.told().pop(),
-            Some(outcome("a", kept(KeptProblem::NoSpeech)))
-        );
+        ended(kept(KeptProblem::NoSpeech));
 
         let mut job = again(&world, "a", &old, "hello");
         job.settings = Ok(no_transcriber());
         world.finish(job);
-        assert_eq!(
-            world.told().pop(),
-            Some(outcome("a", kept(KeptProblem::NoTranscriber)))
-        );
+        ended(kept(KeptProblem::NoTranscriber));
 
         let mut job = again(&world, "a", &old, "hello");
         job.settings = Err("settings.json could not be read".into());
         world.finish(job);
-        let unread = Recording::Failed {
+        ended(Recording::Failed {
             duration_ms: 4200,
             problem: FailedProblem::NotTranscribed,
             reason: "settings.json could not be read".into(),
-        };
-        assert_eq!(world.told().pop(), Some(outcome("a", unread)));
+        });
 
-        assert_eq!(world.note("a"), Some((old, "hello".into())));
         assert!(world.hands.delivered_nothing());
         assert!(!world.folder.list().unwrap()[0].busy);
     }
@@ -1969,32 +1993,6 @@ pub(crate) mod tests {
         world.finish(job);
         assert_eq!(world.hands.steps(), ["transcribe a"]);
         assert_eq!(world.files(), 0);
-    }
-
-    #[test]
-    fn a_failed_retry_of_a_recording_with_no_text_is_marked_failed() {
-        let world = world();
-        let kept = Recording::Kept {
-            duration_ms: 4200,
-            problem: KeptProblem::Interrupted,
-            reason: None,
-        };
-        world.hands.hear("a", || {
-            Err(Unheard {
-                problem: FailedProblem::NotTranscribed,
-                message: "The server answered 500".into(),
-            })
-        });
-        let job = again(&world, "a", &kept, "");
-        world.finish(job);
-        assert_eq!(
-            world.note("a").unwrap().0,
-            Recording::Failed {
-                duration_ms: 4200,
-                problem: FailedProblem::NotTranscribed,
-                reason: "The server answered 500".into()
-            }
-        );
     }
 
     #[test]

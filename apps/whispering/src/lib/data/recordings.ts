@@ -30,7 +30,7 @@ export type SavedRecording = {
 	/**
 	 * Its note's front matter; undefined for audio whose note was never
 	 * written. `transcribing` while the worker has it: a recording
-	 * transcribed again keeps its note as it was until there is new text,
+	 * transcribed again keeps its note as it was until the try ends,
 	 * and the list alone says it is busy.
 	 */
 	note: Recording | undefined;

@@ -260,18 +260,24 @@ The layers answer different questions:
   session left, which would send old audio, possibly years of it, to a
   server nobody asked.
 - **Transcribing a saved recording again leaves its note alone until
-  there is new text.** While the worker has it, `recordings_list` says
-  `busy` and the screens show it transcribing; the note is not written, so
-  quitting part way loses nothing. A try that makes no new text (the
-  server failed, heard nothing, or the step panicked) leaves the note's
-  text and front matter as they were, and the failure is said as the
-  outcome alone, which the pill shows. A recording with no text is marked
-  as any other. The new text is copied and never pasted: the person may be
-  in another app by then. A refused try (no audio) is the latest press's
-  failure, said as any other. One already being transcribed is left to
-  it: Rust drops the second press of Transcribe (`Worker::again`), so its
-  refusal never covers the first's result. Refused: writing `transcribing`
-  over the note and putting it back after, which a quit in between lost.
+  the try ends, and a try that fails is written to the note.** While the
+  worker has it, `recordings_list` says `busy` and the screens show it
+  transcribing; the note is not written, so quitting part way loses
+  nothing. A try that makes no new text (the server failed, heard nothing,
+  or the step panicked) is written as a new recording's is: the note's
+  status becomes what the try came to, `failed` with its `problem` and
+  `reason` when a step failed, and the note keeps the text it had. So the
+  failure is on the recording whether or not it is still the latest press,
+  and after a restart. The new text is copied and never pasted: the person
+  may be in another app by then. A refused try (no audio) is the latest
+  press's failure, said as any other. One already being transcribed is
+  left to it: Rust drops the second press of Transcribe (`Worker::again`),
+  so its refusal never covers the first's result. Refused: writing
+  `transcribing` over the note and putting it back after, which a quit in
+  between lost; and keeping the old status when a try fails and saying the
+  failure on the pill alone, which said nothing at all once a newer
+  recording was the latest, and needed the worker to read the note for
+  text before it could end a try.
 - **Deleting a recording cancels it.** The worker's writes refuse a
   recording that is gone, note and audio (`Folder::update`), so a deleted
   recording never comes back, and the worker checks it is still there
@@ -380,13 +386,14 @@ The layers answer different questions:
   (`Worker::text_of`), the same two a window's own commands go to, so the
   command works while the main window is closed or loading. These hold, in
   `outside.rs` and `cli.rs`:
-  1. The socket exists exactly while the app runs. It is bound at startup
-     and removed when the app exits. A socket that cannot be bound is
+  1. The socket answers exactly while the app runs. It is bound at
+     startup, and its file is left when the app exits and replaced at the
+     next launch. A socket that cannot be bound is
      logged (`whispering.log`), and the app runs without the command: no
      window is told, since the failure comes before any window listens
      and the app itself works. A socket file that something answers at is
      another Whispering's and is left to it; one nothing answers at was
-     left by a crash and is replaced.
+     left by a Whispering that has quit and is replaced.
   2. One connection is one request line in and one answer line out, then
      the app closes it. A line over 1 MiB, one that is not UTF-8, and one
      that has not arrived whole within five seconds close unanswered.
@@ -427,7 +434,7 @@ The layers answer different questions:
   note; updates before the answer and stopping an action when its
   caller leaves, which needed a watch on each caller's read side, and made
   `echo ... | nc -U` cancel its own call; a setting that turns the command
-  off, when quitting the app already closes the socket; a `set` action
+  off, when quitting the app already stops it answering; a `set` action
   that changed settings, when `settings.json` is a file an agent or a
   person can edit and the app reads again; a port on 127.0.0.1 with HTTP,
   which any website can reach, guarded only by header checks; and an MCP
@@ -472,9 +479,9 @@ The layers answer different questions:
   state as the answer, which has no id to give once it is idle.
 - **What the latest press came to is one event, `outcome`, said once and
   kept nowhere.** It is the latest recording and what has become of it so
-  far (its note's `Recording` at each step the worker writes, or what a
-  try at transcribing it again came to when the note is left as it was),
-  or the failure of a press that left no note to say it: a microphone
+  far (its note's `Recording` at each step the worker writes, and
+  `transcribing` while it is transcribed again, which its note does not
+  say), or the failure of a press that left no note to say it: a microphone
   that would not open, a note that could not be written, a refused retry.
   It is null when a new take begins, which clears how the last one ended
   unless the worker still has it, and when the latest recording is

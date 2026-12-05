@@ -190,7 +190,7 @@ export type Listed_Deserialize = {
 	/**
 	 *  Whether the worker has it now, queued or under way. A recording
 	 *  transcribed again says so here alone: its note is left as it was
-	 *  until there is new text.
+	 *  until the try ends.
 	 */
 	busy: boolean,
 };
@@ -207,7 +207,7 @@ export type Listed_Serialize = {
 	/**
 	 *  Whether the worker has it now, queued or under way. A recording
 	 *  transcribed again says so here alone: its note is left as it was
-	 *  until there is new text.
+	 *  until the try ends.
 	 */
 	busy: boolean,
 };
@@ -276,8 +276,8 @@ export type Outcome = Outcome_Serialize | Outcome_Deserialize;
  */
 export type Outcome_Deserialize =
 /**
- *  The latest recording, and what became of it so far: what its note
- *  says, or what a try at transcribing it again came to.
+ *  The latest recording, and what became of it so far, as its note
+ *  says. While it is transcribed again the note does not say so yet.
  */
 ({ kind: "recording"; id: string; recording: Recording_Deserialize }) & { failure?: never } |
 /**  No recording has a note to say what happened, so this does. */
@@ -289,8 +289,8 @@ export type Outcome_Deserialize =
  */
 export type Outcome_Serialize =
 /**
- *  The latest recording, and what became of it so far: what its note
- *  says, or what a try at transcribing it again came to.
+ *  The latest recording, and what became of it so far, as its note
+ *  says. While it is transcribed again the note does not say so yet.
  */
 ({ kind: "recording"; id: string; recording: Recording_Serialize }) & { failure?: never } |
 /**  No recording has a note to say what happened, so this does. */

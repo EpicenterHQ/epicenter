@@ -16,7 +16,8 @@
 //! few seconds is closed unanswered.
 //!
 //! The socket is `run/a.sock` in the app's data directory, bound when the
-//! app starts and removed when it quits. Only this account can open the
+//! app starts. Nothing removes it when the app quits: the next launch
+//! replaces a file nothing answers at. Only this account can open the
 //! `run` folder. Windows has no listener yet.
 
 use std::path::{Path, PathBuf};
@@ -139,54 +140,20 @@ impl Calls {
     }
 }
 
-/// The socket, bound. Dropping it stops accepting and removes the file;
-/// calls under way are answered still.
-#[cfg(unix)]
-pub struct Listening {
-    accepting: tauri::async_runtime::JoinHandle<()>,
-    path: PathBuf,
-}
-
-#[cfg(unix)]
-impl Drop for Listening {
-    fn drop(&mut self) {
-        self.accepting.abort();
-        let _ = std::fs::remove_file(&self.path);
-    }
-}
-
-/// The socket while the app runs, for the app to hold.
-#[derive(Default)]
-pub struct Outside(#[cfg(unix)] std::sync::Mutex<Option<Listening>>);
-
-impl Outside {
-    /// Take calls for `calls` on the app's socket until `close`. An error
-    /// is why the `whispering` command cannot reach this app.
-    pub fn open(&self, identifier: &str, calls: Calls) -> Result<(), String> {
-        #[cfg(unix)]
-        {
-            let listening = listen(socket_path(identifier)?, calls)?;
-            *self.0.lock().unwrap_or_else(|gone| gone.into_inner()) = Some(listening);
-        }
-        #[cfg(not(unix))]
-        let _ = (identifier, calls);
-        Ok(())
-    }
-
-    /// The app is quitting: stop listening and remove the socket file.
-    pub fn close(&self) {
-        #[cfg(unix)]
-        self.0
-            .lock()
-            .unwrap_or_else(|gone| gone.into_inner())
-            .take();
-    }
+/// Take calls for `calls` on the app's socket for as long as the app runs.
+/// An error is why the `whispering` command cannot reach this app.
+pub fn open(identifier: &str, calls: Calls) -> Result<(), String> {
+    #[cfg(unix)]
+    listen(socket_path(identifier)?, calls)?;
+    #[cfg(not(unix))]
+    let _ = (identifier, calls);
+    Ok(())
 }
 
 /// Bind the socket at `path`, in a folder only this account can open, and
 /// answer each call with `calls`.
 #[cfg(unix)]
-fn listen(path: PathBuf, calls: Calls) -> Result<Listening, String> {
+fn listen(path: PathBuf, calls: Calls) -> Result<(), String> {
     use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 
     let folder = path.parent().unwrap_or(&path);
@@ -207,7 +174,7 @@ fn listen(path: PathBuf, calls: Calls) -> Result<Listening, String> {
             path.display()
         ));
     }
-    // A file left by a Whispering that did not stop cleanly.
+    // A file left by a Whispering that has quit.
     let _ = std::fs::remove_file(&path);
     let listener = {
         // Inside the runtime, so tokio can register the socket here.
@@ -216,7 +183,7 @@ fn listen(path: PathBuf, calls: Calls) -> Result<Listening, String> {
         tokio::net::UnixListener::bind(&path)
     }
     .map_err(|error| format!("{} could not be opened: {error}", path.display()))?;
-    let accepting = tauri::async_runtime::spawn(async move {
+    tauri::async_runtime::spawn(async move {
         loop {
             match listener.accept().await {
                 Ok((stream, _)) => {
@@ -228,7 +195,7 @@ fn listen(path: PathBuf, calls: Calls) -> Result<Listening, String> {
             }
         }
     });
-    Ok(Listening { accepting, path })
+    Ok(())
 }
 
 /// One call: read the caller's line, and write the line that answers it.
@@ -274,18 +241,13 @@ mod tests {
     struct App {
         world: World,
         path: PathBuf,
-        _listening: Option<Listening>,
     }
 
     fn app() -> App {
         let world = world();
         let path = world.dir.path().join("run").join("a.sock");
-        let mut app = App {
-            world,
-            path,
-            _listening: None,
-        };
-        app._listening = Some(listen(app.path.clone(), app.calls()).unwrap());
+        let app = App { world, path };
+        listen(app.path.clone(), app.calls()).unwrap();
         app
     }
 
@@ -488,29 +450,24 @@ mod tests {
     }
 
     #[test]
-    fn the_folder_is_this_persons_alone_and_closing_removes_the_socket() {
+    fn the_folder_is_this_persons_alone() {
         let app = app();
         let mode = std::fs::metadata(app.path.parent().unwrap())
             .unwrap()
             .permissions()
             .mode();
         assert_eq!(mode & 0o777, 0o700);
-        let App {
-            path, _listening, ..
-        } = app;
-        drop(_listening);
-        assert!(!path.exists());
     }
 
     #[test]
     fn binding_replaces_a_socket_file_nothing_answers_at() {
         let app = app();
-        // A Whispering that did not stop cleanly left its file.
+        // A Whispering that has quit left its file.
         let stale = app.world.dir.path().join("stale").join("a.sock");
         std::fs::create_dir(stale.parent().unwrap()).unwrap();
         drop(std::os::unix::net::UnixListener::bind(&stale).unwrap());
         assert!(stale.exists());
-        let _listening = listen(stale.clone(), app.calls()).unwrap();
+        listen(stale.clone(), app.calls()).unwrap();
         let mut caller = Caller::connect(&stale).unwrap();
         caller.set_read_timeout(Some(SOON)).unwrap();
         caller
