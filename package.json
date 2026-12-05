@@ -41,7 +41,7 @@
 			"@tanstack/svelte-query": "^6.4.7",
 			"nanoid": "^5.1.14",
 			"wellcrafted": "^0.47.1",
-			"@biomejs/biome": "^2.5.15",
+			"@biomejs/biome": "^2.6.10",
 			"wrangler": "^4.171.0",
 			"typebox": "^1.4.8",
 			"@tailwindcss/vite": "^4.3.5",
