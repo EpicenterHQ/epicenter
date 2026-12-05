@@ -6,16 +6,16 @@
  * crashed before its note was written is audio alone. Its time is in its id
  * (`recordedAt` in `feed.ts`), so the note does not repeat it.
  *
- * Rust reads and writes every note (`platform/notes.ts`); this module never
- * sees a note's text as a file. The audio belongs to the recording: it is
- * made with it, has its id, and is deleted with it, so this module owns
- * both files.
+ * Rust owns the folder (`worker.rs`): it lists, edits and deletes
+ * recordings and sweeps away old ones, so nothing here touches a file but
+ * to play the audio. Each call names its failure for the screens.
  */
 import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
 import { Ok } from 'wellcrafted/result';
-import { olderThan, recordedAt } from '../feed';
+import { recordedAt } from '../feed';
+import { commands } from '../platform/bindings.gen.ts';
 import { files } from '../platform/files.ts';
-import { type Note, notes, type Recording } from '../platform/notes.ts';
+import type { Recording } from '../platform/notes.ts';
 
 export type { Recording };
 
@@ -27,7 +27,12 @@ export type SavedRecording = {
 	id: string;
 	/** When it was made, read from its id, so audio with no note still has a time. */
 	at: Date | undefined;
-	/** Its note's front matter; undefined for audio whose note was never written. */
+	/**
+	 * Its note's front matter; undefined for audio whose note was never
+	 * written. `transcribing` while the worker has it: a recording
+	 * transcribed again keeps its note as it was until there is new text,
+	 * and the list alone says it is busy.
+	 */
 	note: Recording | undefined;
 	/** The transcribed text: the note's body, empty when there is none. */
 	text: string;
@@ -50,65 +55,33 @@ const RecordingsError = defineErrors({
 		id,
 		cause,
 	}),
-	DeleteFailed: ({ id, cause }: { id: string; cause: unknown }) => ({
-		message: `Recording ${id} could not be deleted: ${extractErrorMessage(cause)}`,
-		id,
+	DeleteFailed: ({ cause }: { cause: unknown }) => ({
+		message: `Recordings could not be deleted: ${extractErrorMessage(cause)}`,
 		cause,
 	}),
 });
-
-/** A recording's id: letters, digits, `-` and `_`. */
-const ID = /^[A-Za-z0-9_-]+$/;
-
-/** The id and kind of a file in `recordings/`, or undefined for a file that is neither a note nor audio. */
-function parseName(name: string) {
-	const dot = name.lastIndexOf('.');
-	const id = name.slice(0, dot);
-	const extension = name.slice(dot + 1);
-	// A stray file, such as `notes copy.md`, is no recording.
-	if (!ID.test(id)) return undefined;
-	if (extension === 'md') return { id, kind: 'note' as const };
-	if (extension === 'webm') return { id, kind: 'audio' as const };
-	return undefined;
-}
 
 export const recordings = {
 	/** The path of the note that holds the recording `id`'s transcript. */
 	notePath,
 
-	/** Every recording, oldest first (ids sort by time). One read for every note. */
+	/** Every recording, oldest first (ids sort by time). One call reads every note. */
 	async list() {
-		const listed = await files.list(DIR);
-		if (listed.error)
-			return RecordingsError.ListFailed({ cause: listed.error });
-		const byId = new Map<string, { note: boolean; audio?: string }>();
-		for (const name of listed.data) {
-			const parsed = parseName(name);
-			if (!parsed) continue;
-			const entry = byId.get(parsed.id) ?? { note: false };
-			if (parsed.kind === 'note') entry.note = true;
-			else entry.audio = `${DIR}/${name}`;
-			byId.set(parsed.id, entry);
-		}
-		const read = await notes.read(
-			[...byId].filter(([, entry]) => entry.note).map(([id]) => id),
-		);
-		if (read.error !== null)
-			return RecordingsError.ListFailed({ cause: read.error });
-		const noteOf = new Map(read.data.map((note) => [note.id, note]));
+		const { data, error } = await commands.recordingsList();
+		if (error !== null) return RecordingsError.ListFailed({ cause: error });
 		return Ok(
-			[...byId]
-				.sort(([a], [b]) => (a < b ? -1 : 1))
-				.map(([id, { audio }]): SavedRecording => {
-					const note = noteOf.get(id);
-					return {
-						id,
-						at: recordedAt(id),
-						note: note?.recording,
-						text: note?.text ?? '',
-						audio,
-					};
+			data.map(
+				({ id, note, text, audio, busy }): SavedRecording => ({
+					id,
+					at: recordedAt(id),
+					note:
+						busy && note?.status !== 'cleaning'
+							? { status: 'transcribing', durationMs: note?.durationMs ?? 0 }
+							: (note ?? undefined),
+					text,
+					audio: audio ? `${DIR}/${id}.webm` : undefined,
 				}),
+			),
 		);
 	},
 
@@ -119,43 +92,16 @@ export const recordings = {
 		return url;
 	},
 
-	/** The note of the recording `id`; undefined when it has none. */
-	async read(id: string) {
-		const read = await notes.read([id]);
-		if (read.error !== null)
-			return RecordingsError.ReadFailed({ id, cause: read.error });
-		return Ok(read.data[0]);
-	},
-
-	/**
-	 * Write the note of the recording `id`: what became of it, and its
-	 * text. After a recording stops, the recorder has already written the
-	 * audio beside it.
-	 */
-	async write(note: Note) {
-		const written = await notes.write(note);
-		if (written.error !== null)
-			return RecordingsError.WriteFailed({
-				id: note.id,
-				cause: written.error,
-			});
-		return Ok(undefined);
-	},
-
 	/**
 	 * Replace the text of the recording `id` with a person's own. Only the
 	 * body changes: the status says how the recording's text was delivered,
-	 * and an edit delivers nothing. Audio with no note gets one, as `copied`,
-	 * the status of a note that says nothing else.
+	 * and an edit delivers nothing. Refused while it is being transcribed.
 	 */
 	async edit({ id, text }: { id: string; text: string }) {
-		const read = await recordings.read(id);
-		if (read.error) return read;
-		return recordings.write({
-			id,
-			recording: read.data?.recording ?? { status: 'copied', durationMs: 0 },
-			text,
-		});
+		const { error } = await commands.recordingEdit(id, text);
+		if (error !== null)
+			return RecordingsError.WriteFailed({ id, cause: error });
+		return Ok(undefined);
 	},
 
 	/** How many bytes the recordings hold, notes and audio together. */
@@ -167,38 +113,18 @@ export const recordings = {
 
 	/**
 	 * Delete every recording made more than `keepDays` days ago, note and
-	 * audio, but for the ids in `except`. Answers how many went.
+	 * audio, but one still being transcribed. Answers how many went.
 	 */
-	async deleteOlderThan({
-		keepDays,
-		except = [],
-	}: {
-		keepDays: number;
-		except?: readonly string[];
-	}) {
-		const listed = await files.list(DIR);
-		if (listed.error)
-			return RecordingsError.ListFailed({ cause: listed.error });
-		const ids = new Set(
-			listed.data.flatMap((name) => parseName(name)?.id ?? []),
-		);
-		const old = olderThan([...ids], keepDays, new Date()).filter(
-			(id) => !except.includes(id),
-		);
-		for (const id of old) {
-			const deleted = await recordings.delete({ id });
-			if (deleted.error) return deleted;
-		}
-		return Ok(old.length);
+	async deleteOlderThan({ keepDays }: { keepDays: number }) {
+		const { data, error } = await commands.recordingsDeleteOlder(keepDays);
+		if (error !== null) return RecordingsError.DeleteFailed({ cause: error });
+		return Ok(data);
 	},
 
-	/** Delete the recording's note and audio, whichever are there. */
+	/** Delete the recording's note and audio; one being transcribed is cancelled. */
 	async delete({ id }: { id: string }) {
-		for (const path of [notePath(id), `${DIR}/${id}.webm`]) {
-			const removed = await files.remove(path);
-			if (removed.error)
-				return RecordingsError.DeleteFailed({ id, cause: removed.error });
-		}
+		const { error } = await commands.recordingDelete(id);
+		if (error !== null) return RecordingsError.DeleteFailed({ cause: error });
 		return Ok(undefined);
 	},
 };

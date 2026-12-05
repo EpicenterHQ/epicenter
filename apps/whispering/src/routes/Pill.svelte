@@ -25,17 +25,12 @@
 	let {
 		take,
 		shown,
-		level = 0,
-		silent = false,
 		onopen,
 		onrun,
 	}: {
 		take: Take;
 		/** What became of the latest take, shown while no take is under way. */
 		shown?: Shown;
-		level?: number;
-		/** Whether the take recording now has sent only silence. */
-		silent?: boolean;
 		/** The pill was clicked. */
 		onopen?: () => void;
 		/** Cancel or Stop was pressed. */
@@ -46,7 +41,9 @@
 		'flex size-6 shrink-0 items-center justify-center rounded-full transition duration-150 hover:scale-110 active:scale-95 motion-reduce:transition-none';
 
 	/** The pill is as wide as its words, except while there is a level to show. */
-	const wide = $derived(take.kind === 'recording');
+	const wide = $derived(take.kind === 'listening');
+	/** Whether the take recording now has sent only silence. */
+	const silent = $derived(take.kind === 'listening' && take.silent);
 	const failed = $derived(take.kind === 'idle' && shown?.tone === 'bad');
 </script>
 
@@ -66,19 +63,19 @@
 		aria-label={silent ? 'Open microphone settings' : 'Open Whispering'}
 		onclick={onopen}
 	>
-		{#if take.kind === 'recording'}
+		{#if take.kind === 'listening'}
 			<Elapsed since={take.startedAt} class="shrink-0 pl-1 tabular-nums" />
 			{#if silent}
 				<span class="min-w-0 flex-1 truncate text-red-300">No sound</span>
 			{:else}
-				<LevelMeter {level} class="h-5 flex-1 text-white/80" />
+				<LevelMeter level={take.level} class="h-5 flex-1 text-white/80" />
 			{/if}
 			{#if take.trigger === 'hold'}
 				<span class="shrink-0 text-xs text-white/60">Release</span>
 			{/if}
 		{:else if take.kind !== 'idle'}
 			<Spinner class="text-white/70" />
-			<span>{take.kind === 'starting' ? 'Starting' : 'Saving'}</span>
+			<span>{take.kind === 'opening' ? 'Starting' : 'Saving'}</span>
 		{:else if shown}
 			<ToneIcon tone={shown.tone} class={shown.tone === 'busy' ? 'text-white/70' : 'size-4'} />
 			<span class="flex min-w-0 flex-col leading-tight">
@@ -90,7 +87,7 @@
 		{/if}
 	</button>
 
-	{#if take.kind === 'recording' && take.trigger === 'toggle'}
+	{#if take.kind === 'listening' && take.trigger === 'toggle'}
 		<button
 			type="button"
 			class={cn(BUTTON, 'bg-white/10 hover:bg-white/20 hover:text-white')}

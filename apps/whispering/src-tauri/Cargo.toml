@@ -32,6 +32,8 @@ specta-typescript = "=0.0.13"
 tauri-specta = { git = "https://github.com/specta-rs/tauri-specta", rev = "0922b06408f9dc9ed443589639b067adcef62ba4", features = ["derive", "typescript"] }
 # `macos-private-api` lets the pill's window be transparent on a Mac (`pill.rs`).
 tauri = { version = "2.12", features = ["protocol-asset", "macos-private-api"] }
+# The worker's queue and its answers (`worker.rs`).
+tokio = { version = "1", features = ["sync", "time"] }
 # Copies a transcript the moment it arrives, with no click to allow it.
 tauri-plugin-clipboard-manager = "2.5"
 # Transcribes on this computer and keeps the models (`local.rs`).

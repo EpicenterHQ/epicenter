@@ -23,8 +23,9 @@
 	const { perform } = dictation;
 	const take = $derived(dictation.take());
 	const keys = $derived(dictation.keys());
-	const busy = $derived(take.kind === 'starting' || take.kind === 'stopping');
-	const live = $derived(take.kind === 'recording');
+	const busy = $derived(take.kind === 'opening' || take.kind === 'closing');
+	const live = $derived(take.kind === 'listening');
+	const level = $derived(take.kind === 'listening' ? take.level : 0);
 </script>
 
 <section
@@ -34,7 +35,7 @@
 	<!-- The light behind the microphone: blue at rest, red and as bright as the voice while recording. -->
 	<div
 		class="pointer-events-none absolute inset-x-0 top-0 h-64 transition-opacity duration-150 motion-reduce:transition-none"
-		style:opacity={live ? 0.35 + loudness(dictation.level()) * 0.65 : 1}
+		style:opacity={live ? 0.35 + loudness(level) * 0.65 : 1}
 		style:background="radial-gradient(70% 90% at 50% 0%, color-mix(in oklch, var({live
 			? '--destructive'
 			: '--sidebar-primary'}) {live ? 45 : 38}%, transparent), transparent)"
@@ -43,7 +44,7 @@
 
 	<div class="relative flex flex-col items-center gap-3 px-5 pt-7 pb-6 text-center">
 		<VoiceWave
-			level={() => dictation.level()}
+			level={() => level}
 			active={live}
 			class={live ? 'text-destructive' : 'text-foreground/20'}
 		>
@@ -59,9 +60,9 @@
 		</VoiceWave>
 
 		<div class="flex min-h-16 flex-col items-center gap-1.5" role="status">
-			{#if take.kind === 'recording'}
+			{#if take.kind === 'listening'}
 				<Elapsed since={take.startedAt} class="text-3xl leading-none font-semibold tabular-nums" />
-				{#if dictation.silent()}
+				{#if take.silent}
 					<p class="text-sm text-destructive">No sound from the microphone. Is it muted?</p>
 				{:else}
 					<p class="text-sm text-muted-foreground">
@@ -77,7 +78,7 @@
 			{:else if busy}
 				<p class="flex items-center gap-2 text-2xl font-semibold">
 					<Spinner class="size-4 text-muted-foreground" />
-					{take.kind === 'starting' ? 'Starting the microphone' : 'Saving the recording'}
+					{take.kind === 'opening' ? 'Starting the microphone' : 'Saving the recording'}
 				</p>
 			{:else}
 				{#if keys.toggle}
@@ -96,7 +97,7 @@
 			{/if}
 		</div>
 
-		{#if take.kind === 'recording' && take.trigger === 'toggle'}
+		{#if take.kind === 'listening' && take.trigger === 'toggle'}
 			<Button
 				variant="outline"
 				size="sm"

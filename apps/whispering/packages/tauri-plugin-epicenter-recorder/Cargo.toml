@@ -14,8 +14,6 @@ links = "tauri-plugin-epicenter-recorder"
 tauri-plugin = { version = "2", features = ["build"] }
 
 [dependencies]
-# The folder a take is recorded into must be in the app's file system scope.
-tauri-plugin-fs = "2.4"
 cpal = "0.18.1"
 # Encodes a recording to Opus as it records (`opus.rs`); the same libopus the
 # transcription plugin decodes with, built from source (`.cargo/config.toml`).

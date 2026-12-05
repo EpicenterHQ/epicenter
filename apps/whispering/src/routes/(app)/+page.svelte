@@ -12,8 +12,7 @@
 	import { formatDuration, usage } from '#lib/feed.ts';
 	import { modelDownloads } from '#lib/model-downloads.svelte.ts';
 	import { modelsQueries, recordingsQueries, settingsQueries } from '#lib/queries.ts';
-	import { resultOf, showResult } from '#lib/take-result.ts';
-	import AddSampleButton from './AddSampleButton.svelte';
+	import { showResult } from '#lib/take-result.ts';
 	import FirstRun from './FirstRun.svelte';
 	import NeedsLine from './NeedsLine.svelte';
 	import Page from './Page.svelte';
@@ -27,10 +26,7 @@
 	/** Newest first; the list arrives oldest first. */
 	const recent = $derived((list.data ?? []).slice(-3).reverse());
 	const latest = $derived(recent[0]);
-	const latestShown = $derived.by(() => {
-		const result = latest && resultOf(dictation.result(latest.id), latest.note);
-		return result && showResult(result);
-	});
+	const latestShown = $derived(latest?.note && showResult(latest.note));
 	const stats = $derived(usage(list.data ?? []));
 	const chosen = $derived(transcriber.data);
 	const models = createQuery(() => modelsQueries.list());
@@ -112,7 +108,6 @@
 				<h2 id="latest" class="flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
 					Latest
 				</h2>
-				{#if import.meta.env.DEV}<AddSampleButton />{/if}
 				<Button variant="link" size="sm" href="/recordings">All recordings</Button>
 			</div>
 
@@ -144,7 +139,5 @@
 				</div>
 			{/if}
 		</section>
-	{:else if import.meta.env.DEV}
-		<div class="flex justify-center"><AddSampleButton /></div>
 	{/if}
 </Page>

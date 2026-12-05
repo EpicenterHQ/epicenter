@@ -1,8 +1,7 @@
 /**
- * Local transcription in the desktop app: the transcription plugin's model
- * commands (`tauri-plugin-epicenter-transcription`), through its generated
- * bindings, and the app's own `transcribe_local` (`local.rs`), which reads
- * the recording or the file, and the dictionary, in Rust.
+ * The models that transcribe on this computer: the transcription plugin's
+ * model commands (`tauri-plugin-epicenter-transcription`), through its
+ * generated bindings. Running one is Rust's (`local.rs`, for the worker).
  *
  * A model's file lives in the shared Hugging Face cache
  * (`~/.cache/huggingface/hub`), so every app on the computer that uses the
@@ -12,16 +11,13 @@ import {
 	commands,
 	type DownloadProgress,
 } from '@epicenter/transcription/bindings';
-import { Channel, invoke } from '@tauri-apps/api/core';
+import { Channel } from '@tauri-apps/api/core';
 import {
 	defineErrors,
 	extractErrorMessage,
 	type InferErrors,
 } from 'wellcrafted/error';
-import { Err, tryAsync } from 'wellcrafted/result';
-import type { Transcript } from './bindings.gen.ts';
-import { isCommandError } from './command-error.ts';
-import type { AudioSource } from './servers.ts';
+import { tryAsync } from 'wellcrafted/result';
 
 /** A model Whispering can run here, and whether its file is downloaded. */
 type LocalModel = {
@@ -35,14 +31,8 @@ type LocalModel = {
 	downloaded: boolean;
 };
 
-/** Why audio got no text here, as `LocalError` in `local.rs` says it. */
-export type LocalError =
-	| { name: 'NoAudio'; message: string }
-	| { name: 'ModelMissing'; message: string }
-	| { name: 'Failed'; message: string };
-
 const LocalFailure = defineErrors({
-	/** The command failed in a way neither `LocalError` nor the model commands name. */
+	/** A model command failed. */
 	Failed: ({ cause }: { cause: unknown }) => ({
 		message: extractErrorMessage(cause),
 		cause,
@@ -87,21 +77,4 @@ export const local = {
 	remove: (id: string) => act(() => commands.removeModel(id)),
 
 	reveal: (id: string) => act(() => commands.revealModel(id)),
-
-	/**
-	 * What `model` hears in `source`, with the dictionary applied.
-	 * `language` is the language spoken, as a two-letter code; left out to
-	 * have it detected.
-	 */
-	transcribe: (source: AudioSource, model: string, language?: string) =>
-		tryAsync({
-			try: () =>
-				invoke<Transcript>('transcribe_local', {
-					source,
-					model,
-					language: language ?? null,
-				}),
-			catch: (cause) =>
-				isCommandError<LocalError>(cause) ? Err(cause) : failed(cause),
-		}),
 };

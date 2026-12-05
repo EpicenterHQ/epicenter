@@ -86,31 +86,10 @@ and reads as `copied`. A line you add to the front matter under any other
 key stays there.
 
 `settings.json` is one flat object. A fresh install has no file and reads
-as this one, every key at its default. A save writes the keys in
-alphabetical order, and a key you add that Whispering does not know stays
-in the file:
-
-```json
-{
-	"transcription.provider": "local",
-	"transcription.local.model": "handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf",
-	"transcription.language": "",
-	"transcription.server.baseUrl": "",
-	"transcription.server.model": "",
-	"microphone": null,
-	"shortcut.toggle": "CommandOrControl+Shift+Semicolon",
-	"shortcut.hold": "",
-	"shortcut.escapeCancels": true,
-	"output.paste": false,
-	"output.pauseMedia": false,
-	"output.sounds": false,
-	"output.pill": true,
-	"recordings.keepDays": null,
-	"cleanup.enabled": false,
-	"cleanup.baseUrl": "",
-	"cleanup.model": ""
-}
-```
+every key at its default; the keys, their types and their defaults are the
+`Settings` struct in [`settings.rs`](src-tauri/src/settings.rs). A save
+writes the keys in alphabetical order, and a key you add that Whispering
+does not know stays in the file.
 
 A model's file is not here either: it is in the Hugging Face cache
 (`~/.cache/huggingface/hub`), which other apps on the computer share.
@@ -130,7 +109,7 @@ src/
     ToneIcon.svelte          the mark for how a result reads, on the pill and in the main window
     pill/                    the pill's own window; shows what the main window sends
     (app)/                   the main window (a route group: no part of any address)
-      +layout.svelte         the sidebar frame; sets the real DictationView, maps the shortcuts, tells the pill
+      +layout.svelte         the sidebar frame; sets the real DictationView, names the shortcuts to hold, tells the pill
       +page.svelte           Home: the recorder or the first run, what dictation needs, the latest take
       CommandPalette.svelte  searches grouped actions and pages with ⌘K or Ctrl+K
       navigation.ts          names and routes shared by the sidebar, settings, and palette
@@ -143,44 +122,46 @@ src/
     actions.ts               every action as an Epicenter action: the window's, run by name, and the ones only the command calls
     run.ts                   finds, checks and runs an action by name; `call` answers the command
     dictation-view.ts        what a screen may know about dictation (`DictationView`)
-    dictation.svelte.ts      live state and record → save → transcribe → clean up → deliver
-    take-result.ts           pure rules: the words for what became of a recording (`Recording`), or of a take that made none
+    dictation.svelte.ts      the microphone as Rust last said it is, its presses, and which was the latest
+    take-result.ts           pure rules: the words for what became of a recording (`Recording`), or of a press that made none (`NotRecorded`)
     take-result-samples.ts   one of every status, problem and failure, keyed by the types, for the states page
     queries.ts               the cache: TanStack Query over data/, keys, models, and microphones
     model-downloads.svelte.ts  how far each model download is, for any screen
     data/
-      recordings.ts          the rules for recordings/ (no cache)
+      recordings.ts          the recordings as Rust lists, edits and deletes them (no cache)
       text-files.ts          dictionary.txt and cleanup.md, read and written whole (no cache)
-    platform/                desktop services in individual modules, such as files.ts and recorder.ts
+    platform/                desktop services in individual modules, such as files.ts and recorder.ts (the microphones and a level meter)
     shortcut.ts              pure rules: a shortcut's keys from a key press, and as a person reads them
     shortcut-holds.svelte.ts which shortcuts are held now, and why one is not
-    sounds.ts                the notes that mark a take starting and ending
+    sounds.ts                the notes that mark a take starting and ending, played when Rust says
     languages.ts             the languages a person can say they dictate in
     loudness.ts              a microphone's level as how loud it sounds, for every meter
     feed.ts                  pure rules: a recording's time, day, search match, and how much was dictated
     transcription-server.ts  the server's address and model, and presets
 packages/                    what the app builds from, each with its own README
   recorder/                  the native recorder's TypeScript commands and types
-  tauri-plugin-epicenter-recorder/  the microphone: takes and meters
+  tauri-plugin-epicenter-recorder/  the recorder: it writes a take's audio for the host, and meters for a page
   transcription/             transcribe.cpp, and the models it runs
 src-tauri/src/
   cli.rs                     the program from a terminal: sends a call to the open app and prints its answer
   outside.rs                 the socket file the command calls through: moves lines between a caller and the page
   files.rs                   reads many files in one call, sizes a directory, opens the folder
-  recordings.rs              a note's front matter (`Recording`), and the one reader and writer of notes
+  recordings.rs              a note's front matter (`Recording`), and how a note is read, written, listed and deleted
+  microphone.rs              the microphone: its one state, what each press does, and handing a stopped recording to the worker
+  worker.rs                  finishes recordings one at a time: transcribe, clean up, deliver, write the note; owns recordings/
   keys.rs                    the Keychain
   settings.rs                settings.json: every key, type and default (`Settings`), and its one reader and writer
   dictionary.rs              pure rules: what dictionary.txt says, its hints, and how its replacements apply
-  cleanup.rs                 the one cleanup command: when it runs, what the model is told, when its answer is thrown away
+  cleanup.rs                 cleanup for the worker: when it runs, what the model is told, when its answer is thrown away
   servers.rs                 transcription and cleanup requests, with the key
   local.rs                   transcribes a recording or a file with a model on this computer
   audio.rs                   the audio both read: a recording's id, or a file's absolute path
   pill.rs                    the pill's window: a panel over every app that never takes focus
-  shortcuts.rs               holds the global shortcuts the page names
+  shortcuts.rs               holds the global shortcuts the page names, and sends each press to the microphone
   paste.rs                   presses the paste keys, when macOS allows it
   autostart.rs               asks the system to open Whispering at login
   media.rs, media/           pauses and resumes the system's media, per platform
-  main.rs                    commands, plugins, and what closing the window does
+  main.rs                    the one list of commands, plugins, and what closing the window does
 ```
 
 The layers answer different questions:
@@ -191,24 +172,32 @@ The layers answer different questions:
 | `data/` | What is a recording, and which files make one? |
 | `queries.ts` | What does the screen show now, and when does it refresh? |
 | `dictation-view.ts` | What may a screen know about a take? |
-| `dictation.svelte.ts` | What is happening right now, and what happens next? |
+| `dictation.svelte.ts` | What did Rust last say the microphone is, and which press was the latest? |
+| `microphone.rs` | Is the microphone recording, and what does this press do? |
+| `worker.rs` | What happens to a recording once it stops? |
 
 ## Decisions
 
 ### Storage
 
 - **A recording is a note and its audio, joined by id, with its time in the
-  id.** The audio is made with the recording and deleted with it, so
-  `data/recordings.ts` owns both files. Refused: a `recordedAt` field in the
-  note, which a crash before the note is written would lose.
-- **The desktop app reads every note in one Rust call (`recordings_read`).**
-  A list of hundreds of recordings takes one trip across the bridge.
-  Refused: one plugin-fs read per note.
+  id.** The audio is made with the recording and deleted with it. Refused: a
+  `recordedAt` field in the note, which a crash before the note is written
+  would lose.
+- **Rust is the one owner of `recordings/`.** The worker (`worker.rs`)
+  writes every note, and the window lists, edits and deletes recordings and
+  sweeps away old ones only through its commands (`recordings_list`,
+  `recording_edit`, `recording_delete`, `recordings_delete_older`). Each
+  takes one lock, which also guards the ids the worker has queued or is
+  working on, so no two writers meet. A list of hundreds of recordings is
+  one trip across the bridge. Refused: the page writing and removing files
+  through the file system plugin beside the worker, two writers of one
+  folder.
 - **Rust is the only reader and writer of a note, and its type is the only
   definition of one.** `recordings.rs` defines the front matter as the
-  `Recording` type; `recordings_read` answers each note parsed into
-  `{ id, recording, text }`, and `recording_write` writes one from the same
-  three. Reading is that type's own deserialising, with nothing typed out
+  `Recording` type; `recordings_list` answers each recording as
+  `{ id, note, text, audio, busy }`, its note already parsed, and `busy`
+  when the worker has it. Reading is that type's own deserialising, with nothing typed out
   a second time. TypeScript gets the type generated
   (`platform/bindings.gen.ts`, checked fresh by `cargo test`) and holds no
   front matter parser. Refused: a parser on each side, which are two
@@ -234,14 +223,13 @@ The layers answer different questions:
   problems, which every screen would have to rank again; and one
   `MicrophoneEnded` problem with the recorder's code as its reason, which
   gave `reason` a second meaning.
-- **Only what is written is in the format.** Text always goes out, even
-  when its note cannot be written: the words matter more than the note.
-  No note can say that of itself, so `TextNotSaved` (the note holds none of
-  the text) and `CleanedNotSaved` (it holds the text from before cleanup)
-  are not in the Rust type. They are a TypeScript extension of the result
-  dictation holds in memory (`Unsaved` in `take-result.ts`), take the place
-  of any other problem, and last until the app closes; the note is left as
-  its last write that landed, and reads as interrupted after a restart.
+- **Only what is written is in the format, and the views hold no
+  recording's state.** Text always goes out, even when its note cannot be
+  written: the words matter more than the note. The failed write is logged,
+  and the note is left as its last write that landed. Refused: the
+  `TextNotSaved` and `CleanedNotSaved` results the page once held in memory
+  to say so, which no note could say and which needed a second copy of
+  every recording's result in the page.
 - **A note with no `status` reads as `copied`, and no note fails to read.**
   A note written before there was a status always had its text on the
   clipboard, and whether it was pasted is not known. Front matter that is
@@ -250,18 +238,45 @@ The layers answer different questions:
   and `original` it states, or a length of 0, which no screen shows.
   Nothing on disk is rewritten to bring it up to date. A file in
   `recordings/` whose name is no recording's id is not listed.
-- **A note left `transcribing` or `cleaning` by a session that ended reads
-  as kept and `Interrupted`.** The note says so from the moment the
-  recording stops, so a crash leaves a recording that says why it has no
-  text, with Transcribe beside it. The file itself is not rewritten
-  (`resultOf` in `take-result.ts`). Transcribing a saved recording again
-  writes nothing until there is new text, so a try that fails never erases
-  the text the note holds.
-- **An edit changes only the body.** The status records how the
-  recording's text was delivered, and an edit delivers nothing, so
-  `status`, `problem`, `reason` and `original` stay as they were. Refused:
-  an edit that cleared the problem and made a `kept` or `failed` note
-  `copied`, which rewrote what happened.
+- **A note left `transcribing` or `cleaning` by a session that ended is
+  rewritten as kept and `Interrupted` when the app opens, and nothing is
+  transcribed.** The note says `transcribing` from the moment the recording
+  stops, so a crash leaves a recording that says why it has no text, with
+  Transcribe beside it. The worker marks such notes before it takes its
+  first recording, off the main thread, and keeps the text they hold.
+  Audio with no note is left as it is: a recording under way when the app
+  quit is one, finished in place by the recorder. Refused: transcribing what the last
+  session left, which would send old audio, possibly years of it, to a
+  server nobody asked.
+- **Transcribing a saved recording again leaves its note alone until
+  there is new text.** While the worker has it, `recordings_list` says
+  `busy` and the screens show it transcribing; the note is not written, so
+  quitting part way loses nothing. A try that makes no new text (the
+  server failed, heard nothing, or the step panicked) leaves the note's
+  text and front matter as they were, and the failure shows on the pill
+  alone. A recording with no text is marked as any other. The new text is
+  copied and never pasted: the person may be in another app by then. A
+  refused try (already being transcribed, or no audio) is the latest
+  take's failure, shown as any other. Refused: writing `transcribing` over
+  the note and putting it back after, which a quit in between lost.
+- **Deleting a recording cancels it.** The worker's writes refuse a
+  recording that is gone, note and audio (`Folder::update`), so a deleted
+  recording never comes back, and the worker checks it is still there
+  before the text goes out.
+- **Settings that cannot be read transcribe nothing.** A recording started
+  while `settings.json` is unreadable is still recorded, from the default
+  microphone, and is marked `failed`, with the
+  file's error as the reason, and `transcribe_file` answers that error.
+  Refused: transcribing with the defaults, which sends audio somewhere the
+  person never chose.
+- **An edit changes only the body, and waits until the recording is
+  finished.** The status records how the recording's text was delivered,
+  and an edit delivers nothing, so `status`, `problem`, `reason` and
+  `original` stay as they were. While the worker has a recording, its text
+  cannot be edited, so the worker never writes over an edit. Audio with no
+  note gets one; a recording that was deleted is refused, so an edit never
+  brings it back. Refused: an edit that cleared the problem and made a
+  `kept` or `failed` note `copied`, which rewrote what happened.
 - **Rust is the only reader and writer of `settings.json`, and its
   `Settings` struct is the only definition of the file.** `settings.rs`
   holds every key, its type and its default. The page's `Settings` type
@@ -305,7 +320,10 @@ The layers answer different questions:
   model, though cleanup still needs it.
 - **Recordings are kept forever unless a number of days is chosen.**
   `recordings.keepDays` is null or a count of days; an older recording is
-  deleted, note and audio, after the next take and when the app opens. A
+  deleted, note and audio, by the worker when the app opens and after each
+  recording it finishes, but never one still queued or being worked on.
+  The worker reads the settings afresh each time, so choosing "Forever"
+  while recordings wait deletes nothing. Only file names are read. A
   recording's age is read from its id. Choosing fewer days asks first and
   says how many recordings go. Refused: a limit by count ("the last 100")
   beside the limit by days, a second mode for the same wish.
@@ -393,16 +411,71 @@ The layers answer different questions:
   and exits 2 if the socket is missing or refuses the connection. A hidden
   start from the terminal could make macOS attribute microphone and paste
   permissions to the terminal.
-- **The microphone has one state, and a press while it opens or closes
-  leaves it alone.** `dictation.svelte.ts` tracks whether the microphone
-  is idle, opening, recording, or closing. A toggle while it opens or closes
-  answers where the microphone is headed. Refused: queueing presses, which
-  needed a separate queue alongside the microphone state.
-- **Takes are transcribed side by side and delivered in the order they
-  were made.** Each waits up to thirty seconds for the one before it, so
-  a long sentence still lands before the short one said after it. Refused:
-  delivering each take as its transcript arrives, which left the clipboard
-  holding whichever finished last.
+- **Rust holds the microphone, in one state kept in memory only: idle,
+  opening, listening or closing.** `microphone.rs` is the one place it
+  changes. One task owns the state and takes one input at a time from one
+  channel: a shortcut's press, a window's or the command's
+  (`microphone_toggle`, `microphone_cancel`), the recorder's level and
+  endings, and the answers of its own slow steps. Opening (the system's
+  permission prompt, the device) and closing (finishing the file, the
+  first note, deleting a cancelled take) run off that task, so a press
+  while the microphone opens or closes is seen at once and leaves it
+  alone, and its caller is answered what that very opening or closing
+  came to. Every change is the event `microphone`, to every window, the
+  pill's too, and `microphone_read` answers the state to a window that
+  just loaded; the windows hold no copy, so reloading the page mid-take
+  loses nothing. What a press came to is said once, as the event
+  `microphone-outcome`: the id of the recording handed to the worker, or
+  the failure of a press that left no recording with a note
+  (`NotRecorded`). Rust keeps neither, so a reload says no failure a
+  second time. Nothing of the state is on disk: after a crash the
+  microphone is idle, and what was captured is audio with no note. Refused: queueing presses, which needed a
+  separate queue alongside the microphone state; a lock around the state,
+  which a slow open would hold against every press; and the state in the
+  page, which a reload lost and which every other caller had to go
+  through.
+- **Cancel gives up on a microphone that is still opening.** Media is
+  paused before the system's permission prompt and the device, either of
+  which may never answer. Escape is not held yet then, so this is
+  `whispering cancel-recording`, the palette, or letting go of the hold
+  key: the music plays again at once, and what the device records when it
+  does answer is thrown away. A cancelled take whose audio cannot be
+  deleted is logged and shows in the list as audio with no note.
+- **Quitting mid-take plays the music again.** On exit the microphone
+  resumes what the take paused, waiting half a second at most, and the
+  recorder finishes the file, which the next launch lists as audio with no
+  note.
+- **The settings are read once, when a recording starts, and ride with
+  it.** That one reading chooses the microphone, whether media pauses and
+  the sounds play, and everything the worker does with the recording
+  after: the transcriber, cleanup and whether to paste. Changing a setting
+  mid-take changes the next take.
+- **The recording under way is not a recording yet.** Its audio grows in
+  `recordings/` from the first second, and until it stops
+  `recordings_list` leaves it out and it cannot be transcribed
+  (`Folder::record`). Listed, it could be transcribed part way, and the
+  whole of it then never would be.
+- **A stopped recording is always handed over.** The microphone calls the
+  worker itself (`Worker::finish`), which writes the note `transcribing`
+  before the press answers. A file the recorder could not finish is handed
+  over all the same, with a length of 0: the decoder reads the whole
+  seconds that reached the disk. Only a note that cannot be written leaves
+  no recording to say so, and that is the press's failure, with why the
+  microphone ended the take when it did, even when that landed while
+  the take was closing: the note is written after the recorder has
+  stopped. Cancel deletes the audio and hands nothing over.
+- **One worker finishes recordings one at a time, oldest first.** A take
+  that stops is handed over by its id, and one channel is the queue, so
+  a long sentence lands before the short one said after it with no
+  ordering code. A server request gives up after two
+  minutes, its own timeout (`servers::TIMEOUT`), so a server that never
+  answers holds the recordings after it no longer than that. A model on
+  this computer has no timeout: it cannot be stopped part way, and must
+  never run beside the next recording. Refused: transcribing side by side
+  with a thirty-second wait for the take before, which needed turns,
+  results and promises in the page; and delivering each take as its
+  transcript arrives, which left the clipboard holding whichever finished
+  last.
 - **The text always reaches the clipboard; paste at the cursor presses
   the paste keys as well.** The clipboard is never put back as it was, so
   a paste that cannot land costs one ⌘V. On a Mac the press needs the
@@ -418,11 +491,18 @@ The layers answer different questions:
 - **Media pause lasts for the take and resumes only when something was
   playing.** Whispering uses the system's media controls. On a Mac it
   cannot ask which app is playing, so it resumes the system's current
-  player when any app had sound going as the take began.
-- **The start and stop sounds mark the start and end of a take.** The
-  page plays each note through an audio output it closes when the note
-  ends. Leaving it open would count as sound playing, and media pause
-  would resume music the person had paused.
+  player when any app had sound going as the take began. Known: a take
+  started within a moment of the last stop sound can count Whispering's
+  own sound as playing, and resume a player the person had paused.
+- **The start and stop sounds mark the start and end of a take.** Rust
+  says when each is due (the event `microphone-sound`): the start sound
+  once the microphone is open, the stop sound once a kept take's file is
+  finished, and none for a cancelled take, a slip of the hold key, or a
+  microphone that would not open. The main window's page plays each note
+  through an audio output it closes when the note ends. Leaving it open
+  would count as sound playing, and media pause would resume music the
+  person had paused. Media pauses before the microphone opens and before
+  any sound of ours.
 - **Closing the window does not stop dictation on a Mac.** The window
   hides, the app stays in the Dock with its shortcuts working, and a click
   on the Dock icon brings the window back. Opened by the system at login,
@@ -445,7 +525,9 @@ The layers answer different questions:
 - **A shortcut is a chord the system holds, and hold to talk is a chord
   held down.** `settings.json` names the start-and-stop and hold-to-talk
   chords (`shortcut.toggle` and `shortcut.hold`). Rust holds them and sends
-  each press and release. The main window's layout routes each shortcut.
+  each press and release straight to the microphone (`Engine::key`), so a
+  shortcut works while the page reloads. The main window's layout only
+  names the chords to hold.
   Hold to talk has no default: the comfortable chords (⌥Space) belong to
   launchers many people run. A new shortcut is refused when it would be lost to
   typing: a key that types needs Control or Command, and Shift alone is
@@ -463,23 +545,23 @@ replacements to the transcript before Whispering saves it. The cleanup model
 then gets more time for longer takes, up to 15 seconds. The replacements
 apply again so the model cannot undo them.
 
-- **Everything between the audio and the text to deliver is Rust's.** A
-  transcription (`servers.rs`, `local.rs`) reads `dictionary.txt` itself,
-  sends its words as hints, and answers the model's words beside the text
-  with the replacements applied (`Transcript`, from `dictionary.rs`).
-  `cleanup` (`cleanup.rs`) is one command given only the text: it reads the
-  settings, the prompt, the dictionary and the key when it runs, and
-  answers one result, `cleaned` with the text, `skipped` when the model was
-  not asked and nothing is wrong, or `notCleaned` with the cause's own
-  message. A `settings.json` that cannot be read is `notCleaned` and says
-  so, never a silent skip. `dictation.svelte.ts` calls the two and
-  delivers, and the note says `cleaning` meanwhile when cleanup is turned
-  on.
-  The types and the built-in prompt reach TypeScript generated
-  (`platform/bindings.gen.ts`). Refused: the rules in TypeScript as well,
-  which is two dictionaries to keep the same; and the page passing the
-  server, the prompt or the hints, which made the page read what only
-  Rust uses.
+- **Everything after the microphone is Rust's.** A transcription
+  (`servers.rs`, `local.rs`) reads `dictionary.txt` itself, sends its words
+  as hints, and answers the model's words beside the text with the
+  replacements applied (`Transcript`, from `dictionary.rs`). Cleanup
+  (`clean_with` in `cleanup.rs`) is given the text and the settings read
+  when the recording started; it reads the prompt, the dictionary
+  and the key when it runs, and answers one result, `cleaned` with the
+  text, `skipped` when the model was not asked and nothing is wrong, or
+  `notCleaned` with the cause's own message. A `settings.json` that could
+  not be read is `notCleaned` and says so, never a silent skip. The worker
+  (`worker.rs`) calls the two, delivers, and writes each step to the note;
+  the note says `cleaning` meanwhile when cleanup will ask a model.
+  `whispering transcribe-file` goes through the same worker
+  (`transcribe_file`), in turn. Refused: the rules in TypeScript as well,
+  which is two dictionaries to keep the same; and the page choosing the
+  transcriber or passing the server, the prompt or the hints, which made
+  the page read what only Rust uses.
 
 - **Cleanup fixes the text and never reshapes it.** One prompt, run the
   same way on every transcript, whatever app it is going into. Refused: reading
@@ -528,13 +610,14 @@ apply again so the model cannot undo them.
 
 - **A main-window screen reads dictation and changes a take through one
   `DictationView` from context.** The recording detail uses
-  `transcribe(id)` and `forget(id)` for saved takes.
-  The layout calls `dictation.hold` directly for hold-to-talk key presses
-  and releases. The view may import types from `dictation.svelte.ts` so
-  failure names come from the errors that define them.
+  `transcribe(id)` for saved takes; deleting one cancels it in Rust.
+  The view's `take()` is the microphone as Rust last said it is, with its
+  level and whether it hears only silence while it listens; the shortcuts
+  never pass through the page. Failure names come from where they are
+  defined: Rust's `NotRecorded`, and `dictation.svelte.ts`'s own error.
   `actions.ts` defines each action in one of two records. A window action
   takes no input, and a screen, a shortcut or the palette runs it by name
-  through `perform`, which answers nothing. The pill reads the state sent
+  through `perform`, which answers nothing. The pill reads the outcome sent
   by the main window and sends back the name of the action to run. An outside
   action takes input, and only the `whispering` command or an agent runs it,
   through `call`: `transcribe-file` answers a
@@ -558,13 +641,17 @@ apply again so the model cannot undo them.
   the alert in the reading pane. The main window is often
   hidden while a person dictates into another app, so a toast there is
   unseen or repeats the pill. What became of a recording is its
-  `Recording`, the value its note holds: dictation sets it in memory the
-  moment it is known (`result(id)`) and writes it to the note, and a screen
-  shows the one in memory, else the note's (`resultOf`). `outcome()` reads
-  the latest take's, so an earlier take that finishes later never covers
-  a newer one's failure. A take that made no recording has only its
-  failure, with its name, message and optional `fix` (a link into
-  Settings). `showResult` in
+  `Recording`, the value its note holds: the worker writes it at each step
+  and emits `recordings-changed` with the recording's id and nothing else
+  (a retention sweep emits one event with no id, however many it deleted),
+  and every screen reads the note again. The pill shows the latest take
+  this session (`latest()` in `dictation.svelte.ts`: an id, or the failure
+  of a take that made no recording), so an earlier take that finishes
+  later never covers a newer one's failure, and yesterday's result never
+  shows at launch. A take that made no recording has only its
+  failure, as Rust says it: its name, the cause's message, and why the
+  microphone ended the take when it did; a missing microphone links to
+  its settings. `showResult` in
   `take-result.ts` is the one function that words a result, as a tone, a
   few words, the reason and the fix, and every surface draws from it. The
   pill shows the words with the reason under them: a clean delivery steps
@@ -586,17 +673,13 @@ apply again so the model cannot undo them.
   recordings that could not be deleted are one of Home's needs. A result
   is in the note, so it is still on its recording after a restart; only
   audio whose note was never written says "No transcript". Toasts are for
-  what a person clicked in the main
-  window, such as Copy in the palette or saving a setting. With the pill
-  turned off nothing floats, a take says nothing outside the main window,
-  and its result is still on its recording. A caller outside the page
-  gets the same answer a screen gets. Refused: a toast per outcome from
-  the layout, which needed a notice listener and worded each outcome a
-  second time; showing the pill for failures when it is turned off, which
-  is the pill a person said they did not want; and keeping the result in
-  memory alone, which left a recording with no text saying only
-  "No transcript" after a restart, whether or not transcribing it was
-  tried.
+  what a person clicked in the main window, such as Copy in the palette
+  or saving a setting. A caller outside the page gets the same answer a
+  screen gets. Refused: a toast per outcome from the layout, which needed
+  a notice listener and worded each outcome a second time; and keeping
+  the result in memory alone, which left a recording with no text saying
+  only "No transcript" after a restart, whether or not transcribing it
+  was tried.
 - **A shown reason is one short sentence, and the banner is at most two
   lines.** A result is a title and at most one reason, short enough for
   one line at the banner's width (about 60 characters). `take-result.ts` holds each
@@ -604,9 +687,8 @@ apply again so the model cannot undo them.
   reason under it is the recording's `reason`, the cause's own message,
   or ours for a problem that has none, such as the microphone's. A
   recording has one problem and so one reason. When the microphone ended a take and
-  finishing or saving the recording then failed, the reason is the
-  microphone's cause alone and the step's own message goes to the
-  console. "Audio kept" is true there too: the recorder never
+  saving the recording then failed, the reason is the
+  microphone's cause alone. "Audio kept" is true there too: the recorder never
   deletes what reached the disk, so the take stays as audio with no note.
   Text Whispering does not word
   (a server's or the system's error) can run longer: the banner cuts it
@@ -666,9 +748,25 @@ apply again so the model cannot undo them.
   on the computer, so removing the model brings the panel back. Refused: a
   wizard of steps, and a "set up" flag in `settings.json`, which can
   disagree with what is on disk.
+- **Every window can call every app command, and one list names them.**
+  `commands()` in `main.rs` is the one list: it is what the app registers
+  and what the page's bindings (`platform/bindings.gen.ts`) are generated
+  from, so a command cannot be registered without being typed. The app
+  declares no command permissions (`build.rs` passes no `AppManifest` and
+  there is no `permissions/` directory), and Tauri then lets a local
+  window call any app command and refuses them all to a remote page. The
+  capabilities grant only the core's and the plugins' permissions, which
+  stay per window: the pill gets events and no file system, recorder or
+  clipboard. Refused: a permission per command and a smaller set for the
+  pill, which named each command in four places (`main.rs`, `build.rs`, a
+  capability and a generated file) with a test to keep them equal, to
+  fence off a window that loads the app's own page.
+- **The pill is always on.** It is the one place a take's failure is shown while the person works in another app.
 - **The pill is its own window, and the main window tells it what to show.**
-  Dictation runs once, in the main window, which sends the pill its state
-  about twenty times a second; the pill sends back Stop, Cancel and clicks.
+  Rust holds the microphone, and the pill hears it from Rust as every
+  window does (`microphone`). The main window sends the latest take's
+  outcome when it changes and when the pill's page starts listening. The
+  pill sends back Stop, Cancel and clicks.
   On a Mac the window is a non-activating panel, so pressing Stop never
   pulls Whispering over the app being dictated into. Refused: a plain
   always-on-top window, which activates the app on every click, and a
@@ -685,8 +783,8 @@ apply again so the model cannot undo them.
   The files are local, so a full refresh is cheap and never misses a screen.
   Refused: a list of queries to refresh on each mutation, which goes stale as
   screens are added.
-- **The data modules have no tests but for a rule; using the app checks
-  them.** Each is a short mapping from a call to a file, and the one rule
-  among them, that an edit changes only the body, has
-  `data/recordings.test.ts`. Refused: in-memory file systems and
-  factories to test them, about 185 lines that only tested themselves.
+- **The data modules have no tests; using the app checks them.** Each is
+  a short mapping from a call to a Rust command, and the rules behind the
+  commands are Rust's, tested there with a temporary folder. Refused:
+  in-memory file systems and factories to test them, about 185 lines that
+  only tested themselves.

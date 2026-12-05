@@ -20,9 +20,10 @@ use crate::{
     files, keys,
 };
 
-/// How long a transcription may take in all: a long recording on a slow
-/// server takes minutes.
-const TIMEOUT: Duration = Duration::from_secs(5 * 60);
+/// How long a transcription request may take in all, as the request's own
+/// timeout. One worker transcribes every recording in turn, so a server that
+/// never answers holds the recordings after it this long and no longer.
+pub const TIMEOUT: Duration = Duration::from_secs(2 * 60);
 /// How long reaching the server may take.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 /// How much of a body that is not JSON an error quotes.
@@ -30,7 +31,7 @@ const EXCERPT: usize = 200;
 
 /// Why a server gave no text. The page switches on `name`; `message`
 /// says it for a person. No variant carries the API key.
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Serialize, specta::Type)]
 #[serde(tag = "name")]
 pub enum ServerError {
     /// The audio is not there to send, or its path is not absolute.
@@ -65,8 +66,7 @@ impl ServerError {
 /// The dictionary's words are sent as the request's `prompt`, words the
 /// server should spell as written, and its replacements apply to the text
 /// that comes back. The server's key, when one is kept, goes as a bearer
-/// token.
-#[tauri::command]
+/// token. The worker calls it (`worker.rs`); the page never does.
 pub async fn transcribe<R: Runtime>(
     app: AppHandle<R>,
     source: AudioSource,
@@ -103,6 +103,7 @@ pub async fn transcribe<R: Runtime>(
         key.as_deref(),
         audio,
         &path,
+        TIMEOUT,
     )
     .await?;
     Ok(dictionary.transcript(original))
@@ -147,7 +148,8 @@ async fn post(
 }
 
 /// Post `audio`, read from `path`, under its file name to `endpoint`, with `prompt` when given,
-/// and read the answer.
+/// and read the answer, giving up after `timeout`.
+#[allow(clippy::too_many_arguments)]
 async fn send(
     endpoint: &str,
     model: &str,
@@ -156,10 +158,11 @@ async fn send(
     key: Option<&str>,
     audio: Vec<u8>,
     path: &std::path::Path,
+    timeout: Duration,
 ) -> Result<String, ServerError> {
     let client = reqwest::Client::builder()
-        .timeout(TIMEOUT)
-        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(timeout)
+        .connect_timeout(timeout.min(CONNECT_TIMEOUT))
         .build()
         .map_err(unreachable(endpoint))?;
     let file = reqwest::multipart::Part::bytes(audio)
@@ -355,6 +358,33 @@ pub mod tests {
         );
     }
 
+    /// The rule the worker leans on: a transcription server that accepts the
+    /// request and never answers is given up on at the request's own timeout,
+    /// so the recordings after it wait no longer than that.
+    #[test]
+    fn a_transcription_that_does_not_answer_in_time_is_given_up_on() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let endpoint = endpoint(&format!("http://{}/v1", listener.local_addr().unwrap()));
+        let started = std::time::Instant::now();
+        let answered = tauri::async_runtime::block_on(send(
+            &endpoint,
+            "whisper-1",
+            None,
+            None,
+            None,
+            b"AUDIO".to_vec(),
+            std::path::Path::new("/r/a.webm"),
+            Duration::from_millis(100),
+        ));
+        assert_eq!(
+            answered,
+            Err(ServerError::Unreachable {
+                message: format!("{endpoint} did not answer in time.")
+            })
+        );
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
+
     #[test]
     fn a_refused_key_is_unauthorized() {
         let body =
@@ -463,6 +493,7 @@ pub mod tests {
             key,
             b"AUDIO".to_vec(),
             std::path::Path::new("/r/a.webm"),
+            TIMEOUT,
         ))
     }
 
@@ -502,6 +533,7 @@ pub mod tests {
             None,
             b"AUDIO".to_vec(),
             std::path::Path::new("/r/a.webm"),
+            TIMEOUT,
         ));
         assert_eq!(sent, Ok("Hi.".to_string()));
         let request = request.recv().unwrap();

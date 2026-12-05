@@ -1,72 +1,23 @@
 /**
- * The recorder in the desktop app: the native recorder plugin
- * (`tauri-plugin-epicenter-recorder`). It writes `recordings/<id>.webm` in
- * the app's local data directory a second at a time, so a crash keeps the
- * audio up to the cut.
+ * The microphones in the desktop app, from the native recorder plugin
+ * (`tauri-plugin-epicenter-recorder`): which are connected, and one's
+ * level. Recording itself is Rust's (`microphone.rs`).
  */
-import {
-	commands,
-	type EndedReason,
-	type RecordingSignal,
-} from '@epicenter/recorder/native';
+import { commands, type RecordingSignal } from '@epicenter/recorder/native';
 import { Channel } from '@tauri-apps/api/core';
-import { appLocalDataDir } from '@tauri-apps/api/path';
 
-export type {
-	EndedReason,
-	Input,
-	RecorderError,
-	StoppedRecording,
-} from '@epicenter/recorder/native';
+export type { Input } from '@epicenter/recorder/native';
 
-/**
- * A level above this is sound. A microphone that sends nothing louder (a
- * muted one, or one that sends digital silence, about -91 dB) is worth
- * pointing out.
- */
-export const HEARD = 0.0005;
-
-/** A channel that hands each level the recorder sends to `onLevel`, and anything else to `onOther`. */
-function levelChannel(
-	onLevel: (level: number) => void,
-	onOther: (
-		signal: Extract<RecordingSignal, { kind: 'ended' }>,
-	) => void = () => {},
-) {
+/** A channel that hands each level the recorder sends to `onLevel`. */
+function levelChannel(onLevel: (level: number) => void) {
 	const channel = new Channel<RecordingSignal>();
 	channel.onmessage = (signal) => {
 		if (signal.kind === 'level') onLevel(signal.level ?? 0);
-		else onOther(signal);
 	};
 	return channel;
 }
 
 export const recorder = {
-	/**
-	 * Start recording `id` from `device`. `onLevel` hears its level, from 0 to
-	 * 1, about twenty times a second while it captures. `onEnded` hears a
-	 * capture that ends on its own (a microphone unplugged); what was captured
-	 * is still there for `stop` to finish.
-	 */
-	async start(
-		id: string,
-		{
-			device,
-			onEnded,
-			onLevel,
-		}: {
-			device: string | null;
-			onEnded: (reason: EndedReason) => void;
-			onLevel: (level: number) => void;
-		},
-	) {
-		const signals = levelChannel(onLevel, (signal) => onEnded(signal.reason));
-		return commands.start(await appLocalDataDir(), id, device, signals);
-	},
-
-	/** Finish the recording in place; answers its id and length. */
-	stop: () => commands.stop(),
-
 	/** The microphones connected now. Opens nothing. */
 	inputs: () => commands.inputs(),
 

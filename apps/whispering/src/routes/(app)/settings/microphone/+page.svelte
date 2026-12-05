@@ -6,7 +6,8 @@
 -->
 <script lang="ts">
 	import { getDictation } from '#lib/dictation-view.ts';
-	import { HEARD, recorder } from '#lib/platform/recorder.ts';
+	import { HEARD } from '#lib/platform/bindings.gen.ts';
+	import { recorder } from '#lib/platform/recorder.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { microphonesQueries, settingsQueries } from '#lib/queries.ts';
 	import LevelMeter from '../../../LevelMeter.svelte';
@@ -26,9 +27,11 @@
 	let heard = $state(false);
 	let meterError = $state<string>();
 
+	const idle = $derived(dictation.take().kind === 'idle');
+
 	// Listen to the chosen microphone while the page is open and nothing records.
 	$effect(() => {
-		if (dictation.take().kind !== 'idle') return;
+		if (!idle) return;
 		const device = microphone ?? null;
 		level = 0;
 		heard = false;
@@ -60,14 +63,14 @@
 	</SettingsRow>
 	<SettingsRow
 		label="Level"
-		description={dictation.take().kind !== 'idle'
+		description={!idle
 			? 'Recording now; the level shows on Home and the pill.'
 			: heard
 				? 'This microphone hears you.'
 				: 'Say something: the bars should move.'}
 		error={meterError}
 	>
-		{#if dictation.take().kind === 'idle' && !meterError}
+		{#if idle && !meterError}
 			<LevelMeter {level} class="w-24 text-primary" />
 		{/if}
 	</SettingsRow>

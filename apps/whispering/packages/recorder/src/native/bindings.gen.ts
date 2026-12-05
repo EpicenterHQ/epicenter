@@ -18,26 +18,6 @@ export const commands = {
 	openMeter: (device: string | null, levels: Channel<RecordingSignal>) => typedError<string, RecorderError>(__TAURI_INVOKE("plugin:epicenter-recorder|open_meter", { device, levels })),
 	/**  Close the meter `id` this window opened, releasing its microphone. */
 	closeMeter: (id: string) => typedError<null, RecorderError>(__TAURI_INVOKE("plugin:epicenter-recorder|close_meter", { id })),
-	/**
-	 *  Start recording the take `id` for the folder `folder` (`allowed_folder`),
-	 *  from the microphone whose id is `device` or the system default. Its level
-	 *  arrives on `signals` while it captures, and so does an ending nobody asked
-	 *  for.
-	 *
-	 *  `id` must be one plain name, with nothing at `recordings/<id>.webm` in
-	 *  the folder. The take is recorded there, written a second at a time;
-	 *  `stop` finishes it in place. Microphone access is asked for before the
-	 *  device is resolved. A refusal opens nothing.
-	 */
-	start: (folder: string, id: string, device: string | null, signals: Channel<RecordingSignal>) => typedError<null, RecorderError>(__TAURI_INVOKE("plugin:epicenter-recorder|start", { folder, id, device, signals })),
-	/**
-	 *  Stop the recording this window started and finish its take in place at
-	 *  `recordings/<id>.webm`; answers its id and how long it plays. Finishing
-	 *  writes the last second, the Cues, and the length, so it takes the same
-	 *  few milliseconds for a recording of any length. A take that could not
-	 *  be written to its end is left as it is, and the answer is `Failed`.
-	 */
-	stop: () => typedError<StoppedRecording, RecorderError>(__TAURI_INVOKE("plugin:epicenter-recorder|stop")),
 };
 
 /* Types */
@@ -152,16 +132,6 @@ export type RecordingSignal =
 { kind: "level"; level: number | null } |
 /**  The host ended the capture on its own, and why. */
 { kind: "ended"; reason: EndedReason };
-
-/**
- *  What `stop` answers once the take is finished at `recordings/<id>.webm`
- *  and the microphone released: the recording's id and how long it plays.
- */
-export type StoppedRecording = {
-	/**  The id the page started it with. */
-	id: string,
-	durationMs: number,
-};
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ data: T; error: null } | { data: null; error: E }> {

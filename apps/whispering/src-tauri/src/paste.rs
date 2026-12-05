@@ -1,5 +1,5 @@
 //! Paste at the cursor: press the paste keys (⌘V on a Mac, Ctrl+V
-//! elsewhere) in whatever app is in front, after the page has put the text
+//! elsewhere) in whatever app is in front, after the worker has put the text
 //! on the clipboard. The clipboard is always written first and never
 //! restored, so a paste that does not land costs the person one ⌘V.
 //!
@@ -64,6 +64,7 @@ const ACCESSIBILITY_SETTINGS: &str =
 /// Whether a paste can land: on a Mac, whether Accessibility is granted now.
 /// Windows and Linux need no permission.
 #[tauri::command]
+#[specta::specta]
 pub fn paste_allowed() -> bool {
     #[cfg(target_os = "macos")]
     // SAFETY: a C function that takes nothing and reads the process's grant.
@@ -76,6 +77,7 @@ pub fn paste_allowed() -> bool {
 /// lists Whispering under Accessibility, and System Settings opens there.
 /// Elsewhere there is nothing to allow.
 #[tauri::command]
+#[specta::specta]
 pub fn paste_ask<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
@@ -95,8 +97,8 @@ pub fn paste_ask<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
 }
 
 /// Press the paste keys in the app in front. Refused when macOS has not
-/// allowed it, since the press would be dropped without a word.
-#[tauri::command]
+/// allowed it, since the press would be dropped without a word. The worker
+/// calls it after the text is on the clipboard (`worker.rs`).
 pub async fn paste() -> Result<(), String> {
     if !paste_allowed() {
         return Err("macOS has not allowed pasting.".to_string());

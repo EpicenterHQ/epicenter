@@ -25,7 +25,7 @@
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { formatDuration } from '#lib/feed.ts';
 	import { queryClient, recordingsMutations } from '#lib/queries.ts';
-	import { resultOf, showResult } from '#lib/take-result.ts';
+	import { showResult } from '#lib/take-result.ts';
 	import ToneIcon from '../../ToneIcon.svelte';
 	import ResultAlert from '../ResultAlert.svelte';
 
@@ -44,10 +44,7 @@
 	const audioUrl = $derived(audio && recordings.audioUrl(recording.id, audio));
 
 	const transcript = $derived(draft ?? recording.text);
-	const shown = $derived.by(() => {
-		const result = resultOf(dictation.result(recording.id), recording.note);
-		return result && showResult(result);
-	});
+	const shown = $derived(recording.note && showResult(recording.note));
 	const transcribing = $derived(shown?.tone === 'busy');
 	const when = $derived(
 		recording.at?.toLocaleString(undefined, {
@@ -71,8 +68,6 @@
 			return;
 		}
 		saveError = undefined;
-		// The note holds the edit now, so it is what shows, not what dictation held.
-		dictation.forget(recording.id);
 		if (draft === submitted) draft = undefined;
 	}
 
@@ -94,8 +89,8 @@
 			title: 'Delete this recording?',
 			description: "Its audio and transcript are deleted from this app's data folder.",
 			confirm: { text: 'Delete', variant: 'destructive' },
+			// Deleting a recording being transcribed cancels it (`worker.rs`).
 			onConfirm: async () => {
-				dictation.forget(recording.id);
 				const deleted = await runMutation(queryClient, recordingsMutations.delete, { id: recording.id });
 				if (deleted.error) return toastOnError(deleted, 'Could not delete the recording');
 				await goto('/recordings', { replace: true, reset: false });

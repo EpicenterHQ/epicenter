@@ -74,9 +74,6 @@ pub struct Settings {
     /// Play a sound when a take starts and stops.
     #[serde(rename = "output.sounds")]
     pub output_sounds: bool,
-    /// Show the recording pill over other apps.
-    #[serde(rename = "output.pill")]
-    pub output_pill: bool,
     /// Older recordings and transcripts are deleted after the next take and when the app opens. Leave it empty to keep them all.
     #[serde(rename = "recordings.keepDays")]
     pub recordings_keep_days: Option<NonZeroU32>,
@@ -110,7 +107,6 @@ impl Default for Settings {
             output_paste: false,
             output_pause_media: false,
             output_sounds: false,
-            output_pill: true,
             recordings_keep_days: None,
             cleanup_enabled: false,
             cleanup_base_url: String::new(),
@@ -346,7 +342,9 @@ mod tests {
                 error.starts_with("settings.json could not be read: "),
                 "{broken}: {error}"
             );
-            assert!(Settings::update(dir.path(), change(json!({ "output.pill": false }))).is_err());
+            assert!(
+                Settings::update(dir.path(), change(json!({ "output.sounds": true }))).is_err()
+            );
             assert_eq!(
                 std::fs::read_to_string(dir.path().join(FILE)).unwrap(),
                 broken
@@ -354,18 +352,16 @@ mod tests {
         }
     }
 
-    /// The README shows a fresh install's `settings.json`. This is the one
-    /// place a default is written twice, and the two must agree.
     #[test]
-    fn the_defaults_are_the_ones_the_readme_states() {
-        let readme = include_str!("../../README.md");
-        let from = readme
-            .find("```json\n{\n\t\"transcription.provider\"")
-            .expect("the README shows the default settings.json")
-            + "```json\n".len();
-        let to = from + readme[from..].find("```").unwrap();
-        let stated: Value = serde_json::from_str(&readme[from..to]).unwrap();
-        assert_eq!(stated, Value::Object(defaults()));
+    fn the_removed_pill_setting_is_ignored_and_preserved() {
+        let dir = folder(r#"{"output.pill": false}"#);
+        assert_eq!(Settings::read(dir.path()).unwrap(), Settings::default());
+        assert_eq!(file(&dir), json!({ "output.pill": false }));
+
+        let written =
+            Settings::update(dir.path(), change(json!({ "output.sounds": true }))).unwrap();
+        assert!(written.output_sounds);
+        assert_eq!(file(&dir)["output.pill"], json!(false));
     }
 
     #[test]

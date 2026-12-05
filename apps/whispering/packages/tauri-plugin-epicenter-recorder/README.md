@@ -1,80 +1,84 @@
 # tauri-plugin-epicenter-recorder
 
-Whispering's desktop microphone. It lists the inputs, reads one's level, and
-records: a page in the shell opens no microphone of its own.
+Whispering's desktop microphone. It lists the inputs and reads one's level
+for a page, and records for the host: a page in the shell opens no
+microphone of its own, and records nothing.
 A recording is written at its final path a second at a time
 (Whispering's [`AGENTS.md`](../../AGENTS.md)):
-`start` creates `recordings/<id>.webm` in Whispering's folder and encodes
+`record` creates `recordings/<id>.webm` in Whispering's folder and encodes
 the microphone into it as Opus as it captures, a second at a time, and
-`stop` finishes it there. The plugin never deletes a recording's audio. A
-quit or a closed window finishes it. A crash keeps the audio up to the cut. A
+`finish` finishes it there. The plugin never deletes a recording's audio. A
+quit finishes it. A crash keeps the audio up to the cut. A
 recording adds no Close or Quit warning.
 
 A microphone is opened at the rate it already runs at, never another: on
 macOS a stream at another rate changes the device's rate for every app using
 it, and leaves it changed. The writer converts to 16 kHz.
 
-A page reaches it through `@epicenter/recorder`.
+A page reaches the inputs and the meter through `@epicenter/recorder`. The
+host records with two plain Rust functions, `record` and `finish`, and no
+commands: the recording is no window's, so no page can stop it and no page's
+reload or closing finishes it. Whispering records this way
+(`microphone.rs`).
 
 ## Layout
 
 | Path | What it is |
 | --- | --- |
-| `src/recorder.rs` | The CPAL pipeline: a non-blocking audio callback, a bounded queue, and a writer thread that converts to 16 kHz, encodes and writes as it captures. One recording at a time, owned by the window that started it. |
+| `src/recorder.rs` | The CPAL pipeline: a non-blocking audio callback, a bounded queue, and a writer thread that converts to 16 kHz, encodes and writes as it captures. One recording at a time, the host's. |
 | `src/rate.rs` | The conversion from the microphone's rate to the recording's 16 kHz, on the writer thread. |
 | `src/opus.rs` | The encoder: 20 ms at a time, to Opus at 24 kbps, as the recording arrives. |
 | `src/webm.rs` | The WebM it is written in, a whole second at a time (`LiveWebm`), and how it is finished at Stop. |
 | `src/meter.rs` | A microphone opened for its level only, closed by its page or with it, or on its own when its stream dies or its page stops hearing it. |
 | `src/permission.rs` | Microphone access through AVFoundation, asked before any microphone opens. |
-| `src/commands.rs` | `inputs`, `open_meter`, `close_meter`, `start`, and `stop`, including path checks and directory creation for a new take. |
+| `src/commands.rs` | `inputs`, `open_meter` and `close_meter`, and the path checks and directory creation for a new take. |
+| `src/lib.rs` | The plugin, and the host's `record` and `finish`. |
 | `src/ended.rs`, `src/error.rs` | Why a capture ended on its own, and the refusals a page switches on by `name`. |
 | `../recorder/src/native/bindings.gen.ts` | TypeScript commands and types, generated from the plugin into `@epicenter/recorder`. Do not edit. |
 
 ## Installing it in a shell
 
-Install it beside `tauri-plugin-fs`, whose scope says which folders it may
-record into: the default folder the shell allows at start, and one the
-person picks in the folder dialog. The plugin makes `recordings/` in the
-folder when it first records there.
-
 ```rust
 tauri::Builder::default()
-    .plugin(tauri_plugin_fs::init())
     .plugin(tauri_plugin_epicenter_recorder::init())
 ```
 
-Give the recording window `epicenter-recorder:default`. It needs no event permission: levels and an
-ending arrive on the channel the page passes to `open_meter` or `start`.
+Give the window that lists microphones or shows a meter
+`epicenter-recorder:default`. It needs no event permission: levels arrive on
+the channel the page passes to `open_meter`.
 
-## Commands
+## Commands, for a page
 
 A page names a microphone by the id `inputs` answers, cpal's `DeviceId` as
 text (`coreaudio:<device UID>` on macOS), which stays the same across
-launches and reconnections. To record, it names its folder by its absolute
-path and the recording's id, one plain name (`A-Z a-z 0-9 - _`). A folder
-the file system scope does not allow is refused.
+launches and reconnections.
 
 | Command | What it does |
 | --- | --- |
 | `inputs()` | Lists the input devices connected now as `{ id, name, isDefault }`. Opens nothing, so it needs no microphone permission. |
 | `open_meter(device, levels)` | Opens the microphone with id `device`, or the system default, and sends its level on `levels` until `close_meter(id)`, or until the window's page reloads or the window is destroyed. Nothing is recorded. Answers the meter's `id`. |
 | `close_meter(id)` | Closes a meter. Only the window that opened it may close it. |
-| `start(dir, id, device, signals)` | Records `recordings/<id>.webm` in the folder `dir`, from the microphone with id `device` or the system default, and sends its level on `signals` while it captures. Answers nothing. |
-| `stop()` | Finishes the recording this window started at its path and answers `{ id, durationMs }`. It takes the same few milliseconds for a recording of any length. When what was captured cannot be finished, it says so, and what reached the disk stays at its path as it is. Only the window that started it may stop it. |
 
-`start` refuses before it opens anything:
+## Recording, for the host
 
-- `Refused`: the folder path is relative or outside the file system scope,
-  the id is invalid, `recordings/` is a symbolic link, or the audio path is
-  already occupied.
+| Function | What it does |
+| --- | --- |
+| `record(app, folder, id, device, signals)` | Records `recordings/<id>.webm` in `folder`, the host's own, from the microphone with id `device` or the system default, and calls `signals` with its level while it captures. It makes `recordings/` when it first records there. It blocks while a person not yet asked answers the system's microphone prompt, so it is called off the main thread. |
+| `finish(app)` | Finishes the recording at its path and answers `{ id, duration_ms }`. It takes the same few milliseconds for a recording of any length. When what was captured cannot be finished, it says so, and what reached the disk stays at its path as it is. |
+
+The id is one plain name (`A-Z a-z 0-9 - _`). `record` refuses before it
+opens anything:
+
+- `Refused`: the id is invalid, `recordings/` is a symbolic link, or the
+  audio path is already occupied.
 - `PermissionDenied`: macOS does not allow Epicenter the microphone.
 - `InputUnavailable`: no microphone with the id `device` is connected.
   Another is never opened in its place. `open_meter` refuses the same way.
 - `Busy`: another recording holds the host's one recorder.
 
-`signals` carries `{ kind: 'ended', reason }` once if the capture ends on its own: the
+`signals` hears `Ended { reason }` once if the capture ends on its own: the
 microphone went away, permission was withdrawn, the stream failed, or the
-file could not be written. What was captured stays the owner's to `stop`.
+file could not be written. What was captured stays the host's to `finish`.
 
 ## The take
 
@@ -99,7 +103,7 @@ the exact length:
   size, the Duration, and the Cues' place are left unstated (a Void holds
   each place) until the recording is finished.
 
-`stop` finishes the take in place: the last second from memory, its last
+`finish` finishes the take in place: the last second from memory, its last
 packet's padding trimmed (DiscardPadding), then the Cues, the Duration, and
 last the Segment's size, each flushed to the disk first, so a file whose
 Segment states its size is finished. It takes the same few milliseconds for
@@ -107,15 +111,13 @@ a recording of any length.
 
 A write the disk refuses (it is full, or its volume went) ends the capture
 with `storageFailed`, and the second it was writing is cut back off the
-file; `stop` then finishes what reached it. If even that cannot be
-written, `stop` says so and the file stays as it is.
+file; `finish` then finishes what reached it. If even that cannot be
+written, `finish` says so and the file stays as it is.
 
 The recording is finished, never deleted, when:
 
-- the page that started it begins to reload (`on_page_load`), or its window is
-  destroyed, so no page is left to stop it;
 - the app exits;
-- `stop` is called after the capture ended on its own.
+- `finish` is called after the capture ended on its own.
 
 A process that ends before any of those leaves the file with every whole
 second but the one held in memory, perhaps a torn second at its end, and no
@@ -140,10 +142,10 @@ make happens before a stream is built, and a meter's lifecycle is driven with
 a stand-in worker.
 
 Microphone access is the plugin's own (`src/permission.rs`): `open_meter` and
-`start` ask macOS before they resolve a device, for every caller. A person not
+`record` ask macOS before they resolve a device, for every caller. A person not
 yet asked sees the system prompt; a denial is `PermissionDenied` and nothing
 opens. `inputs` asks for nothing.
 
 If the page leaves while permission is pending, granting it does not open a
-microphone for that page. Both meter opening and recording start recheck page
-ownership after permission, before resolving a device.
+meter for that page: opening rechecks which page asked after permission,
+before resolving a device.

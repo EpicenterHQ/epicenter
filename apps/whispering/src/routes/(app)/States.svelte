@@ -26,10 +26,10 @@
 	});
 
 	/** The sample as the list would read it from its files. */
-	const savedOf = ({ label, note, text }: RecordingSample): SavedRecording => ({
+	const savedOf = ({ label, recording, text }: RecordingSample): SavedRecording => ({
 		id: label,
 		at: new Date(now),
-		note,
+		note: recording,
 		text,
 		audio: `recordings/${label}.webm`,
 	});
@@ -53,11 +53,11 @@
 		<div
 			class="grid grid-cols-[repeat(auto-fill,16rem)] justify-center gap-x-8 gap-y-4 rounded-lg bg-linear-to-br from-sky-200 via-neutral-300 to-neutral-600 p-6"
 		>
-			{#each takes as { label, take, silent } (label)}
+			{#each takes as { label, take } (label)}
 				<div class="flex flex-col gap-1">
 					<span class="text-xs text-neutral-800">{label}</span>
 					<div class="flex h-10 w-64 items-center justify-center outline-1 outline-neutral-800/30 outline-dashed">
-						<Pill {take} {level} {silent} />
+						<Pill take={take.kind === 'listening' ? { ...take, level } : take} />
 					</div>
 				</div>
 			{/each}
@@ -84,7 +84,7 @@
 				<ResultAlert {shown} ondismiss={() => {}} banner />
 				<!-- A take that made no recording has no row. -->
 				{#if sample}
-					<RecordingRow recording={savedOf(sample)} result={sample.recording} copy class="border border-dashed" />
+					<RecordingRow recording={savedOf(sample)} copy class="border border-dashed" />
 				{/if}
 			</div>
 		{/each}
