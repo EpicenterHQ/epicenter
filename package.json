@@ -26,7 +26,6 @@
 		"catalog": {
 			"@types/bun": "^1.4.5",
 			"typescript": "6.0.3",
-			"@typescript/native": "npm:typescript@7.0.2",
 			"svelte": "^5.60.2",
 			"@sveltejs/kit": "3.5.0",
 			"@sveltejs/vite-plugin-svelte": "^7.3.3",
@@ -91,7 +90,6 @@
 	"devDependencies": {
 		"@biomejs/biome": "catalog:",
 		"@types/bun": "catalog:",
-		"@typescript/native": "catalog:",
 		"knip": "6.51.1",
 		"typescript": "catalog:",
 		"wrangler": "catalog:"

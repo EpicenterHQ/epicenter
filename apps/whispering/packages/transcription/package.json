@@ -9,10 +9,13 @@
 		"./bindings": "./guest-js/bindings.gen.ts"
 	},
 	"scripts": {
-		"typecheck": "bun ../../../../node_modules/@typescript/native/bin/tsc --noEmit"
+		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
 		"@tauri-apps/api": "catalog:"
+	},
+	"devDependencies": {
+		"typescript": "catalog:"
 	},
 	"license": "AGPL-3.0-or-later"
 }

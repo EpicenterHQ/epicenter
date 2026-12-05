@@ -154,16 +154,6 @@ Use Bun, and start every app from the repo root with `bun dev:<app>`. Setup,
 the dev servers, and the `bun run check` gate are in
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Decisions
-
-- **Plain TypeScript checks use TypeScript 7 from `@typescript/native`.**
-  The Svelte checker, SvelteKit sync, and Astro check use TypeScript 6 from
-  `typescript` because they still need its JavaScript compiler API. The CLI
-  scripts select the native package explicitly so Bun cannot choose between
-  two binaries named `tsc`. Drop TypeScript 6 once the released Svelte checker,
-  SvelteKit, and Astro checker all work with the same stable native compiler
-  and the full gate reports the same diagnostics. [TypeScript 7 release notes](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/)
-
 ## Design notes
 
 Each area's rules live in a `## Decisions` section of its README, beside the code they govern. [docs/history.md](docs/history.md) logs what Epicenter tried, kept, and turned down, and why. The old decision records are in the `adr-archive` Git tag. Specs in [specs/](specs) are in-flight design scaffolding rather than current truth. Start with [the vision](docs/vision.md).
