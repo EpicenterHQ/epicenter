@@ -13,11 +13,14 @@
 import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
 import { Ok } from 'wellcrafted/result';
 import { recordedAt } from '../feed';
-import { commands } from '../platform/bindings.gen.ts';
+import {
+	commands,
+	type Recording_Serialize,
+} from '../platform/bindings.gen.ts';
 import { files } from '../platform/files.ts';
-import type { Recording } from '../platform/notes.ts';
 
-export type { Recording };
+/** A note's front matter as Rust writes it: what became of the recording, by `status`. */
+export type Recording = Recording_Serialize;
 
 const DIR = 'recordings';
 const notePath = (id: string) => `${DIR}/${id}.md`;

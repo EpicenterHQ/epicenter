@@ -5,8 +5,12 @@
  * types, so a new status, problem, failure or step of a take does not
  * compile until it has a sample here, and then it is on the page.
  */
-import type { Microphone, NotRecordedName } from './platform/bindings.gen.ts';
-import type { EndedProblem, Recording } from './platform/notes.ts';
+import type { Recording } from './data/recordings';
+import type {
+	Ended,
+	Microphone,
+	NotRecordedName,
+} from './platform/bindings.gen.ts';
 import type { ByProblem, Outcome } from './take-result';
 
 const TEXT = 'Remind me to send the invoice before Friday.';
@@ -15,7 +19,7 @@ const TEXT = 'Remind me to send the invoice before Friday.';
 type Rest = { reason?: string; original?: string; text?: string };
 
 /** A recording the microphone ended, with or without text. */
-const ended = (rest: Rest): Record<EndedProblem, Rest> => ({
+const ended = (rest: Rest): Record<Ended, Rest> => ({
 	MicrophoneDisconnected: rest,
 	MicrophoneAccessOff: rest,
 	MicrophoneStopped: rest,
@@ -87,7 +91,7 @@ export const RECORDING_SAMPLES: RecordingSample[] = Object.entries(
 
 /** Every failure that makes no recording, each as it arrives, some more than one way. */
 const FAILURES: {
-	[N in NotRecordedName]: { message: string; ended?: EndedProblem }[];
+	[N in NotRecordedName]: { message: string; ended?: Ended }[];
 } = {
 	NoMicrophone: [{ message: 'No microphone was found' }],
 	NotStarted: [{ message: 'Microphone access is off' }],

@@ -304,8 +304,8 @@ The layers answer different questions:
   page reads through one command, `settings_read`, into the query cache.
   Refused: a schema on each side, which are two definitions of one file;
   and a Svelte copy of the settings kept beside the query cache.
-- **`settings.json` changes through `settings.update(change)`, one Rust
-  command that reads the file, merges the change, and writes.** The bytes
+- **`settings.json` changes through `settings_update`, one Rust command
+  that reads the file, merges the change, and writes.** The bytes
   go to a temporary file, are flushed to the disk, and are renamed over
   the old file, as a note's are; updates run one at a time. Outside the
   window, settings change by editing the file: the settings queries are
@@ -355,6 +355,16 @@ The layers answer different questions:
 - **The root layout checks `isTauri` before mounting either window.**
   The Tauri service calls live in `src/lib/platform/`. Callers import
   each service directly from its module, where it defines its own types.
+- **The page calls Rust only through the generated commands.** `commands`
+  in `platform/bindings.gen.ts` is generated from the one list in
+  `main.rs`, so a call's name, its arguments, its answer and its error are
+  Rust's own, and a command renamed in Rust stops the page compiling. A
+  screen reads and writes through `queries.ts`, where `said` turns a
+  command's error, a sentence Rust wrote, into the `message` a screen
+  shows; a call no screen watches (a press, Transcribe again) uses
+  `commands` as it is. Refused: a module per group of commands that typed
+  `invoke('name')` by hand and copied Rust's types beside it, a second
+  definition that still compiled when it was wrong.
 - **The desktop app transcribes on this computer unless a server is
   chosen.** A fresh install needs one model download and no account, key or
   network after it. The engine is transcribe.cpp, in the transcription

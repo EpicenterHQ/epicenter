@@ -1,24 +1,39 @@
 /**
- * The data modules, and the platform reads a screen watches (whether a key
- * is kept, which microphones are connected), as TanStack Query sees them:
- * one client, one rule that every query goes stale after every write, each
- * read as a query, and each write as a mutation over the module as it is.
+ * What a screen reads and writes, as TanStack Query sees it: one client,
+ * one rule that every query goes stale after every write, each read as a
+ * query, and each write as a mutation. Most entries are one of Rust's
+ * commands as generated (`bindings.gen.ts`), through `said`; the rest are
+ * the data modules and the plugins' services.
  *
  * Writes to one entity share one scope, so they run one at a time in the
  * order made: a delete never races the save it follows, and two settings
  * changes never write over each other.
  */
 import { MutationCache, QueryClient } from '@tanstack/svelte-query';
+import { defineErrors } from 'wellcrafted/error';
 import { resultMutations, resultQueries } from 'wellcrafted/query';
-import { Ok } from 'wellcrafted/result';
+import { Ok, type Result } from 'wellcrafted/result';
 import { recordings } from './data/recordings';
 import { textFiles } from './data/text-files';
-import { autostart } from './platform/autostart.ts';
+import { commands, type Settings } from './platform/bindings.gen.ts';
 import { local } from './platform/local.ts';
-import { paste } from './platform/paste.ts';
 import { recorder } from './platform/recorder.ts';
-import { servers } from './platform/servers.ts';
-import { settings } from './platform/settings.ts';
+
+const CommandError = defineErrors({
+	/** Rust refused, or failed; the message is its own sentence. */
+	Refused: ({ message }: { message: string }) => ({ message }),
+});
+
+/**
+ * A command's answer as a screen reads it. Rust says an error as a string,
+ * and a screen reads `error.message`: this is the one place the two meet.
+ */
+async function said<T>(answer: Promise<Result<T, string>>) {
+	const result = await answer;
+	return result.error === null
+		? result
+		: CommandError.Refused({ message: result.error });
+}
 
 export const queryClient = new QueryClient({
 	defaultOptions: {
@@ -48,12 +63,15 @@ export const recordingsMutations = resultMutations(['recordings'], {
 });
 
 export const settingsQueries = resultQueries(['settings'], {
-	read: settings.read,
-	transcriber: settings.transcriber,
+	/** Every key at its value or its default: no key is ever missing. */
+	read: () => said(commands.settingsRead()),
+	/** What transcribes a take, or null when the provider in use is not filled in. */
+	transcriber: () => said(commands.settingsTranscriber()),
 });
 
 export const settingsMutations = resultMutations(['settings'], {
-	update: settings.update,
+	/** Set the keys of `change`, keeping the rest as the file holds them now. */
+	update: (change: Partial<Settings>) => said(commands.settingsUpdate(change)),
 });
 
 export const textFilesQueries = resultQueries(['textFiles'], {
@@ -67,13 +85,13 @@ export const textFilesMutations = resultMutations(['textFiles'], {
 
 /** Whether a server's API key is kept, by the server's origin. The key itself is never read back. */
 export const keysQueries = resultQueries(['keys'], {
-	has: servers.hasKey,
+	has: (baseUrl: string) => said(commands.keyExists(baseUrl)),
 });
 
 export const keysMutations = resultMutations(['keys'], {
 	/** Keep `key` for the server at `baseUrl`; an empty key forgets the one kept. */
 	set: ({ baseUrl, key }: { baseUrl: string; key: string }) =>
-		servers.setKey(baseUrl, key),
+		said(commands.keySet(baseUrl, key)),
 });
 
 /** The models that transcribe on this computer, and whether each is downloaded. */
@@ -94,18 +112,18 @@ export const modelsMutations = resultMutations(['models'], {
 
 /** Whether a paste at the cursor can land now. Asked again each time a screen opens it. */
 export const pasteQueries = resultQueries(['paste'], {
-	allowed: async () => Ok(await paste.allowed()),
+	allowed: async () => Ok(await commands.pasteAllowed()),
 });
 
 queryClient.setQueryDefaults(pasteQueries.allowed.key, { staleTime: 0 });
 
 /** Whether the system opens Whispering at login; the system holds the answer. */
 export const autostartQueries = resultQueries(['autostart'], {
-	enabled: async () => Ok(await autostart.enabled()),
+	enabled: async () => Ok(await commands.autostartEnabled()),
 });
 
 export const autostartMutations = resultMutations(['autostart'], {
-	set: ({ on }: { on: boolean }) => autostart.set(on),
+	set: ({ on }: { on: boolean }) => said(commands.autostartSet(on)),
 });
 
 queryClient.setQueryDefaults(autostartQueries.enabled.key, { staleTime: 0 });

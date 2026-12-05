@@ -11,7 +11,7 @@
 	import { toastOnError } from '@epicenter/ui/toast-on-error';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { runMutation } from 'wellcrafted/query';
-	import { DEFAULTS } from '#lib/platform/settings.ts';
+	import { DEFAULT_SETTINGS } from '#lib/platform/bindings.gen.ts';
 	import { modelDownloads } from '#lib/model-downloads.svelte.ts';
 	import { local } from '#lib/platform/local.ts';
 	import {
@@ -31,8 +31,8 @@
 	const listed = $derived(
 		[...(models.data ?? [])].sort(
 			(a, b) =>
-				Number(b.id === DEFAULTS['transcription.local.model']) -
-				Number(a.id === DEFAULTS['transcription.local.model']),
+				Number(b.id === DEFAULT_SETTINGS['transcription.local.model']) -
+				Number(a.id === DEFAULT_SETTINGS['transcription.local.model']),
 		),
 	);
 
@@ -72,7 +72,7 @@
 					{model.name}
 					{#if model.downloaded && model.id === inUse}
 						<Badge variant="secondary">In use</Badge>
-					{:else if model.id === DEFAULTS['transcription.local.model']}
+					{:else if model.id === DEFAULT_SETTINGS['transcription.local.model']}
 						<Badge variant="outline">Recommended</Badge>
 					{/if}
 				</p>

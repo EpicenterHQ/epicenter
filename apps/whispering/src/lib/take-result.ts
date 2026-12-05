@@ -13,12 +13,14 @@
  *
  * Nothing here reads live state: a result is worded from plain data.
  */
+
+import type { Recording } from './data/recordings';
 import type { Fix } from './dictation-view';
 import type {
+	Ended,
 	NotRecordedName,
 	Outcome_Serialize,
 } from './platform/bindings.gen.ts';
-import type { EndedProblem, Recording } from './platform/notes.ts';
 
 /** Where transcription is set up: the fix for a recording it could not be made for. */
 export const SERVER_SETTINGS: Fix = {
@@ -78,7 +80,7 @@ export type Shown = {
  * pill can hold. What reached the disk stays there whatever came next, so
  * "kept" is true even of a take that then could not be finished or saved.
  */
-const ENDED: Record<EndedProblem, string> = {
+const ENDED: Record<Ended, string> = {
 	MicrophoneDisconnected: 'Microphone disconnected. Audio kept.',
 	MicrophoneAccessOff: 'Microphone access off. Audio kept.',
 	MicrophoneStopped: 'Microphone stopped. Audio kept.',
@@ -94,7 +96,7 @@ type Words = {
 };
 
 /** A recording the microphone ended reads as `label`, with why it ended. */
-const whenEnded = (label: string): Record<EndedProblem, Words> => ({
+const whenEnded = (label: string): Record<Ended, Words> => ({
 	MicrophoneDisconnected: { label, detail: ENDED.MicrophoneDisconnected },
 	MicrophoneAccessOff: { label, detail: ENDED.MicrophoneAccessOff },
 	MicrophoneStopped: { label, detail: ENDED.MicrophoneStopped },
