@@ -152,7 +152,7 @@ packages/                    what the app builds from, each with its own README
 src-tauri/src/
   cli.rs                     the program from a terminal: sends a call to the open app and prints its answer
   outside.rs                 the socket file the command calls through, and the answer to each call
-  files.rs                   the folder: dictionary.txt and cleanup.md read, saved and deleted whole; sizes a directory, opens the folder
+  files.rs                   the folder: dictionary.txt and cleanup.md read, saved and deleted whole; sizes the recordings, opens the folder
   recordings.rs              a note's front matter (`Recording`), and how a note is read, written, listed and deleted
   microphone.rs              the microphone: its one state, what each press does, and handing a stopped recording to the worker
   worker.rs                  finishes recordings one at a time: transcribe, clean up, deliver, write the note; owns recordings/, and says the latest outcome
@@ -698,8 +698,9 @@ apply again so the model cannot undo them.
 - **Only Rust reads and writes the app's folder, and the page has no file
   system permission.** The page reads, saves and deletes the two text
   files through `text_file_read`, `text_file_write` and
-  `text_file_delete`, which take one of the two names and no path, so
-  there is no path to check. A save goes to a temporary file, is flushed
+  `text_file_delete`, which take one of the two names and no path. No
+  command takes a path in the folder, so there is none to check: the size
+  on the Storage page is `recordings_size`, which takes nothing. A save goes to a temporary file, is flushed
   to the disk and renamed over the old one, as a note's and the settings'
   are (`files::replace`). The file system plugin is not installed.
   Refused: the page writing the two files through that plugin, which

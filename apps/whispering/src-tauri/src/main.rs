@@ -191,7 +191,7 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             files::text_file_read::<tauri::Wry>,
             files::text_file_write::<tauri::Wry>,
             files::text_file_delete::<tauri::Wry>,
-            files::files_size::<tauri::Wry>,
+            files::recordings_size::<tauri::Wry>,
             files::files_reveal::<tauri::Wry>,
             worker::recordings_list,
             worker::recording_transcribe::<tauri::Wry>,

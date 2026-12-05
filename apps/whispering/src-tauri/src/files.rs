@@ -1,8 +1,8 @@
 //! Whispering's folder on the desktop: the app's local data directory.
 //! Only Rust reads and writes in it, and the page asks through commands.
 //! Here are the two text files a person edits beside `settings.json`
-//! ([`TextFile`]: read, written whole, deleted), how much a directory
-//! holds (`files_size`), and showing the folder in the system's file
+//! ([`TextFile`]: read, written whole, deleted), how much the recordings
+//! hold (`recordings_size`), and showing the folder in the system's file
 //! manager (`files_reveal`). Notes are `recordings.rs`'s and the settings
 //! `settings.rs`'s.
 
@@ -131,20 +131,11 @@ pub async fn text_file_delete<R: Runtime>(app: AppHandle<R>, file: TextFile) -> 
     in_data(app, move |data| file.delete(data)).await
 }
 
-/// How many bytes the files directly in `dir`, a directory in the folder,
-/// hold. A directory that is not there holds none.
+/// How many bytes the recordings hold, notes and audio together.
 #[tauri::command]
 #[specta::specta]
-pub async fn files_size<R: Runtime>(app: AppHandle<R>, dir: String) -> Result<u64, String> {
-    if !is_plain(&dir) {
-        return Err(format!(
-            "{dir:?} is not a plain path in Whispering's folder"
-        ));
-    }
-    let dir = data_dir(&app)?.join(dir);
-    tauri::async_runtime::spawn_blocking(move || size(&dir))
-        .await
-        .map_err(|error| error.to_string())?
+pub async fn recordings_size<R: Runtime>(app: AppHandle<R>) -> Result<u64, String> {
+    in_data(app, |data| size(&data.join("recordings"))).await
 }
 
 /// The bytes of the files directly in `dir`; a file that goes away while
@@ -171,19 +162,6 @@ pub fn files_reveal<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     app.opener()
         .open_path(dir.to_string_lossy(), None::<&str>)
         .map_err(|error| format!("The folder could not be opened: {error}"))
-}
-
-/// Whether `path` is a plain path in the folder: `/`-separated parts of
-/// letters, digits, `-`, `_` and `.`, none empty and none starting with a
-/// dot, so `..`, a hidden file and an absolute path are refused.
-fn is_plain(path: &str) -> bool {
-    path.split('/').all(|part| {
-        !part.is_empty()
-            && !part.starts_with('.')
-            && part
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
-    })
 }
 
 #[cfg(test)]
@@ -247,12 +225,5 @@ mod tests {
         std::fs::write(dir.path().join("inner/b.webm"), [0u8; 50]).unwrap();
         assert_eq!(size(dir.path()).unwrap(), 1005);
         assert_eq!(size(&dir.path().join("gone")).unwrap(), 0);
-    }
-
-    #[test]
-    fn refuses_a_path_outside_the_folder() {
-        for path in ["../secret", "/etc/passwd", ".hidden", "a//b", "", "a/../b"] {
-            assert!(!is_plain(path), "{path}");
-        }
     }
 }

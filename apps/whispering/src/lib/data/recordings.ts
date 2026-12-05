@@ -7,9 +7,11 @@
  * (`recordedAt` in `feed.ts`), so the note does not repeat it.
  *
  * Rust owns the folder (`worker.rs`): it lists, edits and deletes
- * recordings and sweeps away old ones, so nothing here touches a file but
- * to play the audio. Each call names its failure for the screens.
+ * recordings and sweeps away old ones, so nothing here touches a file.
+ * Each call names its failure for the screens.
  */
+import { convertFileSrc } from '@tauri-apps/api/core';
+import { appLocalDataDir, join } from '@tauri-apps/api/path';
 import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
 import { Ok } from 'wellcrafted/result';
 import { recordedAt } from '../feed';
@@ -17,7 +19,6 @@ import {
 	commands,
 	type Recording_Serialize,
 } from '../platform/bindings.gen.ts';
-import { files } from '../platform/files.ts';
 
 /** A note's front matter as Rust writes it: what became of the recording, by `status`. */
 export type Recording = Recording_Serialize;
@@ -46,11 +47,6 @@ export type SavedRecording = {
 const RecordingsError = defineErrors({
 	ListFailed: ({ cause }: { cause: unknown }) => ({
 		message: `Recordings could not be read: ${extractErrorMessage(cause)}`,
-		cause,
-	}),
-	ReadFailed: ({ id, cause }: { id: string; cause: unknown }) => ({
-		message: `Recording ${id} could not be read: ${extractErrorMessage(cause)}`,
-		id,
 		cause,
 	}),
 	WriteFailed: ({ id, cause }: { id: string; cause: unknown }) => ({
@@ -88,12 +84,13 @@ export const recordings = {
 		);
 	},
 
-	/** A URL an `<audio>` element plays the recording `id`'s audio at `audio` from. */
-	async audioUrl(id: string, audio: string) {
-		const url = await files.url(audio);
-		if (url.error) return RecordingsError.ReadFailed({ id, cause: url.error });
-		return url;
-	},
+	/**
+	 * A URL an `<audio>` element plays a recording's `audio` from. Tauri's
+	 * asset protocol streams the file and seeks without reading it all;
+	 * `main.rs` lets it read `recordings/` and nothing else.
+	 */
+	audioUrl: async (audio: string) =>
+		convertFileSrc(await join(await appLocalDataDir(), audio)),
 
 	/**
 	 * Replace the text of the recording `id` with a person's own. Only the
@@ -109,9 +106,9 @@ export const recordings = {
 
 	/** How many bytes the recordings hold, notes and audio together. */
 	async size() {
-		const size = await files.size(DIR);
-		if (size.error) return RecordingsError.ListFailed({ cause: size.error });
-		return size;
+		const { data, error } = await commands.recordingsSize();
+		if (error !== null) return RecordingsError.ListFailed({ cause: error });
+		return Ok(data);
 	},
 
 	/**

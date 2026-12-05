@@ -40,7 +40,7 @@
 	 * reload the player mid-play.
 	 */
 	const audio = $derived(recording.audio);
-	const audioUrl = $derived(audio && recordings.audioUrl(recording.id, audio));
+	const audioUrl = $derived(audio && recordings.audioUrl(audio));
 
 	const transcript = $derived(draft ?? recording.text);
 	const shown = $derived(recording.note && showResult(recording.note));
@@ -149,8 +149,8 @@
 
 	{#if audioUrl}
 		<!-- `preload="none"`: nothing is read until the person presses play. -->
-		{#await audioUrl then { data: src }}
-			{#if src}<audio controls preload="none" {src} class="h-9 w-full"></audio>{/if}
+		{#await audioUrl then src}
+			<audio controls preload="none" {src} class="h-9 w-full"></audio>
 		{/await}
 	{/if}
 

@@ -10,11 +10,8 @@ export const commands = {
 	textFileWrite: (file: TextFile, text: string) => typedError<null, string>(__TAURI_INVOKE("text_file_write", { file, text })),
 	/**  Delete `file`, so its reader falls back to the built-in text. */
 	textFileDelete: (file: TextFile) => typedError<null, string>(__TAURI_INVOKE("text_file_delete", { file })),
-	/**
-	 *  How many bytes the files directly in `dir`, a directory in the folder,
-	 *  hold. A directory that is not there holds none.
-	 */
-	filesSize: (dir: string) => typedError<number, string>(__TAURI_INVOKE("files_size", { dir })),
+	/**  How many bytes the recordings hold, notes and audio together. */
+	recordingsSize: () => typedError<number, string>(__TAURI_INVOKE("recordings_size")),
 	/**  Show Whispering's folder in the system's file manager. */
 	filesReveal: () => typedError<null, string>(__TAURI_INVOKE("files_reveal")),
 	/**
