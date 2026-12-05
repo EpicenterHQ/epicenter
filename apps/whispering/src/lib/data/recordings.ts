@@ -7,14 +7,12 @@
  * (`recordedAt` in `feed.ts`), so the note does not repeat it.
  *
  * Rust owns the folder (`worker.rs`): it lists, edits and deletes
- * recordings and sweeps away old ones, so nothing here touches a file.
- * Each call names its failure for the screens.
+ * recordings and sweeps away old ones through its commands (`queries.ts`),
+ * so nothing here touches a file. Here is the shape a screen lists.
  */
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { appLocalDataDir, join } from '@tauri-apps/api/path';
-import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
-import { Ok } from 'wellcrafted/result';
-import { commands, type Recording_Serialize } from '../bindings.gen.ts';
+import type { Listed_Serialize, Recording_Serialize } from '../bindings.gen.ts';
 import { recordedAt } from '../feed';
 
 // A read of one of these fields returns undefined when its status omits it.
@@ -48,45 +46,27 @@ export type SavedRecording = {
 	audio: string | undefined;
 };
 
-const RecordingsError = defineErrors({
-	ListFailed: ({ cause }: { cause: unknown }) => ({
-		message: `Recordings could not be read: ${extractErrorMessage(cause)}`,
-		cause,
-	}),
-	WriteFailed: ({ id, cause }: { id: string; cause: unknown }) => ({
-		message: `Recording ${id} could not be saved: ${extractErrorMessage(cause)}`,
-		id,
-		cause,
-	}),
-	DeleteFailed: ({ cause }: { cause: unknown }) => ({
-		message: `Recordings could not be deleted: ${extractErrorMessage(cause)}`,
-		cause,
-	}),
+/** A recording as a screen lists it, from what Rust listed. */
+export const saved = ({
+	id,
+	note,
+	text,
+	audio,
+	busy,
+}: Listed_Serialize): SavedRecording => ({
+	id,
+	at: recordedAt(id),
+	note:
+		busy && note?.status !== 'cleaning'
+			? { status: 'transcribing', durationMs: note?.durationMs ?? 0 }
+			: (note ?? undefined),
+	text,
+	audio: audio ? `${DIR}/${id}.webm` : undefined,
 });
 
 export const recordings = {
 	/** The path of the note that holds the recording `id`'s transcript. */
 	notePath,
-
-	/** Every recording, oldest first (ids sort by time). One call reads every note. */
-	async list() {
-		const { data, error } = await commands.recordingsList();
-		if (error !== null) return RecordingsError.ListFailed({ cause: error });
-		return Ok(
-			data.map(
-				({ id, note, text, audio, busy }): SavedRecording => ({
-					id,
-					at: recordedAt(id),
-					note:
-						busy && note?.status !== 'cleaning'
-							? { status: 'transcribing', durationMs: note?.durationMs ?? 0 }
-							: (note ?? undefined),
-					text,
-					audio: audio ? `${DIR}/${id}.webm` : undefined,
-				}),
-			),
-		);
-	},
 
 	/**
 	 * A URL an `<audio>` element plays a recording's `audio` from. Tauri's
@@ -95,40 +75,4 @@ export const recordings = {
 	 */
 	audioUrl: async (audio: string) =>
 		convertFileSrc(await join(await appLocalDataDir(), audio)),
-
-	/**
-	 * Replace the text of the recording `id` with a person's own. Only the
-	 * body changes: the status says how the recording's text was delivered,
-	 * and an edit delivers nothing. Refused while it is being transcribed.
-	 */
-	async edit({ id, text }: { id: string; text: string }) {
-		const { error } = await commands.recordingEdit(id, text);
-		if (error !== null)
-			return RecordingsError.WriteFailed({ id, cause: error });
-		return Ok(undefined);
-	},
-
-	/** How many bytes the recordings hold, notes and audio together. */
-	async size() {
-		const { data, error } = await commands.recordingsSize();
-		if (error !== null) return RecordingsError.ListFailed({ cause: error });
-		return Ok(data);
-	},
-
-	/**
-	 * Delete every recording made more than `keepDays` days ago, note and
-	 * audio, but one still being transcribed. Answers how many went.
-	 */
-	async deleteOlderThan({ keepDays }: { keepDays: number }) {
-		const { data, error } = await commands.recordingsDeleteOlder(keepDays);
-		if (error !== null) return RecordingsError.DeleteFailed({ cause: error });
-		return Ok(data);
-	},
-
-	/** Delete the recording's note and audio; one being transcribed is cancelled. */
-	async delete({ id }: { id: string }) {
-		const { error } = await commands.recordingDelete(id);
-		if (error !== null) return RecordingsError.DeleteFailed({ cause: error });
-		return Ok(undefined);
-	},
 };

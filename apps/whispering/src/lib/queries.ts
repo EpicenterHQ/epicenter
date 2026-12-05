@@ -3,20 +3,20 @@
  * one rule that every query goes stale after every write, each read as a
  * query, and each write as a mutation. Most entries are one of Rust's
  * commands as generated (`bindings.gen.ts`), through `said`; the rest are
- * the data modules and the plugins' services.
+ * the plugins' commands.
  *
  * Writes to one entity share one scope, so they run one at a time in the
  * order made: a delete never races the save it follows, and two settings
  * changes never write over each other.
  */
+import { commands as recorder } from '@epicenter/recorder/native';
 import { MutationCache, QueryClient } from '@tanstack/svelte-query';
 import { defineErrors } from 'wellcrafted/error';
 import { resultMutations, resultQueries } from 'wellcrafted/query';
 import { Ok, type Result } from 'wellcrafted/result';
 import { commands, type Settings, type TextFile } from './bindings.gen.ts';
-import { recordings } from './data/recordings';
+import { saved } from './data/recordings';
 import { local } from './platform/local.ts';
-import { recorder } from './platform/recorder.ts';
 
 const CommandError = defineErrors({
 	/** Rust refused, or failed; the message is its own sentence. */
@@ -51,14 +51,24 @@ export const queryClient = new QueryClient({
 });
 
 export const recordingsQueries = resultQueries(['recordings'], {
-	list: recordings.list,
-	size: recordings.size,
+	/** Every recording, oldest first (ids sort by time). One call reads every note. */
+	list: async () => {
+		const listed = await said(commands.recordingsList());
+		return listed.error === null ? Ok(listed.data.map(saved)) : listed;
+	},
+	/** How many bytes the recordings hold, notes and audio together. */
+	size: () => said(commands.recordingsSize()),
 });
 
 export const recordingsMutations = resultMutations(['recordings'], {
-	edit: recordings.edit,
-	delete: recordings.delete,
-	deleteOlderThan: recordings.deleteOlderThan,
+	/** Replace a recording's text with a person's own; nothing else its note says changes. */
+	edit: ({ id, text }: { id: string; text: string }) =>
+		said(commands.recordingEdit(id, text)),
+	/** Delete the recording's note and audio; one being transcribed is cancelled. */
+	delete: ({ id }: { id: string }) => said(commands.recordingDelete(id)),
+	/** Delete every recording older than `keepDays` days. Answers how many went. */
+	deleteOlderThan: ({ keepDays }: { keepDays: number }) =>
+		said(commands.recordingsDeleteOlder(keepDays)),
 });
 
 export const settingsQueries = resultQueries(['settings'], {
@@ -115,14 +125,14 @@ export const modelsMutations = resultMutations(['models'], {
 
 /** Whether a paste at the cursor can land now. Asked again each time a screen opens it. */
 export const pasteQueries = resultQueries(['paste'], {
-	allowed: async () => Ok(await commands.pasteAllowed()),
+	allowed: async () => Ok(await commands.pasteAllowed().catch(() => false)),
 });
 
 queryClient.setQueryDefaults(pasteQueries.allowed.key, { staleTime: 0 });
 
 /** Whether the system opens Whispering at login; the system holds the answer. */
 export const autostartQueries = resultQueries(['autostart'], {
-	enabled: async () => Ok(await commands.autostartEnabled()),
+	enabled: async () => Ok(await commands.autostartEnabled().catch(() => false)),
 });
 
 export const autostartMutations = resultMutations(['autostart'], {
@@ -133,7 +143,7 @@ queryClient.setQueryDefaults(autostartQueries.enabled.key, { staleTime: 0 });
 
 /** The microphones connected now. Asked again each time a screen opens it. */
 export const microphonesQueries = resultQueries(['microphones'], {
-	list: recorder.inputs,
+	list: () => recorder.inputs(),
 });
 
 queryClient.setQueryDefaults(microphonesQueries.list.key, { staleTime: 0 });
