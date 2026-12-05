@@ -95,15 +95,22 @@ impl TextFile {
     }
 }
 
+/// Run blocking work and return either the operation's error or the task's.
+pub async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|error| error.to_string())?
+}
+
 /// Run `work` on the app's data directory, off the thread that answers.
 pub async fn in_data<R: Runtime, T: Send + 'static>(
     app: AppHandle<R>,
     work: impl FnOnce(&Path) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     let data = data_dir(&app)?;
-    tauri::async_runtime::spawn_blocking(move || work(&data))
-        .await
-        .map_err(|error| error.to_string())?
+    blocking(move || work(&data)).await
 }
 
 /// The text of `file`, or null when there is none.

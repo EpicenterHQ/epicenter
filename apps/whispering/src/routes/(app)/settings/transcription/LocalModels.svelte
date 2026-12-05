@@ -13,7 +13,7 @@
 	import { runMutation } from 'wellcrafted/query';
 	import { DEFAULT_SETTINGS } from '#lib/bindings.gen.ts';
 	import { modelDownloads } from '#lib/model-downloads.svelte.ts';
-	import { local } from '#lib/platform/local.ts';
+	import { local } from '#lib/local.ts';
 	import {
 		modelsMutations,
 		modelsQueries,

@@ -19,17 +19,18 @@
 	import { toastOnError } from '@epicenter/ui/toast-on-error';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
+	import { convertFileSrc } from '@tauri-apps/api/core';
+	import { appLocalDataDir, join } from '@tauri-apps/api/path';
 	import { runMutation } from 'wellcrafted/query';
 	import { goto } from '$app/navigation';
-	import { recordings, type SavedRecording } from '#lib/data/recordings.ts';
 	import { formatDuration } from '#lib/feed.ts';
 	import { commands } from '#lib/bindings.gen.ts';
 	import { queryClient, recordingsMutations } from '#lib/queries.ts';
-	import { showResult } from '#lib/take-result.ts';
+	import { type Listed, showResult } from '#lib/take-result.ts';
 	import ToneIcon from '../../ToneIcon.svelte';
 	import ResultAlert from '../ResultAlert.svelte';
 
-	let { recording }: { recording: SavedRecording } = $props();
+	let { recording }: { recording: Listed } = $props();
 
 
 	let draft = $state<string>();
@@ -39,20 +40,23 @@
 	 * string, not on the whole recording, so a refetch of the list does not
 	 * reload the player mid-play.
 	 */
-	const audio = $derived(recording.audio);
-	const audioUrl = $derived(audio && recordings.audioUrl(audio));
+	const audio = $derived(recording.audio ? `recordings/${recording.id}.webm` : undefined);
+	const audioUrl = $derived.by(() => {
+		const path = audio;
+		return path && appLocalDataDir().then((dir) => join(dir, path)).then(convertFileSrc);
+	});
 
 	const transcript = $derived(draft ?? recording.text);
 	const shown = $derived(recording.note && showResult(recording.note));
 	const transcribing = $derived(shown?.tone === 'busy');
 	const when = $derived(
-		recording.at?.toLocaleString(undefined, {
+		recording.at === null ? recording.id : new Date(recording.at).toLocaleString(undefined, {
 			weekday: 'short',
 			month: 'short',
 			day: 'numeric',
 			hour: 'numeric',
 			minute: '2-digit',
-		}) ?? recording.id,
+		}),
 	);
 
 	async function save() {
@@ -156,9 +160,9 @@
 
 	<dl class="mt-auto grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
 		<dt>Transcript</dt>
-		<dd class="truncate font-mono">{recordings.notePath(recording.id)}</dd>
+		<dd class="truncate font-mono">recordings/{recording.id}.md</dd>
 		<dt>Audio</dt>
-		<dd class="truncate font-mono">{recording.audio ?? 'none'}</dd>
+		<dd class="truncate font-mono">{audio ?? 'none'}</dd>
 		<dt>Kept in</dt>
 		<dd>this app's data folder</dd>
 	</dl>

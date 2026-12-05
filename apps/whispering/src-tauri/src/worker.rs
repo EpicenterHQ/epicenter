@@ -33,6 +33,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
+use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_epicenter_recorder::EndedReason;
 use tokio::sync::{mpsc, oneshot};
 
@@ -360,8 +361,8 @@ impl Folder {
     /// Take a saved recording to transcribe again, and answer its length;
     /// None when it is in flight already, which a second press of
     /// Transcribe is and changes nothing. Its note is not touched: the list
-    /// says it is busy, the outcome says it is transcribing, and a quit
-    /// part way leaves the note as it was. Refused for a recording with no
+    /// and the outcome say it is transcribing. A quit part way leaves the
+    /// note as it was. Refused for a recording with no
     /// audio.
     pub fn begin_again(&self, id: &str) -> Result<Option<u32>, String> {
         if !recordings::is_id(id) {
@@ -462,19 +463,36 @@ impl Folder {
         removed
     }
 
-    /// Delete every recording made more than `keep_days` days before `now`
-    /// (milliseconds since 1970), note and audio, but one still queued or
-    /// being worked on. Only names are read. Answers the ids deleted. One
-    /// event says so, however many went, and when a delete failed part way.
-    pub fn delete_older(&self, keep_days: u32, now: i64) -> Result<Vec<String>, String> {
+    /// The recordings made more than `keep_days` days before `now`
+    /// (milliseconds since 1970) that are not in `in_flight`: what retention
+    /// deletes. Only names are read.
+    fn older(
+        &self,
+        in_flight: &BTreeSet<String>,
+        keep_days: u32,
+        now: i64,
+    ) -> Result<Vec<String>, String> {
         if keep_days == 0 {
             return Err("Recordings are kept for at least one day.".to_string());
         }
-        let in_flight = self.hold();
-        let old: Vec<String> = recordings::ids(&self.dir)?
+        Ok(recordings::ids(&self.dir)?
             .into_keys()
             .filter(|id| recordings::is_older(id, keep_days, now) && !in_flight.contains(id))
-            .collect();
+            .collect())
+    }
+
+    /// How many recordings `delete_older` would delete now.
+    pub fn count_older(&self, keep_days: u32, now: i64) -> Result<usize, String> {
+        Ok(self.older(&self.hold(), keep_days, now)?.len())
+    }
+
+    /// Delete every recording made more than `keep_days` days before `now`,
+    /// note and audio, but one still queued or being worked on. Answers the
+    /// ids deleted. One event says so, however many went, and when a delete
+    /// failed part way.
+    pub fn delete_older(&self, keep_days: u32, now: i64) -> Result<Vec<String>, String> {
+        let in_flight = self.hold();
+        let old = self.older(&in_flight, keep_days, now)?;
         let removed = old
             .iter()
             .try_for_each(|id| recordings::remove(&self.dir, id));
@@ -484,8 +502,8 @@ impl Folder {
         removed.map(|()| old)
     }
 
-    /// Every recording, oldest first, with whether the worker has it. The
-    /// one the microphone is writing now is left out until it stops.
+    /// Every recording, oldest first, with its current status. The one the
+    /// microphone is writing now is left out until it stops.
     pub fn list(&self) -> Result<Vec<Listed>, String> {
         let mut listed = recordings::list(&self.dir)?;
         let in_flight = self.hold().clone();
@@ -493,7 +511,13 @@ impl Folder {
             listed.retain(|recording| recording.id != live);
         }
         for recording in &mut listed {
-            recording.busy = in_flight.contains(&recording.id);
+            if in_flight.contains(&recording.id)
+                && !recording.note.as_ref().is_some_and(Recording::is_busy)
+            {
+                recording.note = Some(Recording::Transcribing {
+                    duration_ms: recording.note.as_ref().map_or(0, Recording::duration_ms),
+                });
+            }
         }
         Ok(listed)
     }
@@ -877,7 +901,7 @@ impl Worker {
 
     /// Transcribe the saved recording `id` again, in turn after any
     /// recording before it, then clean up and copy its text; it is never
-    /// pasted. `settings` are the ones read now. The list says it is busy
+    /// pasted. `settings` are the ones read now. The list shows it transcribing
     /// meanwhile, and its note is left as it was until the try ends: then
     /// it says what the try came to, and one that made no new text keeps
     /// the text it had. A refusal (it has no audio) leaves no note to say
@@ -977,7 +1001,6 @@ impl<R: Runtime> Hands for Desktop<R> {
         text: &str,
         may_paste: bool,
     ) -> impl Future<Output = Result<Delivered, String>> + Send {
-        use tauri_plugin_clipboard_manager::ClipboardExt;
         let copied = self
             .app
             .clipboard()
@@ -1050,9 +1073,7 @@ async fn on_folder<T: Send + 'static>(
     work: impl FnOnce(&Folder) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     let folder = worker.folder.clone();
-    tauri::async_runtime::spawn_blocking(move || work(&folder))
-        .await
-        .map_err(|error| error.to_string())?
+    files::blocking(move || work(&folder)).await
 }
 
 /// Transcribe the saved recording `id` again (`Worker::again`). It answers
@@ -1067,13 +1088,30 @@ pub async fn recording_transcribe<R: Runtime>(app: AppHandle<R>, id: String) {
     let _ = tauri::async_runtime::spawn_blocking(move || worker.again(&id, settings)).await;
 }
 
-/// Every recording, oldest first: its id, its note's front matter and text,
-/// whether its audio is there, and whether the worker has it now. One call
-/// reads them all.
+/// Every recording, oldest first, with its time, current status, text and
+/// whether its audio is there.
 #[tauri::command]
 #[specta::specta]
 pub async fn recordings_list(worker: State<'_, Worker>) -> Result<Vec<Listed>, String> {
     on_folder(&worker, |folder| folder.list()).await
+}
+
+/// Copy the newest recording's text, or say why there is none to copy.
+#[tauri::command]
+#[specta::specta]
+pub async fn recording_copy_latest<R: Runtime>(
+    app: AppHandle<R>,
+    worker: State<'_, Worker>,
+) -> Result<(), String> {
+    let latest = on_folder(&worker, |folder| Ok(folder.list()?.pop()))
+        .await?
+        .ok_or_else(|| "There is no recording yet.".to_string())?;
+    if latest.text.is_empty() {
+        return Err("The latest recording has no text.".to_string());
+    }
+    app.clipboard()
+        .write_text(latest.text)
+        .map_err(|error| error.to_string())
 }
 
 /// Replace the text of the recording `id` with a person's own. Only the
@@ -1108,6 +1146,19 @@ pub async fn recordings_delete_older(
     let now = now_ms();
     let deleted = on_folder(&worker, move |folder| folder.delete_older(keep_days, now)).await?;
     Ok(deleted.len() as u32)
+}
+
+/// How many recordings `recordings_delete_older` would delete now, for the
+/// question asked before it does.
+#[tauri::command]
+#[specta::specta]
+pub async fn recordings_count_older(
+    worker: State<'_, Worker>,
+    keep_days: u32,
+) -> Result<u32, String> {
+    let now = now_ms();
+    let count = on_folder(&worker, move |folder| folder.count_older(keep_days, now)).await?;
+    Ok(count as u32)
 }
 
 #[cfg(test)]
@@ -1539,11 +1590,11 @@ pub(crate) mod tests {
     #[test]
     fn the_note_says_cleaning_while_cleanup_runs_then_the_cleaned_text_with_the_original() {
         let world = world();
-        let dir = world.dir().to_path_buf();
+        let folder = world.folder.clone();
         let seen = Arc::new(Mutex::new(None));
         let seeing = seen.clone();
         *world.hands.cleaned.lock().unwrap() = Some(Box::new(move || {
-            *seeing.lock().unwrap() = recordings::read(&dir, &["a".to_string()]).unwrap().pop();
+            *seeing.lock().unwrap() = folder.list().unwrap().pop();
             Cleanup::Cleaned {
                 text: "Remind me to send the invoice before Friday.".into(),
             }
@@ -1558,8 +1609,8 @@ pub(crate) mod tests {
         world.finish(job);
         let during = seen.lock().unwrap().clone().unwrap();
         assert_eq!(
-            (during.recording, during.text.as_str()),
-            (Recording::Cleaning { duration_ms: 4200 }, SAID)
+            (during.note, during.text.as_str()),
+            (Some(Recording::Cleaning { duration_ms: 4200 }), SAID)
         );
         assert_eq!(
             world.note("a"),
@@ -1786,14 +1837,16 @@ pub(crate) mod tests {
             Some("No Accessibility."),
         );
         let job = again(&world, "a", &old, "the old text");
-        // The note is untouched, so a quit now loses nothing; the list says busy.
+        // The list shows the retry while the note still holds the previous result.
         assert_eq!(world.note("a"), Some((old.clone(), "the old text".into())));
-        assert!(world.folder.list().unwrap()[0].busy);
+        let transcribing = Recording::Transcribing { duration_ms: 4200 };
+        let listed = world.folder.list().unwrap().remove(0);
+        assert_eq!(listed.note, Some(transcribing.clone()));
+        assert_eq!(listed.text, "the old text");
         // A recording being worked on is neither edited nor queued twice.
         assert!(world.folder.edit("a", "typed").is_err());
         assert_eq!(world.folder.begin_again("a"), Ok(None));
-        // The pill says it is transcribing, though the note does not.
-        let transcribing = Recording::Transcribing { duration_ms: 4200 };
+        // The pill shows the retry too.
         assert_eq!(world.told(), [outcome("a", transcribing)]);
 
         world.finish(job);
@@ -1807,7 +1860,7 @@ pub(crate) mod tests {
             world.hands.steps(),
             ["transcribe a", &format!("deliver {SAID}")]
         );
-        assert!(!world.folder.list().unwrap()[0].busy);
+        assert!(!world.folder.list().unwrap()[0].note.as_ref().unwrap().is_busy());
     }
 
     #[test]
@@ -1849,7 +1902,7 @@ pub(crate) mod tests {
         assert_eq!(text, "hello");
         assert_eq!(world.told().pop(), Some(outcome("a", stopped)));
         assert!(world.hands.delivered_nothing());
-        assert!(!world.folder.list().unwrap()[0].busy);
+        assert!(!world.folder.list().unwrap()[0].note.as_ref().unwrap().is_busy());
     }
 
     /// The pill follows the latest press alone, so the note is the one
@@ -1928,7 +1981,7 @@ pub(crate) mod tests {
         });
 
         assert!(world.hands.delivered_nothing());
-        assert!(!world.folder.list().unwrap()[0].busy);
+        assert!(!world.folder.list().unwrap()[0].note.as_ref().unwrap().is_busy());
     }
 
     #[test]
@@ -1962,7 +2015,7 @@ pub(crate) mod tests {
         );
         assert_eq!(world.hands.steps(), Vec::<String>::new());
         let listed = relaunched.list().unwrap();
-        assert!(listed[0].audio && !listed[0].busy);
+        assert!(listed[0].audio && !listed[0].note.as_ref().unwrap().is_busy());
 
         // Transcribe, pressed in the reading pane.
         assert_eq!(relaunched.begin_again("a"), Ok(Some(4200)));
@@ -2058,7 +2111,10 @@ pub(crate) mod tests {
 
         let now = 10 * DAY;
         world.hands.log.lock().unwrap().clear();
+        // The count asked first is of what goes: not the queued one.
+        assert_eq!(world.folder.count_older(7, now), Ok(1));
         assert_eq!(world.folder.delete_older(7, now).unwrap(), [done]);
+        assert_eq!(world.folder.count_older(7, now), Ok(0));
         assert_eq!(world.folder.delete_older(7, now).unwrap(), [""; 0]);
         // One event for the sweep, and none for a sweep that deleted nothing.
         assert_eq!(world.hands.log(), ["changed by retention"]);
@@ -2073,6 +2129,7 @@ pub(crate) mod tests {
 
         world.folder.done(&queued);
         assert_eq!(world.folder.delete_older(7, now).unwrap(), [queued]);
+        assert!(world.folder.count_older(0, now).is_err());
         assert!(world.folder.delete_older(0, now).is_err());
     }
 

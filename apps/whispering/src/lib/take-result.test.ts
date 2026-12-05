@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test';
-import type { Recording } from './data/recordings';
-import { showOutcome, showResult } from './take-result';
+import { type Recording, showOutcome, showResult } from './take-result';
 
 const SETTINGS = {
 	label: 'Set up transcription',

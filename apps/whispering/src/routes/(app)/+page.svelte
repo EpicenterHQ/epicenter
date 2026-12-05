@@ -117,7 +117,7 @@
 					{#if latestShown && latestShown.tone !== 'good'}<ResultAlert shown={latestShown} />{/if}
 					<div class="flex items-center gap-2 text-xs text-muted-foreground">
 						<a class="hover:text-foreground" href="/recordings?id={encodeURIComponent(latest.id)}">
-							{latest.at?.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+							{latest.at === null ? '' : new Date(latest.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
 							{#if latest.note?.durationMs}· {formatDuration(latest.note.durationMs)}{/if}
 						</a>
 						<span class="ml-auto"></span>

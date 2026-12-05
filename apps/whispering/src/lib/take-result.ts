@@ -16,10 +16,11 @@
 
 import type {
 	Ended,
+	Listed_Serialize,
 	NotRecordedName,
 	Outcome_Serialize,
+	Recording_Serialize,
 } from './bindings.gen.ts';
-import type { Recording } from './data/recordings';
 import type { Fix } from './dictation-view';
 
 /** Where transcription is set up: the fix for a recording it could not be made for. */
@@ -27,6 +28,20 @@ export const SERVER_SETTINGS: Fix = {
 	label: 'Set up transcription',
 	href: '/settings/transcription',
 };
+
+/** Each status of `R`, with a field it omits read as undefined. */
+type Readable<R> = R extends unknown
+	? R & { [F in Exclude<'original' | 'problem' | 'reason', keyof R>]?: never }
+	: never;
+
+/**
+ * A note's front matter as Rust writes it, by `status`. A screen reads
+ * `original`, `problem` or `reason` without asking the status first.
+ */
+export type Recording = Readable<Recording_Serialize>;
+
+/** A recording as Rust lists it, its note read as a `Recording`. */
+export type Listed = Listed_Serialize & { note: Recording | null };
 
 type Status = Recording['status'];
 type Of<S extends Status> = Extract<Recording, { status: S }>;
@@ -41,13 +56,6 @@ type ProblemKey<S extends Status> =
  * or problem in Rust does not compile here until it has its own.
  */
 export type ByProblem<T> = { [S in Status]: Record<ProblemKey<S>, T> };
-
-/** `table`'s entry for `recording`'s status and problem. */
-function forProblem<T>(table: ByProblem<T>, recording: Recording): T {
-	// The table's type holds an entry for every pair; the lookup cannot show it.
-	const byProblem: Partial<Record<string, T>> = table[recording.status];
-	return byProblem[recording.problem ?? 'none'] as T;
-}
 
 /**
  * What became of the latest press, as Rust says it once (the event
@@ -169,7 +177,9 @@ const sentence = (text: string | undefined) =>
  */
 export function showResult(recording: Recording): Shown {
 	const { status, problem, reason } = recording;
-	const words = forProblem(WORDS, recording);
+	// ByProblem requires an entry for every status and problem pair.
+	const byProblem: Partial<Record<string, Words>> = WORDS[status];
+	const words = byProblem[problem ?? 'none'] as Words;
 	const tone: Tone =
 		status === 'transcribing' || status === 'cleaning'
 			? 'busy'
