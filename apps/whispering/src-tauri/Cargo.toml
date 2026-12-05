@@ -9,7 +9,7 @@ license = "AGPL-3.0-or-later"
 publish = false
 
 [build-dependencies]
-tauri-build = { version = "2.6", features = [] }
+tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
 # The transcription server's API key, as a Keychain item per server (`keys.rs`).
@@ -31,7 +31,7 @@ specta = "=2.0.0-rc.26"
 specta-typescript = "=0.0.13"
 tauri-specta = { git = "https://github.com/specta-rs/tauri-specta", rev = "0922b06408f9dc9ed443589639b067adcef62ba4", features = ["derive", "typescript"] }
 # `macos-private-api` lets the pill's window be transparent on a Mac (`pill.rs`).
-tauri = { version = "2.12", features = ["protocol-asset", "macos-private-api"] }
+tauri = { version = "2.13", features = ["protocol-asset", "macos-private-api"] }
 # The worker's queue and its answers (`worker.rs`).
 tokio = { version = "1", features = ["sync", "time"] }
 # Copies a transcript the moment it arrives, with no click to allow it.
@@ -39,7 +39,7 @@ tauri-plugin-clipboard-manager = "2.5"
 # Transcribes on this computer and keeps the models (`local.rs`).
 tauri-plugin-epicenter-transcription = { path = "../packages/transcription" }
 tauri-plugin-epicenter-recorder = { path = "../packages/tauri-plugin-epicenter-recorder" }
-tauri-plugin-fs = "2.7"
+tauri-plugin-fs = "2.8"
 # Holds the shortcuts that reach Whispering from any app (`shortcuts.rs`).
 tauri-plugin-global-shortcut = "2.4"
 # Shows a downloaded model's folder, for the transcription plugin's `reveal_model`,
@@ -68,7 +68,7 @@ tokio = { version = "1", features = ["time"] }
 # Reads which apps are playing sound, so media is resumed only if it was playing (`media/macos/audio.rs`).
 core-foundation-sys = "0.8.7"
 # The pill's window as a panel that takes clicks without activating Whispering (`pill.rs`).
-tauri-nspanel = { git = "https://github.com/ahkohd/tauri-nspanel", rev = "a3122e894383aa068ec5365a42994e3ac94ba1b6" }
+tauri-nspanel = "2.1.1"
 
 [dev-dependencies]
 tempfile = "3.8"
