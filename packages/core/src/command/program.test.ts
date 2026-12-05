@@ -1,4 +1,7 @@
 import { expect, test } from 'bun:test';
+import { realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Type } from 'typebox';
 import { Ok } from 'wellcrafted/result';
 import { defineAction } from '../action.ts';
@@ -59,13 +62,16 @@ test('serve refuses an app that is not one, an action not made by defineAction, 
 });
 
 test('serve refuses a ui that is not an absolute path, or that is the home or holds or sits in its records', () => {
-	const home = '/home/owner';
+	// Never created, and under the temp folder rather than /home, which macOS
+	// automounts and can stall a realpath.
+	const root = join(realpathSync(tmpdir()), 'epicenter-program-test');
+	const home = join(root, 'owner');
 	const withUi = (ui: unknown) =>
 		programOf(
 			{ apps: { notes: { description: 'Notes', actions: { count }, ui } } },
 			home,
 		).problem?.split('\n') ?? [];
-	expect(withUi('/home/owner/apps/notes/ui/dist')).toEqual([]);
+	expect(withUi(`${home}/apps/notes/ui/dist`)).toEqual([]);
 	expect(withUi(undefined)).toEqual([]);
 	expect(withUi('ui/dist')).toEqual([
 		"apps.notes.ui must be an absolute path, such as join(import.meta.dir, 'ui/dist')",
@@ -74,19 +80,19 @@ test('serve refuses a ui that is not an absolute path, or that is the home or ho
 		'apps.notes.ui must be a build folder, not the home or a folder in or around its data/',
 	];
 	for (const ui of [
-		'/home/owner',
-		'/home',
-		'/home/owner/data',
-		'/home/owner/data/pages',
-		'/home/owner/data/../data/x',
+		home,
+		root,
+		`${home}/data`,
+		`${home}/data/pages`,
+		`${home}/data/../data/x`,
 		// A name that starts with two dots is still a folder in data/.
-		'/home/owner/data/..drafts',
-		'/home/owner/data/..x/dist',
+		`${home}/data/..drafts`,
+		`${home}/data/..x/dist`,
 	])
 		expect(withUi(ui)).toEqual(refused);
 	// A sibling whose name starts like data/ is not inside it.
-	expect(withUi('/home/owner/database-ui')).toEqual([]);
-	expect(withUi('/home/owner/..dist')).toEqual([]);
+	expect(withUi(`${home}/database-ui`)).toEqual([]);
+	expect(withUi(`${home}/..dist`)).toEqual([]);
 	// A home whose own name starts with two dots is still inside its parent.
 	expect(
 		programOf(
@@ -98,8 +104,6 @@ test('serve refuses a ui that is not an absolute path, or that is the home or ho
 
 test('serve follows links before deciding a ui holds the home or its records', async () => {
 	const { mkdtemp, mkdir, symlink, rm } = await import('node:fs/promises');
-	const { tmpdir } = await import('node:os');
-	const { join } = await import('node:path');
 	const base = await mkdtemp(join(tmpdir(), 'epicenter-ui-'));
 	try {
 		const home = join(base, 'home');
