@@ -11,7 +11,7 @@ links = "tauri-plugin-epicenter-recorder"
 
 
 [build-dependencies]
-tauri-plugin = { version = "2", features = ["build"] }
+tauri-plugin = { version = "2.8", features = ["build"] }
 
 [dependencies]
 cpal = "0.18.1"
@@ -19,13 +19,13 @@ cpal = "0.18.1"
 # transcription plugin decodes with, built from source (`.cargo/config.toml`).
 audiopus = "0.3.0-rc.0"
 # Converts the microphone's own rate to the recording's 16 kHz; the transcription plugin's decoder uses the same crate.
-rubato = "0.15"
+rubato = "5.1"
 log = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-specta = "=2.0.0-rc.26"
-tauri = "2.12"
-tauri-specta = { git = "https://github.com/specta-rs/tauri-specta", rev = "0922b06408f9dc9ed443589639b067adcef62ba4", features = ["derive", "typescript"] }
+specta = "=2.0.0-rc.28"
+tauri = "2.13"
+tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
 thiserror = "2.0.12"
 
 # Microphone access: `permission.rs` reads and requests it through AVFoundation.
@@ -35,9 +35,9 @@ objc2 = "0.6"
 objc2-av-foundation = { version = "0.3.2", default-features = false, features = ["std", "block2", "AVCaptureDevice", "AVMediaFormat"] }
 
 [dev-dependencies]
-specta-typescript = "=0.0.13"
+specta-typescript = "=0.0.15"
 tempfile = "3.8"
 # The decoder a recording is transcribed with, to check what the encoder wrote.
 tauri-plugin-epicenter-transcription = { path = "../transcription" }
 # The mock runtime drives the real invoke handler in tests. Test builds only.
-tauri = { version = "2.12", features = ["test"] }
+tauri = { version = "2.13", features = ["test"] }

@@ -11,6 +11,8 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pipeline, Readable } from 'node:stream';
+import { createGunzip } from 'node:zlib';
 import { Type } from 'typebox';
 import { Err, Ok } from 'wellcrafted/result';
 import { defineAction, type Update } from '../action.ts';
@@ -476,15 +478,14 @@ test('an answer is gzipped for a caller that accepts it, and its update arrives 
 	});
 	expect(response.headers.get('content-encoding')).toBe('gzip');
 	expect(response.headers.get('vary')).toContain('accept-encoding');
-	const reader = (response.body as ReadableStream<Uint8Array>)
-		.pipeThrough(new DecompressionStream('gzip'))
-		.pipeThrough(new TextDecoderStream())
-		.getReader();
-	expect((await reader.read()).value).toBe('{"update":"started"}\n');
+	if (!response.body) throw new Error('Expected a gzipped response body');
+	const decoded = createGunzip().setEncoding('utf8');
+	pipeline(Readable.fromWeb(response.body), decoded, () => {});
+	const chunks = decoded[Symbol.asyncIterator]();
+	expect((await chunks.next()).value).toBe('{"update":"started"}\n');
 	release();
 	let rest = '';
-	for (let part = await reader.read(); !part.done; part = await reader.read())
-		rest += part.value;
+	for await (const chunk of chunks) rest += chunk;
 	expect(JSON.parse(rest)).toEqual({ answer: Ok('finished') });
 });
 

@@ -6,13 +6,13 @@ on:
     # A merge that only touches agent instructions or repository docs changes
     # nothing the landing Worker serves, so it does not redeploy production.
     paths-ignore:
-      - '.agents/**'
-      - '.claude/**'
-      - 'docs/**'
-      - 'specs/**'
-      - '**/README.md'
-      - '**/AGENTS.md'
-      - '**/CLAUDE.md'
+      - ".agents/**"
+      - ".claude/**"
+      - "docs/**"
+      - "specs/**"
+      - "**/README.md"
+      - "**/AGENTS.md"
+      - "**/CLAUDE.md"
   workflow_dispatch:
 
 concurrency:
@@ -32,12 +32,12 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v6
         with:
-          node-version-file: '.nvmrc'
+          node-version-file: ".nvmrc"
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version-file: 'package.json'
+          bun-version-file: "package.json"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile

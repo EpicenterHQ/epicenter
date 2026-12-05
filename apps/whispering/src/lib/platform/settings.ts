@@ -11,7 +11,11 @@
  */
 import { defineErrors } from 'wellcrafted/error';
 import { Ok } from 'wellcrafted/result';
-import { commands, DEFAULT_SETTINGS, type Settings } from './bindings.gen.ts';
+import {
+	commands,
+	DEFAULT_SETTINGS,
+	type Settings_Serialize as Settings,
+} from './bindings.gen.ts';
 
 export type { Settings };
 
