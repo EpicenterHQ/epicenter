@@ -33,6 +33,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
+use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_epicenter_recorder::EndedReason;
 use tokio::sync::{mpsc, oneshot};
 
@@ -983,7 +984,6 @@ impl<R: Runtime> Hands for Desktop<R> {
         text: &str,
         may_paste: bool,
     ) -> impl Future<Output = Result<Delivered, String>> + Send {
-        use tauri_plugin_clipboard_manager::ClipboardExt;
         let copied = self
             .app
             .clipboard()
@@ -1056,9 +1056,7 @@ async fn on_folder<T: Send + 'static>(
     work: impl FnOnce(&Folder) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     let folder = worker.folder.clone();
-    tauri::async_runtime::spawn_blocking(move || work(&folder))
-        .await
-        .map_err(|error| error.to_string())?
+    files::blocking(move || work(&folder)).await
 }
 
 /// Transcribe the saved recording `id` again (`Worker::again`). It answers
@@ -1079,6 +1077,24 @@ pub async fn recording_transcribe<R: Runtime>(app: AppHandle<R>, id: String) {
 #[specta::specta]
 pub async fn recordings_list(worker: State<'_, Worker>) -> Result<Vec<Listed>, String> {
     on_folder(&worker, |folder| folder.list()).await
+}
+
+/// Copy the newest recording's text, or say why there is none to copy.
+#[tauri::command]
+#[specta::specta]
+pub async fn recording_copy_latest<R: Runtime>(
+    app: AppHandle<R>,
+    worker: State<'_, Worker>,
+) -> Result<(), String> {
+    let latest = on_folder(&worker, |folder| Ok(folder.list()?.pop()))
+        .await?
+        .ok_or_else(|| "There is no recording yet.".to_string())?;
+    if latest.text.is_empty() {
+        return Err("The latest recording has no text.".to_string());
+    }
+    app.clipboard()
+        .write_text(latest.text)
+        .map_err(|error| error.to_string())
 }
 
 /// Replace the text of the recording `id` with a person's own. Only the

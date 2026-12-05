@@ -20,6 +20,8 @@ export const commands = {
 	 *  whether its audio is there.
 	 */
 	recordingsList: (options?: InvokeOptions) => typedError<Listed_Serialize[], string>(__TAURI_INVOKE("recordings_list", undefined, options)),
+	/**  Copy the newest recording's text, or say why there is none to copy. */
+	recordingCopyLatest: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_copy_latest", undefined, options)),
 	/**
 	 *  Transcribe the saved recording `id` again (`Worker::again`). It answers
 	 *  nothing: what the try comes to, a refusal too, is the event `outcome`.
@@ -64,6 +66,8 @@ export const commands = {
 	 *  pointer, or hide it. It never takes focus from the app in front.
 	 */
 	pillShow: (shown: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("pill_show", { shown }, options)),
+	/**  Bring the main window forward and pass it the pill's route when given. */
+	mainShow: (href: string | null, options?: InvokeOptions) => __TAURI_INVOKE<void>("main_show", { href }, options),
 	/**
 	 *  Hold exactly the shortcuts in `shortcuts`, each a name and its keys
 	 *  (`Alt+Space`); a name with no keys holds nothing. Answers, by name, why
@@ -105,6 +109,8 @@ export const DEFAULT_CLEANUP_PROMPT = "Clean up this dictated text so it reads t
 export const DEFAULT_SETTINGS = {"cleanup.baseUrl":"","cleanup.enabled":false,"cleanup.model":"","microphone":null,"output.paste":false,"output.pauseMedia":false,"output.sounds":false,"recordings.keepDays":null,"shortcut.escapeCancels":true,"shortcut.hold":"","shortcut.toggle":"CommandOrControl+Shift+Semicolon","transcription.language":"","transcription.local.model":"handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf","transcription.provider":"local","transcription.server.baseUrl":"","transcription.server.model":""} as const;
 
 export const HEARD = 0.0005 as const;
+
+export const MAIN_NAVIGATE = "main-navigate" as const;
 
 export const MICROPHONE = "microphone" as const;
 

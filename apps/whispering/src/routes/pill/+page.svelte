@@ -23,7 +23,6 @@
 <script lang="ts">
 	import { dictation } from '#lib/dictation.svelte.ts';
 	import { commands } from '#lib/bindings.gen.ts';
-	import { pill } from '#lib/pill.ts';
 	import { type Shown, showOutcome } from '#lib/take-result.ts';
 	import Pill from '../Pill.svelte';
 
@@ -58,11 +57,11 @@
 	const silent = $derived(take.kind === 'listening' && take.silent);
 
 	function open() {
-		if (silent) return pill.show('/settings/microphone');
+		if (silent) return void commands.mainShow('/settings/microphone');
 		const ended = take.kind === 'idle' ? outcome : undefined;
 		// The window says the rest, so the pill has said its part.
 		if (ended && shown?.tone !== 'busy') retired = said;
-		pill.show(
+		void commands.mainShow(
 			ended?.kind === 'recording'
 				? `/recordings?id=${encodeURIComponent(ended.id)}`
 				: (ended && shown?.fix?.href) || '/',

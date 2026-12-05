@@ -48,10 +48,11 @@ mod shortcuts;
 mod sounds;
 mod worker;
 
-use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 /// The window's label, which its capability selects.
 pub(crate) const WINDOW: &str = "main";
+const MAIN_NAVIGATE: &str = "main-navigate";
 
 fn main() {
     // A call answers and exits before the single-instance plugin can end
@@ -81,7 +82,7 @@ fn main() {
     let builder = builder.plugin(tauri_nspanel::init());
     let app = builder
         // First, so a second launch stops before anything else starts.
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| focus(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| main_show(app.clone(), None)))
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(
@@ -142,7 +143,7 @@ fn main() {
         }
         // A click on the Dock icon brings back a window that was closed.
         #[cfg(target_os = "macos")]
-        tauri::RunEvent::Reopen { .. } => focus(app),
+        tauri::RunEvent::Reopen { .. } => main_show(app.clone(), None),
         _ => {}
     });
 }
@@ -170,12 +171,17 @@ fn start<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     Ok(())
 }
 
-/// Bring the open window forward, for a second launch.
-fn focus<R: Runtime>(app: &AppHandle<R>) {
+/// Bring the main window forward and pass it the pill's route when given.
+#[tauri::command]
+#[specta::specta]
+fn main_show<R: Runtime>(app: AppHandle<R>, href: Option<String>) {
     if let Some(window) = app.get_webview_window(WINDOW) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
+        if let Some(href) = href {
+            let _ = app.emit_to(WINDOW, MAIN_NAVIGATE, href);
+        }
     }
 }
 
@@ -194,6 +200,7 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             files::recordings_size::<tauri::Wry>,
             files::files_reveal::<tauri::Wry>,
             worker::recordings_list,
+            worker::recording_copy_latest::<tauri::Wry>,
             worker::recording_transcribe::<tauri::Wry>,
             worker::recording_edit,
             worker::recording_delete,
@@ -204,6 +211,7 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             settings::settings_update::<tauri::Wry>,
             settings::settings_transcriber::<tauri::Wry>,
             pill::pill_show,
+            main_show::<tauri::Wry>,
             shortcuts::shortcuts_set::<tauri::Wry>,
             autostart::autostart_enabled::<tauri::Wry>,
             autostart::autostart_set::<tauri::Wry>,
@@ -218,6 +226,7 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
         .constant("MICROPHONE", microphone::MICROPHONE)
         .constant("OUTCOME", worker::OUTCOME)
         .constant("HEARD", microphone::HEARD)
+        .constant("MAIN_NAVIGATE", MAIN_NAVIGATE)
         .constant("DEFAULT_CLEANUP_PROMPT", cleanup::DEFAULT_PROMPT)
         .constant("DEFAULT_SETTINGS", settings::Settings::default())
         .error_handling(tauri_specta::ErrorHandlingMode::DataError)

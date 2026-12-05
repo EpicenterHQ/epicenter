@@ -3,7 +3,7 @@
 	under way on any screen but Home, which shows its own. It hands the
 	screens the real dictation (`DictationView`), adding what dictation still
 	needs from the settings and `perform` for window actions. It names the
-	global shortcuts for Rust to hold, and comes forward when the pill is
+	global shortcuts for Rust to hold and follows the link when the pill is
 	clicked. It is a view: the pill and the `whispering` command are Rust's
 	to answer, and need nothing from this page. It toasts only what a person
 	clicked here; what became of a take is never a toast.
@@ -23,8 +23,7 @@
 	import { type WindowActionName, windowActions } from '#lib/actions.ts';
 	import { dictation } from '#lib/dictation.svelte.ts';
 	import { type DictationView, type Keys, type Need, setDictation } from '#lib/dictation-view.ts';
-	import { RECORDINGS_CHANGED, type RecordingChanged } from '#lib/bindings.gen.ts';
-	import { pill } from '#lib/pill.ts';
+	import { MAIN_NAVIGATE, RECORDINGS_CHANGED, type RecordingChanged } from '#lib/bindings.gen.ts';
 	import { SERVER_SETTINGS, showOutcome } from '#lib/take-result.ts';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
 	import { shortcutHolds } from '#lib/shortcut-holds.svelte.ts';
@@ -54,7 +53,7 @@
 	async function perform(name: WindowActionName) {
 		const { error } = await windowActions[name]();
 		if (name !== 'copy-latest') return;
-		if (error) toast.error('Could not copy the latest transcript', { description: error.message });
+		if (error) toast.error('Could not copy the latest transcript', { description: error });
 		else toast.success('Copied');
 	}
 
@@ -187,8 +186,10 @@
 		return dictation.take().kind === 'idle' && outcome?.kind === 'failed' ? outcome : undefined;
 	});
 
-	// A click on the pill brings this window forward, at the place it names.
-	$effect(() => pill.onShow((href) => void goto(href)));
+	$effect(() => {
+		const listening = listen<string>(MAIN_NAVIGATE, ({ payload }) => void goto(payload));
+		return () => void listening.then((stop) => stop());
+	});
 </script>
 
 <QueryClientProvider client={queryClient}>

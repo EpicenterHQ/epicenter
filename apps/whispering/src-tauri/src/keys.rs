@@ -37,7 +37,7 @@ pub async fn key_set<R: Runtime>(
     key: String,
 ) -> Result<(), String> {
     let (origin, entry) = entry(&app, &base_url)?;
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::files::blocking(move || {
         if key.is_empty() {
             match entry.delete_credential() {
                 Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
@@ -50,16 +50,13 @@ pub async fn key_set<R: Runtime>(
         }
     })
     .await
-    .map_err(|error| error.to_string())?
 }
 
 /// Whether a key is kept for `base_url`'s origin.
 #[tauri::command]
 #[specta::specta]
 pub async fn key_exists<R: Runtime>(app: AppHandle<R>, base_url: String) -> Result<bool, String> {
-    tauri::async_runtime::spawn_blocking(move || read(&app, &base_url).map(|key| key.is_some()))
-        .await
-        .map_err(|error| error.to_string())?
+    crate::files::blocking(move || read(&app, &base_url).map(|key| key.is_some())).await
 }
 
 fn entry<R: Runtime>(

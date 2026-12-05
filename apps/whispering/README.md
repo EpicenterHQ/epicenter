@@ -139,7 +139,6 @@ src/
     model-downloads.svelte.ts  how far each model download is, for any screen
     recorder.ts              the recorder plugin's microphone meter
     local.ts                 the transcription plugin's models
-    pill.ts                  events between the main window and the pill
     shortcut.ts              pure rules: a shortcut's keys from a key press, and as a person reads them
     shortcut-holds.svelte.ts which shortcuts are held now, and why one is not
     languages.ts             the languages a person can say they dictate in
@@ -349,7 +348,7 @@ The layers answer different questions:
 
 - **The root layout checks `isTauri` before mounting either window.**
   The plugin calls that need channels live in `src/lib/recorder.ts` and
-  `src/lib/local.ts`. The window event lives in `src/lib/pill.ts`.
+  `src/lib/local.ts`.
 - **The page calls Rust only through the generated commands.** `commands`
   in `bindings.gen.ts` is generated from the one list in
   `main.rs`, so a call's name, its arguments, its answer and its error are
@@ -715,7 +714,10 @@ apply again so the model cannot undo them.
   takes no input, and a screen or the palette runs it by name through
   `perform`, which answers nothing. Two of them press the microphone, the
   same press the pill, the shortcuts and the `whispering` command make in
-  Rust; the third copies the latest transcript. The command palette lists
+  Rust. The third asks Rust to copy the newest recording's text through
+  `recording_copy_latest`. If the list is empty or that recording has no
+  text, the palette says so. Rust uses the clipboard plugin for this and
+  for dictation delivery. The command palette lists
   every window action and links to Home, Recordings, Settings and the
   settings sections. Its titles, icons and groups live in its palette
   table, which does not compile until a new window action has a row.
@@ -859,9 +861,11 @@ apply again so the model cannot undo them.
   (`dictation.svelte.ts`), which repeats Rust's two events: the microphone
   (`microphone`) and what the latest press came to (`outcome`). Its Stop
   and Cancel press the microphone themselves (`microphone_press`). So the
-  pill works while the main window is closed or reloading, and the main
-  window sends it nothing; a click on the pill asks that window to come
-  forward at the recording or the fix.
+  pill works while the main window is closed or reloading. Clicking the
+  pill calls `main_show`, the same Rust code that brings the main window
+  forward for a Dock click or a second launch. The main window follows the
+  route Rust sends. Refused: a second copy of the focus steps in the page
+  and the window permissions it needed.
   On a Mac the window is a non-activating panel, so pressing Stop never
   pulls Whispering over the app being dictated into. Refused: a plain
   always-on-top window, which activates the app on every click; a
