@@ -1,8 +1,9 @@
 <!--
 	The floating pill: a take seen from any app, in one line. Its small,
 	transparent window never takes focus (`pill.rs`). It hears the
-	microphone from Rust. The main window sends the latest result and
-	receives the actions triggered by the buttons.
+	microphone and the latest outcome from Rust (`dictation.svelte.ts`) and
+	presses the microphone itself, so it works whatever the main window is
+	doing; the main window sends it nothing.
 
 	It shows only while something is happening. Recording: the clock, the
 	level, Cancel and Stop. A held key shows "Release" until letting go
@@ -20,10 +21,10 @@
 	click does.
 -->
 <script lang="ts">
-	import { untrack } from 'svelte';
-	import type { Microphone } from '#lib/platform/bindings.gen.ts';
+	import { dictation } from '#lib/dictation.svelte.ts';
+	import { commands } from '#lib/platform/bindings.gen.ts';
 	import { pill } from '#lib/platform/pill.ts';
-	import { type Outcome, type Shown, showOutcome } from '#lib/take-result.ts';
+	import { type Shown, showOutcome } from '#lib/take-result.ts';
 	import Pill from '../Pill.svelte';
 
 	/**
@@ -32,13 +33,11 @@
 	 */
 	const HOLD_MS: Partial<Record<Shown['tone'], number>> = { good: 900, warn: 6000 };
 
-	let outcome = $state.raw<Outcome | null>(null);
-	$effect(() => pill.onOutcome((next) => (outcome = next)));
-	let take = $state.raw<Microphone>({ kind: 'idle' });
-	$effect(() => pill.onMicrophone((next) => (take = next)));
+	const outcome = $derived(dictation.outcome());
+	const take = $derived(dictation.take());
 
 	const shown = $derived(outcome ? showOutcome(outcome) : undefined);
-	/** The outcome as text, to tell one from the next: the state arrives as a new object each time. */
+	/** The outcome as text, to tell one from the next: each arrives as a new object. */
 	const said = $derived(JSON.stringify(outcome));
 	const holdMs = $derived(shown && HOLD_MS[shown.tone]);
 
@@ -53,29 +52,21 @@
 		return () => clearTimeout(timer);
 	});
 
-	// Starting a take clears how the last one ended, and leaves one still
-	// being transcribed showing.
-	let wasIdle = true;
-	$effect(() => {
-		const idle = take.kind === 'idle';
-		if (wasIdle && !idle && untrack(() => shown?.tone) !== 'busy') retired = untrack(() => said);
-		wasIdle = idle;
-	});
-
 	const hidden = $derived(take.kind === 'idle' && (!outcome || retired === said));
 	$effect(() => pill.setShown(!hidden));
 
 	const silent = $derived(take.kind === 'listening' && take.silent);
 
 	function open() {
-		if (silent) return pill.send({ kind: 'show', href: '/settings/microphone' });
+		if (silent) return pill.show('/settings/microphone');
 		const ended = take.kind === 'idle' ? outcome : undefined;
 		// The window says the rest, so the pill has said its part.
 		if (ended && shown?.tone !== 'busy') retired = said;
-		pill.send({
-			kind: 'show',
-			href: ended?.id ? `/recordings?id=${encodeURIComponent(ended.id)}` : (ended && shown?.fix?.href) || '/',
-		});
+		pill.show(
+			ended?.kind === 'recording'
+				? `/recordings?id=${encodeURIComponent(ended.id)}`
+				: (ended && shown?.fix?.href) || '/',
+		);
 	}
 </script>
 
@@ -92,6 +83,6 @@
 
 <main class="flex h-dvh items-center justify-center">
 	{#if !hidden}
-		<Pill {take} {shown} onopen={open} onrun={(name) => pill.send({ kind: 'run', name })} />
+		<Pill {take} {shown} onopen={open} onpress={(press) => void commands.microphonePress(press)} />
 	{/if}
 </main>

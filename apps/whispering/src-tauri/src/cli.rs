@@ -1,14 +1,13 @@
 //! The desktop program from a terminal, with no window of its own.
 //!
 //! ```text
-//! whispering actions
-//! whispering copy-latest
+//! whispering toggle-recording
 //! whispering transcribe-file '{"path":"/Users/me/talk.m4a"}'
 //! ```
 //!
 //! A first word that is not a flag is a call: this process sends it to the
-//! Whispering that is open (`outside.rs`), which runs the action in its
-//! page as a click there would, and prints the answer. The answer's data
+//! Whispering that is open, where Rust answers it (`outside.rs`) whatever
+//! the windows are doing, and prints the answer. The answer's data
 //! goes to stdout, text as it is and anything else as JSON; an error's
 //! message goes to stderr. The exit code is 0 when the action answered, 2
 //! when it never began (`NotStarted`), and 1 otherwise, which includes a
@@ -152,9 +151,6 @@ mod client {
             return 0;
         }
         let _ = writeln!(err, "{}", text(&error["message"]));
-        if let Some(next) = error["next"].as_str() {
-            let _ = writeln!(err, "Run: {next}");
-        }
         if error["name"] == "NotStarted" {
             2
         } else {
@@ -183,8 +179,9 @@ mod client {
                 answered(r#"{"answer":{"data":"Hello there.","error":null}}"#),
                 ("Hello there.\n".to_string(), String::new(), 0)
             );
-            let (out, _, code) = answered(r#"{"answer":{"data":{"recording":true},"error":null}}"#);
-            assert_eq!(out, "{\n  \"recording\": true\n}\n");
+            let (out, _, code) =
+                answered(r#"{"answer":{"data":{"recording":false,"id":null},"error":null}}"#);
+            assert_eq!(out, "{\n  \"id\": null,\n  \"recording\": false\n}\n");
             assert_eq!(code, 0);
             assert_eq!(
                 answered(r#"{"answer":{"data":null,"error":null}}"#),
@@ -195,15 +192,14 @@ mod client {
         #[test]
         fn an_error_exits_2_only_when_the_action_never_began() {
             let (out, err, code) = answered(
-                r#"{"answer":{"data":null,"error":{"name":"NotStarted","message":"No action","next":"whispering actions"}}}"#,
+                r#"{"answer":{"data":null,"error":{"name":"NotStarted","message":"No action"}}}"#,
             );
             assert_eq!(out, "");
-            assert_eq!(err, "No action\nRun: whispering actions\n");
+            assert_eq!(err, "No action\n");
             assert_eq!(code, 2);
             let (_, err, code) = answered(
-                r#"{"answer":{"data":null,"error":{"name":"NotTranscribed","message":"No model","fix":{"label":"Set up transcription","href":"/settings/transcription"}}}}"#,
+                r#"{"answer":{"data":null,"error":{"name":"FileNotTranscribed","message":"No model"}}}"#,
             );
-            // A `fix` is a link in the window; it is not printed.
             assert_eq!(err, "No model\n");
             assert_eq!(code, 1);
         }
