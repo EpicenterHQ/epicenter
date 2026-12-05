@@ -4,9 +4,10 @@
 //! the two the settings name (`shortcut.toggle`, `shortcut.hold`), and
 //! Escape only while a cancel would throw something away, so that Escape
 //! is every other app's the rest of the time. It works them out again when
-//! the app starts, when `settings_update` writes, when a recording starts
-//! (the settings are read then, so a file edited by hand is seen), and when
-//! the microphone says whether there is something to cancel.
+//! the app starts, when `settings_update` writes, and when the microphone
+//! says whether there is something to cancel. Nothing else reads the file
+//! for them, so a shortcut edited there by hand waits for one of the first
+//! two.
 //!
 //! Every press and release of one goes straight to the microphone
 //! (`Engine::key`), which decides what it does; hold to talk is the release
@@ -19,10 +20,12 @@
 //!
 //! The system holds and lets go of keys on the main thread, and
 //! [`Shortcuts`] waits for it with its lock held. So nothing on the main
-//! thread may call it once the app runs: a command that does is `async`.
+//! thread may call it once the app runs: a command that does is `async`,
+//! and a debug build panics on a call that is not.
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::thread::ThreadId;
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime, State};
@@ -77,6 +80,8 @@ struct Now {
     asked: Asked,
     /// The shortcuts the system holds, each name with its keys.
     held: BTreeMap<ShortcutName, String>,
+    /// Whether the system would not let go of keys that are not wanted.
+    stuck: bool,
     /// Why each shortcut that is asked for and not held is not.
     problems: BTreeMap<ShortcutName, String>,
 }
@@ -86,15 +91,26 @@ struct Now {
 pub struct Shortcuts {
     system: Arc<dyn System>,
     now: Arc<Mutex<Now>>,
+    /// The main thread, once the app runs and it may no longer call this.
+    main: Arc<OnceLock<ThreadId>>,
 }
 
 impl Shortcuts {
-    /// Nothing held, until `settings` says what to hold.
-    pub fn new(system: Arc<dyn System>) -> Self {
-        Self {
+    /// Hold through `system` the shortcuts `settings` name. A settings file
+    /// that cannot be read holds the defaults, as a recording then uses the
+    /// default microphone: the keys still record, and that recording's note
+    /// says the settings could not be read.
+    pub fn new(system: Arc<dyn System>, settings: Result<Settings, String>) -> Self {
+        let shortcuts = Self {
             system,
             now: Arc::default(),
-        }
+            main: Arc::default(),
+        };
+        shortcuts.settings(&settings.unwrap_or_else(|why| {
+            log::warn!("The default shortcuts are held: {why}");
+            Settings::default()
+        }));
+        shortcuts
     }
 
     /// The settings are now `settings`.
@@ -124,33 +140,49 @@ impl Shortcuts {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Now> {
+        // Whoever has the lock may be waiting for the main thread.
+        debug_assert!(
+            self.main.get() != Some(&std::thread::current().id()),
+            "the shortcuts were called on the main thread, which can wait on itself forever"
+        );
         self.now
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// Change what is asked, and hold exactly what that comes to. Asking
-    /// for the same again does nothing: the microphone says whether it can
-    /// be cancelled twenty times a second.
+    /// for the same again does nothing, since the microphone says whether
+    /// it can be cancelled twenty times a second, unless the system would
+    /// not let go of keys last time: then it is asked again.
     fn ask(&self, change: impl FnOnce(&mut Asked)) {
         let mut now = self.lock();
         let before = now.asked.clone();
         change(&mut now.asked);
-        if now.asked == before {
+        if now.asked == before && !now.stuck {
             return;
         }
         let Now {
             asked,
             held,
+            stuck,
             problems,
         } = &mut *now;
         let mut wanted: Vec<(ShortcutName, &str)> = Vec::new();
         let mut unheld = BTreeMap::new();
         if !asked.paused {
-            if !asked.toggle.is_empty() {
+            // Escape cancels a take, so it cannot be a shortcut of its own:
+            // held outside a take it would be taken from every other app,
+            // and during one the system holds a key for one thing only.
+            let cancels = |keys: &str| asked.escape_cancels && same(keys, ESCAPE);
+            let escape = || "Escape cancels a take, so it cannot be this shortcut too.".to_string();
+            if cancels(&asked.toggle) {
+                unheld.insert(ShortcutName::Toggle, escape());
+            } else if !asked.toggle.is_empty() {
                 wanted.push((ShortcutName::Toggle, &asked.toggle));
             }
-            if same(&asked.toggle, &asked.hold) {
+            if cancels(&asked.hold) {
+                unheld.insert(ShortcutName::Hold, escape());
+            } else if same(&asked.toggle, &asked.hold) {
                 let why = "Start and stop already uses these keys.".to_string();
                 unheld.insert(ShortcutName::Hold, why);
             } else if !asked.hold.is_empty() {
@@ -160,6 +192,7 @@ impl Shortcuts {
                 wanted.push((ShortcutName::Cancel, ESCAPE));
             }
         }
+        *stuck = false;
         // Let go of every shortcut that is no longer wanted, or wanted with
         // other keys. One held with the same keys is left alone: letting
         // keys go and holding them again loses a release under way, and
@@ -171,9 +204,11 @@ impl Shortcuts {
             match self.system.let_go(keys) {
                 Ok(()) => false,
                 // Still held by the system, so still listed: the next
-                // change tries again, and nothing holds it a second time.
+                // call tries again, changed or not, and nothing holds it
+                // a second time.
                 Err(error) => {
                     log::warn!("The shortcut {keys} could not be let go: {error}");
+                    *stuck = true;
                     true
                 }
             }
@@ -242,20 +277,29 @@ impl<R: Runtime> System for Desktop<R> {
     }
 }
 
-/// Hold the shortcuts `settings` name, from here until the app quits. A
-/// settings file that cannot be read holds none, and is read again when a
-/// recording starts.
+/// Hold the shortcuts `settings` name, from here until the app quits.
+/// Called on the main thread as the app starts, which is the last time
+/// that thread may touch them.
 pub fn start<R: Runtime>(app: &AppHandle<R>, settings: Result<Settings, String>) -> Shortcuts {
-    let shortcuts = Shortcuts::new(Arc::new(Desktop(app.clone())));
-    match settings {
-        Ok(settings) => shortcuts.settings(&settings),
-        Err(why) => log::warn!("No shortcut is held: {why}"),
-    }
+    let shortcuts = Shortcuts::new(Arc::new(Desktop(app.clone())), settings);
+    let _ = shortcuts.main.set(std::thread::current().id());
     shortcuts
 }
 
+/// The main window's page loads again. A page that was reading a new
+/// shortcut never says it has stopped, so the shortcuts resume here: off
+/// this thread, which is the main one.
+pub fn resume<R: Runtime>(app: &AppHandle<R>) {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Some(shortcuts) = app.try_state::<Shortcuts>() {
+            shortcuts.pause(false);
+        }
+    });
+}
+
 /// Let every shortcut go while `on`, so the window can read a key press as
-/// a new one. A window that loads again resumes them (`main.rs`).
+/// a new one. A window that loads again resumes them ([`resume`]).
 #[tauri::command]
 #[specta::specta]
 pub async fn shortcuts_pause(shortcuts: State<'_, Shortcuts>, on: bool) -> Result<(), String> {
@@ -285,6 +329,8 @@ pub(crate) mod tests {
     pub(crate) struct Keyboard {
         held: Mutex<BTreeMap<String, ShortcutName>>,
         refuses: Mutex<BTreeSet<String>>,
+        /// Whether it lets go of nothing.
+        stubborn: Mutex<bool>,
         asked: Mutex<Vec<String>>,
     }
 
@@ -324,6 +370,9 @@ pub(crate) mod tests {
 
         fn let_go(&self, keys: &str) -> Result<(), String> {
             self.asked.lock().unwrap().push(format!("let go {keys}"));
+            if *self.stubborn.lock().unwrap() {
+                return Err("The system would not.".to_string());
+            }
             match self.held.lock().unwrap().remove(keys) {
                 Some(_) => Ok(()),
                 None => Err(format!("{keys} is not held")),
@@ -342,9 +391,12 @@ pub(crate) mod tests {
     /// The shortcuts over a keyboard that holds `settings`' keys.
     fn started(settings: &Settings) -> (Shortcuts, Arc<Keyboard>) {
         let keyboard = Arc::new(Keyboard::default());
-        let shortcuts = Shortcuts::new(keyboard.clone());
-        shortcuts.settings(settings);
+        let shortcuts = Shortcuts::new(keyboard.clone(), Ok(settings.clone()));
         (shortcuts, keyboard)
+    }
+
+    fn escape(keyboard: &Keyboard) -> bool {
+        keyboard.held().contains(&ESCAPE.to_string())
     }
 
     fn problems(shortcuts: &Shortcuts) -> Vec<ShortcutName> {
@@ -363,6 +415,122 @@ pub(crate) mod tests {
         let (shortcuts, keyboard) = started(&settings("", ""));
         assert!(keyboard.held().is_empty());
         assert!(shortcuts.problems().is_empty());
+    }
+
+    /// The keys still record, and that recording's note says why nothing
+    /// was transcribed. Holding none would leave a press with no answer.
+    #[test]
+    fn a_settings_file_that_cannot_be_read_at_startup_holds_the_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("settings.json"), r#"{"shortcut.toggle": "#).unwrap();
+        let unread = Settings::read(dir.path());
+        assert!(unread.is_err());
+        let keyboard = Arc::new(Keyboard::default());
+        let shortcuts = Shortcuts::new(keyboard.clone(), unread);
+        assert_eq!(keyboard.held(), ["CommandOrControl+Shift+Semicolon"]);
+        assert!(shortcuts.problems().is_empty());
+    }
+
+    /// Held while idle, Escape would be taken from every other app.
+    #[test]
+    fn keys_the_system_would_not_let_go_are_asked_for_again_until_it_does() {
+        let (shortcuts, keyboard) = started(&settings("Alt+KeyA", ""));
+        shortcuts.cancellable(true);
+        *keyboard.stubborn.lock().unwrap() = true;
+        keyboard.asked();
+        shortcuts.cancellable(false);
+        assert_eq!(keyboard.asked(), ["let go Escape"]);
+        assert!(escape(&keyboard));
+
+        // Nothing asked for has changed, and it is tried again all the same.
+        shortcuts.cancellable(false);
+        assert_eq!(keyboard.asked(), ["let go Escape"]);
+        // Wanted again, it is not held a second time.
+        shortcuts.cancellable(true);
+        assert!(keyboard.asked().is_empty());
+
+        *keyboard.stubborn.lock().unwrap() = false;
+        shortcuts.cancellable(false);
+        assert_eq!(keyboard.asked(), ["let go Escape"]);
+        assert_eq!(keyboard.held(), ["Alt+KeyA"]);
+        // Let go, so there is nothing left to try.
+        shortcuts.cancellable(false);
+        assert!(keyboard.asked().is_empty());
+    }
+
+    #[test]
+    fn a_shortcut_whose_old_keys_are_not_let_go_says_so_and_changes_once_they_are() {
+        let (shortcuts, keyboard) = started(&settings("Alt+KeyA", ""));
+        *keyboard.stubborn.lock().unwrap() = true;
+        shortcuts.settings(&settings("Alt+KeyB", ""));
+        assert_eq!(keyboard.held(), ["Alt+KeyA"]);
+        assert_eq!(
+            shortcuts.problems(),
+            BTreeMap::from([(
+                ShortcutName::Toggle,
+                "Its old keys could not be let go.".to_string()
+            )])
+        );
+
+        *keyboard.stubborn.lock().unwrap() = false;
+        shortcuts.settings(&settings("Alt+KeyB", ""));
+        assert_eq!(keyboard.held(), ["Alt+KeyB"]);
+        assert!(shortcuts.problems().is_empty());
+    }
+
+    /// Only a hand edit writes Escape alone; the page refuses it.
+    #[test]
+    fn escape_as_a_shortcut_of_its_own_is_said_on_its_row_and_not_held() {
+        let (shortcuts, keyboard) = started(&settings("Escape", "Alt+Space"));
+        assert_eq!(keyboard.held(), ["Alt+Space"]);
+        assert_eq!(
+            shortcuts.problems(),
+            BTreeMap::from([(
+                ShortcutName::Toggle,
+                "Escape cancels a take, so it cannot be this shortcut too.".to_string()
+            )])
+        );
+        // It still cancels a take.
+        shortcuts.cancellable(true);
+        assert_eq!(keyboard.held(), ["Alt+Space", "Escape"]);
+        assert_eq!(problems(&shortcuts), [ShortcutName::Toggle]);
+        shortcuts.cancellable(false);
+
+        let (shortcuts, keyboard) = started(&settings("Alt+KeyA", "Escape"));
+        assert_eq!(keyboard.held(), ["Alt+KeyA"]);
+        assert_eq!(problems(&shortcuts), [ShortcutName::Hold]);
+
+        // With the setting off Escape cancels nothing, and is the person's to use.
+        let (shortcuts, keyboard) = started(&Settings {
+            shortcut_escape_cancels: false,
+            ..settings("Escape", "")
+        });
+        assert_eq!(keyboard.held(), ["Escape"]);
+        assert!(shortcuts.problems().is_empty());
+        shortcuts.cancellable(true);
+        assert_eq!(keyboard.held(), ["Escape"]);
+    }
+
+    #[test]
+    fn a_page_that_loads_again_resumes_the_shortcuts_it_paused() {
+        let (shortcuts, keyboard) = started(&settings("Alt+KeyA", ""));
+        let app = tauri::test::mock_app();
+        app.manage(shortcuts.clone());
+        shortcuts.pause(true);
+        assert!(keyboard.held().is_empty());
+        resume(app.handle());
+        crate::microphone::tests::eventually(|| keyboard.held() == ["Alt+KeyA"]);
+    }
+
+    /// The system does its work on the main thread, which the caller with
+    /// the lock waits for: a call from that thread could wait forever.
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "called on the main thread")]
+    fn a_call_on_the_main_thread_once_the_app_runs_panics_in_a_debug_build() {
+        let (shortcuts, _) = started(&Settings::default());
+        shortcuts.main.set(std::thread::current().id()).unwrap();
+        shortcuts.problems();
     }
 
     #[test]
@@ -443,8 +611,7 @@ pub(crate) mod tests {
     fn keys_the_system_refuses_are_said_and_the_others_are_held() {
         let keyboard = Arc::new(Keyboard::default());
         keyboard.taken("Alt+KeyA", true);
-        let shortcuts = Shortcuts::new(keyboard.clone());
-        shortcuts.settings(&settings("Alt+KeyA", "Alt+Space"));
+        let shortcuts = Shortcuts::new(keyboard.clone(), Ok(settings("Alt+KeyA", "Alt+Space")));
         assert_eq!(keyboard.held(), ["Alt+Space"]);
         assert_eq!(problems(&shortcuts), [ShortcutName::Toggle]);
 

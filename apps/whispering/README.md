@@ -632,21 +632,32 @@ The layers answer different questions:
   ([history](../../docs/history.md#2026-07-09-global-shortcut-dropped-global-shortcuts-are-plugin-chords-only-and-the-fn-key-and-go)).
 - **Rust works out which shortcuts to hold; no window does.**
   `shortcuts.rs` holds them when the app starts, when `settings_update`
-  writes, when a recording starts, and when the microphone says whether a
-  cancel would do anything. So a shortcut works with the main window
-  closed, reloading, or never opened. A window keeps two commands:
+  writes (from the settings just written, before the next update starts),
+  and when the microphone says whether a cancel would do anything. So a
+  shortcut works with the main window closed, reloading, or never opened.
+  A settings file that cannot be read at startup holds the default
+  shortcuts, as a recording then uses the default microphone: the keys
+  still record, and that recording's note says the settings could not be
+  read. A window keeps two commands:
   `shortcuts_pause`, while it reads a new shortcut from the keyboard so
   that pressing the old one starts nothing, and `shortcuts_problems`, to
   show what could not be held. A window that loads again resumes paused
-  shortcuts, since the page that paused them is gone. The cost: a
-  shortcut edited in `settings.json` by hand is held from the next
-  recording or the next settings change, not when the window comes back.
+  shortcuts, since the page that paused them is gone. Keys the system
+  would not let go of are asked for again at every call until it does, so
+  Escape is not left held by one failure. With `shortcut.escapeCancels`
+  on, Escape alone as a shortcut of its own is not held, and its row says
+  so. The cost: a shortcut edited in `settings.json` by hand is held from
+  the next settings change made in the app, or the next launch, not when
+  the window comes back. Every other setting edited by hand still applies
+  to the next take.
   Refused: the main window's layout reading the settings, working out the
   keys and Escape, and naming them for Rust to hold (`shortcuts_set`),
   which left no shortcut until that page had loaded and wrote in the page
-  what the microphone already knows; and watching `settings.json` for a
-  hand edit, a file watcher for something a recording's own reading
-  covers.
+  what the microphone already knows; holding the shortcuts again from
+  the settings a recording reads as it starts, which let go of hold-to-talk
+  keys that were down, so letting go of them stopped nothing, and could
+  hold what a `settings_update` had just replaced; and watching
+  `settings.json` for a hand edit, a file watcher for a rare edit.
 
 ### Cleanup
 

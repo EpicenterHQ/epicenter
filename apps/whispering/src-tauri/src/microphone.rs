@@ -13,9 +13,9 @@
 //!
 //! The settings are read once, as a recording starts: which microphone,
 //! whether media pauses and sounds play, and everything the worker does
-//! with it after. The shortcuts are told them too, and told at every change
-//! whether a cancel would throw something away, which is when they hold
-//! Escape (`shortcuts.rs`).
+//! with it after. The shortcuts are told at every change whether a cancel
+//! would throw something away, which is when they hold Escape
+//! (`shortcuts.rs`).
 //!
 //! Every change is the event `microphone`, to every window; a window that
 //! missed some reads the state with `microphone_read`. What a press came to
@@ -391,10 +391,6 @@ impl<H: Hands> Machine<H> {
     fn open(&mut self, trigger: Trigger) {
         let id = recordings::time_id(now_ms());
         let settings = self.hands.settings();
-        // A shortcut changed in the file by hand is held from here on.
-        if let Ok(read) = &settings {
-            self.shortcuts.settings(read);
-        }
         // The file that cannot be read records from the default microphone.
         let using = settings.clone().unwrap_or_default();
         let now = Instant::now();
@@ -933,8 +929,7 @@ pub(crate) mod tests {
         };
         // As the app starts: the settings' shortcuts are held before a press.
         let keys = Arc::new(Keyboard::default());
-        let shortcuts = Shortcuts::new(keys.clone());
-        shortcuts.settings(&Settings::default());
+        let shortcuts = Shortcuts::new(keys.clone(), Ok(Settings::default()));
         let engine = Engine::start(hands.clone(), worker.clone(), shortcuts);
         World {
             dir,
@@ -1402,26 +1397,19 @@ pub(crate) mod tests {
         assert_eq!(world.keys.held(), [TOGGLE]);
     }
 
+    /// A recording reads the settings for itself and not for the shortcuts:
+    /// keys let go as a hold starts would never say they came up.
     #[test]
-    fn escape_is_never_held_when_the_setting_is_off() {
-        let world = world().with(|settings| settings.shortcut_escape_cancels = false);
-        world.toggle().unwrap();
-        assert_eq!(world.keys.held(), ["CommandOrControl+Shift+Semicolon"]);
-    }
-
-    /// Nothing watches `settings.json`: a recording's own reading of it is
-    /// when a shortcut edited there by hand is first held.
-    #[test]
-    fn a_shortcut_edited_in_the_file_is_held_from_the_next_recording() {
+    fn a_recording_starting_leaves_the_shortcuts_as_the_app_last_set_them() {
         let world = world().with(|settings| {
-            settings.shortcut_toggle = "Alt+KeyA".to_string();
             settings.shortcut_hold = "Alt+Space".to_string();
+            settings.shortcut_escape_cancels = false;
         });
-        assert_eq!(world.keys.held(), ["CommandOrControl+Shift+Semicolon"]);
         world.toggle().unwrap();
-        assert_eq!(world.keys.held(), ["Alt+KeyA", "Alt+Space", "Escape"]);
-        world.toggle().unwrap();
-        assert_eq!(world.keys.held(), ["Alt+KeyA", "Alt+Space"]);
+        assert_eq!(
+            world.keys.held(),
+            ["CommandOrControl+Shift+Semicolon", "Escape"]
+        );
     }
 
     #[test]

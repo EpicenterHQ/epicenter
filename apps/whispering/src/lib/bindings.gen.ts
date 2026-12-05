@@ -68,7 +68,7 @@ export const commands = {
 	pillShow: (shown: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("pill_show", { shown }, options)),
 	/**
 	 *  Let every shortcut go while `on`, so the window can read a key press as
-	 *  a new one. A window that loads again resumes them (`main.rs`).
+	 *  a new one. A window that loads again resumes them ([`resume`]).
 	 */
 	shortcutsPause: (on: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("shortcuts_pause", { on }, options)),
 	/**

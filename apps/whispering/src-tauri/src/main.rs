@@ -93,15 +93,7 @@ fn main() {
             if webview.label() != WINDOW || load.event() != PageLoadEvent::Started {
                 return;
             }
-            // A page that was reading a new shortcut and loads again never
-            // says it has stopped, so the shortcuts resume here. Off this
-            // thread, which is the main one (`shortcuts.rs`).
-            let app = webview.app_handle().clone();
-            tauri::async_runtime::spawn_blocking(move || {
-                if let Some(shortcuts) = app.try_state::<shortcuts::Shortcuts>() {
-                    shortcuts.pause(false);
-                }
-            });
+            shortcuts::resume(webview.app_handle());
         })
         .on_window_event(|window, event| {
             if window.label() != WINDOW {
@@ -129,7 +121,8 @@ fn main() {
             start(app.handle())?;
             let worker = worker::start(app.handle())?;
             let data = files::data_dir(app.handle())?;
-            // Held from here, before any window has loaded a page.
+            // Held from here, before any window has loaded a page. This is
+            // the main thread's one call to them.
             let shortcuts = shortcuts::start(app.handle(), settings::Settings::read(&data));
             app.manage(shortcuts.clone());
             let engine = microphone::start(app.handle(), worker.clone(), shortcuts)?;
