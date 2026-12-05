@@ -98,20 +98,20 @@ beforeAll(async () => {
 	// What `bun install` gives a home, without the network.
 	await mkdir(join(home, 'node_modules', '@epicenter'), { recursive: true });
 	await symlink(library, join(home, 'node_modules', '@epicenter', 'core'));
-	serve = Bun.spawn(['bun', bin, 'serve'], {
+	const server = Bun.spawn(['bun', bin, 'serve'], {
 		cwd: home,
 		stdout: 'ignore',
 		stderr: 'pipe',
 	});
+	serve = server;
 	// Serve says where it listens once it has loaded the program.
-	const reader = (serve.stderr as ReadableStream<Uint8Array>)
-		.pipeThrough(new TextDecoderStream())
-		.getReader();
+	const reader = server.stderr.getReader();
+	const decoder = new TextDecoder();
 	let said = '';
 	while (!said.includes('Listening on')) {
 		const { done, value } = await reader.read();
 		if (done) throw new Error(`serve stopped before listening:\n${said}`);
-		said += value;
+		said += decoder.decode(value, { stream: true });
 	}
 	// Keep draining serve's run records so its pipe never fills.
 	void (async () => {

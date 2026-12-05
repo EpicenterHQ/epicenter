@@ -17,8 +17,15 @@ import { Ok } from 'wellcrafted/result';
 import { commands, type Recording_Serialize } from '../bindings.gen.ts';
 import { recordedAt } from '../feed';
 
+// A read of one of these fields returns undefined when its status omits it.
+type ReadableRecording<T> = T extends Recording_Serialize
+	? T & {
+			[Field in Exclude<'original' | 'problem' | 'reason', keyof T>]?: never;
+		}
+	: never;
+
 /** A note's front matter as Rust writes it: what became of the recording, by `status`. */
-export type Recording = Recording_Serialize;
+export type Recording = ReadableRecording<Recording_Serialize>;
 
 const DIR = 'recordings';
 const notePath = (id: string) => `${DIR}/${id}.md`;

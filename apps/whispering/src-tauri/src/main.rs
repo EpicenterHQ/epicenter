@@ -229,10 +229,7 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
 
 /// The page's bindings, committed so the page typechecks without cargo.
 #[cfg(any(debug_assertions, test))]
-const BINDINGS: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../src/lib/bindings.gen.ts"
-);
+const BINDINGS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../src/lib/bindings.gen.ts");
 
 /// The text of the bindings for `commands`.
 #[cfg(any(debug_assertions, test))]

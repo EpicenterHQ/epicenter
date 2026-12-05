@@ -60,11 +60,11 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version-file: '.nvmrc'
+          node-version-file: ".nvmrc"
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version-file: 'package.json'
+          bun-version-file: "package.json"
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Canonical gate
@@ -92,7 +92,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version-file: 'package.json'
+          bun-version-file: "package.json"
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
       - name: Rust cache
