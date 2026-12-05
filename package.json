@@ -39,7 +39,7 @@
 			"@lucide/svelte": "^1.87.0",
 			"@tanstack/query-core": "^5.108.4",
 			"@tanstack/svelte-query": "^6.4.7",
-			"nanoid": "^5.1.14",
+			"nanoid": "^6.0.2",
 			"wellcrafted": "^0.47.1",
 			"@biomejs/biome": "^2.6.10",
 			"wrangler": "^4.171.0",
