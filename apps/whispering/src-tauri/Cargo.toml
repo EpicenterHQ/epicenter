@@ -22,7 +22,9 @@ log = "0.4"
 # Finds the dictionary's words in a transcript, and a chat answer that is no cleanup (`dictionary.rs`, `cleanup.rs`).
 regex = "1"
 # Sends a recording to the transcription server (`servers.rs`).
-reqwest = { version = "0.12", default-features = false, features = ["multipart", "rustls-tls"] }
+reqwest = { version = "0.13", default-features = false, features = ["multipart", "rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "tls12"] }
+webpki-roots = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # The types the page shares with Rust, as TypeScript (`bindings.gen.ts`); pinned with the plugins.
