@@ -20,7 +20,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version-file: 'package.json'
+          bun-version-file: "package.json"
       # Frozen so a formatting pass can never resolve new dependency versions
       # and push a mutated bun.lock back to the PR branch.
       - name: Install dependencies
@@ -30,4 +30,4 @@ jobs:
       - name: Apply fixes
         uses: autofix-ci/action@v1
         with:
-          commit-message: 'chore: apply formatting'
+          commit-message: "chore: apply formatting"

@@ -6,17 +6,21 @@
  * say something the other does not.
  *
  * A press that left no recording with a note (the microphone would not
- * open, or the note could not be written) has no note to say it: Rust says
- * it as a `NotRecorded` (`microphone.rs`), which is an `Outcome` with a
- * failure, worded by `showOutcome`.
+ * open, or the note could not be written), or a saved recording refused
+ * another transcription, has no note to say it: Rust says it as a
+ * `NotRecorded` (`worker.rs`), the failure of an `Outcome`, worded by
+ * `showOutcome`.
  *
  * Nothing here reads live state: a result is worded from plain data.
  */
-import type { InferErrors } from 'wellcrafted/error';
-import type { DictationError } from './dictation.svelte';
+
+import type {
+	Ended,
+	NotRecordedName,
+	Outcome_Serialize,
+} from './bindings.gen.ts';
+import type { Recording } from './data/recordings';
 import type { Fix } from './dictation-view';
-import type { NotRecorded } from './platform/bindings.gen.ts';
-import type { EndedProblem, Recording } from './platform/notes.ts';
 
 /** Where transcription is set up: the fix for a recording it could not be made for. */
 export const SERVER_SETTINGS: Fix = {
@@ -46,21 +50,11 @@ function forProblem<T>(table: ByProblem<T>, recording: Recording): T {
 }
 
 /**
- * A failure that leaves no recording to show it on: the microphone did not
- * open or the recording's note could not be written (Rust's
- * `NotRecorded`, with why the microphone ended it when it did), or a saved
- * one could not be transcribed again.
+ * What became of the latest press, as Rust says it once (the event
+ * `outcome`): the recording it made or transcribed again, as its note
+ * says, or the failure of one that left no note.
  */
-export type Unrecorded = NotRecorded | InferErrors<typeof DictationError>;
-
-/**
- * What became of the latest press: the recording it made, as its note says
- * or as a try at transcribing again came to, or the failure of one that
- * made none.
- */
-export type Outcome =
-	| { id: string; recording: Recording }
-	| { id?: undefined; failure: Unrecorded };
+export type Outcome = Outcome_Serialize;
 
 /**
  * How a result reads: `busy` is still under way, `good` needs no one's
@@ -86,7 +80,7 @@ export type Shown = {
  * pill can hold. What reached the disk stays there whatever came next, so
  * "kept" is true even of a take that then could not be finished or saved.
  */
-const ENDED: Record<EndedProblem, string> = {
+const ENDED: Record<Ended, string> = {
 	MicrophoneDisconnected: 'Microphone disconnected. Audio kept.',
 	MicrophoneAccessOff: 'Microphone access off. Audio kept.',
 	MicrophoneStopped: 'Microphone stopped. Audio kept.',
@@ -102,7 +96,7 @@ type Words = {
 };
 
 /** A recording the microphone ended reads as `label`, with why it ended. */
-const whenEnded = (label: string): Record<EndedProblem, Words> => ({
+const whenEnded = (label: string): Record<Ended, Words> => ({
 	MicrophoneDisconnected: { label, detail: ENDED.MicrophoneDisconnected },
 	MicrophoneAccessOff: { label, detail: ENDED.MicrophoneAccessOff },
 	MicrophoneStopped: { label, detail: ENDED.MicrophoneStopped },
@@ -146,11 +140,11 @@ const WORDS: ByProblem<Words> = {
 };
 
 /** What each failure that made no recording is called. Its reason is the error's own message. */
-const UNRECORDED: Record<Unrecorded['name'], string> = {
+const UNRECORDED: Record<NotRecordedName, string> = {
 	NoMicrophone: 'Could not start recording',
 	NotStarted: 'Could not start recording',
 	NotSaved: 'Could not save the recording',
-	RecordingNotTranscribed: 'Could not transcribe the recording again',
+	NotTranscribedAgain: 'Could not transcribe the recording again',
 };
 
 /**
@@ -200,9 +194,9 @@ export function showResult(recording: Recording): Shown {
  * out.
  */
 export function showOutcome(outcome: Outcome): Shown {
-	if (outcome.id !== undefined) return showResult(outcome.recording);
+	if (outcome.kind === 'recording') return showResult(outcome.recording);
 	const { failure } = outcome;
-	const cut = 'ended' in failure && failure.ended && ENDED[failure.ended];
+	const cut = failure.ended && ENDED[failure.ended];
 	const detail = cut || sentence(failure.message);
 	const fix = failure.name === 'NoMicrophone' ? MICROPHONE_SETTINGS : undefined;
 	return {

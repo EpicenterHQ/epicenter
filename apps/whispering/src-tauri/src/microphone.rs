@@ -17,33 +17,29 @@
 //!
 //! Every change is the event `microphone`, to every window; a window that
 //! missed some reads the state with `microphone_read`. What a press came to
-//! (the recording handed over, or why there is none) is said once, as the
-//! event `microphone-outcome`, and kept nowhere.
+//! is answered to whoever pressed (`Engine::press`: a window, or the
+//! `whispering` command through `outside.rs`), and is the folder's to say
+//! to the windows (the event `outcome`, `worker.rs`): the recording handed
+//! over, or why there is none.
 
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, Runtime, State};
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Runtime, State};
 use tauri_plugin_epicenter_recorder::{RecorderError, RecordingSignal, Signals, StoppedRecording};
 use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::settings::Settings;
-use crate::worker::{Ended, Worker};
-use crate::{files, media, recordings};
+use crate::shortcuts::ShortcutName;
+use crate::worker::{now_ms, Ended, NotRecorded, NotRecordedName, Worker};
+use crate::{files, media, recordings, sounds};
 
 /// The event every change of the microphone sends to every window, with
 /// `Microphone`.
 pub const MICROPHONE: &str = "microphone";
-
-/// The event that says, once, what a press came to, with `PressOutcome`.
-pub const MICROPHONE_OUTCOME: &str = "microphone-outcome";
-
-/// The event that has the main window play the start or the stop sound,
-/// with `Sound`.
-pub const MICROPHONE_SOUND: &str = "microphone-sound";
 
 /// A hold-to-talk press let go sooner than this after the microphone opened
 /// was a slip of the hand, and is thrown away.
@@ -102,58 +98,48 @@ pub enum Trigger {
     Hold,
 }
 
-/// What a press came to, when it came to something worth saying.
-#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum PressOutcome {
-    /// The recording `id` is the worker's now, and its note says the rest.
-    Recorded { id: String },
-    /// No recording has a note to say what happened, so this does.
-    Failed { failure: NotRecorded },
-}
-
-/// Why a press left no recording with a note.
-#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
-pub struct NotRecorded {
-    pub name: NotRecordedName,
-    /// The cause's own message.
-    pub message: String,
-    /// Why the microphone ended the recording on its own, when it did.
-    pub ended: Option<Ended>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
-pub enum NotRecordedName {
-    /// No microphone is connected, or the chosen one is not: another can
-    /// be chosen in the settings.
-    NoMicrophone,
-    /// The microphone did not open.
-    NotStarted,
-    /// The recording's note could not be written. Its audio is kept.
-    NotSaved,
-}
-
 /// The sound that marks a recording starting or stopping.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sound {
     Start,
     Stop,
 }
 
-/// What `microphone_toggle` answers: whether the microphone records now,
-/// and the id of the recording it handed to the worker.
+/// What a window or the `whispering` command asks of the microphone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum Press {
+    /// Start recording; one under way goes on. Refused while the last one
+    /// is still closing.
+    Start,
+    /// Stop and keep the recording under way, or give up on one that is
+    /// still opening. It never starts one, so a Stop that lands just after
+    /// a recording ended does nothing.
+    Stop,
+    /// Start recording, or stop and keep it.
+    Toggle,
+    /// Stop and throw away what was recorded, or give up on opening.
+    Cancel,
+}
+
+/// What a press is answered, once the microphone is listening or idle:
+/// whether it records now, and the id of the recording this press started,
+/// or stopped and handed to the worker. A press that kept nothing, or found
+/// nothing to stop, has no id.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
-pub struct Toggled {
+pub struct Pressed {
     pub recording: bool,
     pub id: Option<String>,
 }
 
-/// What `microphone_cancel` answers: whether there was a recording to throw away.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
-pub struct Cancelled {
-    pub cancelled: bool,
-}
+/// The answer to a press that found the microphone idle and left it so.
+const NOTHING: Pressed = Pressed {
+    recording: false,
+    id: None,
+};
+
+/// What a press is answered: an error is one that left no recording with a note.
+type Answer = Result<Pressed, NotRecorded>;
 
 /// Everything the microphone does outside its own state and the folder, so
 /// a test can stand in for the recorder, the media controls, the sounds,
@@ -176,33 +162,12 @@ pub trait Hands: Send + Sync + 'static {
     fn sound(&self, sound: Sound);
     /// Tell the windows the microphone is now `microphone`.
     fn say(&self, microphone: &Microphone);
-    /// Tell the windows, once, what a press came to.
-    fn came(&self, outcome: &PressOutcome);
-}
-
-/// A press that is not a key held down.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Press {
-    /// Start recording, or stop and keep it.
-    Toggle,
-    /// Stop and throw away what was recorded, or give up on opening.
-    Cancel,
-}
-
-/// What a press is answered once the microphone settles.
-#[derive(Debug, Clone, PartialEq)]
-struct Pressed {
-    /// Whether this press changed anything.
-    changed: bool,
-    /// Listening, or else idle with what the press came to.
-    listening: bool,
-    outcome: Option<PressOutcome>,
 }
 
 /// What the microphone's task takes from its channel.
 enum Input {
     /// A press; `answer` hears what it came to once the microphone settles.
-    Press(Press, Option<oneshot::Sender<Pressed>>),
+    Press(Press, Option<oneshot::Sender<Answer>>),
     /// The hold-to-talk keys went down, or came up.
     Hold(bool),
     /// Media was paused for the recording that is opening.
@@ -252,15 +217,8 @@ struct Machine<H: Hands> {
     state: watch::Sender<Microphone>,
     /// The recording from its press until its closing finishes.
     take: Option<Take>,
-    /// The presses to answer once the microphone settles, each with whether
-    /// it changed anything.
-    waiting: Vec<(bool, oneshot::Sender<Pressed>)>,
-}
-
-fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_millis() as i64)
+    /// The presses to answer once the microphone settles.
+    waiting: Vec<oneshot::Sender<Answer>>,
 }
 
 impl<H: Hands> Machine<H> {
@@ -269,20 +227,16 @@ impl<H: Hands> Machine<H> {
         self.state.send_replace(microphone);
     }
 
-    /// The microphone is listening, or idle with what the press came to:
-    /// say so, and answer every press that waited for it.
-    fn settle(&mut self, microphone: Microphone, outcome: Option<PressOutcome>) {
-        let listening = matches!(microphone, Microphone::Listening { .. });
-        self.set(microphone);
-        if let Some(outcome) = &outcome {
-            self.hands.came(outcome);
+    /// The microphone is listening or idle: say so, and answer every press
+    /// that waited for it what it came to. A failure is said to the
+    /// windows too, once, since no note will say it.
+    fn settle(&mut self, microphone: Microphone, came: Answer) {
+        if let Err(failure) = &came {
+            self.worker.folder.unrecorded(failure.clone());
         }
-        for (changed, answer) in self.waiting.drain(..) {
-            let _ = answer.send(Pressed {
-                changed,
-                listening,
-                outcome: outcome.clone(),
-            });
+        self.set(microphone);
+        for answer in self.waiting.drain(..) {
+            let _ = answer.send(came.clone());
         }
     }
 
@@ -309,35 +263,55 @@ impl<H: Hands> Machine<H> {
         let state = self.state.borrow().clone();
         match (input, state) {
             (Input::Press(press, answer), state) => {
-                let changed = match (press, state) {
-                    (Press::Toggle, Microphone::Idle) => {
+                // Answered now: nothing to stop or cancel, or recording
+                // already, and nothing to wait for.
+                let now = match (press, state) {
+                    (Press::Start | Press::Toggle, Microphone::Idle) => {
                         self.open(Trigger::Toggle);
-                        true
+                        None
                     }
-                    (Press::Toggle, Microphone::Listening { .. }) => {
+                    (Press::Stop | Press::Toggle, Microphone::Listening { .. }) => {
                         self.close(true);
-                        true
+                        None
                     }
                     (Press::Cancel, Microphone::Listening { .. }) => {
                         self.close(false);
-                        true
+                        None
                     }
-                    (Press::Cancel, Microphone::Opening) => self.abandon(),
-                    // Nothing to cancel, and nothing to wait for.
-                    (Press::Cancel, Microphone::Idle) => {
+                    // Nothing has been said into it yet: a stop gives up
+                    // on it as a cancel does, so a start and then a stop
+                    // never leave the microphone open.
+                    (Press::Stop | Press::Cancel, Microphone::Opening) => {
+                        self.abandon();
+                        None
+                    }
+                    // Answered what the closing comes to, a start would
+                    // read as done when nothing records: refused, to the
+                    // caller alone, since the recording closing is fine.
+                    (Press::Start, Microphone::Closing) => {
                         if let Some(answer) = answer {
-                            let _ = answer.send(Pressed {
-                                changed: false,
-                                listening: false,
-                                outcome: None,
-                            });
+                            let _ = answer.send(Err(NotRecorded {
+                                name: NotRecordedName::NotStarted,
+                                message: "The last recording is still being saved. Try again in a moment.".to_string(),
+                                ended: None,
+                            }));
                         }
                         return;
                     }
-                    _ => false,
+                    (Press::Stop | Press::Cancel, Microphone::Idle) => Some(NOTHING),
+                    (Press::Start, Microphone::Listening { .. }) => Some(Pressed {
+                        recording: true,
+                        id: self.take.as_ref().map(|take| take.id.clone()),
+                    }),
+                    // A toggle or a start while it opens, and a toggle,
+                    // stop or cancel while it closes: left alone, and
+                    // answered what that comes to.
+                    _ => None,
                 };
-                if let Some(answer) = answer {
-                    self.waiting.push((changed, answer));
+                match (answer, now) {
+                    (Some(answer), Some(now)) => drop(answer.send(Ok(now))),
+                    (Some(answer), None) => self.waiting.push(answer),
+                    (None, _) => {}
                 }
             }
             (Input::Hold(true), Microphone::Idle) => self.open(Trigger::Hold),
@@ -376,12 +350,14 @@ impl<H: Hands> Machine<H> {
                 if take.keep && take.sounds {
                     self.hands.sound(Sound::Stop);
                 }
-                let outcome = match failure {
-                    Some(failure) => Some(PressOutcome::Failed { failure }),
-                    None if take.keep => Some(PressOutcome::Recorded { id: take.id }),
-                    None => None,
+                let came = match failure {
+                    Some(failure) => Err(failure),
+                    None => Ok(Pressed {
+                        recording: false,
+                        id: take.keep.then_some(take.id),
+                    }),
                 };
-                self.settle(Microphone::Idle, outcome);
+                self.settle(Microphone::Idle, came);
             }
             (Input::Quit(done), _) => {
                 // The recorder finishes the file itself as the app exits.
@@ -453,15 +429,14 @@ impl<H: Hands> Machine<H> {
 
     /// Give up on the recording that is opening. Media plays again now,
     /// since the opening may never answer; the recording is thrown away
-    /// when it does. Answers whether there was one to give up on.
-    fn abandon(&mut self) -> bool {
+    /// when it does.
+    fn abandon(&mut self) {
         let Some(take) = self.take.as_mut().filter(|take| !take.abandoned) else {
-            return false;
+            return;
         };
         take.abandoned = true;
         let paused = std::mem::take(&mut take.paused);
         self.resume(paused);
-        true
     }
 
     fn opened(&mut self, opened: Result<(), RecorderError>) {
@@ -489,7 +464,7 @@ impl<H: Hands> Machine<H> {
                 message: error.to_string(),
                 ended: None,
             };
-            return self.settle(Microphone::Idle, Some(PressOutcome::Failed { failure }));
+            return self.settle(Microphone::Idle, Err(failure));
         }
         // Given up on while it opened: nothing was said into it.
         if take.abandoned {
@@ -500,6 +475,7 @@ impl<H: Hands> Machine<H> {
         take.opened_at = Instant::now();
         take.heard_at = take.opened_at;
         let (trigger, sounds, ended) = (take.trigger, take.sounds, take.ended.is_some());
+        let id = Some(take.id.clone());
         self.settle(
             Microphone::Listening {
                 started_at: now_ms() as f64,
@@ -507,7 +483,10 @@ impl<H: Hands> Machine<H> {
                 level: 0.0,
                 silent: false,
             },
-            None,
+            Ok(Pressed {
+                recording: true,
+                id,
+            }),
         );
         if sounds {
             self.hands.sound(Sound::Start);
@@ -654,54 +633,27 @@ impl Engine {
 
     /// A global shortcut's keys went down or came up (`shortcuts.rs`). It
     /// only sends: the shortcut's callback runs on the main thread.
-    pub fn key(&self, name: &str, down: bool) {
+    pub fn key(&self, name: ShortcutName, down: bool) {
         let input = match name {
-            "hold" => Input::Hold(down),
-            "toggle" if down => Input::Press(Press::Toggle, None),
-            "cancel" if down => Input::Press(Press::Cancel, None),
+            ShortcutName::Hold => Input::Hold(down),
+            ShortcutName::Toggle if down => Input::Press(Press::Toggle, None),
+            ShortcutName::Cancel if down => Input::Press(Press::Cancel, None),
             _ => return,
         };
         let _ = self.inputs.send(input);
     }
 
     /// Press, and answer what it came to once the microphone is listening
-    /// or idle. The answer is the microphone's own for that very change,
-    /// so a later press cannot take its place.
-    async fn press(&self, press: Press) -> Pressed {
+    /// or idle: open and recording, or the recording handed to the worker
+    /// with its note written. The answer is the microphone's own for that
+    /// very change, so a later press cannot take its place. A toggle while
+    /// it opens or closes changes nothing and answers what that came to; a
+    /// stop or a cancel gives up on an opening, and a start is refused
+    /// while the last recording closes.
+    pub async fn press(&self, press: Press) -> Answer {
         let (answer, pressed) = oneshot::channel();
         let _ = self.inputs.send(Input::Press(press, Some(answer)));
-        pressed.await.unwrap_or(Pressed {
-            changed: false,
-            listening: false,
-            outcome: None,
-        })
-    }
-
-    /// Start a recording, or stop the one under way and hand it to the
-    /// worker. Answers once the microphone is open, or the recording is
-    /// handed over with its note written; a press while it opens or closes
-    /// changes nothing and answers what that came to.
-    pub async fn toggle(&self) -> Result<Toggled, NotRecorded> {
-        let pressed = self.press(Press::Toggle).await;
-        match pressed.outcome {
-            Some(PressOutcome::Failed { failure }) => Err(failure),
-            Some(PressOutcome::Recorded { id }) => Ok(Toggled {
-                recording: false,
-                id: Some(id),
-            }),
-            None => Ok(Toggled {
-                recording: pressed.listening,
-                id: None,
-            }),
-        }
-    }
-
-    /// Stop the recording under way and delete what it recorded, or give
-    /// up on one that is opening. Answers whether there was one.
-    pub async fn cancel(&self) -> Cancelled {
-        Cancelled {
-            cancelled: self.press(Press::Cancel).await.changed,
-        }
+        pressed.await.unwrap_or(Ok(NOTHING))
     }
 
     /// The app is quitting: play again the media a recording under way
@@ -749,18 +701,12 @@ impl<R: Runtime> Hands for Desktop<R> {
         tauri_plugin_epicenter_recorder::finish(&self.app)
     }
 
-    // The main window's page plays it (`sounds.ts`), through an output it
-    // closes when the note ends.
     fn sound(&self, sound: Sound) {
-        let _ = self.app.emit_to(crate::WINDOW, MICROPHONE_SOUND, sound);
+        sounds::play(sound);
     }
 
     fn say(&self, microphone: &Microphone) {
         let _ = self.app.emit(MICROPHONE, microphone);
-    }
-
-    fn came(&self, outcome: &PressOutcome) {
-        let _ = self.app.emit(MICROPHONE_OUTCOME, outcome);
     }
 }
 
@@ -780,42 +726,35 @@ pub fn microphone_read(engine: State<'_, Engine>) -> Microphone {
     engine.read()
 }
 
-/// Start a recording, or stop the one under way and hand it to the worker.
-/// Answers once the microphone records, or with the id of the recording
-/// handed over. An error is a press that left no recording with a note.
+/// Press the microphone (`Engine::press`): start, stop, toggle or cancel.
+/// Answers once it is listening or idle, with the recording's id. An error
+/// is a press that left no recording with a note.
 #[tauri::command]
 #[specta::specta]
-pub async fn microphone_toggle(engine: State<'_, Engine>) -> Result<Toggled, NotRecorded> {
-    engine.toggle().await
-}
-
-/// Stop the recording under way and delete what it recorded, or give up
-/// on one that is opening. Answers whether there was one. It cannot fail,
-/// so it takes the app, not borrowed state, which would need a `Result`.
-#[tauri::command]
-#[specta::specta]
-pub async fn microphone_cancel<R: Runtime>(app: AppHandle<R>) -> Cancelled {
-    let engine = app.state::<Engine>().inner().clone();
-    engine.cancel().await
+pub async fn microphone_press(
+    engine: State<'_, Engine>,
+    press: Press,
+) -> Result<Pressed, NotRecorded> {
+    engine.press(press).await
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::sync::Mutex;
 
     use tauri_plugin_epicenter_recorder::EndedReason;
 
     use super::*;
     use crate::recordings::Recording;
-    use crate::worker::{Folder, Job, Work};
+    use crate::worker::{Folder, Job, Outcome, Told, Work};
 
     /// A step of the fake recorder that waits to be let through.
     #[derive(Default)]
-    struct Gate(Mutex<Option<std::sync::mpsc::Receiver<()>>>);
+    pub(crate) struct Gate(Mutex<Option<std::sync::mpsc::Receiver<()>>>);
 
     impl Gate {
         /// Hold the next pass until the returned sender is dropped.
-        fn shut(&self) -> std::sync::mpsc::Sender<()> {
+        pub(crate) fn shut(&self) -> std::sync::mpsc::Sender<()> {
             let (open, opened) = std::sync::mpsc::channel();
             *self.0.lock().unwrap() = Some(opened);
             open
@@ -831,22 +770,20 @@ mod tests {
 
     /// The microphone's hands with no hardware: a recorder that writes a
     /// real file in the folder, and a log of everything else asked.
-    struct Fake {
+    pub(crate) struct Fake {
         recordings: PathBuf,
         settings: Mutex<Result<Settings, String>>,
         /// Why the microphone will not open, when it will not.
-        refuses: Mutex<Option<RecorderError>>,
+        pub(crate) refuses: Mutex<Option<RecorderError>>,
         /// Why the file cannot be finished, when it cannot.
         unfinished: Mutex<Option<RecorderError>>,
-        opening: Gate,
+        pub(crate) opening: Gate,
         closing: Gate,
         /// The recording under way: its id, and where its signals go.
         held: Mutex<Option<(String, Signals)>>,
         log: Mutex<Vec<String>>,
         /// Every state the windows were told.
         said: Mutex<Vec<Microphone>>,
-        /// Every outcome the windows were told.
-        came: Mutex<Vec<PressOutcome>>,
     }
 
     impl Fake {
@@ -854,7 +791,7 @@ mod tests {
             self.log.lock().unwrap().push(entry.into());
         }
 
-        fn log(&self) -> Vec<String> {
+        pub(crate) fn log(&self) -> Vec<String> {
             self.log.lock().unwrap().clone()
         }
 
@@ -927,23 +864,22 @@ mod tests {
         fn say(&self, microphone: &Microphone) {
             self.said.lock().unwrap().push(microphone.clone());
         }
-
-        fn came(&self, outcome: &PressOutcome) {
-            self.came.lock().unwrap().push(outcome.clone());
-        }
     }
 
     /// A microphone over a fresh temporary folder, with the worker's queue
     /// to read what was handed over.
-    struct World {
-        dir: tempfile::TempDir,
-        hands: Arc<Fake>,
-        folder: Arc<Folder>,
-        engine: Engine,
-        handed: mpsc::UnboundedReceiver<Work>,
+    pub(crate) struct World {
+        pub(crate) dir: tempfile::TempDir,
+        pub(crate) hands: Arc<Fake>,
+        pub(crate) folder: Arc<Folder>,
+        pub(crate) engine: Engine,
+        pub(crate) worker: Worker,
+        pub(crate) handed: mpsc::UnboundedReceiver<Work>,
+        /// Every outcome the windows were told, in order.
+        pub(crate) outcomes: Arc<Mutex<Vec<Outcome>>>,
     }
 
-    fn world() -> World {
+    pub(crate) fn world() -> World {
         let dir = tempfile::tempdir().unwrap();
         let hands = Arc::new(Fake {
             recordings: dir.path().to_path_buf(),
@@ -955,27 +891,35 @@ mod tests {
             held: Mutex::default(),
             log: Mutex::default(),
             said: Mutex::default(),
-            came: Mutex::default(),
         });
-        let folder = Arc::new(Folder::new(dir.path().to_path_buf(), Box::new(|_| {})));
+        let outcomes = Arc::new(Mutex::new(Vec::new()));
+        let told = outcomes.clone();
+        let folder = Arc::new(Folder::new(
+            dir.path().to_path_buf(),
+            Box::new(move |said| {
+                if let Told::Outcome(Some(outcome)) = said {
+                    told.lock().unwrap().push(outcome.clone());
+                }
+            }),
+        ));
         let (work, handed) = mpsc::unbounded_channel();
-        let engine = Engine::start(
-            hands.clone(),
-            Worker {
-                folder: folder.clone(),
-                work,
-            },
-        );
+        let worker = Worker {
+            folder: folder.clone(),
+            work,
+        };
+        let engine = Engine::start(hands.clone(), worker.clone());
         World {
             dir,
             hands,
             folder,
             engine,
+            worker,
             handed,
+            outcomes,
         }
     }
 
-    fn wait<T>(what: impl Future<Output = T>) -> T {
+    pub(crate) fn wait<T>(what: impl Future<Output = T>) -> T {
         tauri::async_runtime::block_on(async {
             tokio::time::timeout(Duration::from_secs(5), what)
                 .await
@@ -984,7 +928,7 @@ mod tests {
     }
 
     /// Wait until `ready`, looking every few milliseconds.
-    fn eventually(ready: impl Fn() -> bool) {
+    pub(crate) fn eventually(ready: impl Fn() -> bool) {
         let started = Instant::now();
         while !ready() {
             assert!(
@@ -1006,22 +950,26 @@ mod tests {
             self
         }
 
-        fn toggle(&self) -> Result<Toggled, NotRecorded> {
-            wait(self.engine.toggle())
+        fn press(&self, press: Press) -> Answer {
+            wait(self.engine.press(press))
         }
 
-        /// Toggle from another thread, as a caller that waits for its answer.
-        fn toggling(&self) -> std::thread::JoinHandle<Result<Toggled, NotRecorded>> {
+        fn toggle(&self) -> Answer {
+            self.press(Press::Toggle)
+        }
+
+        /// Press from another thread, as a caller that waits for its answer.
+        fn pressing(&self, press: Press) -> std::thread::JoinHandle<Answer> {
             let engine = self.engine.clone();
-            std::thread::spawn(move || wait(engine.toggle()))
+            std::thread::spawn(move || wait(engine.press(press)))
         }
 
-        fn cancel(&self) -> Cancelled {
-            wait(self.engine.cancel())
+        fn toggling(&self) -> std::thread::JoinHandle<Answer> {
+            self.pressing(Press::Toggle)
         }
 
         /// Wait until the microphone is `wanted`, a state it stays in.
-        fn until(&self, wanted: impl Fn(&Microphone) -> bool) -> Microphone {
+        pub(crate) fn until(&self, wanted: impl Fn(&Microphone) -> bool) -> Microphone {
             let mut state = self.engine.state.clone();
             wait(async { state.wait_for(wanted).await.unwrap().clone() })
         }
@@ -1032,11 +980,11 @@ mod tests {
 
         /// Do `press`, wait until the microphone is next idle, and answer
         /// what the windows were told the press came to.
-        fn idle_after(&self, press: impl FnOnce()) -> Option<PressOutcome> {
-            let (idles, came) = (self.hands.idles(), self.hands.came.lock().unwrap().len());
+        fn idle_after(&self, press: impl FnOnce()) -> Option<Outcome> {
+            let (idles, came) = (self.hands.idles(), self.outcomes.lock().unwrap().len());
             press();
             eventually(|| self.hands.idles() > idles);
-            let outcome = self.hands.came.lock().unwrap().get(came).cloned();
+            let outcome = self.outcomes.lock().unwrap().get(came).cloned();
             outcome
         }
 
@@ -1053,7 +1001,7 @@ mod tests {
         /// The recording handed to the worker, if one was.
         fn job(&mut self) -> Option<Job> {
             match self.handed.try_recv() {
-                Ok(Work::Recording { job, .. }) => Some(job),
+                Ok(Work::Recording(job)) => Some(job),
                 _ => None,
             }
         }
@@ -1066,11 +1014,17 @@ mod tests {
         }
     }
 
-    fn recording() -> Result<Toggled, NotRecorded> {
-        Ok(Toggled {
-            recording: true,
-            id: None,
-        })
+    /// Whether a press was answered that the microphone records now.
+    fn recording(pressed: Answer) -> bool {
+        pressed.is_ok_and(|pressed| pressed.recording && pressed.id.is_some())
+    }
+
+    /// The outcome that says the recording `id` was handed to the worker.
+    fn handed_over(id: &str) -> Outcome {
+        Outcome::Recording {
+            id: id.to_string(),
+            recording: Recording::Transcribing { duration_ms: 4200 },
+        }
     }
 
     fn ended(reason: EndedReason) -> RecordingSignal {
@@ -1086,7 +1040,8 @@ mod tests {
             settings.output_paste = true;
         });
         assert_eq!(world.engine.read(), Microphone::Idle);
-        assert_eq!(world.toggle(), recording());
+        let started = world.toggle().unwrap();
+        assert!(started.recording);
         assert!(matches!(
             world.engine.read(),
             Microphone::Listening {
@@ -1109,13 +1064,12 @@ mod tests {
         let stopped = world.toggle().unwrap();
         let id = stopped.id.clone().expect("the recording's id is answered");
         assert!(!stopped.recording);
+        // The press that started it answered the same id.
+        assert_eq!(started.id.as_deref(), Some(id.as_str()));
         assert!(crate::recordings::recorded_at(&id).is_some(), "{id}");
         assert_eq!(world.engine.read(), Microphone::Idle);
         // The windows are told once which recording the press made.
-        assert_eq!(
-            *world.hands.came.lock().unwrap(),
-            [PressOutcome::Recorded { id: id.clone() }]
-        );
+        assert_eq!(*world.outcomes.lock().unwrap(), [handed_over(&id)]);
         // Its note is written before the press answers.
         assert_eq!(
             world.note(&id),
@@ -1140,18 +1094,73 @@ mod tests {
     }
 
     #[test]
+    fn start_never_stops_a_recording_and_stop_never_starts_one() {
+        let mut world = world();
+        assert_eq!(world.press(Press::Stop), Ok(NOTHING));
+        assert_eq!(world.engine.read(), Microphone::Idle);
+        let started = world.press(Press::Start).unwrap();
+        assert!(started.recording && started.id.is_some());
+        // Recording already: it goes on, and the answer is the same recording.
+        assert_eq!(world.press(Press::Start), Ok(started.clone()));
+        let stopped = world.press(Press::Stop).unwrap();
+        assert_eq!((stopped.recording, &stopped.id), (false, &started.id));
+        assert_eq!(world.press(Press::Stop), Ok(NOTHING));
+        assert_eq!(world.hands.log(), ["open default", "close"]);
+        assert_eq!(world.job().map(|job| job.id), started.id);
+    }
+
+    /// A script that starts and then stops must never leave the microphone
+    /// open, however slowly the device answers.
+    #[test]
+    fn a_stop_while_it_opens_gives_up_on_the_recording() {
+        let mut world = world();
+        let open = world.hands.opening.shut();
+        let starting = world.pressing(Press::Start);
+        world.until(|microphone| *microphone == Microphone::Opening);
+        let stopping = world.pressing(Press::Stop);
+        a_moment();
+        assert_eq!(world.idle_after(|| drop(open)), None);
+        assert_eq!(starting.join().unwrap(), Ok(NOTHING));
+        assert_eq!(stopping.join().unwrap(), Ok(NOTHING));
+        assert!(world.files().is_empty(), "{:?}", world.files());
+        assert!(world.job().is_none());
+        assert_eq!(world.hands.log(), ["open default", "close"]);
+    }
+
+    /// Answered what the closing came to, a start would read as done with
+    /// nothing recording.
+    #[test]
+    fn a_start_while_it_closes_is_refused_and_the_recording_closing_is_kept() {
+        let mut world = world();
+        world.toggle().unwrap();
+        let close = world.hands.closing.shut();
+        let stopping = world.pressing(Press::Stop);
+        world.until(|microphone| *microphone == Microphone::Closing);
+        let refused = world.press(Press::Start).unwrap_err();
+        assert_eq!(refused.name, NotRecordedName::NotStarted);
+        assert_eq!(world.engine.read(), Microphone::Closing);
+        drop(close);
+        let id = stopping.join().unwrap().unwrap().id.unwrap();
+        // The refusal is the caller's alone: the windows hear the recording.
+        assert_eq!(*world.outcomes.lock().unwrap(), [handed_over(&id)]);
+        assert_eq!(world.job().unwrap().id, id);
+        assert!(recording(world.press(Press::Start)));
+    }
+
+    #[test]
     fn a_press_while_it_opens_changes_nothing_and_answers_what_the_opening_came_to() {
         let world = world();
         let open = world.hands.opening.shut();
         let first = world.toggling();
         world.until(|microphone| *microphone == Microphone::Opening);
         let second = world.toggling();
-        world.engine.key("hold", true);
+        world.engine.key(ShortcutName::Hold, true);
         a_moment();
         assert_eq!(world.engine.read(), Microphone::Opening);
         drop(open);
-        assert_eq!(first.join().unwrap(), recording());
-        assert_eq!(second.join().unwrap(), recording());
+        let first = first.join().unwrap();
+        assert_eq!(second.join().unwrap(), first, "one recording, one id");
+        assert!(recording(first));
         assert_eq!(
             world.hands.log(),
             ["open default"],
@@ -1167,16 +1176,14 @@ mod tests {
         let first = world.toggling();
         world.until(|microphone| *microphone == Microphone::Closing);
         let second = world.toggling();
-        let cancelling = {
-            let engine = world.engine.clone();
-            std::thread::spawn(move || wait(engine.cancel()))
-        };
+        let cancelling = world.pressing(Press::Cancel);
         a_moment();
         drop(close);
         let stopped = first.join().unwrap().unwrap();
         assert!(stopped.id.is_some());
         assert_eq!(second.join().unwrap().unwrap(), stopped);
-        assert_eq!(cancelling.join().unwrap(), Cancelled { cancelled: false });
+        // The cancel came too late to throw it away, and says so.
+        assert_eq!(cancelling.join().unwrap().unwrap(), stopped);
         assert!(world.job().is_some());
         assert!(world.job().is_none(), "handed over once");
         assert_eq!(world.hands.log(), ["open default", "close"]);
@@ -1193,10 +1200,7 @@ mod tests {
         let open = world.hands.opening.shut();
         let waiting = world.toggling();
         eventually(|| world.hands.held.lock().unwrap().is_some());
-        let cancelling = {
-            let engine = world.engine.clone();
-            std::thread::spawn(move || wait(engine.cancel()))
-        };
+        let cancelling = world.pressing(Press::Cancel);
         eventually(|| world.hands.log().len() == 3);
         assert_eq!(
             world.hands.log(),
@@ -1205,14 +1209,8 @@ mod tests {
         assert_eq!(world.engine.read(), Microphone::Opening);
         // The device answers at last: what it recorded is thrown away.
         assert_eq!(world.idle_after(|| drop(open)), None);
-        assert_eq!(cancelling.join().unwrap(), Cancelled { cancelled: true });
-        assert_eq!(
-            waiting.join().unwrap(),
-            Ok(Toggled {
-                recording: false,
-                id: None
-            })
-        );
+        assert_eq!(cancelling.join().unwrap(), Ok(NOTHING));
+        assert_eq!(waiting.join().unwrap(), Ok(NOTHING));
         assert!(world.files().is_empty(), "{:?}", world.files());
         assert!(world.job().is_none());
         // No sound either way, and nothing left to play again.
@@ -1226,9 +1224,9 @@ mod tests {
     fn a_hold_let_go_while_it_opens_records_nothing() {
         let mut world = world().with(|settings| settings.output_sounds = true);
         let open = world.hands.opening.shut();
-        world.engine.key("hold", true);
+        world.engine.key(ShortcutName::Hold, true);
         world.until(|microphone| *microphone == Microphone::Opening);
-        world.engine.key("hold", false);
+        world.engine.key(ShortcutName::Hold, false);
         a_moment();
         assert_eq!(world.idle_after(|| drop(open)), None);
         assert!(world.files().is_empty(), "{:?}", world.files());
@@ -1239,22 +1237,22 @@ mod tests {
     #[test]
     fn a_hold_records_while_the_keys_are_down_and_a_tap_is_thrown_away() {
         let mut world = world().with(|settings| settings.output_sounds = true);
-        world.engine.key("hold", true);
+        world.engine.key(ShortcutName::Hold, true);
         world.until_listening();
         // Key repeat, and the other shortcut's release, change nothing.
-        world.engine.key("hold", true);
-        world.engine.key("toggle", false);
-        let tapped = world.idle_after(|| world.engine.key("hold", false));
+        world.engine.key(ShortcutName::Hold, true);
+        world.engine.key(ShortcutName::Toggle, false);
+        let tapped = world.idle_after(|| world.engine.key(ShortcutName::Hold, false));
         assert_eq!(tapped, None, "let go within the tap");
         assert!(world.files().is_empty());
         assert!(world.job().is_none());
         assert_eq!(world.hands.log(), ["open default", "sound Start", "close"]);
 
-        world.engine.key("hold", true);
+        world.engine.key(ShortcutName::Hold, true);
         world.until_listening();
         std::thread::sleep(TAP + Duration::from_millis(50));
-        let Some(PressOutcome::Recorded { id }) =
-            world.idle_after(|| world.engine.key("hold", false))
+        let Some(Outcome::Recording { id, .. }) =
+            world.idle_after(|| world.engine.key(ShortcutName::Hold, false))
         else {
             panic!("a hold longer than a tap is kept");
         };
@@ -1266,8 +1264,8 @@ mod tests {
     fn a_toggle_recording_ignores_the_hold_keys_coming_up() {
         let world = world();
         world.toggle().unwrap();
-        world.engine.key("hold", true);
-        world.engine.key("hold", false);
+        world.engine.key(ShortcutName::Hold, true);
+        world.engine.key(ShortcutName::Hold, false);
         a_moment();
         assert!(matches!(world.engine.read(), Microphone::Listening { .. }));
     }
@@ -1278,18 +1276,18 @@ mod tests {
             settings.output_sounds = true;
             settings.output_pause_media = true;
         });
-        assert_eq!(world.cancel(), Cancelled { cancelled: false });
+        assert_eq!(world.press(Press::Cancel), Ok(NOTHING));
         world.toggle().unwrap();
         assert_eq!(
             world.files().len(),
             1,
             "the audio is there while it records"
         );
-        assert_eq!(world.cancel(), Cancelled { cancelled: true });
+        assert_eq!(world.press(Press::Cancel), Ok(NOTHING));
         assert_eq!(world.engine.read(), Microphone::Idle);
         assert!(world.files().is_empty());
         assert!(world.job().is_none());
-        assert!(world.hands.came.lock().unwrap().is_empty());
+        assert!(world.outcomes.lock().unwrap().is_empty());
         // No stop sound: nothing was kept.
         assert_eq!(
             world.hands.log(),
@@ -1303,7 +1301,10 @@ mod tests {
         );
         // The Escape shortcut is the same press.
         world.toggle().unwrap();
-        assert_eq!(world.idle_after(|| world.engine.key("cancel", true)), None);
+        assert_eq!(
+            world.idle_after(|| world.engine.key(ShortcutName::Cancel, true)),
+            None
+        );
         assert!(world.files().is_empty());
     }
 
@@ -1317,7 +1318,7 @@ mod tests {
             // cpal may say it more than once.
             signals(ended(EndedReason::DeviceDisconnected));
         });
-        let Some(PressOutcome::Recorded { id }) = lost else {
+        let Some(Outcome::Recording { id, .. }) = lost else {
             panic!("the recording is handed over: {lost:?}");
         };
         assert_eq!(
@@ -1338,12 +1339,12 @@ mod tests {
     fn a_microphone_lost_as_it_opens_is_still_kept_with_why() {
         let mut world = world();
         let open = world.hands.opening.shut();
-        world.engine.key("toggle", true);
+        world.engine.key(ShortcutName::Toggle, true);
         eventually(|| world.hands.held.lock().unwrap().is_some());
         // The signal is queued ahead of `Opened`.
         world.hands.signals()(ended(EndedReason::PermissionRevoked));
         let lost = world.idle_after(|| drop(open));
-        assert!(matches!(lost, Some(PressOutcome::Recorded { .. })));
+        assert!(matches!(lost, Some(Outcome::Recording { .. })));
         assert_eq!(world.job().unwrap().ended, Some(Ended::MicrophoneAccessOff));
     }
 
@@ -1397,7 +1398,7 @@ mod tests {
         std::fs::set_permissions(world.dir.path(), locked).unwrap();
         let last = world.idle_after(|| signals(ended(EndedReason::StorageFailed)));
         std::fs::set_permissions(world.dir.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
-        let Some(PressOutcome::Failed { failure }) = last else {
+        let Some(Outcome::Failed { failure }) = last else {
             panic!("the note could not be written: {last:?}");
         };
         assert_eq!(failure.name, NotRecordedName::NotSaved);
@@ -1406,7 +1407,7 @@ mod tests {
         assert_eq!(world.files(), audio, "the audio is kept, with no note");
         // It is a recording in the list now, with no note, to transcribe later.
         assert_eq!(world.folder.list().unwrap().len(), 1);
-        assert_eq!(world.toggle(), recording());
+        assert!(recording(world.toggle()));
     }
 
     #[test]
@@ -1425,15 +1426,17 @@ mod tests {
             }
         );
         assert_eq!(world.engine.read(), Microphone::Idle);
+        // The windows are told once, and nothing is kept to say again.
         assert_eq!(
-            *world.hands.came.lock().unwrap(),
-            [PressOutcome::Failed { failure }]
+            *world.outcomes.lock().unwrap(),
+            [Outcome::Failed { failure }]
         );
         assert!(world.job().is_none());
         // No sound, and what was paused plays again.
         eventually(|| world.hands.log() == ["pause media", "resume music"]);
         eventually(|| world.files().is_empty());
-        assert_eq!(world.toggle(), recording());
+        assert!(recording(world.toggle()));
+        assert_eq!(world.outcomes.lock().unwrap().len(), 1);
     }
 
     #[test]

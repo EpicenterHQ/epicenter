@@ -11,15 +11,15 @@ The [README](README.md) describes the desktop app, its layout, and its
   what each press and global shortcut does, and handing a stopped
   recording to the worker (`worker.rs`), which transcribes, cleans up and
   delivers. `src/lib/dictation.svelte.ts` only repeats the `microphone`
-  event and sends presses. The dictionary's and cleanup's rules are Rust's
-  alone (`src-tauri/src/dictionary.rs` and `cleanup.rs`).
+  and `outcome` events, for the main window and the pill alike. The
+  dictionary's and cleanup's rules are Rust's alone
+  (`src-tauri/src/dictionary.rs` and `cleanup.rs`).
 - Use `getDictation()` for screen state and window actions. See
   [Screens](README.md#screens) for the view contract.
-- The `whispering` command reaches actions only through `call` in
-  `src/lib/run.ts`, over the socket file in `src-tauri/src/outside.rs`. Rust
-  reads no line it moves, nothing listens on a port, and the answer to an
-  outside call is never toasted.
-- `dictation.svelte.ts` tells a person nothing: it answers Results. What
+- Rust answers the `whispering` command itself, over the socket file in
+  `src-tauri/src/outside.rs`: no window is asked. Nothing listens on a
+  port, and the answer to an outside call is never toasted.
+- `dictation.svelte.ts` tells a person nothing. What
   became of each recording is a `Recording` in its note. Rust
   (`src-tauri/src/recordings.rs`) defines that type and is the only reader
   and writer of a note. `showResult` in

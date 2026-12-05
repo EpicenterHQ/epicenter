@@ -43,22 +43,21 @@ work in practice. Show an example, draft, or mockup when it would help
 them judge the vision. Revise it in response to what they tell you. Use
 the confirmed vision to guide the work.
 
-When an existing feature list would crowd the vision, set it aside. Start
-from one thing the user should be able to do and show the simplest design
-that does it from start to finish. When an earlier choice or a new
-assumption starts shaping the design, say where it came from. Walk through
-the same concrete example with the choice kept and with it reversed, and
-let the user judge. Bring back one capability at a time when a concrete use
-case shows what's missing.
+When the vision is for a product or system that already exists, use
+[rethink](../rethink/SKILL.md) to imagine it afresh.
 
 ## Work backward and build
 
 Start with the agreed vision and ask what has to be true for it to become
-real. Look at what already supports it, identify what needs to change,
-and work out the order. If the user asked you to build it, carry out that
-work and check the result against the vision. Bring back decisions that
-would change the agreed experience. If the conversation gave the user
-what they came for, that can be the stopping point.
+real. Then make it a piece at a time and show the user each piece. Number
+the pieces so they can point to one. If you're guessing about something,
+ask in one line before you build on it. Let what they say shape the next
+piece.
+
+If the user asked you to build it, carry out that work and check the
+result against the vision. Bring back decisions that would change the
+agreed experience. If the conversation gave the user what they came for,
+that can be the stopping point.
 
 ## References
 

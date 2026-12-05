@@ -21,11 +21,9 @@ use regex::Regex;
 use serde::Serialize;
 
 use crate::dictionary::{is_space, Dictionary};
+use crate::files::TextFile;
 use crate::servers;
 use crate::settings::Settings;
-
-/// The person's own prompt, in the app's data directory.
-const PROMPT_FILE: &str = "cleanup.md";
 
 /// The prompt cleanup uses when there is no `cleanup.md`.
 pub const DEFAULT_PROMPT: &str = r#"Clean up this dictated text so it reads the way the speaker meant it.
@@ -186,9 +184,9 @@ impl Request {
 /// The person's prompt in `data`, the app's data directory, or the built-in
 /// one when there is no `cleanup.md` to read.
 fn prompt(data: &Path) -> String {
-    match std::fs::read(data.join(PROMPT_FILE)) {
-        Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
-        Err(_) => DEFAULT_PROMPT.to_string(),
+    match TextFile::CleanupPrompt.read(data) {
+        Ok(Some(prompt)) => prompt,
+        _ => DEFAULT_PROMPT.to_string(),
     }
 }
 

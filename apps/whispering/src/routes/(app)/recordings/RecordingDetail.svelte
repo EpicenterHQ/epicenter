@@ -22,8 +22,8 @@
 	import { runMutation } from 'wellcrafted/query';
 	import { goto } from '$app/navigation';
 	import { recordings, type SavedRecording } from '#lib/data/recordings.ts';
-	import { getDictation } from '#lib/dictation-view.ts';
 	import { formatDuration } from '#lib/feed.ts';
+	import { commands } from '#lib/bindings.gen.ts';
 	import { queryClient, recordingsMutations } from '#lib/queries.ts';
 	import { showResult } from '#lib/take-result.ts';
 	import ToneIcon from '../../ToneIcon.svelte';
@@ -31,7 +31,6 @@
 
 	let { recording }: { recording: SavedRecording } = $props();
 
-	const dictation = getDictation();
 
 	let draft = $state<string>();
 	let saveError = $state<string>();
@@ -41,7 +40,7 @@
 	 * reload the player mid-play.
 	 */
 	const audio = $derived(recording.audio);
-	const audioUrl = $derived(audio && recordings.audioUrl(recording.id, audio));
+	const audioUrl = $derived(audio && recordings.audioUrl(audio));
 
 	const transcript = $derived(draft ?? recording.text);
 	const shown = $derived(recording.note && showResult(recording.note));
@@ -72,14 +71,14 @@
 	}
 
 	function transcribe() {
-		if (!recording.text) return dictation.transcribe(recording.id);
+		if (!recording.text) return void commands.recordingTranscribe(recording.id);
 		confirmationDialog.open({
 			title: 'Transcribe this recording again?',
 			description: 'The new transcript replaces the text here, including any edits.',
 			confirm: { text: 'Transcribe again' },
 			onConfirm: () => {
 				draft = undefined;
-				dictation.transcribe(recording.id);
+				void commands.recordingTranscribe(recording.id);
 			},
 		});
 	}
@@ -150,8 +149,8 @@
 
 	{#if audioUrl}
 		<!-- `preload="none"`: nothing is read until the person presses play. -->
-		{#await audioUrl then { data: src }}
-			{#if src}<audio controls preload="none" {src} class="h-9 w-full"></audio>{/if}
+		{#await audioUrl then src}
+			<audio controls preload="none" {src} class="h-9 w-full"></audio>
 		{/await}
 	{/if}
 

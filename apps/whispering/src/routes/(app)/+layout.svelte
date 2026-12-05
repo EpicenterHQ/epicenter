@@ -3,10 +3,10 @@
 	under way on any screen but Home, which shows its own. It hands the
 	screens the real dictation (`DictationView`), adding what dictation still
 	needs from the settings and `perform` for window actions. It names the
-	global shortcuts for Rust to hold, keeps the floating
-	pill's window told, and runs what the pill sends back. It also answers
-	the `whispering` command's calls, through the same runner. It toasts
-	only what a person clicked here; what became of a take is never a toast.
+	global shortcuts for Rust to hold, and comes forward when the pill is
+	clicked. It is a view: the pill and the `whispering` command are Rust's
+	to answer, and need nothing from this page. It toasts only what a person
+	clicked here; what became of a take is never a toast.
 -->
 <script lang="ts">
 	import { ConfirmationDialog } from '@epicenter/ui/confirmation-dialog';
@@ -20,14 +20,12 @@
 	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { createActions, type WindowActionName } from '#lib/actions.ts';
+	import { type WindowActionName, windowActions } from '#lib/actions.ts';
 	import { dictation } from '#lib/dictation.svelte.ts';
 	import { type DictationView, type Keys, type Need, setDictation } from '#lib/dictation-view.ts';
-	import { RECORDINGS_CHANGED, type RecordingChanged } from '#lib/platform/bindings.gen.ts';
-	import { outside } from '#lib/platform/outside.ts';
+	import { RECORDINGS_CHANGED, type RecordingChanged } from '#lib/bindings.gen.ts';
 	import { pill } from '#lib/platform/pill.ts';
-	import { createRun } from '#lib/run.ts';
-	import { type Outcome, SERVER_SETTINGS, showOutcome } from '#lib/take-result.ts';
+	import { SERVER_SETTINGS, showOutcome } from '#lib/take-result.ts';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
 	import { shortcutHolds } from '#lib/shortcut-holds.svelte.ts';
 	import { runQuery } from 'wellcrafted/query';
@@ -48,16 +46,13 @@
 	/** Development only: every state a take can show, at `/?states`. A release build drops the import. */
 	const loadStates = import.meta.env.DEV ? () => import('./States.svelte') : undefined;
 
-	const actions = createActions(dictation);
-	const { run, call } = createRun(actions);
-
 	/**
 	 * Run the window action `name`. A take's failure is already its outcome,
 	 * which the pill and this window show, so only the copy, which a person
 	 * asks for here in the palette, gets a toast.
 	 */
 	async function perform(name: WindowActionName) {
-		const { error } = await run(name);
+		const { error } = await windowActions[name]();
 		if (name !== 'copy-latest') return;
 		if (error) toast.error('Could not copy the latest transcript', { description: error.message });
 		else toast.success('Copied');
@@ -73,18 +68,16 @@
 		if (read.error) return toastOnError(read, 'Could not read your settings');
 	});
 
-	// The worker writes a note at each step and says which; the list is read
-	// again, and every screen and the pill show what the note says now. It is
-	// read once more when listening starts, for a change at launch that came
-	// before.
+	// The worker writes a note at each step and says which; the list and
+	// the folder's size are read again, and every screen shows what the note
+	// says now. They are read once more when listening starts, for a change
+	// at launch that came before.
 	$effect(() => {
-		const reread = () => queryClient.invalidateQueries({ queryKey: recordingsQueries.list.key });
+		const reread = () => queryClient.invalidateQueries({ queryKey: ['recordings'] });
 		const listening = listen<RecordingChanged>(RECORDINGS_CHANGED, reread);
 		void listening.then(reread);
 		return () => void listening.then((stop) => stop());
 	});
-	const recordings = createQuery(() => recordingsQueries.list(), () => queryClient);
-
 	const settings = createQuery(() => settingsQueries.read(), () => queryClient);
 	const transcriber = createQuery(() => settingsQueries.transcriber(), () => queryClient);
 	const models = createQuery(() => modelsQueries.list(), () => queryClient);
@@ -151,7 +144,7 @@
 	});
 	const needs = $derived<Need[]>([...transcriptionNeeds, ...pasteNeed]);
 	const view: DictationView = {
-		...dictation,
+		take: dictation.take,
 		perform: (name) => void perform(name),
 		needs: () => needs,
 		keys: () => keys,
@@ -185,41 +178,17 @@
 		});
 	});
 
-	// A call from outside runs through the same runner as a click, and its
-	// caller reads the answer. Listening lasts as long as
-	// this page, so nothing here stops it.
-	outside.listen(call, (why) =>
-		toast.error('The whispering command cannot reach this app', { description: why }),
-	);
-
 	/**
-	 * What became of the latest take this session: what its recording's note
-	 * says, or what a try at transcribing it again came to when the note does
-	 * not say it, or the failure of a take that made no recording. A
-	 * recording from before this session is never the latest, so the pill
-	 * never shows yesterday's result at launch.
+	 * The latest press's failure, when it left no recording to show it on,
+	 * as Rust said it once. A recording's own result is on its row.
 	 */
-	const outcome = $derived.by<Outcome | undefined>(() => {
-		const latest = dictation.latest();
-		if (latest?.id === undefined) return latest;
-		const note = recordings.data?.find((recording) => recording.id === latest.id)?.note;
-		const recording = latest.tried ?? note;
-		return recording && { id: latest.id, recording };
+	const unrecorded = $derived.by(() => {
+		const outcome = dictation.outcome();
+		return dictation.take().kind === 'idle' && outcome?.kind === 'failed' ? outcome : undefined;
 	});
-	/** The latest take's failure, when it made no recording. */
-	const unrecorded = $derived(
-		dictation.take().kind === 'idle' && outcome?.id === undefined ? outcome : undefined,
-	);
 
-	// The pill can start listening after the latest result was sent.
-	$effect(() =>
-		pill.onAction((action) => {
-			if (action.kind === 'run') void perform(action.name);
-			else if (action.kind === 'show') void goto(action.href);
-			else pill.publish(outcome);
-		}),
-	);
-	$effect(() => pill.publish(outcome));
+	// A click on the pill brings this window forward, at the place it names.
+	$effect(() => pill.onShow((href) => void goto(href)));
 </script>
 
 <QueryClientProvider client={queryClient}>

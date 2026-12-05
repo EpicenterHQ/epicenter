@@ -2,12 +2,14 @@
 //! app's local data directory, which the person cannot move: the native
 //! recorder writes `<id>.webm` there from the first second, and
 //! `recordings.rs` writes the note `<id>.md` beside it, as the one reader
-//! and writer of notes. The page's own file calls check the file system
-//! scope, which allows only that directory. A second launch
-//! focuses the open window, so the app is the directory's one writer.
+//! and writer of notes. The page touches no file: it asks through the
+//! commands here, and plays a recording through the asset protocol. A
+//! second launch focuses the open window, so the app is the directory's
+//! one writer.
 //!
 //! Rust holds the microphone (`microphone.rs`): a press opens it and
-//! records, and the next hands the recording to the worker, which finishes
+//! records, with a sound at each end (`sounds.rs`), and the next hands the
+//! recording to the worker, which finishes
 //! it here (`worker.rs`), one at a time and oldest first: it transcribes with the
 //! person's server (`servers.rs`, the API key from the Keychain in
 //! `keys.rs`) or a model on this computer (`local.rs`), applies the
@@ -19,7 +21,8 @@
 //! file named by its absolute path (`audio.rs`) is transcribed by the same
 //! worker for the `whispering` command. From a terminal, the same
 //! program runs an action in the open app and prints its answer (`cli.rs`),
-//! through a socket file the page listens on (`outside.rs`).
+//! through a socket file Rust answers itself (`outside.rs`), whatever the
+//! windows are doing.
 
 // Keeps a console window from opening beside the app in a Windows release build.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -32,6 +35,7 @@ mod dictionary;
 mod files;
 mod keys;
 mod local;
+mod logs;
 mod media;
 mod microphone;
 mod outside;
@@ -41,11 +45,10 @@ mod recordings;
 mod servers;
 mod settings;
 mod shortcuts;
+mod sounds;
 mod worker;
 
-use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
-use tauri_plugin_fs::FsExt;
 
 /// The window's label, which its capability selects.
 pub(crate) const WINDOW: &str = "main";
@@ -79,7 +82,6 @@ fn main() {
     let app = builder
         // First, so a second launch stops before anything else starts.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| focus(app)))
-        .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(
@@ -87,14 +89,6 @@ fn main() {
             Some(vec![autostart::HIDDEN]),
         ))
         .manage(shortcuts::Held::default())
-        .manage(outside::Outside::default())
-        // A page that starts loading, as on a reload, can answer nothing it
-        // was asked: its socket goes, and its callers are let go.
-        .on_page_load(|webview, payload| {
-            if webview.label() == WINDOW && payload.event() == PageLoadEvent::Started {
-                webview.state::<outside::Outside>().page_gone();
-            }
-        })
         .on_window_event(|window, event| {
             if window.label() != WINDOW {
                 return;
@@ -120,7 +114,18 @@ fn main() {
         .setup(|app| {
             start(app.handle())?;
             let worker = worker::start(app.handle())?;
-            app.manage(microphone::start(app.handle(), worker)?);
+            let engine = microphone::start(app.handle(), worker.clone())?;
+            app.manage(engine.clone());
+            // The app is no worse for a socket that cannot be bound: only
+            // the `whispering` command goes without.
+            let calls = outside::Calls {
+                engine,
+                worker,
+                data: files::data_dir(app.handle())?,
+            };
+            if let Err(why) = outside::open(&app.config().identifier, calls) {
+                log::warn!("The whispering command cannot reach this app: {why}");
+            }
             pill::open(app.handle())
                 .map_err(|error| format!("The pill's window could not open: {error}"))?;
             Ok(())
@@ -132,7 +137,6 @@ fn main() {
     // race a model still loaded on the GPU (the transcription plugin's README).
     tauri_plugin_epicenter_transcription::run(app, |app, event| match event {
         tauri::RunEvent::Exit => {
-            app.state::<outside::Outside>().page_gone();
             // A recording under way paused the music: it plays again.
             app.state::<microphone::Engine>().shutdown();
         }
@@ -143,18 +147,15 @@ fn main() {
     });
 }
 
-/// Make the data directory, allow it in the file system scope, then open
-/// the window. The file system plugin's commands, which the page calls,
-/// check that scope; the recorder records where Rust tells it. The asset protocol,
+/// Make the data directory, then open the window. The asset protocol,
 /// which the page's audio player streams from, may read `recordings/` only.
 fn start<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let folder = files::recordings_dir(app)?;
     std::fs::create_dir_all(&folder)
         .map_err(|error| format!("{} could not be made: {error}", folder.display()))?;
     let data = folder.parent().unwrap_or(&folder).to_path_buf();
-    app.fs_scope()
-        .allow_directory(&data, true)
-        .map_err(|error| format!("{} could not be opened: {error}", data.display()))?;
+    // From here on, what is only logged is in `whispering.log` there.
+    logs::start(&data);
     app.asset_protocol_scope()
         .allow_directory(&folder, false)
         .map_err(|error| format!("{} could not be opened: {error}", folder.display()))?;
@@ -179,23 +180,24 @@ fn focus<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// Every command a window can call, and what the page shares with Rust as
-/// types: the microphone's state and events, the note's `Recording`, the
-/// `recordings-changed` event, cleanup's built-in prompt, and `Settings`
-/// with its defaults. This one list is both what `main` registers and what
-/// `src/lib/platform/bindings.gen.ts` is generated from, so a command cannot
+/// types: the microphone's state and event, the `outcome` event, the note's
+/// `Recording`, the `recordings-changed` event, cleanup's built-in prompt,
+/// and `Settings` with its defaults. This one list is both what `main` registers and what
+/// `src/lib/bindings.gen.ts` is generated from, so a command cannot
 /// be registered without being typed.
 fn commands() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::<tauri::Wry>::new()
         .commands(tauri_specta::collect_commands![
-            files::files_read::<tauri::Wry>,
-            files::files_size::<tauri::Wry>,
+            files::text_file_read::<tauri::Wry>,
+            files::text_file_write::<tauri::Wry>,
+            files::text_file_delete::<tauri::Wry>,
+            files::recordings_size::<tauri::Wry>,
             files::files_reveal::<tauri::Wry>,
             worker::recordings_list,
             worker::recording_transcribe::<tauri::Wry>,
             worker::recording_edit,
             worker::recording_delete,
             worker::recordings_delete_older,
-            worker::transcribe_file::<tauri::Wry>,
             keys::key_set::<tauri::Wry>,
             keys::key_exists::<tauri::Wry>,
             settings::settings_read::<tauri::Wry>,
@@ -206,36 +208,28 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             autostart::autostart_enabled::<tauri::Wry>,
             autostart::autostart_set::<tauri::Wry>,
             microphone::microphone_read,
-            microphone::microphone_toggle,
-            microphone::microphone_cancel::<tauri::Wry>,
+            microphone::microphone_press,
             paste::paste_allowed,
             paste::paste_ask::<tauri::Wry>,
-            outside::outside_listen::<tauri::Wry>,
-            outside::outside_send,
         ])
         .typ::<worker::RecordingChanged>()
-        .typ::<microphone::Sound>()
-        .typ::<microphone::PressOutcome>()
+        .typ::<worker::Outcome>()
         .constant("RECORDINGS_CHANGED", worker::RECORDINGS_CHANGED)
         .constant("MICROPHONE", microphone::MICROPHONE)
-        .constant("MICROPHONE_OUTCOME", microphone::MICROPHONE_OUTCOME)
-        .constant("MICROPHONE_SOUND", microphone::MICROPHONE_SOUND)
+        .constant("OUTCOME", worker::OUTCOME)
         .constant("HEARD", microphone::HEARD)
         .constant("DEFAULT_CLEANUP_PROMPT", cleanup::DEFAULT_PROMPT)
         .constant("DEFAULT_SETTINGS", settings::Settings::default())
         .error_handling(tauri_specta::ErrorHandlingMode::DataError)
-        // The two 64-bit numbers that cross are a folder's size in bytes and
-        // a call's id, counted from one: both are JSON numbers on the wire
-        // and far below where a JavaScript number loses whole values.
+        // The one 64-bit number that crosses is a folder's size in bytes: a
+        // JSON number on the wire, and far below where a JavaScript number
+        // loses whole values.
         .dangerously_cast_bigints_to_number()
 }
 
 /// The page's bindings, committed so the page typechecks without cargo.
 #[cfg(any(debug_assertions, test))]
-const BINDINGS: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../src/lib/platform/bindings.gen.ts"
-);
+const BINDINGS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../src/lib/bindings.gen.ts");
 
 /// The text of the bindings for `commands`.
 #[cfg(any(debug_assertions, test))]
@@ -283,7 +277,7 @@ mod tests {
         let committed = std::fs::read_to_string(BINDINGS).unwrap_or_default();
         assert!(
             committed == fresh,
-            "apps/whispering/src/lib/platform/bindings.gen.ts is stale; start the app in debug or run `WHISPERING_WRITE_BINDINGS=1 cargo test -p whispering bindings`"
+            "apps/whispering/src/lib/bindings.gen.ts is stale; start the app in debug or run `WHISPERING_WRITE_BINDINGS=1 cargo test -p whispering bindings`"
         );
     }
 }

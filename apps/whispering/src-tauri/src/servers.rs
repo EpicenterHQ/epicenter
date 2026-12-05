@@ -130,6 +130,27 @@ fn unreachable(endpoint: &str) -> impl Fn(reqwest::Error) -> ServerError + '_ {
     }
 }
 
+fn client(endpoint: &str, timeout: Duration) -> Result<reqwest::Client, ServerError> {
+    // Keep the WebPKI roots and ring provider used by reqwest 0.12.
+    let tls = rustls::ClientConfig::builder_with_provider(
+        rustls::crypto::ring::default_provider().into(),
+    )
+    .with_safe_default_protocol_versions()
+    .map_err(|error| ServerError::Unreachable {
+        message: format!("{endpoint} could not be reached: {error}"),
+    })?
+    .with_root_certificates(rustls::RootCertStore {
+        roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+    })
+    .with_no_client_auth();
+    reqwest::Client::builder()
+        .tls_backend_preconfigured(tls)
+        .timeout(timeout)
+        .connect_timeout(timeout.min(CONNECT_TIMEOUT))
+        .build()
+        .map_err(unreachable(endpoint))
+}
+
 /// Send `request` with `key`, when there is one, and read the answer's
 /// status and body.
 async fn post(
@@ -160,11 +181,7 @@ async fn send(
     path: &std::path::Path,
     timeout: Duration,
 ) -> Result<String, ServerError> {
-    let client = reqwest::Client::builder()
-        .timeout(timeout)
-        .connect_timeout(timeout.min(CONNECT_TIMEOUT))
-        .build()
-        .map_err(unreachable(endpoint))?;
+    let client = client(endpoint, timeout)?;
     let file = reqwest::multipart::Part::bytes(audio)
         .file_name(
             path.file_name()
@@ -208,11 +225,7 @@ pub async fn chat(
     key: Option<&str>,
     timeout: Duration,
 ) -> Result<String, ServerError> {
-    let client = reqwest::Client::builder()
-        .timeout(timeout)
-        .connect_timeout(timeout.min(CONNECT_TIMEOUT))
-        .build()
-        .map_err(unreachable(endpoint))?;
+    let client = client(endpoint, timeout)?;
     let request = serde_json::json!({
         "model": model,
         "temperature": 0,

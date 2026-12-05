@@ -12,11 +12,7 @@ import {
 	type DownloadProgress,
 } from '@epicenter/transcription/bindings';
 import { Channel } from '@tauri-apps/api/core';
-import {
-	defineErrors,
-	extractErrorMessage,
-	type InferErrors,
-} from 'wellcrafted/error';
+import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
 import { tryAsync } from 'wellcrafted/result';
 
 /** A model Whispering can run here, and whether its file is downloaded. */
@@ -38,7 +34,6 @@ const LocalFailure = defineErrors({
 		cause,
 	}),
 });
-export type LocalFailure = InferErrors<typeof LocalFailure>;
 
 /** The plugin refuses with `{ name, message }`; an IPC failure arrives as a string. */
 const failed = (cause: unknown) => LocalFailure.Failed({ cause });

@@ -28,7 +28,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tauri::{AppHandle, Runtime};
 
-use crate::files::{data_dir, replace};
+use crate::files::{in_data, replace};
 
 /// The settings' file in the app's data directory.
 const FILE: &str = "settings.json";
@@ -273,10 +273,7 @@ fn write(data: &Path, held: &Map<String, Value>) -> Result<(), String> {
 #[tauri::command]
 #[specta::specta]
 pub async fn settings_read<R: Runtime>(app: AppHandle<R>) -> Result<Settings, String> {
-    let data = data_dir(&app)?;
-    tauri::async_runtime::spawn_blocking(move || Settings::read(&data))
-        .await
-        .map_err(|error| error.to_string())?
+    in_data(app, Settings::read).await
 }
 
 /// Set the keys of `change`, keeping every other key as the file holds it
@@ -287,10 +284,7 @@ pub async fn settings_update<R: Runtime>(
     app: AppHandle<R>,
     change: Change,
 ) -> Result<Settings, String> {
-    let data = data_dir(&app)?;
-    tauri::async_runtime::spawn_blocking(move || Settings::update(&data, change.0))
-        .await
-        .map_err(|error| error.to_string())?
+    in_data(app, move |data| Settings::update(data, change.0)).await
 }
 
 /// What transcribes a take with the settings as they are, or null when the
