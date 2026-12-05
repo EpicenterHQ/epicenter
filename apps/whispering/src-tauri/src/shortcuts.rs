@@ -107,6 +107,13 @@ pub fn shortcuts_set<R: Runtime>(
 mod tests {
     use super::*;
 
+    #[test]
+    fn the_page_names_each_shortcut_as_the_enum_reads_it() {
+        let named: HashMap<ShortcutName, String> =
+            serde_json::from_str(r#"{"toggle":"A","hold":"B","cancel":"C"}"#).unwrap();
+        assert_eq!(named.len(), 3);
+    }
+
     /// The defaults in `settings.ts`, and what the page writes for a key it
     /// reads from a key press (`shortcut.ts`).
     #[test]

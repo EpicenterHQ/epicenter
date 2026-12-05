@@ -33,7 +33,10 @@ export const shortcutHolds = {
 		const wanted = paused
 			? NONE
 			: { toggle, hold: duplicate ? '' : hold, cancel };
-		const unheld = (await commands.shortcutsSet(wanted)).data ?? {};
+		const unheld = await commands.shortcutsSet(wanted).then(
+			({ data }) => data ?? {},
+			() => ({}),
+		);
 		problems = duplicate
 			? { ...unheld, hold: 'Start and stop already uses these keys.' }
 			: unheld;
