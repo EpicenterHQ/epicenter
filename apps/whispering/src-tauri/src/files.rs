@@ -33,9 +33,12 @@ pub fn replace(path: &Path, contents: &[u8]) -> std::io::Result<()> {
     std::fs::rename(&temporary, path)
 }
 
-/// The `recordings/` folder, where the recorder writes each take.
+/// The folder in the data directory where the recorder writes each take.
+const RECORDINGS: &str = "recordings";
+
+/// The `recordings/` folder.
 pub fn recordings_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
-    data_dir(app).map(|data| data.join("recordings"))
+    data_dir(app).map(|data| data.join(RECORDINGS))
 }
 
 /// A text file a person edits in the folder, by the name it has there.
@@ -93,7 +96,7 @@ impl TextFile {
 }
 
 /// Run `work` on the app's data directory, off the thread that answers.
-async fn in_data<R: Runtime, T: Send + 'static>(
+pub async fn in_data<R: Runtime, T: Send + 'static>(
     app: AppHandle<R>,
     work: impl FnOnce(&Path) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
@@ -135,12 +138,12 @@ pub async fn text_file_delete<R: Runtime>(app: AppHandle<R>, file: TextFile) -> 
 #[tauri::command]
 #[specta::specta]
 pub async fn recordings_size<R: Runtime>(app: AppHandle<R>) -> Result<u64, String> {
-    in_data(app, |data| size(&data.join("recordings"))).await
+    in_data(app, |data| size(&data.join(RECORDINGS))).await
 }
 
 /// The bytes of the files directly in `dir`; a file that goes away while
 /// they are counted is left out.
-pub fn size(dir: &Path) -> Result<u64, String> {
+fn size(dir: &Path) -> Result<u64, String> {
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(0),

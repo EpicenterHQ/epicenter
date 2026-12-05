@@ -53,7 +53,7 @@
 	});
 
 	const hidden = $derived(take.kind === 'idle' && (!outcome || retired === said));
-	$effect(() => pill.setShown(!hidden));
+	$effect(() => void commands.pillShow(!hidden));
 
 	const silent = $derived(take.kind === 'listening' && take.silent);
 
