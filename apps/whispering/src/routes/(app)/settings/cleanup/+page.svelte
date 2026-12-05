@@ -17,7 +17,7 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 	import { runMutation } from 'wellcrafted/query';
-	import { DEFAULT_CLEANUP_PROMPT } from '#lib/platform/bindings.gen.ts';
+	import { DEFAULT_CLEANUP_PROMPT } from '#lib/bindings.gen.ts';
 	import { keysMutations, queryClient, settingsMutations, settingsQueries } from '#lib/queries.ts';
 	import { originOf } from '#lib/transcription-server.ts';
 	import SettingsRow from '../SettingsRow.svelte';

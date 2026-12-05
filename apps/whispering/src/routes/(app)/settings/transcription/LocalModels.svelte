@@ -11,7 +11,7 @@
 	import { toastOnError } from '@epicenter/ui/toast-on-error';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { runMutation } from 'wellcrafted/query';
-	import { DEFAULT_SETTINGS } from '#lib/platform/bindings.gen.ts';
+	import { DEFAULT_SETTINGS } from '#lib/bindings.gen.ts';
 	import { modelDownloads } from '#lib/model-downloads.svelte.ts';
 	import { local } from '#lib/platform/local.ts';
 	import {

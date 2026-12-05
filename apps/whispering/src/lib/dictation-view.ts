@@ -14,7 +14,7 @@
  */
 import { createContext } from 'svelte';
 import type { WindowActionName } from './actions';
-import type { Microphone } from './platform/bindings.gen.ts';
+import type { Microphone } from './bindings.gen.ts';
 
 /** Where a person goes to fix something: a link in the window. */
 export type Fix = { label: string; href: string };

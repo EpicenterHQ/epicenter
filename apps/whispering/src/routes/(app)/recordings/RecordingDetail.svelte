@@ -23,7 +23,7 @@
 	import { goto } from '$app/navigation';
 	import { recordings, type SavedRecording } from '#lib/data/recordings.ts';
 	import { formatDuration } from '#lib/feed.ts';
-	import { commands } from '#lib/platform/bindings.gen.ts';
+	import { commands } from '#lib/bindings.gen.ts';
 	import { queryClient, recordingsMutations } from '#lib/queries.ts';
 	import { showResult } from '#lib/take-result.ts';
 	import ToneIcon from '../../ToneIcon.svelte';

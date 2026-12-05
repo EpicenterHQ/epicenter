@@ -5,12 +5,9 @@
  * types, so a new status, problem, failure or step of a take does not
  * compile until it has a sample here, and then it is on the page.
  */
+
+import type { Ended, Microphone, NotRecordedName } from './bindings.gen.ts';
 import type { Recording } from './data/recordings';
-import type {
-	Ended,
-	Microphone,
-	NotRecordedName,
-} from './platform/bindings.gen.ts';
 import type { ByProblem, Outcome } from './take-result';
 
 const TEXT = 'Remind me to send the invoice before Friday.';

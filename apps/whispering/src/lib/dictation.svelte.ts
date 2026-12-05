@@ -19,7 +19,7 @@ import {
 	MICROPHONE,
 	type Microphone,
 	OUTCOME,
-} from './platform/bindings.gen.ts';
+} from './bindings.gen.ts';
 import type { Outcome } from './take-result';
 
 function createDictation() {

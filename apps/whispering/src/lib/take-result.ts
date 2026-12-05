@@ -14,13 +14,13 @@
  * Nothing here reads live state: a result is worded from plain data.
  */
 
-import type { Recording } from './data/recordings';
-import type { Fix } from './dictation-view';
 import type {
 	Ended,
 	NotRecordedName,
 	Outcome_Serialize,
-} from './platform/bindings.gen.ts';
+} from './bindings.gen.ts';
+import type { Recording } from './data/recordings';
+import type { Fix } from './dictation-view';
 
 /** Where transcription is set up: the fix for a recording it could not be made for. */
 export const SERVER_SETTINGS: Fix = {

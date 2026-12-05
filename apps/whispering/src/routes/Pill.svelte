@@ -16,7 +16,7 @@
 	import { cn } from '@epicenter/ui/utils';
 	import SquareIcon from '@lucide/svelte/icons/square';
 	import XIcon from '@lucide/svelte/icons/x';
-	import type { Microphone } from '#lib/platform/bindings.gen.ts';
+	import type { Microphone } from '#lib/bindings.gen.ts';
 	import type { Shown } from '#lib/take-result.ts';
 	import Elapsed from './Elapsed.svelte';
 	import LevelMeter from './LevelMeter.svelte';

@@ -14,7 +14,7 @@
 	import { toast } from 'svelte-sonner';
 	import { runMutation } from 'wellcrafted/query';
 	import { olderThan } from '#lib/feed.ts';
-	import { commands } from '#lib/platform/bindings.gen.ts';
+	import { commands } from '#lib/bindings.gen.ts';
 	import { queryClient, recordingsMutations, recordingsQueries, settingsMutations, settingsQueries } from '#lib/queries.ts';
 	import SettingsRow from '../SettingsRow.svelte';
 	import SettingsSection from '../SettingsSection.svelte';

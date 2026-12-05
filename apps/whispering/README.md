@@ -134,11 +134,12 @@ src/
     dictation.svelte.ts      the microphone and the latest outcome, each as Rust last said it, for both windows
     take-result.ts           pure rules: the words for what became of a recording (`Recording`), or of a press that made none (`NotRecorded`)
     take-result-samples.ts   one of every status, problem and failure, keyed by the types, for the states page
-    queries.ts               the cache: TanStack Query over data/, keys, models, and microphones
+    bindings.gen.ts          generated from `main.rs`: every command, and the types and constants Rust shares; the page's one way to call Rust
+    queries.ts               the cache: TanStack Query over the commands, data/, models, and microphones
     model-downloads.svelte.ts  how far each model download is, for any screen
     data/
       recordings.ts          the recordings as Rust lists, edits and deletes them (no cache)
-    platform/                desktop services in individual modules, such as files.ts and recorder.ts (the microphones and a level meter)
+    platform/                what is not Rust's own commands: the recorder plugin (recorder.ts: the microphones and a level meter), the transcription plugin (local.ts: the models), and the events between the two windows (pill.ts)
     shortcut.ts              pure rules: a shortcut's keys from a key press, and as a person reads them
     shortcut-holds.svelte.ts which shortcuts are held now, and why one is not
     languages.ts             the languages a person can say they dictate in
@@ -177,7 +178,8 @@ The layers answer different questions:
 
 | Layer | Answers |
 | --- | --- |
-| `platform/` | How do I read a file, record, or ask a server here? |
+| `bindings.gen.ts` | What can the page ask of Rust, and what is it answered? |
+| `platform/` | What do the plugins and the other window offer? |
 | `data/` | What is a recording, and which files make one? |
 | `queries.ts` | What does the screen show now, and when does it refresh? |
 | `dictation-view.ts` | What may a screen know about a take? |
@@ -209,7 +211,7 @@ The layers answer different questions:
   `{ id, note, text, audio, busy }`, its note already parsed, and `busy`
   when the worker has it. Reading is that type's own deserialising, with nothing typed out
   a second time. TypeScript gets the type generated
-  (`platform/bindings.gen.ts`, checked fresh by `cargo test`) and holds no
+  (`bindings.gen.ts`, checked fresh by `cargo test`) and holds no
   front matter parser. Refused: a parser on each side, which are two
   definitions of one file.
 - **A write keeps every front matter line that is not a recording's own.**
@@ -299,7 +301,7 @@ The layers answer different questions:
   `Settings` struct is the only definition of the file.** `settings.rs`
   holds every key, its type and its default. The page's `Settings` type
   and the defaults are generated from the struct
-  (`platform/bindings.gen.ts`, checked fresh by `cargo test`), and the
+  (`bindings.gen.ts`, checked fresh by `cargo test`), and the
   page reads through one command, `settings_read`, into the query cache.
   Refused: a schema on each side, which are two definitions of one file;
   and a Svelte copy of the settings kept beside the query cache.
@@ -352,10 +354,12 @@ The layers answer different questions:
 ### Platform
 
 - **The root layout checks `isTauri` before mounting either window.**
-  The Tauri service calls live in `src/lib/platform/`. Callers import
-  each service directly from its module, where it defines its own types.
+  Calls to Rust's own commands go through `src/lib/bindings.gen.ts`.
+  `src/lib/platform/` holds what is not one of those: a plugin's commands
+  with the channel each needs (`recorder.ts`, `local.ts`), and the events
+  between the windows (`pill.ts`).
 - **The page calls Rust only through the generated commands.** `commands`
-  in `platform/bindings.gen.ts` is generated from the one list in
+  in `bindings.gen.ts` is generated from the one list in
   `main.rs`, so a call's name, its arguments, its answer and its error are
   Rust's own, and a command renamed in Rust stops the page compiling. A
   screen reads and writes through `queries.ts`, where `said` turns a
@@ -845,7 +849,7 @@ apply again so the model cannot undo them.
   disagree with what is on disk.
 - **Every window can call every app command, and one list names them.**
   `commands()` in `main.rs` is the one list: it is what the app registers
-  and what the page's bindings (`platform/bindings.gen.ts`) are generated
+  and what the page's bindings (`bindings.gen.ts`) are generated
   from, so a command cannot be registered without being typed. The app
   declares no command permissions (`build.rs` passes no `AppManifest` and
   there is no `permissions/` directory), and Tauri then lets a local
@@ -883,7 +887,7 @@ apply again so the model cannot undo them.
   The files are local, so a full refresh is cheap and never misses a screen.
   Refused: a list of queries to refresh on each mutation, which goes stale as
   screens are added.
-- **The data modules have no tests; using the app checks them.** Each is
+- **`data/recordings.ts` has no tests; using the app checks it.** It is
   a short mapping from a call to a Rust command, and the rules behind the
   commands are Rust's, tested there with a temporary folder. Refused:
   in-memory file systems and factories to test them, about 185 lines that

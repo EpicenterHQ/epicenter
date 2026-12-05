@@ -183,7 +183,7 @@ fn focus<R: Runtime>(app: &AppHandle<R>) {
 /// types: the microphone's state and event, the `outcome` event, the note's
 /// `Recording`, the `recordings-changed` event, cleanup's built-in prompt,
 /// and `Settings` with its defaults. This one list is both what `main` registers and what
-/// `src/lib/platform/bindings.gen.ts` is generated from, so a command cannot
+/// `src/lib/bindings.gen.ts` is generated from, so a command cannot
 /// be registered without being typed.
 fn commands() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::<tauri::Wry>::new()
@@ -231,7 +231,7 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
 #[cfg(any(debug_assertions, test))]
 const BINDINGS: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../src/lib/platform/bindings.gen.ts"
+    "/../src/lib/bindings.gen.ts"
 );
 
 /// The text of the bindings for `commands`.
@@ -280,7 +280,7 @@ mod tests {
         let committed = std::fs::read_to_string(BINDINGS).unwrap_or_default();
         assert!(
             committed == fresh,
-            "apps/whispering/src/lib/platform/bindings.gen.ts is stale; start the app in debug or run `WHISPERING_WRITE_BINDINGS=1 cargo test -p whispering bindings`"
+            "apps/whispering/src/lib/bindings.gen.ts is stale; start the app in debug or run `WHISPERING_WRITE_BINDINGS=1 cargo test -p whispering bindings`"
         );
     }
 }

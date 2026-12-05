@@ -14,11 +14,8 @@ import { convertFileSrc } from '@tauri-apps/api/core';
 import { appLocalDataDir, join } from '@tauri-apps/api/path';
 import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
 import { Ok } from 'wellcrafted/result';
+import { commands, type Recording_Serialize } from '../bindings.gen.ts';
 import { recordedAt } from '../feed';
-import {
-	commands,
-	type Recording_Serialize,
-} from '../platform/bindings.gen.ts';
 
 /** A note's front matter as Rust writes it: what became of the recording, by `status`. */
 export type Recording = Recording_Serialize;

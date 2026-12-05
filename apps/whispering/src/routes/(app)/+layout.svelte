@@ -23,7 +23,7 @@
 	import { type WindowActionName, windowActions } from '#lib/actions.ts';
 	import { dictation } from '#lib/dictation.svelte.ts';
 	import { type DictationView, type Keys, type Need, setDictation } from '#lib/dictation-view.ts';
-	import { RECORDINGS_CHANGED, type RecordingChanged } from '#lib/platform/bindings.gen.ts';
+	import { RECORDINGS_CHANGED, type RecordingChanged } from '#lib/bindings.gen.ts';
 	import { pill } from '#lib/platform/pill.ts';
 	import { SERVER_SETTINGS, showOutcome } from '#lib/take-result.ts';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';

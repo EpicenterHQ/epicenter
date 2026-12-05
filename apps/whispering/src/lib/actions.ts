@@ -9,7 +9,7 @@ import { writeText } from '@tauri-apps/plugin-clipboard-manager';
 import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
 import { runQuery } from 'wellcrafted/query';
 import { Ok, tryAsync } from 'wellcrafted/result';
-import { commands } from './platform/bindings.gen.ts';
+import { commands } from './bindings.gen.ts';
 import { queryClient, recordingsQueries } from './queries';
 
 const CopyLatestError = defineErrors({

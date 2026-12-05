@@ -6,7 +6,7 @@
  * The main window's layout calls `apply` whenever the settings' shortcuts
  * change; the Shortcuts page reads `problem` and pauses.
  */
-import { commands, type ShortcutName } from './platform/bindings.gen.ts';
+import { commands, type ShortcutName } from './bindings.gen.ts';
 import { isMac, sameShortcut } from './shortcut';
 
 const NONE: Record<ShortcutName, string> = {

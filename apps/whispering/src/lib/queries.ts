@@ -13,12 +13,8 @@ import { MutationCache, QueryClient } from '@tanstack/svelte-query';
 import { defineErrors } from 'wellcrafted/error';
 import { resultMutations, resultQueries } from 'wellcrafted/query';
 import { Ok, type Result } from 'wellcrafted/result';
+import { commands, type Settings, type TextFile } from './bindings.gen.ts';
 import { recordings } from './data/recordings';
-import {
-	commands,
-	type Settings,
-	type TextFile,
-} from './platform/bindings.gen.ts';
 import { local } from './platform/local.ts';
 import { recorder } from './platform/recorder.ts';
 
