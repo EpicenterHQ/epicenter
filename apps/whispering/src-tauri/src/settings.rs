@@ -6,7 +6,9 @@
 //! Rust alone reads and writes the file. The page reads through
 //! `settings_read` and changes through `settings_update`, which merges the
 //! keys it is given into the file and writes through a temporary file
-//! renamed over it, so a crash mid-write leaves the old file whole.
+//! renamed over it, so a crash mid-write leaves the old file whole. Before
+//! the next update starts it holds the shortcuts the file names now
+//! (`shortcuts.rs`).
 //!
 //! No key is ever missing from what a read answers. A file that is not
 //! there reads as every default, and each key is checked on its own, so a
@@ -26,14 +28,16 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use tauri::{AppHandle, Runtime};
+use tauri::{AppHandle, Manager, Runtime};
 
 use crate::files::{in_data, replace};
+use crate::shortcuts::Shortcuts;
 
 /// The settings' file in the app's data directory.
 const FILE: &str = "settings.json";
 
-/// One update reads, merges and writes before the next starts.
+/// One update reads, merges, writes and holds the shortcuts written before
+/// the next starts, so the shortcuts held are those of the last write.
 static WRITING: Mutex<()> = Mutex::new(());
 
 /// What `settings.json` holds, every key at its value or its default.
@@ -178,9 +182,6 @@ impl Settings {
     /// the file holds them now, and answer the settings written. A key that
     /// is no setting, or a value its setting cannot hold, changes nothing.
     pub fn update(data: &Path, change: Map<String, Value>) -> Result<Self, String> {
-        let _writing = WRITING
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut held = held(data)?;
         let defaults = defaults();
         for (key, value) in change {
@@ -277,14 +278,31 @@ pub async fn settings_read<R: Runtime>(app: AppHandle<R>) -> Result<Settings, St
 }
 
 /// Set the keys of `change`, keeping every other key as the file holds it
-/// now. Answers the settings written.
+/// now, and hold the shortcuts the file names after. Answers the settings
+/// written.
 #[tauri::command]
 #[specta::specta]
 pub async fn settings_update<R: Runtime>(
     app: AppHandle<R>,
     change: Change,
 ) -> Result<Settings, String> {
-    in_data(app, move |data| Settings::update(data, change.0)).await
+    let shortcuts = app.state::<Shortcuts>().inner().clone();
+    in_data(app, move |data| update(data, change.0, &shortcuts)).await
+}
+
+/// One update, start to finish: the file written, and the shortcuts it
+/// names now held, from the very settings written.
+fn update(
+    data: &Path,
+    change: Map<String, Value>,
+    shortcuts: &Shortcuts,
+) -> Result<Settings, String> {
+    let _writing = WRITING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let written = Settings::update(data, change)?;
+    shortcuts.settings(&written);
+    Ok(written)
 }
 
 /// What transcribes a take with the settings as they are, or null when the
@@ -319,6 +337,30 @@ mod tests {
     /// The file in `dir`, as JSON.
     fn file(dir: &tempfile::TempDir) -> Value {
         serde_json::from_slice(&std::fs::read(dir.path().join(FILE)).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn an_update_holds_the_shortcut_it_changed_and_a_refused_one_changes_none() {
+        use crate::shortcuts::tests::Keyboard;
+        let dir = tempfile::tempdir().unwrap();
+        let keyboard = std::sync::Arc::new(Keyboard::default());
+        let shortcuts = Shortcuts::new(keyboard.clone(), Settings::read(dir.path()));
+        assert_eq!(keyboard.held(), ["CommandOrControl+Shift+Semicolon"]);
+
+        let hold = change(json!({ "shortcut.hold": "Alt+Space" }));
+        update(dir.path(), hold, &shortcuts).unwrap();
+        assert_eq!(
+            keyboard.held(),
+            ["Alt+Space", "CommandOrControl+Shift+Semicolon"]
+        );
+
+        let toggle = change(json!({ "shortcut.toggle": "Alt+KeyA", "output.sounds": true }));
+        update(dir.path(), toggle, &shortcuts).unwrap();
+        assert_eq!(keyboard.held(), ["Alt+KeyA", "Alt+Space"]);
+
+        let bad = change(json!({ "shortcut.toggle": "Alt+KeyB", "output.sound": true }));
+        update(dir.path(), bad, &shortcuts).unwrap_err();
+        assert_eq!(keyboard.held(), ["Alt+KeyA", "Alt+Space"]);
     }
 
     #[test]

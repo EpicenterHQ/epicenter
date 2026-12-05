@@ -2,10 +2,10 @@
 	The main window's frame: the sidebar, and the strip that shows a take
 	under way on any screen but Home, which shows its own. It hands the
 	screens the real dictation (`DictationView`), adding what dictation still
-	needs from the settings and `perform` for window actions. It names the
-	global shortcuts for Rust to hold and follows the link when the pill is
-	clicked. It is a view: the pill and the `whispering` command are Rust's
-	to answer, and need nothing from this page. It toasts only what a person
+	needs from the settings and `perform` for window actions. It follows
+	the link when the pill is clicked. It is a view: the pill, the global
+	shortcuts and the `whispering` command are Rust's to answer, and need
+	nothing from this page. It toasts only what a person
 	clicked here; what became of a take is never a toast.
 -->
 <script lang="ts">
@@ -26,7 +26,6 @@
 	import { MAIN_NAVIGATE, RECORDINGS_CHANGED, type RecordingChanged } from '#lib/bindings.gen.ts';
 	import { SERVER_SETTINGS, showOutcome } from '#lib/take-result.ts';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
-	import { shortcutHolds } from '#lib/shortcut-holds.svelte.ts';
 	import { runQuery } from 'wellcrafted/query';
 	import {
 		modelsQueries,
@@ -34,6 +33,7 @@
 		queryClient,
 		recordingsQueries,
 		settingsQueries,
+		shortcutsQueries,
 	} from '#lib/queries.ts';
 	import AppSidebar from './AppSidebar.svelte';
 	import CommandPalette from './CommandPalette.svelte';
@@ -130,17 +130,12 @@
 		];
 	});
 
-	/** The shortcuts' keys, as `settings.json` writes them. */
-	const toggleKeys = $derived(settings.data?.['shortcut.toggle'] ?? '');
-	const holdKeys = $derived(settings.data?.['shortcut.hold'] ?? '');
-	/** The shortcuts as a person reads them; one that is off or not held is left out. */
-	const keys = $derived<Keys>({
-		toggle: !shortcutHolds.problem('toggle') ? shortcutLabel(toggleKeys, isMac()) : '',
-		hold:
-			holdKeys && !shortcutHolds.problem('hold')
-				? shortcutLabel(holdKeys, isMac())
-				: undefined,
-	});
+	/** The shortcuts Rust could not hold. */
+	const unheld = createQuery(() => shortcutsQueries.problems(), () => queryClient);
+	/** The shortcut `name` as a person reads it; empty when it is off or not held. */
+	const held = (name: 'toggle' | 'hold') =>
+		unheld.data?.[name] ? '' : shortcutLabel(settings.data?.[`shortcut.${name}`] ?? '', isMac());
+	const keys = $derived<Keys>({ toggle: held('toggle'), hold: held('hold') || undefined });
 	const needs = $derived<Need[]>([...transcriptionNeeds, ...pasteNeed]);
 	const view: DictationView = {
 		take: dictation.take,
@@ -156,26 +151,6 @@
 	 */
 	const wide = new MediaQuery('min-width: 768px');
 	let sidebarOpen = $state(true);
-
-	const settingsKnown = $derived(settings.data !== undefined);
-	/** Hold Escape only while a take records and the setting is on. */
-	const cancelKeys = $derived(
-		dictation.take().kind === 'listening' && settings.data?.['shortcut.escapeCancels']
-			? 'Escape'
-			: '',
-	);
-	// Hold the shortcuts the settings name, and Escape while a take records.
-	// Rust leaves alone a shortcut whose keys did not change, so a hold
-	// under way keeps its release when Escape comes and goes.
-	$effect(() => {
-		if (!settingsKnown) return;
-		shortcutHolds.paused();
-		void shortcutHolds.apply({
-			toggle: toggleKeys,
-			hold: holdKeys,
-			cancel: cancelKeys,
-		});
-	});
 
 	/**
 	 * The latest press's failure, when it left no recording to show it on,
