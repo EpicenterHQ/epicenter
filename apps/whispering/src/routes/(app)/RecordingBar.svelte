@@ -18,13 +18,13 @@
 </script>
 
 <div class="flex items-center gap-3 border-b bg-destructive/10 px-4 py-2 text-sm" role="status">
-	{#if take.kind === 'recording'}
+	{#if take.kind === 'listening'}
 		<span class="size-2.5 shrink-0 animate-pulse rounded-full bg-destructive" aria-hidden="true"></span>
 		<Elapsed since={take.startedAt} class="shrink-0 font-medium" />
-		{#if dictation.silent()}
+		{#if take.silent}
 			<span class="min-w-0 flex-1 truncate text-destructive">No sound from the microphone. Is it muted?</span>
 		{:else}
-			<LevelMeter level={dictation.level()} class="flex-1 text-destructive" />
+			<LevelMeter level={take.level} class="flex-1 text-destructive" />
 		{/if}
 		<Button variant="destructive" size="sm" onclick={() => perform('toggle-recording')}>
 			<SquareIcon class="fill-current" />
@@ -34,7 +34,7 @@
 	{:else}
 		<Spinner class="text-muted-foreground" />
 		<span class="text-muted-foreground">
-			{take.kind === 'starting' ? 'Starting the microphone' : 'Saving the recording'}
+			{take.kind === 'opening' ? 'Starting the microphone' : 'Saving the recording'}
 		</span>
 	{/if}
 </div>

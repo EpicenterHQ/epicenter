@@ -1,28 +1,19 @@
 //! The global shortcuts: keys that reach Whispering from any app.
 //!
 //! The page says which keys to hold, by name, each time the settings
-//! change (`shortcuts_set`), and hears every press and release of one as
-//! the event `shortcut`. What a shortcut does is the page's to decide; hold
-//! to talk is the release as much as the press. Another app holding the
-//! same keys leaves that one shortcut off and says so, never the app.
+//! change (`shortcuts_set`): `toggle`, `hold` and `cancel`. Every press and
+//! release of one goes straight to the microphone (`Engine::key`), which
+//! decides what it does; hold to talk is the release as much as the press.
+//! Another app holding the same keys leaves that one shortcut off and says
+//! so, never the app.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use serde::Serialize;
-use tauri::{AppHandle, Emitter, Runtime, State};
+use tauri::{AppHandle, Manager, Runtime, State};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
-/// What the main window hears for each press and release.
-const PRESS: &str = "shortcut";
-
-#[derive(Clone, Serialize)]
-struct Press<'a> {
-    /// The name the page gave the shortcut.
-    name: &'a str,
-    /// True as the keys go down, false as they come up.
-    down: bool,
-}
+use crate::microphone::Engine;
 
 /// The shortcuts held now, each name with its keys.
 #[derive(Default)]
@@ -80,11 +71,9 @@ pub fn shortcuts_set<R: Runtime>(
         };
         let pressed = name.clone();
         let registered = system.on_shortcut(shortcut, move |app, _shortcut, event| {
-            let press = Press {
-                name: &pressed,
-                down: event.state == ShortcutState::Pressed,
-            };
-            let _ = app.emit_to(crate::WINDOW, PRESS, press);
+            // This runs on the main thread, and only sends.
+            app.state::<Engine>()
+                .key(&pressed, event.state == ShortcutState::Pressed);
         });
         match registered {
             Ok(()) => {

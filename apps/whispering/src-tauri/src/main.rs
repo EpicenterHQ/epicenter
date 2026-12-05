@@ -2,18 +2,19 @@
 //! app's local data directory, which the person cannot move: the native
 //! recorder writes `<id>.webm` there from the first second, and
 //! `recordings.rs` writes the note `<id>.md` beside it, as the one reader
-//! and writer of notes. The recorder and the page's own file calls check
-//! the file system scope, which allows only that directory. A second launch
+//! and writer of notes. The page's own file calls check the file system
+//! scope, which allows only that directory. A second launch
 //! focuses the open window, so the app is the directory's one writer.
 //!
-//! Once the page stops a recording, the worker finishes it here
-//! (`worker.rs`), one at a time and oldest first: it transcribes with the
+//! Rust holds the microphone (`microphone.rs`): a press opens it and
+//! records, and the next hands the recording to the worker, which finishes
+//! it here (`worker.rs`), one at a time and oldest first: it transcribes with the
 //! person's server (`servers.rs`, the API key from the Keychain in
 //! `keys.rs`) or a model on this computer (`local.rs`), applies the
 //! dictionary (`dictionary.rs`), cleans up (`cleanup.rs`), delivers, and
 //! writes the note. It is the one owner of `recordings/`. The settings are defined,
 //! read and written here and nowhere else (`settings.rs`). The global shortcuts the page
-//! names reach it from any app (`shortcuts.rs`). A second, small window floats the
+//! names reach the microphone from any app (`shortcuts.rs`). A second, small window floats the
 //! pill over every app while a take is under way (`pill.rs`). An audio
 //! file named by its absolute path (`audio.rs`) is transcribed by the same
 //! worker for the `whispering` command. From a terminal, the same
@@ -32,6 +33,7 @@ mod files;
 mod keys;
 mod local;
 mod media;
+mod microphone;
 mod outside;
 mod paste;
 mod pill;
@@ -117,7 +119,8 @@ fn main() {
         .plugin(tauri_plugin_epicenter_transcription::init())
         .setup(|app| {
             start(app.handle())?;
-            worker::start(app.handle())?;
+            let worker = worker::start(app.handle())?;
+            app.manage(microphone::start(app.handle(), worker)?);
             pill::open(app.handle())
                 .map_err(|error| format!("The pill's window could not open: {error}"))?;
             Ok(())
@@ -128,7 +131,11 @@ fn main() {
     // On a Mac this exits without running C++ static finalizers, which can
     // race a model still loaded on the GPU (the transcription plugin's README).
     tauri_plugin_epicenter_transcription::run(app, |app, event| match event {
-        tauri::RunEvent::Exit => app.state::<outside::Outside>().page_gone(),
+        tauri::RunEvent::Exit => {
+            app.state::<outside::Outside>().page_gone();
+            // A recording under way paused the music: it plays again.
+            app.state::<microphone::Engine>().shutdown();
+        }
         // A click on the Dock icon brings back a window that was closed.
         #[cfg(target_os = "macos")]
         tauri::RunEvent::Reopen { .. } => focus(app),
@@ -137,8 +144,8 @@ fn main() {
 }
 
 /// Make the data directory, allow it in the file system scope, then open
-/// the window. The recorder records into a folder the scope allows, and the
-/// file system plugin's commands check the same scope. The asset protocol,
+/// the window. The file system plugin's commands, which the page calls,
+/// check that scope; the recorder records where Rust tells it. The asset protocol,
 /// which the page's audio player streams from, may read `recordings/` only.
 fn start<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let folder = files::recordings_dir(app)?;
@@ -172,10 +179,11 @@ fn focus<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// Every command a window can call, and what the page shares with Rust as
-/// types: the note's `Recording`, the `recordings-changed` event, cleanup's
-/// built-in prompt, and `Settings` with its defaults. This one list is both what `main`
-/// registers and what `src/lib/platform/bindings.gen.ts` is generated from,
-/// so a command cannot be registered without being typed.
+/// types: the microphone's state and events, the note's `Recording`, the
+/// `recordings-changed` event, cleanup's built-in prompt, and `Settings`
+/// with its defaults. This one list is both what `main` registers and what
+/// `src/lib/platform/bindings.gen.ts` is generated from, so a command cannot
+/// be registered without being typed.
 fn commands() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::<tauri::Wry>::new()
         .commands(tauri_specta::collect_commands![
@@ -183,7 +191,6 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             files::files_size::<tauri::Wry>,
             files::files_reveal::<tauri::Wry>,
             worker::recordings_list,
-            worker::recording_finish::<tauri::Wry>,
             worker::recording_transcribe::<tauri::Wry>,
             worker::recording_edit,
             worker::recording_delete,
@@ -198,15 +205,22 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             shortcuts::shortcuts_set::<tauri::Wry>,
             autostart::autostart_enabled::<tauri::Wry>,
             autostart::autostart_set::<tauri::Wry>,
-            media::pause_playback,
-            media::resume_playback,
+            microphone::microphone_read,
+            microphone::microphone_toggle,
+            microphone::microphone_cancel::<tauri::Wry>,
             paste::paste_allowed,
             paste::paste_ask::<tauri::Wry>,
             outside::outside_listen::<tauri::Wry>,
             outside::outside_send,
         ])
         .typ::<worker::RecordingChanged>()
+        .typ::<microphone::Sound>()
+        .typ::<microphone::PressOutcome>()
         .constant("RECORDINGS_CHANGED", worker::RECORDINGS_CHANGED)
+        .constant("MICROPHONE", microphone::MICROPHONE)
+        .constant("MICROPHONE_OUTCOME", microphone::MICROPHONE_OUTCOME)
+        .constant("MICROPHONE_SOUND", microphone::MICROPHONE_SOUND)
+        .constant("HEARD", microphone::HEARD)
         .constant("DEFAULT_CLEANUP_PROMPT", cleanup::DEFAULT_PROMPT)
         .constant("DEFAULT_SETTINGS", settings::Settings::default())
         .error_handling(tauri_specta::ErrorHandlingMode::DataError)

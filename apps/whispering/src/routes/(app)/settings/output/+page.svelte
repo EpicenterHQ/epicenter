@@ -63,17 +63,6 @@
 		/>
 	</SettingsRow>
 	<SettingsRow
-		label="Show the floating pill over other apps"
-		description="A small bar with the clock, the level and Stop, while something is happening."
-		for="pill"
-	>
-		<Switch
-			id="pill"
-			checked={settings.data?.['output.pill'] !== false}
-			onCheckedChange={(on) => save({ 'output.pill': on })}
-		/>
-	</SettingsRow>
-	<SettingsRow
 		label="Play start and stop sounds"
 		description="A short note as a take starts and as it ends."
 		for="sounds"

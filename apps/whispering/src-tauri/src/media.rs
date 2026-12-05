@@ -1,16 +1,14 @@
 //! Pause and resume system media playback around recording.
 //!
-//! The page calls `pause_playback` as a take starts and `resume_playback` as
-//! it ends (`platform/media.ts`), trading opaque `String` session tokens:
-//! `pause_playback` returns a token for each session it paused, and the frontend
-//! hands that same set back to `resume_playback`. Token contents are
+//! The microphone calls `pause_playback` as a recording starts and
+//! `resume_playback` as it ends (`microphone.rs`), trading opaque `String`
+//! session tokens: `pause_playback` returns a token for each session it paused,
+//! and the same set goes back to `resume_playback`. Token contents are
 //! platform-private (macOS output-active bundle ids, Windows AUMIDs, Linux MPRIS
-//! bus names) and the frontend never interprets them.
+//! bus names) and the caller never interprets them.
 //!
-//! Recording never waits on, and never fails because of, playback control: both
-//! commands are infallible across IPC and the caller fires and forgets. Platform
-//! failures are logged on the Rust side, never surfaced to the frontend (which
-//! has no recovery for them). One platform module is compiled per target;
+//! Recording never fails because of playback control: both are infallible.
+//! Platform failures are logged here, since no caller has a recovery for them. One platform module is compiled per target;
 //! unsupported targets are silent no-ops.
 
 #[cfg(target_os = "linux")]
@@ -24,14 +22,11 @@ mod windows;
 /// per session paused, to hand back to `resume_playback`. Pausing is gated to
 /// never *start* playback: only sessions observed playing are touched, and the
 /// dedicated pause command (never a play/pause toggle) is sent.
-#[tauri::command]
-#[specta::specta]
 pub async fn pause_playback() -> Vec<String> {
-    // Infallible across IPC: recording never waits on, nor fails because of,
-    // playback control, and the frontend has no recovery for a pause failure.
-    // A platform failure is logged here (the cause belongs in the Rust log, not
-    // the wire) and reported as "paused nothing", so the resume side has no
-    // token to act on.
+    // Infallible: recording never fails because of playback control, and no
+    // caller has a recovery for a pause failure. A platform failure is logged
+    // here and reported as "paused nothing", so the resume side has no token
+    // to act on.
     #[cfg(target_os = "macos")]
     let result = macos::pause_playing().await;
     #[cfg(target_os = "windows")]
@@ -51,12 +46,9 @@ pub async fn pause_playback() -> Vec<String> {
 /// prior `pause_playback`. A session that vanished, was already resumed by the
 /// user, or can't be resumed is silently skipped. Safety rule: we only ever send
 /// *play* to a session we personally paused.
-#[tauri::command]
-#[specta::specta]
 pub async fn resume_playback(sessions: Vec<String>) {
-    // Infallible across IPC, mirroring `pause_playback`: a resume failure is not
-    // something the frontend can act on, so the cause is logged here rather than
-    // returned.
+    // Infallible, mirroring `pause_playback`: a resume failure is not something
+    // a caller can act on, so the cause is logged here rather than returned.
     #[cfg(target_os = "macos")]
     let result = macos::resume(sessions).await;
     #[cfg(target_os = "windows")]

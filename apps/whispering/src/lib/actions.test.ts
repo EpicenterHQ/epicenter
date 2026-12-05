@@ -8,8 +8,8 @@ import { createRun } from './run';
 const asked: string[] = [];
 
 const actions = createActions({
-	toggle: async () => Ok({ recording: true }),
-	cancel: async () => Ok({ cancelled: false }),
+	toggle: async () => Ok({ recording: true, id: null }),
+	cancel: async () => ({ cancelled: false }),
 	textOf: async (path) => {
 		asked.push(path);
 		return path.endsWith('.txt')

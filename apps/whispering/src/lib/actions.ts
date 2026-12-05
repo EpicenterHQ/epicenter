@@ -10,14 +10,20 @@ import { defineAction, field, Ok } from '@epicenter/core/action';
 import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
 import { runQuery } from 'wellcrafted/query';
 import type { Result } from 'wellcrafted/result';
-import type { DictationFailure, Toggled } from './dictation-view';
+import type {
+	Cancelled,
+	NotRecorded,
+	Toggled,
+} from './platform/bindings.gen.ts';
 import { copyText } from './platform/clipboard.ts';
 import { queryClient, recordingsQueries } from './queries';
 
 /** The dictation calls the actions make; `dictation.svelte.ts`'s `dictation` is the real one. */
 type Dictation = {
-	toggle(): Promise<Result<Toggled, DictationFailure>>;
-	cancel(): Promise<Result<{ cancelled: boolean }, DictationFailure>>;
+	/** Whether the microphone records now, and the id of the recording it handed over. */
+	toggle(): Promise<Result<Toggled, NotRecorded>>;
+	/** Whether there was a recording to throw away. It cannot fail. */
+	cancel(): Promise<Cancelled>;
 	/** The text of an audio file, or why it has none, as Rust says it. */
 	textOf(path: string): Promise<Result<string, string>>;
 };
@@ -58,9 +64,10 @@ function windowActions(dictation: Dictation) {
 			run: () => dictation.toggle(),
 		}),
 		'cancel-recording': defineAction({
-			description: 'Stop the take under way and keep nothing',
+			description:
+				'Stop the take under way, or one still starting, and keep nothing',
 			input: {},
-			run: () => dictation.cancel(),
+			run: async () => Ok(await dictation.cancel()),
 		}),
 		'copy-latest': defineAction({
 			description: 'Copy the latest transcript',

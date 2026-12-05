@@ -2,8 +2,8 @@
 	The main window's frame: the sidebar, and the strip that shows a take
 	under way on any screen but Home, which shows its own. It hands the
 	screens the real dictation (`DictationView`), adding what dictation still
-	needs from the settings and `perform` for window actions. It says what
-	each global shortcut does, keeps the floating
+	needs from the settings and `perform` for window actions. It names the
+	global shortcuts for Rust to hold, keeps the floating
 	pill's window told, and runs what the pill sends back. It also answers
 	the `whispering` command's calls, through the same runner. It toasts
 	only what a person clicked here; what became of a take is never a toast.
@@ -26,7 +26,6 @@
 	import { RECORDINGS_CHANGED, type RecordingChanged } from '#lib/platform/bindings.gen.ts';
 	import { outside } from '#lib/platform/outside.ts';
 	import { pill } from '#lib/platform/pill.ts';
-	import { shortcuts, type ShortcutName } from '#lib/platform/shortcuts.ts';
 	import { createRun } from '#lib/run.ts';
 	import { type Outcome, SERVER_SETTINGS, showOutcome } from '#lib/take-result.ts';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
@@ -169,7 +168,7 @@
 	const settingsKnown = $derived(settings.data !== undefined);
 	/** Hold Escape only while a take records and the setting is on. */
 	const cancelKeys = $derived(
-		dictation.take().kind === 'recording' && settings.data?.['shortcut.escapeCancels']
+		dictation.take().kind === 'listening' && settings.data?.['shortcut.escapeCancels']
 			? 'Escape'
 			: '',
 	);
@@ -185,17 +184,6 @@
 			cancel: cancelKeys,
 		});
 	});
-	/** What each global shortcut runs as it goes down; hold-to-talk is apart, since it needs the key coming up too. */
-	const SHORTCUT = {
-		toggle: 'toggle-recording',
-		cancel: 'cancel-recording',
-	} satisfies Record<Exclude<ShortcutName, 'hold'>, WindowActionName>;
-	$effect(() =>
-		shortcuts.onPress((name, down) => {
-			if (name === 'hold') return void dictation.hold(down);
-			if (down) void perform(SHORTCUT[name]);
-		}),
-	);
 
 	// A call from outside runs through the same runner as a click, and its
 	// caller reads the answer. Listening lasts as long as
@@ -223,24 +211,15 @@
 		dictation.take().kind === 'idle' && outcome?.id === undefined ? outcome : undefined,
 	);
 
-	const pillOn = $derived(settings.data?.['output.pill'] ?? true);
-	// The floating pill shows the take from any app and sends back what was
-	// pressed. Turned off in the settings, it is told nothing is happening,
-	// and a take's result is in this window alone.
-	$effect(() => {
-		pill.publish({
-			take: pillOn ? dictation.take() : { kind: 'idle' },
-			outcome: pillOn ? outcome : undefined,
-			level: dictation.level(),
-			silent: dictation.silent(),
-		});
-	});
+	// The pill can start listening after the latest result was sent.
 	$effect(() =>
 		pill.onAction((action) => {
 			if (action.kind === 'run') void perform(action.name);
-			else void goto(action.href);
+			else if (action.kind === 'show') void goto(action.href);
+			else pill.publish(outcome);
 		}),
 	);
+	$effect(() => pill.publish(outcome));
 </script>
 
 <QueryClientProvider client={queryClient}>
