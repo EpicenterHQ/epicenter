@@ -17,7 +17,7 @@ keyring = "4.2"
 # Has the system open Whispering at login (`autostart.rs`).
 tauri-plugin-autostart = "2"
 # Presses the paste keys in the app in front (`paste.rs`).
-enigo = "0.5.0"
+enigo = "0.6.1"
 log = "0.4"
 # Finds the dictionary's words in a transcript, and a chat answer that is no cleanup (`dictionary.rs`, `cleanup.rs`).
 regex = "1"
