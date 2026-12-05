@@ -6,8 +6,9 @@
  * compile until it has a sample here, and then it is on the page.
  */
 import type { Take } from './dictation-view';
+import type { NotRecordedName } from './platform/bindings.gen.ts';
 import type { EndedProblem, Recording } from './platform/notes.ts';
-import type { ByProblem, Outcome, Unrecorded } from './take-result';
+import type { ByProblem, Outcome } from './take-result';
 
 const TEXT = 'Remind me to send the invoice before Friday.';
 
@@ -87,7 +88,7 @@ export const RECORDING_SAMPLES: RecordingSample[] = Object.entries(
 
 /** Every failure that makes no recording, each as it arrives, some more than one way. */
 const FAILURES: {
-	[N in Unrecorded['name']]: { message: string; ended?: EndedProblem }[];
+	[N in NotRecordedName]: { message: string; ended?: EndedProblem }[];
 } = {
 	NoMicrophone: [{ message: 'No microphone was found' }],
 	NotStarted: [{ message: 'Microphone access is off' }],
@@ -95,7 +96,7 @@ const FAILURES: {
 		{ message: 'No space left on the disk' },
 		{ message: 'No space left on the disk', ended: 'DiskFull' },
 	],
-	RecordingNotTranscribed: [
+	NotTranscribedAgain: [
 		{ message: 'This recording has no audio to transcribe.' },
 	],
 };
@@ -109,7 +110,11 @@ export const FAILURE_SAMPLES: FailureSample[] = Object.entries(
 ).flatMap(([name, failures]) =>
 	failures.map(({ message, ended = null }, index) => ({
 		label: failures.length > 1 ? `${name} (${index + 1})` : name,
-		outcome: { failure: { name, message, ended } as Unrecorded },
+		// The table's keys are the failure's own names.
+		outcome: {
+			kind: 'failed',
+			failure: { name: name as NotRecordedName, message, ended },
+		},
 	})),
 );
 

@@ -26,15 +26,15 @@
 		take,
 		shown,
 		onopen,
-		onrun,
+		onpress,
 	}: {
 		take: Take;
 		/** What became of the latest take, shown while no take is under way. */
 		shown?: Shown;
 		/** The pill was clicked. */
 		onopen?: () => void;
-		/** Cancel or Stop was pressed. */
-		onrun?: (name: 'cancel-recording' | 'toggle-recording') => void;
+		/** Cancel or Stop was pressed. Stop never starts a take, so a late click does nothing. */
+		onpress?: (press: 'cancel' | 'stop') => void;
 	} = $props();
 
 	const BUTTON =
@@ -92,7 +92,7 @@
 			type="button"
 			class={cn(BUTTON, 'bg-white/10 hover:bg-white/20 hover:text-white')}
 			aria-label="Cancel"
-			onclick={() => onrun?.('cancel-recording')}
+			onclick={() => onpress?.('cancel')}
 		>
 			<XIcon class="size-4" />
 		</button>
@@ -100,7 +100,7 @@
 			type="button"
 			class={cn(BUTTON, 'bg-red-500/60 text-white hover:bg-red-500/80')}
 			aria-label="Stop"
-			onclick={() => onrun?.('toggle-recording')}
+			onclick={() => onpress?.('stop')}
 		>
 			<SquareIcon class="size-3.5" />
 		</button>

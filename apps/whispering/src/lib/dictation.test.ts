@@ -1,7 +1,7 @@
 /**
- * What the page keeps of dictation: the microphone as Rust last said it,
- * and which press was the latest. The microphone's own rules are tested in
- * Rust (`microphone.rs`), and what the worker does in `worker.rs`.
+ * What a window keeps of dictation: the microphone and the latest outcome,
+ * each as Rust last said it. The microphone's own rules are tested in Rust
+ * (`microphone.rs`), and what the worker does and says in `worker.rs`.
  */
 import { beforeAll, expect, mock, spyOn, test } from 'bun:test';
 import { plugin } from 'bun';
@@ -10,10 +10,10 @@ import type { dictation as Dictation } from './dictation.svelte';
 import {
 	commands,
 	MICROPHONE,
-	MICROPHONE_OUTCOME,
 	type Microphone,
-	type PressOutcome,
+	OUTCOME,
 } from './platform/bindings.gen.ts';
+import type { Outcome } from './take-result';
 
 // Runes in `.svelte.ts` need Svelte's compiler before Bun can run them.
 plugin({
@@ -38,9 +38,9 @@ const listening = new Map<string, (event: { payload: unknown }) => void>();
 const say = (microphone: Microphone) =>
 	listening.get(MICROPHONE)?.({ payload: microphone });
 
-/** Send the page what a press came to, as Rust would, once. */
-const come = (outcome: PressOutcome) =>
-	listening.get(MICROPHONE_OUTCOME)?.({ payload: outcome });
+/** Send the page what the latest press came to, as Rust would, once. */
+const come = (outcome: Outcome | null) =>
+	listening.get(OUTCOME)?.({ payload: outcome });
 
 const LISTENING: Microphone = {
 	kind: 'listening',
@@ -73,99 +73,51 @@ test('the microphone is read once at the start, and then is whatever Rust last s
 	expect(dictation.take()).toEqual({ kind: 'closing' });
 });
 
-test('a recording handed over is the latest, through the next one', () => {
-	come({ kind: 'recorded', id: 'a' });
-	expect(dictation.latest()).toEqual({ id: 'a' });
+test('the latest recording is the outcome at each step, through the next press', () => {
+	const transcribing = {
+		kind: 'recording',
+		id: 'a',
+		recording: { status: 'transcribing', durationMs: 1000 },
+	} as const;
+	come(transcribing);
+	expect(dictation.outcome()).toEqual(transcribing);
+	const copied = {
+		kind: 'recording',
+		id: 'a',
+		recording: { status: 'copied', durationMs: 1000 },
+	} as const;
+	come(copied);
 	say({ kind: 'opening' });
 	say(LISTENING);
 	say({ kind: 'idle' });
-	expect(dictation.latest()).toEqual({ id: 'a' });
+	expect(dictation.outcome()).toEqual(copied);
+	// Deleted: Rust says nothing is left to say.
+	come(null);
+	expect(dictation.outcome()).toBeUndefined();
 });
 
-test('a press that made no recording is the latest failure, until the next press or a dismissal', () => {
-	const failure = {
-		name: 'NotStarted',
-		message: 'Microphone access is off',
-		ended: null,
-	} as const;
-	come({ kind: 'failed', failure });
-	expect(dictation.latest()).toEqual({ failure });
-	say({ kind: 'opening' });
-	expect(dictation.latest()).toBeUndefined();
-
-	come({ kind: 'failed', failure });
-	dictation.dismiss();
-	expect(dictation.latest()).toBeUndefined();
-});
-
-test('a retry that made no new text is the latest result, for the pill alone', async () => {
+test('a press that made no recording is the outcome until the next press or a dismissal', () => {
 	const failed = {
-		status: 'failed',
-		durationMs: 1000,
-		problem: 'NotTranscribed',
-		reason: 'The server answered 500',
+		kind: 'failed',
+		failure: {
+			name: 'NotStarted',
+			message: 'Microphone access is off',
+			ended: null,
+		},
 	} as const;
-	const transcribe = spyOn(commands, 'recordingTranscribe').mockResolvedValue({
-		data: failed,
-		error: null,
-	});
+	come(failed);
+	expect(dictation.outcome()).toEqual(failed);
+	say({ kind: 'opening' });
+	expect(dictation.outcome()).toBeUndefined();
+
+	come(failed);
+	dictation.dismiss();
+	expect(dictation.outcome()).toBeUndefined();
+});
+
+test('transcribing again asks Rust and keeps nothing: the outcome says what it came to', () => {
+	const transcribe = spyOn(commands, 'recordingTranscribe').mockResolvedValue();
 	dictation.transcribe('a');
-	expect(dictation.latest()).toEqual({ id: 'a' });
-	await settled();
-	expect(dictation.latest()).toEqual({ id: 'a', tried: failed });
-
-	// A try whose result the note says is the note's to show.
-	transcribe.mockResolvedValue({ data: null, error: null });
-	dictation.transcribe('b');
-	await settled();
-	expect(dictation.latest()).toEqual({ id: 'b' });
-
-	transcribe.mockResolvedValue({
-		data: null,
-		error: 'This recording has no audio to transcribe.',
-	});
-	dictation.transcribe('c');
-	await settled();
-	expect(dictation.latest()).toMatchObject({
-		failure: {
-			name: 'RecordingNotTranscribed',
-			message: 'This recording has no audio to transcribe.',
-		},
-	});
-});
-
-test('a second press of Transcribe before the first answers asks the worker once', async () => {
-	const answered = Promise.withResolvers<void>();
-	const transcribe = spyOn(commands, 'recordingTranscribe');
-	transcribe.mockClear();
-	transcribe.mockImplementation(async () => {
-		await answered.promise;
-		return { data: null, error: null };
-	});
-	dictation.transcribe('c');
-	dictation.transcribe('c');
-	expect(transcribe).toHaveBeenCalledTimes(1);
-	answered.resolve();
-	await settled();
-	expect(dictation.latest()).toEqual({ id: 'c' });
-
-	// Once it has answered, a press is a new try.
-	dictation.transcribe('c');
-	expect(transcribe).toHaveBeenCalledTimes(2);
-	await settled();
-});
-
-test('a retry the worker refuses is the latest failure', async () => {
-	spyOn(commands, 'recordingTranscribe').mockResolvedValue({
-		data: null,
-		error: 'This recording has no audio to transcribe.',
-	});
-	dictation.transcribe('d');
-	await settled();
-	expect(dictation.latest()).toMatchObject({
-		failure: {
-			name: 'RecordingNotTranscribed',
-			message: 'This recording has no audio to transcribe.',
-		},
-	});
+	expect(transcribe).toHaveBeenCalledWith('a');
+	expect(dictation.outcome()).toBeUndefined();
 });
