@@ -18,11 +18,8 @@
 	"dependencies": {
 		"@tauri-apps/api": "catalog:"
 	},
-	"devDependencies": {
-		"typescript": "catalog:"
-	},
 	"scripts": {
-		"typecheck": "tsc --noEmit"
+		"typecheck": "bun ../../../../node_modules/@typescript/native/bin/tsc --noEmit"
 	},
 	"license": "AGPL-3.0-or-later"
 }

@@ -24,7 +24,7 @@
 		"!src/**/*.test.ts"
 	],
 	"scripts": {
-		"typecheck": "tsc --noEmit -p tsconfig.json",
+		"typecheck": "bun ../../node_modules/@typescript/native/bin/tsc --noEmit -p tsconfig.json",
 		"test": "bun test"
 	},
 	"dependencies": {
@@ -43,8 +43,7 @@
 	},
 	"devDependencies": {
 		"@tanstack/query-core": "catalog:",
-		"@types/bun": "catalog:",
-		"typescript": "catalog:"
+		"@types/bun": "catalog:"
 	},
 	"publishConfig": {
 		"access": "public"
