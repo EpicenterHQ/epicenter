@@ -128,6 +128,7 @@ test('a transcription failure Settings can repair names what is missing and link
 test('a take that made no recording is bad, named for the step, and gives its own message', () => {
 	expect(
 		showOutcome({
+			kind: 'failed',
 			failure: {
 				name: 'NotStarted',
 				message: 'Microphone access is off',
@@ -144,11 +145,15 @@ test('a take that made no recording is bad, named for the step, and gives its ow
 test('a microphone that would not open offers its settings', () => {
 	const failure = { message: 'No microphone', ended: null };
 	expect(
-		showOutcome({ failure: { name: 'NoMicrophone', ...failure } }).fix,
+		showOutcome({
+			kind: 'failed',
+			failure: { name: 'NoMicrophone', ...failure },
+		}).fix,
 	).toEqual({ label: 'Open settings', href: '/settings/microphone' });
 	// Access turned off is not fixed by choosing another microphone.
 	expect(
-		showOutcome({ failure: { name: 'NotStarted', ...failure } }).fix,
+		showOutcome({ kind: 'failed', failure: { name: 'NotStarted', ...failure } })
+			.fix,
 	).toBeUndefined();
 });
 
@@ -158,10 +163,11 @@ test('a recording the microphone cut short and could not save says the microphon
 		message: 'the note could not be written',
 	} as const;
 	expect(
-		showOutcome({ failure: { ...failure, ended: 'DiskFull' } }),
+		showOutcome({ kind: 'failed', failure: { ...failure, ended: 'DiskFull' } }),
 	).toMatchObject({ detail: 'Disk full. Audio kept.' });
 	// With no such ending, the failure gives its own reason.
-	expect(showOutcome({ failure: { ...failure, ended: null } }).detail).toBe(
-		'the note could not be written.',
-	);
+	expect(
+		showOutcome({ kind: 'failed', failure: { ...failure, ended: null } })
+			.detail,
+	).toBe('the note could not be written.');
 });

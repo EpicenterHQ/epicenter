@@ -18,6 +18,8 @@ keyring = "4.2"
 tauri-plugin-autostart = "2"
 # Presses the paste keys in the app in front (`paste.rs`).
 enigo = "0.6.1"
+# Plays the start and stop sounds through the default output (`sounds.rs`); the recorder's version.
+cpal = "0.18.1"
 log = "0.4"
 # Finds the dictionary's words in a transcript, and a chat answer that is no cleanup (`dictionary.rs`, `cleanup.rs`).
 regex = "1"

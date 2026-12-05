@@ -6342,6 +6342,7 @@ name = "whispering"
 version = "8.0.0"
 dependencies = [
  "core-foundation-sys",
+ "cpal",
  "enigo",
  "keyring",
  "log",
