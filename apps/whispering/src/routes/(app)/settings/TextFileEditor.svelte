@@ -15,6 +15,7 @@
 	import type { Snippet } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { runMutation } from 'wellcrafted/query';
+	import type { TextFile } from '#lib/platform/bindings.gen.ts';
 	import { queryClient, textFilesMutations, textFilesQueries } from '#lib/queries.ts';
 	import SettingsSection from './SettingsSection.svelte';
 
@@ -26,7 +27,7 @@
 		placeholder,
 		children,
 	}: {
-		path: string;
+		path: TextFile;
 		legend: string;
 		fallback?: string;
 		rows: number;

@@ -1301,7 +1301,10 @@ pub(crate) mod tests {
         );
         // The Escape shortcut is the same press.
         world.toggle().unwrap();
-        assert_eq!(world.idle_after(|| world.engine.key(ShortcutName::Cancel, true)), None);
+        assert_eq!(
+            world.idle_after(|| world.engine.key(ShortcutName::Cancel, true)),
+            None
+        );
         assert!(world.files().is_empty());
     }
 

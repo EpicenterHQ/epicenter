@@ -1,8 +1,8 @@
 //! The audio a transcription reads: a recording, named by its id, or any
 //! audio file, named by its absolute path. `servers::transcribe` and
 //! `local::transcribe_local` both take one and read it here, so the page
-//! never carries the audio, and the file system plugin's scope stays the
-//! app's own folder: a file elsewhere is read by Rust, not by the page.
+//! never carries the audio and reads no file: one elsewhere on the
+//! computer is read by Rust.
 
 use std::path::{Path, PathBuf};
 

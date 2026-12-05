@@ -4,11 +4,12 @@ import { invoke as __TAURI_INVOKE } from "@tauri-apps/api/core";
 
 /** Commands */
 export const commands = {
-	/**
-	 *  The text of each file of `paths` in the folder that is there, by path; a
-	 *  missing one is left out.
-	 */
-	filesRead: (paths: string[]) => typedError<{ [key in string]: string }, string>(__TAURI_INVOKE("files_read", { paths })),
+	/**  The text of `file`, or null when there is none. */
+	textFileRead: (file: TextFile) => typedError<string | null, string>(__TAURI_INVOKE("text_file_read", { file })),
+	/**  Replace `file` with `text`, ending in one newline. */
+	textFileWrite: (file: TextFile, text: string) => typedError<null, string>(__TAURI_INVOKE("text_file_write", { file, text })),
+	/**  Delete `file`, so its reader falls back to the built-in text. */
+	textFileDelete: (file: TextFile) => typedError<null, string>(__TAURI_INVOKE("text_file_delete", { file })),
 	/**
 	 *  How many bytes the files directly in `dir`, a directory in the folder,
 	 *  hold. A directory that is not there holds none.
@@ -459,6 +460,22 @@ export type ShortcutName =
 "hold" |
 /**  Throws away the take under way. Held only while one records. */
 "cancel";
+
+/**
+ *  A text file a person edits in the folder, by the name it has there.
+ *  These two are every file the page can name, so no path crosses from it.
+ */
+export type TextFile =
+/**
+ *  Words to spell as written, and `heard -> written` replacements
+ *  (`dictionary.rs`). Without it the dictionary is empty.
+ */
+"dictionary.txt" |
+/**
+ *  The person's own cleanup prompt, as plain prose (`cleanup.rs`).
+ *  Without it cleanup uses the built-in one.
+ */
+"cleanup.md";
 
 /**  What transcribes a take: a model on this computer, or a server. */
 export type Transcriber = { kind: "local"; model: string } | { kind: "server"; baseUrl: string; model: string };

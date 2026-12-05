@@ -138,7 +138,6 @@ src/
     model-downloads.svelte.ts  how far each model download is, for any screen
     data/
       recordings.ts          the recordings as Rust lists, edits and deletes them (no cache)
-      text-files.ts          dictionary.txt and cleanup.md, read and written whole (no cache)
     platform/                desktop services in individual modules, such as files.ts and recorder.ts (the microphones and a level meter)
     shortcut.ts              pure rules: a shortcut's keys from a key press, and as a person reads them
     shortcut-holds.svelte.ts which shortcuts are held now, and why one is not
@@ -153,7 +152,7 @@ packages/                    what the app builds from, each with its own README
 src-tauri/src/
   cli.rs                     the program from a terminal: sends a call to the open app and prints its answer
   outside.rs                 the socket file the command calls through, and the answer to each call
-  files.rs                   reads many files in one call, sizes a directory, opens the folder
+  files.rs                   the folder: dictionary.txt and cleanup.md read, saved and deleted whole; sizes a directory, opens the folder
   recordings.rs              a note's front matter (`Recording`), and how a note is read, written, listed and deleted
   microphone.rs              the microphone: its one state, what each press does, and handing a stopped recording to the worker
   worker.rs                  finishes recordings one at a time: transcribe, clean up, deliver, write the note; owns recordings/, and says the latest outcome
@@ -383,10 +382,10 @@ The layers answer different questions:
   compiling shaders for people who never transcribe on this computer.
 - **An audio file outside the app's folder is read by Rust, named by its
   absolute path.** `servers.rs` and `local.rs` take a recording's id or a
-  file's path (`audio.rs`) and read either one themselves, so the page's
-  file system scope stays the app's own folder. A relative path is refused,
-  since the app's working folder is different from the caller's. Refused:
-  widening the file system scope so the page could read and send the bytes.
+  file's path (`audio.rs`) and read either one themselves, so the page
+  reads no file. A relative path is refused, since the app's working
+  folder is different from the caller's. Refused: a file system scope wide
+  enough for the page to read and send the bytes.
 - **Rust answers the `whispering` command, through `run/a.sock` in the
   app's data directory.** Only this account can open the `run` folder, so
   no website and no other account can start the microphone. The socket is
@@ -693,9 +692,19 @@ apply again so the model cannot undo them.
   `cleanup.md`. Refused: `dictionary.md` with list and heading syntax
   stripped, a second syntax to keep.
 - **The dictionary and the prompt are plain text files with one editor.**
-  `data/text-files.ts` reads, writes, and removes a file by path, and
-  `TextFileEditor.svelte` edits either; a missing file falls back to an empty
+  `TextFileEditor.svelte` edits either, by the name it has in the folder
+  (`TextFile` in `files.rs`); a missing file falls back to an empty
   dictionary or the built-in prompt. Refused: a module and form per file.
+- **Only Rust reads and writes the app's folder, and the page has no file
+  system permission.** The page reads, saves and deletes the two text
+  files through `text_file_read`, `text_file_write` and
+  `text_file_delete`, which take one of the two names and no path, so
+  there is no path to check. A save goes to a temporary file, is flushed
+  to the disk and renamed over the old one, as a note's and the settings'
+  are (`files::replace`). The file system plugin is not installed.
+  Refused: the page writing the two files through that plugin, which
+  needed five permissions, a scope set at startup, and a path check
+  written once in TypeScript and again in Rust.
 
 ### Screens
 

@@ -1,24 +1,10 @@
 /**
- * `Files` on the desktop: the app's local data directory, which `main.rs`
- * allows in the file system scope and nothing outside it.
- *
- * Writing and removing go through `tauri-plugin-fs`. Reading goes
- * through the app's own `files_read` command (`files.rs`), which reads every
- * path asked for in one call. A recording's note is neither read nor
- * written here (`notes.ts`). A write goes to `<path>.tmp` beside the
- * file and is renamed over it, so a crash mid-write leaves the old file
- * whole.
+ * The app's local data directory, as the page may ask about it: where a
+ * recording's audio plays from, how much a directory holds, and showing
+ * the folder. Rust alone reads and writes the files (`files.rs`).
  */
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { appLocalDataDir, join } from '@tauri-apps/api/path';
-import {
-	BaseDirectory,
-	exists,
-	mkdir,
-	remove,
-	rename,
-	writeFile,
-} from '@tauri-apps/plugin-fs';
 import { extractErrorMessage } from 'wellcrafted/error';
 import { Err, Ok, type Result } from 'wellcrafted/result';
 
@@ -63,8 +49,6 @@ function checkPath(
 	return Ok(segments);
 }
 
-const baseDir = BaseDirectory.AppLocalData;
-
 /** Run `work` on `path` once it is checked, answering what failed as `Io`. */
 async function io<T>(
 	what: string,
@@ -84,42 +68,6 @@ async function io<T>(
 }
 
 export const files = {
-	async readMany(paths: readonly string[]) {
-		for (const path of paths) {
-			const checked = checkPath(path);
-			if (checked.error) return checked;
-		}
-		try {
-			const read = await invoke<Record<string, string>>('files_read', {
-				paths,
-			});
-			return Ok(new Map(Object.entries(read)));
-		} catch (cause) {
-			return failed(`Could not read the files: ${extractErrorMessage(cause)}`);
-		}
-	},
-
-	write: (path: string, contents: string) =>
-		io('write', path, async (segments) => {
-			const parent = segments.slice(0, -1).join('/');
-			if (parent) await mkdir(parent, { baseDir, recursive: true });
-			const temporary = `${path}.tmp`;
-			await writeFile(temporary, new TextEncoder().encode(contents), {
-				baseDir,
-			});
-			await rename(temporary, path, {
-				oldPathBaseDir: baseDir,
-				newPathBaseDir: baseDir,
-			});
-			return undefined;
-		}),
-
-	remove: (path: string) =>
-		io('remove', path, async () => {
-			if (await exists(path, { baseDir })) await remove(path, { baseDir });
-			return undefined;
-		}),
-
 	// Tauri's asset protocol streams the file and seeks without reading it
 	// all; `main.rs` lets it read `recordings/` and nothing else.
 	url: (path: string) =>

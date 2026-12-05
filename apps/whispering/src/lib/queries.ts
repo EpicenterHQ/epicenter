@@ -14,8 +14,11 @@ import { defineErrors } from 'wellcrafted/error';
 import { resultMutations, resultQueries } from 'wellcrafted/query';
 import { Ok, type Result } from 'wellcrafted/result';
 import { recordings } from './data/recordings';
-import { textFiles } from './data/text-files';
-import { commands, type Settings } from './platform/bindings.gen.ts';
+import {
+	commands,
+	type Settings,
+	type TextFile,
+} from './platform/bindings.gen.ts';
 import { local } from './platform/local.ts';
 import { recorder } from './platform/recorder.ts';
 
@@ -74,13 +77,17 @@ export const settingsMutations = resultMutations(['settings'], {
 	update: (change: Partial<Settings>) => said(commands.settingsUpdate(change)),
 });
 
+/** The dictionary and the cleanup prompt, each by its name in the folder. */
 export const textFilesQueries = resultQueries(['textFiles'], {
-	read: textFiles.read,
+	/** The file's text, or null when there is none and its reader falls back. */
+	read: (path: TextFile) => said(commands.textFileRead(path)),
 });
 
 export const textFilesMutations = resultMutations(['textFiles'], {
-	write: textFiles.write,
-	remove: textFiles.remove,
+	write: ({ path, text }: { path: TextFile; text: string }) =>
+		said(commands.textFileWrite(path, text)),
+	/** Delete the file, so its reader falls back. */
+	remove: ({ path }: { path: TextFile }) => said(commands.textFileDelete(path)),
 });
 
 /** Whether a server's API key is kept, by the server's origin. The key itself is never read back. */

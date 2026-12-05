@@ -41,7 +41,6 @@ tauri-plugin-clipboard-manager = "2.5"
 # Transcribes on this computer and keeps the models (`local.rs`).
 tauri-plugin-epicenter-transcription = { path = "../packages/transcription" }
 tauri-plugin-epicenter-recorder = { path = "../packages/tauri-plugin-epicenter-recorder" }
-tauri-plugin-fs = "2.7"
 # Holds the shortcuts that reach Whispering from any app (`shortcuts.rs`).
 tauri-plugin-global-shortcut = "2.4"
 # Shows a downloaded model's folder, for the transcription plugin's `reveal_model`,
