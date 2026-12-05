@@ -16,11 +16,12 @@ export const commands = {
 	/**  Show Whispering's folder in the system's file manager. */
 	filesReveal: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("files_reveal", undefined, options)),
 	/**
-	 *  Every recording, oldest first: its id, its note's front matter and text,
-	 *  whether its audio is there, and whether the worker has it now. One call
-	 *  reads them all.
+	 *  Every recording, oldest first, with its time, current status, text and
+	 *  whether its audio is there.
 	 */
 	recordingsList: (options?: InvokeOptions) => typedError<Listed_Serialize[], string>(__TAURI_INVOKE("recordings_list", undefined, options)),
+	/**  Copy the newest recording's text, or say why there is none to copy. */
+	recordingCopyLatest: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_copy_latest", undefined, options)),
 	/**
 	 *  Transcribe the saved recording `id` again (`Worker::again`). It answers
 	 *  nothing: what the try comes to, a refusal too, is the event `outcome`.
@@ -44,6 +45,11 @@ export const commands = {
 	 *  audio, but one still queued or being transcribed. Answers how many went.
 	 */
 	recordingsDeleteOlder: (keepDays: number, options?: InvokeOptions) => typedError<number, string>(__TAURI_INVOKE("recordings_delete_older", { keepDays }, options)),
+	/**
+	 *  How many recordings `recordings_delete_older` would delete now, for the
+	 *  question asked before it does.
+	 */
+	recordingsCountOlder: (keepDays: number, options?: InvokeOptions) => typedError<number, string>(__TAURI_INVOKE("recordings_count_older", { keepDays }, options)),
 	/**  Keep `key` for `base_url`'s origin; an empty key forgets the one kept. */
 	keySet: (baseUrl: string, key: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("key_set", { baseUrl, key }, options)),
 	/**  Whether a key is kept for `base_url`'s origin. */
@@ -66,6 +72,11 @@ export const commands = {
 	 *  pointer, or hide it. It never takes focus from the app in front.
 	 */
 	pillShow: (shown: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("pill_show", { shown }, options)),
+	/**
+	 *  Bring the main window forward and pass it the pill's route when given.
+	 *  The window follows the route, so one that is no path here is dropped.
+	 */
+	mainShow: (href: string | null, options?: InvokeOptions) => __TAURI_INVOKE<void>("main_show", { href }, options),
 	/**
 	 *  Let every shortcut go while `on`, so the window can read a key press as
 	 *  a new one. A window that loads again resumes them ([`resume`]).
@@ -107,6 +118,8 @@ export const DEFAULT_CLEANUP_PROMPT = "Clean up this dictated text so it reads t
 export const DEFAULT_SETTINGS = {"cleanup.baseUrl":"","cleanup.enabled":false,"cleanup.model":"","microphone":null,"output.paste":false,"output.pauseMedia":false,"output.sounds":false,"recordings.keepDays":null,"shortcut.escapeCancels":true,"shortcut.hold":"","shortcut.toggle":"CommandOrControl+Shift+Semicolon","transcription.language":"","transcription.local.model":"handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf","transcription.provider":"local","transcription.server.baseUrl":"","transcription.server.model":""} as const;
 
 export const HEARD = 0.0005 as const;
+
+export const MAIN_NAVIGATE = "main-navigate" as const;
 
 export const MICROPHONE = "microphone" as const;
 
@@ -175,41 +188,39 @@ export type KeptProblem =
  */
 "Interrupted";
 
-/**  A recording as its files hold it, for the list. */
+/**  A recording as it appears in the list. */
 export type Listed = Listed_Serialize | Listed_Deserialize;
 
-/**  A recording as its files hold it, for the list. */
+/**  A recording as it appears in the list. */
 export type Listed_Deserialize = {
 	id: string,
-	/**  Its note's front matter; null for audio whose note was never written. */
+	/**  Milliseconds since 1970, from the id. Null for ids without a time. */
+	at?: number | null,
+	/**
+	 *  The note's front matter, or the worker's current status while it has
+	 *  the recording. Null for idle audio whose note was never written.
+	 */
 	note?: Recording_Deserialize | null,
 	/**  The transcribed text: the note's body, empty when there is none. */
 	text: string,
 	/**  Whether its audio, `<id>.webm`, is there. */
 	audio: boolean,
-	/**
-	 *  Whether the worker has it now, queued or under way. A recording
-	 *  transcribed again says so here alone: its note is left as it was
-	 *  until the try ends.
-	 */
-	busy: boolean,
 };
 
-/**  A recording as its files hold it, for the list. */
+/**  A recording as it appears in the list. */
 export type Listed_Serialize = {
 	id: string,
-	/**  Its note's front matter; null for audio whose note was never written. */
+	/**  Milliseconds since 1970, from the id. Null for ids without a time. */
+	at: number | null,
+	/**
+	 *  The note's front matter, or the worker's current status while it has
+	 *  the recording. Null for idle audio whose note was never written.
+	 */
 	note: Recording_Serialize | null,
 	/**  The transcribed text: the note's body, empty when there is none. */
 	text: string,
 	/**  Whether its audio, `<id>.webm`, is there. */
 	audio: boolean,
-	/**
-	 *  Whether the worker has it now, queued or under way. A recording
-	 *  transcribed again says so here alone: its note is left as it was
-	 *  until the try ends.
-	 */
-	busy: boolean,
 };
 
 /**  The microphone. */

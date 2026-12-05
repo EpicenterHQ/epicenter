@@ -13,7 +13,6 @@
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
 	import { toast } from 'svelte-sonner';
 	import { runMutation } from 'wellcrafted/query';
-	import { olderThan } from '#lib/feed.ts';
 	import { commands } from '#lib/bindings.gen.ts';
 	import { queryClient, recordingsMutations, recordingsQueries, settingsMutations, settingsQueries } from '#lib/queries.ts';
 	import SettingsRow from '../SettingsRow.svelte';
@@ -60,13 +59,15 @@
 			toast.success(`Deleted ${deleted.data.toLocaleString()} old ${deleted.data === 1 ? 'recording' : 'recordings'}`);
 	}
 
-	function choose(value: string) {
+	async function choose(value: string) {
 		if (value === keepValue) return;
 		const days = value === '' ? null : Number(value);
-		const old = days === null ? [] : olderThan((list.data ?? []).map((recording) => recording.id), days, new Date());
-		if (old.length === 0) return void keep(days);
+		if (days === null) return void keep(days);
+		const { data: old, error } = await commands.recordingsCountOlder(days);
+		if (error !== null) return void toast.error('Could not count the old recordings', { description: error });
+		if (old === 0) return void keep(days);
 		confirmationDialog.open({
-			title: `Delete ${old.length.toLocaleString()} ${old.length === 1 ? 'recording' : 'recordings'}?`,
+			title: `Delete ${old.toLocaleString()} ${old === 1 ? 'recording' : 'recordings'}?`,
 			description: `Keeping ${days} days deletes every recording older than that now, audio and text, and each one as it reaches that age. This cannot be undone.`,
 			confirm: { text: 'Delete them', variant: 'destructive' },
 			onConfirm: () => keep(days),

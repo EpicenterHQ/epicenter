@@ -7,8 +7,7 @@
  */
 
 import type { Ended, Microphone, NotRecordedName } from './bindings.gen.ts';
-import type { Recording } from './data/recordings';
-import type { ByProblem, Outcome } from './take-result';
+import type { ByProblem, Outcome, Recording } from './take-result';
 
 const TEXT = 'Remind me to send the invoice before Friday.';
 

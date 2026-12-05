@@ -15,8 +15,8 @@ import { defineErrors } from 'wellcrafted/error';
 import { resultMutations, resultQueries } from 'wellcrafted/query';
 import { Ok, type Result } from 'wellcrafted/result';
 import { commands, type Settings, type TextFile } from './bindings.gen.ts';
-import { saved } from './data/recordings';
-import { local } from './platform/local.ts';
+import { local } from './local.ts';
+import type { Listed } from './take-result.ts';
 
 const CommandError = defineErrors({
 	/** Rust refused, or failed; the message is its own sentence. */
@@ -52,10 +52,7 @@ export const queryClient = new QueryClient({
 
 export const recordingsQueries = resultQueries(['recordings'], {
 	/** Every recording, oldest first (ids sort by time). One call reads every note. */
-	list: async () => {
-		const listed = await said(commands.recordingsList());
-		return listed.error === null ? Ok(listed.data.map(saved)) : listed;
-	},
+	list: () => said<Listed[]>(commands.recordingsList()),
 	/** How many bytes the recordings hold, notes and audio together. */
 	size: () => said(commands.recordingsSize()),
 });

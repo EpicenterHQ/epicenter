@@ -1,10 +1,8 @@
 # Whispering
 
 The [README](README.md) describes the desktop app, its layout, and its
-[platform boundary](README.md#platform).
+[engine and desktop decisions](README.md#engine-and-desktop).
 
-- `src/lib/data/` holds the rules about stored files. It reads and writes
-  through `files` from `platform` and keeps nothing in memory.
 - `src/lib/queries.ts` is the only cache. Screens read through its queries
   and write through its mutations; every write refreshes every query.
 - Rust holds the microphone (`src-tauri/src/microphone.rs`): its state,

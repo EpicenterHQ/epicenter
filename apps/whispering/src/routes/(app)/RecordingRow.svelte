@@ -18,9 +18,8 @@
 	import { CopyButton } from '@epicenter/ui/copy-button';
 	import { Spinner } from '@epicenter/ui/spinner';
 	import { cn } from '@epicenter/ui/utils';
-	import type { SavedRecording } from '#lib/data/recordings.ts';
 	import { excerpt, formatDuration } from '#lib/feed.ts';
-	import { showResult } from '#lib/take-result.ts';
+	import { type Listed, showResult } from '#lib/take-result.ts';
 	import ToneIcon from '../ToneIcon.svelte';
 
 	let {
@@ -30,7 +29,7 @@
 		copy = false,
 		class: className,
 	}: {
-		recording: SavedRecording;
+		recording: Listed;
 		/** The search, whose words the line shows and marks. */
 		query?: string;
 		selected?: boolean;
@@ -43,7 +42,7 @@
 	/** What is worth saying about a take that is over: one that went wrong, or another way than asked. */
 	const noted = $derived(shown && shown.tone !== 'busy' && shown.tone !== 'good' ? shown : undefined);
 	const time = $derived(
-		recording.at?.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) ?? recording.id,
+		recording.at === null ? recording.id : new Date(recording.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }),
 	);
 	/** A note with no length, an old one or audio transcribed later, states none. */
 	const length = $derived(recording.note?.durationMs ? formatDuration(recording.note.durationMs) : '');

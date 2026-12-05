@@ -137,13 +137,12 @@ src/
     bindings.gen.ts          generated from `main.rs`: every command, and the types and constants Rust shares; the page's one way to call Rust
     queries.ts               the cache: TanStack Query over the commands, models, and microphones
     model-downloads.svelte.ts  how far each model download is, for any screen
-    data/
-      recordings.ts          a recording as a screen lists it, from what Rust listed
-    platform/                what is not Rust's own commands: the recorder plugin (recorder.ts: the microphones and a level meter), the transcription plugin (local.ts: the models), and the events between the two windows (pill.ts)
+    recorder.ts              the recorder plugin's microphone meter
+    local.ts                 the transcription plugin's models
     shortcut.ts              pure rules: a shortcut's keys from a key press, and as a person reads them
     languages.ts             the languages a person can say they dictate in
     loudness.ts              a microphone's level as how loud it sounds, for every meter
-    feed.ts                  pure rules: a recording's time, day, search match, and how much was dictated
+    feed.ts                  pure rules: day headings, search matches, and how much was dictated
     transcription-server.ts  the server's address and model, and presets
 packages/                    what the app builds from, each with its own README
   recorder/                  the native recorder's TypeScript commands and types
@@ -178,8 +177,6 @@ The layers answer different questions:
 | Layer | Answers |
 | --- | --- |
 | `bindings.gen.ts` | What can the page ask of Rust, and what is it answered? |
-| `platform/` | What do the plugins and the other window offer? |
-| `data/` | What is a recording, and which files make one? |
 | `queries.ts` | What does the screen show now, and when does it refresh? |
 | `dictation-view.ts` | What may a screen know about a take? |
 | `dictation.svelte.ts` | What did Rust last say the microphone is, and that the latest press came to? |
@@ -198,19 +195,21 @@ The layers answer different questions:
 - **Rust is the one owner of `recordings/`.** The worker (`worker.rs`)
   writes every note, and the window lists, edits and deletes recordings and
   sweeps away old ones only through its commands (`recordings_list`,
-  `recording_edit`, `recording_delete`, `recordings_delete_older`). Each
-  takes one lock, which also guards the ids the worker has queued or is
-  working on, so no two writers meet. A list of hundreds of recordings is
-  one trip across the bridge.
+  `recording_edit`, `recording_delete`, `recordings_delete_older`, and
+  `recordings_count_older` to ask how many would go). Each
+  write takes one lock, which also guards the ids the worker has queued or
+  is working on, so no two writers meet.
 - **Rust is the only reader and writer of a note, and its type is the only
   definition of one.** `recordings.rs` defines the front matter as the
-  `Recording` type; `recordings_list` answers each recording as
-  `{ id, note, text, audio, busy }`, its note already parsed, and `busy`
-  when the worker has it. Reading is that type's own deserialising, with nothing typed out
-  a second time. TypeScript gets the type generated
-  (`bindings.gen.ts`, checked fresh by `cargo test`) and holds no
-  front matter parser. Refused: a parser on each side, which are two
-  definitions of one file.
+  `Recording` type. `recordings_list` returns display-ready rows in one
+  call. Each has `{ id, at, note, text, audio }`. Rust reads `at` from the
+  id as milliseconds since 1970, or returns null for an id without a time.
+  The worker supplies the current status for queued or in-progress rows:
+  `transcribing`, or `cleaning` when the note says so. TypeScript reads the
+  generated type, adding only that a field a status omits reads as
+  undefined (`Recording` in `take-result.ts`), so a screen reads `original`
+  without asking the status first. Refused: parsing notes, decoding
+  timestamps, or applying worker status again in the page.
 - **A write keeps every front matter line that is not a recording's own.**
   The five keys of a `Recording` are rewritten; any other line in the note
   is written back as it was, after them. Refused: writing only what the
@@ -258,10 +257,9 @@ The layers answer different questions:
   session left, which would send old audio, possibly years of it, to a
   server nobody asked.
 - **Transcribing a saved recording again leaves its note alone until
-  the try ends, and a try that fails is written to the note.** While the
-  worker has it, `recordings_list` says `busy` and the screens show it
-  transcribing; the note is not written, so quitting part way loses
-  nothing. A try that makes no new text (the server failed, heard nothing,
+  the try ends, and a try that fails is written to the note.** Quitting
+  during a retry leaves the previous note intact. A try that makes no new
+  text (the server failed, heard nothing,
   or the step panicked) is written as a new recording's is: the note's
   status becomes what the try came to, `failed` with its `problem` and
   `reason` when a step failed, and the note keeps the text it had. So the
@@ -341,19 +339,18 @@ The layers answer different questions:
   The worker reads the settings afresh each time, so choosing "Forever"
   while recordings wait deletes nothing. Only file names are read. A
   recording's age is read from its id. Choosing fewer days asks first and
-  says how many recordings go. Refused: a limit by count ("the last 100")
+  says how many recordings go: Rust counts them (`recordings_count_older`)
+  by the rule that deletes them, so what is old is decided in one place. Refused: a limit by count ("the last 100")
   beside the limit by days, a second mode for the same wish.
 - **The desktop API key lives in the Keychain and only Rust reads it.** The
   page sends a request and never holds the key. Refused: `localStorage` on
   the desktop, which is a plain file on disk and puts the key in the page.
 
-### Platform
+### Engine and desktop
 
 - **The root layout checks `isTauri` before mounting either window.**
-  Calls to Rust's own commands go through `src/lib/bindings.gen.ts`.
-  `src/lib/platform/` holds what is not one of those: a plugin's commands
-  with the channel each needs (`recorder.ts`, `local.ts`), and the events
-  between the windows (`pill.ts`).
+  The plugin calls that need channels live in `src/lib/recorder.ts` and
+  `src/lib/local.ts`.
 - **The page calls Rust only through the generated commands.** `commands`
   in `bindings.gen.ts` is generated from the one list in
   `main.rs`, so a call's name, its arguments, its answer and its error are
@@ -386,69 +383,21 @@ The layers answer different questions:
   reads no file. A relative path is refused, since the app's working
   folder is different from the caller's. Refused: a file system scope wide
   enough for the page to read and send the bytes.
-- **Rust answers the `whispering` command, through `run/a.sock` in the
-  app's data directory.** Only this account can open the `run` folder, so
-  no website and no other account can start the microphone. The socket is
-  not in the temporary folder, where macOS can clear an idle file after
-  about three days while Whispering is open. No window is asked: a call
-  goes to the microphone (`Engine::press`) or the worker
-  (`Worker::text_of`), the same two a window's own commands go to, so the
-  command works while the main window is closed or loading. These hold, in
-  `outside.rs` and `cli.rs`:
-  1. The socket answers exactly while the app runs. It is bound at
-     startup, and its file is left when the app exits and replaced at the
-     next launch. A socket that cannot be bound is
-     logged (`whispering.log`), and the app runs without the command: no
-     window is told, since the failure comes before any window listens
-     and the app itself works. A socket file that something answers at is
-     another Whispering's and is left to it; one nothing answers at was
-     left by a Whispering that has quit and is replaced.
-  2. One connection is one request line in and one answer line out, then
-     the app closes it. A line over 1 MiB, one that is not UTF-8, and one
-     that has not arrived whole within five seconds close unanswered.
-  3. Every other request line ends in exactly one answer line,
-     `{"answer":{data,error}}`. A line that is no call, an unknown name
-     and a path that is not absolute answer the error `NotStarted`, before
-     anything runs.
-  4. There are five actions: `start-recording`, `stop-recording`,
-     `toggle-recording` and `cancel-recording` press the microphone, and
-     `transcribe-file` takes `{"path"}`. Start never stops a recording and
-     stop never starts one. A start and then a stop always leave the
-     microphone closed: a stop while it opens gives up on the recording,
-     and a start while the last one closes is refused with an error, not
-     answered as done.
-  5. A press answers `{recording, id}` once the microphone is listening or
-     idle: whether it records now, and the id of the recording the call
-     started, or stopped and handed to the worker. The id is null when
-     nothing was kept or there was nothing to stop. A press that left no
-     recording answers its failure as the error, and the windows are told
-     it as they are told any press's.
-  6. A caller leaving changes nothing: the action runs to its end and its
-     answer is dropped.
-  7. No action types, pastes or copies text the caller supplied.
-     `transcribe-file` answers a file's text alone and saves, copies and
-     pastes nothing.
-  8. A path is absolute and names an audio file, and Rust reads it.
-  9. The answer to an outside call is never toasted. A recording the call
-     started shows its result as any recording does.
-  10. The client knows no action, connects once, and never starts the app.
-
-  Refused: the page relaying each call to Rust, which made the command
-  fail whenever the main window was closed, reloading or not yet loaded,
-  and needed a listener bound to the page's life, pending calls dropped
-  on each page load and two commands to carry lines; a listing of the
-  actions with input schemas (`whispering actions`), when there are five
-  and an unknown name is answered with them; `copy-latest` from outside,
-  which the palette keeps and no caller needs when the text is in the
-  note; updates before the answer and stopping an action when its
-  caller leaves, which needed a watch on each caller's read side, and made
-  `echo ... | nc -U` cancel its own call; a setting that turns the command
-  off, when quitting the app already stops it answering; a `set` action
-  that changed settings, when `settings.json` is a file an agent or a
-  person can edit and the app reads again; a port on 127.0.0.1 with HTTP,
-  which any website can reach, guarded only by header checks; and an MCP
-  server of Whispering's own, since an agent can run the command and its
-  shell prompt is a useful gate on a microphone.
+- **Rust answers the `whispering` command through a private socket.** The
+  [socket protocol](src-tauri/src/outside.rs) describes access, startup,
+  framing, limits and errors. The socket lives in the app's data directory
+  because macOS can clear idle files from its temporary folder while the
+  app is running. If binding fails, Whispering logs it and keeps running.
+  The same microphone and worker answer the command and the windows, so
+  calls work while the main window is closed or loading.
+  Refused: relaying calls through the page, which dropped them on reload;
+  HTTP on localhost, which websites can reach; and an MCP server, since
+  an agent can use the command with its shell's approval for microphone
+  access. An unknown action gets the five names in its error, so there is
+  no separate schema listing. Quitting turns the command off. A caller
+  leaving lets the action finish, including when piped through `nc`.
+  Copy stays in the palette because other callers can read the note.
+  Settings stay editable as a file.
 - **An action command never starts Whispering.** It tries to connect once
   and exits 2 if the socket is missing or refuses the connection. A hidden
   start from the terminal could make macOS attribute microphone and paste
@@ -478,9 +427,9 @@ The layers answer different questions:
   microphone state; a lock around the state, which a slow open would hold
   against every press; and the state in the page, which a reload lost and
   which every other caller had to go through.
-- **A press answers one shape, `{recording, id}`.** Every press (a
-  window's `microphone_press`, and the command's four) answers whether
-  the microphone records now and the id of the recording that press
+- **A press answers one shape, `{recording, id}`.** Once the microphone is
+  listening or idle, a window's `microphone_press` or one of the command's
+  four presses answers whether it records now and the id of the recording it
   started, or stopped and handed to the worker; the id is null when
   nothing was kept. A toggle that starts a recording says its id then, not
   only when it stops. Refused: an answer per verb (`Toggled`,
@@ -750,7 +699,10 @@ apply again so the model cannot undo them.
   takes no input, and a screen or the palette runs it by name through
   `perform`, which answers nothing. Two of them press the microphone, the
   same press the pill, the shortcuts and the `whispering` command make in
-  Rust; the third copies the latest transcript. The command palette lists
+  Rust. The third asks Rust to copy the newest recording's text through
+  `recording_copy_latest`. If the list is empty or that recording has no
+  text, the palette says so. Rust uses the clipboard plugin for this and
+  for dictation delivery. The command palette lists
   every window action and links to Home, Recordings, Settings and the
   settings sections. Its titles, icons and groups live in its palette
   table, which does not compile until a new window action has a row.
@@ -761,52 +713,28 @@ apply again so the model cannot undo them.
   actions that take no input; and forms the palette built from an
   action's input schema, which showed setting keys to a person, repeated
   the settings screens, and asked for a file's path typed out.
-- **What became of a take shows where the take is seen, and is never a
-  toast.** It shows in three places: on the pill; in the banner at the
-  top of every screen when the take made no recording; and with its
-  recording, as the note on its row, the alert in Home's Latest card and
-  the alert in the reading pane. The main window is often
-  hidden while a person dictates into another app, so a toast there is
-  unseen or repeats the pill. What became of a recording is its
-  `Recording`, the value its note holds: the worker writes it at each step
-  and emits `recordings-changed` with the recording's id and nothing else
-  (a retention sweep emits one event with no id, however many it deleted),
-  and every screen reads the note again. The pill shows the latest take
-  this session, as Rust says it (the event `outcome`: its recording so
-  far, or the failure of a take that made no recording), so an earlier
-  take that finishes later never covers a newer one's failure, and
-  yesterday's result never shows at launch. A take that made no recording has only its
-  failure, as Rust says it: its name, the cause's message, and why the
-  microphone ended the take when it did; a missing microphone links to
-  its settings. `showResult` in
-  `take-result.ts` is the one function that words a result, as a tone, a
-  few words, the reason and the fix, and every surface draws from it. The
-  pill shows the words with the reason under them: a clean delivery steps
-  aside in under a second, one that went out another way than asked or
-  held nothing to transcribe in six, and a step that failed stays until
-  clicked or the next take. Starting a take clears how the last one
-  ended from the pill, and leaves one still being transcribed showing. A
-  click opens the recording, whose row and reading pane give the reason
-  in full with the fix: a row with no text leads with the result's few
-  words and one icon, the reason and fix beneath. In the window the words
-  are neutral and the icon alone carries the tone (`@epicenter/ui/alert`).
-  The pill is at most 256 wide, and the reasons Whispering words itself
-  are short enough to show there in full; a server's own error may still
-  be cut. The row and pane also offer "Use original" where cleanup
-  changed the text. A take that made no recording (the microphone would not open, or
-  its note could not be written) is a line at the top of every screen
-  until dismissed or the next take. A person's own edit changes the text
-  and nothing else the note says. Old
-  recordings that could not be deleted are one of Home's needs. A result
-  is in the note, so it is still on its recording after a restart; only
-  audio whose note was never written says "No transcript". Toasts are for
-  what a person clicked in the main window, such as Copy in the palette
-  or saving a setting. A caller outside the page gets the same answer a
-  screen gets. Refused: a toast per outcome from the layout, which needed
-  a notice listener and worded each outcome a second time; and keeping
-  the result in memory alone, which left a recording with no text saying
-  only "No transcript" after a restart, whether or not transcribing it
-  was tried.
+- **Results show with the take, where they can be read again.** Home's
+  Latest card, the list row and the reading pane show the result from
+  `recordings_list`. The worker emits `recordings-changed` with an id or,
+  for a retention sweep, once with no id, and the screens fetch the list
+  again. A row with no text leads with the result's words and icon.
+  Results survive a restart in the note. Audio with no note says "No
+  transcript". "Use original" is offered where cleanup changed the text.
+  The pill shows the latest outcome. A failure with no note also shows in
+  a banner until dismissed or the next take. That failure carries a name,
+  the cause's message and any microphone ending. A missing microphone
+  links to its settings.
+  A clean delivery leaves the pill in under a second, one that went out another
+  way than asked or a take with nothing to transcribe in six seconds, and a failed step stays
+  until clicked or the next take. The pill is at most 256 pixels wide.
+  Whispering's own reasons fit there. A server's error can be cut.
+  Clicking opens the recording or fix, where the full reason can be read.
+  `showResult` in `take-result.ts` gives each result its words, tone, reason
+  and fix. In the window only the icon carries the tone.
+  Toasts are for actions clicked in the main window, such as copying from
+  the palette and saving settings. Refused: toasting outcomes, which
+  repeats the pill or goes unseen while the main window is hidden; and
+  keeping the recording's result only in memory, which loses it on restart.
 - **A shown reason is one short sentence, and the banner is at most two
   lines.** A result is a title and at most one reason, short enough for
   one line at the banner's width (about 60 characters). `take-result.ts` holds each
@@ -888,21 +816,17 @@ apply again so the model cannot undo them.
   pill, which named each command in four places (`main.rs`, `build.rs`, a
   capability and a generated file) with a test to keep them equal, to
   fence off a window that loads the app's own page.
-- **The pill is always on.** It is the one place a take's failure is shown while the person works in another app.
-- **The pill is its own window, and Rust tells it what to show.** It
-  loads the same small module the main window does
-  (`dictation.svelte.ts`), which repeats Rust's two events: the microphone
-  (`microphone`) and what the latest press came to (`outcome`). Its Stop
-  and Cancel press the microphone themselves (`microphone_press`). So the
-  pill works while the main window is closed or reloading, and the main
-  window sends it nothing; a click on the pill asks that window to come
-  forward at the recording or the fix.
-  On a Mac the window is a non-activating panel, so pressing Stop never
-  pulls Whispering over the app being dictated into. Refused: a plain
-  always-on-top window, which activates the app on every click; a
-  second copy of dictation in the pill's window, which would record twice;
-  and the main window publishing the outcome to the pill, with a "ready"
-  handshake for a pill that loaded after it was sent.
+- **The pill is always on and runs in its own window.** It shows failures
+  while the person works in another app. It shares the main window's
+  `dictation.svelte.ts` view of the microphone and result. Stop and Cancel
+  call `microphone_press` directly, so they work while the main window is
+  closed or reloading. On a Mac, a non-activating panel lets Stop leave
+  focus with the app being dictated into. Clicking the pill calls
+  `main_show`, the same Rust code that brings the main window forward for
+  a Dock click or a second launch. The main window follows the route Rust
+  sends. Refused: an always-on-top window that activates on every click,
+  a second copy of dictation, and focus steps in the page that needed
+  window permissions.
 - **Recordings is a list and a reading pane, and the address names the open
   one.** Search shows the words around each match; "Needs attention" gathers
   takes with no text. Refused: v7's table, whose columns (title, subtitle,

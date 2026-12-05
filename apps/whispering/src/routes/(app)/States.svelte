@@ -7,8 +7,7 @@
 -->
 <script lang="ts">
 	import { Badge } from '@epicenter/ui/badge';
-	import type { SavedRecording } from '#lib/data/recordings.ts';
-	import { showOutcome, showResult } from '#lib/take-result.ts';
+	import { type Listed, showOutcome, showResult } from '#lib/take-result.ts';
 	import { FAILURE_SAMPLES, RECORDING_SAMPLES, type RecordingSample, takeSamples } from '#lib/take-result-samples.ts';
 	import Pill from '../Pill.svelte';
 	import Page from './Page.svelte';
@@ -26,12 +25,12 @@
 	});
 
 	/** The sample as the list would read it from its files. */
-	const savedOf = ({ label, recording, text }: RecordingSample): SavedRecording => ({
+	const savedOf = ({ label, recording, text }: RecordingSample): Listed => ({
 		id: label,
-		at: new Date(now),
+		at: now,
 		note: recording,
 		text,
-		audio: `recordings/${label}.webm`,
+		audio: true,
 	});
 
 	/** What each sample shows: every recording, then every take that made none. */

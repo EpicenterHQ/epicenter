@@ -298,20 +298,19 @@ pub fn remove(dir: &Path, id: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// A recording as its files hold it, for the list.
+/// A recording as it appears in the list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 pub struct Listed {
     pub id: String,
-    /// Its note's front matter; null for audio whose note was never written.
+    /// Milliseconds since 1970, from the id. Null for ids without a time.
+    pub at: Option<i64>,
+    /// The note's front matter, or the worker's current status while it has
+    /// the recording. Null for idle audio whose note was never written.
     pub note: Option<Recording>,
     /// The transcribed text: the note's body, empty when there is none.
     pub text: String,
     /// Whether its audio, `<id>.webm`, is there.
     pub audio: bool,
-    /// Whether the worker has it now, queued or under way. A recording
-    /// transcribed again says so here alone: its note is left as it was
-    /// until the try ends.
-    pub busy: bool,
 }
 
 /// The id of every recording in `dir`, oldest first (an id starts with its
@@ -362,11 +361,11 @@ pub fn list(dir: &Path) -> Result<Vec<Listed>, String> {
         .map(|(id, (_, audio))| {
             let note = notes.remove(&id);
             Listed {
+                at: recorded_at(&id),
                 note: note.as_ref().map(|note| note.recording.clone()),
                 text: note.map(|note| note.text).unwrap_or_default(),
                 id,
                 audio,
-                busy: false,
             }
         })
         .collect())
@@ -417,8 +416,7 @@ pub fn recorded_at(id: &str) -> Option<i64> {
 /// A new recording's id at `now` (milliseconds since 1970): the moment in
 /// UTC to the millisecond, then 8 random lowercase letters and digits, so
 /// two made in one millisecond differ. It is the shape `timeId` in
-/// `@epicenter/core/time` writes, which `recorded_at` and the page's
-/// `feed.ts` read the time back out of.
+/// `@epicenter/core/time` writes and `recorded_at` reads.
 ///
 /// ```txt
 /// 2026-10-30T22-41-05-123Z-k3x9a2f8
@@ -822,7 +820,8 @@ mod tests {
         write(dir.path(), "b", &copied(5, None), "hello").unwrap();
         std::fs::write(dir.path().join("b.webm"), "audio").unwrap();
         std::fs::write(dir.path().join("a.webm"), "audio").unwrap();
-        write(dir.path(), "c", &copied(1, None), "").unwrap();
+        let timed = "2026-10-30T22-41-05-123Z-k3x9a2f8";
+        write(dir.path(), timed, &copied(1, None), "").unwrap();
         for stray in ["notes copy.md", "c.md.tmp", "d.txt", ".hidden.md"] {
             std::fs::write(dir.path().join(stray), "stray").unwrap();
         }
@@ -831,25 +830,25 @@ mod tests {
             listed,
             vec![
                 Listed {
-                    id: "a".into(),
-                    note: None,
-                    text: String::new(),
-                    audio: true,
-                    busy: false,
-                },
-                Listed {
-                    id: "b".into(),
-                    note: Some(copied(5, None)),
-                    text: "hello".into(),
-                    audio: true,
-                    busy: false,
-                },
-                Listed {
-                    id: "c".into(),
+                    id: timed.into(),
+                    at: Some(1_793_400_065_123),
                     note: Some(copied(1, None)),
                     text: String::new(),
                     audio: false,
-                    busy: false,
+                },
+                Listed {
+                    id: "a".into(),
+                    at: None,
+                    note: None,
+                    text: String::new(),
+                    audio: true,
+                },
+                Listed {
+                    id: "b".into(),
+                    at: None,
+                    note: Some(copied(5, None)),
+                    text: "hello".into(),
+                    audio: true,
                 },
             ]
         );

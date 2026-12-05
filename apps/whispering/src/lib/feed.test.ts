@@ -1,32 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import { timeId } from '@epicenter/core/time';
 import {
 	dayLabel,
 	excerpt,
 	formatDuration,
 	groupByDay,
 	matches,
-	olderThan,
-	recordedAt,
 	usage,
 } from './feed';
-
-describe('recordedAt', () => {
-	test('reads the timestamp in a saved recording id', () => {
-		expect(recordedAt('2026-10-30T22-41-05-123Z-k3x9a2f8')?.getTime()).toBe(
-			1_793_400_065_123,
-		);
-	});
-
-	test('reads the moment back out of a timeId', () => {
-		const at = new Date('2026-10-30T22:41:05.123Z');
-		expect(recordedAt(timeId(at))).toEqual(at);
-	});
-
-	test('is undefined for an id timeId did not make', () => {
-		expect(recordedAt('my-note')).toBeUndefined();
-	});
-});
 
 test('matches needs every word, in any order and case', () => {
 	expect(matches('Tell Sam I will be late', 'sam LATE')).toBe(true);
@@ -49,10 +29,10 @@ describe('dayLabel', () => {
 test('groupByDay keeps runs of one day in the order given', () => {
 	const now = new Date(2026, 10, 19, 12);
 	const items = [
-		new Date(2026, 10, 19, 11),
-		new Date(2026, 10, 19, 8),
-		new Date(2026, 10, 18, 20),
-		undefined,
+		new Date(2026, 10, 19, 11).getTime(),
+		new Date(2026, 10, 19, 8).getTime(),
+		new Date(2026, 10, 18, 20).getTime(),
+		null,
 	];
 	const groups = groupByDay(
 		items.map((at) => ({ at })),
@@ -102,7 +82,7 @@ describe('excerpt', () => {
 
 describe('usage', () => {
 	test('counts days, words, and the pace of takes with text and a length', () => {
-		const day = new Date(2026, 4, 1, 9);
+		const day = new Date(2026, 4, 1, 9).getTime();
 		expect(
 			usage([
 				{
@@ -111,16 +91,16 @@ describe('usage', () => {
 					text: 'one two three four five',
 				},
 				{
-					at: new Date(2026, 4, 1, 17),
+					at: new Date(2026, 4, 1, 17).getTime(),
 					note: { durationMs: 30_000 },
 					text: ' six  seven ',
 				},
 				{
-					at: new Date(2026, 4, 2),
-					note: undefined,
+					at: new Date(2026, 4, 2).getTime(),
+					note: null,
 					text: 'eight',
 				},
-				{ at: undefined, note: { durationMs: 60_000 }, text: '' },
+				{ at: null, note: { durationMs: 60_000 }, text: '' },
 			]),
 		).toEqual({ days: 2, words: 8, wordsPerMinute: 7 });
 	});
@@ -128,19 +108,4 @@ describe('usage', () => {
 	test('has no pace before any take has text and a length', () => {
 		expect(usage([])).toEqual({ days: 0, words: 0, wordsPerMinute: undefined });
 	});
-});
-
-test('only a recording older than the days kept is old, and one with no time never is', () => {
-	const now = new Date('2026-11-27T12:00:00.000Z');
-	const ids = [
-		'2026-11-27T11-00-00-000Z-aaaaaaaa',
-		'2026-11-20T12-00-00-001Z-bbbbbbbb',
-		'2026-11-20T11-59-59-999Z-cccccccc',
-		'2025-01-01T00-00-00-000Z-dddddddd',
-		'a-name-with-no-time',
-	];
-	expect(olderThan(ids, 7, now)).toEqual([
-		'2026-11-20T11-59-59-999Z-cccccccc',
-		'2025-01-01T00-00-00-000Z-dddddddd',
-	]);
 });

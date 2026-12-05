@@ -39,7 +39,6 @@
 		"@epicenter/transcription": "workspace:*",
 		"@tanstack/svelte-query": "catalog:",
 		"@tauri-apps/api": "catalog:",
-		"@tauri-apps/plugin-clipboard-manager": "2.5.0",
 		"wellcrafted": "catalog:"
 	}
 }

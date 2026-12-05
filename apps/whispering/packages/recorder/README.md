@@ -9,7 +9,7 @@ and types. Do not edit it by hand.
 
 ## Who imports it
 
-[Whispering’s recorder module](../../src/lib/platform/recorder.ts) calls the
+[Whispering’s recorder module](../../src/lib/recorder.ts) calls the
 generated commands and uses their types.
 
 ```ts
