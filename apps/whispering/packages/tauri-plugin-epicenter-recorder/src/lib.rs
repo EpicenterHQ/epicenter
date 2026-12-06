@@ -12,8 +12,10 @@
 //! `close_meter` or until the page is gone. The page opens no microphone of
 //! its own, and records nothing.
 //!
-//! The host records, with two plain functions and no commands. `record`
-//! asks macOS for microphone access (`permission.rs`), creates the take at
+//! The host records, with plain functions and no commands. `allow` asks
+//! macOS for microphone access (`permission.rs`) and waits for a person not
+//! yet asked, for a host that times the device and not the person. `record`
+//! asks too, creates the take at
 //! `recordings/<id>.webm` in the host's folder, never over a file there, and
 //! encodes the microphone into it as Opus as it captures, writing it a
 //! second at a time (`opus`, `webm`); `finish` finishes it in place and
@@ -145,6 +147,18 @@ fn specta_builder<R: Runtime>() -> tauri_specta::Builder<R> {
             commands::close_meter::<tauri::Wry>,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::DataError)
+}
+
+/// Ask the system for microphone access, as `record` and `open_meter` do
+/// before they open anything, and answer `PermissionDenied` when it is off.
+///
+/// It blocks while a person not yet asked answers the system's prompt, so
+/// call it off the main thread and off the async runtime. A host that
+/// limits how long a device may take to open calls this first, and starts
+/// its clock once it answers: a person reading the prompt is not a device
+/// that will not open.
+pub fn allow<R: Runtime>(app: &AppHandle<R>) -> Result<(), RecorderError> {
+    (app.state::<Recorders>().access)()
 }
 
 /// Record `recordings/<id>.webm` in `folder` for the host, from the

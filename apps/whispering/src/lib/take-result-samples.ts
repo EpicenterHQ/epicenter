@@ -90,7 +90,10 @@ const FAILURES: {
 	[N in NotRecordedName]: { message: string; ended?: Ended }[];
 } = {
 	NoMicrophone: [{ message: 'No microphone was found' }],
-	NotStarted: [{ message: 'Microphone access is off' }],
+	NotStarted: [
+		{ message: 'Microphone access is off' },
+		{ message: 'The microphone did not start. Try again.' },
+	],
 	NotSaved: [
 		{ message: 'No space left on the disk' },
 		{ message: 'No space left on the disk', ended: 'DiskFull' },

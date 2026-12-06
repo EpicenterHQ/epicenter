@@ -411,7 +411,7 @@ The layers answer different questions:
   system's permission prompt, the device) and closing (finishing the
   file, the first note, deleting a cancelled take) run off that task, so a
   press while the microphone opens or closes is seen at once and leaves it
-  alone, and its caller is answered what that very opening or closing
+  alone (a device has ten seconds to open), and its caller is answered what that very opening or closing
   came to. Two presses are not left alone, because their caller would be
   answered the opposite of what it asked: a stop while the microphone
   opens gives up on the recording as a cancel does, since nothing has been
@@ -464,6 +464,22 @@ The layers answer different questions:
   Escape is let go at once, and what the device records when it does
   answer is thrown away. A cancelled take whose audio cannot be
   deleted is logged and shows in the list as audio with no note.
+- **A device gets ten seconds to open, and then the take is given up
+  on.** A Bluetooth microphone that never connects or a driver that hangs
+  would otherwise leave the microphone opening for good, with every press
+  left alone. At the limit (`OPENING` in `microphone.rs`) the take ends
+  as one whose microphone would not open: the music plays again, Escape
+  is let go, whatever audio was left is deleted, the outcome says "The
+  microphone did not start. Try again.", and the next press starts
+  afresh. A take cancelled while it opened ends at the limit too, with no
+  failure. An opening's answer carries its recording's id, so a device
+  that answers after the limit is closed and its audio deleted, and it is
+  never taken for the next take's. The limit starts once microphone
+  access is allowed (the recorder's `allow`): the first run's prompt sits
+  in the opening too, and a person reading it takes as long as they take.
+  Refused: timing the prompt as well and wording the failure to cover
+  it, which fails a take for reading; and stopping the hung open itself,
+  which the system gives no way to do.
 - **Quitting mid-take plays the music again.** On exit the microphone
   resumes what the take paused, waiting half a second at most, and the
   recorder finishes the file, which the next launch lists as audio with no
