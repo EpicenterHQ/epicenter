@@ -244,9 +244,10 @@ pub struct Folder {
     /// stops.
     live: Mutex<Option<String>>,
     /// The recording the latest press made or transcribed again, whose
-    /// every step is an outcome. None after a press that left no recording.
-    /// Locked after `in_flight`, never before.
-    latest: Mutex<Option<String>>,
+    /// every step is an outcome, and what was last said of it. None after
+    /// a press that left no recording. Locked after `in_flight`, never
+    /// before.
+    latest: Mutex<Option<(String, Recording)>>,
     tell: Tell,
 }
 
@@ -265,7 +266,7 @@ impl Folder {
         (self.tell)(Told::Changed(id));
     }
 
-    fn latest(&self) -> MutexGuard<'_, Option<String>> {
+    fn latest(&self) -> MutexGuard<'_, Option<(String, Recording)>> {
         self.latest
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -275,20 +276,27 @@ impl Folder {
     /// become of it so far.
     fn begun(&self, id: &str, recording: Recording) {
         let mut latest = self.latest();
-        *latest = Some(id.to_string());
+        *latest = Some((id.to_string(), recording.clone()));
         let id = id.to_string();
         (self.tell)(Told::Outcome(Some(&Outcome::Recording { id, recording })));
     }
 
     /// Say what has become of the recording `id`, when it is still the
     /// latest: an earlier one that finishes later says nothing over a
-    /// newer one, or over a newer press's failure.
+    /// newer one, or over a newer press's failure. A step that leaves it
+    /// as it was last said (its text saved, still `transcribing`) says
+    /// nothing again.
     fn say(&self, id: &str, recording: &Recording) {
-        let latest = self.latest();
-        if latest.as_deref() == Some(id) {
-            let (id, recording) = (id.to_string(), recording.clone());
-            (self.tell)(Told::Outcome(Some(&Outcome::Recording { id, recording })));
+        let mut latest = self.latest();
+        let Some((_, said)) = latest.as_mut().filter(|(latest, _)| latest == id) else {
+            return;
+        };
+        if said == recording {
+            return;
         }
+        said.clone_from(recording);
+        let (id, recording) = (id.to_string(), recording.clone());
+        (self.tell)(Told::Outcome(Some(&Outcome::Recording { id, recording })));
     }
 
     /// The latest press left no note to say what happened: say it, once.
@@ -324,7 +332,7 @@ impl Folder {
         let in_flight = self.hold();
         *self.live() = Some(id.to_string());
         let mut latest = self.latest();
-        if !latest.as_ref().is_some_and(|id| in_flight.contains(id)) {
+        if !latest.as_ref().is_some_and(|(id, _)| in_flight.contains(id)) {
             *latest = None;
             (self.tell)(Told::Outcome(None));
         }
@@ -457,7 +465,7 @@ impl Folder {
         let removed = recordings::remove(&self.dir, id);
         self.changed(Some(id));
         // The latest has nothing left to say.
-        if self.latest().take_if(|latest| latest == id).is_some() {
+        if self.latest().take_if(|(latest, _)| latest == id).is_some() {
             (self.tell)(Told::Outcome(None));
         }
         removed
@@ -1187,7 +1195,7 @@ pub(crate) mod tests {
         /// What cleanup answers; skipped by default.
         cleaned: Mutex<Option<Box<dyn Fn() -> Cleanup + Send + Sync>>>,
         /// What delivery answers; copied by default.
-        delivers: Mutex<Option<Result<Delivered, String>>>,
+        pub(crate) delivers: Mutex<Option<Result<Delivered, String>>>,
         /// What `settings.json` holds now; the defaults by default.
         settings: Mutex<Option<Settings>>,
         /// What happened, in order.
@@ -1211,7 +1219,7 @@ pub(crate) mod tests {
         }
 
         /// What was done, without the change events.
-        fn steps(&self) -> Vec<String> {
+        pub(crate) fn steps(&self) -> Vec<String> {
             self.log()
                 .into_iter()
                 .filter(|entry| !entry.starts_with("changed"))
@@ -2232,7 +2240,6 @@ pub(crate) mod tests {
             world.told(),
             [
                 outcome("b", transcribing()),
-                outcome("c", transcribing()),
                 outcome("c", transcribing()),
                 outcome("c", copied(None, None, None)),
             ]

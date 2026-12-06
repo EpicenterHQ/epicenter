@@ -82,11 +82,8 @@ export const commands = {
 	 *  a new one. A window that loads again resumes them ([`resume`]).
 	 */
 	shortcutsPause: (on: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("shortcuts_pause", { on }, options)),
-	/**
-	 *  Why each shortcut that could not be held was not, by name: keys the
-	 *  system refused, or Escape, which cancels.
-	 */
-	shortcutsProblems: (options?: InvokeOptions) => typedError<Partial<{ [key in ShortcutName]: string }>, string>(__TAURI_INVOKE("shortcuts_problems", undefined, options)),
+	/**  What dictation still needs now; empty when everything is set. */
+	needsList: (options?: InvokeOptions) => typedError<Need[], string>(__TAURI_INVOKE("needs_list", undefined, options)),
 	/**  Whether the system opens Whispering at login. */
 	autostartEnabled: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("autostart_enabled", undefined, options),
 	/**  Have the system open Whispering at login, or stop it. */
@@ -100,10 +97,11 @@ export const commands = {
 	 */
 	microphonePress: (press: Press, options?: InvokeOptions) => typedError<Pressed_Serialize, NotRecorded_Serialize>(__TAURI_INVOKE("microphone_press", { press }, options)),
 	/**
-	 *  Whether a paste can land: on a Mac, whether Accessibility is granted now.
-	 *  Windows and Linux need no permission.
+	 *  Open the place a person allows the microphone once it was refused:
+	 *  macOS asks only once, so after a no the switch in System Settings is
+	 *  the one way back. Elsewhere there is nothing to open.
 	 */
-	pasteAllowed: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("paste_allowed", undefined, options),
+	microphoneAllow: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("microphone_allow", undefined, options)),
 	/**
 	 *  Ask for the permission and open the place the person grants it: macOS
 	 *  lists Whispering under Accessibility, and System Settings opens there.
@@ -246,6 +244,28 @@ level: number;
 silent: boolean } |
 /**  Finishing the file and writing its note. A press here changes nothing. */
 { kind: "closing" };
+
+/**  One thing missing. The page's words and fix links are keyed by `need`. */
+export type Need =
+/**
+ *  The shortcut that starts and stops a take is not held, and why, as
+ *  a person reads it: another app has the keys, say.
+ */
+{ need: "shortcut"; reason: string } |
+/**
+ *  The system has refused the microphone. A person not yet asked has
+ *  refused nothing: the first press asks them.
+ */
+{ need: "microphone" } |
+/**
+ *  Transcription is on this computer and has no model to run: the one
+ *  chosen is not downloaded, or none is chosen.
+ */
+{ need: "model" } |
+/**  Transcription is a server's, and it has no address or names no model. */
+{ need: "server" } |
+/**  Paste at the cursor is on, and macOS has not allowed it. */
+{ need: "accessibility" };
 
 /**
  *  A failure no note says: a press that left no recording with a note, or a
@@ -543,13 +563,6 @@ export type Settings_Serialize = {
 	/**  The chat model that cleans up transcripts. */
 	"cleanup.model": string,
 };
-
-/**  What a shortcut does. The page's names are generated from these. */
-export type ShortcutName =
-/**  Starts a take, and stops it. */
-"toggle" |
-/**  Throws away the take under way. Held only while one opens or records. */
-"cancel";
 
 /**
  *  A text file a person edits in the folder, by the name it has there.

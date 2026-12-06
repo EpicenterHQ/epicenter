@@ -16,7 +16,8 @@
 //! dictionary (`dictionary.rs`), cleans up (`cleanup.rs`), delivers, and
 //! writes the note. It is the one owner of `recordings/`. The settings are defined,
 //! read and written here and nowhere else (`settings.rs`). The global shortcuts they
-//! name are held here too, and reach the microphone from any app (`shortcuts.rs`). A second, small window floats the
+//! name are held here too, and reach the microphone from any app (`shortcuts.rs`). What dictation
+//! still needs is worked out here, for the window and for a hidden start (`needs.rs`). A second, small window floats the
 //! pill over every app while a take is under way (`pill.rs`). An audio
 //! file named by its absolute path (`audio.rs`) is transcribed by the same
 //! worker for the `whispering` command. From a terminal, the same
@@ -38,6 +39,7 @@ mod local;
 mod logs;
 mod media;
 mod microphone;
+mod needs;
 mod outside;
 mod paste;
 mod pill;
@@ -126,6 +128,11 @@ fn main() {
             // the main thread's one call to them.
             let shortcuts = shortcuts::start(app.handle(), settings::Settings::read(&data));
             app.manage(shortcuts.clone());
+            // Out of sight, it could not say what dictation still needs: a
+            // shortcut another app holds would leave it deaf with no sign.
+            if starts_hidden() {
+                needs::show_if_any(app.handle());
+            }
             let engine = microphone::start(app.handle(), worker.clone(), shortcuts)?;
             app.manage(engine.clone());
             // The app is no worse for a socket that cannot be bound: only
@@ -174,12 +181,18 @@ fn start<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::default())
         .title("Whispering")
         // Opened by the system at login, it waits out of sight.
-        .visible(!std::env::args().any(|arg| arg == autostart::HIDDEN))
+        .visible(!starts_hidden())
         .inner_size(900.0, 720.0)
         .min_inner_size(400.0, 400.0)
         .build()
         .map_err(|error| format!("The window could not open: {error}"))?;
     Ok(())
+}
+
+/// Whether the system opened Whispering at login, to wait with its window
+/// hidden.
+fn starts_hidden() -> bool {
+    std::env::args().any(|arg| arg == autostart::HIDDEN)
 }
 
 /// Whether `href` is a path in this app: one `/`, so no other site or scheme.
@@ -231,12 +244,12 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             pill::pill_show,
             main_show::<tauri::Wry>,
             shortcuts::shortcuts_pause,
-            shortcuts::shortcuts_problems,
+            needs::needs_list::<tauri::Wry>,
             autostart::autostart_enabled::<tauri::Wry>,
             autostart::autostart_set::<tauri::Wry>,
             microphone::microphone_read,
             microphone::microphone_press,
-            paste::paste_allowed,
+            microphone::microphone_allow::<tauri::Wry>,
             paste::paste_ask::<tauri::Wry>,
         ])
         .typ::<worker::RecordingChanged>()

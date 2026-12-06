@@ -840,6 +840,31 @@ pub fn microphone_read(engine: State<'_, Engine>) -> Microphone {
     engine.read()
 }
 
+/// Where System Settings lists the apps allowed the microphone.
+#[cfg(target_os = "macos")]
+const ACCESS_SETTINGS: &str =
+    "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone";
+
+/// Open the place a person allows the microphone once it was refused:
+/// macOS asks only once, so after a no the switch in System Settings is
+/// the one way back. Elsewhere there is nothing to open.
+#[tauri::command]
+#[specta::specta]
+pub fn microphone_allow<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        use tauri_plugin_opener::OpenerExt;
+        app.opener()
+            .open_url(ACCESS_SETTINGS, None::<&str>)
+            .map_err(|error| format!("System Settings could not be opened: {error}"))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        Ok(())
+    }
+}
+
 /// Press the microphone (`Engine::press`): start, stop, toggle or cancel.
 /// Answers once it is listening or idle, with the recording's id. An error
 /// is a press that left no recording with a note.
@@ -887,7 +912,7 @@ pub(crate) mod tests {
     /// real file in the folder, and a log of everything else asked.
     pub(crate) struct Fake {
         recordings: PathBuf,
-        settings: Mutex<Result<Settings, String>>,
+        pub(crate) settings: Mutex<Result<Settings, String>>,
         /// Why the microphone will not open, when it will not.
         pub(crate) refuses: Mutex<Option<RecorderError>>,
         /// Why the file cannot be finished, when it cannot.
@@ -1027,11 +1052,14 @@ pub(crate) mod tests {
         pub(crate) folder: Arc<Folder>,
         pub(crate) engine: Engine,
         /// The system's shortcuts, to read which keys are held.
-        keys: Arc<Keyboard>,
+        pub(crate) keys: Arc<Keyboard>,
         pub(crate) worker: Worker,
         pub(crate) handed: mpsc::UnboundedReceiver<Work>,
         /// Every outcome the windows were told, in order.
         pub(crate) outcomes: Arc<Mutex<Vec<Outcome>>>,
+        /// Every `outcome` event, in order: those, and None for each time
+        /// the last one was cleared.
+        pub(crate) told: Arc<Mutex<Vec<Option<Outcome>>>>,
     }
 
     pub(crate) fn world() -> World {
@@ -1052,12 +1080,14 @@ pub(crate) mod tests {
             said: Mutex::default(),
         });
         let outcomes = Arc::new(Mutex::new(Vec::new()));
-        let told = outcomes.clone();
+        let told = Arc::new(Mutex::new(Vec::new()));
+        let (some, every) = (outcomes.clone(), told.clone());
         let folder = Arc::new(Folder::new(
             dir.path().to_path_buf(),
             Box::new(move |said| {
-                if let Told::Outcome(Some(outcome)) = said {
-                    told.lock().unwrap().push(outcome.clone());
+                if let Told::Outcome(outcome) = said {
+                    every.lock().unwrap().push(outcome.cloned());
+                    some.lock().unwrap().extend(outcome.cloned());
                 }
             }),
         ));
@@ -1079,6 +1109,7 @@ pub(crate) mod tests {
             worker,
             handed,
             outcomes,
+            told,
         }
     }
 

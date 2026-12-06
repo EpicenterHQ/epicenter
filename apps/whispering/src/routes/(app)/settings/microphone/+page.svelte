@@ -4,11 +4,13 @@
 	the list: the chosen one, or the system default while that one is not
 	connected. So a muted or silent one shows up here rather than in an
 	empty transcript. The meter closes while a recording runs, which has
-	its own.
+	its own. When macOS has refused the microphone, the first row says so
+	and offers the place to allow it: the system asks only once.
 -->
 <script lang="ts">
 	import { getDictation } from '#lib/dictation-view.ts';
-	import { HEARD } from '#lib/bindings.gen.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { commands, HEARD } from '#lib/bindings.gen.ts';
 	import { recorder } from '#lib/recorder.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { microphonesQueries, settingsQueries } from '#lib/queries.ts';
@@ -22,6 +24,8 @@
 	const listError = $derived(connected.error?.message);
 
 	const dictation = getDictation();
+	/** Rust reads what macOS decided, without asking, and says a refusal as a need. */
+	const refused = $derived(dictation.needs().some((need) => need.need === 'microphone'));
 	const settings = createQuery(() => settingsQueries.read());
 	const microphone = $derived(settings.data?.microphone);
 	/**
@@ -74,7 +78,14 @@
 	title="Microphone"
 	description="A choice is used from the next recording on. While it is not connected, the system default is used."
 >
-	<SettingsRow label="Record from" for="microphone" error={listError}>
+	<SettingsRow
+		label="Record from"
+		for="microphone"
+		error={refused ? 'macOS has not allowed Whispering the microphone. Until it does, nothing can be recorded.' : listError}
+	>
+		{#if refused}
+			<Button variant="outline" size="sm" onclick={() => void commands.microphoneAllow()}>Allow in System Settings</Button>
+		{/if}
 		<div class="w-64 max-w-full"><MicrophoneSelect id="microphone" /></div>
 	</SettingsRow>
 	<SettingsRow

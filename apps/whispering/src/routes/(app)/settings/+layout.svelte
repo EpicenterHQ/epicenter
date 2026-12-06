@@ -8,6 +8,7 @@
 	import { cn } from '#lib/components/ui/utils.ts';
 	import { page } from '$app/state';
 	import { getDictation } from '#lib/dictation-view.ts';
+	import { showNeed } from '#lib/needs.ts';
 	import { SETTINGS_SECTIONS } from '../navigation';
 	import Page from '../Page.svelte';
 
@@ -15,7 +16,7 @@
 
 	const dictation = getDictation();
 
-	const marked = $derived(new Set(dictation.needs().map((need) => need.fix.href)));
+	const marked = $derived(new Set(dictation.needs().map((need) => showNeed(need).fix.href)));
 </script>
 
 <Page title="Settings" description="How Whispering records, transcribes and hands you the text." class="max-w-5xl">

@@ -161,6 +161,13 @@ pub fn allow<R: Runtime>(app: &AppHandle<R>) -> Result<(), RecorderError> {
     (app.state::<Recorders>().access)()
 }
 
+/// Whether the system has refused this app the microphone, read without
+/// asking. False for a person not yet asked: only their "no" is a refusal,
+/// so a host can say access is off without prompting anyone at launch.
+pub fn access_denied() -> bool {
+    permission::denied()
+}
+
 /// Record `recordings/<id>.webm` in `folder` for the host, from the
 /// microphone whose id is `device` when it is connected, else the system
 /// default. Its level arrives

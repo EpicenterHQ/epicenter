@@ -11,6 +11,7 @@
 	import { toast } from 'svelte-sonner';
 	import { runMutation } from 'wellcrafted/query';
 	import type { Settings } from '#lib/bindings.gen.ts';
+	import { getDictation } from '#lib/dictation-view.ts';
 	import { Switch } from '#lib/components/ui/switch/index.ts';
 	import {
 		autostartMutations,
@@ -18,15 +19,17 @@
 		queryClient,
 		settingsMutations,
 		settingsQueries,
-		shortcutsQueries,
 	} from '#lib/queries.ts';
 	import SettingsRow from '../SettingsRow.svelte';
 	import SettingsSection from '../SettingsSection.svelte';
 	import ShortcutInput from './ShortcutInput.svelte';
 
+	const dictation = getDictation();
 	const settings = createQuery(() => settingsQueries.read());
-	/** Why Rust holds no keys for the shortcut: another app has them. */
-	const unheld = createQuery(() => shortcutsQueries.problems());
+	/** Why Rust holds no keys for the shortcut, when it holds none: another app has them, say. */
+	const unheld = $derived(
+		dictation.needs().find((need) => need.need === 'shortcut')?.reason,
+	);
 	const startsAtLogin = createQuery(() => autostartQueries.enabled());
 
 	async function setAutostart(on: boolean) {
@@ -51,7 +54,7 @@
 		label="Start and stop"
 		description="Press once to start a take, and again to finish it. Escape cancels a take while it records."
 		for="shortcut-toggle"
-		error={unheld.data?.toggle}
+		error={unheld}
 	>
 		<ShortcutInput
 			id="shortcut-toggle"
