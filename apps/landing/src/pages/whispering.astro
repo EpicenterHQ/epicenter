@@ -24,7 +24,7 @@ const repo = 'https://github.com/EpicenterHQ/epicenter';
 			<p>
 				Whispering is free, open source speech-to-text for your whole computer.
 			</p>
-			<a class="cta" href={`${repo}/releases/tag/v${version}`}
+			<a class="cta tall" href={`${repo}/releases/tag/v${version}`}
 				>Download Whispering <ArrowUpRight size={15} aria-hidden="true" /></a
 			>
 			<small
@@ -57,10 +57,10 @@ const repo = 'https://github.com/EpicenterHQ/epicenter';
 					<p>Watch the five-minute setup, or read the code.</p>
 				</div>
 				<div class="links">
-					<a class="link" href="https://www.youtube.com/watch?v=1jYgBMrfVZs"
+					<a class="cta quiet" href="https://www.youtube.com/watch?v=1jYgBMrfVZs"
 						>Watch the setup</a
 					>
-					<a class="link" href={`${repo}/tree/v${version}/apps/whispering`}
+					<a class="cta quiet" href={`${repo}/tree/v${version}/apps/whispering`}
 						>Read the code</a
 					>
 				</div>
@@ -79,6 +79,6 @@ const repo = 'https://github.com/EpicenterHQ/epicenter';
 	.links {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0 24px;
+		gap: 8px 12px;
 	}
 </style>

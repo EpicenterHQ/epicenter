@@ -43,5 +43,15 @@ grants use of the code without warranty. GitHub's download counts are the only
 usage numbers. Analytics lost because it needs a server and a promise someone
 must keep true.
 
+**Raised means press me.** A button (`.cta`) is the logo's disc stretched into
+a pill, standing 4px above a copy of itself in the logo's gray. It lifts 2 on
+hover and presses flat onto its copy. Each page's main button is `.cta.tall`,
+two steps; a side door is `.cta.quiet`, gray. The theme switch has no face: it
+shows a footprint on hover and sinks 2 while pressed. The bike log's window
+stands on one copy, once, as the most important thing on the page. These are
+the rules the personal apps in a home follow, written here in plain CSS
+because this site has no component package. Underlined text links lost for
+actions: nothing said they could be pressed.
+
 **Pages take their colors from `styles/site.css`.** The bike log demo is the
 exception: it looks the same in both themes.
