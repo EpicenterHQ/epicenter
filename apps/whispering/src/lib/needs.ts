@@ -23,15 +23,18 @@ const NEEDS: Record<Need['need'], ShownNeed> = {
 		fix: { label: 'Change it', href: '/settings/shortcuts' },
 	},
 	microphone: {
-		problem: 'Microphone access is off in System Settings, so nothing can be recorded.',
+		problem:
+			'Microphone access is off in System Settings, so nothing can be recorded.',
 		fix: { label: 'Open settings', href: '/settings/microphone' },
 	},
 	model: {
-		problem: 'The transcription model is not downloaded. Recordings are kept, without text.',
+		problem:
+			'The transcription model is not downloaded. Recordings are kept, without text.',
 		fix: SERVER_SETTINGS,
 	},
 	server: {
-		problem: 'No transcription server is set. Recordings are kept, without text.',
+		problem:
+			'No transcription server is set. Recordings are kept, without text.',
 		fix: SERVER_SETTINGS,
 	},
 	accessibility: {
