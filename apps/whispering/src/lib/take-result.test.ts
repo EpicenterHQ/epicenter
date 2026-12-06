@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { type Recording, showOutcome, showResult } from './take-result';
+import { type Recording, showFailure, showResult } from './take-result';
 
 const SETTINGS = {
 	label: 'Set up transcription',
@@ -126,13 +126,10 @@ test('a transcription failure Settings can repair names what is missing and link
 
 test('a take that made no recording is bad, named for the step, and gives its own message', () => {
 	expect(
-		showOutcome({
-			kind: 'failed',
-			failure: {
-				name: 'NotStarted',
-				message: 'Microphone access is off',
-				ended: null,
-			},
+		showFailure({
+			name: 'NotStarted',
+			message: 'Microphone access is off',
+			ended: null,
 		}),
 	).toEqual({
 		tone: 'bad',
@@ -143,17 +140,12 @@ test('a take that made no recording is bad, named for the step, and gives its ow
 
 test('a microphone that would not open offers its settings', () => {
 	const failure = { message: 'No microphone', ended: null };
-	expect(
-		showOutcome({
-			kind: 'failed',
-			failure: { name: 'NoMicrophone', ...failure },
-		}).fix,
-	).toEqual({ label: 'Open settings', href: '/settings/microphone' });
+	expect(showFailure({ name: 'NoMicrophone', ...failure }).fix).toEqual({
+		label: 'Open settings',
+		href: '/settings/microphone',
+	});
 	// Access turned off is not fixed by choosing another microphone.
-	expect(
-		showOutcome({ kind: 'failed', failure: { name: 'NotStarted', ...failure } })
-			.fix,
-	).toBeUndefined();
+	expect(showFailure({ name: 'NotStarted', ...failure }).fix).toBeUndefined();
 });
 
 test('a recording the microphone cut short and could not save says the microphone, not the note', () => {
@@ -161,12 +153,35 @@ test('a recording the microphone cut short and could not save says the microphon
 		name: 'NotSaved',
 		message: 'the note could not be written',
 	} as const;
-	expect(
-		showOutcome({ kind: 'failed', failure: { ...failure, ended: 'DiskFull' } }),
-	).toMatchObject({ detail: 'Disk full. Audio kept.' });
+	expect(showFailure({ ...failure, ended: 'DiskFull' })).toMatchObject({
+		detail: 'Disk full. Audio kept.',
+	});
 	// With no such ending, the failure gives its own reason.
-	expect(
-		showOutcome({ kind: 'failed', failure: { ...failure, ended: null } })
-			.detail,
-	).toBe('the note could not be written.');
+	expect(showFailure({ ...failure, ended: null }).detail).toBe(
+		'the note could not be written.',
+	);
+});
+
+test('each status and problem has its name, and a pair the worker never writes still has words', () => {
+	const label = (status: Recording['status'], problem?: Recording['problem']) =>
+		showResult({ status, durationMs: 1, problem, reason: 'x' } as Recording)
+			.label;
+	expect(label('transcribing')).toBe('Transcribing');
+	expect(label('cleaning')).toBe('Cleaning up');
+	expect(label('pasted')).toBe('Pasted');
+	expect(label('copied')).toBe('Copied');
+	expect(label('pasted', 'NotCleaned')).toBe('Pasted without cleanup');
+	expect(label('copied', 'NotCleaned')).toBe('Copied without cleanup');
+	expect(label('copied', 'NotPasted')).toBe('Copied, not pasted');
+	expect(label('kept', 'NoSpeech')).toBe('No speech heard');
+	expect(label('kept', 'Interrupted')).toBe('Interrupted');
+	expect(label('failed', 'NotTranscribed')).toBe('Could not transcribe');
+	expect(label('failed', 'NoKey')).toBe('Needs a key');
+	expect(label('failed', 'NoModel')).toBe('Needs a model');
+	expect(label('failed', 'NotCopied')).toBe('Saved, not copied');
+	// A note someone wrote by hand: read as it is, and never a crash.
+	expect(label('failed', 'DiskFull')).toBe('Could not transcribe');
+	expect(label('kept', 'NotCleaned')).toBe(
+		'Recording kept, no text without cleanup',
+	);
 });

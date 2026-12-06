@@ -14,17 +14,14 @@
 //!
 //! `Folder` is the one owner of `recordings/`: every write, delete, edit and
 //! the retention sweep take its lock, which also guards the ids being worked
-//! on, and every change it makes emits `recordings-changed` with the id and
-//! nothing else (a retention sweep emits one, with no id). So deleting a recording cancels it (the worker's writes
+//! on, and every change it makes emits `recordings-changed` with the id (a
+//! retention sweep emits one, with no id), in the order the changes were made. So deleting a recording cancels it (the worker's writes
 //! refuse a recording that is gone, and nothing goes out for one), an edit
 //! waits until the recording is finished, and retention never deletes one
-//! still queued or in progress.
-//!
-//! The folder also says what the latest press came to, as the event
-//! `outcome`: what its recording's note says at each step, or the failure
-//! of a press that left no note. Each is said once, to every window, and
-//! kept nowhere: only the latest recording's id is held, so an earlier one
-//! that finishes later says nothing over a newer one.
+//! still queued or in progress. That event is all the worker says. Each
+//! step of a take or a retry carries what was just written to the note, so
+//! the pill follows a take without reading the folder; every other window
+//! reads the notes.
 
 use std::collections::BTreeSet;
 use std::future::Future;
@@ -40,62 +37,24 @@ use tokio::sync::{mpsc, oneshot};
 use crate::audio::AudioSource;
 use crate::cleanup::{self, Cleanup};
 use crate::dictionary::Transcript;
-use crate::recordings::{
-    self, CopiedProblem, FailedProblem, KeptProblem, Listed, NotUpdated, PastedProblem, Recording,
-};
+use crate::recordings::{self, Listed, NotUpdated, Problem, Recording};
 use crate::settings::{Settings, Transcriber};
 use crate::{files, keys, local, paste, servers};
 
 /// The event a note's change sends to every window, with `RecordingChanged`.
 pub const RECORDINGS_CHANGED: &str = "recordings-changed";
 
-/// Which recording changed: its id alone, or null when a retention sweep
-/// deleted recordings. A screen reads the notes themselves.
-#[derive(Debug, Clone, Serialize, specta::Type)]
+/// Which recording changed: its id, or null when a retention sweep deleted
+/// recordings. A screen reads the notes themselves.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 pub struct RecordingChanged {
     pub id: Option<String>,
-}
-
-/// The event that says what the latest press came to, with `Outcome`, or
-/// null when there is none now: a new take began, or its recording was
-/// deleted.
-pub const OUTCOME: &str = "outcome";
-
-/// What the latest press came to. A window shows it and keeps no other
-/// copy; it is said once, so a window that loads later hears nothing old.
-#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum Outcome {
-    /// The latest recording, and what became of it so far, as its note
-    /// says. While it is transcribed again the note does not say so yet.
-    Recording { id: String, recording: Recording },
-    /// No recording has a note to say what happened, so this does.
-    Failed { failure: NotRecorded },
-}
-
-/// A failure no note says: a press that left no recording with a note, or a
-/// saved recording that could not be transcribed again.
-#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
-pub struct NotRecorded {
-    pub name: NotRecordedName,
-    /// The cause's own message.
-    pub message: String,
-    /// Why the microphone ended the recording on its own, when it did.
-    pub ended: Option<Ended>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
-pub enum NotRecordedName {
-    /// No microphone is connected, or the one in use would not work:
-    /// another can be chosen in the settings.
-    NoMicrophone,
-    /// The microphone did not open.
-    NotStarted,
-    /// The recording's note could not be written. Its audio is kept.
-    NotSaved,
-    /// A saved recording was refused another transcription: it has no
-    /// audio, or the worker has stopped.
-    NotTranscribedAgain,
+    /// What the worker just wrote to its note, when this is a step of a
+    /// take or of a retry: the pill shows it. Null for every other change
+    /// (an edit, a delete, a sweep, what a launch marks interrupted).
+    pub note: Option<Recording>,
+    /// Whether the recording was deleted.
+    pub gone: bool,
 }
 
 /// Why the microphone ended a recording on its own, as the recorder said
@@ -120,29 +79,7 @@ impl From<EndedReason> for Ended {
     }
 }
 
-impl From<Ended> for PastedProblem {
-    fn from(ended: Ended) -> Self {
-        match ended {
-            Ended::MicrophoneDisconnected => Self::MicrophoneDisconnected,
-            Ended::MicrophoneAccessOff => Self::MicrophoneAccessOff,
-            Ended::MicrophoneStopped => Self::MicrophoneStopped,
-            Ended::DiskFull => Self::DiskFull,
-        }
-    }
-}
-
-impl From<Ended> for CopiedProblem {
-    fn from(ended: Ended) -> Self {
-        match ended {
-            Ended::MicrophoneDisconnected => Self::MicrophoneDisconnected,
-            Ended::MicrophoneAccessOff => Self::MicrophoneAccessOff,
-            Ended::MicrophoneStopped => Self::MicrophoneStopped,
-            Ended::DiskFull => Self::DiskFull,
-        }
-    }
-}
-
-impl From<Ended> for KeptProblem {
+impl From<Ended> for Problem {
     fn from(ended: Ended) -> Self {
         match ended {
             Ended::MicrophoneDisconnected => Self::MicrophoneDisconnected,
@@ -157,15 +94,15 @@ impl From<Ended> for KeptProblem {
 /// cause's own message.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Unheard {
-    pub problem: FailedProblem,
+    pub problem: Problem,
     pub message: String,
 }
 
 impl From<servers::ServerError> for Unheard {
     fn from(error: servers::ServerError) -> Self {
         let problem = match error {
-            servers::ServerError::Unauthorized { .. } => FailedProblem::NoKey,
-            _ => FailedProblem::NotTranscribed,
+            servers::ServerError::Unauthorized { .. } => Problem::NoKey,
+            _ => Problem::NotTranscribed,
         };
         Self {
             problem,
@@ -178,12 +115,12 @@ impl From<local::LocalError> for Unheard {
     fn from(error: local::LocalError) -> Self {
         match error {
             local::LocalError::ModelMissing { message } => Self {
-                problem: FailedProblem::NoModel,
+                problem: Problem::NoModel,
                 message,
             },
             local::LocalError::NoAudio { message } | local::LocalError::Failed { message } => {
                 Self {
-                    problem: FailedProblem::NotTranscribed,
+                    problem: Problem::NotTranscribed,
                     message,
                 }
             }
@@ -201,10 +138,6 @@ pub struct Job {
     /// The settings when it started recording (or, transcribed again, when
     /// that was asked), or why they could not be read.
     pub settings: Result<Settings, String>,
-    /// Transcribed again from the reading pane: its note is left as it was
-    /// until the try ends, and the text is copied, never pasted, since the
-    /// person may be in another app by now.
-    pub again: bool,
 }
 
 /// What the worker takes from its channel.
@@ -220,17 +153,8 @@ pub enum Work {
     },
 }
 
-/// What the windows are told.
-pub enum Told<'a> {
-    /// A recording changed: which, or None for the ones a retention sweep
-    /// deleted.
-    Changed(Option<&'a str>),
-    /// What the latest press came to, or None when a new take began or its
-    /// recording was deleted.
-    Outcome(Option<&'a Outcome>),
-}
-
-type Tell = Box<dyn Fn(Told<'_>) + Send + Sync>;
+/// Tells the windows a recording changed.
+type Tell = Box<dyn Fn(RecordingChanged) + Send + Sync>;
 
 /// `recordings/`, and the ids queued or being worked on. Every change to the
 /// folder holds the one lock, so a delete, an edit or the retention sweep
@@ -241,13 +165,8 @@ pub struct Folder {
     in_flight: Mutex<BTreeSet<String>>,
     /// The recording the microphone is writing now, if any. Its audio grows
     /// in the folder, and it is no one's to list or transcribe until it
-    /// stops.
+    /// stops. Locked alone or after `in_flight`, never before it.
     live: Mutex<Option<String>>,
-    /// The recording the latest press made or transcribed again, whose
-    /// every step is an outcome, and what was last said of it. None after
-    /// a press that left no recording. Locked after `in_flight`, never
-    /// before.
-    latest: Mutex<Option<(String, Recording)>>,
     tell: Tell,
 }
 
@@ -257,53 +176,28 @@ impl Folder {
             dir,
             in_flight: Mutex::new(BTreeSet::new()),
             live: Mutex::new(None),
-            latest: Mutex::new(None),
             tell,
         }
     }
 
+    /// Say the recording `id` changed, or None for the ones a retention
+    /// sweep deleted. A caller that holds `in_flight` says it before
+    /// letting go, so the windows hear changes in the order they were made.
     fn changed(&self, id: Option<&str>) {
-        (self.tell)(Told::Changed(id));
+        self.tell(id, None, false);
     }
 
-    fn latest(&self) -> MutexGuard<'_, Option<(String, Recording)>> {
-        self.latest
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    /// Say the note of `id` now says `recording`: a step of a take or a retry.
+    fn stepped(&self, id: &str, recording: &Recording) {
+        self.tell(Some(id), Some(recording), false);
     }
 
-    /// The recording `id` is the latest now, and `recording` is what has
-    /// become of it so far.
-    fn begun(&self, id: &str, recording: Recording) {
-        let mut latest = self.latest();
-        *latest = Some((id.to_string(), recording.clone()));
-        let id = id.to_string();
-        (self.tell)(Told::Outcome(Some(&Outcome::Recording { id, recording })));
-    }
-
-    /// Say what has become of the recording `id`, when it is still the
-    /// latest: an earlier one that finishes later says nothing over a
-    /// newer one, or over a newer press's failure. A step that leaves it
-    /// as it was last said (its text saved, still `transcribing`) says
-    /// nothing again.
-    fn say(&self, id: &str, recording: &Recording) {
-        let mut latest = self.latest();
-        let Some((_, said)) = latest.as_mut().filter(|(latest, _)| latest == id) else {
-            return;
-        };
-        if said == recording {
-            return;
-        }
-        said.clone_from(recording);
-        let (id, recording) = (id.to_string(), recording.clone());
-        (self.tell)(Told::Outcome(Some(&Outcome::Recording { id, recording })));
-    }
-
-    /// The latest press left no note to say what happened: say it, once.
-    pub fn unrecorded(&self, failure: NotRecorded) {
-        let mut latest = self.latest();
-        *latest = None;
-        (self.tell)(Told::Outcome(Some(&Outcome::Failed { failure })));
+    fn tell(&self, id: Option<&str>, note: Option<&Recording>, gone: bool) {
+        (self.tell)(RecordingChanged {
+            id: id.map(str::to_string),
+            note: note.cloned(),
+            gone,
+        });
     }
 
     fn hold(&self) -> MutexGuard<'_, BTreeSet<String>> {
@@ -324,18 +218,8 @@ impl Folder {
 
     /// The microphone is about to record `id`: until it stops, the list
     /// leaves it out and it cannot be transcribed.
-    ///
-    /// A new take clears how the last one ended, so the windows are told
-    /// there is no outcome now. One the worker still has stays the latest,
-    /// and goes on saying what becomes of it.
     pub fn record(&self, id: &str) {
-        let in_flight = self.hold();
         *self.live() = Some(id.to_string());
-        let mut latest = self.latest();
-        if !latest.as_ref().is_some_and(|(id, _)| in_flight.contains(id)) {
-            *latest = None;
-            (self.tell)(Told::Outcome(None));
-        }
     }
 
     /// Take the recording the microphone just stopped: its note says
@@ -346,13 +230,14 @@ impl Folder {
     pub fn begin(&self, id: &str, duration_ms: u32) -> Result<(), String> {
         let mut in_flight = self.hold();
         self.live().take_if(|live| live == id);
-        let written =
-            recordings::write(&self.dir, id, &Recording::Transcribing { duration_ms }, "");
+        let transcribing = Recording::Transcribing { duration_ms };
+        let written = recordings::write(&self.dir, id, &transcribing, "");
         if written.is_ok() {
             in_flight.insert(id.to_string());
-            self.begun(id, Recording::Transcribing { duration_ms });
+            self.stepped(id, &transcribing);
+        } else {
+            self.changed(Some(id));
         }
-        self.changed(Some(id));
         written
     }
 
@@ -368,10 +253,9 @@ impl Folder {
 
     /// Take a saved recording to transcribe again, and answer its length;
     /// None when it is in flight already, which a second press of
-    /// Transcribe is and changes nothing. Its note is not touched: the list
-    /// and the outcome say it is transcribing. A quit part way leaves the
-    /// note as it was. Refused for a recording with no
-    /// audio.
+    /// Transcribe is and changes nothing. Its note says `transcribing`, as
+    /// a new recording's does, and keeps its text meanwhile; audio with no
+    /// note gets one. Refused for a recording with no audio.
     pub fn begin_again(&self, id: &str) -> Result<Option<u32>, String> {
         if !recordings::is_id(id) {
             return Err(format!("{id:?} is not a recording's id"));
@@ -387,10 +271,13 @@ impl Folder {
             return Err("This recording has no audio to transcribe.".to_string());
         }
         let note = recordings::read(&self.dir, &[id.to_string()])?.pop();
-        let duration_ms = note.map_or(0, |note| note.recording.duration_ms());
+        let (duration_ms, text) = note.map_or((0, String::new()), |note| {
+            (note.recording.duration_ms(), note.text)
+        });
+        let transcribing = Recording::Transcribing { duration_ms };
+        recordings::write(&self.dir, id, &transcribing, &text)?;
         in_flight.insert(id.to_string());
-        self.changed(Some(id));
-        self.begun(id, Recording::Transcribing { duration_ms });
+        self.stepped(id, &transcribing);
         Ok(Some(duration_ms))
     }
 
@@ -411,8 +298,7 @@ impl Folder {
             recordings::update(&self.dir, id, recording, text)
         };
         if written.is_ok() {
-            self.changed(Some(id));
-            self.say(id, recording);
+            self.stepped(id, recording);
         }
         written
     }
@@ -463,11 +349,7 @@ impl Folder {
     pub fn delete(&self, id: &str) -> Result<(), String> {
         let _held = self.hold();
         let removed = recordings::remove(&self.dir, id);
-        self.changed(Some(id));
-        // The latest has nothing left to say.
-        if self.latest().take_if(|(latest, _)| latest == id).is_some() {
-            (self.tell)(Told::Outcome(None));
-        }
+        self.tell(Some(id), None, removed.is_ok());
         removed
     }
 
@@ -514,18 +396,8 @@ impl Folder {
     /// microphone is writing now is left out until it stops.
     pub fn list(&self) -> Result<Vec<Listed>, String> {
         let mut listed = recordings::list(&self.dir)?;
-        let in_flight = self.hold().clone();
         if let Some(live) = self.live().clone() {
             listed.retain(|recording| recording.id != live);
-        }
-        for recording in &mut listed {
-            if in_flight.contains(&recording.id)
-                && !recording.note.as_ref().is_some_and(Recording::is_busy)
-            {
-                recording.note = Some(Recording::Transcribing {
-                    duration_ms: recording.note.as_ref().map_or(0, Recording::duration_ms),
-                });
-            }
         }
         Ok(listed)
     }
@@ -551,7 +423,7 @@ impl Folder {
             }
             let interrupted = Recording::Kept {
                 duration_ms,
-                problem: KeptProblem::Interrupted,
+                problem: Problem::Interrupted,
                 reason: None,
             };
             match recordings::update(&self.dir, &id, &interrupted, None) {
@@ -663,8 +535,8 @@ async fn sweep<H: Hands>(folder: &Arc<Folder>, hands: &Arc<H>) {
 }
 
 /// End a try that made no new text: its note says `recording`, and keeps
-/// the text it has. So a recording transcribed again that fails is marked
-/// as a new one is, whether or not it is still the latest.
+/// the text it has, which is how a recording transcribed again that fails
+/// keeps its old text.
 fn unmade(folder: &Folder, id: &str, recording: Recording) {
     if let Err(NotUpdated::Failed(message)) = folder.update(id, &recording, None) {
         log::warn!("{message}");
@@ -683,7 +555,7 @@ async fn settle<H: Hands>(folder: &Arc<Folder>, hands: &Arc<H>, job: Job) {
             &id,
             Recording::Failed {
                 duration_ms,
-                problem: FailedProblem::NotTranscribed,
+                problem: Problem::NotTranscribed,
                 reason: format!("Transcription stopped: {error}"),
             },
         );
@@ -714,7 +586,6 @@ async fn finish<H: Hands>(folder: Arc<Folder>, hands: Arc<H>, job: Job) {
         duration_ms,
         ended,
         settings,
-        again,
     } = job;
     // Write `recording`, with `text` or the body the note has. False when
     // the recording is gone: it was deleted, and nothing more is done.
@@ -736,7 +607,7 @@ async fn finish<H: Hands>(folder: Arc<Folder>, hands: Arc<H>, job: Job) {
         Err(reason) => {
             return unmade(Recording::Failed {
                 duration_ms,
-                problem: FailedProblem::NotTranscribed,
+                problem: Problem::NotTranscribed,
                 reason,
             })
         }
@@ -745,7 +616,7 @@ async fn finish<H: Hands>(folder: Arc<Folder>, hands: Arc<H>, job: Job) {
     let Some(heard) = hear(&*hands, &settings, source).await else {
         return unmade(Recording::Kept {
             duration_ms,
-            problem: ended.map_or(KeptProblem::NoTranscriber, KeptProblem::from),
+            problem: ended.map_or(Problem::NoTranscriber, Problem::from),
             reason: None,
         });
     };
@@ -762,27 +633,22 @@ async fn finish<H: Hands>(folder: Arc<Folder>, hands: Arc<H>, job: Job) {
     if original.is_empty() {
         return unmade(Recording::Kept {
             duration_ms,
-            problem: ended.map_or(KeptProblem::NoSpeech, KeptProblem::from),
+            problem: ended.map_or(Problem::NoSpeech, Problem::from),
             reason: None,
         });
     }
 
-    // A new recording's text is saved before cleanup or delivery is tried.
-    // One transcribed again keeps its note as it was until delivery ends.
-    if !again {
-        let saying = if cleanup::will_clean(&settings, &text) {
-            Recording::Cleaning { duration_ms }
-        } else {
-            Recording::Transcribing { duration_ms }
-        };
-        if !write(&saying, Some(&text)) {
-            return;
-        }
-    } else if !folder.is_there(&id) {
-        // Deleted while it was transcribed: its text goes to no server.
+    // The text is saved before cleanup or delivery is tried. A recording
+    // deleted while it was transcribed stops here: its text goes to no server.
+    let saying = if cleanup::will_clean(&settings, &text) {
+        Recording::Cleaning { duration_ms }
+    } else {
+        Recording::Transcribing { duration_ms }
+    };
+    if !write(&saying, Some(&text)) {
         return;
     }
-    let may_paste = !again && settings.output_paste;
+    let may_paste = settings.output_paste;
     let (text, not_cleaned) = match hands.clean(settings, text.clone()).await {
         Cleanup::Cleaned { text } => (text, None),
         Cleanup::Skipped => (text, None),
@@ -797,7 +663,7 @@ async fn finish<H: Hands>(folder: Arc<Folder>, hands: Arc<H>, job: Job) {
         Ok(went) => delivered(duration_ms, ended, &original, &text, not_cleaned, went),
         Err(reason) => Recording::Failed {
             duration_ms,
-            problem: FailedProblem::NotCopied,
+            problem: Problem::NotCopied,
             reason,
         },
     };
@@ -817,12 +683,14 @@ fn delivered(
     went: Delivered,
 ) -> Recording {
     let original = (original != text).then(|| original.to_string());
-    if went == Delivered::Pasted {
-        let (problem, reason) = match (ended, not_cleaned) {
-            (Some(ended), _) => (Some(ended.into()), None),
-            (None, Some(reason)) => (Some(PastedProblem::NotCleaned), Some(reason)),
-            (None, None) => (None, None),
-        };
+    let pasted = went == Delivered::Pasted;
+    let (problem, reason) = match (ended, not_cleaned, went) {
+        (Some(ended), _, _) => (Some(ended.into()), None),
+        (None, Some(reason), _) => (Some(Problem::NotCleaned), Some(reason)),
+        (None, None, Delivered::NotPasted(reason)) => (Some(Problem::NotPasted), Some(reason)),
+        (None, None, _) => (None, None),
+    };
+    if pasted {
         return Recording::Pasted {
             duration_ms,
             original,
@@ -830,14 +698,6 @@ fn delivered(
             reason,
         };
     }
-    let (problem, reason) = match (ended, not_cleaned, went) {
-        (Some(ended), _, _) => (Some(ended.into()), None),
-        (None, Some(reason), _) => (Some(CopiedProblem::NotCleaned), Some(reason)),
-        (None, None, Delivered::NotPasted(reason)) => {
-            (Some(CopiedProblem::NotPasted), Some(reason))
-        }
-        (None, None, _) => (None, None),
-    };
     Recording::Copied {
         duration_ms,
         original,
@@ -894,7 +754,6 @@ impl Worker {
             duration_ms,
             ended,
             settings,
-            again: false,
         };
         // A worker that has stopped leaves the note `transcribing`, which
         // the next launch marks interrupted.
@@ -907,39 +766,33 @@ impl Worker {
         Ok(())
     }
 
-    /// Transcribe the saved recording `id` again, in turn after any
-    /// recording before it, then clean up and copy its text; it is never
-    /// pasted. `settings` are the ones read now. The list shows it transcribing
-    /// meanwhile, and its note is left as it was until the try ends: then
-    /// it says what the try came to, and one that made no new text keeps
-    /// the text it had. A refusal (it has no audio) leaves no note to say
-    /// it, and is said as any such failure is. One already being
-    /// transcribed is left to it, so a second press never covers the
-    /// first's result.
-    pub fn again(&self, id: &str, settings: Result<Settings, String>) {
-        let refused = match self.folder.begin_again(id) {
-            Ok(None) => return,
-            Ok(Some(duration_ms)) => {
-                let job = Job {
-                    id: id.to_string(),
-                    duration_ms,
-                    ended: None,
-                    settings,
-                    again: true,
-                };
-                if self.work.send(Work::Recording(job)).is_ok() {
-                    return;
-                }
-                self.folder.done(id);
-                "Whispering's worker has stopped.".to_string()
-            }
-            Err(message) => message,
-        };
-        self.folder.unrecorded(NotRecorded {
-            name: NotRecordedName::NotTranscribedAgain,
-            message: refused,
-            ended: None,
+    /// Transcribe the saved recording `id` again: its note says
+    /// `transcribing` and it takes its turn as a new recording does, with
+    /// the settings read now. Its text is copied and never pasted, since
+    /// the person may be in another app by now. A try that cannot
+    /// transcribe keeps the text it had; once the new text comes back it
+    /// replaces the old, whatever comes after. A refusal (it has no audio)
+    /// is answered to whoever asked. One already being transcribed is left
+    /// to it, so a second press changes nothing.
+    pub fn again(&self, id: &str, settings: Result<Settings, String>) -> Result<(), String> {
+        let settings = settings.map(|settings| Settings {
+            output_paste: false,
+            ..settings
         });
+        let Some(duration_ms) = self.folder.begin_again(id)? else {
+            return Ok(());
+        };
+        let job = Job {
+            id: id.to_string(),
+            duration_ms,
+            ended: None,
+            settings,
+        };
+        // As in `finish`: the note stays `transcribing` for the next launch.
+        self.work.send(Work::Recording(job)).map_err(|_| {
+            self.folder.done(id);
+            "Whispering's worker has stopped.".to_string()
+        })
     }
 
     /// The text of the audio file at `path`, an absolute one, transcribed
@@ -1046,14 +899,8 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) -> Result<Worker, String> {
     let emitter = app.clone();
     let folder = Arc::new(Folder::new(
         files::recordings_dir(app)?,
-        Box::new(move |told| {
-            let _ = match told {
-                Told::Changed(id) => {
-                    let id = id.map(str::to_string);
-                    emitter.emit(RECORDINGS_CHANGED, RecordingChanged { id })
-                }
-                Told::Outcome(outcome) => emitter.emit(OUTCOME, outcome),
-            };
+        Box::new(move |changed| {
+            let _ = emitter.emit(RECORDINGS_CHANGED, changed);
         }),
     ));
     let (work, queue) = mpsc::unbounded_channel();
@@ -1084,16 +931,19 @@ async fn on_folder<T: Send + 'static>(
     files::blocking(move || work(&folder)).await
 }
 
-/// Transcribe the saved recording `id` again (`Worker::again`). It answers
-/// nothing: what the try comes to, a refusal too, is the event `outcome`.
-/// It cannot fail, so it takes the app, not borrowed state, which would
-/// need a `Result`.
+/// Transcribe the saved recording `id` again (`Worker::again`). What the
+/// try comes to is its note; an error is a refusal, which left the note as
+/// it was.
 #[tauri::command]
 #[specta::specta]
-pub async fn recording_transcribe<R: Runtime>(app: AppHandle<R>, id: String) {
-    let worker = app.state::<Worker>().inner().clone();
+pub async fn recording_transcribe<R: Runtime>(
+    app: AppHandle<R>,
+    worker: State<'_, Worker>,
+    id: String,
+) -> Result<(), String> {
+    let worker = worker.inner().clone();
     let settings = settings_now(&app);
-    let _ = tauri::async_runtime::spawn_blocking(move || worker.again(&id, settings)).await;
+    files::blocking(move || worker.again(&id, settings)).await
 }
 
 /// Every recording, oldest first, with its time, current status, text and
@@ -1308,37 +1158,29 @@ pub(crate) mod tests {
         _dir: tempfile::TempDir,
         folder: Arc<Folder>,
         hands: Arc<Fake>,
-        /// Every outcome the windows were told, in order.
-        outcomes: Arc<Mutex<Vec<Option<Outcome>>>>,
     }
 
     fn world() -> World {
         let dir = tempfile::tempdir().unwrap();
         let hands = Arc::new(Fake::default());
         let log = hands.log.clone();
-        let outcomes = Arc::new(Mutex::new(Vec::new()));
-        let told = outcomes.clone();
         World {
             folder: Arc::new(Folder::new(
                 dir.path().to_path_buf(),
-                Box::new(move |said| match said {
-                    Told::Changed(id) => {
-                        let entry = format!("changed {}", id.unwrap_or("by retention"));
-                        log.lock().unwrap().push(entry);
-                    }
-                    Told::Outcome(outcome) => told.lock().unwrap().push(outcome.cloned()),
+                Box::new(move |changed| {
+                    let id = changed.id.as_deref().unwrap_or("by retention");
+                    // A step says what it wrote, and a delete that it is gone.
+                    let said = match (&changed.note, changed.gone) {
+                        (Some(note), _) => format!(": {}", serde_json::json!(note)["status"]),
+                        (None, true) => ": gone".to_string(),
+                        (None, false) => String::new(),
+                    };
+                    log.lock().unwrap().push(format!("changed {id}{said}"));
                 }),
             )),
             _dir: dir,
             hands,
-            outcomes,
         }
-    }
-
-    /// The recording `id` as an outcome says it.
-    fn outcome(id: &str, recording: Recording) -> Option<Outcome> {
-        let id = id.to_string();
-        Some(Outcome::Recording { id, recording })
     }
 
     impl World {
@@ -1379,11 +1221,6 @@ pub(crate) mod tests {
             self.run(vec![Work::Recording(job)]);
         }
 
-        /// Every outcome the windows were told so far, forgotten once read.
-        fn told(&self) -> Vec<Option<Outcome>> {
-            std::mem::take(&mut *self.outcomes.lock().unwrap())
-        }
-
         fn file_text(&self, path: &str, settings: Settings) -> Result<String, String> {
             let (reply, answer) = oneshot::channel();
             self.run(vec![Work::File {
@@ -1401,13 +1238,12 @@ pub(crate) mod tests {
             duration_ms: 4200,
             ended: None,
             settings: Ok(settings),
-            again: false,
         }
     }
 
     fn copied(
         original: Option<&str>,
-        problem: Option<CopiedProblem>,
+        problem: Option<Problem>,
         reason: Option<&str>,
     ) -> Recording {
         Recording::Copied {
@@ -1475,11 +1311,11 @@ pub(crate) mod tests {
         assert_eq!(
             world.hands.log(),
             [
-                "changed a",
+                "changed a: \"transcribing\"",
                 "transcribe a",
-                "changed a",
+                "changed a: \"transcribing\"",
                 &format!("deliver {SAID}, may paste"),
-                "changed a",
+                "changed a: \"pasted\"",
                 "changed a"
             ]
         );
@@ -1498,7 +1334,7 @@ pub(crate) mod tests {
             world.note("a").unwrap().0,
             copied(
                 None,
-                Some(CopiedProblem::NotPasted),
+                Some(Problem::NotPasted),
                 Some("macOS has not allowed pasting.")
             )
         );
@@ -1538,20 +1374,20 @@ pub(crate) mod tests {
         let problem = |unheard: Unheard| unheard.problem;
         assert_eq!(
             problem(ServerError::Unauthorized { message: message() }.into()),
-            FailedProblem::NoKey
+            Problem::NoKey
         );
         assert_eq!(
             problem(ServerError::Unreachable { message: message() }.into()),
-            FailedProblem::NotTranscribed
+            Problem::NotTranscribed
         );
         assert_eq!(
             problem(LocalError::ModelMissing { message: message() }.into()),
-            FailedProblem::NoModel
+            Problem::NoModel
         );
         assert_eq!(
             Unheard::from(LocalError::Failed { message: message() }),
             Unheard {
-                problem: FailedProblem::NotTranscribed,
+                problem: Problem::NotTranscribed,
                 message: message()
             }
         );
@@ -1641,7 +1477,7 @@ pub(crate) mod tests {
             Some((
                 copied(
                     None,
-                    Some(CopiedProblem::NotCleaned),
+                    Some(Problem::NotCleaned),
                     Some("Cleanup answered like a chat.")
                 ),
                 SAID.into()
@@ -1660,7 +1496,7 @@ pub(crate) mod tests {
             world.note("b").unwrap().0,
             Recording::Kept {
                 duration_ms: 4200,
-                problem: KeptProblem::DiskFull,
+                problem: Problem::DiskFull,
                 reason: None
             }
         );
@@ -1681,7 +1517,7 @@ pub(crate) mod tests {
             Recording::Copied {
                 duration_ms: 1,
                 original: None,
-                problem: Some(CopiedProblem::MicrophoneStopped),
+                problem: Some(Problem::MicrophoneStopped),
                 reason: None
             }
         );
@@ -1690,7 +1526,7 @@ pub(crate) mod tests {
             Recording::Copied {
                 duration_ms: 1,
                 original: Some("a".into()),
-                problem: Some(CopiedProblem::NotCleaned),
+                problem: Some(Problem::NotCleaned),
                 reason: Some("slow".into())
             }
         );
@@ -1699,7 +1535,7 @@ pub(crate) mod tests {
             Recording::Copied {
                 duration_ms: 1,
                 original: None,
-                problem: Some(CopiedProblem::NotPasted),
+                problem: Some(Problem::NotPasted),
                 reason: Some("No Accessibility.".into())
             }
         );
@@ -1708,7 +1544,7 @@ pub(crate) mod tests {
             Recording::Pasted {
                 duration_ms: 1,
                 original: None,
-                problem: Some(PastedProblem::NotCleaned),
+                problem: Some(Problem::NotCleaned),
                 reason: Some("slow".into())
             }
         );
@@ -1724,7 +1560,7 @@ pub(crate) mod tests {
             world.note("a").unwrap().0,
             Recording::Kept {
                 duration_ms: 4200,
-                problem: KeptProblem::NoTranscriber,
+                problem: Problem::NoTranscriber,
                 reason: None
             }
         );
@@ -1734,7 +1570,7 @@ pub(crate) mod tests {
             world.note("b").unwrap().0,
             Recording::Kept {
                 duration_ms: 4200,
-                problem: KeptProblem::NoSpeech,
+                problem: Problem::NoSpeech,
                 reason: None
             }
         );
@@ -1752,7 +1588,7 @@ pub(crate) mod tests {
             world.note("a").unwrap().0,
             Recording::Failed {
                 duration_ms: 4200,
-                problem: FailedProblem::NotTranscribed,
+                problem: Problem::NotTranscribed,
                 reason: unreadable.into()
             }
         );
@@ -1776,7 +1612,7 @@ pub(crate) mod tests {
             Some((
                 Recording::Failed {
                     duration_ms: 4200,
-                    problem: FailedProblem::NotCopied,
+                    problem: Problem::NotCopied,
                     reason: "The clipboard is busy".into()
                 },
                 SAID.into()
@@ -1791,7 +1627,7 @@ pub(crate) mod tests {
         world.finish(world.recorded("a"));
         let (recording, _) = world.note("a").unwrap();
         assert!(
-            matches!(&recording, Recording::Failed { problem: FailedProblem::NotTranscribed, reason, .. } if reason.starts_with("Transcription stopped")),
+            matches!(&recording, Recording::Failed { problem: Problem::NotTranscribed, reason, .. } if reason.starts_with("Transcription stopped")),
             "{recording:?}"
         );
         // The id is let go of: the recording can be edited again.
@@ -1824,41 +1660,44 @@ pub(crate) mod tests {
     }
 
     /// A saved recording `id` with audio and a note that says `recording`
-    /// with `text`, handed to the worker again.
+    /// with `text`, asked to be transcribed again while paste is on: the
+    /// job the worker is handed.
     fn again(world: &World, id: &str, recording: &Recording, text: &str) -> Job {
         std::fs::write(world.dir().join(format!("{id}.webm")), "audio").unwrap();
         recordings::write(world.dir(), id, recording, text).unwrap();
-        let duration_ms = world.folder.begin_again(id).unwrap();
-        assert_eq!(duration_ms, Some(recording.duration_ms()));
-        Job {
-            again: true,
-            ..job(id, pasting())
-        }
+        let (work, mut queue) = mpsc::unbounded_channel();
+        let worker = Worker {
+            folder: world.folder.clone(),
+            work,
+        };
+        worker.again(id, Ok(pasting())).unwrap();
+        let Ok(Work::Recording(job)) = queue.try_recv() else {
+            panic!("the retry was not queued");
+        };
+        assert_eq!(job.duration_ms, recording.duration_ms());
+        job
     }
 
     #[test]
-    fn transcribing_again_leaves_the_note_alone_until_the_try_ends() {
+    fn transcribing_again_says_so_in_the_note_keeps_its_text_and_never_pastes() {
         let world = world();
         let old = copied(
             Some("helo"),
-            Some(CopiedProblem::NotPasted),
+            Some(Problem::NotPasted),
             Some("No Accessibility."),
         );
         let job = again(&world, "a", &old, "the old text");
-        // The list shows the retry while the note still holds the previous result.
-        assert_eq!(world.note("a"), Some((old.clone(), "the old text".into())));
+        // The note says the retry, and holds the text it had meanwhile.
         let transcribing = Recording::Transcribing { duration_ms: 4200 };
-        let listed = world.folder.list().unwrap().remove(0);
-        assert_eq!(listed.note, Some(transcribing.clone()));
-        assert_eq!(listed.text, "the old text");
+        assert_eq!(
+            world.note("a"),
+            Some((transcribing, "the old text".into()))
+        );
         // A recording being worked on is neither edited nor queued twice.
         assert!(world.folder.edit("a", "typed").is_err());
         assert_eq!(world.folder.begin_again("a"), Ok(None));
-        // The pill shows the retry too.
-        assert_eq!(world.told(), [outcome("a", transcribing)]);
 
         world.finish(job);
-        assert_eq!(world.told(), [outcome("a", copied(None, None, None))]);
         // Copied, never pasted, though paste is on.
         assert_eq!(
             world.note("a"),
@@ -1868,7 +1707,6 @@ pub(crate) mod tests {
             world.hands.steps(),
             ["transcribe a", &format!("deliver {SAID}")]
         );
-        assert!(!world.folder.list().unwrap()[0].note.as_ref().unwrap().is_busy());
     }
 
     #[test]
@@ -1876,26 +1714,23 @@ pub(crate) mod tests {
         let world = world();
         let old = copied(
             Some("helo"),
-            Some(CopiedProblem::NotPasted),
+            Some(Problem::NotPasted),
             Some("No Accessibility."),
         );
         world.hands.hear("a", || {
             Err(Unheard {
-                problem: FailedProblem::NotTranscribed,
+                problem: Problem::NotTranscribed,
                 message: "The server answered 500: overloaded".into(),
             })
         });
         let job = again(&world, "a", &old, "hello");
         let failed = Recording::Failed {
             duration_ms: 4200,
-            problem: FailedProblem::NotTranscribed,
+            problem: Problem::NotTranscribed,
             reason: "The server answered 500: overloaded".into(),
         };
-        world.told();
         world.finish(job);
-        // The note says the failure, and the outcome is what the note says.
-        assert_eq!(world.note("a"), Some((failed.clone(), "hello".into())));
-        assert_eq!(world.told(), [outcome("a", failed)]);
+        assert_eq!(world.note("a"), Some((failed, "hello".into())));
 
         // A panic is a failure too.
         world.hands.hear("a", || panic!("the model crashed"));
@@ -1904,49 +1739,62 @@ pub(crate) mod tests {
         let (stopped, text) = world.note("a").unwrap();
         assert!(matches!(
             &stopped,
-            Recording::Failed { problem: FailedProblem::NotTranscribed, reason, .. }
+            Recording::Failed { problem: Problem::NotTranscribed, reason, .. }
                 if reason.starts_with("Transcription stopped")
         ));
         assert_eq!(text, "hello");
-        assert_eq!(world.told().pop(), Some(outcome("a", stopped)));
         assert!(world.hands.delivered_nothing());
-        assert!(!world.folder.list().unwrap()[0].note.as_ref().unwrap().is_busy());
     }
 
-    /// The pill follows the latest press alone, so the note is the one
+    /// Once the new text comes back it replaces the old, whatever comes
+    /// after: here the clipboard refuses it, and the note holds it.
+    #[test]
+    fn a_retry_whose_copy_fails_is_failed_with_the_new_text() {
+        let world = world();
+        let job = again(&world, "a", &copied(None, None, None), "the old text");
+        *world.hands.delivers.lock().unwrap() = Some(Err("The clipboard is busy".into()));
+        world.finish(job);
+        assert_eq!(
+            world.note("a"),
+            Some((
+                Recording::Failed {
+                    duration_ms: 4200,
+                    problem: Problem::NotCopied,
+                    reason: "The clipboard is busy".into()
+                },
+                SAID.into()
+            ))
+        );
+    }
+
+    /// The pill shows the newest recording alone, so the note is the one
     /// place an earlier retry's failure can be read.
     #[test]
-    fn a_retry_that_fails_after_a_newer_recording_is_the_latest_is_still_failed_in_its_note() {
+    fn a_retry_that_fails_after_a_newer_recording_is_the_newest_is_still_failed_in_its_note() {
         let world = world();
         world.hands.hear("a", || {
             Err(Unheard {
-                problem: FailedProblem::NotTranscribed,
+                problem: Problem::NotTranscribed,
                 message: "The server answered 500: overloaded".into(),
             })
         });
         let retry = again(&world, "a", &copied(None, None, None), "hello");
         // A new recording stops while the retry waits its turn.
         let newer = world.recorded("b");
-        world.told();
         world.finish(retry);
         assert_eq!(
             world.note("a"),
             Some((
                 Recording::Failed {
                     duration_ms: 4200,
-                    problem: FailedProblem::NotTranscribed,
+                    problem: Problem::NotTranscribed,
                     reason: "The server answered 500: overloaded".into(),
                 },
                 "hello".into()
             ))
         );
-        // Nothing is said over the newer recording.
-        assert_eq!(world.told(), []);
         world.finish(newer);
-        assert_eq!(
-            world.told().pop(),
-            Some(outcome("b", copied(None, None, None)))
-        );
+        assert_eq!(world.note("b").unwrap().0, copied(None, None, None));
     }
 
     #[test]
@@ -1963,33 +1811,31 @@ pub(crate) mod tests {
             problem,
             reason: None,
         };
-        // Each try ends in the note, with the text it had, and as the outcome.
+        // Each try ends in the note, with the text it had.
         let ended = |recording: Recording| {
-            assert_eq!(world.note("a"), Some((recording.clone(), "hello".into())));
-            assert_eq!(world.told().pop(), Some(outcome("a", recording)));
+            assert_eq!(world.note("a"), Some((recording, "hello".into())));
         };
 
         world.hands.hear("a", || said(""));
         let job = again(&world, "a", &old, "hello");
         world.finish(job);
-        ended(kept(KeptProblem::NoSpeech));
+        ended(kept(Problem::NoSpeech));
 
         let mut job = again(&world, "a", &old, "hello");
         job.settings = Ok(no_transcriber());
         world.finish(job);
-        ended(kept(KeptProblem::NoTranscriber));
+        ended(kept(Problem::NoTranscriber));
 
         let mut job = again(&world, "a", &old, "hello");
         job.settings = Err("settings.json could not be read".into());
         world.finish(job);
         ended(Recording::Failed {
             duration_ms: 4200,
-            problem: FailedProblem::NotTranscribed,
+            problem: Problem::NotTranscribed,
             reason: "settings.json could not be read".into(),
         });
 
         assert!(world.hands.delivered_nothing());
-        assert!(!world.folder.list().unwrap()[0].note.as_ref().unwrap().is_busy());
     }
 
     #[test]
@@ -2015,7 +1861,7 @@ pub(crate) mod tests {
             Some((
                 Recording::Kept {
                     duration_ms: 4200,
-                    problem: KeptProblem::Interrupted,
+                    problem: Problem::Interrupted,
                     reason: None
                 },
                 String::new()
@@ -2027,10 +1873,7 @@ pub(crate) mod tests {
 
         // Transcribe, pressed in the reading pane.
         assert_eq!(relaunched.begin_again("a"), Ok(Some(4200)));
-        launch(vec![Work::Recording(Job {
-            again: true,
-            ..job("a", pasting())
-        })]);
+        launch(vec![Work::Recording(job("a", Settings::default()))]);
         assert_eq!(
             world.note("a"),
             Some((copied(None, None, None), SAID.into()))
@@ -2063,7 +1906,6 @@ pub(crate) mod tests {
         assert_eq!(world.folder.begin_again("a"), Ok(Some(0)));
         world.finish(Job {
             duration_ms: 0,
-            again: true,
             ..job("a", Settings::default())
         });
         assert_eq!(world.note("a"), Some((unsaid(), SAID.into())));
@@ -2105,7 +1947,12 @@ pub(crate) mod tests {
         world.hands.log.lock().unwrap().clear();
         world.folder.edit("a", "typed").unwrap();
         world.folder.delete("a").unwrap();
-        assert_eq!(world.hands.log(), ["changed a", "changed a"]);
+        // Neither is a step of a take: an edit carries no note for the pill.
+        assert_eq!(world.hands.log(), ["changed a", "changed a: gone"]);
+        // Nor does the note an edit gives audio that had none.
+        std::fs::write(world.dir().join("b.webm"), "audio").unwrap();
+        world.folder.edit("b", "typed").unwrap();
+        assert_eq!(world.hands.log().last().unwrap(), "changed b");
     }
 
     #[test]
@@ -2188,7 +2035,7 @@ pub(crate) mod tests {
         world.run(vec![]);
         let interrupted = |duration_ms| Recording::Kept {
             duration_ms,
-            problem: KeptProblem::Interrupted,
+            problem: Problem::Interrupted,
             reason: None,
         };
         assert_eq!(world.note("a"), Some((interrupted(900), String::new())));
@@ -2213,77 +2060,8 @@ pub(crate) mod tests {
         );
     }
 
-    /// The pill shows the latest press, so an earlier recording that
-    /// finishes later says nothing over a newer one, or over a newer
-    /// press's failure. Nothing said is kept to say again.
     #[test]
-    fn only_the_latest_press_is_an_outcome_and_each_step_is_said_once() {
-        let world = world();
-        let transcribing = || Recording::Transcribing { duration_ms: 4200 };
-        let first = world.recorded("a");
-        assert_eq!(world.told(), [outcome("a", transcribing())]);
-        // The next press left no recording.
-        let failure = NotRecorded {
-            name: NotRecordedName::NotStarted,
-            message: "Microphone access is off".into(),
-            ended: None,
-        };
-        world.folder.unrecorded(failure.clone());
-        world.finish(first);
-        assert_eq!(world.told(), [Some(Outcome::Failed { failure })]);
-        assert_eq!(world.note("a").unwrap().0, copied(None, None, None));
-
-        // Two recordings wait: the newer is the latest from the moment it stops.
-        let (second, third) = (world.recorded("b"), world.recorded("c"));
-        world.run(vec![Work::Recording(second), Work::Recording(third)]);
-        assert_eq!(
-            world.told(),
-            [
-                outcome("b", transcribing()),
-                outcome("c", transcribing()),
-                outcome("c", copied(None, None, None)),
-            ]
-        );
-
-        // Deleting an older recording says nothing; deleting the latest
-        // leaves nothing to say, and only once.
-        world.folder.delete("b").unwrap();
-        assert_eq!(world.told(), []);
-        world.folder.delete("c").unwrap();
-        world.folder.delete("c").unwrap();
-        assert_eq!(world.told(), [None]);
-    }
-
-    #[test]
-    fn a_new_take_clears_the_last_outcome_unless_its_recording_is_still_with_the_worker() {
-        let world = world();
-        let job = world.recorded("a");
-        world.told();
-        // The next take starts while the worker has the last one: it stays
-        // the latest, and goes on saying what becomes of it.
-        world.folder.record("b");
-        assert_eq!(world.told(), []);
-        world.folder.discard("b").unwrap();
-        world.finish(job);
-        assert_eq!(
-            world.told().pop(),
-            Some(outcome("a", copied(None, None, None)))
-        );
-        // Finished: the next take clears it, as it clears a failure.
-        world.folder.record("c");
-        assert_eq!(world.told(), [None]);
-        world.folder.unrecorded(NotRecorded {
-            name: NotRecordedName::NotStarted,
-            message: "Microphone access is off".into(),
-            ended: None,
-        });
-        world.told();
-        world.folder.record("d");
-        assert_eq!(world.told(), [None]);
-    }
-
-    #[test]
-    fn a_refused_retry_is_said_as_a_failure_and_a_second_press_of_transcribe_changes_nothing() {
+    fn a_refused_retry_is_answered_why_and_a_second_press_of_transcribe_changes_nothing() {
         let world = world();
         let (work, mut queue) = mpsc::unbounded_channel();
         let worker = Worker {
@@ -2291,25 +2069,22 @@ pub(crate) mod tests {
             work,
         };
         // A note with no audio.
-        recordings::write(world.dir(), "b", &copied(None, None, None), "hello").unwrap();
-        worker.again("b", Ok(Settings::default()));
-        let failure = NotRecorded {
-            name: NotRecordedName::NotTranscribedAgain,
-            message: "This recording has no audio to transcribe.".into(),
-            ended: None,
-        };
-        assert_eq!(world.told(), [Some(Outcome::Failed { failure })]);
+        let old = (copied(None, None, None), "hello".to_string());
+        recordings::write(world.dir(), "b", &old.0, &old.1).unwrap();
+        assert_eq!(
+            worker.again("b", Ok(Settings::default())),
+            Err("This recording has no audio to transcribe.".into())
+        );
+        assert_eq!(world.note("b"), Some(old));
         assert!(queue.try_recv().is_err());
 
         std::fs::write(world.dir().join("a.webm"), "audio").unwrap();
-        worker.again("a", Ok(Settings::default()));
-        // Pressed again before the first is done: left to it, and not said.
-        worker.again("a", Ok(Settings::default()));
-        let transcribing = Recording::Transcribing { duration_ms: 0 };
-        assert_eq!(world.told(), [outcome("a", transcribing)]);
+        assert_eq!(worker.again("a", Ok(Settings::default())), Ok(()));
+        // Pressed again before the first is done: left to it.
+        assert_eq!(worker.again("a", Ok(Settings::default())), Ok(()));
         assert!(matches!(
             queue.try_recv(),
-            Ok(Work::Recording(job)) if job.again && job.id == "a"
+            Ok(Work::Recording(job)) if job.id == "a"
         ));
         assert!(queue.try_recv().is_err(), "queued once");
     }

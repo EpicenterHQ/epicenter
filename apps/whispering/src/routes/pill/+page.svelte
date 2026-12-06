@@ -1,29 +1,31 @@
 <!--
 	The floating pill: a take seen from any app, in one line. Its small,
 	transparent window never takes focus (`pill.rs`). It hears the
-	microphone and the latest outcome from Rust (`dictation.svelte.ts`) and
-	presses the microphone itself, so it works whatever the main window is
-	doing; the main window sends it nothing.
+	microphone and each step of a recording from Rust
+	(`dictation.svelte.ts`), and presses the microphone itself, so it works
+	whatever the main window is doing; the main window sends it nothing.
 
 	It shows only while something is happening. Recording: the clock, the
-	level, Cancel and Stop. A held key shows "Release" until letting go
-	stops the take. The pill then shows saving, transcribing, cleaning up,
-	and how the take ended, in the words `showOutcome` gives every screen: a
-	few words, and under them the reason when there is one. A clean delivery
-	steps aside after a moment, because the text is its own confirmation;
-	one that went out another way than asked, or had nothing to transcribe,
-	stays long enough to read; a step that failed stays until clicked or the
-	next take, so it is not missed. Clicking the pill opens Whispering: at the microphone settings
-	while it says No sound, else at the take's recording, where the reason
-	is in full with its fix, else at the fix, else at Home.
+	level, Cancel and Stop. The pill then shows saving, transcribing,
+	cleaning up, and how the take ended, in the words `showResult` gives
+	every screen: a few words, and under them the reason when there is one.
+	A take under way comes first; then a press that made no recording, which
+	is why the microphone is idle; then the newest recording's last step. A
+	clean delivery steps aside after a moment, because the text is its own
+	confirmation; one that went out another way than asked, or had
+	nothing to transcribe, stays long enough to read; a step that failed
+	stays until clicked or the next take, so it is not missed. Clicking the
+	pill opens Whispering: at the microphone settings while it says No
+	sound, else at the take's recording, where the reason is in full with
+	its fix, else at the fix, else at Home.
 
 	`Pill.svelte` draws it; this page decides when it shows and what a
 	click does.
 -->
 <script lang="ts">
-	import { dictation } from '#lib/dictation.svelte.ts';
+	import { dictation, watchPill } from '#lib/dictation.svelte.ts';
 	import { commands } from '#lib/bindings.gen.ts';
-	import { type Shown, showOutcome } from '#lib/take-result.ts';
+	import { type Shown, showFailure, showResult } from '#lib/take-result.ts';
 	import Pill from '../Pill.svelte';
 
 	/**
@@ -32,40 +34,36 @@
 	 */
 	const HOLD_MS: Partial<Record<Shown['tone'], number>> = { good: 900, warn: 6000 };
 
-	const outcome = $derived(dictation.outcome());
+	const pill = watchPill();
 	const take = $derived(dictation.take());
-
-	const shown = $derived(outcome ? showOutcome(outcome) : undefined);
-	/** The outcome as text, to tell one from the next: each arrives as a new object. */
-	const said = $derived(JSON.stringify(outcome));
+	const result = $derived(pill.result());
+	const shown = $derived(
+		result && ('note' in result ? showResult(result.note) : showFailure(result)),
+	);
 	const holdMs = $derived(shown && HOLD_MS[shown.tone]);
 
-	/** The last outcome whose moment has passed, or that was clicked. */
-	let retired = $state<string>();
+	// Each result arrives as a new object, so one that reads as the last did
+	// gets its own moment.
 	$effect(() => {
-		const saying = said;
-		// A new outcome is unsaid, even one that reads as the last one did.
-		retired = undefined;
-		if (holdMs === undefined) return;
-		const timer = setTimeout(() => (retired = saying), holdMs);
+		if (!result || holdMs === undefined) return;
+		const timer = setTimeout(pill.retire, holdMs);
 		return () => clearTimeout(timer);
 	});
 
-	const hidden = $derived(take.kind === 'idle' && (!outcome || retired === said));
+	const hidden = $derived(take.kind === 'idle' && !shown);
 	$effect(() => void commands.pillShow(!hidden));
 
 	const silent = $derived(take.kind === 'listening' && take.silent);
 
 	function open() {
 		if (silent) return void commands.mainShow('/settings/microphone');
-		const ended = take.kind === 'idle' ? outcome : undefined;
-		// The window says the rest, so the pill has said its part.
-		if (ended && shown?.tone !== 'busy') retired = said;
 		void commands.mainShow(
-			ended?.kind === 'recording'
-				? `/recordings?id=${encodeURIComponent(ended.id)}`
-				: (ended && shown?.fix?.href) || '/',
+			result && 'note' in result
+				? `/recordings?id=${encodeURIComponent(result.id)}`
+				: shown?.fix?.href || '/',
 		);
+		// The window says the rest, so the pill has said its part.
+		if (shown && shown.tone !== 'busy') pill.retire();
 	}
 </script>
 

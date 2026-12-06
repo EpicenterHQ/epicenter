@@ -7,7 +7,7 @@
 -->
 <script lang="ts">
 	import { Badge } from '#lib/components/ui/badge/index.ts';
-	import { type Listed, showOutcome, showResult } from '#lib/take-result.ts';
+	import { type Listed, showFailure, showResult } from '#lib/take-result.ts';
 	import { FAILURE_SAMPLES, RECORDING_SAMPLES, type RecordingSample, takeSamples } from '#lib/take-result-samples.ts';
 	import Pill from '../Pill.svelte';
 	import Page from './Page.svelte';
@@ -36,7 +36,7 @@
 	/** What each sample shows: every recording, then every take that made none. */
 	const shownSamples = [
 		...RECORDING_SAMPLES.map((sample) => ({ label: sample.label, shown: showResult(sample.recording), sample })),
-		...FAILURE_SAMPLES.map(({ label, outcome }) => ({ label, shown: showOutcome(outcome), sample: undefined })),
+		...FAILURE_SAMPLES.map(({ label, failure }) => ({ label, shown: showFailure(failure), sample: undefined })),
 	];
 </script>
 

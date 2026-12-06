@@ -17,7 +17,11 @@ import type { WindowActionName } from './actions';
 import type { Microphone, Need } from './bindings.gen.ts';
 
 export type DictationView = {
-	/** The microphone now: its level and whether it hears only silence are on it while it listens. */
+	/**
+	 * The microphone now: its level and whether it hears only silence are on
+	 * it while it listens, and why the last press made no recording once it
+	 * is idle.
+	 */
 	take(): Microphone;
 	/**
 	 * The shortcut that starts and stops a take from any app, as a person
@@ -30,7 +34,7 @@ export type DictationView = {
 	 */
 	needs(): Need[];
 
-	/** Run a window action by name. It answers nothing: a take's failure is its outcome. */
+	/** Run a window action by name. It answers nothing: a take's failure is on the microphone. */
 	perform(name: WindowActionName): void;
 };
 

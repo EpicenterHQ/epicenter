@@ -1,13 +1,20 @@
 /**
  * One of everything a recording can show, as plain data, for the
  * development page of every state (`States.svelte`). The recordings are
- * keyed by status and problem (`ByProblem`), and the other tables by their
- * types, so a new status, problem, failure or step of a take does not
- * compile until it has a sample here, and then it is on the page.
+ * keyed by status, and the other tables by their types, so a new status,
+ * failure or step of a take does not compile until it has a sample here,
+ * and then it is on the page. Which problems a status is shown with is
+ * this table's own list of what the worker writes: the type allows any.
  */
 
-import type { Ended, Microphone, NotRecordedName } from './bindings.gen.ts';
-import type { ByProblem, Outcome, Recording } from './take-result';
+import type {
+	Ended,
+	Microphone,
+	NotRecorded,
+	NotRecordedName,
+	Problem,
+} from './bindings.gen.ts';
+import type { Recording, Status } from './take-result';
 
 const TEXT = 'Remind me to send the invoice before Friday.';
 
@@ -22,8 +29,8 @@ const ended = (rest: Rest): Record<Ended, Rest> => ({
 	DiskFull: rest,
 });
 
-/** Every status and problem, each as dictation would make it. */
-const RECORDINGS: ByProblem<Rest> = {
+/** Every status, with each problem dictation makes it with. */
+const RECORDINGS: Record<Status, Partial<Record<Problem | 'none', Rest>>> = {
 	transcribing: { none: {} },
 	cleaning: { none: { text: TEXT } },
 	pasted: {
@@ -98,13 +105,10 @@ const FAILURES: {
 		{ message: 'No space left on the disk' },
 		{ message: 'No space left on the disk', ended: 'DiskFull' },
 	],
-	NotTranscribedAgain: [
-		{ message: 'This recording has no audio to transcribe.' },
-	],
 };
 
 /** A take that made no recording, and what to call it on the page. */
-type FailureSample = { label: string; outcome: Outcome };
+type FailureSample = { label: string; failure: NotRecorded };
 
 /** Every failure that makes no recording. */
 export const FAILURE_SAMPLES: FailureSample[] = Object.entries(
@@ -113,10 +117,7 @@ export const FAILURE_SAMPLES: FailureSample[] = Object.entries(
 	failures.map(({ message, ended = null }, index) => ({
 		label: failures.length > 1 ? `${name} (${index + 1})` : name,
 		// The table's keys are the failure's own names.
-		outcome: {
-			kind: 'failed',
-			failure: { name: name as NotRecordedName, message, ended },
-		},
+		failure: { name: name as NotRecordedName, message, ended },
 	})),
 );
 

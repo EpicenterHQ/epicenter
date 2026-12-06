@@ -216,7 +216,7 @@ fn main_show<R: Runtime>(app: AppHandle<R>, href: Option<String>) {
 }
 
 /// Every command a window can call, and what the page shares with Rust as
-/// types: the microphone's state and event, the `outcome` event, the note's
+/// types: the microphone's state and event, the note's
 /// `Recording`, the `recordings-changed` event, cleanup's built-in prompt,
 /// and `Settings` with its defaults. This one list is both what `main` registers and what
 /// `src/lib/bindings.gen.ts` is generated from, so a command cannot
@@ -253,10 +253,8 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             paste::paste_ask::<tauri::Wry>,
         ])
         .typ::<worker::RecordingChanged>()
-        .typ::<worker::Outcome>()
         .constant("RECORDINGS_CHANGED", worker::RECORDINGS_CHANGED)
         .constant("MICROPHONE", microphone::MICROPHONE)
-        .constant("OUTCOME", worker::OUTCOME)
         .constant("HEARD", microphone::HEARD)
         .constant("MAIN_NAVIGATE", MAIN_NAVIGATE)
         .constant("DEFAULT_CLEANUP_PROMPT", cleanup::DEFAULT_PROMPT)
