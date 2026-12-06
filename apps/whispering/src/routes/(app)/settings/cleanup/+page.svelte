@@ -10,10 +10,10 @@
 	`TextFileEditor`.
 -->
 <script lang="ts">
-	import { Button } from '@epicenter/ui/button';
-	import { Input } from '@epicenter/ui/input';
-	import { Switch } from '@epicenter/ui/switch';
-	import { toastOnError } from '@epicenter/ui/toast-on-error';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Switch } from '#lib/components/ui/switch/index.ts';
+	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 	import { runMutation } from 'wellcrafted/query';

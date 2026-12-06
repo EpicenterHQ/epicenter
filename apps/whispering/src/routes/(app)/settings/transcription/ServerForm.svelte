@@ -7,9 +7,9 @@
 	one is kept for the address's server, the field says so instead.
 -->
 <script lang="ts">
-	import { Button } from '@epicenter/ui/button';
-	import { Input } from '@epicenter/ui/input';
-	import { toastOnError } from '@epicenter/ui/toast-on-error';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
 	import { toast } from 'svelte-sonner';
 	import { originOf, PRESETS } from '#lib/transcription-server.ts';
 	import { createQuery } from '@tanstack/svelte-query';

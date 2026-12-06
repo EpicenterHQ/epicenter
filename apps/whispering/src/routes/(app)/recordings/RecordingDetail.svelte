@@ -9,14 +9,14 @@
 	that fails says so beside the text, which stays, with Retry.
 -->
 <script lang="ts">
-	import * as Alert from '@epicenter/ui/alert';
-	import { Button } from '@epicenter/ui/button';
-	import { confirmationDialog } from '@epicenter/ui/confirmation-dialog';
-	import { CopyButton } from '@epicenter/ui/copy-button';
-	import { IconButton } from '@epicenter/ui/icon-button';
-	import { Spinner } from '@epicenter/ui/spinner';
-	import { Textarea } from '@epicenter/ui/textarea';
-	import { toastOnError } from '@epicenter/ui/toast-on-error';
+	import * as Alert from '#lib/components/ui/alert/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { confirmationDialog } from '#lib/components/ui/confirmation-dialog/index.ts';
+	import { CopyButton } from '#lib/components/ui/copy-button/index.ts';
+	import { IconButton } from '#lib/components/ui/icon-button/index.ts';
+	import { Spinner } from '#lib/components/ui/spinner/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import { convertFileSrc } from '@tauri-apps/api/core';

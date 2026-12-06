@@ -6,9 +6,9 @@
 	granted the row says so and offers the place to grant it.
 -->
 <script lang="ts">
-	import { Button } from '@epicenter/ui/button';
-	import { Switch } from '@epicenter/ui/switch';
-	import { toastOnError } from '@epicenter/ui/toast-on-error';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Switch } from '#lib/components/ui/switch/index.ts';
+	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { runMutation } from 'wellcrafted/query';
 	import { commands, type Settings } from '#lib/bindings.gen.ts';

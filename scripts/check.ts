@@ -19,5 +19,4 @@ await $`bun run test`;
 await $`bun x knip --no-progress`;
 await $`bun run check:doc-paths`;
 await $`bun run check:catalog-pins`;
-await $`bun run check:ui-boundary`;
 await $`bun run check:boot-purity`;

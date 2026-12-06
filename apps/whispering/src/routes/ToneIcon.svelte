@@ -7,8 +7,8 @@
 	is another colour. Give it a `size-*`; an alert sizes it itself.
 -->
 <script lang="ts">
-	import { Spinner } from '@epicenter/ui/spinner';
-	import { cn } from '@epicenter/ui/utils';
+	import { Spinner } from '#lib/components/ui/spinner/index.ts';
+	import { cn } from '#lib/components/ui/utils.ts';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import type { Shown } from '#lib/take-result.ts';
 

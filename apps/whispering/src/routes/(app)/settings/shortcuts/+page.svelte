@@ -6,12 +6,12 @@
 	The last setting controls whether the system opens Whispering at login.
 -->
 <script lang="ts">
-	import { toastOnError } from '@epicenter/ui/toast-on-error';
+	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 	import { runMutation } from 'wellcrafted/query';
 	import type { Settings } from '#lib/bindings.gen.ts';
-	import { Switch } from '@epicenter/ui/switch';
+	import { Switch } from '#lib/components/ui/switch/index.ts';
 	import {
 		autostartMutations,
 		autostartQueries,

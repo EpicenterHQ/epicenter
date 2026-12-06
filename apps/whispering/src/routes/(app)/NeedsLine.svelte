@@ -4,7 +4,7 @@
 	all is set.
 -->
 <script lang="ts">
-	import { Button } from '@epicenter/ui/button';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import { getDictation } from '#lib/dictation-view.ts';
 

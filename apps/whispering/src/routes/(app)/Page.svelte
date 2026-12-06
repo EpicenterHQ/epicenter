@@ -7,7 +7,7 @@
 	reading pane each scroll on their own.
 -->
 <script lang="ts">
-	import { cn } from '@epicenter/ui/utils';
+	import { cn } from '#lib/components/ui/utils.ts';
 	import type { Snippet } from 'svelte';
 	import PageHeader from './PageHeader.svelte';
 

@@ -4,8 +4,8 @@
 	where dictation still needs something carries a mark.
 -->
 <script lang="ts">
-	import { Separator } from '@epicenter/ui/separator';
-	import { cn } from '@epicenter/ui/utils';
+	import { Separator } from '#lib/components/ui/separator/index.ts';
+	import { cn } from '#lib/components/ui/utils.ts';
 	import { page } from '$app/state';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { SETTINGS_SECTIONS } from '../navigation';

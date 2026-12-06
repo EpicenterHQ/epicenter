@@ -140,7 +140,7 @@ Choose the owner before declaring state or extracting a handler:
 - For string attributes that combine plain text with expressions, use Svelte quoted interpolation (`label="Loading {name}"`, `href="/users/{id}"`) instead of a JavaScript template literal attribute. Keep expression attributes for non-string values, callbacks, objects, booleans, and cases where the entire attribute is a computed JavaScript expression.
 - For file editor views, preserve unfinished edits and give the person a way to repair invalid content. See [file editor views](references/component-ui-patterns.md#file-editor-views).
 - Keep simple component props inline. Use named `Props` only when a wrapper, generic relationship, exported contract, or native DOM type composition earns it. Push large view-mode branches into focused child components. Read [component and UI patterns](references/component-ui-patterns.md).
-- Use local `@epicenter/ui` loading, empty, pending, and tooltip components before ad hoc markup.
+- Use the app's own loading, empty, pending, and tooltip components before ad hoc markup.
 
 ## SvelteKit in Whispering
 
@@ -153,4 +153,4 @@ Whispering is the only SvelteKit app. `apps/whispering` is on SvelteKit 3: its K
 - Read [query-layer](../query-layer/SKILL.md) for mutation arguments and shared options; read [mutation lifecycle](../query-layer/references/mutation-lifecycle.md) for callback ownership, ordering, admission guards, and retained variables.
 - Read [mutation examples](references/mutation-examples.md) for complete async buttons, local exports, direct `await`, and the point at which an interaction needs a mutation.
 - Read [Input ownership](references/input-ownership.md) for native controls, reactive drafts, commit-on-blur, submission cleanup, or proxy and snapshot choices.
-- Read [Component and UI patterns](references/component-ui-patterns.md) when a change touches `@epicenter/ui` imports, `$props` typing, `$bindable`, function bindings, snippets, DOM attachments, dialog ownership, view boundaries, repetitive markup, single-use helper inlining, loading or empty states, derivation from an existing owner, or template text gotchas.
+- Read [Component and UI patterns](references/component-ui-patterns.md) when a change touches component imports, `$props` typing, `$bindable`, function bindings, snippets, DOM attachments, dialog ownership, view boundaries, repetitive markup, single-use helper inlining, loading or empty states, derivation from an existing owner, or template text gotchas.

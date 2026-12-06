@@ -8,9 +8,9 @@
 	microphone, so switching takes one click and never a trip to Settings.
 -->
 <script lang="ts">
-	import * as Select from '@epicenter/ui/select';
-	import { toastOnError } from '@epicenter/ui/toast-on-error';
-	import { cn } from '@epicenter/ui/utils';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
+	import { cn } from '#lib/components/ui/utils.ts';
 	import MicIcon from '@lucide/svelte/icons/mic';
 	import type { Input } from '@epicenter/recorder/native';
 	import { createQuery } from '@tanstack/svelte-query';

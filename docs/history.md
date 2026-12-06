@@ -936,3 +936,9 @@ See: a7d845ba4f, #2833.
 Reopen if: a caller must stream audio in or follow a long action's progress, which adds update lines before the answer; or a caller cannot run a command, which is when an HTTP or MCP surface earns its risk.
 
 See: #2835.
+
+## 2026-12-06 · ui · adopted · Whispering owns its components, and `@epicenter/ui` and `@epicenter/ai` are gone
+
+`packages/ui` held shadcn-svelte source as a workspace package, with a script that checked it against upstream snapshots and a check that policed its import boundary; `packages/ai` held a model picker and an OpenAI-compatible client. Whispering was the only user of the first, and nothing imported the second. We moved the components Whispering uses into `apps/whispering/src/lib/components/ui`, where shadcn-svelte means them to live, and deleted both packages, the unused components, the upstream snapshots and the boundary check. We gave up one place to fix a component for several apps, which no second app was using: a home's apps already keep their own copies.
+
+Reopen if: a second app in this repository needs the same components and must not drift from Whispering's, which is when a shared copy earns its boundary again.

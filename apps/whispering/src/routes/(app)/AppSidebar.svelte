@@ -4,7 +4,7 @@
 	something set there; Home says what.
 -->
 <script lang="ts">
-	import * as Sidebar from '@epicenter/ui/sidebar';
+	import * as Sidebar from '#lib/components/ui/sidebar/index.ts';
 	import { page } from '$app/state';
 	import studioMicrophone from '#lib/assets/studio-microphone.png';
 	import { getDictation } from '#lib/dictation-view.ts';

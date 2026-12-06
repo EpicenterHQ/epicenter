@@ -5,7 +5,7 @@
 	shortcut is let go, so pressing the old keys starts nothing.
 -->
 <script lang="ts">
-	import { Button } from '@epicenter/ui/button';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { runMutation } from 'wellcrafted/query';
 	import { queryClient, shortcutsMutations } from '#lib/queries.ts';

@@ -12,8 +12,8 @@
 	pill's small window could not hold.
 -->
 <script lang="ts">
-	import { Spinner } from '@epicenter/ui/spinner';
-	import { cn } from '@epicenter/ui/utils';
+	import { Spinner } from '#lib/components/ui/spinner/index.ts';
+	import { cn } from '#lib/components/ui/utils.ts';
 	import SquareIcon from '@lucide/svelte/icons/square';
 	import XIcon from '@lucide/svelte/icons/x';
 	import type { Microphone } from '#lib/bindings.gen.ts';

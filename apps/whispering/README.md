@@ -769,10 +769,15 @@ apply again so the model cannot undo them.
   Refused: every section in the sidebar, which made it read as a control
   panel, and one long settings page, which no fix can link into.
 - **Whispering keeps its own colors, the navy it had through version 7.**
-  `src/app.css` sets them over the shared theme: a deep blue page, cards a
-  step lighter, borders a faint line. Only colors differ; the components,
-  the radius and the fonts are the shared ones. Refused: the shared
-  graphite, on which this app's flat pages read as grey and unfinished.
+  `src/app.css` sets them: a deep blue page, cards a step lighter, borders
+  a faint line. Refused: the graphite the components came with, on which
+  this app's flat pages read as grey and unfinished.
+- **Whispering owns its components, in `src/lib/components/ui`**
+  (2026-12-06). They are copied shadcn-svelte source, edited here like any
+  file in the app; [their guide](src/lib/components/ui/README.md) says how
+  to use them. They were the `@epicenter/ui` workspace package while
+  Whispering was its only user. Refused: keeping the package for a second
+  app that did not exist.
 - **The frame is the window, and a page scrolls inside it.** The sidebar
   frame is pinned to the window's edges and is its one `<main>`; `Page`
   is the one element that scrolls on Home and Settings, and Recordings

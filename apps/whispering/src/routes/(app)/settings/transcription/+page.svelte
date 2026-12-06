@@ -4,8 +4,8 @@
 	one transcribes. The language dictated in applies to either.
 -->
 <script lang="ts">
-	import * as Select from '@epicenter/ui/select';
-	import { toastOnError } from '@epicenter/ui/toast-on-error';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { runMutation } from 'wellcrafted/query';
 	import { LANGUAGES } from '#lib/languages.ts';

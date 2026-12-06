@@ -50,7 +50,7 @@ This principle applies to all elements where the styling doesn't conflict with t
 
 ## Tailwind Best Practices
 
-- Use `cn()` from `@epicenter/ui/utils` in apps and `../utils.js` inside the UI package for combining classes conditionally
+- Use `cn()` from the app's `components/ui/utils.ts` for combining classes conditionally
 - Prefer utility classes over custom CSS for local layout and state
 - Prefer shared scale and semantic-token utilities over arbitrary bracketed values and raw colors
 - Use `tailwind-variants` for component variant systems
@@ -59,7 +59,7 @@ This principle applies to all elements where the styling doesn't conflict with t
 
 ## Shared Primitive Overrides
 
-When styling a local `@epicenter/ui` primitive, use `ui-design`'s component-system reference. Tailwind classes on shared primitives should usually express parent layout or product state, not redefine the primitive's visual budget.
+When styling one of the app's own primitives, use `ui-design`'s component-system reference. Tailwind classes on shared primitives should usually express parent layout or product state, not redefine the primitive's visual budget.
 
 Good primitive overrides:
 
