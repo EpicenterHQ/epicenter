@@ -1,12 +1,11 @@
 # Epicenter Component-System Collapse
 
 This reference owns the smell and ownership decisions that collapse app-local
-UI into the product's component system. Monorepo apps use `@epicenter/ui`;
-personal apps own copied components. For the exact monorepo catalog, import
-boundary, loading and empty-state guidance, tooltip API, composition ladder,
-vendored-fork differences, and update workflow, read the authoritative
-[`packages/ui/README.md`](../../../../packages/ui/README.md). Do not copy that
-package guide into this reference.
+UI into the product's component system. Every app owns
+its components, copied from shadcn-svelte. For Whispering's catalog, imports,
+loading and empty-state guidance, and tooltip API, read
+[Whispering's components guide](../../../../apps/whispering/src/lib/components/ui/README.md). Do not copy
+that guide into this reference.
 
 ## Collapse Smells
 
@@ -63,16 +62,15 @@ Keep a composition in the app when it owns app-specific data, persistence,
 policy, workflow, or product meaning. Its styling should still compose shared
 primitives rather than rebuilding them.
 
-For monorepo consumers, move a shape into `packages/ui` when it is stable and
-visual and either:
+Move a shape into the app's own components when it is stable and visual and
+either:
 
-- several apps need the same product concept; or
+- several screens need the same product concept; or
 - it owns an accessibility or interaction contract that should not be
   reimplemented locally.
 
 Do not promote speculative reuse. Do not keep a reusable visual contract local
-merely because the first consumer happened to live in one app.
+merely because the first consumer happened to live in one screen.
 
-When a shape moves into `packages/ui`, follow the package guide instead of
-inventing a parallel import, variant, overlay, or vendoring rule. Run
-`bun run check:ui-boundary` after changing package imports or app configuration.
+When a shape moves into the app's components, follow that folder's guide
+instead of inventing a parallel import, variant, or overlay rule.

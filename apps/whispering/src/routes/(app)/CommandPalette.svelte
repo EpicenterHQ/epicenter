@@ -1,6 +1,6 @@
 <script lang="ts">
-	import * as Command from '@epicenter/ui/command';
-	import * as Dialog from '@epicenter/ui/dialog';
+	import * as Command from '#lib/components/ui/command/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import MicIcon from '@lucide/svelte/icons/mic';
 	import XIcon from '@lucide/svelte/icons/x';

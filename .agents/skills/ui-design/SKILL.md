@@ -1,6 +1,6 @@
 ---
 name: ui-design
-description: Design and review Epicenter interfaces while collapsing local UI primitives into the established component system. Use when co-designing, exploring comparable apps, turning a feature idea into Svelte UI, or changing `packages/ui`, not for a tiny CSS repair.
+description: Design and review Epicenter interfaces while collapsing local UI primitives into the established component system. Use when co-designing, exploring comparable apps, turning a feature idea into Svelte UI, or changing an app's own components, not for a tiny CSS repair.
 metadata:
   author: epicenter
   version: '1.0'
@@ -14,9 +14,9 @@ composition and collapsing local markup, arbitrary styling, and duplicated
 visual contracts into the established component system, except where
 app-specific behavior or a load-bearing interaction earns the custom shape.
 
-The existing screen is evidence, not a structure to reproduce. Monorepo apps
-use public `@epicenter/ui` imports. Personal apps in an Epicenter own copied
-components and theme CSS, and can use the home palette or their own colors. Treat
+The existing screen is evidence, not a structure to reproduce. Every app owns
+its components and theme CSS: Whispering in `src/lib/components/ui`, personal
+apps in an Epicenter in their own copy, with the home palette or their own colors. Treat
 shadcn-svelte as the upstream component and pattern source.
 
 ## Canonical Path
@@ -82,8 +82,8 @@ workflow, hierarchy, product meaning, brand posture, or a plausibly load-bearing
 detail.
 
 Keep custom UI app-local when it owns app-specific behavior or product meaning.
-For monorepo consumers, move a stable visual contract into `packages/ui` when
-several apps need it or it owns an accessibility or interaction contract.
+Move a stable visual contract into the app's own components when several
+screens need it or it owns an accessibility or interaction contract.
 
 ## Emphasis and theme coherence
 
@@ -153,7 +153,7 @@ details that serve the chosen direction.
 - Read [references/component-system.md](references/component-system.md) for every
   meaningful Epicenter product UI implementation or review. It owns collapse
   smells and exceptions, then routes exact component and package mechanics to
-  the authoritative `packages/ui` guide.
+  the app's own components guide.
 - Read [references/anti-slop-tells.md](references/anti-slop-tells.md) for public,
   marketing, docs, portfolio-like, or highly polished work where templated output
   is a material risk.

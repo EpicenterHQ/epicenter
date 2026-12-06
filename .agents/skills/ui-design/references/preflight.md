@@ -17,10 +17,8 @@ Observed:
 
 Foundation:
   Imports follow the app's established component boundary described in ui-design.
-  Monorepo consumers import public @epicenter/ui subpaths, never
-  packages/ui/src or copied stock $lib/components/ui primitives.
-  For these consumers, shadcn-svelte is upstream source rather than
-  an app import path. Personal apps use their owned, copied components.
+  Each app imports its own copied components; shadcn-svelte is the
+  upstream source, never an import path.
   Does not create a one-off primitive when a local one exists.
   Preserves explicit user constraints; challenges incidental choices left open.
   Where the person has left markup and styling open, does not preserve
@@ -71,8 +69,7 @@ System coherence:
   Repeated visual contracts have an owner in the established component system.
   Promote repeated visual contracts to a semantic token, component variant,
   or stable primitive when they meet the component-system ownership criteria.
-  Monorepo consumers share through packages/ui; personal apps consolidate
-  repetition within their owned components.
+  Apps consolidate repetition within their owned components.
 
 Hierarchy and density:
   The primary action or reading path is obvious.

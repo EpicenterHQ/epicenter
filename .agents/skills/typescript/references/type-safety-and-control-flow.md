@@ -37,7 +37,7 @@ function isWorkspaceHandle(value: unknown): value is WorkspaceHandle {
 
 ### Cross-package brands: `Symbol.for`, never `Symbol`
 
-When two copies of a package can create and inspect the same value, `Symbol('name')` gives each copy a different key. Use `Symbol.for` with a namespaced key if those copies must agree. For a live example of the same identity requirement, [the sidebar context](../../../../packages/ui/src/sidebar/context.svelte.ts) uses `Symbol.for(SYMBOL_KEY)` for both `setContext` and `getContext`.
+When two copies of a package can create and inspect the same value, `Symbol('name')` gives each copy a different key. Use `Symbol.for` with a namespaced key if those copies must agree. For a live example of the same identity requirement, [the sidebar context](../../../../apps/whispering/src/lib/components/ui/sidebar/context.svelte.ts) uses `Symbol.for(SYMBOL_KEY)` for both `setContext` and `getContext`.
 
 The context setters and readers use the same registered key. `SidebarState` and `SidebarStateProps` are declared in the linked module; this excerpt keeps the complete setter and reader:
 

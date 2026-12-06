@@ -7,11 +7,11 @@
 	list. In a narrow window the list fills it, and a row opens in its place.
 -->
 <script lang="ts">
-	import { Button } from '@epicenter/ui/button';
-	import * as Empty from '@epicenter/ui/empty';
-	import { Input } from '@epicenter/ui/input';
-	import { Spinner } from '@epicenter/ui/spinner';
-	import { cn } from '@epicenter/ui/utils';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Empty from '#lib/components/ui/empty/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Spinner } from '#lib/components/ui/spinner/index.ts';
+	import { cn } from '#lib/components/ui/utils.ts';
 	import ListIcon from '@lucide/svelte/icons/list';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { goto } from '$app/navigation';

@@ -6,8 +6,8 @@
 	brings it back.
 -->
 <script lang="ts">
-	import { Button } from '@epicenter/ui/button';
-	import { Progress } from '@epicenter/ui/progress';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Progress } from '#lib/components/ui/progress/index.ts';
 	import DownloadIcon from '@lucide/svelte/icons/download';
 
 	let {

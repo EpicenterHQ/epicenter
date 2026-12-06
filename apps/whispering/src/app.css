@@ -1,13 +1,59 @@
 /*
-  Whispering's stylesheet: the shared Epicenter styles, then Whispering's
-  own colors over them. The colors are the navy Whispering had through
-  version 7: a deep blue page, cards a step lighter, near-white buttons in
-  the dark, and borders that are a faint line and never a grey box. Only
-  colors differ from the shared theme; the radius and the fonts stay. The
-  dark sidebar is navy too, a step above the page, where version 7's was a
-  neutral grey that sat apart from it.
+  Whispering's stylesheet: Tailwind, the fonts, what the components in
+  `lib/components/ui` need, then Whispering's colors. The colors are the
+  navy Whispering had through version 7: a deep blue page, cards a step
+  lighter, near-white buttons in the dark, and borders that are a faint
+  line and never a grey box. The dark sidebar is navy too, a step above the
+  page, where version 7's was a neutral grey that sat apart from it.
 */
-@import "@epicenter/ui/app.css";
+@import "tailwindcss";
+
+@import "@fontsource-variable/geist/wght.css";
+@import "@fontsource-variable/geist-mono/wght.css";
+
+@import "tw-animate-css";
+/* Tailwind's names for the variables below, then the variants the components use. */
+@import "./lib/components/ui/tailwind.css";
+@import "./lib/components/ui/shadcn-base.css";
+
+/*
+  The default border color has changed to `currentcolor` in Tailwind CSS v4,
+  so we've added these compatibility styles to make sure everything still
+  looks the same as it did with Tailwind CSS v3.
+*/
+@layer base {
+	*,
+	::after,
+	::before,
+	::backdrop,
+	::file-selector-button {
+		border-color: var(--color-gray-200, currentcolor);
+	}
+}
+
+:root {
+	--radius: 0.625rem;
+	--font-sans:
+		"Geist Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+		Roboto, sans-serif;
+	--font-mono:
+		"Geist Mono Variable", "SF Mono", ui-monospace, SFMono-Regular, Menlo,
+		Consolas, monospace;
+}
+
+@theme inline {
+	--font-sans: var(--font-sans);
+	--font-mono: var(--font-mono);
+}
+
+@layer base {
+	* {
+		@apply border-border outline-ring/50;
+	}
+	body {
+		@apply bg-background text-foreground;
+	}
+}
 
 :root {
 	--background: oklch(0.9925 0.001 70);

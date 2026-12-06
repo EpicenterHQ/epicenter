@@ -40,8 +40,8 @@ at the click.
 ```svelte
 <script lang="ts">
   import { createMutation } from '@tanstack/svelte-query';
-  import { Button } from '@epicenter/ui/button';
-  import { Spinner } from '@epicenter/ui/spinner';
+  import { Button } from '#lib/components/ui/button/index.ts';
+  import { Spinner } from '#lib/components/ui/spinner/index.ts';
   import { recordingMutations } from '$lib/query';
   import { report } from '$lib/report';
 
@@ -88,8 +88,8 @@ It owns its export work and any stable service dependencies.
 <script lang="ts">
   import { createMutation } from '@tanstack/svelte-query';
   import { resultMutationOptions } from 'wellcrafted/query';
-  import { Button } from '@epicenter/ui/button';
-  import { Spinner } from '@epicenter/ui/spinner';
+  import { Button } from '#lib/components/ui/button/index.ts';
+  import { Spinner } from '#lib/components/ui/spinner/index.ts';
   import { exportRecordingsMarkdown } from '$lib/operations/recordings-markdown';
   import { report } from '$lib/report';
 

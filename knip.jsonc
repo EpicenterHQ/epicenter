@@ -14,15 +14,15 @@
 			"entry": ["src/**/*.test.ts"],
 			// Generated from Rust (`src-tauri/src/recordings.rs`): Specta exports a
 			// type as read, as written, and as both, and the app uses the first.
-			"ignore": ["src/lib/bindings.gen.ts"],
+			"ignore": [
+				"src/lib/bindings.gen.ts",
+				// Copied shadcn-svelte source: each barrel exports every part under
+				// two names, as upstream writes it, whether or not a screen uses it yet.
+				"src/lib/components/ui/**"
+			],
 			// tsconfig.json extends `$app/tsconfig`, which SvelteKit 3 serves itself:
 			// knip would read `$app` as a package nobody lists.
 			"typescript": false
-		},
-		"packages/ui": {
-			"entry": ["scripts/*.ts"],
-			// Reference snapshots of upstream components; nothing imports them.
-			"ignore": ["upstream/**"]
 		}
 	}
 }

@@ -6,7 +6,7 @@
 	build has no trace of it.
 -->
 <script lang="ts">
-	import { Badge } from '@epicenter/ui/badge';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { type Listed, showOutcome, showResult } from '#lib/take-result.ts';
 	import { FAILURE_SAMPLES, RECORDING_SAMPLES, type RecordingSample, takeSamples } from '#lib/take-result-samples.ts';
 	import Pill from '../Pill.svelte';

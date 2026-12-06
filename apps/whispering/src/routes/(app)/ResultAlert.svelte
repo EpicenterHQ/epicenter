@@ -5,10 +5,10 @@
 	pill. The words come from `showResult`, as the pill's do.
 -->
 <script lang="ts">
-	import * as Alert from '@epicenter/ui/alert';
-	import { Button } from '@epicenter/ui/button';
-	import { IconButton } from '@epicenter/ui/icon-button';
-	import { cn } from '@epicenter/ui/utils';
+	import * as Alert from '#lib/components/ui/alert/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { IconButton } from '#lib/components/ui/icon-button/index.ts';
+	import { cn } from '#lib/components/ui/utils.ts';
 	import XIcon from '@lucide/svelte/icons/x';
 	import type { Shown } from '#lib/take-result.ts';
 	import ToneIcon from '../ToneIcon.svelte';

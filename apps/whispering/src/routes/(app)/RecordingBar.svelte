@@ -5,8 +5,8 @@
 	microphone shows up during the take rather than in an empty transcript.
 -->
 <script lang="ts">
-	import { Button } from '@epicenter/ui/button';
-	import { Spinner } from '@epicenter/ui/spinner';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Spinner } from '#lib/components/ui/spinner/index.ts';
 	import SquareIcon from '@lucide/svelte/icons/square';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import Elapsed from '../Elapsed.svelte';

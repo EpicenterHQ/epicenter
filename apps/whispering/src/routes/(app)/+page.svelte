@@ -5,8 +5,8 @@
 	says what became of its take when that needs saying. Finding an older one is Recordings' job.
 -->
 <script lang="ts">
-	import { Button } from '@epicenter/ui/button';
-	import { CopyButton } from '@epicenter/ui/copy-button';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { CopyButton } from '#lib/components/ui/copy-button/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { formatDuration, usage } from '#lib/feed.ts';

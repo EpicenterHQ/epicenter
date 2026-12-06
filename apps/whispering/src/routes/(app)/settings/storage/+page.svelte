@@ -5,10 +5,10 @@
 	opens in the file manager.
 -->
 <script lang="ts">
-	import { Button } from '@epicenter/ui/button';
-	import { confirmationDialog } from '@epicenter/ui/confirmation-dialog';
-	import * as Select from '@epicenter/ui/select';
-	import { toastOnError } from '@epicenter/ui/toast-on-error';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { confirmationDialog } from '#lib/components/ui/confirmation-dialog/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
 	import { toast } from 'svelte-sonner';

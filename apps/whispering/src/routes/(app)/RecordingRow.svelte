@@ -14,10 +14,10 @@
 	reading pane does.
 -->
 <script lang="ts">
-	import { Button } from '@epicenter/ui/button';
-	import { CopyButton } from '@epicenter/ui/copy-button';
-	import { Spinner } from '@epicenter/ui/spinner';
-	import { cn } from '@epicenter/ui/utils';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { CopyButton } from '#lib/components/ui/copy-button/index.ts';
+	import { Spinner } from '#lib/components/ui/spinner/index.ts';
+	import { cn } from '#lib/components/ui/utils.ts';
 	import { excerpt, formatDuration } from '#lib/feed.ts';
 	import { type Listed, showResult } from '#lib/take-result.ts';
 	import ToneIcon from '../ToneIcon.svelte';

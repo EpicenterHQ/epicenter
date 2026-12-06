@@ -8,12 +8,12 @@ For general CSS and Tailwind guidelines, see the `styling` skill.
 
 # UI component boundary
 
-Monorepo apps use `@epicenter/ui` subpaths. Components and extras are vendored in
-`packages/ui/src`; the UI package has no `components.json`. Personal apps in an
-Epicenter own their copied `$lib/components/ui` source and theme. Read the
-[UI package guide](../../../../packages/ui/README.md) for imports, component
-selection, Vega styling, and the update workflow. Do not run an unpinned
-`shadcn-svelte add` into the live package: generated files need
+Every app owns its copied components and theme: Whispering in
+`src/lib/components/ui`, with no `components.json`, and personal apps in an
+Epicenter in their own copy. Read
+[Whispering's components guide](../../../../apps/whispering/src/lib/components/ui/README.md)
+for imports, component selection, and styling. Do not run an unpinned
+`shadcn-svelte add` into the app: generated files need
 review against the local overlay, imports, and component contracts.
 
 For a changed component's current API or composition, check its local source
@@ -103,7 +103,7 @@ Use `$bindable` for controlled component values that callers naturally bind:
 
 Good bindable candidates are controlled UI values and DOM handles: `value`,
 `checked`, `open`, `ref`, `viewportRef`, and primitive state passed through from
-Bits UI or local `@epicenter/ui` components. Avoid making rich domain objects
+Bits UI or the app's own components. Avoid making rich domain objects
 bindable just so a child can edit their fields. Domain actions such as archive,
 delete, select, save, or rename should usually be callback props or mutations,
 not two-way bound booleans.
@@ -375,8 +375,8 @@ one row, its parent need not track which item is being deleted:
 <!-- DeleteItemButton.svelte; itemMutations.delete is a direct options entry. -->
 <script lang="ts">
   import { createMutation } from '@tanstack/svelte-query';
-  import * as AlertDialog from '@epicenter/ui/alert-dialog';
-  import { Button, buttonVariants } from '@epicenter/ui/button';
+  import * as AlertDialog from '#lib/components/ui/alert-dialog/index.ts';
+  import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
   import { itemMutations } from '$lib/query';
   import { report } from '$lib/report';
 
@@ -826,8 +826,8 @@ failure presentation. Personal apps use their copied component imports.
 
 ```svelte
 <script lang="ts">
-  import { Spinner } from '@epicenter/ui/spinner';
-  import * as Empty from '@epicenter/ui/empty';
+  import { Spinner } from '#lib/components/ui/spinner/index.ts';
+  import * as Empty from '#lib/components/ui/empty/index.ts';
   import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 </script>
 

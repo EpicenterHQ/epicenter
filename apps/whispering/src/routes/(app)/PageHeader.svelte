@@ -3,7 +3,7 @@
 	the page is for. `children` sits at the right, for the page's one action.
 -->
 <script lang="ts">
-	import * as SectionHeader from '@epicenter/ui/section-header';
+	import * as SectionHeader from '#lib/components/ui/section-header/index.ts';
 	import type { Snippet } from 'svelte';
 
 	let {

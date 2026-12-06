@@ -26,7 +26,7 @@ Pick the tier and copy its example.
 | Tier | Extends | Copy |
 | --- | --- | --- |
 | Bun library | `tsconfig.base.json` | `packages/core/tsconfig.json` |
-| Browser or Svelte library | `tsconfig.dom.json` | `packages/ai/tsconfig.json` |
+| Browser or Svelte library | `tsconfig.dom.json` | none today |
 | Bun scripts | `tsconfig.base.json` | `scripts/tsconfig.json` |
 | SvelteKit app | base, then `$app/tsconfig` | `apps/whispering/tsconfig.json` |
 | Astro app | base, then `astro/tsconfigs/strict` | `apps/landing/tsconfig.json` |
@@ -59,5 +59,5 @@ A leaf `include` replaces the inherited one. The SvelteKit app sets `include` to
    }
    ```
 
-   Use `exports` only, with no `main` or `types`. Internal dependencies use `"workspace:*"`; shared versions use `"catalog:"`. A Svelte package typechecks with `svelte-check --tsconfig ./tsconfig.json` instead, as in `packages/ai`.
+   Use `exports` only, with no `main` or `types`. Internal dependencies use `"workspace:*"`; shared versions use `"catalog:"`. A Svelte package typechecks with `svelte-check --tsconfig ./tsconfig.json` instead.
 3. Run `bun install` at the repo root, then `bun typecheck`.

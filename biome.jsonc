@@ -32,8 +32,6 @@
 			// Written by the `tauri-plugin` build script on every cargo build of a
 			// plugin, for the same reason: the generator's output is the committed form.
 			"!**/permissions/schemas/schema.json",
-			// Upstream snapshots stay as the shadcn-svelte CLI wrote them; the kit is checked against them.
-			"!packages/ui/upstream",
 			"!**/.gitignore",
 			"!.DS_Store",
 			"!**/*.md",
@@ -120,10 +118,9 @@
 			}
 		},
 		{
-			// Upstream shadcn-svelte barrels export parts by short names such as
-			// `Field.Error` and `Field.Set`, and `packages/ui/scripts/upstream.ts`
-			// checks these files against upstream's text, so the names stay.
-			"includes": ["packages/ui/src/*/index.ts"],
+			// shadcn-svelte barrels export parts by short names such as
+			// `Dialog.Root` and `Select.Item`; the names stay as upstream wrote them.
+			"includes": ["apps/whispering/src/lib/components/ui/*/index.ts"],
 			"linter": {
 				"rules": { "suspicious": { "noShadowRestrictedNames": "off" } }
 			}
