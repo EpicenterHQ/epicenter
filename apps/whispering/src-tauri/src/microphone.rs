@@ -60,7 +60,8 @@ pub const HEARD: f64 = 0.0005;
 /// connects, a driver that hangs) is given up on, so the microphone is
 /// idle and the next press is answered at once: refused while the device
 /// still has not answered, and recording again once it has. A device that
-/// never answers is refused until Whispering is restarted.
+/// never answers is refused until Whispering is restarted. Within the
+/// limit a device is only slow: a take started then waits for it.
 const OPENING: Duration = Duration::from_secs(10);
 
 /// How long quitting waits for paused media to play again.
@@ -186,11 +187,14 @@ enum Input {
     /// The person was asked for access for the recording `id`, and allowed
     /// it or did not.
     Allowed(String, Result<(), RecorderError>),
-    /// The device answered for the recording `id`, or has had as long to
-    /// open as a device gets, which is an error like any other. The id is
-    /// kept: a device may answer after its take was given up on, when the
-    /// next may already be opening.
+    /// The device answered for the recording `id`. The id is kept: a
+    /// device may answer after its take was given up on, when the next
+    /// may already be opening.
     Opened(String, Result<(), RecorderError>),
+    /// The device of the recording `id` has had as long to open as one gets.
+    Overdue(String),
+    /// The device that opened late for the recording `id` is closed.
+    Released(String),
     /// The recorder said something about the recording `id`. The id is
     /// kept: the recorder may say a recording ended a moment after that
     /// recording was stopped, when the next may already be under way.
@@ -220,6 +224,9 @@ struct Take {
     ended: Option<Ended>,
     /// Whether it is kept as it closes.
     keep: bool,
+    /// Allowed the microphone, and waiting for an earlier take's device
+    /// to answer before it opens its own.
+    waiting: bool,
 }
 
 struct Machine<H: Hands> {
@@ -232,6 +239,10 @@ struct Machine<H: Hands> {
     take: Option<Take>,
     /// The presses to answer once the microphone settles.
     waiting: Vec<oneshot::Sender<Answer>>,
+    /// The recording whose device was asked to open and has not answered
+    /// or been closed yet, and whether its limit has passed. Until it has,
+    /// the device is only slow, and the next take waits for it.
+    unanswered: Option<(String, bool)>,
 }
 
 impl<H: Hands> Machine<H> {
@@ -348,9 +359,30 @@ impl<H: Hands> Machine<H> {
             }
             (Input::Opened(id, opened), state) => {
                 if self.opening(&id, &state) {
+                    self.unanswered = None;
                     self.opened(opened);
                 } else if opened.is_ok() {
                     self.release(id);
+                } else {
+                    self.answered(&id);
+                }
+            }
+            (Input::Released(id), _) => self.answered(&id),
+            (Input::Overdue(id), state) => {
+                match &mut self.unanswered {
+                    Some((unanswered, overdue)) if *unanswered == id => *overdue = true,
+                    _ => return,
+                }
+                if self.opening(&id, &state) {
+                    self.unopened(Err(NotRecorded {
+                        name: NotRecordedName::NotStarted,
+                        message: "The microphone did not start. Try again.".to_string(),
+                        ended: None,
+                    }));
+                } else {
+                    // A take that waited for it asks the recorder, which
+                    // refuses in its own words: it is still not answering.
+                    self.open_waiting();
                 }
             }
             (Input::Signal(id, signal), state) => self.signal(&id, signal, state),
@@ -411,6 +443,7 @@ impl<H: Hands> Machine<H> {
             heard_at: Instant::now(),
             ended: None,
             keep: false,
+            waiting: false,
         });
         // From here until it stops, its growing audio is not a recording
         // the list shows or anyone can transcribe.
@@ -433,10 +466,19 @@ impl<H: Hands> Machine<H> {
     /// Access is allowed: open the device, off this task, and give it
     /// only so long. A person reading the system's prompt took as long as
     /// they took; only the device is timed, from here.
+    ///
+    /// While an earlier take's device has not answered and is within its
+    /// limit (a press, a cancel and a press again, faster than a device
+    /// opens), this take waits for it and opens after.
     fn open_device(&mut self) {
-        let Some(take) = self.take.as_ref() else {
+        let Some(take) = self.take.as_mut() else {
             return;
         };
+        if matches!(self.unanswered, Some((_, false))) {
+            take.waiting = true;
+            return;
+        }
+        self.unanswered = Some((take.id.clone(), false));
         let (id, hands, inputs) = (take.id.clone(), self.hands.clone(), self.inputs.clone());
         let device = take
             .settings
@@ -447,13 +489,7 @@ impl<H: Hands> Machine<H> {
         let overdue = (inputs.clone(), id.clone());
         tauri::async_runtime::spawn(async move {
             limit.await;
-            // Nothing, when the device answered in time.
-            let _ = overdue.0.send(Input::Opened(
-                overdue.1,
-                Err(failed(
-                    "The microphone did not start. Try again.",
-                )),
-            ));
+            let _ = overdue.0.send(Input::Overdue(overdue.1));
         });
         let signals: Signals = {
             let (inputs, id) = (inputs.clone(), id.clone());
@@ -539,15 +575,32 @@ impl<H: Hands> Machine<H> {
     /// second while the first opens, so no later take can have opened in
     /// the meantime, and the close is this one's.
     fn release(&self, id: String) {
-        let (hands, folder) = (self.hands.clone(), self.worker.folder.clone());
-        tauri::async_runtime::spawn_blocking(move || {
-            if let Err(error) = hands.close() {
-                log::warn!("A microphone that opened late was not closed: {error}");
-            }
-            if let Err(message) = folder.discard(&id) {
-                log::warn!("{message}");
-            }
-        });
+        let (hands, folder, closed) = (self.hands.clone(), self.worker.folder.clone(), id.clone());
+        self.off_task(
+            move || {
+                if let Err(error) = hands.close() {
+                    log::warn!("A microphone that opened late was not closed: {error}");
+                }
+                if let Err(message) = folder.discard(&id) {
+                    log::warn!("{message}");
+                }
+            },
+            |_| Input::Released(closed),
+        );
+    }
+
+    /// The device of the recording `id`, a take already over, has
+    /// answered and holds nothing now: a take that waited for it opens.
+    fn answered(&mut self, id: &str) {
+        self.unanswered.take_if(|(unanswered, _)| unanswered == id);
+        self.open_waiting();
+    }
+
+    /// Open the device of the take that waited for an earlier one's.
+    fn open_waiting(&mut self) {
+        if self.take.as_mut().is_some_and(|take| std::mem::take(&mut take.waiting)) {
+            self.open_device();
+        }
     }
 
     fn signal(&mut self, id: &str, signal: RecordingSignal, state: Microphone) {
@@ -664,6 +717,7 @@ impl Engine {
             state,
             take: None,
             waiting: Vec::new(),
+            unanswered: None,
         };
         tauri::async_runtime::spawn(async move {
             while let Some(input) = queue.recv().await {
@@ -1369,10 +1423,11 @@ pub(crate) mod tests {
         assert!(recording(world.toggle()));
     }
 
-    /// The device of the cancelled take has not answered yet, and it is
-    /// not asked again: the press is refused at once, and says why.
+    /// Press, Escape, press again, faster than a device opens: the device
+    /// of the cancelled take is only slow, so the new take waits for it to
+    /// answer and be closed, then opens its own. No failure is said.
     #[test]
-    fn a_press_right_after_a_cancel_is_refused_until_the_device_answers_and_then_records() {
+    fn a_press_right_after_a_cancel_waits_for_the_slow_device_and_then_records() {
         let mut world = world();
         let open = world.hands.opening.shut();
         let starting = world.toggling();
@@ -1380,19 +1435,44 @@ pub(crate) mod tests {
         assert_eq!(world.press(Press::Cancel), Ok(NOTHING));
         starting.join().unwrap().unwrap();
 
-        let refused = world.toggle().unwrap_err();
+        let again = world.toggling();
+        world.until(|microphone| *microphone == Microphone::Opening);
+        a_moment();
+        assert_eq!(world.hands.log(), ["open default"], "it waits its turn");
+
+        drop(open);
+        let started = again.join().unwrap().unwrap();
+        assert!(started.recording);
+        assert_eq!(
+            world.hands.log(),
+            ["open default", "close", "open default"]
+        );
+        assert!(world.outcomes.lock().unwrap().is_empty());
+        assert_eq!(world.toggle().unwrap().id, started.id);
+        assert_eq!(world.job().map(|job| job.id), started.id);
+    }
+
+    /// The take that waited is refused only once the slow device has
+    /// outlived its limit, in the recorder's words, and never before.
+    #[test]
+    fn a_take_waiting_for_a_device_that_outlives_its_limit_is_refused_then() {
+        let world = world();
+        let open = world.hands.opening.shut();
+        let starting = world.toggling();
+        eventually(|| world.hands.held.lock().unwrap().is_some());
+        assert_eq!(world.press(Press::Cancel), Ok(NOTHING));
+        starting.join().unwrap().unwrap();
+
+        let again = world.toggling();
+        world.until(|microphone| *microphone == Microphone::Opening);
+        let outcome = world.idle_after(|| assert!(world.hands.reach_limit()));
+        let refused = again.join().unwrap().unwrap_err();
         assert_eq!(
             (refused.name, refused.message.as_str()),
             (NotRecordedName::NotStarted, STILL)
         );
-        assert_eq!(world.engine.read(), Microphone::Idle);
-
+        assert_eq!(outcome, Some(Outcome::Failed { failure: refused }));
         drop(open);
-        eventually(|| world.hands.log() == ["open default", "close"]);
-        let started = world.toggle().unwrap();
-        assert!(started.recording);
-        assert_eq!(world.toggle().unwrap().id, started.id);
-        assert_eq!(world.job().map(|job| job.id), started.id);
     }
 
     /// Cancelled while the person reads the system's prompt, the take

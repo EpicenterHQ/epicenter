@@ -473,10 +473,13 @@ The layers answer different questions:
   the first run's prompt sits in the opening too, and a person reading it
   takes as long as they take. A take cancelled at the prompt opens no
   device when they allow it.
-  The next press is answered at once, and what it is answered is true:
-  while the earlier device still has not answered, the recorder refuses
-  a second open ("The microphone is still not answering") and parks no
-  thread on it; once the device answers, the press records. A device that
+  Within its ten seconds a device is only slow: a take started while an
+  earlier one's device has yet to answer (press, Escape, press again)
+  waits for that device to answer and be closed, then opens its own, and
+  no failure is said. Only once a device has outlived the limit is "The
+  microphone is still not answering" true: the recorder then refuses a
+  second open at once and parks no thread on it, and once the device
+  answers, a press records. A device that
   never answers is refused until Whispering is restarted, since the
   system gives no way to stop an open under way. The recorder waits for a
   device off its lock, so the settings meter, a page reloading and
