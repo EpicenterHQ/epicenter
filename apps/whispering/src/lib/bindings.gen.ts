@@ -385,25 +385,41 @@ export type Provider =
 export type Recording = Recording_Serialize | Recording_Deserialize;
 
 /**
- *  Which recording changed: its id alone, or null when a retention sweep
- *  deleted recordings. A screen reads the notes themselves.
+ *  Which recording changed: its id, or null when a retention sweep deleted
+ *  recordings. A screen reads the notes themselves.
  */
 export type RecordingChanged = RecordingChanged_Serialize | RecordingChanged_Deserialize;
 
 /**
- *  Which recording changed: its id alone, or null when a retention sweep
- *  deleted recordings. A screen reads the notes themselves.
+ *  Which recording changed: its id, or null when a retention sweep deleted
+ *  recordings. A screen reads the notes themselves.
  */
 export type RecordingChanged_Deserialize = {
 	id?: string | null,
+	/**
+	 *  What the worker just wrote to its note, when this is a step of a
+	 *  take or of a retry: the pill shows it. Null for every other change
+	 *  (an edit, a delete, a sweep, what a launch marks interrupted).
+	 */
+	note?: Recording_Deserialize | null,
+	/**  Whether the recording was deleted. */
+	gone: boolean,
 };
 
 /**
- *  Which recording changed: its id alone, or null when a retention sweep
- *  deleted recordings. A screen reads the notes themselves.
+ *  Which recording changed: its id, or null when a retention sweep deleted
+ *  recordings. A screen reads the notes themselves.
  */
 export type RecordingChanged_Serialize = {
 	id: string | null,
+	/**
+	 *  What the worker just wrote to its note, when this is a step of a
+	 *  take or of a retry: the pill shows it. Null for every other change
+	 *  (an edit, a delete, a sweep, what a launch marks interrupted).
+	 */
+	note: Recording_Serialize | null,
+	/**  Whether the recording was deleted. */
+	gone: boolean,
 };
 
 /**

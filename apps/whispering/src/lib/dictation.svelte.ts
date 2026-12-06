@@ -8,7 +8,7 @@
  * through `DictationView` (`dictation-view.ts`).
  *
  * What became of a recording is its note, which a screen reads through the
- * recordings query, and the pill through `watchNewest`. A press that left
+ * recordings query, and the pill from each step Rust sends (`watchPill`). A press that left
  * no note is why the microphone is idle (its `failure`), until the next
  * take.
  */
@@ -17,10 +17,11 @@ import {
 	commands,
 	MICROPHONE,
 	type Microphone,
+	type NotRecorded,
 	RECORDINGS_CHANGED,
 	type RecordingChanged,
 } from './bindings.gen.ts';
-import type { Listed } from './take-result';
+import { isBusy, type Recording } from './take-result';
 
 function createDictation() {
 	let mic = $state.raw<Microphone>({ kind: 'idle' });
@@ -51,47 +52,57 @@ function createDictation() {
 
 export const dictation = createDictation();
 
-/**
- * The newest recording, for the pill, which shows what its note says. The
- * list is read at each `recordings-changed`, one read at a time in the
- * order the events came, so a slow read never lands over a later one.
- *
- * The newest recording is answered from the moment an event names it and
- * its note says something new, for as long as it stays the newest. So
- * nothing is answered when the window loads (yesterday's result did not
- * just happen), an earlier recording that finishes later is never
- * answered over a newer one, an edit to the text is nothing new, and when
- * the newest is deleted the one before it does not take its place.
- */
-export function watchNewest() {
-	let newest = $state.raw<Listed>();
-	let reading = $state(0);
-	/** The newest recording's id and note as last read, answered or not. */
-	let known: string | undefined;
-	let turn = Promise.resolve();
+/** A step of a take or a retry: the recording, and what its note said then. */
+export type Step = { id: string; note: Recording };
 
-	const read = (changed?: string | null) => {
-		reading++;
-		turn = turn.then(async () => {
-			const list = commands.recordingsList().catch(() => ({ data: null }));
-			const last = (await list).data?.at(-1) as Listed | undefined;
-			const now = JSON.stringify([last?.id, last?.note]);
-			const fresh = last?.id === changed && now !== known;
-			known = now;
-			newest =
-				last?.note && (fresh || last.id === newest?.id) ? last : undefined;
-			reading--;
-		});
+/**
+ * What the pill says while no take is under way: why the last press made
+ * no recording, else the newest recording's last step. Rust sends each
+ * step as it writes it (`recordings-changed` with a note), in the order
+ * written, so nothing is read here and nothing is held but the step
+ * showing and which result has had its moment.
+ *
+ * A step is taken when its recording is the one showing or a later one
+ * (an id starts with its time), so an earlier recording that finishes
+ * later says nothing over a newer one. A change with no note (an edit, a
+ * sweep) is no step, and one that says the recording showing is gone
+ * shows nothing in its place. No event has come when the window loads, so
+ * yesterday's result is never shown as if it just happened.
+ */
+export function watchPill() {
+	let step = $state.raw<Step>();
+	/** The result that had its moment or was clicked: a step, or a failure, by identity. */
+	let retired = $state.raw<object>();
+
+	void listen<RecordingChanged>(RECORDINGS_CHANGED, ({ payload }) => {
+		const { id, note, gone } = payload;
+		if (gone && id === step?.id) step = undefined;
+		else if (id && note && (!step || id >= step.id))
+			step = { id, note: note as Recording };
+	});
+	// A new take clears how the last one ended. A recording still being
+	// worked on has not ended, and is shown again if the take comes to nothing.
+	void listen<Microphone>(MICROPHONE, ({ payload }) => {
+		if (payload.kind === 'opening' && step && !isBusy(step.note))
+			retired = step;
+	});
+
+	/** What there is to say now, shown already or not. */
+	const now = (): Step | NotRecorded | undefined => {
+		const take = dictation.take();
+		if (take.kind !== 'idle') return undefined;
+		return take.failure ?? step;
 	};
-	// The first read answers nothing: it is what later ones are told from.
-	void listen<RecordingChanged>(RECORDINGS_CHANGED, ({ payload }) =>
-		read(payload.id),
-	).then(() => read());
 
 	return {
-		/** The newest recording, once its note changed while this window was open. */
-		newest: () => newest,
-		/** Whether a change is still being read, so `newest` is about to be answered afresh. */
-		reading: () => reading > 0,
+		/** What the pill says now; nothing during a take, or once it was retired. */
+		result() {
+			const result = now();
+			return result === retired ? undefined : result;
+		},
+		/** The result showing has had its moment, or was clicked. */
+		retire() {
+			retired = now();
+		},
 	};
 }

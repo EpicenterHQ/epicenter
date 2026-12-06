@@ -15,9 +15,9 @@ import {
 } from './bindings.gen.ts';
 import type {
 	dictation as Dictation,
-	watchNewest as WatchNewest,
+	watchPill as WatchPill,
 } from './dictation.svelte';
-import type { Listed, Recording } from './take-result';
+import type { Recording } from './take-result';
 
 // Runes in `.svelte.ts` need Svelte's compiler before Bun can run them.
 plugin({
@@ -36,29 +36,32 @@ plugin({
 /** Let every pending promise callback run. */
 const settled = () => new Promise((done) => setTimeout(done, 0));
 
-/** What the page listens for, by event. */
-const listening = new Map<string, (event: { payload: unknown }) => void>();
+/** What the page listens for, by event: the module's listener, and the pill's. */
+const listening = new Map<string, ((event: { payload: unknown }) => void)[]>();
+const send = (event: string, payload: unknown) => {
+	for (const handle of listening.get(event) ?? []) handle({ payload });
+};
 /** Send the page the microphone as Rust would. */
-const say = (microphone: Microphone) =>
-	listening.get(MICROPHONE)?.({ payload: microphone });
+const say = (microphone: Microphone) => send(MICROPHONE, microphone);
 
-/** What Rust answers a read of the list: the folder as a test last left it. */
-let folder: Listed[] = [];
-/** Leave the folder holding `recordings`, and say `id` changed, as Rust would. */
-async function change(id: string | null, recordings: Listed[]) {
-	folder = recordings;
-	listening.get(RECORDINGS_CHANGED)?.({ payload: { id } });
-	await settled();
-}
-const listed = (id: string, note: Recording, text = ''): Listed => ({
-	id,
-	at: null,
-	note,
-	text,
-	audio: true,
-});
+/** Say the worker wrote `note` to the recording `id`: a step of a take or a retry. */
+const step = (id: string, note: Recording) =>
+	send(RECORDINGS_CHANGED, { id, note, gone: false });
+/** Say the recording `id` changed some other way: an edit, a cancelled take's audio, the worker done. */
+const change = (id: string | null) =>
+	send(RECORDINGS_CHANGED, { id, note: null, gone: false });
+/** Say the recording `id` was deleted. */
+const gone = (id: string) =>
+	send(RECORDINGS_CHANGED, { id, note: null, gone: true });
+
 const TRANSCRIBING: Recording = { status: 'transcribing', durationMs: 1000 };
 const COPIED: Recording = { status: 'copied', durationMs: 1000 };
+const FAILED: Recording = {
+	status: 'failed',
+	durationMs: 1000,
+	problem: 'NotTranscribed',
+	reason: 'The server answered 500',
+};
 
 const LISTENING: Microphone = {
 	kind: 'listening',
@@ -68,7 +71,7 @@ const LISTENING: Microphone = {
 };
 
 let dictation: typeof Dictation;
-let watchNewest: typeof WatchNewest;
+let watchPill: typeof WatchPill;
 
 /** Load the module afresh, as a window that just opened does, with what the first read answers. */
 async function load(read: Promise<Microphone>) {
@@ -76,29 +79,24 @@ async function load(read: Promise<Microphone>) {
 		read as ReturnType<typeof commands.microphoneRead>,
 	);
 	delete require.cache[require.resolve('./dictation.svelte.ts')];
-	({ dictation, watchNewest } = await import('./dictation.svelte'));
+	listening.clear();
+	({ dictation, watchPill } = await import('./dictation.svelte'));
 	await settled();
 }
 
-/** The pill's watch over a folder that holds `recordings` as its window loads. */
-async function watching(recordings: Listed[]) {
-	folder = recordings;
-	const watch = watchNewest();
-	await settled();
-	return watch;
+/** The pill in a window that just loaded, with the microphone idle. */
+async function pill() {
+	await load(Promise.resolve({ kind: 'idle', failure: null }));
+	return watchPill();
 }
 
 beforeAll(() => {
-	spyOn(commands, 'recordingsList').mockImplementation(async () => ({
-		data: folder,
-		error: null,
-	}));
 	mock.module('@tauri-apps/api/event', () => ({
 		listen: async (
 			event: string,
 			handle: (event: { payload: unknown }) => void,
 		) => {
-			listening.set(event, handle);
+			listening.set(event, [...(listening.get(event) ?? []), handle]);
 			return () => {};
 		},
 	}));
@@ -146,62 +144,98 @@ test('a failure from before the window loaded is not said again', async () => {
 	expect(dictation.take()).toEqual({ kind: 'idle' });
 });
 
-test('the newest recording is answered once its note changes, and never at load', async () => {
-	const watch = await watching([listed('a', COPIED)]);
-	// Yesterday's result did not just happen.
-	expect(watch.newest()).toBeUndefined();
-	expect(watch.reading()).toBe(false);
+test('the pill says nothing at load, then each step of a take as Rust sends it', async () => {
+	const watch = await pill();
+	// Yesterday's result did not just happen: no event has said it.
+	expect(watch.result()).toBeUndefined();
 
-	const changing = change('b', [
-		listed('a', COPIED),
-		listed('b', TRANSCRIBING),
-	]);
-	expect(watch.reading()).toBe(true);
-	await changing;
-	expect(watch.newest()?.note).toEqual(TRANSCRIBING);
-	await change('b', [listed('a', COPIED), listed('b', COPIED, 'hello')]);
-	expect(watch.newest()).toEqual(listed('b', COPIED, 'hello'));
-	// Transcribed again, it says so, as does any change to its note.
-	await change('b', [listed('a', COPIED), listed('b', TRANSCRIBING, 'hello')]);
-	expect(watch.newest()?.note).toEqual(TRANSCRIBING);
+	step('b', TRANSCRIBING);
+	expect(watch.result()).toEqual({ id: 'b', note: TRANSCRIBING });
+	step('b', COPIED);
+	expect(watch.result()).toEqual({ id: 'b', note: COPIED });
+	// Its moment passed, or it was clicked.
+	watch.retire();
+	expect(watch.result()).toBeUndefined();
+	// The worker letting go of it is no step, and says nothing again.
+	change('b');
+	expect(watch.result()).toBeUndefined();
+	// Transcribed again, it says so, and a result that reads as the last did is said.
+	step('b', TRANSCRIBING);
+	step('b', COPIED);
+	expect(watch.result()).toEqual({ id: 'b', note: COPIED });
 });
 
-test('an earlier recording that finishes later is never answered over a newer one', async () => {
-	const watch = await watching([listed('a', TRANSCRIBING)]);
-	const both = (a: Recording, b: Recording) => [listed('a', a), listed('b', b)];
-	await change('b', both(TRANSCRIBING, TRANSCRIBING));
-	await change('a', both(COPIED, TRANSCRIBING));
-	expect(watch.newest()).toEqual(listed('b', TRANSCRIBING));
-
-	// Nor is one transcribed again while the newest has nothing new to say.
-	const idle = await watching(both(COPIED, COPIED));
-	await change('a', both(TRANSCRIBING, COPIED));
-	expect(idle.newest()).toBeUndefined();
+test('an earlier recording that finishes later says nothing over a newer one', async () => {
+	const watch = await pill();
+	step('a', TRANSCRIBING);
+	// Take b stops while a is still with the worker, whose steps for a come after.
+	step('b', TRANSCRIBING);
+	step('a', COPIED);
+	change('a');
+	expect(watch.result()).toEqual({ id: 'b', note: TRANSCRIBING });
+	step('b', FAILED);
+	expect(watch.result()).toEqual({ id: 'b', note: FAILED });
+	// Nor does an earlier one transcribed again.
+	step('a', TRANSCRIBING);
+	expect(watch.result()).toEqual({ id: 'b', note: FAILED });
 });
 
-test('the newest recording deleted, the one before it does not take its place', async () => {
-	const watch = await watching([]);
-	await change('a', [listed('a', COPIED)]);
-	await change('b', [listed('a', COPIED), listed('b', COPIED)]);
-	await change('b', [listed('a', COPIED)]);
-	expect(watch.newest()).toBeUndefined();
-	// A cancelled take's audio is deleted under an id that was never listed.
-	await change('a', [listed('a', TRANSCRIBING)]);
-	await change('c', [listed('a', TRANSCRIBING)]);
-	expect(watch.newest()).toEqual(listed('a', TRANSCRIBING));
-	// A retention sweep names no recording.
-	await change(null, [listed('a', TRANSCRIBING)]);
-	expect(watch.newest()).toEqual(listed('a', TRANSCRIBING));
+test('the recording showing deleted, nothing takes its place, and an edit is no step', async () => {
+	const watch = await pill();
+	step('a', COPIED);
+	step('b', COPIED);
+	// Deleting another recording changes nothing.
+	gone('a');
+	expect(watch.result()).toEqual({ id: 'b', note: COPIED });
+	gone('b');
+	expect(watch.result()).toBeUndefined();
+
+	step('c', COPIED);
+	watch.retire();
+	// An edit to its text, the note an edit gives newer audio that had
+	// none, and a retention sweep: none is a step.
+	change('c');
+	change('d');
+	change(null);
+	expect(watch.result()).toBeUndefined();
 });
 
-test("an edit to the newest recording's text is nothing new", async () => {
-	const watch = await watching([listed('a', COPIED, 'helo')]);
-	await change('a', [listed('a', COPIED, 'hello')]);
-	expect(watch.newest()).toBeUndefined();
-	// Audio with no note has nothing to say.
-	await change('b', [
-		listed('a', COPIED),
-		{ ...listed('b', COPIED), note: null },
-	]);
-	expect(watch.newest()).toBeUndefined();
+test('a new take clears a finished result, and not a recording still being worked on', async () => {
+	const watch = await pill();
+	step('a', FAILED);
+	say({ kind: 'opening' });
+	expect(watch.result()).toBeUndefined();
+	say({ kind: 'idle', failure: null });
+	expect(watch.result()).toBeUndefined();
+
+	// The next take is cancelled while b is still transcribed: its audio
+	// is deleted under an id that never took a step.
+	step('b', TRANSCRIBING);
+	say({ kind: 'opening' });
+	expect(watch.result()).toBeUndefined();
+	change('c');
+	say({ kind: 'idle', failure: null });
+	expect(watch.result()).toEqual({ id: 'b', note: TRANSCRIBING });
+	// And one that finished during a take that came to nothing is said after it.
+	say({ kind: 'opening' });
+	step('b', COPIED);
+	say({ kind: 'idle', failure: null });
+	expect(watch.result()).toEqual({ id: 'b', note: COPIED });
+});
+
+test('a press that made no recording is said before the newest recording, until retired or the next take', async () => {
+	const watch = await pill();
+	step('a', TRANSCRIBING);
+	say({ kind: 'opening' });
+	say({ kind: 'idle', failure: FAILURE });
+	expect(watch.result()).toEqual(FAILURE);
+	// The earlier recording finishing says nothing over it.
+	step('a', COPIED);
+	expect(watch.result()).toEqual(FAILURE);
+	watch.retire();
+	expect(watch.result()).toBeUndefined();
+	// The same failure again is a new one.
+	say({ kind: 'opening' });
+	say({ kind: 'idle', failure: { ...FAILURE } });
+	expect(watch.result()).toEqual(FAILURE);
 });

@@ -131,7 +131,7 @@ src/
   lib/
     actions.ts               the window actions a screen or the palette runs by name
     dictation-view.ts        what a screen may know about dictation (`DictationView`)
-    dictation.svelte.ts      the microphone as Rust last said it, for both windows, and the newest recording's note, for the pill
+    dictation.svelte.ts      the microphone as Rust last said it, for both windows, and what the pill says once a take is over
     take-result.ts           pure rules: the words for what became of a recording (`Recording`), or of a press that made none (`NotRecorded`)
     needs.ts                 pure rules: the words and the fix link for each thing dictation still needs (`Need`)
     take-result-samples.ts   one of every status, problem and failure, keyed by the types, for the states page
@@ -181,7 +181,7 @@ The layers answer different questions:
 | `bindings.gen.ts` | What can the page ask of Rust, and what is it answered? |
 | `queries.ts` | What does the screen show now, and when does it refresh? |
 | `dictation-view.ts` | What may a screen know about a take? |
-| `dictation.svelte.ts` | What did Rust last say the microphone is, and which recording's note does the pill show? |
+| `dictation.svelte.ts` | What did Rust last say the microphone is, and what does the pill say once a take is over? |
 | `microphone.rs` | Is the microphone recording, and what does this press do? |
 | `worker.rs` | What happens to a recording once it stops? |
 | `outside.rs` | What does a call from a terminal ask, and what is it answered? |
@@ -273,10 +273,12 @@ The layers answer different questions:
   takes its turn through the same steps as a new recording, with the
   settings read then (`Worker::again`). Two things differ. The new text is
   copied and never pasted: the person may be in another app by then. And
-  the note has text already, which a try that makes none (the server
-  failed, heard nothing, or the step panicked) keeps: the note's status
-  becomes what the try came to, `failed` with its `problem` and `reason`
-  when a step failed. So the failure is on the recording whether or not it
+  the note has text already: a retry that cannot transcribe (the server
+  failed, heard nothing, or the step panicked) keeps the old text, and
+  once the new text comes back it replaces the old, whatever comes after
+  (cleanup, a copy the clipboard refuses, a quit). Either way the note's
+  status becomes what the try came to, `failed` with its `problem` and
+  `reason` when a step failed. So the failure is on the recording whether or not it
   is still the newest, and after a restart. Quitting during a retry leaves
   the note `transcribing`, and the next launch marks it `Interrupted` as it
   does any other: the status the note had is lost, and its text is not.
@@ -448,13 +450,12 @@ The layers answer different questions:
   only when it stops. Refused: an answer per verb (`Toggled`,
   `Cancelled`), two shapes for one question; and the microphone's whole
   state as the answer, which has no id to give once it is idle.
-- **What the last press came to is read where everything else is: the
-  newest recording's note, and the microphone.** Rust says nothing more
-  than `recordings-changed` and `microphone`, and keeps nothing to say it
-  with. The pill shows, in this order: a take under way; a press that left
-  no note (a microphone that would not open, a note that could not be
-  written), which is why the microphone is idle; and what the newest
-  recording's note says. Each rule has one place:
+- **What the last press came to rides on the two events there already
+  were, and Rust keeps nothing to say it with.** The pill shows, in this
+  order: a take under way; a press that left no note (a microphone that
+  would not open, a note that could not be written), which is why the
+  microphone is idle; and the newest recording's last step. Each rule has
+  one place:
   - *A press that left no note* rides on the microphone's return to idle
     (`Microphone::Idle { failure }` in `microphone.rs`), the event that
     press already ends in. The state holds it until the next take opens,
@@ -462,37 +463,40 @@ The layers answer different questions:
     window shows it as its banner. A window's first read of the microphone
     drops it, so one that loads later says no old failure, and dismissing
     it is that window's own.
-  - *The newest recording* is the last of `recordings_list`, since an id
-    starts with its time. The pill reads the list at each
-    `recordings-changed`, one read at a time in the order the events came
-    (`watchNewest` in `dictation.svelte.ts`). So an earlier recording that
-    finishes later, or is transcribed again, shows nothing over a newer
-    one: its result is on its row.
-  - *Nothing old shows as if it just happened.* The newest recording is
-    shown from the moment an event names it and its note (not its text)
-    reads differently from the last read. The first read, as the window
-    loads, shows nothing. So yesterday's result is not on the pill at
-    launch, an edit to the text shows nothing, and when the newest is
-    deleted the pill stops showing it and the one before does not take its
-    place.
-  - *A new take clears how the last one ended*, on the pill: the take
-    comes first while it runs, and what was showing is retired as it
-    opens. A recording the worker still has shows again when its note next
-    changes, if it is still the newest.
+  - *A step of a take or a retry* rides on `recordings-changed`: the event
+    carries what the worker just wrote to the note (`note`), said under
+    the folder's lock, so steps arrive in the order written. The first
+    comes before the microphone says idle, so the pill goes from Saving to
+    Transcribing with nothing to wait for. Every other change (an edit,
+    the note an edit gives audio that had none, a cancelled take's audio,
+    a sweep, what a launch marks interrupted) carries no note and is no
+    step; a delete says `gone`. The pill reads no file and no list.
+  - *The pill's whole rule* (`watchPill` in `dictation.svelte.ts`): take a
+    step when its recording is the one showing or a later one, since an id
+    starts with its time; show nothing for a recording an event says is
+    gone. So an earlier recording that finishes later says nothing over a
+    newer one, the one before a deleted recording does not take its place,
+    and nothing shows when the window loads, because no event has come.
+  - *A new take clears a finished result* as it opens, and not a
+    recording still being worked on, which shows again if the take comes
+    to nothing.
   - *How long a result stays* is the pill's own, by its tone (below).
 
-  Given up: a recording transcribed again shows on the pill only when it is
-  the newest; a window that reloads while the newest recording is being
-  worked on shows it again at its next step; and the pill reads the whole
-  list at each change, as the main window does. Refused: an `outcome`
-  event that Rust said once and kept nowhere, which needed the folder to
-  hold the latest recording's id and what was last said of it under a
-  second lock, a rule for which recording was the latest, and a null to
-  clear it; a file or a second event for the failure with no note; the
-  main window working out the newest from the list and sending it to the
-  pill, which left the pill blank while that window reloaded and needed a
-  handshake for a pill that loaded late; and a command that reads the last
-  result, which would say it again on every reload.
+  The pill holds two things: the step showing, and which result has had
+  its moment. Given up: a recording transcribed again shows on the pill
+  only when no later one has shown there since the window loaded; and a
+  window that reloads mid-take shows that take from its next step.
+  Refused: an `outcome` event that Rust said once and kept nowhere, which
+  needed the folder to hold the latest recording's id and what was last
+  said of it under a second lock, a rule for which recording was the
+  latest, and a null to clear it; the pill reading the list at each
+  change to find the newest note, which needed a baseline read, a queue
+  of reads and a count of them, and lost a take whose first step was read
+  by an earlier recording's event; a file or a third event for the
+  failure with no note; the main window working out the newest from the
+  list and sending it to the pill, which left the pill blank while that
+  window reloaded; and a command that reads the last result, which would
+  say it again on every reload.
 - **A take that is opening ends at once, by a cancel or at ten seconds,
   and nothing waits for the device.** Media is paused before the system's
   permission prompt and the device, either of which may never answer. A
@@ -852,10 +856,10 @@ apply again so the model cannot undo them.
   Latest card, the list row and the reading pane show the result from
   `recordings_list`. The worker emits `recordings-changed` with an id or,
   for a retention sweep, once with no id, and the screens fetch the list
-  again. A row with no text leads with the result's words and icon.
+  again; the note the event carries is the pill's alone. A row with no text leads with the result's words and icon.
   Results survive a restart in the note. Audio with no note says "No
   transcript". "Use original" is offered where cleanup changed the text.
-  The pill shows what the newest recording's note says. A failure with no
+  The pill shows the newest recording's last step. A failure with no
   note shows on the pill and in a banner until dismissed or the next take. That failure carries a name,
   the cause's message and any microphone ending. A take that found no
   microphone at all links to the microphone's settings.

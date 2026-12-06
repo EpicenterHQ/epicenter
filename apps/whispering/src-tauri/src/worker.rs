@@ -14,12 +14,14 @@
 //!
 //! `Folder` is the one owner of `recordings/`: every write, delete, edit and
 //! the retention sweep take its lock, which also guards the ids being worked
-//! on, and every change it makes emits `recordings-changed` with the id and
-//! nothing else (a retention sweep emits one, with no id). So deleting a recording cancels it (the worker's writes
+//! on, and every change it makes emits `recordings-changed` with the id (a
+//! retention sweep emits one, with no id), in the order the changes were made. So deleting a recording cancels it (the worker's writes
 //! refuse a recording that is gone, and nothing goes out for one), an edit
 //! waits until the recording is finished, and retention never deletes one
-//! still queued or in progress. That event is all the worker says: what
-//! became of a recording is its note, which a window reads.
+//! still queued or in progress. That event is all the worker says. Each
+//! step of a take or a retry carries what was just written to the note, so
+//! the pill follows a take without reading the folder; every other window
+//! reads the notes.
 
 use std::collections::BTreeSet;
 use std::future::Future;
@@ -42,11 +44,17 @@ use crate::{files, keys, local, paste, servers};
 /// The event a note's change sends to every window, with `RecordingChanged`.
 pub const RECORDINGS_CHANGED: &str = "recordings-changed";
 
-/// Which recording changed: its id alone, or null when a retention sweep
-/// deleted recordings. A screen reads the notes themselves.
-#[derive(Debug, Clone, Serialize, specta::Type)]
+/// Which recording changed: its id, or null when a retention sweep deleted
+/// recordings. A screen reads the notes themselves.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 pub struct RecordingChanged {
     pub id: Option<String>,
+    /// What the worker just wrote to its note, when this is a step of a
+    /// take or of a retry: the pill shows it. Null for every other change
+    /// (an edit, a delete, a sweep, what a launch marks interrupted).
+    pub note: Option<Recording>,
+    /// Whether the recording was deleted.
+    pub gone: bool,
 }
 
 /// Why the microphone ended a recording on its own, as the recorder said
@@ -145,9 +153,8 @@ pub enum Work {
     },
 }
 
-/// Tells the windows a recording changed: which, or None for the ones a
-/// retention sweep deleted.
-type Tell = Box<dyn Fn(Option<&str>) + Send + Sync>;
+/// Tells the windows a recording changed.
+type Tell = Box<dyn Fn(RecordingChanged) + Send + Sync>;
 
 /// `recordings/`, and the ids queued or being worked on. Every change to the
 /// folder holds the one lock, so a delete, an edit or the retention sweep
@@ -173,8 +180,24 @@ impl Folder {
         }
     }
 
+    /// Say the recording `id` changed, or None for the ones a retention
+    /// sweep deleted. A caller that holds `in_flight` says it before
+    /// letting go, so the windows hear changes in the order they were made.
     fn changed(&self, id: Option<&str>) {
-        (self.tell)(id);
+        self.tell(id, None, false);
+    }
+
+    /// Say the note of `id` now says `recording`: a step of a take or a retry.
+    fn stepped(&self, id: &str, recording: &Recording) {
+        self.tell(Some(id), Some(recording), false);
+    }
+
+    fn tell(&self, id: Option<&str>, note: Option<&Recording>, gone: bool) {
+        (self.tell)(RecordingChanged {
+            id: id.map(str::to_string),
+            note: note.cloned(),
+            gone,
+        });
     }
 
     fn hold(&self) -> MutexGuard<'_, BTreeSet<String>> {
@@ -207,12 +230,14 @@ impl Folder {
     pub fn begin(&self, id: &str, duration_ms: u32) -> Result<(), String> {
         let mut in_flight = self.hold();
         self.live().take_if(|live| live == id);
-        let written =
-            recordings::write(&self.dir, id, &Recording::Transcribing { duration_ms }, "");
+        let transcribing = Recording::Transcribing { duration_ms };
+        let written = recordings::write(&self.dir, id, &transcribing, "");
         if written.is_ok() {
             in_flight.insert(id.to_string());
+            self.stepped(id, &transcribing);
+        } else {
+            self.changed(Some(id));
         }
-        self.changed(Some(id));
         written
     }
 
@@ -252,7 +277,7 @@ impl Folder {
         let transcribing = Recording::Transcribing { duration_ms };
         recordings::write(&self.dir, id, &transcribing, &text)?;
         in_flight.insert(id.to_string());
-        self.changed(Some(id));
+        self.stepped(id, &transcribing);
         Ok(Some(duration_ms))
     }
 
@@ -273,7 +298,7 @@ impl Folder {
             recordings::update(&self.dir, id, recording, text)
         };
         if written.is_ok() {
-            self.changed(Some(id));
+            self.stepped(id, recording);
         }
         written
     }
@@ -324,7 +349,7 @@ impl Folder {
     pub fn delete(&self, id: &str) -> Result<(), String> {
         let _held = self.hold();
         let removed = recordings::remove(&self.dir, id);
-        self.changed(Some(id));
+        self.tell(Some(id), None, removed.is_ok());
         removed
     }
 
@@ -744,10 +769,11 @@ impl Worker {
     /// Transcribe the saved recording `id` again: its note says
     /// `transcribing` and it takes its turn as a new recording does, with
     /// the settings read now. Its text is copied and never pasted, since
-    /// the person may be in another app by now, and a try that made no new
-    /// text keeps the text it had. A refusal (it has no audio) is answered
-    /// to whoever asked. One already being transcribed is left to it, so a
-    /// second press changes nothing.
+    /// the person may be in another app by now. A try that cannot
+    /// transcribe keeps the text it had; once the new text comes back it
+    /// replaces the old, whatever comes after. A refusal (it has no audio)
+    /// is answered to whoever asked. One already being transcribed is left
+    /// to it, so a second press changes nothing.
     pub fn again(&self, id: &str, settings: Result<Settings, String>) -> Result<(), String> {
         let settings = settings.map(|settings| Settings {
             output_paste: false,
@@ -873,9 +899,8 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) -> Result<Worker, String> {
     let emitter = app.clone();
     let folder = Arc::new(Folder::new(
         files::recordings_dir(app)?,
-        Box::new(move |id| {
-            let id = id.map(str::to_string);
-            let _ = emitter.emit(RECORDINGS_CHANGED, RecordingChanged { id });
+        Box::new(move |changed| {
+            let _ = emitter.emit(RECORDINGS_CHANGED, changed);
         }),
     ));
     let (work, queue) = mpsc::unbounded_channel();
@@ -1142,9 +1167,15 @@ pub(crate) mod tests {
         World {
             folder: Arc::new(Folder::new(
                 dir.path().to_path_buf(),
-                Box::new(move |id| {
-                    let entry = format!("changed {}", id.unwrap_or("by retention"));
-                    log.lock().unwrap().push(entry);
+                Box::new(move |changed| {
+                    let id = changed.id.as_deref().unwrap_or("by retention");
+                    // A step says what it wrote, and a delete that it is gone.
+                    let said = match (&changed.note, changed.gone) {
+                        (Some(note), _) => format!(": {}", serde_json::json!(note)["status"]),
+                        (None, true) => ": gone".to_string(),
+                        (None, false) => String::new(),
+                    };
+                    log.lock().unwrap().push(format!("changed {id}{said}"));
                 }),
             )),
             _dir: dir,
@@ -1280,11 +1311,11 @@ pub(crate) mod tests {
         assert_eq!(
             world.hands.log(),
             [
-                "changed a",
+                "changed a: \"transcribing\"",
                 "transcribe a",
-                "changed a",
+                "changed a: \"transcribing\"",
                 &format!("deliver {SAID}, may paste"),
-                "changed a",
+                "changed a: \"pasted\"",
                 "changed a"
             ]
         );
@@ -1715,6 +1746,27 @@ pub(crate) mod tests {
         assert!(world.hands.delivered_nothing());
     }
 
+    /// Once the new text comes back it replaces the old, whatever comes
+    /// after: here the clipboard refuses it, and the note holds it.
+    #[test]
+    fn a_retry_whose_copy_fails_is_failed_with_the_new_text() {
+        let world = world();
+        let job = again(&world, "a", &copied(None, None, None), "the old text");
+        *world.hands.delivers.lock().unwrap() = Some(Err("The clipboard is busy".into()));
+        world.finish(job);
+        assert_eq!(
+            world.note("a"),
+            Some((
+                Recording::Failed {
+                    duration_ms: 4200,
+                    problem: Problem::NotCopied,
+                    reason: "The clipboard is busy".into()
+                },
+                SAID.into()
+            ))
+        );
+    }
+
     /// The pill shows the newest recording alone, so the note is the one
     /// place an earlier retry's failure can be read.
     #[test]
@@ -1895,7 +1947,12 @@ pub(crate) mod tests {
         world.hands.log.lock().unwrap().clear();
         world.folder.edit("a", "typed").unwrap();
         world.folder.delete("a").unwrap();
-        assert_eq!(world.hands.log(), ["changed a", "changed a"]);
+        // Neither is a step of a take: an edit carries no note for the pill.
+        assert_eq!(world.hands.log(), ["changed a", "changed a: gone"]);
+        // Nor does the note an edit gives audio that had none.
+        std::fs::write(world.dir().join("b.webm"), "audio").unwrap();
+        world.folder.edit("b", "typed").unwrap();
+        assert_eq!(world.hands.log().last().unwrap(), "changed b");
     }
 
     #[test]

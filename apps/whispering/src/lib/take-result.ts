@@ -142,6 +142,10 @@ export const MICROPHONE_SETTINGS: Fix = {
 const sentence = (text: string | undefined) =>
 	text && (/[.!?]$/.test(text) ? text : `${text}.`);
 
+/** Whether the worker still has the recording: its result is yet to come. */
+export const isBusy = ({ status }: Recording) =>
+	status === 'transcribing' || status === 'cleaning';
+
 /**
  * The words for `recording`, the same on the pill and in the main window.
  * The tone comes from the status and whether there is a problem: a failed
@@ -152,14 +156,13 @@ const sentence = (text: string | undefined) =>
 export function showResult(recording: Recording): Shown {
 	const { status, problem, reason } = recording;
 	const words = problem ? PROBLEM[problem] : {};
-	const tone: Tone =
-		status === 'transcribing' || status === 'cleaning'
-			? 'busy'
-			: status === 'failed'
-				? 'bad'
-				: status === 'kept' || problem
-					? 'warn'
-					: 'good';
+	const tone: Tone = isBusy(recording)
+		? 'busy'
+		: status === 'failed'
+			? 'bad'
+			: status === 'kept' || problem
+				? 'warn'
+				: 'good';
 	const detail = sentence(reason) ?? words.detail;
 	return {
 		tone,
