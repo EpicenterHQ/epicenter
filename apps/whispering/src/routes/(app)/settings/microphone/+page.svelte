@@ -24,6 +24,15 @@
 	const dictation = getDictation();
 	const settings = createQuery(() => settingsQueries.read());
 	const microphone = $derived(settings.data?.microphone);
+	/**
+	 * The microphone a take would use now: the saved one when connected,
+	 * else the system default. The meter opens again when it changes, as
+	 * when the saved one is plugged in or taken away.
+	 */
+	const inUse = $derived(
+		(connected.data?.find((input) => input.id === microphone) ??
+			connected.data?.find((input) => input.isDefault))?.id,
+	);
 
 	let level = $state(0);
 	let heard = $state(false);
@@ -34,6 +43,8 @@
 	// Listen to the microphone a take would use while the page is open and nothing records.
 	$effect(() => {
 		if (!idle) return;
+		// Read so the meter follows it; the recorder resolves the preference itself.
+		void inUse;
 		const device = microphone ?? null;
 		level = 0;
 		heard = false;

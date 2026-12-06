@@ -1,8 +1,9 @@
 <!--
 	The list of microphones to record from, on Home and in Settings. A choice
 	is saved the moment it is made and used from the next recording on. The
-	list asks which microphones are connected each time it opens, so one
-	plugged in a moment ago is there.
+	list asks which microphones are connected each time it opens and when
+	the window comes to the front (`queries.ts`), so one plugged in a
+	moment ago is there.
 
 	The choice is a preference. While the saved microphone is not connected
 	it stays the choice, the list says so, and takes use the system default.
