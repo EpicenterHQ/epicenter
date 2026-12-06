@@ -1,18 +1,18 @@
 //! The global shortcuts: keys that reach Whispering from any app.
 //!
 //! Rust decides which keys to hold, and holds them, with no window open:
-//! the two the settings name (`shortcut.toggle`, `shortcut.hold`), and
-//! Escape only while a cancel would throw something away, so that Escape
-//! is every other app's the rest of the time. It works them out again when
+//! the one the settings name (`shortcut.toggle`), and Escape only while a
+//! cancel would throw something away, so that Escape is every other app's
+//! the rest of the time. It works them out again when
 //! the app starts, when `settings_update` writes, and when the microphone
 //! says whether there is something to cancel. Nothing else reads the file
 //! for them, so a shortcut edited there by hand waits for one of the first
 //! two.
 //!
-//! Every press and release of one goes straight to the microphone
-//! (`Engine::key`), which decides what it does; hold to talk is the release
-//! as much as the press. Another app holding the same keys leaves that one
-//! shortcut off and says so, never the app.
+//! Every press of one goes straight to the microphone (`Engine::key`),
+//! which decides what it does; a release means nothing. Another app
+//! holding the same keys leaves that one shortcut off and says so, never
+//! the app.
 //!
 //! A window only pauses them while it reads a new shortcut from the
 //! keyboard (`shortcuts_pause`), and reads what could not be held
@@ -42,8 +42,6 @@ use crate::settings::Settings;
 pub enum ShortcutName {
     /// Starts a take, and stops it.
     Toggle,
-    /// Records while the keys are down.
-    Hold,
     /// Throws away the take under way. Held only while one opens or records.
     Cancel,
 }
@@ -53,8 +51,8 @@ const ESCAPE: &str = "Escape";
 
 /// The system's shortcut registration, which a test stands in for.
 pub trait System: Send + Sync + 'static {
-    /// Hold `keys` (`Alt+Space`) for `name`, sending each press and release
-    /// to the microphone. An error is why they are not held, as a person
+    /// Hold `keys` (`Alt+Space`) for `name`, sending each press to the
+    /// microphone. An error is why they are not held, as a person
     /// reads it.
     fn hold(&self, name: ShortcutName, keys: &str) -> Result<(), String>;
     /// Let go of `keys`.
@@ -64,11 +62,8 @@ pub trait System: Send + Sync + 'static {
 /// Everything that decides which keys to hold.
 #[derive(Default, Clone, PartialEq)]
 struct Asked {
-    /// `shortcut.toggle` and `shortcut.hold`; empty is off.
+    /// `shortcut.toggle`; empty is off.
     toggle: String,
-    hold: String,
-    /// `shortcut.escapeCancels`.
-    escape_cancels: bool,
     /// Whether a cancel would throw something away now.
     cancellable: bool,
     /// Whether a window is reading a new shortcut from the keyboard.
@@ -115,11 +110,7 @@ impl Shortcuts {
 
     /// The settings are now `settings`.
     pub fn settings(&self, settings: &Settings) {
-        self.ask(|asked| {
-            asked.toggle.clone_from(&settings.shortcut_toggle);
-            asked.hold.clone_from(&settings.shortcut_hold);
-            asked.escape_cancels = settings.shortcut_escape_cancels;
-        });
+        self.ask(|asked| asked.toggle.clone_from(&settings.shortcut_toggle));
     }
 
     /// Whether a cancel would throw something away now: a recording is
@@ -173,30 +164,20 @@ impl Shortcuts {
             // Escape cancels a take, so it cannot be a shortcut of its own:
             // held outside a take it would be taken from every other app,
             // and during one the system holds a key for one thing only.
-            let cancels = |keys: &str| asked.escape_cancels && same(keys, ESCAPE);
-            let escape = || "Escape cancels a take, so it cannot be this shortcut too.".to_string();
-            if cancels(&asked.toggle) {
-                unheld.insert(ShortcutName::Toggle, escape());
+            if same(&asked.toggle, ESCAPE) {
+                let why = "Escape cancels a take, so it cannot be this shortcut too.";
+                unheld.insert(ShortcutName::Toggle, why.to_string());
             } else if !asked.toggle.is_empty() {
                 wanted.push((ShortcutName::Toggle, &asked.toggle));
             }
-            if cancels(&asked.hold) {
-                unheld.insert(ShortcutName::Hold, escape());
-            } else if same(&asked.toggle, &asked.hold) {
-                let why = "Start and stop already uses these keys.".to_string();
-                unheld.insert(ShortcutName::Hold, why);
-            } else if !asked.hold.is_empty() {
-                wanted.push((ShortcutName::Hold, &asked.hold));
-            }
-            if asked.cancellable && asked.escape_cancels {
+            if asked.cancellable {
                 wanted.push((ShortcutName::Cancel, ESCAPE));
             }
         }
         *stuck = false;
         // Let go of every shortcut that is no longer wanted, or wanted with
-        // other keys. One held with the same keys is left alone: letting
-        // keys go and holding them again loses a release under way, and
-        // Escape comes and goes while hold to talk may be held down.
+        // other keys. One held with the same keys is left alone, so Escape
+        // coming and going asks the system nothing about the other.
         held.retain(|name, keys| {
             if wanted.contains(&(*name, keys.as_str())) {
                 return true;
@@ -259,9 +240,11 @@ impl<R: Runtime> System for Desktop<R> {
         self.0
             .global_shortcut()
             .on_shortcut(shortcut, move |app, _shortcut, event| {
-                // This runs on the main thread, and only sends.
-                app.state::<Engine>()
-                    .key(name, event.state == ShortcutState::Pressed);
+                // This runs on the main thread, and only sends. Letting
+                // the keys go means nothing.
+                if event.state == ShortcutState::Pressed {
+                    app.state::<Engine>().key(name);
+                }
             })
             .map_err(|error| {
                 log::warn!("The shortcut {keys} could not be held: {error}");
@@ -308,7 +291,7 @@ pub async fn shortcuts_pause(shortcuts: State<'_, Shortcuts>, on: bool) -> Resul
 }
 
 /// Why each shortcut that could not be held was not, by name: keys the
-/// system refused, or hold to talk set to the keys that start and stop.
+/// system refused, or Escape, which cancels.
 #[tauri::command]
 #[specta::specta]
 pub async fn shortcuts_problems(
@@ -380,10 +363,9 @@ pub(crate) mod tests {
         }
     }
 
-    fn settings(toggle: &str, hold: &str) -> Settings {
+    fn settings(toggle: &str) -> Settings {
         Settings {
             shortcut_toggle: toggle.to_string(),
-            shortcut_hold: hold.to_string(),
             ..Settings::default()
         }
     }
@@ -409,10 +391,10 @@ pub(crate) mod tests {
         assert_eq!(keyboard.held(), ["CommandOrControl+Shift+Semicolon"]);
         assert!(shortcuts.problems().is_empty());
 
-        let (_, keyboard) = started(&settings("Alt+KeyA", "Alt+Space"));
-        assert_eq!(keyboard.held(), ["Alt+KeyA", "Alt+Space"]);
+        let (_, keyboard) = started(&settings("Alt+KeyA"));
+        assert_eq!(keyboard.held(), ["Alt+KeyA"]);
 
-        let (shortcuts, keyboard) = started(&settings("", ""));
+        let (shortcuts, keyboard) = started(&settings(""));
         assert!(keyboard.held().is_empty());
         assert!(shortcuts.problems().is_empty());
     }
@@ -434,7 +416,7 @@ pub(crate) mod tests {
     /// Held while idle, Escape would be taken from every other app.
     #[test]
     fn keys_the_system_would_not_let_go_are_asked_for_again_until_it_does() {
-        let (shortcuts, keyboard) = started(&settings("Alt+KeyA", ""));
+        let (shortcuts, keyboard) = started(&settings("Alt+KeyA"));
         shortcuts.cancellable(true);
         *keyboard.stubborn.lock().unwrap() = true;
         keyboard.asked();
@@ -460,9 +442,9 @@ pub(crate) mod tests {
 
     #[test]
     fn a_shortcut_whose_old_keys_are_not_let_go_says_so_and_changes_once_they_are() {
-        let (shortcuts, keyboard) = started(&settings("Alt+KeyA", ""));
+        let (shortcuts, keyboard) = started(&settings("Alt+KeyA"));
         *keyboard.stubborn.lock().unwrap() = true;
-        shortcuts.settings(&settings("Alt+KeyB", ""));
+        shortcuts.settings(&settings("Alt+KeyB"));
         assert_eq!(keyboard.held(), ["Alt+KeyA"]);
         assert_eq!(
             shortcuts.problems(),
@@ -473,7 +455,7 @@ pub(crate) mod tests {
         );
 
         *keyboard.stubborn.lock().unwrap() = false;
-        shortcuts.settings(&settings("Alt+KeyB", ""));
+        shortcuts.settings(&settings("Alt+KeyB"));
         assert_eq!(keyboard.held(), ["Alt+KeyB"]);
         assert!(shortcuts.problems().is_empty());
     }
@@ -481,8 +463,8 @@ pub(crate) mod tests {
     /// Only a hand edit writes Escape alone; the page refuses it.
     #[test]
     fn escape_as_a_shortcut_of_its_own_is_said_on_its_row_and_not_held() {
-        let (shortcuts, keyboard) = started(&settings("Escape", "Alt+Space"));
-        assert_eq!(keyboard.held(), ["Alt+Space"]);
+        let (shortcuts, keyboard) = started(&settings("Escape"));
+        assert!(keyboard.held().is_empty());
         assert_eq!(
             shortcuts.problems(),
             BTreeMap::from([(
@@ -492,28 +474,15 @@ pub(crate) mod tests {
         );
         // It still cancels a take.
         shortcuts.cancellable(true);
-        assert_eq!(keyboard.held(), ["Alt+Space", "Escape"]);
+        assert_eq!(keyboard.held(), ["Escape"]);
         assert_eq!(problems(&shortcuts), [ShortcutName::Toggle]);
         shortcuts.cancellable(false);
-
-        let (shortcuts, keyboard) = started(&settings("Alt+KeyA", "Escape"));
-        assert_eq!(keyboard.held(), ["Alt+KeyA"]);
-        assert_eq!(problems(&shortcuts), [ShortcutName::Hold]);
-
-        // With the setting off Escape cancels nothing, and is the person's to use.
-        let (shortcuts, keyboard) = started(&Settings {
-            shortcut_escape_cancels: false,
-            ..settings("Escape", "")
-        });
-        assert_eq!(keyboard.held(), ["Escape"]);
-        assert!(shortcuts.problems().is_empty());
-        shortcuts.cancellable(true);
-        assert_eq!(keyboard.held(), ["Escape"]);
+        assert!(keyboard.held().is_empty());
     }
 
     #[test]
     fn a_page_that_loads_again_resumes_the_shortcuts_it_paused() {
-        let (shortcuts, keyboard) = started(&settings("Alt+KeyA", ""));
+        let (shortcuts, keyboard) = started(&settings("Alt+KeyA"));
         let app = tauri::test::mock_app();
         app.manage(shortcuts.clone());
         shortcuts.pause(true);
@@ -535,112 +504,80 @@ pub(crate) mod tests {
 
     #[test]
     fn a_settings_change_touches_only_the_shortcut_that_changed() {
-        let (shortcuts, keyboard) = started(&settings("Alt+KeyA", "Alt+Space"));
+        let (shortcuts, keyboard) = started(&settings("Alt+KeyA"));
+        shortcuts.cancellable(true);
         keyboard.asked();
 
-        shortcuts.settings(&settings("Alt+KeyA", "Alt+KeyB"));
-        assert_eq!(keyboard.asked(), ["let go Alt+Space", "hold Alt+KeyB"]);
-        assert_eq!(keyboard.held(), ["Alt+KeyA", "Alt+KeyB"]);
+        // Escape stays held through it, so it still cancels the take.
+        shortcuts.settings(&settings("Alt+KeyB"));
+        assert_eq!(keyboard.asked(), ["let go Alt+KeyA", "hold Alt+KeyB"]);
+        assert_eq!(keyboard.held(), ["Alt+KeyB", "Escape"]);
 
         // A setting that is no shortcut, or the same again, asks nothing.
         shortcuts.settings(&Settings {
             output_sounds: true,
-            ..settings("Alt+KeyA", "Alt+KeyB")
+            ..settings("Alt+KeyB")
         });
         assert!(keyboard.asked().is_empty());
 
-        shortcuts.settings(&settings("Alt+KeyA", ""));
+        shortcuts.settings(&settings(""));
         assert_eq!(keyboard.asked(), ["let go Alt+KeyB"]);
     }
 
     #[test]
     fn escape_is_held_only_while_a_cancel_would_do_something() {
-        let (shortcuts, keyboard) = started(&settings("Alt+KeyA", "Alt+Space"));
+        let (shortcuts, keyboard) = started(&settings("Alt+KeyA"));
         keyboard.asked();
         shortcuts.cancellable(true);
-        // Hold to talk may be down: its keys are not let go and held again.
+        // The other shortcut is not let go and held again.
         assert_eq!(keyboard.asked(), ["hold Escape"]);
         // Said again with every level the microphone hears.
         shortcuts.cancellable(true);
         assert!(keyboard.asked().is_empty());
         shortcuts.cancellable(false);
         assert_eq!(keyboard.asked(), ["let go Escape"]);
-        assert_eq!(keyboard.held(), ["Alt+KeyA", "Alt+Space"]);
-    }
-
-    #[test]
-    fn the_setting_turns_escape_off_even_mid_take() {
-        let off = Settings {
-            shortcut_escape_cancels: false,
-            ..Settings::default()
-        };
-        let (shortcuts, keyboard) = started(&off);
-        shortcuts.cancellable(true);
-        assert!(!keyboard.held().contains(&ESCAPE.to_string()));
-
-        shortcuts.settings(&Settings::default());
-        assert!(keyboard.held().contains(&ESCAPE.to_string()));
-        shortcuts.settings(&off);
-        assert!(!keyboard.held().contains(&ESCAPE.to_string()));
+        assert_eq!(keyboard.held(), ["Alt+KeyA"]);
     }
 
     #[test]
     fn a_pause_lets_everything_go_and_a_resume_holds_what_is_asked_by_then() {
-        let (shortcuts, keyboard) = started(&settings("Alt+KeyA", "Alt+Space"));
+        let (shortcuts, keyboard) = started(&settings("Alt+KeyA"));
         shortcuts.cancellable(true);
         shortcuts.pause(true);
         assert!(keyboard.held().is_empty());
 
         // The new keys are saved, and the take ends, while it is paused.
-        shortcuts.settings(&settings("Alt+KeyB", "Alt+Space"));
+        shortcuts.settings(&settings("Alt+KeyB"));
         shortcuts.cancellable(false);
         assert!(keyboard.held().is_empty());
 
         shortcuts.pause(false);
-        assert_eq!(keyboard.held(), ["Alt+KeyB", "Alt+Space"]);
+        assert_eq!(keyboard.held(), ["Alt+KeyB"]);
     }
 
     #[test]
     fn a_pause_keeps_saying_what_was_wrong() {
-        let (shortcuts, _) = started(&settings("Alt+KeyA", "Alt+KeyA"));
+        let (shortcuts, _) = started(&settings("Escape"));
         shortcuts.pause(true);
-        assert_eq!(problems(&shortcuts), [ShortcutName::Hold]);
+        assert_eq!(problems(&shortcuts), [ShortcutName::Toggle]);
     }
 
     #[test]
-    fn keys_the_system_refuses_are_said_and_the_others_are_held() {
+    fn keys_the_system_refuses_are_said_and_tried_again() {
         let keyboard = Arc::new(Keyboard::default());
         keyboard.taken("Alt+KeyA", true);
-        let shortcuts = Shortcuts::new(keyboard.clone(), Ok(settings("Alt+KeyA", "Alt+Space")));
-        assert_eq!(keyboard.held(), ["Alt+Space"]);
+        let shortcuts = Shortcuts::new(keyboard.clone(), Ok(settings("Alt+KeyA")));
+        assert!(keyboard.held().is_empty());
         assert_eq!(problems(&shortcuts), [ShortcutName::Toggle]);
 
         // Escape comes and goes all the same, and the refused keys are
         // tried again: the other app has let them go by the take's end.
         shortcuts.cancellable(true);
-        assert_eq!(keyboard.held(), ["Alt+Space", "Escape"]);
+        assert_eq!(keyboard.held(), ["Escape"]);
         assert_eq!(problems(&shortcuts), [ShortcutName::Toggle]);
         keyboard.taken("Alt+KeyA", false);
         shortcuts.cancellable(false);
-        assert_eq!(keyboard.held(), ["Alt+KeyA", "Alt+Space"]);
-        assert!(shortcuts.problems().is_empty());
-    }
-
-    #[test]
-    fn hold_set_to_the_keys_that_start_and_stop_is_said_and_not_held() {
-        // The same keys, written in another order.
-        let (shortcuts, keyboard) = started(&settings("Control+Shift+KeyD", "Shift+Control+KeyD"));
-        assert_eq!(keyboard.asked(), ["hold Control+Shift+KeyD"]);
-        assert_eq!(
-            shortcuts.problems(),
-            BTreeMap::from([(
-                ShortcutName::Hold,
-                "Start and stop already uses these keys.".to_string()
-            )])
-        );
-
-        shortcuts.settings(&settings("Control+Shift+KeyD", "Alt+Space"));
-        assert_eq!(keyboard.held(), ["Alt+Space", "Control+Shift+KeyD"]);
+        assert_eq!(keyboard.held(), ["Alt+KeyA"]);
         assert!(shortcuts.problems().is_empty());
     }
 

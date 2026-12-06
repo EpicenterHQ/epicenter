@@ -29,7 +29,7 @@
 		<Button variant="destructive" size="sm" onclick={() => perform('toggle-recording')}>
 			<SquareIcon class="fill-current" />
 			Stop
-			<kbd class="font-sans text-xs opacity-70">{dictation.keys().toggle}</kbd>
+			<kbd class="font-sans text-xs opacity-70">{dictation.shortcut()}</kbd>
 		</Button>
 	{:else}
 		<Spinner class="text-muted-foreground" />

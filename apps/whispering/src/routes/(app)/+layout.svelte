@@ -22,7 +22,7 @@
 	import { page } from '$app/state';
 	import { type WindowActionName, windowActions } from '#lib/actions.ts';
 	import { dictation } from '#lib/dictation.svelte.ts';
-	import { type DictationView, type Keys, type Need, setDictation } from '#lib/dictation-view.ts';
+	import { type DictationView, type Need, setDictation } from '#lib/dictation-view.ts';
 	import { MAIN_NAVIGATE, RECORDINGS_CHANGED, type RecordingChanged } from '#lib/bindings.gen.ts';
 	import { SERVER_SETTINGS, showOutcome } from '#lib/take-result.ts';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
@@ -132,16 +132,16 @@
 
 	/** The shortcuts Rust could not hold. */
 	const unheld = createQuery(() => shortcutsQueries.problems(), () => queryClient);
-	/** The shortcut `name` as a person reads it; empty when it is off or not held. */
-	const held = (name: 'toggle' | 'hold') =>
-		unheld.data?.[name] ? '' : shortcutLabel(settings.data?.[`shortcut.${name}`] ?? '', isMac());
-	const keys = $derived<Keys>({ toggle: held('toggle'), hold: held('hold') || undefined });
+	/** The shortcut as a person reads it; empty when it is off or not held. */
+	const shortcut = $derived(
+		unheld.data?.toggle ? '' : shortcutLabel(settings.data?.['shortcut.toggle'] ?? '', isMac()),
+	);
 	const needs = $derived<Need[]>([...transcriptionNeeds, ...pasteNeed]);
 	const view: DictationView = {
 		take: dictation.take,
 		perform: (name) => void perform(name),
 		needs: () => needs,
-		keys: () => keys,
+		shortcut: () => shortcut,
 	};
 	setDictation(view);
 

@@ -63,12 +63,6 @@ pub struct Settings {
     /// The keys that start and stop a take from any app. Empty is off.
     #[serde(rename = "shortcut.toggle")]
     pub shortcut_toggle: String,
-    /// The keys that record while they are held, from any app. Empty is off.
-    #[serde(rename = "shortcut.hold")]
-    pub shortcut_hold: String,
-    /// Escape cancels the take under way.
-    #[serde(rename = "shortcut.escapeCancels")]
-    pub shortcut_escape_cancels: bool,
     /// Paste the finished transcript at the cursor after copying it.
     #[serde(rename = "output.paste")]
     pub output_paste: bool,
@@ -106,8 +100,6 @@ impl Default for Settings {
             transcription_server_model: String::new(),
             microphone: None,
             shortcut_toggle: "CommandOrControl+Shift+Semicolon".to_string(),
-            shortcut_hold: String::new(),
-            shortcut_escape_cancels: true,
             output_paste: false,
             output_pause_media: false,
             output_sounds: false,
@@ -347,20 +339,13 @@ mod tests {
         let shortcuts = Shortcuts::new(keyboard.clone(), Settings::read(dir.path()));
         assert_eq!(keyboard.held(), ["CommandOrControl+Shift+Semicolon"]);
 
-        let hold = change(json!({ "shortcut.hold": "Alt+Space" }));
-        update(dir.path(), hold, &shortcuts).unwrap();
-        assert_eq!(
-            keyboard.held(),
-            ["Alt+Space", "CommandOrControl+Shift+Semicolon"]
-        );
-
         let toggle = change(json!({ "shortcut.toggle": "Alt+KeyA", "output.sounds": true }));
         update(dir.path(), toggle, &shortcuts).unwrap();
-        assert_eq!(keyboard.held(), ["Alt+KeyA", "Alt+Space"]);
+        assert_eq!(keyboard.held(), ["Alt+KeyA"]);
 
         let bad = change(json!({ "shortcut.toggle": "Alt+KeyB", "output.sound": true }));
         update(dir.path(), bad, &shortcuts).unwrap_err();
-        assert_eq!(keyboard.held(), ["Alt+KeyA", "Alt+Space"]);
+        assert_eq!(keyboard.held(), ["Alt+KeyA"]);
     }
 
     #[test]
@@ -398,6 +383,45 @@ mod tests {
             Settings::update(dir.path(), change(json!({ "output.sounds": true }))).unwrap();
         assert!(written.output_sounds);
         assert_eq!(file(&dir)["output.pill"], json!(false));
+    }
+
+    /// Version 8 has one shortcut and no switch for Escape. A file from
+    /// before names both: it loads, only the one shortcut is held, and the
+    /// old keys stay in the file as they were written.
+    #[test]
+    fn the_removed_hold_and_escape_settings_are_ignored_and_preserved() {
+        use crate::shortcuts::tests::Keyboard;
+        let old = json!({
+            "shortcut.toggle": "Alt+KeyA",
+            "shortcut.hold": "Alt+Space",
+            "shortcut.escapeCancels": false,
+        });
+        let dir = folder(&old.to_string());
+        let read = Settings::read(dir.path()).unwrap();
+        assert_eq!(read.shortcut_toggle, "Alt+KeyA");
+        assert_eq!(file(&dir), old);
+
+        let keyboard = std::sync::Arc::new(Keyboard::default());
+        let shortcuts = Shortcuts::new(keyboard.clone(), Ok(read));
+        assert_eq!(keyboard.held(), ["Alt+KeyA"]);
+        // Escape cancels whatever the old switch said.
+        shortcuts.cancellable(true);
+        assert_eq!(keyboard.held(), ["Alt+KeyA", "Escape"]);
+        shortcuts.cancellable(false);
+
+        // Neither is a setting any more, and a save keeps both.
+        for removed in [
+            json!({ "shortcut.hold": "Alt+KeyB" }),
+            json!({ "shortcut.escapeCancels": true }),
+        ] {
+            update(dir.path(), change(removed), &shortcuts).unwrap_err();
+        }
+        let sounds = change(json!({ "output.sounds": true }));
+        update(dir.path(), sounds, &shortcuts).unwrap();
+        let held = file(&dir);
+        assert_eq!(held["shortcut.hold"], json!("Alt+Space"));
+        assert_eq!(held["shortcut.escapeCancels"], json!(false));
+        assert_eq!(keyboard.held(), ["Alt+KeyA"]);
     }
 
     #[test]

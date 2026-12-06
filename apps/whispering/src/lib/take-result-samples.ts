@@ -134,9 +134,8 @@ const TAKES: {
 } = {
 	opening: { starting: {} },
 	listening: {
-		recording: { trigger: 'toggle' },
-		'recording, key held': { trigger: 'hold' },
-		'recording, no sound': { trigger: 'toggle', silent: true },
+		recording: {},
+		'recording, no sound': { silent: true },
 	},
 	closing: { saving: {} },
 };

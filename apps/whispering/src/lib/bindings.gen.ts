@@ -84,7 +84,7 @@ export const commands = {
 	shortcutsPause: (on: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("shortcuts_pause", { on }, options)),
 	/**
 	 *  Why each shortcut that could not be held was not, by name: keys the
-	 *  system refused, or hold to talk set to the keys that start and stop.
+	 *  system refused, or Escape, which cancels.
 	 */
 	shortcutsProblems: (options?: InvokeOptions) => typedError<Partial<{ [key in ShortcutName]: string }>, string>(__TAURI_INVOKE("shortcuts_problems", undefined, options)),
 	/**  Whether the system opens Whispering at login. */
@@ -115,7 +115,7 @@ export const commands = {
 /* Constants */
 export const DEFAULT_CLEANUP_PROMPT = "Clean up this dictated text so it reads the way the speaker meant it.\n\n- Fix punctuation, capitals and words the speech model got wrong.\n- Remove filler words (um, uh, you know) and false starts.\n- When the speaker corrects themselves (\"actually\", \"no wait\", \"scratch that\", \"I mean\"), keep only the correction.\n- Write numbers, times and dates the way they are usually written (\"2:30\", \"the 12th\").\n- Keep the speaker's own words and tone. Do not add to it, summarize it or answer it.\n" as const;
 
-export const DEFAULT_SETTINGS = {"cleanup.baseUrl":"","cleanup.enabled":false,"cleanup.model":"","microphone":null,"output.paste":false,"output.pauseMedia":false,"output.sounds":false,"recordings.keepDays":null,"shortcut.escapeCancels":true,"shortcut.hold":"","shortcut.toggle":"CommandOrControl+Shift+Semicolon","transcription.language":"","transcription.local.model":"handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf","transcription.provider":"local","transcription.server.baseUrl":"","transcription.server.model":""} as const;
+export const DEFAULT_SETTINGS = {"cleanup.baseUrl":"","cleanup.enabled":false,"cleanup.model":"","microphone":null,"output.paste":false,"output.pauseMedia":false,"output.sounds":false,"recordings.keepDays":null,"shortcut.toggle":"CommandOrControl+Shift+Semicolon","transcription.language":"","transcription.local.model":"handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf","transcription.provider":"local","transcription.server.baseUrl":"","transcription.server.model":""} as const;
 
 export const HEARD = 0.0005 as const;
 
@@ -239,7 +239,7 @@ export type Microphone =
  *  typed as a whole number for the page, as is `level`: specta
  *  writes a float as `number | null`, for a NaN these never are.
  */
-startedAt: number; trigger: Trigger;
+startedAt: number;
 /**  The latest level, from 0 to 1, about twenty times a second. */
 level: number;
 /**  Whether only silence has arrived for the last few seconds. */
@@ -496,10 +496,6 @@ export type Settings_Deserialize = {
 	microphone?: string | null,
 	/**  The keys that start and stop a take from any app. Empty is off. */
 	"shortcut.toggle": string,
-	/**  The keys that record while they are held, from any app. Empty is off. */
-	"shortcut.hold": string,
-	/**  Escape cancels the take under way. */
-	"shortcut.escapeCancels": boolean,
 	/**  Paste the finished transcript at the cursor after copying it. */
 	"output.paste": boolean,
 	/**  Pause music and video while recording. */
@@ -532,10 +528,6 @@ export type Settings_Serialize = {
 	microphone: string | null,
 	/**  The keys that start and stop a take from any app. Empty is off. */
 	"shortcut.toggle": string,
-	/**  The keys that record while they are held, from any app. Empty is off. */
-	"shortcut.hold": string,
-	/**  Escape cancels the take under way. */
-	"shortcut.escapeCancels": boolean,
 	/**  Paste the finished transcript at the cursor after copying it. */
 	"output.paste": boolean,
 	/**  Pause music and video while recording. */
@@ -556,8 +548,6 @@ export type Settings_Serialize = {
 export type ShortcutName =
 /**  Starts a take, and stops it. */
 "toggle" |
-/**  Records while the keys are down. */
-"hold" |
 /**  Throws away the take under way. Held only while one opens or records. */
 "cancel";
 
@@ -579,13 +569,6 @@ export type TextFile =
 
 /**  What transcribes a take: a model on this computer, or a server. */
 export type Transcriber = { kind: "local"; model: string } | { kind: "server"; baseUrl: string; model: string };
-
-/**  What started a recording. */
-export type Trigger =
-/**  The start-and-stop shortcut, the Record button, the pill, or a call. */
-"toggle" |
-/**  The hold-to-talk shortcut: it records while the keys are down. */
-"hold";
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ data: T; error: null } | { data: null; error: E }> {

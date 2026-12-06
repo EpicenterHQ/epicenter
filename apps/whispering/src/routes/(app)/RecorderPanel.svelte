@@ -22,7 +22,7 @@
 	const dictation = getDictation();
 	const { perform } = dictation;
 	const take = $derived(dictation.take());
-	const keys = $derived(dictation.keys());
+	const shortcut = $derived(dictation.shortcut());
 	const busy = $derived(take.kind === 'opening' || take.kind === 'closing');
 	const live = $derived(take.kind === 'listening');
 	const level = $derived(take.kind === 'listening' ? take.level : 0);
@@ -66,10 +66,8 @@
 					<p class="text-sm text-destructive">No sound from the microphone. Is it muted?</p>
 				{:else}
 					<p class="text-sm text-muted-foreground">
-						{#if take.trigger === 'hold' && keys.hold}
-							Let go of <Key keys={keys.hold} /> to finish
-						{:else if keys.toggle}
-							Press <Key keys={keys.toggle} /> again to finish
+						{#if shortcut}
+							Press <Key keys={shortcut} /> again to finish
 						{:else}
 							Press Stop to finish
 						{/if}
@@ -81,23 +79,21 @@
 					{take.kind === 'opening' ? 'Starting the microphone' : 'Saving the recording'}
 				</p>
 			{:else}
-				{#if keys.toggle}
-					<p class="text-2xl font-semibold">Press <Key keys={keys.toggle} /> and start talking</p>
+				{#if shortcut}
+					<p class="text-2xl font-semibold">Press <Key keys={shortcut} /> and start talking</p>
 					<p class="text-sm text-muted-foreground">
 						Works from any app. Press again, and the text is on your clipboard.
-						{#if keys.hold}Or hold <Key keys={keys.hold} /> while you talk.{/if}
 					</p>
 				{:else}
 					<p class="text-2xl font-semibold">Press the microphone and start talking</p>
 					<p class="text-sm text-muted-foreground">
 						Press it again, and the text is on your clipboard.
-						{#if keys.hold}Or hold <Key keys={keys.hold} /> while you talk.{/if}
 					</p>
 				{/if}
 			{/if}
 		</div>
 
-		{#if take.kind === 'listening' && take.trigger === 'toggle'}
+		{#if take.kind === 'listening'}
 			<Button
 				variant="outline"
 				size="sm"

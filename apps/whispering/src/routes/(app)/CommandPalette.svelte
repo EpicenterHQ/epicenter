@@ -37,7 +37,7 @@
 			group: 'Recording',
 			title: 'Cancel recording',
 			icon: XIcon,
-			shortcut: settings?.['shortcut.escapeCancels'] ? 'Escape' : undefined,
+			shortcut: 'Escape',
 		},
 		'copy-latest': {
 			group: 'Transcripts',

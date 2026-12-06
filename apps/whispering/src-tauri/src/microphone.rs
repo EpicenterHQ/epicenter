@@ -43,10 +43,6 @@ use crate::{files, media, recordings, sounds};
 /// `Microphone`.
 pub const MICROPHONE: &str = "microphone";
 
-/// A hold-to-talk press let go sooner than this after the microphone opened
-/// was a slip of the hand, and is thrown away.
-const TAP: Duration = Duration::from_millis(300);
-
 /// How long a recording may send only silence before the screens say so.
 /// A test does not wait three seconds for it.
 const QUIET: Duration = Duration::from_millis(if cfg!(test) { 60 } else { 3000 });
@@ -79,7 +75,6 @@ pub enum Microphone {
         /// writes a float as `number | null`, for a NaN these never are.
         #[specta(type = u32)]
         started_at: f64,
-        trigger: Trigger,
         /// The latest level, from 0 to 1, about twenty times a second.
         #[specta(type = u32)]
         level: f32,
@@ -88,16 +83,6 @@ pub enum Microphone {
     },
     /// Finishing the file and writing its note. A press here changes nothing.
     Closing,
-}
-
-/// What started a recording.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub enum Trigger {
-    /// The start-and-stop shortcut, the Record button, the pill, or a call.
-    Toggle,
-    /// The hold-to-talk shortcut: it records while the keys are down.
-    Hold,
 }
 
 /// The sound that marks a recording starting or stopping.
@@ -170,8 +155,6 @@ pub trait Hands: Send + Sync + 'static {
 enum Input {
     /// A press; `answer` hears what it came to once the microphone settles.
     Press(Press, Option<oneshot::Sender<Answer>>),
-    /// The hold-to-talk keys went down, or came up.
-    Hold(bool),
     /// Media was paused for the recording that is opening.
     Paused(Vec<String>),
     /// The opening finished.
@@ -191,7 +174,6 @@ enum Input {
 /// The recording under way, from the press that started it.
 struct Take {
     id: String,
-    trigger: Trigger,
     /// The settings read as it started, or why they could not be read.
     /// The worker is handed these, and transcribes nothing on an error.
     settings: Result<Settings, String>,
@@ -199,8 +181,6 @@ struct Take {
     sounds: bool,
     /// What media pause paused, to play again after.
     paused: Vec<String>,
-    /// When the microphone opened.
-    opened_at: Instant,
     /// When the microphone last sent sound.
     heard_at: Instant,
     /// Why the recorder ended it, if it did. Read when its note is written,
@@ -276,7 +256,7 @@ impl<H: Hands> Machine<H> {
                 // already, and nothing to wait for.
                 let now = match (press, state) {
                     (Press::Start | Press::Toggle, Microphone::Idle) => {
-                        self.open(Trigger::Toggle);
+                        self.open();
                         None
                     }
                     (Press::Stop | Press::Toggle, Microphone::Listening { .. }) => {
@@ -323,27 +303,6 @@ impl<H: Hands> Machine<H> {
                     (None, _) => {}
                 }
             }
-            (Input::Hold(true), Microphone::Idle) => self.open(Trigger::Hold),
-            (Input::Hold(false), state) => {
-                let Some(take) = self
-                    .take
-                    .as_ref()
-                    .filter(|take| take.trigger == Trigger::Hold)
-                else {
-                    return;
-                };
-                match state {
-                    // Let go while it opens: nothing will be said into it.
-                    Microphone::Opening => {
-                        self.abandon();
-                    }
-                    Microphone::Listening { .. } => {
-                        let slip = take.opened_at.elapsed() < TAP;
-                        self.close(!slip);
-                    }
-                    _ => {}
-                }
-            }
             (Input::Paused(paused), _) => match self.take.as_mut() {
                 Some(take) if !take.abandoned => take.paused = paused,
                 _ => self.resume(paused),
@@ -381,27 +340,24 @@ impl<H: Hands> Machine<H> {
                     let _ = done.send(());
                 });
             }
-            // Key repeat, or a step's answer for a state already left.
-            (Input::Hold(true) | Input::Opened(_) | Input::Stopped(_) | Input::Closed(_), _) => {}
+            // A step's answer for a state already left.
+            (Input::Opened(_) | Input::Stopped(_) | Input::Closed(_), _) => {}
         }
     }
 
     /// Start a recording: read the settings, then pause media when they
     /// ask and open the microphone, both off this task.
-    fn open(&mut self, trigger: Trigger) {
+    fn open(&mut self) {
         let id = recordings::time_id(now_ms());
         let settings = self.hands.settings();
         // The file that cannot be read records from the default microphone.
         let using = settings.clone().unwrap_or_default();
-        let now = Instant::now();
         self.take = Some(Take {
             id: id.clone(),
-            trigger,
             settings,
             sounds: using.output_sounds,
             paused: Vec::new(),
-            opened_at: now,
-            heard_at: now,
+            heard_at: Instant::now(),
             ended: None,
             abandoned: false,
             keep: false,
@@ -481,16 +437,14 @@ impl<H: Hands> Machine<H> {
         if take.abandoned {
             return self.close(false);
         }
-        // Timed from here, when the microphone is open: the clock, the
-        // silence, and a hold's length count what could be recorded.
-        take.opened_at = Instant::now();
-        take.heard_at = take.opened_at;
-        let (trigger, sounds, ended) = (take.trigger, take.sounds, take.ended.is_some());
+        // Timed from here, when the microphone is open: the clock and the
+        // silence count what could be recorded.
+        take.heard_at = Instant::now();
+        let (sounds, ended) = (take.sounds, take.ended.is_some());
         let id = Some(take.id.clone());
         self.settle(
             Microphone::Listening {
                 started_at: now_ms() as f64,
-                trigger,
                 level: 0.0,
                 silent: false,
             },
@@ -516,11 +470,7 @@ impl<H: Hands> Machine<H> {
         match (signal, state) {
             (
                 RecordingSignal::Level { level },
-                Microphone::Listening {
-                    started_at,
-                    trigger,
-                    ..
-                },
+                Microphone::Listening { started_at, .. },
             ) => {
                 let now = Instant::now();
                 if f64::from(level) > HEARD {
@@ -529,7 +479,6 @@ impl<H: Hands> Machine<H> {
                 let silent = now.duration_since(take.heard_at) > QUIET;
                 self.set(Microphone::Listening {
                     started_at,
-                    trigger,
                     level,
                     silent,
                 });
@@ -644,16 +593,14 @@ impl Engine {
         self.state.borrow().clone()
     }
 
-    /// A global shortcut's keys went down or came up (`shortcuts.rs`). It
-    /// only sends: the shortcut's callback runs on the main thread.
-    pub fn key(&self, name: ShortcutName, down: bool) {
-        let input = match name {
-            ShortcutName::Hold => Input::Hold(down),
-            ShortcutName::Toggle if down => Input::Press(Press::Toggle, None),
-            ShortcutName::Cancel if down => Input::Press(Press::Cancel, None),
-            _ => return,
+    /// A global shortcut's keys went down (`shortcuts.rs`). It only sends:
+    /// the shortcut's callback runs on the main thread.
+    pub fn key(&self, name: ShortcutName) {
+        let press = match name {
+            ShortcutName::Toggle => Press::Toggle,
+            ShortcutName::Cancel => Press::Cancel,
         };
-        let _ = self.inputs.send(input);
+        let _ = self.inputs.send(Input::Press(press, None));
     }
 
     /// Press, and answer what it came to once the microphone is listening
@@ -998,10 +945,6 @@ pub(crate) mod tests {
             wait(async { state.wait_for(wanted).await.unwrap().clone() })
         }
 
-        fn until_listening(&self) {
-            self.until(|microphone| matches!(microphone, Microphone::Listening { .. }));
-        }
-
         /// Do `press`, wait until the microphone is next idle, and answer
         /// what the windows were told the press came to.
         fn idle_after(&self, press: impl FnOnce()) -> Option<Outcome> {
@@ -1068,11 +1011,7 @@ pub(crate) mod tests {
         assert!(started.recording);
         assert!(matches!(
             world.engine.read(),
-            Microphone::Listening {
-                trigger: Trigger::Toggle,
-                silent: false,
-                ..
-            }
+            Microphone::Listening { silent: false, .. }
         ));
         // The settings changed while it records: this recording keeps the
         // ones it started with.
@@ -1178,7 +1117,7 @@ pub(crate) mod tests {
         let first = world.toggling();
         world.until(|microphone| *microphone == Microphone::Opening);
         let second = world.toggling();
-        world.engine.key(ShortcutName::Hold, true);
+        world.engine.key(ShortcutName::Toggle);
         a_moment();
         assert_eq!(world.engine.read(), Microphone::Opening);
         drop(open);
@@ -1245,56 +1184,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_hold_let_go_while_it_opens_records_nothing() {
-        let mut world = world().with(|settings| settings.output_sounds = true);
-        let open = world.hands.opening.shut();
-        world.engine.key(ShortcutName::Hold, true);
-        world.until(|microphone| *microphone == Microphone::Opening);
-        world.engine.key(ShortcutName::Hold, false);
-        a_moment();
-        assert_eq!(world.idle_after(|| drop(open)), None);
-        assert!(world.files().is_empty(), "{:?}", world.files());
-        assert!(world.job().is_none());
-        assert_eq!(world.hands.log(), ["open default", "close"]);
-    }
-
-    #[test]
-    fn a_hold_records_while_the_keys_are_down_and_a_tap_is_thrown_away() {
-        let mut world = world().with(|settings| settings.output_sounds = true);
-        world.engine.key(ShortcutName::Hold, true);
-        world.until_listening();
-        // Key repeat, and the other shortcut's release, change nothing.
-        world.engine.key(ShortcutName::Hold, true);
-        world.engine.key(ShortcutName::Toggle, false);
-        let tapped = world.idle_after(|| world.engine.key(ShortcutName::Hold, false));
-        assert_eq!(tapped, None, "let go within the tap");
-        assert!(world.files().is_empty());
-        assert!(world.job().is_none());
-        assert_eq!(world.hands.log(), ["open default", "sound Start", "close"]);
-
-        world.engine.key(ShortcutName::Hold, true);
-        world.until_listening();
-        std::thread::sleep(TAP + Duration::from_millis(50));
-        let Some(Outcome::Recording { id, .. }) =
-            world.idle_after(|| world.engine.key(ShortcutName::Hold, false))
-        else {
-            panic!("a hold longer than a tap is kept");
-        };
-        assert_eq!(world.job().unwrap().id, id);
-        assert_eq!(world.files(), [format!("{id}.md"), format!("{id}.webm")]);
-    }
-
-    #[test]
-    fn a_toggle_recording_ignores_the_hold_keys_coming_up() {
-        let world = world();
-        world.toggle().unwrap();
-        world.engine.key(ShortcutName::Hold, true);
-        world.engine.key(ShortcutName::Hold, false);
-        a_moment();
-        assert!(matches!(world.engine.read(), Microphone::Listening { .. }));
-    }
-
-    #[test]
     fn cancel_deletes_what_was_recorded_and_hands_nothing_over() {
         let mut world = world().with(|settings| {
             settings.output_sounds = true;
@@ -1326,7 +1215,7 @@ pub(crate) mod tests {
         // The Escape shortcut is the same press.
         world.toggle().unwrap();
         assert_eq!(
-            world.idle_after(|| world.engine.key(ShortcutName::Cancel, true)),
+            world.idle_after(|| world.engine.key(ShortcutName::Cancel)),
             None
         );
         assert!(world.files().is_empty());
@@ -1359,15 +1248,8 @@ pub(crate) mod tests {
         // Cancelled, by Escape itself.
         world.toggle().unwrap();
         assert!(escape());
-        world.idle_after(|| world.engine.key(ShortcutName::Cancel, true));
+        world.idle_after(|| world.engine.key(ShortcutName::Cancel));
         assert!(!escape(), "let go after a cancel");
-
-        // Hold to talk let go.
-        world.engine.key(ShortcutName::Hold, true);
-        world.until_listening();
-        assert!(escape());
-        world.idle_after(|| world.engine.key(ShortcutName::Hold, false));
-        assert!(!escape(), "let go after a hold");
 
         // The microphone is unplugged.
         world.toggle().unwrap();
@@ -1389,7 +1271,7 @@ pub(crate) mod tests {
         let starting = world.toggling();
         eventually(|| world.hands.held.lock().unwrap().is_some());
         assert!(escape());
-        world.engine.key(ShortcutName::Cancel, true);
+        world.engine.key(ShortcutName::Cancel);
         eventually(|| !escape());
         assert_eq!(world.engine.read(), Microphone::Opening);
         world.idle_after(|| drop(open));
@@ -1397,13 +1279,12 @@ pub(crate) mod tests {
         assert_eq!(world.keys.held(), [TOGGLE]);
     }
 
-    /// A recording reads the settings for itself and not for the shortcuts:
-    /// keys let go as a hold starts would never say they came up.
+    /// A recording reads the settings for itself and not for the shortcuts,
+    /// which could hold what a `settings_update` had just replaced.
     #[test]
     fn a_recording_starting_leaves_the_shortcuts_as_the_app_last_set_them() {
         let world = world().with(|settings| {
-            settings.shortcut_hold = "Alt+Space".to_string();
-            settings.shortcut_escape_cancels = false;
+            settings.shortcut_toggle = "Alt+Space".to_string();
         });
         world.toggle().unwrap();
         assert_eq!(
@@ -1443,7 +1324,7 @@ pub(crate) mod tests {
     fn a_microphone_lost_as_it_opens_is_still_kept_with_why() {
         let mut world = world();
         let open = world.hands.opening.shut();
-        world.engine.key(ShortcutName::Toggle, true);
+        world.engine.key(ShortcutName::Toggle);
         eventually(|| world.hands.held.lock().unwrap().is_some());
         // The signal is queued ahead of `Opened`.
         world.hands.signals()(ended(EndedReason::PermissionRevoked));
