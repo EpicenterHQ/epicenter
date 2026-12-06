@@ -7,7 +7,17 @@ const repo = 'https://github.com/EpicenterHQ/epicenter';
 const cliGuide = `${repo}#try-the-cli`;
 // Nine apps one person runs on their Epicenter. Each icon is the mark in the app's colour, holding its sign:
 // two discs and nothing around them, as the logo is.
-const apps = ['Tasks', 'Notes', 'Capture', 'Mail', 'Messages', 'Flights', 'Feed', 'Vocab', 'Agents'];
+const apps = [
+	'Tasks',
+	'Notes',
+	'Capture',
+	'Mail',
+	'Messages',
+	'Flights',
+	'Feed',
+	'Vocab',
+	'Agents',
+];
 ---
 
 <BaseLayout
@@ -17,7 +27,13 @@ const apps = ['Tasks', 'Notes', 'Capture', 'Mail', 'Messages', 'Flights', 'Feed'
 	<main id="main" class="wrap">
 		<section class="poster">
 			<div class="words">
-				<svg class="mark" viewBox="0 0 160 160" width="88" height="88" aria-hidden="true">
+				<svg
+					class="mark"
+					viewBox="0 0 160 160"
+					width="88"
+					height="88"
+					aria-hidden="true"
+				>
 					<circle cx="56" cy="56" r="56" fill="var(--copy)" />
 					<circle cx="104" cy="104" r="56" fill="var(--foreground)" />
 				</svg>
@@ -35,12 +51,19 @@ const apps = ['Tasks', 'Notes', 'Capture', 'Mail', 'Messages', 'Flights', 'Feed'
 				<ul>
 					{apps.map((name) => (
 						<li>
-							<img src={`/apps/${name.toLowerCase()}.svg`} alt="" width="72" height="72">
+							<img
+								src={`/apps/${name.toLowerCase()}.svg`}
+								alt=""
+								width="72"
+								height="72"
+							>
 							{name}
 						</li>
 					))}
 				</ul>
-				<figcaption id="screen-caption">Nine of the apps one person runs on theirs.</figcaption>
+				<figcaption id="screen-caption">
+					Nine of the apps one person runs on theirs.
+				</figcaption>
 			</figure>
 		</section>
 
