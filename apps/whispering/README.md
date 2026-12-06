@@ -769,10 +769,9 @@ apply again so the model cannot undo them.
   Refused: every section in the sidebar, which made it read as a control
   panel, and one long settings page, which no fix can link into.
 - **Whispering keeps its own colors, the navy it had through version 7.**
-  `src/app.css` sets them over the shared theme: a deep blue page, cards a
-  step lighter, borders a faint line. Only colors differ; the components,
-  the radius and the fonts are the shared ones. Refused: the shared
-  graphite, on which this app's flat pages read as grey and unfinished.
+  `src/app.css` sets them: a deep blue page, cards a step lighter, borders
+  a faint line. Refused: the graphite the components came with, on which
+  this app's flat pages read as grey and unfinished.
 - **Whispering owns its components, in `src/lib/components/ui`**
   (2026-12-06). They are copied shadcn-svelte source, edited here like any
   file in the app; [their guide](src/lib/components/ui/README.md) says how
