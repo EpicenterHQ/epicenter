@@ -5,11 +5,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
 const repo = 'https://github.com/EpicenterHQ/epicenter';
 const cliGuide = `${repo}#try-the-cli`;
-// The apps one person runs on their Epicenter. Each icon is the mark holding the app's sign.
-const apps = [
-	'Tasks', 'Notes', 'Capture', 'Mail', 'Messages', 'Flights', 'Feed',
-	'Vocab', 'Zhongwen', 'Instagram', 'Agents', 'Claude', 'Codex', 'Antigravity',
-];
+// Nine apps one person runs on their Epicenter. Each icon is the mark in the app's colour, holding its sign:
+// two discs and nothing around them, as the logo is.
+const apps = ['Tasks', 'Notes', 'Capture', 'Mail', 'Messages', 'Flights', 'Feed', 'Vocab', 'Agents'];
 ---
 
 <BaseLayout
@@ -35,14 +33,14 @@ const apps = [
 			</div>
 			<figure class="screen" aria-labelledby="screen-caption">
 				<ul>
-					{apps.slice(0, 12).map((name) => (
+					{apps.map((name) => (
 						<li>
-							<img src={`/apps/${name.toLowerCase()}.svg`} alt="" width="64" height="64">
+							<img src={`/apps/${name.toLowerCase()}.svg`} alt="" width="72" height="72">
 							{name}
 						</li>
 					))}
 				</ul>
-				<figcaption id="screen-caption">Twelve of the apps one person runs on theirs.</figcaption>
+				<figcaption id="screen-caption">Nine of the apps one person runs on theirs.</figcaption>
 			</figure>
 		</section>
 
@@ -142,8 +140,8 @@ const apps = [
 	/* A dark sheet standing on one copy, up and to the left, as the logo's disc stands on its own. */
 	.screen ul {
 		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
-		gap: 24px 8px;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 32px 8px;
 		margin: 12px 0 0 12px;
 		padding: 32px 24px;
 		border-radius: 32px;
@@ -161,9 +159,6 @@ const apps = [
 		display: grid;
 		justify-items: center;
 		gap: 8px;
-	}
-	.screen img {
-		border-radius: 16px;
 	}
 	.screen figcaption {
 		margin-top: 16px;
@@ -193,8 +188,8 @@ const apps = [
 			box-shadow: -8px -8px 0 var(--copy);
 		}
 		.screen img {
-			width: 56px;
-			height: 56px;
+			width: 64px;
+			height: 64px;
 		}
 	}
 </style>
