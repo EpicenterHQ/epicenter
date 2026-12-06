@@ -35,9 +35,7 @@ use tokio::sync::{mpsc, oneshot};
 use crate::audio::AudioSource;
 use crate::cleanup::{self, Cleanup};
 use crate::dictionary::Transcript;
-use crate::recordings::{
-    self, CopiedProblem, FailedProblem, KeptProblem, Listed, NotUpdated, PastedProblem, Recording,
-};
+use crate::recordings::{self, Listed, NotUpdated, Problem, Recording};
 use crate::settings::{Settings, Transcriber};
 use crate::{files, keys, local, paste, servers};
 
@@ -73,29 +71,7 @@ impl From<EndedReason> for Ended {
     }
 }
 
-impl From<Ended> for PastedProblem {
-    fn from(ended: Ended) -> Self {
-        match ended {
-            Ended::MicrophoneDisconnected => Self::MicrophoneDisconnected,
-            Ended::MicrophoneAccessOff => Self::MicrophoneAccessOff,
-            Ended::MicrophoneStopped => Self::MicrophoneStopped,
-            Ended::DiskFull => Self::DiskFull,
-        }
-    }
-}
-
-impl From<Ended> for CopiedProblem {
-    fn from(ended: Ended) -> Self {
-        match ended {
-            Ended::MicrophoneDisconnected => Self::MicrophoneDisconnected,
-            Ended::MicrophoneAccessOff => Self::MicrophoneAccessOff,
-            Ended::MicrophoneStopped => Self::MicrophoneStopped,
-            Ended::DiskFull => Self::DiskFull,
-        }
-    }
-}
-
-impl From<Ended> for KeptProblem {
+impl From<Ended> for Problem {
     fn from(ended: Ended) -> Self {
         match ended {
             Ended::MicrophoneDisconnected => Self::MicrophoneDisconnected,
@@ -110,15 +86,15 @@ impl From<Ended> for KeptProblem {
 /// cause's own message.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Unheard {
-    pub problem: FailedProblem,
+    pub problem: Problem,
     pub message: String,
 }
 
 impl From<servers::ServerError> for Unheard {
     fn from(error: servers::ServerError) -> Self {
         let problem = match error {
-            servers::ServerError::Unauthorized { .. } => FailedProblem::NoKey,
-            _ => FailedProblem::NotTranscribed,
+            servers::ServerError::Unauthorized { .. } => Problem::NoKey,
+            _ => Problem::NotTranscribed,
         };
         Self {
             problem,
@@ -131,12 +107,12 @@ impl From<local::LocalError> for Unheard {
     fn from(error: local::LocalError) -> Self {
         match error {
             local::LocalError::ModelMissing { message } => Self {
-                problem: FailedProblem::NoModel,
+                problem: Problem::NoModel,
                 message,
             },
             local::LocalError::NoAudio { message } | local::LocalError::Failed { message } => {
                 Self {
-                    problem: FailedProblem::NotTranscribed,
+                    problem: Problem::NotTranscribed,
                     message,
                 }
             }
@@ -422,7 +398,7 @@ impl Folder {
             }
             let interrupted = Recording::Kept {
                 duration_ms,
-                problem: KeptProblem::Interrupted,
+                problem: Problem::Interrupted,
                 reason: None,
             };
             match recordings::update(&self.dir, &id, &interrupted, None) {
@@ -554,7 +530,7 @@ async fn settle<H: Hands>(folder: &Arc<Folder>, hands: &Arc<H>, job: Job) {
             &id,
             Recording::Failed {
                 duration_ms,
-                problem: FailedProblem::NotTranscribed,
+                problem: Problem::NotTranscribed,
                 reason: format!("Transcription stopped: {error}"),
             },
         );
@@ -606,7 +582,7 @@ async fn finish<H: Hands>(folder: Arc<Folder>, hands: Arc<H>, job: Job) {
         Err(reason) => {
             return unmade(Recording::Failed {
                 duration_ms,
-                problem: FailedProblem::NotTranscribed,
+                problem: Problem::NotTranscribed,
                 reason,
             })
         }
@@ -615,7 +591,7 @@ async fn finish<H: Hands>(folder: Arc<Folder>, hands: Arc<H>, job: Job) {
     let Some(heard) = hear(&*hands, &settings, source).await else {
         return unmade(Recording::Kept {
             duration_ms,
-            problem: ended.map_or(KeptProblem::NoTranscriber, KeptProblem::from),
+            problem: ended.map_or(Problem::NoTranscriber, Problem::from),
             reason: None,
         });
     };
@@ -632,7 +608,7 @@ async fn finish<H: Hands>(folder: Arc<Folder>, hands: Arc<H>, job: Job) {
     if original.is_empty() {
         return unmade(Recording::Kept {
             duration_ms,
-            problem: ended.map_or(KeptProblem::NoSpeech, KeptProblem::from),
+            problem: ended.map_or(Problem::NoSpeech, Problem::from),
             reason: None,
         });
     }
@@ -662,7 +638,7 @@ async fn finish<H: Hands>(folder: Arc<Folder>, hands: Arc<H>, job: Job) {
         Ok(went) => delivered(duration_ms, ended, &original, &text, not_cleaned, went),
         Err(reason) => Recording::Failed {
             duration_ms,
-            problem: FailedProblem::NotCopied,
+            problem: Problem::NotCopied,
             reason,
         },
     };
@@ -682,12 +658,14 @@ fn delivered(
     went: Delivered,
 ) -> Recording {
     let original = (original != text).then(|| original.to_string());
-    if went == Delivered::Pasted {
-        let (problem, reason) = match (ended, not_cleaned) {
-            (Some(ended), _) => (Some(ended.into()), None),
-            (None, Some(reason)) => (Some(PastedProblem::NotCleaned), Some(reason)),
-            (None, None) => (None, None),
-        };
+    let pasted = went == Delivered::Pasted;
+    let (problem, reason) = match (ended, not_cleaned, went) {
+        (Some(ended), _, _) => (Some(ended.into()), None),
+        (None, Some(reason), _) => (Some(Problem::NotCleaned), Some(reason)),
+        (None, None, Delivered::NotPasted(reason)) => (Some(Problem::NotPasted), Some(reason)),
+        (None, None, _) => (None, None),
+    };
+    if pasted {
         return Recording::Pasted {
             duration_ms,
             original,
@@ -695,14 +673,6 @@ fn delivered(
             reason,
         };
     }
-    let (problem, reason) = match (ended, not_cleaned, went) {
-        (Some(ended), _, _) => (Some(ended.into()), None),
-        (None, Some(reason), _) => (Some(CopiedProblem::NotCleaned), Some(reason)),
-        (None, None, Delivered::NotPasted(reason)) => {
-            (Some(CopiedProblem::NotPasted), Some(reason))
-        }
-        (None, None, _) => (None, None),
-    };
     Recording::Copied {
         duration_ms,
         original,
@@ -1242,7 +1212,7 @@ pub(crate) mod tests {
 
     fn copied(
         original: Option<&str>,
-        problem: Option<CopiedProblem>,
+        problem: Option<Problem>,
         reason: Option<&str>,
     ) -> Recording {
         Recording::Copied {
@@ -1333,7 +1303,7 @@ pub(crate) mod tests {
             world.note("a").unwrap().0,
             copied(
                 None,
-                Some(CopiedProblem::NotPasted),
+                Some(Problem::NotPasted),
                 Some("macOS has not allowed pasting.")
             )
         );
@@ -1373,20 +1343,20 @@ pub(crate) mod tests {
         let problem = |unheard: Unheard| unheard.problem;
         assert_eq!(
             problem(ServerError::Unauthorized { message: message() }.into()),
-            FailedProblem::NoKey
+            Problem::NoKey
         );
         assert_eq!(
             problem(ServerError::Unreachable { message: message() }.into()),
-            FailedProblem::NotTranscribed
+            Problem::NotTranscribed
         );
         assert_eq!(
             problem(LocalError::ModelMissing { message: message() }.into()),
-            FailedProblem::NoModel
+            Problem::NoModel
         );
         assert_eq!(
             Unheard::from(LocalError::Failed { message: message() }),
             Unheard {
-                problem: FailedProblem::NotTranscribed,
+                problem: Problem::NotTranscribed,
                 message: message()
             }
         );
@@ -1476,7 +1446,7 @@ pub(crate) mod tests {
             Some((
                 copied(
                     None,
-                    Some(CopiedProblem::NotCleaned),
+                    Some(Problem::NotCleaned),
                     Some("Cleanup answered like a chat.")
                 ),
                 SAID.into()
@@ -1495,7 +1465,7 @@ pub(crate) mod tests {
             world.note("b").unwrap().0,
             Recording::Kept {
                 duration_ms: 4200,
-                problem: KeptProblem::DiskFull,
+                problem: Problem::DiskFull,
                 reason: None
             }
         );
@@ -1516,7 +1486,7 @@ pub(crate) mod tests {
             Recording::Copied {
                 duration_ms: 1,
                 original: None,
-                problem: Some(CopiedProblem::MicrophoneStopped),
+                problem: Some(Problem::MicrophoneStopped),
                 reason: None
             }
         );
@@ -1525,7 +1495,7 @@ pub(crate) mod tests {
             Recording::Copied {
                 duration_ms: 1,
                 original: Some("a".into()),
-                problem: Some(CopiedProblem::NotCleaned),
+                problem: Some(Problem::NotCleaned),
                 reason: Some("slow".into())
             }
         );
@@ -1534,7 +1504,7 @@ pub(crate) mod tests {
             Recording::Copied {
                 duration_ms: 1,
                 original: None,
-                problem: Some(CopiedProblem::NotPasted),
+                problem: Some(Problem::NotPasted),
                 reason: Some("No Accessibility.".into())
             }
         );
@@ -1543,7 +1513,7 @@ pub(crate) mod tests {
             Recording::Pasted {
                 duration_ms: 1,
                 original: None,
-                problem: Some(PastedProblem::NotCleaned),
+                problem: Some(Problem::NotCleaned),
                 reason: Some("slow".into())
             }
         );
@@ -1559,7 +1529,7 @@ pub(crate) mod tests {
             world.note("a").unwrap().0,
             Recording::Kept {
                 duration_ms: 4200,
-                problem: KeptProblem::NoTranscriber,
+                problem: Problem::NoTranscriber,
                 reason: None
             }
         );
@@ -1569,7 +1539,7 @@ pub(crate) mod tests {
             world.note("b").unwrap().0,
             Recording::Kept {
                 duration_ms: 4200,
-                problem: KeptProblem::NoSpeech,
+                problem: Problem::NoSpeech,
                 reason: None
             }
         );
@@ -1587,7 +1557,7 @@ pub(crate) mod tests {
             world.note("a").unwrap().0,
             Recording::Failed {
                 duration_ms: 4200,
-                problem: FailedProblem::NotTranscribed,
+                problem: Problem::NotTranscribed,
                 reason: unreadable.into()
             }
         );
@@ -1611,7 +1581,7 @@ pub(crate) mod tests {
             Some((
                 Recording::Failed {
                     duration_ms: 4200,
-                    problem: FailedProblem::NotCopied,
+                    problem: Problem::NotCopied,
                     reason: "The clipboard is busy".into()
                 },
                 SAID.into()
@@ -1626,7 +1596,7 @@ pub(crate) mod tests {
         world.finish(world.recorded("a"));
         let (recording, _) = world.note("a").unwrap();
         assert!(
-            matches!(&recording, Recording::Failed { problem: FailedProblem::NotTranscribed, reason, .. } if reason.starts_with("Transcription stopped")),
+            matches!(&recording, Recording::Failed { problem: Problem::NotTranscribed, reason, .. } if reason.starts_with("Transcription stopped")),
             "{recording:?}"
         );
         // The id is let go of: the recording can be edited again.
@@ -1682,7 +1652,7 @@ pub(crate) mod tests {
         let world = world();
         let old = copied(
             Some("helo"),
-            Some(CopiedProblem::NotPasted),
+            Some(Problem::NotPasted),
             Some("No Accessibility."),
         );
         let job = again(&world, "a", &old, "the old text");
@@ -1713,19 +1683,19 @@ pub(crate) mod tests {
         let world = world();
         let old = copied(
             Some("helo"),
-            Some(CopiedProblem::NotPasted),
+            Some(Problem::NotPasted),
             Some("No Accessibility."),
         );
         world.hands.hear("a", || {
             Err(Unheard {
-                problem: FailedProblem::NotTranscribed,
+                problem: Problem::NotTranscribed,
                 message: "The server answered 500: overloaded".into(),
             })
         });
         let job = again(&world, "a", &old, "hello");
         let failed = Recording::Failed {
             duration_ms: 4200,
-            problem: FailedProblem::NotTranscribed,
+            problem: Problem::NotTranscribed,
             reason: "The server answered 500: overloaded".into(),
         };
         world.finish(job);
@@ -1738,7 +1708,7 @@ pub(crate) mod tests {
         let (stopped, text) = world.note("a").unwrap();
         assert!(matches!(
             &stopped,
-            Recording::Failed { problem: FailedProblem::NotTranscribed, reason, .. }
+            Recording::Failed { problem: Problem::NotTranscribed, reason, .. }
                 if reason.starts_with("Transcription stopped")
         ));
         assert_eq!(text, "hello");
@@ -1752,7 +1722,7 @@ pub(crate) mod tests {
         let world = world();
         world.hands.hear("a", || {
             Err(Unheard {
-                problem: FailedProblem::NotTranscribed,
+                problem: Problem::NotTranscribed,
                 message: "The server answered 500: overloaded".into(),
             })
         });
@@ -1765,7 +1735,7 @@ pub(crate) mod tests {
             Some((
                 Recording::Failed {
                     duration_ms: 4200,
-                    problem: FailedProblem::NotTranscribed,
+                    problem: Problem::NotTranscribed,
                     reason: "The server answered 500: overloaded".into(),
                 },
                 "hello".into()
@@ -1797,19 +1767,19 @@ pub(crate) mod tests {
         world.hands.hear("a", || said(""));
         let job = again(&world, "a", &old, "hello");
         world.finish(job);
-        ended(kept(KeptProblem::NoSpeech));
+        ended(kept(Problem::NoSpeech));
 
         let mut job = again(&world, "a", &old, "hello");
         job.settings = Ok(no_transcriber());
         world.finish(job);
-        ended(kept(KeptProblem::NoTranscriber));
+        ended(kept(Problem::NoTranscriber));
 
         let mut job = again(&world, "a", &old, "hello");
         job.settings = Err("settings.json could not be read".into());
         world.finish(job);
         ended(Recording::Failed {
             duration_ms: 4200,
-            problem: FailedProblem::NotTranscribed,
+            problem: Problem::NotTranscribed,
             reason: "settings.json could not be read".into(),
         });
 
@@ -1839,7 +1809,7 @@ pub(crate) mod tests {
             Some((
                 Recording::Kept {
                     duration_ms: 4200,
-                    problem: KeptProblem::Interrupted,
+                    problem: Problem::Interrupted,
                     reason: None
                 },
                 String::new()
@@ -2008,7 +1978,7 @@ pub(crate) mod tests {
         world.run(vec![]);
         let interrupted = |duration_ms| Recording::Kept {
             duration_ms,
-            problem: KeptProblem::Interrupted,
+            problem: Problem::Interrupted,
             reason: None,
         };
         assert_eq!(world.note("a"), Some((interrupted(900), String::new())));

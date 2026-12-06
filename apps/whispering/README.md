@@ -234,6 +234,15 @@ The layers answer different questions:
   problems, which every screen would have to rank again; and one
   `MicrophoneEnded` problem with the recorder's code as its reason, which
   gave `reason` a second meaning.
+- **Every status draws its problem from one list (`Problem` in
+  `recordings.rs`).** Which problems a status carries is what the worker
+  writes, and nothing checks it: a note written by hand as `pasted` with
+  `NotPasted` reads as that, and `showResult` has words for every pair, a
+  status's name and what its problem adds to it. Refused: a list per
+  status (`PastedProblem`, `CopiedProblem`, `KeptProblem`,
+  `FailedProblem`), which named the microphone's four endings three
+  times, converted them three times, and made the page key its words by
+  status and problem to follow them.
 - **Only what is written is in the format, and the views hold no
   recording's state.** Text always goes out, even when its note cannot be
   written: the words matter more than the note. The failed write is logged,
@@ -244,8 +253,8 @@ The layers answer different questions:
 - **A note with no `status` reads as `copied`, and no note fails to read.**
   A note written before there was a status always had its text on the
   clipboard, and whether it was pasted is not known. Front matter that is
-  no `Recording` (an unknown status, a field of the wrong type, a problem
-  its status cannot have) reads the same way: `copied`, with the length
+  no `Recording` (an unknown status or problem, a field of the wrong type)
+  reads the same way: `copied`, with the length
   and `original` it states, or a length of 0, which no screen shows.
   Nothing on disk is rewritten to bring it up to date. A file in
   `recordings/` whose name is no recording's id is not listed.
@@ -864,7 +873,7 @@ apply again so the model cannot undo them.
 - **A shown reason is one short sentence, and the banner is at most two
   lines.** A result is a title and at most one reason, short enough for
   one line at the banner's width (about 60 characters). `take-result.ts` holds each
-  result's title, in one table keyed by status and problem, and the
+  result's title, the status's name and what its problem adds to it, and the
   reason under it is the recording's `reason`, the cause's own message,
   or ours for a problem that has none, such as the microphone's. A
   recording has one problem and so one reason. When the microphone ended a take and
@@ -879,9 +888,10 @@ apply again so the model cannot undo them.
 - **Every state a take can show is one development page, drawn from
   plain data.** `States.svelte` gives the real `Pill`, `ResultAlert` and
   `RecordingRow` the samples in `take-result-samples.ts`, whose tables are
-  keyed by status and problem, the names of the failures that make no
+  keyed by status, the names of the failures that make no
   recording and the steps of a take, so a new one does not compile
-  until it has a sample and is then on the page. It needs no microphone
+  until it has a sample and is then on the page. Which problems each status
+  is shown with is that table's own list of what the worker writes. It needs no microphone
   and no made-up dictation, because `showResult` and the pill's drawing
   read nothing live. The layout shows it at `/?states`, reached from the
   palette, behind `import.meta.env.DEV`, so a release build drops the

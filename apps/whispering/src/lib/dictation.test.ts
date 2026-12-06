@@ -194,11 +194,14 @@ test('the newest recording deleted, the one before it does not take its place', 
 	expect(watch.newest()).toEqual(listed('a', TRANSCRIBING));
 });
 
-test('an edit to the newest recording\'s text is nothing new', async () => {
+test("an edit to the newest recording's text is nothing new", async () => {
 	const watch = await watching([listed('a', COPIED, 'helo')]);
 	await change('a', [listed('a', COPIED, 'hello')]);
 	expect(watch.newest()).toBeUndefined();
 	// Audio with no note has nothing to say.
-	await change('b', [listed('a', COPIED), { ...listed('b', COPIED), note: null }]);
+	await change('b', [
+		listed('a', COPIED),
+		{ ...listed('b', COPIED), note: null },
+	]);
 	expect(watch.newest()).toBeUndefined();
 });

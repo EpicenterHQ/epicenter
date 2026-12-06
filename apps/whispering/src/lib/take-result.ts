@@ -18,6 +18,7 @@ import type {
 	Listed_Serialize,
 	NotRecorded,
 	NotRecordedName,
+	Problem,
 	Recording_Serialize,
 } from './bindings.gen.ts';
 
@@ -44,19 +45,7 @@ export type Recording = Readable<Recording_Serialize>;
 /** A recording as Rust lists it, its note read as a `Recording`. */
 export type Listed = Listed_Serialize & { note: Recording | null };
 
-type Status = Recording['status'];
-type Of<S extends Status> = Extract<Recording, { status: S }>;
-
-/** The problems a recording of status `S` can carry, and `none` when it may carry none. */
-type ProblemKey<S extends Status> =
-	| NonNullable<Of<S>['problem']>
-	| (undefined extends Of<S>['problem'] ? 'none' : never);
-
-/**
- * One `T` for every status and problem a recording can have. A new status
- * or problem in Rust does not compile here until it has its own.
- */
-export type ByProblem<T> = { [S in Status]: Record<ProblemKey<S>, T> };
+export type Status = Recording['status'];
 
 /**
  * How a result reads: `busy` is still under way, `good` needs no one's
@@ -89,56 +78,46 @@ const ENDED: Record<Ended, string> = {
 	DiskFull: 'Disk full. Audio kept.',
 };
 
-/** The words for one status and problem. */
-type Words = {
-	label: string;
-	/** The reason in our words, for when the recording gives none of its own. */
-	detail?: string;
-	fix?: Fix;
+/** What each status is called, when its problem does not name it better. */
+const STATUS: Record<Status, string> = {
+	transcribing: 'Transcribing',
+	cleaning: 'Cleaning up',
+	pasted: 'Pasted',
+	copied: 'Copied',
+	kept: 'Recording kept, no text',
+	failed: 'Could not transcribe',
 };
 
-/** A recording the microphone ended reads as `label`, with why it ended. */
-const whenEnded = (label: string): Record<Ended, Words> => ({
-	MicrophoneDisconnected: { label, detail: ENDED.MicrophoneDisconnected },
-	MicrophoneAccessOff: { label, detail: ENDED.MicrophoneAccessOff },
-	MicrophoneStopped: { label, detail: ENDED.MicrophoneStopped },
-	DiskFull: { label, detail: ENDED.DiskFull },
-});
-
-/** What each status and problem is called. */
-const WORDS: ByProblem<Words> = {
-	transcribing: { none: { label: 'Transcribing' } },
-	cleaning: { none: { label: 'Cleaning up' } },
-	pasted: {
-		none: { label: 'Pasted' },
-		...whenEnded('Pasted'),
-		NotCleaned: { label: 'Pasted without cleanup' },
+/**
+ * What each problem adds to its status: its own name for the recording
+ * (`after` follows the status's instead), the reason in our words, for
+ * when the recording gives none of its own, and the fix. A new status or
+ * problem in Rust does not compile here until it has its own. Every pair
+ * of the two has words, the ones the worker never writes too.
+ */
+const PROBLEM: Record<
+	Problem,
+	{ label?: string; after?: string; detail?: string; fix?: Fix }
+> = {
+	MicrophoneDisconnected: { detail: ENDED.MicrophoneDisconnected },
+	MicrophoneAccessOff: { detail: ENDED.MicrophoneAccessOff },
+	MicrophoneStopped: { detail: ENDED.MicrophoneStopped },
+	DiskFull: { detail: ENDED.DiskFull },
+	NotCleaned: { after: ' without cleanup' },
+	NotPasted: { label: 'Copied, not pasted' },
+	NoSpeech: { label: 'No speech heard' },
+	NoTranscriber: {
+		detail: 'No transcription server is set.',
+		fix: SERVER_SETTINGS,
 	},
-	copied: {
-		none: { label: 'Copied' },
-		...whenEnded('Copied'),
-		NotCleaned: { label: 'Copied without cleanup' },
-		NotPasted: { label: 'Copied, not pasted' },
+	Interrupted: {
+		label: 'Interrupted',
+		detail: 'Whispering closed before it finished.',
 	},
-	kept: {
-		...whenEnded('Recording kept, no text'),
-		NoSpeech: { label: 'No speech heard' },
-		NoTranscriber: {
-			label: 'Recording kept, no text',
-			detail: 'No transcription server is set.',
-			fix: SERVER_SETTINGS,
-		},
-		Interrupted: {
-			label: 'Interrupted',
-			detail: 'Whispering closed before it finished.',
-		},
-	},
-	failed: {
-		NotTranscribed: { label: 'Could not transcribe' },
-		NoKey: { label: 'Needs a key', fix: SERVER_SETTINGS },
-		NoModel: { label: 'Needs a model', fix: SERVER_SETTINGS },
-		NotCopied: { label: 'Saved, not copied' },
-	},
+	NotTranscribed: {},
+	NoKey: { label: 'Needs a key', fix: SERVER_SETTINGS },
+	NoModel: { label: 'Needs a model', fix: SERVER_SETTINGS },
+	NotCopied: { label: 'Saved, not copied' },
 };
 
 /** What each failure that made no recording is called. Its reason is the error's own message. */
@@ -172,9 +151,7 @@ const sentence = (text: string | undefined) =>
  */
 export function showResult(recording: Recording): Shown {
 	const { status, problem, reason } = recording;
-	// ByProblem requires an entry for every status and problem pair.
-	const byProblem: Partial<Record<string, Words>> = WORDS[status];
-	const words = byProblem[problem ?? 'none'] as Words;
+	const words = problem ? PROBLEM[problem] : {};
 	const tone: Tone =
 		status === 'transcribing' || status === 'cleaning'
 			? 'busy'
@@ -186,7 +163,7 @@ export function showResult(recording: Recording): Shown {
 	const detail = sentence(reason) ?? words.detail;
 	return {
 		tone,
-		label: words.label,
+		label: words.label ?? STATUS[status] + (words.after ?? ''),
 		...(detail ? { detail } : {}),
 		...(words.fix ? { fix: words.fix } : {}),
 	};

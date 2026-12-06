@@ -232,7 +232,7 @@ mod tests {
     use crate::dictionary::Transcript;
     use crate::microphone::tests::{eventually, world, World, IDLE};
     use crate::microphone::Microphone;
-    use crate::recordings::{self, FailedProblem, Recording};
+    use crate::recordings::{self, Problem, Recording};
     use crate::worker::Delivered;
 
     const SOON: Duration = Duration::from_secs(5);
@@ -455,7 +455,7 @@ mod tests {
         let id = id.as_str().unwrap().to_string();
         let failed = Recording::Failed {
             duration_ms: 4200,
-            problem: FailedProblem::NotTranscribed,
+            problem: Problem::NotTranscribed,
             reason,
         };
         eventually(|| app.note(&id) == (failed.clone(), String::new()));

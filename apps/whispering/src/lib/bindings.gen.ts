@@ -130,58 +130,12 @@ export const RECORDINGS_CHANGED = "recordings-changed" as const;
  */
 export type Change = { [key in string]: unknown };
 
-/**  What can go wrong with text that was copied. */
-export type CopiedProblem =
-/**  The microphone went away while recording. */
-"MicrophoneDisconnected" |
-/**  The system withdrew microphone access while recording. */
-"MicrophoneAccessOff" |
-/**  The microphone's stream failed while recording. */
-"MicrophoneStopped" |
-/**  The audio could not be written to its end. */
-"DiskFull" |
-/**  Cleanup was asked to run, and the text went out without it. */
-"NotCleaned" |
-/**  Paste at the cursor was asked for and did not land. */
-"NotPasted";
-
 /**
  *  Why the microphone ended a recording on its own, as the recorder said
  *  it. It outranks every problem after it, so the note says it whatever
  *  came next.
  */
 export type Ended = "MicrophoneDisconnected" | "MicrophoneAccessOff" | "MicrophoneStopped" | "DiskFull";
-
-/**  The step that failed. */
-export type FailedProblem =
-/**  The model or the server answered an error. */
-"NotTranscribed" |
-/**  The server refused the API key. */
-"NoKey" |
-/**  The chosen model is not on this computer. */
-"NoModel" |
-/**  The clipboard refused the text, which the body holds. */
-"NotCopied";
-
-/**  Why a recording is kept with nothing delivered. */
-export type KeptProblem =
-/**  The microphone went away while recording. */
-"MicrophoneDisconnected" |
-/**  The system withdrew microphone access while recording. */
-"MicrophoneAccessOff" |
-/**  The microphone's stream failed while recording. */
-"MicrophoneStopped" |
-/**  The audio could not be written to its end. */
-"DiskFull" |
-/**  The recording held no speech. */
-"NoSpeech" |
-/**  Neither a model on this computer nor a server is set up. */
-"NoTranscriber" |
-/**
- *  Whispering stopped before the recording was finished; the body holds
- *  whatever text there was.
- */
-"Interrupted";
 
 /**  A recording as it appears in the list. */
 export type Listed = Listed_Serialize | Listed_Deserialize;
@@ -327,19 +281,6 @@ export type NotRecorded_Serialize = {
 	ended: Ended | null,
 };
 
-/**  What can go wrong with text that was pasted. */
-export type PastedProblem =
-/**  The microphone went away while recording. */
-"MicrophoneDisconnected" |
-/**  The system withdrew microphone access while recording. */
-"MicrophoneAccessOff" |
-/**  The microphone's stream failed while recording. */
-"MicrophoneStopped" |
-/**  The audio could not be written to its end. */
-"DiskFull" |
-/**  Cleanup was asked to run, and the text went out without it. */
-"NotCleaned";
-
 /**  What a window or the `whispering` command asks of the microphone. */
 export type Press =
 /**
@@ -387,6 +328,42 @@ export type Pressed_Serialize = {
 	recording: boolean,
 	id: string | null,
 };
+
+/**
+ *  The first thing that went wrong with a recording: one list for every
+ *  status. Which of them a status carries is what the worker writes
+ *  (`worker.rs`), not something this type holds a note to.
+ */
+export type Problem =
+/**  The microphone went away while recording. */
+"MicrophoneDisconnected" |
+/**  The system withdrew microphone access while recording. */
+"MicrophoneAccessOff" |
+/**  The microphone's stream failed while recording. */
+"MicrophoneStopped" |
+/**  The audio could not be written to its end. */
+"DiskFull" |
+/**  Cleanup was asked to run, and the text went out without it. */
+"NotCleaned" |
+/**  Paste at the cursor was asked for and did not land. */
+"NotPasted" |
+/**  The recording held no speech. */
+"NoSpeech" |
+/**  Neither a model on this computer nor a server is set up. */
+"NoTranscriber" |
+/**
+ *  Whispering stopped before the recording was finished; the body holds
+ *  whatever text there was.
+ */
+"Interrupted" |
+/**  The model or the server answered an error. */
+"NotTranscribed" |
+/**  The server refused the API key. */
+"NoKey" |
+/**  The chosen model is not on this computer. */
+"NoModel" |
+/**  The clipboard refused the text, which the body holds. */
+"NotCopied";
 
 /**
  *  Which transcriber is in use. The file keeps both filled in, so a switch
@@ -444,15 +421,15 @@ export type Recording_Deserialize =
 /**  The text was pasted where the person was typing. */
 { status: "pasted"; durationMs: number;
 /**  The server's own words, when the text is no longer those. */
-original?: string | null; problem?: PastedProblem | null; reason?: string | null } |
+original?: string | null; problem?: Problem | null; reason?: string | null } |
 /**  The text reached the clipboard. */
 { status: "copied"; durationMs: number;
 /**  The server's own words, when the text is no longer those. */
-original?: string | null; problem?: CopiedProblem | null; reason?: string | null } |
+original?: string | null; problem?: Problem | null; reason?: string | null } |
 /**  The audio is kept and there was nothing to deliver, with no step broken. */
-{ status: "kept"; durationMs: number; problem: KeptProblem; reason?: string | null } |
+{ status: "kept"; durationMs: number; problem: Problem; reason?: string | null } |
 /**  A step failed, and the text did not reach the person. */
-{ status: "failed"; durationMs: number; problem: FailedProblem; reason: string };
+{ status: "failed"; durationMs: number; problem: Problem; reason: string };
 
 /**
  *  A note's front matter: what became of the recording, by `status`.
@@ -469,15 +446,15 @@ export type Recording_Serialize =
 /**  The text was pasted where the person was typing. */
 { status: "pasted"; durationMs: number;
 /**  The server's own words, when the text is no longer those. */
-original?: string; problem?: PastedProblem; reason?: string } |
+original?: string; problem?: Problem; reason?: string } |
 /**  The text reached the clipboard. */
 { status: "copied"; durationMs: number;
 /**  The server's own words, when the text is no longer those. */
-original?: string; problem?: CopiedProblem; reason?: string } |
+original?: string; problem?: Problem; reason?: string } |
 /**  The audio is kept and there was nothing to deliver, with no step broken. */
-{ status: "kept"; durationMs: number; problem: KeptProblem; reason?: string } |
+{ status: "kept"; durationMs: number; problem: Problem; reason?: string } |
 /**  A step failed, and the text did not reach the person. */
-{ status: "failed"; durationMs: number; problem: FailedProblem; reason: string };
+{ status: "failed"; durationMs: number; problem: Problem; reason: string };
 
 /**  What `settings.json` holds, every key at its value or its default. */
 export type Settings = Settings_Serialize | Settings_Deserialize;

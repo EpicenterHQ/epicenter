@@ -57,7 +57,7 @@ pub enum Recording {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         original: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        problem: Option<PastedProblem>,
+        problem: Option<Problem>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
     },
@@ -68,21 +68,21 @@ pub enum Recording {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         original: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        problem: Option<CopiedProblem>,
+        problem: Option<Problem>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
     },
     /// The audio is kept and there was nothing to deliver, with no step broken.
     Kept {
         duration_ms: u32,
-        problem: KeptProblem,
+        problem: Problem,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
     },
     /// A step failed, and the text did not reach the person.
     Failed {
         duration_ms: u32,
-        problem: FailedProblem,
+        problem: Problem,
         reason: String,
     },
 }
@@ -106,24 +106,11 @@ impl Recording {
     }
 }
 
-/// What can go wrong with text that was pasted.
+/// The first thing that went wrong with a recording: one list for every
+/// status. Which of them a status carries is what the worker writes
+/// (`worker.rs`), not something this type holds a note to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
-pub enum PastedProblem {
-    /// The microphone went away while recording.
-    MicrophoneDisconnected,
-    /// The system withdrew microphone access while recording.
-    MicrophoneAccessOff,
-    /// The microphone's stream failed while recording.
-    MicrophoneStopped,
-    /// The audio could not be written to its end.
-    DiskFull,
-    /// Cleanup was asked to run, and the text went out without it.
-    NotCleaned,
-}
-
-/// What can go wrong with text that was copied.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
-pub enum CopiedProblem {
+pub enum Problem {
     /// The microphone went away while recording.
     MicrophoneDisconnected,
     /// The system withdrew microphone access while recording.
@@ -136,19 +123,6 @@ pub enum CopiedProblem {
     NotCleaned,
     /// Paste at the cursor was asked for and did not land.
     NotPasted,
-}
-
-/// Why a recording is kept with nothing delivered.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
-pub enum KeptProblem {
-    /// The microphone went away while recording.
-    MicrophoneDisconnected,
-    /// The system withdrew microphone access while recording.
-    MicrophoneAccessOff,
-    /// The microphone's stream failed while recording.
-    MicrophoneStopped,
-    /// The audio could not be written to its end.
-    DiskFull,
     /// The recording held no speech.
     NoSpeech,
     /// Neither a model on this computer nor a server is set up.
@@ -156,11 +130,6 @@ pub enum KeptProblem {
     /// Whispering stopped before the recording was finished; the body holds
     /// whatever text there was.
     Interrupted,
-}
-
-/// The step that failed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
-pub enum FailedProblem {
     /// The model or the server answered an error.
     NotTranscribed,
     /// The server refused the API key.
@@ -601,7 +570,7 @@ mod tests {
                 Recording::Pasted {
                     duration_ms: 0,
                     original: Some("remind me to send the invoice b4 friday".into()),
-                    problem: Some(PastedProblem::NotCleaned),
+                    problem: Some(Problem::NotCleaned),
                     reason: Some("The cleanup server took too long".into()),
                 },
                 TEXT,
@@ -610,7 +579,7 @@ mod tests {
                 Recording::Copied {
                     duration_ms: u32::MAX,
                     original: Some("two\nlines, a \"quote\", a colon: and\n---\nfences".into()),
-                    problem: Some(CopiedProblem::NotPasted),
+                    problem: Some(Problem::NotPasted),
                     reason: Some("macOS has not allowed pasting".into()),
                 },
                 "Two lines.\n\n---\nstatus: \"failed\"\n---\nAnd what looks like front matter. 你好",
@@ -619,7 +588,7 @@ mod tests {
                 Recording::Copied {
                     duration_ms: 1,
                     original: None,
-                    problem: Some(CopiedProblem::MicrophoneDisconnected),
+                    problem: Some(Problem::MicrophoneDisconnected),
                     reason: None,
                 },
                 TEXT,
@@ -627,7 +596,7 @@ mod tests {
             (
                 Recording::Kept {
                     duration_ms: 900,
-                    problem: KeptProblem::NoSpeech,
+                    problem: Problem::NoSpeech,
                     reason: None,
                 },
                 "",
@@ -635,7 +604,7 @@ mod tests {
             (
                 Recording::Kept {
                     duration_ms: 900,
-                    problem: KeptProblem::Interrupted,
+                    problem: Problem::Interrupted,
                     reason: None,
                 },
                 TEXT,
@@ -643,7 +612,7 @@ mod tests {
             (
                 Recording::Failed {
                     duration_ms: 900,
-                    problem: FailedProblem::NotTranscribed,
+                    problem: Problem::NotTranscribed,
                     reason: "The server answered 500: the model is overloaded".into(),
                 },
                 "",
@@ -651,7 +620,7 @@ mod tests {
             (
                 Recording::Failed {
                     duration_ms: 900,
-                    problem: FailedProblem::NotCopied,
+                    problem: Problem::NotCopied,
                     reason: "The clipboard is busy".into(),
                 },
                 TEXT,
@@ -685,7 +654,7 @@ mod tests {
         let recording = Recording::Copied {
             duration_ms: 4200,
             original: Some("remind me".into()),
-            problem: Some(CopiedProblem::NotPasted),
+            problem: Some(Problem::NotPasted),
             reason: Some("macOS has not allowed pasting".into()),
         };
         assert_eq!(
@@ -724,7 +693,7 @@ mod tests {
         for front in [
             "status: \"archived\"\ndurationMs: 5",
             "status: \"kept\"\ndurationMs: 5",
-            "status: \"pasted\"\ndurationMs: 5\nproblem: \"NotPasted\"",
+            "status: \"pasted\"\ndurationMs: 5\nproblem: \"Haunted\"",
             "status: 7\ndurationMs: 5",
             "a stray line\nstatus: \"failed\"\ndurationMs: 5\ndurationMs: 9\n: \n:",
         ] {
