@@ -154,12 +154,23 @@ export const shortcutsMutations = resultMutations(['shortcuts'], {
 // Another app may take or let go of the keys at any time.
 queryClient.setQueryDefaults(shortcutsQueries.problems.key, { staleTime: 0 });
 
-/** The microphones connected now. Asked again each time a screen opens it. */
+/** The microphones connected now. Asked again each time a screen opens it, and when the window comes to the front. */
 export const microphonesQueries = resultQueries(['microphones'], {
 	list: () => recorder.inputs(),
 });
 
 queryClient.setQueryDefaults(microphonesQueries.list.key, { staleTime: 0 });
+
+// The window stays "visible" to the page while another app is in front, so
+// TanStack's own refetch on focus, which watches visibility, never runs
+// then. What is read afresh each time (the microphones, the settings, the
+// shortcuts' problems) is read again when the window comes to the front:
+// AirPods connected meanwhile are in the list without opening it.
+if (typeof window !== 'undefined') {
+	window.addEventListener('focus', () => {
+		void queryClient.refetchQueries({ type: 'active', stale: true });
+	});
+}
 
 // `settings.json` is a file a person may edit: it is read again for each
 // take, when a screen opens and when the window comes back, so an edit

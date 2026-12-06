@@ -31,18 +31,14 @@ export type Need = {
 	fix: Fix;
 };
 
-/** The shortcuts that record from any app, as a person reads them: `⌘⇧;`. */
-export type Keys = {
-	/** Starts a take, and stops it; empty when the shortcut is off or could not be held. */
-	toggle: string;
-	/** Records while held; undefined while there is none. */
-	hold?: string;
-};
-
 export type DictationView = {
 	/** The microphone now: its level and whether it hears only silence are on it while it listens. */
 	take(): Microphone;
-	keys(): Keys;
+	/**
+	 * The shortcut that starts and stops a take from any app, as a person
+	 * reads it (`⌘⇧;`); empty when it is off or could not be held.
+	 */
+	shortcut(): string;
 	/** What dictation still needs; empty when everything is set. */
 	needs(): Need[];
 

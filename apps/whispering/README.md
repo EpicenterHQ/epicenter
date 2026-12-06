@@ -165,7 +165,7 @@ src-tauri/src/
   local.rs                   transcribes a recording or a file with a model on this computer
   audio.rs                   the audio both read: a recording's id, or a file's absolute path
   pill.rs                    the pill's window: a panel over every app that never takes focus
-  shortcuts.rs               works out which global shortcuts to hold, holds them, and sends each press to the microphone
+  shortcuts.rs               works out which global keys to hold, holds them, and sends each press to the microphone
   paste.rs                   presses the paste keys, when macOS allows it
   autostart.rs               asks the system to open Whispering at login
   media.rs, media/           pauses and resumes the system's media, per platform
@@ -411,7 +411,7 @@ The layers answer different questions:
   system's permission prompt, the device) and closing (finishing the
   file, the first note, deleting a cancelled take) run off that task, so a
   press while the microphone opens or closes is seen at once and leaves it
-  alone, and its caller is answered what that very opening or closing
+  alone (a device has ten seconds to open), and its caller is answered what that very opening or closing
   came to. Two presses are not left alone, because their caller would be
   answered the opposite of what it asked: a stop while the microphone
   opens gives up on the recording as a cancel does, since nothing has been
@@ -457,17 +457,64 @@ The layers answer different questions:
   state in a view; each window clearing the outcome itself when the
   microphone opened, one rule written twice; and a command that reads the
   last outcome, which would say a failure again on every reload.
-- **Cancel gives up on a microphone that is still opening.** Media is
-  paused before the system's permission prompt and the device, either of
-  which may never answer. Escape, `whispering cancel-recording`, the
-  palette, or letting go of the hold key: the music plays again at once,
-  Escape is let go at once, and what the device records when it does
-  answer is thrown away. A cancelled take whose audio cannot be
-  deleted is logged and shows in the list as audio with no note.
+- **A take that is opening ends at once, by a cancel or at ten seconds,
+  and nothing waits for the device.** Media is paused before the system's
+  permission prompt and the device, either of which may never answer. A
+  cancel while it opens (Escape, `whispering cancel-recording`, the
+  palette, or a stop) makes the microphone idle there and then: the music
+  plays again, Escape is let go, and nothing is said. A device that has
+  not opened ten seconds after access was allowed (`OPENING` in
+  `microphone.rs`: a Bluetooth microphone that never connects, a driver
+  that hangs) ends the take the same way, as a failure: "The microphone
+  did not start. Try again." Each step's answer carries its recording's
+  id, so whatever the device says after its take is over is not the next
+  take's: one that opened is closed and its audio deleted, and an error is
+  dropped, unsaid. The limit starts once microphone access is allowed:
+  the first run's prompt sits in the opening too, and a person reading it
+  takes as long as they take. A take cancelled at the prompt opens no
+  device when they allow it.
+  Within its ten seconds a device is only slow: a take started while an
+  earlier one's device has yet to answer (press, Escape, press again)
+  waits for that device to answer and be closed, then opens its own, and
+  no failure is said. Only once a device has outlived the limit is "The
+  microphone is still not answering" true: the recorder then refuses a
+  second open at once and parks no thread on it, and once the device
+  answers, a press records. A device that
+  never answers is refused until Whispering is restarted, since the
+  system gives no way to stop an open under way. The recorder waits for a
+  device off its lock, so the settings meter, a page reloading and
+  quitting do not wait for it either.
+  Refused: keeping the take "opening" after a cancel until the device
+  answered, which left presses unanswered behind a device that might
+  never answer, needed a flag on the take, and let a cancelled take's
+  late error show as a failure; timing the prompt as well and wording the
+  failure to cover it, which fails a take for reading; and letting a new
+  press wait behind the stuck device for ten seconds of its own.
 - **Quitting mid-take plays the music again.** On exit the microphone
   resumes what the take paused, waiting half a second at most, and the
   recorder finishes the file, which the next launch lists as audio with no
   note.
+- **The chosen microphone is a preference.** `microphone` in
+  `settings.json` is the id of the one to prefer. A take records from it
+  when it is connected and from the system default when it is not, and
+  the setting is never cleared, so AirPods left in their case cost
+  nothing and are used again once they are back. The recorder decides
+  this in one place as it opens a device (`resolve_device`), for a take
+  and for the settings page's level meter alike. The picker goes on
+  showing the saved microphone as the choice, says it is not connected,
+  and names the default in use. Only no microphone at all is a failure.
+  The id is Core Audio's device UID (`coreaudio:<UID>`), which is meant
+  to persist for a device across reconnections and restarts. A device
+  whose UID does change reads as not connected until it is chosen again.
+  The list of microphones is asked again when the window comes to the
+  front, so the picker and the meter follow a microphone connected while
+  Whispering was behind another app.
+  Refused: failing the take when the chosen microphone is missing
+  (`InputUnavailable`, its own wording and a link to Settings), which
+  made a person who pressed the key and talked lose the words to a
+  setting they had forgotten; clearing the setting on a miss, which
+  forgets the choice the first time it is unplugged; and storing the
+  microphone's name to find it by, since two of one model share a name.
 - **The settings are read once, when a recording starts, and ride with
   it.** That one reading chooses the microphone, whether media pauses and
   the sounds play, and everything the worker does with the recording
@@ -520,8 +567,8 @@ The layers answer different questions:
 - **The start and stop sounds mark the start and end of a take, and Rust
   plays them.** The microphone says when each is due and `sounds.rs` plays
   it: the start sound once the microphone is open, the stop sound once a
-  kept take's file is finished, and none for a cancelled take, a slip of
-  the hold key, or a microphone that would not open. Each note is a sine
+  kept take's file is finished, and none for a cancelled take or a
+  microphone that would not open. Each note is a sine
   wave made in code, played through the system's default output on a
   thread of its own, which closes the output once it has taken the whole
   note and a moment of silence after it, however late it started (three
@@ -556,36 +603,41 @@ The layers answer different questions:
   other app's. The microphone says at each change of its state whether a
   cancel would throw something away, and that alone holds Escape and lets
   it go, so every way out of a take (a stop, a cancel, a microphone that
-  will not open or is unplugged) lets it go. `shortcut.escapeCancels`
-  turns it off. Rust leaves a shortcut alone when its keys have not
-  changed, so holding and letting go of Escape never drops a hold-to-talk
-  release.
+  will not open or is unplugged) lets it go. Escape alone cannot be the
+  shortcut that starts and stops, and its row says so.
   Refused: a cancel chord held all the time, one more shortcut to learn
-  for something only ever wanted during a take.
+  for something only ever wanted during a take; and a setting to turn
+  Escape off (`shortcut.escapeCancels`, removed in version 8), a switch
+  for a key that is only taken while there is a take to cancel, which
+  every reader of the shortcuts then had to ask about.
 - **The language dictated in is one setting, sent to whatever takes it.**
   `transcription.language` is a two-letter code or empty to detect; it
   reaches a Whisper model and a server, and Parakeet ignores it.
-- **A shortcut is a chord the system holds, and hold to talk is a chord
-  held down.** `settings.json` names the start-and-stop and hold-to-talk
-  chords (`shortcut.toggle` and `shortcut.hold`). Rust holds them and sends
-  each press and release straight to the microphone (`Engine::key`).
-  Hold to talk has no default: the comfortable chords (⌥Space) belong to
-  launchers many people run. A new shortcut is refused when it would be lost to
-  typing: a key that types needs Control or Command, and Shift alone is
-  never enough. A hold let go within 300 ms of the microphone opening is
-  thrown away as a slip. A chord another app holds leaves that one
-  shortcut off and says so on its settings row, as does hold to talk set
-  to the chord that starts and stops. Refused: the Fn key or a
+- **One shortcut starts a take and stops it, and a key coming up means
+  nothing.** `settings.json` names its chord (`shortcut.toggle`). Rust
+  holds it and sends each press straight to the microphone
+  (`Engine::key`): a press starts, the next stops, and one while the
+  microphone opens or closes is left alone. A new shortcut is refused when
+  it would be lost to typing: a key that types needs Control or Command,
+  and Shift alone is never enough. A chord another app holds leaves the
+  shortcut off and says so on its settings row. Refused: hold to talk
+  (`shortcut.hold`, removed in version 8), a second chord that recorded
+  while it was down. It made every key's release matter, and with it a
+  rule for a hold let go too soon, a second chord that could collide with
+  the first, a take that had to remember which key started it so the
+  other's release could be ignored, and shortcuts that could not be let go
+  and held again while a key was down. A press to start and a press to
+  stop says the same thing with one key. Also refused: the Fn key or a
   modifier alone, which the system's shortcut API cannot hold; they need
   a raw keyboard listener, which Whispering had and deleted
   ([history](../../docs/history.md#2026-07-09-global-shortcut-dropped-global-shortcuts-are-plugin-chords-only-and-the-fn-key-and-go)).
-- **Rust works out which shortcuts to hold; no window does.**
+- **Rust works out which keys to hold; no window does.**
   `shortcuts.rs` holds them when the app starts, when `settings_update`
   writes (from the settings just written, before the next update starts),
   and when the microphone says whether a cancel would do anything. So a
   shortcut works with the main window closed, reloading, or never opened.
   A settings file that cannot be read at startup holds the default
-  shortcuts, as a recording then uses the default microphone: the keys
+  shortcut, as a recording then uses the default microphone: the keys
   still record, and that recording's note says the settings could not be
   read. A window keeps two commands:
   `shortcuts_pause`, while it reads a new shortcut from the keyboard so
@@ -593,9 +645,7 @@ The layers answer different questions:
   show what could not be held. A window that loads again resumes paused
   shortcuts, since the page that paused them is gone. Keys the system
   would not let go of are asked for again at every call until it does, so
-  Escape is not left held by one failure. With `shortcut.escapeCancels`
-  on, Escape alone as a shortcut of its own is not held, and its row says
-  so. The cost: a shortcut edited in `settings.json` by hand is held from
+  Escape is not left held by one failure. The cost: a shortcut edited in `settings.json` by hand is held from
   the next settings change made in the app, or the next launch, not when
   the window comes back. Every other setting edited by hand still applies
   to the next take.
@@ -603,9 +653,8 @@ The layers answer different questions:
   keys and Escape, and naming them for Rust to hold (`shortcuts_set`),
   which left no shortcut until that page had loaded and wrote in the page
   what the microphone already knows; holding the shortcuts again from
-  the settings a recording reads as it starts, which let go of hold-to-talk
-  keys that were down, so letting go of them stopped nothing, and could
-  hold what a `settings_update` had just replaced; and watching
+  the settings a recording reads as it starts, which could hold what a
+  `settings_update` had just replaced; and watching
   `settings.json` for a hand edit, a file watcher for a rare edit.
 
 ### Cleanup
@@ -722,8 +771,8 @@ apply again so the model cannot undo them.
   transcript". "Use original" is offered where cleanup changed the text.
   The pill shows the latest outcome. A failure with no note also shows in
   a banner until dismissed or the next take. That failure carries a name,
-  the cause's message and any microphone ending. A missing microphone
-  links to its settings.
+  the cause's message and any microphone ending. A take that found no
+  microphone at all links to the microphone's settings.
   A clean delivery leaves the pill in under a second, one that went out another
   way than asked or a take with nothing to transcribe in six seconds, and a failed step stays
   until clicked or the next take. The pill is at most 256 pixels wide.

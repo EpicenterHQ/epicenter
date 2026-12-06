@@ -81,7 +81,8 @@ pub async fn inputs() -> Result<Vec<Input>> {
         .map_err(|error| RecorderError::failed(error.to_string()))?
 }
 
-/// Open the microphone whose id is `device`, or the system default, to send
+/// Open the microphone whose id is `device`, or the system default when
+/// none is named or that one is not connected, to send
 /// its level on `levels` until `close_meter`, or until this window's page
 /// reloads or the window is destroyed. Nothing is recorded. Microphone access
 /// is asked for first, and a denial opens nothing. Returns the id to close.
@@ -109,15 +110,21 @@ pub async fn open_meter<R: Runtime>(
     };
     let meter = tauri::async_runtime::spawn_blocking(move || {
         access()?;
-        // Permission may outlive the page. Like recording start, keep the
-        // ownership check and microphone opening under the recorder lock.
-        let recorders = opening_app.state::<Recorders>();
-        let recorder = recorders.lock();
-        recorder.require_running()?;
-        if recorder.page(&opening_owner) != page {
-            return Err(RecorderError::not_recording(
-                "the page that asked to open a meter has gone",
-            ));
+        // Permission may outlive the page, so its ownership is checked
+        // here, and again when the meter is kept (`add_meter`). The lock is
+        // let go before the microphone opens: a device that does not
+        // answer must hold up nothing else, and one a recording is still
+        // waiting on is not asked a second time.
+        {
+            let recorders = opening_app.state::<Recorders>();
+            let recorder = recorders.lock();
+            recorder.require_running()?;
+            if recorder.page(&opening_owner) != page {
+                return Err(RecorderError::not_recording(
+                    "the page that asked to open a meter has gone",
+                ));
+            }
+            recorder.require_answering()?;
         }
         crate::meter::open(device.as_deref(), levels, on_gone)
     })

@@ -6,8 +6,7 @@
 //!
 //! A variant exists only where the frontend acts differently: a microphone
 //! permission denial (route the user to grant access), a missing input device
-//! (ask them to connect one), a chosen input that is not connected (say so
-//! instead of recording from another), a recorder already in use by another
+//! (ask them to connect one), a recorder already in use by another
 //! window (say so instead of stealing it), a recording that is not the
 //! caller's to end (a benign no-op for an idempotent stop), a folder or id
 //! the window may not record into, and everything else, which the frontend
@@ -29,17 +28,12 @@ pub enum RecorderError {
     #[error("{message}")]
     PermissionDenied { message: String },
 
-    /// No usable input device: none selected and no default, cpal reports the
-    /// device unavailable mid-open, or the device yields no input
-    /// configurations at all (query errors or returns empty).
+    /// No usable input device: the preferred one is not connected and there
+    /// is no default, cpal reports the device unavailable mid-open, or the
+    /// device yields no input configurations at all (query errors or
+    /// returns empty).
     #[error("{message}")]
     NoInputDevice { message: String },
-
-    /// The page asked for a microphone by id and none with that id is
-    /// connected. Nothing was opened in its place: recording from another
-    /// microphone than the one the person chose is a refusal, not a fallback.
-    #[error("{message}")]
-    InputUnavailable { message: String },
 
     /// A recording started by some window is already in flight. There is one
     /// host recorder, and a competing start is refused rather than silently
@@ -124,7 +118,6 @@ mod tests {
         match err {
             RecorderError::PermissionDenied { .. } => "PermissionDenied",
             RecorderError::NoInputDevice { .. } => "NoInputDevice",
-            RecorderError::InputUnavailable { .. } => "InputUnavailable",
             RecorderError::Busy { .. } => "Busy",
             RecorderError::NotRecording { .. } => "NotRecording",
             RecorderError::Refused { .. } => "Refused",

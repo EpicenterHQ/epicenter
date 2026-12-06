@@ -70,9 +70,6 @@
 			{:else}
 				<LevelMeter level={take.level} class="h-5 flex-1 text-white/80" />
 			{/if}
-			{#if take.trigger === 'hold'}
-				<span class="shrink-0 text-xs text-white/60">Release</span>
-			{/if}
 		{:else if take.kind !== 'idle'}
 			<Spinner class="text-white/70" />
 			<span>{take.kind === 'opening' ? 'Starting' : 'Saving'}</span>
@@ -87,7 +84,7 @@
 		{/if}
 	</button>
 
-	{#if take.kind === 'listening' && take.trigger === 'toggle'}
+	{#if take.kind === 'listening'}
 		<button
 			type="button"
 			class={cn(BUTTON, 'bg-white/10 hover:bg-white/20 hover:text-white')}

@@ -7,12 +7,15 @@
 //! ```
 //!
 //! A page lists the microphones with `inputs` and names one by the id it
-//! answers; `open_meter` reads a microphone's level without recording, until
+//! answers, as a preference: one that is not connected is the system
+//! default for now. `open_meter` reads a microphone's level without recording, until
 //! `close_meter` or until the page is gone. The page opens no microphone of
 //! its own, and records nothing.
 //!
-//! The host records, with two plain functions and no commands. `record`
-//! asks macOS for microphone access (`permission.rs`), creates the take at
+//! The host records, with plain functions and no commands. `allow` asks
+//! macOS for microphone access (`permission.rs`) and waits for a person not
+//! yet asked, for a host that times the device and not the person. `record`
+//! asks too, creates the take at
 //! `recordings/<id>.webm` in the host's folder, never over a file there, and
 //! encodes the microphone into it as Opus as it captures, writing it a
 //! second at a time (`opus`, `webm`); `finish` finishes it in place and
@@ -146,8 +149,21 @@ fn specta_builder<R: Runtime>() -> tauri_specta::Builder<R> {
         .error_handling(tauri_specta::ErrorHandlingMode::DataError)
 }
 
+/// Ask the system for microphone access, as `record` and `open_meter` do
+/// before they open anything, and answer `PermissionDenied` when it is off.
+///
+/// It blocks while a person not yet asked answers the system's prompt, so
+/// call it off the main thread and off the async runtime. A host that
+/// limits how long a device may take to open calls this first, and starts
+/// its clock once it answers: a person reading the prompt is not a device
+/// that will not open.
+pub fn allow<R: Runtime>(app: &AppHandle<R>) -> Result<(), RecorderError> {
+    (app.state::<Recorders>().access)()
+}
+
 /// Record `recordings/<id>.webm` in `folder` for the host, from the
-/// microphone whose id is `device` or the system default. Its level arrives
+/// microphone whose id is `device` when it is connected, else the system
+/// default. Its level arrives
 /// on `signals` while it captures, and so does an ending nobody asked for;
 /// `finish` then finishes what was captured, as it does any other.
 ///
@@ -155,8 +171,10 @@ fn specta_builder<R: Runtime>() -> tauri_specta::Builder<R> {
 /// prompt, so call it off the main thread and off the async runtime. The
 /// It is refused before anything opens when the id is not one plain name,
 /// its audio is already there, `recordings/` is a link, microphone access
-/// is off, the chosen microphone is not connected, or a recording is
-/// already held (`Busy`).
+/// is off, no microphone is connected, or a recording is already held
+/// or still opening (`Busy`). A device may never answer, and this then
+/// never returns; a second call meanwhile is refused at once, `Busy`, "The
+/// microphone is still not answering".
 pub fn record<R: Runtime>(
     app: &AppHandle<R>,
     folder: &Path,
@@ -168,7 +186,11 @@ pub fn record<R: Runtime>(
     let take = commands::new_take(folder, id)?;
     (recorders.access)()?;
     let on_ended_app = app.clone();
-    let started = recorders.lock().start(
+    // The lock is held to take the slot and to fill it, never while the
+    // device opens: one that does not answer must not hold up a later
+    // press, a meter, a page or the exit.
+    recorders.lock().reserve()?;
+    let opened = recorder::Recorder::open(
         device,
         take,
         id.to_string(),
@@ -177,7 +199,8 @@ pub fn record<R: Runtime>(
             commands::end_recording_capture(&on_ended_app, id, reason)
         }),
     );
-    started
+    let held = recorders.lock().hold(opened);
+    held
 }
 
 /// Finish the recording `record` started in place, at

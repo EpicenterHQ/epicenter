@@ -63,7 +63,8 @@ launches and reconnections.
 
 | Function | What it does |
 | --- | --- |
-| `record(app, folder, id, device, signals)` | Records `recordings/<id>.webm` in `folder`, the host's own, from the microphone with id `device` or the system default, and calls `signals` with its level while it captures. It makes `recordings/` when it first records there. It blocks while a person not yet asked answers the system's microphone prompt, so it is called off the main thread. |
+| `record(app, folder, id, device, signals)` | Records `recordings/<id>.webm` in `folder`, the host's own, from the microphone with id `device` when it is connected, else the system default, and calls `signals` with its level while it captures. It makes `recordings/` when it first records there. It blocks while a person not yet asked answers the system's microphone prompt, so it is called off the main thread. |
+| `allow(app)` | Asks macOS for microphone access, as `record` does, and blocks while a person not yet asked answers the prompt. A host that limits how long a device may take to open calls it first, so the limit never counts the time a person spends reading the prompt. |
 | `finish(app)` | Finishes the recording at its path and answers `{ id, duration_ms }`. It takes the same few milliseconds for a recording of any length. When what was captured cannot be finished, it says so, and what reached the disk stays at its path as it is. |
 
 The id is one plain name (`A-Z a-z 0-9 - _`). `record` refuses before it
@@ -72,9 +73,15 @@ opens anything:
 - `Refused`: the id is invalid, `recordings/` is a symbolic link, or the
   audio path is already occupied.
 - `PermissionDenied`: macOS does not allow Epicenter the microphone.
-- `InputUnavailable`: no microphone with the id `device` is connected.
-  Another is never opened in its place. `open_meter` refuses the same way.
-- `Busy`: another recording holds the host's one recorder.
+- `NoInputDevice`: no microphone is connected. A `device` that is not
+  connected is no refusal: the system default is opened in its place, for
+  a recording and for `open_meter` alike.
+- `Busy`: another recording holds the host's one recorder, or is still
+  opening its microphone ("The microphone is still not answering").
+
+A device may never answer, and `record` then never returns. It waits off
+the recorder's lock, so a later `record` or `open_meter` is refused at
+once, and `finish`, a page leaving and the app's exit do not wait for it.
 
 `signals` hears `Ended { reason }` once if the capture ends on its own: the
 microphone went away, permission was withdrawn, the stream failed, or the

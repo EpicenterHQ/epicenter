@@ -86,8 +86,8 @@ pub struct NotRecorded {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 pub enum NotRecordedName {
-    /// No microphone is connected, or the chosen one is not: another can
-    /// be chosen in the settings.
+    /// No microphone is connected, or the one in use would not work:
+    /// another can be chosen in the settings.
     NoMicrophone,
     /// The microphone did not open.
     NotStarted,

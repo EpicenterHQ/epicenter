@@ -45,7 +45,6 @@ const come = (outcome: Outcome | null) =>
 const LISTENING: Microphone = {
 	kind: 'listening',
 	startedAt: 0,
-	trigger: 'toggle',
 	level: 0,
 	silent: false,
 };

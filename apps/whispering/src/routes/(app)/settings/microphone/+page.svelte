@@ -1,7 +1,9 @@
 <!--
 	Which microphone to record from (`MicrophoneSelect`, which Home also
-	shows). The chosen microphone's live level shows under the list, so a
-	muted or silent one shows up here rather than in an empty transcript. The meter closes while a recording runs, which has
+	shows). The live level of the microphone a take would use shows under
+	the list: the chosen one, or the system default while that one is not
+	connected. So a muted or silent one shows up here rather than in an
+	empty transcript. The meter closes while a recording runs, which has
 	its own.
 -->
 <script lang="ts">
@@ -22,6 +24,15 @@
 	const dictation = getDictation();
 	const settings = createQuery(() => settingsQueries.read());
 	const microphone = $derived(settings.data?.microphone);
+	/**
+	 * The microphone a take would use now: the saved one when connected,
+	 * else the system default. The meter opens again when it changes, as
+	 * when the saved one is plugged in or taken away.
+	 */
+	const inUse = $derived(
+		(connected.data?.find((input) => input.id === microphone) ??
+			connected.data?.find((input) => input.isDefault))?.id,
+	);
 
 	let level = $state(0);
 	let heard = $state(false);
@@ -29,9 +40,11 @@
 
 	const idle = $derived(dictation.take().kind === 'idle');
 
-	// Listen to the chosen microphone while the page is open and nothing records.
+	// Listen to the microphone a take would use while the page is open and nothing records.
 	$effect(() => {
 		if (!idle) return;
+		// Read so the meter follows it; the recorder resolves the preference itself.
+		void inUse;
 		const device = microphone ?? null;
 		level = 0;
 		heard = false;
@@ -57,7 +70,10 @@
 
 <svelte:head><title>Microphone · Whispering</title></svelte:head>
 
-<SettingsSection title="Microphone" description="A choice is used from the next recording on.">
+<SettingsSection
+	title="Microphone"
+	description="A choice is used from the next recording on. While it is not connected, the system default is used."
+>
 	<SettingsRow label="Record from" for="microphone" error={listError}>
 		<div class="w-64 max-w-full"><MicrophoneSelect id="microphone" /></div>
 	</SettingsRow>

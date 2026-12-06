@@ -6,7 +6,6 @@
 -->
 <script lang="ts">
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import XIcon from '@lucide/svelte/icons/x';
 	import { runMutation } from 'wellcrafted/query';
 	import { queryClient, shortcutsMutations } from '#lib/queries.ts';
 	import { isMac, shortcutLabel, shortcutOf } from '#lib/shortcut.ts';
@@ -15,15 +14,12 @@
 	let {
 		id,
 		keys,
-		removable = false,
 		onchange,
 	}: {
 		id?: string;
 		/** The shortcut now; empty for none. */
 		keys: string;
-		/** Whether the shortcut may be turned off. */
-		removable?: boolean;
-		/** Hears the new shortcut, or an empty string when it is removed. */
+		/** Hears the new shortcut. */
 		onchange: (keys: string) => void;
 	} = $props();
 
@@ -69,8 +65,3 @@
 		<span class="text-muted-foreground">Set a shortcut</span>
 	{/if}
 </Button>
-{#if removable && keys && !reading}
-	<Button variant="ghost" size="icon-sm" aria-label="Remove this shortcut" onclick={() => onchange('')}>
-		<XIcon />
-	</Button>
-{/if}
