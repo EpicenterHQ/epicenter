@@ -46,7 +46,7 @@
 	const missing = $derived(
 		chosen?.kind === 'local' &&
 			dictation.take().kind === 'idle' &&
-			dictation.needs().some((need) => need.id === 'model')
+			dictation.needs().some((need) => need.need === 'model')
 			? models.data?.find((model) => model.id === chosen.model)
 			: undefined,
 	);

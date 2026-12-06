@@ -2,7 +2,7 @@
 	The main window's frame: the sidebar, and the strip that shows a take
 	under way on any screen but Home, which shows its own. It hands the
 	screens the real dictation (`DictationView`), adding what dictation still
-	needs from the settings and `perform` for window actions. It follows
+	needs, as Rust lists it, and `perform` for window actions. It follows
 	the link when the pill is clicked. It is a view: the pill, the global
 	shortcuts and the `whispering` command are Rust's to answer, and need
 	nothing from this page. It toasts only what a person
@@ -22,18 +22,16 @@
 	import { page } from '$app/state';
 	import { type WindowActionName, windowActions } from '#lib/actions.ts';
 	import { dictation } from '#lib/dictation.svelte.ts';
-	import { type DictationView, type Need, setDictation } from '#lib/dictation-view.ts';
+	import { type DictationView, setDictation } from '#lib/dictation-view.ts';
 	import { MAIN_NAVIGATE, RECORDINGS_CHANGED, type RecordingChanged } from '#lib/bindings.gen.ts';
-	import { SERVER_SETTINGS, showOutcome } from '#lib/take-result.ts';
+	import { showOutcome } from '#lib/take-result.ts';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
 	import { runQuery } from 'wellcrafted/query';
 	import {
-		modelsQueries,
-		pasteQueries,
+		needsQueries,
 		queryClient,
 		recordingsQueries,
 		settingsQueries,
-		shortcutsQueries,
 	} from '#lib/queries.ts';
 	import AppSidebar from './AppSidebar.svelte';
 	import CommandPalette from './CommandPalette.svelte';
@@ -78,69 +76,21 @@
 		return () => void listening.then((stop) => stop());
 	});
 	const settings = createQuery(() => settingsQueries.read(), () => queryClient);
-	const transcriber = createQuery(() => settingsQueries.transcriber(), () => queryClient);
-	const models = createQuery(() => modelsQueries.list(), () => queryClient);
-	/** Whether macOS lets a paste land; asked again when the window comes back from System Settings. */
-	const pasteAllowed = createQuery(
-		() => ({
-			...pasteQueries.allowed(),
-			enabled: settings.data?.['output.paste'] === true,
-			refetchOnWindowFocus: 'always' as const,
-		}),
-		() => queryClient,
-	);
-	const pasteNeed = $derived<Need[]>(
-		settings.data?.['output.paste'] && pasteAllowed.data === false
-			? [
-					{
-						id: 'accessibility',
-						problem:
-							'Paste at the cursor is off: macOS has not allowed it. Text goes to your clipboard instead.',
-						fix: { label: 'Allow it', href: '/settings/output' },
-					},
-				]
-			: [],
-	);
 	/**
-	 * What transcription still needs: a server filled in, or the chosen
-	 * model downloaded. Nothing until the settings and the models are read,
-	 * so no screen flashes a need that is met.
+	 * What dictation still needs, as Rust lists it. Nothing until it has
+	 * answered, so no screen flashes a need that is met.
 	 */
-	const transcriptionNeeds = $derived.by<Need[]>(() => {
-		const chosen = transcriber.data;
-		if (chosen === undefined) return [];
-		if (chosen?.kind === 'server') return [];
-		if (chosen?.kind === 'local') {
-			if (!models.data || models.data.some((model) => model.id === chosen.model && model.downloaded))
-				return [];
-			return [
-				{
-					id: 'model',
-					problem: 'The transcription model is not downloaded. Recordings are kept, without text.',
-					fix: SERVER_SETTINGS,
-				},
-			];
-		}
-		return [
-			{
-				id: 'server',
-				problem: 'No transcription server is set. Recordings are kept, without text.',
-				fix: SERVER_SETTINGS,
-			},
-		];
-	});
-
-	/** The shortcuts Rust could not hold. */
-	const unheld = createQuery(() => shortcutsQueries.problems(), () => queryClient);
+	const needs = createQuery(() => needsQueries.list(), () => queryClient);
 	/** The shortcut as a person reads it; empty when it is off or not held. */
 	const shortcut = $derived(
-		unheld.data?.toggle ? '' : shortcutLabel(settings.data?.['shortcut.toggle'] ?? '', isMac()),
+		needs.data?.some((need) => need.need === 'shortcut')
+			? ''
+			: shortcutLabel(settings.data?.['shortcut.toggle'] ?? '', isMac()),
 	);
-	const needs = $derived<Need[]>([...transcriptionNeeds, ...pasteNeed]);
 	const view: DictationView = {
 		take: dictation.take,
 		perform: (name) => void perform(name),
-		needs: () => needs,
+		needs: () => needs.data ?? [],
 		shortcut: () => shortcut,
 	};
 	setDictation(view);

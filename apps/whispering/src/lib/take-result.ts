@@ -21,7 +21,9 @@ import type {
 	Outcome_Serialize,
 	Recording_Serialize,
 } from './bindings.gen.ts';
-import type { Fix } from './dictation-view';
+
+/** Where a person goes to fix something: a link in the window. */
+export type Fix = { label: string; href: string };
 
 /** Where transcription is set up: the fix for a recording it could not be made for. */
 export const SERVER_SETTINGS: Fix = {

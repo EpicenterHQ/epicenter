@@ -119,7 +119,7 @@ src/
     ToneIcon.svelte          the mark for how a result reads, on the pill and in the main window
     pill/                    the pill's own window; shows what Rust says, and presses the microphone
     (app)/                   the main window (a route group: no part of any address)
-      +layout.svelte         the sidebar frame; sets the real DictationView
+      +layout.svelte         the sidebar frame; sets the real DictationView, with what Rust says dictation needs
       +page.svelte           Home: the recorder or the first run, what dictation needs, the latest take
       CommandPalette.svelte  searches grouped actions and pages with ⌘K or Ctrl+K
       navigation.ts          names and routes shared by the sidebar, settings, and palette
@@ -133,6 +133,7 @@ src/
     dictation-view.ts        what a screen may know about dictation (`DictationView`)
     dictation.svelte.ts      the microphone and the latest outcome, each as Rust last said it, for both windows
     take-result.ts           pure rules: the words for what became of a recording (`Recording`), or of a press that made none (`NotRecorded`)
+    needs.ts                 pure rules: the words and the fix link for each thing dictation still needs (`Need`)
     take-result-samples.ts   one of every status, problem and failure, keyed by the types, for the states page
     bindings.gen.ts          generated from `main.rs`: every command, and the types and constants Rust shares; the page's one way to call Rust
     queries.ts               the cache: TanStack Query over the commands, models, and microphones
@@ -165,6 +166,7 @@ src-tauri/src/
   local.rs                   transcribes a recording or a file with a model on this computer
   audio.rs                   the audio both read: a recording's id, or a file's absolute path
   pill.rs                    the pill's window: a panel over every app that never takes focus
+  needs.rs                   what dictation still needs now, from the settings and the system; shows the window at a hidden start with something missing
   shortcuts.rs               works out which global keys to hold, holds them, and sends each press to the microphone
   paste.rs                   presses the paste keys, when macOS allows it
   autostart.rs               asks the system to open Whispering at login
@@ -583,7 +585,8 @@ The layers answer different questions:
 - **Closing the window does not stop dictation on a Mac.** The window
   hides, the app stays in the Dock with its shortcuts working, and a click
   on the Dock icon brings the window back. Opened by the system at login,
-  it starts hidden the same way. Elsewhere, closing the window quits.
+  it starts hidden the same way, unless dictation still needs something:
+  then the window is shown. Elsewhere, closing the window quits.
   Refused: letting the window be destroyed, which left the app running on
   the pill's hidden window with no page to hear a shortcut.
 - **What Whispering can only log goes to stderr and to `whispering.log`
@@ -595,6 +598,35 @@ The layers answer different questions:
   since nothing was installed to take them. Refused: a logging plugin
   with rotation, formats and a console bridge, a dependency tree for some
   forty lines; and a toast for these, which are not what a person did.
+- **Rust says what dictation still needs, worked out afresh each time and
+  stored nowhere.** `needs.rs` lists what is missing now, from one fixed
+  set (`Need`), in the order a take meets them: the shortcut is not held,
+  with the system's reason; microphone access was refused; the chosen
+  on-device model is not downloaded; the transcriber in use is not filled
+  in; Accessibility is off while paste is on. Each asking reads
+  `settings.json` and asks the system, so the list cannot disagree with
+  either. One command answers it (`needs_list`). The page reads it through
+  `queries.ts`, again after every write and when the window comes to the
+  front, and words each need with its fix link in one table keyed by its
+  name (`needs.ts`). Home says each, the sidebar and the settings sections
+  carry a mark, and the Shortcuts and Output rows read their own need from
+  the same list. Opened hidden at login with anything missing, Whispering
+  shows its main window instead, once the shortcuts are held: out of
+  sight, a shortcut another app holds would leave it deaf with no sign.
+  Microphone access is a need only once it is refused. Rust reads the
+  decision macOS holds without asking (`access_denied` in the recorder):
+  denied or restricted is a refusal, and "not determined" is a person not
+  yet asked, which is no need. So a fresh install is not shown a problem
+  it does not have, nothing prompts at launch, and the first press asks.
+  Elsewhere there is no decision to read, and a refusal is the take's
+  failure. A settings file that cannot be read names no setting's need,
+  and the window says that itself. A missing API key and cleanup's own
+  server are not needs: the take that meets one says so in its note.
+  Refused: the page assembling the list from separate questions (the
+  transcriber, the models, `paste_allowed`, `shortcuts_problems`), which
+  knew nothing while the window was closed and left a refused shortcut on
+  one settings row; a stored "set up" flag, which can disagree with the
+  disk; and asking for the microphone at launch to find out.
 - **Whether Whispering opens at login is the system's to remember.** The
   switch asks the system and changes it there; nothing in `settings.json`
   repeats it, so the two cannot disagree.
@@ -620,7 +652,8 @@ The layers answer different questions:
   microphone opens or closes is left alone. A new shortcut is refused when
   it would be lost to typing: a key that types needs Control or Command,
   and Shift alone is never enough. A chord another app holds leaves the
-  shortcut off and says so on its settings row. Refused: hold to talk
+  shortcut off and is one of the things dictation needs, said on Home and
+  on its settings row. Refused: hold to talk
   (`shortcut.hold`, removed in version 8), a second chord that recorded
   while it was down. It made every key's release matter, and with it a
   rule for a hold let go too soon, a second chord that could collide with
@@ -639,10 +672,10 @@ The layers answer different questions:
   A settings file that cannot be read at startup holds the default
   shortcut, as a recording then uses the default microphone: the keys
   still record, and that recording's note says the settings could not be
-  read. A window keeps two commands:
+  read. A window keeps one command,
   `shortcuts_pause`, while it reads a new shortcut from the keyboard so
-  that pressing the old one starts nothing, and `shortcuts_problems`, to
-  show what could not be held. A window that loads again resumes paused
+  that pressing the old one starts nothing; what could not be held is in
+  the list of what dictation needs (`needs_list`). A window that loads again resumes paused
   shortcuts, since the page that paused them is gone. Keys the system
   would not let go of are asked for again at every call until it does, so
   Escape is not left held by one failure. The cost: a shortcut edited in `settings.json` by hand is held from
@@ -853,8 +886,9 @@ apply again so the model cannot undo them.
   a status count and a summary line saying the same thing three times.
 - **The first run is Home while the chosen model is not downloaded.** One
   button downloads it, with its progress, and the recorder returns when
-  the file is there. Home works this out from the settings and the models
-  on the computer, so removing the model brings the panel back. Refused: a
+  the file is there. Home reads this from what Rust says dictation needs,
+  worked out from the settings and the disk each time, so removing the
+  model brings the panel back. Refused: a
   wizard of steps, and a "set up" flag in `settings.json`, which can
   disagree with what is on disk.
 - **Every window can call every app command, and one list names them.**

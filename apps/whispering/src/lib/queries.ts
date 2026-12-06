@@ -120,13 +120,6 @@ export const modelsMutations = resultMutations(['models'], {
 	remove: ({ id }: { id: string }) => local.remove(id),
 });
 
-/** Whether a paste at the cursor can land now. Asked again each time a screen opens it. */
-export const pasteQueries = resultQueries(['paste'], {
-	allowed: async () => Ok(await commands.pasteAllowed().catch(() => false)),
-});
-
-queryClient.setQueryDefaults(pasteQueries.allowed.key, { staleTime: 0 });
-
 /** Whether the system opens Whispering at login; the system holds the answer. */
 export const autostartQueries = resultQueries(['autostart'], {
 	enabled: async () => Ok(await commands.autostartEnabled().catch(() => false)),
@@ -139,20 +132,21 @@ export const autostartMutations = resultMutations(['autostart'], {
 queryClient.setQueryDefaults(autostartQueries.enabled.key, { staleTime: 0 });
 
 /**
- * Why each global shortcut Rust could not hold was not, by name. Rust
- * decides which keys to hold and holds them; a screen only reads this.
+ * What dictation still needs now: Rust works the list out afresh each time
+ * (`needs.rs`), from the settings and the system. Another app may take the
+ * keys, or System Settings change a permission, at any time: it is read
+ * again after every write and when the window comes to the front.
  */
-export const shortcutsQueries = resultQueries(['shortcuts'], {
-	problems: () => said(commands.shortcutsProblems()),
+export const needsQueries = resultQueries(['needs'], {
+	list: () => said(commands.needsList()),
 });
+
+queryClient.setQueryDefaults(needsQueries.list.key, { staleTime: 0 });
 
 export const shortcutsMutations = resultMutations(['shortcuts'], {
 	/** Let every shortcut go while `on`, so a key press can be read as a new one. */
 	pause: ({ on }: { on: boolean }) => said(commands.shortcutsPause(on)),
 });
-
-// Another app may take or let go of the keys at any time.
-queryClient.setQueryDefaults(shortcutsQueries.problems.key, { staleTime: 0 });
 
 /** The microphones connected now. Asked again each time a screen opens it, and when the window comes to the front. */
 export const microphonesQueries = resultQueries(['microphones'], {
@@ -163,8 +157,8 @@ queryClient.setQueryDefaults(microphonesQueries.list.key, { staleTime: 0 });
 
 // The window stays "visible" to the page while another app is in front, so
 // TanStack's own refetch on focus, which watches visibility, never runs
-// then. What is read afresh each time (the microphones, the settings, the
-// shortcuts' problems) is read again when the window comes to the front:
+// then. What is read afresh each time (the microphones, the settings, what
+// dictation needs) is read again when the window comes to the front:
 // AirPods connected meanwhile are in the list without opening it.
 if (typeof window !== 'undefined') {
 	window.addEventListener('focus', () => {

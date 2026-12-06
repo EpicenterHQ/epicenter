@@ -7,14 +7,16 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import { getDictation } from '#lib/dictation-view.ts';
+	import { showNeed } from '#lib/needs.ts';
 
 	const dictation = getDictation();
 </script>
 
-{#each dictation.needs() as need (need.id)}
+{#each dictation.needs() as need (need.need)}
+	{@const shown = showNeed(need)}
 	<p class="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-sm">
 		<CircleAlertIcon class="size-4 shrink-0 text-destructive" />
-		<span>{need.problem}</span>
-		<Button variant="link" size="sm" class="h-auto p-0" href={need.fix.href}>{need.fix.label}</Button>
+		<span>{shown.problem}</span>
+		<Button variant="link" size="sm" class="h-auto p-0" href={shown.fix.href}>{shown.fix.label}</Button>
 	</p>
 {/each}

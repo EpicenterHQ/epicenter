@@ -55,6 +55,21 @@ pub fn ensure_access() -> Result<()> {
     }
 }
 
+/// Whether the system has refused this process the microphone. It reads the
+/// stored decision and never asks: a person not yet asked has refused
+/// nothing, so this is false until they answer the prompt with no. Off
+/// macOS there is no decision to read, and it is always false.
+pub fn denied() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        macos::access() == Access::Denied
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
+}
+
 #[cfg(target_os = "macos")]
 mod macos {
     use std::sync::{mpsc, Mutex};
@@ -82,13 +97,20 @@ mod macos {
         unsafe { AVMediaTypeAudio }
     }
 
+    /// The decision macOS holds now. Reading it asks nobody.
+    pub(super) fn access() -> Access {
+        let Some(audio) = audio() else {
+            return Access::Unknown;
+        };
+        // SAFETY: a thread-safe class method with no side effects.
+        classify(unsafe { AVCaptureDevice::authorizationStatusForMediaType(audio) })
+    }
+
     pub(super) fn ensure_access() -> Result<()> {
         let Some(audio) = audio() else {
             return Ok(());
         };
-        // SAFETY: a thread-safe class method with no side effects.
-        let status = unsafe { AVCaptureDevice::authorizationStatusForMediaType(audio) };
-        decide(classify(status), || {
+        decide(access(), || {
             let (sender, receiver) = mpsc::channel();
             // The handler runs on an arbitrary queue and is `Fn`; the first
             // call answers and any later one finds the sender spent.

@@ -62,10 +62,9 @@ const ACCESSIBILITY_SETTINGS: &str =
     "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
 
 /// Whether a paste can land: on a Mac, whether Accessibility is granted now.
-/// Windows and Linux need no permission.
-#[tauri::command]
-#[specta::specta]
-pub fn paste_allowed() -> bool {
+/// Windows and Linux need no permission. The window reads it as a need
+/// (`needs.rs`).
+pub fn allowed() -> bool {
     #[cfg(target_os = "macos")]
     // SAFETY: a C function that takes nothing and reads the process's grant.
     return unsafe { AXIsProcessTrusted() } != 0;
@@ -82,7 +81,7 @@ pub fn paste_ask<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         use tauri_plugin_opener::OpenerExt;
-        if !paste_allowed() {
+        if !allowed() {
             prompt_for_accessibility();
         }
         app.opener()
@@ -100,7 +99,7 @@ pub fn paste_ask<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
 /// allowed it, since the press would be dropped without a word. The worker
 /// calls it after the text is on the clipboard (`worker.rs`).
 pub async fn paste() -> Result<(), String> {
-    if !paste_allowed() {
+    if !allowed() {
         return Err("macOS has not allowed pasting.".to_string());
     }
     let mut enigo = Enigo::new(&Settings::default()).map_err(|error| error.to_string())?;

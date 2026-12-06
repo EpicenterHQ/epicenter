@@ -14,22 +14,7 @@
  */
 import { createContext } from 'svelte';
 import type { WindowActionName } from './actions';
-import type { Microphone } from './bindings.gen.ts';
-
-/** Where a person goes to fix something: a link in the window. */
-export type Fix = { label: string; href: string };
-
-/**
- * One thing dictation still needs before it works end to end, or that
- * Settings can put right. Home says each one, and the sidebar marks
- * Settings while there is any.
- */
-export type Need = {
-	id: 'server' | 'model' | 'accessibility';
-	/** What is wrong and what still works, as the person reads it. */
-	problem: string;
-	fix: Fix;
-};
+import type { Microphone, Need } from './bindings.gen.ts';
 
 export type DictationView = {
 	/** The microphone now: its level and whether it hears only silence are on it while it listens. */
@@ -39,7 +24,10 @@ export type DictationView = {
 	 * reads it (`⌘⇧;`); empty when it is off or could not be held.
 	 */
 	shortcut(): string;
-	/** What dictation still needs; empty when everything is set. */
+	/**
+	 * What dictation still needs, as Rust last listed it; empty when
+	 * everything is set. `showNeed` in `needs.ts` words each one.
+	 */
 	needs(): Need[];
 
 	/** Run a window action by name. It answers nothing: a take's failure is its outcome. */

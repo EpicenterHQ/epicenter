@@ -15,8 +15,9 @@
 //! the app.
 //!
 //! A window only pauses them while it reads a new shortcut from the
-//! keyboard (`shortcuts_pause`), and reads what could not be held
-//! (`shortcuts_problems`).
+//! keyboard (`shortcuts_pause`). What could not be held is one of the
+//! things dictation still needs, which a window reads with the rest
+//! (`needs.rs`).
 //!
 //! The system holds and lets go of keys on the main thread, and
 //! [`Shortcuts`] waits for it with its lock held. So nothing on the main
@@ -27,18 +28,14 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::ThreadId;
 
-use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime, State};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 use crate::microphone::Engine;
 use crate::settings::Settings;
 
-/// What a shortcut does. The page's names are generated from these.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize, specta::Type,
-)]
-#[serde(rename_all = "camelCase")]
+/// What a shortcut does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ShortcutName {
     /// Starts a take, and stops it.
     Toggle,
@@ -125,7 +122,8 @@ impl Shortcuts {
         self.ask(|asked| asked.paused = on);
     }
 
-    /// Why each shortcut that could not be held was not, by name.
+    /// Why each shortcut that could not be held was not, by name: keys the
+    /// system refused, or Escape, which cancels.
     pub fn problems(&self) -> BTreeMap<ShortcutName, String> {
         self.lock().problems.clone()
     }
@@ -288,16 +286,6 @@ pub fn resume<R: Runtime>(app: &AppHandle<R>) {
 pub async fn shortcuts_pause(shortcuts: State<'_, Shortcuts>, on: bool) -> Result<(), String> {
     shortcuts.pause(on);
     Ok(())
-}
-
-/// Why each shortcut that could not be held was not, by name: keys the
-/// system refused, or Escape, which cancels.
-#[tauri::command]
-#[specta::specta]
-pub async fn shortcuts_problems(
-    shortcuts: State<'_, Shortcuts>,
-) -> Result<BTreeMap<ShortcutName, String>, String> {
-    Ok(shortcuts.problems())
 }
 
 #[cfg(test)]

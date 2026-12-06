@@ -20,8 +20,8 @@
 	const dictation = getDictation();
 	const settings = createQuery(() => settingsQueries.read());
 	const pasting = $derived(settings.data?.['output.paste'] === true);
-	/** The layout asks macOS whether a paste can land, and says so as a need. */
-	const blocked = $derived(dictation.needs().some((need) => need.id === 'accessibility'));
+	/** Rust asks macOS whether a paste can land, and says so as a need. */
+	const blocked = $derived(dictation.needs().some((need) => need.need === 'accessibility'));
 
 	async function save(change: Partial<Settings>) {
 		const saved = await runMutation(queryClient, settingsMutations.update, change);
