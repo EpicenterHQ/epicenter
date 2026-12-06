@@ -6,8 +6,13 @@
  * compile until it has a sample here, and then it is on the page.
  */
 
-import type { Ended, Microphone, NotRecordedName } from './bindings.gen.ts';
-import type { ByProblem, Outcome, Recording } from './take-result';
+import type {
+	Ended,
+	Microphone,
+	NotRecorded,
+	NotRecordedName,
+} from './bindings.gen.ts';
+import type { ByProblem, Recording } from './take-result';
 
 const TEXT = 'Remind me to send the invoice before Friday.';
 
@@ -98,13 +103,10 @@ const FAILURES: {
 		{ message: 'No space left on the disk' },
 		{ message: 'No space left on the disk', ended: 'DiskFull' },
 	],
-	NotTranscribedAgain: [
-		{ message: 'This recording has no audio to transcribe.' },
-	],
 };
 
 /** A take that made no recording, and what to call it on the page. */
-type FailureSample = { label: string; outcome: Outcome };
+type FailureSample = { label: string; failure: NotRecorded };
 
 /** Every failure that makes no recording. */
 export const FAILURE_SAMPLES: FailureSample[] = Object.entries(
@@ -113,10 +115,7 @@ export const FAILURE_SAMPLES: FailureSample[] = Object.entries(
 	failures.map(({ message, ended = null }, index) => ({
 		label: failures.length > 1 ? `${name} (${index + 1})` : name,
 		// The table's keys are the failure's own names.
-		outcome: {
-			kind: 'failed',
-			failure: { name: name as NotRecordedName, message, ended },
-		},
+		failure: { name: name as NotRecordedName, message, ended },
 	})),
 );
 

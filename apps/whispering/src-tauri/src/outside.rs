@@ -230,10 +230,10 @@ mod tests {
 
     use super::*;
     use crate::dictionary::Transcript;
-    use crate::microphone::tests::{eventually, world, World};
+    use crate::microphone::tests::{eventually, world, World, IDLE};
     use crate::microphone::Microphone;
     use crate::recordings::{self, FailedProblem, Recording};
-    use crate::worker::{Delivered, Outcome};
+    use crate::worker::Delivered;
 
     const SOON: Duration = Duration::from_secs(5);
     /// What the worker's stand-in hears in a recording it was told nothing of.
@@ -272,11 +272,6 @@ mod tests {
             let folder = self.world.folder.clone();
             tauri::async_runtime::spawn(crate::worker::run(folder, hands.clone(), queue));
             hands
-        }
-
-        /// Every `outcome` event so far, in order.
-        fn told(&self) -> Vec<Option<Outcome>> {
-            self.world.told.lock().unwrap().clone()
         }
 
         /// The note of `id` and its text.
@@ -319,14 +314,6 @@ mod tests {
         serde_json::from_str::<Value>(&text).unwrap()["answer"].take()
     }
 
-    /// The recording `id` as an `outcome` event says it.
-    fn said(id: &str, recording: &Recording) -> Option<Outcome> {
-        Some(Outcome::Recording {
-            id: id.to_string(),
-            recording: recording.clone(),
-        })
-    }
-
     fn data(recording: bool, id: &Value) -> Value {
         json!({ "data": { "recording": recording, "id": id }, "error": null })
     }
@@ -354,21 +341,16 @@ mod tests {
             };
             assert_eq!(app.call(action), expected, "{action} while it records");
             assert_eq!(app.world.folder.list().unwrap().len(), usize::from(kept));
+            assert!(app.world.failures().is_empty());
             if !kept {
-                assert!(app.world.outcomes.lock().unwrap().is_empty());
                 continue;
             }
-            // Its note is written before the call is answered, and the
-            // windows are told which recording the call made, as for any press.
+            // Its note is written before the call is answered, for the
+            // windows to read, as for any press.
             let id = id.as_str().unwrap().to_string();
-            let recording = Recording::Transcribing { duration_ms: 4200 };
             assert_eq!(
-                recordings::read(app.world.dir.path(), &[id.clone()]).unwrap()[0].recording,
-                recording
-            );
-            assert_eq!(
-                *app.world.outcomes.lock().unwrap(),
-                [Outcome::Recording { id, recording }]
+                app.note(&id).0,
+                Recording::Transcribing { duration_ms: 4200 }
             );
         }
     }
@@ -410,14 +392,14 @@ mod tests {
             app.call("toggle-recording"),
             json!({ "data": null, "error": failure })
         );
-        let said = app.world.outcomes.lock().unwrap().clone();
+        // The windows read it on the microphone, idle again.
         assert_eq!(
-            json!(said),
-            json!([{ "kind": "failed", "failure": failure }])
+            json!(app.world.engine.read()),
+            json!({ "kind": "idle", "failure": failure })
         );
         // The next call tries again, and nothing says the failure a second time.
         assert_eq!(app.call("toggle-recording")["data"]["recording"], true);
-        assert_eq!(app.world.outcomes.lock().unwrap().len(), 1);
+        assert_eq!(app.world.failures().len(), 1);
     }
 
     /// A whole take, from the command's press to the text in the app in
@@ -445,17 +427,13 @@ mod tests {
         assert!(!escape(), "let go once it stops");
 
         let id = id.as_str().unwrap().to_string();
-        let transcribing = Recording::Transcribing { duration_ms: 4200 };
         let pasted = Recording::Pasted {
             duration_ms: 4200,
             original: None,
             problem: None,
             reason: None,
         };
-        // The new take clears the last outcome, then each step is said once.
-        let said = [None, said(&id, &transcribing), said(&id, &pasted)];
-        eventually(|| app.told() == said);
-        assert_eq!(app.note(&id), (pasted, SAID.to_string()));
+        eventually(|| app.note(&id) == (pasted.clone(), SAID.to_string()));
         assert_eq!(
             hands.steps(),
             [format!("transcribe {id}"), format!("deliver {SAID}, may paste")]
@@ -480,10 +458,7 @@ mod tests {
             problem: FailedProblem::NotTranscribed,
             reason,
         };
-        let transcribing = Recording::Transcribing { duration_ms: 4200 };
-        let said = [None, said(&id, &transcribing), said(&id, &failed)];
-        eventually(|| app.told() == said);
-        assert_eq!(app.note(&id), (failed, String::new()));
+        eventually(|| app.note(&id) == (failed.clone(), String::new()));
         assert_eq!(hands.steps(), Vec::<String>::new());
     }
 
@@ -576,7 +551,7 @@ mod tests {
         let unread = text("/tmp/talk.m4a");
         assert_eq!(unread["error"]["name"], "FileNotTranscribed", "{unread}");
         assert!(app.world.folder.list().unwrap().is_empty());
-        assert!(app.world.outcomes.lock().unwrap().is_empty());
+        assert!(app.world.failures().is_empty());
     }
 
     #[test]
@@ -600,7 +575,7 @@ mod tests {
         for (name, _) in PRESSES {
             assert!(message.contains(name), "{message}");
         }
-        assert_eq!(app.world.engine.read(), Microphone::Idle);
+        assert_eq!(app.world.engine.read(), IDLE);
     }
 
     #[test]
@@ -693,6 +668,6 @@ mod tests {
         caller.set_read_timeout(Some(SOON)).unwrap();
         caller.write_all(b"{\"action\":\"\xff\"}\n").unwrap();
         assert_eq!(rest(caller), "");
-        assert_eq!(app.world.engine.read(), Microphone::Idle);
+        assert_eq!(app.world.engine.read(), IDLE);
     }
 }

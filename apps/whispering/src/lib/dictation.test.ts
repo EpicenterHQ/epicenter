@@ -1,7 +1,8 @@
 /**
- * What a window keeps of dictation: the microphone and the latest outcome,
- * each as Rust last said it. The microphone's own rules are tested in Rust
- * (`microphone.rs`), and what the worker does and says in `worker.rs`.
+ * What a window keeps of dictation: the microphone as Rust last said it,
+ * and, for the pill, which recording's note it shows. The microphone's own
+ * rules are tested in Rust (`microphone.rs`), and what the worker does and
+ * writes in `worker.rs`.
  */
 import { beforeAll, expect, mock, spyOn, test } from 'bun:test';
 import { plugin } from 'bun';
@@ -10,10 +11,13 @@ import {
 	commands,
 	MICROPHONE,
 	type Microphone,
-	OUTCOME,
+	RECORDINGS_CHANGED,
 } from './bindings.gen.ts';
-import type { dictation as Dictation } from './dictation.svelte';
-import type { Outcome } from './take-result';
+import type {
+	dictation as Dictation,
+	watchNewest as WatchNewest,
+} from './dictation.svelte';
+import type { Listed, Recording } from './take-result';
 
 // Runes in `.svelte.ts` need Svelte's compiler before Bun can run them.
 plugin({
@@ -38,9 +42,23 @@ const listening = new Map<string, (event: { payload: unknown }) => void>();
 const say = (microphone: Microphone) =>
 	listening.get(MICROPHONE)?.({ payload: microphone });
 
-/** Send the page what the latest press came to, as Rust would, once. */
-const come = (outcome: Outcome | null) =>
-	listening.get(OUTCOME)?.({ payload: outcome });
+/** What Rust answers a read of the list: the folder as a test last left it. */
+let folder: Listed[] = [];
+/** Leave the folder holding `recordings`, and say `id` changed, as Rust would. */
+async function change(id: string | null, recordings: Listed[]) {
+	folder = recordings;
+	listening.get(RECORDINGS_CHANGED)?.({ payload: { id } });
+	await settled();
+}
+const listed = (id: string, note: Recording, text = ''): Listed => ({
+	id,
+	at: null,
+	note,
+	text,
+	audio: true,
+});
+const TRANSCRIBING: Recording = { status: 'transcribing', durationMs: 1000 };
+const COPIED: Recording = { status: 'copied', durationMs: 1000 };
 
 const LISTENING: Microphone = {
 	kind: 'listening',
@@ -50,16 +68,31 @@ const LISTENING: Microphone = {
 };
 
 let dictation: typeof Dictation;
+let watchNewest: typeof WatchNewest;
 
 /** Load the module afresh, as a window that just opened does, with what the first read answers. */
 async function load(read: Promise<Microphone>) {
-	spyOn(commands, 'microphoneRead').mockReturnValue(read);
+	spyOn(commands, 'microphoneRead').mockReturnValue(
+		read as ReturnType<typeof commands.microphoneRead>,
+	);
 	delete require.cache[require.resolve('./dictation.svelte.ts')];
-	({ dictation } = await import('./dictation.svelte'));
+	({ dictation, watchNewest } = await import('./dictation.svelte'));
 	await settled();
 }
 
+/** The pill's watch over a folder that holds `recordings` as its window loads. */
+async function watching(recordings: Listed[]) {
+	folder = recordings;
+	const watch = watchNewest();
+	await settled();
+	return watch;
+}
+
 beforeAll(() => {
+	spyOn(commands, 'recordingsList').mockImplementation(async () => ({
+		data: folder,
+		error: null,
+	}));
 	mock.module('@tauri-apps/api/event', () => ({
 		listen: async (
 			event: string,
@@ -89,43 +122,83 @@ test('the microphone is read once at the start, and then is whatever Rust last s
 	expect(dictation.take()).toEqual({ kind: 'closing' });
 });
 
-test('the outcome is whatever Rust last said, and null is none', () => {
-	const transcribing = {
-		kind: 'recording',
-		id: 'a',
-		recording: { status: 'transcribing', durationMs: 1000 },
-	} as const;
-	come(transcribing);
-	expect(dictation.outcome()).toEqual(transcribing);
-	// The microphone's changes leave it alone: Rust says when it is over.
+const FAILURE = {
+	name: 'NotStarted',
+	message: 'Microphone access is off',
+	ended: null,
+} as const;
+
+test('a press that made no recording is why the microphone is idle, until dismissed or the next take', () => {
+	say({ kind: 'idle', failure: FAILURE });
+	expect(dictation.take()).toEqual({ kind: 'idle', failure: FAILURE });
+	dictation.dismiss();
+	expect(dictation.take()).toEqual({ kind: 'idle' });
+
+	say({ kind: 'idle', failure: FAILURE });
+	// Rust clears it: the next take opens with none.
 	say({ kind: 'opening' });
-	say({ kind: 'idle' });
-	expect(dictation.outcome()).toEqual(transcribing);
-	// A new take began, or the recording was deleted.
-	come(null);
-	expect(dictation.outcome()).toBeUndefined();
+	dictation.dismiss();
+	expect(dictation.take()).toEqual({ kind: 'opening' });
 });
 
-test('a dismissal clears a failure, and leaves a recording showing', () => {
-	const failed = {
-		kind: 'failed',
-		failure: {
-			name: 'NotStarted',
-			message: 'Microphone access is off',
-			ended: null,
-		},
-	} as const;
-	come(failed);
-	expect(dictation.outcome()).toEqual(failed);
-	dictation.dismiss();
-	expect(dictation.outcome()).toBeUndefined();
+test('a failure from before the window loaded is not said again', async () => {
+	await load(Promise.resolve({ kind: 'idle', failure: FAILURE }));
+	expect(dictation.take()).toEqual({ kind: 'idle' });
+});
 
-	const copied = {
-		kind: 'recording',
-		id: 'a',
-		recording: { status: 'copied', durationMs: 1000 },
-	} as const;
-	come(copied);
-	dictation.dismiss();
-	expect(dictation.outcome()).toEqual(copied);
+test('the newest recording is answered once its note changes, and never at load', async () => {
+	const watch = await watching([listed('a', COPIED)]);
+	// Yesterday's result did not just happen.
+	expect(watch.newest()).toBeUndefined();
+	expect(watch.reading()).toBe(false);
+
+	const changing = change('b', [
+		listed('a', COPIED),
+		listed('b', TRANSCRIBING),
+	]);
+	expect(watch.reading()).toBe(true);
+	await changing;
+	expect(watch.newest()?.note).toEqual(TRANSCRIBING);
+	await change('b', [listed('a', COPIED), listed('b', COPIED, 'hello')]);
+	expect(watch.newest()).toEqual(listed('b', COPIED, 'hello'));
+	// Transcribed again, it says so, as does any change to its note.
+	await change('b', [listed('a', COPIED), listed('b', TRANSCRIBING, 'hello')]);
+	expect(watch.newest()?.note).toEqual(TRANSCRIBING);
+});
+
+test('an earlier recording that finishes later is never answered over a newer one', async () => {
+	const watch = await watching([listed('a', TRANSCRIBING)]);
+	const both = (a: Recording, b: Recording) => [listed('a', a), listed('b', b)];
+	await change('b', both(TRANSCRIBING, TRANSCRIBING));
+	await change('a', both(COPIED, TRANSCRIBING));
+	expect(watch.newest()).toEqual(listed('b', TRANSCRIBING));
+
+	// Nor is one transcribed again while the newest has nothing new to say.
+	const idle = await watching(both(COPIED, COPIED));
+	await change('a', both(TRANSCRIBING, COPIED));
+	expect(idle.newest()).toBeUndefined();
+});
+
+test('the newest recording deleted, the one before it does not take its place', async () => {
+	const watch = await watching([]);
+	await change('a', [listed('a', COPIED)]);
+	await change('b', [listed('a', COPIED), listed('b', COPIED)]);
+	await change('b', [listed('a', COPIED)]);
+	expect(watch.newest()).toBeUndefined();
+	// A cancelled take's audio is deleted under an id that was never listed.
+	await change('a', [listed('a', TRANSCRIBING)]);
+	await change('c', [listed('a', TRANSCRIBING)]);
+	expect(watch.newest()).toEqual(listed('a', TRANSCRIBING));
+	// A retention sweep names no recording.
+	await change(null, [listed('a', TRANSCRIBING)]);
+	expect(watch.newest()).toEqual(listed('a', TRANSCRIBING));
+});
+
+test('an edit to the newest recording\'s text is nothing new', async () => {
+	const watch = await watching([listed('a', COPIED, 'helo')]);
+	await change('a', [listed('a', COPIED, 'hello')]);
+	expect(watch.newest()).toBeUndefined();
+	// Audio with no note has nothing to say.
+	await change('b', [listed('a', COPIED), { ...listed('b', COPIED), note: null }]);
+	expect(watch.newest()).toBeUndefined();
 });

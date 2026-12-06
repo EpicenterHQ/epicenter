@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { type Recording, showOutcome, showResult } from './take-result';
+import { type Recording, showFailure, showResult } from './take-result';
 
 const SETTINGS = {
 	label: 'Set up transcription',
@@ -126,13 +126,10 @@ test('a transcription failure Settings can repair names what is missing and link
 
 test('a take that made no recording is bad, named for the step, and gives its own message', () => {
 	expect(
-		showOutcome({
-			kind: 'failed',
-			failure: {
-				name: 'NotStarted',
-				message: 'Microphone access is off',
-				ended: null,
-			},
+		showFailure({
+			name: 'NotStarted',
+			message: 'Microphone access is off',
+			ended: null,
 		}),
 	).toEqual({
 		tone: 'bad',
@@ -143,17 +140,9 @@ test('a take that made no recording is bad, named for the step, and gives its ow
 
 test('a microphone that would not open offers its settings', () => {
 	const failure = { message: 'No microphone', ended: null };
-	expect(
-		showOutcome({
-			kind: 'failed',
-			failure: { name: 'NoMicrophone', ...failure },
-		}).fix,
-	).toEqual({ label: 'Open settings', href: '/settings/microphone' });
+	expect(showFailure({ name: 'NoMicrophone', ...failure }).fix).toEqual({ label: 'Open settings', href: '/settings/microphone' });
 	// Access turned off is not fixed by choosing another microphone.
-	expect(
-		showOutcome({ kind: 'failed', failure: { name: 'NotStarted', ...failure } })
-			.fix,
-	).toBeUndefined();
+	expect(showFailure({ name: 'NotStarted', ...failure }).fix).toBeUndefined();
 });
 
 test('a recording the microphone cut short and could not save says the microphone, not the note', () => {
@@ -161,12 +150,7 @@ test('a recording the microphone cut short and could not save says the microphon
 		name: 'NotSaved',
 		message: 'the note could not be written',
 	} as const;
-	expect(
-		showOutcome({ kind: 'failed', failure: { ...failure, ended: 'DiskFull' } }),
-	).toMatchObject({ detail: 'Disk full. Audio kept.' });
+	expect(showFailure({ ...failure, ended: 'DiskFull' })).toMatchObject({ detail: 'Disk full. Audio kept.' });
 	// With no such ending, the failure gives its own reason.
-	expect(
-		showOutcome({ kind: 'failed', failure: { ...failure, ended: null } })
-			.detail,
-	).toBe('the note could not be written.');
+	expect(showFailure({ ...failure, ended: null }).detail).toBe('the note could not be written.');
 });

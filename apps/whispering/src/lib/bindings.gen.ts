@@ -23,12 +23,11 @@ export const commands = {
 	/**  Copy the newest recording's text, or say why there is none to copy. */
 	recordingCopyLatest: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_copy_latest", undefined, options)),
 	/**
-	 *  Transcribe the saved recording `id` again (`Worker::again`). It answers
-	 *  nothing: what the try comes to, a refusal too, is the event `outcome`.
-	 *  It cannot fail, so it takes the app, not borrowed state, which would
-	 *  need a `Result`.
+	 *  Transcribe the saved recording `id` again (`Worker::again`). What the
+	 *  try comes to is its note; an error is a refusal, which left the note as
+	 *  it was.
 	 */
-	recordingTranscribe: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("recording_transcribe", { id }, options),
+	recordingTranscribe: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_transcribe", { id }, options)),
 	/**
 	 *  Replace the text of the recording `id` with a person's own. Only the
 	 *  text changes. Refused while the recording is being transcribed, and for
@@ -89,7 +88,7 @@ export const commands = {
 	/**  Have the system open Whispering at login, or stop it. */
 	autostartSet: (on: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("autostart_set", { on }, options)),
 	/**  The microphone now. Every change after is the event `microphone`. */
-	microphoneRead: (options?: InvokeOptions) => __TAURI_INVOKE<Microphone>("microphone_read", undefined, options),
+	microphoneRead: (options?: InvokeOptions) => __TAURI_INVOKE<Microphone_Serialize>("microphone_read", undefined, options),
 	/**
 	 *  Press the microphone (`Engine::press`): start, stop, toggle or cancel.
 	 *  Answers once it is listening or idle, with the recording's id. An error
@@ -120,8 +119,6 @@ export const HEARD = 0.0005 as const;
 export const MAIN_NAVIGATE = "main-navigate" as const;
 
 export const MICROPHONE = "microphone" as const;
-
-export const OUTCOME = "outcome" as const;
 
 export const RECORDINGS_CHANGED = "recordings-changed" as const;
 
@@ -216,9 +213,46 @@ export type Listed_Serialize = {
 };
 
 /**  The microphone. */
-export type Microphone =
+export type Microphone = Microphone_Serialize | Microphone_Deserialize;
+
+/**  The microphone. */
+export type Microphone_Deserialize =
 /**  Closed. */
-{ kind: "idle" } |
+{ kind: "idle";
+/**
+ *  Why the last press left no recording with a note, when it did.
+ *  No note can say it, so this does, until the next take opens.
+ */
+failure?: NotRecorded_Deserialize | null } |
+/**
+ *  Asking for access and opening the device. Only a cancel or a stop
+ *  changes anything here: it gives up on the recording.
+ */
+{ kind: "opening" } |
+/**  Recording. */
+{ kind: "listening";
+/**
+ *  When the microphone opened, in milliseconds since 1970. It is
+ *  typed as a whole number for the page, as is `level`: specta
+ *  writes a float as `number | null`, for a NaN these never are.
+ */
+startedAt: number;
+/**  The latest level, from 0 to 1, about twenty times a second. */
+level: number;
+/**  Whether only silence has arrived for the last few seconds. */
+silent: boolean } |
+/**  Finishing the file and writing its note. A press here changes nothing. */
+{ kind: "closing" };
+
+/**  The microphone. */
+export type Microphone_Serialize =
+/**  Closed. */
+{ kind: "idle";
+/**
+ *  Why the last press left no recording with a note, when it did.
+ *  No note can say it, so this does, until the next take opens.
+ */
+failure: NotRecorded_Serialize | null } |
 /**
  *  Asking for access and opening the device. Only a cancel or a stop
  *  changes anything here: it gives up on the recording.
@@ -261,10 +295,7 @@ export type Need =
 /**  Paste at the cursor is on, and macOS has not allowed it. */
 { need: "accessibility" };
 
-/**
- *  A failure no note says: a press that left no recording with a note, or a
- *  saved recording that could not be transcribed again.
- */
+/**  A failure no note says: a press that left no recording with a note. */
 export type NotRecorded = NotRecorded_Serialize | NotRecorded_Deserialize;
 
 export type NotRecordedName =
@@ -276,17 +307,9 @@ export type NotRecordedName =
 /**  The microphone did not open. */
 "NotStarted" |
 /**  The recording's note could not be written. Its audio is kept. */
-"NotSaved" |
-/**
- *  A saved recording was refused another transcription: it has no
- *  audio, or the worker has stopped.
- */
-"NotTranscribedAgain";
+"NotSaved";
 
-/**
- *  A failure no note says: a press that left no recording with a note, or a
- *  saved recording that could not be transcribed again.
- */
+/**  A failure no note says: a press that left no recording with a note. */
 export type NotRecorded_Deserialize = {
 	name: NotRecordedName,
 	/**  The cause's own message. */
@@ -295,10 +318,7 @@ export type NotRecorded_Deserialize = {
 	ended?: Ended | null,
 };
 
-/**
- *  A failure no note says: a press that left no recording with a note, or a
- *  saved recording that could not be transcribed again.
- */
+/**  A failure no note says: a press that left no recording with a note. */
 export type NotRecorded_Serialize = {
 	name: NotRecordedName,
 	/**  The cause's own message. */
@@ -306,38 +326,6 @@ export type NotRecorded_Serialize = {
 	/**  Why the microphone ended the recording on its own, when it did. */
 	ended: Ended | null,
 };
-
-/**
- *  What the latest press came to. A window shows it and keeps no other
- *  copy; it is said once, so a window that loads later hears nothing old.
- */
-export type Outcome = Outcome_Serialize | Outcome_Deserialize;
-
-/**
- *  What the latest press came to. A window shows it and keeps no other
- *  copy; it is said once, so a window that loads later hears nothing old.
- */
-export type Outcome_Deserialize =
-/**
- *  The latest recording, and what became of it so far, as its note
- *  says.
- */
-{ kind: "recording"; id: string; recording: Recording_Deserialize } |
-/**  No recording has a note to say what happened, so this does. */
-{ kind: "failed"; failure: NotRecorded_Deserialize };
-
-/**
- *  What the latest press came to. A window shows it and keeps no other
- *  copy; it is said once, so a window that loads later hears nothing old.
- */
-export type Outcome_Serialize =
-/**
- *  The latest recording, and what became of it so far, as its note
- *  says.
- */
-{ kind: "recording"; id: string; recording: Recording_Serialize } |
-/**  No recording has a note to say what happened, so this does. */
-{ kind: "failed"; failure: NotRecorded_Serialize };
 
 /**  What can go wrong with text that was pasted. */
 export type PastedProblem =

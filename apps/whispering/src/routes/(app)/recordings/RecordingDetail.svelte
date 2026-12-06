@@ -24,7 +24,6 @@
 	import { runMutation } from 'wellcrafted/query';
 	import { goto } from '$app/navigation';
 	import { formatDuration } from '#lib/feed.ts';
-	import { commands } from '#lib/bindings.gen.ts';
 	import { queryClient, recordingsMutations } from '#lib/queries.ts';
 	import { type Listed, showResult } from '#lib/take-result.ts';
 	import ToneIcon from '../../ToneIcon.svelte';
@@ -74,15 +73,21 @@
 		if (draft === submitted) draft = undefined;
 	}
 
+	/** Ask Rust to transcribe it again. A refusal left no note to say it, so it is said here. */
+	async function again() {
+		const asked = await runMutation(queryClient, recordingsMutations.transcribe, { id: recording.id });
+		if (asked.error) toastOnError(asked, 'Could not transcribe the recording again');
+	}
+
 	function transcribe() {
-		if (!recording.text) return void commands.recordingTranscribe(recording.id);
+		if (!recording.text) return void again();
 		confirmationDialog.open({
 			title: 'Transcribe this recording again?',
 			description: 'The new transcript replaces the text here, including any edits.',
 			confirm: { text: 'Transcribe again' },
 			onConfirm: () => {
 				draft = undefined;
-				void commands.recordingTranscribe(recording.id);
+				void again();
 			},
 		});
 	}

@@ -6,10 +6,9 @@
  * say something the other does not.
  *
  * A press that left no recording with a note (the microphone would not
- * open, or the note could not be written), or a saved recording refused
- * another transcription, has no note to say it: Rust says it as a
- * `NotRecorded` (`worker.rs`), the failure of an `Outcome`, worded by
- * `showOutcome`.
+ * open, or the note could not be written) has no note to say it: Rust says
+ * it as a `NotRecorded`, on the microphone once it is idle again
+ * (`microphone.rs`), worded by `showFailure`.
  *
  * Nothing here reads live state: a result is worded from plain data.
  */
@@ -17,8 +16,8 @@
 import type {
 	Ended,
 	Listed_Serialize,
+	NotRecorded,
 	NotRecordedName,
-	Outcome_Serialize,
 	Recording_Serialize,
 } from './bindings.gen.ts';
 
@@ -58,13 +57,6 @@ type ProblemKey<S extends Status> =
  * or problem in Rust does not compile here until it has its own.
  */
 export type ByProblem<T> = { [S in Status]: Record<ProblemKey<S>, T> };
-
-/**
- * What became of the latest press, as Rust says it once (the event
- * `outcome`): the recording it made or transcribed again, as its note
- * says, or the failure of one that left no note.
- */
-export type Outcome = Outcome_Serialize;
 
 /**
  * How a result reads: `busy` is still under way, `good` needs no one's
@@ -154,7 +146,6 @@ const UNRECORDED: Record<NotRecordedName, string> = {
 	NoMicrophone: 'Could not start recording',
 	NotStarted: 'Could not start recording',
 	NotSaved: 'Could not save the recording',
-	NotTranscribedAgain: 'Could not transcribe the recording again',
 };
 
 /**
@@ -202,14 +193,11 @@ export function showResult(recording: Recording): Shown {
 }
 
 /**
- * The words for the latest take: its recording's, or its failure's when it
- * made no recording. When the microphone ended a take, that explains a
- * recording that could not be saved, and the step's own message is left
- * out.
+ * The words for a press that made no recording. When the microphone ended
+ * a take, that explains a recording that could not be saved, and the
+ * step's own message is left out.
  */
-export function showOutcome(outcome: Outcome): Shown {
-	if (outcome.kind === 'recording') return showResult(outcome.recording);
-	const { failure } = outcome;
+export function showFailure(failure: NotRecorded): Shown {
 	const cut = failure.ended && ENDED[failure.ended];
 	const detail = cut || sentence(failure.message);
 	const fix = failure.name === 'NoMicrophone' ? MICROPHONE_SETTINGS : undefined;

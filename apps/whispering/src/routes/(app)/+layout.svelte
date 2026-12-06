@@ -24,7 +24,7 @@
 	import { dictation } from '#lib/dictation.svelte.ts';
 	import { type DictationView, setDictation } from '#lib/dictation-view.ts';
 	import { MAIN_NAVIGATE, RECORDINGS_CHANGED, type RecordingChanged } from '#lib/bindings.gen.ts';
-	import { showOutcome } from '#lib/take-result.ts';
+	import { showFailure } from '#lib/take-result.ts';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
 	import { runQuery } from 'wellcrafted/query';
 	import {
@@ -44,9 +44,9 @@
 	const loadStates = import.meta.env.DEV ? () => import('./States.svelte') : undefined;
 
 	/**
-	 * Run the window action `name`. A take's failure is already its outcome,
-	 * which the pill and this window show, so only the copy, which a person
-	 * asks for here in the palette, gets a toast.
+	 * Run the window action `name`. A take's failure is already on the
+	 * microphone, which the pill and this window show, so only the copy,
+	 * which a person asks for here in the palette, gets a toast.
 	 */
 	async function perform(name: WindowActionName) {
 		if (name !== 'copy-latest') return void (await windowActions[name]());
@@ -103,12 +103,12 @@
 	let sidebarOpen = $state(true);
 
 	/**
-	 * The latest press's failure, when it left no recording to show it on,
-	 * as Rust said it once. A recording's own result is on its row.
+	 * The last press's failure, when it left no recording to show it on: why
+	 * the microphone is idle. A recording's own result is on its row.
 	 */
 	const unrecorded = $derived.by(() => {
-		const outcome = dictation.outcome();
-		return dictation.take().kind === 'idle' && outcome?.kind === 'failed' ? outcome : undefined;
+		const take = dictation.take();
+		return take.kind === 'idle' ? take.failure : undefined;
 	});
 
 	$effect(() => {
@@ -138,7 +138,7 @@
 					<!-- A take that made no recording has no row to say why, so every screen says it here. -->
 					{#if unrecorded}
 						<ResultAlert
-							shown={showOutcome(unrecorded)}
+							shown={showFailure(unrecorded)}
 							ondismiss={() => dictation.dismiss()}
 							banner
 						/>
