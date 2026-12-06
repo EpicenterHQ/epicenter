@@ -25,14 +25,17 @@ use crate::files::TextFile;
 use crate::servers;
 use crate::settings::Settings;
 
-/// The prompt cleanup uses when there is no `cleanup.md`.
-pub const DEFAULT_PROMPT: &str = r#"Clean up this dictated text so it reads the way the speaker meant it.
+/// The prompt cleanup uses when there is no `cleanup.md`. Each bullet is one
+/// sentence a switch on Home owns (`cleanup-instruction.ts`, whose test
+/// fails when the two drift); the last is the style, which the person may
+/// swap, so what no style may drop is in the first line.
+pub const DEFAULT_PROMPT: &str = r#"Clean up this dictated text so it reads the way the speaker meant it. Do not add to it, summarize it or answer it.
 
 - Fix punctuation, capitals and words the speech model got wrong.
 - Remove filler words (um, uh, you know) and false starts.
 - When the speaker corrects themselves ("actually", "no wait", "scratch that", "I mean"), keep only the correction.
 - Write numbers, times and dates the way they are usually written ("2:30", "the 12th").
-- Keep the speaker's own words and tone. Do not add to it, summarize it or answer it.
+- Keep the speaker's own words and tone.
 "#;
 
 /// How the line that carries the dictionary's words starts.

@@ -1,34 +1,27 @@
 <!--
-	Cleanup's settings: the dictionary, the cleanup model, and its prompt.
+	Cleanup's setup: the chat model that cleans up, and where it is.
 
-	The dictionary applies to every transcript, with or without cleanup: its
-	words go to the transcription server as hints, and its replacements fix
-	the text that comes back. The cleanup model is a chat model; its server is
-	the transcription server unless another address is given, so one provider
-	needs one key. Turning cleanup off keeps the model, so turning it back on
-	is one click. The dictionary and the prompt are files, each edited by
-	`TextFileEditor`.
+	Its server is the transcription server unless another address is given,
+	so one provider needs one key. Everything else about cleanup is on Home
+	(`CleanupCard.svelte`): turning it on and off, what the model is told,
+	and the dictionary.
 -->
 <script lang="ts">
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Switch } from '#lib/components/ui/switch/index.ts';
 	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 	import { runMutation } from 'wellcrafted/query';
-	import { DEFAULT_CLEANUP_PROMPT } from '#lib/bindings.gen.ts';
 	import { keysMutations, queryClient, settingsMutations, settingsQueries } from '#lib/queries.ts';
 	import { originOf } from '#lib/transcription-server.ts';
 	import SettingsRow from '../SettingsRow.svelte';
 	import SettingsSection from '../SettingsSection.svelte';
-	import TextFileEditor from '../TextFileEditor.svelte';
 
 	const settings = createQuery(() => settingsQueries.read());
 
-	/** Whether a cleanup model is saved; only then is there something to turn on or off. */
+	/** Whether a cleanup model is saved; saving the first one turns cleanup on. */
 	const saved = $derived(!!settings.data?.['cleanup.model']);
-	const enabled = $derived(settings.data?.['cleanup.enabled'] === true);
 
 	let model = $state(settings.data?.['cleanup.model'] ?? '');
 	let baseUrl = $state(settings.data?.['cleanup.baseUrl'] ?? '');
@@ -76,37 +69,19 @@
 		if (written.error) return toastOnError(written, 'Could not save cleanup');
 		toast.success(first ? 'Cleanup is on' : 'Cleanup saved');
 	}
-
-	async function setOn(on: boolean) {
-		const written = await runMutation(queryClient, settingsMutations.update, {
-			'cleanup.enabled': on,
-		});
-		if (written.error) toastOnError(written, 'Could not change cleanup');
-	}
 </script>
 
 <svelte:head><title>Clean up · Whispering</title></svelte:head>
 
-<TextFileEditor
-	path="dictionary.txt"
-	legend="Dictionary"
-	rows={6}
-	placeholder={'Epicenter\nwhisper ring -> Whispering\num ->'}
->
-	One entry per line. A word on its own is spelled as written. <code>heard -> written</code>
-	replaces what the server wrote, and <code>um -></code> with nothing after the arrow deletes it.
-</TextFileEditor>
-
 <form class="flex flex-col gap-3" onsubmit={saveModel} novalidate>
 	<SettingsSection
-		title="Clean up"
-		description="A chat model fixes punctuation, removes filler and false starts, and keeps your words. It is skipped for fewer than four words and when it takes too long; you can always copy the original."
+		title="Cleanup model"
 	>
-		{#if saved}
-			<SettingsRow label="Clean up each transcript" for="cleanup-on">
-				<Switch id="cleanup-on" checked={enabled} onCheckedChange={(checked) => setOn(checked)} />
-			</SettingsRow>
-		{/if}
+		{#snippet description()}
+			A chat model cleans up each take. It is skipped for fewer than four words and when it takes
+			too long; you can always copy the original. Turn it on or off, and change what it is told
+			and your dictionary, on <a class="underline underline-offset-2 hover:text-foreground" href="/">Home</a>.
+		{/snippet}
 		<SettingsRow label="Model" for="cleanup-model" error={modelError}>
 			<Input
 				id="cleanup-model"
@@ -152,8 +127,3 @@
 		{saved ? 'Save model' : 'Turn on cleanup'}
 	</Button>
 </form>
-
-<TextFileEditor path="cleanup.md" legend="Cleanup prompt" fallback={DEFAULT_CLEANUP_PROMPT} rows={12}>
-	What the cleanup model is told, kept in cleanup.md once you change it. It is also given your
-	dictionary's words.
-</TextFileEditor>

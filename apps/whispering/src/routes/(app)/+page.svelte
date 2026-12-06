@@ -1,7 +1,7 @@
 <!--
 	Home: how much has been dictated, once there is any; the recorder, or
 	the first-run panel while the chosen model is not downloaded; anything
-	dictation still needs; and what you said last, to read and copy again, with the two takes before it. Each
+	dictation still needs; cleanup, in one card; and what you said last, to read and copy again, with the two takes before it. Each
 	says what became of its take when that needs saying. Finding an older one is Recordings' job.
 -->
 <script lang="ts">
@@ -13,6 +13,7 @@
 	import { modelDownloads } from '#lib/model-downloads.svelte.ts';
 	import { modelsQueries, recordingsQueries, settingsQueries } from '#lib/queries.ts';
 	import { showResult } from '#lib/take-result.ts';
+	import CleanupCard from './CleanupCard.svelte';
 	import FirstRun from './FirstRun.svelte';
 	import NeedsLine from './NeedsLine.svelte';
 	import Page from './Page.svelte';
@@ -95,6 +96,7 @@
 				</p>
 			{/if}
 		</div>
+		<CleanupCard />
 	{/if}
 
 	{#if latest}
