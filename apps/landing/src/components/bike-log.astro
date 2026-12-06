@@ -171,7 +171,7 @@ const repairs = samples.map((repair) => {
 		margin-top: 32px;
 	}
 	figcaption {
-		margin-top: 16px;
+		margin-top: 24px;
 		color: var(--muted-foreground);
 		font-size: 13px;
 		text-align: center;
@@ -181,9 +181,12 @@ const repairs = samples.map((repair) => {
 		border-radius: var(--radius-out);
 		background: var(--win);
 		color: var(--text);
+		box-shadow: 0 8px 0 var(--copy);
 	}
 	:global(.dark) .window {
-		box-shadow: inset 0 0 0 1px var(--line);
+		box-shadow:
+			inset 0 0 0 1px var(--line),
+			0 8px 0 var(--copy-far);
 	}
 	.bar {
 		display: flex;

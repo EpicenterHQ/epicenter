@@ -1,3 +1,10 @@
+/* How far a raised button has moved: 0 at rest, up on hover, down onto its copy when pressed. */
+@property --press {
+	syntax: "<length>";
+	inherits: true;
+	initial-value: 0px;
+}
+
 /*
   The logo's black, gray and white, and the grays between them. The .dark class
   comes from theme-script.astro.
@@ -7,7 +14,12 @@
 	--foreground: #000;
 	--muted: #f4f4f4;
 	--muted-foreground: #595959;
-	--primary-hover: #333;
+	/* A button stands on copies of itself: the logo's gray, and a darker one for the second step. */
+	--copy: #8c8c8c;
+	--copy-far: #c4c4c4;
+	--quiet: #e6e6e6;
+	--well: #ececec;
+	--edge: #b3b3b3;
 	--font-mono:
 		"Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
 	color-scheme: light;
@@ -17,7 +29,11 @@
 	--foreground: #fff;
 	--muted: #1a1a1a;
 	--muted-foreground: #ccc;
-	--primary-hover: #ccc;
+	--copy: #a6a6a6;
+	--copy-far: #5c5c5c;
+	--quiet: #2b2b2b;
+	--well: #0f0f0f;
+	--edge: #666;
 	color-scheme: dark;
 }
 
@@ -106,28 +122,68 @@ small {
 	margin-top: 10px;
 	color: var(--muted-foreground);
 }
-.cta,
-.link {
+/*
+  Raised means press me. A button is the logo's disc stretched into a pill,
+  standing 4px above a copy of itself; it lifts 2 on hover and presses flat.
+  The face moves; the copies (shadows) and the hit area (::after) stay put.
+*/
+.cta {
+	--step: 4px;
+	position: relative;
 	display: inline-flex;
 	flex: none;
 	align-items: center;
-	gap: 6px;
+	gap: 8px;
 	min-height: 44px;
-	font-weight: 550;
-}
-.cta {
-	min-height: 48px;
+	margin-bottom: var(--step);
 	padding: 0 20px;
-	border-radius: 24px;
+	border-radius: 9999px;
 	background: var(--foreground);
 	color: var(--background);
+	font-weight: 600;
+	transform: translateY(var(--press));
+	box-shadow: 0 calc(var(--step) - var(--press)) 0 var(--copy);
+	-webkit-tap-highlight-color: transparent;
 }
-.cta:hover {
-	background: var(--primary-hover);
+.cta::after {
+	content: "";
+	position: absolute;
+	inset: -2px 0 calc(var(--depth, var(--step)) * -1);
+	border-radius: inherit;
+	transform: translateY(calc(var(--press) * -1));
 }
-.link {
-	text-decoration: underline 1px;
-	text-underline-offset: 0.28em;
+/* The page's main button stands two steps tall. Hovering fans the copies; pressing closes both. */
+.cta.tall {
+	--depth: calc(var(--step) * 2);
+	min-height: 48px;
+	margin-bottom: var(--depth);
+	padding: 0 24px;
+	box-shadow:
+		0 calc(var(--step) - var(--press) / 2) 0 var(--copy),
+		0 calc(var(--depth) - var(--press)) 0 var(--copy-far);
+}
+/* A side door: the same button, gray. */
+.cta.quiet {
+	background: var(--quiet);
+	color: var(--foreground);
+}
+@media (hover: hover) {
+	.cta:hover {
+		--press: -2px;
+	}
+	.cta.tall:hover {
+		--press: -4px;
+	}
+}
+.cta:active {
+	--press: var(--depth, var(--step));
+}
+.cta:focus-visible {
+	outline: none;
+}
+.cta:focus-visible::after {
+	outline: 2px solid var(--foreground);
+	outline-offset: 2px;
 }
 .cards {
 	display: grid;
@@ -193,8 +249,16 @@ small {
 		padding: 24px;
 	}
 }
+@media (forced-colors: active) {
+	.cta {
+		border: 2px solid ButtonText;
+	}
+}
 @media (prefers-reduced-motion: no-preference) {
 	.cta {
-		transition: background 0.2s;
+		transition: --press 0.26s cubic-bezier(0.3, 1.6, 0.5, 1);
+	}
+	.cta:active {
+		transition-duration: 0.06s;
 	}
 }

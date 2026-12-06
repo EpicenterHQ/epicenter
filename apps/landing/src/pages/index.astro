@@ -5,6 +5,19 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
 const repo = 'https://github.com/EpicenterHQ/epicenter';
 const cliGuide = `${repo}#try-the-cli`;
+// Nine apps one person runs on their Epicenter. Each icon is the mark in the app's colour, holding its sign:
+// two discs and nothing around them, as the logo is.
+const apps = [
+	'Tasks',
+	'Notes',
+	'Capture',
+	'Mail',
+	'Messages',
+	'Flights',
+	'Feed',
+	'Vocab',
+	'Agents',
+];
 ---
 
 <BaseLayout
@@ -12,22 +25,52 @@ const cliGuide = `${repo}#try-the-cli`;
 	description="Run small personal apps on your computer and keep the work in files you can open and edit."
 >
 	<main id="main" class="wrap">
-		<section class="hero">
-			<h1 class="display">A home for the apps you build.</h1>
-			<p>
-				Run your personal apps on your computer. Open what they save in any text
-				editor.
-			</p>
-			<a class="cta" href={cliGuide}
-				>Try the CLI <ArrowUpRight size={15} aria-hidden="true" /></a
-			>
-			<small>Developer preview for macOS and Linux</small>
+		<section class="poster">
+			<div class="words">
+				<svg
+					class="mark"
+					viewBox="0 0 160 160"
+					width="88"
+					height="88"
+					aria-hidden="true"
+				>
+					<circle cx="56" cy="56" r="56" fill="var(--copy)" />
+					<circle cx="104" cy="104" r="56" fill="var(--foreground)" />
+				</svg>
+				<h1>A home for the apps you build.</h1>
+				<p>
+					Run your personal apps on your computer. Open what they save in any
+					text editor.
+				</p>
+				<a class="cta tall" href={cliGuide}
+					>Try the CLI <ArrowUpRight size={15} aria-hidden="true" /></a
+				>
+				<small>Developer preview for macOS and Linux</small>
+			</div>
+			<figure class="screen" aria-labelledby="screen-caption">
+				<ul>
+					{apps.map((name) => (
+						<li>
+							<img
+								src={`/apps/${name.toLowerCase()}.svg`}
+								alt=""
+								width="72"
+								height="72"
+							>
+							{name}
+						</li>
+					))}
+				</ul>
+				<figcaption id="screen-caption">
+					Nine of the apps one person runs on theirs.
+				</figcaption>
+			</figure>
 		</section>
 
 		<BikeLog />
 
 		<section class="how" id="how">
-			<h2 class="display">The app runs here.<br>The files stay yours.</h2>
+			<h2>The app runs here.<br>The files stay yours.</h2>
 			<div>
 				<p>
 					Your Epicenter is a folder on a computer you control. It holds the
@@ -50,7 +93,7 @@ const cliGuide = `${repo}#try-the-cli`;
 					<h2>Start with one small app.</h2>
 					<p>The developer preview runs on macOS and Linux with Bun and Git.</p>
 				</div>
-				<a class="link" href={cliGuide}
+				<a class="cta" href={cliGuide}
 					>Try the CLI <ArrowUpRight size={15} aria-hidden="true" /></a
 				>
 			</section>
@@ -62,7 +105,7 @@ const cliGuide = `${repo}#try-the-cli`;
 						on its own and you can choose a local or hosted model.
 					</p>
 				</div>
-				<a class="link" href="/whispering/">Get Whispering</a>
+				<a class="cta quiet" href="/whispering/">Get Whispering</a>
 			</section>
 		</div>
 	</main>
@@ -78,8 +121,9 @@ const cliGuide = `${repo}#try-the-cli`;
 	}
 	.how h2 {
 		font-size: clamp(34px, 4vw, 54px);
-		line-height: 1.08;
-		letter-spacing: -0.038em;
+		font-weight: 680;
+		line-height: 1.02;
+		letter-spacing: -0.05em;
 	}
 	.how p {
 		color: var(--muted-foreground);
@@ -88,10 +132,86 @@ const cliGuide = `${repo}#try-the-cli`;
 	.how p + p {
 		margin-top: 16px;
 	}
+	/* The words on the left, the apps as a home screen on the right. */
+	.poster {
+		display: grid;
+		grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+		align-items: center;
+		gap: 48px 64px;
+		padding-block: 48px 32px;
+	}
+	.poster h1 {
+		margin-top: 28px;
+		font-size: clamp(44px, 5.4vw, 76px);
+		font-weight: 680;
+		line-height: 0.98;
+		letter-spacing: -0.055em;
+		text-wrap: balance;
+	}
+	.poster p {
+		max-width: 26em;
+		margin: 20px 0 24px;
+		color: var(--muted-foreground);
+		font-size: clamp(17px, 1.5vw, 19px);
+		text-wrap: pretty;
+	}
+	.poster small {
+		display: block;
+		margin-top: 12px;
+		color: var(--muted-foreground);
+	}
+	/* A dark sheet standing on one copy, up and to the left, as the logo's disc stands on its own. */
+	.screen ul {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 32px 8px;
+		margin: 12px 0 0 12px;
+		padding: 32px 24px;
+		border-radius: 32px;
+		background: #000;
+		box-shadow: -12px -12px 0 var(--copy);
+		color: #ccc;
+		font-size: 12px;
+		list-style: none;
+	}
+	:global(.dark) .screen ul {
+		background: #1a1a1a;
+	}
+	.screen li {
+		display: grid;
+		justify-items: center;
+		gap: 8px;
+	}
+	.screen figcaption {
+		margin-top: 16px;
+		color: var(--muted-foreground);
+		font-size: 13px;
+		text-align: center;
+	}
 	@media (max-width: 760px) {
 		.how {
 			grid-template-columns: minmax(0, 1fr);
 			padding-block: 64px;
+		}
+		.poster {
+			grid-template-columns: minmax(0, 1fr);
+			padding-block: 24px 16px;
+		}
+		.poster .mark {
+			width: 64px;
+			height: 64px;
+		}
+		.poster h1 {
+			margin-top: 20px;
+		}
+		.screen ul {
+			padding: 24px 12px;
+			border-radius: 24px;
+			box-shadow: -8px -8px 0 var(--copy);
+		}
+		.screen img {
+			width: 64px;
+			height: 64px;
 		}
 	}
 </style>

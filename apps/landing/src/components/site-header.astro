@@ -73,8 +73,16 @@ import Brand from './brand.astro';
 		color: var(--foreground);
 		cursor: pointer;
 	}
+	/* Flat: a footprint on hover; pressed, it sinks 2 into a hollow and the icon rides down. */
 	button:hover {
 		background: var(--muted);
+	}
+	button:active {
+		background: var(--well);
+		box-shadow: inset 0 2px 0 var(--edge);
+	}
+	button:active :global(svg) {
+		translate: 0 2px;
 	}
 	:global(html:not(.js)) button,
 	.sun,
