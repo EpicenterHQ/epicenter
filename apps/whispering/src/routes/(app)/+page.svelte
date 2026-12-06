@@ -44,10 +44,8 @@
 	 * nothing records. A take started by the shortcut still shows the recorder.
 	 */
 	const missing = $derived(
-		chosen?.kind === 'local' &&
-			dictation.take().kind === 'idle' &&
-			dictation.needs().some((need) => need.need === 'model')
-			? models.data?.find((model) => model.id === chosen.model)
+		dictation.take().kind === 'idle' && dictation.needs().some((need) => need.need === 'model')
+			? models.data?.find((model) => model.id === chosen?.model)
 			: undefined,
 	);
 	let downloadError = $state<string>();

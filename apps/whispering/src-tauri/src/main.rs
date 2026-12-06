@@ -249,6 +249,7 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             autostart::autostart_set::<tauri::Wry>,
             microphone::microphone_read,
             microphone::microphone_press,
+            microphone::microphone_allow::<tauri::Wry>,
             paste::paste_ask::<tauri::Wry>,
         ])
         .typ::<worker::RecordingChanged>()

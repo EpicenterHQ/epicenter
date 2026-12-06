@@ -159,10 +159,11 @@ const UNRECORDED: Record<NotRecordedName, string> = {
 
 /**
  * Where another microphone is chosen, for a take no microphone would
- * record. A chosen one that is unplugged is no failure: the system default
- * records that take.
+ * record, and where access the system refused is allowed again. A chosen
+ * one that is unplugged is no failure: the system default records that
+ * take.
  */
-const MICROPHONE_SETTINGS: Fix = {
+export const MICROPHONE_SETTINGS: Fix = {
 	label: 'Open settings',
 	href: '/settings/microphone',
 };

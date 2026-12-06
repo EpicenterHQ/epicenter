@@ -446,10 +446,12 @@ The layers answer different questions:
   It is null when a new take begins, which clears how the last one ended
   unless the worker still has it, and when the latest recording is
   deleted. The folder says it
-  (`Folder` in `worker.rs`) and holds only the latest recording's id, so
+  (`Folder` in `worker.rs`) and holds only the latest recording's id and
+  what was last said of it, so a step that changes nothing a window shows
+  (its text saved, still `transcribing`) is not said twice, and
   an earlier recording that finishes later says nothing over a newer one,
   or over a newer press's failure, and yesterday's result never shows at
-  launch. Rust keeps no outcome, and no command reads one, so a window
+  launch. Rust keeps it only to say nothing twice, and no command reads one, so a window
   that reloads says no failure a second time. Every window hears it: the
   pill shows it, and the main window shows a failure as its banner.
   Refused: the main window working out the latest from the list and
@@ -611,11 +613,15 @@ The layers answer different questions:
 - **Rust says what dictation still needs, worked out afresh each time and
   stored nowhere.** `needs.rs` lists what is missing now, from one fixed
   set (`Need`), in the order a take meets them: the shortcut is not held,
-  with the system's reason; microphone access was refused; the chosen
-  on-device model is not downloaded; the transcriber in use is not filled
-  in; Accessibility is off while paste is on. Each asking reads
-  `settings.json` and asks the system, so the list cannot disagree with
-  either. One command answers it (`needs_list`). The page reads it through
+  with the system's reason; microphone access was refused; transcription
+  on this computer has no model, the chosen one not downloaded or none
+  chosen; a server has no address or names no model; Accessibility is off
+  while paste is on. Each asking reads `settings.json` and asks the
+  system, so the list cannot disagree with either. A shortcut that was not
+  held is tried again as the list is read (`Shortcuts::unheld`), so keys
+  another app has let go of are held, and gone from the list, the next
+  time the window comes to the front; with nothing wrong, or while a
+  window reads a new shortcut, the system is asked nothing. One command answers it (`needs_list`). The page reads it through
   `queries.ts`, again after every write and when the window comes to the
   front, and words each need with its fix link in one table keyed by its
   name (`needs.ts`). Home says each, the sidebar and the settings sections
@@ -629,14 +635,19 @@ The layers answer different questions:
   yet asked, which is no need. So a fresh install is not shown a problem
   it does not have, nothing prompts at launch, and the first press asks.
   Elsewhere there is no decision to read, and a refusal is the take's
-  failure. A settings file that cannot be read names no setting's need,
-  and the window says that itself. A missing API key and cleanup's own
-  server are not needs: the take that meets one says so in its note.
+  failure. macOS asks only once, so the fix is the switch in System
+  Settings: the need links to the Microphone settings, whose first row
+  says so and opens it there (`microphone_allow`), as the Output row does
+  for Accessibility. A settings file that cannot be read names no setting's need,
+  and the window says that itself.
   Refused: the page assembling the list from separate questions (the
   transcriber, the models, `paste_allowed`, `shortcuts_problems`), which
   knew nothing while the window was closed and left a refused shortcut on
   one settings row; a stored "set up" flag, which can disagree with the
-  disk; and asking for the microphone at launch to find out.
+  disk; asking for the microphone at launch to find out; and a need for
+  a missing API key, since a server on this computer takes none, a take
+  that lacks one fails with a note that says so, and reading the Keychain
+  each time the window comes to the front can make the system prompt.
 - **Whether Whispering opens at login is the system's to remember.** The
   switch asks the system and changes it there; nothing in `settings.json`
   repeats it, so the two cannot disagree.

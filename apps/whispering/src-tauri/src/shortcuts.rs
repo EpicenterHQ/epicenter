@@ -5,7 +5,8 @@
 //! cancel would throw something away, so that Escape is every other app's
 //! the rest of the time. It works them out again when
 //! the app starts, when `settings_update` writes, and when the microphone
-//! says whether there is something to cancel. Nothing else reads the file
+//! says whether there is something to cancel. Keys it could not hold are
+//! tried again whenever what dictation needs is read (`needs.rs`). Nothing else reads the file
 //! for them, so a shortcut edited there by hand waits for one of the first
 //! two.
 //!
@@ -122,10 +123,22 @@ impl Shortcuts {
         self.ask(|asked| asked.paused = on);
     }
 
-    /// Why each shortcut that could not be held was not, by name: keys the
-    /// system refused, or Escape, which cancels.
+    /// Why each shortcut that could not be held was not, by name, as of
+    /// the last try: keys the system refused, or Escape, which cancels.
     pub fn problems(&self) -> BTreeMap<ShortcutName, String> {
         self.lock().problems.clone()
+    }
+
+    /// Why each shortcut that cannot be held cannot, now: one that was
+    /// not held is tried again first, so keys another app has let go of
+    /// since are held from here and no longer a problem. With nothing
+    /// wrong, or while paused, the system is asked nothing.
+    pub fn unheld(&self) -> BTreeMap<ShortcutName, String> {
+        let mut now = self.lock();
+        if !now.problems.is_empty() && !now.asked.paused {
+            self.hold(&mut now);
+        }
+        now.problems.clone()
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Now> {
@@ -150,12 +163,18 @@ impl Shortcuts {
         if now.asked == before && !now.stuck {
             return;
         }
+        self.hold(&mut now);
+    }
+
+    /// Hold exactly what is asked: let go of what is no longer wanted, and
+    /// try each shortcut that is wanted and not held.
+    fn hold(&self, now: &mut Now) {
         let Now {
             asked,
             held,
             stuck,
             problems,
-        } = &mut *now;
+        } = now;
         let mut wanted: Vec<(ShortcutName, &str)> = Vec::new();
         let mut unheld = BTreeMap::new();
         if !asked.paused {
@@ -567,6 +586,41 @@ pub(crate) mod tests {
         shortcuts.cancellable(false);
         assert_eq!(keyboard.held(), ["Alt+KeyA"]);
         assert!(shortcuts.problems().is_empty());
+    }
+
+    /// What dictation needs is read when the window comes to the front,
+    /// which is when the other app may have let the keys go.
+    #[test]
+    fn reading_what_is_unheld_tries_refused_keys_again_and_nothing_else() {
+        let keyboard = Arc::new(Keyboard::default());
+        keyboard.taken("Alt+KeyA", true);
+        let shortcuts = Shortcuts::new(keyboard.clone(), Ok(settings("Alt+KeyA")));
+        keyboard.asked();
+        assert_eq!(
+            shortcuts.unheld().into_keys().collect::<Vec<_>>(),
+            [ShortcutName::Toggle]
+        );
+        assert_eq!(keyboard.asked(), ["hold Alt+KeyA"]);
+
+        // Paused, a window is reading new keys: nothing is held for it.
+        shortcuts.pause(true);
+        keyboard.taken("Alt+KeyA", false);
+        assert_eq!(shortcuts.unheld().len(), 1);
+        assert!(keyboard.asked().is_empty());
+        keyboard.taken("Alt+KeyA", true);
+        shortcuts.pause(false);
+        shortcuts.cancellable(true);
+        keyboard.asked();
+
+        // The other app lets go: the next read holds them, and Escape,
+        // held for the take under way, is left alone.
+        keyboard.taken("Alt+KeyA", false);
+        assert!(shortcuts.unheld().is_empty());
+        assert_eq!(keyboard.asked(), ["hold Alt+KeyA"]);
+        assert_eq!(keyboard.held(), ["Alt+KeyA", "Escape"]);
+        // With nothing wrong, a read asks the system nothing.
+        assert!(shortcuts.unheld().is_empty());
+        assert!(keyboard.asked().is_empty());
     }
 
     #[test]

@@ -7,7 +7,11 @@
  * Nothing here reads live state: a need is worded from plain data.
  */
 import type { Need } from './bindings.gen.ts';
-import { type Fix, SERVER_SETTINGS } from './take-result.ts';
+import {
+	type Fix,
+	MICROPHONE_SETTINGS,
+	SERVER_SETTINGS,
+} from './take-result.ts';
 
 /** A need as a person reads it. */
 type ShownNeed = {
@@ -24,12 +28,12 @@ const NEEDS: Record<Need['need'], ShownNeed> = {
 	},
 	microphone: {
 		problem:
-			'Microphone access is off in System Settings, so nothing can be recorded.',
-		fix: { label: 'Open settings', href: '/settings/microphone' },
+			'macOS has not allowed Whispering the microphone, so nothing can be recorded.',
+		fix: MICROPHONE_SETTINGS,
 	},
 	model: {
 		problem:
-			'The transcription model is not downloaded. Recordings are kept, without text.',
+			'There is no transcription model on this computer. Recordings are kept, without text.',
 		fix: SERVER_SETTINGS,
 	},
 	server: {

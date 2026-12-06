@@ -97,6 +97,12 @@ export const commands = {
 	 */
 	microphonePress: (press: Press, options?: InvokeOptions) => typedError<Pressed_Serialize, NotRecorded_Serialize>(__TAURI_INVOKE("microphone_press", { press }, options)),
 	/**
+	 *  Open the place a person allows the microphone once it was refused:
+	 *  macOS asks only once, so after a no the switch in System Settings is
+	 *  the one way back. Elsewhere there is nothing to open.
+	 */
+	microphoneAllow: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("microphone_allow", undefined, options)),
+	/**
 	 *  Ask for the permission and open the place the person grants it: macOS
 	 *  lists Whispering under Accessibility, and System Settings opens there.
 	 *  Elsewhere there is nothing to allow.
@@ -251,12 +257,12 @@ export type Need =
  *  refused nothing: the first press asks them.
  */
 { need: "microphone" } |
-/**  The model chosen to transcribe on this computer is not downloaded. */
-{ need: "model" } |
 /**
- *  The transcriber in use is not filled in: a server with no address or
- *  no model named.
+ *  Transcription is on this computer and has no model to run: the one
+ *  chosen is not downloaded, or none is chosen.
  */
+{ need: "model" } |
+/**  Transcription is a server's, and it has no address or names no model. */
 { need: "server" } |
 /**  Paste at the cursor is on, and macOS has not allowed it. */
 { need: "accessibility" };

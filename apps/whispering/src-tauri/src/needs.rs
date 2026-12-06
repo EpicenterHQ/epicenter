@@ -3,8 +3,10 @@
 //!
 //! Nothing here is stored. Each asking reads `settings.json` and asks the
 //! system afresh ([`now`]), so the list cannot disagree with either: a model
-//! removed in another app, a permission switched off in System Settings and
-//! keys another app took are all in the next answer.
+//! removed in another app and a permission switched off in System Settings
+//! are in the next answer, and a shortcut that was not held is tried again
+//! first (`Shortcuts::unheld`), so keys another app has let go of are held
+//! and gone from the list.
 //!
 //! The page words each need and links its fix (`needs.ts`); Rust only names
 //! them. A settings file that cannot be read names no setting's need, since
@@ -13,7 +15,7 @@
 use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime};
 
-use crate::settings::{Settings, Transcriber};
+use crate::settings::{Provider, Settings, Transcriber};
 use crate::shortcuts::{ShortcutName, Shortcuts};
 use crate::{files, paste};
 
@@ -27,10 +29,10 @@ pub enum Need {
     /// The system has refused the microphone. A person not yet asked has
     /// refused nothing: the first press asks them.
     Microphone,
-    /// The model chosen to transcribe on this computer is not downloaded.
+    /// Transcription is on this computer and has no model to run: the one
+    /// chosen is not downloaded, or none is chosen.
     Model,
-    /// The transcriber in use is not filled in: a server with no address or
-    /// no model named.
+    /// Transcription is a server's, and it has no address or names no model.
     Server,
     /// Paste at the cursor is on, and macOS has not allowed it.
     Accessibility,
@@ -61,12 +63,14 @@ pub fn missing(settings: Option<&Settings>, system: System<'_>) -> Vec<Need> {
     let Some(settings) = settings else {
         return needs;
     };
-    match settings.transcriber() {
-        Some(Transcriber::Local { model }) if !(system.downloaded)(&model) => {
+    match (settings.transcriber(), settings.transcription_provider) {
+        (Some(Transcriber::Local { model }), _) if !(system.downloaded)(&model) => {
             needs.push(Need::Model);
         }
-        Some(_) => {}
-        None => needs.push(Need::Server),
+        (Some(_), _) => {}
+        // Not filled in: each provider is missing its own thing.
+        (None, Provider::Local) => needs.push(Need::Model),
+        (None, Provider::Server) => needs.push(Need::Server),
     }
     if settings.output_paste && !system.paste_allowed {
         needs.push(Need::Accessibility);
@@ -74,13 +78,13 @@ pub fn missing(settings: Option<&Settings>, system: System<'_>) -> Vec<Need> {
     needs
 }
 
-/// What is missing now. It reads a file and waits for the shortcuts' lock,
-/// so it is called off the main thread.
+/// What is missing now. It reads a file, and tries again a shortcut that
+/// was not held, which waits for the main thread: so it is called off it.
 pub fn now<R: Runtime>(app: &AppHandle<R>) -> Vec<Need> {
     let settings = files::data_dir(app).and_then(|data| Settings::read(&data));
     let shortcut = app
         .try_state::<Shortcuts>()
-        .and_then(|shortcuts| shortcuts.problems().remove(&ShortcutName::Toggle));
+        .and_then(|shortcuts| shortcuts.unheld().remove(&ShortcutName::Toggle));
     missing(
         settings.as_ref().ok(),
         System {
@@ -117,7 +121,6 @@ pub fn show_if_any<R: Runtime>(app: &AppHandle<R>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::Provider;
 
     /// A system with nothing wrong.
     fn fine() -> System<'static> {
@@ -163,6 +166,12 @@ mod tests {
         for unfilled in [server("", "whisper-1"), server("https://api.openai.com/v1", "")] {
             assert_eq!(missing(Some(&unfilled), none_here()), [Need::Server]);
         }
+        // No model chosen is a model to choose, not a server to set.
+        let unchosen = Settings {
+            transcription_local_model: String::new(),
+            ..Settings::default()
+        };
+        assert_eq!(missing(Some(&unchosen), fine()), [Need::Model]);
         let only_chosen = System {
             downloaded: &|model| model == "other",
             ..fine()

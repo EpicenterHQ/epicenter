@@ -840,6 +840,31 @@ pub fn microphone_read(engine: State<'_, Engine>) -> Microphone {
     engine.read()
 }
 
+/// Where System Settings lists the apps allowed the microphone.
+#[cfg(target_os = "macos")]
+const ACCESS_SETTINGS: &str =
+    "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone";
+
+/// Open the place a person allows the microphone once it was refused:
+/// macOS asks only once, so after a no the switch in System Settings is
+/// the one way back. Elsewhere there is nothing to open.
+#[tauri::command]
+#[specta::specta]
+pub fn microphone_allow<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        use tauri_plugin_opener::OpenerExt;
+        app.opener()
+            .open_url(ACCESS_SETTINGS, None::<&str>)
+            .map_err(|error| format!("System Settings could not be opened: {error}"))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        Ok(())
+    }
+}
+
 /// Press the microphone (`Engine::press`): start, stop, toggle or cancel.
 /// Answers once it is listening or idle, with the recording's id. An error
 /// is a press that left no recording with a note.

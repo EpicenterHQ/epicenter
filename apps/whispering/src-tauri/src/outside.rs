@@ -452,10 +452,8 @@ mod tests {
             problem: None,
             reason: None,
         };
-        // The new take clears the last outcome. Its note says transcribing
-        // as it stops, and the worker says so again as it takes it up.
-        let handed = said(&id, &transcribing);
-        let said = [None, handed.clone(), handed, said(&id, &pasted)];
+        // The new take clears the last outcome, then each step is said once.
+        let said = [None, said(&id, &transcribing), said(&id, &pasted)];
         eventually(|| app.told() == said);
         assert_eq!(app.note(&id), (pasted, SAID.to_string()));
         assert_eq!(
@@ -493,25 +491,36 @@ mod tests {
     fn a_take_made_while_the_one_before_is_transcribed_waits_its_turn_and_both_finish() {
         let mut app = app();
         let hands = app.working();
-        let take = |text: &'static str, slow: Duration| {
+        // The first take's transcription waits until `release` is dropped.
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let held = std::sync::Mutex::new(held);
+        let record = |text: &'static str| {
             let id = app.call("toggle-recording")["data"]["id"].clone();
             let id = id.as_str().unwrap().to_string();
-            hands.hear(&id, move || {
+            (id, move || {
                 Ok(Transcript {
                     original: text.to_string(),
                     text: text.to_string(),
                 })
-            });
-            hands.slow.lock().unwrap().insert(id.clone(), slow);
-            assert_eq!(app.call("toggle-recording"), data(false, &json!(id)));
-            id
+            })
         };
-        let first = take("the long one", Duration::from_millis(500));
-        let second = take("the short one", Duration::ZERO);
+        let stop = |id: &str| assert_eq!(app.call("toggle-recording"), data(false, &json!(id)));
+        let (first, long) = record("the long one");
+        hands.hear(&first, move || {
+            let _ = held.lock().unwrap().recv();
+            long()
+        });
+        stop(&first);
+        eventually(|| hands.steps() == [format!("transcribe {first}")]);
+        let (second, short) = record("the short one");
+        hands.hear(&second, short);
+        stop(&second);
         // The second is recorded and stopped, and the first is not out yet.
         let transcribing = Recording::Transcribing { duration_ms: 4200 };
         assert_eq!(app.note(&first).0, transcribing);
         assert_eq!(app.note(&second).0, transcribing);
+        assert_eq!(hands.steps(), [format!("transcribe {first}")]);
+        drop(release);
 
         let copied = Recording::Copied {
             duration_ms: 4200,
