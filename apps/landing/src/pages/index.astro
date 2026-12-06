@@ -5,6 +5,11 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
 const repo = 'https://github.com/EpicenterHQ/epicenter';
 const cliGuide = `${repo}#try-the-cli`;
+// The apps one person runs on their Epicenter. Each icon is the mark holding the app's sign.
+const apps = [
+	'Tasks', 'Notes', 'Capture', 'Mail', 'Messages', 'Flights', 'Feed',
+	'Vocab', 'Zhongwen', 'Instagram', 'Agents', 'Claude', 'Codex', 'Antigravity',
+];
 ---
 
 <BaseLayout
@@ -42,6 +47,22 @@ const cliGuide = `${repo}#try-the-cli`;
 					it’s running, use it from your browser or terminal.
 				</p>
 			</div>
+		</section>
+
+		<section class="family" aria-labelledby="family-title">
+			<h2 class="display" id="family-title">One Epicenter. Fourteen small apps.</h2>
+			<p>
+				These all run on one person’s computer. Each does one job, and each
+				keeps its work in files beside its code.
+			</p>
+			<ul>
+				{apps.map((name) => (
+					<li>
+						<img src={`/apps/${name.toLowerCase()}.svg`} alt="" width="72" height="72" loading="lazy">
+						{name}
+					</li>
+				))}
+			</ul>
 		</section>
 
 		<div class="cards">
@@ -88,10 +109,54 @@ const cliGuide = `${repo}#try-the-cli`;
 	.how p + p {
 		margin-top: 16px;
 	}
+	.family {
+		padding-bottom: 96px;
+		text-align: center;
+	}
+	.family h2 {
+		font-size: clamp(30px, 3.4vw, 44px);
+		line-height: 1.1;
+		letter-spacing: -0.036em;
+	}
+	.family p {
+		max-width: 34em;
+		margin: 12px auto 32px;
+		color: var(--muted-foreground);
+		line-height: 1.6;
+	}
+	.family ul {
+		display: grid;
+		grid-template-columns: repeat(7, minmax(0, 1fr));
+		gap: 28px 16px;
+		max-width: 880px;
+		margin-inline: auto;
+		list-style: none;
+	}
+	.family li {
+		display: grid;
+		justify-items: center;
+		gap: 8px;
+		color: var(--muted-foreground);
+		font-size: 13px;
+	}
+	.family img {
+		border-radius: 16px;
+	}
 	@media (max-width: 760px) {
 		.how {
 			grid-template-columns: minmax(0, 1fr);
 			padding-block: 64px;
+		}
+		.family {
+			padding-bottom: 64px;
+		}
+		.family ul {
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+			gap: 20px 8px;
+		}
+		.family img {
+			width: 60px;
+			height: 60px;
 		}
 	}
 </style>
