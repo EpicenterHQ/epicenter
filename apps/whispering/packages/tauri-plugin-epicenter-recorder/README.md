@@ -76,7 +76,12 @@ opens anything:
 - `NoInputDevice`: no microphone is connected. A `device` that is not
   connected is no refusal: the system default is opened in its place, for
   a recording and for `open_meter` alike.
-- `Busy`: another recording holds the host's one recorder.
+- `Busy`: another recording holds the host's one recorder, or is still
+  opening its microphone ("The microphone is still not answering").
+
+A device may never answer, and `record` then never returns. It waits off
+the recorder's lock, so a later `record` or `open_meter` is refused at
+once, and `finish`, a page leaving and the app's exit do not wait for it.
 
 `signals` hears `Ended { reason }` once if the capture ends on its own: the
 microphone went away, permission was withdrawn, the stream failed, or the

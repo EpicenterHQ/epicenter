@@ -328,7 +328,7 @@ pub type Signals = Arc<dyn Fn(RecordingSignal) + Send + Sync>;
 ///
 /// "Held" rather than "in flight", because capture may already be over. The
 /// recording keeps this slot either way until its owner resolves it.
-struct HeldRecording {
+pub(crate) struct HeldRecording {
     /// The serial the host minted at `start`, which a capture's ending names.
     serial: String,
     /// The recording's id, as the host named it: its take is
@@ -347,14 +347,18 @@ struct HeldRecording {
 
 /// CPAL-backed audio recorder.
 ///
-/// `Option<HeldRecording>` is the whole state machine: `Some` means a recording
-/// occupies the one slot, `None` means idle. There is no separate "session
-/// opened but not recording" phase, which is why no atomic flag is needed to
-/// tell the two apart, and no separate "interrupted" collection, because an
-/// interrupted recording is the same `Some` with a reason attached.
+/// `Option<HeldRecording>` is the state machine: `Some` means a recording
+/// occupies the one slot, `None` means idle. There is no separate
+/// "interrupted" collection, because an interrupted recording is the same
+/// `Some` with a reason attached. `opening` reserves the empty slot for the
+/// one recording whose microphone has yet to answer, which waits off the
+/// recorder's lock.
 #[derive(Default)]
 pub struct Recorder {
     active: Option<HeldRecording>,
+    /// A recording is opening its microphone, off the recorder's lock: the
+    /// slot is its, and nothing else may open until it answers.
+    opening: bool,
     /// Exit seals capture before finalization, including requests still
     /// waiting for microphone permission or a meter's worker.
     stopped: bool,
@@ -447,14 +451,49 @@ impl Recorder {
         self.meters.len()
     }
 
-    /// Create the recording's file, open the input stream, and begin
-    /// capturing, in one step.
+    /// Take the slot for a recording about to open its microphone.
     ///
     /// Returns [`RecorderError::Busy`] when the slot is occupied, so a competing
     /// start is refused instead of displacing a recording some other window is
     /// relying on. A recording whose capture already ended still occupies it:
     /// its audio is the host's until it stops it, and quietly finalizing it
-    /// to make room would take that from the host.
+    /// to make room would take that from the host. So does one still
+    /// opening: a device that has not answered is asked nothing more.
+    pub(crate) fn reserve(&mut self) -> Result<()> {
+        self.require_free_slot()?;
+        self.opening = true;
+        Ok(())
+    }
+
+    /// The open the slot was reserved for has answered: hold the recording
+    /// it made, or free the slot when it made none. A recording that opened
+    /// after the app began to exit is finished at once, as `shutdown` would
+    /// have finished it, and refused.
+    pub(crate) fn hold(&mut self, opened: Result<HeldRecording>) -> Result<()> {
+        self.opening = false;
+        let held = opened?;
+        if self.stopped {
+            if let Err(error) = finish(held) {
+                warn!("A recording that opened at exit could not be finalized: {error}");
+            }
+            return self.require_running();
+        }
+        self.active = Some(held);
+        Ok(())
+    }
+
+    /// Refuse while a recording's microphone has yet to answer.
+    pub(crate) fn require_answering(&self) -> Result<()> {
+        if self.opening {
+            return Err(RecorderError::busy("The microphone is still not answering"));
+        }
+        Ok(())
+    }
+
+    /// Create the recording's file, open the input stream, and begin
+    /// capturing, in one step, for a slot already reserved. It takes no
+    /// lock: a device may take as long as it likes to answer, or never
+    /// answer, and nothing else of the recorder waits for it.
     ///
     /// The device is resolved here rather than by the caller. `requested_device`
     /// is the id of the microphone the person prefers; when none with that id
@@ -470,16 +509,13 @@ impl Recorder {
     /// the run loop driving it to share a thread) and its outcome is reported
     /// back over `ready_rx`, so a stream that fails to open surfaces as the real
     /// classified error rather than as a dropped channel.
-    pub fn start(
-        &mut self,
+    pub(crate) fn open(
         requested_device: Option<&str>,
         take: PathBuf,
         id: String,
         signals: Signals,
         on_ended: OnEnded,
-    ) -> Result<()> {
-        self.require_free_slot()?;
-
+    ) -> Result<HeldRecording> {
         let host = cpal::default_host();
         let (device, device_name) = resolve_device(&host, requested_device)?;
         let config = input_config(&device)?;
@@ -595,15 +631,14 @@ impl Recorder {
         info!(
             "Recording started: id={id}, serial={serial}, device={device_name}, {device_rate} Hz, {device_channels} channels",
         );
-        self.active = Some(HeldRecording {
+        Ok(HeldRecording {
             serial,
             id,
             ended_reason: None,
             signals,
             cmd_tx,
             worker,
-        });
-        Ok(())
+        })
     }
 
     /// Mark the recording named by `id` as ended because its capture stopped
@@ -638,7 +673,7 @@ impl Recorder {
     /// Works the same whether capture is still running or already ended. That is
     /// the point of holding an ended recording: `stop` is the one finalizing
     /// path, so the audio captured before a microphone died is reached by the
-    /// same call as the audio captured before the person let go of the button.
+    /// same call as the audio captured before the person pressed Stop.
     /// With nothing held it answers `NotRecording`.
     pub fn stop(&mut self) -> Result<StoppedRecording> {
         let Some(active) = self.active.take() else {
@@ -699,6 +734,7 @@ impl Recorder {
     /// together is how the slot's whole policy stays legible.
     fn require_free_slot(&self) -> Result<()> {
         self.require_running()?;
+        self.require_answering()?;
         let Some(active) = &self.active else {
             return Ok(());
         };
@@ -997,12 +1033,11 @@ fn await_resolution(capture: CaptureFile, cmd_rx: &mpsc::Receiver<RecorderCmd>) 
 /// is connected, else the system default. Answers it with its name.
 ///
 /// The id is the one [`list_inputs`] answers, cpal's `DeviceId` as text. On
-/// macOS that is `coreaudio:<device UID>`, the one identifier Core Audio
-/// keeps for a device across launches, restarts and reconnections. For
-/// AirPods and other Bluetooth devices it is built from the device's
-/// address, and for a USB microphone from its vendor, product and serial
-/// number. A USB microphone with no serial number is named by the port it is
-/// in, so moved to another port it reads as not connected.
+/// macOS that is `coreaudio:<device UID>`: Core Audio's device UID
+/// (`kAudioDevicePropertyDeviceUID`), which is meant to persist for a
+/// device across launches, restarts and reconnections. How a driver makes
+/// it up is its own business, so a device whose UID does change reads as
+/// not connected until it is chosen again.
 pub(crate) fn resolve_device(
     host: &cpal::Host,
     requested: Option<&str>,
@@ -1441,6 +1476,37 @@ pub(crate) mod tests {
             let refused = preferred_or_default(preferred, connected, || None).unwrap_err();
             assert_eq!(error_name(&refused), "NoInputDevice");
         }
+    }
+
+    /// A device that never answers must cost only its own take: the open
+    /// runs off the lock, so a second start, a meter and the exit are each
+    /// answered at once.
+    #[test]
+    fn while_a_microphone_has_not_answered_nothing_waits_for_it() {
+        let root = folder_root();
+        let mut recorder = Recorder::new();
+        recorder.reserve().unwrap();
+
+        let refused = recorder.reserve().unwrap_err();
+        assert_eq!(error_name(&refused), "Busy");
+        assert_eq!(refused.to_string(), "The microphone is still not answering");
+        assert_eq!(error_name(&recorder.require_answering().unwrap_err()), "Busy");
+        assert_eq!(error_name(&recorder.stop().unwrap_err()), "NotRecording");
+
+        // It answers that it could not open: the slot is free again.
+        let failed = recorder.hold(Err(RecorderError::failed("no stream")));
+        assert_eq!(error_name(&failed.unwrap_err()), "Failed");
+        recorder.reserve().unwrap();
+
+        // The app exits while it opens, without waiting; when the device
+        // answers after all, its recording is finished and not held.
+        recorder.shutdown();
+        let mut late = Recorder::new();
+        recording_held(&mut late, &root, "late");
+        let refused = recorder.hold(Ok(late.active.take().unwrap()));
+        assert_eq!(error_name(&refused.unwrap_err()), "NotRecording");
+        assert!(!recorder.is_recording());
+        assert!(samples_in(&take_in(&root, "late")) > 0);
     }
 
     #[test]

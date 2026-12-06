@@ -110,15 +110,21 @@ pub async fn open_meter<R: Runtime>(
     };
     let meter = tauri::async_runtime::spawn_blocking(move || {
         access()?;
-        // Permission may outlive the page. Like recording start, keep the
-        // ownership check and microphone opening under the recorder lock.
-        let recorders = opening_app.state::<Recorders>();
-        let recorder = recorders.lock();
-        recorder.require_running()?;
-        if recorder.page(&opening_owner) != page {
-            return Err(RecorderError::not_recording(
-                "the page that asked to open a meter has gone",
-            ));
+        // Permission may outlive the page, so its ownership is checked
+        // here, and again when the meter is kept (`add_meter`). The lock is
+        // let go before the microphone opens: a device that does not
+        // answer must hold up nothing else, and one a recording is still
+        // waiting on is not asked a second time.
+        {
+            let recorders = opening_app.state::<Recorders>();
+            let recorder = recorders.lock();
+            recorder.require_running()?;
+            if recorder.page(&opening_owner) != page {
+                return Err(RecorderError::not_recording(
+                    "the page that asked to open a meter has gone",
+                ));
+            }
+            recorder.require_answering()?;
         }
         crate::meter::open(device.as_deref(), levels, on_gone)
     })

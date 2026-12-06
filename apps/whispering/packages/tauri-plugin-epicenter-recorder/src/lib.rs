@@ -172,7 +172,9 @@ pub fn allow<R: Runtime>(app: &AppHandle<R>) -> Result<(), RecorderError> {
 /// It is refused before anything opens when the id is not one plain name,
 /// its audio is already there, `recordings/` is a link, microphone access
 /// is off, no microphone is connected, or a recording is already held
-/// (`Busy`).
+/// or still opening (`Busy`). A device may never answer, and this then
+/// never returns; a second call meanwhile is refused at once, `Busy`, "The
+/// microphone is still not answering".
 pub fn record<R: Runtime>(
     app: &AppHandle<R>,
     folder: &Path,
@@ -184,7 +186,11 @@ pub fn record<R: Runtime>(
     let take = commands::new_take(folder, id)?;
     (recorders.access)()?;
     let on_ended_app = app.clone();
-    let started = recorders.lock().start(
+    // The lock is held to take the slot and to fill it, never while the
+    // device opens: one that does not answer must not hold up a later
+    // press, a meter, a page or the exit.
+    recorders.lock().reserve()?;
+    let opened = recorder::Recorder::open(
         device,
         take,
         id.to_string(),
@@ -193,7 +199,8 @@ pub fn record<R: Runtime>(
             commands::end_recording_capture(&on_ended_app, id, reason)
         }),
     );
-    started
+    let held = recorders.lock().hold(opened);
+    held
 }
 
 /// Finish the recording `record` started in place, at
