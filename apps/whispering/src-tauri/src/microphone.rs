@@ -1266,7 +1266,7 @@ pub(crate) mod tests {
         );
         let job = world.job().expect("the worker has it");
         assert_eq!((job.id.as_str(), job.duration_ms), (id.as_str(), 4200));
-        assert_eq!((job.ended, job.again), (None, false));
+        assert_eq!(job.ended, None);
         assert!(job.settings.unwrap().output_paste);
         // Media pauses before the microphone opens and before any sound.
         assert_eq!(

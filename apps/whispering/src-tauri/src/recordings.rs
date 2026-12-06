@@ -304,8 +304,7 @@ pub struct Listed {
     pub id: String,
     /// Milliseconds since 1970, from the id. Null for ids without a time.
     pub at: Option<i64>,
-    /// The note's front matter, or the worker's current status while it has
-    /// the recording. Null for idle audio whose note was never written.
+    /// The note's front matter. Null for audio whose note was never written.
     pub note: Option<Recording>,
     /// The transcribed text: the note's body, empty when there is none.
     pub text: String,

@@ -206,12 +206,13 @@ The layers answer different questions:
   `Recording` type. `recordings_list` returns display-ready rows in one
   call. Each has `{ id, at, note, text, audio }`. Rust reads `at` from the
   id as milliseconds since 1970, or returns null for an id without a time.
-  The worker supplies the current status for queued or in-progress rows:
-  `transcribing`, or `cleaning` when the note says so. TypeScript reads the
+  A row's status is its note's and nothing else: a recording queued or in
+  progress says so in its note. TypeScript reads the
   generated type, adding only that a field a status omits reads as
   undefined (`Recording` in `take-result.ts`), so a screen reads `original`
-  without asking the status first. Refused: parsing notes, decoding
-  timestamps, or applying worker status again in the page.
+  without asking the status first. Refused: parsing notes or decoding
+  timestamps in the page, and a status the worker lays over a row that its
+  note does not say.
 - **A write keeps every front matter line that is not a recording's own.**
   The five keys of a `Recording` are rewritten; any other line in the note
   is written back as it was, after them. Refused: writing only what the
@@ -258,24 +259,26 @@ The layers answer different questions:
   quit is one, finished in place by the recorder. Refused: transcribing what the last
   session left, which would send old audio, possibly years of it, to a
   server nobody asked.
-- **Transcribing a saved recording again leaves its note alone until
-  the try ends, and a try that fails is written to the note.** Quitting
-  during a retry leaves the previous note intact. A try that makes no new
-  text (the server failed, heard nothing,
-  or the step panicked) is written as a new recording's is: the note's
-  status becomes what the try came to, `failed` with its `problem` and
-  `reason` when a step failed, and the note keeps the text it had. So the
-  failure is on the recording whether or not it is still the latest press,
-  and after a restart. The new text is copied and never pasted: the person
-  may be in another app by then. A refused try (no audio) is the latest
-  press's failure, said as any other. One already being transcribed is
-  left to it: Rust drops the second press of Transcribe (`Worker::again`),
-  so its refusal never covers the first's result. Refused: writing
-  `transcribing` over the note and putting it back after, which a quit in
-  between lost; and keeping the old status when a try fails and saying the
-  failure on the pill alone, which said nothing at all once a newer
-  recording was the latest, and needed the worker to read the note for
-  text before it could end a try.
+- **Transcribing a saved recording again is a first try that never
+  pastes.** Its note says `transcribing`, with the text it had, and it
+  takes its turn through the same steps as a new recording, with the
+  settings read then (`Worker::again`). Two things differ. The new text is
+  copied and never pasted: the person may be in another app by then. And
+  the note has text already, which a try that makes none (the server
+  failed, heard nothing, or the step panicked) keeps: the note's status
+  becomes what the try came to, `failed` with its `problem` and `reason`
+  when a step failed. So the failure is on the recording whether or not it
+  is still the newest, and after a restart. Quitting during a retry leaves
+  the note `transcribing`, and the next launch marks it `Interrupted` as it
+  does any other: the status the note had is lost, and its text is not.
+  A refused try (no audio) is the latest press's failure, said as any
+  other. One already being transcribed is left to it: Rust drops the
+  second press of Transcribe, so its refusal never covers the first's
+  result. Refused: leaving the note as it was until the try ended, which
+  kept the old status through a quit and cost a second path through the
+  worker and a status the list laid over the note; and keeping the old
+  status when a try fails and saying the failure on the pill alone, which
+  said nothing at all once a newer recording was the latest.
 - **Deleting a recording cancels it.** The worker's writes refuse a
   recording that is gone, note and audio (`Folder::update`), so a deleted
   recording never comes back, and the worker checks it is still there
@@ -439,9 +442,7 @@ The layers answer different questions:
   state as the answer, which has no id to give once it is idle.
 - **What the latest press came to is one event, `outcome`, said once and
   kept nowhere.** It is the latest recording and what has become of it so
-  far (its note's `Recording` at each step the worker writes, and
-  `transcribing` while it is transcribed again, which its note does not
-  say), or the failure of a press that left no note to say it: a microphone
+  far (its note's `Recording` at each step the worker writes), or the failure of a press that left no note to say it: a microphone
   that would not open, a note that could not be written, a refused retry.
   It is null when a new take begins, which clears how the last one ended
   unless the worker still has it, and when the latest recording is

@@ -194,10 +194,7 @@ export type Listed_Deserialize = {
 	id: string,
 	/**  Milliseconds since 1970, from the id. Null for ids without a time. */
 	at?: number | null,
-	/**
-	 *  The note's front matter, or the worker's current status while it has
-	 *  the recording. Null for idle audio whose note was never written.
-	 */
+	/**  The note's front matter. Null for audio whose note was never written. */
 	note?: Recording_Deserialize | null,
 	/**  The transcribed text: the note's body, empty when there is none. */
 	text: string,
@@ -210,10 +207,7 @@ export type Listed_Serialize = {
 	id: string,
 	/**  Milliseconds since 1970, from the id. Null for ids without a time. */
 	at: number | null,
-	/**
-	 *  The note's front matter, or the worker's current status while it has
-	 *  the recording. Null for idle audio whose note was never written.
-	 */
+	/**  The note's front matter. Null for audio whose note was never written. */
 	note: Recording_Serialize | null,
 	/**  The transcribed text: the note's body, empty when there is none. */
 	text: string,
@@ -326,7 +320,7 @@ export type Outcome = Outcome_Serialize | Outcome_Deserialize;
 export type Outcome_Deserialize =
 /**
  *  The latest recording, and what became of it so far, as its note
- *  says. While it is transcribed again the note does not say so yet.
+ *  says.
  */
 { kind: "recording"; id: string; recording: Recording_Deserialize } |
 /**  No recording has a note to say what happened, so this does. */
@@ -339,7 +333,7 @@ export type Outcome_Deserialize =
 export type Outcome_Serialize =
 /**
  *  The latest recording, and what became of it so far, as its note
- *  says. While it is transcribed again the note does not say so yet.
+ *  says.
  */
 { kind: "recording"; id: string; recording: Recording_Serialize } |
 /**  No recording has a note to say what happened, so this does. */
