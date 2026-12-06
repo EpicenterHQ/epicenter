@@ -4,10 +4,10 @@ const { size } = Astro.props;
 ---
 
 <a href="/" class="brand">
-	<svg viewBox="0 0 400 400" width={size} height={size} aria-hidden="true">
-		<rect width="400" height="400" rx="89.5" fill="#000" />
-		<circle cx="170" cy="170" r="100" fill="#ccc" />
-		<circle cx="230" cy="230" r="100" fill="#fff" />
+	<!-- The mark with nothing around it: the gray disc, and the page's ink in front. -->
+	<svg viewBox="70 70 260 260" width={size} height={size} aria-hidden="true">
+		<circle cx="170" cy="170" r="100" fill="var(--copy)" />
+		<circle cx="230" cy="230" r="100" fill="var(--foreground)" />
 	</svg>
 	Epicenter
 </a>
@@ -16,7 +16,7 @@ const { size } = Astro.props;
 	.brand {
 		display: inline-flex;
 		align-items: center;
-		gap: 6px;
+		gap: 8px;
 		font-weight: 650;
 		letter-spacing: -0.03em;
 	}
