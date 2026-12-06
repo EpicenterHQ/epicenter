@@ -139,8 +139,8 @@ pub trait Hands: Send + Sync + 'static {
     /// Play again what `pause_media` paused. The future borrows nothing,
     /// so it can outlive the call.
     fn resume_media(&self, paused: Vec<String>) -> impl Future<Output = ()> + Send + use<Self>;
-    /// Ask for microphone access, open `device` or the system default, and
-    /// record `recordings/<id>.webm`. Its level and an ending nobody asked
+    /// Ask for microphone access, open `device` when it is connected or
+    /// else the system default, and record `recordings/<id>.webm`. Its level and an ending nobody asked
     /// for arrive on `signals`. It blocks until it records or is refused.
     fn open(&self, id: &str, device: Option<&str>, signals: Signals) -> Result<(), RecorderError>;
     /// Stop recording and finish the file in place. It blocks.
@@ -421,9 +421,7 @@ impl<H: Hands> Machine<H> {
                 }
             });
             let name = match error {
-                RecorderError::NoInputDevice { .. } | RecorderError::InputUnavailable { .. } => {
-                    NotRecordedName::NoMicrophone
-                }
+                RecorderError::NoInputDevice { .. } => NotRecordedName::NoMicrophone,
                 _ => NotRecordedName::NotStarted,
             };
             let failure = NotRecorded {
@@ -1054,6 +1052,26 @@ pub(crate) mod tests {
                 "sound Stop"
             ]
         );
+    }
+
+    /// The chosen microphone is a preference the recorder meets when it
+    /// can (`resolve_device` in the plugin): the microphone hands it on as
+    /// it is saved, and nothing here ever writes the settings, so one that
+    /// is unplugged for this take is still the choice for the next.
+    #[test]
+    fn a_take_hands_on_the_preferred_microphone_and_leaves_its_setting_alone() {
+        let saved = r#"{"microphone": "coreaudio:unplugged"}"#;
+        let settings = tempfile::tempdir().unwrap();
+        let file = settings.path().join("settings.json");
+        std::fs::write(&file, saved).unwrap();
+        let mut world = world();
+        *world.hands.settings.lock().unwrap() = Settings::read(settings.path());
+
+        assert!(recording(world.toggle()));
+        let id = world.toggle().unwrap().id.unwrap();
+        assert_eq!(world.job().unwrap().id, id);
+        assert_eq!(world.hands.log(), ["open coreaudio:unplugged", "close"]);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), saved);
     }
 
     #[test]

@@ -255,8 +255,8 @@ export type NotRecorded = NotRecorded_Serialize | NotRecorded_Deserialize;
 
 export type NotRecordedName =
 /**
- *  No microphone is connected, or the chosen one is not: another can
- *  be chosen in the settings.
+ *  No microphone is connected, or the one in use would not work:
+ *  another can be chosen in the settings.
  */
 "NoMicrophone" |
 /**  The microphone did not open. */
@@ -492,7 +492,7 @@ export type Settings_Deserialize = {
 	"transcription.server.baseUrl": string,
 	/**  The transcription model name used by the server. */
 	"transcription.server.model": string,
-	/**  A microphone ID on this device. Leave it empty for the system default. */
+	/**  The ID of the microphone to prefer. A take uses it when it is connected and the system default when it is not. Leave it empty for the system default. */
 	microphone?: string | null,
 	/**  The keys that start and stop a take from any app. Empty is off. */
 	"shortcut.toggle": string,
@@ -524,7 +524,7 @@ export type Settings_Serialize = {
 	"transcription.server.baseUrl": string,
 	/**  The transcription model name used by the server. */
 	"transcription.server.model": string,
-	/**  A microphone ID on this device. Leave it empty for the system default. */
+	/**  The ID of the microphone to prefer. A take uses it when it is connected and the system default when it is not. Leave it empty for the system default. */
 	microphone: string | null,
 	/**  The keys that start and stop a take from any app. Empty is off. */
 	"shortcut.toggle": string,

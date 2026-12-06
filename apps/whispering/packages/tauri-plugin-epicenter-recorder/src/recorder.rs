@@ -457,11 +457,9 @@ impl Recorder {
     /// to make room would take that from the host.
     ///
     /// The device is resolved here rather than by the caller. `requested_device`
-    /// is the id of the microphone the person chose; when none with that id
-    /// is connected this refuses with [`RecorderError::InputUnavailable`]
-    /// rather than opening another, because recording from a microphone the
-    /// person did not choose is not what they asked for. `None` is the system
-    /// default.
+    /// is the id of the microphone the person prefers; when none with that id
+    /// is connected the system default is opened in its place
+    /// ([`resolve_device`]). `None` is the system default.
     ///
     /// `take` is the absolute path the take is recorded at,
     /// `recordings/<id>.webm` in its folder, whose directory exists.
@@ -995,34 +993,43 @@ fn await_resolution(capture: CaptureFile, cmd_rx: &mpsc::Receiver<RecorderCmd>) 
     }
 }
 
-/// Resolve the microphone to open: the one whose id is `requested`, or the
-/// system default when none is named. Answers it with its name.
+/// Resolve the microphone to open: the one whose id is `requested` when it
+/// is connected, else the system default. Answers it with its name.
 ///
-/// The id is the one [`list_inputs`] answers, cpal's `DeviceId` as text
-/// (`coreaudio:<device UID>` on macOS), which stays the same across launches,
-/// reconnections, and renames. A named microphone that is not connected is
-/// refused, never replaced by the default: recording from another would put a
-/// different voice, or none, in the file the person thinks holds theirs.
+/// The id is the one [`list_inputs`] answers, cpal's `DeviceId` as text. On
+/// macOS that is `coreaudio:<device UID>`, the one identifier Core Audio
+/// keeps for a device across launches, restarts and reconnections. For
+/// AirPods and other Bluetooth devices it is built from the device's
+/// address, and for a USB microphone from its vendor, product and serial
+/// number. A USB microphone with no serial number is named by the port it is
+/// in, so moved to another port it reads as not connected.
 pub(crate) fn resolve_device(
     host: &cpal::Host,
     requested: Option<&str>,
 ) -> Result<(Device, String)> {
-    let Some(requested) = requested else {
-        let device = host.default_input_device().ok_or_else(|| {
-            RecorderError::no_input_device("No microphone is available to record from")
-        })?;
-        let name = device_name(&device)?;
-        return Ok((device, name));
-    };
-    let device = requested
-        .parse::<cpal::DeviceId>()
-        .ok()
-        .and_then(|id| host.device_by_id(&id))
-        .ok_or_else(|| RecorderError::InputUnavailable {
-            message: format!("No microphone with the id “{requested}” is connected"),
-        })?;
+    let device = preferred_or_default(
+        requested,
+        |id| host.device_by_id(&id.parse().ok()?),
+        || host.default_input_device(),
+    )?;
     let name = device_name(&device)?;
     Ok((device, name))
+}
+
+/// The microphone to open: the `preferred` one when `connected` finds it,
+/// else the system's `default`. A preferred microphone that is not there is
+/// a preference that cannot be met now, and no failure: a person whose
+/// AirPods are in their case still gets their words. Only when the default
+/// is missing too is there nothing to record from.
+fn preferred_or_default<D>(
+    preferred: Option<&str>,
+    connected: impl FnOnce(&str) -> Option<D>,
+    default: impl FnOnce() -> Option<D>,
+) -> Result<D> {
+    preferred
+        .and_then(connected)
+        .or_else(default)
+        .ok_or_else(|| RecorderError::no_input_device("No microphone is available to record from"))
 }
 
 /// A microphone the page can choose: the id to ask for it by, the name it gives
@@ -1390,7 +1397,6 @@ pub(crate) mod tests {
         match error {
             RecorderError::PermissionDenied { .. } => "PermissionDenied",
             RecorderError::NoInputDevice { .. } => "NoInputDevice",
-            RecorderError::InputUnavailable { .. } => "InputUnavailable",
             RecorderError::Busy { .. } => "Busy",
             RecorderError::NotRecording { .. } => "NotRecording",
             RecorderError::Refused { .. } => "Refused",
@@ -1406,6 +1412,35 @@ pub(crate) mod tests {
         )
         .expect("a recording that decodes")
         .len()
+    }
+
+    /// The hardware here is a list of names: no host is asked.
+    #[test]
+    fn a_preferred_microphone_is_used_when_connected_and_the_default_otherwise() {
+        let connected = |id: &str| ["usb", "airpods"].contains(&id).then(|| id.to_string());
+        let built_in = || Some("built-in".to_string());
+        let never = || -> Option<String> { panic!("the default was asked for") };
+
+        assert_eq!(
+            preferred_or_default(Some("airpods"), connected, never).unwrap(),
+            "airpods"
+        );
+        // Unplugged, or an id no host would give: the default, this once.
+        for missing in ["yeti", "not an id"] {
+            assert_eq!(
+                preferred_or_default(Some(missing), connected, built_in).unwrap(),
+                "built-in"
+            );
+        }
+        assert_eq!(
+            preferred_or_default(None, connected, built_in).unwrap(),
+            "built-in"
+        );
+        // Only with no default either is there nothing to record from.
+        for preferred in [Some("yeti"), None] {
+            let refused = preferred_or_default(preferred, connected, || None).unwrap_err();
+            assert_eq!(error_name(&refused), "NoInputDevice");
+        }
     }
 
     #[test]

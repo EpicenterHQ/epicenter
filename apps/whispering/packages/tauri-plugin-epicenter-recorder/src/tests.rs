@@ -8,7 +8,8 @@
 //! Key behaviors:
 //! - The generated TypeScript bindings match the registered commands.
 //! - `inputs` lists without opening anything; a meter or a recording asks for
-//!   a microphone by that id, and an id that is not connected is refused.
+//!   a microphone by that id. (That an id not connected means the system
+//!   default is tested beside `resolve_device`, with no host.)
 //! - A meter is closed only by its window, and with its page, and counts as
 //!   an open microphone while it is open.
 //! - Without microphone access no meter or recording resolves a device;
@@ -193,28 +194,6 @@ fn inputs_answers_each_microphone_with_an_id_and_at_most_one_default() {
 }
 
 #[test]
-fn a_microphone_that_is_not_connected_is_refused_not_replaced() {
-    let fixture = fixture();
-    let main = window(&fixture.app, "main");
-    for device in ["coreaudio:no-such-device", "not an id"] {
-        let refused = invoke(
-            &main,
-            "open_meter",
-            json!({ "device": device, "levels": "__CHANNEL__:1" }),
-        )
-        .unwrap_err();
-        assert_eq!(name(&refused), "InputUnavailable", "{device}: {refused}");
-        let refused = record(&fixture, "a", Some(device));
-        assert!(
-            matches!(refused, crate::RecorderError::InputUnavailable { .. }),
-            "{device}: {refused}"
-        );
-    }
-    assert_eq!(fixture.app.state::<Recorders>().lock().open_meters(), 0);
-    assert!(takes_in(&fixture.takes).is_empty());
-}
-
-#[test]
 fn a_meter_is_closed_by_its_window_or_with_its_page() {
     let fixture = fixture();
     let main = window(&fixture.app, "main");
@@ -300,8 +279,8 @@ fn without_microphone_access_no_meter_or_recording_resolves_a_device() {
         })
     });
     let main = window(&fixture.app, "main");
-    // An id that is not connected would be `InputUnavailable` if the device
-    // were resolved; the denial comes first.
+    // An id that is not connected would open the system default if the
+    // device were resolved; the denial comes first.
     let refused = invoke(
         &main,
         "open_meter",
@@ -346,7 +325,7 @@ fn permission_granted_after_page_departure_opens_no_meter() {
     grant.send(()).unwrap();
 
     let refused = calling.join().unwrap().unwrap_err();
-    // Resolving the deliberately invalid id would answer InputUnavailable.
+    // Resolving the deliberately invalid id would open the system default.
     // Page ownership must be checked first, without attempting a microphone.
     assert_eq!(name(&refused), "NotRecording", "{refused}");
     assert!(!fixture.app.state::<Recorders>().lock().is_capturing());
@@ -391,7 +370,7 @@ fn permission_granted_after_exit_finalization_resolves_no_device() {
         });
         let main = window(&fixture.app, "main");
         let (app, root) = (fixture.app.handle().clone(), fixture.root.clone());
-        // Resolving the deliberately invalid id would answer InputUnavailable.
+        // Resolving the deliberately invalid id would open the system default.
         let calling = std::thread::spawn(move || match command {
             "open_meter" => {
                 let args = json!({ "device": "not an id", "levels": "__CHANNEL__:1" });

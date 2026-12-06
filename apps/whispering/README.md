@@ -468,6 +468,26 @@ The layers answer different questions:
   resumes what the take paused, waiting half a second at most, and the
   recorder finishes the file, which the next launch lists as audio with no
   note.
+- **The chosen microphone is a preference.** `microphone` in
+  `settings.json` is the id of the one to prefer. A take records from it
+  when it is connected and from the system default when it is not, and
+  the setting is never cleared, so AirPods left in their case cost
+  nothing and are used again once they are back. The recorder decides
+  this in one place as it opens a device (`resolve_device`), for a take
+  and for the settings page's level meter alike. The picker goes on
+  showing the saved microphone as the choice, says it is not connected,
+  and names the default in use. Only no microphone at all is a failure.
+  The id is Core Audio's device UID (`coreaudio:<UID>`), which a device
+  keeps across reconnections and restarts: a Bluetooth device's comes
+  from its address and a USB microphone's from its serial number. A USB
+  microphone with no serial number is named by its port, so moved to
+  another port it reads as not connected until it is chosen again.
+  Refused: failing the take when the chosen microphone is missing
+  (`InputUnavailable`, its own wording and a link to Settings), which
+  made a person who pressed the key and talked lose the words to a
+  setting they had forgotten; clearing the setting on a miss, which
+  forgets the choice the first time it is unplugged; and storing the
+  microphone's name to find it by, since two of one model share a name.
 - **The settings are read once, when a recording starts, and ride with
   it.** That one reading chooses the microphone, whether media pauses and
   the sounds play, and everything the worker does with the recording
@@ -724,8 +744,8 @@ apply again so the model cannot undo them.
   transcript". "Use original" is offered where cleanup changed the text.
   The pill shows the latest outcome. A failure with no note also shows in
   a banner until dismissed or the next take. That failure carries a name,
-  the cause's message and any microphone ending. A missing microphone
-  links to its settings.
+  the cause's message and any microphone ending. A take that found no
+  microphone at all links to the microphone's settings.
   A clean delivery leaves the pill in under a second, one that went out another
   way than asked or a take with nothing to transcribe in six seconds, and a failed step stays
   until clicked or the next take. The pill is at most 256 pixels wide.

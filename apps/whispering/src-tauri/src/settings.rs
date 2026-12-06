@@ -58,7 +58,7 @@ pub struct Settings {
     /// The transcription model name used by the server.
     #[serde(rename = "transcription.server.model")]
     pub transcription_server_model: String,
-    /// A microphone ID on this device. Leave it empty for the system default.
+    /// The ID of the microphone to prefer. A take uses it when it is connected and the system default when it is not. Leave it empty for the system default.
     pub microphone: Option<String>,
     /// The keys that start and stop a take from any app. Empty is off.
     #[serde(rename = "shortcut.toggle")]

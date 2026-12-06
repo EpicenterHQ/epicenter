@@ -81,7 +81,8 @@ pub async fn inputs() -> Result<Vec<Input>> {
         .map_err(|error| RecorderError::failed(error.to_string()))?
 }
 
-/// Open the microphone whose id is `device`, or the system default, to send
+/// Open the microphone whose id is `device`, or the system default when
+/// none is named or that one is not connected, to send
 /// its level on `levels` until `close_meter`, or until this window's page
 /// reloads or the window is destroyed. Nothing is recorded. Microphone access
 /// is asked for first, and a denial opens nothing. Returns the id to close.

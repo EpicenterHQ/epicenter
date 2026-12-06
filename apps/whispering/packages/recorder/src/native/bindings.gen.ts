@@ -11,7 +11,8 @@ export const commands = {
 	 */
 	inputs: (options?: InvokeOptions) => typedError<Input[], RecorderError>(__TAURI_INVOKE("plugin:epicenter-recorder|inputs", undefined, options)),
 	/**
-	 *  Open the microphone whose id is `device`, or the system default, to send
+	 *  Open the microphone whose id is `device`, or the system default when
+	 *  none is named or that one is not connected, to send
 	 *  its level on `levels` until `close_meter`, or until this window's page
 	 *  reloads or the window is destroyed. Nothing is recorded. Microphone access
 	 *  is asked for first, and a denial opens nothing. Returns the id to close.
@@ -80,17 +81,12 @@ export type RecorderError =
  */
 { name: "PermissionDenied"; message: string } |
 /**
- *  No usable input device: none selected and no default, cpal reports the
- *  device unavailable mid-open, or the device yields no input
- *  configurations at all (query errors or returns empty).
+ *  No usable input device: the preferred one is not connected and there
+ *  is no default, cpal reports the device unavailable mid-open, or the
+ *  device yields no input configurations at all (query errors or
+ *  returns empty).
  */
 { name: "NoInputDevice"; message: string } |
-/**
- *  The page asked for a microphone by id and none with that id is
- *  connected. Nothing was opened in its place: recording from another
- *  microphone than the one the person chose is a refusal, not a fallback.
- */
-{ name: "InputUnavailable"; message: string } |
 /**
  *  A recording started by some window is already in flight. There is one
  *  host recorder, and a competing start is refused rather than silently

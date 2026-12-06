@@ -7,7 +7,8 @@
 //! ```
 //!
 //! A page lists the microphones with `inputs` and names one by the id it
-//! answers; `open_meter` reads a microphone's level without recording, until
+//! answers, as a preference: one that is not connected is the system
+//! default for now. `open_meter` reads a microphone's level without recording, until
 //! `close_meter` or until the page is gone. The page opens no microphone of
 //! its own, and records nothing.
 //!
@@ -147,7 +148,8 @@ fn specta_builder<R: Runtime>() -> tauri_specta::Builder<R> {
 }
 
 /// Record `recordings/<id>.webm` in `folder` for the host, from the
-/// microphone whose id is `device` or the system default. Its level arrives
+/// microphone whose id is `device` when it is connected, else the system
+/// default. Its level arrives
 /// on `signals` while it captures, and so does an ending nobody asked for;
 /// `finish` then finishes what was captured, as it does any other.
 ///
@@ -155,8 +157,8 @@ fn specta_builder<R: Runtime>() -> tauri_specta::Builder<R> {
 /// prompt, so call it off the main thread and off the async runtime. The
 /// It is refused before anything opens when the id is not one plain name,
 /// its audio is already there, `recordings/` is a link, microphone access
-/// is off, the chosen microphone is not connected, or a recording is
-/// already held (`Busy`).
+/// is off, no microphone is connected, or a recording is already held
+/// (`Busy`).
 pub fn record<R: Runtime>(
     app: &AppHandle<R>,
     folder: &Path,
