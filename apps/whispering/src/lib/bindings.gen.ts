@@ -228,8 +228,8 @@ export type Microphone =
 /**  Closed. */
 { kind: "idle" } |
 /**
- *  Asking for access and opening the device. Only a cancel changes
- *  anything here: it abandons the recording.
+ *  Asking for access and opening the device. Only a cancel or a stop
+ *  changes anything here: it gives up on the recording.
  */
 { kind: "opening" } |
 /**  Recording. */

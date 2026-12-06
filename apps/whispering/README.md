@@ -457,29 +457,36 @@ The layers answer different questions:
   state in a view; each window clearing the outcome itself when the
   microphone opened, one rule written twice; and a command that reads the
   last outcome, which would say a failure again on every reload.
-- **Cancel gives up on a microphone that is still opening.** Media is
-  paused before the system's permission prompt and the device, either of
-  which may never answer. Escape, `whispering cancel-recording`, or the
-  palette: the music plays again at once,
-  Escape is let go at once, and what the device records when it does
-  answer is thrown away. A cancelled take whose audio cannot be
-  deleted is logged and shows in the list as audio with no note.
-- **A device gets ten seconds to open, and then the take is given up
-  on.** A Bluetooth microphone that never connects or a driver that hangs
-  would otherwise leave the microphone opening for good, with every press
-  left alone. At the limit (`OPENING` in `microphone.rs`) the take ends
-  as one whose microphone would not open: the music plays again, Escape
-  is let go, whatever audio was left is deleted, the outcome says "The
-  microphone did not start. Try again.", and the next press starts
-  afresh. A take cancelled while it opened ends at the limit too, with no
-  failure. An opening's answer carries its recording's id, so a device
-  that answers after the limit is closed and its audio deleted, and it is
-  never taken for the next take's. The limit starts once microphone
-  access is allowed (the recorder's `allow`): the first run's prompt sits
-  in the opening too, and a person reading it takes as long as they take.
-  Refused: timing the prompt as well and wording the failure to cover
-  it, which fails a take for reading; and stopping the hung open itself,
-  which the system gives no way to do.
+- **A take that is opening ends at once, by a cancel or at ten seconds,
+  and nothing waits for the device.** Media is paused before the system's
+  permission prompt and the device, either of which may never answer. A
+  cancel while it opens (Escape, `whispering cancel-recording`, the
+  palette, or a stop) makes the microphone idle there and then: the music
+  plays again, Escape is let go, and nothing is said. A device that has
+  not opened ten seconds after access was allowed (`OPENING` in
+  `microphone.rs`: a Bluetooth microphone that never connects, a driver
+  that hangs) ends the take the same way, as a failure: "The microphone
+  did not start. Try again." Each step's answer carries its recording's
+  id, so whatever the device says after its take is over is not the next
+  take's: one that opened is closed and its audio deleted, and an error is
+  dropped, unsaid. The limit starts once microphone access is allowed:
+  the first run's prompt sits in the opening too, and a person reading it
+  takes as long as they take. A take cancelled at the prompt opens no
+  device when they allow it.
+  The next press is answered at once, and what it is answered is true:
+  while the earlier device still has not answered, the recorder refuses
+  a second open ("The microphone is still not answering") and parks no
+  thread on it; once the device answers, the press records. A device that
+  never answers is refused until Whispering is restarted, since the
+  system gives no way to stop an open under way. The recorder waits for a
+  device off its lock, so the settings meter, a page reloading and
+  quitting do not wait for it either.
+  Refused: keeping the take "opening" after a cancel until the device
+  answered, which left presses unanswered behind a device that might
+  never answer, needed a flag on the take, and let a cancelled take's
+  late error show as a failure; timing the prompt as well and wording the
+  failure to cover it, which fails a take for reading; and letting a new
+  press wait behind the stuck device for ten seconds of its own.
 - **Quitting mid-take plays the music again.** On exit the microphone
   resumes what the take paused, waiting half a second at most, and the
   recorder finishes the file, which the next launch lists as audio with no
@@ -493,11 +500,12 @@ The layers answer different questions:
   and for the settings page's level meter alike. The picker goes on
   showing the saved microphone as the choice, says it is not connected,
   and names the default in use. Only no microphone at all is a failure.
-  The id is Core Audio's device UID (`coreaudio:<UID>`), which a device
-  keeps across reconnections and restarts: a Bluetooth device's comes
-  from its address and a USB microphone's from its serial number. A USB
-  microphone with no serial number is named by its port, so moved to
-  another port it reads as not connected until it is chosen again.
+  The id is Core Audio's device UID (`coreaudio:<UID>`), which is meant
+  to persist for a device across reconnections and restarts. A device
+  whose UID does change reads as not connected until it is chosen again.
+  The list of microphones is asked again when the window comes to the
+  front, so the picker and the meter follow a microphone connected while
+  Whispering was behind another app.
   Refused: failing the take when the chosen microphone is missing
   (`InputUnavailable`, its own wording and a link to Settings), which
   made a person who pressed the key and talked lose the words to a
