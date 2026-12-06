@@ -229,12 +229,15 @@ mod tests {
     use tauri_plugin_epicenter_recorder::RecorderError;
 
     use super::*;
-    use crate::microphone::tests::{world, World};
+    use crate::dictionary::Transcript;
+    use crate::microphone::tests::{eventually, world, World};
     use crate::microphone::Microphone;
-    use crate::recordings::{self, Recording};
-    use crate::worker::Outcome;
+    use crate::recordings::{self, FailedProblem, Recording};
+    use crate::worker::{Delivered, Outcome};
 
     const SOON: Duration = Duration::from_secs(5);
+    /// What the worker's stand-in hears in a recording it was told nothing of.
+    const SAID: &str = "remind me to send the invoice b4 friday";
 
     /// The app as a caller finds it: a microphone with no hardware over a
     /// real folder, its socket in a folder of its own, and no window.
@@ -258,6 +261,29 @@ mod tests {
                 worker: self.world.worker.clone(),
                 data: self.world.dir.path().to_path_buf(),
             }
+        }
+
+        /// Start the worker on what the microphone hands over, as the app
+        /// does, and answer its hands: no server, clipboard or keyboard.
+        fn working(&mut self) -> Arc<crate::worker::tests::Fake> {
+            let hands = Arc::new(crate::worker::tests::Fake::default());
+            let (_, idle) = tokio::sync::mpsc::unbounded_channel();
+            let queue = std::mem::replace(&mut self.world.handed, idle);
+            let folder = self.world.folder.clone();
+            tauri::async_runtime::spawn(crate::worker::run(folder, hands.clone(), queue));
+            hands
+        }
+
+        /// Every `outcome` event so far, in order.
+        fn told(&self) -> Vec<Option<Outcome>> {
+            self.world.told.lock().unwrap().clone()
+        }
+
+        /// The note of `id` and its text.
+        fn note(&self, id: &str) -> (Recording, String) {
+            let mut notes = recordings::read(self.world.dir.path(), &[id.to_string()]).unwrap();
+            let note = notes.pop().expect("the recording has a note");
+            (note.recording, note.text)
         }
 
         /// Connect and send `line`, as the command does.
@@ -291,6 +317,14 @@ mod tests {
             "{text:?}"
         );
         serde_json::from_str::<Value>(&text).unwrap()["answer"].take()
+    }
+
+    /// The recording `id` as an `outcome` event says it.
+    fn said(id: &str, recording: &Recording) -> Option<Outcome> {
+        Some(Outcome::Recording {
+            id: id.to_string(),
+            recording: recording.clone(),
+        })
     }
 
     fn data(recording: bool, id: &Value) -> Value {
@@ -386,19 +420,130 @@ mod tests {
         assert_eq!(app.world.outcomes.lock().unwrap().len(), 1);
     }
 
+    /// A whole take, from the command's press to the text in the app in
+    /// front, through the socket, the microphone, the worker and the
+    /// folder as the app runs them. Only the hardware and the network,
+    /// clipboard and keyboard are stood in for.
+    #[test]
+    fn a_take_goes_from_the_press_to_the_paste_and_escape_is_held_only_while_it_can_cancel() {
+        let mut app = app();
+        let hands = app.working();
+        app.world.hands.settings.lock().unwrap().as_mut().unwrap().output_paste = true;
+        *hands.delivers.lock().unwrap() = Some(Ok(Delivered::Pasted));
+        let escape = || app.world.keys.held().contains(&"Escape".to_string());
+        assert!(!escape());
+
+        let open = app.world.hands.opening.shut();
+        let starting = app.calling("{\"action\":\"toggle-recording\"}\n");
+        app.world
+            .until(|microphone| *microphone == Microphone::Opening);
+        assert!(escape(), "held while it opens");
+        drop(open);
+        let id = answer(starting)["data"]["id"].clone();
+        assert!(escape(), "held while it listens");
+        assert_eq!(app.call("toggle-recording"), data(false, &id));
+        assert!(!escape(), "let go once it stops");
+
+        let id = id.as_str().unwrap().to_string();
+        let transcribing = Recording::Transcribing { duration_ms: 4200 };
+        let pasted = Recording::Pasted {
+            duration_ms: 4200,
+            original: None,
+            problem: None,
+            reason: None,
+        };
+        // The new take clears the last outcome. Its note says transcribing
+        // as it stops, and the worker says so again as it takes it up.
+        let handed = said(&id, &transcribing);
+        let said = [None, handed.clone(), handed, said(&id, &pasted)];
+        eventually(|| app.told() == said);
+        assert_eq!(app.note(&id), (pasted, SAID.to_string()));
+        assert_eq!(
+            hands.steps(),
+            [format!("transcribe {id}"), format!("deliver {SAID}, may paste")]
+        );
+        assert!(!escape());
+    }
+
+    #[test]
+    fn a_take_under_settings_that_cannot_be_read_says_so_in_its_note_and_pastes_nothing() {
+        let mut app = app();
+        let hands = app.working();
+        std::fs::write(app.world.dir.path().join("settings.json"), "[]").unwrap();
+        let unread = Settings::read(app.world.dir.path());
+        let reason = unread.clone().unwrap_err();
+        *app.world.hands.settings.lock().unwrap() = unread;
+
+        let id = app.call("toggle-recording")["data"]["id"].clone();
+        assert_eq!(app.call("toggle-recording"), data(false, &id));
+        let id = id.as_str().unwrap().to_string();
+        let failed = Recording::Failed {
+            duration_ms: 4200,
+            problem: FailedProblem::NotTranscribed,
+            reason,
+        };
+        let transcribing = Recording::Transcribing { duration_ms: 4200 };
+        let said = [None, said(&id, &transcribing), said(&id, &failed)];
+        eventually(|| app.told() == said);
+        assert_eq!(app.note(&id), (failed, String::new()));
+        assert_eq!(hands.steps(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_take_made_while_the_one_before_is_transcribed_waits_its_turn_and_both_finish() {
+        let mut app = app();
+        let hands = app.working();
+        let take = |text: &'static str, slow: Duration| {
+            let id = app.call("toggle-recording")["data"]["id"].clone();
+            let id = id.as_str().unwrap().to_string();
+            hands.hear(&id, move || {
+                Ok(Transcript {
+                    original: text.to_string(),
+                    text: text.to_string(),
+                })
+            });
+            hands.slow.lock().unwrap().insert(id.clone(), slow);
+            assert_eq!(app.call("toggle-recording"), data(false, &json!(id)));
+            id
+        };
+        let first = take("the long one", Duration::from_millis(500));
+        let second = take("the short one", Duration::ZERO);
+        // The second is recorded and stopped, and the first is not out yet.
+        let transcribing = Recording::Transcribing { duration_ms: 4200 };
+        assert_eq!(app.note(&first).0, transcribing);
+        assert_eq!(app.note(&second).0, transcribing);
+
+        let copied = Recording::Copied {
+            duration_ms: 4200,
+            original: None,
+            problem: None,
+            reason: None,
+        };
+        eventually(|| app.note(&second).0 == copied);
+        assert_eq!(app.note(&first), (copied.clone(), "the long one".to_string()));
+        assert_eq!(app.note(&second), (copied, "the short one".to_string()));
+        // The short one never reaches the clipboard first.
+        assert_eq!(
+            hands.steps(),
+            [
+                format!("transcribe {first}"),
+                "deliver the long one".to_string(),
+                format!("transcribe {second}"),
+                "deliver the short one".to_string(),
+            ]
+        );
+    }
+
     #[test]
     fn transcribe_file_answers_the_text_through_the_worker_and_saves_nothing() {
         let mut app = app();
-        let hands = Arc::new(crate::worker::tests::Fake::default());
+        let hands = app.working();
         hands.hear("/tmp/silence.wav", || {
-            Ok(crate::dictionary::Transcript {
+            Ok(Transcript {
                 original: String::new(),
                 text: String::new(),
             })
         });
-        let (_, idle) = tokio::sync::mpsc::unbounded_channel();
-        let queue = std::mem::replace(&mut app.world.handed, idle);
-        tauri::async_runtime::spawn(crate::worker::run(app.world.folder.clone(), hands, queue));
 
         let text = |path: &str| {
             answer(app.calling(&format!(

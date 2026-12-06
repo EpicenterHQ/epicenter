@@ -548,6 +548,16 @@ The layers answer different questions:
   results and promises in the page; and delivering each take as its
   transcript arrives, which left the clipboard holding whichever finished
   last.
+- **One test follows a take from the press to the paste through the real
+  pieces.** In `outside.rs` it sends `toggle-recording` twice over the
+  socket, to the microphone (`Engine`), the worker (`worker::run`) and the
+  folder as the app runs them, and reads the note, the `outcome` events in
+  order, and when Escape is held. Only the two `Hands` are stood in for:
+  the hardware and the clock, and the network, clipboard and keyboard. It
+  runs again for settings that cannot be read, and for a take made while
+  the one before is still transcribed. Refused: testing the microphone
+  only up to the queue and the worker only from a hand-made job, which
+  both pass while the handover between them is wrong.
 - **The text always reaches the clipboard; paste at the cursor presses
   the paste keys as well.** The clipboard is never put back as it was, so
   a paste that cannot land costs one ⌘V. On a Mac the press needs the

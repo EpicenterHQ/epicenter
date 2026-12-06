@@ -1183,11 +1183,11 @@ pub(crate) mod tests {
         /// What each recording or file is heard as; `SAID` by default.
         heard: Mutex<HashMap<String, Step>>,
         /// How long each transcription takes.
-        slow: Mutex<HashMap<String, Duration>>,
+        pub(crate) slow: Mutex<HashMap<String, Duration>>,
         /// What cleanup answers; skipped by default.
         cleaned: Mutex<Option<Box<dyn Fn() -> Cleanup + Send + Sync>>>,
         /// What delivery answers; copied by default.
-        delivers: Mutex<Option<Result<Delivered, String>>>,
+        pub(crate) delivers: Mutex<Option<Result<Delivered, String>>>,
         /// What `settings.json` holds now; the defaults by default.
         settings: Mutex<Option<Settings>>,
         /// What happened, in order.
@@ -1211,7 +1211,7 @@ pub(crate) mod tests {
         }
 
         /// What was done, without the change events.
-        fn steps(&self) -> Vec<String> {
+        pub(crate) fn steps(&self) -> Vec<String> {
             self.log()
                 .into_iter()
                 .filter(|entry| !entry.starts_with("changed"))
