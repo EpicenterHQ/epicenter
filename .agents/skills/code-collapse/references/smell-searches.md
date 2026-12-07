@@ -98,7 +98,8 @@ rg -n '\$effect\(' <scope> --glob '*.svelte' --glob '*.ts'
 ```
 
 Reads a page observes belong in `resultQueries` and writes in
-`resultMutations`. Refresh after a write is one invalidation rule on the
+`resultMutations`, except a home's actions, which already carry their own
+options ([query-layer](../../query-layer/SKILL.md#a-homes-actions-already-carry-their-options)). Refresh after a write is one invalidation rule on the
 `MutationCache`, and an optimistic update is the mutation's `onMutate` with
 rollback in `onError`. See the `query-layer` skill and its mutation
 lifecycle reference. An `$effect` that fetches and assigns is usually a
