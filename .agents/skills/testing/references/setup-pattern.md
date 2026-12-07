@@ -9,7 +9,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { defineData, field, folderOnDisk, Ok } from '@epicenter/core';
+import { defineData, field, Ok } from '@epicenter/core';
 
 const dirs: string[] = [];
 afterEach(async () => {
@@ -21,7 +21,7 @@ async function setup() {
 	dirs.push(dir);
 	await mkdir(join(dir, 'data/books'), { recursive: true });
 	await writeFile(join(dir, 'data/books/dune.md'), '---\n---\nA book\n');
-	const data = defineData(folderOnDisk(dir), {
+	const data = defineData(dir, {
 		books: {
 			description: 'book',
 			fields: { tags: field.list(field.text(), { optional: true }) },
@@ -38,8 +38,8 @@ test('a missing optional list stays absent', async () => {
 });
 ```
 
-- **Compose fixtures when the extra setup matters.** The [CLI install tests](https://github.com/EpicenterHQ/epicenter/blob/app-before-0971/packages/app/src/command/install.test.ts) start with `fixture()`, add a Notes app with its own `package.json`, and return its folder. Tests that only need an empty Epicenter can use the base fixture.
-- **Keep setup visible and cleanup reliable.** Create the fixture in the test. Register cleanup that must run after a failure in `afterEach`, as the install tests do for temporary roots.
+- **Compose fixtures when the extra setup matters.** The [serve tests](../../../../packages/core/src/command/serve.test.ts) start with `setup()`, which declares a home's data in a temporary folder and builds its program in the test, rather than importing an `epicenter.ts`.
+- **Keep setup visible and cleanup reliable.** Create the fixture in the test. Register cleanup that must run after a failure in `afterEach`, as the serve tests do for temporary homes.
 - **Keep the return value small.** Include values a test or its cleanup needs. Keep intermediate construction details inside the helper.
 - **Skip shared setup** for pure functions, type-only tests, and cases whose starting conditions have little in common.
 
@@ -52,14 +52,14 @@ With a separate `fields` variable:
 
 ```typescript
 const fields = { title: field.text() };
-const data = defineData(folder, { books: { fields } });
+const data = defineData(folder, { books: { description: 'book', fields } });
 ```
 
 With the field definition inline:
 
 ```typescript
 const data = defineData(folder, {
-	books: { fields: { title: field.text() } },
+	books: { description: 'book', fields: { title: field.text() } },
 });
 ```
 

@@ -53,13 +53,14 @@ For library code, test that incorrect types are rejected. Use `@ts-expect-error`
 
 ### Pattern
 
-In the [app type tests](https://github.com/EpicenterHQ/epicenter/blob/app-before-0971/packages/app/src/app.types.test.ts), `vocab` is a typed app fixture. An uncalled function lets TypeScript check an invalid call without executing it in Bun.
+In the [browser query tests](../../../../packages/core/src/browser-query.test.ts), `trips` is a client typed by a home fixture. An exported function that no test calls lets TypeScript check invalid calls without executing them in Bun:
 
 ```typescript
-test('an edit needs both the old and new text', () => {
-	// @ts-expect-error an edit names both old and new
-	() => vocab.actions.words.edit({ id: 'a', old: 'x' });
-});
+/** Types only: these are checked, never run. */
+export function typed() {
+	// @ts-expect-error: idea needs an id.
+	trips.idea.query({});
+}
 ```
 
 ### Rules

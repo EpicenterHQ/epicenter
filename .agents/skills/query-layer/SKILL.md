@@ -132,19 +132,12 @@ does not delay every save to the folder.
 ## A home's actions already carry their options
 
 When the service is an Epicenter home's actions, connect through
-`connect` from `@epicenter/core/browser` and use each action's options
-where the UI uses it. Do not list the actions again in `resultQueries` or
-`resultMutations`:
-
-```ts
-const { claude } = connect<typeof home>();
-createQuery(() => claude.chat.query({ id }));               // ['claude', 'chat', [{ id }]]
-createMutation(() => ({ ...claude['set-pinned'].mutation, onError }));
-```
-
-Keys use the action's own name, brackets and all. Keep `resultMutations` for
-a write that does more than call one action, such as encoding files before
-choosing between two actions.
+`connect` from `@epicenter/core/browser` and use each action's own `query`
+and `mutation` options where the UI uses it, as
+[the core README](../../../packages/core/README.md#a-uis-client) shows. Do
+not list the actions again in `resultQueries` or `resultMutations`. Keep
+`resultMutations` for a write that does more than call one action, such as
+encoding files before choosing between two actions.
 
 ## Capture the submitted operation
 

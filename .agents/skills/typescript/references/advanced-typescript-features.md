@@ -34,26 +34,7 @@ Use a `const` type parameter with a `readonly` array constraint to preserve lite
 
 The `const` modifier preserves literal types; the `readonly` constraint determines mutability.
 
-The complete `select` member of [`field`](../../../../packages/core/src/field.ts) shows how the declaration preserves the caller's literal choices. The helpers and schema types it uses are defined or imported in the same module.
-
-```typescript
-select: <
-	const V extends readonly [string, ...string[]],
-	const O extends MaybeOptional,
->(
-	values: V,
-	options?: Only<O, MaybeOptional>,
-) => {
-	only('select', options, MAYBE_OPTIONAL);
-	return maybeOptional(
-		Type.Union(
-			values.map((value) => Type.Literal(value)),
-			schemaOptions(options),
-		) as unknown as TUnion<{ -readonly [K in keyof V]: TLiteral<V[K]> }>,
-		options,
-	);
-},
-```
+The `select` member of [`field`](../../../../packages/core/src/field.ts) declares `const V extends readonly [string, ...string[]]` and returns a `TUnion` mapped over `V`; read it there rather than a copy here.
 
 The first element in `readonly [string, ...string[]]` makes the list nonempty. The `const V` type parameter preserves the literal choices. The mapped `TUnion` type carries each choice into the returned schema, so `Static` can recover the union at the call site:
 
