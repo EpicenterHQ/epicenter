@@ -1,7 +1,7 @@
 <!--
 	Home: how much has been dictated, once there is any; the recorder, or
 	the first-run panel while the chosen model is not downloaded; anything
-	dictation still needs; cleanup, in one card; and what you said last, to read and copy again, with the two takes before it. Each
+	dictation still needs; whether takes are cleaned up; and what you said last, to read and copy again, with the two takes before it. Each
 	says what became of its take when that needs saying. Finding an older one is Recordings' job.
 -->
 <script lang="ts">
@@ -13,7 +13,6 @@
 	import { modelDownloads } from '#lib/model-downloads.svelte.ts';
 	import { modelsQueries, recordingsQueries, settingsQueries } from '#lib/queries.ts';
 	import { showResult } from '#lib/take-result.ts';
-	import CleanupCard from './CleanupCard.svelte';
 	import FirstRun from './FirstRun.svelte';
 	import NeedsLine from './NeedsLine.svelte';
 	import Page from './Page.svelte';
@@ -24,6 +23,7 @@
 	const dictation = getDictation();
 	const list = createQuery(() => recordingsQueries.list());
 	const transcriber = createQuery(() => settingsQueries.transcriber());
+	const settings = createQuery(() => settingsQueries.read());
 	/** Newest first; the list arrives oldest first. */
 	const recent = $derived((list.data ?? []).slice(-3).reverse());
 	const latest = $derived(recent[0]);
@@ -95,8 +95,22 @@
 					<a class="underline underline-offset-2 hover:text-foreground" href="/settings/transcription">Change</a>
 				</p>
 			{/if}
+			{#if settings.data}
+				{@const model = settings.data['cleanup.model']}
+				<p class="px-1 text-xs text-muted-foreground">
+					{#if !model}
+						Not cleaned up ·
+					{:else if settings.data['cleanup.enabled']}
+						Cleaned up by {model} ·
+					{:else}
+						Clean up is off ·
+					{/if}
+					<a class="underline underline-offset-2 hover:text-foreground" href="/cleanup">
+						{!model ? 'Set up' : settings.data['cleanup.enabled'] ? 'Edit' : 'Turn on'}
+					</a>
+				</p>
+			{/if}
 		</div>
-		<CleanupCard />
 	{/if}
 
 	{#if latest}

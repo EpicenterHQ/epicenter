@@ -1,5 +1,5 @@
 /**
- * Pure rules: the switches and the style on Home's Clean up card. The
+ * Pure rules: the switches and the style on the Clean up page. The
  * instruction text is the only setting. A switch is on exactly when its
  * sentence is a line of the text, and a click adds or removes that one
  * line, so every line the person wrote stays where it is.

@@ -1,6 +1,6 @@
 <!--
-	Whispering's three places: Home, Recordings, and Settings, which lists
-	its own sections. Settings carries a mark while dictation still needs
+	Whispering's four places: Home, Recordings, Clean up, and Settings, which
+	lists its own sections. Settings carries a mark while dictation still needs
 	something set there; Home says what.
 -->
 <script lang="ts">

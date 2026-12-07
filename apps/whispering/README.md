@@ -120,8 +120,8 @@ src/
     pill/                    the pill's own window; shows what Rust says, and presses the microphone
     (app)/                   the main window (a route group: no part of any address)
       +layout.svelte         the sidebar frame; sets the real DictationView, with what Rust says dictation needs
-      +page.svelte           Home: the recorder or the first run, what dictation needs, cleanup, the latest take
-      CleanupCard.svelte     cleanup on Home: on or off, the model, and under it the instruction with its switches, and the dictionary
+      +page.svelte           Home: the recorder or the first run, what dictation needs, the latest take
+      cleanup/               Clean up: on or off, the instruction with its switches, the dictionary, the chat model; and TextFileEditor, the one editor for both files
       CommandPalette.svelte  searches grouped actions and pages with ⌘K or Ctrl+K
       navigation.ts          names and routes shared by the sidebar, settings, and palette
       States.svelte          development only: every state a take can show, at `/?states`
@@ -792,8 +792,8 @@ apply again so the model cannot undo them.
   `prompts/` folder with one marked active, which needs a picker and a state
   for an active prompt that was deleted.
 - **The instruction text is the only setting; switches are derived from it
-  and edit it one line at a time.** Home's Clean up card
-  (`CleanupCard.svelte`) has a checkbox for each thing cleanup does and a
+  and edit it one line at a time.** The Clean up page
+  (`cleanup/+page.svelte`) has a checkbox for each thing cleanup does and a
   choice of three styles. Each owns one sentence
   (`cleanup-instruction.ts`). A switch is on exactly when its sentence is
   a line of the text, with or without a bullet marker; turning it on
@@ -841,8 +841,8 @@ apply again so the model cannot undo them.
   (`TextFile` in `files.rs`); a missing file falls back to an empty
   dictionary or the built-in prompt, and saving text equal to the built-in
   deletes the file so it keeps following the built-in. Both are edited on
-  Home, in the Clean up card, and nowhere else; the cleanup switches are
-  controls the card hands the editor, which only replace its draft.
+  the Clean up page and nowhere else; the cleanup switches are
+  controls the page hands the editor, which only replace its draft.
   Refused: a module and form per file.
 - **Only Rust reads and writes the app's folder, and the page has no file
   system permission.** The page reads, saves and deletes the two text
@@ -932,8 +932,8 @@ apply again so the model cannot undo them.
   import and holds none of it. Refused: a route, which a release would
   still list and build; and a second `DictationView` to feed the screens,
   which had to be kept in step with the real one.
-- **The sidebar holds three places; Settings lists its own sections.** Home,
-  Recordings and Settings, with a mark on Settings while dictation needs
+- **The sidebar holds four places; Settings lists its own sections.** Home,
+  Recordings, Clean up and Settings, with a mark on Settings while dictation needs
   something set there; each section is its own page, so a fix links straight
   to it. A narrow window folds the sidebar to icons and the sections to tabs.
   Refused: every section in the sidebar, which made it read as a control
@@ -959,22 +959,24 @@ apply again so the model cannot undo them.
   `SettingsRow` puts what a setting is on the left and its control on the
   right, with a switch for on or off. Refused: forms of stacked fields
   straight on the page, which gave each settings page its own shape.
-- **Home is three numbers, the recorder in a card, cleanup in a card, and
-  the latest takes.**
+- **Home is three numbers, the recorder in a card, and the latest takes.**
   The numbers (days, words, words a minute) are counted from the
-  recordings each time, and show once there is a word.
-- **Cleanup is used and changed on Home; Settings only sets up its
-  model.** The Clean up card is two lines when closed: its name with the
-  on and off switch, then the model and its server's host with a link to
-  Settings > Clean up, and an Edit button. Edit opens the instruction,
-  with its switches and style, and the dictionary under the card, and
-  closing hides them without dropping a draft. With no cleanup model saved
-  the card says so and links to the setup, there is no switch or
-  instruction, and the button opens the dictionary alone, because the
-  dictionary applies to every transcript with or without cleanup. Settings
-  > Clean up keeps the model, the server URL and the API key. Refused: the
-  editors in both places, and the card open by default, which pushed the
-  latest takes down the page.
+  recordings each time, and show once there is a word. Under the recorder,
+  one line names what transcribes and one says whether takes are cleaned
+  up and by what model, each with a link to where that is changed.
+- **Clean up is one page of its own, beside Home and Recordings.** From
+  the top: the on and off switch with the model and its server's host, the
+  instruction with its switches and style, the dictionary, and last the
+  chat model, server URL and API key, which are set once. With no model
+  saved there is no switch or instruction; the model form comes first and
+  the dictionary stays, because it applies to every transcript with or
+  without cleanup. Cleanup keeps its own server address and key: a person
+  may transcribe with one provider and clean up with another. Home only
+  says "Cleaned up by" the model, "Clean up is off" or "Not cleaned up",
+  with a link to the page. Refused: a card on Home that opened the editors
+  under the recorder, which was tried and made Home a second settings
+  page; and the model form under Settings with the rest elsewhere, which
+  split one subject over two places.
 - **The microphone picture is the record button, and the voice is the
   only motion.** It sits centred in the card under a soft light; recording,
   the light turns red and brightens with the voice, and bars ripple out

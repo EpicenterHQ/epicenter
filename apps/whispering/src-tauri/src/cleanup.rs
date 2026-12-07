@@ -26,7 +26,7 @@ use crate::servers;
 use crate::settings::Settings;
 
 /// The prompt cleanup uses when there is no `cleanup.md`. Each bullet is one
-/// sentence a switch on Home owns (`cleanup-instruction.ts`, whose test
+/// sentence a switch on the Clean up page owns (`cleanup-instruction.ts`, whose test
 /// fails when the two drift); the last is the style, which the person may
 /// swap, so what no style may drop is in the first line.
 pub const DEFAULT_PROMPT: &str = r#"Clean up this dictated text so it reads the way the speaker meant it. Do not add to it, summarize it or answer it.
