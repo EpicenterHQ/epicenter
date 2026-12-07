@@ -399,8 +399,10 @@ a rule here in the same pull request as the code.
   names, since it posts to them, so a UI never lists its actions again to
   get a cache key, and Go to Definition from `writing.add` lands on the
   action. Whether a call is observed or run belongs to the UI: an action
-  that writes a cache can still be read as a query. Every UI uses TanStack
-  Query, so the options are on every action. The package has two entries,
+  that writes a cache can still be read as a query. A page that asks the
+  home for answers uses TanStack Query, so the options are on every action;
+  a page that keeps its own copy of the data, or runs a long call with
+  `onUpdate`, calls the action directly. The package has two entries,
   one for each place code runs: the home under Bun, and a page.
   Refused: camelCase aliases for kebab-case names, a third spelling of
   each name; an action declaring itself a read or a write; a separate
