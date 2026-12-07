@@ -132,12 +132,12 @@ does not delay every save to the folder.
 ## A home's actions already carry their options
 
 When the service is an Epicenter home's actions, connect through
-`connectQueries` from `@epicenter/core/query` and use each action's options
+`connect` from `@epicenter/core/browser` and use each action's options
 where the UI uses it. Do not list the actions again in `resultQueries` or
 `resultMutations`:
 
 ```ts
-const claude = connectQueries<typeof home>().claude;
+const { claude } = connect<typeof home>();
 createQuery(() => claude.chat.query({ id }));               // ['claude', 'chat', [{ id }]]
 createMutation(() => ({ ...claude['set-pinned'].mutation, onError }));
 ```
