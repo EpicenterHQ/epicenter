@@ -21,11 +21,12 @@
 		settingsMutations,
 		settingsQueries,
 	} from '#lib/queries.ts';
-	import SettingsRow from '../SettingsRow.svelte';
-	import SettingsSection from '../SettingsSection.svelte';
+	import SettingsRow from './SettingsRow.svelte';
+	import SettingsSection from './SettingsSection.svelte';
 
 	// The layout read the settings before this page opened, so the form starts
-	// from what is saved.
+	// from what is saved. What is typed stays while Settings is open and
+	// this form is the choice; leaving either drops it unsaved.
 	const settings = createQuery(() => settingsQueries.read());
 	let baseUrl = $state(settings.data?.['transcription.server.baseUrl'] ?? '');
 	let model = $state(settings.data?.['transcription.server.model'] ?? '');
@@ -82,6 +83,7 @@
 <form class="flex flex-col gap-3" onsubmit={save} novalidate>
 	<SettingsSection
 		title="Server"
+		level={3}
 		description="Any server with an OpenAI-compatible transcription endpoint. Each recording is sent to it when you stop."
 	>
 		<SettingsRow label="Fill in for">

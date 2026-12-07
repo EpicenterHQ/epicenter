@@ -21,6 +21,7 @@ import type {
 	Problem,
 	Recording_Serialize,
 } from './bindings.gen.ts';
+import { sectionHref } from './settings-sections.ts';
 
 /** Where a person goes to fix something: a link in the window. */
 export type Fix = { label: string; href: string };
@@ -28,7 +29,7 @@ export type Fix = { label: string; href: string };
 /** Where transcription is set up: the fix for a recording it could not be made for. */
 export const SERVER_SETTINGS: Fix = {
 	label: 'Set up transcription',
-	href: '/settings/transcription',
+	href: sectionHref('transcription'),
 };
 
 /** Each status of `R`, with a field it omits read as undefined. */
@@ -135,7 +136,7 @@ const UNRECORDED: Record<NotRecordedName, string> = {
  */
 export const MICROPHONE_SETTINGS: Fix = {
 	label: 'Open settings',
-	href: '/settings/microphone',
+	href: sectionHref('microphone'),
 };
 
 /** End a reason with a full stop. */

@@ -7,6 +7,7 @@
  * Nothing here reads live state: a need is worded from plain data.
  */
 import type { Need } from './bindings.gen.ts';
+import { sectionHref } from './settings-sections.ts';
 import {
 	type Fix,
 	MICROPHONE_SETTINGS,
@@ -24,7 +25,7 @@ type ShownNeed = {
 const NEEDS: Record<Need['need'], ShownNeed> = {
 	shortcut: {
 		problem: 'The shortcut is off.',
-		fix: { label: 'Change it', href: '/settings/shortcuts' },
+		fix: { label: 'Change it', href: sectionHref('shortcuts') },
 	},
 	microphone: {
 		problem:
@@ -44,7 +45,7 @@ const NEEDS: Record<Need['need'], ShownNeed> = {
 	accessibility: {
 		problem:
 			'Paste at the cursor is off: macOS has not allowed it. Text goes to your clipboard instead.',
-		fix: { label: 'Allow it', href: '/settings/output' },
+		fix: { label: 'Allow it', href: sectionHref('output') },
 	},
 };
 

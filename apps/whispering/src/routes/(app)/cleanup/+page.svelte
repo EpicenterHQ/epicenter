@@ -5,8 +5,8 @@
 
 	The instruction text is the only setting. The checkboxes and the style
 	are read from the text in the box and edit it one line at a time
-	(`cleanup-instruction.ts`); like typing, they change the draft, and Save
-	writes `cleanup.md`. Cleanup's server is the transcription server unless
+	(`cleanup-instruction.ts`); a tick writes `cleanup.md` at once, and
+	typing a moment after it stops (`TextFileEditor`). Cleanup's server is the transcription server unless
 	another address is given, and a different server keeps its own key.
 
 	With no model saved there is nothing to turn on and no one to instruct,
