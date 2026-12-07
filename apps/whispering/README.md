@@ -803,8 +803,7 @@ apply again so the model cannot undo them.
   text with none of the three has no style selected. Nothing rebuilds the
   text, so a line the person wrote survives every click where it is, and a
   built-in line they reworded reads as off because their version has taken
-  over. The switches act on the draft in the box, and Save writes
-  `cleanup.md`. The built-in instruction (`DEFAULT_PROMPT` in `cleanup.rs`)
+  over. A switch writes `cleanup.md` at once. The built-in instruction (`DEFAULT_PROMPT` in `cleanup.rs`)
   is the first four switches and the style "As I said it", each bullet
   word for word; a test (`cleanup-instruction.test.ts`) fails when a
   bullet has no owner or a sentence drifts. "Do not add to it, summarize
@@ -1009,6 +1008,20 @@ apply again so the model cannot undo them.
   and the line says only the clean-up part. Refused: a line each for
   transcription and cleanup with a "Change" and an "Edit" link, two grey
   lines for one fact about a take.
+- **A setting saves itself, except a server's three fields.** A switch,
+  a choice in a list and the shortcut are written as they change. The
+  instruction and the dictionary are written a moment after typing stops
+  (600 ms), when the box loses the keyboard and on leaving the page; a
+  tick or a style is written at once. Nothing says "saved": only a write
+  that fails is said. Once typed in, a box shows what was typed and not
+  the file read back, so a write returning never replaces newer typing,
+  and the two files' writes reach Rust in the order made. The two server
+  forms (transcription, and clean up's model) keep a Save button: an
+  address, a model and a key only work together, the key goes to the
+  Keychain, and half of them written as typed would send the next take to
+  a server that is not there. Refused: a Save button under each text box,
+  which left a ticked box unsaved until a second click; and a toast for
+  each write, which is noise at every pause.
 - **Clean up is one page of its own, beside Home and Recordings.** From
   the top: the on and off switch with the model and its server's host, the
   instruction with its switches and style, the dictionary, and last the
