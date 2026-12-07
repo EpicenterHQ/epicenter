@@ -52,7 +52,7 @@ Whispering keeps its files in the app's local data directory.
 settings.json           one key per setting: what transcribes, the microphone, shortcuts, output, cleanup
 whispering.log          what went wrong that no screen says, one line each
 dictionary.txt          words to spell as written, and `heard -> written` fixes
-cleanup.md              your own cleanup prompt; without it, the built-in one
+cleanup.md              your own cleanup instruction; without it, the built-in one
 recordings/<id>.md      the note: the transcribed text as the body; front matter
                         says what became of the recording
 recordings/<id>.webm    the recording's audio
@@ -121,6 +121,7 @@ src/
     (app)/                   the main window (a route group: no part of any address)
       +layout.svelte         the sidebar frame; sets the real DictationView, with what Rust says dictation needs
       +page.svelte           Home: the recorder or the first run, what dictation needs, the latest take
+      cleanup/               Clean up: on or off, the instruction with its switches, the dictionary, the chat model; and TextFileEditor, the one editor for both files
       CommandPalette.svelte  searches grouped actions and pages with ⌘K or Ctrl+K
       navigation.ts          names and routes shared by the sidebar, settings, and palette
       States.svelte          development only: every state a take can show, at `/?states`
@@ -144,6 +145,7 @@ src/
     languages.ts             the languages a person can say they dictate in
     loudness.ts              a microphone's level as how loud it sounds, for every meter
     feed.ts                  pure rules: day headings, search matches, and how much was dictated
+    cleanup-instruction.ts   pure rules: the sentence each cleanup switch and style owns, and how a click adds or removes that one line
     transcription-server.ts  the server's address and model, and presets
 packages/                    what the app builds from, each with its own README
   recorder/                  the native recorder's TypeScript commands and types
@@ -772,7 +774,9 @@ apply again so the model cannot undo them.
   transcriber or passing the server, the prompt or the hints, which made
   the page read what only Rust uses.
 
-- **Cleanup fixes the text and never reshapes it.** One prompt, run the
+- **Cleanup fixes the text and never reshapes it, unless the person's
+  instruction says otherwise.** The built-in instruction only fixes. One
+  instruction, run the
   same way on every transcript, whatever app it is going into. Refused: reading
   the app in front to skip terminals and code editors or to steer style
   per app, because much dictation into a terminal or editor is prose to an
@@ -787,6 +791,28 @@ apply again so the model cannot undo them.
   are added by the app, so an edited prompt cannot drop them. Refused: a
   `prompts/` folder with one marked active, which needs a picker and a state
   for an active prompt that was deleted.
+- **The instruction text is the only setting; switches are derived from it
+  and edit it one line at a time.** The Clean up page
+  (`cleanup/+page.svelte`) has a checkbox for each thing cleanup does and a
+  choice of three styles. Each owns one sentence
+  (`cleanup-instruction.ts`). A switch is on exactly when its sentence is
+  a line of the text, with or without a bullet marker; turning it on
+  appends that line as a bullet, and turning it off removes that line.
+  Choosing a style removes the other two styles' lines and adds its own; a
+  text with none of the three has no style selected. Nothing rebuilds the
+  text, so a line the person wrote survives every click where it is, and a
+  built-in line they reworded reads as off because their version has taken
+  over. The switches act on the draft in the box, and Save writes
+  `cleanup.md`. The built-in instruction (`DEFAULT_PROMPT` in `cleanup.rs`)
+  is the first four switches and the style "As I said it", each bullet
+  word for word; a test (`cleanup-instruction.test.ts`) fails when a
+  bullet has no owner or a sentence drifts. "Do not add to it, summarize
+  it or answer it" is in the built-in's first line, which no switch or
+  style owns, so choosing Tidy or Formal does not remove it. Refused: a
+  settings key per switch and a prompt built from them, which is a second
+  source for what the model is told and overwrites the person's own lines;
+  and remembering which switches were on, which can disagree with the
+  text.
 - **A saved cleanup model can be off.** `cleanup.enabled` is apart from
   `cleanup.model`, so a slow day does not mean retyping the model. Refused: cleanup on whenever a model is saved, and a second
   shortcut for a raw transcript; "Use original" after the fact covers that.
@@ -813,7 +839,11 @@ apply again so the model cannot undo them.
 - **The dictionary and the prompt are plain text files with one editor.**
   `TextFileEditor.svelte` edits either, by the name it has in the folder
   (`TextFile` in `files.rs`); a missing file falls back to an empty
-  dictionary or the built-in prompt. Refused: a module and form per file.
+  dictionary or the built-in prompt, and saving text equal to the built-in
+  deletes the file so it keeps following the built-in. Both are edited on
+  the Clean up page and nowhere else; the cleanup switches are
+  controls the page hands the editor, which only replace its draft.
+  Refused: a module and form per file.
 - **Only Rust reads and writes the app's folder, and the page has no file
   system permission.** The page reads, saves and deletes the two text
   files through `text_file_read`, `text_file_write` and
@@ -902,8 +932,8 @@ apply again so the model cannot undo them.
   import and holds none of it. Refused: a route, which a release would
   still list and build; and a second `DictationView` to feed the screens,
   which had to be kept in step with the real one.
-- **The sidebar holds three places; Settings lists its own sections.** Home,
-  Recordings and Settings, with a mark on Settings while dictation needs
+- **The sidebar holds four places; Settings lists its own sections.** Home,
+  Recordings, Clean up and Settings, with a mark on Settings while dictation needs
   something set there; each section is its own page, so a fix links straight
   to it. A narrow window folds the sidebar to icons and the sections to tabs.
   Refused: every section in the sidebar, which made it read as a control
@@ -931,7 +961,22 @@ apply again so the model cannot undo them.
   straight on the page, which gave each settings page its own shape.
 - **Home is three numbers, the recorder in a card, and the latest takes.**
   The numbers (days, words, words a minute) are counted from the
-  recordings each time, and show once there is a word.
+  recordings each time, and show once there is a word. Under the recorder,
+  one line names what transcribes and one says whether takes are cleaned
+  up and by what model, each with a link to where that is changed.
+- **Clean up is one page of its own, beside Home and Recordings.** From
+  the top: the on and off switch with the model and its server's host, the
+  instruction with its switches and style, the dictionary, and last the
+  chat model, server URL and API key, which are set once. With no model
+  saved there is no switch or instruction; the model form comes first and
+  the dictionary stays, because it applies to every transcript with or
+  without cleanup. Cleanup keeps its own server address and key: a person
+  may transcribe with one provider and clean up with another. Home only
+  says "Cleaned up by" the model, "Clean up is off" or "Not cleaned up",
+  with a link to the page. Refused: a card on Home that opened the editors
+  under the recorder, which was tried and made Home a second settings
+  page; and the model form under Settings with the rest elsewhere, which
+  split one subject over two places.
 - **The microphone picture is the record button, and the voice is the
   only motion.** It sits centred in the card under a soft light; recording,
   the light turns red and brightens with the voice, and bars ripple out

@@ -59,7 +59,7 @@
 
 <SettingsSection
 	title="Model"
-	description="Models are kept in the Hugging Face cache on this computer, which other apps share. Removing one removes it for them too."
+	description="Downloaded models are kept in the Hugging Face cache on this computer (usually ~/.cache/huggingface/hub), which other apps share. Removing one removes it for them too."
 >
 	{#if models.error}
 		<p class="px-4 py-3.5 text-sm text-destructive" role="alert">{models.error.message}</p>
@@ -72,6 +72,8 @@
 					{model.name}
 					{#if model.downloaded && model.id === inUse}
 						<Badge variant="secondary">In use</Badge>
+					{:else if model.downloaded}
+						<Badge variant="outline">Downloaded</Badge>
 					{:else if model.id === DEFAULT_SETTINGS['transcription.local.model']}
 						<Badge variant="outline">Recommended</Badge>
 					{/if}
@@ -96,7 +98,7 @@
 					{#if model.id !== inUse}
 						<Button size="sm" variant="outline" onclick={() => use(model.id)}>Use</Button>
 					{/if}
-					<Button size="sm" variant="ghost" onclick={() => local.reveal(model.id)}>Show</Button>
+					<Button size="sm" variant="ghost" onclick={() => local.reveal(model.id)}>Show in Finder</Button>
 					<Button size="sm" variant="ghost" onclick={() => remove(model.id)}>Remove</Button>
 				{/if}
 			</div>
