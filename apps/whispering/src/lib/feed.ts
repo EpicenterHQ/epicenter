@@ -3,7 +3,7 @@
  * a length as a clock, and how much was dictated. Nothing here reads a file.
  */
 
-import { localDay } from '@epicenter/core/time';
+import { localDay } from '@epicenter/core/browser';
 
 /** Whether `text` holds every word of `query`, ignoring case. */
 export function matches(text: string, query: string): boolean {

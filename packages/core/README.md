@@ -201,42 +201,32 @@ for `NotStarted` and 1 otherwise.
 
 ## A UI's client
 
+A page imports from `@epicenter/core/browser`, which loads nothing from Bun
+or Node. Each action is a call, plus options for TanStack Query:
+
 ```ts
-import { connect } from '@epicenter/core/client';
+import { connect } from '@epicenter/core/browser';
 import type home from '../../../../epicenter.ts';
 
-const epicenter = connect<typeof home>();
-const added = await epicenter.writing.add({ body: 'Fares drop in late March' });
+const { writing } = connect<typeof home>();
+createQuery(() => writing.page.query({ id }));        // key ['writing', 'page', [{ id }]]
+createMutation(() => writing['add-page'].mutation);   // key ['writing', 'add-page']
+const added = await writing.add({ body: 'Fares drop in late March' });
 ```
 
 Each call resolves to a Result typed by the action. Pass
 `{ onUpdate, signal }` as the second argument to hear its updates and to
 abandon the call; abandoning aborts the action's `signal` and answers
-Unreachable.
-
-A UI that uses TanStack Query connects through `@epicenter/core/query`
-instead. Each action is the same call, plus options for TanStack:
-
-```ts
-import { connectQueries } from '@epicenter/core/query';
-
-const writing = connectQueries<typeof home>().writing;
-createQuery(() => writing.page.query({ id }));        // key ['writing', 'page', [{ id }]]
-createMutation(() => writing['add-page'].mutation);   // key ['writing', 'add-page']
-await writing.add({ body: 'Fares drop in late March' });
-```
-
-`key` is the start of every cached answer of an action, for invalidating
-them. An `Err` reaches TanStack's error channel with the action's typed
-error. This entry needs `@tanstack/query-core`; `@epicenter/core/client`
-does not.
+Unreachable. `key` is the start of every cached answer of an action, for
+invalidating them. An `Err` reaches TanStack's error channel with the
+action's typed error. A page's build needs `@tanstack/query-core`.
 
 ## Files
 
 A file's link is its path in the home, so a UI shows one with:
 
 ```ts
-import { fileUrl } from '@epicenter/core/client';
+import { fileUrl } from '@epicenter/core/browser';
 
 // <video src={fileUrl(`data/pages/${id}.mp4`)} />
 ```
@@ -248,7 +238,7 @@ An app that keeps a Markdown file of its own, one that is no record, reads it
 the way a record is read:
 
 ```ts
-import { readMarkdown } from '@epicenter/core/markdown';
+import { readMarkdown } from '@epicenter/core';
 
 const { fields, body } = readMarkdown(await Bun.file(path).text());
 ```
@@ -399,17 +389,20 @@ a rule here in the same pull request as the code.
   action decides which it is.
   Refused: aborting every action when its caller leaves; a stream that ends
   on a timer, which repeats the UI's own reconnect deadline on the server.
-- **`connectQueries` keys each action by its app's and its own name as
-  defined, and the UI chooses query or mutation where it uses one.** The
-  client already holds both names, since it posts to them, so a UI never
-  lists its actions again to get a cache key, and Go to Definition from
-  `writing['add-page']` lands on the action. Whether a call is observed or
-  run belongs to the UI: an action that writes a cache can still be read
-  as a query. It is its own entry, so a UI without TanStack Query never
-  loads it.
+- **A page imports one entry, `@epicenter/core/browser`, and its `connect`
+  keys each action by its app's and its own name as defined; the UI chooses
+  query or mutation where it uses one.** The client already holds both
+  names, since it posts to them, so a UI never lists its actions again to
+  get a cache key, and Go to Definition from `writing['add-page']` lands on
+  the action. Whether a call is observed or run belongs to the UI: an action
+  that writes a cache can still be read as a query. Every UI uses TanStack
+  Query, so the options are on every action. The package has two entries,
+  one for each place code runs: the home under Bun, and a page.
   Refused: camelCase aliases for kebab-case names, a third spelling of
-  each name; an action declaring itself a read or a write; options on
-  `connect` itself, which would load TanStack into every UI.
+  each name; an action declaring itself a read or a write; a separate
+  `connectQueries` and `./query` entry for UIs without TanStack Query, and
+  `./time`, `./markdown` and `./action` entries, which each served one
+  caller.
 - **The library commits nothing. A record's `create`, `patch`, `edit` and
   `delete` write files and take no lock, and no command commits, stages or
   pushes.** Only the person or their agent knows why a change was made, and

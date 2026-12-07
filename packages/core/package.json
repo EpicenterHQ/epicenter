@@ -14,10 +14,7 @@
 	},
 	"exports": {
 		".": "./src/index.ts",
-		"./client": "./src/client.ts",
-		"./markdown": "./src/markdown.ts",
-		"./query": "./src/query.ts",
-		"./time": "./src/time.ts"
+		"./browser": "./src/browser.ts"
 	},
 	"files": [
 		"src",
@@ -35,11 +32,6 @@
 	},
 	"peerDependencies": {
 		"@tanstack/query-core": "^5.102.0"
-	},
-	"peerDependenciesMeta": {
-		"@tanstack/query-core": {
-			"optional": true
-		}
 	},
 	"devDependencies": {
 		"@tanstack/query-core": "catalog:",

@@ -101,9 +101,6 @@
       "peerDependencies": {
         "@tanstack/query-core": "^5.102.0",
       },
-      "optionalPeers": [
-        "@tanstack/query-core",
-      ],
     },
   },
   "overrides": {

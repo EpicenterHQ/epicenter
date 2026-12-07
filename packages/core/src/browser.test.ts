@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { Err, Ok } from 'wellcrafted/result';
 import { defineAction, type Update } from './action.ts';
 import { ActionError } from './answer.ts';
-import { connect } from './client.ts';
+import { connect } from './browser.ts';
 import { programOf } from './command/program.ts';
 import { createHandler } from './command/serve.ts';
 import { defineData } from './data.ts';

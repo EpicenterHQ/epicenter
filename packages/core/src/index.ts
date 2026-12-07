@@ -20,4 +20,5 @@ export {
 export { replaceFile } from './disk.ts';
 export { type App, defineEpicenter, type Epicenter } from './epicenter.ts';
 export { field } from './field.ts';
+export { type MarkdownFile, readMarkdown } from './markdown.ts';
 export { localDay, localTime, timeId } from './time.ts';

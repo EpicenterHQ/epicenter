@@ -7,12 +7,12 @@ import { runMutation, runQuery } from 'wellcrafted/query';
 import { Err, Ok } from 'wellcrafted/result';
 import { defineAction } from './action.ts';
 import { ActionError } from './answer.ts';
+import { connect } from './browser.ts';
 import { programOf } from './command/program.ts';
 import { createHandler } from './command/serve.ts';
 import { defineData } from './data.ts';
 import { defineEpicenter } from './epicenter.ts';
 import { field } from './field.ts';
-import { connectQueries } from './query.ts';
 
 const folder = await mkdtemp(join(tmpdir(), 'epicenter-query-'));
 const data = defineData(folder, {
@@ -62,7 +62,7 @@ afterAll(async () => {
 	await rm(folder, { recursive: true, force: true });
 });
 
-const trips = connectQueries<typeof home>({ url: server.url.href }).flights;
+const trips = connect<typeof home>({ url: server.url.href }).flights;
 
 test('keys are the app and action names as defined, then the input', () => {
 	expect(trips.idea.key).toEqual(['flights', 'idea']);
