@@ -124,7 +124,7 @@ Applications under `apps/` are programs that work without an Epicenter.
 
 | Package | What it is |
 | --- | --- |
-| [`@epicenter/core`](packages/core) | What your Epicenter's `epicenter.ts` imports (`defineData`, `defineAction`, `defineEpicenter`, fields), the client an app's UI calls actions with, and the `epicenter` command, which serves every action to the command line and MCP. Your Epicenter depends on it and runs it with Bun. Git stores your Epicenter, one private root repository, and the command does not wrap it. On npm as `@epicenter/core`. |
+| [`@epicenter/core`](packages/core) | What your Epicenter's `epicenter.ts` imports (`defineData`, `defineAction`, `defineEpicenter`, fields), the client an app's UI calls actions with, and the `epicenter` command, which serves a home's actions to the command line, MCP and UIs ([its README](packages/core/README.md)). Your Epicenter depends on it and runs it with Bun. Git stores your Epicenter, one private root repository, and the command does not wrap it. On npm as `@epicenter/core`. |
 
 Whispering's own packages are under
 [apps/whispering/packages/](apps/whispering/packages).

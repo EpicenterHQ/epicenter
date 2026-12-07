@@ -186,8 +186,9 @@ page, so a UI folder that has since become a link into the records answers
 Every page serve sends shares one origin, so a page is either trusted with
 every action or with none. Only a UI page is trusted. Its scripts may come
 only from its own address, `/apps/<app>/`, and a link in its folder is
-followed only while it stays there. Every other answer carries the
-`sandbox` policy. A UI never acts on its address alone: any website can send
+followed only while it stays there. Serve adds the `sandbox` policy to every
+answer that names no policy of its own; the `/apps/` launcher's allows no
+script. A UI never acts on its address alone: any website can send
 the owner's browser to a UI's address, so a query or fragment chooses what
 to show, never what to do.
 
@@ -209,17 +210,18 @@ import { connect } from '@epicenter/core/browser';
 import type home from '../../../../epicenter.ts';
 
 const { writing } = connect<typeof home>();
-createQuery(() => writing.page.query({ id }));        // key ['writing', 'page', [{ id }]]
-createMutation(() => writing['add-page'].mutation);   // key ['writing', 'add-page']
+createMutation(() => writing.add.mutation);              // key ['writing', 'add']
 const added = await writing.add({ body: 'Fares drop in late March' });
+// A read action, such as one named list: key ['writing', 'list', [{}]]
+createQuery(() => writing.list.query());
 ```
 
-Each call resolves to a Result typed by the action. Pass
-`{ onUpdate, signal }` as the second argument to hear its updates and to
-abandon the call; abandoning aborts the action's `signal` and answers
+Each call resolves to a Result typed by the action. For an action that sends
+updates, pass `{ onUpdate, signal }` as the second argument to hear them and
+to abandon the call; abandoning aborts the action's `signal` and answers
 Unreachable. `key` is the start of every cached answer of an action, for
 invalidating them. An `Err` reaches TanStack's error channel with the
-action's typed error. A page's build needs `@tanstack/query-core`.
+action's typed error. `@tanstack/query-core` is a required peer dependency.
 
 ## Files
 
@@ -355,10 +357,12 @@ a rule here in the same pull request as the code.
 
 ### Actions
 
-- **Every action's `run` returns one Wellcrafted Result, and every surface
-  answers exactly `{ data, error }`. An action's input is one JSON
-  Schema.** One shape means a business object with `data` and `error` keys
-  is never ambiguous, and the error's name is what a caller recovers by.
+- **Every action's `run` returns one Wellcrafted Result, and serve's route,
+  MCP and a page's plain call carry exactly `{ data, error }`. An action's
+  input is one JSON Schema.** One shape means a business object with `data`
+  and `error` keys is never ambiguous, and the error's name is what a caller
+  recovers by. The command prints the data or the error, and a
+  [query](#a-uis-client) unwraps the answer into TanStack's data and error.
   Refused: plain values beside Results; a `kind` field beside the error.
 - **An action names each of its errors with fixed text, and an error's
   fields are JSON; any error may carry `next`, a command that helps.** A
@@ -393,8 +397,8 @@ a rule here in the same pull request as the code.
   keys each action by its app's and its own name as defined; the UI chooses
   query or mutation where it uses one.** The client already holds both
   names, since it posts to them, so a UI never lists its actions again to
-  get a cache key, and Go to Definition from `writing['add-page']` lands on
-  the action. Whether a call is observed or run belongs to the UI: an action
+  get a cache key, and Go to Definition from `writing.add` lands on the
+  action. Whether a call is observed or run belongs to the UI: an action
   that writes a cache can still be read as a query. Every UI uses TanStack
   Query, so the options are on every action. The package has two entries,
   one for each place code runs: the home under Bun, and a page.
@@ -518,8 +522,8 @@ a rule here in the same pull request as the code.
   owner's own UIs.
 - **Serve declares text as UTF-8.** Browsers may misread accented text and
   punctuation when the media type leaves the encoding implicit.
-- **MCP offers one tool per action and sends no instructions.** An agent
-  learns each tool from its action's description. A home's `AGENTS.md`
+- **MCP offers one tool per action not marked `mcp: false`, and sends no
+  instructions.** An agent learns each tool from its action's description. A home's `AGENTS.md`
   guides an agent working in the home's files, with steps an MCP client
   cannot take, such as `bun install`; an agent working there reads it
   itself.

@@ -141,7 +141,8 @@ current code and dirty work: several chats share this checkout.
 
 - Desired result: A program has one place that writes its record and nothing
   else logs, as the [logging skill](.agents/skills/logging/SKILL.md) says.
-- Grounding, on 2026-11-27: `packages/core` and `packages/ai` follow the rule.
+- Grounding, on 2026-12-07: `packages/core` follows the rule: serve logs
+  each action call once.
   Whispering has no such place yet: see the rewrite entry. `reportError` in
   Bun reaches `uncaughtException` when a handler is installed and the process
   carries on. With none, Bun finishes the current turn and exits 1, so a

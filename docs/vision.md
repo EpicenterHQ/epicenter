@@ -226,7 +226,7 @@ author's apps and do not ship here.
 | an app | a function of your Epicenter's data, usually in `~/Epicenter/apps/<app>/`, that returns its description and actions; the root `epicenter.ts` composes it into `defineEpicenter({ apps })`, and its key there is its name |
 | a data key | a kind of record in your Epicenter, declared in the root `epicenter.ts` with `defineData`: a folder (`words` holds `data/words/<id>.md`) and its fields; its handle has `list`, `get`, `create`, `patch`, `edit`, and `delete`, which an app's actions call |
 | a record | one piece of your work, such as a word, note, or task. A file-backed record is one file of a data key |
-| an action | something you can ask an app to do, written with `defineAction`; it is a command in the terminal and a tool over MCP |
+| an action | something you can ask an app to do, written with `defineAction`; it is a command in the terminal and, unless it is marked `mcp: false`, a tool over MCP |
 | a program | software that runs on your device and needs no Epicenter: Whispering; the friendliest writes files in a shape your `epicenter.ts` declares, and none has to |
 | a service | software on someone else's servers that holds the truth of its own data: Gmail, Beeper, Todoist |
 | a source | where a pull copies from: a service, or a program's folder |
@@ -280,7 +280,7 @@ Whispering is whole at rung 1.
 | Record history | a commit you make | never |
 | Back up your Epicenter | [back up the files and any live app stores you want to recover](#where-edits-count) | never |
 | Reach | MCP | never |
-| An interface | an agent or the terminal | you want to see or tap: an app's UI, a web page that reads and changes the app only by calling its actions. It needs the device in a way a browser does not give: a program of its own, such as Whispering |
+| An interface | an agent or the terminal | you want to see or tap: an app's UI, a web page that changes the app only by calling its actions and can show the home's files. It needs the device in a way a browser does not give: a program of its own, such as Whispering |
 | Run something later | a scheduled action in `epicenter.ts` | catch-up after downtime |
 
 ## Next, not yet, and never
