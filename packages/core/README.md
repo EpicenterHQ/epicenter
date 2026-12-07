@@ -497,7 +497,7 @@ a rule here in the same pull request as the code.
   a sandboxed page carries `null`).
 - **`/apps/` is a launcher serve writes from the program, and installs as
   one web app** (2026-12-07). It links every app that names a `ui`, in the
-  order `epicenter.ts` lists them, with the short name and largest icon of
+  order `epicenter.ts` lists them, with the short name and first icon of
   the manifest its `index.html` links, read on each request so a rebuilt
   icon shows without a restart. A manifest or icon is used only inside that
   app's own folder, by the same check as its pages. Its manifest's scope is

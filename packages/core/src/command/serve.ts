@@ -283,23 +283,17 @@ const LAUNCHER_MANIFEST = JSON.stringify({
 });
 
 /** One app as the launcher shows it. */
-type Tile = { app: string; name: string; description: string; icon?: string };
+type Tile = { app: string; name: string; icon?: string };
 
-/** The `href` of the first `<link rel="manifest">` in `html`, if any. */
+/** The `href` of the first `<link rel="manifest" href="...">` in `html`. */
 function manifestHref(html: string) {
-	for (const [tag] of html.matchAll(/<link\b[^>]*>/gi)) {
-		if (!/\brel\s*=\s*["']?manifest\b/i.test(tag)) continue;
-		return /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i
-			.exec(tag)
-			?.slice(1)
-			.find((href) => href !== undefined);
-	}
-	return undefined;
+	const tag = html.match(/<link\b[^>]*\brel=["']manifest["'][^>]*>/i)?.[0];
+	return tag?.match(/\bhref=["']([^"']*)["']/i)?.[1];
 }
 
 /**
- * The file under `/apps/<app>/` that `href` names relative to the page at
- * `base`, or undefined when it leads anywhere else.
+ * The path under `/apps/<app>/` that `href` names relative to `base`, or
+ * undefined when it leads anywhere else.
  */
 function inApp(app: string, base: string, href: string) {
 	const url = URL.parse(href, `http://ui${base}`);
@@ -308,64 +302,33 @@ function inApp(app: string, base: string, href: string) {
 	return url.pathname;
 }
 
-/** The largest icon a manifest lists, preferring a bitmap, as sizes ranks it. */
-function largestIcon(icons: unknown) {
-	if (!Array.isArray(icons)) return undefined;
-	const side = (icon: { sizes?: unknown }) =>
-		typeof icon.sizes === 'string' && icon.sizes.includes('any')
-			? 1
-			: Math.max(
-					0,
-					...String(icon.sizes ?? '')
-						.split(/\s+/)
-						.map((size) => Number.parseInt(size, 10) || 0),
-				);
-	return icons
-		.filter(
-			(icon): icon is { src: string; sizes?: unknown } =>
-				typeof icon?.src === 'string',
-		)
-		.sort((a, b) => side(b) - side(a))[0]?.src;
-}
-
 /**
- * How the launcher shows `app`: its manifest's short name and largest icon
- * when its page links one inside its own folder, and its name otherwise.
- * A UI that has none, or one that cannot be read, is still a tile.
+ * How the launcher shows `app`: the short name and first icon of the
+ * manifest its page links inside its own folder, or its name alone.
  */
-async function tileOf(
-	app: string,
-	ui: string,
-	description: string,
-	home: string,
-): Promise<Tile> {
-	const tile: Tile = { app, name: app, description };
+async function tileOf(app: string, ui: string, home: string): Promise<Tile> {
 	const read = async (path: string) => {
 		const file = await uiFile(ui, home, path.slice(`/apps/${app}/`.length));
 		return file === undefined ? undefined : Bun.file(file).text();
 	};
 	try {
-		const page = await read(`/apps/${app}/index.html`);
-		const href = page === undefined ? undefined : manifestHref(page);
+		const href = manifestHref((await read(`/apps/${app}/index.html`)) ?? '');
 		const at =
 			href === undefined ? undefined : inApp(app, `/apps/${app}/`, href);
 		const text = at === undefined ? undefined : await read(at);
-		if (at === undefined || text === undefined) return tile;
-		const manifest = JSON.parse(text) as Record<string, unknown>;
-		const name = [manifest.short_name, manifest.name].find(
-			(value): value is string =>
-				typeof value === 'string' && value.trim() !== '',
-		);
-		const src = largestIcon(manifest.icons);
-		const icon = src === undefined ? undefined : inApp(app, at, src);
+		if (at === undefined || text === undefined) return { app, name: app };
+		const { short_name, name, icons } = JSON.parse(text);
+		const src = Array.isArray(icons) ? icons[0]?.src : undefined;
 		return {
-			...tile,
-			...(name === undefined ? {} : { name: name.trim() }),
-			...(icon === undefined ? {} : { icon }),
+			app,
+			name:
+				[short_name, name].find((n) => typeof n === 'string' && n.trim()) ??
+				app,
+			icon: typeof src === 'string' ? inApp(app, at, src) : undefined,
 		};
 	} catch {
 		// A manifest that is not JSON leaves the plain tile.
-		return tile;
+		return { app, name: app };
 	}
 }
 
@@ -381,12 +344,12 @@ const escapeHtml = (text: string) =>
 /** The launcher page: a link to every UI, in the order the program names them. */
 function launcherPage(tiles: Tile[]) {
 	const items = tiles
-		.map(({ app, name, description, icon }) => {
+		.map(({ app, name, icon }) => {
 			const picture =
 				icon === undefined
 					? `<span class="icon blank" aria-hidden="true">${escapeHtml(name.slice(0, 1).toUpperCase())}</span>`
 					: `<img class="icon" src="${escapeHtml(icon)}" alt="">`;
-			return `<li><a href="/apps/${app}/" title="${escapeHtml(description)}">${picture}<span class="name">${escapeHtml(name)}</span></a></li>`;
+			return `<li><a href="/apps/${app}/">${picture}<span class="name">${escapeHtml(name)}</span></a></li>`;
 		})
 		.join('\n');
 	return `<!doctype html>
@@ -447,7 +410,7 @@ async function sendLauncher(
 		});
 	const tiles = await Promise.all(
 		Object.entries(apps).flatMap(([name, app]) =>
-			app.ui === undefined ? [] : [tileOf(name, app.ui, app.description, home)],
+			app.ui === undefined ? [] : [tileOf(name, app.ui, home)],
 		),
 	);
 	return new Response(launcherPage(tiles), {
