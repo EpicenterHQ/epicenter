@@ -1,8 +1,8 @@
 /**
  * An action: one thing a person, an agent or a UI can ask a home to do,
  * with a description and the fields of its input. Every action is written
- * with `defineAction`; nothing is reachable from the command, MCP or a UI
- * unless an action exposes it.
+ * with `defineAction`; the command, MCP and a UI can do nothing an action
+ * does not expose. Serve also shows a home's visible files, read only.
  *
  * ```ts
  * const add = defineAction({

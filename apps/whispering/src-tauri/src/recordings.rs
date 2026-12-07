@@ -383,8 +383,8 @@ pub fn recorded_at(id: &str) -> Option<i64> {
 
 /// A new recording's id at `now` (milliseconds since 1970): the moment in
 /// UTC to the millisecond, then 8 random lowercase letters and digits, so
-/// two made in one millisecond differ. It is the shape `timeId` in
-/// `@epicenter/core/time` writes and `recorded_at` reads.
+/// two made in one millisecond differ. It is the shape core's `timeId`
+/// (`packages/core/src/time.ts`) writes and `recorded_at` reads.
 ///
 /// ```txt
 /// 2026-10-30T22-41-05-123Z-k3x9a2f8
@@ -525,7 +525,7 @@ mod tests {
     /// does retention, so Rust writes exactly what `timeId` writes.
     #[test]
     fn a_new_id_is_its_moment_then_eight_random_characters() {
-        // 2026-10-30T22:41:05.123Z, the example `@epicenter/core/time` gives.
+        // 2026-10-30T22:41:05.123Z, the example `timeId`'s documentation gives.
         let at = 1_793_400_065_123;
         let id = time_id(at);
         let (stamp, suffix) = id.split_at(25);
