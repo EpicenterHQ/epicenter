@@ -135,7 +135,7 @@ src/
     dictation.svelte.ts      the microphone as Rust last said it, for both windows, and what the pill says once a take is over
     take-result.ts           pure rules: the words for what became of a recording (`Recording`), or of a press that made none (`NotRecorded`)
     needs.ts                 pure rules: the words and the fix link for each thing dictation still needs (`Need`)
-    settings-sections.ts     pure rules: the sections of Settings, the address of each (`/settings#microphone`), and which one is being read
+    settings-sections.ts     the sections of Settings and the address of each (`/settings#microphone`)
     take-result-samples.ts   one of every status, problem and failure, keyed by the types, for the states page
     bindings.gen.ts          generated from `main.rs`: every command, and the types and constants Rust shares; the page's one way to call Rust
     queries.ts               the cache: TanStack Query over the commands, models, and microphones
@@ -947,23 +947,20 @@ apply again so the model cannot undo them.
   `settings-sections.ts` names the sections; a fix, the pill and the
   palette link to `/settings#microphone` through `sectionHref`, which does
   not compile for a section that is not there. The list beside the
-  sections (a row above them on a narrow window) stays in view, jumps to a
-  section, and marks the one being read: the last whose top has passed a
-  line near the top of what scrolls (`sectionInView`), read as `Page`
-  scrolls. One highlight sits behind the marked item and slides to the
-  next, except under reduced motion. The last section is as tall as the
-  window, so every section can reach the top and be the one marked. The
-  page shows the section its address names each time it is arrived at
-  (`afterNavigate`), so the pill's link works with Settings already open,
-  and `+page.ts` reads the model list first, so the section is not pushed
-  away as the list above it arrives. A jump puts the keyboard in the
-  section. Nothing in a section may work only because it is on screen:
+  sections (a row above them on a narrow window) stays in view and is
+  plain links. No script scrolls the page: a click is the browser's own
+  jump to an anchor, a smooth scroll because `Page` asks for one unless
+  motion is reduced, and SvelteKit scrolls to the element an address names
+  after every navigation, so a link from Home, the palette, or the pill
+  with Settings already open lands on its section. `+page.ts` reads the
+  model list first, so the section is not pushed away as the list above it
+  arrives. Nothing in a section may work only because it is on screen:
   every section is on screen whenever Settings is.
   Refused: a page per section (until 2026-12-07), five pages of a few rows
-  each that needed a click to see the next; a new history entry for each
-  jump, which made Back walk the sections; and an `IntersectionObserver`
-  per section, which cannot mark a short last section without the same
-  arithmetic.
+  each that needed a click to see the next; and marking the section being
+  read, with a highlight that slid between items as the page scrolled,
+  which was built and cost a scroll listener, measuring and a padded last
+  section for a mark the headings already give.
 - **The microphone is tested by a button, never by opening Settings.**
   The Level row's Test opens the microphone a take would use and shows its
   level; Stop closes it. The test also ends when a recording starts, when
