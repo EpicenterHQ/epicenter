@@ -123,18 +123,19 @@ src/
       +page.svelte           Home: the recorder or the first run, what dictation needs, the latest take
       cleanup/               Clean up: on or off, the instruction with its switches, the dictionary, the chat model; and TextFileEditor, the one editor for both files
       CommandPalette.svelte  searches grouped actions and pages with ⌘K or Ctrl+K
-      navigation.ts          names and routes shared by the sidebar, settings, and palette
+      navigation.ts          names and routes shared by the sidebar and the palette
       States.svelte          development only: every state a take can show, at `/?states`
       recordings/            the list and the reading pane, chosen by `?id=`
       Page.svelte            a page that scrolls as one column, under its name
       PageHeader.svelte      a page's name and the line under it
-      settings/<section>/    one page per settings section, built of SettingsSection and SettingsRow
+      settings/              Settings: one page (`+page.svelte`) with its list of sections, and one file per section, built of SettingsSection and SettingsRow
   lib/
     actions.ts               the window actions a screen or the palette runs by name
     dictation-view.ts        what a screen may know about dictation (`DictationView`)
     dictation.svelte.ts      the microphone as Rust last said it, for both windows, and what the pill says once a take is over
     take-result.ts           pure rules: the words for what became of a recording (`Recording`), or of a press that made none (`NotRecorded`)
     needs.ts                 pure rules: the words and the fix link for each thing dictation still needs (`Need`)
+    settings-sections.ts     pure rules: the sections of Settings, the address of each (`/settings#microphone`), and which one is being read
     take-result-samples.ts   one of every status, problem and failure, keyed by the types, for the states page
     bindings.gen.ts          generated from `main.rs`: every command, and the types and constants Rust shares; the page's one way to call Rust
     queries.ts               the cache: TanStack Query over the commands, models, and microphones
@@ -542,14 +543,14 @@ The layers answer different questions:
   the setting is never cleared, so AirPods left in their case cost
   nothing and are used again once they are back. The recorder decides
   this in one place as it opens a device (`resolve_device`), for a take
-  and for the settings page's level meter alike. The picker goes on
+  and for the microphone test in Settings alike. The picker goes on
   showing the saved microphone as the choice, says it is not connected,
   and names the default in use. Only no microphone at all is a failure.
   The id is Core Audio's device UID (`coreaudio:<UID>`), which is meant
   to persist for a device across reconnections and restarts. A device
   whose UID does change reads as not connected until it is chosen again.
   The list of microphones is asked again when the window comes to the
-  front, so the picker and the meter follow a microphone connected while
+  front, so the picker and a test under way follow a microphone connected while
   Whispering was behind another app.
   Refused: failing the take when the chosen microphone is missing
   (`InputUnavailable`, its own wording and a link to Settings), which
@@ -674,7 +675,7 @@ The layers answer different questions:
   it does not have, nothing prompts at launch, and the first press asks.
   Elsewhere there is no decision to read, and a refusal is the take's
   failure. macOS asks only once, so the fix is the switch in System
-  Settings: the need links to the Microphone settings, whose first row
+  Settings: the need links to the Microphone section of Settings, whose first row
   says so and opens it there (`microphone_allow`), as the Output row does
   for Accessibility. A settings file that cannot be read names no setting's need,
   and the window says that itself.
@@ -934,10 +935,50 @@ apply again so the model cannot undo them.
   which had to be kept in step with the real one.
 - **The sidebar holds four places; Settings lists its own sections.** Home,
   Recordings, Clean up and Settings, with a mark on Settings while dictation needs
-  something set there; each section is its own page, so a fix links straight
-  to it. A narrow window folds the sidebar to icons and the sections to tabs.
+  something set there. A narrow window folds the sidebar to icons.
   Refused: every section in the sidebar, which made it read as a control
-  panel, and one long settings page, which no fix can link into.
+  panel.
+- **Settings is one page, and each section is an anchor on it**
+  (2026-12-07). Transcription, Microphone, Shortcuts, Output, Storage and
+  General follow one another under their own headings: transcription
+  first, as what most often needs setting up, and the app's own switch
+  last. A section is a few rows, so one page shows all of them without a
+  click.
+  `settings-sections.ts` names the sections; a fix, the pill and the
+  palette link to `/settings#microphone` through `sectionHref`, which does
+  not compile for a section that is not there. The list beside the
+  sections (a row above them on a narrow window) stays in view, jumps to a
+  section, and marks the one being read: the last whose top has passed a
+  line near the top of what scrolls (`sectionInView`), read as `Page`
+  scrolls. One highlight sits behind the marked item and slides to the
+  next, except under reduced motion. The last section is as tall as the
+  window, so every section can reach the top and be the one marked. The
+  page shows the section its address names each time it is arrived at
+  (`afterNavigate`), so the pill's link works with Settings already open,
+  and `+page.ts` reads the model list first, so the section is not pushed
+  away as the list above it arrives. A jump puts the keyboard in the
+  section. Nothing in a section may work only because it is on screen:
+  every section is on screen whenever Settings is.
+  Refused: a page per section (until 2026-12-07), five pages of a few rows
+  each that needed a click to see the next; a new history entry for each
+  jump, which made Back walk the sections; and an `IntersectionObserver`
+  per section, which cannot mark a short last section without the same
+  arithmetic.
+- **The microphone is tested by a button, never by opening Settings.**
+  The Level row's Test opens the microphone a take would use and shows its
+  level; Stop closes it. The test also ends when a recording starts, when
+  the window is no longer in front, and on leaving Settings, so the
+  system's microphone light is on only while a person watches the bars.
+  Refused: the meter running whenever its section shows, as it did on a
+  page of its own, which on one page would hold the microphone open
+  whenever Settings is; and running it while the section is in view, which
+  in a tall window is the same thing.
+- **A shortcut being changed lets the global shortcuts go only while it
+  reads a key.** The button stops reading on a key, Escape, a click
+  elsewhere, or when it is scrolled out of sight, and Rust holds the
+  shortcuts again then. Refused: reading for as long as the button has the
+  keyboard, which on a page that scrolls could take a key for a button no
+  longer seen.
 - **Whispering keeps its own colors, the navy it had through version 7.**
   `src/app.css` sets them: a deep blue page, cards a step lighter, borders
   a faint line. Refused: the graphite the components came with, on which
@@ -955,15 +996,22 @@ apply again so the model cannot undo them.
   viewport unit and giving each page its own `<main>` and scroll classes,
   which let the document scroll under the page and showed two scrollbars.
 - **Every page opens with its name and one line about it, and a setting
-  is a row in a card.** `SettingsSection` is a heading over one card;
+  is a row in a card.** `SettingsSection` is a heading over one card (a
+  smaller one, or none, under a section's own heading in Settings);
   `SettingsRow` puts what a setting is on the left and its control on the
   right, with a switch for on or off. Refused: forms of stacked fields
   straight on the page, which gave each settings page its own shape.
 - **Home is three numbers, the recorder in a card, and the latest takes.**
   The numbers (days, words, words a minute) are counted from the
   recordings each time, and show once there is a word. Under the recorder,
-  one line names what transcribes and one says whether takes are cleaned
-  up and by what model, each with a link to where that is changed.
+  one line names what transcribes, says whether takes are cleaned up and
+  by what model, and that the text is copied: "Parakeet on this computer ·
+  Cleaned up by gpt-4o-mini · Copies to the clipboard". The first part
+  links to Settings' Transcription section and the second to Clean up.
+  While dictation needs something, the needs take the first part's place
+  and the line says only the clean-up part. Refused: a line each for
+  transcription and cleanup with a "Change" and an "Edit" link, two grey
+  lines for one fact about a take.
 - **Clean up is one page of its own, beside Home and Recordings.** From
   the top: the on and off switch with the model and its server's host, the
   instruction with its switches and style, the dictionary, and last the
@@ -973,7 +1021,7 @@ apply again so the model cannot undo them.
   without cleanup. Cleanup keeps its own server address and key: a person
   may transcribe with one provider and clean up with another. Home only
   says "Cleaned up by" the model, "Clean up is off" or "Not cleaned up",
-  with a link to the page. Refused: a card on Home that opened the editors
+  as a link to the page. Refused: a card on Home that opened the editors
   under the recorder, which was tried and made Home a second settings
   page; and the model form under Settings with the rest elsewhere, which
   split one subject over two places.

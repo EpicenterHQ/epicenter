@@ -1,5 +1,5 @@
 <!--
-	Settings · Output. Where a finished take's text goes, and what Whispering
+	Settings' Output section. Where a finished take's text goes, and what Whispering
 	does around a take. The text always reaches the clipboard, which needs no
 	permission. Paste at the cursor also presses the paste keys in the app in
 	front; on a Mac that needs the Accessibility permission, and until it is
@@ -14,8 +14,8 @@
 	import { commands, type Settings } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { queryClient, settingsMutations, settingsQueries } from '#lib/queries.ts';
-	import SettingsRow from '../SettingsRow.svelte';
-	import SettingsSection from '../SettingsSection.svelte';
+	import SettingsRow from './SettingsRow.svelte';
+	import SettingsSection from './SettingsSection.svelte';
 
 	const dictation = getDictation();
 	const settings = createQuery(() => settingsQueries.read());
@@ -29,9 +29,7 @@
 	}
 </script>
 
-<svelte:head><title>Output · Whispering</title></svelte:head>
-
-<SettingsSection title="When a take is ready" description="The text is always copied to the clipboard.">
+<SettingsSection title="When a take is ready" level={3} description="The text is always copied to the clipboard.">
 	<SettingsRow
 		label="Paste it where I am typing"
 		description="Presses the paste keys in the app in front."
@@ -49,7 +47,7 @@
 	</SettingsRow>
 </SettingsSection>
 
-<SettingsSection title="While recording">
+<SettingsSection title="While recording" level={3}>
 	<SettingsRow
 		label="Pause music and video"
 		description="Resumes after the take, and only if something was playing."

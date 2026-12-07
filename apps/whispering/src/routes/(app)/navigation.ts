@@ -16,14 +16,6 @@ export const SETTINGS_PAGE = {
 	icon: SettingsIcon,
 };
 
-export const SETTINGS_SECTIONS = [
-	{ label: 'Transcription', href: '/settings/transcription' },
-	{ label: 'Microphone', href: '/settings/microphone' },
-	{ label: 'Shortcuts', href: '/settings/shortcuts' },
-	{ label: 'Output', href: '/settings/output' },
-	{ label: 'Storage', href: '/settings/storage' },
-];
-
 /** Pages a release does not have: every state a take can show, drawn from made-up data. */
 export const DEV_PAGES = import.meta.env.DEV
 	? [{ label: 'Every state', href: '/?states', icon: FlaskConicalIcon }]

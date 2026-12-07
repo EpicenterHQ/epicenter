@@ -1,5 +1,5 @@
 <!--
-	Settings · Transcription. What turns a recording into text: a model on
+	Settings' Transcription section. What turns a recording into text: a model on
 	this computer, or a server. Both stay set up; the choice here says which
 	one transcribes. The language dictated in applies to either.
 -->
@@ -10,8 +10,8 @@
 	import { runMutation } from 'wellcrafted/query';
 	import { LANGUAGES } from '#lib/languages.ts';
 	import { queryClient, settingsMutations, settingsQueries } from '#lib/queries.ts';
-	import SettingsRow from '../SettingsRow.svelte';
-	import SettingsSection from '../SettingsSection.svelte';
+	import SettingsRow from './SettingsRow.svelte';
+	import SettingsSection from './SettingsSection.svelte';
 	import LocalModels from './LocalModels.svelte';
 	import ServerForm from './ServerForm.svelte';
 
@@ -36,9 +36,7 @@
 	}
 </script>
 
-<svelte:head><title>Transcription · Whispering</title></svelte:head>
-
-<SettingsSection title="Transcription" description="What turns a recording into text.">
+<SettingsSection description="What turns a recording into text.">
 	<SettingsRow
 		label="Transcribe with"
 		description={provider === 'local'
@@ -58,7 +56,7 @@
 	</SettingsRow>
 </SettingsSection>
 
-<SettingsSection title="Language">
+<SettingsSection title="Language" level={3}>
 	<SettingsRow
 		label="I dictate in"
 		description="Detecting it suits switching between languages, and can guess wrong on a take of a few words. Parakeet always detects it."

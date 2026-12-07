@@ -1,5 +1,5 @@
 <!--
-	Settings · Storage. Where the recordings are, how many, how much room
+	Settings' Storage section. Where the recordings are, how many, how much room
 	they take, and how long they are kept. Keeping fewer days deletes the
 	older recordings at once, so it asks first and says how many. The folder
 	opens in the file manager.
@@ -15,8 +15,8 @@
 	import { runMutation } from 'wellcrafted/query';
 	import { commands } from '#lib/bindings.gen.ts';
 	import { queryClient, recordingsMutations, recordingsQueries, settingsMutations, settingsQueries } from '#lib/queries.ts';
-	import SettingsRow from '../SettingsRow.svelte';
-	import SettingsSection from '../SettingsSection.svelte';
+	import SettingsRow from './SettingsRow.svelte';
+	import SettingsSection from './SettingsSection.svelte';
 
 	/** The choices for how long to keep recordings; an empty value keeps every one. */
 	const KEEP = [
@@ -80,9 +80,7 @@
 	}
 </script>
 
-<svelte:head><title>Storage · Whispering</title></svelte:head>
-
-<SettingsSection title="Storage" description="Each recording is a Markdown note and an audio file, kept in this app's data folder.">
+<SettingsSection description="Each recording is a Markdown note and an audio file, kept in this app's data folder.">
 	<SettingsRow label="Recordings">
 		<span class="text-sm tabular-nums">{count.toLocaleString()}</span>
 	</SettingsRow>

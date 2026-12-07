@@ -21,7 +21,7 @@
 		settingsMutations,
 		settingsQueries,
 	} from '#lib/queries.ts';
-	import SettingsSection from '../SettingsSection.svelte';
+	import SettingsSection from './SettingsSection.svelte';
 
 	const models = createQuery(() => modelsQueries.list());
 	const settings = createQuery(() => settingsQueries.read());
@@ -59,6 +59,7 @@
 
 <SettingsSection
 	title="Model"
+	level={3}
 	description="Downloaded models are kept in the Hugging Face cache on this computer (usually ~/.cache/huggingface/hub), which other apps share. Removing one removes it for them too."
 >
 	{#if models.error}

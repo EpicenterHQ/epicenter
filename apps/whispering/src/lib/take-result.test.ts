@@ -3,7 +3,7 @@ import { type Recording, showFailure, showResult } from './take-result';
 
 const SETTINGS = {
 	label: 'Set up transcription',
-	href: '/settings/transcription',
+	href: '/settings#transcription',
 };
 
 test('the tone comes from the status and whether there is a problem', () => {
@@ -142,7 +142,7 @@ test('a microphone that would not open offers its settings', () => {
 	const failure = { message: 'No microphone', ended: null };
 	expect(showFailure({ name: 'NoMicrophone', ...failure }).fix).toEqual({
 		label: 'Open settings',
-		href: '/settings/microphone',
+		href: '/settings#microphone',
 	});
 	// Access turned off is not fixed by choosing another microphone.
 	expect(showFailure({ name: 'NotStarted', ...failure }).fix).toBeUndefined();
