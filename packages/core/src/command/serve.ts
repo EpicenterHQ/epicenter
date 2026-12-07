@@ -5,6 +5,7 @@
  * POST /                        MCP, one tool per action
  * GET  /actions/                every app, action, description and input schema
  * POST /actions/<app>/<action>  run one action; the body is its input as JSON
+ * GET  /apps/                  a launcher: a link to every app's UI, with its icon
  * GET  /apps/<app>/<file>       the app's built UI, from the folder it names as `ui`
  * GET  /files/<path>            a file in the home, or a folder's list
  * ```
@@ -33,9 +34,10 @@
  *
  * Every page shares one origin, so the browser draws one line: a page sent
  * without a sandbox may call every action, and a sandboxed one may call
- * none. Only an app's UI is sent without one. Everything else carries
- * `sandbox`, and a file `/files/` sends runs its scripts on an origin of its
- * own, whose `Origin: null` the guards refuse. A UI's scripts may come only
+ * none. Only an app's UI, and the launcher, whose policy allows no script
+ * at all, are sent without one. Everything else carries `sandbox`, and a
+ * file `/files/` sends runs its scripts on an origin of its own, whose
+ * `Origin: null` the guards refuse. A UI's scripts may come only
  * from its own folder, so a file saved in the home cannot run as one.
  *
  * A request from the command also names its home, and serve refuses one for
@@ -220,32 +222,204 @@ const uiPolicy = (host: string, app: string) =>
 	].join('; ');
 
 /**
- * The built file `encoded` names in the UI folder `ui`, or 404 when there is
- * none or the folder now holds the home `home`'s records. Where the folder
- * leads is found once, and that one answer is both checked and served from.
- * The URL parser removes a plain `..`, but decoding turns `..%2F` into one,
- * so the file's links are followed too and it is sent only while it stays in
- * that folder: neither a `..` nor a link can make a file elsewhere in the
- * home a trusted page.
+ * Where the built file `encoded` names in the UI folder `ui` really is, or
+ * undefined when there is none or the folder now holds the home `home`'s
+ * records. Where the folder leads is found once, and that one answer is both
+ * checked and read from. The URL parser removes a plain `..`, but decoding
+ * turns `..%2F` into one, so the file's links are followed too and it counts
+ * only while it stays in that folder: neither a `..` nor a link can make a
+ * file elsewhere in the home a trusted page.
  */
+async function uiFile(ui: string, home: string, encoded: string) {
+	try {
+		const root = await realpath(ui);
+		if (holdsRecords(ui, home, root)) return undefined;
+		const file = await realpath(join(root, decodeURIComponent(encoded)));
+		if (!within(root, file) || !(await stat(file)).isFile()) return undefined;
+		return file;
+	} catch {
+		// Malformed, or not there.
+		return undefined;
+	}
+}
+
+/** The built file `encoded` names in `ui`, under `policy`, or 404 (`uiFile`). */
 async function sendUi(
 	ui: string,
 	home: string,
 	encoded: string,
 	policy: string,
 ) {
+	const file = await uiFile(ui, home, encoded);
+	if (file === undefined) return notFound();
+	return new Response(Bun.file(file), {
+		headers: { 'content-security-policy': policy },
+	});
+}
+
+/**
+ * The launcher's policy: no script, frame, form or base of its own, so it
+ * calls no action, and images, its manifest and inline styles from here.
+ */
+const LAUNCHER_POLICY = [
+	"default-src 'none'",
+	"img-src 'self'",
+	"style-src 'unsafe-inline'",
+	"manifest-src 'self'",
+	"frame-ancestors 'self'",
+	"form-action 'none'",
+	"base-uri 'none'",
+].join('; ');
+
+/** The launcher installed as one web app, whose scope holds every UI. */
+const LAUNCHER_MANIFEST = JSON.stringify({
+	name: 'Epicenter',
+	short_name: 'Epicenter',
+	start_url: '/apps/',
+	scope: '/apps/',
+	display: 'standalone',
+	background_color: '#fafaf9',
+	theme_color: '#fafaf9',
+});
+
+/** One app as the launcher shows it. */
+type Tile = { app: string; name: string; icon?: string };
+
+/** The `href` of the first `<link rel="manifest" href="...">` in `html`. */
+function manifestHref(html: string) {
+	const tag = html.match(/<link\b[^>]*\brel=["']manifest["'][^>]*>/i)?.[0];
+	return tag?.match(/\bhref=["']([^"']*)["']/i)?.[1];
+}
+
+/**
+ * The path under `/apps/<app>/` that `href` names relative to `base`, or
+ * undefined when it leads anywhere else.
+ */
+function inApp(app: string, base: string, href: string) {
+	const url = URL.parse(href, `http://ui${base}`);
+	const prefix = `/apps/${app}/`;
+	if (url?.host !== 'ui' || !url.pathname.startsWith(prefix)) return undefined;
+	return url.pathname;
+}
+
+/**
+ * How the launcher shows `app`: the short name and first icon of the
+ * manifest its page links inside its own folder, or its name alone.
+ */
+async function tileOf(app: string, ui: string, home: string): Promise<Tile> {
+	const read = async (path: string) => {
+		const file = await uiFile(ui, home, path.slice(`/apps/${app}/`.length));
+		return file === undefined ? undefined : Bun.file(file).text();
+	};
 	try {
-		const root = await realpath(ui);
-		if (holdsRecords(ui, home, root)) return notFound();
-		const file = await realpath(join(root, decodeURIComponent(encoded)));
-		if (!within(root, file) || !(await stat(file)).isFile()) return notFound();
-		return new Response(Bun.file(file), {
-			headers: { 'content-security-policy': policy },
-		});
+		const href = manifestHref((await read(`/apps/${app}/index.html`)) ?? '');
+		const at =
+			href === undefined ? undefined : inApp(app, `/apps/${app}/`, href);
+		const text = at === undefined ? undefined : await read(at);
+		if (at === undefined || text === undefined) return { app, name: app };
+		const { short_name, name, icons } = JSON.parse(text);
+		const src = Array.isArray(icons) ? icons[0]?.src : undefined;
+		return {
+			app,
+			name:
+				[short_name, name].find((n) => typeof n === 'string' && n.trim()) ??
+				app,
+			icon: typeof src === 'string' ? inApp(app, at, src) : undefined,
+		};
 	} catch {
-		// Malformed, or not there.
-		return notFound();
+		// A manifest that is not JSON leaves the plain tile.
+		return { app, name: app };
 	}
+}
+
+const escapeHtml = (text: string) =>
+	text.replace(
+		/[&<>"']/g,
+		(char) =>
+			({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
+				char
+			] ?? char,
+	);
+
+/** The launcher page: a link to every UI, in the order the program names them. */
+function launcherPage(tiles: Tile[]) {
+	const items = tiles
+		.map(({ app, name, icon }) => {
+			const picture =
+				icon === undefined
+					? `<span class="icon blank" aria-hidden="true">${escapeHtml(name.slice(0, 1).toUpperCase())}</span>`
+					: `<img class="icon" src="${escapeHtml(icon)}" alt="">`;
+			return `<li><a href="/apps/${app}/">${picture}<span class="name">${escapeHtml(name)}</span></a></li>`;
+		})
+		.join('\n');
+	return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Epicenter</title>
+<link rel="manifest" href="/apps/manifest.webmanifest">
+<style>
+:root { color-scheme: light dark; --bg: #fafaf9; --fg: #1c1917; --tile: #e7e5e4; }
+@media (prefers-color-scheme: dark) { :root { --bg: #1c1917; --fg: #fafaf9; --tile: #44403c; } }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100dvh; background: var(--bg); color: var(--fg);
+  font: 15px/1.3 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  padding: max(24px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
+h1 { font-size: 28px; margin: 8px 4px 24px; }
+ul { list-style: none; margin: 0 auto; padding: 0; max-width: 720px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 24px 12px; }
+a { display: flex; flex-direction: column; align-items: center; gap: 8px;
+  color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+a:active .icon { transform: scale(.94); }
+.icon { width: 64px; height: 64px; border-radius: 22.5%; object-fit: cover;
+  transition: transform .1s; }
+.blank { display: grid; place-items: center; background: var(--tile);
+  font-size: 28px; font-weight: 600; }
+.name { font-size: 12px; text-align: center; max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>
+</head>
+<body>
+<h1>Epicenter</h1>
+<ul>
+${items}
+</ul>
+</body>
+</html>
+`;
+}
+
+/**
+ * `/apps/` and its manifest for every app in `apps` that names a UI, read
+ * fresh each time so a rebuilt icon shows without a restart.
+ */
+async function sendLauncher(
+	apps: Program['apps'],
+	home: string,
+	file: 'page' | 'manifest',
+) {
+	if (file === 'manifest')
+		return new Response(LAUNCHER_MANIFEST, {
+			headers: {
+				'content-type': 'application/manifest+json',
+				'cache-control': 'no-cache',
+			},
+		});
+	const tiles = await Promise.all(
+		Object.entries(apps).flatMap(([name, app]) =>
+			app.ui === undefined ? [] : [tileOf(name, app.ui, home)],
+		),
+	);
+	return new Response(launcherPage(tiles), {
+		headers: {
+			'content-type': 'text/html; charset=utf-8',
+			'cache-control': 'no-cache',
+			'content-security-policy': LAUNCHER_POLICY,
+		},
+	});
 }
 
 /**
@@ -278,9 +452,24 @@ function createRoute(
 			);
 		}
 		const [first, app, action, ...rest] = pathname.slice(1).split('/');
+		if (pathname === '/apps')
+			return new Response(null, {
+				status: 308,
+				headers: { location: '/apps/' },
+			});
 		if (first === 'apps' && app !== undefined) {
 			if (method !== 'GET' && method !== 'HEAD')
 				return methodNotAllowed('GET, HEAD');
+			// No app's name holds a dot, so the launcher's manifest meets none.
+			if (
+				action === undefined &&
+				(app === '' || app === 'manifest.webmanifest')
+			)
+				return sendLauncher(
+					program.apps,
+					folder,
+					app === '' ? 'page' : 'manifest',
+				);
 			const ui =
 				isName(app) && Object.hasOwn(program.apps, app)
 					? program.apps[app]?.ui

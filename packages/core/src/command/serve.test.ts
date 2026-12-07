@@ -620,6 +620,85 @@ test('an app with no ui has no UI address', async () => {
 
 const GZIP = { 'accept-encoding': 'gzip' };
 
+/** A home of three apps, two with a UI, whose build folders `files` fills. */
+async function launcherHome(files: Record<string, string>) {
+	const folder = await mkdtemp(join(tmpdir(), 'epicenter-serve-'));
+	homes.push(folder);
+	const ui = (app: string) => join(folder, 'apps', app, 'ui', 'dist');
+	for (const [path, text] of Object.entries(files)) {
+		await mkdir(join(folder, path, '..'), { recursive: true });
+		await writeFile(join(folder, path), text);
+	}
+	const answer = createHandler(
+		{ folder, port: 4747 },
+		programOf(
+			defineEpicenter({
+				apps: {
+					tasks: { description: 'Things to do', actions: {}, ui: ui('tasks') },
+					quiet: { description: 'No UI', actions: {} },
+					chat: { description: 'Talk', actions: {}, ui: ui('chat') },
+				},
+			}),
+		),
+	);
+	return (path: string, init: RequestInit = {}) =>
+		answer(
+			new Request(`http://127.0.0.1:4747${path}`, {
+				...init,
+				headers: { host: '127.0.0.1:4747', ...init.headers },
+			}),
+		);
+}
+
+test('/apps/ links every UI in program order, named and pictured by its manifest', async () => {
+	const request = await launcherHome({
+		'apps/tasks/ui/dist/index.html':
+			'<link rel="manifest" href="./static/manifest.webmanifest">',
+		'apps/tasks/ui/dist/static/manifest.webmanifest': JSON.stringify({
+			short_name: 'Tasks',
+			icons: [{ src: 'icon.png' }],
+		}),
+		// A manifest that is not JSON leaves the app's own name.
+		'apps/chat/ui/dist/index.html': '<link rel="manifest" href="m.json">',
+		'apps/chat/ui/dist/m.json': '{ not json',
+	});
+	const html = await (await request('/apps/')).text();
+	expect(
+		[...html.matchAll(/href="(\/apps\/[a-z]+\/)"/g)].map((m) => m[1]),
+	).toEqual(['/apps/tasks/', '/apps/chat/']);
+	expect(html).toContain('src="/apps/tasks/static/icon.png"');
+	expect(html).toContain('<span class="name">Tasks</span>');
+	expect(html).toContain('<span class="name">chat</span>');
+	expect(html).not.toContain('quiet');
+});
+
+test("the launcher runs no script and reads no manifest outside an app's folder", async () => {
+	const request = await launcherHome({
+		'apps/tasks/ui/dist/index.html':
+			'<link rel="manifest" href="../../../files/stolen.json">',
+		'files/stolen.json': JSON.stringify({ short_name: 'Stolen' }),
+	});
+	const page = await request('/apps/');
+	const policy = page.headers.get('content-security-policy');
+	expect(policy?.split('; ')).toContain("default-src 'none'");
+	expect(policy).not.toContain('script-src');
+	expect(policy).not.toContain('sandbox');
+	expect(await page.text()).not.toContain('Stolen');
+});
+
+test('/apps redirects to the launcher, whose manifest installs every UI as one app', async () => {
+	const request = await launcherHome({});
+	const bare = await request('/apps');
+	expect(bare.status).toBe(308);
+	expect(bare.headers.get('location')).toBe('/apps/');
+	expect(
+		await (await request('/apps/manifest.webmanifest')).json(),
+	).toMatchObject({
+		start_url: '/apps/',
+		scope: '/apps/',
+	});
+});
+
 test('an answer is gzipped for a caller that accepts it, and its update arrives before the answer', async () => {
 	const { request, release } = await setup();
 	const response = await request('/actions/writing/waits', {

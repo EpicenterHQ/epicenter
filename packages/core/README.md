@@ -179,6 +179,7 @@ changing code. Every other command asks serve and runs no app code.
 | Route | What it answers |
 | --- | --- |
 | `POST /actions/<app>/<action>` | JSON lines: `{"update": ...}` for each update, then `{"answer": {data, error}}` |
+| `GET /apps/` | a launcher: every app with a UI, by its manifest's name and icon |
 | `GET /apps/<app>/<file>` | the app's built UI, from the folder it returns as `ui` |
 | `GET /files/<path>` | a file in the home as it is, with range requests for video and audio, or a folder's list |
 | `POST /` | MCP, one tool per action not marked `mcp: false`, named `<app>_<action>` |
@@ -494,6 +495,20 @@ a rule here in the same pull request as the code.
   Refused: requiring `application/json` on calls, which the `Origin` guard
   already makes redundant (a form from another site carries its origin, and
   a sandboxed page carries `null`).
+- **`/apps/` is a launcher serve writes from the program, and installs as
+  one web app** (2026-12-07). It links every app that names a `ui`, in the
+  order `epicenter.ts` lists them, with the short name and first icon of
+  the manifest its `index.html` links, read on each request so a rebuilt
+  icon shows without a restart. A manifest or icon is used only inside that
+  app's own folder, by the same check as its pages. Its manifest's scope is
+  `/apps/`, so moving between apps stays in one standalone window, and a
+  phone shell needs only the home's address. The page has no script: its
+  policy is `default-src 'none'` with images, inline styles and its
+  manifest, so it is not sandboxed and still cannot call an action.
+  Refused: a launcher app in each home, a second list of apps to keep in
+  step; a JSON listing for a native app to draw, which moves the design out
+  of the home; a sandboxed page: with no script it has nothing for a sandbox
+  to stop, and its opaque origin puts installing it at risk.
 - **A file's link is its path: `GET /files/<path>` is the one way to read
   one.** Any path an agent names opens on the owner's phone with nothing to
   compute, build or start. A name starting with a dot is hidden, which covers
