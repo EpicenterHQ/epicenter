@@ -147,21 +147,10 @@ with a letter, since an MCP tool is `<app>_<action>`; the type refuses an
 app named `serve`, the command's own word. Serve also refuses an input
 schema that does not compile, such as a raw `pattern` that is not a regular
 expression; every call runs the check compiled then, so it cannot fail a
-call. An action whose `run` returns something other than a Result, or data
-JSON cannot carry, answers `Threw`. Add `mcp: false` to an action an agent
+call. An action whose `run` returns something other than a Result, data
+JSON cannot carry, or an error named `NotStarted`, `Threw` or `Unreachable`,
+which only Epicenter answers, answers `Threw`. Add `mcp: false` to an action an agent
 must not call through MCP, such as one that sends as you.
-
-A page that runs its own actions without a home imports from
-`@epicenter/core/action`, which loads nothing from Bun: `defineAction`,
-`field`, `Ok`, `Err`, `ActionError`, and `runAction`. `runAction(found,
-input, options)` checks the input against the compiled schema, runs the
-action, and answers the same `{ data, error }` serve sends. Whispering runs
-every action its screens, palette, shortcuts and `whispering` command ask
-for through it.
-
-```ts
-import { defineAction, field, Ok, runAction } from '@epicenter/core/action';
-```
 
 ## The command and serve
 

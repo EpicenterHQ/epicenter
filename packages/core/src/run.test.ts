@@ -1,7 +1,10 @@
 import { expect, test } from 'bun:test';
-import { defineAction, field, Ok, runAction } from '@epicenter/core/action';
 import { Compile } from 'typebox/compile';
+import { Ok } from 'wellcrafted/result';
 import { expectErr } from 'wellcrafted/testing';
+import { defineAction } from './action.ts';
+import { field } from './field.ts';
+import { runAction } from './run.ts';
 
 const echo = defineAction({
 	description: 'Echo a word',

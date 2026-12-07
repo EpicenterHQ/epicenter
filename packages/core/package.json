@@ -14,7 +14,6 @@
 	},
 	"exports": {
 		".": "./src/index.ts",
-		"./action": "./src/action-exports.ts",
 		"./client": "./src/client.ts",
 		"./markdown": "./src/markdown.ts",
 		"./query": "./src/query.ts",
