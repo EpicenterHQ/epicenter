@@ -195,7 +195,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_text_file_is_written_whole_ending_in_one_newline_and_read_back() {
+    fn a_text_file_is_written_whole_ending_in_one_newline_read_back_and_deleted() {
         let dir = tempfile::tempdir().unwrap();
         let data = dir.path().join("not-made-yet");
         let file = TextFile::Dictionary;
@@ -209,6 +209,18 @@ mod tests {
         assert_eq!(file.read(&data).unwrap().as_deref(), Some("shorter\n"));
         // Nothing of the write is left beside it.
         assert_eq!(std::fs::read_dir(&data).unwrap().count(), 1);
+
+        // Deleting it again is no error.
+        file.delete(&data).unwrap();
+        file.delete(&data).unwrap();
+        assert_eq!(file.read(&data).unwrap(), None);
+
+        // A file that is not UTF-8 reads with its bad bytes replaced.
+        std::fs::write(data.join("cleanup.md"), [b'o', b'k', 0xff]).unwrap();
+        assert_eq!(
+            TextFile::CleanupPrompt.read(&data).unwrap().as_deref(),
+            Some("ok\u{fffd}")
+        );
     }
 
     /// Settings and text files are written with no lock: two writes at once
@@ -230,26 +242,6 @@ mod tests {
         let held = std::fs::read_to_string(&path).unwrap();
         assert!(texts.contains(&held));
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
-    }
-
-    #[test]
-    fn a_deleted_text_file_reads_as_none_and_deleting_it_again_is_no_error() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = TextFile::CleanupPrompt;
-        file.write(dir.path(), "Be brief.").unwrap();
-        file.delete(dir.path()).unwrap();
-        file.delete(dir.path()).unwrap();
-        assert_eq!(file.read(dir.path()).unwrap(), None);
-    }
-
-    #[test]
-    fn a_text_file_that_is_not_utf8_reads_with_its_bad_bytes_replaced() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("cleanup.md"), [b'o', b'k', 0xff]).unwrap();
-        assert_eq!(
-            TextFile::CleanupPrompt.read(dir.path()).unwrap().as_deref(),
-            Some("ok\u{fffd}")
-        );
     }
 
     /// The page names a file by the name it has on disk.

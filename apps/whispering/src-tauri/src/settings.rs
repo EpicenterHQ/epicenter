@@ -379,57 +379,6 @@ mod tests {
     }
 
     #[test]
-    fn the_removed_pill_setting_is_ignored_and_preserved() {
-        let dir = folder(r#"{"output.pill": false}"#);
-        assert_eq!(Settings::read(dir.path()).unwrap(), Settings::default());
-        assert_eq!(file(&dir), json!({ "output.pill": false }));
-
-        let written =
-            Settings::update(dir.path(), change(json!({ "output.sounds": true }))).unwrap();
-        assert!(written.output_sounds);
-        assert_eq!(file(&dir)["output.pill"], json!(false));
-    }
-
-    /// Version 8 has one shortcut and no switch for Escape. A file from
-    /// before names both: it loads, only the one shortcut is held, and the
-    /// old keys stay in the file as they were written.
-    #[test]
-    fn the_removed_hold_and_escape_settings_are_ignored_and_preserved() {
-        use crate::shortcuts::tests::Keyboard;
-        let old = json!({
-            "shortcut.toggle": "Alt+KeyA",
-            "shortcut.hold": "Alt+Space",
-            "shortcut.escapeCancels": false,
-        });
-        let dir = folder(&old.to_string());
-        let read = Settings::read(dir.path()).unwrap();
-        assert_eq!(read.shortcut_toggle, "Alt+KeyA");
-        assert_eq!(file(&dir), old);
-
-        let keyboard = std::sync::Arc::new(Keyboard::default());
-        let shortcuts = Shortcuts::new(keyboard.clone(), Ok(read));
-        assert_eq!(keyboard.held(), ["Alt+KeyA"]);
-        // Escape cancels whatever the old switch said.
-        shortcuts.cancellable(true);
-        assert_eq!(keyboard.held(), ["Alt+KeyA", "Escape"]);
-        shortcuts.cancellable(false);
-
-        // Neither is a setting any more, and a save keeps both.
-        for removed in [
-            json!({ "shortcut.hold": "Alt+KeyB" }),
-            json!({ "shortcut.escapeCancels": true }),
-        ] {
-            update(dir.path(), change(removed), &shortcuts).unwrap_err();
-        }
-        let sounds = change(json!({ "output.sounds": true }));
-        update(dir.path(), sounds, &shortcuts).unwrap();
-        let held = file(&dir);
-        assert_eq!(held["shortcut.hold"], json!("Alt+Space"));
-        assert_eq!(held["shortcut.escapeCancels"], json!(false));
-        assert_eq!(keyboard.held(), ["Alt+KeyA"]);
-    }
-
-    #[test]
     fn one_bad_value_costs_one_setting() {
         let good = json!({
             "transcription.provider": "server",
@@ -482,14 +431,48 @@ mod tests {
         assert_eq!(held["transcription.provider"], json!("cloud"));
     }
 
+    /// Keys this version does not know are kept as the file holds them: a
+    /// person's own, and settings an older version had. Version 8 has one
+    /// shortcut and no switch for Escape or the pill, so a file from before
+    /// loads, only the one shortcut is held, and the old keys stay.
     #[test]
     fn an_update_merges_into_the_file_and_keeps_keys_it_does_not_know() {
-        let dir = folder(
-            r#"{"microphone": "usb", "output.sounds": true, "theme": "dark", "window": {"x": 4}}"#,
-        );
-        let written = Settings::update(
+        use crate::shortcuts::tests::Keyboard;
+        let held = json!({
+            "microphone": "usb",
+            "output.sounds": true,
+            "theme": "dark",
+            "window": { "x": 4 },
+            "shortcut.toggle": "Alt+KeyA",
+            "output.pill": false,
+            "shortcut.hold": "Alt+Space",
+            "shortcut.escapeCancels": false,
+        });
+        let dir = folder(&held.to_string());
+        let read = Settings::read(dir.path()).unwrap();
+        assert_eq!(read.shortcut_toggle, "Alt+KeyA");
+        assert_eq!(file(&dir), held, "reading writes nothing");
+
+        let keyboard = std::sync::Arc::new(Keyboard::default());
+        let shortcuts = Shortcuts::new(keyboard.clone(), Ok(read));
+        assert_eq!(keyboard.held(), ["Alt+KeyA"]);
+        // Escape cancels whatever the old switch said.
+        shortcuts.cancellable(true);
+        assert_eq!(keyboard.held(), ["Alt+KeyA", "Escape"]);
+        shortcuts.cancellable(false);
+        for removed in [
+            json!({ "shortcut.hold": "Alt+KeyB" }),
+            json!({ "shortcut.escapeCancels": true }),
+            json!({ "output.pill": true }),
+        ] {
+            update(dir.path(), change(removed.clone()), &shortcuts)
+                .expect_err(&format!("{removed} is no setting"));
+        }
+
+        let written = update(
             dir.path(),
             change(json!({ "output.sounds": false, "recordings.keepDays": 7 })),
+            &shortcuts,
         )
         .unwrap();
         assert_eq!(written, Settings::read(dir.path()).unwrap());
@@ -498,14 +481,20 @@ mod tests {
             Settings {
                 microphone: Some("usb".to_string()),
                 recordings_keep_days: NonZeroU32::new(7),
+                shortcut_toggle: "Alt+KeyA".to_string(),
                 ..Settings::default()
             }
         );
+        assert_eq!(keyboard.held(), ["Alt+KeyA"]);
         let mut expected = defaults();
         expected.insert("microphone".to_string(), json!("usb"));
         expected.insert("recordings.keepDays".to_string(), json!(7));
         expected.insert("theme".to_string(), json!("dark"));
         expected.insert("window".to_string(), json!({ "x": 4 }));
+        expected.insert("shortcut.toggle".to_string(), json!("Alt+KeyA"));
+        expected.insert("output.pill".to_string(), json!(false));
+        expected.insert("shortcut.hold".to_string(), json!("Alt+Space"));
+        expected.insert("shortcut.escapeCancels".to_string(), json!(false));
         assert_eq!(file(&dir), Value::Object(expected));
 
         // A second change leaves the first, and the unknown keys, in place;

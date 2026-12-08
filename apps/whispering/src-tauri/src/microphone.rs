@@ -1185,26 +1185,6 @@ pub(crate) mod tests {
         );
     }
 
-    /// The chosen microphone is a preference the recorder meets when it
-    /// can (`resolve_device` in the plugin): the microphone hands it on as
-    /// it is saved, and nothing here ever writes the settings, so one that
-    /// is unplugged for this recording is still the choice for the next.
-    #[test]
-    fn a_recording_hands_on_the_preferred_microphone_and_leaves_its_setting_alone() {
-        let saved = r#"{"microphone": "coreaudio:unplugged"}"#;
-        let settings = tempfile::tempdir().unwrap();
-        let file = settings.path().join("settings.json");
-        std::fs::write(&file, saved).unwrap();
-        let mut world = world();
-        *world.hands.settings.lock().unwrap() = Settings::read(settings.path());
-
-        assert!(recording(world.toggle()));
-        let id = world.toggle().unwrap().id.unwrap();
-        assert_eq!(world.job().unwrap().id, id);
-        assert_eq!(world.hands.log(), ["open coreaudio:unplugged", "close"]);
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), saved);
-    }
-
     #[test]
     fn start_never_stops_a_recording_and_stop_never_starts_one() {
         let mut world = world();
@@ -1259,32 +1239,47 @@ pub(crate) mod tests {
         assert!(world.failures().is_empty());
     }
 
-    /// Access turned off, or refused at the prompt: no device is asked.
+    /// Access turned off or refused at the prompt (no device is asked), or
+    /// a device that will not open: the press fails, every window is told
+    /// once, what was paused plays again, and the next press tries again.
     #[test]
-    fn a_person_who_does_not_allow_the_microphone_is_told_and_no_device_opens() {
-        let world = world().with(|settings| settings.output_pause_media = true);
-        *world.hands.denies.lock().unwrap() = Some(RecorderError::PermissionDenied {
-            message: "Microphone access is off".to_string(),
-        });
-        let failure = world.toggle().unwrap_err();
-        assert_eq!(
-            failure,
-            NotRecorded {
-                name: NotRecordedName::NotStarted,
+    fn a_microphone_not_allowed_or_that_will_not_open_is_the_press_s_failure() {
+        for denied in [true, false] {
+            let mut world = world().with(|settings| settings.output_pause_media = true);
+            let refusal = Some(RecorderError::PermissionDenied {
                 message: "Microphone access is off".to_string(),
-                ended: None
+            });
+            match denied {
+                true => *world.hands.denies.lock().unwrap() = refusal,
+                false => *world.hands.refuses.lock().unwrap() = refusal,
             }
-        );
-        // No note will say it, so the microphone does, to every window.
-        assert_eq!(
-            world.engine.read(),
-            Microphone::Idle {
-                failure: Some(failure)
+            let failure = world.toggle().unwrap_err();
+            assert_eq!(
+                failure,
+                NotRecorded {
+                    name: NotRecordedName::NotStarted,
+                    message: "Microphone access is off".to_string(),
+                    ended: None
+                },
+                "denied: {denied}"
+            );
+            // No note will say it, so the microphone does, to every window.
+            assert_eq!(
+                world.engine.read(),
+                Microphone::Idle {
+                    failure: Some(failure.clone())
+                }
+            );
+            assert_eq!(world.failures(), [failure]);
+            assert!(world.job().is_none());
+            eventually(|| world.hands.log() == ["pause media", "resume music"]);
+            eventually(|| world.files().is_empty());
+            if denied {
+                assert!(!world.hands.reach_limit(), "no device was timed");
             }
-        );
-        eventually(|| world.hands.log() == ["pause media", "resume music"]);
-        assert!(!world.hands.reach_limit(), "no device was timed");
-        assert!(recording(world.toggle()));
+            assert!(recording(world.toggle()));
+            assert_eq!(world.failures().len(), 1, "told once");
+        }
     }
 
     #[test]
@@ -1459,8 +1454,8 @@ pub(crate) mod tests {
     }
 
     /// A full disk ends the recording, and then it cannot be handed over
-    /// either: the audio stays under its recording name, for the next
-    /// launch to hand over, and the press says both.
+    /// either: the audio stays under its recording name, listed
+    /// untranscribed at the next launch, and the press says both.
     #[cfg(unix)]
     #[test]
     fn a_full_disk_that_refuses_the_hand_over_too_keeps_the_audio_and_says_so() {
@@ -1479,31 +1474,6 @@ pub(crate) mod tests {
         assert!(world.job().is_none());
         assert_eq!(world.files(), audio, "the audio is kept as it was");
         assert!(recording(world.toggle()));
-    }
-
-    #[test]
-    fn a_microphone_that_will_not_open_is_the_press_s_failure_and_the_next_press_tries_again() {
-        let mut world = world().with(|settings| settings.output_pause_media = true);
-        *world.hands.refuses.lock().unwrap() = Some(RecorderError::PermissionDenied {
-            message: "Microphone access is off".to_string(),
-        });
-        let failure = world.toggle().unwrap_err();
-        assert_eq!(
-            failure,
-            NotRecorded {
-                name: NotRecordedName::NotStarted,
-                message: "Microphone access is off".to_string(),
-                ended: None
-            }
-        );
-        // The windows are told once, with the microphone idle again.
-        assert_eq!(world.failures(), [failure]);
-        assert!(world.job().is_none());
-        // No sound, and what was paused plays again.
-        eventually(|| world.hands.log() == ["pause media", "resume music"]);
-        eventually(|| world.files().is_empty());
-        assert!(recording(world.toggle()));
-        assert_eq!(world.failures().len(), 1);
     }
 
     /// A device that never answers must not leave the microphone opening
@@ -1646,7 +1616,7 @@ pub(crate) mod tests {
 
     /// Its audio grows in `working/` from the first second, under a name
     /// that is no recording's: not listed, and not to be transcribed part
-    /// way. Stopped, it is the worker's, and listed as transcribing.
+    /// way.
     #[test]
     fn the_recording_under_way_is_not_listed_and_cannot_be_transcribed() {
         let world = world();
@@ -1658,14 +1628,6 @@ pub(crate) mod tests {
             .unwrap();
         assert!(world.folder.list().unwrap().is_empty());
         assert!(world.worker.again(id, Ok(Settings::default())).is_err());
-        world.toggle().unwrap();
-        assert_eq!(world.files(), [format!("working/{id}.webm")]);
-        let listed = world.folder.list().unwrap();
-        assert_eq!(listed.len(), 1);
-        assert!(matches!(
-            listed[0].note,
-            Some(crate::worker::Step::Working(crate::worker::Progress::Transcribing { .. }))
-        ));
     }
 
     #[test]

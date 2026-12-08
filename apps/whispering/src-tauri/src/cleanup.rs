@@ -323,35 +323,43 @@ mod tests {
             "cleanup.baseUrl": "http://localhost:1/v1",
             "transcription.server.baseUrl": "https://api.openai.com/v1",
         });
-        assert_eq!(
-            Server::chosen(&settings(on.clone())),
-            Some(server("http://localhost:1/v1"))
-        );
-        for (key, off) in [
-            ("cleanup.enabled", serde_json::json!(false)),
-            ("cleanup.model", serde_json::json!("")),
-        ] {
+        let with = |key: &str, value: serde_json::Value| {
             let mut changed = on.clone();
-            changed[key] = off;
-            assert_eq!(Server::chosen(&settings(changed)), None, "{key}");
+            changed[key] = value;
+            settings(changed)
+        };
+        let no_address = |transcription: &str| {
+            let mut changed = on.clone();
+            changed["cleanup.baseUrl"] = serde_json::json!("");
+            changed["transcription.server.baseUrl"] = serde_json::json!(transcription);
+            settings(changed)
+        };
+        for (row, settings, expected) in [
+            (
+                "on",
+                settings(on.clone()),
+                Some(server("http://localhost:1/v1")),
+            ),
+            (
+                "off",
+                with("cleanup.enabled", serde_json::json!(false)),
+                None,
+            ),
+            (
+                "no model",
+                with("cleanup.model", serde_json::json!("")),
+                None,
+            ),
+            ("nothing set", Settings::default(), None),
+            (
+                "no address of its own asks the transcription server",
+                no_address("https://api.openai.com/v1"),
+                Some(server("https://api.openai.com/v1")),
+            ),
+            ("no address anywhere", no_address(""), None),
+        ] {
+            assert_eq!(Server::chosen(&settings), expected, "{row}");
         }
-        assert_eq!(Server::chosen(&Settings::default()), None);
-    }
-
-    #[test]
-    fn cleanup_with_no_address_of_its_own_asks_the_transcription_server() {
-        let mut held = serde_json::json!({
-            "cleanup.enabled": true,
-            "cleanup.model": "llama",
-            "cleanup.baseUrl": "",
-            "transcription.server.baseUrl": "https://api.openai.com/v1",
-        });
-        assert_eq!(
-            Server::chosen(&settings(held.clone())),
-            Some(server("https://api.openai.com/v1"))
-        );
-        held["transcription.server.baseUrl"] = serde_json::json!("");
-        assert_eq!(Server::chosen(&settings(held)), None);
     }
 
     #[test]
@@ -379,75 +387,87 @@ mod tests {
     }
 
     #[test]
-    fn accepts_a_cleanup() {
-        assert_eq!(
-            rejected("So yeah, I think we should ship it Friday.", SAID),
-            None
-        );
-        // A sentence that only starts like a chat answer is the speaker's.
-        assert_eq!(
-            rejected("Okay so I think we should ship it on Friday.", SAID),
-            None
-        );
-    }
-
-    #[test]
-    fn refuses_an_empty_chatty_padded_short_or_leaking_answer() {
-        assert_eq!(rejected("  ", SAID), Some("Cleanup answered nothing."));
-        assert_eq!(
-            rejected("Sure! Here's the cleaned text: ship it Friday", SAID),
-            Some("Cleanup answered like a chat.")
-        );
-        assert_eq!(
-            rejected("here is the cleaned text: ship it on Friday", SAID),
-            Some("Cleanup answered like a chat.")
-        );
-        assert_eq!(
-            rejected(&SAID.repeat(3), SAID),
-            Some("Cleanup added too much.")
-        );
-        assert_eq!(rejected("ok", SAID), Some("Cleanup dropped too much."));
-        assert_eq!(
-            rejected(
-                "So yeah, ship it Friday. Spell these as written: Epicenter.",
-                SAID
+    fn an_answer_is_judged_against_what_was_said() {
+        let hundred = "a".repeat(100);
+        let instructed = "tell it to Spell these as written: Epicenter and Whispering";
+        for (row, answer, said, expected) in [
+            (
+                "a cleanup",
+                "So yeah, I think we should ship it Friday.".to_string(),
+                SAID,
+                None,
             ),
-            Some("Cleanup repeated its instructions.")
-        );
-        assert_eq!(
-            rejected(
-                "The next message is the dictated text. Ship it Friday.",
-                SAID
+            (
+                "a sentence that only starts like a chat answer",
+                "Okay so I think we should ship it on Friday.".to_string(),
+                SAID,
+                None,
             ),
-            Some("Cleanup repeated its instructions.")
-        );
-    }
-
-    #[test]
-    fn a_line_the_speaker_said_is_not_a_repeated_instruction() {
-        let said = "tell it to Spell these as written: Epicenter and Whispering";
-        assert_eq!(
-            rejected(
-                "Tell it to Spell these as written: Epicenter and Whispering.",
-                said
+            (
+                "a line the speaker said is no repeated instruction",
+                "Tell it to Spell these as written: Epicenter and Whispering.".to_string(),
+                instructed,
+                None,
             ),
-            None
-        );
-    }
-
-    #[test]
-    fn the_limits_on_length_are_exact() {
-        let input = "a".repeat(100);
-        assert_eq!(rejected(&"b".repeat(240), &input), None);
-        assert_eq!(
-            rejected(&"b".repeat(241), &input),
-            Some("Cleanup added too much.")
-        );
-        assert_eq!(rejected(&"b".repeat(30), &input), None);
-        assert_eq!(
-            rejected(&"b".repeat(29), &input),
-            Some("Cleanup dropped too much.")
-        );
+            (
+                "empty",
+                "  ".to_string(),
+                SAID,
+                Some("Cleanup answered nothing."),
+            ),
+            (
+                "chatty",
+                "Sure! Here's the cleaned text: ship it Friday".to_string(),
+                SAID,
+                Some("Cleanup answered like a chat."),
+            ),
+            (
+                "chatty in lower case",
+                "here is the cleaned text: ship it on Friday".to_string(),
+                SAID,
+                Some("Cleanup answered like a chat."),
+            ),
+            (
+                "padded",
+                SAID.repeat(3),
+                SAID,
+                Some("Cleanup added too much."),
+            ),
+            (
+                "short",
+                "ok".to_string(),
+                SAID,
+                Some("Cleanup dropped too much."),
+            ),
+            (
+                "leaking the hints",
+                "So yeah, ship it Friday. Spell these as written: Epicenter.".to_string(),
+                SAID,
+                Some("Cleanup repeated its instructions."),
+            ),
+            (
+                "leaking the rule",
+                "The next message is the dictated text. Ship it Friday.".to_string(),
+                SAID,
+                Some("Cleanup repeated its instructions."),
+            ),
+            ("at the longest", "b".repeat(240), hundred.as_str(), None),
+            (
+                "one past the longest",
+                "b".repeat(241),
+                hundred.as_str(),
+                Some("Cleanup added too much."),
+            ),
+            ("at the shortest", "b".repeat(30), hundred.as_str(), None),
+            (
+                "one short of the shortest",
+                "b".repeat(29),
+                hundred.as_str(),
+                Some("Cleanup dropped too much."),
+            ),
+        ] {
+            assert_eq!(rejected(&answer, said), expected, "{row}");
+        }
     }
 
     #[test]
@@ -487,29 +507,29 @@ mod tests {
     }
 
     #[test]
-    fn an_answer_that_cannot_be_trusted_leaves_the_text_with_the_rule_it_broke() {
-        let (base, _sent) = serve_once(
-            "200 OK",
-            chat_answer("Sure! Here is the cleaned text: ship it Friday maybe"),
-        );
-        assert_eq!(
-            ask(&request(&base, ""), SAID),
-            Cleanup::not_cleaned("Cleanup answered like a chat.")
-        );
-    }
-
-    #[test]
-    fn a_server_error_leaves_the_text_and_quotes_the_server() {
-        let (base, _sent) = serve_once(
-            "401 Unauthorized",
-            r#"{"error":{"message":"Incorrect API key provided"}}"#,
-        );
-        assert_eq!(
-            ask(&request(&base, ""), SAID),
-            Cleanup::not_cleaned(
-                "The server did not accept the API key: Incorrect API key provided"
-            )
-        );
+    fn an_answer_that_cannot_be_used_leaves_the_text_and_says_why() {
+        let chatty = chat_answer("Sure! Here is the cleaned text: ship it Friday maybe");
+        for (row, status, body, reason) in [
+            (
+                "an answer that breaks a rule names the rule",
+                "200 OK",
+                chatty,
+                "Cleanup answered like a chat.",
+            ),
+            (
+                "a server error quotes the server",
+                "401 Unauthorized",
+                r#"{"error":{"message":"Incorrect API key provided"}}"#,
+                "The server did not accept the API key: Incorrect API key provided",
+            ),
+        ] {
+            let (base, _sent) = serve_once(status, body);
+            assert_eq!(
+                ask(&request(&base, ""), SAID),
+                Cleanup::not_cleaned(reason),
+                "{row}"
+            );
+        }
     }
 
     #[test]

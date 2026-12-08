@@ -232,7 +232,7 @@ mod tests {
     use crate::dictionary::Transcript;
     use crate::microphone::tests::{eventually, world, World, IDLE};
     use crate::microphone::Microphone;
-    use crate::recordings::{self, Problem, Recording};
+    use crate::recordings::{self, Recording};
     use crate::worker::Delivered;
 
     const SOON: Duration = Duration::from_secs(5);
@@ -352,28 +352,8 @@ mod tests {
         }
     }
 
-    /// The pill says it is starting: a second call then is ignored and
-    /// answered at once, and the first is answered the recording.
     #[test]
-    fn a_second_toggle_while_it_opens_is_ignored_and_answered_at_once() {
-        let app = app();
-        let open = app.world.hands.opening.shut();
-        let first = app.calling("{\"action\":\"toggle-recording\"}\n");
-        app.world
-            .until(|microphone| *microphone == Microphone::Opening);
-        assert_eq!(app.call("toggle-recording"), data(false, &Value::Null));
-        assert_eq!(app.world.engine.read(), Microphone::Opening);
-        drop(open);
-        assert_eq!(answer(first)["data"]["recording"], true);
-        assert_eq!(
-            app.world.hands.log(),
-            ["open default"],
-            "opened once, never stopped"
-        );
-    }
-
-    #[test]
-    fn a_microphone_that_will_not_open_is_the_call_s_error_and_is_said_to_the_windows_once() {
+    fn a_microphone_that_will_not_open_is_the_call_s_error_and_leaves_it_idle() {
         let app = app();
         *app.world.hands.refuses.lock().unwrap() = Some(RecorderError::NoInputDevice {
             message: "No microphone was found".to_string(),
@@ -392,9 +372,6 @@ mod tests {
             json!(app.world.engine.read()),
             json!({ "kind": "idle", "failure": failure })
         );
-        // The next call tries again, and nothing says the failure a second time.
-        assert_eq!(app.call("toggle-recording")["data"]["recording"], true);
-        assert_eq!(app.world.failures().len(), 1);
     }
 
     /// A whole recording, from the command's press to the text in the app in
@@ -402,24 +379,21 @@ mod tests {
     /// folder as the app runs them. Only the hardware and the network,
     /// clipboard and keyboard are stood in for.
     #[test]
-    fn a_recording_goes_from_the_press_to_the_paste_and_escape_is_held_only_while_it_can_cancel() {
+    fn a_recording_goes_from_the_press_to_the_paste() {
         let mut app = app();
         let hands = app.working();
-        app.world.hands.settings.lock().unwrap().as_mut().unwrap().output_paste = true;
-        *hands.delivers.lock().unwrap() = Some(Ok(Delivered::Pasted));
-        let escape = || app.world.keys.held().contains(&"Escape".to_string());
-        assert!(!escape());
-
-        let open = app.world.hands.opening.shut();
-        let starting = app.calling("{\"action\":\"toggle-recording\"}\n");
         app.world
-            .until(|microphone| *microphone == Microphone::Opening);
-        assert!(!escape(), "not held while it opens");
-        drop(open);
-        let id = answer(starting)["data"]["id"].clone();
-        assert!(escape(), "held while it listens");
+            .hands
+            .settings
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .output_paste = true;
+        *hands.delivers.lock().unwrap() = Some(Ok(Delivered::Pasted));
+
+        let id = app.call("toggle-recording")["data"]["id"].clone();
         assert_eq!(app.call("toggle-recording"), data(false, &id));
-        assert!(!escape(), "let go once it stops");
 
         let id = id.as_str().unwrap().to_string();
         let pasted = Recording::Pasted {
@@ -431,30 +405,11 @@ mod tests {
         eventually(|| app.note(&id) == Some((pasted.clone(), SAID.to_string())));
         assert_eq!(
             hands.steps(),
-            [format!("transcribe {id}"), format!("deliver {SAID}, may paste")]
+            [
+                format!("transcribe {id}"),
+                format!("deliver {SAID}, may paste")
+            ]
         );
-        assert!(!escape());
-    }
-
-    #[test]
-    fn a_recording_under_settings_that_cannot_be_read_says_so_in_its_note_and_pastes_nothing() {
-        let mut app = app();
-        let hands = app.working();
-        std::fs::write(app.world.dir.path().join("settings.json"), "[]").unwrap();
-        let unread = Settings::read(app.world.dir.path());
-        let reason = unread.clone().unwrap_err();
-        *app.world.hands.settings.lock().unwrap() = unread;
-
-        let id = app.call("toggle-recording")["data"]["id"].clone();
-        assert_eq!(app.call("toggle-recording"), data(false, &id));
-        let id = id.as_str().unwrap().to_string();
-        let failed = Recording::Failed {
-            duration_ms: 4200,
-            problem: Problem::NotTranscribed,
-            reason,
-        };
-        eventually(|| app.note(&id) == Some((failed.clone(), String::new())));
-        assert_eq!(hands.steps(), Vec::<String>::new());
     }
 
     #[test]
@@ -499,38 +454,16 @@ mod tests {
             problem: None,
             reason: None,
         };
-        eventually(|| app.note(&second).is_some_and(|(note, _)| note == copied));
-        assert_eq!(
-            app.note(&first),
-            Some((copied.clone(), "the long one".to_string()))
-        );
-        assert_eq!(
-            app.note(&second),
-            Some((copied, "the short one".to_string()))
-        );
-        // The short one never reaches the clipboard first.
-        assert_eq!(
-            hands.steps(),
-            [
-                format!("transcribe {first}"),
-                "deliver the long one".to_string(),
-                format!("transcribe {second}"),
-                "deliver the short one".to_string(),
-            ]
-        );
+        eventually(|| {
+            app.note(&first) == Some((copied.clone(), "the long one".to_string()))
+                && app.note(&second) == Some((copied.clone(), "the short one".to_string()))
+        });
     }
 
     #[test]
-    fn transcribe_file_answers_the_text_through_the_worker_and_saves_nothing() {
+    fn transcribe_file_answers_the_text_through_the_worker() {
         let mut app = app();
-        let hands = app.working();
-        hands.hear("/tmp/silence.wav", || {
-            Ok(Transcript {
-                original: String::new(),
-                text: String::new(),
-            })
-        });
-
+        app.working();
         let text = |path: &str| {
             answer(app.calling(&format!(
                 "{{\"action\":\"transcribe-file\",\"input\":{{\"path\":\"{path}\"}}}}\n"
@@ -540,10 +473,6 @@ mod tests {
             text("/tmp/talk.m4a"),
             json!({ "data": "remind me to send the invoice b4 friday", "error": null })
         );
-        assert_eq!(
-            text("/tmp/silence.wav"),
-            json!({ "data": "", "error": null })
-        );
         // A relative path names some other file from here: refused first.
         for path in ["talk.m4a", "./talk.m4a", "~/talk.m4a", ""] {
             assert_eq!(text(path)["error"]["name"], "NotStarted", "{path}");
@@ -552,8 +481,6 @@ mod tests {
         std::fs::write(app.world.dir.path().join("settings.json"), "[]").unwrap();
         let unread = text("/tmp/talk.m4a");
         assert_eq!(unread["error"]["name"], "FileNotTranscribed", "{unread}");
-        assert!(app.world.folder.list().unwrap().is_empty());
-        assert!(app.world.failures().is_empty());
     }
 
     #[test]

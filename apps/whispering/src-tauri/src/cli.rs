@@ -173,42 +173,63 @@ mod client {
             )
         }
 
+        /// Text prints as it is, other data as JSON and null as nothing; an
+        /// error exits 2 only when the action never began, and a connection
+        /// that closes with no answer exits 1. `None` leaves stderr unchecked.
         #[test]
-        fn text_prints_as_it_is_other_data_as_json_and_null_as_nothing() {
-            assert_eq!(
-                answered(r#"{"answer":{"data":"Hello there.","error":null}}"#),
-                ("Hello there.\n".to_string(), String::new(), 0)
-            );
-            let (out, _, code) =
-                answered(r#"{"answer":{"data":{"recording":false,"id":null},"error":null}}"#);
-            assert_eq!(out, "{\n  \"id\": null,\n  \"recording\": false\n}\n");
-            assert_eq!(code, 0);
-            assert_eq!(
-                answered(r#"{"answer":{"data":null,"error":null}}"#),
-                (String::new(), String::new(), 0)
-            );
-        }
-
-        #[test]
-        fn an_error_exits_2_only_when_the_action_never_began() {
-            let (out, err, code) = answered(
-                r#"{"answer":{"data":null,"error":{"name":"NotStarted","message":"No action"}}}"#,
-            );
-            assert_eq!(out, "");
-            assert_eq!(err, "No action\n");
-            assert_eq!(code, 2);
-            let (_, err, code) = answered(
-                r#"{"answer":{"data":null,"error":{"name":"FileNotTranscribed","message":"No model"}}}"#,
-            );
-            assert_eq!(err, "No model\n");
-            assert_eq!(code, 1);
-        }
-
-        #[test]
-        fn a_connection_that_closes_with_no_answer_exits_1() {
-            assert_eq!(answered("").2, 1);
-            assert_eq!(answered("not a frame\n").2, 1);
-            assert_eq!(answered("{\"answer\":{\"data\":1}}\n").2, 1);
+        fn an_answer_prints_its_data_or_its_error_and_exits_with_what_happened() {
+            for (row, lines, out, err, code) in [
+                (
+                    "text",
+                    r#"{"answer":{"data":"Hello there.","error":null}}"#,
+                    "Hello there.\n",
+                    Some(""),
+                    0,
+                ),
+                (
+                    "other data",
+                    r#"{"answer":{"data":{"recording":false,"id":null},"error":null}}"#,
+                    "{\n  \"id\": null,\n  \"recording\": false\n}\n",
+                    Some(""),
+                    0,
+                ),
+                (
+                    "null",
+                    r#"{"answer":{"data":null,"error":null}}"#,
+                    "",
+                    Some(""),
+                    0,
+                ),
+                (
+                    "an action that never began",
+                    r#"{"answer":{"data":null,"error":{"name":"NotStarted","message":"No action"}}}"#,
+                    "",
+                    Some("No action\n"),
+                    2,
+                ),
+                (
+                    "an action that failed",
+                    r#"{"answer":{"data":null,"error":{"name":"FileNotTranscribed","message":"No model"}}}"#,
+                    "",
+                    Some("No model\n"),
+                    1,
+                ),
+                ("no answer", "", "", None, 1),
+                ("no frame", "not a frame\n", "", None, 1),
+                (
+                    "a frame with no error",
+                    "{\"answer\":{\"data\":1}}\n",
+                    "",
+                    None,
+                    1,
+                ),
+            ] {
+                let (printed, said, exited) = answered(lines);
+                assert_eq!((printed.as_str(), exited), (out, code), "{row}");
+                if let Some(err) = err {
+                    assert_eq!(said, err, "{row}");
+                }
+            }
         }
     }
 }
@@ -222,32 +243,40 @@ mod tests {
     }
 
     #[test]
-    fn without_a_bare_first_word_the_app_opens() {
-        for line in ["", "-psn_0_12345", "--hidden", "--unknown some-file"] {
-            assert_eq!(parse(args(line)), Ok(Asked::App), "{line}");
-        }
-    }
-
-    #[test]
-    fn a_bare_first_word_is_a_call() {
-        assert_eq!(
-            parse(args("actions")),
-            Ok(Asked::Call {
-                action: "actions".into(),
-                input: None
-            })
-        );
+    fn without_a_bare_first_word_the_app_opens_and_with_one_it_is_a_call() {
         let input = r#"{"path": "/Users/me/talk.m4a"}"#;
-        assert_eq!(
-            parse(vec!["transcribe-file".to_string(), input.to_string()]),
-            Ok(Asked::Call {
-                action: "transcribe-file".into(),
-                input: Some(input.into())
-            })
-        );
-        assert!(
-            parse(args("transcribe-file a b")).is_err(),
-            "input in two arguments"
-        );
+        for (row, given, expected) in [
+            ("nothing", args(""), Some(Asked::App)),
+            (
+                "a macOS launch flag",
+                args("-psn_0_12345"),
+                Some(Asked::App),
+            ),
+            ("a flag", args("--hidden"), Some(Asked::App)),
+            (
+                "an unknown flag and a file",
+                args("--unknown some-file"),
+                Some(Asked::App),
+            ),
+            (
+                "an action",
+                args("actions"),
+                Some(Asked::Call {
+                    action: "actions".into(),
+                    input: None,
+                }),
+            ),
+            (
+                "an action and its input",
+                vec!["transcribe-file".to_string(), input.to_string()],
+                Some(Asked::Call {
+                    action: "transcribe-file".into(),
+                    input: Some(input.into()),
+                }),
+            ),
+            ("input in two arguments", args("transcribe-file a b"), None),
+        ] {
+            assert_eq!(parse(given).ok(), expected, "{row}");
+        }
     }
 }
