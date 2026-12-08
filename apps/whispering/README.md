@@ -921,16 +921,14 @@ replacements apply again so the model cannot undo them.
 - **The person gets the text without cleanup rather than a wrong rewrite.**
   Cleanup is skipped for fewer than four words, after its timeout, and when
   its answer is empty, padded, chatty, or repeats a line the app added to its
-  instructions. The text is saved before cleanup
-  starts. Refused: waiting on a slow model, which stands between the person
+  instructions. Refused: waiting on a slow model, which stands between the person
   and their clipboard.
 - **The note's body is the transcribed text; the status says whether and
-  how the person got it. `original` is the server's own words.** Search
+  how the person got it. `original` is the transcriber's own words.** Search
   finds what was pasted, and a hand edit keeps the original; a new
   transcript removes an `original` that no longer applies. The body is
-  empty until there is text, holds the text from before cleanup while
-  cleanup runs, holds text the clipboard refused (`failed`, `NotCopied`),
-  and never holds a reason or a status. Refused: a second file beside the
+  empty when there is no text, holds text the clipboard refused (`failed`,
+  `NotCopied`), and never holds a reason or a status. Refused: a second file beside the
   note.
 - **The dictionary is `dictionary.txt`, one entry per line.** The extension
   says what the parser reads. As `.md`, a bullet or a heading would invite
@@ -1082,12 +1080,6 @@ replacements apply again so the model cannot undo them.
   on a page of its own, which on one page would hold the microphone open
   whenever Settings is; and running it while the section is in view, which
   in a tall window is the same thing.
-- **A shortcut being changed lets the global shortcuts go only while it
-  reads a key.** The button stops reading on a key, Escape, a click
-  elsewhere, or when it is scrolled out of sight, and Rust holds the
-  shortcuts again then. Refused: reading for as long as the button has the
-  keyboard, which on a page that scrolls could take a key for a button no
-  longer seen.
 - **Whispering keeps its own colors, the navy it had through version 7.**
   `src/app.css` sets them: a deep blue page, cards a step lighter, borders
   a faint line. Refused: the graphite the components came with, on which
