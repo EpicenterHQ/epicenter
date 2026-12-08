@@ -3,8 +3,9 @@
 //! place a note is read or written, and `Recording` is the one definition of
 //! its front matter; TypeScript gets the type from here
 //! (`src/lib/bindings.gen.ts`). A note says only how a recording ended: the
-//! worker (`worker.rs`) writes it once, in `working/`, before it moves the
-//! pair into `recordings/`, and what it is doing meanwhile is never on disk.
+//! worker (`worker.rs`) writes it once, here in `recordings/`, before it
+//! moves the audio in beside it, and what it is doing meanwhile is never on
+//! disk. A note never leaves `recordings/`.
 //!
 //! ```txt
 //! ---
@@ -204,15 +205,14 @@ pub fn update(
     files::replace(&path, render(recording, &added, text).as_bytes()).map_err(failed)
 }
 
-/// Delete the files of the recording `id` in `dir` with `extensions`, in
-/// order (its audio before its note). One already gone is no error.
-/// Answers whether any was there.
-pub fn remove(dir: &Path, id: &str, extensions: &[&str]) -> Result<bool, String> {
+/// Delete the recording `id` in `dir`, its audio and then its note. One
+/// already gone is no error. Answers whether either was there.
+pub fn remove(dir: &Path, id: &str) -> Result<bool, String> {
     if !is_id(id) {
         return Err(format!("{id:?} is not a recording's id"));
     }
     let mut found = false;
-    for extension in extensions {
+    for extension in ["webm", "md"] {
         let name = format!("{id}.{extension}");
         match std::fs::remove_file(dir.join(&name)) {
             Ok(()) => found = true,
@@ -229,13 +229,13 @@ pub struct Listed {
     pub id: String,
     /// Milliseconds since 1970, from the id. Null for ids without a time.
     pub at: Option<i64>,
-    /// The note's front matter, or `transcribing` while it is transcribed
-    /// again (`Folder::list` in `worker.rs`). Null for audio whose note was
-    /// never written.
+    /// The note's front matter, or `transcribing` while the worker has it
+    /// (`Folder::list` in `worker.rs`). Null for audio whose note was never
+    /// written.
     pub note: Option<Step>,
     /// The transcribed text: the note's body, empty when there is none.
     pub text: String,
-    /// Whether its audio, `<id>.webm`, is there.
+    /// Whether its audio, `<id>.webm`, is in `recordings/` to play.
     pub audio: bool,
 }
 
@@ -809,14 +809,13 @@ mod tests {
     #[test]
     fn deleting_a_recording_removes_its_note_and_audio_whichever_are_there_and_says_if_any_was() {
         let dir = tempfile::tempdir().unwrap();
-        let both = ["webm", "md"];
         write(dir.path(), "a", &copied(5, None), "hello").unwrap();
         std::fs::write(dir.path().join("a.webm"), "audio").unwrap();
         std::fs::write(dir.path().join("b.webm"), "audio").unwrap();
-        assert_eq!(remove(dir.path(), "a", &both), Ok(true));
-        assert_eq!(remove(dir.path(), "b", &both), Ok(true));
-        assert_eq!(remove(dir.path(), "never", &both), Ok(false));
-        assert!(remove(dir.path(), "../a", &both).is_err());
+        assert_eq!(remove(dir.path(), "a"), Ok(true));
+        assert_eq!(remove(dir.path(), "b"), Ok(true));
+        assert_eq!(remove(dir.path(), "never"), Ok(false));
+        assert!(remove(dir.path(), "../a").is_err());
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     }
 

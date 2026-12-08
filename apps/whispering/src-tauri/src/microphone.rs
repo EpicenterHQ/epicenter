@@ -1647,7 +1647,7 @@ pub(crate) mod tests {
 
     /// Its audio grows in `working/` from the first second, under a name
     /// that is no recording's: not listed, and not to be transcribed part
-    /// way. Stopped, it is the worker's, and listed once it is finished.
+    /// way. Stopped, it is the worker's, and listed as transcribing.
     #[test]
     fn the_recording_under_way_is_not_listed_and_cannot_be_transcribed() {
         let world = world();
@@ -1660,8 +1660,13 @@ pub(crate) mod tests {
         assert!(world.folder.list().unwrap().is_empty());
         assert!(world.worker.again(id, Ok(Settings::default())).is_err());
         world.toggle().unwrap();
-        assert!(world.folder.list().unwrap().is_empty());
         assert_eq!(world.files(), [format!("working/{id}.webm")]);
+        let listed = world.folder.list().unwrap();
+        assert_eq!(listed.len(), 1);
+        assert!(matches!(
+            listed[0].note,
+            Some(crate::worker::Step::Working(crate::worker::Progress::Transcribing { .. }))
+        ));
     }
 
     #[test]
