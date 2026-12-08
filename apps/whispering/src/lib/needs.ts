@@ -7,12 +7,8 @@
  * Nothing here reads live state: a need is worded from plain data.
  */
 import type { Need } from './bindings.gen.ts';
+import { type Fix, MICROPHONE_SETTINGS, SERVER_SETTINGS } from './result.ts';
 import { sectionHref } from './settings-sections.ts';
-import {
-	type Fix,
-	MICROPHONE_SETTINGS,
-	SERVER_SETTINGS,
-} from './take-result.ts';
 
 /** A need as a person reads it. */
 type ShownNeed = {

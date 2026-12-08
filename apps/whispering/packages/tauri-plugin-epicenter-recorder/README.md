@@ -31,7 +31,7 @@ reload or closing finishes it. Whispering records this way
 | `src/webm.rs` | The WebM it is written in, a whole second at a time (`LiveWebm`), and how it is finished at Stop. |
 | `src/meter.rs` | A microphone opened for its level only, closed by its page or with it, or on its own when its stream dies or its page stops hearing it. |
 | `src/permission.rs` | Microphone access through AVFoundation, asked before any microphone opens. |
-| `src/commands.rs` | `inputs`, `open_meter` and `close_meter`, and the path checks and directory creation for a new take. |
+| `src/commands.rs` | `inputs`, `open_meter` and `close_meter`, and the path checks and directory creation for a new recording. |
 | `src/lib.rs` | The plugin, and the host's `record` and `finish`. |
 | `src/ended.rs`, `src/error.rs` | Why a capture ended on its own, and the refusals a page switches on by `name`. |
 | `../recorder/src/native/bindings.gen.ts` | TypeScript commands and types, generated from the plugin into `@epicenter/recorder`. Do not edit. |
@@ -88,12 +88,12 @@ once, and `finish`, a page leaving and the app's exit do not wait for it.
 microphone went away, permission was withdrawn, the stream failed, or the
 file could not be written. What was captured stays the host's to `finish`.
 
-## The take
+## The recording's file
 
 While it records, the recording is `recordings/<id>.webm` in the folder,
 growing a second at a time. It is created with `create_new`, so nothing
-already there is written through. Whispering leaves the take under way out
-of its library until its note is written.
+already there is written through. Whispering leaves a recording under way
+out of its library until its note is written.
 
 It is Opus in WebM from the first sample, as Safari and Chromium play it to
 the exact length:
@@ -111,7 +111,7 @@ the exact length:
   size, the Duration, and the Cues' place are left unstated (a Void holds
   each place) until the recording is finished.
 
-`finish` finishes the take in place: the last second from memory, its last
+`finish` finishes the file in place: the last second from memory, its last
 packet's padding trimmed (DiscardPadding), then the Cues, the Duration, and
 last the Segment's size, each flushed to the disk first, so a file whose
 Segment states its size is finished. It takes the same few milliseconds for

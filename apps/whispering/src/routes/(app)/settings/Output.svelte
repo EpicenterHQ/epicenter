@@ -1,6 +1,6 @@
 <!--
-	Settings' Output section. Where a finished take's text goes, and what Whispering
-	does around a take. The text always reaches the clipboard, which needs no
+	Settings' Output section. Where a finished recording's text goes, and what
+	Whispering does around a recording. The text always reaches the clipboard, which needs no
 	permission. Paste at the cursor also presses the paste keys in the app in
 	front; on a Mac that needs the Accessibility permission, and until it is
 	granted the row says so and offers the place to grant it.
@@ -29,7 +29,7 @@
 	}
 </script>
 
-<SettingsSection title="When a take is ready" level={3} description="The text is always copied to the clipboard.">
+<SettingsSection title="When a recording is ready" level={3} description="The text is always copied to the clipboard.">
 	<SettingsRow
 		label="Paste it where I am typing"
 		description="Presses the paste keys in the app in front."
@@ -50,7 +50,7 @@
 <SettingsSection title="While recording" level={3}>
 	<SettingsRow
 		label="Pause music and video"
-		description="Resumes after the take, and only if something was playing."
+		description="Resumes after recording, and only if something was playing."
 		for="pause-media"
 	>
 		<Switch
@@ -61,7 +61,7 @@
 	</SettingsRow>
 	<SettingsRow
 		label="Play start and stop sounds"
-		description="A short note as a take starts and as it ends."
+		description="A short note as recording starts and as it ends."
 		for="sounds"
 	>
 		<Switch

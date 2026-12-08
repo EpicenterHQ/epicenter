@@ -18,7 +18,7 @@
 //! read and written here and nowhere else (`settings.rs`). The global shortcuts they
 //! name are held here too, and reach the microphone from any app (`shortcuts.rs`). What dictation
 //! still needs is worked out here, for the window and for a hidden start (`needs.rs`). A second, small window floats the
-//! pill over every app while a take is under way (`pill.rs`). An audio
+//! pill over every app while a recording is under way (`pill.rs`). An audio
 //! file named by its absolute path (`audio.rs`) is transcribed by the same
 //! worker for the `whispering` command. From a terminal, the same
 //! program runs an action in the open app and prints its answer (`cli.rs`),
@@ -107,8 +107,8 @@ fn main() {
             };
             // On a Mac, closing the window leaves the app in the Dock with
             // its shortcuts working, as closing a window does there. The
-            // page lives on in the hidden window, so a take under way goes
-            // on. Elsewhere there is no Dock to bring it back from, so
+            // page lives on in the hidden window, so a recording under way
+            // goes on. Elsewhere there is no Dock to bring it back from, so
             // closing the window quits, pill and all.
             if cfg!(target_os = "macos") {
                 api.prevent_close();

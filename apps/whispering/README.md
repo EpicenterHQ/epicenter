@@ -120,11 +120,11 @@ src/
     pill/                    the pill's own window; shows what Rust says, and presses the microphone
     (app)/                   the main window (a route group: no part of any address)
       +layout.svelte         the sidebar frame; sets the real DictationView, with what Rust says dictation needs
-      +page.svelte           Home: the recorder or the first run, what dictation needs, the latest take
+      +page.svelte           Home: the recorder or the first run, what dictation needs, the latest recording
       cleanup/               Clean up: on or off, the instruction with its switches, the dictionary, the chat model; and TextFileEditor, the one editor for both files
       CommandPalette.svelte  searches grouped actions and pages with ⌘K or Ctrl+K
       navigation.ts          names and routes shared by the sidebar and the palette
-      States.svelte          development only: every state a take can show, at `/?states`
+      States.svelte          development only: every state dictation can show, at `/?states`
       recordings/            the list and the reading pane, chosen by `?id=`
       Page.svelte            a page that scrolls as one column, under its name
       PageHeader.svelte      a page's name and the line under it
@@ -132,11 +132,11 @@ src/
   lib/
     actions.ts               the window actions a screen or the palette runs by name
     dictation-view.ts        what a screen may know about dictation (`DictationView`)
-    dictation.svelte.ts      the microphone as Rust last said it, for both windows, and what the pill says once a take is over
-    take-result.ts           pure rules: the words for what became of a recording (`Recording`), or of a press that made none (`NotRecorded`)
+    dictation.svelte.ts      the microphone as Rust last said it, for both windows, and what the pill says once a recording stops
+    result.ts                pure rules: the words for what became of a recording (`Recording`), or of a press that made none (`NotRecorded`)
     needs.ts                 pure rules: the words and the fix link for each thing dictation still needs (`Need`)
     settings-sections.ts     the sections of Settings and the address of each (`/settings#microphone`)
-    take-result-samples.ts   one of every status, problem and failure, keyed by the types, for the states page
+    result-samples.ts        one of every status, problem and failure, keyed by the types, for the states page
     bindings.gen.ts          generated from `main.rs`: every command, and the types and constants Rust shares; the page's one way to call Rust
     queries.ts               the cache: TanStack Query over the commands, models, and microphones
     model-downloads.svelte.ts  how far each model download is, for any screen
@@ -150,7 +150,7 @@ src/
     transcription-server.ts  the server's address and model, and presets
 packages/                    what the app builds from, each with its own README
   recorder/                  the native recorder's TypeScript commands and types
-  tauri-plugin-epicenter-recorder/  the recorder: it writes a take's audio for the host, and meters for a page
+  tauri-plugin-epicenter-recorder/  the recorder: it writes a recording's audio for the host, and meters for a page
   transcription/             transcribe.cpp, and the models it runs
 src-tauri/src/
   cli.rs                     the program from a terminal: sends a call to the open app and prints its answer
@@ -183,8 +183,8 @@ The layers answer different questions:
 | --- | --- |
 | `bindings.gen.ts` | What can the page ask of Rust, and what is it answered? |
 | `queries.ts` | What does the screen show now, and when does it refresh? |
-| `dictation-view.ts` | What may a screen know about a take? |
-| `dictation.svelte.ts` | What did Rust last say the microphone is, and what does the pill say once a take is over? |
+| `dictation-view.ts` | What may a screen know about dictation? |
+| `dictation.svelte.ts` | What did Rust last say the microphone is, and what does the pill say once a recording stops? |
 | `microphone.rs` | Is the microphone recording, and what does this press do? |
 | `worker.rs` | What happens to a recording once it stops? |
 | `outside.rs` | What does a call from a terminal ask, and what is it answered? |
@@ -212,7 +212,7 @@ The layers answer different questions:
   A row's status is its note's and nothing else: a recording queued or in
   progress says so in its note. TypeScript reads the
   generated type, adding only that a field a status omits reads as
-  undefined (`Recording` in `take-result.ts`), so a screen reads `original`
+  undefined (`Recording` in `result.ts`), so a screen reads `original`
   without asking the status first. Refused: parsing notes or decoding
   timestamps in the page, and a status the worker lays over a row that its
   note does not say.
@@ -323,9 +323,9 @@ The layers answer different questions:
   go to a temporary file, are flushed to the disk, and are renamed over
   the old file, as a note's are; updates run one at a time. Outside the
   window, settings change by editing the file: the settings queries are
-  always stale (`queries.ts`), so the file is read again for each take,
-  when a screen opens and when the window comes back, and an edit applies
-  with no restart. A change that
+  always stale (`queries.ts`), so the file is read again for each
+  recording, when a screen opens and when the window comes back, and an
+  edit applies with no restart. A change that
   names no setting, or a value its setting cannot hold, is refused whole
   and says which.
 - **A write never drops what `settings.json` holds.** A key this version
@@ -388,10 +388,10 @@ The layers answer different questions:
   dictionary's replacements still apply to its text. Refused: a server as
   the only way, which left a new install doing nothing until an address
   and a key were typed in.
-- **The first on-device take after installing or updating Whispering lands
-  seconds late on macOS.** macOS compiles the Metal shaders that
-  transcribe.cpp ships as source. Later takes are fast because macOS caches
-  the compiled shaders, even across launches. The fix belongs in
+- **The first on-device recording after installing or updating Whispering
+  lands seconds late on macOS.** macOS compiles the Metal shaders that
+  transcribe.cpp ships as source. Later recordings are fast because macOS
+  caches the compiled shaders, even across launches. The fix belongs in
   transcribe.cpp, which can ship precompiled shaders. Refused: warming up
   the GPU at launch. It adds a command and a trigger and spends CPU time
   compiling shaders for people who never transcribe on this computer.
@@ -427,20 +427,21 @@ The layers answer different questions:
   (`Engine::press`: start, stop, toggle or cancel), the recorder's level
   and endings, and the answers of its own slow steps. Opening (the
   system's permission prompt, the device) and closing (finishing the
-  file, the first note, deleting a cancelled take) run off that task, so a
-  press while the microphone opens or closes is seen at once and leaves it
-  alone (a device has ten seconds to open), and its caller is answered what that very opening or closing
-  came to. Two presses are not left alone, because their caller would be
-  answered the opposite of what it asked: a stop while the microphone
-  opens gives up on the recording as a cancel does, since nothing has been
-  said into it, and a start while the last recording closes is refused.
-  Start never stops a recording, and stop never starts one: the
-  pill's Stop is a stop, so a click that lands just after a recording
-  ended does nothing. Every change is the event `microphone`, to every
-  window, the pill's too, and `microphone_read` answers the state to a
-  window that just loaded; the windows hold no copy, so reloading the page
-  mid-take loses nothing. Nothing of the state is on disk: after a crash
-  the microphone is idle, and what was captured is audio with no note.
+  file, the first note, deleting a cancelled recording's audio) run off
+  that task, so a press while the microphone opens or closes is seen at
+  once and leaves it alone (a device has ten seconds to open), and its
+  caller is answered what that very opening or closing came to. Two
+  presses are not left alone, because their caller would be answered the
+  opposite of what it asked: a stop while the microphone opens gives up on
+  the recording as a cancel does, since nothing has been said into it, and
+  a start while the last recording closes is refused. Start never stops a
+  recording, and stop never starts one: the pill's Stop is a stop, so a
+  click that lands just after a recording ended does nothing. Every change
+  is the event `microphone`, to every window, the pill's too, and
+  `microphone_read` answers the state to a window that just loaded; the
+  windows hold no copy, so reloading the page while the microphone listens
+  loses nothing. Nothing of the state is on disk: after a crash the
+  microphone is idle, and what was captured is audio with no note.
   Refused: queueing presses, which needed a separate queue alongside the
   microphone state; a lock around the state, which a slow open would hold
   against every press; and the state in the page, which a reload lost and
@@ -455,68 +456,69 @@ The layers answer different questions:
   state as the answer, which has no id to give once it is idle.
 - **What the last press came to rides on the two events there already
   were, and Rust keeps nothing to say it with.** The pill shows, in this
-  order: a take under way; a press that left no note (a microphone that
-  would not open, a note that could not be written), which is why the
+  order: a recording under way; a press that left no note (a microphone
+  that would not open, a note that could not be written), which is why the
   microphone is idle; and the newest recording's last step. Each rule has
   one place:
   - *A press that left no note* rides on the microphone's return to idle
     (`Microphone::Idle { failure }` in `microphone.rs`), the event that
-    press already ends in. The state holds it until the next take opens,
-    which is how a new take clears it, in every window at once. The main
-    window shows it as its banner. A window's first read of the microphone
-    drops it, so one that loads later says no old failure, and dismissing
-    it is that window's own.
-  - *A step of a take or a retry* rides on `recordings-changed`: the event
-    carries what the worker just wrote to the note (`note`), said under
-    the folder's lock, so steps arrive in the order written. The first
-    comes before the microphone says idle, so the pill goes from Saving to
-    Transcribing with nothing to wait for. Every other change (an edit,
-    the note an edit gives audio that had none, a cancelled take's audio,
-    a sweep, what a launch marks interrupted) carries no note and is no
-    step; a delete says `gone`. The pill reads no file and no list.
+    press already ends in. The state holds it until the next press opens
+    the microphone, which is how a new press clears it, in every window at
+    once. The main window shows it as its banner. A window's first read of
+    the microphone drops it, so one that loads later says no old failure,
+    and dismissing it is that window's own.
+  - *A step of a recording or a retry* rides on `recordings-changed`: the
+    event carries what the worker just wrote to the note (`note`), said
+    under the folder's lock, so steps arrive in the order written. The
+    first comes before the microphone says idle, so the pill goes from
+    Saving to Transcribing with nothing to wait for. Every other change
+    (an edit, the note an edit gives audio that had none, a cancelled
+    recording's audio, a sweep, what a launch marks interrupted) carries
+    no note and is no step; a delete says `gone`. The pill reads no file
+    and no list.
   - *The pill's whole rule* (`watchPill` in `dictation.svelte.ts`): take a
     step when its recording is the one showing or a later one, since an id
     starts with its time; show nothing for a recording an event says is
     gone. So an earlier recording that finishes later says nothing over a
     newer one, the one before a deleted recording does not take its place,
     and nothing shows when the window loads, because no event has come.
-  - *A new take clears a finished result* as it opens, and not a
-    recording still being worked on, which shows again if the take comes
-    to nothing.
+  - *A new press clears a finished result* as the microphone opens, and
+    not a recording still being worked on, which shows again if the press
+    comes to nothing.
   - *How long a result stays* is the pill's own, by its tone (below).
 
   The pill holds two things: the step showing, and which result has had
   its moment. Given up: a recording transcribed again shows on the pill
   only when no later one has shown there since the window loaded; and a
-  window that reloads mid-take shows that take from its next step.
+  window that reloads during a recording shows it from its next step.
   Refused: an `outcome` event that Rust said once and kept nowhere, which
   needed the folder to hold the latest recording's id and what was last
   said of it under a second lock, a rule for which recording was the
   latest, and a null to clear it; the pill reading the list at each
   change to find the newest note, which needed a baseline read, a queue
-  of reads and a count of them, and lost a take whose first step was read
-  by an earlier recording's event; a file or a third event for the
+  of reads and a count of them, and lost a recording whose first step was
+  read by an earlier recording's event; a file or a third event for the
   failure with no note; the main window working out the newest from the
   list and sending it to the pill, which left the pill blank while that
   window reloaded; and a command that reads the last result, which would
   say it again on every reload.
-- **A take that is opening ends at once, by a cancel or at ten seconds,
-  and nothing waits for the device.** Media is paused before the system's
-  permission prompt and the device, either of which may never answer. A
-  cancel while it opens (Escape, `whispering cancel-recording`, the
-  palette, or a stop) makes the microphone idle there and then: the music
-  plays again, Escape is let go, and nothing is said. A device that has
-  not opened ten seconds after access was allowed (`OPENING` in
+- **A microphone that is opening ends at once, by a cancel or at ten
+  seconds, and nothing waits for the device.** Media is paused before the
+  system's permission prompt and the device, either of which may never
+  answer. A cancel while it opens (Escape, `whispering cancel-recording`,
+  the palette, or a stop) makes the microphone idle there and then: the
+  music plays again, Escape is let go, and nothing is said. A device that
+  has not opened ten seconds after access was allowed (`OPENING` in
   `microphone.rs`: a Bluetooth microphone that never connects, a driver
-  that hangs) ends the take the same way, as a failure: "The microphone
+  that hangs) ends the opening the same way, as a failure: "The microphone
   did not start. Try again." Each step's answer carries its recording's
-  id, so whatever the device says after its take is over is not the next
-  take's: one that opened is closed and its audio deleted, and an error is
-  dropped, unsaid. The limit starts once microphone access is allowed:
-  the first run's prompt sits in the opening too, and a person reading it
-  takes as long as they take. A take cancelled at the prompt opens no
-  device when they allow it.
-  Within its ten seconds a device is only slow: a take started while an
+  id, so whatever the device says after its recording is over is not the
+  next one's: one that opened is closed and its audio deleted, and an
+  error is dropped, unsaid. The limit starts once microphone access is
+  allowed: the first run's prompt sits in the opening too, and a person
+  reading it takes as long as they take. A press cancelled at the prompt
+  opens no device when they allow it.
+  Within its ten seconds a device is only slow: a press made while an
   earlier one's device has yet to answer (press, Escape, press again)
   waits for that device to answer and be closed, then opens its own, and
   no failure is said. Only once a device has outlived the limit is "The
@@ -527,24 +529,25 @@ The layers answer different questions:
   system gives no way to stop an open under way. The recorder waits for a
   device off its lock, so the settings meter, a page reloading and
   quitting do not wait for it either.
-  Refused: keeping the take "opening" after a cancel until the device
-  answered, which left presses unanswered behind a device that might
-  never answer, needed a flag on the take, and let a cancelled take's
-  late error show as a failure; timing the prompt as well and wording the
-  failure to cover it, which fails a take for reading; and letting a new
-  press wait behind the stuck device for ten seconds of its own.
-- **Quitting mid-take plays the music again.** On exit the microphone
-  resumes what the take paused, waiting half a second at most, and the
-  recorder finishes the file, which the next launch lists as audio with no
-  note.
+  Refused: keeping the microphone "opening" after a cancel until the
+  device answered, which left presses unanswered behind a device that
+  might never answer, needed a flag on the press, and let a cancelled
+  press's late error show as a failure; timing the prompt as well and
+  wording the failure to cover it, which fails a press for reading; and
+  letting a new press wait behind the stuck device for ten seconds of its
+  own.
+- **Quitting while recording plays the music again.** On exit the
+  microphone resumes what the recording paused, waiting half a second at
+  most, and the recorder finishes the file, which the next launch lists as
+  audio with no note.
 - **The chosen microphone is a preference.** `microphone` in
-  `settings.json` is the id of the one to prefer. A take records from it
-  when it is connected and from the system default when it is not, and
+  `settings.json` is the id of the one to prefer. A recording is made from
+  it when it is connected and from the system default when it is not, and
   the setting is never cleared, so AirPods left in their case cost
   nothing and are used again once they are back. The recorder decides
-  this in one place as it opens a device (`resolve_device`), for a take
-  and for the microphone test in Settings alike. The picker goes on
-  showing the saved microphone as the choice, says it is not connected,
+  this in one place as it opens a device (`resolve_device`), for a
+  recording and for the microphone test in Settings alike. The picker goes
+  on showing the saved microphone as the choice, says it is not connected,
   and names the default in use. Only no microphone at all is a failure.
   The id is Core Audio's device UID (`coreaudio:<UID>`), which is meant
   to persist for a device across reconnections and restarts. A device
@@ -552,7 +555,7 @@ The layers answer different questions:
   The list of microphones is asked again when the window comes to the
   front, so the picker and a test under way follow a microphone connected while
   Whispering was behind another app.
-  Refused: failing the take when the chosen microphone is missing
+  Refused: failing the press when the chosen microphone is missing
   (`InputUnavailable`, its own wording and a link to Settings), which
   made a person who pressed the key and talked lose the words to a
   setting they had forgotten; clearing the setting on a miss, which
@@ -562,7 +565,7 @@ The layers answer different questions:
   it.** That one reading chooses the microphone, whether media pauses and
   the sounds play, and everything the worker does with the recording
   after: the transcriber, cleanup and whether to paste. Changing a setting
-  mid-take changes the next take.
+  while recording changes the next recording.
 - **The recording under way is not a recording yet.** Its audio grows in
   `recordings/` from the first second, and until it stops
   `recordings_list` leaves it out and it cannot be transcribed
@@ -574,54 +577,55 @@ The layers answer different questions:
   over all the same, with a length of 0: the decoder reads the whole
   seconds that reached the disk. Only a note that cannot be written leaves
   no recording to say so, and that is the press's failure, with why the
-  microphone ended the take when it did, even when that landed while
-  the take was closing: the note is written after the recorder has
+  microphone ended the recording when it did, even when that landed while
+  the microphone was closing: the note is written after the recorder has
   stopped. Cancel deletes the audio and hands nothing over.
-- **One worker finishes recordings one at a time, oldest first.** A take
-  that stops is handed over by its id, and one channel is the queue, so
-  a long sentence lands before the short one said after it with no
-  ordering code. A server request gives up after two
+- **One worker finishes recordings one at a time, oldest first.** A
+  recording that stops is handed over by its id, and one channel is the
+  queue, so a long sentence lands before the short one said after it with
+  no ordering code. A server request gives up after two
   minutes, its own timeout (`servers::TIMEOUT`), so a server that never
   answers holds the recordings after it no longer than that. A model on
   this computer has no timeout: it cannot be stopped part way, and must
   never run beside the next recording. Refused: transcribing side by side
-  with a thirty-second wait for the take before, which needed turns,
-  results and promises in the page; and delivering each take as its
+  with a thirty-second wait for the recording before, which needed turns,
+  results and promises in the page; and delivering each recording as its
   transcript arrives, which left the clipboard holding whichever finished
   last.
-- **One test follows a take from the press to the paste through the real
-  pieces.** In `outside.rs` it sends `toggle-recording` twice over the
-  socket, to the microphone (`Engine`), the worker (`worker::run`) and the
-  folder as the app runs them, and reads the note and when Escape is
+- **One test follows a recording from the press to the paste through the
+  real pieces.** In `outside.rs` it sends `toggle-recording` twice over
+  the socket, to the microphone (`Engine`), the worker (`worker::run`) and
+  the folder as the app runs them, and reads the note and when Escape is
   held. Only the two `Hands` are stood in for:
   the hardware and the clock, and the network, clipboard and keyboard. It
-  runs again for settings that cannot be read, and for a take made while
-  the one before is still transcribed. Refused: testing the microphone
-  only up to the queue and the worker only from a hand-made job, which
-  both pass while the handover between them is wrong.
+  runs again for settings that cannot be read, and for a recording made
+  while the one before is still transcribed. Refused: testing the
+  microphone only up to the queue and the worker only from a hand-made
+  job, which both pass while the handover between them is wrong.
 - **The text always reaches the clipboard; paste at the cursor presses
   the paste keys as well.** The clipboard is never put back as it was, so
   a paste that cannot land costs one ⌘V. On a Mac the press needs the
   Accessibility permission, and Whispering asks macOS before each paste
   and says "Copied, not pasted" when the text is copied but the paste
-  fails. The take's result gives the reason and says when cleanup failed. Nothing is
-  pasted while Whispering's own window is in front. The first time,
-  "Allow in System Settings" has macOS ask and list Whispering under
-  Accessibility, where it is otherwise not shown at all. Refused:
+  fails. The recording's result gives the reason and says when cleanup
+  failed. Nothing is pasted while Whispering's own window is in front. The
+  first time, "Allow in System Settings" has macOS ask and list Whispering
+  under Accessibility, where it is otherwise not shown at all. Refused:
   borrowing the clipboard and restoring it after the paste, which needs a
   native copy of every clipboard format and a guess at when the other app
   has read it.
-- **Media pause lasts for the take and resumes only when something was
-  playing.** Whispering uses the system's media controls. On a Mac it
+- **Media pause lasts for the recording and resumes only when something
+  was playing.** Whispering uses the system's media controls. On a Mac it
   cannot ask which app is playing, so it resumes the system's current
-  player when any app had sound going as the take began. Known: a take
-  started within a moment of the last stop sound can count Whispering's
-  own sound as playing, and resume a player the person had paused.
-- **The start and stop sounds mark the start and end of a take, and Rust
-  plays them.** The microphone says when each is due and `sounds.rs` plays
-  it: the start sound once the microphone is open, the stop sound once a
-  kept take's file is finished, and none for a cancelled take or a
-  microphone that would not open. Each note is a sine
+  player when any app had sound going as the recording began. Known: a
+  recording started within a moment of the last stop sound can count
+  Whispering's own sound as playing, and resume a player the person had
+  paused.
+- **The start and stop sounds mark the start and end of a recording, and
+  Rust plays them.** The microphone says when each is due and `sounds.rs`
+  plays it: the start sound once the microphone is open, the stop sound
+  once a kept recording's file is finished, and none for a cancelled
+  recording or a microphone that would not open. Each note is a sine
   wave made in code, played through the system's default output on a
   thread of its own, which closes the output once it has taken the whole
   note and a moment of silence after it, however late it started (three
@@ -651,7 +655,7 @@ The layers answer different questions:
   forty lines; and a toast for these, which are not what a person did.
 - **Rust says what dictation still needs, worked out afresh each time and
   stored nowhere.** `needs.rs` lists what is missing now, from one fixed
-  set (`Need`), in the order a take meets them: the shortcut is not held,
+  set (`Need`), in the order a press meets them: the shortcut is not held,
   with the system's reason; microphone access was refused; transcription
   on this computer has no model, the chosen one not downloaded or none
   chosen; a server has no address or names no model; Accessibility is off
@@ -673,7 +677,7 @@ The layers answer different questions:
   denied or restricted is a refusal, and "not determined" is a person not
   yet asked, which is no need. So a fresh install is not shown a problem
   it does not have, nothing prompts at launch, and the first press asks.
-  Elsewhere there is no decision to read, and a refusal is the take's
+  Elsewhere there is no decision to read, and a refusal is the press's
   failure. macOS asks only once, so the fix is the switch in System
   Settings: the need links to the Microphone section of Settings, whose first row
   says so and opens it there (`microphone_allow`), as the Output row does
@@ -684,30 +688,31 @@ The layers answer different questions:
   knew nothing while the window was closed and left a refused shortcut on
   one settings row; a stored "set up" flag, which can disagree with the
   disk; asking for the microphone at launch to find out; and a need for
-  a missing API key, since a server on this computer takes none, a take
-  that lacks one fails with a note that says so, and reading the Keychain
-  each time the window comes to the front can make the system prompt.
+  a missing API key, since a server on this computer takes none, a
+  recording that lacks one fails with a note that says so, and reading the
+  Keychain each time the window comes to the front can make the system
+  prompt.
 - **Whether Whispering opens at login is the system's to remember.** The
   switch asks the system and changes it there; nothing in `settings.json`
   repeats it, so the two cannot disagree.
-- **Escape cancels a take, and is held only while one opens or records.**
-  Outside a take Whispering does not hold the key, so Escape is every
-  other app's. The microphone says at each change of its state whether a
-  cancel would throw something away, and that alone holds Escape and lets
-  it go, so every way out of a take (a stop, a cancel, a microphone that
-  will not open or is unplugged) lets it go. Escape alone cannot be the
-  shortcut that starts and stops, and its row says so.
-  Refused: a cancel chord held all the time, one more shortcut to learn
-  for something only ever wanted during a take; and a setting to turn
-  Escape off (`shortcut.escapeCancels`, removed in version 8), a switch
-  for a key that is only taken while there is a take to cancel, which
-  every reader of the shortcuts then had to ask about.
+- **Escape cancels a recording, and is held only while the microphone
+  opens or listens.** Otherwise Whispering does not hold the key, so
+  Escape is every other app's. The microphone says at each change of its
+  state whether a cancel would throw something away, and that alone holds
+  Escape and lets it go, so every way out of a recording (a stop, a
+  cancel, a microphone that will not open or is unplugged) lets it go.
+  Escape alone cannot be the shortcut that starts and stops, and its row
+  says so. Refused: a cancel chord held all the time, one more shortcut to
+  learn for something only ever wanted while recording; and a setting to
+  turn Escape off (`shortcut.escapeCancels`, removed in version 8), a
+  switch for a key that is only taken while there is a recording to
+  cancel, which every reader of the shortcuts then had to ask about.
 - **The language dictated in is one setting, sent to whatever takes it.**
   `transcription.language` is a two-letter code or empty to detect; it
   reaches a Whisper model and a server, and Parakeet ignores it.
-- **One shortcut starts a take and stops it, and a key coming up means
-  nothing.** `settings.json` names its chord (`shortcut.toggle`). Rust
-  holds it and sends each press straight to the microphone
+- **One shortcut starts a recording and stops it, and a key coming up
+  means nothing.** `settings.json` names its chord (`shortcut.toggle`).
+  Rust holds it and sends each press straight to the microphone
   (`Engine::key`): a press starts, the next stops, and one while the
   microphone opens or closes is left alone. A new shortcut is refused when
   it would be lost to typing: a key that types needs Control or Command,
@@ -717,7 +722,7 @@ The layers answer different questions:
   (`shortcut.hold`, removed in version 8), a second chord that recorded
   while it was down. It made every key's release matter, and with it a
   rule for a hold let go too soon, a second chord that could collide with
-  the first, a take that had to remember which key started it so the
+  the first, a recording that had to remember which key started it so the
   other's release could be ignored, and shortcuts that could not be let go
   and held again while a key was down. A press to start and a press to
   stop says the same thing with one key. Also refused: the Fn key or a
@@ -741,7 +746,7 @@ The layers answer different questions:
   Escape is not left held by one failure. The cost: a shortcut edited in `settings.json` by hand is held from
   the next settings change made in the app, or the next launch, not when
   the window comes back. Every other setting edited by hand still applies
-  to the next take.
+  to the next recording.
   Refused: the main window's layout reading the settings, working out the
   keys and Escape, and naming them for Rust to hold (`shortcuts_set`),
   which left no shortcut until that page had loaded and wrote in the page
@@ -753,9 +758,9 @@ The layers answer different questions:
 ### Cleanup
 
 The dictionary supplies hints to the transcription server and applies its
-replacements to the transcript before Whispering saves it. The cleanup model
-then gets more time for longer takes, up to 15 seconds. The replacements
-apply again so the model cannot undo them.
+replacements to the transcript before Whispering saves it. The cleanup
+model then gets more time for longer recordings, up to 15 seconds. The
+replacements apply again so the model cannot undo them.
 
 - **Everything after the microphone is Rust's.** A transcription
   (`servers.rs`, `local.rs`) reads `dictionary.txt` itself, sends its words
@@ -859,71 +864,79 @@ apply again so the model cannot undo them.
 
 ### Screens
 
-- **A main-window screen reads dictation and changes a take through one
-  `DictationView` from context.** The recording detail asks Rust to
-  transcribe a saved take again (`recording_transcribe`); deleting one cancels it in Rust.
-  The view's `take()` is the microphone as Rust last said it is, with its
-  level and whether it hears only silence while it listens; the shortcuts
-  never pass through the page. `actions.ts` holds the window actions: each
-  takes no input, and a screen or the palette runs it by name through
-  `perform`, which answers nothing. Two of them press the microphone, the
-  same press the pill, the shortcuts and the `whispering` command make in
-  Rust. The third asks Rust to copy the newest recording's text through
-  `recording_copy_latest`. If the list is empty or that recording has no
-  text, the palette says so. Rust uses the clipboard plugin for this and
-  for dictation delivery. The command palette lists
-  every window action and links to Home, Recordings, Settings and the
-  settings sections. Its titles, icons and groups live in its palette
-  table, which does not compile until a new window action has a row.
-  Refused: screens importing the live `dictation.svelte.ts` module, which
-  couples their display to a real microphone; a runner in the page that
-  found an action by name and checked its input against a schema, which
-  existed to answer the `whispering` command and checked nothing for
+- **A main-window screen reads dictation and changes a recording through
+  one `DictationView` from context.** The recording detail asks Rust to
+  transcribe a saved recording again (`recording_transcribe`); deleting
+  one cancels it in Rust. The view's `microphone()` is the microphone as
+  Rust last said it is, with its level and whether it hears only silence
+  while it listens; the shortcuts never pass through the page.
+  `actions.ts` holds the window actions: each takes no input, and a screen
+  or the palette runs it by name through `perform`, which answers nothing.
+  Two of them press the microphone, the same press the pill, the shortcuts
+  and the `whispering` command make in Rust. The third asks Rust to copy
+  the newest recording's text through `recording_copy_latest`. If the list
+  is empty or that recording has no text, the palette says so. Rust uses
+  the clipboard plugin for this and for dictation delivery. The command
+  palette lists every window action and links to Home, Recordings,
+  Settings and the settings sections. Its titles, icons and groups live in
+  its palette table, which does not compile until a new window action has
+  a row. Refused: screens importing the live `dictation.svelte.ts` module,
+  which couples their display to a real microphone; a runner in the page
+  that found an action by name and checked its input against a schema,
+  which existed to answer the `whispering` command and checked nothing for
   actions that take no input; and forms the palette built from an
   action's input schema, which showed setting keys to a person, repeated
   the settings screens, and asked for a file's path typed out.
-- **Results show with the take, where they can be read again.** Home's
-  Latest card, the list row and the reading pane show the result from
-  `recordings_list`. The worker emits `recordings-changed` with an id or,
-  for a retention sweep, once with no id, and the screens fetch the list
-  again; the note the event carries is the pill's alone. A row with no text leads with the result's words and icon.
-  Results survive a restart in the note. Audio with no note says "No
-  transcript". "Use original" is offered where cleanup changed the text.
-  The pill shows the newest recording's last step. A failure with no
-  note shows on the pill and in a banner until dismissed or the next take. That failure carries a name,
-  the cause's message and any microphone ending. A take that found no
-  microphone at all links to the microphone's settings.
-  A clean delivery leaves the pill in under a second, one that went out another
-  way than asked or a take with nothing to transcribe in six seconds, and a failed step stays
-  until clicked or the next take. The pill is at most 256 pixels wide.
-  Whispering's own reasons fit there. A server's error can be cut.
-  Clicking opens the recording or fix, where the full reason can be read.
-  `showResult` in `take-result.ts` gives each result its words, tone, reason
-  and fix. In the window only the icon carries the tone.
-  Toasts are for actions clicked in the main window, such as copying from
-  the palette and saving settings. Refused: toasting outcomes, which
+- **Results show with the recording, where they can be read again.**
+  Home's Latest card, the list row and the reading pane show the result
+  from `recordings_list`. The worker emits `recordings-changed` with an id
+  or, for a retention sweep, once with no id, and the screens fetch the
+  list again; the note the event carries is the pill's alone. A row with
+  no text leads with the result's words and icon. Results survive a
+  restart in the note. Audio with no note says "No transcript". "Use
+  original" is offered where cleanup changed the text. The pill shows the
+  newest recording's last step. A failure with no note shows on the pill
+  and in a banner until dismissed or the next press. That failure carries
+  a name, the cause's message and any microphone ending. A press that
+  found no microphone at all links to the microphone's settings. A clean
+  delivery leaves the pill in under a second, one that went out another
+  way than asked or a recording with nothing to transcribe in six seconds,
+  and a failed step stays until clicked or the next press. The pill is at
+  most 256 pixels wide. Whispering's own reasons fit there. A server's
+  error can be cut. Clicking opens the recording or fix, where the full
+  reason can be read. `showResult` in `result.ts` gives each result its
+  words, tone, reason and fix. In the window only the icon carries the
+  tone. Toasts are for actions clicked in the main window, such as copying
+  from the palette and saving settings. Refused: toasting outcomes, which
   repeats the pill or goes unseen while the main window is hidden; and
-  keeping the recording's result only in memory, which loses it on restart.
+  keeping the recording's result only in memory, which loses it on
+  restart.
 - **A shown reason is one short sentence, and the banner is at most two
   lines.** A result is a title and at most one reason, short enough for
-  one line at the banner's width (about 60 characters). `take-result.ts` holds each
+  one line at the banner's width (about 60 characters). `result.ts` holds each
   result's title, the status's name and what its problem adds to it, and the
   reason under it is the recording's `reason`, the cause's own message,
   or ours for a problem that has none, such as the microphone's. A
-  recording has one problem and so one reason. When the microphone ended a take and
-  saving the recording then failed, the reason is the
+  recording has one problem and so one reason. When the microphone ended a
+  recording and saving it then failed, the reason is the
   microphone's cause alone. "Audio kept" is true there too: the recorder never
-  deletes what reached the disk, so the take stays as audio with no note.
-  Text Whispering does not word
+  deletes what reached the disk, so the recording stays as audio with no
+  note. Text Whispering does not word
   (a server's or the system's error) can run longer: the banner cuts it
   to its one line, whole on hover, and the row and reading pane wrap it.
   Refused: joining every reason into a paragraph, which made a three-line
   banner that read choppily.
-- **Every state a take can show is one development page, drawn from
+- **Whispering's words are the microphone, the press and the recording**
+  (2026-12-07). The microphone is what is happening now: idle, opening,
+  listening or closing. A press is what starts and stops it, and may come
+  to nothing. A recording is what a press makes and keeps, the audio and
+  its note, including one still under way. Refused: "take", a third word
+  that slid between the live microphone and the saved recording.
+- **Every state dictation can show is one development page, drawn from
   plain data.** `States.svelte` gives the real `Pill`, `ResultAlert` and
-  `RecordingRow` the samples in `take-result-samples.ts`, whose tables are
+  `RecordingRow` the samples in `result-samples.ts`, whose tables are
   keyed by status, the names of the failures that make no
-  recording and the steps of a take, so a new one does not compile
+  recording, and a recording's steps, so a new one does not compile
   until it has a sample and is then on the page. Which problems each status
   is shown with is that table's own list of what the worker writes. It needs no microphone
   and no made-up dictation, because `showResult` and the pill's drawing
@@ -961,12 +974,12 @@ apply again so the model cannot undo them.
   which was built and cost a scroll listener, measuring and a padded last
   section for a mark the headings already give.
 - **The microphone is tested by a button, never by opening Settings.**
-  The Level row's Test opens the microphone a take would use and shows its
-  level; Stop closes it. The test also ends when a recording starts, when
-  the window is no longer in front, and on leaving Settings, so the
-  system's microphone light is on only while a person watches the bars.
-  Refused: the meter running whenever its section shows, as it did on a
-  page of its own, which on one page would hold the microphone open
+  The Level row's Test opens the microphone a recording would use and
+  shows its level; Stop closes it. The test also ends when a recording
+  starts, when the window is no longer in front, and on leaving Settings,
+  so the system's microphone light is on only while a person watches the
+  bars. Refused: the meter running whenever its section shows, as it did
+  on a page of its own, which on one page would hold the microphone open
   whenever Settings is; and running it while the section is in view, which
   in a tall window is the same thing.
 - **A shortcut being changed lets the global shortcuts go only while it
@@ -991,23 +1004,45 @@ apply again so the model cannot undo them.
   scrolls its list and its reading pane. Refused: sizing the frame with a
   viewport unit and giving each page its own `<main>` and scroll classes,
   which let the document scroll under the page and showed two scrollbars.
+- **A change of page is the browser's view transition, and only what both
+  pages show moves** (2026-12-07). `onNavigate` in the main window's
+  layout runs each navigation inside `document.startViewTransition`. A
+  page's name (`page-title`, in `PageHeader`) and the newest three recordings,
+  which Home's Latest card and the top of Recordings both list, move to
+  their new place; the rest of the window cross-fades, in 200 ms because
+  the window takes no clicks while it runs. A row carries its recording's name
+  only when told to `travel`, so Recordings names three rows however long
+  its list is, and no name is on a page twice. A new hash or `?id=` on the
+  same page does not animate: a section in Settings is the page's own
+  smooth scroll, and opening a recording, or stepping through the list
+  with the arrow keys, would hold the window still for each step. Arriving
+  at a section from another page does not animate either, since the page
+  is already scrolling to it. A webview without the API, and a person who
+  asks for less motion, get the next page at once. A moving piece is drawn
+  without its scroll area's edge, so a newest row scrolled out of the
+  list, or a title scrolled off the top, slides in from beyond it.
+  Refused: a transition library, a component wrapping each page, or
+  timing set per page; a name on every row in Recordings, thousands of
+  names for the three that can match; and taking the name off whatever is
+  scrolled out of sight before each change, more code than that edge is
+  worth.
 - **Every page opens with its name and one line about it, and a setting
   is a row in a card.** `SettingsSection` is a heading over one card (a
   smaller one, or none, under a section's own heading in Settings);
   `SettingsRow` puts what a setting is on the left and its control on the
   right, with a switch for on or off. Refused: forms of stacked fields
   straight on the page, which gave each settings page its own shape.
-- **Home is three numbers, the recorder in a card, and the latest takes.**
-  The numbers (days, words, words a minute) are counted from the
-  recordings each time, and show once there is a word. Under the recorder,
-  one line names what transcribes, says whether takes are cleaned up and
-  by what model, and that the text is copied: "Parakeet on this computer ·
-  Cleaned up by gpt-4o-mini · Copies to the clipboard". The first part
-  links to Settings' Transcription section and the second to Clean up.
-  While dictation needs something, the needs take the first part's place
-  and the line says only the clean-up part. Refused: a line each for
-  transcription and cleanup with a "Change" and an "Edit" link, two grey
-  lines for one fact about a take.
+- **Home is three numbers, the recorder in a card, and the latest
+  recordings.** The numbers (days, words, words a minute) are counted from
+  the recordings each time, and show once there is a word. Under the
+  recorder, one line names what transcribes, says whether recordings are
+  cleaned up and by what model, and that the text is copied: "Parakeet on
+  this computer · Cleaned up by gpt-4o-mini · Copies to the clipboard".
+  The first part links to Settings' Transcription section and the second
+  to Clean up. While dictation needs something, the needs take the first
+  part's place and the line says only the clean-up part. Refused: a line
+  each for transcription and cleanup with a "Change" and an "Edit" link,
+  two grey lines for one fact about a recording.
 - **A setting saves itself, except a server's three fields.** A switch,
   a choice in a list and the shortcut are written as they change. The
   instruction and the dictionary are written a moment after typing stops
@@ -1018,10 +1053,10 @@ apply again so the model cannot undo them.
   and the two files' writes reach Rust in the order made. The two server
   forms (transcription, and clean up's model) keep a Save button: an
   address, a model and a key only work together, the key goes to the
-  Keychain, and half of them written as typed would send the next take to
-  a server that is not there. Refused: a Save button under each text box,
-  which left a ticked box unsaved until a second click; and a toast for
-  each write, which is noise at every pause.
+  Keychain, and half of them written as typed would send the next
+  recording to a server that is not there. Refused: a Save button under
+  each text box, which left a ticked box unsaved until a second click; and
+  a toast for each write, which is noise at every pause.
 - **Clean up is one page of its own, beside Home and Recordings.** From
   the top: the on and off switch with the model and its server's host, the
   instruction with its switches and style, the dictionary, and last the
@@ -1076,11 +1111,11 @@ apply again so the model cannot undo them.
   sends. Refused: an always-on-top window that activates on every click,
   a second copy of dictation, and focus steps in the page that needed
   window permissions.
-- **Recordings is a list and a reading pane, and the address names the open
-  one.** Search shows the words around each match; "Needs attention" gathers
-  takes with no text. Refused: v7's table, whose columns (title, subtitle,
-  transformation output) no longer exist, and a feed of inline editors,
-  which leaves no room to read or to move with the keys.
+- **Recordings is a list and a reading pane, and the address names the
+  open one.** Search shows the words around each match; "Needs attention"
+  gathers recordings with no text. Refused: v7's table, whose columns
+  (title, subtitle, transformation output) no longer exist, and a feed of
+  inline editors, which leaves no room to read or to move with the keys.
 
 ### Cache
 

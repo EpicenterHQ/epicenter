@@ -12,14 +12,26 @@
 	"No transcript". Where cleanup changed the
 	text, Home's lines offer the original beside Copy; in Recordings the
 	reading pane does.
+
+	A row told to `travel` carries its recording's view-transition name, so
+	on a change of page it moves to the same recording on the next one. Home names its
+	three; Recordings names only those three of its rows, so a page holds
+	each name once and a long list costs nothing.
 -->
+<script lang="ts" module>
+	/** The view-transition name of the recording `id`, the same on every page. An id is letters, digits, `-` and `_`, so it needs no escaping. */
+	export function travelName(id: string) {
+		return `recording-${id}`;
+	}
+</script>
+
 <script lang="ts">
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { CopyButton } from '#lib/components/ui/copy-button/index.ts';
 	import { Spinner } from '#lib/components/ui/spinner/index.ts';
 	import { cn } from '#lib/components/ui/utils.ts';
 	import { excerpt, formatDuration } from '#lib/feed.ts';
-	import { type Listed, showResult } from '#lib/take-result.ts';
+	import { type Listed, showResult } from '#lib/result.ts';
 	import ToneIcon from '../ToneIcon.svelte';
 
 	let {
@@ -27,6 +39,7 @@
 		query = '',
 		selected = false,
 		copy = false,
+		travel = false,
 		class: className,
 	}: {
 		recording: Listed;
@@ -35,11 +48,13 @@
 		selected?: boolean;
 		/** Offer Copy at the end of the line, and the original where cleanup changed the text. */
 		copy?: boolean;
+		/** Carry the recording's view-transition name: only for a recording that Home and Recordings both show. */
+		travel?: boolean;
 		class?: string;
 	} = $props();
 
 	const shown = $derived(recording.note && showResult(recording.note));
-	/** What is worth saying about a take that is over: one that went wrong, or another way than asked. */
+	/** What is worth saying about a recording that is over: one that went wrong, or another way than asked. */
 	const noted = $derived(shown && shown.tone !== 'busy' && shown.tone !== 'good' ? shown : undefined);
 	const time = $derived(
 		recording.at === null ? recording.id : new Date(recording.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }),
@@ -48,7 +63,10 @@
 	const length = $derived(recording.note?.durationMs ? formatDuration(recording.note.durationMs) : '');
 </script>
 
-<div class={cn('flex flex-col gap-1 rounded-md px-3 py-2 text-sm hover:bg-muted', selected && 'bg-muted', className)}>
+<div
+	class={cn('flex flex-col gap-1 rounded-md px-3 py-2 text-sm hover:bg-muted', selected && 'bg-muted', className)}
+	style:view-transition-name={travel ? travelName(recording.id) : undefined}
+>
 	<div class="flex items-center gap-3">
 		<a
 			href="/recordings?id={encodeURIComponent(recording.id)}"
@@ -67,7 +85,7 @@
 					{/each}
 				</span>
 			{:else if noted}
-				<!-- With no text, what became of the take is the line. -->
+				<!-- With no text, what became of the recording is the line. -->
 				<span class="flex items-center gap-2 self-center font-medium">
 					<ToneIcon tone={noted.tone} class="size-4" />
 					{noted.label}

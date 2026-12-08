@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { type Recording, showFailure, showResult } from './take-result';
+import { type Recording, showFailure, showResult } from './result';
 
 const SETTINGS = {
 	label: 'Set up transcription',
@@ -124,7 +124,7 @@ test('a transcription failure Settings can repair names what is missing and link
 	).toBeUndefined();
 });
 
-test('a take that made no recording is bad, named for the step, and gives its own message', () => {
+test('a press that made no recording is bad, named for the step, and gives its own message', () => {
 	expect(
 		showFailure({
 			name: 'NotStarted',

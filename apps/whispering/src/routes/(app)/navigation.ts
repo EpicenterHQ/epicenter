@@ -16,7 +16,7 @@ export const SETTINGS_PAGE = {
 	icon: SettingsIcon,
 };
 
-/** Pages a release does not have: every state a take can show, drawn from made-up data. */
+/** Pages a release does not have: every state a recording can show, drawn from made-up data. */
 export const DEV_PAGES = import.meta.env.DEV
 	? [{ label: 'Every state', href: '/?states', icon: FlaskConicalIcon }]
 	: [];

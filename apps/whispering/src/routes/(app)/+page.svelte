@@ -1,9 +1,9 @@
 <!--
 	Home: how much has been dictated, once there is any; the recorder, or
 	the first-run panel while the chosen model is not downloaded; anything
-	dictation still needs, or one line naming what transcribes, whether takes
-	are cleaned up and where the text goes; and what you said last, to read and copy again, with the two takes before it. Each
-	says what became of its take when that needs saying. Finding an older one is Recordings' job.
+	dictation still needs, or one line naming what transcribes, whether recordings
+	are cleaned up and where the text goes; and what you said last, to read and copy again, with the two recordings before it. Each
+	says what became of it when that needs saying. Finding an older one is Recordings' job.
 -->
 <script lang="ts">
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -14,12 +14,12 @@
 	import { modelDownloads } from '#lib/model-downloads.svelte.ts';
 	import { modelsQueries, recordingsQueries, settingsQueries } from '#lib/queries.ts';
 	import { sectionHref } from '#lib/settings-sections.ts';
-	import { showResult } from '#lib/take-result.ts';
+	import { showResult } from '#lib/result.ts';
 	import FirstRun from './FirstRun.svelte';
 	import NeedsLine from './NeedsLine.svelte';
 	import Page from './Page.svelte';
 	import RecorderPanel from './RecorderPanel.svelte';
-	import RecordingRow from './RecordingRow.svelte';
+	import RecordingRow, { travelName } from './RecordingRow.svelte';
 	import ResultAlert from './ResultAlert.svelte';
 
 	const dictation = getDictation();
@@ -44,10 +44,10 @@
 
 	/**
 	 * The model to download first: the chosen one, while it is missing and
-	 * nothing records. A take started by the shortcut still shows the recorder.
+	 * nothing records. A recording started by the shortcut still shows the recorder.
 	 */
 	const missing = $derived(
-		dictation.take().kind === 'idle' && dictation.needs().some((need) => need.need === 'model')
+		dictation.microphone().kind === 'idle' && dictation.needs().some((need) => need.need === 'model')
 			? models.data?.find((model) => model.id === chosen?.model)
 			: undefined,
 	);
@@ -123,7 +123,7 @@
 			</div>
 
 			{#if latest.text && latestShown?.tone !== 'busy'}
-				<div class="flex flex-col gap-2 px-4">
+				<div class="flex flex-col gap-2 px-4" style:view-transition-name={travelName(latest.id)}>
 					<p class="line-clamp-4 text-base leading-relaxed">{latest.text}</p>
 					{#if latestShown && latestShown.tone !== 'good'}<ResultAlert shown={latestShown} />{/if}
 					<div class="flex items-center gap-2 text-xs text-muted-foreground">
@@ -139,13 +139,13 @@
 					</div>
 				</div>
 			{:else}
-				<RecordingRow recording={latest} />
+				<RecordingRow recording={latest} travel />
 			{/if}
 
 			{#if recent.length > 1}
 				<div class="flex flex-col border-t px-1 pt-2">
 					{#each recent.slice(1) as recording (recording.id)}
-						<RecordingRow {recording} copy />
+						<RecordingRow {recording} copy travel />
 					{/each}
 				</div>
 			{/if}

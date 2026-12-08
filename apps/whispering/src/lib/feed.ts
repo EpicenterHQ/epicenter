@@ -46,9 +46,9 @@ export function groupByDay<T extends { at: number | null }>(
 }
 
 /**
- * How much has been dictated: the days with a take, the words in every
- * transcript, and the pace. The pace counts only takes that have both text
- * and a length, and is undefined until one does.
+ * How much has been dictated: the days with a recording, the words in
+ * every transcript, and the pace. The pace counts only recordings that have
+ * both text and a length, and is undefined until one does.
  */
 export function usage(
 	recordings: {

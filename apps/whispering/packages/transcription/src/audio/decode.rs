@@ -232,7 +232,7 @@ fn decode_via_libopus(
         let packet = match format.next_packet() {
             Ok(Some(p)) => p,
             Ok(None) => break,
-            // A take a crash cut off mid-write ends in a torn block, which the
+            // A recording a crash cut off mid-write ends in a torn block, which the
             // WebM reader reports as an unexpected end of file: the audio ends
             // at the last whole block. A finished file that lost its end never
             // reaches here; the reader refuses a Segment whose stated size runs

@@ -33,7 +33,7 @@ pub fn replace(path: &Path, contents: &[u8]) -> std::io::Result<()> {
     std::fs::rename(&temporary, path)
 }
 
-/// The folder in the data directory where the recorder writes each take.
+/// The folder in the data directory where the recorder writes each recording.
 const RECORDINGS: &str = "recordings";
 
 /// The `recordings/` folder.

@@ -4,8 +4,8 @@
 	(`VoiceWave`). Under it, one sentence says what to do now; recording,
 	the light turns red and brightens with the voice, the clock takes the
 	sentence's place, and a Stop button appears. A strip under that holds
-	the microphone it records from. What became of a take is on its
-	recording, below the card.
+	the microphone it records from. What became of a recording is on
+	its row, below the card.
 -->
 <script lang="ts">
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -21,11 +21,11 @@
 
 	const dictation = getDictation();
 	const { perform } = dictation;
-	const take = $derived(dictation.take());
+	const microphone = $derived(dictation.microphone());
 	const shortcut = $derived(dictation.shortcut());
-	const busy = $derived(take.kind === 'opening' || take.kind === 'closing');
-	const live = $derived(take.kind === 'listening');
-	const level = $derived(take.kind === 'listening' ? take.level : 0);
+	const busy = $derived(microphone.kind === 'opening' || microphone.kind === 'closing');
+	const live = $derived(microphone.kind === 'listening');
+	const level = $derived(microphone.kind === 'listening' ? microphone.level : 0);
 </script>
 
 <section
@@ -60,9 +60,9 @@
 		</VoiceWave>
 
 		<div class="flex min-h-16 flex-col items-center gap-1.5" role="status">
-			{#if take.kind === 'listening'}
-				<Elapsed since={take.startedAt} class="text-3xl leading-none font-semibold tabular-nums" />
-				{#if take.silent}
+			{#if microphone.kind === 'listening'}
+				<Elapsed since={microphone.startedAt} class="text-3xl leading-none font-semibold tabular-nums" />
+				{#if microphone.silent}
 					<p class="text-sm text-destructive">No sound from the microphone. Is it muted?</p>
 				{:else}
 					<p class="text-sm text-muted-foreground">
@@ -76,7 +76,7 @@
 			{:else if busy}
 				<p class="flex items-center gap-2 text-2xl font-semibold">
 					<Spinner class="size-4 text-muted-foreground" />
-					{take.kind === 'opening' ? 'Starting the microphone' : 'Saving the recording'}
+					{microphone.kind === 'opening' ? 'Starting the microphone' : 'Saving the recording'}
 				</p>
 			{:else}
 				{#if shortcut}
@@ -93,7 +93,7 @@
 			{/if}
 		</div>
 
-		{#if take.kind === 'listening'}
+		{#if microphone.kind === 'listening'}
 			<Button
 				variant="outline"
 				size="sm"
@@ -107,6 +107,6 @@
 	</div>
 
 	<div class="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t px-3 py-1.5">
-		<MicrophoneSelect compact disabled={take.kind !== 'idle'} />
+		<MicrophoneSelect compact disabled={microphone.kind !== 'idle'} />
 	</div>
 </section>

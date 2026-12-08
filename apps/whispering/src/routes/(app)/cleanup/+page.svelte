@@ -1,6 +1,6 @@
 <!--
 	Clean up: everything about it on one page. Whether a chat model cleans
-	up each take; what it is told; the dictionary; and last, since it is set
+	up each recording; what it is told; the dictionary; and last, since it is set
 	once, the chat model, its server and its key.
 
 	The instruction text is the only setting. The checkboxes and the style
@@ -147,13 +147,13 @@
 
 <Page
 	title="Clean up"
-	description="A chat model fixes each take before you get it. It is skipped for fewer than four words and when it takes too long; you can always copy the original."
+	description="A chat model fixes each recording before you get it. It is skipped for fewer than four words and when it takes too long; you can always copy the original."
 >
 	{#if settings.data}
 		{#if saved}
 			<div class="overflow-hidden rounded-xl bg-card text-card-foreground shadow-xs ring-1 ring-foreground/10">
 				<SettingsRow
-					label="Clean up each take"
+					label="Clean up each recording"
 					description="{saved}{host ? ` at ${host}` : ', with no server to ask: give it one below'}"
 					for="cleanup-on"
 				>

@@ -43,7 +43,7 @@ static WRITING: Mutex<()> = Mutex::new(());
 /// What `settings.json` holds, every key at its value or its default.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct Settings {
-    /// Where Whispering transcribes a take.
+    /// Where Whispering transcribes a recording.
     #[serde(rename = "transcription.provider")]
     pub transcription_provider: Provider,
     /// The model ID from the on-device model catalog.
@@ -58,9 +58,9 @@ pub struct Settings {
     /// The transcription model name used by the server.
     #[serde(rename = "transcription.server.model")]
     pub transcription_server_model: String,
-    /// The ID of the microphone to prefer. A take uses it when it is connected and the system default when it is not. Leave it empty for the system default.
+    /// The ID of the microphone to prefer. A recording uses it when it is connected and the system default when it is not. Leave it empty for the system default.
     pub microphone: Option<String>,
-    /// The keys that start and stop a take from any app. Empty is off.
+    /// The keys that start and stop recording from any app. Empty is off.
     #[serde(rename = "shortcut.toggle")]
     pub shortcut_toggle: String,
     /// Paste the finished transcript at the cursor after copying it.
@@ -69,10 +69,10 @@ pub struct Settings {
     /// Pause music and video while recording.
     #[serde(rename = "output.pauseMedia")]
     pub output_pause_media: bool,
-    /// Play a sound when a take starts and stops.
+    /// Play a sound when recording starts and stops.
     #[serde(rename = "output.sounds")]
     pub output_sounds: bool,
-    /// Older recordings and transcripts are deleted after the next take and when the app opens. Leave it empty to keep them all.
+    /// Older recordings and transcripts are deleted after the next recording and when the app opens. Leave it empty to keep them all.
     #[serde(rename = "recordings.keepDays")]
     pub recordings_keep_days: Option<NonZeroU32>,
     /// Send each transcript to the cleanup model.
@@ -122,7 +122,7 @@ pub enum Provider {
     Server,
 }
 
-/// What transcribes a take: a model on this computer, or a server.
+/// What transcribes a recording: a model on this computer, or a server.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(
     tag = "kind",
@@ -193,7 +193,7 @@ impl Settings {
         Ok(Self::of(&held))
     }
 
-    /// What transcribes a take, or None when the provider in use is not
+    /// What transcribes a recording, or None when the provider in use is not
     /// filled in. Exactly one of the two the file keeps.
     pub fn transcriber(&self) -> Option<Transcriber> {
         let filled = |text: &String| (!text.is_empty()).then(|| text.clone());
@@ -297,8 +297,8 @@ fn update(
     Ok(written)
 }
 
-/// What transcribes a take with the settings as they are, or null when the
-/// provider in use is not filled in.
+/// What transcribes a recording with the settings as they are, or null
+/// when the provider in use is not filled in.
 #[tauri::command]
 #[specta::specta]
 pub async fn settings_transcriber<R: Runtime>(

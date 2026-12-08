@@ -5,8 +5,8 @@
 //! WebView gives it: on the desktop the page opens no microphone of its own.
 //!
 //! The host names its folder and a recording by its id, one plain name
-//! with no extension (`new_take`). Only then is the microphone opened. The
-//! take is recorded at `recordings/<id>.webm` in the folder and finished
+//! with no extension (`new_recording`). Only then is the microphone opened. The
+//! recording is written at `recordings/<id>.webm` in the folder and finished
 //! there.
 
 use std::fs;
@@ -44,7 +44,7 @@ fn ensure_recordings_dir(dir: &Path) -> Result<()> {
 }
 
 /// Prepare `recordings/<id>.webm` in `folder`, the host's own.
-pub(crate) fn new_take(folder: &Path, id: &str) -> Result<PathBuf> {
+pub(crate) fn new_recording(folder: &Path, id: &str) -> Result<PathBuf> {
     if id.is_empty()
         || !id
             .bytes()
@@ -56,17 +56,17 @@ pub(crate) fn new_take(folder: &Path, id: &str) -> Result<PathBuf> {
     }
     let recordings = folder.join("recordings");
     ensure_recordings_dir(&recordings)?;
-    let take = recordings.join(format!("{id}.webm"));
+    let path = recordings.join(format!("{id}.webm"));
     // Checked here as well as at creation, so an id whose audio is there is
     // refused before the microphone permission prompt.
-    match fs::symlink_metadata(&take) {
+    match fs::symlink_metadata(&path) {
         Ok(_) => Err(RecorderError::refused(format!(
             "a file is already at recordings/{id}.webm"
         ))),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(take),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(path),
         Err(error) => Err(RecorderError::failed(format!(
             "{}: {error}",
-            take.display()
+            path.display()
         ))),
     }
 }

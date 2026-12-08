@@ -9,8 +9,8 @@
 //! its own slow steps all send to. Opening (the system's permission prompt,
 //! the device) and closing (finishing the file, writing the first note) run
 //! elsewhere and post back, so the task never waits, and a press while the
-//! microphone opens or closes is seen at once and leaves it alone. A take
-//! cancelled while it opens, or whose device has not opened within
+//! microphone opens or closes is seen at once and leaves it alone. A
+//! recording cancelled while it opens, or whose device has not opened within
 //! `OPENING`, is over at once; what the device answers after that is told
 //! apart by its recording's id, and an open device is closed.
 //!
@@ -25,7 +25,7 @@
 //! is answered to whoever pressed (`Engine::press`: a window, or the
 //! `whispering` command through `outside.rs`). The windows read it too: a
 //! recording handed over has a note, and a press that left none is why the
-//! microphone is idle (`Microphone::Idle`), until the next take.
+//! microphone is idle (`Microphone::Idle`), until the next press.
 
 use std::future::Future;
 use std::path::PathBuf;
@@ -61,7 +61,7 @@ pub const HEARD: f64 = 0.0005;
 /// idle and the next press is answered at once: refused while the device
 /// still has not answered, and recording again once it has. A device that
 /// never answers is refused until Whispering is restarted. Within the
-/// limit a device is only slow: a take started then waits for it.
+/// limit a device is only slow: a recording started then waits for it.
 const OPENING: Duration = Duration::from_secs(10);
 
 /// How long quitting waits for paused media to play again.
@@ -78,7 +78,7 @@ pub enum Microphone {
     /// Closed.
     Idle {
         /// Why the last press left no recording with a note, when it did.
-        /// No note can say it, so this does, until the next take opens.
+        /// No note can say it, so this does, until the next recording opens.
         failure: Option<NotRecorded>,
     },
     /// Asking for access and opening the device. Only a cancel or a stop
@@ -213,7 +213,7 @@ enum Input {
     /// it or did not.
     Allowed(String, Result<(), RecorderError>),
     /// The device answered for the recording `id`. The id is kept: a
-    /// device may answer after its take was given up on, when the next
+    /// device may answer after its recording was given up on, when the next
     /// may already be opening.
     Opened(String, Result<(), RecorderError>),
     /// The device of the recording `id` has had as long to open as one gets.
@@ -233,7 +233,7 @@ enum Input {
 }
 
 /// The recording under way, from the press that started it.
-struct Take {
+struct UnderWay {
     id: String,
     /// The settings read as it started, or why they could not be read.
     /// The worker is handed these, and transcribes nothing on an error.
@@ -249,8 +249,8 @@ struct Take {
     ended: Option<Ended>,
     /// Whether it is kept as it closes.
     keep: bool,
-    /// Allowed the microphone, and waiting for an earlier take's device
-    /// to answer before it opens its own.
+    /// Allowed the microphone, and waiting for an earlier recording's
+    /// device to answer before it opens its own.
     waiting: bool,
 }
 
@@ -261,12 +261,12 @@ struct Machine<H: Hands> {
     inputs: mpsc::UnboundedSender<Input>,
     state: watch::Sender<Microphone>,
     /// The recording from its press until its closing finishes.
-    take: Option<Take>,
+    under_way: Option<UnderWay>,
     /// The presses to answer once the microphone settles.
     waiting: Vec<oneshot::Sender<Answer>>,
     /// The recording whose device was asked to open and has not answered
     /// or been closed yet, and whether its limit has passed. Until it has,
-    /// the device is only slow, and the next take waits for it.
+    /// the device is only slow, and the next recording waits for it.
     unanswered: Option<(String, bool)>,
 }
 
@@ -352,7 +352,7 @@ impl<H: Hands> Machine<H> {
                     (Press::Stop | Press::Cancel, Microphone::Idle { .. }) => Some(NOTHING),
                     (Press::Start, Microphone::Listening { .. }) => Some(Pressed {
                         recording: true,
-                        id: self.take.as_ref().map(|take| take.id.clone()),
+                        id: self.under_way.as_ref().map(|under_way| under_way.id.clone()),
                     }),
                     // A toggle or a start while it opens, and a toggle,
                     // stop or cancel while it closes: left alone, and
@@ -365,9 +365,9 @@ impl<H: Hands> Machine<H> {
                     (None, _) => {}
                 }
             }
-            (Input::Paused(id, paused), _) => match self.take.as_mut() {
-                Some(take) if take.id == id => take.paused = paused,
-                // Its take was given up on before the media had paused.
+            (Input::Paused(id, paused), _) => match self.under_way.as_mut() {
+                Some(under_way) if under_way.id == id => under_way.paused = paused,
+                // Its recording was given up on before the media had paused.
                 _ => self.resume(paused),
             },
             (Input::Allowed(id, allowed), state) => {
@@ -401,7 +401,7 @@ impl<H: Hands> Machine<H> {
                         ended: None,
                     }));
                 } else {
-                    // A take that waited for it asks the recorder, which
+                    // A recording that waited for it asks the recorder, which
                     // refuses in its own words: it is still not answering.
                     self.open_waiting();
                 }
@@ -409,18 +409,18 @@ impl<H: Hands> Machine<H> {
             (Input::Signal(id, signal), state) => self.signal(&id, signal, state),
             (Input::Stopped(stopped), Microphone::Closing) => self.stopped(stopped),
             (Input::Closed(failure), Microphone::Closing) => {
-                let Some(take) = self.take.take() else {
+                let Some(under_way) = self.under_way.take() else {
                     return;
                 };
-                self.resume(take.paused);
-                if take.keep && take.sounds {
+                self.resume(under_way.paused);
+                if under_way.keep && under_way.sounds {
                     self.hands.sound(Sound::Stop);
                 }
                 let came = match failure {
                     Some(failure) => Err(failure),
                     None => Ok(Pressed {
                         recording: false,
-                        id: take.keep.then_some(take.id),
+                        id: under_way.keep.then_some(under_way.id),
                     }),
                 };
                 self.idle(came);
@@ -428,9 +428,9 @@ impl<H: Hands> Machine<H> {
             (Input::Quit(done), _) => {
                 // The recorder finishes the file itself as the app exits.
                 let paused = self
-                    .take
+                    .under_way
                     .as_mut()
-                    .map(|take| std::mem::take(&mut take.paused))
+                    .map(|under_way| std::mem::take(&mut under_way.paused))
                     .unwrap_or_default();
                 let resuming = self.hands.resume_media(paused);
                 tauri::async_runtime::spawn(async move {
@@ -443,10 +443,11 @@ impl<H: Hands> Machine<H> {
         }
     }
 
-    /// Whether the recording `id` is the one opening now. A step of a take
-    /// that was cancelled, or given up on at the limit, answers after it.
+    /// Whether the recording `id` is the one opening now. A step of a
+    /// recording that was cancelled, or given up on at the limit, answers
+    /// after it.
     fn opening(&self, id: &str, state: &Microphone) -> bool {
-        *state == Microphone::Opening && self.take.as_ref().is_some_and(|take| take.id == id)
+        *state == Microphone::Opening && self.under_way.as_ref().is_some_and(|under_way| under_way.id == id)
     }
 
     /// Start a recording: read the settings, then pause media when they
@@ -456,7 +457,7 @@ impl<H: Hands> Machine<H> {
         let settings = self.hands.settings();
         // The file that cannot be read records from the default microphone.
         let using = settings.clone().unwrap_or_default();
-        self.take = Some(Take {
+        self.under_way = Some(UnderWay {
             id: id.clone(),
             settings,
             sounds: using.output_sounds,
@@ -488,20 +489,20 @@ impl<H: Hands> Machine<H> {
     /// only so long. A person reading the system's prompt took as long as
     /// they took; only the device is timed, from here.
     ///
-    /// While an earlier take's device has not answered and is within its
-    /// limit (a press, a cancel and a press again, faster than a device
-    /// opens), this take waits for it and opens after.
+    /// While an earlier recording's device has not answered and is within
+    /// its limit (a press, a cancel and a press again, faster than a device
+    /// opens), this recording waits for it and opens after.
     fn open_device(&mut self) {
-        let Some(take) = self.take.as_mut() else {
+        let Some(under_way) = self.under_way.as_mut() else {
             return;
         };
         if matches!(self.unanswered, Some((_, false))) {
-            take.waiting = true;
+            under_way.waiting = true;
             return;
         }
-        self.unanswered = Some((take.id.clone(), false));
-        let (id, hands, inputs) = (take.id.clone(), self.hands.clone(), self.inputs.clone());
-        let device = take
+        self.unanswered = Some((under_way.id.clone(), false));
+        let (id, hands, inputs) = (under_way.id.clone(), self.hands.clone(), self.inputs.clone());
+        let device = under_way
             .settings
             .as_ref()
             .ok()
@@ -542,14 +543,14 @@ impl<H: Hands> Machine<H> {
                 ended: None,
             }));
         }
-        let Some(take) = self.take.as_mut() else {
+        let Some(under_way) = self.under_way.as_mut() else {
             return;
         };
         // Timed from here, when the microphone is open: the clock and the
         // silence count what could be recorded.
-        take.heard_at = Instant::now();
-        let (sounds, ended) = (take.sounds, take.ended.is_some());
-        let id = Some(take.id.clone());
+        under_way.heard_at = Instant::now();
+        let (sounds, ended) = (under_way.sounds, under_way.ended.is_some());
+        let id = Some(under_way.id.clone());
         self.settle(
             Microphone::Listening {
                 started_at: now_ms() as f64,
@@ -577,31 +578,31 @@ impl<H: Hands> Machine<H> {
     /// waited `came`. Nothing waits for the device, which may never
     /// answer; when it does, `release` closes it.
     fn unopened(&mut self, came: Answer) {
-        let Some(take) = self.take.take() else {
+        let Some(under_way) = self.under_way.take() else {
             return;
         };
-        self.resume(take.paused);
+        self.resume(under_way.paused);
         let folder = self.worker.folder.clone();
         tauri::async_runtime::spawn_blocking(move || {
-            if let Err(message) = folder.discard(&take.id) {
+            if let Err(message) = folder.discard(&under_way.id) {
                 log::warn!("{message}");
             }
         });
         self.idle(came);
     }
 
-    /// The take is over and the microphone idle. A failure is why: no note
+    /// The recording is over and the microphone idle. A failure is why: no note
     /// will say it, so the state does.
     fn idle(&mut self, came: Answer) {
         let failure = came.as_ref().err().cloned();
         self.settle(Microphone::Idle { failure }, came);
     }
 
-    /// A device opened for a take that was already over: it is recording a
-    /// take nobody has. Close it and delete what it recorded, and say
+    /// A device opened for a recording that was already over: it is
+    /// recording for nobody. Close it and delete what it recorded, and say
     /// nothing. The recorder holds one recording at a time and refuses a
-    /// second while the first opens, so no later take can have opened in
-    /// the meantime, and the close is this one's.
+    /// second while the first opens, so no later recording can have opened
+    /// in the meantime, and the close is this one's.
     fn release(&self, id: String) {
         let (hands, folder, closed) = (self.hands.clone(), self.worker.folder.clone(), id.clone());
         self.off_task(
@@ -617,23 +618,23 @@ impl<H: Hands> Machine<H> {
         );
     }
 
-    /// The device of the recording `id`, a take already over, has
-    /// answered and holds nothing now: a take that waited for it opens.
+    /// The device of the recording `id`, one already over, has answered
+    /// and holds nothing now: a recording that waited for it opens.
     fn answered(&mut self, id: &str) {
         self.unanswered.take_if(|(unanswered, _)| unanswered == id);
         self.open_waiting();
     }
 
-    /// Open the device of the take that waited for an earlier one's.
+    /// Open the device of the recording that waited for an earlier one's.
     fn open_waiting(&mut self) {
-        if self.take.as_mut().is_some_and(|take| std::mem::take(&mut take.waiting)) {
+        if self.under_way.as_mut().is_some_and(|under_way| std::mem::take(&mut under_way.waiting)) {
             self.open_device();
         }
     }
 
     fn signal(&mut self, id: &str, signal: RecordingSignal, state: Microphone) {
         // A recording that is over has nothing to say about this one.
-        let Some(take) = self.take.as_mut().filter(|take| take.id == id) else {
+        let Some(under_way) = self.under_way.as_mut().filter(|under_way| under_way.id == id) else {
             return;
         };
         match (signal, state) {
@@ -643,9 +644,9 @@ impl<H: Hands> Machine<H> {
             ) => {
                 let now = Instant::now();
                 if f64::from(level) > HEARD {
-                    take.heard_at = now;
+                    under_way.heard_at = now;
                 }
-                let silent = now.duration_since(take.heard_at) > QUIET;
+                let silent = now.duration_since(under_way.heard_at) > QUIET;
                 self.set(Microphone::Listening {
                     started_at,
                     level,
@@ -655,7 +656,7 @@ impl<H: Hands> Machine<H> {
             // Whenever it lands, while it opens, listens or closes, the
             // note is written after and says it.
             (RecordingSignal::Ended { reason }, state) => {
-                take.ended.get_or_insert(reason.into());
+                under_way.ended.get_or_insert(reason.into());
                 // What was captured is kept, as if the person had stopped.
                 if matches!(state, Microphone::Listening { .. }) {
                     self.close(true);
@@ -667,10 +668,10 @@ impl<H: Hands> Machine<H> {
 
     /// Stop the recording under way, off this task.
     fn close(&mut self, keep: bool) {
-        let Some(take) = self.take.as_mut() else {
+        let Some(under_way) = self.under_way.as_mut() else {
             return;
         };
-        take.keep = keep;
+        under_way.keep = keep;
         self.set(Microphone::Closing);
         let hands = self.hands.clone();
         self.off_task(
@@ -687,14 +688,14 @@ impl<H: Hands> Machine<H> {
     /// worker, whose first write is its note; thrown away, its audio is
     /// deleted. Either is disk work, off this task.
     fn stopped(&mut self, stopped: Result<StoppedRecording, RecorderError>) {
-        let Some(take) = self.take.as_ref() else {
+        let Some(under_way) = self.under_way.as_ref() else {
             return;
         };
-        let (id, worker) = (take.id.clone(), self.worker.clone());
+        let (id, worker) = (under_way.id.clone(), self.worker.clone());
         if let Err(error) = &stopped {
             log::warn!("Recording {id} could not be finished: {error}");
         }
-        if !take.keep {
+        if !under_way.keep {
             return self.off_task(
                 move || {
                     // The person asked for nothing to be kept, and nothing
@@ -709,7 +710,7 @@ impl<H: Hands> Machine<H> {
         // A file that could not be finished still holds what reached the
         // disk, so it is handed over all the same, its length unknown.
         let duration_ms = stopped.map_or(0, |stopped| stopped.duration_ms);
-        let (ended, settings) = (take.ended, take.settings.clone());
+        let (ended, settings) = (under_way.ended, under_way.settings.clone());
         self.off_task(
             move || worker.finish(&id, duration_ms, ended, settings),
             move |finished| {
@@ -743,7 +744,7 @@ impl Engine {
             shortcuts,
             inputs: inputs.clone(),
             state,
-            take: None,
+            under_way: None,
             waiting: Vec::new(),
             unanswered: None,
         };
@@ -954,7 +955,7 @@ pub(crate) mod tests {
         unanswered: Mutex<bool>,
         pub(crate) opening: Gate,
         closing: Gate,
-        /// Reaches the opening limit of the latest take that got one.
+        /// Reaches the opening limit of the latest recording that got one.
         limit: Mutex<Option<oneshot::Sender<()>>>,
         /// The recording under way: its id, and where its signals go.
         held: Mutex<Option<(String, Signals)>>,
@@ -978,7 +979,7 @@ pub(crate) mod tests {
         }
 
         /// Let the opening limit pass, as ten seconds would. False when no
-        /// take has been given one since the last.
+        /// recording has been given one since the last.
         fn reach_limit(&self) -> bool {
             let limit = self.limit.lock().unwrap().take();
             limit.is_some_and(|reach| reach.send(()).is_ok())
@@ -1297,9 +1298,9 @@ pub(crate) mod tests {
     /// The chosen microphone is a preference the recorder meets when it
     /// can (`resolve_device` in the plugin): the microphone hands it on as
     /// it is saved, and nothing here ever writes the settings, so one that
-    /// is unplugged for this take is still the choice for the next.
+    /// is unplugged for this recording is still the choice for the next.
     #[test]
-    fn a_take_hands_on_the_preferred_microphone_and_leaves_its_setting_alone() {
+    fn a_recording_hands_on_the_preferred_microphone_and_leaves_its_setting_alone() {
         let saved = r#"{"microphone": "coreaudio:unplugged"}"#;
         let settings = tempfile::tempdir().unwrap();
         let file = settings.path().join("settings.json");
@@ -1414,7 +1415,7 @@ pub(crate) mod tests {
     }
 
     /// Opening may wait on a person, or on a device that never answers:
-    /// cancel ends the take there and then, and the music plays again.
+    /// cancel ends the recording there and then, and the music plays again.
     #[test]
     fn cancel_while_it_opens_is_idle_at_once_and_the_device_is_closed_when_it_answers() {
         let mut world = world().with(|settings| {
@@ -1440,7 +1441,7 @@ pub(crate) mod tests {
         assert!(world.failures().is_empty());
     }
 
-    /// The person gave up on the take: whatever its device says after
+    /// The person gave up on the recording: whatever its device says after
     /// that, an error too, is not theirs to read.
     #[test]
     fn a_cancelled_opening_whose_device_then_fails_says_nothing() {
@@ -1467,8 +1468,8 @@ pub(crate) mod tests {
     }
 
     /// Press, Escape, press again, faster than a device opens: the device
-    /// of the cancelled take is only slow, so the new take waits for it to
-    /// answer and be closed, then opens its own. No failure is said.
+    /// of the cancelled recording is only slow, so the new press waits for
+    /// it to answer and be closed, then opens its own. No failure is said.
     #[test]
     fn a_press_right_after_a_cancel_waits_for_the_slow_device_and_then_records() {
         let mut world = world();
@@ -1495,10 +1496,10 @@ pub(crate) mod tests {
         assert_eq!(world.job().map(|job| job.id), started.id);
     }
 
-    /// The take that waited is refused only once the slow device has
+    /// The press that waited is refused only once the slow device has
     /// outlived its limit, in the recorder's words, and never before.
     #[test]
-    fn a_take_waiting_for_a_device_that_outlives_its_limit_is_refused_then() {
+    fn a_press_waiting_for_a_device_that_outlives_its_limit_is_refused_then() {
         let world = world();
         let open = world.hands.opening.shut();
         let starting = world.toggling();
@@ -1518,10 +1519,10 @@ pub(crate) mod tests {
         drop(open);
     }
 
-    /// Cancelled while the person reads the system's prompt, the take
+    /// Cancelled while the person reads the system's prompt, the press
     /// opens no device once they allow it.
     #[test]
-    fn a_take_cancelled_at_the_permission_prompt_never_opens_the_microphone() {
+    fn a_press_cancelled_at_the_permission_prompt_never_opens_the_microphone() {
         let world = world();
         let ask = world.hands.asking.shut();
         let starting = world.toggling();
@@ -1855,10 +1856,10 @@ pub(crate) mod tests {
         assert_eq!(world.job().map(|job| job.id), started.id);
     }
 
-    /// The late answer is the given-up take's, by its id, even when the
-    /// next take is the one opening by then.
+    /// The late answer is the given-up recording's, by its id, even when
+    /// the next press is the one opening by then.
     #[test]
-    fn a_late_answer_after_the_limit_is_not_taken_for_the_next_take_s() {
+    fn a_late_answer_after_the_limit_is_not_taken_for_the_next_press() {
         let mut world = world();
         let open = world.hands.opening.shut();
         let first = world.toggling();
@@ -1866,7 +1867,7 @@ pub(crate) mod tests {
         world.idle_after(|| assert!(world.hands.reach_limit()));
         first.join().unwrap().unwrap_err();
 
-        // The next take is still asking for access when the first answers.
+        // The next press is still asking for access when the first answers.
         let ask = world.hands.asking.shut();
         let second = world.toggling();
         world.until(|microphone| *microphone == Microphone::Opening);

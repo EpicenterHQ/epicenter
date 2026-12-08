@@ -2,7 +2,7 @@
 	Recordings, read like mail: the list on the left, one recording on the
 	right. The address names the open one (`?id=`), so Back and links work.
 	Search shows the words around each match. "Needs attention" gathers the
-	takes with no text, so recovering one is a click away; "Edited" the ones
+	recordings with no text, so recovering one is a click away; "Edited" the ones
 	whose text differs from what the server wrote. ↑ and ↓ move through the
 	list. In a narrow window the list fills it, and a row opens in its place.
 -->
@@ -18,7 +18,7 @@
 	import { page } from '$app/state';
 	import { groupByDay, matches } from '#lib/feed.ts';
 	import { recordingsQueries } from '#lib/queries.ts';
-	import type { Listed } from '#lib/take-result.ts';
+	import type { Listed } from '#lib/result.ts';
 	import RecordingRow from '../RecordingRow.svelte';
 	import RecordingDetail from './RecordingDetail.svelte';
 	import PageHeader from '../PageHeader.svelte';
@@ -46,6 +46,8 @@
 			.reverse(),
 	);
 	const groups = $derived(groupByDay(found.slice(0, shown)));
+	/** The recordings Home shows, whose rows move there and back on a change of page. */
+	const newest = $derived(new Set((list.data ?? []).slice(-3).map((r) => r.id)));
 	const attention = $derived((list.data ?? []).filter(FILTERS.attention.keep).length);
 
 	/** The id the address names; without one, a wide window shows the newest found. */
@@ -136,7 +138,12 @@
 								{group.label}
 							</h3>
 							{#each group.items as recording (recording.id)}
-								<RecordingRow {recording} query={search} selected={recording.id === open?.id} />
+								<RecordingRow
+									{recording}
+									query={search}
+									selected={recording.id === open?.id}
+									travel={newest.has(recording.id)}
+								/>
 							{/each}
 						</section>
 					{:else}

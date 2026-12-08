@@ -62,8 +62,8 @@ export const commands = {
 	 */
 	settingsUpdate: (change: Change, options?: InvokeOptions) => typedError<Settings_Serialize, string>(__TAURI_INVOKE("settings_update", { change }, options)),
 	/**
-	 *  What transcribes a take with the settings as they are, or null when the
-	 *  provider in use is not filled in.
+	 *  What transcribes a recording with the settings as they are, or null
+	 *  when the provider in use is not filled in.
 	 */
 	settingsTranscriber: (options?: InvokeOptions) => typedError<Transcriber | null, string>(__TAURI_INVOKE("settings_transcriber", undefined, options)),
 	/**
@@ -175,7 +175,7 @@ export type Microphone_Deserialize =
 { kind: "idle";
 /**
  *  Why the last press left no recording with a note, when it did.
- *  No note can say it, so this does, until the next take opens.
+ *  No note can say it, so this does, until the next recording opens.
  */
 failure?: NotRecorded_Deserialize | null } |
 /**
@@ -204,7 +204,7 @@ export type Microphone_Serialize =
 { kind: "idle";
 /**
  *  Why the last press left no recording with a note, when it did.
- *  No note can say it, so this does, until the next take opens.
+ *  No note can say it, so this does, until the next recording opens.
  */
 failure: NotRecorded_Serialize | null } |
 /**
@@ -230,8 +230,8 @@ silent: boolean } |
 /**  One thing missing. The page's words and fix links are keyed by `need`. */
 export type Need =
 /**
- *  The shortcut that starts and stops a take is not held, and why, as
- *  a person reads it: another app has the keys, say.
+ *  The shortcut that starts and stops recording is not held, and why,
+ *  as a person reads it: another app has the keys, say.
  */
 { need: "shortcut"; reason: string } |
 /**
@@ -398,7 +398,7 @@ export type RecordingChanged_Deserialize = {
 	id?: string | null,
 	/**
 	 *  What the worker just wrote to its note, when this is a step of a
-	 *  take or of a retry: the pill shows it. Null for every other change
+	 *  new recording or of a retry: the pill shows it. Null for every other change
 	 *  (an edit, a delete, a sweep, what a launch marks interrupted).
 	 */
 	note?: Recording_Deserialize | null,
@@ -414,7 +414,7 @@ export type RecordingChanged_Serialize = {
 	id: string | null,
 	/**
 	 *  What the worker just wrote to its note, when this is a step of a
-	 *  take or of a retry: the pill shows it. Null for every other change
+	 *  new recording or of a retry: the pill shows it. Null for every other change
 	 *  (an edit, a delete, a sweep, what a launch marks interrupted).
 	 */
 	note: Recording_Serialize | null,
@@ -477,7 +477,7 @@ export type Settings = Settings_Serialize | Settings_Deserialize;
 
 /**  What `settings.json` holds, every key at its value or its default. */
 export type Settings_Deserialize = {
-	/**  Where Whispering transcribes a take. */
+	/**  Where Whispering transcribes a recording. */
 	"transcription.provider": Provider,
 	/**  The model ID from the on-device model catalog. */
 	"transcription.local.model": string,
@@ -487,17 +487,17 @@ export type Settings_Deserialize = {
 	"transcription.server.baseUrl": string,
 	/**  The transcription model name used by the server. */
 	"transcription.server.model": string,
-	/**  The ID of the microphone to prefer. A take uses it when it is connected and the system default when it is not. Leave it empty for the system default. */
+	/**  The ID of the microphone to prefer. A recording uses it when it is connected and the system default when it is not. Leave it empty for the system default. */
 	microphone?: string | null,
-	/**  The keys that start and stop a take from any app. Empty is off. */
+	/**  The keys that start and stop recording from any app. Empty is off. */
 	"shortcut.toggle": string,
 	/**  Paste the finished transcript at the cursor after copying it. */
 	"output.paste": boolean,
 	/**  Pause music and video while recording. */
 	"output.pauseMedia": boolean,
-	/**  Play a sound when a take starts and stops. */
+	/**  Play a sound when recording starts and stops. */
 	"output.sounds": boolean,
-	/**  Older recordings and transcripts are deleted after the next take and when the app opens. Leave it empty to keep them all. */
+	/**  Older recordings and transcripts are deleted after the next recording and when the app opens. Leave it empty to keep them all. */
 	"recordings.keepDays"?: number | null,
 	/**  Send each transcript to the cleanup model. */
 	"cleanup.enabled": boolean,
@@ -509,7 +509,7 @@ export type Settings_Deserialize = {
 
 /**  What `settings.json` holds, every key at its value or its default. */
 export type Settings_Serialize = {
-	/**  Where Whispering transcribes a take. */
+	/**  Where Whispering transcribes a recording. */
 	"transcription.provider": Provider,
 	/**  The model ID from the on-device model catalog. */
 	"transcription.local.model": string,
@@ -519,17 +519,17 @@ export type Settings_Serialize = {
 	"transcription.server.baseUrl": string,
 	/**  The transcription model name used by the server. */
 	"transcription.server.model": string,
-	/**  The ID of the microphone to prefer. A take uses it when it is connected and the system default when it is not. Leave it empty for the system default. */
+	/**  The ID of the microphone to prefer. A recording uses it when it is connected and the system default when it is not. Leave it empty for the system default. */
 	microphone: string | null,
-	/**  The keys that start and stop a take from any app. Empty is off. */
+	/**  The keys that start and stop recording from any app. Empty is off. */
 	"shortcut.toggle": string,
 	/**  Paste the finished transcript at the cursor after copying it. */
 	"output.paste": boolean,
 	/**  Pause music and video while recording. */
 	"output.pauseMedia": boolean,
-	/**  Play a sound when a take starts and stops. */
+	/**  Play a sound when recording starts and stops. */
 	"output.sounds": boolean,
-	/**  Older recordings and transcripts are deleted after the next take and when the app opens. Leave it empty to keep them all. */
+	/**  Older recordings and transcripts are deleted after the next recording and when the app opens. Leave it empty to keep them all. */
 	"recordings.keepDays": number | null,
 	/**  Send each transcript to the cleanup model. */
 	"cleanup.enabled": boolean,
@@ -555,7 +555,7 @@ export type TextFile =
  */
 "cleanup.md";
 
-/**  What transcribes a take: a model on this computer, or a server. */
+/**  What transcribes a recording: a model on this computer, or a server. */
 export type Transcriber = { kind: "local"; model: string } | { kind: "server"; baseUrl: string; model: string };
 
 /* Tauri Specta runtime */

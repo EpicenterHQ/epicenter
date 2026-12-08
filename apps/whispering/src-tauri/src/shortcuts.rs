@@ -38,13 +38,13 @@ use crate::settings::Settings;
 /// What a shortcut does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ShortcutName {
-    /// Starts a take, and stops it.
+    /// Starts recording, and stops it.
     Toggle,
-    /// Throws away the take under way. Held only while one opens or records.
+    /// Throws away the recording under way. Held only while one opens or records.
     Cancel,
 }
 
-/// The keys that cancel a take.
+/// The keys that cancel a recording.
 const ESCAPE: &str = "Escape";
 
 /// The system's shortcut registration, which a test stands in for.
@@ -178,11 +178,11 @@ impl Shortcuts {
         let mut wanted: Vec<(ShortcutName, &str)> = Vec::new();
         let mut unheld = BTreeMap::new();
         if !asked.paused {
-            // Escape cancels a take, so it cannot be a shortcut of its own:
-            // held outside a take it would be taken from every other app,
+            // Escape cancels a recording, so it cannot be a shortcut of its
+            // own: held outside one it would be taken from every other app,
             // and during one the system holds a key for one thing only.
             if same(&asked.toggle, ESCAPE) {
-                let why = "Escape cancels a take, so it cannot be this shortcut too.";
+                let why = "Escape cancels a recording, so it cannot be this shortcut too.";
                 unheld.insert(ShortcutName::Toggle, why.to_string());
             } else if !asked.toggle.is_empty() {
                 wanted.push((ShortcutName::Toggle, &asked.toggle));
@@ -476,10 +476,10 @@ pub(crate) mod tests {
             shortcuts.problems(),
             BTreeMap::from([(
                 ShortcutName::Toggle,
-                "Escape cancels a take, so it cannot be this shortcut too.".to_string()
+                "Escape cancels a recording, so it cannot be this shortcut too.".to_string()
             )])
         );
-        // It still cancels a take.
+        // It still cancels a recording.
         shortcuts.cancellable(true);
         assert_eq!(keyboard.held(), ["Escape"]);
         assert_eq!(problems(&shortcuts), [ShortcutName::Toggle]);
@@ -515,7 +515,7 @@ pub(crate) mod tests {
         shortcuts.cancellable(true);
         keyboard.asked();
 
-        // Escape stays held through it, so it still cancels the take.
+        // Escape stays held through it, so it still cancels the recording.
         shortcuts.settings(&settings("Alt+KeyB"));
         assert_eq!(keyboard.asked(), ["let go Alt+KeyA", "hold Alt+KeyB"]);
         assert_eq!(keyboard.held(), ["Alt+KeyB", "Escape"]);
@@ -553,7 +553,7 @@ pub(crate) mod tests {
         shortcuts.pause(true);
         assert!(keyboard.held().is_empty());
 
-        // The new keys are saved, and the take ends, while it is paused.
+        // The new keys are saved, and the recording ends, while it is paused.
         shortcuts.settings(&settings("Alt+KeyB"));
         shortcuts.cancellable(false);
         assert!(keyboard.held().is_empty());
@@ -578,7 +578,7 @@ pub(crate) mod tests {
         assert_eq!(problems(&shortcuts), [ShortcutName::Toggle]);
 
         // Escape comes and goes all the same, and the refused keys are
-        // tried again: the other app has let them go by the take's end.
+        // tried again: the other app has let them go by the recording's end.
         shortcuts.cancellable(true);
         assert_eq!(keyboard.held(), ["Escape"]);
         assert_eq!(problems(&shortcuts), [ShortcutName::Toggle]);
@@ -613,7 +613,7 @@ pub(crate) mod tests {
         keyboard.asked();
 
         // The other app lets go: the next read holds them, and Escape,
-        // held for the take under way, is left alone.
+        // held for the recording under way, is left alone.
         keyboard.taken("Alt+KeyA", false);
         assert!(shortcuts.unheld().is_empty());
         assert_eq!(keyboard.asked(), ["hold Alt+KeyA"]);
