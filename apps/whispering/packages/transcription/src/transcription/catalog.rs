@@ -506,33 +506,24 @@ mod tests {
         std::os::unix::fs::symlink(&blob, snapshot.join(entry().coord.filename)).unwrap();
     }
 
+    /// The model is the bytes, not the commit: the same bytes under another
+    /// commit are the model, and other bytes under its name are not.
     #[test]
-    fn an_empty_cache_has_no_model() {
-        let root = tempfile::tempdir().unwrap();
-        assert_eq!(entry().cached_path_in(Cache::new(root.path().into())), None);
-    }
-
-    #[test]
-    fn the_file_at_the_pinned_commit_is_present() {
-        let root = tempfile::tempdir().unwrap();
-        place(root.path(), entry().coord.commit, entry().coord.sha256);
-        assert!(entry()
-            .cached_path_in(Cache::new(root.path().into()))
-            .is_some());
-    }
-
-    #[test]
-    fn the_same_bytes_at_another_commit_are_present() {
-        let root = tempfile::tempdir().unwrap();
-        place(
-            root.path(),
-            "0000000000000000000000000000000000000000",
-            entry().coord.sha256,
-        );
-        let found = entry()
-            .cached_path_in(Cache::new(root.path().into()))
-            .unwrap();
-        assert!(found.ends_with(entry().coord.filename));
+    fn the_model_is_present_when_its_bytes_are_at_any_commit() {
+        let another = "0000000000000000000000000000000000000000";
+        for (commit, hash, present) in [
+            (entry().coord.commit, entry().coord.sha256, true),
+            (another, entry().coord.sha256, true),
+            (another, "different", false),
+        ] {
+            let root = tempfile::tempdir().unwrap();
+            place(root.path(), commit, hash);
+            let found = entry().cached_path_in(Cache::new(root.path().into()));
+            assert_eq!(found.is_some(), present, "{commit} {hash}");
+            if let Some(found) = found {
+                assert!(found.ends_with(entry().coord.filename), "{commit} {hash}");
+            }
+        }
     }
 
     #[test]
@@ -575,17 +566,6 @@ mod tests {
             .join(other)
             .join(entry().coord.filename)
             .is_file());
-    }
-
-    #[test]
-    fn other_bytes_at_another_commit_are_not_the_model() {
-        let root = tempfile::tempdir().unwrap();
-        place(
-            root.path(),
-            "0000000000000000000000000000000000000000",
-            "different",
-        );
-        assert_eq!(entry().cached_path_in(Cache::new(root.path().into())), None);
     }
 }
 

@@ -68,23 +68,19 @@ mod tests {
     }
 
     #[test]
-    fn opaque_label_shows_its_source() {
-        assert_eq!(
-            error_chain_message(&Api::Opaque(Connect)),
-            "ORT error: connection refused"
-        );
-    }
-
-    #[test]
-    fn source_already_in_the_message_is_not_repeated() {
-        assert_eq!(
-            error_chain_message(&Api::from(Request(Connect))),
-            "request error: error sending request for url (https://huggingface.co/x): connection refused"
-        );
-    }
-
-    #[test]
-    fn error_without_source_is_its_display() {
-        assert_eq!(error_chain_message(&Connect), "connection refused");
+    fn a_chain_reads_as_each_message_once() {
+        for (error, expected) in [
+            (
+                &Api::Opaque(Connect) as &dyn std::error::Error,
+                "ORT error: connection refused",
+            ),
+            (
+                &Api::from(Request(Connect)),
+                "request error: error sending request for url (https://huggingface.co/x): connection refused",
+            ),
+            (&Connect, "connection refused"),
+        ] {
+            assert_eq!(error_chain_message(error), expected, "{error:?}");
+        }
     }
 }

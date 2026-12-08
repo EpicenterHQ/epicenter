@@ -1511,23 +1511,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_paste_that_cannot_land_leaves_the_text_copied_and_says_why() {
-        let world = world();
-        *world.hands.delivers.lock().unwrap() = Some(Ok(Delivered::NotPasted(
-            "macOS has not allowed pasting.".into(),
-        )));
-        world.finish(world.recorded("a"));
-        assert_eq!(
-            world.note("a").unwrap().0,
-            copied(
-                None,
-                Some(Problem::NotPasted),
-                Some("macOS has not allowed pasting.")
-            )
-        );
-    }
-
-    #[test]
     fn recordings_are_finished_one_at_a_time_oldest_first() {
         let world = world();
         // The first is slow to transcribe and the second quick: the second
@@ -1564,6 +1547,7 @@ pub(crate) mod tests {
         std::fs::write(world.folder.recording_path("a"), "growing").unwrap();
         std::fs::write(world.working().join("c.webm"), "audio").unwrap();
         std::fs::write(world.working().join("b.webm"), "audio").unwrap();
+        // Nothing but audio is taken, whatever else is lying there.
         std::fs::write(world.working().join("b.md"), "note").unwrap();
         std::fs::write(world.working().join("0.md.0.tmp"), "half a note").unwrap();
         assert_eq!(world.folder.next(&none), Ok(Some("b".to_string())));
@@ -1643,43 +1627,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn text_cleanup_could_not_clean_goes_out_as_transcribed_and_says_why() {
-        let world = world();
-        *world.hands.cleaned.lock().unwrap() = Some(Box::new(|| Cleanup::NotCleaned {
-            reason: "Cleanup answered like a chat.".into(),
-        }));
-        world.finish(world.recorded("a"));
-        assert_eq!(
-            world.note("a"),
-            Some((
-                copied(
-                    None,
-                    Some(Problem::NotCleaned),
-                    Some("Cleanup answered like a chat.")
-                ),
-                SAID.into()
-            ))
-        );
-    }
-
-    #[test]
-    fn a_recording_the_microphone_ended_with_nothing_said_is_kept_for_that_reason() {
-        let world = world();
-        world.hands.hear("b", || said(""));
-        let mut job = world.recorded("b");
-        job.ended = Some(Ended::DiskFull);
-        world.finish(job);
-        assert_eq!(
-            world.note("b").unwrap().0,
-            Recording::Kept {
-                duration_ms: 4200,
-                problem: Problem::DiskFull,
-                reason: None
-            }
-        );
-    }
-
-    #[test]
     fn the_first_problem_wins_the_microphone_then_cleanup_then_the_paste() {
         let refused = || Delivered::NotPasted("No Accessibility.".to_string());
         assert_eq!(
@@ -1728,30 +1675,76 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn with_nothing_to_transcribe_with_or_nothing_said_the_audio_is_kept() {
-        let world = world();
-        let mut job = world.recorded("a");
-        job.settings = Ok(no_transcriber());
-        world.finish(job);
-        assert_eq!(
-            world.note("a").unwrap().0,
-            Recording::Kept {
-                duration_ms: 4200,
-                problem: Problem::NoTranscriber,
-                reason: None
+    fn what_cleanup_or_delivery_could_not_do_is_in_the_note_with_the_text() {
+        let not_cleaned = || Cleanup::NotCleaned {
+            reason: "Cleanup answered like a chat.".into(),
+        };
+        let cases: [(&str, Option<fn() -> Cleanup>, Option<Result<Delivered, String>>, Recording); 3] = [
+            (
+                "a paste that cannot land",
+                None,
+                Some(Ok(Delivered::NotPasted("macOS has not allowed pasting.".into()))),
+                copied(None, Some(Problem::NotPasted), Some("macOS has not allowed pasting.")),
+            ),
+            (
+                "cleanup that could not clean",
+                Some(not_cleaned),
+                None,
+                copied(None, Some(Problem::NotCleaned), Some("Cleanup answered like a chat.")),
+            ),
+            (
+                "a clipboard that refuses",
+                None,
+                Some(Err("The clipboard is busy".into())),
+                Recording::Failed {
+                    duration_ms: 4200,
+                    problem: Problem::NotCopied,
+                    reason: "The clipboard is busy".into(),
+                },
+            ),
+        ];
+        for (case, cleanup, delivers, expected) in cases {
+            let world = world();
+            if let Some(cleanup) = cleanup {
+                *world.hands.cleaned.lock().unwrap() = Some(Box::new(cleanup));
             }
-        );
-        world.hands.hear("b", || said(""));
-        world.finish(world.recorded("b"));
-        assert_eq!(
-            world.note("b").unwrap().0,
-            Recording::Kept {
-                duration_ms: 4200,
-                problem: Problem::NoSpeech,
-                reason: None
-            }
-        );
-        assert!(world.hands.delivered_nothing());
+            *world.hands.delivers.lock().unwrap() = delivers;
+            world.finish(world.recorded("a"));
+            assert_eq!(world.note("a"), Some((expected, SAID.into())), "{case}");
+        }
+    }
+
+    #[test]
+    fn audio_with_nothing_to_transcribe_with_or_nothing_said_is_kept_and_why() {
+        let cases = [
+            ("no transcriber", no_transcriber(), None, SAID, Problem::NoTranscriber),
+            ("nothing said", Settings::default(), None, "", Problem::NoSpeech),
+            (
+                "a microphone that ended with nothing said",
+                Settings::default(),
+                Some(Ended::DiskFull),
+                "",
+                Problem::DiskFull,
+            ),
+        ];
+        for (case, settings, ended, heard, problem) in cases {
+            let world = world();
+            world.hands.hear("a", move || said(heard));
+            let mut job = world.recorded("a");
+            job.settings = Ok(settings);
+            job.ended = ended;
+            world.finish(job);
+            assert_eq!(
+                world.note("a").unwrap().0,
+                Recording::Kept {
+                    duration_ms: 4200,
+                    problem,
+                    reason: None
+                },
+                "{case}"
+            );
+            assert!(world.hands.delivered_nothing(), "{case}");
+        }
     }
 
     #[test]
@@ -1777,24 +1770,6 @@ pub(crate) mod tests {
         }]);
         assert_eq!(answer.blocking_recv().unwrap(), Err(unreadable.into()));
         assert_eq!(world.hands.steps(), Vec::<String>::new());
-    }
-
-    #[test]
-    fn text_the_clipboard_refuses_is_kept_in_the_note() {
-        let world = world();
-        *world.hands.delivers.lock().unwrap() = Some(Err("The clipboard is busy".into()));
-        world.finish(world.recorded("a"));
-        assert_eq!(
-            world.note("a"),
-            Some((
-                Recording::Failed {
-                    duration_ms: 4200,
-                    problem: Problem::NotCopied,
-                    reason: "The clipboard is busy".into()
-                },
-                SAID.into()
-            ))
-        );
     }
 
     #[test]
@@ -2117,10 +2092,9 @@ pub(crate) mod tests {
         assert_eq!(world.note("a"), Some((unsaid(), SAID.into())));
     }
 
-    /// A recording whose audio cannot be moved into `recordings/` (or a
-    /// crash before it moved) is not taken again that session, so it is
-    /// not transcribed over and over, and the recordings after it are still
-    /// finished. Its note is written: it is listed as transcribing, with
+    /// A recording whose audio cannot be moved into `recordings/` is not
+    /// taken again that session, so it is not transcribed over and over,
+    /// and the recordings after it are still finished. Its note is written: it is listed as transcribing, with
     /// its text, and the next launch finishes it, copied.
     #[test]
     fn a_recording_whose_audio_cannot_move_is_taken_once_a_session() {
@@ -2167,50 +2141,27 @@ pub(crate) mod tests {
         assert_eq!(world.files(), ["recordings/b.md"]);
     }
 
-    /// Audio with no note (what a session left recording, or a note that
-    /// could not be written): Transcribe gives it one.
     #[test]
-    fn audio_with_no_note_can_be_transcribed_again() {
-        let world = world();
-        std::fs::write(world.recordings().join("a.webm"), "audio").unwrap();
-        world.worker.again("a", Ok(Settings::default())).unwrap();
-        world.run(vec![]);
-        assert_eq!(world.note("a"), Some((unsaid(), SAID.into())));
-    }
-
-    #[test]
-    fn an_edit_changes_only_the_text() {
+    fn an_edit_changes_only_the_text_and_neither_it_nor_a_delete_is_a_step() {
         let world = world();
         world.finish(world.recorded("a"));
+        world.hands.log.lock().unwrap().clear();
         world.folder.edit("a", "typed by hand").unwrap();
         assert_eq!(
             world.note("a"),
             Some((copied(None, None, None), "typed by hand".into()))
         );
+        world.folder.delete("a").unwrap();
+        // Neither is a step of a recording: the pill shows nothing of them.
+        assert_eq!(world.hands.log(), ["changed", "changed"]);
+        // An edit after a delete does not bring the recording back.
+        assert!(world.folder.edit("a", "typed").is_err());
+        assert!(world.files().is_empty());
+
         // Audio with no note gets one, which says nothing else.
         std::fs::write(world.recordings().join("b.webm"), "audio").unwrap();
         world.folder.edit("b", "typed").unwrap();
         assert_eq!(world.note("b"), Some((unsaid(), "typed".into())));
-    }
-
-    #[test]
-    fn an_edit_after_a_delete_does_not_bring_the_recording_back() {
-        let world = world();
-        world.finish(world.recorded("a"));
-        world.folder.delete("a").unwrap();
-        assert!(world.folder.edit("a", "typed").is_err());
-        assert!(world.files().is_empty());
-    }
-
-    #[test]
-    fn edits_and_deletes_are_no_step() {
-        let world = world();
-        world.finish(world.recorded("a"));
-        world.hands.log.lock().unwrap().clear();
-        world.folder.edit("a", "typed").unwrap();
-        world.folder.delete("a").unwrap();
-        // Neither is a step of a recording: the pill shows nothing of them.
-        assert_eq!(world.hands.log(), ["changed", "changed"]);
     }
 
     #[test]

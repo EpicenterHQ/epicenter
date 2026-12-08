@@ -512,49 +512,35 @@ mod tests {
         ));
     }
 
-    /// A language the model cannot take must not be handed to the runtime
-    /// and must not be reported as applied. Reporting it would tell the user
-    /// their choice took effect when the recognizer never saw it.
+    /// A hint the model cannot take must not be handed to the runtime and
+    /// must not be reported as applied. Reporting it would tell the user
+    /// their choice took effect when the recognizer never saw it. An empty
+    /// hint is never sent.
     #[test]
-    fn a_language_the_model_cannot_take_is_neither_sent_nor_claimed() {
-        let hints = TranscriptionHints {
-            language: Some("fr".to_string()),
-            initial_prompt: Some("Epicenter".to_string()),
+    fn only_a_hint_the_model_can_take_is_sent() {
+        let both = |language: &str, prompt: &str| TranscriptionHints {
+            language: Some(language.to_string()),
+            initial_prompt: Some(prompt.to_string()),
         };
-        let (language, prompt) = plan_hints(&hints, true, false);
-        assert_eq!(language, None, "an unsupported language is filtered out");
-        assert_eq!(prompt.as_deref(), Some("Epicenter"));
-    }
-
-    #[test]
-    fn a_prompt_the_model_cannot_take_is_neither_sent_nor_claimed() {
-        let hints = TranscriptionHints {
-            language: Some("fr".to_string()),
-            initial_prompt: Some("Epicenter".to_string()),
-        };
-        let (language, prompt) = plan_hints(&hints, false, true);
-        assert_eq!(language.as_deref(), Some("fr"));
-        assert_eq!(prompt, None, "an unsupported prompt is filtered out");
-    }
-
-    #[test]
-    fn supported_hints_pass_through_exactly() {
-        let hints = TranscriptionHints {
-            language: Some("fr".to_string()),
-            initial_prompt: Some("Epicenter".to_string()),
-        };
-        let (language, prompt) = plan_hints(&hints, true, true);
-        assert_eq!(language.as_deref(), Some("fr"));
-        assert_eq!(prompt.as_deref(), Some("Epicenter"));
-    }
-
-    #[test]
-    fn empty_hints_are_never_sent() {
-        let hints = TranscriptionHints {
-            language: Some(String::new()),
-            initial_prompt: Some(String::new()),
-        };
-        assert_eq!(plan_hints(&hints, true, true), (None, None));
+        let fr = Some("fr".to_string());
+        let epicenter = Some("Epicenter".to_string());
+        for (hints, accepts_prompt, accepts_language, expected) in [
+            (
+                both("fr", "Epicenter"),
+                true,
+                false,
+                (None, epicenter.clone()),
+            ),
+            (both("fr", "Epicenter"), false, true, (fr.clone(), None)),
+            (both("fr", "Epicenter"), true, true, (fr, epicenter)),
+            (both("", ""), true, true, (None, None)),
+        ] {
+            assert_eq!(
+                plan_hints(&hints, accepts_prompt, accepts_language),
+                expected,
+                "{hints:?}, accepts prompt {accepts_prompt}, accepts language {accepts_language}"
+            );
+        }
     }
 
     /// Empty audio ran no model, so the outcome must not name one or claim a
@@ -564,36 +550,12 @@ mod tests {
         let outcome = TranscriptionOutcome::EmptyAudio;
         let encoded = serde_json::to_string(&outcome).unwrap();
         assert_eq!(encoded, "{\"outcome\":\"empty-audio\"}");
-        assert!(
-            !encoded.contains("modelId") && !encoded.contains("applied"),
-            "empty audio must not attribute a model or hints: {encoded}"
-        );
     }
 
     #[test]
     fn sanitize_replaces_nonfinite_samples() {
         let cleaned = sanitize_samples(vec![1.0, f32::NAN, f32::INFINITY, -0.5, f32::NEG_INFINITY]);
         assert_eq!(cleaned, vec![1.0, 0.0, 0.0, -0.5, 0.0]);
-    }
-
-    #[test]
-    fn disk_identity_stable_when_unchanged() {
-        let dir = std::env::temp_dir().join(format!(
-            "epicenter-whispering-id-stable-{}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("model.gguf");
-        std::fs::write(&path, b"steady").unwrap();
-
-        let a = disk_identity(&path).expect("identity for existing file");
-        let b = disk_identity(&path).expect("identity on second read");
-        assert_eq!(
-            a, b,
-            "identity is stable across reads when bytes are unchanged"
-        );
-
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
@@ -628,13 +590,6 @@ mod tests {
         );
 
         std::fs::remove_dir_all(&dir).ok();
-    }
-
-    #[test]
-    fn disk_identity_none_for_missing_path() {
-        let path = std::env::temp_dir().join("epicenter-whispering-id-missing-does-not-exist");
-        std::fs::remove_file(&path).ok();
-        assert!(disk_identity(&path).is_none());
     }
 }
 

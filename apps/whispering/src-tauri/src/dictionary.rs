@@ -206,36 +206,36 @@ mod tests {
     }
 
     #[test]
-    fn reads_hints_replacements_and_deletions_skipping_blank_lines() {
-        assert_eq!(
-            Dictionary::parse(
-                "Epicenter\n\nwhisper ring -> Whispering\num ->\n  Tauri  \nepic center -> Epicenter\n"
+    fn reads_hints_replacements_and_deletions() {
+        for (row, text, expected) in [
+            (
+                "skipping blank lines",
+                "Epicenter\n\nwhisper ring -> Whispering\num ->\n  Tauri  \nepic center -> Epicenter\n",
+                Dictionary {
+                    hints: ["Epicenter", "Whispering", "Tauri"].map(String::from).to_vec(),
+                    replacements: vec![
+                        replacement("whisper ring", "Whispering"),
+                        replacement("um", ""),
+                        replacement("epic center", "Epicenter"),
+                    ],
+                },
             ),
-            Dictionary {
-                hints: ["Epicenter", "Whispering", "Tauri"].map(String::from).to_vec(),
-                replacements: vec![
-                    replacement("whisper ring", "Whispering"),
-                    replacement("um", ""),
-                    replacement("epic center", "Epicenter"),
-                ],
-            }
-        );
-    }
-
-    #[test]
-    fn ignores_a_replacement_with_nothing_heard() {
-        assert_eq!(Dictionary::parse(" -> Whispering"), Dictionary::default());
-    }
-
-    #[test]
-    fn reads_a_file_saved_with_a_byte_order_mark_and_windows_line_ends() {
-        assert_eq!(
-            Dictionary::parse("\u{feff}Epicenter\r\num ->\r\n"),
-            Dictionary {
-                hints: vec!["Epicenter".to_string()],
-                replacements: vec![replacement("um", "")],
-            }
-        );
+            (
+                "ignoring a replacement with nothing heard",
+                " -> Whispering",
+                Dictionary::default(),
+            ),
+            (
+                "from a file saved with a byte order mark and Windows line ends",
+                "\u{feff}Epicenter\r\num ->\r\n",
+                Dictionary {
+                    hints: vec!["Epicenter".to_string()],
+                    replacements: vec![replacement("um", "")],
+                },
+            ),
+        ] {
+            assert_eq!(Dictionary::parse(text), expected, "{row}");
+        }
     }
 
     #[test]
@@ -247,89 +247,104 @@ mod tests {
         assert_eq!(Dictionary::parse("um ->").hint_prompt(), None);
     }
 
-    fn words() -> Dictionary {
-        Dictionary::parse(
-            "whisper ring -> Whispering\nwhisper -> Whisper\num ->\nlike ->\nmy address -> 1 Main St",
-        )
-    }
-
     #[test]
-    fn replaces_whole_words_in_any_case_the_longest_first() {
-        assert_eq!(
-            words().replace("I use Whisper Ring daily"),
-            "I use Whispering daily"
-        );
-        assert_eq!(words().replace("a whisper"), "a Whisper");
-    }
-
-    #[test]
-    fn leaves_a_match_inside_a_longer_word_alone() {
-        assert_eq!(
-            words().replace("whispered and drumming"),
-            "whispered and drumming"
-        );
-        // A digit is part of a word too, on either side.
-        assert_eq!(Dictionary::parse("b -> be").replace("b4 4b b"), "b4 4b be");
-    }
-
-    #[test]
-    fn a_longer_match_that_runs_into_a_word_gives_way_to_a_shorter_one() {
-        assert_eq!(words().replace("whisper ringing"), "Whisper ringing");
-    }
-
-    #[test]
-    fn deletes_with_the_comma_after_it_and_tidies_the_spacing() {
-        assert_eq!(
-            words().replace("Um, so I, um, think so um."),
-            "so I, think so."
-        );
-    }
-
-    #[test]
-    fn a_replacement_keeps_the_comma_after_it() {
-        assert_eq!(
-            words().replace("whisper ring, my address, done"),
-            "Whispering, 1 Main St, done"
-        );
-    }
-
-    #[test]
-    fn a_deletion_at_the_start_of_a_later_line_leaves_no_gap() {
-        assert_eq!(words().replace("one\num, two"), "one\ntwo");
-    }
-
-    #[test]
-    fn never_replaces_what_it_wrote() {
-        assert_eq!(Dictionary::parse("a -> b\nb -> c").replace("a b"), "b c");
-    }
-
-    #[test]
-    fn a_later_line_for_the_same_words_wins() {
-        assert_eq!(
-            Dictionary::parse("Tory -> Tauri\ntory -> Torii").replace("use tory"),
-            "use Torii"
-        );
-    }
-
-    #[test]
-    fn words_outside_ascii_match_in_any_case_and_as_whole_words() {
-        let words = Dictionary::parse("écoute -> Écoute!\n東京 -> Tokyo");
-        assert_eq!(words.replace("ÉCOUTE moi"), "Écoute! moi");
-        assert_eq!(words.replace("réécoute"), "réécoute");
-        assert_eq!(words.replace("東京都"), "東京都");
-        assert_eq!(words.replace("to 東京."), "to Tokyo.");
-    }
-
-    #[test]
-    fn marks_in_what_is_heard_are_plain_text() {
-        assert_eq!(
-            Dictionary::parse("c++ -> C++\n(sic) ->").replace("I write c++ (sic) daily"),
-            "I write C++ daily"
-        );
-    }
-
-    #[test]
-    fn an_empty_dictionary_changes_nothing_not_even_the_spacing() {
-        assert_eq!(Dictionary::default().replace(" a  b "), " a  b ");
+    fn replaces_whole_words_from_the_dictionary() {
+        const WORDS: &str =
+            "whisper ring -> Whispering\nwhisper -> Whisper\num ->\nlike ->\nmy address -> 1 Main St";
+        for (row, words, text, expected) in [
+            (
+                "in any case, the longest first",
+                WORDS,
+                "I use Whisper Ring daily",
+                "I use Whispering daily",
+            ),
+            ("a shorter match alone", WORDS, "a whisper", "a Whisper"),
+            (
+                "leaving a match inside a longer word alone",
+                WORDS,
+                "whispered and drumming",
+                "whispered and drumming",
+            ),
+            (
+                "a digit is part of a word on either side",
+                "b -> be",
+                "b4 4b b",
+                "b4 4b be",
+            ),
+            (
+                "a longer match that runs into a word gives way to a shorter one",
+                WORDS,
+                "whisper ringing",
+                "Whisper ringing",
+            ),
+            (
+                "deleting with the comma after it and tidying the spacing",
+                WORDS,
+                "Um, so I, um, think so um.",
+                "so I, think so.",
+            ),
+            (
+                "a replacement keeps the comma after it",
+                WORDS,
+                "whisper ring, my address, done",
+                "Whispering, 1 Main St, done",
+            ),
+            (
+                "a deletion at the start of a later line leaves no gap",
+                WORDS,
+                "one\num, two",
+                "one\ntwo",
+            ),
+            (
+                "never replacing what it wrote",
+                "a -> b\nb -> c",
+                "a b",
+                "b c",
+            ),
+            (
+                "a later line for the same words wins",
+                "Tory -> Tauri\ntory -> Torii",
+                "use tory",
+                "use Torii",
+            ),
+            (
+                "words outside ASCII in any case",
+                "écoute -> Écoute!\n東京 -> Tokyo",
+                "ÉCOUTE moi",
+                "Écoute! moi",
+            ),
+            (
+                "words outside ASCII only as whole words",
+                "écoute -> Écoute!\n東京 -> Tokyo",
+                "réécoute",
+                "réécoute",
+            ),
+            (
+                "words outside ASCII with no spaces between them stay whole",
+                "écoute -> Écoute!\n東京 -> Tokyo",
+                "東京都",
+                "東京都",
+            ),
+            (
+                "words outside ASCII before a full stop",
+                "écoute -> Écoute!\n東京 -> Tokyo",
+                "to 東京.",
+                "to Tokyo.",
+            ),
+            (
+                "marks in what is heard are plain text",
+                "c++ -> C++\n(sic) ->",
+                "I write c++ (sic) daily",
+                "I write C++ daily",
+            ),
+            (
+                "an empty dictionary changes nothing, not even the spacing",
+                "",
+                " a  b ",
+                " a  b ",
+            ),
+        ] {
+            assert_eq!(Dictionary::parse(words).replace(text), expected, "{row}");
+        }
     }
 }

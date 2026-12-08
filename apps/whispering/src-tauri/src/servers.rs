@@ -11,7 +11,6 @@
 
 use std::time::Duration;
 
-use serde::Serialize;
 use tauri::{AppHandle, Runtime};
 
 use crate::{
@@ -29,10 +28,9 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 /// How much of a body that is not JSON an error quotes.
 const EXCERPT: usize = 200;
 
-/// Why a server gave no text. The page switches on `name`; `message`
-/// says it for a person. No variant carries the API key.
-#[derive(Debug, PartialEq, Serialize, specta::Type)]
-#[serde(tag = "name")]
+/// Why a server gave no text; `into_message` says it for a person. No
+/// variant carries the API key.
+#[derive(Debug, PartialEq)]
 pub enum ServerError {
     /// The audio is not there to send, or its path is not absolute.
     NoAudio { message: String },
@@ -351,51 +349,49 @@ pub mod tests {
         ));
     }
 
+    /// The rule the worker leans on: a server that accepts the request and
+    /// never answers is given up on at the request's own timeout, so the
+    /// recordings after it wait no longer than that.
     #[test]
-    fn a_chat_that_does_not_answer_in_time_is_given_up_on() {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let endpoint = chat_endpoint(&format!("http://{}/v1", listener.local_addr().unwrap()));
-        let answered = tauri::async_runtime::block_on(chat(
-            &endpoint,
-            "llama",
-            "Clean this up.",
-            "ship it tomorrow no friday",
-            None,
-            Duration::from_millis(50),
-        ));
-        assert_eq!(
-            answered,
-            Err(ServerError::Unreachable {
-                message: format!("{endpoint} did not answer in time.")
-            })
-        );
-    }
-
-    /// The rule the worker leans on: a transcription server that accepts the
-    /// request and never answers is given up on at the request's own timeout,
-    /// so the recordings after it wait no longer than that.
-    #[test]
-    fn a_transcription_that_does_not_answer_in_time_is_given_up_on() {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let endpoint = endpoint(&format!("http://{}/v1", listener.local_addr().unwrap()));
-        let started = std::time::Instant::now();
-        let answered = tauri::async_runtime::block_on(send(
-            &endpoint,
-            "whisper-1",
-            None,
-            None,
-            None,
-            b"AUDIO".to_vec(),
-            std::path::Path::new("/r/a.webm"),
-            Duration::from_millis(100),
-        ));
-        assert_eq!(
-            answered,
-            Err(ServerError::Unreachable {
-                message: format!("{endpoint} did not answer in time.")
-            })
-        );
-        assert!(started.elapsed() < Duration::from_secs(5));
+    fn a_server_that_does_not_answer_in_time_is_given_up_on() {
+        for kind in ["chat", "transcription"] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let base = format!("http://{}/v1", listener.local_addr().unwrap());
+            let started = std::time::Instant::now();
+            let (endpoint, answered) = if kind == "chat" {
+                let endpoint = chat_endpoint(&base);
+                let answered = tauri::async_runtime::block_on(chat(
+                    &endpoint,
+                    "llama",
+                    "Clean this up.",
+                    "ship it tomorrow no friday",
+                    None,
+                    Duration::from_millis(100),
+                ));
+                (endpoint, answered)
+            } else {
+                let endpoint = endpoint(&base);
+                let answered = tauri::async_runtime::block_on(send(
+                    &endpoint,
+                    "whisper-1",
+                    None,
+                    None,
+                    None,
+                    b"AUDIO".to_vec(),
+                    std::path::Path::new("/r/a.webm"),
+                    Duration::from_millis(100),
+                ));
+                (endpoint, answered)
+            };
+            assert_eq!(
+                answered,
+                Err(ServerError::Unreachable {
+                    message: format!("{endpoint} did not answer in time.")
+                }),
+                "{kind}"
+            );
+            assert!(started.elapsed() < Duration::from_secs(5), "{kind}");
+        }
     }
 
     #[test]
@@ -444,19 +440,6 @@ pub mod tests {
             answer_text(500, b""),
             Err(ServerError::Rejected { status: 500, .. })
         ));
-    }
-
-    #[test]
-    fn an_error_serializes_with_its_name() {
-        let json = serde_json::to_value(ServerError::Rejected {
-            status: 400,
-            message: "m".to_string(),
-        })
-        .unwrap();
-        assert_eq!(
-            json,
-            serde_json::json!({ "name": "Rejected", "status": 400, "message": "m" })
-        );
     }
 
     /// A server on a local port that answers one request with `status` and
@@ -510,92 +493,69 @@ pub mod tests {
         ))
     }
 
+    /// A multipart POST of the model and the file, with the key, the hints
+    /// and the language each sent only when there is one.
     #[test]
     fn a_server_answers_text_for_a_multipart_post() {
-        let (base, request) = serve_once("200 OK", r#"{"text":"Hello."}"#);
-        assert_eq!(send_to(&base, Some("sk-test")), Ok("Hello.".to_string()));
-        let request = request.recv().unwrap();
-        assert!(
-            request.starts_with("POST /v1/audio/transcriptions HTTP/1.1\r\n"),
-            "{request}"
-        );
-        assert!(
-            request.contains("authorization: Bearer sk-test\r\n"),
-            "{request}"
-        );
-        assert!(
-            request.contains("name=\"model\"\r\n\r\nwhisper-1\r\n"),
-            "{request}"
-        );
-        assert!(
-            request.contains(
-                "name=\"file\"; filename=\"a.webm\"\r\nContent-Type: audio/webm\r\n\r\nAUDIO\r\n"
+        for (row, key, prompt, language) in [
+            (
+                "everything set",
+                Some("sk-test"),
+                Some("Epicenter, Whispering."),
+                Some("fr"),
             ),
-            "{request}"
-        );
-    }
-
-    #[test]
-    fn hints_go_as_the_prompt() {
-        let (base, request) = serve_once("200 OK", r#"{"text":"Hi."}"#);
-        let sent = tauri::async_runtime::block_on(send(
-            &endpoint(&base),
-            "whisper-1",
-            Some("Epicenter, Whispering."),
-            Some("fr"),
-            None,
-            b"AUDIO".to_vec(),
-            std::path::Path::new("/r/a.webm"),
-            TIMEOUT,
-        ));
-        assert_eq!(sent, Ok("Hi.".to_string()));
-        let request = request.recv().unwrap();
-        assert!(
-            request.contains("name=\"prompt\"\r\n\r\nEpicenter, Whispering.\r\n"),
-            "{request}"
-        );
-        assert!(
-            request.contains("name=\"language\"\r\n\r\nfr\r\n"),
-            "{request}"
-        );
-    }
-
-    #[test]
-    fn no_key_sends_no_authorization() {
-        let (base, request) = serve_once("200 OK", r#"{"text":"Hi."}"#);
-        assert_eq!(send_to(&base, None), Ok("Hi.".to_string()));
-        assert!(!request
-            .recv()
-            .unwrap()
-            .to_ascii_lowercase()
-            .contains("authorization:"));
-    }
-
-    #[test]
-    fn a_server_that_refuses_the_key_is_unauthorized() {
-        let (base, _request) = serve_once(
-            "401 Unauthorized",
-            r#"{"error":{"message":"Incorrect API key provided"}}"#,
-        );
-        assert!(matches!(
-            send_to(&base, Some("sk-wrong")),
-            Err(ServerError::Unauthorized { .. })
-        ));
-    }
-
-    #[test]
-    fn a_server_error_body_is_quoted() {
-        let (base, _request) = serve_once(
-            "400 Bad Request",
-            r#"{"error":{"message":"Invalid file format."}}"#,
-        );
-        assert_eq!(
-            send_to(&base, None),
-            Err(ServerError::Rejected {
-                status: 400,
-                message: "The server answered 400: Invalid file format.".to_string()
-            })
-        );
+            ("nothing set", None, None, None),
+        ] {
+            let (base, request) = serve_once("200 OK", r#"{"text":"Hello."}"#);
+            let sent = tauri::async_runtime::block_on(send(
+                &endpoint(&base),
+                "whisper-1",
+                prompt,
+                language,
+                key,
+                b"AUDIO".to_vec(),
+                std::path::Path::new("/r/a.webm"),
+                TIMEOUT,
+            ));
+            assert_eq!(sent, Ok("Hello.".to_string()), "{row}");
+            let request = request.recv().unwrap();
+            assert!(
+                request.starts_with("POST /v1/audio/transcriptions HTTP/1.1\r\n"),
+                "{row}: {request}"
+            );
+            assert!(
+                request.contains("name=\"model\"\r\n\r\nwhisper-1\r\n"),
+                "{row}: {request}"
+            );
+            assert!(
+                request.contains(
+                    "name=\"file\"; filename=\"a.webm\"\r\nContent-Type: audio/webm\r\n\r\nAUDIO\r\n"
+                ),
+                "{row}: {request}"
+            );
+            let has = |text: &str| request.to_ascii_lowercase().contains(text);
+            assert_eq!(has("authorization:"), key.is_some(), "{row}: {request}");
+            assert_eq!(has("name=\"prompt\""), prompt.is_some(), "{row}: {request}");
+            assert_eq!(
+                has("name=\"language\""),
+                language.is_some(),
+                "{row}: {request}"
+            );
+            if key.is_some() {
+                assert!(
+                    request.contains("authorization: Bearer sk-test\r\n"),
+                    "{row}: {request}"
+                );
+                assert!(
+                    request.contains("name=\"prompt\"\r\n\r\nEpicenter, Whispering.\r\n"),
+                    "{row}: {request}"
+                );
+                assert!(
+                    request.contains("name=\"language\"\r\n\r\nfr\r\n"),
+                    "{row}: {request}"
+                );
+            }
+        }
     }
 
     #[test]

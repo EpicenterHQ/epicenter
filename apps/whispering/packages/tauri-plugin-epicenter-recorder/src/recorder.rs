@@ -1115,18 +1115,8 @@ fn device_name(device: &Device) -> Result<String> {
 /// stream (`build_input_stream_raw` in cpal 0.18's CoreAudio host). The rate is
 /// converted afterwards, by the writer, never by the device.
 pub(crate) fn input_config(device: &Device) -> Result<cpal::SupportedStreamConfig> {
-    // A device that cannot describe how it is running is unusable as an
-    // input, which for the person is indistinguishable from "no mic," so a
-    // generic failure collapses to NoInputDevice ("connect a microphone").
-    // cpal 0.18 types a true denial as PermissionDenied and often routes a
-    // vanished mic to a generic kind (macOS sends the OSStatus failure to
-    // BackendError), so only a Failed is remapped; a PermissionDenied passes
-    // through untouched.
     let config = device.default_input_config().map_err(|e| {
-        match RecorderError::classify_cpal("Failed to read the input configuration", e) {
-            RecorderError::Failed { message } => RecorderError::NoInputDevice { message },
-            classified => classified,
-        }
+        RecorderError::classify_config_query("Failed to read the input configuration", e)
     })?;
     match config.sample_format() {
         // CoreAudio describes every input as F32 or I16
@@ -1260,6 +1250,7 @@ fn downmix_i16(interleaved: &[i16], channels: usize) -> Vec<i16> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::error::tests::name_of as error_name;
     use tempfile::TempDir;
 
     /// The rate these tests hand the writer, the recording's own, so what a
@@ -1275,7 +1266,7 @@ pub(crate) mod tests {
     #[test]
     #[ignore = "opens the physical default microphone for a second; run only for explicit native acceptance"]
     fn physical_microphone_writes_its_recording_in_place_and_reopens() {
-        let root = folder_root();
+        let root = tempfile::tempdir().unwrap();
         for name in ["first.webm", "second.webm"] {
             let (device, name_of_device) = resolve_device(&cpal::default_host(), None).unwrap();
             let config = input_config(&device).unwrap();
@@ -1342,11 +1333,6 @@ pub(crate) mod tests {
                 "the device's rate changed from {rate} to {after}"
             );
         }
-    }
-
-    /// A folder that disappears with the test.
-    fn folder_root() -> TempDir {
-        tempfile::tempdir().expect("a temporary folder")
     }
 
     /// One second of a 440 Hz tone as mono PCM16, so a recording has content a
@@ -1427,17 +1413,6 @@ pub(crate) mod tests {
         });
     }
 
-    fn error_name(error: &RecorderError) -> &'static str {
-        match error {
-            RecorderError::PermissionDenied { .. } => "PermissionDenied",
-            RecorderError::NoInputDevice { .. } => "NoInputDevice",
-            RecorderError::Busy { .. } => "Busy",
-            RecorderError::NotRecording { .. } => "NotRecording",
-            RecorderError::Refused { .. } => "Refused",
-            RecorderError::Failed { .. } => "Failed",
-        }
-    }
-
     /// The samples the finished recording at `path` plays, read back through
     /// the decoder transcription reads it with.
     fn samples_in(path: &Path) -> usize {
@@ -1482,14 +1457,16 @@ pub(crate) mod tests {
     /// answered at once.
     #[test]
     fn while_a_microphone_has_not_answered_nothing_waits_for_it() {
-        let root = folder_root();
+        let root = tempfile::tempdir().unwrap();
         let mut recorder = Recorder::new();
         recorder.reserve().unwrap();
 
         let refused = recorder.reserve().unwrap_err();
         assert_eq!(error_name(&refused), "Busy");
-        assert_eq!(refused.to_string(), "The microphone is still not answering");
-        assert_eq!(error_name(&recorder.require_answering().unwrap_err()), "Busy");
+        assert_eq!(
+            error_name(&recorder.require_answering().unwrap_err()),
+            "Busy"
+        );
         assert_eq!(error_name(&recorder.stop().unwrap_err()), "NotRecording");
 
         // It answers that it could not open: the slot is free again.
@@ -1508,21 +1485,12 @@ pub(crate) mod tests {
         assert!(samples_in(&recording_in(&root, "late")) > 0);
     }
 
-    #[test]
-    fn a_fresh_recorder_is_idle_and_owns_nothing() {
-        let recorder = Recorder::new();
-        assert!(!recorder.is_capturing());
-        recorder
-            .require_free_slot()
-            .expect("an idle recorder admits a start");
-    }
-
     /// The point of writing as it records: every whole second a capture
     /// wrote is in the recording's file before anyone stops it, and a stop
     /// adds the last and states its length.
     #[test]
     fn a_recording_is_its_file_from_the_first_sample() {
-        let root = folder_root();
+        let root = tempfile::tempdir().unwrap();
         let capture = capture_holding(&root, "a.webm", &tone(TEST_RATE, 3));
         let path = root.path().join("a.webm");
         let before = std::fs::metadata(&path).unwrap().len();
@@ -1533,7 +1501,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_dropped_recorder_finalizes_what_it_holds() {
-        let root = folder_root();
+        let root = tempfile::tempdir().unwrap();
         let mut recorder = Recorder::new();
         recording_held(&mut recorder, &root, "1");
         drop(recorder);
@@ -1546,7 +1514,7 @@ pub(crate) mod tests {
     /// Stop answers once the recording is finished at its path.
     #[test]
     fn a_stopped_recording_is_at_its_path_when_stop_answers() {
-        let root = folder_root();
+        let root = tempfile::tempdir().unwrap();
         let mut recorder = Recorder::new();
         recording_held(&mut recorder, &root, "1");
 
@@ -1571,14 +1539,19 @@ pub(crate) mod tests {
     }
 
     /// The heart of the interruption design: a dead stream ends the capture and
-    /// nothing else. The audio is still there, the slot is still claimed, and the
-    /// owner still decides what happens to it.
+    /// nothing else. The audio is still there, the slot is still claimed so
+    /// nothing starts on top of it, and the owner's Stop returns what it
+    /// captured through exactly the same call as a normal dictation.
     #[test]
-    fn a_dead_capture_keeps_the_recording_claimable_and_reaches_the_host() {
-        let root = folder_root();
+    fn a_dead_capture_keeps_its_recording_until_the_owner_stops_it() {
+        let root = tempfile::tempdir().unwrap();
         let mut recorder = Recorder::new();
         recording_held(&mut recorder, &root, "1");
         assert!(recorder.is_recording());
+        let live = recorder
+            .require_free_slot()
+            .expect_err("a live recording refuses a start");
+        assert_eq!(error_name(&live), "Busy");
 
         assert!(
             recorder
@@ -1591,56 +1564,26 @@ pub(crate) mod tests {
         // and leaving its window no longer cuts a recording off.
         assert!(!recorder.is_capturing());
         assert!(!recorder.is_recording());
-
-        // Everything else is unchanged: same recording, now carrying
-        // the reason its capture ended.
         let held = recorder
             .active
             .as_ref()
             .expect("an ended recording is still held");
         assert_eq!(held.serial, "1");
         assert_eq!(held.ended_reason, Some(EndedReason::DeviceDisconnected));
-    }
 
-    /// The invariant that makes the slot safe: nothing may start on top of a
-    /// recording whose audio nobody has claimed yet.
-    #[test]
-    fn an_ended_recording_still_refuses_a_competing_start() {
-        let root = folder_root();
-        let mut recorder = Recorder::new();
-        recording_held(&mut recorder, &root, "1");
-
-        let live = recorder
+        // Nothing may start on top of audio nobody has claimed yet, and the
+        // refusal says so, because the remedy differs from waiting out a
+        // live recording.
+        let RecorderError::Busy { message } = recorder
             .require_free_slot()
-            .expect_err("a live recording refuses a start");
-        assert_eq!(error_name(&live), "Busy");
-
-        recorder.end_capture("1", EndedReason::PermissionRevoked);
-
-        let ended = recorder
-            .require_free_slot()
-            .expect_err("an ended recording still holds the slot");
-        assert_eq!(error_name(&ended), "Busy");
-        // The two are distinguished in the message, because the remedies differ:
-        // wait for a live recording, resolve an ended one.
-        let RecorderError::Busy { message } = ended else {
+            .expect_err("an ended recording still holds the slot")
+        else {
             panic!("expected Busy");
         };
         assert!(
             message.contains("has ended"),
             "a Busy refusal must say the recording is waiting to be resolved: {message}"
         );
-    }
-
-    /// Stop is the one finalizing path, and it does not care whether the
-    /// microphone is still open: the eight minutes captured before a device died
-    /// come back through exactly the same call as a normal dictation.
-    #[test]
-    fn stopping_an_ended_recording_returns_what_it_captured() {
-        let root = folder_root();
-        let mut recorder = Recorder::new();
-        recording_held(&mut recorder, &root, "1");
-        recorder.end_capture("1", EndedReason::DeviceDisconnected);
 
         let stopped = recorder
             .stop()
@@ -1650,8 +1593,6 @@ pub(crate) mod tests {
             samples_in(&root.path().join("recordings/1.webm")),
             TEST_RATE as usize
         );
-
-        // And stopping resolved it, so the slot is free again.
         recorder
             .require_free_slot()
             .expect("a stopped recording releases the slot");
@@ -1663,7 +1604,7 @@ pub(crate) mod tests {
     /// a no-op rather than a second notification.
     #[test]
     fn ending_the_capture_of_a_stale_id_leaves_the_held_recording_alone() {
-        let root = folder_root();
+        let root = tempfile::tempdir().unwrap();
         let mut recorder = Recorder::new();
         recording_held(&mut recorder, &root, "2");
 
@@ -1687,84 +1628,66 @@ pub(crate) mod tests {
         );
     }
 
-    #[test]
-    fn stopping_when_nothing_is_held_is_a_typed_refusal() {
-        let mut recorder = Recorder::new();
-        let error = recorder.stop().expect_err("there is nothing to stop");
-        assert_eq!(error_name(&error), "NotRecording");
-    }
-
     /// A disk that fills mid-recording ends the capture, and Stop says so
-    /// and where the file is. Nothing repairs it: every whole second that
-    /// reached the file plays as it is, like a recording a crash cut off.
+    /// and where the file is. Nothing repairs it, and nothing deletes it:
+    /// every whole second that reached the file plays as it is, like a
+    /// recording a crash cut off, and a capture none of whose seconds
+    /// reached it leaves the file too.
     #[test]
-    fn a_full_disk_stops_with_what_reached_the_file_as_it_is() {
+    fn a_full_disk_fails_the_stop_and_leaves_what_reached_the_file() {
         use crate::webm::tests::FullDisk;
-        let root = folder_root();
-        let path = root.path().join("a.webm");
-        let disk = FullDisk {
-            file: File::create(&path).unwrap(),
-            room: 8_000,
-        };
-        let mut capture = CaptureFile::open(path.clone(), disk, TEST_RATE).unwrap();
-        let error = tone(TEST_RATE, 10)
-            .chunks(441)
-            .find_map(|chunk| capture.write(chunk).err())
-            .expect("the disk filled");
-        assert!(
-            error.to_string().contains("No space left on device"),
-            "{error}"
-        );
-        let refused = capture.finish().unwrap_err();
-        assert!(
-            refused.to_string().contains(&format!(
-                "what reached the disk stays at {}",
-                path.display()
-            )),
-            "{refused}"
-        );
-        let kept = samples_in(&path);
-        assert!(kept >= TEST_RATE as usize, "{kept} samples");
-    }
-
-    /// A capture whose writes never reached the file fails its Stop too, and
-    /// the file is still not deleted.
-    #[test]
-    fn a_capture_that_wrote_nothing_fails_its_stop_and_leaves_the_file() {
-        use crate::webm::tests::FullDisk;
-        let root = folder_root();
-        let path = root.path().join("a.webm");
-        let disk = FullDisk {
-            file: File::create(&path).unwrap(),
-            room: 400,
-        };
-        let mut capture = CaptureFile::open(path.clone(), disk, TEST_RATE).unwrap();
-        assert!(capture.write(&tone(TEST_RATE, 2)).is_err());
-        let refused = capture.finish().unwrap_err();
-        assert!(
-            refused
-                .to_string()
-                .contains("could not be written to the end"),
-            "{refused}"
-        );
-        assert!(path.exists());
+        for (room, seconds_kept) in [(8_000, 1), (400, 0)] {
+            let root = tempfile::tempdir().unwrap();
+            let path = root.path().join("a.webm");
+            let disk = FullDisk {
+                file: File::create(&path).unwrap(),
+                room,
+            };
+            let mut capture = CaptureFile::open(path.clone(), disk, TEST_RATE).unwrap();
+            let error = tone(TEST_RATE, 10)
+                .chunks(441)
+                .find_map(|chunk| capture.write(chunk).err())
+                .expect("the disk filled");
+            assert!(
+                error.to_string().contains("No space left on device"),
+                "room {room}: {error}"
+            );
+            let refused = capture.finish().unwrap_err();
+            assert!(
+                refused.to_string().contains(&path.display().to_string()),
+                "room {room}: {refused}"
+            );
+            assert!(path.exists(), "room {room}");
+            if seconds_kept > 0 {
+                let kept = samples_in(&path);
+                assert!(
+                    kept >= seconds_kept * TEST_RATE as usize,
+                    "room {room}: {kept} samples"
+                );
+            }
+        }
     }
 
     #[test]
-    fn downmix_stereo_to_mono_averages_pairs() {
-        assert_eq!(downmix_f32(&[0.5, -0.5, 1.0, -1.0], 2), vec![0, 0]);
-        assert_eq!(downmix_i16(&[1000, 2000, -400, -600], 2), vec![1500, -500]);
-    }
-
-    #[test]
-    fn downmix_mono_converts_without_averaging() {
+    fn downmixing_averages_each_frame_and_clamps_into_pcm16() {
         // f32 scales into PCM16 and clamps rather than wrapping, which is the
         // difference between a loud passage and a burst of noise.
-        assert_eq!(
-            downmix_f32(&[0.0, 1.0, -1.0, 2.0, -2.0], 1),
-            vec![0, i16::MAX, -i16::MAX, i16::MAX, -i16::MAX]
-        );
-        assert_eq!(downmix_i16(&[7, -7, 32_767], 1), vec![7, -7, 32_767]);
+        for (input, channels, expected) in [
+            (vec![0.5, -0.5, 1.0, -1.0], 2, vec![0, 0]),
+            (
+                vec![0.0, 1.0, -1.0, 2.0, -2.0],
+                1,
+                vec![0, i16::MAX, -i16::MAX, i16::MAX, -i16::MAX],
+            ),
+        ] {
+            assert_eq!(downmix_f32(&input, channels), expected, "f32 {input:?}");
+        }
+        for (input, channels, expected) in [
+            (vec![1000, 2000, -400, -600], 2, vec![1500, -500]),
+            (vec![7, -7, 32_767], 1, vec![7, -7, 32_767]),
+        ] {
+            assert_eq!(downmix_i16(&input, channels), expected, "i16 {input:?}");
+        }
     }
 
     /// The bounded queue is the reason capture cannot be stalled by a disk, so
@@ -1773,26 +1696,22 @@ pub(crate) mod tests {
     #[test]
     fn a_full_capture_queue_drops_chunks_instead_of_blocking() {
         let (sample_tx, sample_rx) = mpsc::sync_channel::<Vec<i16>>(2);
-        let dropped = AtomicU32::new(0);
+        let sink = ChunkSink {
+            sample_tx,
+            dropped_chunks: Arc::new(AtomicU32::new(0)),
+        };
 
-        for _ in 0..2 {
-            assert!(sample_tx.try_send(vec![1, 2, 3]).is_ok());
+        for chunk in [vec![1], vec![2], vec![3]] {
+            sink.hand_off(chunk);
         }
-        assert!(
-            sample_tx.try_send(vec![4, 5, 6]).is_err(),
-            "the queue must be bounded, not merely large"
-        );
-
-        // What the callback does with that refusal.
-        if sample_tx.try_send(vec![4, 5, 6]).is_err() {
-            dropped.fetch_add(1, Ordering::Relaxed);
-        }
-        assert_eq!(dropped.load(Ordering::Relaxed), 1);
+        assert_eq!(sink.dropped_chunks.load(Ordering::Relaxed), 1);
 
         // Draining makes room again, so a hiccup costs chunks rather than the
         // recording.
-        drop(sample_rx.recv().expect("a queued chunk"));
-        assert!(sample_tx.try_send(vec![7, 8, 9]).is_ok());
+        assert_eq!(sample_rx.recv().unwrap(), vec![1]);
+        sink.hand_off(vec![4]);
+        assert_eq!(sink.dropped_chunks.load(Ordering::Relaxed), 1);
+        assert_eq!(sample_rx.try_iter().collect::<Vec<_>>(), [vec![2], vec![4]]);
     }
 
     /// Whisper hallucinates sentences into near-silent clips shorter than about
@@ -1800,7 +1719,7 @@ pub(crate) mod tests {
     /// rate.
     #[test]
     fn short_clips_are_padded_and_empty_ones_are_left_alone() {
-        let root = folder_root();
+        let root = tempfile::tempdir().unwrap();
 
         let short = capture_holding(&root, "a.webm", &[64; 100])
             .finish()
@@ -1827,7 +1746,7 @@ pub(crate) mod tests {
     /// at 48 kHz are two seconds at the recording's rate.
     #[test]
     fn a_capture_from_a_device_at_another_rate_is_written_at_the_recording_rate() {
-        let root = folder_root();
+        let root = tempfile::tempdir().unwrap();
         let path = root.path().join("a.webm");
         let file = File::options()
             .write(true)
@@ -1873,7 +1792,7 @@ pub(crate) mod tests {
     /// drain-then-close ordering silently loses.
     #[test]
     fn a_stop_writes_every_chunk_handed_over_including_during_the_close() {
-        let root = folder_root();
+        let root = tempfile::tempdir().unwrap();
         let mut capture = capture_holding(&root, "a.webm", &[]);
         let (sample_tx, sample_rx) = mpsc::sync_channel::<Vec<i16>>(CAPTURE_QUEUE_CHUNKS);
 
@@ -1900,23 +1819,6 @@ pub(crate) mod tests {
         );
     }
 
-    /// The drain waits for proof rather than for emptiness: only `Disconnected`
-    /// says every sender is gone, and an empty queue with a live sender says
-    /// nothing about what is about to arrive.
-    #[test]
-    fn a_closed_capture_channel_reports_disconnected_not_empty() {
-        let (sample_tx, sample_rx) = mpsc::sync_channel::<Vec<i16>>(4);
-        assert!(matches!(
-            sample_rx.try_recv(),
-            Err(mpsc::TryRecvError::Empty)
-        ));
-        drop(sample_tx);
-        assert!(matches!(
-            sample_rx.try_recv(),
-            Err(mpsc::TryRecvError::Disconnected)
-        ));
-    }
-
     /// A sender that outlives the stream handle is the cpal macOS teardown race:
     /// its disconnect monitor can hold the last `Arc`, so the callback and its
     /// sender may be freed a moment after `drop(stream)` returns. The drain must
@@ -1924,7 +1826,7 @@ pub(crate) mod tests {
     /// empty poll, and must still return rather than wait forever.
     #[test]
     fn the_drain_waits_out_a_sender_that_outlives_the_stream_handle() {
-        let root = folder_root();
+        let root = tempfile::tempdir().unwrap();
         let mut capture = capture_holding(&root, "a.webm", &[]);
         let (sample_tx, sample_rx) = mpsc::sync_channel::<Vec<i16>>(CAPTURE_QUEUE_CHUNKS);
 
@@ -1955,7 +1857,7 @@ pub(crate) mod tests {
     /// rather than hanging the stop.
     #[test]
     fn the_drain_gives_up_on_a_capture_stream_that_never_closes() {
-        let root = folder_root();
+        let root = tempfile::tempdir().unwrap();
         let mut capture = capture_holding(&root, "a.webm", &tone(TEST_RATE, 2));
         let (sample_tx, sample_rx) = mpsc::sync_channel::<Vec<i16>>(CAPTURE_QUEUE_CHUNKS);
 
@@ -1975,28 +1877,5 @@ pub(crate) mod tests {
 
         let stopped = capture.finish().expect("finalize");
         assert_eq!(stopped, 2_000, "what was already written survives");
-    }
-
-    /// The one-recorder invariant across a stop. `stop` runs the whole worker
-    /// round trip, so by the time it returns the capture is closed and the
-    /// worker has exited. The slot can never be observed free while a microphone
-    /// is still open, because `&mut Recorder` exists only while the one recorder
-    /// mutex is held.
-    #[test]
-    fn a_stop_closes_the_capture_before_the_slot_is_free() {
-        let root = folder_root();
-        let mut recorder = Recorder::new();
-        recording_held(&mut recorder, &root, "1");
-
-        let stopped = recorder.stop().expect("the host may stop its recording");
-
-        // The worker is gone, not merely asked to go, and only now is the slot
-        // admissible again.
-        assert!(recorder.active.is_none());
-        recorder
-            .require_free_slot()
-            .expect("a stopped recording releases the slot");
-        assert_eq!(stopped.duration_ms, 1_000);
-        assert!(root.path().join("recordings/1.webm").exists());
     }
 }

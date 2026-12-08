@@ -630,43 +630,71 @@ mod tests {
         );
     }
 
+    /// A note that is no recording this version writes never fails: it reads
+    /// as copied, with what it says of its length and text. An older
+    /// Whispering wrote `transcribing` and `cleaning` while it worked, and
+    /// `Interrupted` after a quit.
     #[test]
-    fn a_note_written_before_there_was_a_status_reads_as_copied() {
-        assert_eq!(
-            parse("---\ndurationMs: 1000\n---\nhello\n"),
-            (copied(1000, None), "hello".into())
-        );
-        assert_eq!(
-            parse("---\r\ndurationMs: 1000\r\noriginal: \"helo\"\r\n---\r\nhello\r\n"),
-            (copied(1000, Some("helo")), "hello".into())
-        );
-        // A note someone made by hand, with no front matter at all.
-        assert_eq!(
-            parse("just some text\n"),
-            (copied(0, None), "just some text".into())
-        );
-        assert_eq!(parse(""), (copied(0, None), String::new()));
-    }
-
-    #[test]
-    fn front_matter_that_is_no_recording_never_fails_and_reads_as_copied() {
-        let read = |front: &str| parse(&format!("---\n{front}\n---\nhello\n"));
-        for front in [
+    fn a_note_this_version_did_not_write_reads_as_copied() {
+        let front = |front: &str| format!("---\n{front}\n---\nhello\n");
+        let hello = |duration_ms| (copied(duration_ms, None), "hello".to_string());
+        let mut rows = vec![
+            (
+                "written before there was a status".to_string(),
+                "---\ndurationMs: 1000\n---\nhello\n".to_string(),
+                hello(1000),
+            ),
+            (
+                "written before there was a status, with Windows line ends".to_string(),
+                "---\r\ndurationMs: 1000\r\noriginal: \"helo\"\r\n---\r\nhello\r\n".to_string(),
+                (copied(1000, Some("helo")), "hello".to_string()),
+            ),
+            (
+                "made by hand with no front matter".to_string(),
+                "just some text\n".to_string(),
+                (copied(0, None), "just some text".to_string()),
+            ),
+            (
+                "empty".to_string(),
+                String::new(),
+                (copied(0, None), String::new()),
+            ),
+            (
+                "front matter that never closes is all text".to_string(),
+                "---\nstatus: \"failed\"\nhello\n".to_string(),
+                (
+                    copied(0, None),
+                    "---\nstatus: \"failed\"\nhello".to_string(),
+                ),
+            ),
+        ];
+        for unknown in [
             "status: \"archived\"\ndurationMs: 5",
             "status: \"kept\"\ndurationMs: 5",
             "status: \"pasted\"\ndurationMs: 5\nproblem: \"Haunted\"",
             "status: 7\ndurationMs: 5",
             "a stray line\nstatus: \"failed\"\ndurationMs: 5\ndurationMs: 9\n: \n:",
         ] {
-            assert_eq!(read(front), (copied(5, None), "hello".into()), "{front}");
+            rows.push((format!("unknown: {unknown}"), front(unknown), hello(5)));
         }
         for length in ["\"long\"", "-5", "1.6", "null", "99999999999", "not json"] {
-            let front = format!("status: \"transcribing\"\ndurationMs: {length}\noriginal: 3");
-            assert_eq!(read(&front).0, copied(0, None), "{length}");
+            let unread = format!("status: \"transcribing\"\ndurationMs: {length}\noriginal: 3");
+            rows.push((format!("length {length}"), front(&unread), hello(0)));
         }
-        // Front matter that never closes is all text.
-        let open = "---\nstatus: \"failed\"\nhello\n";
-        assert_eq!(parse(open), (copied(0, None), open.trim().to_string()));
+        for unfinished in [
+            "status: \"transcribing\"\ndurationMs: 900",
+            "status: \"cleaning\"\ndurationMs: 900",
+            "status: \"kept\"\ndurationMs: 900\nproblem: \"Interrupted\"",
+        ] {
+            rows.push((
+                format!("left unfinished: {unfinished}"),
+                front(unfinished),
+                hello(900),
+            ));
+        }
+        for (row, note, expected) in rows {
+            assert_eq!(parse(&note), expected, "{row}");
+        }
     }
 
     #[test]
@@ -745,24 +773,6 @@ mod tests {
             (note.recording, note.text.as_str()),
             (failed, "the old text")
         );
-    }
-
-    /// An older Whispering wrote `transcribing` and `cleaning` while it
-    /// worked, and `Interrupted` after a quit: such a note reads as copied,
-    /// with its length and text.
-    #[test]
-    fn a_note_an_older_whispering_left_unfinished_reads_as_copied() {
-        for front in [
-            "status: \"transcribing\"\ndurationMs: 900",
-            "status: \"cleaning\"\ndurationMs: 900",
-            "status: \"kept\"\ndurationMs: 900\nproblem: \"Interrupted\"",
-        ] {
-            assert_eq!(
-                parse(&format!("---\n{front}\n---\nthe text before cleanup\n")),
-                (copied(900, None), "the text before cleanup".into()),
-                "{front}"
-            );
-        }
     }
 
     #[test]

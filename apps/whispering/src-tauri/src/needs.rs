@@ -141,59 +141,84 @@ mod tests {
         }
     }
 
+    /// Each need alone: the transcriber in use is the only one asked about,
+    /// and what macOS allows is asked only while paste is on.
     #[test]
-    fn a_fresh_install_needs_only_its_model() {
-        let fresh = Settings::default();
-        let nothing_downloaded = System {
-            downloaded: &|_| false,
-            // Paste is off, so what macOS allows is not asked about.
-            paste_allowed: false,
-            ..fine()
-        };
-        assert_eq!(missing(Some(&fresh), nothing_downloaded), [Need::Model]);
-        assert_eq!(missing(Some(&fresh), fine()), []);
-    }
-
-    #[test]
-    fn the_transcriber_in_use_is_the_only_one_asked_about() {
-        // A server needs no model here, and a model needs no server.
-        let filled = server("https://api.openai.com/v1", "whisper-1");
-        let none_here = || System {
-            downloaded: &|_| false,
-            ..fine()
-        };
-        assert_eq!(missing(Some(&filled), none_here()), []);
-        for unfilled in [server("", "whisper-1"), server("https://api.openai.com/v1", "")] {
-            assert_eq!(missing(Some(&unfilled), none_here()), [Need::Server]);
-        }
-        // No model chosen is a model to choose, not a server to set.
-        let unchosen = Settings {
-            transcription_local_model: String::new(),
-            ..Settings::default()
-        };
-        assert_eq!(missing(Some(&unchosen), fine()), [Need::Model]);
-        let only_chosen = System {
-            downloaded: &|model| model == "other",
-            ..fine()
-        };
-        assert_eq!(
-            missing(Some(&Settings::default()), only_chosen),
-            [Need::Model]
-        );
-    }
-
-    #[test]
-    fn accessibility_is_needed_only_while_paste_is_on() {
-        let refused = || System {
-            paste_allowed: false,
-            ..fine()
-        };
+    fn each_need_is_listed_only_when_the_settings_ask_for_it() {
         let pasting = Settings {
             output_paste: true,
             ..Settings::default()
         };
-        assert_eq!(missing(Some(&pasting), refused()), [Need::Accessibility]);
-        assert_eq!(missing(Some(&Settings::default()), refused()), []);
+        let unchosen = Settings {
+            transcription_local_model: String::new(),
+            ..Settings::default()
+        };
+        for (row, settings, system, expected) in [
+            (
+                "a fresh install with nothing downloaded and paste off",
+                Settings::default(),
+                System {
+                    downloaded: &|_| false,
+                    paste_allowed: false,
+                    ..fine()
+                },
+                vec![Need::Model],
+            ),
+            (
+                "a fresh install with its model",
+                Settings::default(),
+                fine(),
+                vec![],
+            ),
+            (
+                "a filled-in server with no model here",
+                server("https://api.openai.com/v1", "whisper-1"),
+                System {
+                    downloaded: &|_| false,
+                    ..fine()
+                },
+                vec![],
+            ),
+            (
+                "a server with no address, and no model here",
+                server("", "whisper-1"),
+                System {
+                    downloaded: &|_| false,
+                    ..fine()
+                },
+                vec![Need::Server],
+            ),
+            ("no model chosen", unchosen, fine(), vec![Need::Model]),
+            (
+                "only another model downloaded",
+                Settings::default(),
+                System {
+                    downloaded: &|model: &str| model == "other",
+                    ..fine()
+                },
+                vec![Need::Model],
+            ),
+            (
+                "paste on and refused",
+                pasting,
+                System {
+                    paste_allowed: false,
+                    ..fine()
+                },
+                vec![Need::Accessibility],
+            ),
+            (
+                "paste off and refused",
+                Settings::default(),
+                System {
+                    paste_allowed: false,
+                    ..fine()
+                },
+                vec![],
+            ),
+        ] {
+            assert_eq!(missing(Some(&settings), system), expected, "{row}");
+        }
     }
 
     #[test]

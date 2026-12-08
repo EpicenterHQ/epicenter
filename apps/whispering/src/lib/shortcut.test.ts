@@ -15,46 +15,33 @@ const press = (
 	...held,
 });
 
-test('a key with modifiers is a shortcut, modifiers first', () => {
-	expect(shortcutOf(press('KeyD', { metaKey: true, shiftKey: true }))).toBe(
-		'Shift+Command+KeyD',
-	);
-	expect(shortcutOf(press('Space', { altKey: true }))).toBe('Alt+Space');
+test('a key with modifiers is a shortcut, modifiers first; modifiers alone, a plain key, or keys lost to typing are not', () => {
+	const rows: [ReturnType<typeof press>, string | undefined][] = [
+		[press('KeyD', { metaKey: true, shiftKey: true }), 'Shift+Command+KeyD'],
+		[press('Space', { altKey: true }), 'Alt+Space'],
+		// A function key needs no modifier.
+		[press('F5'), 'F5'],
+		[press('ShiftLeft', { shiftKey: true }), undefined],
+		[press('MetaRight', { metaKey: true }), undefined],
+		[press('KeyD'), undefined],
+		// A capital A, a Shift+Space, and Option+E, which types an accent on a Mac.
+		[press('KeyA', { shiftKey: true }), undefined],
+		[press('Space', { shiftKey: true }), undefined],
+		[press('KeyE', { altKey: true }), undefined],
+		[press('KeyE', { altKey: true, ctrlKey: true }), 'Control+Alt+KeyE'],
+	];
+	for (const [event, shortcut] of rows)
+		expect(shortcutOf(event)).toBe(shortcut);
 });
 
-test('modifiers alone, and a plain key, are not a shortcut yet', () => {
-	expect(shortcutOf(press('ShiftLeft', { shiftKey: true }))).toBeUndefined();
-	expect(shortcutOf(press('MetaRight', { metaKey: true }))).toBeUndefined();
-	expect(shortcutOf(press('KeyD'))).toBeUndefined();
-});
-
-test('a function key needs no modifier', () => {
-	expect(shortcutOf(press('F5'))).toBe('F5');
-});
-
-test('a Mac reads symbols, and a word stands apart', () => {
-	expect(shortcutLabel('CommandOrControl+Shift+Semicolon', true)).toBe('⌘⇧;');
-	expect(shortcutLabel('Alt+Space', true)).toBe('⌥ Space');
-	expect(shortcutLabel('Shift+Command+KeyD', true)).toBe('⇧⌘D');
-});
-
-test('elsewhere the keys are named and joined', () => {
-	expect(shortcutLabel('CommandOrControl+Shift+Semicolon', false)).toBe(
-		'Ctrl+Shift+;',
-	);
-	expect(shortcutLabel('Alt+Digit1', false)).toBe('Alt+1');
-});
-
-test('no shortcut reads as nothing', () => {
-	expect(shortcutLabel('', true)).toBe('');
-});
-
-test('keys that would be lost to typing are not a shortcut', () => {
-	// A capital A, a Shift+Space, and Option+E, which types an accent on a Mac.
-	expect(shortcutOf(press('KeyA', { shiftKey: true }))).toBeUndefined();
-	expect(shortcutOf(press('Space', { shiftKey: true }))).toBeUndefined();
-	expect(shortcutOf(press('KeyE', { altKey: true }))).toBeUndefined();
-	expect(shortcutOf(press('KeyE', { altKey: true, ctrlKey: true }))).toBe(
-		'Control+Alt+KeyE',
-	);
+test('a Mac reads symbols with a word standing apart, and elsewhere the keys are named and joined', () => {
+	const rows: [string, boolean, string][] = [
+		['CommandOrControl+Shift+Semicolon', true, '⌘⇧;'],
+		['Alt+Space', true, '⌥ Space'],
+		['Shift+Command+KeyD', true, '⇧⌘D'],
+		['CommandOrControl+Shift+Semicolon', false, 'Ctrl+Shift+;'],
+		['Alt+Digit1', false, 'Alt+1'],
+	];
+	for (const [keys, mac, label] of rows)
+		expect(shortcutLabel(keys, mac)).toBe(label);
 });
