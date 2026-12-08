@@ -47,14 +47,18 @@ When the intent seems clear, offer the vision in the same message; if they
 correct the intent, settle that first. If they’ve already confirmed it,
 start from there.
 
-## Articulate a greenfield vision
+## Vision · “What would it look like if it worked?”
 
-From the shared intent, imagine from scratch a future that would fulfill
-it. Describe that future in a separate block quote. Make it concrete
-enough for the user to picture what would be different and how it would
-work in practice. Show an example, draft, or mockup when it would help
-them judge the vision. Revise it in response to what they tell you. Use
-the confirmed vision to guide the work.
+From the confirmed intent, imagine from scratch what it would look like if
+it worked, and describe it in a block quote: what the user would see, do,
+or understand that they can’t now. Make it concrete enough to picture, and
+show an example, draft, or mockup when that would help them judge it. When
+the intent is to understand something, the vision is the clearest picture
+of it: an example, a diagram, or a walk-through.
+
+Changing a picture is cheap here and expensive once the work is built, so
+revise the vision until the user says it’s right before building any of
+it.
 
 When the vision is for a product or system that already exists, use
 [rethink](../rethink/SKILL.md) to imagine it afresh.
