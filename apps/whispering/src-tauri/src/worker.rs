@@ -23,10 +23,11 @@
 //! The settings are read once, when a recording starts, and ride with it:
 //! its job is sent to the worker on its channel before the rename, and the
 //! worker keeps the jobs it has been sent, by id, until it takes the
-//! recording. One it finds with none (left by a session that quit) is read
-//! with the settings as they are then, and is copied, never pasted, as a
-//! retry is. Retention reads them afresh, once, at launch; choosing fewer
-//! days deletes what is older then (`recordings_delete_older`).
+//! recording. One it finds with none (one transcribed again, or one left by
+//! a session that quit) is read with the settings as they are then, and is
+//! copied, never pasted. Retention reads them afresh, once, at launch;
+//! choosing fewer days deletes what is older then
+//! (`recordings_delete_older`).
 //!
 //! Every change to `recordings/` emits `recordings-changed` with the id (a
 //! retention sweep emits one, with no id). Each step of a recording carries
@@ -175,9 +176,8 @@ pub struct Job {
 
 /// What the worker takes from its channel.
 pub enum Work {
-    /// The job of a recording about to be handed over or taken back. It is
-    /// sent before the rename, so the worker has it once it can find the
-    /// file.
+    /// The job of a recording about to be handed over. It is sent before
+    /// the rename, so the worker has it once it can find the file.
     Ride(Job),
     /// Look in `working/`: a recording was handed over or taken back.
     Nudge,
@@ -552,8 +552,8 @@ pub async fn run<H: Hands>(
     // The job of each recording sent this session, by id, until it is taken.
     let mut riding = HashMap::new();
     // A recording whose files could not be moved into `recordings/` is not
-    // taken again this session, so it is never transcribed over and over,
-    // until its job is sent again (a retry).
+    // taken again this session, so it is never transcribed over and over;
+    // the next launch finishes it.
     let mut stuck = HashSet::new();
     loop {
         match folder.next(&stuck) {
@@ -561,7 +561,7 @@ pub async fn run<H: Hands>(
                 // A job is sent before its rename: with the file found, it
                 // is in the channel by now, if it has one.
                 while let Ok(sent) = work.try_recv() {
-                    take(&hands, &mut riding, &mut stuck, sent).await;
+                    take(&hands, &mut riding, sent).await;
                 }
                 let job = riding
                     .remove(&id)
@@ -577,25 +577,16 @@ pub async fn run<H: Hands>(
         }
         match work.recv().await {
             None => break,
-            Some(sent) => take(&hands, &mut riding, &mut stuck, sent).await,
+            Some(sent) => take(&hands, &mut riding, sent).await,
         }
     }
 }
 
 /// Take what came down the channel: keep a job until its recording is
-/// taken, and answer a file's text. A job sent again for a recording that
-/// was stuck (a retry) makes it the worker's to take once more.
-async fn take<H: Hands>(
-    hands: &Arc<H>,
-    riding: &mut HashMap<String, Job>,
-    stuck: &mut HashSet<String>,
-    work: Work,
-) {
+/// taken, and answer a file's text.
+async fn take<H: Hands>(hands: &Arc<H>, riding: &mut HashMap<String, Job>, work: Work) {
     match work {
-        Work::Ride(job) => {
-            stuck.remove(&job.id);
-            riding.insert(job.id.clone(), job);
-        }
+        Work::Ride(job) => drop(riding.insert(job.id.clone(), job)),
         Work::Nudge => {}
         Work::File {
             path,
@@ -630,10 +621,11 @@ async fn sweep<H: Hands>(folder: &Arc<Folder>, hands: &Arc<H>) {
     }
 }
 
-/// The job of a recording found in `working/` with none riding with it,
-/// left by a session that ended: the settings as they are now, and copied,
-/// never pasted, since the person is somewhere else by now. Its length is
-/// its note's, when it was being transcribed again.
+/// The job of a recording found in `working/` with none riding with it:
+/// one transcribed again, or one a session that ended left there. It has
+/// the settings as they are now, and is copied, never pasted, since the
+/// person may be in another app by now. Its length is its note's, when it
+/// has one.
 fn leftover<H: Hands>(folder: &Folder, hands: &H, id: &str) -> Job {
     let duration_ms = recordings::read(&folder.working, &[id.to_string()])
         .ok()
@@ -854,27 +846,18 @@ impl Worker {
     }
 
     /// Transcribe the saved recording `id` again: it moves back to
-    /// `working/` and takes its turn as a new recording does, with the
-    /// settings read now. Its text is copied and never pasted, since the
-    /// person may be in another app by now. A try that cannot transcribe
-    /// keeps the text it had; once the new text comes back it replaces the
-    /// old, whatever comes after. A refusal (it has no audio) is answered
-    /// to whoever asked. One already being transcribed is not in
-    /// `recordings/` to move, so a second press changes nothing.
-    pub fn again(&self, id: &str, settings: Result<Settings, String>) -> Result<(), String> {
-        let settings = settings.map(|settings| Settings {
-            output_paste: false,
-            ..settings
-        });
+    /// `working/` and takes its turn as a new recording does. Nothing rides
+    /// with it, so it is finished as a leftover is (`leftover`): with the
+    /// settings read when the worker takes it, and copied, never pasted. A
+    /// try that cannot transcribe keeps the text it had; once the new text
+    /// comes back it replaces the old, whatever comes after. A refusal (it
+    /// has no audio) is answered to whoever asked. One already being
+    /// transcribed is not in `recordings/` to move, so a second press
+    /// changes nothing.
+    pub fn again(&self, id: &str) -> Result<(), String> {
         let Some(duration_ms) = self.folder.retry_length(id)? else {
             return Ok(());
         };
-        self.send(Work::Ride(Job {
-            id: id.to_string(),
-            duration_ms,
-            ended: None,
-            settings,
-        }));
         self.folder.take_back(id, duration_ms)?;
         self.send(Work::Nudge);
         Ok(())
@@ -1008,11 +991,6 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) -> Result<Worker, String> {
     Ok(worker)
 }
 
-/// The settings as they are now, or why they could not be read.
-fn settings_now<R: Runtime>(app: &AppHandle<R>) -> Result<Settings, String> {
-    Settings::read(&files::data_dir(app)?)
-}
-
 /// Run `work` on the folder off the async threads.
 async fn on_folder<T: Send + 'static>(
     worker: &State<'_, Worker>,
@@ -1027,14 +1005,9 @@ async fn on_folder<T: Send + 'static>(
 /// was.
 #[tauri::command]
 #[specta::specta]
-pub async fn recording_transcribe<R: Runtime>(
-    app: AppHandle<R>,
-    worker: State<'_, Worker>,
-    id: String,
-) -> Result<(), String> {
+pub async fn recording_transcribe(worker: State<'_, Worker>, id: String) -> Result<(), String> {
     let worker = worker.inner().clone();
-    let settings = settings_now(&app);
-    files::blocking(move || worker.again(&id, settings)).await
+    files::blocking(move || worker.again(&id)).await
 }
 
 /// Every finished recording, oldest first, with its time, current status,
@@ -1137,8 +1110,9 @@ pub(crate) mod tests {
         cleaned: Mutex<Option<Box<dyn Fn() -> Cleanup + Send + Sync>>>,
         /// What delivery answers; copied by default.
         pub(crate) delivers: Mutex<Option<Result<Delivered, String>>>,
-        /// What `settings.json` holds now; the defaults by default.
-        settings: Mutex<Option<Settings>>,
+        /// What `settings.json` holds now, or why it cannot be read; the
+        /// defaults by default.
+        settings: Mutex<Option<Result<Settings, String>>>,
         /// What happened, in order.
         log: Arc<Mutex<Vec<String>>>,
     }
@@ -1240,7 +1214,11 @@ pub(crate) mod tests {
         }
 
         fn settings(&self) -> Result<Settings, String> {
-            Ok(self.settings.lock().unwrap().clone().unwrap_or_default())
+            self.settings
+                .lock()
+                .unwrap()
+                .clone()
+                .unwrap_or_else(|| Ok(Settings::default()))
         }
     }
 
@@ -1834,28 +1812,24 @@ pub(crate) mod tests {
     }
 
     /// A saved recording `id` with audio and a note that says `recording`
-    /// with `text`, asked to be transcribed again while paste is on.
+    /// with `text`, asked to be transcribed again. Nothing rides with it:
+    /// the worker is only nudged.
     fn again(world: &World, id: &str, recording: &Recording, text: &str) {
-        again_with(world, id, recording, text, Ok(pasting()));
-    }
-
-    /// As `again`, with the settings read as Transcribe is pressed.
-    fn again_with(
-        world: &World,
-        id: &str,
-        recording: &Recording,
-        text: &str,
-        settings: Result<Settings, String>,
-    ) {
         std::fs::write(world.recordings().join(format!("{id}.webm")), "audio").unwrap();
         recordings::write(world.recordings(), id, recording, text).unwrap();
-        world.worker.again(id, settings).unwrap();
-        assert_eq!(world.sent(), [format!("ride {id}"), "nudge".into()]);
+        world.worker.again(id).unwrap();
+        assert_eq!(world.sent(), ["nudge"]);
+    }
+
+    /// What `settings.json` holds from now on.
+    fn set(world: &World, settings: Result<Settings, String>) {
+        *world.hands.settings.lock().unwrap() = Some(settings);
     }
 
     #[test]
     fn transcribing_again_moves_both_back_keeps_the_text_meanwhile_and_never_pastes() {
         let world = world();
+        set(&world, Ok(pasting()));
         let old = copied(
             Some("helo"),
             Some(Problem::NotPasted),
@@ -1867,8 +1841,8 @@ pub(crate) mod tests {
         assert_eq!(note[0].text, "the old text");
 
         // A second press finds nothing to move: it changes nothing.
-        assert_eq!(world.worker.again("a", Ok(pasting())), Ok(()));
-        assert_eq!(world.sent(), ["ride a", "nudge"], "sent once");
+        assert_eq!(world.worker.again("a"), Ok(()));
+        assert_eq!(world.sent(), ["nudge"], "sent once");
         assert_eq!(world.files(), ["working/a.md", "working/a.webm"]);
 
         world.run(vec![]);
@@ -1996,12 +1970,13 @@ pub(crate) mod tests {
         world.run(vec![]);
         ended(kept(Problem::NoSpeech));
 
-        again_with(&world, "a", &old, "hello", Ok(no_transcriber()));
+        set(&world, Ok(no_transcriber()));
+        again(&world, "a", &old, "hello");
         world.run(vec![]);
         ended(kept(Problem::NoTranscriber));
 
-        let unread = Err("settings.json could not be read".into());
-        again_with(&world, "a", &old, "hello", unread);
+        set(&world, Err("settings.json could not be read".into()));
+        again(&world, "a", &old, "hello");
         world.run(vec![]);
         ended(Recording::Failed {
             duration_ms: 4200,
@@ -2035,10 +2010,10 @@ pub(crate) mod tests {
             "old",
         )
         .unwrap();
-        *world.hands.settings.lock().unwrap() = Some(Settings {
+        *world.hands.settings.lock().unwrap() = Some(Ok(Settings {
             output_paste: true,
             ..keeping_a_week()
-        });
+        }));
 
         // As `start` does, before the microphone can record.
         assert_eq!(world.folder.recover(), Ok(vec!["a".to_string()]));
@@ -2098,7 +2073,7 @@ pub(crate) mod tests {
                 audio: true,
             }]
         );
-        world.worker.again("a", Ok(Settings::default())).unwrap();
+        world.worker.again("a").unwrap();
         world.run(vec![]);
         assert_eq!(world.note("a"), Some((unsaid(), SAID.into())));
     }
@@ -2130,7 +2105,7 @@ pub(crate) mod tests {
 
         // Retried instead: the audio moves back beside its note.
         left("b");
-        world.worker.again("b", Ok(Settings::default())).unwrap();
+        world.worker.again("b").unwrap();
         assert_eq!(world.files(), ["working/b.md", "working/b.webm"]);
         world.run(vec![]);
         assert_eq!(
@@ -2151,43 +2126,34 @@ pub(crate) mod tests {
         assert_eq!(world.files(), ["recordings/b.md", "recordings/b.webm"]);
     }
 
-    /// A recording whose files could not be moved is not taken again that
-    /// session, until its job is sent again: a retry makes it the worker's
-    /// once more.
+    /// A recording whose audio cannot be moved into `recordings/` is not
+    /// taken again that session, so it is not transcribed over and over,
+    /// and the recordings after it are still finished. The next launch
+    /// finishes it.
     #[test]
-    fn a_stuck_recording_is_taken_again_when_its_job_is_sent_again() {
+    fn a_recording_whose_audio_cannot_move_is_taken_once_a_session() {
         let world = world();
         // Its audio cannot move: a folder stands where it would go.
         let blocked = world.recordings().join("a.webm");
         std::fs::create_dir_all(blocked.join("in the way")).unwrap();
         std::fs::write(world.working().join("a.webm"), "audio").unwrap();
-        let (send, queue) = mpsc::unbounded_channel();
-        // While the first try runs, the job is sent again, then the way is
-        // cleared on the second.
-        let again = Mutex::new(Some(send));
-        let tries = std::sync::atomic::AtomicU32::new(0);
-        world.hands.hear("a", move || {
-            if tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
-                let send = again.lock().unwrap().take().unwrap();
-                send.send(Work::Ride(job("a", Settings::default()))).unwrap();
-                send.send(Work::Nudge).unwrap();
-                return said("the first try");
-            }
-            std::fs::remove_dir_all(&blocked).unwrap();
-            said("the second try")
-        });
-        tauri::async_runtime::block_on(run(world.folder.clone(), world.hands.clone(), queue));
+        std::fs::write(world.working().join("b.webm"), "audio").unwrap();
+        world.run(vec![Work::Nudge, Work::Nudge]);
         assert_eq!(
             world.hands.steps(),
             [
                 "transcribe a",
-                "deliver the first try",
-                "transcribe a",
-                "deliver the second try"
+                &format!("deliver {SAID}"),
+                "transcribe b",
+                &format!("deliver {SAID}"),
             ]
         );
-        assert_eq!(world.note("a").unwrap().1, "the second try");
-        assert_eq!(world.files(), ["recordings/a.md", "recordings/a.webm"]);
+        assert!(world.files().contains(&"working/a.webm".to_string()));
+
+        // The next launch finishes it, once the way is clear.
+        std::fs::remove_dir_all(&blocked).unwrap();
+        world.run(vec![]);
+        assert_eq!(world.note("a").unwrap().1, SAID);
     }
 
     #[test]
@@ -2197,12 +2163,12 @@ pub(crate) mod tests {
         let old = (copied(None, None, None), "hello".to_string());
         recordings::write(world.recordings(), "b", &old.0, &old.1).unwrap();
         assert_eq!(
-            worker.again("b", Ok(Settings::default())),
+            worker.again("b"),
             Err("This recording has no audio to transcribe.".into())
         );
         assert_eq!(world.note("b"), Some(old));
         assert!(world.sent().is_empty());
-        assert!(worker.again("../a", Ok(Settings::default())).is_err());
+        assert!(worker.again("../a").is_err());
         assert_eq!(world.files(), ["recordings/b.md"]);
     }
 
@@ -2212,7 +2178,7 @@ pub(crate) mod tests {
     fn audio_with_no_note_can_be_transcribed_again() {
         let world = world();
         std::fs::write(world.recordings().join("a.webm"), "audio").unwrap();
-        world.worker.again("a", Ok(Settings::default())).unwrap();
+        world.worker.again("a").unwrap();
         world.run(vec![]);
         assert_eq!(world.note("a"), Some((unsaid(), SAID.into())));
     }
@@ -2292,7 +2258,7 @@ pub(crate) mod tests {
     #[test]
     fn finishing_a_recording_deletes_no_old_one() {
         let world = world();
-        *world.hands.settings.lock().unwrap() = Some(keeping_a_week());
+        *world.hands.settings.lock().unwrap() = Some(Ok(keeping_a_week()));
         // Old by the time the worker has swept at launch and taken "a".
         let recordings = world.recordings().to_path_buf();
         world.hands.hear("a", move || {

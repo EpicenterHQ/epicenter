@@ -325,9 +325,10 @@ The layers answer different questions:
   pass over every note at launch.
 - **Transcribing a saved recording again is a first try that never
   pastes.** Its note and then its audio move back to `working/`, and it
-  takes its turn through the same steps as a new recording, with the
-  settings read when Transcribe was pressed (`Worker::again`). Two things
-  differ. The new text is copied and never pasted: the person may be in
+  takes its turn through the same steps as a new recording
+  (`Worker::again`). Nothing rides with it: the worker finishes it as it
+  finishes what a session left, with the settings read when it takes it.
+  Two things differ. The new text is copied and never pasted: the person may be in
   another app by then. And the note has text already: a retry that cannot
   transcribe (the server failed, heard nothing, or the step panicked) keeps
   the old text, and once the new text comes back it replaces the old,
@@ -343,7 +344,9 @@ The layers answer different questions:
   and changes nothing. Refused: a note that says `transcribing` meanwhile,
   which a quit left behind; and keeping the old status when a try fails
   and saying the failure on the pill alone, which said nothing at all once
-  a newer recording was the latest.
+  a newer recording was the latest; and sending the settings read at the
+  click to ride with it, which made a retry a second kind of job for a
+  difference no one sees: it never pastes either way.
 - **Settings that cannot be read transcribe nothing.** A recording started
   while `settings.json` is unreadable is still recorded, from the default
   microphone, and is marked `failed`, with the
@@ -632,12 +635,13 @@ The layers answer different questions:
   the sounds play, and everything the worker does with the recording
   after: the transcriber, cleanup and whether to paste. Changing a setting
   while recording changes the next recording. They ride as the
-  recording's job, which the hand-over (or a retry) sends to the worker on
-  its channel before the rename, and which the worker keeps, by id, until
-  it takes the recording. Once the worker finds a file it reads its
-  channel before it looks up the job, so the job sent before the rename is
-  there. Only a recording a session that ended left in `working/` has none,
-  and it is read with the settings then and copied, never pasted. Refused:
+  recording's job, which the hand-over sends to the worker on its channel
+  before the rename, and which the worker keeps, by id, until it takes the
+  recording. Once the worker finds a file it reads its channel before it
+  looks up the job, so the job sent before the rename is there. A
+  recording with none (one transcribed again, or one a session that ended
+  left in `working/`) is read with the settings then and copied, never
+  pasted. Refused:
   reading the settings when the worker takes a recording, which would
   paste or clean up a recording made under other settings with no sign;
   and the jobs in a map under a lock beside the folder, which the
@@ -658,9 +662,10 @@ The layers answer different questions:
   time, so a long sentence lands before the short one said after it with
   no ordering code. A nudge carries nothing: the folder is the queue, and
   the jobs on the channel only say how to finish what it holds. A
-  recording whose files cannot be moved into `recordings/` is not taken
-  again that session, so it is never transcribed over and over, until it
-  is sent again: Transcribe on it makes it the worker's once more. A server
+  recording whose audio cannot be moved into `recordings/` is not taken
+  again that session (a set of ids the worker's task holds), so it is
+  never transcribed over and over; it is listed as transcribing until the
+  next launch finishes it. A server
   request gives up after two minutes, its own timeout
   (`servers::TIMEOUT`), so a server that never answers holds the
   recordings after it no longer than that. A model on this computer has no

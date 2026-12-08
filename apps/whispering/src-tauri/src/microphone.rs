@@ -1658,7 +1658,7 @@ pub(crate) mod tests {
             .and_then(|name| name.strip_suffix(".recording.webm"))
             .unwrap();
         assert!(world.folder.list().unwrap().is_empty());
-        assert!(world.worker.again(id, Ok(Settings::default())).is_err());
+        assert!(world.worker.again(id).is_err());
         world.toggle().unwrap();
         assert!(world.folder.list().unwrap().is_empty());
         assert_eq!(world.files(), [format!("working/{id}.webm")]);
