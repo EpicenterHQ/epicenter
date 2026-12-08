@@ -33,10 +33,10 @@
 //! Retention reads the settings afresh, once, at launch; choosing fewer
 //! days deletes what is older then (`recordings_delete_older`).
 //!
-//! Every change to `recordings/` emits `recordings-changed` with the id (a
-//! retention sweep emits one, with no id). Each step of a recording carries
-//! what it is doing or how it ended, so the pill follows a recording
-//! without reading the folder; every other window reads the notes.
+//! Every change to the folders emits `recordings-changed`. A step of a
+//! recording carries its id and what it is doing or how it ended, so the
+//! pill follows a recording without reading the folder; any other change
+//! carries nothing, and the main window lists the folder again.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
@@ -56,18 +56,17 @@ use crate::recordings::{self, Listed, Problem, Recording};
 use crate::settings::{Settings, Transcriber};
 use crate::{files, keys, local, paste, servers};
 
-/// The event a change sends to every window, with `RecordingChanged`.
+/// The event a change sends to every window: a `RecordingChanged` for a
+/// step of a recording, or null for any other change (an edit, a delete,
+/// a sweep, a retry's audio moving back).
 pub const RECORDINGS_CHANGED: &str = "recordings-changed";
 
-/// Which recording changed: its id, or null when a retention sweep deleted
-/// recordings. A screen reads the notes themselves.
+/// A step of a new recording or of a retry, which the pill shows.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 pub struct RecordingChanged {
-    pub id: Option<String>,
-    /// What the recording is doing, or how it ended, when this is a step of
-    /// a new recording or of a retry: the pill shows it. Null for every
-    /// other change (an edit, a delete, a sweep).
-    pub note: Option<Step>,
+    pub id: String,
+    /// What the recording is doing, or how it ended.
+    pub note: Step,
 }
 
 /// What a recording is doing while the worker has it. It is said to the
@@ -196,11 +195,10 @@ pub enum Work {
     },
 }
 
-/// Tells the windows a recording changed.
-type Tell = Box<dyn Fn(RecordingChanged) + Send + Sync>;
+/// Tells the windows the folders changed, with the step when it is one.
+type Tell = Box<dyn Fn(Option<RecordingChanged>) + Send + Sync>;
 
-/// `recordings/` and `working/`. Every change to `recordings/` says which
-/// recording it was.
+/// `recordings/` and `working/`. Every change tells the windows.
 pub struct Folder {
     recordings: PathBuf,
     working: PathBuf,
@@ -226,16 +224,22 @@ impl Folder {
         }
     }
 
-    fn tell(&self, id: Option<&str>, note: Option<Step>) {
-        (self.tell)(RecordingChanged {
-            id: id.map(str::to_string),
+    /// Say the folders changed, with no step to show.
+    fn changed(&self) {
+        (self.tell)(None);
+    }
+
+    /// Say what the recording `id` is doing now, or how it ended.
+    fn said(&self, id: &str, note: Step) {
+        (self.tell)(Some(RecordingChanged {
+            id: id.to_string(),
             note,
-        });
+        }));
     }
 
     /// Say what the recording `id` is doing now.
     fn step(&self, id: &str, progress: Progress) {
-        self.tell(Some(id), Some(Step::Working(progress)));
+        self.said(id, Step::Working(progress));
     }
 
     /// Where the audio of `id` is in `dir`.
@@ -303,7 +307,7 @@ impl Folder {
                 )
             })
             .map_err(|error| format!("The audio of {id} could not be moved into the list: {error}"));
-        self.tell(Some(id), Some(Step::Ended(recording.clone())));
+        self.said(id, Step::Ended(recording.clone()));
         moved
     }
 
@@ -369,7 +373,7 @@ impl Folder {
             None => return Err(GONE.to_string()),
         };
         recordings::write(&self.recordings, id, &recording, text)?;
-        self.tell(Some(id), None);
+        self.changed();
         Ok(())
     }
 
@@ -382,7 +386,7 @@ impl Folder {
             return Err(BUSY.to_string());
         }
         let removed = recordings::remove(&self.recordings, id);
-        self.tell(Some(id), None);
+        self.changed();
         removed.and_then(|found| found.then_some(()).ok_or_else(|| GONE.to_string()))
     }
 
@@ -413,7 +417,7 @@ impl Folder {
             .iter()
             .try_for_each(|id| recordings::remove(&self.recordings, id).map(drop));
         if !old.is_empty() {
-            self.tell(None, None);
+            self.changed();
         }
         removed.map(|()| old)
     }
@@ -1247,13 +1251,14 @@ pub(crate) mod tests {
         let folder = Folder::new(
             dir.path(),
             Box::new(move |changed| {
-                let id = changed.id.as_deref().unwrap_or("by retention");
-                // A step says what it is.
-                let said = match &changed.note {
-                    Some(note) => format!(": {}", serde_json::json!(note)["status"]),
-                    None => String::new(),
+                // A step says whose it is and what it is.
+                let said = match changed {
+                    Some(RecordingChanged { id, note }) => {
+                        format!("changed {id}: {}", serde_json::json!(note)["status"])
+                    }
+                    None => "changed".to_string(),
                 };
-                log.lock().unwrap().push(format!("changed {id}{said}"));
+                log.lock().unwrap().push(said);
             }),
         );
         std::fs::create_dir_all(&folder.recordings).unwrap();
@@ -2198,14 +2203,14 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn edits_and_deletes_say_which_recording_changed() {
+    fn edits_and_deletes_are_no_step() {
         let world = world();
         world.finish(world.recorded("a"));
         world.hands.log.lock().unwrap().clear();
         world.folder.edit("a", "typed").unwrap();
         world.folder.delete("a").unwrap();
-        // Neither is a step of a new recording: each carries no note for the pill.
-        assert_eq!(world.hands.log(), ["changed a", "changed a"]);
+        // Neither is a step of a recording: the pill shows nothing of them.
+        assert_eq!(world.hands.log(), ["changed", "changed"]);
     }
 
     #[test]
@@ -2231,7 +2236,7 @@ pub(crate) mod tests {
         assert_eq!(world.folder.count_older(7, now), Ok(0));
         assert_eq!(world.folder.delete_older(7, now).unwrap(), [""; 0]);
         // One event for the sweep, and none for a sweep that deleted nothing.
-        assert_eq!(world.hands.log(), ["changed by retention"]);
+        assert_eq!(world.hands.log(), ["changed"]);
         assert_eq!(
             world.files(),
             [
