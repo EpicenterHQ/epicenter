@@ -24,3 +24,6 @@ The [README](README.md) describes the desktop app, its layout, and its
   `src/lib/take-result.ts` is the only place a result is put into words;
   the pill and the recordings draw from it. Nothing about a take is a
   toast: a toast is for what a person clicked in the main window.
+- Whispering is a static build rendered in Tauri's webview, so it has no
+  server: don't add `+page.server.ts`, `+server.ts`, form actions or server
+  hooks.
