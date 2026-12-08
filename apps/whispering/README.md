@@ -63,7 +63,7 @@ working/                audio that is not finished yet: <id>.recording.webm whil
 
 A recording's id starts with the time it began, so a list of files sorts by
 time and a recording whose note never got written still has a time. A
-recording is listed from the moment it stops: as transcribing while its
+recording is listed from the moment it is handed over: as transcribing while its
 audio is in `working/`, and as its note says once the audio is in
 `recordings/`. Whispering changes it after that only when you edit, delete
 or transcribe it again.
@@ -217,10 +217,12 @@ The layers answer different questions:
   beside it. Transcribing again moves only the audio back (`worker.rs`).
   A note never leaves `recordings/`, so the worker has a recording exactly
   while its audio is `working/<id>.webm`: the list shows it transcribing
-  then, and an edit, a delete or a sweep leaves it alone, saying why. No lock spans the folder, no list of busy ids is kept, and
+  then, an edit or a delete of it is refused, saying why, and a sweep
+  passes it over. No lock spans the folder, no list of busy ids is kept, and
   nothing written at stop has to be marked or repaired later. The rule
   this rests on: a rare failure is accepted when it is visible and
-  recoverable, because it shows in the list and Retry or Delete fixes it;
+  recoverable, because it shows in the list and Retry, Delete or the next
+  launch fixes it;
   a guard stays only where a failure would lose audio, paste the wrong
   text or into the wrong place, send audio somewhere the person did not
   choose, or fail silently. So a crash between the note and the audio's
@@ -317,8 +319,8 @@ The layers answer different questions:
   whose delete failed, or a hand-over whose rename failed; nothing says
   which, so none is sent anywhere unasked. It is listed as audio with no
   note, and Transcribe or Delete settles it. Everything handed over
-  (`working/<id>.webm`) the worker then finishes as a retry is finished:
-  with the settings read then, and the text copied, since the person is
+  (`working/<id>.webm`) the worker then finishes with nothing riding: with
+  the settings read then, and the text copied, since the person is
   somewhere else by now. Refused: handing what was being recorded over
   at launch, which transcribed and copied audio the person had cancelled;
   and marking it `Interrupted`, which needed a note written at stop and a
@@ -665,7 +667,8 @@ The layers answer different questions:
   recording whose audio cannot be moved into `recordings/` is not taken
   again that session (a set of ids the worker's task holds), so it is
   never transcribed over and over; it is listed as transcribing until the
-  next launch finishes it. A server
+  next launch finishes it, as it finishes anything a session left. A move
+  that fails every time fails again at each launch, in sight. A server
   request gives up after two minutes, its own timeout
   (`servers::TIMEOUT`), so a server that never answers holds the
   recordings after it no longer than that. A model on this computer has no

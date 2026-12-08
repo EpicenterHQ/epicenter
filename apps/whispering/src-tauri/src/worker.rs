@@ -272,28 +272,6 @@ impl Folder {
             .map_or(0, |note| note.recording.duration_ms())
     }
 
-    /// Take the saved recording `id` back to `working/` to transcribe
-    /// again. Only its audio moves: its note stays in `recordings/`, with
-    /// its text and status until the outcome replaces them, and the list
-    /// shows it as transcribing meanwhile (`list`). Refused for a
-    /// recording with no audio.
-    fn take_back(&self, id: &str, duration_ms: u32) -> Result<(), String> {
-        let moved = std::fs::create_dir_all(&self.working).and_then(|()| {
-            std::fs::rename(
-                Self::audio(&self.recordings, id),
-                Self::audio(&self.working, id),
-            )
-        });
-        match moved {
-            Ok(()) => self.step(id, Progress::Transcribing { duration_ms }),
-            Err(_) => self.tell(Some(id), None),
-        }
-        moved.map_err(|error| match error.kind() {
-            std::io::ErrorKind::NotFound => NO_AUDIO.to_string(),
-            _ => format!("The recording could not be taken back to transcribe: {error}"),
-        })
-    }
-
     /// The oldest recording handed over in `working/`, but those in `skip`.
     /// A recording name (`<id>.recording.webm`) is no id, so the one the
     /// microphone is writing is never taken.
@@ -818,7 +796,10 @@ impl Worker {
 
     /// Transcribe the saved recording `id` again: its audio moves back to
     /// `working/` and takes its turn as a new recording does, with the
-    /// settings read now riding with it, as a new recording's do. Its text
+    /// settings read now riding with it, as a new recording's do. Only the
+    /// audio moves: the note stays in `recordings/`, with its text and
+    /// status until the outcome replaces them, and the list shows it as
+    /// transcribing meanwhile (`Folder::list`). Its text
     /// is copied and never pasted, since the person may be in another app
     /// by now. A try that cannot transcribe keeps the text it had; once the
     /// new text comes back it replaces the old, whatever comes after. A
@@ -846,9 +827,28 @@ impl Worker {
                 ..settings
             }),
         }));
-        self.folder.take_back(id, duration_ms)?;
-        self.send(Work::Nudge);
-        Ok(())
+        let folder = &self.folder;
+        let moved = std::fs::create_dir_all(&folder.working).and_then(|()| {
+            std::fs::rename(
+                Folder::audio(&folder.recordings, id),
+                Folder::audio(&folder.working, id),
+            )
+        });
+        match moved {
+            Ok(()) => {
+                folder.step(id, Progress::Transcribing { duration_ms });
+                self.send(Work::Nudge);
+                Ok(())
+            }
+            // A press a moment earlier moved it: the worker has it.
+            Err(_) if folder.busy(id) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                Err(NO_AUDIO.to_string())
+            }
+            Err(error) => Err(format!(
+                "The recording could not be taken back to transcribe: {error}"
+            )),
+        }
     }
 
     /// The text of the audio file at `path`, an absolute one, transcribed
@@ -2011,7 +2011,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn at_launch_what_was_handed_over_is_finished_as_retries_and_old_recordings_deleted() {
+    fn at_launch_what_was_handed_over_is_finished_copied_and_old_recordings_deleted() {
         let world = world();
         // Quit while recording, the recorder finished the file in place.
         std::fs::write(world.folder.recording_path("a"), "audio").unwrap();
@@ -2152,8 +2152,8 @@ pub(crate) mod tests {
         assert_eq!(world.files(), ["recordings/b.md"]);
     }
 
-    /// A crash between the worker's last two moves leaves audio with no
-    /// note in `recordings/`: Transcribe gives it one.
+    /// Audio with no note (what a session left recording, or a note that
+    /// could not be written): Transcribe gives it one.
     #[test]
     fn audio_with_no_note_can_be_transcribed_again() {
         let world = world();
