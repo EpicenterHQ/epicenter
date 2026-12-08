@@ -994,10 +994,10 @@ apply again so the model cannot undo them.
 - **A change of page is the browser's view transition, and only what both
   pages show moves** (2026-12-07). `onNavigate` in the main window's
   layout runs each navigation inside `document.startViewTransition`. A
-  page's name (`page-title`, in `PageHeader`) and the newest three takes,
+  page's name (`page-title`, in `PageHeader`) and the newest three recordings,
   which Home's Latest card and the top of Recordings both list, move to
   their new place; the rest of the window cross-fades, in 200 ms because
-  the window takes no clicks while it runs. A row carries its take's name
+  the window takes no clicks while it runs. A row carries its recording's name
   only when told to `travel`, so Recordings names three rows however long
   its list is, and no name is on a page twice. A new hash or `?id=` on the
   same page does not animate: a section in Settings is the page's own

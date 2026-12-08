@@ -13,15 +13,15 @@
 	text, Home's lines offer the original beside Copy; in Recordings the
 	reading pane does.
 
-	A row told to `travel` carries its take's view-transition name, so on a
-	change of page it moves to the same take on the next one. Home names its
+	A row told to `travel` carries its recording's view-transition name, so
+	on a change of page it moves to the same recording on the next one. Home names its
 	three; Recordings names only those three of its rows, so a page holds
 	each name once and a long list costs nothing.
 -->
 <script lang="ts" module>
-	/** The view-transition name of the take `id`, the same on every page. An id is letters, digits, `-` and `_`, so it needs no escaping. */
+	/** The view-transition name of the recording `id`, the same on every page. An id is letters, digits, `-` and `_`, so it needs no escaping. */
 	export function travelName(id: string) {
-		return `take-${id}`;
+		return `recording-${id}`;
 	}
 </script>
 
@@ -48,7 +48,7 @@
 		selected?: boolean;
 		/** Offer Copy at the end of the line, and the original where cleanup changed the text. */
 		copy?: boolean;
-		/** Carry the take's view-transition name: only for a take that Home and Recordings both show. */
+		/** Carry the recording's view-transition name: only for a recording that Home and Recordings both show. */
 		travel?: boolean;
 		class?: string;
 	} = $props();

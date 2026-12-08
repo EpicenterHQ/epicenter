@@ -46,7 +46,7 @@
 			.reverse(),
 	);
 	const groups = $derived(groupByDay(found.slice(0, shown)));
-	/** The takes Home shows, whose rows move there and back on a change of page. */
+	/** The recordings Home shows, whose rows move there and back on a change of page. */
 	const newest = $derived(new Set((list.data ?? []).slice(-3).map((r) => r.id)));
 	const attention = $derived((list.data ?? []).filter(FILTERS.attention.keep).length);
 

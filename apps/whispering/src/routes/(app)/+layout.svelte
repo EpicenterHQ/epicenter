@@ -113,7 +113,7 @@
 
 	/**
 	 * A change of page is a view transition. What both pages hold (the page's
-	 * name, and a take Home and Recordings both list) moves to its new place,
+	 * name, and a recording Home and Recordings both list) moves to its new place,
 	 * and the rest cross-fades; `app.css` keeps it short, because the window
 	 * takes no clicks while it runs. A new `?id=` or hash on the same page
 	 * changes in place, and so does arriving at a section (`/settings#microphone`),
