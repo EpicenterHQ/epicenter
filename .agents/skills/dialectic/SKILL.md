@@ -1,6 +1,6 @@
 ---
 name: dialectic
-description: Develop a shared understanding of an unsettled idea and how it could take shape. Use when the user explicitly requests standalone dialectic or a clean slate, or another active skill invokes it within its task.
+description: Work an unsettled idea through intent, vision, and articulation, in either direction: what the user means, or what the agent means. Use when the user explicitly requests standalone dialectic or a clean slate, or another active skill invokes it within its task.
 ---
 
 # Dialectic
