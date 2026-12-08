@@ -76,7 +76,7 @@ pub async fn transcribe<R: Runtime>(
 ) -> Result<Transcript, ServerError> {
     keys::origin(&base_url).map_err(|message| ServerError::Unreachable { message })?;
     let path = source
-        .path(|| files::recordings_dir(&app))
+        .path(|| files::working_dir(&app))
         .map_err(|message| ServerError::NoAudio { message })?;
     let data = files::data_dir(&app).map_err(|message| ServerError::NoAudio { message })?;
     let endpoint = endpoint(&base_url);

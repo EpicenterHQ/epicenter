@@ -67,9 +67,6 @@ test('a problem with no reason of its own gets ours, or none', () => {
 		detail({ status: 'kept', durationMs: 1, problem: 'NoSpeech' }),
 	).toBeUndefined();
 	expect(
-		detail({ status: 'kept', durationMs: 1, problem: 'Interrupted' }),
-	).toBe('Whispering closed before it finished.');
-	expect(
 		showResult({ status: 'kept', durationMs: 1, problem: 'NoTranscriber' }),
 	).toEqual({
 		tone: 'warn',
@@ -174,7 +171,6 @@ test('each status and problem has its name, and a pair the worker never writes s
 	expect(label('copied', 'NotCleaned')).toBe('Copied without cleanup');
 	expect(label('copied', 'NotPasted')).toBe('Copied, not pasted');
 	expect(label('kept', 'NoSpeech')).toBe('No speech heard');
-	expect(label('kept', 'Interrupted')).toBe('Interrupted');
 	expect(label('failed', 'NotTranscribed')).toBe('Could not transcribe');
 	expect(label('failed', 'NoKey')).toBe('Needs a key');
 	expect(label('failed', 'NoModel')).toBe('Needs a model');

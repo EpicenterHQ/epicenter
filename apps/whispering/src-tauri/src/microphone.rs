@@ -1,13 +1,14 @@
 //! The microphone: one state, in memory, that only this module changes. A
 //! press (a global shortcut, the window, the pill or the `whispering`
-//! command) opens the microphone and records `recordings/<id>.webm`; the
-//! next closes it and hands the recording to the worker (`Worker::finish`),
-//! which does everything after.
+//! command) opens the microphone and records `working/<id>.recording.webm`;
+//! the next closes it and hands the recording to the worker
+//! (`Worker::hand_over`, which renames it `working/<id>.webm`), which does
+//! everything after.
 //!
 //! One task owns the state and takes one `Input` at a time from one
 //! channel, which the shortcuts, the commands, the recorder's signals and
 //! its own slow steps all send to. Opening (the system's permission prompt,
-//! the device) and closing (finishing the file, writing the first note) run
+//! the device) and closing (finishing the file, handing it over) run
 //! elsewhere and post back, so the task never waits, and a press while the
 //! microphone opens or closes is seen at once and leaves it alone. A
 //! recording cancelled while it opens, or whose device has not opened within
@@ -24,8 +25,8 @@
 //! missed some reads the state with `microphone_read`. What a press came to
 //! is answered to whoever pressed (`Engine::press`: a window, or the
 //! `whispering` command through `outside.rs`). The windows read it too: a
-//! recording handed over has a note, and a press that left none is why the
-//! microphone is idle (`Microphone::Idle`), until the next press.
+//! recording handed over is the worker's to say, and a press that left none
+//! is why the microphone is idle (`Microphone::Idle`), until the next press.
 
 use std::future::Future;
 use std::path::PathBuf;
@@ -77,7 +78,7 @@ const QUIT: Duration = Duration::from_millis(500);
 pub enum Microphone {
     /// Closed.
     Idle {
-        /// Why the last press left no recording with a note, when it did.
+        /// Why the last press left no recording handed over, when it did.
         /// No note can say it, so this does, until the next recording opens.
         failure: Option<NotRecorded>,
     },
@@ -97,11 +98,11 @@ pub enum Microphone {
         /// Whether only silence has arrived for the last few seconds.
         silent: bool,
     },
-    /// Finishing the file and writing its note. A press here changes nothing.
+    /// Finishing the file and handing it over. A press here changes nothing.
     Closing,
 }
 
-/// A failure no note says: a press that left no recording with a note.
+/// A failure no note says: a press that left no recording handed over.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 pub struct NotRecorded {
     pub name: NotRecordedName,
@@ -118,7 +119,8 @@ pub enum NotRecordedName {
     NoMicrophone,
     /// The microphone did not open.
     NotStarted,
-    /// The recording's note could not be written. Its audio is kept.
+    /// The recording could not be handed over to the worker. Its audio is
+    /// kept, and handed over at the next launch.
     NotSaved,
 }
 
@@ -162,7 +164,7 @@ const NOTHING: Pressed = Pressed {
     id: None,
 };
 
-/// What a press is answered: an error is one that left no recording with a note.
+/// What a press is answered: an error is one that left no recording handed over.
 type Answer = Result<Pressed, NotRecorded>;
 
 /// A failure of the recorder's that has no name of its own.
@@ -190,7 +192,7 @@ pub trait Hands: Send + Sync + 'static {
     /// The future borrows nothing, so it can outlive the call.
     fn opening_limit(&self) -> impl Future<Output = ()> + Send + use<Self>;
     /// Open `device` when it is connected or else the system default, and
-    /// record `recordings/<id>.webm`. Its level and an ending nobody asked
+    /// record `working/<id>.recording.webm`. Its level and an ending nobody asked
     /// for arrive on `signals`. It blocks until it records or is refused,
     /// which a device may never let it do; while one open has not
     /// answered, another is refused at once.
@@ -226,7 +228,7 @@ enum Input {
     Signal(String, RecordingSignal),
     /// The recorder stopped and finished the file, or could not.
     Stopped(Result<StoppedRecording, RecorderError>),
-    /// The closing finished: why no note was written, if none was.
+    /// The closing finished: why it was not handed over, if it was not.
     Closed(Option<NotRecorded>),
     /// The app is quitting: play again what was paused, and say when done.
     Quit(oneshot::Sender<()>),
@@ -244,7 +246,7 @@ struct UnderWay {
     paused: Vec<String>,
     /// When the microphone last sent sound.
     heard_at: Instant,
-    /// Why the recorder ended it, if it did. Read when its note is written,
+    /// Why the recorder ended it, if it did. Read when it is handed over,
     /// so an ending that lands while it closes still reaches the note.
     ended: Option<Ended>,
     /// Whether it is kept as it closes.
@@ -467,9 +469,6 @@ impl<H: Hands> Machine<H> {
             keep: false,
             waiting: false,
         });
-        // From here until it stops, its growing audio is not a recording
-        // the list shows or anyone can transcribe.
-        self.worker.folder.record(&id);
         self.set(Microphone::Opening);
         let (hands, inputs) = (self.hands.clone(), self.inputs.clone());
         tauri::async_runtime::spawn(async move {
@@ -653,8 +652,8 @@ impl<H: Hands> Machine<H> {
                     silent,
                 });
             }
-            // Whenever it lands, while it opens, listens or closes, the
-            // note is written after and says it.
+            // Whenever it lands, while it opens, listens or closes, it is
+            // handed over after, and the note says it.
             (RecordingSignal::Ended { reason }, state) => {
                 under_way.ended.get_or_insert(reason.into());
                 // What was captured is kept, as if the person had stopped.
@@ -685,8 +684,8 @@ impl<H: Hands> Machine<H> {
     }
 
     /// The recorder has stopped. Kept, the recording is handed to the
-    /// worker, whose first write is its note; thrown away, its audio is
-    /// deleted. Either is disk work, off this task.
+    /// worker, by renaming its audio; thrown away, its audio is deleted.
+    /// Either is disk work, off this task.
     fn stopped(&mut self, stopped: Result<StoppedRecording, RecorderError>) {
         let Some(under_way) = self.under_way.as_ref() else {
             return;
@@ -712,7 +711,7 @@ impl<H: Hands> Machine<H> {
         let duration_ms = stopped.map_or(0, |stopped| stopped.duration_ms);
         let (ended, settings) = (under_way.ended, under_way.settings.clone());
         self.off_task(
-            move || worker.finish(&id, duration_ms, ended, settings),
+            move || worker.hand_over(&id, duration_ms, ended, settings),
             move |finished| {
                 let written = finished.and_then(|written| written);
                 Input::Closed(written.err().map(|message| NotRecorded {
@@ -775,8 +774,7 @@ impl Engine {
     }
 
     /// Press, and answer what it came to once the microphone is listening
-    /// or idle: open and recording, or the recording handed to the worker
-    /// with its note written. The answer is the microphone's own for that
+    /// or idle: open and recording, or the recording handed to the worker. The answer is the microphone's own for that
     /// very change, so a later press cannot take its place. A toggle while
     /// it opens or closes changes nothing and answers what that came to; a
     /// stop or a cancel gives up on an opening, and a start is refused
@@ -789,7 +787,7 @@ impl Engine {
 
     /// The app is quitting: play again the media a recording under way
     /// paused, and wait a moment for that. The recorder finishes the file
-    /// itself, and the next launch lists it as audio with no note.
+    /// itself, and the next launch hands it over.
     pub fn shutdown(&self) {
         let (done, resumed) = oneshot::channel();
         if self.inputs.send(Input::Quit(done)).is_ok() {
@@ -896,7 +894,7 @@ pub fn microphone_allow<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
 
 /// Press the microphone (`Engine::press`): start, stop, toggle or cancel.
 /// Answers once it is listening or idle, with the recording's id. An error
-/// is a press that left no recording with a note.
+/// is a press that left no recording handed over.
 #[tauri::command]
 #[specta::specta]
 pub async fn microphone_press(
@@ -913,7 +911,6 @@ pub(crate) mod tests {
     use tauri_plugin_epicenter_recorder::EndedReason;
 
     use super::*;
-    use crate::recordings::Recording;
     use crate::shortcuts::tests::Keyboard;
     use crate::worker::{Folder, Job, Work};
 
@@ -940,7 +937,8 @@ pub(crate) mod tests {
     /// The microphone's hands with no hardware: a recorder that writes a
     /// real file in the folder, and a log of everything else asked.
     pub(crate) struct Fake {
-        recordings: PathBuf,
+        /// `working/`, where the recorder writes.
+        working: PathBuf,
         pub(crate) settings: Mutex<Result<Settings, String>>,
         /// Why the microphone will not open, when it will not.
         pub(crate) refuses: Mutex<Option<RecorderError>>,
@@ -1045,7 +1043,9 @@ pub(crate) mod tests {
             let refusal = self.refuses.lock().unwrap().take();
             if refusal.is_none() {
                 self.note(format!("open {}", device.unwrap_or("default")));
-                std::fs::write(self.recordings.join(format!("{id}.webm")), "audio").unwrap();
+                std::fs::create_dir_all(&self.working).unwrap();
+                let path = self.working.join(format!("{id}.recording.webm"));
+                std::fs::write(path, "audio").unwrap();
                 *self.held.lock().unwrap() = Some((id.to_string(), signals));
             }
             // It records from here, and may signal, before this answers.
@@ -1096,7 +1096,7 @@ pub(crate) mod tests {
     pub(crate) fn world() -> World {
         let dir = tempfile::tempdir().unwrap();
         let hands = Arc::new(Fake {
-            recordings: dir.path().to_path_buf(),
+            working: dir.path().join(crate::files::WORKING),
             settings: Mutex::new(Ok(Settings::default())),
             refuses: Mutex::default(),
             unfinished: Mutex::default(),
@@ -1110,7 +1110,7 @@ pub(crate) mod tests {
             log: Mutex::default(),
             said: Mutex::default(),
         });
-        let folder = Arc::new(Folder::new(dir.path().to_path_buf(), Box::new(|_| {})));
+        let folder = Arc::new(Folder::new(dir.path(), Box::new(|_| {})));
         let (work, handed) = mpsc::unbounded_channel();
         let worker = Worker {
             folder: folder.clone(),
@@ -1203,29 +1203,30 @@ pub(crate) mod tests {
             self.hands.idles().into_iter().flatten().collect()
         }
 
-        /// The files in the folder, sorted.
-        fn files(&self) -> Vec<String> {
-            let mut names: Vec<String> = std::fs::read_dir(self.dir.path())
-                .unwrap()
-                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-                .collect();
+        /// The files in `recordings/` and `working/`, as `<folder>/<name>`,
+        /// sorted.
+        pub(crate) fn files(&self) -> Vec<String> {
+            let mut names = Vec::new();
+            for folder in [crate::files::RECORDINGS, crate::files::WORKING] {
+                let Ok(entries) = std::fs::read_dir(self.dir.path().join(folder)) else {
+                    continue;
+                };
+                for entry in entries {
+                    let name = entry.unwrap().file_name();
+                    names.push(format!("{folder}/{}", name.to_string_lossy()));
+                }
+            }
             names.sort();
             names
         }
 
-        /// The recording handed to the worker, if one was.
+        /// The recording handed to the worker, if one was: the worker was
+        /// nudged, and its job rides with it.
         fn job(&mut self) -> Option<Job> {
             match self.handed.try_recv() {
-                Ok(Work::Recording(job)) => Some(job),
+                Ok(Work::Nudge) => self.folder.take_oldest(),
                 _ => None,
             }
-        }
-
-        fn note(&self, id: &str) -> Option<Recording> {
-            crate::recordings::read(self.dir.path(), &[id.to_string()])
-                .unwrap()
-                .pop()
-                .map(|note| note.recording)
         }
     }
 
@@ -1272,11 +1273,8 @@ pub(crate) mod tests {
         assert!(crate::recordings::recorded_at(&id).is_some(), "{id}");
         assert_eq!(world.engine.read(), IDLE);
         assert!(world.failures().is_empty());
-        // Its note is written before the press answers.
-        assert_eq!(
-            world.note(&id),
-            Some(Recording::Transcribing { duration_ms: 4200 })
-        );
+        // Handed over before the press answers: renamed, and no note.
+        assert_eq!(world.files(), [format!("working/{id}.webm")]);
         let job = world.job().expect("the worker has it");
         assert_eq!((job.id.as_str(), job.duration_ms), (id.as_str(), 4200));
         assert_eq!(job.ended, None);
@@ -1687,7 +1685,7 @@ pub(crate) mod tests {
         let job = world.job().unwrap();
         assert_eq!(job.ended, Some(Ended::MicrophoneDisconnected));
         assert!(world.job().is_none());
-        assert!(world.note(&job.id).is_some());
+        assert_eq!(world.files(), [format!("working/{}.webm", job.id)]);
         assert_eq!(
             world.hands.log(),
             ["pause media", "open default", "close", "resume music"]
@@ -1745,27 +1743,26 @@ pub(crate) mod tests {
         assert_eq!(world.job().unwrap().ended, None);
     }
 
-    /// A full disk ends the recording, and then its note cannot be written
-    /// either: the audio stays, and the press says both.
+    /// A full disk ends the recording, and then it cannot be handed over
+    /// either: the audio stays under its recording name, for the next
+    /// launch to hand over, and the press says both.
     #[cfg(unix)]
     #[test]
-    fn a_full_disk_that_refuses_the_note_too_keeps_the_audio_and_says_so() {
+    fn a_full_disk_that_refuses_the_hand_over_too_keeps_the_audio_and_says_so() {
         use std::os::unix::fs::PermissionsExt;
         let mut world = world();
         world.toggle().unwrap();
         let audio = world.files();
         let signals = world.hands.signals();
-        let locked = std::fs::Permissions::from_mode(0o555);
-        std::fs::set_permissions(world.dir.path(), locked).unwrap();
+        let working = world.dir.path().join(crate::files::WORKING);
+        std::fs::set_permissions(&working, std::fs::Permissions::from_mode(0o555)).unwrap();
         let last = world.idle_after(|| signals(ended(EndedReason::StorageFailed)));
-        std::fs::set_permissions(world.dir.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
-        let failure = last.expect("the note could not be written");
+        std::fs::set_permissions(&working, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let failure = last.expect("it could not be handed over");
         assert_eq!(failure.name, NotRecordedName::NotSaved);
         assert_eq!(failure.ended, Some(Ended::DiskFull));
         assert!(world.job().is_none());
-        assert_eq!(world.files(), audio, "the audio is kept, with no note");
-        // It is a recording in the list now, with no note, to transcribe later.
-        assert_eq!(world.folder.list().unwrap().len(), 1);
+        assert_eq!(world.files(), audio, "the audio is kept as it was");
         assert!(recording(world.toggle()));
     }
 
@@ -1916,10 +1913,7 @@ pub(crate) mod tests {
             message: "the disk refused the last second".to_string(),
         });
         let id = world.toggle().unwrap().id.unwrap();
-        assert_eq!(
-            world.note(&id),
-            Some(Recording::Transcribing { duration_ms: 0 })
-        );
+        assert_eq!(world.files(), [format!("working/{id}.webm")]);
         assert_eq!(world.job().unwrap().duration_ms, 0);
     }
 
@@ -1936,27 +1930,23 @@ pub(crate) mod tests {
         assert_eq!(world.hands.log(), ["open default", "close"]);
     }
 
-    /// Its audio grows in the folder from the first second, and is no
-    /// recording yet: listed, it could be transcribed part way, and the
-    /// whole of it then never would be.
+    /// Its audio grows in `working/` from the first second, under a name
+    /// that is no recording's: not listed, and not to be transcribed part
+    /// way. Stopped, it is the worker's, and listed once it is finished.
     #[test]
     fn the_recording_under_way_is_not_listed_and_cannot_be_transcribed() {
         let world = world();
         world.toggle().unwrap();
         let audio = world.files().pop().unwrap();
-        let id = audio.strip_suffix(".webm").unwrap();
+        let id = audio
+            .strip_prefix("working/")
+            .and_then(|name| name.strip_suffix(".recording.webm"))
+            .unwrap();
         assert!(world.folder.list().unwrap().is_empty());
-        assert_eq!(
-            world.folder.begin_again(id),
-            Err("This recording is still being recorded.".to_string())
-        );
+        assert!(world.worker.again(id, Ok(Settings::default())).is_err());
         world.toggle().unwrap();
-        let listed = world.folder.list().unwrap();
-        assert_eq!(listed.len(), 1);
-        assert!(matches!(
-            listed[0].note,
-            Some(crate::recordings::Recording::Transcribing { .. })
-        ));
+        assert!(world.folder.list().unwrap().is_empty());
+        assert_eq!(world.files(), [format!("working/{id}.webm")]);
     }
 
     #[test]

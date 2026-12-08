@@ -44,10 +44,10 @@ const send = (event: string, payload: unknown) => {
 /** Send the page the microphone as Rust would. */
 const say = (microphone: Microphone) => send(MICROPHONE, microphone);
 
-/** Say the worker wrote `note` to the recording `id`: a step of a recording or a retry. */
+/** Say the recording `id` is now `note`: a step of a recording or a retry, under way or ended. */
 const step = (id: string, note: Recording) =>
 	send(RECORDINGS_CHANGED, { id, note, gone: false });
-/** Say the recording `id` changed some other way: an edit, a cancelled recording's audio, the worker done. */
+/** Say the recording `id` changed some other way: an edit, say. */
 const change = (id: string | null) =>
 	send(RECORDINGS_CHANGED, { id, note: null, gone: false });
 /** Say the recording `id` was deleted. */

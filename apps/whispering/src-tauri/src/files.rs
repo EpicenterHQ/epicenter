@@ -11,7 +11,8 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use tauri::{AppHandle, Manager, Runtime};
 
-/// The app's local data directory, which holds `settings.json` and `recordings/`.
+/// The app's local data directory, which holds `settings.json`,
+/// `recordings/` and `working/`.
 pub fn data_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     app.path().app_local_data_dir().map_err(|error| {
         format!("The system did not say where Whispering keeps its files: {error}")
@@ -33,12 +34,23 @@ pub fn replace(path: &Path, contents: &[u8]) -> std::io::Result<()> {
     std::fs::rename(&temporary, path)
 }
 
-/// The folder in the data directory where the recorder writes each recording.
-const RECORDINGS: &str = "recordings";
+/// The folder in the data directory that holds each finished recording,
+/// note and audio.
+pub const RECORDINGS: &str = "recordings";
+
+/// The folder in the data directory that holds what is not finished yet:
+/// the recording the microphone is writing, and the ones handed to the
+/// worker (`worker.rs`).
+pub const WORKING: &str = "working";
 
 /// The `recordings/` folder.
 pub fn recordings_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     data_dir(app).map(|data| data.join(RECORDINGS))
+}
+
+/// The `working/` folder.
+pub fn working_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    data_dir(app).map(|data| data.join(WORKING))
 }
 
 /// A text file a person edits in the folder, by the name it has there.

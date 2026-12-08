@@ -6,8 +6,8 @@
 //!
 //! The host names its folder and a recording by its id, one plain name
 //! with no extension (`new_recording`). Only then is the microphone opened. The
-//! recording is written at `recordings/<id>.webm` in the folder and finished
-//! there.
+//! recording is written at `working/<id>.recording.webm` in the folder and
+//! finished there; the host moves it on from there.
 
 use std::fs;
 use std::io::ErrorKind;
@@ -43,7 +43,7 @@ fn ensure_recordings_dir(dir: &Path) -> Result<()> {
     }
 }
 
-/// Prepare `recordings/<id>.webm` in `folder`, the host's own.
+/// Prepare `working/<id>.recording.webm` in `folder`, the host's own.
 pub(crate) fn new_recording(folder: &Path, id: &str) -> Result<PathBuf> {
     if id.is_empty()
         || !id
@@ -54,14 +54,14 @@ pub(crate) fn new_recording(folder: &Path, id: &str) -> Result<PathBuf> {
             "{id:?} is not a recording id: one or more of A-Z, a-z, 0-9, - and _"
         )));
     }
-    let recordings = folder.join("recordings");
-    ensure_recordings_dir(&recordings)?;
-    let path = recordings.join(format!("{id}.webm"));
+    let working = folder.join("working");
+    ensure_recordings_dir(&working)?;
+    let path = working.join(format!("{id}.recording.webm"));
     // Checked here as well as at creation, so an id whose audio is there is
     // refused before the microphone permission prompt.
     match fs::symlink_metadata(&path) {
         Ok(_) => Err(RecorderError::refused(format!(
-            "a file is already at recordings/{id}.webm"
+            "a file is already at working/{id}.recording.webm"
         ))),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(path),
         Err(error) => Err(RecorderError::failed(format!(

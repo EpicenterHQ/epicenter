@@ -77,7 +77,7 @@ struct Fixture {
     app: App<MockRuntime>,
     /// The host's folder.
     root: PathBuf,
-    /// Where the recorder writes its recordings: `recordings/` in the folder.
+    /// Where the recorder writes its recordings: `working/` in the folder.
     recordings: PathBuf,
     _directory: tempfile::TempDir,
 }
@@ -104,7 +104,7 @@ fn fixture_with_access(access: fn() -> crate::recorder::Result<()>) -> Fixture {
     let directory = tempfile::tempdir().unwrap();
     let real = std::fs::canonicalize(directory.path()).unwrap();
     let root = real.join("notes");
-    let recordings = root.join("recordings");
+    let recordings = root.join("working");
     let app = mock_builder()
         .plugin(Builder::new().access(access).build())
         .build(context())
@@ -427,7 +427,7 @@ fn recorders(fixture: &Fixture) -> std::sync::MutexGuard<'_, crate::recorder::Re
 #[test]
 fn the_hosts_recording_is_no_windows_to_end_and_finish_finishes_it_in_place() {
     let fixture = fixture();
-    let path = fixture.recordings.join("a.webm");
+    let path = fixture.recordings.join("a.recording.webm");
     std::fs::create_dir_all(&fixture.recordings).unwrap();
     let refused = crate::finish(fixture.app.handle()).unwrap_err();
     assert!(matches!(refused, crate::RecorderError::NotRecording { .. }));
@@ -443,7 +443,11 @@ fn the_hosts_recording_is_no_windows_to_end_and_finish_finishes_it_in_place() {
         decoded_samples(&path),
         crate::recorder::RECORDING_RATE as usize
     );
-    assert_eq!(recordings_in(&fixture.recordings), ["a.webm"], "nothing beside it");
+    assert_eq!(
+        recordings_in(&fixture.recordings),
+        ["a.recording.webm"],
+        "nothing beside it"
+    );
     assert!(
         !recording(&fixture),
         "the recorder is free for the next record"
@@ -452,7 +456,7 @@ fn the_hosts_recording_is_no_windows_to_end_and_finish_finishes_it_in_place() {
 
 /// `record` is refused before any microphone opens, and before the person
 /// is asked for access: an id that is not one plain name, audio already
-/// there, and `recordings/` being a link. It makes `recordings/` when
+/// there, and `working/` being a link. It makes `working/` when
 /// missing, and with access off it creates nothing in it.
 #[test]
 fn the_host_is_refused_before_a_microphone_opens() {
@@ -464,7 +468,7 @@ fn the_host_is_refused_before_a_microphone_opens() {
     for id in [
         "../outside",
         "/absolute",
-        "recordings/a",
+        "working/a",
         "a.webm",
         ".a",
         "a b",
@@ -485,11 +489,11 @@ fn the_host_is_refused_before_a_microphone_opens() {
     ));
     assert_eq!(std::fs::read_dir(&fixture.recordings).unwrap().count(), 0);
 
-    std::fs::write(fixture.recordings.join("a.webm"), b"kept").unwrap();
+    std::fs::write(fixture.recordings.join("a.recording.webm"), b"kept").unwrap();
     let refused = record(&fixture, "a", None);
     assert!(matches!(refused, crate::RecorderError::Refused { .. }));
     assert_eq!(
-        std::fs::read(fixture.recordings.join("a.webm")).unwrap(),
+        std::fs::read(fixture.recordings.join("a.recording.webm")).unwrap(),
         b"kept"
     );
     assert!(!recording(&fixture));
@@ -501,7 +505,7 @@ fn the_host_never_records_through_a_link() {
     let fixture = fixture();
     let outside = fixture.root.parent().unwrap().join("outside");
     std::fs::create_dir_all(&outside).unwrap();
-    std::os::unix::fs::symlink(&outside, fixture.root.join("recordings")).unwrap();
+    std::os::unix::fs::symlink(&outside, fixture.root.join("working")).unwrap();
     let refused = record(&fixture, "a", None);
     assert!(matches!(refused, crate::RecorderError::Refused { .. }));
     assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);

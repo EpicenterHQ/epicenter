@@ -1,11 +1,11 @@
-//! Whispering's desktop window. Recordings live in `recordings/` in the
-//! app's local data directory, which the person cannot move: the native
-//! recorder writes `<id>.webm` there from the first second, and
-//! `recordings.rs` writes the note `<id>.md` beside it, as the one reader
-//! and writer of notes. The page touches no file: it asks through the
-//! commands here, and plays a recording through the asset protocol. A
-//! second launch focuses the open window, so the app is the directory's
-//! one writer.
+//! Whispering's desktop window. Recordings live in the app's local data
+//! directory, which the person cannot move: the native recorder writes
+//! `working/<id>.recording.webm` from the first second, the worker finishes
+//! it in `working/`, and a finished recording is `<id>.webm` and its note
+//! `<id>.md` in `recordings/` (`recordings.rs` is the one reader and writer
+//! of notes). The page touches no file: it asks through the commands here,
+//! and plays a recording through the asset protocol. A second launch
+//! focuses the open window, so the app is the directory's one writer.
 //!
 //! Rust holds the microphone (`microphone.rs`): a press opens it and
 //! records, with a sound at each end (`sounds.rs`), and the next hands the
@@ -13,8 +13,8 @@
 //! it here (`worker.rs`), one at a time and oldest first: it transcribes with the
 //! person's server (`servers.rs`, the API key from the Keychain in
 //! `keys.rs`) or a model on this computer (`local.rs`), applies the
-//! dictionary (`dictionary.rs`), cleans up (`cleanup.rs`), delivers, and
-//! writes the note. It is the one owner of `recordings/`. The settings are defined,
+//! dictionary (`dictionary.rs`), cleans up (`cleanup.rs`), delivers, writes
+//! the note and moves the pair into `recordings/`. The settings are defined,
 //! read and written here and nowhere else (`settings.rs`). The global shortcuts they
 //! name are held here too, and reach the microphone from any app (`shortcuts.rs`). What dictation
 //! still needs is worked out here, for the window and for a hidden start (`needs.rs`). A second, small window floats the
@@ -170,8 +170,10 @@ fn main() {
 /// which the page's audio player streams from, may read `recordings/` only.
 fn start<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let folder = files::recordings_dir(app)?;
-    std::fs::create_dir_all(&folder)
-        .map_err(|error| format!("{} could not be made: {error}", folder.display()))?;
+    for dir in [folder.clone(), files::working_dir(app)?] {
+        std::fs::create_dir_all(&dir)
+            .map_err(|error| format!("{} could not be made: {error}", dir.display()))?;
+    }
     let data = folder.parent().unwrap_or(&folder).to_path_buf();
     // From here on, what is only logged is in `whispering.log` there.
     logs::start(&data);

@@ -52,15 +52,15 @@ function createDictation() {
 
 export const dictation = createDictation();
 
-/** A step of a recording or a retry: the recording, and what its note said then. */
+/** A step of a recording or a retry: the recording, and what it was doing or how it ended. */
 export type Step = { id: string; note: Recording };
 
 /**
  * What the pill says while the microphone is idle: why the last press made
  * no recording, else the newest recording's last step. Rust sends each
- * step as it writes it (`recordings-changed` with a note), in the order
- * written, so nothing is read here and nothing is held but the step
- * showing and which result has had its moment.
+ * step as it happens (`recordings-changed` with a note), in order, so
+ * nothing is read here and nothing is held but the step showing and which
+ * result has had its moment.
  *
  * A step is taken when its recording is the one showing or a later one
  * (an id starts with its time), so an earlier recording that finishes

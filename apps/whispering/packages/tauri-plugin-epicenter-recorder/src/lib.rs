@@ -16,7 +16,7 @@
 //! macOS for microphone access (`permission.rs`) and waits for a person not
 //! yet asked, for a host that times the device and not the person. `record`
 //! asks too, creates the recording's file at
-//! `recordings/<id>.webm` in the host's folder, never over a file there, and
+//! `working/<id>.recording.webm` in the host's folder, never over a file there, and
 //! encodes the microphone into it as Opus as it captures, writing it a
 //! second at a time (`opus`, `webm`); `finish` finishes it in place and
 //! answers its id and length. The plugin never deletes a recording's audio.
@@ -168,7 +168,7 @@ pub fn access_denied() -> bool {
     permission::denied()
 }
 
-/// Record `recordings/<id>.webm` in `folder` for the host, from the
+/// Record `working/<id>.recording.webm` in `folder` for the host, from the
 /// microphone whose id is `device` when it is connected, else the system
 /// default. Its level arrives
 /// on `signals` while it captures, and so does an ending nobody asked for;
@@ -177,7 +177,7 @@ pub fn access_denied() -> bool {
 /// It blocks while a person not yet asked answers the system's microphone
 /// prompt, so call it off the main thread and off the async runtime. The
 /// It is refused before anything opens when the id is not one plain name,
-/// its audio is already there, `recordings/` is a link, microphone access
+/// its audio is already there, `working/` is a link, microphone access
 /// is off, no microphone is connected, or a recording is already held
 /// or still opening (`Busy`). A device may never answer, and this then
 /// never returns; a second call meanwhile is refused at once, `Busy`, "The
@@ -211,7 +211,7 @@ pub fn record<R: Runtime>(
 }
 
 /// Finish the recording `record` started in place, at
-/// `recordings/<id>.webm`, and answer its id and how long it plays. It
+/// `working/<id>.recording.webm`, and answer its id and how long it plays. It
 /// writes the last second, the Cues and the length, the same few
 /// milliseconds for a recording of any length, and works the same after the
 /// capture ended on its own. A recording that could not be written to its

@@ -56,10 +56,16 @@ cleanup.md              your own cleanup instruction; without it, the built-in o
 recordings/<id>.md      the note: the transcribed text as the body; front matter
                         says what became of the recording
 recordings/<id>.webm    the recording's audio
+working/                what is not finished yet: <id>.recording.webm while the
+                        microphone records it, then <id>.webm (with its old note,
+                        when it is transcribed again) while the worker has it
 ```
 
 A recording's id starts with the time it began, so a list of files sorts by
-time and a recording whose note never got written still has a time.
+time and a recording whose note never got written still has a time. Only
+`recordings/` is listed: a recording is there once it is finished, and
+Whispering changes it after that only when you edit, delete or transcribe it
+again.
 
 A note's front matter is one JSON value per line, and its body is the
 transcribed text and nothing else:
@@ -77,10 +83,9 @@ Remind me to send the invoice before Friday.
 
 | `status` | The text | `problem`, when there is one |
 | --- | --- | --- |
-| `transcribing`, `cleaning` | is not out yet | none |
 | `pasted` | was pasted where you were typing | `NotCleaned`, or the microphone's |
 | `copied` | reached the clipboard | `NotPasted`, `NotCleaned`, or the microphone's |
-| `kept` | was never made; the audio is kept | always one: `NoSpeech`, `NoTranscriber`, `Interrupted`, or the microphone's |
+| `kept` | was never made; the audio is kept | always one: `NoSpeech`, `NoTranscriber`, or the microphone's |
 | `failed` | did not reach you | always one: `NotTranscribed`, `NoKey`, `NoModel`, `NotCopied` |
 
 The microphone's problems say it ended the recording on its own:
@@ -92,7 +97,8 @@ transcription server wrote, on a `pasted` or `copied` note whose text is no
 longer those words. `problem` is Whispering's name for the first thing that
 went wrong, and `reason` is the cause's own message, from a server or the
 system, when it gave one. A note from before there was a `status` has none
-and reads as `copied`. A line you add to the front matter under any other
+and reads as `copied`, as does one an older Whispering left `transcribing`
+or `cleaning`. A line you add to the front matter under any other
 key stays there.
 
 `settings.json` is one flat object. A fresh install has no file and reads
@@ -158,7 +164,7 @@ src-tauri/src/
   files.rs                   the folder: dictionary.txt and cleanup.md read, saved and deleted whole; sizes the recordings, opens the folder
   recordings.rs              a note's front matter (`Recording`), and how a note is read, written, listed and deleted
   microphone.rs              the microphone: its one state, what each press does, and handing a stopped recording to the worker
-  worker.rs                  finishes recordings one at a time: transcribe, clean up, deliver, write the note; owns recordings/
+  worker.rs                  finishes recordings in working/ one at a time: transcribe, clean up, deliver, write the note, move it into recordings/
   sounds.rs                  the notes that mark a recording starting and stopping, played through the default output
   keys.rs                    the Keychain
   logs.rs                    where log lines go: stderr, and whispering.log
@@ -197,20 +203,43 @@ The layers answer different questions:
   id.** The audio is made with the recording and deleted with it. Refused: a
   `recordedAt` field in the note, which a crash before the note is written
   would lose.
-- **Rust is the one owner of `recordings/`.** The worker (`worker.rs`)
-  writes every note, and the window lists, edits and deletes recordings and
-  sweeps away old ones only through its commands (`recordings_list`,
-  `recording_edit`, `recording_delete`, `recordings_delete_older`, and
-  `recordings_count_older` to ask how many would go). Each
-  write takes one lock, which also guards the ids the worker has queued or
-  is working on, so no two writers meet.
+- **The folder is the state, and a rename is each hand-over.** A recording
+  is `working/<id>.recording.webm` while the microphone writes it. Stopping
+  renames it `working/<id>.webm`, which hands it to the worker, and nudges
+  the worker with a message that carries nothing. The worker takes the
+  oldest `<id>.webm` in `working/` (a recording name is no id, so it never
+  takes one still recording), finishes it, writes the note `<id>.md` there
+  with how it ended, and moves the audio and then the note into
+  `recordings/`. Transcribing again moves both back (`worker.rs`). No lock
+  spans the folder, no list of busy ids is kept, and nothing written at
+  stop has to be marked or repaired later. The rule this rests on: a rare
+  failure is accepted when it is visible and recoverable, because it shows
+  in the list and Retry or Delete fixes it; a guard stays only where a
+  failure would lose audio, paste the wrong text or into the wrong place,
+  send audio somewhere the person did not choose, or fail silently. So a
+  crash between the last two moves leaves audio with no note in
+  `recordings/`, listed as such, and Transcribe gives it one; a delete of a
+  recording being transcribed again finds nothing to delete, and it comes
+  back when it is done. Refused: one lock over `recordings/` with the ids
+  queued or in progress and the recording under way held in memory beside
+  it, which every write, edit, delete and sweep had to take, and which
+  made deleting cancel, edits wait and the windows hear steps in the order
+  the lock let them; a note written `transcribing` at stop, which a launch
+  then had to find and mark `Interrupted`; and repair code for audio left
+  without a note.
+- **Rust is the one writer of `recordings/` and `working/`.** The microphone
+  writes and renames in `working/`, the worker files recordings away, and
+  the window lists, edits and deletes recordings and sweeps away old ones
+  only through Rust's commands (`recordings_list`, `recording_edit`,
+  `recording_delete`, `recordings_delete_older`, and
+  `recordings_count_older` to ask how many would go).
 - **Rust is the only reader and writer of a note, and its type is the only
   definition of one.** `recordings.rs` defines the front matter as the
   `Recording` type. `recordings_list` returns display-ready rows in one
   call. Each has `{ id, at, note, text, audio }`. Rust reads `at` from the
   id as milliseconds since 1970, or returns null for an id without a time.
-  A row's status is its note's and nothing else: a recording queued or in
-  progress says so in its note. TypeScript reads the
+  A row's status is its note's and nothing else: a recording the worker has
+  is in `working/` and not listed. TypeScript reads the
   generated type, adding only that a field a status omits reads as
   undefined (`Recording` in `result.ts`), so a screen reads `original`
   without asking the status first. Refused: parsing notes or decoding
@@ -220,14 +249,16 @@ The layers answer different questions:
   The five keys of a `Recording` are rewritten; any other line in the note
   is written back as it was, after them. Refused: writing only what the
   type knows, which drops a tag someone added by hand.
-- **A note's front matter is one union on `status`.** `transcribing` and
-  `cleaning` are under way; `pasted` and `copied` say where the text went;
-  `kept` is audio with no text and no step broken; `failed` is a step that
-  broke. The tone a screen shows comes from the status and whether there
+- **A note's front matter is one union on `status`, of outcomes only.**
+  `pasted` and `copied` say where the text went; `kept` is audio with no
+  text and no step broken; `failed` is a step that broke. What a recording
+  is doing while the worker has it, `transcribing` or `cleaning`
+  (`Progress` in `worker.rs`), is said to the windows and never written. The tone a screen shows comes from the status and whether there
   is a problem: failed is bad, kept or a problem is worth reading, and
   text that went out with no problem is good. Refused: separate fields for
   each thing that can go wrong, which allowed combinations no recording
-  has.
+  has; and progress in the note, which a crash left saying a recording was
+  under way when nothing had it.
 - **A recording carries at most one problem, the first that happened.**
   The microphone ending the recording comes first, then cleanup, then the
   paste. So a recording the microphone ended says that, whatever came
@@ -249,7 +280,8 @@ The layers answer different questions:
 - **Only what is written is in the format, and the views hold no
   recording's state.** Text always goes out, even when its note cannot be
   written: the words matter more than the note. The failed write is logged,
-  and the note is left as its last write that landed. Refused: the
+  and the audio is moved into `recordings/` with whatever note it had, or
+  none. Refused: the
   `TextNotSaved` and `CleanedNotSaved` results the page once held in memory
   to say so, which no note could say and which needed a second copy of
   every recording's result in the page.
@@ -258,58 +290,60 @@ The layers answer different questions:
   clipboard, and whether it was pasted is not known. Front matter that is
   no `Recording` (an unknown status or problem, a field of the wrong type)
   reads the same way: `copied`, with the length
-  and `original` it states, or a length of 0, which no screen shows.
+  and `original` it states, or a length of 0, which no screen shows. So
+  does a note an older Whispering left `transcribing` or `cleaning`, or
+  marked `kept` with `Interrupted`.
   Nothing on disk is rewritten to bring it up to date. A file in
   `recordings/` whose name is no recording's id is not listed.
-- **A note left `transcribing` or `cleaning` by a session that ended is
-  rewritten as kept and `Interrupted` when the app opens, and nothing is
-  transcribed.** The note says `transcribing` from the moment the recording
-  stops, so a crash leaves a recording that says why it has no text, with
-  Transcribe beside it. The worker marks such notes before it takes its
-  first recording, off the main thread, and keeps the text they hold.
-  Audio with no note is left as it is: a recording under way when the app
-  quit is one, finished in place by the recorder. Refused: transcribing what the last
-  session left, which would send old audio, possibly years of it, to a
-  server nobody asked.
+- **What a session that ended left in `working/` is finished at the next
+  launch, copied and never pasted.** Nothing can be recording at launch, so
+  the worker first renames every `<id>.recording.webm` (a recording under
+  way at a quit or a crash, which the recorder finished or left whole to
+  its last second) to `<id>.webm`, then finishes everything in `working/`
+  as a retry is finished: with the settings read then, and the text copied,
+  since the person is somewhere else by now. `working/` holds only what was
+  in flight when the app stopped, a recording or a few, never old audio
+  the person did not ask about. Refused: marking it `Interrupted` and
+  waiting for a press of Transcribe, which needed a note written at stop
+  and a pass over every note at launch.
 - **Transcribing a saved recording again is a first try that never
-  pastes.** Its note says `transcribing`, with the text it had, and it
+  pastes.** Its note and then its audio move back to `working/`, and it
   takes its turn through the same steps as a new recording, with the
-  settings read then (`Worker::again`). Two things differ. The new text is
-  copied and never pasted: the person may be in another app by then. And
-  the note has text already: a retry that cannot transcribe (the server
-  failed, heard nothing, or the step panicked) keeps the old text, and
-  once the new text comes back it replaces the old, whatever comes after
-  (cleanup, a copy the clipboard refuses, a quit). Either way the note's
-  status becomes what the try came to, `failed` with its `problem` and
-  `reason` when a step failed. So the failure is on the recording whether or not it
-  is still the newest, and after a restart. Quitting during a retry leaves
-  the note `transcribing`, and the next launch marks it `Interrupted` as it
-  does any other: the status the note had is lost, and its text is not.
-  A refused try (no audio) is the command's error, which the reading pane
-  toasts: a person clicked there. One already being transcribed is left to
-  it: Rust drops the second press of Transcribe. Refused: leaving the note as it was until the try ended, which
-  kept the old status through a quit and cost a second path through the
-  worker and a status the list laid over the note; and keeping the old
-  status when a try fails and saying the failure on the pill alone, which
-  said nothing at all once a newer recording was the latest.
-- **Deleting a recording cancels it.** The worker's writes refuse a
-  recording that is gone, note and audio (`Folder::update`), so a deleted
-  recording never comes back, and the worker checks it is still there
-  before the text goes out.
+  settings read when Transcribe was pressed (`Worker::again`). Two things
+  differ. The new text is copied and never pasted: the person may be in
+  another app by then. And the note has text already: a retry that cannot
+  transcribe (the server failed, heard nothing, or the step panicked) keeps
+  the old text, and once the new text comes back it replaces the old,
+  whatever comes after (cleanup, a copy the clipboard refuses). Either way
+  the note's status becomes what the try came to, `failed` with its
+  `problem` and `reason` when a step failed, so the failure is on the
+  recording whether or not it is still the newest. While the worker has
+  it, the recording is not in the list. Quitting during a retry leaves the
+  pair in `working/`, and the next launch finishes it. A refused try (no
+  audio) is the command's error, which the reading pane toasts: a person
+  clicked there. A second press finds nothing in `recordings/` to move,
+  and changes nothing. Refused: a note that says `transcribing` meanwhile,
+  which a quit left behind; and keeping the old status when a try fails
+  and saying the failure on the pill alone, which said nothing at all once
+  a newer recording was the latest.
 - **Settings that cannot be read transcribe nothing.** A recording started
   while `settings.json` is unreadable is still recorded, from the default
   microphone, and is marked `failed`, with the
   file's error as the reason, and `whispering transcribe-file` answers that error.
   Refused: transcribing with the defaults, which sends audio somewhere the
   person never chose.
-- **An edit changes only the body, and waits until the recording is
-  finished.** The status records how the recording's text was delivered,
-  and an edit delivers nothing, so `status`, `problem`, `reason` and
-  `original` stay as they were. While the worker has a recording, its text
-  cannot be edited, so the worker never writes over an edit. Audio with no
-  note gets one; a recording that was deleted is refused, so an edit never
-  brings it back. Refused: an edit that cleared the problem and made a
-  `kept` or `failed` note `copied`, which rewrote what happened.
+- **An edit changes only the body.** The status records how the
+  recording's text was delivered, and an edit delivers nothing, so
+  `status`, `problem`, `reason` and `original` stay as they were, and so do
+  front matter lines Whispering does not own. The note in `recordings/` is
+  rewritten through a temporary file. Audio with no note gets one; a
+  recording that is not in `recordings/` is refused, so an edit never
+  brings back one that was deleted. Nothing waits for the worker: an edit
+  made as a retry takes the recording away is lost to the retry's outcome,
+  which shows. Refused: an edit that cleared the problem and made a
+  `kept` or `failed` note `copied`, which rewrote what happened; and
+  refusing an edit while the worker had the recording, which needed the
+  folder's lock and list of busy ids.
 - **Rust is the only reader and writer of `settings.json`, and its
   `Settings` struct is the only definition of the file.** `settings.rs`
   holds every key, its type and its default. The page's `Settings` type
@@ -353,8 +387,8 @@ The layers answer different questions:
 - **Recordings are kept forever unless a number of days is chosen.**
   `recordings.keepDays` is null or a count of days; an older recording is
   deleted, note and audio, by the worker when the app opens and after each
-  recording it finishes, but never one still queued or being worked on.
-  The worker reads the settings afresh each time, so choosing "Forever"
+  recording it finishes. Only `recordings/` is swept, so nothing the worker
+  has is ever deleted. The worker reads the settings afresh each time, so choosing "Forever"
   while recordings wait deletes nothing. Only file names are read. A
   recording's age is read from its id. Choosing fewer days asks first and
   says how many recordings go: Rust counts them (`recordings_count_older`)
@@ -427,7 +461,7 @@ The layers answer different questions:
   (`Engine::press`: start, stop, toggle or cancel), the recorder's level
   and endings, and the answers of its own slow steps. Opening (the
   system's permission prompt, the device) and closing (finishing the
-  file, the first note, deleting a cancelled recording's audio) run off
+  file, handing it over, deleting a cancelled recording's audio) run off
   that task, so a press while the microphone opens or closes is seen at
   once and leaves it alone (a device has ten seconds to open), and its
   caller is answered what that very opening or closing came to. Two
@@ -441,7 +475,8 @@ The layers answer different questions:
   `microphone_read` answers the state to a window that just loaded; the
   windows hold no copy, so reloading the page while the microphone listens
   loses nothing. Nothing of the state is on disk: after a crash the
-  microphone is idle, and what was captured is audio with no note.
+  microphone is idle, and what was captured is handed over at the next
+  launch.
   Refused: queueing presses, which needed a separate queue alongside the
   microphone state; a lock around the state, which a slow open would hold
   against every press; and the state in the page, which a reload lost and
@@ -456,11 +491,11 @@ The layers answer different questions:
   state as the answer, which has no id to give once it is idle.
 - **What the last press came to rides on the two events there already
   were, and Rust keeps nothing to say it with.** The pill shows, in this
-  order: a recording under way; a press that left no note (a microphone
-  that would not open, a note that could not be written), which is why the
-  microphone is idle; and the newest recording's last step. Each rule has
-  one place:
-  - *A press that left no note* rides on the microphone's return to idle
+  order: a recording under way; a press that left no recording handed over
+  (a microphone that would not open, a rename that failed), which is why
+  the microphone is idle; and the newest recording's last step. Each rule
+  has one place:
+  - *A press that left no recording handed over* rides on the microphone's return to idle
     (`Microphone::Idle { failure }` in `microphone.rs`), the event that
     press already ends in. The state holds it until the next press opens
     the microphone, which is how a new press clears it, in every window at
@@ -468,14 +503,15 @@ The layers answer different questions:
     the microphone drops it, so one that loads later says no old failure,
     and dismissing it is that window's own.
   - *A step of a recording or a retry* rides on `recordings-changed`: the
-    event carries what the worker just wrote to the note (`note`), said
-    under the folder's lock, so steps arrive in the order written. The
-    first comes before the microphone says idle, so the pill goes from
-    Saving to Transcribing with nothing to wait for. Every other change
-    (an edit, the note an edit gives audio that had none, a cancelled
-    recording's audio, a sweep, what a launch marks interrupted) carries
-    no note and is no step; a delete says `gone`. The pill reads no file
-    and no list.
+    event carries what the recording is doing (`transcribing`, `cleaning`,
+    never written) or how it ended, the note the worker files (`note`).
+    `transcribing` is said at the hand-over, before the rename, so it
+    comes before the microphone says idle and the pill goes from Saving to
+    Transcribing with nothing to wait for, and before anything the worker
+    says of that recording. After that one worker task says each step, so
+    they arrive in order. Every other change (an edit, a sweep) carries no
+    note and is no step; a delete says `gone`. The pill reads no file and
+    no list.
   - *The pill's whole rule* (`watchPill` in `dictation.svelte.ts`): take a
     step when its recording is the one showing or a later one, since an id
     starts with its time; show nothing for a recording an event says is
@@ -538,8 +574,8 @@ The layers answer different questions:
   own.
 - **Quitting while recording plays the music again.** On exit the
   microphone resumes what the recording paused, waiting half a second at
-  most, and the recorder finishes the file, which the next launch lists as
-  audio with no note.
+  most, and the recorder finishes the file, which the next launch hands
+  over and transcribes, copied and never pasted.
 - **The chosen microphone is a preference.** `microphone` in
   `settings.json` is the id of the one to prefer. A recording is made from
   it when it is connected and from the system default when it is not, and
@@ -565,31 +601,36 @@ The layers answer different questions:
   it.** That one reading chooses the microphone, whether media pauses and
   the sounds play, and everything the worker does with the recording
   after: the transcriber, cleanup and whether to paste. Changing a setting
-  while recording changes the next recording.
-- **The recording under way is not a recording yet.** Its audio grows in
-  `recordings/` from the first second, and until it stops
-  `recordings_list` leaves it out and it cannot be transcribed
-  (`Folder::record`). Listed, it could be transcribed part way, and the
-  whole of it then never would be.
-- **A stopped recording is always handed over.** The microphone calls the
-  worker itself (`Worker::finish`), which writes the note `transcribing`
-  before the press answers. A file the recorder could not finish is handed
-  over all the same, with a length of 0: the decoder reads the whole
-  seconds that reached the disk. Only a note that cannot be written leaves
-  no recording to say so, and that is the press's failure, with why the
-  microphone ended the recording when it did, even when that landed while
-  the microphone was closing: the note is written after the recorder has
-  stopped. Cancel deletes the audio and hands nothing over.
-- **One worker finishes recordings one at a time, oldest first.** A
-  recording that stops is handed over by its id, and one channel is the
-  queue, so a long sentence lands before the short one said after it with
-  no ordering code. A server request gives up after two
-  minutes, its own timeout (`servers::TIMEOUT`), so a server that never
-  answers holds the recordings after it no longer than that. A model on
-  this computer has no timeout: it cannot be stopped part way, and must
-  never run beside the next recording. Refused: transcribing side by side
-  with a thirty-second wait for the recording before, which needed turns,
-  results and promises in the page; and delivering each recording as its
+  while recording changes the next recording. They ride in memory, by id,
+  from the hand-over until the worker takes the recording; only a
+  recording a session that ended left in `working/` has none, and it is
+  read with the settings then and copied, never pasted. Refused: reading
+  the settings when the worker takes a recording, which would paste or
+  clean up a recording made under other settings with no sign.
+- **A stopped recording is always handed over.** The microphone renames
+  it itself (`Worker::hand_over`) before the press answers; no note is
+  written then. A file the recorder could not finish is handed over all
+  the same, with a length of 0: the decoder reads the whole seconds that
+  reached the disk. Why the microphone ended the recording rides with it,
+  even when that landed while the microphone was closing: it is handed
+  over after the recorder has stopped. Only a rename that fails leaves the
+  press's failure, with that reason; the audio stays under its recording
+  name, and the next launch hands it over. Cancel deletes the audio and
+  hands nothing over.
+- **One worker finishes recordings one at a time, oldest first.** It lists
+  `working/` and takes the oldest `<id>.webm`, and an id starts with its
+  time, so a long sentence lands before the short one said after it with
+  no ordering code. A nudge carries nothing: the folder is the queue. A
+  recording whose files cannot be moved into `recordings/` is not taken
+  again that session, so it is never transcribed over and over. A server
+  request gives up after two minutes, its own timeout
+  (`servers::TIMEOUT`), so a server that never answers holds the
+  recordings after it no longer than that. A model on this computer has no
+  timeout: it cannot be stopped part way, and must never run beside the
+  next recording. Refused: a channel of jobs as the queue, which held in
+  memory what the folder already says; transcribing side by side with a
+  thirty-second wait for the recording before, which needed turns, results
+  and promises in the page; and delivering each recording as its
   transcript arrives, which left the clipboard holding whichever finished
   last.
 - **One test follows a recording from the press to the paste through the

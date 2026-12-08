@@ -51,7 +51,6 @@ const RECORDINGS: Record<Status, Partial<Record<Problem | 'none', Rest>>> = {
 		...ended({}),
 		NoSpeech: {},
 		NoTranscriber: {},
-		Interrupted: { text: TEXT },
 	},
 	failed: {
 		NotTranscribed: {

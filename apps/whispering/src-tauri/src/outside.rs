@@ -274,11 +274,11 @@ mod tests {
             hands
         }
 
-        /// The note of `id` and its text.
-        fn note(&self, id: &str) -> (Recording, String) {
-            let mut notes = recordings::read(self.world.dir.path(), &[id.to_string()]).unwrap();
-            let note = notes.pop().expect("the recording has a note");
-            (note.recording, note.text)
+        /// The note of `id` and its text, once it is in `recordings/`.
+        fn note(&self, id: &str) -> Option<(Recording, String)> {
+            let recordings = self.world.dir.path().join(crate::files::RECORDINGS);
+            let mut notes = recordings::read(&recordings, &[id.to_string()]).unwrap();
+            notes.pop().map(|note| (note.recording, note.text))
         }
 
         /// Connect and send `line`, as the command does.
@@ -333,25 +333,21 @@ mod tests {
                 id = app.call("start-recording")["data"]["id"].clone();
             }
 
-            let kept = matches!(press, Press::Stop | Press::Toggle);
             let expected = match press {
                 Press::Start => data(true, &id),
                 Press::Cancel => data(false, &Value::Null),
                 Press::Stop | Press::Toggle => data(false, &id),
             };
             assert_eq!(app.call(action), expected, "{action} while it records");
-            assert_eq!(app.world.folder.list().unwrap().len(), usize::from(kept));
             assert!(app.world.failures().is_empty());
-            if !kept {
-                continue;
-            }
-            // Its note is written before the call is answered, for the
-            // windows to read, as for any press.
-            let id = id.as_str().unwrap().to_string();
-            assert_eq!(
-                app.note(&id).0,
-                Recording::Transcribing { duration_ms: 4200 }
-            );
+            // Handed over before the call is answered, as for any press.
+            let id = id.as_str().unwrap();
+            let left = match press {
+                Press::Start => vec![format!("working/{id}.recording.webm")],
+                Press::Cancel => Vec::new(),
+                Press::Stop | Press::Toggle => vec![format!("working/{id}.webm")],
+            };
+            assert_eq!(app.world.files(), left, "{action}");
         }
     }
 
@@ -433,7 +429,7 @@ mod tests {
             problem: None,
             reason: None,
         };
-        eventually(|| app.note(&id) == (pasted.clone(), SAID.to_string()));
+        eventually(|| app.note(&id) == Some((pasted.clone(), SAID.to_string())));
         assert_eq!(
             hands.steps(),
             [format!("transcribe {id}"), format!("deliver {SAID}, may paste")]
@@ -458,7 +454,7 @@ mod tests {
             problem: Problem::NotTranscribed,
             reason,
         };
-        eventually(|| app.note(&id) == (failed.clone(), String::new()));
+        eventually(|| app.note(&id) == Some((failed.clone(), String::new())));
         assert_eq!(hands.steps(), Vec::<String>::new());
     }
 
@@ -490,10 +486,11 @@ mod tests {
         let (second, short) = record("the short one");
         hands.hear(&second, short);
         stop(&second);
-        // The second is recorded and stopped, and the first is not out yet.
-        let transcribing = Recording::Transcribing { duration_ms: 4200 };
-        assert_eq!(app.note(&first).0, transcribing);
-        assert_eq!(app.note(&second).0, transcribing);
+        // The second is recorded and handed over, and the first is not out
+        // yet. (Made in one millisecond here, the two ids sort either way.)
+        let mut handed = [first.clone(), second.clone()].map(|id| format!("working/{id}.webm"));
+        handed.sort();
+        assert_eq!(app.world.files(), handed);
         assert_eq!(hands.steps(), [format!("transcribe {first}")]);
         drop(release);
 
@@ -503,9 +500,15 @@ mod tests {
             problem: None,
             reason: None,
         };
-        eventually(|| app.note(&second).0 == copied);
-        assert_eq!(app.note(&first), (copied.clone(), "the long one".to_string()));
-        assert_eq!(app.note(&second), (copied, "the short one".to_string()));
+        eventually(|| app.note(&second).is_some_and(|(note, _)| note == copied));
+        assert_eq!(
+            app.note(&first),
+            Some((copied.clone(), "the long one".to_string()))
+        );
+        assert_eq!(
+            app.note(&second),
+            Some((copied, "the short one".to_string()))
+        );
         // The short one never reaches the clipboard first.
         assert_eq!(
             hands.steps(),
