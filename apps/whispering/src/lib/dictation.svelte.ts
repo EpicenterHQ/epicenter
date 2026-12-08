@@ -21,7 +21,7 @@ import {
 	RECORDINGS_CHANGED,
 	type RecordingChanged,
 } from './bindings.gen.ts';
-import { isBusy, type Recording } from './take-result';
+import { isBusy, type Recording } from './result';
 
 function createDictation() {
 	let mic = $state.raw<Microphone>({ kind: 'idle' });
@@ -41,7 +41,7 @@ function createDictation() {
 
 	return {
 		/** The microphone now; idle, it says why the last press made no recording, when it made none. */
-		take: () => mic,
+		microphone: () => mic,
 
 		/** Clear the failure of a press that made no recording, in this window. */
 		dismiss() {
@@ -89,9 +89,9 @@ export function watchPill() {
 
 	/** What there is to say now, shown already or not. */
 	const now = (): Step | NotRecorded | undefined => {
-		const take = dictation.take();
-		if (take.kind !== 'idle') return undefined;
-		return take.failure ?? step;
+		const microphone = dictation.microphone();
+		if (microphone.kind !== 'idle') return undefined;
+		return microphone.failure ?? step;
 	};
 
 	return {

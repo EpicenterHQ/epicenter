@@ -14,7 +14,7 @@
 	import { modelDownloads } from '#lib/model-downloads.svelte.ts';
 	import { modelsQueries, recordingsQueries, settingsQueries } from '#lib/queries.ts';
 	import { sectionHref } from '#lib/settings-sections.ts';
-	import { showResult } from '#lib/take-result.ts';
+	import { showResult } from '#lib/result.ts';
 	import FirstRun from './FirstRun.svelte';
 	import NeedsLine from './NeedsLine.svelte';
 	import Page from './Page.svelte';
@@ -47,7 +47,7 @@
 	 * nothing records. A take started by the shortcut still shows the recorder.
 	 */
 	const missing = $derived(
-		dictation.take().kind === 'idle' && dictation.needs().some((need) => need.need === 'model')
+		dictation.microphone().kind === 'idle' && dictation.needs().some((need) => need.need === 'model')
 			? models.data?.find((model) => model.id === chosen?.model)
 			: undefined,
 	);

@@ -19,7 +19,7 @@
 	import { Spinner } from '#lib/components/ui/spinner/index.ts';
 	import { cn } from '#lib/components/ui/utils.ts';
 	import { excerpt, formatDuration } from '#lib/feed.ts';
-	import { type Listed, showResult } from '#lib/take-result.ts';
+	import { type Listed, showResult } from '#lib/result.ts';
 	import ToneIcon from '../ToneIcon.svelte';
 
 	let {

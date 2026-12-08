@@ -190,7 +190,7 @@ pub fn record<R: Runtime>(
     signals: Signals,
 ) -> Result<(), RecorderError> {
     let recorders = app.state::<Recorders>();
-    let take = commands::new_take(folder, id)?;
+    let path = commands::new_recording(folder, id)?;
     (recorders.access)()?;
     let on_ended_app = app.clone();
     // The lock is held to take the slot and to fill it, never while the
@@ -199,7 +199,7 @@ pub fn record<R: Runtime>(
     recorders.lock().reserve()?;
     let opened = recorder::Recorder::open(
         device,
-        take,
+        path,
         id.to_string(),
         signals,
         Arc::new(move |id: &str, reason| {

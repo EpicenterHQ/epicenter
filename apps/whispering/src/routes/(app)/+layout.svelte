@@ -24,7 +24,7 @@
 	import { dictation } from '#lib/dictation.svelte.ts';
 	import { type DictationView, setDictation } from '#lib/dictation-view.ts';
 	import { MAIN_NAVIGATE, RECORDINGS_CHANGED, type RecordingChanged } from '#lib/bindings.gen.ts';
-	import { showFailure } from '#lib/take-result.ts';
+	import { showFailure } from '#lib/result.ts';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
 	import { runQuery } from 'wellcrafted/query';
 	import {
@@ -88,7 +88,7 @@
 			: shortcutLabel(settings.data?.['shortcut.toggle'] ?? '', isMac()),
 	);
 	const view: DictationView = {
-		take: dictation.take,
+		microphone: dictation.microphone,
 		perform: (name) => void perform(name),
 		needs: () => needs.data ?? [],
 		shortcut: () => shortcut,
@@ -107,8 +107,8 @@
 	 * the microphone is idle. A recording's own result is on its row.
 	 */
 	const unrecorded = $derived.by(() => {
-		const take = dictation.take();
-		return take.kind === 'idle' ? take.failure : undefined;
+		const microphone = dictation.microphone();
+		return microphone.kind === 'idle' ? microphone.failure : undefined;
 	});
 
 	$effect(() => {
@@ -132,7 +132,7 @@
 			>
 				<AppSidebar />
 				<Sidebar.Inset class="min-h-0">
-					{#if page.url.pathname !== '/' && dictation.take().kind !== 'idle'}
+					{#if page.url.pathname !== '/' && dictation.microphone().kind !== 'idle'}
 						<RecordingBar />
 					{/if}
 					<!-- A take that made no recording has no row to say why, so every screen says it here. -->

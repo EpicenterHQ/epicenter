@@ -12,7 +12,7 @@ import {
 	type Fix,
 	MICROPHONE_SETTINGS,
 	SERVER_SETTINGS,
-} from './take-result.ts';
+} from './result.ts';
 
 /** A need as a person reads it. */
 type ShownNeed = {

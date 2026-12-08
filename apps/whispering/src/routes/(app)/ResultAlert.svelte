@@ -10,7 +10,7 @@
 	import { IconButton } from '#lib/components/ui/icon-button/index.ts';
 	import { cn } from '#lib/components/ui/utils.ts';
 	import XIcon from '@lucide/svelte/icons/x';
-	import type { Shown } from '#lib/take-result.ts';
+	import type { Shown } from '#lib/result.ts';
 	import ToneIcon from '../ToneIcon.svelte';
 
 	let {

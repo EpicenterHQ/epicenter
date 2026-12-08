@@ -1,21 +1,21 @@
 <!--
 	Development only: every state a take can show, at once, from plain data
-	(`take-result-samples.ts`). The pill, the result alert and a
+	(`result-samples.ts`). The pill, the result alert and a
 	recording's line are the real components; nothing here records, transcribes or
 	touches dictation. The layout shows it at `/?states` and a release
 	build has no trace of it.
 -->
 <script lang="ts">
 	import { Badge } from '#lib/components/ui/badge/index.ts';
-	import { type Listed, showFailure, showResult } from '#lib/take-result.ts';
-	import { FAILURE_SAMPLES, RECORDING_SAMPLES, type RecordingSample, takeSamples } from '#lib/take-result-samples.ts';
+	import { type Listed, showFailure, showResult } from '#lib/result.ts';
+	import { FAILURE_SAMPLES, RECORDING_SAMPLES, type RecordingSample, microphoneSamples } from '#lib/result-samples.ts';
 	import Pill from '../Pill.svelte';
 	import Page from './Page.svelte';
 	import RecordingRow from './RecordingRow.svelte';
 	import ResultAlert from './ResultAlert.svelte';
 
 	const now = Date.now();
-	const takes = takeSamples(now - 17_000);
+	const microphones = microphoneSamples(now - 17_000);
 
 	/** A level that moves like speech, so the meter can be judged. */
 	let level = $state(0);
@@ -52,11 +52,11 @@
 		<div
 			class="grid grid-cols-[repeat(auto-fill,16rem)] justify-center gap-x-8 gap-y-4 rounded-lg bg-linear-to-br from-sky-200 via-neutral-300 to-neutral-600 p-6"
 		>
-			{#each takes as { label, take } (label)}
+			{#each microphones as { label, microphone } (label)}
 				<div class="flex flex-col gap-1">
 					<span class="text-xs text-neutral-800">{label}</span>
 					<div class="flex h-10 w-64 items-center justify-center outline-1 outline-neutral-800/30 outline-dashed">
-						<Pill take={take.kind === 'listening' ? { ...take, level } : take} />
+						<Pill microphone={microphone.kind === 'listening' ? { ...microphone, level } : microphone} />
 					</div>
 				</div>
 			{/each}
@@ -64,7 +64,7 @@
 				<div class="flex flex-col gap-1">
 					<span class="text-xs text-neutral-800">{label}</span>
 					<div class="flex h-10 w-64 items-center justify-center outline-1 outline-neutral-800/30 outline-dashed">
-						<Pill take={{ kind: 'idle' }} {shown} />
+						<Pill microphone={{ kind: 'idle' }} {shown} />
 					</div>
 				</div>
 			{/each}

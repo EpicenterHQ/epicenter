@@ -197,7 +197,7 @@ mod tests {
     }
 
     #[test]
-    fn everything_missing_is_listed_in_the_order_a_take_meets_it() {
+    fn everything_missing_is_listed_in_the_order_a_recording_meets_it() {
         let reason = "Another app may be using them.".to_string();
         let nothing = || System {
             shortcut: Some(reason.clone()),

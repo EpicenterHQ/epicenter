@@ -1299,7 +1299,7 @@ pub(crate) mod tests {
     /// it is saved, and nothing here ever writes the settings, so one that
     /// is unplugged for this take is still the choice for the next.
     #[test]
-    fn a_take_hands_on_the_preferred_microphone_and_leaves_its_setting_alone() {
+    fn a_recording_hands_on_the_preferred_microphone_and_leaves_its_setting_alone() {
         let saved = r#"{"microphone": "coreaudio:unplugged"}"#;
         let settings = tempfile::tempdir().unwrap();
         let file = settings.path().join("settings.json");
@@ -1498,7 +1498,7 @@ pub(crate) mod tests {
     /// The take that waited is refused only once the slow device has
     /// outlived its limit, in the recorder's words, and never before.
     #[test]
-    fn a_take_waiting_for_a_device_that_outlives_its_limit_is_refused_then() {
+    fn a_press_waiting_for_a_device_that_outlives_its_limit_is_refused_then() {
         let world = world();
         let open = world.hands.opening.shut();
         let starting = world.toggling();
@@ -1521,7 +1521,7 @@ pub(crate) mod tests {
     /// Cancelled while the person reads the system's prompt, the take
     /// opens no device once they allow it.
     #[test]
-    fn a_take_cancelled_at_the_permission_prompt_never_opens_the_microphone() {
+    fn a_press_cancelled_at_the_permission_prompt_never_opens_the_microphone() {
         let world = world();
         let ask = world.hands.asking.shut();
         let starting = world.toggling();
@@ -1858,7 +1858,7 @@ pub(crate) mod tests {
     /// The late answer is the given-up take's, by its id, even when the
     /// next take is the one opening by then.
     #[test]
-    fn a_late_answer_after_the_limit_is_not_taken_for_the_next_take_s() {
+    fn a_late_answer_after_the_limit_is_not_taken_for_the_next_press() {
         let mut world = world();
         let open = world.hands.opening.shut();
         let first = world.toggling();

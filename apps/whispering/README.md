@@ -133,10 +133,10 @@ src/
     actions.ts               the window actions a screen or the palette runs by name
     dictation-view.ts        what a screen may know about dictation (`DictationView`)
     dictation.svelte.ts      the microphone as Rust last said it, for both windows, and what the pill says once a take is over
-    take-result.ts           pure rules: the words for what became of a recording (`Recording`), or of a press that made none (`NotRecorded`)
+    result.ts                pure rules: the words for what became of a recording (`Recording`), or of a press that made none (`NotRecorded`)
     needs.ts                 pure rules: the words and the fix link for each thing dictation still needs (`Need`)
     settings-sections.ts     the sections of Settings and the address of each (`/settings#microphone`)
-    take-result-samples.ts   one of every status, problem and failure, keyed by the types, for the states page
+    result-samples.ts        one of every status, problem and failure, keyed by the types, for the states page
     bindings.gen.ts          generated from `main.rs`: every command, and the types and constants Rust shares; the page's one way to call Rust
     queries.ts               the cache: TanStack Query over the commands, models, and microphones
     model-downloads.svelte.ts  how far each model download is, for any screen
@@ -212,7 +212,7 @@ The layers answer different questions:
   A row's status is its note's and nothing else: a recording queued or in
   progress says so in its note. TypeScript reads the
   generated type, adding only that a field a status omits reads as
-  undefined (`Recording` in `take-result.ts`), so a screen reads `original`
+  undefined (`Recording` in `result.ts`), so a screen reads `original`
   without asking the status first. Refused: parsing notes or decoding
   timestamps in the page, and a status the worker lays over a row that its
   note does not say.
@@ -898,7 +898,7 @@ apply again so the model cannot undo them.
   until clicked or the next take. The pill is at most 256 pixels wide.
   Whispering's own reasons fit there. A server's error can be cut.
   Clicking opens the recording or fix, where the full reason can be read.
-  `showResult` in `take-result.ts` gives each result its words, tone, reason
+  `showResult` in `result.ts` gives each result its words, tone, reason
   and fix. In the window only the icon carries the tone.
   Toasts are for actions clicked in the main window, such as copying from
   the palette and saving settings. Refused: toasting outcomes, which
@@ -906,7 +906,7 @@ apply again so the model cannot undo them.
   keeping the recording's result only in memory, which loses it on restart.
 - **A shown reason is one short sentence, and the banner is at most two
   lines.** A result is a title and at most one reason, short enough for
-  one line at the banner's width (about 60 characters). `take-result.ts` holds each
+  one line at the banner's width (about 60 characters). `result.ts` holds each
   result's title, the status's name and what its problem adds to it, and the
   reason under it is the recording's `reason`, the cause's own message,
   or ours for a problem that has none, such as the microphone's. A
@@ -921,7 +921,7 @@ apply again so the model cannot undo them.
   banner that read choppily.
 - **Every state a take can show is one development page, drawn from
   plain data.** `States.svelte` gives the real `Pill`, `ResultAlert` and
-  `RecordingRow` the samples in `take-result-samples.ts`, whose tables are
+  `RecordingRow` the samples in `result-samples.ts`, whose tables are
   keyed by status, the names of the failures that make no
   recording and the steps of a take, so a new one does not compile
   until it has a sample and is then on the page. Which problems each status

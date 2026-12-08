@@ -1394,11 +1394,11 @@ pub(crate) mod tests {
     /// dropped channel.
     fn recording_held(recorder: &mut Recorder, root: &TempDir, id: &str) {
         std::fs::create_dir_all(root.path().join("recordings")).unwrap();
-        hold_recording(recorder, &take_in(root, id), id, id);
+        hold_recording(recorder, &recording_in(root, id), id, id);
     }
 
     /// Where `recording_held` records the recording `id`.
-    fn take_in(root: &TempDir, id: &str) -> PathBuf {
+    fn recording_in(root: &TempDir, id: &str) -> PathBuf {
         root.path().join("recordings").join(format!("{id}.webm"))
     }
 
@@ -1506,7 +1506,7 @@ pub(crate) mod tests {
         let refused = recorder.hold(Ok(late.active.take().unwrap()));
         assert_eq!(error_name(&refused.unwrap_err()), "NotRecording");
         assert!(!recorder.is_recording());
-        assert!(samples_in(&take_in(&root, "late")) > 0);
+        assert!(samples_in(&recording_in(&root, "late")) > 0);
     }
 
     #[test]

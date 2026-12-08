@@ -233,7 +233,7 @@ pub(crate) mod tests {
     /// place, wherever the cut falls, and a torn end costs at most its
     /// last second.
     #[test]
-    fn a_take_cut_off_decodes_as_it_is() {
+    fn a_recording_cut_off_decodes_as_it_is() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("a.webm");
         let samples = sweep(6 * RECORDING_RATE as usize + 4_000);

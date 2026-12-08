@@ -26,7 +26,7 @@
 	import { dictation, watchPill } from '#lib/dictation.svelte.ts';
 	import { commands } from '#lib/bindings.gen.ts';
 	import { sectionHref } from '#lib/settings-sections.ts';
-	import { type Shown, showFailure, showResult } from '#lib/take-result.ts';
+	import { type Shown, showFailure, showResult } from '#lib/result.ts';
 	import Pill from '../Pill.svelte';
 
 	/**
@@ -36,7 +36,7 @@
 	const HOLD_MS: Partial<Record<Shown['tone'], number>> = { good: 900, warn: 6000 };
 
 	const pill = watchPill();
-	const take = $derived(dictation.take());
+	const microphone = $derived(dictation.microphone());
 	const result = $derived(pill.result());
 	const shown = $derived(
 		result && ('note' in result ? showResult(result.note) : showFailure(result)),
@@ -51,10 +51,10 @@
 		return () => clearTimeout(timer);
 	});
 
-	const hidden = $derived(take.kind === 'idle' && !shown);
+	const hidden = $derived(microphone.kind === 'idle' && !shown);
 	$effect(() => void commands.pillShow(!hidden));
 
-	const silent = $derived(take.kind === 'listening' && take.silent);
+	const silent = $derived(microphone.kind === 'listening' && microphone.silent);
 
 	function open() {
 		if (silent) return void commands.mainShow(sectionHref('microphone'));
@@ -81,6 +81,6 @@
 
 <main class="flex h-dvh items-center justify-center">
 	{#if !hidden}
-		<Pill {take} {shown} onopen={open} onpress={(press) => void commands.microphonePress(press)} />
+		<Pill {microphone} {shown} onopen={open} onpress={(press) => void commands.microphonePress(press)} />
 	{/if}
 </main>

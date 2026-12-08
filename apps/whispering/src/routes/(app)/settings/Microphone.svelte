@@ -49,7 +49,7 @@
 	let heard = $state(false);
 	let meterError = $state<string>();
 
-	const idle = $derived(dictation.take().kind === 'idle');
+	const idle = $derived(dictation.microphone().kind === 'idle');
 
 	// A recording ends the test; it does not come back when the take is over.
 	$effect(() => {

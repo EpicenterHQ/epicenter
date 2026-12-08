@@ -18,7 +18,7 @@
 	import { page } from '$app/state';
 	import { groupByDay, matches } from '#lib/feed.ts';
 	import { recordingsQueries } from '#lib/queries.ts';
-	import type { Listed } from '#lib/take-result.ts';
+	import type { Listed } from '#lib/result.ts';
 	import RecordingRow from '../RecordingRow.svelte';
 	import RecordingDetail from './RecordingDetail.svelte';
 	import PageHeader from '../PageHeader.svelte';

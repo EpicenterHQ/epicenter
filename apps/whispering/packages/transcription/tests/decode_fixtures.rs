@@ -87,7 +87,7 @@ const UNKNOWN_SIZE: [u8; 8] = [0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
 /// The WebM fixture as the recorder leaves a take a crash cut off: its
 /// header, its Info, Tracks and Cluster, the Segment's and the Cluster's
 /// sizes unknown, and no SeekHead or Cues.
-fn open_take() -> Vec<u8> {
+fn open_recording() -> Vec<u8> {
     const SEGMENT: u64 = 0x1853_8067;
     const INFO: u64 = 0x1549_A966;
     const TRACKS: u64 = 0x1654_AE6B;
@@ -130,8 +130,8 @@ fn open_take() -> Vec<u8> {
 /// message (as Symphonia 0.5's "past master element" text once was), and it
 /// does not treat any error near the end as the end of the audio.
 #[test]
-fn a_torn_take_decodes_to_its_whole_blocks_and_a_torn_finished_file_fails() {
-    let open = open_take();
+fn a_torn_recording_decodes_to_its_whole_blocks_and_a_torn_finished_file_fails() {
+    let open = open_recording();
     let whole = decode_to_pcm16k_mono(&open).expect("the whole take decodes");
     assert!(whole.len().abs_diff(EXPECTED_SAMPLES) <= SAMPLE_COUNT_SLACK);
     let segment_size = open

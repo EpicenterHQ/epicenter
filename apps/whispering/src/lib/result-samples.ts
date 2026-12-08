@@ -14,7 +14,7 @@ import type {
 	NotRecordedName,
 	Problem,
 } from './bindings.gen.ts';
-import type { Recording, Status } from './take-result';
+import type { Recording, Status } from './result';
 
 const TEXT = 'Remind me to send the invoice before Friday.';
 
@@ -122,10 +122,10 @@ export const FAILURE_SAMPLES: FailureSample[] = Object.entries(
 );
 
 /** A take as the pill hears of it. */
-type TakeSample = { label: string; take: Microphone };
+type MicrophoneSample = { label: string; microphone: Microphone };
 
 /** Every step of a take under way; `startedAt` and the level are filled in when shown. */
-const TAKES: {
+const MICROPHONE_SAMPLES: {
 	[K in Exclude<Microphone['kind'], 'idle'>]: Record<
 		string,
 		Omit<
@@ -145,10 +145,10 @@ const TAKES: {
 };
 
 /** Every step of a take, with a recording that began `startedAt`. */
-export const takeSamples = (startedAt: number): TakeSample[] =>
-	Object.entries(TAKES).flatMap(([kind, samples]) =>
+export const microphoneSamples = (startedAt: number): MicrophoneSample[] =>
+	Object.entries(MICROPHONE_SAMPLES).flatMap(([kind, samples]) =>
 		Object.entries(samples).map(([label, { silent = false, ...rest }]) => ({
 			label,
-			take: { kind, startedAt, level: 0, silent, ...rest } as Microphone,
+			microphone: { kind, startedAt, level: 0, silent, ...rest } as Microphone,
 		})),
 	);

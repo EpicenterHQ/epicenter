@@ -5,7 +5,7 @@
 //! WebView gives it: on the desktop the page opens no microphone of its own.
 //!
 //! The host names its folder and a recording by its id, one plain name
-//! with no extension (`new_take`). Only then is the microphone opened. The
+//! with no extension (`new_recording`). Only then is the microphone opened. The
 //! take is recorded at `recordings/<id>.webm` in the folder and finished
 //! there.
 
@@ -44,7 +44,7 @@ fn ensure_recordings_dir(dir: &Path) -> Result<()> {
 }
 
 /// Prepare `recordings/<id>.webm` in `folder`, the host's own.
-pub(crate) fn new_take(folder: &Path, id: &str) -> Result<PathBuf> {
+pub(crate) fn new_recording(folder: &Path, id: &str) -> Result<PathBuf> {
     if id.is_empty()
         || !id
             .bytes()

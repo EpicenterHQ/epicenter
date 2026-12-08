@@ -17,7 +17,7 @@ import type {
 	dictation as Dictation,
 	watchPill as WatchPill,
 } from './dictation.svelte';
-import type { Recording } from './take-result';
+import type { Recording } from './result';
 
 // Runes in `.svelte.ts` need Svelte's compiler before Bun can run them.
 plugin({
@@ -105,19 +105,19 @@ beforeAll(() => {
 test('an event that arrives before the first read answers is newer, and wins', async () => {
 	const read = Promise.withResolvers<Microphone>();
 	await load(read.promise);
-	expect(dictation.take()).toEqual({ kind: 'idle' });
+	expect(dictation.microphone()).toEqual({ kind: 'idle' });
 	say({ kind: 'closing' });
 	// The read was asked while the microphone still listened.
 	read.resolve(LISTENING);
 	await settled();
-	expect(dictation.take()).toEqual({ kind: 'closing' });
+	expect(dictation.microphone()).toEqual({ kind: 'closing' });
 });
 
 test('the microphone is read once at the start, and then is whatever Rust last said', async () => {
 	await load(Promise.resolve(LISTENING));
-	expect(dictation.take()).toEqual(LISTENING);
+	expect(dictation.microphone()).toEqual(LISTENING);
 	say({ kind: 'closing' });
-	expect(dictation.take()).toEqual({ kind: 'closing' });
+	expect(dictation.microphone()).toEqual({ kind: 'closing' });
 });
 
 const FAILURE = {
@@ -128,20 +128,20 @@ const FAILURE = {
 
 test('a press that made no recording is why the microphone is idle, until dismissed or the next take', () => {
 	say({ kind: 'idle', failure: FAILURE });
-	expect(dictation.take()).toEqual({ kind: 'idle', failure: FAILURE });
+	expect(dictation.microphone()).toEqual({ kind: 'idle', failure: FAILURE });
 	dictation.dismiss();
-	expect(dictation.take()).toEqual({ kind: 'idle' });
+	expect(dictation.microphone()).toEqual({ kind: 'idle' });
 
 	say({ kind: 'idle', failure: FAILURE });
 	// Rust clears it: the next take opens with none.
 	say({ kind: 'opening' });
 	dictation.dismiss();
-	expect(dictation.take()).toEqual({ kind: 'opening' });
+	expect(dictation.microphone()).toEqual({ kind: 'opening' });
 });
 
 test('a failure from before the window loaded is not said again', async () => {
 	await load(Promise.resolve({ kind: 'idle', failure: FAILURE }));
-	expect(dictation.take()).toEqual({ kind: 'idle' });
+	expect(dictation.microphone()).toEqual({ kind: 'idle' });
 });
 
 test('the pill says nothing at load, then each step of a take as Rust sends it', async () => {

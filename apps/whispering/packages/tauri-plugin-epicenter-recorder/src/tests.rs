@@ -78,7 +78,7 @@ struct Fixture {
     /// The host's folder.
     root: PathBuf,
     /// Where the recorder records its takes: `recordings/` in the folder.
-    takes: PathBuf,
+    recordings: PathBuf,
     _directory: tempfile::TempDir,
 }
 
@@ -104,7 +104,7 @@ fn fixture_with_access(access: fn() -> crate::recorder::Result<()>) -> Fixture {
     let directory = tempfile::tempdir().unwrap();
     let real = std::fs::canonicalize(directory.path()).unwrap();
     let root = real.join("notes");
-    let takes = root.join("recordings");
+    let recordings = root.join("recordings");
     let app = mock_builder()
         .plugin(Builder::new().access(access).build())
         .build(context())
@@ -113,7 +113,7 @@ fn fixture_with_access(access: fn() -> crate::recorder::Result<()>) -> Fixture {
     Fixture {
         app,
         root,
-        takes,
+        recordings,
         _directory: directory,
     }
 }
@@ -293,7 +293,7 @@ fn without_microphone_access_no_meter_or_recording_resolves_a_device() {
         refused,
         crate::RecorderError::PermissionDenied { .. }
     ));
-    assert!(takes_in(&fixture.takes).is_empty());
+    assert!(recordings_in(&fixture.recordings).is_empty());
     // Listing asks for nothing.
     assert!(invoke(&main, "inputs", json!({})).is_ok());
 }
@@ -392,7 +392,7 @@ fn permission_granted_after_exit_finalization_resolves_no_device() {
             "NotRecording",
             "{command}: exit finalization must reject deferred capture before device resolution"
         );
-        assert!(takes_in(&fixture.takes).is_empty());
+        assert!(recordings_in(&fixture.recordings).is_empty());
     }
 }
 
@@ -407,8 +407,8 @@ fn decoded_samples(path: &std::path::Path) -> usize {
 }
 
 /// The files in the takes directory.
-fn takes_in(takes: &std::path::Path) -> Vec<String> {
-    std::fs::read_dir(takes)
+fn recordings_in(folder: &std::path::Path) -> Vec<String> {
+    std::fs::read_dir(folder)
         .map(|entries| {
             entries
                 .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
@@ -427,8 +427,8 @@ fn recorders(fixture: &Fixture) -> std::sync::MutexGuard<'_, crate::recorder::Re
 #[test]
 fn the_hosts_recording_is_no_windows_to_end_and_finish_finishes_it_in_place() {
     let fixture = fixture();
-    let path = fixture.takes.join("a.webm");
-    std::fs::create_dir_all(&fixture.takes).unwrap();
+    let path = fixture.recordings.join("a.webm");
+    std::fs::create_dir_all(&fixture.recordings).unwrap();
     let refused = crate::finish(fixture.app.handle()).unwrap_err();
     assert!(matches!(refused, crate::RecorderError::NotRecording { .. }));
 
@@ -443,7 +443,7 @@ fn the_hosts_recording_is_no_windows_to_end_and_finish_finishes_it_in_place() {
         decoded_samples(&path),
         crate::recorder::RECORDING_RATE as usize
     );
-    assert_eq!(takes_in(&fixture.takes), ["a.webm"], "nothing beside it");
+    assert_eq!(recordings_in(&fixture.recordings), ["a.webm"], "nothing beside it");
     assert!(
         !recording(&fixture),
         "the recorder is free for the next record"
@@ -476,20 +476,20 @@ fn the_host_is_refused_before_a_microphone_opens() {
             "{id:?}: {refused}"
         );
     }
-    assert!(!fixture.takes.exists());
+    assert!(!fixture.recordings.exists());
 
     let refused = record(&fixture, "A-0_b", None);
     assert!(matches!(
         refused,
         crate::RecorderError::PermissionDenied { .. }
     ));
-    assert_eq!(std::fs::read_dir(&fixture.takes).unwrap().count(), 0);
+    assert_eq!(std::fs::read_dir(&fixture.recordings).unwrap().count(), 0);
 
-    std::fs::write(fixture.takes.join("a.webm"), b"kept").unwrap();
+    std::fs::write(fixture.recordings.join("a.webm"), b"kept").unwrap();
     let refused = record(&fixture, "a", None);
     assert!(matches!(refused, crate::RecorderError::Refused { .. }));
     assert_eq!(
-        std::fs::read(fixture.takes.join("a.webm")).unwrap(),
+        std::fs::read(fixture.recordings.join("a.webm")).unwrap(),
         b"kept"
     );
     assert!(!recording(&fixture));

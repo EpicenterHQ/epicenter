@@ -25,7 +25,7 @@
 	import { goto } from '$app/navigation';
 	import { formatDuration } from '#lib/feed.ts';
 	import { queryClient, recordingsMutations } from '#lib/queries.ts';
-	import { type Listed, showResult } from '#lib/take-result.ts';
+	import { type Listed, showResult } from '#lib/result.ts';
 	import ToneIcon from '../../ToneIcon.svelte';
 	import ResultAlert from '../ResultAlert.svelte';
 
