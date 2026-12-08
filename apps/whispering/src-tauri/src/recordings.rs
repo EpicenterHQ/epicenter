@@ -50,7 +50,7 @@ pub enum Recording {
     /// The text was pasted where the person was typing.
     Pasted {
         duration_ms: u32,
-        /// The server's own words, when the text is no longer those.
+        /// The transcriber's own words, when the text is no longer those.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         original: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -61,7 +61,7 @@ pub enum Recording {
     /// The text reached the clipboard.
     Copied {
         duration_ms: u32,
-        /// The server's own words, when the text is no longer those.
+        /// The transcriber's own words, when the text is no longer those.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         original: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -137,7 +137,7 @@ pub struct Note {
 }
 
 /// Whether `id` names a recording: letters, digits, `-` and `_`, so it is
-/// one file name in `recordings/` and nothing outside it.
+/// one file name in a folder and nothing outside it.
 pub fn is_id(id: &str) -> bool {
     !id.is_empty()
         && id

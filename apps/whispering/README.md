@@ -545,8 +545,9 @@ The layers answer different questions:
     the microphone drops it, so one that loads later says no old failure,
     and dismissing it is that window's own.
   - *A step of a recording or a retry* rides on `recordings-changed`: the
-    event carries what the recording is doing (`transcribing`, `cleaning`,
-    never written) or how it ended, the note the worker files (`note`).
+    event carries the recording's id and what it is doing (`transcribing`,
+    `cleaning`, never written) or how it ended, the note the worker files
+    (`note`); any other change sends the event with nothing (null).
     `transcribing` is said at the hand-over, once the rename has
     succeeded and before the worker is nudged, so it comes before the
     microphone says idle and the pill goes from Saving to Transcribing
@@ -555,8 +556,8 @@ The layers answer different questions:
     it once its audio has moved, so the list read then shows it
     transcribing, and a recording a session left has it said as the worker
     takes it. After that one worker task says each step, so they arrive in
-    order. Every other change (an edit, a delete, a sweep) carries no note
-    and is no step. The pill reads no file and no list.
+    order. Every other change (an edit, a delete, a sweep) is no step. The
+    pill reads no file and no list.
   - *The pill's whole rule* (`watchPill` in `dictation.svelte.ts`): take a
     step when its recording is the one showing or a later one, since an id
     starts with its time. So an earlier recording that finishes later says
@@ -920,16 +921,14 @@ replacements apply again so the model cannot undo them.
 - **The person gets the text without cleanup rather than a wrong rewrite.**
   Cleanup is skipped for fewer than four words, after its timeout, and when
   its answer is empty, padded, chatty, or repeats a line the app added to its
-  instructions. The text is saved before cleanup
-  starts. Refused: waiting on a slow model, which stands between the person
+  instructions. Refused: waiting on a slow model, which stands between the person
   and their clipboard.
 - **The note's body is the transcribed text; the status says whether and
-  how the person got it. `original` is the server's own words.** Search
+  how the person got it. `original` is the transcriber's own words.** Search
   finds what was pasted, and a hand edit keeps the original; a new
   transcript removes an `original` that no longer applies. The body is
-  empty until there is text, holds the text from before cleanup while
-  cleanup runs, holds text the clipboard refused (`failed`, `NotCopied`),
-  and never holds a reason or a status. Refused: a second file beside the
+  empty when there is no text, holds text the clipboard refused (`failed`,
+  `NotCopied`), and never holds a reason or a status. Refused: a second file beside the
   note.
 - **The dictionary is `dictionary.txt`, one entry per line.** The extension
   says what the parser reads. As `.md`, a bullet or a heading would invite
@@ -987,9 +986,10 @@ replacements apply again so the model cannot undo them.
   the settings screens, and asked for a file's path typed out.
 - **Results show with the recording, where they can be read again.**
   Home's Latest card, the list row and the reading pane show the result
-  from `recordings_list`. The worker emits `recordings-changed` with an id
-  or, for a retention sweep, once with no id, and the screens fetch the
-  list again; the note the event carries is the pill's alone. A row with
+  from `recordings_list`. Every change to the folders emits
+  `recordings-changed`, and the screens fetch the list again; the step the
+  event may carry is the pill's alone. Refused: an id on every change,
+  which no window read. A row with
   no text leads with the result's words and icon. Results survive a
   restart in the note. Audio with no note says "No transcript". "Use
   original" is offered where cleanup changed the text. The pill shows the
@@ -1080,12 +1080,6 @@ replacements apply again so the model cannot undo them.
   on a page of its own, which on one page would hold the microphone open
   whenever Settings is; and running it while the section is in view, which
   in a tall window is the same thing.
-- **A shortcut being changed lets the global shortcuts go only while it
-  reads a key.** The button stops reading on a key, Escape, a click
-  elsewhere, or when it is scrolled out of sight, and Rust holds the
-  shortcuts again then. Refused: reading for as long as the button has the
-  keyboard, which on a page that scrolls could take a key for a button no
-  longer seen.
 - **Whispering keeps its own colors, the navy it had through version 7.**
   `src/app.css` sets them: a deep blue page, cards a step lighter, borders
   a faint line. Refused: the graphite the components came with, on which

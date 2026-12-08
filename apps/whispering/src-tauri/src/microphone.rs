@@ -202,11 +202,10 @@ pub trait Hands: Send + Sync + 'static {
 enum Input {
     /// A press; `answer` hears what it came to once the microphone settles.
     Press(Press, Option<oneshot::Sender<Answer>>),
-    /// Media was paused for the recording `id`, which was opening.
-    Paused(String, Vec<String>),
     /// The person was asked for access for the recording `id`, and allowed
-    /// it or did not.
-    Allowed(String, Result<(), RecorderError>),
+    /// it or did not; with what media pause paused before asking, to play
+    /// again after.
+    Allowed(String, Vec<String>, Result<(), RecorderError>),
     /// The device answered for the recording `id`. The id is kept: a
     /// device may answer after its recording was given up on at the limit,
     /// when the next may already be opening.
@@ -328,11 +327,11 @@ impl<H: Hands> Machine<H> {
                     (None, Some(_)) => {}
                 }
             }
-            (Input::Paused(id, paused), _) => match self.under_way.as_mut() {
-                Some(under_way) if under_way.id == id => under_way.paused = paused,
-                _ => self.resume(paused),
-            },
-            (Input::Allowed(id, allowed), state) => {
+            (Input::Allowed(id, paused, allowed), state) => {
+                match self.under_way.as_mut() {
+                    Some(under_way) if under_way.id == id => under_way.paused = paused,
+                    _ => self.resume(paused),
+                }
                 if self.opening(&id, &state) {
                     match allowed {
                         Ok(()) => self.open_device(),
@@ -405,15 +404,15 @@ impl<H: Hands> Machine<H> {
         self.set(Microphone::Opening);
         let (hands, inputs) = (self.hands.clone(), self.inputs.clone());
         tauri::async_runtime::spawn(async move {
-            // Before the microphone opens and before any sound of ours, and
-            // told at once: opening may wait on a person, or never answer.
-            if using.output_pause_media {
-                let _ = inputs.send(Input::Paused(id.clone(), hands.pause_media().await));
-            }
+            // Before the microphone opens and before any sound of ours.
+            let paused = match using.output_pause_media {
+                true => hands.pause_media().await,
+                false => Vec::new(),
+            };
             let allowed = tauri::async_runtime::spawn_blocking(move || hands.allow())
                 .await
                 .unwrap_or_else(|error| Err(failed(error)));
-            let _ = inputs.send(Input::Allowed(id, allowed));
+            let _ = inputs.send(Input::Allowed(id, paused, allowed));
         });
     }
 

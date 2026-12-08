@@ -8,9 +8,9 @@
  * through `DictationView` (`dictation-view.ts`).
  *
  * What became of a recording is its note, which a screen reads through the
- * recordings query, and the pill from each step Rust sends (`watchPill`). A press that left
- * no note is why the microphone is idle (its `failure`), until the next
- * press.
+ * recordings query, and the pill from each step Rust sends (`watchPill`).
+ * A press that left no recording handed over is why the microphone is idle
+ * (its `failure`), until the next press.
  */
 import { listen } from '@tauri-apps/api/event';
 import {
@@ -58,14 +58,14 @@ export type Step = { id: string; note: Recording };
 /**
  * What the pill says while the microphone is idle: why the last press made
  * no recording, else the newest recording's last step. Rust sends each
- * step as it happens (`recordings-changed` with a note), in order, so
+ * step as it happens (`recordings-changed` with a step), in order, so
  * nothing is read here and nothing is held but the step showing and which
  * result has had its moment.
  *
  * A step is taken when its recording is the one showing or a later one
  * (an id starts with its time), so an earlier recording that finishes
- * later says nothing over a newer one. A change with no note (an edit, a
- * delete, a sweep) is no step: a deleted recording's result stays until
+ * later says nothing over a newer one. A change with no step (an edit, a
+ * delete, a sweep) says nothing: a deleted recording's result stays until
  * its moment passes. No event has come when the window loads, so
  * yesterday's result is never shown as if it just happened.
  */
@@ -74,10 +74,9 @@ export function watchPill() {
 	/** The result that had its moment or was clicked: a step, or a failure, by identity. */
 	let retired = $state.raw<object>();
 
-	void listen<RecordingChanged>(RECORDINGS_CHANGED, ({ payload }) => {
-		const { id, note } = payload;
-		if (id && note && (!step || id >= step.id))
-			step = { id, note: note as Recording };
+	void listen<RecordingChanged | null>(RECORDINGS_CHANGED, ({ payload }) => {
+		if (payload && (!step || payload.id >= step.id))
+			step = { id: payload.id, note: payload.note as Recording };
 	});
 	// A new press clears how the last one ended. A recording still being
 	// worked on has not ended, and is shown again if the press comes to nothing.

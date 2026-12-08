@@ -1,6 +1,7 @@
 //! The worker: finishes recordings one at a time, oldest first. The folder
-//! is the state, and a rename is each hand-over, so nothing holds a lock
-//! over the folder and nothing coordinates with the worker:
+//! is the state and a rename is each hand-over: the worker has a recording
+//! exactly while its audio is in `working/`. Only what rides with a
+//! recording (its settings) goes over a channel:
 //!
 //! ```txt
 //! working/<id>.recording.webm   the microphone is writing it
@@ -27,14 +28,15 @@
 //! worker keeps the jobs it has been sent, by id, until it takes the
 //! recording; transcribing again sends one too, read at the click, with
 //! paste off. One it finds with none (left by a session that quit) is read
-//! with the settings as they are then, and is copied, never pasted. Retention reads them afresh, once, at launch;
-//! choosing fewer days deletes what is older then
-//! (`recordings_delete_older`).
+//! with the settings as they are then, and is copied, never pasted.
 //!
-//! Every change to `recordings/` emits `recordings-changed` with the id (a
-//! retention sweep emits one, with no id). Each step of a recording carries
-//! what it is doing or how it ended, so the pill follows a recording
-//! without reading the folder; every other window reads the notes.
+//! Retention reads the settings afresh, once, at launch; choosing fewer
+//! days deletes what is older then (`recordings_delete_older`).
+//!
+//! Every change to the folders emits `recordings-changed`. A step of a
+//! recording carries its id and what it is doing or how it ended, so the
+//! pill follows a recording without reading the folder; any other change
+//! carries nothing, and the main window lists the folder again.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
@@ -54,18 +56,17 @@ use crate::recordings::{self, Listed, Problem, Recording};
 use crate::settings::{Settings, Transcriber};
 use crate::{files, keys, local, paste, servers};
 
-/// The event a change sends to every window, with `RecordingChanged`.
+/// The event a change sends to every window: a `RecordingChanged` for a
+/// step of a recording, or null for any other change (an edit, a delete,
+/// a sweep, a retry's audio moving back).
 pub const RECORDINGS_CHANGED: &str = "recordings-changed";
 
-/// Which recording changed: its id, or null when a retention sweep deleted
-/// recordings. A screen reads the notes themselves.
+/// A step of a new recording or of a retry, which the pill shows.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 pub struct RecordingChanged {
-    pub id: Option<String>,
-    /// What the recording is doing, or how it ended, when this is a step of
-    /// a new recording or of a retry: the pill shows it. Null for every
-    /// other change (an edit, a delete, a sweep).
-    pub note: Option<Step>,
+    pub id: String,
+    /// What the recording is doing, or how it ended.
+    pub note: Step,
 }
 
 /// What a recording is doing while the worker has it. It is said to the
@@ -194,11 +195,10 @@ pub enum Work {
     },
 }
 
-/// Tells the windows a recording changed.
-type Tell = Box<dyn Fn(RecordingChanged) + Send + Sync>;
+/// Tells the windows the folders changed, with the step when it is one.
+type Tell = Box<dyn Fn(Option<RecordingChanged>) + Send + Sync>;
 
-/// `recordings/` and `working/`. Every change to `recordings/` says which
-/// recording it was.
+/// `recordings/` and `working/`. Every change tells the windows.
 pub struct Folder {
     recordings: PathBuf,
     working: PathBuf,
@@ -224,16 +224,22 @@ impl Folder {
         }
     }
 
-    fn tell(&self, id: Option<&str>, note: Option<Step>) {
-        (self.tell)(RecordingChanged {
-            id: id.map(str::to_string),
+    /// Say the folders changed, with no step to show.
+    fn changed(&self) {
+        (self.tell)(None);
+    }
+
+    /// Say what the recording `id` is doing now, or how it ended.
+    fn said(&self, id: &str, note: Step) {
+        (self.tell)(Some(RecordingChanged {
+            id: id.to_string(),
             note,
-        });
+        }));
     }
 
     /// Say what the recording `id` is doing now.
     fn step(&self, id: &str, progress: Progress) {
-        self.tell(Some(id), Some(Step::Working(progress)));
+        self.said(id, Step::Working(progress));
     }
 
     /// Where the audio of `id` is in `dir`.
@@ -284,9 +290,11 @@ impl Folder {
 
     /// Write how the recording `id` ended to its note in `recordings/`,
     /// with `text` or the body the note has, then move its audio in beside
-    /// it, and say so. A note that cannot be written leaves the audio to be
-    /// moved alone: the words matter more than the note. An error is why
-    /// the audio could not move.
+    /// it, and say so. A note that cannot be written is logged and the
+    /// audio still moves: audio with no note is listed, and Transcribe
+    /// gives it one. How it ended is said even when the audio cannot move,
+    /// so the pill shows the outcome while the list says transcribing. An
+    /// error is why the audio could not move.
     fn file_away(&self, id: &str, recording: &Recording, text: Option<&str>) -> Result<(), String> {
         if let Err(message) = recordings::update(&self.recordings, id, recording, text) {
             log::warn!("{message}");
@@ -299,7 +307,7 @@ impl Folder {
                 )
             })
             .map_err(|error| format!("The audio of {id} could not be moved into the list: {error}"));
-        self.tell(Some(id), Some(Step::Ended(recording.clone())));
+        self.said(id, Step::Ended(recording.clone()));
         moved
     }
 
@@ -365,7 +373,7 @@ impl Folder {
             None => return Err(GONE.to_string()),
         };
         recordings::write(&self.recordings, id, &recording, text)?;
-        self.tell(Some(id), None);
+        self.changed();
         Ok(())
     }
 
@@ -378,7 +386,7 @@ impl Folder {
             return Err(BUSY.to_string());
         }
         let removed = recordings::remove(&self.recordings, id);
-        self.tell(Some(id), None);
+        self.changed();
         removed.and_then(|found| found.then_some(()).ok_or_else(|| GONE.to_string()))
     }
 
@@ -409,7 +417,7 @@ impl Folder {
             .iter()
             .try_for_each(|id| recordings::remove(&self.recordings, id).map(drop));
         if !old.is_empty() {
-            self.tell(None, None);
+            self.changed();
         }
         removed.map(|()| old)
     }
@@ -498,8 +506,10 @@ pub async fn run<H: Hands>(
     // The job of each recording sent this session, by id, until it is taken.
     let mut riding = HashMap::new();
     // A recording whose audio could not be moved into `recordings/` is not
-    // taken again this session, so it is never transcribed over and over;
-    // the next launch finishes it.
+    // taken again this session, so it is never transcribed over and over.
+    // It stays listed as transcribing, edits and deletes of it are
+    // refused, and Transcribe does nothing, until the next launch finishes
+    // it.
     let mut stuck = HashSet::new();
     loop {
         match folder.next(&stuck) {
@@ -586,7 +596,8 @@ fn leftover<H: Hands>(folder: &Folder, hands: &H, id: &str) -> Job {
 }
 
 /// Finish the recording `id` in `working/` and file it away in
-/// `recordings/`. A step that panics still ends the recording, as failed. An error is why its audio could not be moved.
+/// `recordings/`. A step that panics still ends the recording, as failed.
+/// An error is why its audio could not be moved.
 async fn settle<H: Hands>(folder: &Arc<Folder>, hands: &Arc<H>, job: Job) -> Result<(), String> {
     let (id, duration_ms) = (job.id.clone(), job.duration_ms);
     let finishing = tauri::async_runtime::spawn(finish(folder.clone(), hands.clone(), job));
@@ -694,7 +705,7 @@ async fn finish<H: Hands>(
 /// What became of text that reached the clipboard. It carries one problem,
 /// the first that happened: the microphone ending the recording, then
 /// cleanup, then the paste. `original` is kept when the text is no longer
-/// the server's own words.
+/// the transcriber's own words.
 fn delivered(
     duration_ms: u32,
     ended: Option<Ended>,
@@ -787,8 +798,9 @@ impl Worker {
             .map_err(|error| {
                 format!("The recording could not be handed over to be transcribed ({error}). Its audio is kept, and is in the list when Whispering next opens, to transcribe.")
             })?;
-        // Said before the nudge, so it comes before every step the worker
-        // says of this recording, and before the microphone says idle.
+        // Said before the nudge and before the microphone says idle. The
+        // worker can find the file on the job alone, but says nothing of it
+        // until its note is written, so this comes first in practice.
         folder.step(id, Progress::Transcribing { duration_ms });
         self.send(Work::Nudge);
         Ok(())
@@ -816,8 +828,9 @@ impl Worker {
             return Err(NO_AUDIO.to_string());
         }
         let duration_ms = self.folder.length(id);
-        // Sent before the move, as a hand-over's job is. Paste is off, so
-        // this job also replaces any left riding for the id.
+        // Sent before the move, as a hand-over's job is. It replaces any job
+        // left riding for this id (from a try whose move failed), so the
+        // worker uses this click's settings.
         self.send(Work::Ride(Job {
             id: id.to_string(),
             duration_ms,
@@ -1003,8 +1016,9 @@ pub async fn recording_transcribe<R: Runtime>(
     files::blocking(move || worker.again(&id, settings)).await
 }
 
-/// Every recording, oldest first (one the worker has as transcribing), with its time, current status,
-/// text and whether its audio is there.
+/// Every recording, oldest first, with its time, current status, text and
+/// whether its audio is there; one the worker has is listed as
+/// transcribing.
 #[tauri::command]
 #[specta::specta]
 pub async fn recordings_list(worker: State<'_, Worker>) -> Result<Vec<Listed>, String> {
@@ -1237,13 +1251,14 @@ pub(crate) mod tests {
         let folder = Folder::new(
             dir.path(),
             Box::new(move |changed| {
-                let id = changed.id.as_deref().unwrap_or("by retention");
-                // A step says what it is.
-                let said = match &changed.note {
-                    Some(note) => format!(": {}", serde_json::json!(note)["status"]),
-                    None => String::new(),
+                // A step says whose it is and what it is.
+                let said = match changed {
+                    Some(RecordingChanged { id, note }) => {
+                        format!("changed {id}: {}", serde_json::json!(note)["status"])
+                    }
+                    None => "changed".to_string(),
                 };
-                log.lock().unwrap().push(format!("changed {id}{said}"));
+                log.lock().unwrap().push(said);
             }),
         );
         std::fs::create_dir_all(&folder.recordings).unwrap();
@@ -2188,14 +2203,14 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn edits_and_deletes_say_which_recording_changed() {
+    fn edits_and_deletes_are_no_step() {
         let world = world();
         world.finish(world.recorded("a"));
         world.hands.log.lock().unwrap().clear();
         world.folder.edit("a", "typed").unwrap();
         world.folder.delete("a").unwrap();
-        // Neither is a step of a new recording: each carries no note for the pill.
-        assert_eq!(world.hands.log(), ["changed a", "changed a"]);
+        // Neither is a step of a recording: the pill shows nothing of them.
+        assert_eq!(world.hands.log(), ["changed", "changed"]);
     }
 
     #[test]
@@ -2221,7 +2236,7 @@ pub(crate) mod tests {
         assert_eq!(world.folder.count_older(7, now), Ok(0));
         assert_eq!(world.folder.delete_older(7, now).unwrap(), [""; 0]);
         // One event for the sweep, and none for a sweep that deleted nothing.
-        assert_eq!(world.hands.log(), ["changed by retention"]);
+        assert_eq!(world.hands.log(), ["changed"]);
         assert_eq!(
             world.files(),
             [

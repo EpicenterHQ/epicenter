@@ -40,7 +40,7 @@ use crate::settings::Settings;
 pub enum ShortcutName {
     /// Starts recording, and stops it.
     Toggle,
-    /// Throws away the recording under way. Held only while one opens or records.
+    /// Throws away the recording under way. Held only while it listens.
     Cancel,
 }
 
@@ -121,7 +121,7 @@ impl Shortcuts {
     }
 
     /// Whether a cancel would throw something away now: a recording is
-    /// opening, and not given up on, or listening.
+    /// listening.
     pub fn cancellable(&self, on: bool) {
         self.ask(|asked| asked.cancellable = on);
     }

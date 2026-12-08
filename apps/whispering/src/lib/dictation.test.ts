@@ -47,9 +47,8 @@ const say = (microphone: Microphone) => send(MICROPHONE, microphone);
 /** Say the recording `id` is now `note`: a step of a recording or a retry, under way or ended. */
 const step = (id: string, note: Recording) =>
 	send(RECORDINGS_CHANGED, { id, note });
-/** Say the recording `id` changed some other way: an edit or a delete, say. */
-const change = (id: string | null) =>
-	send(RECORDINGS_CHANGED, { id, note: null });
+/** Say the folders changed with no step: an edit, a delete or a sweep. */
+const change = () => send(RECORDINGS_CHANGED, null);
 
 const TRANSCRIBING: Recording = { status: 'transcribing', durationMs: 1000 };
 const COPIED: Recording = { status: 'copied', durationMs: 1000 };
@@ -153,8 +152,8 @@ test('the pill says nothing at load, then each step of a recording as Rust sends
 	// Its moment passed, or it was clicked.
 	watch.retire();
 	expect(watch.result()).toBeUndefined();
-	// The worker letting go of it is no step, and says nothing again.
-	change('b');
+	// A change with no step (an edit, say) says nothing again.
+	change();
 	expect(watch.result()).toBeUndefined();
 	// Transcribed again, it says so, and a result that reads as the last did is said.
 	step('b', TRANSCRIBING);
@@ -168,7 +167,6 @@ test('an earlier recording that finishes later says nothing over a newer one', a
 	// Recording b stops while a is still with the worker, whose steps for a come after.
 	step('b', TRANSCRIBING);
 	step('a', COPIED);
-	change('a');
 	expect(watch.result()).toEqual({ id: 'b', note: TRANSCRIBING });
 	step('b', FAILED);
 	expect(watch.result()).toEqual({ id: 'b', note: FAILED });
@@ -181,19 +179,14 @@ test('an edit, a delete and a sweep are no step', async () => {
 	const watch = await pill();
 	step('a', COPIED);
 	step('b', COPIED);
-	// Deleting a recording changes nothing: the one showing stays until
-	// its moment passes.
-	change('a');
-	change('b');
+	// Deleting the recording showing changes nothing: it stays until its
+	// moment passes.
+	change();
 	expect(watch.result()).toEqual({ id: 'b', note: COPIED });
 
-	step('c', COPIED);
+	// Nor does a change bring back a result that had its moment.
 	watch.retire();
-	// An edit to its text, the note an edit gives newer audio that had
-	// none, and a retention sweep: none is a step.
-	change('c');
-	change('d');
-	change(null);
+	change();
 	expect(watch.result()).toBeUndefined();
 });
 
@@ -205,12 +198,11 @@ test('a new press clears a finished result, and not a recording still being work
 	say({ kind: 'idle', failure: null });
 	expect(watch.result()).toBeUndefined();
 
-	// The next recording is cancelled while b is still transcribed: its audio
-	// is deleted under an id that never took a step.
+	// The next recording is cancelled while b is still transcribed: nothing
+	// is said of it.
 	step('b', TRANSCRIBING);
 	say({ kind: 'opening' });
 	expect(watch.result()).toBeUndefined();
-	change('c');
 	say({ kind: 'idle', failure: null });
 	expect(watch.result()).toEqual({ id: 'b', note: TRANSCRIBING });
 	// And one that finished during a press that came to nothing is said after it.

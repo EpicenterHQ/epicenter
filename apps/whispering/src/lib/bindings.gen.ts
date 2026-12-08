@@ -16,8 +16,9 @@ export const commands = {
 	/**  Show Whispering's folder in the system's file manager. */
 	filesReveal: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("files_reveal", undefined, options)),
 	/**
-	 *  Every recording, oldest first (one the worker has as transcribing), with its time, current status,
-	 *  text and whether its audio is there.
+	 *  Every recording, oldest first, with its time, current status, text and
+	 *  whether its audio is there; one the worker has is listed as
+	 *  transcribing.
 	 */
 	recordingsList: (options?: InvokeOptions) => typedError<Listed_Serialize[], string>(__TAURI_INVOKE("recordings_list", undefined, options)),
 	/**  Copy the newest recording's text, or say why there is none to copy. */
@@ -388,38 +389,21 @@ export type Provider =
  */
 export type Recording = Recording_Serialize | Recording_Deserialize;
 
-/**
- *  Which recording changed: its id, or null when a retention sweep deleted
- *  recordings. A screen reads the notes themselves.
- */
+/**  A step of a new recording or of a retry, which the pill shows. */
 export type RecordingChanged = RecordingChanged_Serialize | RecordingChanged_Deserialize;
 
-/**
- *  Which recording changed: its id, or null when a retention sweep deleted
- *  recordings. A screen reads the notes themselves.
- */
+/**  A step of a new recording or of a retry, which the pill shows. */
 export type RecordingChanged_Deserialize = {
-	id?: string | null,
-	/**
-	 *  What the recording is doing, or how it ended, when this is a step of
-	 *  a new recording or of a retry: the pill shows it. Null for every
-	 *  other change (an edit, a delete, a sweep).
-	 */
-	note?: Step_Deserialize | null,
+	id: string,
+	/**  What the recording is doing, or how it ended. */
+	note: Step_Deserialize,
 };
 
-/**
- *  Which recording changed: its id, or null when a retention sweep deleted
- *  recordings. A screen reads the notes themselves.
- */
+/**  A step of a new recording or of a retry, which the pill shows. */
 export type RecordingChanged_Serialize = {
-	id: string | null,
-	/**
-	 *  What the recording is doing, or how it ended, when this is a step of
-	 *  a new recording or of a retry: the pill shows it. Null for every
-	 *  other change (an edit, a delete, a sweep).
-	 */
-	note: Step_Serialize | null,
+	id: string,
+	/**  What the recording is doing, or how it ended. */
+	note: Step_Serialize,
 };
 
 /**
@@ -432,11 +416,11 @@ export type RecordingChanged_Serialize = {
 export type Recording_Deserialize =
 /**  The text was pasted where the person was typing. */
 { status: "pasted"; durationMs: number;
-/**  The server's own words, when the text is no longer those. */
+/**  The transcriber's own words, when the text is no longer those. */
 original?: string | null; problem?: Problem | null; reason?: string | null } |
 /**  The text reached the clipboard. */
 { status: "copied"; durationMs: number;
-/**  The server's own words, when the text is no longer those. */
+/**  The transcriber's own words, when the text is no longer those. */
 original?: string | null; problem?: Problem | null; reason?: string | null } |
 /**  The audio is kept and there was nothing to deliver, with no step broken. */
 { status: "kept"; durationMs: number; problem: Problem; reason?: string | null } |
@@ -453,11 +437,11 @@ original?: string | null; problem?: Problem | null; reason?: string | null } |
 export type Recording_Serialize =
 /**  The text was pasted where the person was typing. */
 { status: "pasted"; durationMs: number;
-/**  The server's own words, when the text is no longer those. */
+/**  The transcriber's own words, when the text is no longer those. */
 original?: string; problem?: Problem; reason?: string } |
 /**  The text reached the clipboard. */
 { status: "copied"; durationMs: number;
-/**  The server's own words, when the text is no longer those. */
+/**  The transcriber's own words, when the text is no longer those. */
 original?: string; problem?: Problem; reason?: string } |
 /**  The audio is kept and there was nothing to deliver, with no step broken. */
 { status: "kept"; durationMs: number; problem: Problem; reason?: string } |
