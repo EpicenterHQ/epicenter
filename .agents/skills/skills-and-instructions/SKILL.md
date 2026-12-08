@@ -5,8 +5,7 @@ description: Design, write, and maintain skills and agent instructions. Use when
 
 # Skills and instructions
 
-Help us put what we know about the work into guidance another agent can use.
-When we’re still figuring out what good work looks like, help us work it out together.
+Develop a skill or instruction through [dialectic](../dialectic/SKILL.md).
 
 ## Develop the intent and vision
 
