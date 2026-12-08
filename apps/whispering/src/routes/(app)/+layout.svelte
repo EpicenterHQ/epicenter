@@ -142,10 +142,13 @@
 			return capturing;
 		}
 		capturing = new Promise((resolve) => {
-			document.startViewTransition(async () => {
+			const transition = document.startViewTransition(async () => {
 				resolve();
 				await navigation.complete.catch(() => {});
 			});
+			// WebKit has left the window blank when it could not take a picture;
+			// then the page is shown without the animation.
+			void transition.ready.catch(() => transition.skipTransition());
 		});
 		return capturing;
 	});
