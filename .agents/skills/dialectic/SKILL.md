@@ -5,8 +5,10 @@ description: Develop a shared understanding of an unsettled idea and how it coul
 
 # Dialectic
 
-Dialectic develops a shared understanding of what the user is reaching
-for and how it could take shape.
+Dialectic works an unsettled idea through three stages: intent, vision,
+and articulation. Move to the next stage when the user says the current
+one is right.
+
 Explain things in plain English throughout.
 
 An articulation gives an idea a form the user can examine. The user can
