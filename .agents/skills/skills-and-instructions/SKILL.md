@@ -47,65 +47,16 @@ do, try it on a realistic request.
 For an exact edit, or wording that’s already settled, make the change
 directly and say what you saved.
 
-## Where the guidance goes
+## When you save
 
-Update an existing skill or instruction file when it already covers the work.
-Use this table to decide where new material belongs.
+Save a skill at `.agents/skills/<name>/SKILL.md`, with `name` and
+`description` in its frontmatter. Start the description with what the skill
+does, then a sentence beginning “Use when” that names the requests that
+should select it. Personal guidance goes in the tracked dotfiles
+repository.
 
-| Material | Where it goes |
-|---|---|
-| Instructions that apply across tasks | AGENTS.md |
-| Guidance for a recurring kind of work | A skill |
-| Project architecture and current rules | The relevant README and its `## Decisions` |
-| What was tried, kept, or turned down, and why | `docs/history.md` |
-| Supporting detail needed in particular situations | References |
-| Reusable code for repetitive or fragile steps | Scripts |
-| Advice specific to the current work | The task itself |
+A `CLAUDE.md` only imports its sibling with `@AGENTS.md`. Never create one
+without that sibling.
 
-Link to guidance already covered elsewhere so the agent can find it.
-
-## File conventions
-
-Save project skills in `.agents/skills/<name>/SKILL.md`. Use lowercase,
-hyphenated names and YAML frontmatter containing `name` and `description`.
-
-Start the description with what the skill does. Begin the second sentence
-with "Use when" and name the requests or situations that should select it.
-Begin the body with the guidance itself.
-
-Put supporting detail in references and explain when to read them.
-
-Keep durable personal guidance in the tracked dotfiles repository.
-
-When importing a skill, inspect its scripts, dependencies, and external
-actions before using it. Identify the tools and credentials it needs.
-
-`AGENTS.md` is the canonical instructions file: constraints that apply across
-tasks, and routing to specialized guidance. Architecture, API examples,
-migration status, and decision history belong in READMEs and
-`docs/history.md`, where they can be checked against the code.
-
-- A `CLAUDE.md` is a compatibility shim for Claude Code: it imports its sibling
-  with `@AGENTS.md`, plus rare Claude-specific notes. Never create one without
-  a sibling `AGENTS.md`.
-- Add a nested `AGENTS.md` only for a local constraint that must apply to every
-  edit beneath it, never as an index or README substitute, and give it a
-  sibling `CLAUDE.md` shim.
-
-## Keep technical guidance grounded
-
-When revising technical guidance or upgrading a dependency, recheck the
-affected API claims against official documentation and the installed types
-or behavior. Link factual claims to their sources beside the guidance.
-Distinguish a source's advice from the project's chosen convention.
-
-For examples that claim to detect mistakes, introduce an intentional mistake
-and verify that the documented command fails for the intended reason. Keep
-historical context separate from current instructions. Recheck the affected
-guidance when it changes; ordinary maintenance does not need a standing audit.
-
-## Optional reference
-
-- Read [composition diagnostics](references/composition-audit.md) when
-  investigating broken links, conflicting instructions, repeated guidance,
-  or overlapping skill descriptions.
+When instructions conflict, repeat each other, or skills overlap, read
+[composition diagnostics](references/composition-audit.md).
