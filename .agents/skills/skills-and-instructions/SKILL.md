@@ -29,46 +29,23 @@ Ask whether each existing section needs to be there at all. Reordering,
 cutting, or merging is cheap here and expensive once sections are written,
 so settle the outline before writing any.
 
-## Develop the guidance section by section
+## Articulation · “What words lead an agent there?”
 
-Develop the actual articulations section by section, at the user's pace.
+Write the skill section by section, at the user’s pace. For each section,
+show the current wording beside the proposal, and say in a line what it
+would help an agent do. Before replacing a substantial passage, ask which
+phrases the user wants to keep. When a change affects how the skill fits
+together, read the whole skill and show enough of it to judge the fit. Save
+each section once the user says it’s right.
 
-Show the proposed wording and explain what it would help the agent do.
-When revising, show the current wording alongside the proposal.
-When a change affects how the guidance fits together, read the whole
-section or skill and show enough of it for the user to judge the fit.
+A passage earns its place by changing what an agent does. Keep what an
+agent would get wrong or never find alone: the user’s rules, facts it
+can’t see, traps, and the intent behind the work. Leave out what a capable
+agent already does. If you can’t tell what a passage would lead an agent to
+do, try it on a realistic request.
 
-Read the draft together. What would it lead an agent to notice, decide, or do?
-If it’s hard to tell from the wording alone, try it on a realistic request.
-
-Before replacing a substantial passage, ask whether there are phrases,
-sentences, or explanations the user wants to keep. Preserve selected wording
-exactly. An articulation can be worth keeping because it says something
-just right, even when another version would convey the same idea.
-
-Carry recognized parts forward and compose the next attempt yourself.
-Agreement on the intent or vision establishes the direction; develop and
-examine the wording within it. The user may recognize the thought while
-wanting a different expression.
-
-For an exact edit or a change whose wording is already settled, carry it
-through directly and say what you saved. Build on intent, vision, and wording
-already recognized in the conversation.
-
-## Keep what earns its place
-
-A passage earns its place by changing what the agent does. Keep what an agent
-would get wrong or never find alone: the user's rules, facts it cannot see,
-traps, and the intent behind the work. Leave out what a capable agent already
-does, such as method, standard commands, and restated defaults.
-
-When unsure, try a realistic request with no skill, a short version, and the
-current one, each in a fresh session. Add a near miss and a request that did
-not shape the wording: passing only the motivating example proves little. Put
-test copies outside the repository so its instructions don't leak in. If a
-fresh agent does as well without a passage, delete it. If one sentence makes
-the difference, keep that sentence. When the user judges between versions,
-hide which is which until they have chosen.
+For an exact edit, or wording that’s already settled, make the change
+directly and say what you saved.
 
 ## Where the guidance goes
 
