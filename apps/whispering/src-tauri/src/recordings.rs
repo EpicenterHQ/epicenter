@@ -199,7 +199,7 @@ pub fn update(
         .collect();
     let text = text.unwrap_or(body);
     std::fs::create_dir_all(dir).map_err(failed)?;
-    // The temporary `<id>.md.tmp` has two extensions, so no listing of
+    // The temporary `<id>.md.<n>.tmp` ends in `.tmp`, so no listing of
     // notes and audio shows it.
     files::replace(&path, render(recording, &added, text).as_bytes()).map_err(failed)
 }
@@ -778,7 +778,7 @@ mod tests {
         std::fs::write(dir.path().join("a.webm"), "audio").unwrap();
         let timed = "2026-10-30T22-41-05-123Z-k3x9a2f8";
         write(dir.path(), timed, &copied(1, None), "").unwrap();
-        for stray in ["notes copy.md", "c.md.tmp", "d.txt", ".hidden.md"] {
+        for stray in ["notes copy.md", "c.md.0.tmp", "d.txt", ".hidden.md"] {
             std::fs::write(dir.path().join(stray), "stray").unwrap();
         }
         let listed = list(dir.path()).unwrap();

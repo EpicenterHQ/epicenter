@@ -59,7 +59,7 @@
 	 * Settings are read into the cache before the first screen, so no page
 	 * shows the wrong server or opens a form empty. A file that cannot be
 	 * read leaves nothing set, and says so. Rust deletes the recordings older
-	 * than they keep, at launch and after each recording it finishes.
+	 * than they keep at launch, and Storage when fewer days are chosen.
 	 */
 	const settingsRead = runQuery(queryClient, settingsQueries.read()).then((read) => {
 		if (read.error) return toastOnError(read, 'Could not read your settings');

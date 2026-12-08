@@ -359,15 +359,24 @@ The layers answer different questions:
   Refused: a schema on each side, which are two definitions of one file;
   and a Svelte copy of the settings kept beside the query cache.
 - **`settings.json` changes through `settings_update`, one Rust command
-  that reads the file, merges the change, and writes.** The bytes
-  go to a temporary file, are flushed to the disk, and are renamed over
-  the old file, as a note's are; updates run one at a time. Outside the
+  that reads the file, merges the change, and writes; the last write
+  wins.** The bytes go to a temporary file of the write's own, are
+  flushed to the disk, and are renamed over the old file, as a note's
+  are (`files::replace`), so the file is always one write whole. Nothing
+  makes updates take turns, in Rust or in the page: two in the same
+  instant both read the file before either writes, and one change is
+  lost. That setting flips back on screen, since every write reads the
+  settings again, and setting it again keeps it. Outside the
   window, settings change by editing the file: the settings queries are
   always stale (`queries.ts`), so the file is read again for each
   recording, when a screen opens and when the window comes back, and an
   edit applies with no restart. A change that
   names no setting, or a value its setting cannot hold, is refused whole
-  and says which.
+  and says which. Refused: a lock around each update in Rust and a
+  mutation scope in the page, which made two writes a person cannot
+  make in the same instant wait on each other; and one temporary name
+  for every write, which two writes at once would both write into,
+  renaming a mix of the two over the file.
 - **A write never drops what `settings.json` holds.** A key this version
   does not know stays in the file, as a note keeps its extra lines. So
   does a known key's value this version cannot hold, such as a provider a
@@ -390,16 +399,21 @@ The layers answer different questions:
   its group and "not set up" was a missing key; and a union in the file,
   which would forget the server's address on a switch to the on-device
   model, though cleanup still needs it.
-- **Recordings are kept forever unless a number of days is chosen.**
+- **Recordings are kept forever unless a number of days is chosen, and
+  old ones are deleted at launch and when the number is chosen.**
   `recordings.keepDays` is null or a count of days; an older recording is
-  deleted, note and audio, by the worker when the app opens and after each
-  recording it finishes. Only `recordings/` is swept, so nothing the worker
-  has is ever deleted. The worker reads the settings afresh each time, so choosing "Forever"
-  while recordings wait deletes nothing. Only file names are read. A
-  recording's age is read from its id. Choosing fewer days asks first and
-  says how many recordings go: Rust counts them (`recordings_count_older`)
-  by the rule that deletes them, so what is old is decided in one place. Refused: a limit by count ("the last 100")
-  beside the limit by days, a second mode for the same wish.
+  deleted, note and audio, by the worker when the app opens, with the
+  settings read then, and by Storage when a number is chosen
+  (`recordings_delete_older`). Choosing fewer days asks first and says
+  how many recordings go: Rust counts them (`recordings_count_older`) by
+  the rule that deletes them, so what is old is decided in one place. A
+  recording that grows old while the app runs stays until the next
+  launch, which loses nothing. Only `recordings/` is swept, so nothing the
+  worker has is ever deleted. Only file names are read. A recording's age
+  is read from its id. Refused: a sweep after each recording the worker
+  finishes, a second time to read the settings for a deletion nobody
+  waits for; and a limit by count ("the last 100") beside the limit by
+  days, a second mode for the same wish.
 - **The desktop API key lives in the Keychain and only Rust reads it.** The
   page sends a request and never holds the key. Refused: `localStorage` on
   the desktop, which is a plain file on disk and puts the key in the page.
@@ -780,22 +794,19 @@ The layers answer different questions:
   ([history](../../docs/history.md#2026-07-09-global-shortcut-dropped-global-shortcuts-are-plugin-chords-only-and-the-fn-key-and-go)).
 - **Rust works out which keys to hold; no window does.**
   `shortcuts.rs` holds them when the app starts, when `settings_update`
-  writes (from the settings just written, before the next update starts),
-  and when the microphone says whether a cancel would do anything. So a
-  shortcut works with the main window closed, reloading, or never opened.
-  A settings file that cannot be read at startup holds the default
-  shortcut, as a recording then uses the default microphone: the keys
-  still record, and that recording's note says the settings could not be
-  read. A window keeps one command,
-  `shortcuts_pause`, while it reads a new shortcut from the keyboard so
-  that pressing the old one starts nothing; what could not be held is in
-  the list of what dictation needs (`needs_list`). A window that loads again resumes paused
-  shortcuts, since the page that paused them is gone. Keys the system
-  would not let go of are asked for again at every call until it does, so
-  Escape is not left held by one failure. The cost: a shortcut edited in `settings.json` by hand is held from
-  the next settings change made in the app, or the next launch, not when
-  the window comes back. Every other setting edited by hand still applies
-  to the next recording.
+  writes (from the settings that write wrote; of two at once, the last
+  one's), and when the microphone says whether a cancel would do
+  anything. So a shortcut works with the main window closed, reloading,
+  or never opened. A settings file that cannot be read at startup holds
+  the default shortcut, as a recording then uses the default microphone:
+  the keys still record, and that recording's note says the settings
+  could not be read. What could not be held is in the list of what
+  dictation needs (`needs_list`). Keys the system would not let go of are
+  asked for again at every call until it does, so Escape is not left held
+  by one failure. The cost: a shortcut edited in `settings.json` by hand
+  is held from the next settings change made in the app, or the next
+  launch, not when the window comes back. Every other setting edited by
+  hand still applies to the next recording.
   Refused: the main window's layout reading the settings, working out the
   keys and Escape, and naming them for Rust to hold (`shortcuts_set`),
   which left no shortcut until that page had loaded and wrote in the page
@@ -803,6 +814,15 @@ The layers answer different questions:
   the settings a recording reads as it starts, which could hold what a
   `settings_update` had just replaced; and watching
   `settings.json` for a hand edit, a file watcher for a rare edit.
+- **Choosing a shortcut leaves the global shortcuts held.** While the
+  shortcut button reads the next key press, pressing the current
+  shortcut records as it always does: the pill shows it, and Escape
+  throws it away. Refused: letting every shortcut go while the button
+  reads (`shortcuts_pause`, removed), which needed a command, a resume
+  whenever the page loaded again, since a page that paused them could
+  be gone before it said so, and a watch on the button scrolling out of
+  sight, all to spare a recording the person sees and cancels with one
+  key.
 
 ### Cleanup
 
@@ -1099,14 +1119,16 @@ replacements apply again so the model cannot undo them.
   (600 ms), when the box loses the keyboard and on leaving the page; a
   tick or a style is written at once. Nothing says "saved": only a write
   that fails is said. Once typed in, a box shows what was typed and not
-  the file read back, so a write returning never replaces newer typing,
-  and the two files' writes reach Rust in the order made. The two server
+  the file read back. Writes take no turns: the last save is what the
+  file holds. The two server
   forms (transcription, and clean up's model) keep a Save button: an
   address, a model and a key only work together, the key goes to the
   Keychain, and half of them written as typed would send the next
   recording to a server that is not there. Refused: a Save button under
-  each text box, which left a ticked box unsaved until a second click; and
-  a toast for each write, which is noise at every pause.
+  each text box, which left a ticked box unsaved until a second click;
+  a toast for each write, which is noise at every pause; and making each
+  file's writes wait for the one before, for saves a person makes at
+  least a pause apart.
 - **Clean up is one page of its own, beside Home and Recordings.** From
   the top: the on and off switch with the model and its server's host, the
   instruction with its switches and style, the dictionary, and last the

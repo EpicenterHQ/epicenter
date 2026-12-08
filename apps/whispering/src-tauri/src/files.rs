@@ -20,13 +20,17 @@ pub fn data_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
 }
 
 /// Replace the file at `path` with `contents`, whole or not at all. The
-/// bytes go to `<path>.tmp` beside it and are flushed to the disk before the
-/// rename, so a crash or a power loss leaves the old file or the new one,
-/// never an empty one.
+/// bytes go to `<path>.<n>.tmp` beside it and are flushed to the disk before
+/// the rename, so a crash or a power loss leaves the old file or the new
+/// one, never an empty one. Each write has its own temporary file, so two
+/// writes of one file at once never write into the same one: the last
+/// renamed is what the file holds, whole.
 pub fn replace(path: &Path, contents: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static WRITES: AtomicU64 = AtomicU64::new(0);
     let mut temporary = path.as_os_str().to_owned();
-    temporary.push(".tmp");
+    temporary.push(format!(".{}.tmp", WRITES.fetch_add(1, Ordering::Relaxed)));
     let mut file = std::fs::File::create(&temporary)?;
     file.write_all(contents)?;
     file.sync_all()?;
@@ -205,6 +209,27 @@ mod tests {
         assert_eq!(file.read(&data).unwrap().as_deref(), Some("shorter\n"));
         // Nothing of the write is left beside it.
         assert_eq!(std::fs::read_dir(&data).unwrap().count(), 1);
+    }
+
+    /// Settings and text files are written with no lock: two writes at once
+    /// leave one of them, whole, and nothing beside it.
+    #[test]
+    fn writes_of_one_file_at_once_leave_one_of_them_whole() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let texts: Vec<String> = (0..8)
+            .map(|n| n.to_string().repeat(1000 * (n + 1)))
+            .collect();
+        std::thread::scope(|scope| {
+            for text in &texts {
+                for _ in 0..20 {
+                    scope.spawn(|| replace(&path, text.as_bytes()).unwrap());
+                }
+            }
+        });
+        let held = std::fs::read_to_string(&path).unwrap();
+        assert!(texts.contains(&held));
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
     #[test]

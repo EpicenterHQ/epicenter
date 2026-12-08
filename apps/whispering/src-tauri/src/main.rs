@@ -50,7 +50,6 @@ mod shortcuts;
 mod sounds;
 mod worker;
 
-use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 /// The window's label, which its capability selects.
@@ -92,12 +91,6 @@ fn main() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec![autostart::HIDDEN]),
         ))
-        .on_page_load(|webview, load| {
-            if webview.label() != WINDOW || load.event() != PageLoadEvent::Started {
-                return;
-            }
-            shortcuts::resume(webview.app_handle());
-        })
         .on_window_event(|window, event| {
             if window.label() != WINDOW {
                 return;
@@ -244,7 +237,6 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             settings::settings_transcriber::<tauri::Wry>,
             pill::pill_show,
             main_show::<tauri::Wry>,
-            shortcuts::shortcuts_pause,
             needs::needs_list::<tauri::Wry>,
             autostart::autostart_enabled::<tauri::Wry>,
             autostart::autostart_set::<tauri::Wry>,

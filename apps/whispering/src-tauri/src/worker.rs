@@ -25,8 +25,8 @@
 //! worker keeps the jobs it has been sent, by id, until it takes the
 //! recording. One it finds with none (left by a session that quit) is read
 //! with the settings as they are then, and is copied, never pasted, as a
-//! retry is. Retention reads them afresh: at launch, and after each
-//! recording.
+//! retry is. Retention reads them afresh, once, at launch; choosing fewer
+//! days deletes what is older then (`recordings_delete_older`).
 //!
 //! Every change to `recordings/` emits `recordings-changed` with the id (a
 //! retention sweep emits one, with no id). Each step of a recording carries
@@ -570,8 +570,8 @@ async fn take<H: Hands>(hands: &Arc<H>, riding: &mut HashMap<String, Job>, work:
 }
 
 /// Delete the recordings older than the settings keep now, when they keep a
-/// limit. The settings are read here, not taken from a recording, so
-/// choosing "Forever" while recordings wait deletes nothing.
+/// limit: once, at launch. A recording that grows old meanwhile waits for
+/// the next launch.
 async fn sweep<H: Hands>(folder: &Arc<Folder>, hands: &Arc<H>) {
     let (folder, hands) = (folder.clone(), hands.clone());
     let swept = tauri::async_runtime::spawn_blocking(move || {
@@ -609,9 +609,8 @@ fn leftover<H: Hands>(folder: &Folder, hands: &H, id: &str) -> Job {
     }
 }
 
-/// Finish the recording `id` in `working/`, file it away in `recordings/`,
-/// and sweep away old recordings. A step that panics still ends the
-/// recording, as failed. An error is why its files could not be moved.
+/// Finish the recording `id` in `working/` and file it away in
+/// `recordings/`. A step that panics still ends the recording, as failed. An error is why its files could not be moved.
 async fn settle<H: Hands>(folder: &Arc<Folder>, hands: &Arc<H>, job: Job) -> Result<(), String> {
     let (id, duration_ms) = (job.id.clone(), job.duration_ms);
     let finishing = tauri::async_runtime::spawn(finish(folder.clone(), hands.clone(), job));
@@ -623,9 +622,7 @@ async fn settle<H: Hands>(folder: &Arc<Folder>, hands: &Arc<H>, job: Job) -> Res
         };
         (failed, None)
     });
-    let filed = folder.file_away(&id, &recording, text.as_deref());
-    sweep(folder, hands).await;
-    filed
+    folder.file_away(&id, &recording, text.as_deref())
 }
 
 /// The transcript of `source` from what the settings choose, in their
@@ -1518,7 +1515,7 @@ pub(crate) mod tests {
         std::fs::write(world.working().join("c.webm"), "audio").unwrap();
         std::fs::write(world.working().join("b.webm"), "audio").unwrap();
         std::fs::write(world.working().join("b.md"), "note").unwrap();
-        std::fs::write(world.working().join("0.md.tmp"), "half a note").unwrap();
+        std::fs::write(world.working().join("0.md.0.tmp"), "half a note").unwrap();
         assert_eq!(world.folder.next(&none), Ok(Some("b".to_string())));
         let stuck = HashSet::from(["b".to_string()]);
         assert_eq!(world.folder.next(&stuck), Ok(Some("c".to_string())));
@@ -2130,28 +2127,22 @@ pub(crate) mod tests {
         assert!(world.folder.delete_older(0, now).is_err());
     }
 
+    /// Retention runs at launch and when fewer days are chosen: an old
+    /// recording outlives the recordings made after it until then.
     #[test]
-    fn retention_after_a_recording_reads_the_settings_as_they_are_now() {
+    fn finishing_a_recording_deletes_no_old_one() {
         let world = world();
-        recordings::write(
-            world.recordings(),
-            ANCIENT,
-            &copied(None, None, None),
-            "old",
-        )
-        .unwrap();
-        // Handed over while a week was kept; "Forever" was chosen since.
+        *world.hands.settings.lock().unwrap() = Some(keeping_a_week());
+        // Old by the time the worker has swept at launch and taken "a".
+        let recordings = world.recordings().to_path_buf();
+        world.hands.hear("a", move || {
+            recordings::write(&recordings, ANCIENT, &copied(None, None, None), "old").unwrap();
+            said(SAID)
+        });
         let mut job = world.recorded("a");
         job.settings = Ok(keeping_a_week());
         world.finish(job);
-        assert!(world.note(ANCIENT).is_some());
-
-        // And the other way about.
-        let job = world.recorded("b");
-        *world.hands.settings.lock().unwrap() = Some(keeping_a_week());
-        world.finish(job);
-        assert_eq!(world.note(ANCIENT), None);
-        assert!(world.note("a").is_some() && world.note("b").is_some());
+        assert!(world.note(ANCIENT).is_some() && world.note("a").is_some());
     }
 
     #[test]

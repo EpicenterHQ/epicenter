@@ -72,11 +72,6 @@ export const commands = {
 	 *  The window follows the route, so one that is no path here is dropped.
 	 */
 	mainShow: (href: string | null, options?: InvokeOptions) => __TAURI_INVOKE<void>("main_show", { href }, options),
-	/**
-	 *  Let every shortcut go while `on`, so the window can read a key press as
-	 *  a new one. A window that loads again resumes them ([`resume`]).
-	 */
-	shortcutsPause: (on: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("shortcuts_pause", { on }, options)),
 	/**  What dictation still needs now; empty when everything is set. */
 	needsList: (options?: InvokeOptions) => typedError<Need[], string>(__TAURI_INVOKE("needs_list", undefined, options)),
 	/**  Whether the system opens Whispering at login. */
@@ -494,7 +489,7 @@ export type Settings_Deserialize = {
 	"output.pauseMedia": boolean,
 	/**  Play a sound when recording starts and stops. */
 	"output.sounds": boolean,
-	/**  Older recordings and transcripts are deleted after the next recording and when the app opens. Leave it empty to keep them all. */
+	/**  Older recordings and transcripts are deleted when this is chosen and when the app opens. Leave it empty to keep them all. */
 	"recordings.keepDays"?: number | null,
 	/**  Send each transcript to the cleanup model. */
 	"cleanup.enabled": boolean,
@@ -526,7 +521,7 @@ export type Settings_Serialize = {
 	"output.pauseMedia": boolean,
 	/**  Play a sound when recording starts and stops. */
 	"output.sounds": boolean,
-	/**  Older recordings and transcripts are deleted after the next recording and when the app opens. Leave it empty to keep them all. */
+	/**  Older recordings and transcripts are deleted when this is chosen and when the app opens. Leave it empty to keep them all. */
 	"recordings.keepDays": number | null,
 	/**  Send each transcript to the cleanup model. */
 	"cleanup.enabled": boolean,

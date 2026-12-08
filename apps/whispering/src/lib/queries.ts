@@ -5,9 +5,9 @@
  * commands as generated (`bindings.gen.ts`), through `said`; the rest are
  * the plugins' commands.
  *
- * Writes to one entity share one scope, so they run one at a time in the
- * order made: a delete never races the save it follows, and two settings
- * changes never write over each other.
+ * Writes to a recording share one scope, so they run one at a time in the
+ * order made: a delete never races the edit it follows. Settings and the
+ * two text files take no turns: the last save wins.
  */
 import { commands as recorder } from '@epicenter/recorder/native';
 import { MutationCache, QueryClient } from '@tanstack/svelte-query';
@@ -146,11 +146,6 @@ export const needsQueries = resultQueries(['needs'], {
 
 queryClient.setQueryDefaults(needsQueries.list.key, { staleTime: 0 });
 
-export const shortcutsMutations = resultMutations(['shortcuts'], {
-	/** Let every shortcut go while `on`, so a key press can be read as a new one. */
-	pause: ({ on }: { on: boolean }) => said(commands.shortcutsPause(on)),
-});
-
 /** The microphones connected now. Asked again each time a screen opens it, and when the window comes to the front. */
 export const microphonesQueries = resultQueries(['microphones'], {
 	list: () => recorder.inputs(),
@@ -176,12 +171,6 @@ queryClient.setQueryDefaults(['settings'], { staleTime: 0 });
 
 queryClient.setMutationDefaults(['recordings'], {
 	scope: { id: 'recordings' },
-});
-queryClient.setMutationDefaults(['settings'], { scope: { id: 'settings' } });
-// A pause and the resume after it reach Rust in the order made.
-queryClient.setMutationDefaults(['shortcuts'], { scope: { id: 'shortcuts' } });
-queryClient.setMutationDefaults(['textFiles'], {
-	scope: { id: 'textFiles' },
 });
 // A mutation keeps its input for `gcTime` after it settles; a key write keeps
 // the typed API key, so it is dropped the moment nothing observes it.

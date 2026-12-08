@@ -1,14 +1,12 @@
 <!--
 	One shortcut's keys, as a button. Pressing it reads the next key press as
-	the new shortcut: modifiers and one key, or a function key alone. Escape,
-	a click elsewhere or scrolling it out of sight leaves it as it was. Only
-	while it reads is every global shortcut let go, so pressing the old keys
-	starts nothing.
+	the new shortcut: modifiers and one key, or a function key alone. Escape
+	or a click elsewhere leaves it as it was. The global shortcuts stay held
+	meanwhile: pressing the current one records as it always does, and
+	Escape throws that recording away.
 -->
 <script lang="ts">
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { runMutation } from 'wellcrafted/query';
-	import { queryClient, shortcutsMutations } from '#lib/queries.ts';
 	import { isMac, shortcutLabel, shortcutOf } from '#lib/shortcut.ts';
 	import Key from '../Key.svelte';
 
@@ -25,14 +23,9 @@
 	} = $props();
 
 	let reading = $state(false);
-	let button = $state<HTMLElement | null>(null);
-
-	/** Rust lets every shortcut go while `on`; a page that loads again resumes them there. */
-	const pause = (on: boolean) => void runMutation(queryClient, shortcutsMutations.pause, { on });
 
 	$effect(() => {
 		if (!reading) return;
-		pause(true);
 		const read = (event: KeyboardEvent) => {
 			event.preventDefault();
 			event.stopPropagation();
@@ -43,22 +36,12 @@
 			if (pressed !== keys) onchange(pressed);
 		};
 		window.addEventListener('keydown', read, true);
-		// Settings scrolls: a button no longer seen must not go on taking keys.
-		const seen = new IntersectionObserver(([entry]) => {
-			if (!entry?.isIntersecting) reading = false;
-		});
-		if (button) seen.observe(button);
-		return () => {
-			seen.disconnect();
-			window.removeEventListener('keydown', read, true);
-			pause(false);
-		};
+		return () => window.removeEventListener('keydown', read, true);
 	});
 </script>
 
 <Button
 	{id}
-	bind:ref={button}
 	variant="outline"
 	size="sm"
 	class="min-w-24"
