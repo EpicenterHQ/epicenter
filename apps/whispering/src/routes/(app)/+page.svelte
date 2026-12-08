@@ -1,9 +1,9 @@
 <!--
 	Home: how much has been dictated, once there is any; the recorder, or
 	the first-run panel while the chosen model is not downloaded; anything
-	dictation still needs, or one line naming what transcribes, whether takes
-	are cleaned up and where the text goes; and what you said last, to read and copy again, with the two takes before it. Each
-	says what became of its take when that needs saying. Finding an older one is Recordings' job.
+	dictation still needs, or one line naming what transcribes, whether recordings
+	are cleaned up and where the text goes; and what you said last, to read and copy again, with the two recordings before it. Each
+	says what became of it when that needs saying. Finding an older one is Recordings' job.
 -->
 <script lang="ts">
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -44,7 +44,7 @@
 
 	/**
 	 * The model to download first: the chosen one, while it is missing and
-	 * nothing records. A take started by the shortcut still shows the recorder.
+	 * nothing records. A recording started by the shortcut still shows the recorder.
 	 */
 	const missing = $derived(
 		dictation.microphone().kind === 'idle' && dictation.needs().some((need) => need.need === 'model')

@@ -23,8 +23,8 @@ use crate::{files, paste};
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(tag = "need", rename_all = "camelCase")]
 pub enum Need {
-    /// The shortcut that starts and stops a take is not held, and why, as
-    /// a person reads it: another app has the keys, say.
+    /// The shortcut that starts and stops recording is not held, and why,
+    /// as a person reads it: another app has the keys, say.
     Shortcut { reason: String },
     /// The system has refused the microphone. A person not yet asked has
     /// refused nothing: the first press asks them.
@@ -50,8 +50,8 @@ pub struct System<'a> {
     pub paste_allowed: bool,
 }
 
-/// What `settings` and `system` leave missing, in the order a take meets
-/// them: the press, the microphone, the transcription, the paste.
+/// What `settings` and `system` leave missing, in the order a recording
+/// meets them: the press, the microphone, the transcription, the paste.
 pub fn missing(settings: Option<&Settings>, system: System<'_>) -> Vec<Need> {
     let mut needs = Vec::new();
     if let Some(reason) = system.shortcut {

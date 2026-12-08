@@ -89,7 +89,7 @@ impl<S: Storage> OpusRecording<S> {
     /// Encode what is left, then silence until every sample has left the
     /// encoder's lookahead, and finish the file. Answers how many samples
     /// play. On an error the file holds every whole second written before,
-    /// which plays as a take a crash cut off.
+    /// which plays as a recording a crash cut off.
     pub fn finish(mut self) -> Result<u64, String> {
         let wanted = self.pre_skip + self.samples * TO_48K;
         while !self.frame.is_empty() || self.webm.packets() * FRAME_48K < wanted {
@@ -227,7 +227,7 @@ pub(crate) mod tests {
         assert!(decoded(&std::fs::read(&path).unwrap()).is_empty());
     }
 
-    /// A take a crash cut off is read as it is, with no repair: whole
+    /// A recording a crash cut off is read as it is, with no repair: whole
     /// seconds, perhaps a torn one at its end, and no Duration or Cues.
     /// The decoder transcription uses reads every whole block in its
     /// place, wherever the cut falls, and a torn end costs at most its

@@ -402,7 +402,7 @@ mod tests {
         assert_eq!(app.world.failures().len(), 1);
     }
 
-    /// A whole take, from the command's press to the text in the app in
+    /// A whole recording, from the command's press to the text in the app in
     /// front, through the socket, the microphone, the worker and the
     /// folder as the app runs them. Only the hardware and the network,
     /// clipboard and keyboard are stood in for.
@@ -466,7 +466,7 @@ mod tests {
     fn a_recording_made_while_the_one_before_is_transcribed_waits_its_turn_and_both_finish() {
         let mut app = app();
         let hands = app.working();
-        // The first take's transcription waits until `release` is dropped.
+        // The first recording's transcription waits until `release` is dropped.
         let (release, held) = std::sync::mpsc::channel::<()>();
         let held = std::sync::Mutex::new(held);
         let record = |text: &'static str| {

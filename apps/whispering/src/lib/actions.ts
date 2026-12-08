@@ -8,9 +8,9 @@
 import { commands } from './bindings.gen.ts';
 
 export const windowActions = {
-	/** Start a take, or stop the one under way. */
+	/** Start recording, or stop the recording under way. */
 	'toggle-recording': () => commands.microphonePress('toggle'),
-	/** Stop the take under way, or one still starting, and keep nothing. */
+	/** Stop the recording under way, or one still starting, and keep nothing. */
 	'cancel-recording': () => commands.microphonePress('cancel'),
 	'copy-latest': () => commands.recordingCopyLatest(),
 };

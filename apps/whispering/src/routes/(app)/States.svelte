@@ -1,5 +1,5 @@
 <!--
-	Development only: every state a take can show, at once, from plain data
+	Development only: every state a recording can show, at once, from plain data
 	(`result-samples.ts`). The pill, the result alert and a
 	recording's line are the real components; nothing here records, transcribes or
 	touches dictation. The layout shows it at `/?states` and a release
@@ -33,7 +33,7 @@
 		audio: true,
 	});
 
-	/** What each sample shows: every recording, then every take that made none. */
+	/** What each sample shows: every recording, then every press that made none. */
 	const shownSamples = [
 		...RECORDING_SAMPLES.map((sample) => ({ label: sample.label, shown: showResult(sample.recording), sample })),
 		...FAILURE_SAMPLES.map(({ label, failure }) => ({ label, shown: showFailure(failure), sample: undefined })),
@@ -46,7 +46,7 @@
 
 <svelte:head><title>Every state · Whispering</title></svelte:head>
 
-<Page title="Every state" description="Development only. Made-up takes, drawn by the real components." class="max-w-5xl">
+<Page title="Every state" description="Development only. Made-up recordings, drawn by the real components." class="max-w-5xl">
 	<section class="flex flex-col gap-3" aria-label="Pill">
 		{@render heading("The pill. Each dashed box is the pill's whole window, 256 by 40.")}
 		<div
@@ -81,7 +81,7 @@
 				</div>
 				<ResultAlert {shown} />
 				<ResultAlert {shown} ondismiss={() => {}} banner />
-				<!-- A take that made no recording has no row. -->
+				<!-- A press that made no recording has no row. -->
 				{#if sample}
 					<RecordingRow recording={savedOf(sample)} copy class="border border-dashed" />
 				{/if}

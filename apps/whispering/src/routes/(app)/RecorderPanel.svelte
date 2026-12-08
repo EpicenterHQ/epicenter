@@ -4,8 +4,8 @@
 	(`VoiceWave`). Under it, one sentence says what to do now; recording,
 	the light turns red and brightens with the voice, the clock takes the
 	sentence's place, and a Stop button appears. A strip under that holds
-	the microphone it records from. What became of a take is on its
-	recording, below the card.
+	the microphone it records from. What became of a recording is on
+	its row, below the card.
 -->
 <script lang="ts">
 	import { Button } from '#lib/components/ui/button/index.ts';

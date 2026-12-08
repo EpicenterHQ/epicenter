@@ -18,7 +18,7 @@
 //! - `record` records only an id that is one plain name, whose audio does
 //!   not exist yet, never through a link, at its audio's path.
 //! - The host's recording is no window's: no page ending finishes it, and
-//!   `finish` answers once the take is finished at its path.
+//!   `finish` answers once the file is finished at its path.
 //! - A window without the plugin's permission cannot call it.
 
 use std::path::PathBuf;
@@ -77,7 +77,7 @@ struct Fixture {
     app: App<MockRuntime>,
     /// The host's folder.
     root: PathBuf,
-    /// Where the recorder records its takes: `recordings/` in the folder.
+    /// Where the recorder writes its recordings: `recordings/` in the folder.
     recordings: PathBuf,
     _directory: tempfile::TempDir,
 }
@@ -151,7 +151,7 @@ fn invoke(window: &WebviewWindow<MockRuntime>, command: &str, args: Value) -> Re
     call(window, "epicenter-recorder", command, args)
 }
 
-/// `record` the take `id` in the fixture's folder for the host, from the
+/// `record` the recording `id` in the fixture's folder for the host, from the
 /// microphone `device`, with nothing hearing its signals.
 fn record(fixture: &Fixture, id: &str, device: Option<&str>) -> crate::RecorderError {
     crate::record(
@@ -406,7 +406,7 @@ fn decoded_samples(path: &std::path::Path) -> usize {
     .len()
 }
 
-/// The files in the takes directory.
+/// The files in the recordings directory.
 fn recordings_in(folder: &std::path::Path) -> Vec<String> {
     std::fs::read_dir(folder)
         .map(|entries| {
@@ -423,7 +423,7 @@ fn recorders(fixture: &Fixture) -> std::sync::MutexGuard<'_, crate::recorder::Re
 
 /// The host's recording outlives every page: a reload or a closed window
 /// finishes nothing, and `finish` finishes it in place, answering once the
-/// take is finished at its path.
+/// file is finished at its path.
 #[test]
 fn the_hosts_recording_is_no_windows_to_end_and_finish_finishes_it_in_place() {
     let fixture = fixture();

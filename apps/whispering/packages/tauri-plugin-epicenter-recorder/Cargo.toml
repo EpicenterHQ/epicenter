@@ -1,7 +1,7 @@
 [package]
 name = "tauri-plugin-epicenter-recorder"
 version = "0.0.1"
-description = "Whispering's microphone recorder, which writes a take at its path in its folder from the moment it starts and finishes it there at Stop"
+description = "Whispering's microphone recorder, which writes a recording at its path in its folder from the moment it starts and finishes it there at Stop"
 authors = ["Epicenter"]
 repository = "https://github.com/EpicenterHQ/epicenter"
 edition = "2021"

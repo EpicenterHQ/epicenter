@@ -2,7 +2,7 @@
  * One of everything a recording can show, as plain data, for the
  * development page of every state (`States.svelte`). The recordings are
  * keyed by status, and the other tables by their types, so a new status,
- * failure or step of a take does not compile until it has a sample here,
+ * failure or step of a recording does not compile until it has a sample here,
  * and then it is on the page. Which problems a status is shown with is
  * this table's own list of what the worker writes: the type allows any.
  */
@@ -107,7 +107,7 @@ const FAILURES: {
 	],
 };
 
-/** A take that made no recording, and what to call it on the page. */
+/** A press that made no recording, and what to call it on the page. */
 type FailureSample = { label: string; failure: NotRecorded };
 
 /** Every failure that makes no recording. */
@@ -121,10 +121,10 @@ export const FAILURE_SAMPLES: FailureSample[] = Object.entries(
 	})),
 );
 
-/** A take as the pill hears of it. */
+/** The microphone as the pill hears of it. */
 type MicrophoneSample = { label: string; microphone: Microphone };
 
-/** Every step of a take under way; `startedAt` and the level are filled in when shown. */
+/** Every step of a recording under way; `startedAt` and the level are filled in when shown. */
 const MICROPHONE_SAMPLES: {
 	[K in Exclude<Microphone['kind'], 'idle'>]: Record<
 		string,
@@ -144,7 +144,7 @@ const MICROPHONE_SAMPLES: {
 	closing: { saving: {} },
 };
 
-/** Every step of a take, with a recording that began `startedAt`. */
+/** Every step of a recording under way, for one that began `startedAt`. */
 export const microphoneSamples = (startedAt: number): MicrophoneSample[] =>
 	Object.entries(MICROPHONE_SAMPLES).flatMap(([kind, samples]) =>
 		Object.entries(samples).map(([label, { silent = false, ...rest }]) => ({

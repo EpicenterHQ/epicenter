@@ -1,5 +1,5 @@
 <!--
-	The pill as it is drawn, from what it is given: the take under way, the
+	The pill as it is drawn, from what it is given: the recording under way, the
 	words for what became of the last one (`showResult`), and the
 	microphone's level. It reads nothing live and sends nothing, so the
 	pill's window (`pill/+page.svelte`) and the development page of every
@@ -29,11 +29,11 @@
 		onpress,
 	}: {
 		microphone: Microphone;
-		/** What became of the latest take, shown while no take is under way. */
+		/** What became of the latest recording, shown while the microphone is idle. */
 		shown?: Shown;
 		/** The pill was clicked. */
 		onopen?: () => void;
-		/** Cancel or Stop was pressed. Stop never starts a take, so a late click does nothing. */
+		/** Cancel or Stop was pressed. Stop never starts recording, so a late click does nothing. */
 		onpress?: (press: 'cancel' | 'stop') => void;
 	} = $props();
 
@@ -42,7 +42,7 @@
 
 	/** The pill is as wide as its words, except while there is a level to show. */
 	const wide = $derived(microphone.kind === 'listening');
-	/** Whether the take recording now has sent only silence. */
+	/** Whether the recording under way has sent only silence. */
 	const silent = $derived(microphone.kind === 'listening' && microphone.silent);
 	const failed = $derived(microphone.kind === 'idle' && shown?.tone === 'bad');
 </script>

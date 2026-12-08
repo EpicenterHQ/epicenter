@@ -1,5 +1,5 @@
 <!--
-	The floating pill: a take seen from any app, in one line. Its small,
+	The floating pill: a recording seen from any app, in one line. Its small,
 	transparent window never takes focus (`pill.rs`). It hears the
 	microphone and each step of a recording from Rust
 	(`dictation.svelte.ts`), and presses the microphone itself, so it works
@@ -7,16 +7,16 @@
 
 	It shows only while something is happening. Recording: the clock, the
 	level, Cancel and Stop. The pill then shows saving, transcribing,
-	cleaning up, and how the take ended, in the words `showResult` gives
+	cleaning up, and how the recording ended, in the words `showResult` gives
 	every screen: a few words, and under them the reason when there is one.
-	A take under way comes first; then a press that made no recording, which
+	A recording under way comes first; then a press that made no recording, which
 	is why the microphone is idle; then the newest recording's last step. A
 	clean delivery steps aside after a moment, because the text is its own
 	confirmation; one that went out another way than asked, or had
 	nothing to transcribe, stays long enough to read; a step that failed
-	stays until clicked or the next take, so it is not missed. Clicking the
+	stays until clicked or the next press, so it is not missed. Clicking the
 	pill opens Whispering: at the Microphone section of Settings while it says No
-	sound, else at the take's recording, where the reason is in full with
+	sound, else at the recording, where the reason is in full with
 	its fix, else at the fix, else at Home.
 
 	`Pill.svelte` draws it; this page decides when it shows and what a
@@ -31,7 +31,7 @@
 
 	/**
 	 * How long a result stays before the pill steps aside, by how it reads.
-	 * A take under way, and one with no text, stay.
+	 * A recording under way, and one with no text, stay.
 	 */
 	const HOLD_MS: Partial<Record<Shown['tone'], number>> = { good: 900, warn: 6000 };
 

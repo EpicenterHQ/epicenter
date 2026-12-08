@@ -74,7 +74,7 @@ export const recordingsMutations = resultMutations(['recordings'], {
 export const settingsQueries = resultQueries(['settings'], {
 	/** Every key at its value or its default: no key is ever missing. */
 	read: () => said(commands.settingsRead()),
-	/** What transcribes a take, or null when the provider in use is not filled in. */
+	/** What transcribes a recording, or null when the provider in use is not filled in. */
 	transcriber: () => said(commands.settingsTranscriber()),
 });
 
@@ -170,7 +170,7 @@ if (typeof window !== 'undefined') {
 }
 
 // `settings.json` is a file a person may edit: it is read again for each
-// take, when a screen opens and when the window comes back, so an edit
+// recording, when a screen opens and when the window comes back, so an edit
 // needs no restart.
 queryClient.setQueryDefaults(['settings'], { staleTime: 0 });
 

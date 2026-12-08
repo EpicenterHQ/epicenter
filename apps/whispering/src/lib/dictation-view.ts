@@ -7,7 +7,7 @@
  * Screens run window actions by name through `perform`. The main window's
  * layout supplies the view. What became of a recording is its note, which a screen reads
  * from the recordings query and words with `showResult` in
- * `result.ts`; nothing about a take is a toast.
+ * `result.ts`; nothing about a recording is a toast.
  *
  * Readers call the methods inside a template or `$derived`; each answers the
  * current value and Svelte tracks it.
@@ -24,7 +24,7 @@ export type DictationView = {
 	 */
 	microphone(): Microphone;
 	/**
-	 * The shortcut that starts and stops a take from any app, as a person
+	 * The shortcut that starts and stops recording from any app, as a person
 	 * reads it (`⌘⇧;`); empty when it is off or could not be held.
 	 */
 	shortcut(): string;
@@ -34,7 +34,7 @@ export type DictationView = {
 	 */
 	needs(): Need[];
 
-	/** Run a window action by name. It answers nothing: a take's failure is on the microphone. */
+	/** Run a window action by name. It answers nothing: a press's failure is on the microphone. */
 	perform(name: WindowActionName): void;
 };
 

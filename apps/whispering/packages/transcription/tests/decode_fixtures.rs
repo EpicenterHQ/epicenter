@@ -84,7 +84,7 @@ fn vint(bytes: &[u8], at: usize, keep_marker: bool) -> (u64, usize) {
 
 const UNKNOWN_SIZE: [u8; 8] = [0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
 
-/// The WebM fixture as the recorder leaves a take a crash cut off: its
+/// The WebM fixture as the recorder leaves a recording a crash cut off: its
 /// header, its Info, Tracks and Cluster, the Segment's and the Cluster's
 /// sizes unknown, and no SeekHead or Cues.
 fn open_recording() -> Vec<u8> {
@@ -98,8 +98,8 @@ fn open_recording() -> Vec<u8> {
     let (id, id_length) = vint(&fixture, segment, true);
     assert_eq!(id, SEGMENT);
     let (_, size_length) = vint(&fixture, segment + id_length, false);
-    let mut take = fixture[..segment + id_length].to_vec();
-    take.extend_from_slice(&UNKNOWN_SIZE);
+    let mut recording = fixture[..segment + id_length].to_vec();
+    recording.extend_from_slice(&UNKNOWN_SIZE);
     let mut at = segment + id_length + size_length;
     while at < fixture.len() {
         let (id, id_length) = vint(&fixture, at, true);
@@ -107,23 +107,23 @@ fn open_recording() -> Vec<u8> {
         let body = at + id_length + size_length;
         let end = body + size as usize;
         match id {
-            INFO | TRACKS => take.extend_from_slice(&fixture[at..end]),
+            INFO | TRACKS => recording.extend_from_slice(&fixture[at..end]),
             CLUSTER => {
-                take.extend_from_slice(&fixture[at..at + id_length]);
-                take.extend_from_slice(&UNKNOWN_SIZE);
-                take.extend_from_slice(&fixture[body..end]);
+                recording.extend_from_slice(&fixture[at..at + id_length]);
+                recording.extend_from_slice(&UNKNOWN_SIZE);
+                recording.extend_from_slice(&fixture[body..end]);
             }
             _ => {}
         }
         at = end;
     }
-    take
+    recording
 }
 
-/// A take cut off anywhere in its blocks decodes to its whole blocks: a
+/// A recording cut off anywhere in its blocks decodes to its whole blocks: a
 /// torn last block ends the audio. The same tear in a finished file, whose
 /// Segment states its size, is damage, and fails. This holds the decoder to
-/// how the WebM reader ends a torn take (an unexpected end of file) and
+/// how the WebM reader ends a torn recording (an unexpected end of file) and
 /// treats a finished one (it refuses to open it), so a symphonia upgrade
 /// that changes either fails here. Nothing rewrites a cut-off file. The rule
 /// rests on the reader's end-of-file behavior; it does not match an error
@@ -132,7 +132,7 @@ fn open_recording() -> Vec<u8> {
 #[test]
 fn a_torn_recording_decodes_to_its_whole_blocks_and_a_torn_finished_file_fails() {
     let open = open_recording();
-    let whole = decode_to_pcm16k_mono(&open).expect("the whole take decodes");
+    let whole = decode_to_pcm16k_mono(&open).expect("the whole recording decodes");
     assert!(whole.len().abs_diff(EXPECTED_SAMPLES) <= SAMPLE_COUNT_SLACK);
     let segment_size = open
         .windows(UNKNOWN_SIZE.len())

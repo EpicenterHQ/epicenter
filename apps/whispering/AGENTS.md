@@ -22,5 +22,5 @@ The [README](README.md) describes the desktop app, its layout, and its
   (`src-tauri/src/recordings.rs`) defines that type and is the only reader
   and writer of a note. `showResult` in
   `src/lib/result.ts` is the only place a result is put into words;
-  the pill and the recordings draw from it. Nothing about a take is a
-  toast: a toast is for what a person clicked in the main window.
+  the pill and the recordings draw from it. Nothing about a recording is
+  a toast: a toast is for what a person clicked in the main window.

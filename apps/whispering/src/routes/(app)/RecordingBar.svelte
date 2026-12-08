@@ -1,8 +1,8 @@
 <!--
-	The strip at the top of any screen but Home while a take starts, runs or
+	The strip at the top of any screen but Home while a recording starts, runs or
 	saves: a clock, the microphone's live level, and Stop. When the
 	microphone has sent no sound for a few seconds, it says so, so a muted
-	microphone shows up during the take rather than in an empty transcript.
+	microphone shows up while recording rather than in an empty transcript.
 -->
 <script lang="ts">
 	import { Button } from '#lib/components/ui/button/index.ts';

@@ -59,7 +59,7 @@
 <SettingsSection title="Language" level={3}>
 	<SettingsRow
 		label="I dictate in"
-		description="Detecting it suits switching between languages, and can guess wrong on a take of a few words. Parakeet always detects it."
+		description="Detecting it suits switching between languages, and can guess wrong on a recording of a few words. Parakeet always detects it."
 		for="language"
 	>
 		<Select.Root type="single" value={language} onValueChange={(code) => void chooseLanguage(code)}>

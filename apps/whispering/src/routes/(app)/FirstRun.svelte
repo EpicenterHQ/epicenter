@@ -1,6 +1,6 @@
 <!--
 	Home before the first model is downloaded: what Whispering needs, and
-	one button that gets it. It takes the recorder's place, since a take
+	one button that gets it. It takes the recorder's place, since a recording
 	made now would get no text. No setting says "first run": Home shows this
 	whenever the chosen model is not on the computer, so removing the model
 	brings it back.

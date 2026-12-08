@@ -1,7 +1,7 @@
 <!--
-	One recording in the reading pane: what became of its take when that
+	One recording in the reading pane: what became of it when that
 	needs saying, its transcript to edit, what the server wrote when cleanup
-	changed it, its audio, and the files it lives in. The pill opens a take
+	changed it, its audio, and the files it lives in. The pill opens a recording
 	here, so this is where its reason is read in full, with the fix.
 
 	An edit is a draft here until its save lands: a refetch of the list never

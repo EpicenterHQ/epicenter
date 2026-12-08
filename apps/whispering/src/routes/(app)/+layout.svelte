@@ -1,12 +1,12 @@
 <!--
-	The main window's frame: the sidebar, and the strip that shows a take
+	The main window's frame: the sidebar, and the strip that shows a recording
 	under way on any screen but Home, which shows its own. It hands the
 	screens the real dictation (`DictationView`), adding what dictation still
 	needs, as Rust lists it, and `perform` for window actions. It follows
 	the link when the pill is clicked. It is a view: the pill, the global
 	shortcuts and the `whispering` command are Rust's to answer, and need
 	nothing from this page. It toasts only what a person
-	clicked here; what became of a take is never a toast.
+	clicked here; what became of a recording is never a toast.
 -->
 <script lang="ts">
 	import { ConfirmationDialog } from '#lib/components/ui/confirmation-dialog/index.ts';
@@ -40,11 +40,11 @@
 
 	let { children } = $props();
 
-	/** Development only: every state a take can show, at `/?states`. A release build drops the import. */
+	/** Development only: every state a recording can show, at `/?states`. A release build drops the import. */
 	const loadStates = import.meta.env.DEV ? () => import('./States.svelte') : undefined;
 
 	/**
-	 * Run the window action `name`. A take's failure is already on the
+	 * Run the window action `name`. A press's failure is already on the
 	 * microphone, which the pill and this window show, so only the copy,
 	 * which a person asks for here in the palette, gets a toast.
 	 */
@@ -135,7 +135,7 @@
 					{#if page.url.pathname !== '/' && dictation.microphone().kind !== 'idle'}
 						<RecordingBar />
 					{/if}
-					<!-- A take that made no recording has no row to say why, so every screen says it here. -->
+					<!-- A press that made no recording has no row to say why, so every screen says it here. -->
 					{#if unrecorded}
 						<ResultAlert
 							shown={showFailure(unrecorded)}

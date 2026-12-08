@@ -1,5 +1,5 @@
-//! Whispering's microphone recorder, which writes each take at its path in
-//! the app's folder from the moment it starts and finishes it there at Stop.
+//! Whispering's microphone recorder, which writes each recording at its path
+//! in the app's folder from the moment it starts and finishes it there at Stop.
 //!
 //! ```ignore
 //! tauri::Builder::default()
@@ -15,12 +15,12 @@
 //! The host records, with plain functions and no commands. `allow` asks
 //! macOS for microphone access (`permission.rs`) and waits for a person not
 //! yet asked, for a host that times the device and not the person. `record`
-//! asks too, creates the take at
+//! asks too, creates the recording's file at
 //! `recordings/<id>.webm` in the host's folder, never over a file there, and
 //! encodes the microphone into it as Opus as it captures, writing it a
 //! second at a time (`opus`, `webm`); `finish` finishes it in place and
 //! answers its id and length. The plugin never deletes a recording's audio.
-//! A take cut off by a crash plays from its whole seconds as it is. The
+//! A recording cut off by a crash plays from its whole seconds as it is. The
 //! plugin finishes the recording if the app exits. No window owns it, so no
 //! page's reload or closing ends it. A recording adds no Close or Quit
 //! warning.
@@ -120,7 +120,7 @@ impl Builder {
                     event: WindowEvent::Destroyed,
                     ..
                 } => page_ended(app, label),
-                // Finished, so the take states its length.
+                // Finished, so the recording's file states its length.
                 RunEvent::Exit => {
                     if let Some(recorders) = app.try_state::<Recorders>() {
                         recorders.lock().shutdown();
@@ -214,8 +214,8 @@ pub fn record<R: Runtime>(
 /// `recordings/<id>.webm`, and answer its id and how long it plays. It
 /// writes the last second, the Cues and the length, the same few
 /// milliseconds for a recording of any length, and works the same after the
-/// capture ended on its own. A take that could not be written to its end is
-/// left as it is, and the answer is `Failed`.
+/// capture ended on its own. A recording that could not be written to its
+/// end is left as it is, and the answer is `Failed`.
 pub fn finish<R: Runtime>(app: &AppHandle<R>) -> Result<StoppedRecording, RecorderError> {
     let finished = app.state::<Recorders>().lock().stop();
     finished

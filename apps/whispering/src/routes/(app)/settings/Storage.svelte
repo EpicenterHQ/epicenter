@@ -89,7 +89,7 @@
 	</SettingsRow>
 	<SettingsRow
 		label="Keep recordings"
-		description="Older ones are deleted, audio and text, after a take and when Whispering opens."
+		description="Older ones are deleted, audio and text, after each recording and when Whispering opens."
 		for="keep"
 	>
 		<Select.Root type="single" value={keepValue} onValueChange={choose}>

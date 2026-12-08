@@ -1,5 +1,5 @@
 <!--
-	What became of a take, as an alert: its few words as the title, the
+	What became of a press or a recording, as an alert: its few words as the title, the
 	reason under them, and the fix and Dismiss at its end. The words are
 	neutral and the icon alone says how it reads (`ToneIcon`), as on the
 	pill. The words come from `showResult`, as the pill's do.

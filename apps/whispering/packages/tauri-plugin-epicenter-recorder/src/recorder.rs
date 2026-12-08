@@ -25,15 +25,14 @@
 //!
 //! # A recording is a file from the first sample
 //!
-//! The take, a WebM at `recordings/<id>.webm` in the folder, is created when
-//! the recording starts, and each second of it is written there whole as
-//! soon as it is encoded, so a process that ends mid-recording
-//! leaves every second but the last behind a head that does not state its
-//! length. Nothing repairs such a take: it plays from its whole seconds as
-//! it is. Once capture has begun, nothing here deletes a file that holds
-//! audio.
+//! The recording, a WebM at `recordings/<id>.webm` in the folder, is created
+//! when it starts, and each second of it is written there whole as soon as it
+//! is encoded, so a process that ends mid-recording leaves every second but
+//! the last behind a head that does not state its length. Nothing repairs
+//! such a recording: it plays from its whole seconds as it is. Once capture
+//! has begun, nothing here deletes a file that holds audio.
 //!
-//! `stop` finishes the take in place, which is the same few milliseconds
+//! `stop` finishes the file in place, which is the same few milliseconds
 //! for a recording of any length (the last second, the Cues, and its
 //! length), and answers its id and length. Exit does the same.
 //!
@@ -128,7 +127,7 @@ enum RecorderCmd {
     EndCapture,
 }
 
-/// The take one capture is writing.
+/// The recording one capture is writing.
 ///
 /// Owned entirely by the worker thread, which is what lets the writer stay
 /// unsynchronized: nothing else in this process writes the file, so there is
@@ -247,7 +246,7 @@ impl<S: Storage> CaptureFile<S> {
     /// milliseconds.
     ///
     /// A capture whose writes failed is left as its whole seconds reached
-    /// the file, like a take a crash cut off, and answers why. Nothing here
+    /// the file, like a recording a crash cut off, and answers why. Nothing here
     /// deletes the file.
     fn finish(mut self) -> Result<u32> {
         let finished = if self.write_failed {
@@ -304,7 +303,7 @@ fn remove_recording(path: &Path) -> Result<()> {
     }
 }
 
-/// What `stop` answers once the take is finished at `recordings/<id>.webm`
+/// What `stop` answers once the file is finished at `recordings/<id>.webm`
 /// and the microphone released: the recording's id and how long it plays.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -331,7 +330,7 @@ pub type Signals = Arc<dyn Fn(RecordingSignal) + Send + Sync>;
 pub(crate) struct HeldRecording {
     /// The serial the host minted at `start`, which a capture's ending names.
     serial: String,
-    /// The recording's id, as the host named it: its take is
+    /// The recording's id, as the host named it: its file is
     /// `recordings/<id>.webm`.
     id: String,
     /// `None` while capture is running. `Some` once capture ended on its own,
@@ -500,9 +499,9 @@ impl Recorder {
     /// is connected the system default is opened in its place
     /// ([`resolve_device`]). `None` is the system default.
     ///
-    /// `take` is the absolute path the take is recorded at,
+    /// `path` is the absolute path the recording is written at,
     /// `recordings/<id>.webm` in its folder, whose directory exists.
-    /// The take is created only after the device and its configuration
+    /// The file is created only after the device and its configuration
     /// resolve, and never over anything already there.
     ///
     /// The cpal stream is built inside the worker (macOS requires the stream and
@@ -511,7 +510,7 @@ impl Recorder {
     /// classified error rather than as a dropped channel.
     pub(crate) fn open(
         requested_device: Option<&str>,
-        take: PathBuf,
+        path: PathBuf,
         id: String,
         signals: Signals,
         on_ended: OnEnded,
@@ -536,14 +535,14 @@ impl Recorder {
         let file = File::options()
             .write(true)
             .create_new(true)
-            .open(&take)
+            .open(&path)
             .map_err(|error| match error.kind() {
                 std::io::ErrorKind::AlreadyExists => {
-                    RecorderError::refused(format!("a file is already at {}", take.display()))
+                    RecorderError::refused(format!("a file is already at {}", path.display()))
                 }
-                _ => RecorderError::failed(format!("create {}: {error}", take.display())),
+                _ => RecorderError::failed(format!("create {}: {error}", path.display())),
             })?;
-        let capture = CaptureFile::open(take, file, device_rate)?;
+        let capture = CaptureFile::open(path, file, device_rate)?;
 
         let serial = next_id();
         let (sample_tx, sample_rx) = mpsc::sync_channel::<Vec<i16>>(CAPTURE_QUEUE_CHUNKS);
@@ -668,7 +667,7 @@ impl Recorder {
         Some(active.signals.clone())
     }
 
-    /// Stop the held recording, and finish its take in place.
+    /// Stop the held recording, and finish its file in place.
     ///
     /// Works the same whether capture is still running or already ended. That is
     /// the point of holding an ended recording: `stop` is the one finalizing
@@ -749,9 +748,9 @@ impl Recorder {
     }
 }
 
-/// End a recording and keep it: tell the worker to finish the take in
-/// place, and join it so the cpal stream is released. A take that could not
-/// be finished stays as it is at its path.
+/// End a recording and keep it: tell the worker to finish the file in
+/// place, and join it so the cpal stream is released. A recording that
+/// could not be finished stays as it is at its path.
 ///
 /// The slot is unavailable for the whole round trip, because the caller's
 /// `&mut Recorder` comes from the one recorder mutex and nothing else can
@@ -960,7 +959,7 @@ const CAPTURE_CLOSE_TIMEOUT: Duration = Duration::from_millis(50);
 /// closes the sender.
 ///
 /// A write failure ends the drain. The capture remembers it, so Stop answers
-/// `Failed` and leaves the take as its whole seconds reached the file, as a
+/// `Failed` and leaves the file as its whole seconds reached the file, as a
 /// crash would (`CaptureFile::finish`).
 fn close_capture_and_drain<S>(
     stream: S,
@@ -1402,17 +1401,17 @@ pub(crate) mod tests {
         root.path().join("recordings").join(format!("{id}.webm"))
     }
 
-    /// Hold a one-second take written at `take`, as
+    /// Hold a one-second recording written at `path`, as
     /// `start` would have, without a microphone. `id` is the host's own.
     /// The plugin's own tests use it too.
-    pub(crate) fn hold_recording(recorder: &mut Recorder, take: &Path, id: &str, serial: &str) {
+    pub(crate) fn hold_recording(recorder: &mut Recorder, path: &Path, id: &str, serial: &str) {
         let file = File::options()
             .write(true)
             .create_new(true)
-            .open(take)
+            .open(path)
             .expect("create the recording");
         let mut capture =
-            CaptureFile::open(take.to_path_buf(), file, TEST_RATE).expect("open the capture");
+            CaptureFile::open(path.to_path_buf(), file, TEST_RATE).expect("open the capture");
         capture
             .write(&tone(TEST_RATE, 1))
             .expect("write the capture");
@@ -1478,7 +1477,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// A device that never answers must cost only its own take: the open
+    /// A device that never answers must cost only its own recording: the open
     /// runs off the lock, so a second start, a meter and the exit are each
     /// answered at once.
     #[test]
@@ -1696,8 +1695,8 @@ pub(crate) mod tests {
     }
 
     /// A disk that fills mid-recording ends the capture, and Stop says so
-    /// and where the take is. Nothing repairs it: every whole second that
-    /// reached the file plays as it is, like a take a crash cut off.
+    /// and where the file is. Nothing repairs it: every whole second that
+    /// reached the file plays as it is, like a recording a crash cut off.
     #[test]
     fn a_full_disk_stops_with_what_reached_the_file_as_it_is() {
         use crate::webm::tests::FullDisk;
