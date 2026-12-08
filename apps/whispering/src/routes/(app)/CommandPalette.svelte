@@ -9,7 +9,8 @@
 	import type { Settings_Serialize } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
-	import { DEV_PAGES, MAIN_PAGES, SETTINGS_PAGE, SETTINGS_SECTIONS } from './navigation';
+	import { sectionHref, SETTINGS_SECTIONS } from '#lib/settings-sections.ts';
+	import { DEV_PAGES, MAIN_PAGES, SETTINGS_PAGE } from './navigation';
 
 	const ACTION_GROUPS = ['Recording', 'Transcripts'] as const;
 	type PaletteItem = {
@@ -51,7 +52,11 @@
 	const DESTINATIONS = [
 		{
 			heading: SETTINGS_PAGE.label,
-			pages: SETTINGS_SECTIONS.map((section) => ({ ...section, icon: SETTINGS_PAGE.icon })),
+			pages: SETTINGS_SECTIONS.map((section) => ({
+				label: section.label,
+				href: sectionHref(section.id),
+				icon: SETTINGS_PAGE.icon,
+			})),
 		},
 		{ heading: 'Go to', pages: [...MAIN_PAGES, SETTINGS_PAGE, ...DEV_PAGES] },
 	];

@@ -15,7 +15,7 @@
 	confirmation; one that went out another way than asked, or had
 	nothing to transcribe, stays long enough to read; a step that failed
 	stays until clicked or the next take, so it is not missed. Clicking the
-	pill opens Whispering: at the microphone settings while it says No
+	pill opens Whispering: at the Microphone section of Settings while it says No
 	sound, else at the take's recording, where the reason is in full with
 	its fix, else at the fix, else at Home.
 
@@ -25,6 +25,7 @@
 <script lang="ts">
 	import { dictation, watchPill } from '#lib/dictation.svelte.ts';
 	import { commands } from '#lib/bindings.gen.ts';
+	import { sectionHref } from '#lib/settings-sections.ts';
 	import { type Shown, showFailure, showResult } from '#lib/take-result.ts';
 	import Pill from '../Pill.svelte';
 
@@ -56,7 +57,7 @@
 	const silent = $derived(take.kind === 'listening' && take.silent);
 
 	function open() {
-		if (silent) return void commands.mainShow('/settings/microphone');
+		if (silent) return void commands.mainShow(sectionHref('microphone'));
 		void commands.mainShow(
 			result && 'note' in result
 				? `/recordings?id=${encodeURIComponent(result.id)}`

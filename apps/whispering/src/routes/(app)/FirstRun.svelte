@@ -8,6 +8,7 @@
 <script lang="ts">
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Progress } from '#lib/components/ui/progress/index.ts';
+	import { sectionHref } from '#lib/settings-sections.ts';
 	import DownloadIcon from '@lucide/svelte/icons/download';
 
 	let {
@@ -65,7 +66,7 @@
 				<DownloadIcon />
 				{error ? 'Try again' : 'Download'} · {megabytes(sizeBytes)}
 			</Button>
-			<Button variant="link" size="sm" class="h-auto p-0 text-muted-foreground" href="/settings/transcription">
+			<Button variant="link" size="sm" class="h-auto p-0 text-muted-foreground" href={sectionHref('transcription')}>
 				Use another model, or a server
 			</Button>
 		</div>
