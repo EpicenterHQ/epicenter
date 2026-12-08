@@ -19,7 +19,7 @@
 	import NeedsLine from './NeedsLine.svelte';
 	import Page from './Page.svelte';
 	import RecorderPanel from './RecorderPanel.svelte';
-	import RecordingRow from './RecordingRow.svelte';
+	import RecordingRow, { travelName } from './RecordingRow.svelte';
 	import ResultAlert from './ResultAlert.svelte';
 
 	const dictation = getDictation();
@@ -123,7 +123,7 @@
 			</div>
 
 			{#if latest.text && latestShown?.tone !== 'busy'}
-				<div class="flex flex-col gap-2 px-4">
+				<div class="flex flex-col gap-2 px-4" style:view-transition-name={travelName(latest.id)}>
 					<p class="line-clamp-4 text-base leading-relaxed">{latest.text}</p>
 					{#if latestShown && latestShown.tone !== 'good'}<ResultAlert shown={latestShown} />{/if}
 					<div class="flex items-center gap-2 text-xs text-muted-foreground">
@@ -139,13 +139,13 @@
 					</div>
 				</div>
 			{:else}
-				<RecordingRow recording={latest} />
+				<RecordingRow recording={latest} travel />
 			{/if}
 
 			{#if recent.length > 1}
 				<div class="flex flex-col border-t px-1 pt-2">
 					{#each recent.slice(1) as recording (recording.id)}
-						<RecordingRow {recording} copy />
+						<RecordingRow {recording} copy travel />
 					{/each}
 				</div>
 			{/if}
