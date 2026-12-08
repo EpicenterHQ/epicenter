@@ -292,7 +292,7 @@ rg -n -g '*.svelte' -g '*.svelte.ts' '\b(draft|form|values)\.[[:alnum:]_.]+[[:sp
 rg -n -g '*.svelte' -g '*.svelte.ts' 'await|submitted|reset\(|draft =|form =|\.then\(' apps
 ```
 
-Apply the [state and handler defaults](../SKILL.md#state-and-handler-defaults)
+Apply [where the truth lives](../SKILL.md#where-the-truth-lives)
 to each candidate. Inspect alias and nested writes before concluding that a
 passed object is stable, and trace reset ownership before removing a guard.
 

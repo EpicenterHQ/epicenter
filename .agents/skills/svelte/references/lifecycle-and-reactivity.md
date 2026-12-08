@@ -367,9 +367,8 @@ export function createSelection() {
 }
 ```
 
-Read an existing capability through `reactive(capability)` instead of copying
-its reads into this module with a subscription and another cache. Use queries
-for request state; keep this module for information neither owner provides.
+Use queries for request state and `createSubscriber` for event sources; keep
+this module for information neither owner provides.
 If it acquires subscriptions or other disposable resources, its creator owns
 cleanup for the chosen lifetime.
 
@@ -416,8 +415,7 @@ Its creator disposes the module when that chosen lifetime ends. Add domain
 operations alongside the read when this owner actually owns those rules.
 For a source whose subscription should exist only while reactive readers use
 it, prefer `createSubscriber` instead of introducing this retained snapshot
-and explicit subscription lifetime. Read an existing capability through
-`reactive` rather than create either bridge again.
+and explicit subscription lifetime.
 
 Names can make those responsibilities easier to see:
 

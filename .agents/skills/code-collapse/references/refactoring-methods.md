@@ -87,8 +87,8 @@ read()              → getCurrentEntry() (discriminated)     ← typed
 ```
 
 Route access through the typed reader. Public methods discriminate
-`getCurrentEntry()` instead of repeating raw `.get()` calls. Svelte reads the
-same method through `reactive(capability)`; see [Svelte](../../svelte/SKILL.md).
+`getCurrentEntry()` instead of repeating raw `.get()` calls. Svelte components
+call the same method; see [Svelte](../../svelte/SKILL.md).
 When the existing reader is a public getter, keep that contract unless the API
 is being redesigned.
 

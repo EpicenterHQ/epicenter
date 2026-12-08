@@ -35,86 +35,31 @@ Skip DeepWiki for stable basics and repo-local patterns already documented here 
 - `styling`: CSS and Tailwind conventions, including the flex column scroll trap
 - `ui-design`: visual direction plus loading, empty, pending, tooltip, and component selection patterns
 
-## Reconsider the relevant system
+## Where the truth lives
 
-Establish what the interaction should make possible before choosing local
-cleanup. Carry forward agreed intent; clarify genuinely unresolved purposes and
-consequential tradeoffs. Read the whole component and follow the relevant
-callers and owners to identify the system responsible for that behavior. The
-relevant whole may extend across components, capabilities, or the app.
+Every piece of state has one place where its truth lives. Find that place
+instead of making a copy; extra state usually means a copy.
 
-Develop a coherent account of how you would organize that system today. Treat
-existing functions, state, effects, ownership, and component boundaries as
-choices you can reconsider. Repeated decisions, mirrored state, and
-compensating effects are clues to examine: they can reveal a missing owner, or
-they can carry a real distinction. When the arrangement itself is in question,
-borrow the reasoning in [code-collapse](../code-collapse/SKILL.md) and
-[rethink](../rethink/SKILL.md) to find one that can make several local fixes
-unnecessary; that reasoning serves this task without starting a separate
-workflow. Let that understanding determine the edits. Scale investigation to
-the uncertainty; a local change can still be the best result.
+1. **Outside the app** (server, disk, window): subscribe to it, don't copy it.
+   Use TanStack Query for requests: `createQuery` for reads the UI shows, and
+   `createMutation` when the UI follows an operation's progress; a final toast
+   alone can use direct `await`. See [query-layer](../query-layer/SKILL.md).
+   Use `createSubscriber` from `svelte/reactivity` for event sources.
+2. **Shared across the app** (preferences, session): one module that every
+   reader imports. See [product state modules](references/lifecycle-and-reactivity.md#product-state-modules).
+3. **Inside an element or component** (open state, typed text): leave it there,
+   and read it only when you need it. Bind when the app must watch or control
+   it. Never move it into a weaker element just to drop state. See
+   [input ownership](references/input-ownership.md).
+4. **Computed from other values**: `$derived`.
+5. **Nowhere else** (selection, search, undo): this is what `$state` is for.
 
-Before moving coordination to another owner, ask whether simpler product
-behavior could make it unnecessary. Trace the mechanism to the promise it
-serves; consider whether a native control or simpler workflow could do the job
-without the repair. Use [rethink](../rethink/SKILL.md) to
-develop changes to the experience with the user, making gains and losses
-explicit. Carry forward product choices already settled in the conversation.
+Judge a change by what the app must keep in sync and what the person can still
+do, not by how many runes are left.
 
-Moving behavior to a different owner is implementation work within the
-authorized outcome; explain the structural change, and ask only when it would
-change behavior, contracts, or guarantees the user has not settled. Show
-interactions or caller code when they make the consequences concrete.
-Preserve required behavior and unfinished input; make intended changes to
-behavior or contracts explicit.
+## Handlers
 
-## State and handler defaults
-
-Bindings, state, and refs should earn their place. For each one, ask what would
-let you remove it and whether the result would be simpler. Keep it when you can
-name the reader, interaction, or lifetime that depends on it. A submit handler
-can pass a value directly. A live preview needs to follow it as the person types.
-Replacing a binding with a ref, dirty flags, and reset effects can remove a
-rune while giving the component more state to keep in sync.
-
-Let the element or UI component own its unfinished value
-or open state when no outside reader needs it. Styled native inputs can hold
-text without an application draft; widgets can manage their own open state.
-Bind when the application must observe or control the value. Choose the
-primitive by its interaction and visual contract under
-[ui-design](../ui-design/references/component-system.md#choose-the-interaction-contract),
-rather than by whether it avoids `$state`. An element can own attached DOM
-behavior; keep separate state for independent information.
-When an identity change should reset a control, key only that owner;
-keep surrounding navigation outside the key so its focused controls survive.
-
-Choose the trigger as well as the owner. A submitted operation's outcome
-belongs to its completion path; DOM behavior responding to a view transition
-can belong in an effect. A previous value may carry the history needed to
-recognize that transition.
-
-Compare the complete obligations, including what each caller must remember.
-Moving one reaction into several completion hooks redistributes a rule;
-removing an effect alone is no collapse. A relocation can improve ownership
-without reducing coordination. Explain what state, synchronization, or required
-wiring disappears and what the new owner takes on. Keep the current arrangement
-when the alternative only moves those obligations.
-
-When a caller must coordinate sanitization, content policy, and a rendering
-container for one safe view, let one component own the whole content boundary.
-Keep the cooperating steps private; callers pass source content and presentation
-such as a notices snippet. The safety work remains, but callers no longer have
-to match permissions, order transformations, or configure the container's
-safeguards. Keep queries and retries with their own lifecycle owner. Local
-permission state still carries a real choice: reset it by content identity when
-required, rather than recreating the renderer on every query refresh.
-
-Choose the owner before declaring state or extracting a handler:
-
-- Use `createQuery` for asynchronous reads the UI observes. Use `createMutation` when the UI observes a user-triggered operation's data or lifecycle. A final toast alone can use direct `await`. Existing reactive capabilities and editors already own their reads. See [query-layer](../query-layer/SKILL.md) for local versus shared options and operation lifetimes.
-- Use `$state` for independent UI information: drafts with live readers, validation, search, selection, dialogs, undo, streams, cancellation, failure receipts, and workflow progress. Keep server state in its query cache.
-- For input read only at submission, let the control hold its unfinished value; styled native inputs follow the same rule. Use reactive drafts when live readers or persistence need them. Capture submitted values, identity, and reviewed versions before async work, and preserve later edits when applying results. See [input ownership](references/input-ownership.md).
-- Inline the handler when you have to jump to another function just to find the call it makes. A guard or a few submission steps can stay beside the control. Keep a name when it explains parsing, persistence, a shared rule, a sequence with its own failure handling, or preserves identity that a consumer observes. Preserve evaluation timing, including `tick()` boundaries, and callback lifetime when moving code. See [single-use functions and aliases](references/component-ui-patterns.md#single-use-functions-and-aliases) and [callback lifetime and timing](../query-layer/references/mutation-lifecycle.md#callback-lifetime-and-timing).
+Inline the handler when you have to jump to another function just to find the call it makes. A guard or a few submission steps can stay beside the control. Keep a name when it explains parsing, persistence, a shared rule, a sequence with its own failure handling, or preserves identity that a consumer observes. Preserve evaluation timing, including `tick()` boundaries, and callback lifetime when moving code. See [single-use functions and aliases](references/component-ui-patterns.md#single-use-functions-and-aliases) and [callback lifetime and timing](../query-layer/references/mutation-lifecycle.md#callback-lifetime-and-timing).
 
 ## Svelte 5 Baseline
 
@@ -129,22 +74,13 @@ Choose the owner before declaring state or extracting a handler:
 ## Core Decisions
 
 - Keep template locals when deferred callbacks need type narrowing or consumers share a useful computation. See [template locals](references/component-ui-patterns.md#template-locals-narrow-reactive-values-before-use).
-- Adapt a capability once with `reactive(capability)` where it is made. Keep its read methods and actions. If it seems to need a Svelte-specific facade, examine the capability's API. See [stable adapters and reactive reads](references/lifecycle-and-reactivity.md#stable-adapters-and-reactive-reads) for tracking, snapshots, and narrowing.
-- When a view and its disposable resource share an identity and lifetime, let `{#key}` or `{#if}` own their mount and unmount. Preserve an outer owner for state that must survive a resource change. Read [lifecycle and reactivity](references/lifecycle-and-reactivity.md) for setup phase and cleanup.
-- If readiness is a stable promise, use `{#await}` in the template instead of a `$state(false)` flag and a cancellation effect.
+- When a view and its disposable resource share an identity and lifetime, let `{#key}` or `{#if}` own their mount and unmount. Preserve an outer owner for state that must survive a resource change. When an identity change should reset a control, key only that owner; keep surrounding navigation outside the key so its focused controls survive. Read [lifecycle and reactivity](references/lifecycle-and-reactivity.md) for setup phase and cleanup.
 - When several template branches render variants of an optional discriminated union, check presence once in an outer block, then branch on its discriminant inside. Repeated optional checks or a forwarding `$derived` alias obscure the shared presence condition; an isolated variant check can use optional chaining. See [optional union rendering](references/component-ui-patterns.md#render-optional-unions-presence-first).
 - Prefer `satisfies Record` for exhaustive finite mappings to labels, icons, or other constant values. Use branching for conditions, computations, different markup, or variant-specific fields.
 - Use `SvelteMap` for reactive keyed data and `SvelteSet` for reactive membership; use plain maps and sets for imperative-only reads. See [reactive collections](references/lifecycle-and-reactivity.md#reactive-collections) for value reactivity and stable projections.
-- Bridge a non-store external event source (`window` events, an auth store) into reactivity with `createSubscriber` from `svelte/reactivity`, not a hand-rolled `$state` plus `$effect` plus listener set: reads inside an effect become reactive and the subscription is ref-counted to effect usage (start on first subscriber, cleanup at zero). A capability with `subscribe` needs none of this: `reactive` already does it. Keep a manual listener set only when the same source also serves imperative `.get()`/`.watch()` consumers whose liveness cannot ride on effect ref-counting.
 - For new reusable DOM behavior on elements, prefer `{@attach}` attachments over new `use:` actions. Keep `use:` for existing code or libraries that only expose actions.
 - For string attributes that combine plain text with expressions, use Svelte quoted interpolation (`label="Loading {name}"`, `href="/users/{id}"`) instead of a JavaScript template literal attribute. Keep expression attributes for non-string values, callbacks, objects, booleans, and cases where the entire attribute is a computed JavaScript expression.
-- For file editor views, preserve unfinished edits and give the person a way to repair invalid content. See [file editor views](references/component-ui-patterns.md#file-editor-views).
 - Keep simple component props inline. Use named `Props` only when a wrapper, generic relationship, exported contract, or native DOM type composition earns it. Push large view-mode branches into focused child components. Read [component and UI patterns](references/component-ui-patterns.md).
-- Use the app's own loading, empty, pending, and tooltip components before ad hoc markup.
-
-## SvelteKit in Whispering
-
-Whispering is the only SvelteKit app. `apps/whispering` is on SvelteKit 3: its Kit options live in `sveltekit({ ... })` in `vite.config.ts`, with no `svelte.config.js`. It builds with `adapter-static` and sets `ssr = false` in `src/routes/+layout.ts`, so every route renders in the Tauri webview. It has no server load functions, form actions, `+server.ts` endpoints, or server hooks; adding one needs a server the static build does not have. Route files reach `src/lib` through `#lib`, a subpath import in `package.json`, with the file's extension (`#lib/feed.ts`), and use relative imports for files that live together.
 
 ## Reference Map
 

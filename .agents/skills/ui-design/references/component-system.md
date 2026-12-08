@@ -53,7 +53,7 @@ can hold unfinished values; a Bits UI widget can own interaction state inside
 a styled component. Prefer the existing component over reconstructing its
 behavior or styling locally. Count the caller code and custom CSS that
 disappear, rather than treating fewer application runes or bare HTML as the
-measure of a collapse. Use [Svelte's ownership guidance](../../svelte/SKILL.md#state-and-handler-defaults)
+measure of a collapse. Use [where the truth lives](../../svelte/SKILL.md#where-the-truth-lives)
 for bindings and lifetimes.
 
 ## What Earns A Custom Shape
