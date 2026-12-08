@@ -87,8 +87,9 @@ export const commands = {
 	microphoneRead: (options?: InvokeOptions) => __TAURI_INVOKE<Microphone_Serialize>("microphone_read", undefined, options),
 	/**
 	 *  Press the microphone (`Engine::press`): start, stop, toggle or cancel.
-	 *  Answers once it is listening or idle, with the recording's id. An error
-	 *  is a press that left no recording handed over.
+	 *  Answers with the recording's id once it is listening or idle, or at once
+	 *  for a press ignored while it opens or closes. An error is a press that
+	 *  left no recording handed over.
 	 */
 	microphonePress: (press: Press, options?: InvokeOptions) => typedError<Pressed_Serialize, NotRecorded_Serialize>(__TAURI_INVOKE("microphone_press", { press }, options)),
 	/**
@@ -141,8 +142,12 @@ export type Listed_Deserialize = {
 	id: string,
 	/**  Milliseconds since 1970, from the id. Null for ids without a time. */
 	at?: number | null,
-	/**  The note's front matter. Null for audio whose note was never written. */
-	note?: Recording_Deserialize | null,
+	/**
+	 *  The note's front matter, or `transcribing` while it is transcribed
+	 *  again (`Folder::list` in `worker.rs`). Null for audio whose note was
+	 *  never written.
+	 */
+	note?: Step_Deserialize | null,
 	/**  The transcribed text: the note's body, empty when there is none. */
 	text: string,
 	/**  Whether its audio, `<id>.webm`, is there. */
@@ -154,8 +159,12 @@ export type Listed_Serialize = {
 	id: string,
 	/**  Milliseconds since 1970, from the id. Null for ids without a time. */
 	at: number | null,
-	/**  The note's front matter. Null for audio whose note was never written. */
-	note: Recording_Serialize | null,
+	/**
+	 *  The note's front matter, or `transcribing` while it is transcribed
+	 *  again (`Folder::list` in `worker.rs`). Null for audio whose note was
+	 *  never written.
+	 */
+	note: Step_Serialize | null,
 	/**  The transcribed text: the note's body, empty when there is none. */
 	text: string,
 	/**  Whether its audio, `<id>.webm`, is there. */
@@ -175,8 +184,8 @@ export type Microphone_Deserialize =
  */
 failure?: NotRecorded_Deserialize | null } |
 /**
- *  Asking for access and opening the device. Only a cancel or a stop
- *  changes anything here: it gives up on the recording.
+ *  Asking for access and opening the device. A press here changes
+ *  nothing.
  */
 { kind: "opening" } |
 /**  Recording. */
@@ -204,8 +213,8 @@ export type Microphone_Serialize =
  */
 failure: NotRecorded_Serialize | null } |
 /**
- *  Asking for access and opening the device. Only a cancel or a stop
- *  changes anything here: it gives up on the recording.
+ *  Asking for access and opening the device. A press here changes
+ *  nothing.
  */
 { kind: "opening" } |
 /**  Recording. */
@@ -282,35 +291,31 @@ export type NotRecorded_Serialize = {
 
 /**  What a window or the `whispering` command asks of the microphone. */
 export type Press =
-/**
- *  Start recording; one under way goes on. Refused while the last one
- *  is still closing.
- */
+/**  Start recording; one under way goes on. */
 "start" |
 /**
- *  Stop and keep the recording under way, or give up on one that is
- *  still opening. It never starts one, so a Stop that lands just after
- *  a recording ended does nothing.
+ *  Stop and keep the recording under way. It never starts one, so a
+ *  Stop that lands just after a recording ended does nothing.
  */
 "stop" |
 /**  Start recording, or stop and keep it. */
 "toggle" |
-/**  Stop and throw away what was recorded, or give up on opening. */
+/**  Stop and throw away what was recorded. */
 "cancel";
 
 /**
- *  What a press is answered, once the microphone is listening or idle:
- *  whether it records now, and the id of the recording this press started,
- *  or stopped and handed to the worker. A press that kept nothing, or found
- *  nothing to stop, has no id.
+ *  What a press is answered: whether it records now, and the id of the
+ *  recording this press started, or stopped and handed to the worker. A
+ *  press that kept nothing, found nothing to stop, or was ignored while the
+ *  microphone opened or closed, has no id.
  */
 export type Pressed = Pressed_Serialize | Pressed_Deserialize;
 
 /**
- *  What a press is answered, once the microphone is listening or idle:
- *  whether it records now, and the id of the recording this press started,
- *  or stopped and handed to the worker. A press that kept nothing, or found
- *  nothing to stop, has no id.
+ *  What a press is answered: whether it records now, and the id of the
+ *  recording this press started, or stopped and handed to the worker. A
+ *  press that kept nothing, found nothing to stop, or was ignored while the
+ *  microphone opened or closed, has no id.
  */
 export type Pressed_Deserialize = {
 	recording: boolean,
@@ -318,10 +323,10 @@ export type Pressed_Deserialize = {
 };
 
 /**
- *  What a press is answered, once the microphone is listening or idle:
- *  whether it records now, and the id of the recording this press started,
- *  or stopped and handed to the worker. A press that kept nothing, or found
- *  nothing to stop, has no id.
+ *  What a press is answered: whether it records now, and the id of the
+ *  recording this press started, or stopped and handed to the worker. A
+ *  press that kept nothing, found nothing to stop, or was ignored while the
+ *  microphone opened or closed, has no id.
  */
 export type Pressed_Serialize = {
 	recording: boolean,
@@ -406,8 +411,6 @@ export type RecordingChanged_Deserialize = {
 	 *  other change (an edit, a delete, a sweep).
 	 */
 	note?: Step_Deserialize | null,
-	/**  Whether the recording was deleted. */
-	gone: boolean,
 };
 
 /**
@@ -422,8 +425,6 @@ export type RecordingChanged_Serialize = {
 	 *  other change (an edit, a delete, a sweep).
 	 */
 	note: Step_Serialize | null,
-	/**  Whether the recording was deleted. */
-	gone: boolean,
 };
 
 /**

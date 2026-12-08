@@ -205,8 +205,8 @@ The layers answer different questions:
   would lose.
 - **The folder is the state, and a rename is each hand-over.** A recording
   is `working/<id>.recording.webm` while the microphone writes it. Stopping
-  renames it `working/<id>.webm`, which hands it to the worker, and nudges
-  the worker with a message that carries nothing. The worker takes the
+  sends the recording's job to the worker, renames the audio
+  `working/<id>.webm`, which hands it over, and nudges the worker. The worker takes the
   oldest `<id>.webm` in `working/` (a recording name is no id, so it never
   takes one still recording), finishes it, writes the note `<id>.md` there
   with how it ended, and moves the audio and then the note into
@@ -218,9 +218,9 @@ The layers answer different questions:
   failure would lose audio, paste the wrong text or into the wrong place,
   send audio somewhere the person did not choose, or fail silently. So a
   crash between the last two moves leaves audio with no note in
-  `recordings/`, listed as such, and Transcribe gives it one; a delete of a
-  recording being transcribed again finds nothing to delete, and it comes
-  back when it is done. Refused: one lock over `recordings/` with the ids
+  `recordings/`, listed as such, and Transcribe gives it one; a delete or
+  an edit of a recording being transcribed again finds nothing in
+  `recordings/` and is refused, with its reason shown. Refused: one lock over `recordings/` with the ids
   queued or in progress and the recording under way held in memory beside
   it, which every write, edit, delete and sweep had to take, and which
   made deleting cancel, edits wait and the windows hear steps in the order
@@ -238,13 +238,17 @@ The layers answer different questions:
   `Recording` type. `recordings_list` returns display-ready rows in one
   call. Each has `{ id, at, note, text, audio }`. Rust reads `at` from the
   id as milliseconds since 1970, or returns null for an id without a time.
-  A row's status is its note's and nothing else: a recording the worker has
-  is in `working/` and not listed. TypeScript reads the
+  A row's status is its note's, with one exception the folder itself
+  says: a note in `working/` is a recording being transcribed again, and
+  is listed as `transcribing` with the text it had, so its row and an open
+  reading pane stay while the worker has it. A new recording gets its note
+  only as it is filed away, so it is not listed until then. TypeScript reads the
   generated type, adding only that a field a status omits reads as
   undefined (`Recording` in `result.ts`), so a screen reads `original`
   without asking the status first. Refused: parsing notes or decoding
-  timestamps in the page, and a status the worker lays over a row that its
-  note does not say.
+  timestamps in the page; a status the worker lays over a row from memory;
+  and leaving a retry out of the list, which made its row vanish and an
+  open reading pane go blank until it was done.
 - **A write keeps every front matter line that is not a recording's own.**
   The five keys of a `Recording` are rewritten; any other line in the note
   is written back as it was, after them. Refused: writing only what the
@@ -318,7 +322,8 @@ The layers answer different questions:
   the note's status becomes what the try came to, `failed` with its
   `problem` and `reason` when a step failed, so the failure is on the
   recording whether or not it is still the newest. While the worker has
-  it, the recording is not in the list. Quitting during a retry leaves the
+  it, the recording is listed as transcribing, and cannot be edited or
+  deleted, because it is not in `recordings/`. Quitting during a retry leaves the
   pair in `working/`, and the next launch finishes it. A refused try (no
   audio) is the command's error, which the reading pane toasts: a person
   clicked there. A second press finds nothing in `recordings/` to move,
@@ -338,9 +343,10 @@ The layers answer different questions:
   front matter lines Whispering does not own. The note in `recordings/` is
   rewritten through a temporary file. Audio with no note gets one; a
   recording that is not in `recordings/` is refused, so an edit never
-  brings back one that was deleted. Nothing waits for the worker: an edit
-  made as a retry takes the recording away is lost to the retry's outcome,
-  which shows. Refused: an edit that cleared the problem and made a
+  brings back one that was deleted, and one being transcribed again is
+  refused, since it is in `working/`. Nothing waits for the worker: an edit
+  made in the moment a retry takes the recording away is lost to the
+  retry's outcome, which shows. Refused: an edit that cleared the problem and made a
   `kept` or `failed` note `copied`, which rewrote what happened; and
   refusing an edit while the worker had the recording, which needed the
   folder's lock and list of busy ids.
@@ -462,13 +468,10 @@ The layers answer different questions:
   and endings, and the answers of its own slow steps. Opening (the
   system's permission prompt, the device) and closing (finishing the
   file, handing it over, deleting a cancelled recording's audio) run off
-  that task, so a press while the microphone opens or closes is seen at
-  once and leaves it alone (a device has ten seconds to open), and its
-  caller is answered what that very opening or closing came to. Two
-  presses are not left alone, because their caller would be answered the
-  opposite of what it asked: a stop while the microphone opens gives up on
-  the recording as a cancel does, since nothing has been said into it, and
-  a start while the last recording closes is refused. Start never stops a
+  that task, so the task never waits. A press while the microphone opens
+  or closes is ignored and answered at once: the pill says it is starting
+  or saving, and a person who meant it presses again once it listens or
+  is idle. Start never stops a
   recording, and stop never starts one: the pill's Stop is a stop, so a
   click that lands just after a recording ended does nothing. Every change
   is the event `microphone`, to every window, the pill's too, and
@@ -479,14 +482,21 @@ The layers answer different questions:
   launch.
   Refused: queueing presses, which needed a separate queue alongside the
   microphone state; a lock around the state, which a slow open would hold
-  against every press; and the state in the page, which a reload lost and
-  which every other caller had to go through.
+  against every press; the state in the page, which a reload lost and
+  which every other caller had to go through; and rules for a press while
+  it opens or closes (a stop that gave up on an opening, a start refused
+  while closing, a caller answered what that opening or closing came to,
+  a press that waited for an earlier slow device), which cost a list of
+  waiting callers, a record of the unanswered device and a test each, for
+  a press the pill already showed was early.
 - **A press answers one shape, `{recording, id}`.** Once the microphone is
   listening or idle, a window's `microphone_press` or one of the command's
   four presses answers whether it records now and the id of the recording it
   started, or stopped and handed to the worker; the id is null when
   nothing was kept. A toggle that starts a recording says its id then, not
-  only when it stops. Refused: an answer per verb (`Toggled`,
+  only when it stops. A press ignored while the microphone opens or closes
+  is answered at once, `{recording: false, id: null}`: it started and
+  stopped nothing. Refused: an answer per verb (`Toggled`,
   `Cancelled`), two shapes for one question; and the microphone's whole
   state as the answer, which has no id to give once it is idle.
 - **What the last press came to rides on the two events there already
@@ -497,9 +507,9 @@ The layers answer different questions:
   has one place:
   - *A press that left no recording handed over* rides on the microphone's return to idle
     (`Microphone::Idle { failure }` in `microphone.rs`), the event that
-    press already ends in. The state holds it until the next press opens
-    the microphone, which is how a new press clears it, in every window at
-    once. The main window shows it as its banner. A window's first read of
+    press already ends in, so the windows hear it as it happens. The state
+    holds it until the next press opens the microphone, which is how a new
+    press clears it, in every window at once. The main window shows it as its banner. A window's first read of
     the microphone drops it, so one that loads later says no old failure,
     and dismissing it is that window's own.
   - *A step of a recording or a retry* rides on `recordings-changed`: the
@@ -508,16 +518,17 @@ The layers answer different questions:
     `transcribing` is said at the hand-over, before the rename, so it
     comes before the microphone says idle and the pill goes from Saving to
     Transcribing with nothing to wait for, and before anything the worker
-    says of that recording. After that one worker task says each step, so
-    they arrive in order. Every other change (an edit, a sweep) carries no
-    note and is no step; a delete says `gone`. The pill reads no file and
-    no list.
+    says of that recording. A retry says it once its files have moved, so
+    the list read then shows it transcribing. After that one worker task
+    says each step, so they arrive in order. Every other change (an edit,
+    a delete, a sweep) carries no note and is no step. The pill reads no
+    file and no list.
   - *The pill's whole rule* (`watchPill` in `dictation.svelte.ts`): take a
     step when its recording is the one showing or a later one, since an id
-    starts with its time; show nothing for a recording an event says is
-    gone. So an earlier recording that finishes later says nothing over a
-    newer one, the one before a deleted recording does not take its place,
-    and nothing shows when the window loads, because no event has come.
+    starts with its time. So an earlier recording that finishes later says
+    nothing over a newer one, and nothing shows when the window loads,
+    because no event has come. A recording deleted while its result shows
+    keeps showing until its moment passes, which is harmless.
   - *A new press clears a finished result* as the microphone opens, and
     not a recording still being worked on, which shows again if the press
     comes to nothing.
@@ -534,48 +545,38 @@ The layers answer different questions:
   change to find the newest note, which needed a baseline read, a queue
   of reads and a count of them, and lost a recording whose first step was
   read by an earlier recording's event; a file or a third event for the
-  failure with no note; the main window working out the newest from the
+  failure with no note; a `gone` flag on each change so the pill could
+  drop a deleted recording's result a few seconds early; the main window working out the newest from the
   list and sending it to the pill, which left the pill blank while that
   window reloaded; and a command that reads the last result, which would
   say it again on every reload.
-- **A microphone that is opening ends at once, by a cancel or at ten
-  seconds, and nothing waits for the device.** Media is paused before the
-  system's permission prompt and the device, either of which may never
-  answer. A cancel while it opens (Escape, `whispering cancel-recording`,
-  the palette, or a stop) makes the microphone idle there and then: the
-  music plays again, Escape is let go, and nothing is said. A device that
+- **A device that has not opened in ten seconds is given up on, and
+  nothing waits for it.** Media is paused before the system's permission
+  prompt and the device, either of which may never answer. A device that
   has not opened ten seconds after access was allowed (`OPENING` in
   `microphone.rs`: a Bluetooth microphone that never connects, a driver
-  that hangs) ends the opening the same way, as a failure: "The microphone
-  did not start. Try again." Each step's answer carries its recording's
-  id, so whatever the device says after its recording is over is not the
-  next one's: one that opened is closed and its audio deleted, and an
-  error is dropped, unsaid. The limit starts once microphone access is
-  allowed: the first run's prompt sits in the opening too, and a person
-  reading it takes as long as they take. A press cancelled at the prompt
-  opens no device when they allow it.
-  Within its ten seconds a device is only slow: a press made while an
-  earlier one's device has yet to answer (press, Escape, press again)
-  waits for that device to answer and be closed, then opens its own, and
-  no failure is said. Only once a device has outlived the limit is "The
-  microphone is still not answering" true: the recorder then refuses a
-  second open at once and parks no thread on it, and once the device
-  answers, a press records. A device that
-  never answers is refused until Whispering is restarted, since the
-  system gives no way to stop an open under way. The recorder waits for a
-  device off its lock, so the settings meter, a page reloading and
-  quitting do not wait for it either.
-  Refused: keeping the microphone "opening" after a cancel until the
-  device answered, which left presses unanswered behind a device that
-  might never answer, needed a flag on the press, and let a cancelled
-  press's late error show as a failure; timing the prompt as well and
-  wording the failure to cover it, which fails a press for reading; and
-  letting a new press wait behind the stuck device for ten seconds of its
-  own.
-- **Quitting while recording plays the music again.** On exit the
-  microphone resumes what the recording paused, waiting half a second at
-  most, and the recorder finishes the file, which the next launch hands
-  over and transcribes, copied and never pasted.
+  that hangs) ends the opening as a failure: "The microphone did not
+  start. Try again." The music plays again and the microphone is idle.
+  The limit starts once access is allowed: the first run's prompt sits in
+  the opening too, and a person reading it takes as long as they take.
+  Each step's answer carries its recording's id, so whatever the device
+  says after its opening ended is not the next recording's: one that
+  opened late is closed and its audio deleted, and an error is dropped,
+  unsaid. While that device still has not answered, the recorder refuses
+  the next press at once in its own words ("The microphone is still not
+  answering"), which may be until Whispering restarts, since the system
+  gives no way to stop an open under way; the press fails visibly and the
+  person tries again. Refused: cancelling an opening, which needed a late
+  answer to be told from the next press's and a press made right after to
+  wait for the slow device; a separate path and wording for a press
+  during a stuck device; and timing the prompt as well, which fails a
+  press for reading.
+- **Quitting while recording keeps the audio.** On exit the recorder
+  finishes the file, which the next launch hands over and transcribes,
+  copied and never pasted. Music the recording paused stays paused, which
+  shows and a press of play fixes. Refused: resuming it on exit with half
+  a second's wait, an input and a wait in the quit for something the
+  person sees and fixes at once.
 - **The chosen microphone is a preference.** `microphone` in
   `settings.json` is the id of the one to prefer. A recording is made from
   it when it is connected and from the system default when it is not, and
@@ -601,12 +602,17 @@ The layers answer different questions:
   it.** That one reading chooses the microphone, whether media pauses and
   the sounds play, and everything the worker does with the recording
   after: the transcriber, cleanup and whether to paste. Changing a setting
-  while recording changes the next recording. They ride in memory, by id,
-  from the hand-over until the worker takes the recording; only a
-  recording a session that ended left in `working/` has none, and it is
-  read with the settings then and copied, never pasted. Refused: reading
-  the settings when the worker takes a recording, which would paste or
-  clean up a recording made under other settings with no sign.
+  while recording changes the next recording. They ride as the
+  recording's job, which the hand-over (or a retry) sends to the worker on
+  its channel before the rename, and which the worker keeps, by id, until
+  it takes the recording. Once the worker finds a file it reads its
+  channel before it looks up the job, so the job sent before the rename is
+  there. Only a recording a session that ended left in `working/` has none,
+  and it is read with the settings then and copied, never pasted. Refused:
+  reading the settings when the worker takes a recording, which would
+  paste or clean up a recording made under other settings with no sign;
+  and the jobs in a map under a lock beside the folder, which the
+  worker's own task holds alone.
 - **A stopped recording is always handed over.** The microphone renames
   it itself (`Worker::hand_over`) before the press answers; no note is
   written then. A file the recorder could not finish is handed over all
@@ -620,7 +626,8 @@ The layers answer different questions:
 - **One worker finishes recordings one at a time, oldest first.** It lists
   `working/` and takes the oldest `<id>.webm`, and an id starts with its
   time, so a long sentence lands before the short one said after it with
-  no ordering code. A nudge carries nothing: the folder is the queue. A
+  no ordering code. A nudge carries nothing: the folder is the queue, and
+  the jobs on the channel only say how to finish what it holds. A
   recording whose files cannot be moved into `recordings/` is not taken
   again that session, so it is never transcribed over and over. A server
   request gives up after two minutes, its own timeout
@@ -737,11 +744,12 @@ The layers answer different questions:
   switch asks the system and changes it there; nothing in `settings.json`
   repeats it, so the two cannot disagree.
 - **Escape cancels a recording, and is held only while the microphone
-  opens or listens.** Otherwise Whispering does not hold the key, so
-  Escape is every other app's. The microphone says at each change of its
+  listens.** Otherwise Whispering does not hold the key, so Escape is
+  every other app's; while it opens or closes a cancel is ignored, so
+  Escape is not held then either. The microphone says at each change of its
   state whether a cancel would throw something away, and that alone holds
   Escape and lets it go, so every way out of a recording (a stop, a
-  cancel, a microphone that will not open or is unplugged) lets it go.
+  cancel, a microphone that is unplugged) lets it go.
   Escape alone cannot be the shortcut that starts and stops, and its row
   says so. Refused: a cancel chord held all the time, one more shortcut to
   learn for something only ever wanted while recording; and a setting to
@@ -908,7 +916,8 @@ replacements apply again so the model cannot undo them.
 - **A main-window screen reads dictation and changes a recording through
   one `DictationView` from context.** The recording detail asks Rust to
   transcribe a saved recording again (`recording_transcribe`); deleting
-  one cancels it in Rust. The view's `microphone()` is the microphone as
+  one while it is transcribed again is refused in Rust, and the toast
+  says why. The view's `microphone()` is the microphone as
   Rust last said it is, with its level and whether it hears only silence
   while it listens; the shortcuts never pass through the page.
   `actions.ts` holds the window actions: each takes no input, and a screen

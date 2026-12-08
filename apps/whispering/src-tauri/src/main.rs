@@ -154,15 +154,14 @@ fn main() {
         .expect("Whispering could not start");
     // On a Mac this exits without running C++ static finalizers, which can
     // race a model still loaded on the GPU (the transcription plugin's README).
-    tauri_plugin_epicenter_transcription::run(app, |app, event| match event {
-        tauri::RunEvent::Exit => {
-            // A recording under way paused the music: it plays again.
-            app.state::<microphone::Engine>().shutdown();
-        }
+    tauri_plugin_epicenter_transcription::run(app, |app, event| {
         // A click on the Dock icon brings back a window that was closed.
         #[cfg(target_os = "macos")]
-        tauri::RunEvent::Reopen { .. } => main_show(app.clone(), None),
-        _ => {}
+        if let tauri::RunEvent::Reopen { .. } = event {
+            main_show(app.clone(), None);
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = (app, event);
     });
 }
 

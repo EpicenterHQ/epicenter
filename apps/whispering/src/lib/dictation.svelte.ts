@@ -65,8 +65,8 @@ export type Step = { id: string; note: Recording };
  * A step is taken when its recording is the one showing or a later one
  * (an id starts with its time), so an earlier recording that finishes
  * later says nothing over a newer one. A change with no note (an edit, a
- * sweep) is no step, and one that says the recording showing is gone
- * shows nothing in its place. No event has come when the window loads, so
+ * delete, a sweep) is no step: a deleted recording's result stays until
+ * its moment passes. No event has come when the window loads, so
  * yesterday's result is never shown as if it just happened.
  */
 export function watchPill() {
@@ -75,9 +75,8 @@ export function watchPill() {
 	let retired = $state.raw<object>();
 
 	void listen<RecordingChanged>(RECORDINGS_CHANGED, ({ payload }) => {
-		const { id, note, gone } = payload;
-		if (gone && id === step?.id) step = undefined;
-		else if (id && note && (!step || id >= step.id))
+		const { id, note } = payload;
+		if (id && note && (!step || id >= step.id))
 			step = { id, note: note as Recording };
 	});
 	// A new press clears how the last one ended. A recording still being

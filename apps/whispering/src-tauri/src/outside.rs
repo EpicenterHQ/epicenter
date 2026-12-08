@@ -351,21 +351,19 @@ mod tests {
         }
     }
 
+    /// The pill says it is starting: a second call then is ignored and
+    /// answered at once, and the first is answered the recording.
     #[test]
-    fn a_second_toggle_while_it_opens_changes_nothing_and_both_are_answered_the_one_recording() {
+    fn a_second_toggle_while_it_opens_is_ignored_and_answered_at_once() {
         let app = app();
         let open = app.world.hands.opening.shut();
         let first = app.calling("{\"action\":\"toggle-recording\"}\n");
         app.world
             .until(|microphone| *microphone == Microphone::Opening);
-        let second = app.calling("{\"action\":\"toggle-recording\"}\n");
-        // The second call is with the microphone before the device answers.
-        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(app.call("toggle-recording"), data(false, &Value::Null));
         assert_eq!(app.world.engine.read(), Microphone::Opening);
         drop(open);
-        let (first, second) = (answer(first), answer(second));
-        assert_eq!(first["data"]["recording"], true);
-        assert_eq!(first, second);
+        assert_eq!(answer(first)["data"]["recording"], true);
         assert_eq!(
             app.world.hands.log(),
             ["open default"],
@@ -415,7 +413,7 @@ mod tests {
         let starting = app.calling("{\"action\":\"toggle-recording\"}\n");
         app.world
             .until(|microphone| *microphone == Microphone::Opening);
-        assert!(escape(), "held while it opens");
+        assert!(!escape(), "not held while it opens");
         drop(open);
         let id = answer(starting)["data"]["id"].clone();
         assert!(escape(), "held while it listens");

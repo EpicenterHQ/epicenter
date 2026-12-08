@@ -32,6 +32,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::files;
+use crate::worker::Step;
 
 /// A note's front matter: what became of the recording, by `status`.
 ///
@@ -203,18 +204,26 @@ pub fn update(
     files::replace(&path, render(recording, &added, text).as_bytes()).map_err(failed)
 }
 
-/// Delete the recording `id` in `dir`: its audio, then its note. A file
-/// that is already gone is no error.
+/// Delete the recording `id` in `dir`: its audio, then its note. One of
+/// them already gone is no error; both are, since the recording is not
+/// there to delete.
 pub fn remove(dir: &Path, id: &str) -> Result<(), String> {
     if !is_id(id) {
         return Err(format!("{id:?} is not a recording's id"));
     }
+    let mut found = false;
     for name in [format!("{id}.webm"), format!("{id}.md")] {
         match std::fs::remove_file(dir.join(&name)) {
-            Ok(()) => {}
+            Ok(()) => found = true,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => return Err(format!("{name} could not be deleted: {error}")),
         }
+    }
+    if !found {
+        return Err(
+            "This recording is not in the list now: it was deleted, or is being transcribed again."
+                .to_string(),
+        );
     }
     Ok(())
 }
@@ -225,8 +234,10 @@ pub struct Listed {
     pub id: String,
     /// Milliseconds since 1970, from the id. Null for ids without a time.
     pub at: Option<i64>,
-    /// The note's front matter. Null for audio whose note was never written.
-    pub note: Option<Recording>,
+    /// The note's front matter, or `transcribing` while it is transcribed
+    /// again (`Folder::list` in `worker.rs`). Null for audio whose note was
+    /// never written.
+    pub note: Option<Step>,
     /// The transcribed text: the note's body, empty when there is none.
     pub text: String,
     /// Whether its audio, `<id>.webm`, is there.
@@ -282,7 +293,7 @@ pub fn list(dir: &Path) -> Result<Vec<Listed>, String> {
             let note = notes.remove(&id);
             Listed {
                 at: recorded_at(&id),
-                note: note.as_ref().map(|note| note.recording.clone()),
+                note: note.as_ref().map(|note| Step::Ended(note.recording.clone())),
                 text: note.map(|note| note.text).unwrap_or_default(),
                 id,
                 audio,
@@ -777,7 +788,7 @@ mod tests {
                 Listed {
                     id: timed.into(),
                     at: Some(1_793_400_065_123),
-                    note: Some(copied(1, None)),
+                    note: Some(Step::Ended(copied(1, None))),
                     text: String::new(),
                     audio: false,
                 },
@@ -791,7 +802,7 @@ mod tests {
                 Listed {
                     id: "b".into(),
                     at: None,
-                    note: Some(copied(5, None)),
+                    note: Some(Step::Ended(copied(5, None))),
                     text: "hello".into(),
                     audio: true,
                 },
@@ -801,14 +812,14 @@ mod tests {
     }
 
     #[test]
-    fn deleting_a_recording_removes_its_note_and_audio_whichever_are_there() {
+    fn deleting_a_recording_removes_its_note_and_audio_whichever_are_there_and_none_is_refused() {
         let dir = tempfile::tempdir().unwrap();
         write(dir.path(), "a", &copied(5, None), "hello").unwrap();
         std::fs::write(dir.path().join("a.webm"), "audio").unwrap();
         std::fs::write(dir.path().join("b.webm"), "audio").unwrap();
         remove(dir.path(), "a").unwrap();
         remove(dir.path(), "b").unwrap();
-        remove(dir.path(), "never").unwrap();
+        assert!(remove(dir.path(), "never").is_err());
         assert!(remove(dir.path(), "../a").is_err());
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     }
