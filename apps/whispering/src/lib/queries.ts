@@ -6,8 +6,10 @@
  * the plugins' commands.
  *
  * Writes to a recording share one scope, so they run one at a time in the
- * order made: a delete never races the edit it follows. Settings and the
- * two text files take no turns: the last save wins.
+ * order made: a delete never races the edit it follows. So do writes to
+ * the two text files, whose boxes save as a person types: an older save
+ * landing last would undo the newer text with no sign. Settings take no
+ * turns: a change lost to another flips back on screen.
  */
 import { commands as recorder } from '@epicenter/recorder/native';
 import { MutationCache, QueryClient } from '@tanstack/svelte-query';
@@ -171,6 +173,11 @@ queryClient.setQueryDefaults(['settings'], { staleTime: 0 });
 
 queryClient.setMutationDefaults(['recordings'], {
 	scope: { id: 'recordings' },
+});
+// The dictionary and instructions save as a person types; in order, the
+// last text typed is the one the file keeps.
+queryClient.setMutationDefaults(['textFiles'], {
+	scope: { id: 'textFiles' },
 });
 // A mutation keeps its input for `gcTime` after it settles; a key write keeps
 // the typed API key, so it is dropped the moment nothing observes it.

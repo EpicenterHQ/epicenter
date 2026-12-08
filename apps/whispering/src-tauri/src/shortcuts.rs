@@ -109,6 +109,17 @@ impl Shortcuts {
         self.ask(|asked| asked.toggle.clone_from(&settings.shortcut_toggle));
     }
 
+    /// The settings are now what `read` finds in the file, read while no
+    /// other change to the shortcuts can land: of two writes at once, the
+    /// shortcuts follow the file as the last to land left it, whichever
+    /// holds last. A file that cannot be read changes nothing held.
+    pub fn reread(&self, read: impl FnOnce() -> Result<Settings, String>) {
+        self.ask(|asked| match read() {
+            Ok(settings) => asked.toggle.clone_from(&settings.shortcut_toggle),
+            Err(why) => log::warn!("The shortcuts held are unchanged: {why}"),
+        });
+    }
+
     /// Whether a cancel would throw something away now: a recording is
     /// opening, and not given up on, or listening.
     pub fn cancellable(&self, on: bool) {

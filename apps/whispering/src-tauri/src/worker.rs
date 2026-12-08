@@ -244,17 +244,20 @@ impl Folder {
         self.working.join(format!("{id}.recording.webm"))
     }
 
-    /// Hand over the recording the microphone just stopped: the windows
-    /// hear it is transcribing, and its audio is renamed to `<id>.webm`,
-    /// which is the hand-over itself. A rename that fails leaves the audio
-    /// under its recording name, which the next launch hands over.
+    /// Hand over the recording the microphone just stopped: its audio is
+    /// renamed to `<id>.webm`, which is the hand-over itself, and the
+    /// windows hear it is transcribing. A rename that fails says nothing is
+    /// under way, and leaves the audio under its recording name, which the
+    /// next launch moves into `recordings/` (`recover`).
     fn hand_over(&self, id: &str, duration_ms: u32) -> Result<(), String> {
-        // Said before the rename, so it never lands after the outcome.
-        self.step(id, Progress::Transcribing { duration_ms });
         std::fs::rename(self.recording_path(id), self.working.join(format!("{id}.webm")))
             .map_err(|error| {
-                format!("The recording could not be handed over to be transcribed ({error}). Its audio is kept, and transcribed when Whispering next opens.")
-            })
+                format!("The recording could not be handed over to be transcribed ({error}). Its audio is kept, and is in the list when Whispering next opens, to transcribe.")
+            })?;
+        // Said before the nudge, so it comes before every step the worker
+        // says of this recording, and before the microphone says idle.
+        self.step(id, Progress::Transcribing { duration_ms });
+        Ok(())
     }
 
     /// Throw away the recording the microphone just stopped, or could not
@@ -282,22 +285,31 @@ impl Folder {
             }
             return Err("This recording has no audio to transcribe.".to_string());
         }
-        let duration_ms = recordings::read(&self.recordings, &[id.to_string()])?
-            .pop()
-            .map_or(0, |note| note.recording.duration_ms());
-        Ok(Some(duration_ms))
+        // Its note may have been left in `working/` (`list`).
+        let note = match recordings::read(&self.recordings, &[id.to_string()])?.pop() {
+            Some(note) => Some(note),
+            None => recordings::read(&self.working, &[id.to_string()])?.pop(),
+        };
+        Ok(Some(note.map_or(0, |note| note.recording.duration_ms())))
     }
 
     /// Take the saved recording `id` back to `working/` to transcribe
     /// again: its note and then its audio move, so the note's text and
     /// status stay until the outcome replaces them, and the list shows it
     /// as transcribing meanwhile (`list`). Said once both have moved, so
-    /// the list read then finds it in `working/`.
+    /// the list read then finds it in `working/`. A note already in
+    /// `working/` (left there, `list`) stays, and only the audio moves.
+    /// Audio deleted in the meantime is refused, and nothing busy is said.
     fn take_back(&self, id: &str, duration_ms: u32) -> Result<(), String> {
         let moved = std::fs::create_dir_all(&self.working)
             .map_err(|error| format!("{} could not be made: {error}", self.working.display()))
             .and_then(|()| move_file(&self.recordings, &self.working, &format!("{id}.md")))
-            .and_then(|_| move_file(&self.recordings, &self.working, &format!("{id}.webm")));
+            .and_then(|_| move_file(&self.recordings, &self.working, &format!("{id}.webm")))
+            .and_then(|audio| {
+                audio.then_some(()).ok_or_else(|| {
+                    "This recording is not in the list now: it was deleted.".to_string()
+                })
+            });
         match moved {
             Ok(_) => {
                 self.step(id, Progress::Transcribing { duration_ms });
@@ -336,9 +348,15 @@ impl Folder {
         moved.map(drop)
     }
 
-    /// Hand over what a session that ended left in `working/`: nothing can
-    /// be recording at launch, so each recording name is renamed to
-    /// `<id>.webm`. Answers the ids handed over.
+    /// Keep what a session that ended left recording, and hand none of it
+    /// over: nothing can be recording at launch, so each
+    /// `working/<id>.recording.webm` (a quit or a crash while recording, or
+    /// a cancel whose delete failed) moves to `recordings/<id>.webm`. It is
+    /// listed as audio with no note, which Transcribe or Delete settles:
+    /// audio the person may have thrown away is never sent anywhere
+    /// unasked. Run before the microphone can record, so it never moves
+    /// one under way. Answers the ids moved; one that cannot move is
+    /// logged and left.
     pub fn recover(&self) -> Result<Vec<String>, String> {
         let entries = match std::fs::read_dir(&self.working) {
             Ok(entries) => entries,
@@ -350,7 +368,9 @@ impl Folder {
                 ))
             }
         };
-        let mut handed = Vec::new();
+        std::fs::create_dir_all(&self.recordings)
+            .map_err(|error| format!("{} could not be made: {error}", self.recordings.display()))?;
+        let mut kept = Vec::new();
         for entry in entries.flatten() {
             let name = entry.file_name();
             let Some(id) = name
@@ -362,11 +382,12 @@ impl Folder {
             if !recordings::is_id(id) {
                 continue;
             }
-            std::fs::rename(entry.path(), self.working.join(format!("{id}.webm")))
-                .map_err(|error| format!("Recording {id} could not be handed over: {error}"))?;
-            handed.push(id.to_string());
+            match std::fs::rename(entry.path(), self.recordings.join(format!("{id}.webm"))) {
+                Ok(()) => kept.push(id.to_string()),
+                Err(error) => log::warn!("Recording {id} could not be moved into the list: {error}"),
+            }
         }
-        Ok(handed)
+        Ok(kept)
     }
 
     /// Replace the text of the recording `id` with a person's own. Only the
@@ -392,14 +413,28 @@ impl Folder {
         Ok(())
     }
 
-    /// Delete the recording `id` from `recordings/`, note and audio.
-    /// Refused when neither is there: one being transcribed again is in
-    /// `working/`. A delete that failed says the recording changed too: its
-    /// audio may be gone.
+    /// Delete the recording `id` from `recordings/`, note and audio, and a
+    /// note of it left in `working/` with no audio beside it (`list`).
+    /// Refused when none is there: one being transcribed again has its
+    /// audio in `working/`. A delete that failed says the recording changed
+    /// too: its audio may be gone.
     pub fn delete(&self, id: &str) -> Result<(), String> {
-        let removed = recordings::remove(&self.recordings, id);
+        let removed = self.remove(id);
         self.tell(Some(id), None);
         removed
+    }
+
+    fn remove(&self, id: &str) -> Result<(), String> {
+        let saved = recordings::remove(&self.recordings, id, &["webm", "md"])?;
+        let left = !Self::has(&self.working, id, "webm")
+            && recordings::remove(&self.working, id, &["md"])?;
+        if !saved && !left {
+            return Err(
+                "This recording is not in the list now: it was deleted, or is being transcribed again."
+                    .to_string(),
+            );
+        }
+        Ok(())
     }
 
     /// The recordings made more than `keep_days` days before `now`
@@ -427,7 +462,7 @@ impl Folder {
         let old = self.older(keep_days, now)?;
         let removed = old
             .iter()
-            .try_for_each(|id| recordings::remove(&self.recordings, id));
+            .try_for_each(|id| recordings::remove(&self.recordings, id, &["webm", "md"]).map(drop));
         if !old.is_empty() {
             self.tell(None, None);
         }
@@ -436,21 +471,27 @@ impl Folder {
 
     /// Every finished recording, oldest first, with its current status,
     /// and every one being transcribed again, as transcribing with the text
-    /// it had: its note is in `working/`, which a new recording's is only
-    /// for the moment before it moves. One in both folders (a retry whose
-    /// audio could not move) is listed as `recordings/` has it.
+    /// it had: its note and audio are in `working/`, which a new
+    /// recording's note is only for the moment before it moves. A note in
+    /// `working/` with no audio beside it is under way nowhere (a crash or
+    /// a failed move left it): it is listed as it says, so Delete removes
+    /// it, unless `recordings/` has the recording, which is then listed as
+    /// `recordings/` has it, as is one in both folders (a retry whose audio
+    /// could not move). Retry or Delete settles either.
     pub fn list(&self) -> Result<Vec<Listed>, String> {
         let mut listed: BTreeMap<String, Listed> = recordings::list(&self.recordings)?
             .into_iter()
             .map(|listed| (listed.id.clone(), listed))
             .collect();
-        for mut retry in recordings::list(&self.working)? {
-            let Some(Step::Ended(note)) = &retry.note else {
+        for mut working in recordings::list(&self.working)? {
+            let Some(Step::Ended(note)) = &working.note else {
                 continue;
             };
-            let duration_ms = note.duration_ms();
-            retry.note = Some(Step::Working(Progress::Transcribing { duration_ms }));
-            listed.entry(retry.id.clone()).or_insert(retry);
+            if working.audio {
+                let duration_ms = note.duration_ms();
+                working.note = Some(Step::Working(Progress::Transcribing { duration_ms }));
+            }
+            listed.entry(working.id.clone()).or_insert(working);
         }
         Ok(listed.into_values().collect())
     }
@@ -500,25 +541,19 @@ pub fn now_ms() -> i64 {
 }
 
 /// Finish what comes down `work`, one at a time, until it closes. First,
-/// what a session that ended left recording is handed over, recordings
-/// older than the settings keep are deleted, and everything in `working/`
-/// is finished, oldest first.
+/// recordings older than the settings keep are deleted, and everything
+/// handed over in `working/` is finished, oldest first.
 pub async fn run<H: Hands>(
     folder: Arc<Folder>,
     hands: Arc<H>,
     mut work: mpsc::UnboundedReceiver<Work>,
 ) {
-    let recovering = folder.clone();
-    match tauri::async_runtime::spawn_blocking(move || recovering.recover()).await {
-        Ok(Ok(_)) => {}
-        Ok(Err(message)) => log::warn!("Unfinished recordings could not be handed over: {message}"),
-        Err(error) => log::warn!("Unfinished recordings could not be handed over: {error}"),
-    }
     sweep(&folder, &hands).await;
     // The job of each recording sent this session, by id, until it is taken.
     let mut riding = HashMap::new();
     // A recording whose files could not be moved into `recordings/` is not
-    // taken again this session, so it is never transcribed over and over.
+    // taken again this session, so it is never transcribed over and over,
+    // until its job is sent again (a retry).
     let mut stuck = HashSet::new();
     loop {
         match folder.next(&stuck) {
@@ -526,7 +561,7 @@ pub async fn run<H: Hands>(
                 // A job is sent before its rename: with the file found, it
                 // is in the channel by now, if it has one.
                 while let Ok(sent) = work.try_recv() {
-                    take(&hands, &mut riding, sent).await;
+                    take(&hands, &mut riding, &mut stuck, sent).await;
                 }
                 let job = riding
                     .remove(&id)
@@ -542,16 +577,23 @@ pub async fn run<H: Hands>(
         }
         match work.recv().await {
             None => break,
-            Some(sent) => take(&hands, &mut riding, sent).await,
+            Some(sent) => take(&hands, &mut riding, &mut stuck, sent).await,
         }
     }
 }
 
 /// Take what came down the channel: keep a job until its recording is
-/// taken, and answer a file's text.
-async fn take<H: Hands>(hands: &Arc<H>, riding: &mut HashMap<String, Job>, work: Work) {
+/// taken, and answer a file's text. A job sent again for a recording that
+/// was stuck (a retry) makes it the worker's to take once more.
+async fn take<H: Hands>(
+    hands: &Arc<H>,
+    riding: &mut HashMap<String, Job>,
+    stuck: &mut HashSet<String>,
+    work: Work,
+) {
     match work {
         Work::Ride(job) => {
+            stuck.remove(&job.id);
             riding.insert(job.id.clone(), job);
         }
         Work::Nudge => {}
@@ -792,7 +834,7 @@ impl Worker {
     /// cleans up and delivers it in turn. `ended` is why the microphone
     /// ended it, when it did, and `settings` are the ones read as it
     /// started. An error is why it could not be handed over; the audio is
-    /// kept, and handed over at the next launch.
+    /// kept, and listed from the next launch, to transcribe.
     pub fn hand_over(
         &self,
         id: &str,
@@ -935,10 +977,11 @@ impl<R: Runtime> Hands for Desktop<R> {
     }
 }
 
-/// Start the worker for the app: it hands over what the last session left
-/// recording, deletes recordings older than the settings keep and finishes
-/// what is in `working/`, off the main thread, then takes recordings as
-/// they come.
+/// Start the worker for the app. What the last session left recording is
+/// moved into `recordings/` first, here, before the microphone exists to
+/// record (`Folder::recover`). Then the worker deletes recordings older
+/// than the settings keep and finishes what was handed over in `working/`,
+/// off the main thread, and takes recordings as they come.
 pub fn start<R: Runtime>(app: &AppHandle<R>) -> Result<Worker, String> {
     let emitter = app.clone();
     let data = files::data_dir(app)?;
@@ -948,6 +991,9 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) -> Result<Worker, String> {
             let _ = emitter.emit(RECORDINGS_CHANGED, changed);
         }),
     ));
+    if let Err(message) = folder.recover() {
+        log::warn!("What the last session was recording could not be kept: {message}");
+    }
     let (work, queue) = mpsc::unbounded_channel();
     let worker = Worker {
         folder: folder.clone(),
@@ -1401,9 +1447,11 @@ pub(crate) mod tests {
         // Its job is sent ahead of the rename, and the nudge after it.
         assert_eq!(world.sent(), ["ride a", "nudge"]);
 
-        // Audio the recorder never made cannot be handed over: no nudge.
+        // Audio the recorder never made cannot be handed over: no nudge,
+        // and nothing said to be under way.
         assert!(world.hand_over(job("b", Settings::default())).is_err());
         assert_eq!(world.sent(), ["ride a", "nudge", "ride b"]);
+        assert_eq!(world.hands.log(), ["changed a: \"transcribing\""]);
     }
 
     /// The worker keeps the jobs it is sent, with no lock: a job sent
@@ -1965,7 +2013,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn at_launch_what_a_session_left_is_finished_as_retries_and_old_recordings_deleted() {
+    fn at_launch_what_was_handed_over_is_finished_as_retries_and_old_recordings_deleted() {
         let world = world();
         // Quit while recording, the recorder finished the file in place.
         std::fs::write(world.folder.recording_path("a"), "audio").unwrap();
@@ -1992,20 +2040,20 @@ pub(crate) mod tests {
             ..keeping_a_week()
         });
 
+        // As `start` does, before the microphone can record.
+        assert_eq!(world.folder.recover(), Ok(vec!["a".to_string()]));
         world.run(vec![]);
-        // Copied, never pasted: the person is somewhere else by now.
+        // Copied, never pasted: the person is somewhere else by now. The
+        // recording under way at the quit is not among them.
         assert_eq!(
             world.hands.steps(),
             [
-                "transcribe a",
-                &format!("deliver {SAID}"),
                 "transcribe b",
                 &format!("deliver {SAID}"),
                 "transcribe c",
                 &format!("deliver {SAID}"),
             ]
         );
-        assert_eq!(world.note("a"), Some((unsaid(), SAID.into())));
         assert_eq!(world.note("b"), Some((unsaid(), SAID.into())));
         assert_eq!(
             world.note("c").unwrap().0,
@@ -2020,7 +2068,6 @@ pub(crate) mod tests {
         assert_eq!(
             world.files(),
             [
-                "recordings/a.md",
                 "recordings/a.webm",
                 "recordings/b.md",
                 "recordings/b.webm",
@@ -2028,6 +2075,119 @@ pub(crate) mod tests {
                 "recordings/c.webm",
             ]
         );
+    }
+
+    /// Audio left recording by a session that ended may be one the person
+    /// cancelled, whose delete failed: it is kept and listed, and goes
+    /// nowhere until Transcribe is pressed.
+    #[test]
+    fn what_a_session_left_recording_is_listed_untranscribed_until_asked() {
+        let world = world();
+        std::fs::write(world.folder.recording_path("a"), "audio").unwrap();
+        assert_eq!(world.folder.recover(), Ok(vec!["a".to_string()]));
+        assert!(world.sent().is_empty());
+        world.run(vec![]);
+        assert_eq!(world.hands.steps(), Vec::<String>::new());
+        assert_eq!(
+            world.folder.list().unwrap(),
+            [Listed {
+                id: "a".into(),
+                at: None,
+                note: None,
+                text: String::new(),
+                audio: true,
+            }]
+        );
+        world.worker.again("a", Ok(Settings::default())).unwrap();
+        world.run(vec![]);
+        assert_eq!(world.note("a"), Some((unsaid(), SAID.into())));
+    }
+
+    /// A crash or a failed move can leave a recording's note in `working/`
+    /// with its audio in `recordings/`. Nothing is transcribing it, so it is
+    /// not listed as transcribing, and Delete or Retry settles it.
+    #[test]
+    fn a_note_left_in_working_with_no_audio_beside_it_can_be_deleted_or_retried() {
+        let world = world();
+        let left = |id: &str| {
+            std::fs::write(world.recordings().join(format!("{id}.webm")), "audio").unwrap();
+            recordings::write(world.working(), id, &copied(None, None, None), "the old text")
+                .unwrap();
+        };
+        left("a");
+        assert_eq!(
+            world.folder.list().unwrap(),
+            [Listed {
+                id: "a".into(),
+                at: None,
+                note: None,
+                text: String::new(),
+                audio: true,
+            }]
+        );
+        world.folder.delete("a").unwrap();
+        assert!(world.files().is_empty());
+
+        // Retried instead: the audio moves back beside its note.
+        left("b");
+        world.worker.again("b", Ok(Settings::default())).unwrap();
+        assert_eq!(world.files(), ["working/b.md", "working/b.webm"]);
+        world.run(vec![]);
+        assert_eq!(
+            world.note("b"),
+            Some((copied(None, None, None), SAID.into()))
+        );
+        assert_eq!(world.files(), ["recordings/b.md", "recordings/b.webm"]);
+
+        // A note left with no audio anywhere is listed as it says, and
+        // Delete removes it.
+        recordings::write(world.working(), "c", &copied(None, None, None), "words").unwrap();
+        let listed = world.folder.list().unwrap();
+        assert_eq!(
+            (listed[1].note.clone(), listed[1].audio),
+            (Some(super::Step::Ended(copied(None, None, None))), false)
+        );
+        world.folder.delete("c").unwrap();
+        assert_eq!(world.files(), ["recordings/b.md", "recordings/b.webm"]);
+    }
+
+    /// A recording whose files could not be moved is not taken again that
+    /// session, until its job is sent again: a retry makes it the worker's
+    /// once more.
+    #[test]
+    fn a_stuck_recording_is_taken_again_when_its_job_is_sent_again() {
+        let world = world();
+        // Its audio cannot move: a folder stands where it would go.
+        let blocked = world.recordings().join("a.webm");
+        std::fs::create_dir_all(blocked.join("in the way")).unwrap();
+        std::fs::write(world.working().join("a.webm"), "audio").unwrap();
+        let (send, queue) = mpsc::unbounded_channel();
+        // While the first try runs, the job is sent again, then the way is
+        // cleared on the second.
+        let again = Mutex::new(Some(send));
+        let tries = std::sync::atomic::AtomicU32::new(0);
+        world.hands.hear("a", move || {
+            if tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+                let send = again.lock().unwrap().take().unwrap();
+                send.send(Work::Ride(job("a", Settings::default()))).unwrap();
+                send.send(Work::Nudge).unwrap();
+                return said("the first try");
+            }
+            std::fs::remove_dir_all(&blocked).unwrap();
+            said("the second try")
+        });
+        tauri::async_runtime::block_on(run(world.folder.clone(), world.hands.clone(), queue));
+        assert_eq!(
+            world.hands.steps(),
+            [
+                "transcribe a",
+                "deliver the first try",
+                "transcribe a",
+                "deliver the second try"
+            ]
+        );
+        assert_eq!(world.note("a").unwrap().1, "the second try");
+        assert_eq!(world.files(), ["recordings/a.md", "recordings/a.webm"]);
     }
 
     #[test]

@@ -262,7 +262,7 @@ export type NotRecordedName =
 "NotStarted" |
 /**
  *  The recording could not be handed over to the worker. Its audio is
- *  kept, and handed over at the next launch.
+ *  kept, and listed from the next launch, to transcribe.
  */
 "NotSaved";
 

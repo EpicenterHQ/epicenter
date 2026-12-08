@@ -204,28 +204,23 @@ pub fn update(
     files::replace(&path, render(recording, &added, text).as_bytes()).map_err(failed)
 }
 
-/// Delete the recording `id` in `dir`: its audio, then its note. One of
-/// them already gone is no error; both are, since the recording is not
-/// there to delete.
-pub fn remove(dir: &Path, id: &str) -> Result<(), String> {
+/// Delete the files of the recording `id` in `dir` with `extensions`, in
+/// order (its audio before its note). One already gone is no error.
+/// Answers whether any was there.
+pub fn remove(dir: &Path, id: &str, extensions: &[&str]) -> Result<bool, String> {
     if !is_id(id) {
         return Err(format!("{id:?} is not a recording's id"));
     }
     let mut found = false;
-    for name in [format!("{id}.webm"), format!("{id}.md")] {
+    for extension in extensions {
+        let name = format!("{id}.{extension}");
         match std::fs::remove_file(dir.join(&name)) {
             Ok(()) => found = true,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => return Err(format!("{name} could not be deleted: {error}")),
         }
     }
-    if !found {
-        return Err(
-            "This recording is not in the list now: it was deleted, or is being transcribed again."
-                .to_string(),
-        );
-    }
-    Ok(())
+    Ok(found)
 }
 
 /// A recording as it appears in the list.
@@ -812,15 +807,16 @@ mod tests {
     }
 
     #[test]
-    fn deleting_a_recording_removes_its_note_and_audio_whichever_are_there_and_none_is_refused() {
+    fn deleting_a_recording_removes_its_note_and_audio_whichever_are_there_and_says_if_any_was() {
         let dir = tempfile::tempdir().unwrap();
+        let both = ["webm", "md"];
         write(dir.path(), "a", &copied(5, None), "hello").unwrap();
         std::fs::write(dir.path().join("a.webm"), "audio").unwrap();
         std::fs::write(dir.path().join("b.webm"), "audio").unwrap();
-        remove(dir.path(), "a").unwrap();
-        remove(dir.path(), "b").unwrap();
-        assert!(remove(dir.path(), "never").is_err());
-        assert!(remove(dir.path(), "../a").is_err());
+        assert_eq!(remove(dir.path(), "a", &both), Ok(true));
+        assert_eq!(remove(dir.path(), "b", &both), Ok(true));
+        assert_eq!(remove(dir.path(), "never", &both), Ok(false));
+        assert!(remove(dir.path(), "../a", &both).is_err());
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     }
 

@@ -7,7 +7,8 @@
 //! `settings_read` and changes through `settings_update`, which merges the
 //! keys it is given into the file and writes through a temporary file
 //! renamed over it, so a crash mid-write leaves the old file whole. Then it
-//! holds the shortcuts it wrote (`shortcuts.rs`). Nothing makes updates take
+//! holds the shortcuts the file names, read again from the disk, so they
+//! follow the last write to land (`shortcuts.rs`). Nothing makes updates take
 //! turns: two in the same instant both read the file before either writes,
 //! and the last to write wins. The setting the other changed flips back on
 //! screen, and setting it again keeps it.
@@ -279,15 +280,17 @@ pub async fn settings_update<R: Runtime>(
     in_data(app, move |data| update(data, change.0, &shortcuts)).await
 }
 
-/// One update: the file written, then the shortcuts it names held, from
-/// the very settings written. Two at once hold the last one's.
+/// One update: the file written, then the shortcuts the file names held,
+/// read from the disk again rather than from the settings just written, so
+/// of two updates at once the shortcuts follow the last write to land, as
+/// the file does.
 fn update(
     data: &Path,
     change: Map<String, Value>,
     shortcuts: &Shortcuts,
 ) -> Result<Settings, String> {
     let written = Settings::update(data, change)?;
-    shortcuts.settings(&written);
+    shortcuts.reread(|| Settings::read(data));
     Ok(written)
 }
 
@@ -340,6 +343,14 @@ mod tests {
         let bad = change(json!({ "shortcut.toggle": "Alt+KeyB", "output.sound": true }));
         update(dir.path(), bad, &shortcuts).unwrap_err();
         assert_eq!(keyboard.held(), ["Alt+KeyA"]);
+
+        // Another update's write lands after this one's: what is held is
+        // what the file says, not what this update wrote.
+        let later = change(json!({ "shortcut.toggle": "Alt+KeyD" }));
+        Settings::update(dir.path(), later).unwrap();
+        shortcuts.reread(|| Settings::read(dir.path()));
+        assert_eq!(keyboard.held(), ["Alt+KeyD"]);
+        assert_eq!(file(&dir)["shortcut.toggle"], "Alt+KeyD");
     }
 
     #[test]

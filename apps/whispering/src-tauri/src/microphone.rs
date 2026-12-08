@@ -115,7 +115,7 @@ pub enum NotRecordedName {
     /// The microphone did not open.
     NotStarted,
     /// The recording could not be handed over to the worker. Its audio is
-    /// kept, and handed over at the next launch.
+    /// kept, and listed from the next launch, to transcribe.
     NotSaved,
 }
 
@@ -604,7 +604,8 @@ impl<H: Hands> Machine<H> {
             return self.off_task(
                 move || {
                     // The person asked for nothing to be kept, and nothing
-                    // more can be done: the audio shows in the list.
+                    // more can be done now: the next launch lists the
+                    // audio, untranscribed, for Delete (`Folder::recover`).
                     if let Err(message) = worker.folder.discard(&id) {
                         log::warn!("A cancelled recording was not deleted: {message}");
                     }
