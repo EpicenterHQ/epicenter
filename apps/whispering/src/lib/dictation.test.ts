@@ -109,20 +109,27 @@ test('an event that arrives before the first read answers is newer, and wins', a
 	expect(dictation.microphone()).toEqual({ kind: 'closing' });
 });
 
-test('the microphone is read once at the start, and then is whatever Rust last said', async () => {
-	await load(Promise.resolve(LISTENING));
-	expect(dictation.microphone()).toEqual(LISTENING);
-	say({ kind: 'closing' });
-	expect(dictation.microphone()).toEqual({ kind: 'closing' });
-});
-
 const FAILURE = {
 	name: 'NotStarted',
 	message: 'Microphone access is off',
 	ended: null,
 } as const;
 
-test('a press that made no recording is why the microphone is idle, until dismissed or the next press', () => {
+for (const [first, then] of [
+	[LISTENING, LISTENING],
+	// A failure from before the window loaded is not said again.
+	[{ kind: 'idle', failure: FAILURE }, { kind: 'idle' }],
+] as const) {
+	test(`the microphone is read once at the start (${first.kind}), and then is whatever Rust last said`, async () => {
+		await load(Promise.resolve(first));
+		expect(dictation.microphone()).toEqual(then);
+		say({ kind: 'closing' });
+		expect(dictation.microphone()).toEqual({ kind: 'closing' });
+	});
+}
+
+test('a press that made no recording is why the microphone is idle, until dismissed or the next press', async () => {
+	await load(Promise.resolve({ kind: 'idle', failure: null }));
 	say({ kind: 'idle', failure: FAILURE });
 	expect(dictation.microphone()).toEqual({ kind: 'idle', failure: FAILURE });
 	dictation.dismiss();
@@ -135,11 +142,6 @@ test('a press that made no recording is why the microphone is idle, until dismis
 	expect(dictation.microphone()).toEqual({ kind: 'opening' });
 });
 
-test('a failure from before the window loaded is not said again', async () => {
-	await load(Promise.resolve({ kind: 'idle', failure: FAILURE }));
-	expect(dictation.microphone()).toEqual({ kind: 'idle' });
-});
-
 test('the pill says nothing at load, then each step of a recording as Rust sends it', async () => {
 	const watch = await pill();
 	// Yesterday's result did not just happen: no event has said it.
@@ -149,10 +151,14 @@ test('the pill says nothing at load, then each step of a recording as Rust sends
 	expect(watch.result()).toEqual({ id: 'b', note: TRANSCRIBING });
 	step('b', COPIED);
 	expect(watch.result()).toEqual({ id: 'b', note: COPIED });
+	// A change with no step (an edit, a delete, a sweep) moves nothing: even
+	// deleting the recording showing leaves it until its moment passes.
+	change();
+	expect(watch.result()).toEqual({ id: 'b', note: COPIED });
 	// Its moment passed, or it was clicked.
 	watch.retire();
 	expect(watch.result()).toBeUndefined();
-	// A change with no step (an edit, say) says nothing again.
+	// Nor does a change bring back a result that had its moment.
 	change();
 	expect(watch.result()).toBeUndefined();
 	// Transcribed again, it says so, and a result that reads as the last did is said.
@@ -173,21 +179,6 @@ test('an earlier recording that finishes later says nothing over a newer one', a
 	// Nor does an earlier one transcribed again.
 	step('a', TRANSCRIBING);
 	expect(watch.result()).toEqual({ id: 'b', note: FAILED });
-});
-
-test('an edit, a delete and a sweep are no step', async () => {
-	const watch = await pill();
-	step('a', COPIED);
-	step('b', COPIED);
-	// Deleting the recording showing changes nothing: it stays until its
-	// moment passes.
-	change();
-	expect(watch.result()).toEqual({ id: 'b', note: COPIED });
-
-	// Nor does a change bring back a result that had its moment.
-	watch.retire();
-	change();
-	expect(watch.result()).toBeUndefined();
 });
 
 test('a new press clears a finished result, and not a recording still being worked on', async () => {

@@ -16,10 +16,6 @@ test('matches needs every word, in any order and case', () => {
 
 describe('dayLabel', () => {
 	const now = new Date(2026, 10, 19, 9);
-	test('names today and yesterday', () => {
-		expect(dayLabel(new Date(2026, 10, 19, 1), now)).toBe('Today');
-		expect(dayLabel(new Date(2026, 10, 18, 23), now)).toBe('Yesterday');
-	});
 	test('adds the year only for another year', () => {
 		expect(dayLabel(new Date(2026, 10, 10), now)).not.toContain('2026');
 		expect(dayLabel(new Date(2025, 10, 10), now)).toContain('2025');

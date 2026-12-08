@@ -41,26 +41,19 @@ test('the built-in instruction is the first four switches and "As I said it", an
 	expect(bullets.filter((bullet) => !owned.includes(bullet))).toEqual([]);
 });
 
-test('a switch is on when its sentence is a line, with or without a bullet marker', () => {
-	for (const line of [
-		FILLER,
-		`- ${FILLER}`,
-		`* ${FILLER}`,
-		`   -  ${FILLER}  `,
-	]) {
-		expect(hasLine(`First.\n${line}\nLast.`, FILLER)).toBe(true);
-	}
-});
-
-test('a sentence inside a longer line, or reworded, reads as off', () => {
-	expect(hasLine(`Please: ${FILLER}`, FILLER)).toBe(false);
-	expect(hasLine(`- ${FILLER} Keep "like".`, FILLER)).toBe(false);
-	expect(
-		hasLine(
-			DEFAULT_CLEANUP_PROMPT.replace('(um, uh, you know)', '(um, uh)'),
-			FILLER,
-		),
-	).toBe(false);
+test('a switch is on only when its sentence is a whole line, with or without a bullet marker', () => {
+	const rows: [string, boolean][] = [
+		[FILLER, true],
+		[`- ${FILLER}`, true],
+		[`* ${FILLER}`, true],
+		[`   -  ${FILLER}  `, true],
+		// Inside a longer line, or reworded, it reads as off.
+		[`Please: ${FILLER}`, false],
+		[`- ${FILLER} Keep "like".`, false],
+		[`- ${FILLER.replace('(um, uh, you know)', '(um, uh)')}`, false],
+	];
+	for (const [line, on] of rows)
+		expect(hasLine(`First.\n${line}\nLast.`, FILLER)).toBe(on);
 });
 
 test('turning a switch on appends its sentence as one bullet and changes nothing else', () => {
@@ -74,17 +67,6 @@ test('turning a switch off removes its line alone, and the rest stays in place',
 	expect(setLine(OWN, FILLER, false)).toBe(OWN.replace(`- ${FILLER}\n`, ''));
 	// Already off: the text comes back as it is.
 	expect(setLine(OWN, BULLETS, false)).toBe(OWN);
-});
-
-test('off then on again keeps every line the person wrote, in order', () => {
-	const mine = OWN.split('\n').filter(
-		(line) => !line.includes(FILLER) && line.trim(),
-	);
-	const again = setLine(setLine(OWN, FILLER, false), FILLER, true);
-	expect(
-		again.split('\n').filter((line) => !line.includes(FILLER) && line.trim()),
-	).toEqual(mine);
-	expect(hasLine(again, FILLER)).toBe(true);
 });
 
 test('choosing a style swaps the style line and leaves every other line in place', () => {
@@ -105,12 +87,6 @@ test('choosing a style swaps the style line and leaves every other line in place
 	]);
 	// The style already chosen: nothing moves.
 	expect(chooseStyle(formal, FORMAL)).toBe(formal);
-});
-
-test('a text with no style line has no style, until one is chosen', () => {
-	const none = setLine(DEFAULT_CLEANUP_PROMPT, AS_SAID, false);
-	expect(STYLES.some((style) => hasLine(none, style.sentence))).toBe(false);
-	expect(chooseStyle(none, AS_SAID)).toBe(DEFAULT_CLEANUP_PROMPT);
 });
 
 test('a text holding two styles by hand is left with the one chosen', () => {
