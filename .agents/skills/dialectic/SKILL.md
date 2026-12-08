@@ -28,10 +28,6 @@ user’s words:
 Keep an articulation word for word from then on, and carry it into every
 stage and version that follows.
 
-Show an articulation in the form its audience will meet it: a sentence in
-its paragraph, a title on its cover, a frame at phone size. When there is a
-real choice, put the options together and vary only that choice.
-
 ## Intent · “What are we trying to understand or make?”
 
 Start with one or two sentences in a block quote: “You want to ___.” Give
@@ -63,18 +59,24 @@ it.
 When the vision is for a product or system that already exists, use
 [rethink](../rethink/SKILL.md) to imagine it afresh.
 
-## Work backward and build
+## Articulation · “What form actually makes it real?”
 
-Start with the agreed vision and ask what has to be true for it to become
-real. Then make it a piece at a time and show the user each piece. Number
-the pieces so they can point to one. If you're guessing about something,
-ask in one line before you build on it. Let what they say shape the next
-piece.
+Start from the confirmed vision and ask what has to be true for it to
+become real. Then make it a piece at a time, as much as the user can take
+in, and number the pieces so they can point to one. If you’re guessing
+about something, ask in one line before you build on it.
 
-If the user asked you to build it, carry out that work and check the
-result against the vision. Bring back decisions that would change the
-agreed experience. If the conversation gave the user what they came for,
-that can be the stopping point.
+Show each piece in the form its audience will meet it: a sentence in its
+paragraph, a title on its cover, a frame at phone size. When there’s a
+real choice, put the options together and vary only that choice. When the
+user reacts, carry what they chose into the next version and compose the
+rest yourself.
+
+If the user asked you to build it, carry out the work and check the result
+against the vision. Bring back decisions that would change the agreed
+experience. If the work turns out to mean something different, go back to
+the intent. If the conversation gave the user what they came for, that can
+be the stopping point.
 
 ## References
 
