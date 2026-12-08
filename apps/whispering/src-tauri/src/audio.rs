@@ -1,17 +1,15 @@
-//! The audio a transcription reads: a recording, named by its id, or any
-//! audio file, named by its absolute path. `servers::transcribe` and
-//! `local::transcribe_local` both take one and read it here, so the page
-//! never carries the audio and reads no file: one elsewhere on the
-//! computer is read by Rust.
+//! The audio a transcription reads: a recording the worker has, named by
+//! its id, or an audio file the `whispering` command names by its absolute
+//! path. The worker builds one; `servers::transcribe` and
+//! `local::transcribe_local` both take it and read it here.
 
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
+use crate::recordings::is_id;
 
-/// What to transcribe, as the page names it:
-/// `{ "kind": "recording", "id": ... }` or `{ "kind": "file", "path": ... }`.
-#[derive(Debug, Clone, PartialEq, Deserialize, specta::Type)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+/// What to transcribe: a recording the worker has, or a file the
+/// `whispering` command names.
+#[derive(Debug, Clone, PartialEq)]
 pub enum AudioSource {
     /// The recording `id`'s audio as the worker has it, `<id>.webm` in
     /// `working/`.
@@ -29,7 +27,7 @@ impl AudioSource {
         working: impl FnOnce() -> Result<PathBuf, String>,
     ) -> Result<PathBuf, String> {
         match self {
-            Self::Recording { id } if is_bare_name(id) => Ok(working()?.join(format!("{id}.webm"))),
+            Self::Recording { id } if is_id(id) => Ok(working()?.join(format!("{id}.webm"))),
             Self::Recording { id } => Err(format!("{id:?} is not a recording")),
             Self::File { path } if !Path::new(path).is_absolute() => {
                 Err(format!("{path:?} is not an absolute path"))
@@ -59,15 +57,6 @@ impl AudioSource {
             (Self::File { .. }, _) => format!("{} could not be read: {error}", path.display()),
         })
     }
-}
-
-/// Whether `id` names a file in `working/` and nothing outside it:
-/// letters, digits, `-` and `_` only.
-pub fn is_bare_name(id: &str) -> bool {
-    !id.is_empty()
-        && id
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
 }
 
 /// The media type a server is told the file at `path` holds, from its
@@ -102,14 +91,6 @@ mod tests {
     fn file(path: &str) -> AudioSource {
         AudioSource::File {
             path: path.to_string(),
-        }
-    }
-
-    #[test]
-    fn a_recording_id_is_a_bare_name() {
-        assert!(is_bare_name("2026-10-30T22-41-05-123Z-k3x9a2f8"));
-        for refused in ["", "../a", "a/b", "a.webm", "a b"] {
-            assert!(!is_bare_name(refused), "{refused}");
         }
     }
 
@@ -161,21 +142,6 @@ mod tests {
         assert_eq!(
             source.read(&gone),
             Err(format!("{} is not there.", gone.display()))
-        );
-    }
-
-    #[test]
-    fn the_page_names_a_source_by_kind() {
-        let source: AudioSource =
-            serde_json::from_str(r#"{ "kind": "file", "path": "/a/talk.m4a" }"#).unwrap();
-        assert_eq!(source, file("/a/talk.m4a"));
-        let source: AudioSource =
-            serde_json::from_str(r#"{ "kind": "recording", "id": "2026-a" }"#).unwrap();
-        assert_eq!(
-            source,
-            AudioSource::Recording {
-                id: "2026-a".to_string()
-            }
         );
     }
 
