@@ -11,12 +11,22 @@ one is right.
 
 Explain things in plain English throughout.
 
-An articulation gives an idea a form the user can examine. The user can
-often recognize what is right or missing before they can put it into
-words. They might recognize the idea itself or point to a phrase,
-example, or detail they want to keep. Carry those choices through the
-intent, the vision, and the work that follows. Preserve selected wording
-exactly.
+## Recognition and resonance
+
+An articulation is a specific way of saying or showing something that the
+user has signed off on: an idea, a phrase, an example, a detail. In one
+user’s words:
+
+**Recognition**
+
+> Sometimes you give me a way of saying something that I’m trying to say, and I go, “Yeah, that’s it.” Or “That’s right.” I might never have come up with those words myself, but as soon as I hear them, I recognize the thought as mine.
+
+**Resonance**
+
+> Sometimes a specific way of saying something just hits me. I might need a while to figure out why those words did it, but by then I already know I want to hear them again. That’s what I mean by resonance.
+
+Keep an articulation word for word from then on, and carry it into every
+stage and version that follows.
 
 Show an articulation in the form its audience will meet it: a sentence in
 its paragraph, a title on its cover, a frame at phone size. When there is a
