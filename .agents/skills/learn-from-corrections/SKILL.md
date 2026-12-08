@@ -82,8 +82,7 @@ relevant change and its effect.
 
 Keep comparison inputs consistent, distinguish illustrative responses from
 actual runs, and check a materially different request for transfer or regression.
-Use skills-and-instructions' [comparison method](../skills-and-instructions/SKILL.md#keep-what-earns-its-place)
-when designing behavioral comparisons. Report what remains unmeasured; success
+Report what remains unmeasured; success
 on the motivating exchange alone does not establish improved accuracy.
 
 Judge improvement by whether future agents can avoid the same misunderstanding
