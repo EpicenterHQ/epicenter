@@ -6,9 +6,12 @@
 //! Rust alone reads and writes the file. The page reads through
 //! `settings_read` and changes through `settings_update`, which merges the
 //! keys it is given into the file and writes through a temporary file
-//! renamed over it, so a crash mid-write leaves the old file whole. Before
-//! the next update starts it holds the shortcuts the file names now
-//! (`shortcuts.rs`).
+//! renamed over it, so a crash mid-write leaves the old file whole. Then it
+//! holds the shortcuts the file names, read again from the disk, so they
+//! follow the last write to land (`shortcuts.rs`). Nothing makes updates take
+//! turns: two in the same instant both read the file before either writes,
+//! and the last to write wins. The setting the other changed flips back on
+//! screen, and setting it again keeps it.
 //!
 //! No key is ever missing from what a read answers. A file that is not
 //! there reads as every default, and each key is checked on its own, so a
@@ -24,7 +27,6 @@
 
 use std::num::NonZeroU32;
 use std::path::Path;
-use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -35,10 +37,6 @@ use crate::shortcuts::Shortcuts;
 
 /// The settings' file in the app's data directory.
 const FILE: &str = "settings.json";
-
-/// One update reads, merges, writes and holds the shortcuts written before
-/// the next starts, so the shortcuts held are those of the last write.
-static WRITING: Mutex<()> = Mutex::new(());
 
 /// What `settings.json` holds, every key at its value or its default.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
@@ -72,7 +70,7 @@ pub struct Settings {
     /// Play a sound when recording starts and stops.
     #[serde(rename = "output.sounds")]
     pub output_sounds: bool,
-    /// Older recordings and transcripts are deleted after the next recording and when the app opens. Leave it empty to keep them all.
+    /// Older recordings and transcripts are deleted when this is chosen and when the app opens. Leave it empty to keep them all.
     #[serde(rename = "recordings.keepDays")]
     pub recordings_keep_days: Option<NonZeroU32>,
     /// Send each transcript to the cleanup model.
@@ -282,18 +280,17 @@ pub async fn settings_update<R: Runtime>(
     in_data(app, move |data| update(data, change.0, &shortcuts)).await
 }
 
-/// One update, start to finish: the file written, and the shortcuts it
-/// names now held, from the very settings written.
+/// One update: the file written, then the shortcuts the file names held,
+/// read from the disk again rather than from the settings just written, so
+/// of two updates at once the shortcuts follow the last write to land, as
+/// the file does.
 fn update(
     data: &Path,
     change: Map<String, Value>,
     shortcuts: &Shortcuts,
 ) -> Result<Settings, String> {
-    let _writing = WRITING
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let written = Settings::update(data, change)?;
-    shortcuts.settings(&written);
+    shortcuts.reread(|| Settings::read(data));
     Ok(written)
 }
 
@@ -346,6 +343,14 @@ mod tests {
         let bad = change(json!({ "shortcut.toggle": "Alt+KeyB", "output.sound": true }));
         update(dir.path(), bad, &shortcuts).unwrap_err();
         assert_eq!(keyboard.held(), ["Alt+KeyA"]);
+
+        // Another update's write lands after this one's: what is held is
+        // what the file says, not what this update wrote.
+        let later = change(json!({ "shortcut.toggle": "Alt+KeyD" }));
+        Settings::update(dir.path(), later).unwrap();
+        shortcuts.reread(|| Settings::read(dir.path()));
+        assert_eq!(keyboard.held(), ["Alt+KeyD"]);
+        assert_eq!(file(&dir)["shortcut.toggle"], "Alt+KeyD");
     }
 
     #[test]
@@ -515,7 +520,32 @@ mod tests {
         assert_eq!(held["output.paste"], json!(true));
         assert_eq!(held["microphone"], json!(null));
         assert_eq!(held["theme"], json!("dark"));
-        assert!(!dir.path().join("settings.json.tmp").exists());
+        // Nothing of the writes is left beside it.
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    /// Updates do not take turns: two at once may lose one's change, which
+    /// flips back on screen. Neither loses what the file held, or the file.
+    #[test]
+    fn updates_at_once_keep_the_file_whole_and_its_unknown_keys() {
+        let dir = folder(r#"{"theme": "dark"}"#);
+        let changes = [
+            json!({ "output.sounds": true }),
+            json!({ "output.paste": true }),
+            json!({ "cleanup.enabled": true }),
+            json!({ "recordings.keepDays": 7 }),
+        ];
+        std::thread::scope(|scope| {
+            for _ in 0..10 {
+                for one in &changes {
+                    scope.spawn(|| Settings::update(dir.path(), change(one.clone())).unwrap());
+                }
+            }
+        });
+        let held = file(&dir);
+        assert_eq!(held["theme"], json!("dark"));
+        assert_eq!(held.as_object().unwrap().len(), defaults().len() + 1);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
     #[test]

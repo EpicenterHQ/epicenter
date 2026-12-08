@@ -2,7 +2,9 @@
 //! front matter, and the transcribed text as the body. This is the one
 //! place a note is read or written, and `Recording` is the one definition of
 //! its front matter; TypeScript gets the type from here
-//! (`src/lib/bindings.gen.ts`).
+//! (`src/lib/bindings.gen.ts`). A note says only how a recording ended: the
+//! worker (`worker.rs`) writes it once, in `working/`, before it moves the
+//! pair into `recordings/`, and what it is doing meanwhile is never on disk.
 //!
 //! ```txt
 //! ---
@@ -17,14 +19,11 @@
 //! Each front matter line is `key: <JSON>`, as `@epicenter/core` writes one,
 //! so no YAML is read. A read never fails on what a note holds: front
 //! matter that is a `Recording` reads as it, and any other (a note written
-//! before there was a `status`, or one damaged since) reads as `copied`
-//! with whatever length and original it states. A write replaces the note
-//! through a temporary file renamed over it, so a crash mid-write leaves
-//! the old note whole, and keeps every front matter line it does not own,
-//! so a key someone added by hand stays. `update` is the write that refuses
-//! a note that is gone, so a recording deleted while the worker has it is
-//! never brought back. The worker (`worker.rs`) calls all of these under
-//! its one lock on the folder.
+//! before there was a `status`, one an older Whispering left `transcribing`,
+//! or one damaged since) reads as `copied` with whatever length and original
+//! it states. A write replaces the note through a temporary file renamed
+//! over it, so a crash mid-write leaves the old note whole, and keeps every
+//! front matter line it does not own, so a key someone added by hand stays.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -33,6 +32,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::files;
+use crate::worker::Step;
 
 /// A note's front matter: what became of the recording, by `status`.
 ///
@@ -46,10 +46,6 @@ use crate::files;
     rename_all_fields = "camelCase"
 )]
 pub enum Recording {
-    /// With the model or the server.
-    Transcribing { duration_ms: u32 },
-    /// With the cleanup model; the body is the text before cleanup.
-    Cleaning { duration_ms: u32 },
     /// The text was pasted where the person was typing.
     Pasted {
         duration_ms: u32,
@@ -91,18 +87,11 @@ impl Recording {
     /// How long the audio plays.
     pub fn duration_ms(&self) -> u32 {
         match self {
-            Self::Transcribing { duration_ms }
-            | Self::Cleaning { duration_ms }
-            | Self::Pasted { duration_ms, .. }
+            Self::Pasted { duration_ms, .. }
             | Self::Copied { duration_ms, .. }
             | Self::Kept { duration_ms, .. }
             | Self::Failed { duration_ms, .. } => *duration_ms,
         }
-    }
-
-    /// Whether the note says the recording is being worked on.
-    pub fn is_busy(&self) -> bool {
-        matches!(self, Self::Transcribing { .. } | Self::Cleaning { .. })
     }
 }
 
@@ -127,9 +116,6 @@ pub enum Problem {
     NoSpeech,
     /// Neither a model on this computer nor a server is set up.
     NoTranscriber,
-    /// Whispering stopped before the recording was finished; the body holds
-    /// whatever text there was.
-    Interrupted,
     /// The model or the server answered an error.
     NotTranscribed,
     /// The server refused the API key.
@@ -184,57 +170,26 @@ pub fn read(dir: &Path, ids: &[String]) -> Result<Vec<Note>, String> {
 /// front matter lines of the note there that are not a recording's own. A
 /// note that is not there is made.
 pub fn write(dir: &Path, id: &str, recording: &Recording, text: &str) -> Result<(), String> {
-    rewrite(dir, id, recording, Some(text), true).map_err(|refused| match refused {
-        NotUpdated::Gone => unreachable!("a write makes a missing note"),
-        NotUpdated::Failed(message) => message,
-    })
+    update(dir, id, recording, Some(text))
 }
 
-/// Why `update` wrote nothing.
-#[derive(Debug, PartialEq)]
-pub enum NotUpdated {
-    /// The note is not there: the recording was deleted, and stays deleted.
-    Gone,
-    /// The note could not be read or written; the message says why.
-    Failed(String),
-}
-
-/// Write `recording` over the front matter of the note of `id` in `dir`,
-/// with `text` as its body, or the body it has when `text` is None. Unlike
-/// `write`, it refuses a note that is not there, so a recording deleted
-/// while it is worked on is never brought back.
+/// The one way a note is written: `recording` as its front matter, the
+/// lines it holds under any other key after it, and `text` or, when that is
+/// None, the body it has. A note that is not there is made.
 pub fn update(
     dir: &Path,
     id: &str,
     recording: &Recording,
     text: Option<&str>,
-) -> Result<(), NotUpdated> {
-    rewrite(dir, id, recording, text, false)
-}
-
-/// The one way a note is written: `recording` as its front matter, the
-/// lines it holds under any other key after it, and `text` or the body it
-/// has. A missing note is made only when `create` says so.
-fn rewrite(
-    dir: &Path,
-    id: &str,
-    recording: &Recording,
-    text: Option<&str>,
-    create: bool,
-) -> Result<(), NotUpdated> {
+) -> Result<(), String> {
     if !is_id(id) {
-        return Err(NotUpdated::Failed(format!(
-            "{id:?} is not a recording's id"
-        )));
+        return Err(format!("{id:?} is not a recording's id"));
     }
-    let failed = |error: std::io::Error| {
-        NotUpdated::Failed(format!("{id}.md could not be written: {error}"))
-    };
+    let failed = |error: std::io::Error| format!("{id}.md could not be written: {error}");
     let path = dir.join(format!("{id}.md"));
     let old = match std::fs::read(&path) {
         Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound && create => String::new(),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Err(NotUpdated::Gone),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(error) => return Err(failed(error)),
     };
     let (front, body) = split(&old);
@@ -244,27 +199,28 @@ fn rewrite(
         .collect();
     let text = text.unwrap_or(body);
     std::fs::create_dir_all(dir).map_err(failed)?;
-    // The temporary `<id>.md.tmp` has two extensions, so no listing of
+    // The temporary `<id>.md.<n>.tmp` ends in `.tmp`, so no listing of
     // notes and audio shows it.
     files::replace(&path, render(recording, &added, text).as_bytes()).map_err(failed)
 }
 
-/// Delete the recording `id` in `dir`: its audio, then its note, so a
-/// delete that fails part way never leaves audio with no note, which a
-/// later write would give a note again. A file that is already gone is no
-/// error.
-pub fn remove(dir: &Path, id: &str) -> Result<(), String> {
+/// Delete the files of the recording `id` in `dir` with `extensions`, in
+/// order (its audio before its note). One already gone is no error.
+/// Answers whether any was there.
+pub fn remove(dir: &Path, id: &str, extensions: &[&str]) -> Result<bool, String> {
     if !is_id(id) {
         return Err(format!("{id:?} is not a recording's id"));
     }
-    for name in [format!("{id}.webm"), format!("{id}.md")] {
+    let mut found = false;
+    for extension in extensions {
+        let name = format!("{id}.{extension}");
         match std::fs::remove_file(dir.join(&name)) {
-            Ok(()) => {}
+            Ok(()) => found = true,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => return Err(format!("{name} could not be deleted: {error}")),
         }
     }
-    Ok(())
+    Ok(found)
 }
 
 /// A recording as it appears in the list.
@@ -273,8 +229,10 @@ pub struct Listed {
     pub id: String,
     /// Milliseconds since 1970, from the id. Null for ids without a time.
     pub at: Option<i64>,
-    /// The note's front matter. Null for audio whose note was never written.
-    pub note: Option<Recording>,
+    /// The note's front matter, or `transcribing` while it is transcribed
+    /// again (`Folder::list` in `worker.rs`). Null for audio whose note was
+    /// never written.
+    pub note: Option<Step>,
     /// The transcribed text: the note's body, empty when there is none.
     pub text: String,
     /// Whether its audio, `<id>.webm`, is there.
@@ -330,7 +288,7 @@ pub fn list(dir: &Path) -> Result<Vec<Listed>, String> {
             let note = notes.remove(&id);
             Listed {
                 at: recorded_at(&id),
-                note: note.as_ref().map(|note| note.recording.clone()),
+                note: note.as_ref().map(|note| Step::Ended(note.recording.clone())),
                 text: note.map(|note| note.text).unwrap_or_default(),
                 id,
                 audio,
@@ -555,8 +513,6 @@ mod tests {
     /// One recording of every status, with and without each optional field.
     fn every_status() -> Vec<(Recording, &'static str)> {
         vec![
-            (Recording::Transcribing { duration_ms: 4200 }, ""),
-            (Recording::Cleaning { duration_ms: 4200 }, TEXT),
             (
                 Recording::Pasted {
                     duration_ms: 4200,
@@ -604,8 +560,8 @@ mod tests {
             (
                 Recording::Kept {
                     duration_ms: 900,
-                    problem: Problem::Interrupted,
-                    reason: None,
+                    problem: Problem::NoTranscriber,
+                    reason: Some("No server is set".into()),
                 },
                 TEXT,
             ),
@@ -663,9 +619,14 @@ mod tests {
                 "---\nstatus: \"copied\"\ndurationMs: 4200\noriginal: \"remind me\"\nproblem: \"NotPasted\"\nreason: \"macOS has not allowed pasting\"\n---\n{TEXT}\n"
             )
         );
+        let kept = Recording::Kept {
+            duration_ms: 7,
+            problem: Problem::NoSpeech,
+            reason: None,
+        };
         assert_eq!(
-            render(&Recording::Transcribing { duration_ms: 7 }, &[], ""),
-            "---\nstatus: \"transcribing\"\ndurationMs: 7\n---\n"
+            render(&kept, &[], ""),
+            "---\nstatus: \"kept\"\ndurationMs: 7\nproblem: \"NoSpeech\"\n---\n"
         );
     }
 
@@ -756,7 +717,7 @@ mod tests {
     #[test]
     fn refuses_to_write_an_id_that_is_not_one_plain_name() {
         let dir = tempfile::tempdir().unwrap();
-        let recording = Recording::Transcribing { duration_ms: 1 };
+        let recording = copied(1, None);
         for id in ["../secret", "/etc/passwd", "a/b", "a.md", ".hidden", ""] {
             assert!(write(dir.path(), id, &recording, "").is_err(), "{id}");
         }
@@ -764,22 +725,44 @@ mod tests {
     }
 
     #[test]
-    fn an_update_refuses_a_note_that_was_deleted_and_keeps_the_body_when_asked() {
+    fn an_update_keeps_the_body_when_asked_and_makes_a_missing_note() {
         let dir = tempfile::tempdir().unwrap();
-        let transcribing = Recording::Transcribing { duration_ms: 5 };
+        let failed = Recording::Failed {
+            duration_ms: 5,
+            problem: Problem::NotTranscribed,
+            reason: "The server answered 500".into(),
+        };
+        update(dir.path(), "a", &failed, None).unwrap();
         assert_eq!(
-            update(dir.path(), "a", &transcribing, Some("text")),
-            Err(NotUpdated::Gone)
+            read(dir.path(), &["a".to_string()]).unwrap().remove(0).text,
+            ""
         );
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
 
-        write(dir.path(), "a", &copied(5, None), "the old text").unwrap();
-        update(dir.path(), "a", &transcribing, None).unwrap();
-        let note = read(dir.path(), &["a".to_string()]).unwrap().remove(0);
+        write(dir.path(), "b", &copied(5, None), "the old text").unwrap();
+        update(dir.path(), "b", &failed, None).unwrap();
+        let note = read(dir.path(), &["b".to_string()]).unwrap().remove(0);
         assert_eq!(
             (note.recording, note.text.as_str()),
-            (transcribing, "the old text")
+            (failed, "the old text")
         );
+    }
+
+    /// An older Whispering wrote `transcribing` and `cleaning` while it
+    /// worked, and `Interrupted` after a quit: such a note reads as copied,
+    /// with its length and text.
+    #[test]
+    fn a_note_an_older_whispering_left_unfinished_reads_as_copied() {
+        for front in [
+            "status: \"transcribing\"\ndurationMs: 900",
+            "status: \"cleaning\"\ndurationMs: 900",
+            "status: \"kept\"\ndurationMs: 900\nproblem: \"Interrupted\"",
+        ] {
+            assert_eq!(
+                parse(&format!("---\n{front}\n---\nthe text before cleanup\n")),
+                (copied(900, None), "the text before cleanup".into()),
+                "{front}"
+            );
+        }
     }
 
     #[test]
@@ -790,7 +773,7 @@ mod tests {
         std::fs::write(dir.path().join("a.webm"), "audio").unwrap();
         let timed = "2026-10-30T22-41-05-123Z-k3x9a2f8";
         write(dir.path(), timed, &copied(1, None), "").unwrap();
-        for stray in ["notes copy.md", "c.md.tmp", "d.txt", ".hidden.md"] {
+        for stray in ["notes copy.md", "c.md.0.tmp", "d.txt", ".hidden.md"] {
             std::fs::write(dir.path().join(stray), "stray").unwrap();
         }
         let listed = list(dir.path()).unwrap();
@@ -800,7 +783,7 @@ mod tests {
                 Listed {
                     id: timed.into(),
                     at: Some(1_793_400_065_123),
-                    note: Some(copied(1, None)),
+                    note: Some(Step::Ended(copied(1, None))),
                     text: String::new(),
                     audio: false,
                 },
@@ -814,7 +797,7 @@ mod tests {
                 Listed {
                     id: "b".into(),
                     at: None,
-                    note: Some(copied(5, None)),
+                    note: Some(Step::Ended(copied(5, None))),
                     text: "hello".into(),
                     audio: true,
                 },
@@ -824,15 +807,16 @@ mod tests {
     }
 
     #[test]
-    fn deleting_a_recording_removes_its_note_and_audio_whichever_are_there() {
+    fn deleting_a_recording_removes_its_note_and_audio_whichever_are_there_and_says_if_any_was() {
         let dir = tempfile::tempdir().unwrap();
+        let both = ["webm", "md"];
         write(dir.path(), "a", &copied(5, None), "hello").unwrap();
         std::fs::write(dir.path().join("a.webm"), "audio").unwrap();
         std::fs::write(dir.path().join("b.webm"), "audio").unwrap();
-        remove(dir.path(), "a").unwrap();
-        remove(dir.path(), "b").unwrap();
-        remove(dir.path(), "never").unwrap();
-        assert!(remove(dir.path(), "../a").is_err());
+        assert_eq!(remove(dir.path(), "a", &both), Ok(true));
+        assert_eq!(remove(dir.path(), "b", &both), Ok(true));
+        assert_eq!(remove(dir.path(), "never", &both), Ok(false));
+        assert!(remove(dir.path(), "../a", &both).is_err());
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     }
 

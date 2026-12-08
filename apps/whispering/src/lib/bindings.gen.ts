@@ -16,32 +16,28 @@ export const commands = {
 	/**  Show Whispering's folder in the system's file manager. */
 	filesReveal: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("files_reveal", undefined, options)),
 	/**
-	 *  Every recording, oldest first, with its time, current status, text and
-	 *  whether its audio is there.
+	 *  Every finished recording, oldest first, with its time, current status,
+	 *  text and whether its audio is there.
 	 */
 	recordingsList: (options?: InvokeOptions) => typedError<Listed_Serialize[], string>(__TAURI_INVOKE("recordings_list", undefined, options)),
 	/**  Copy the newest recording's text, or say why there is none to copy. */
 	recordingCopyLatest: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_copy_latest", undefined, options)),
 	/**
 	 *  Transcribe the saved recording `id` again (`Worker::again`). What the
-	 *  try comes to is its note; an error is a refusal, which left the note as
-	 *  it was.
+	 *  try comes to is its note; an error is a refusal, which left it as it
+	 *  was.
 	 */
 	recordingTranscribe: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_transcribe", { id }, options)),
 	/**
 	 *  Replace the text of the recording `id` with a person's own. Only the
-	 *  text changes. Refused while the recording is being transcribed, and for
-	 *  one that was deleted.
+	 *  text changes.
 	 */
 	recordingEdit: (id: string, text: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_edit", { id, text }, options)),
-	/**
-	 *  Delete the recording `id`, note and audio. One being transcribed is
-	 *  cancelled: nothing of it goes out, and its note does not come back.
-	 */
+	/**  Delete the recording `id`, note and audio. */
 	recordingDelete: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_delete", { id }, options)),
 	/**
-	 *  Delete every recording made more than `keep_days` days ago, note and
-	 *  audio, but one still queued or being transcribed. Answers how many went.
+	 *  Delete every finished recording made more than `keep_days` days ago,
+	 *  note and audio. Answers how many went.
 	 */
 	recordingsDeleteOlder: (keepDays: number, options?: InvokeOptions) => typedError<number, string>(__TAURI_INVOKE("recordings_delete_older", { keepDays }, options)),
 	/**
@@ -76,11 +72,6 @@ export const commands = {
 	 *  The window follows the route, so one that is no path here is dropped.
 	 */
 	mainShow: (href: string | null, options?: InvokeOptions) => __TAURI_INVOKE<void>("main_show", { href }, options),
-	/**
-	 *  Let every shortcut go while `on`, so the window can read a key press as
-	 *  a new one. A window that loads again resumes them ([`resume`]).
-	 */
-	shortcutsPause: (on: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("shortcuts_pause", { on }, options)),
 	/**  What dictation still needs now; empty when everything is set. */
 	needsList: (options?: InvokeOptions) => typedError<Need[], string>(__TAURI_INVOKE("needs_list", undefined, options)),
 	/**  Whether the system opens Whispering at login. */
@@ -91,8 +82,9 @@ export const commands = {
 	microphoneRead: (options?: InvokeOptions) => __TAURI_INVOKE<Microphone_Serialize>("microphone_read", undefined, options),
 	/**
 	 *  Press the microphone (`Engine::press`): start, stop, toggle or cancel.
-	 *  Answers once it is listening or idle, with the recording's id. An error
-	 *  is a press that left no recording with a note.
+	 *  Answers with the recording's id once it is listening or idle, or at once
+	 *  for a press ignored while it opens or closes. An error is a press that
+	 *  left no recording handed over.
 	 */
 	microphonePress: (press: Press, options?: InvokeOptions) => typedError<Pressed_Serialize, NotRecorded_Serialize>(__TAURI_INVOKE("microphone_press", { press }, options)),
 	/**
@@ -145,8 +137,12 @@ export type Listed_Deserialize = {
 	id: string,
 	/**  Milliseconds since 1970, from the id. Null for ids without a time. */
 	at?: number | null,
-	/**  The note's front matter. Null for audio whose note was never written. */
-	note?: Recording_Deserialize | null,
+	/**
+	 *  The note's front matter, or `transcribing` while it is transcribed
+	 *  again (`Folder::list` in `worker.rs`). Null for audio whose note was
+	 *  never written.
+	 */
+	note?: Step_Deserialize | null,
 	/**  The transcribed text: the note's body, empty when there is none. */
 	text: string,
 	/**  Whether its audio, `<id>.webm`, is there. */
@@ -158,8 +154,12 @@ export type Listed_Serialize = {
 	id: string,
 	/**  Milliseconds since 1970, from the id. Null for ids without a time. */
 	at: number | null,
-	/**  The note's front matter. Null for audio whose note was never written. */
-	note: Recording_Serialize | null,
+	/**
+	 *  The note's front matter, or `transcribing` while it is transcribed
+	 *  again (`Folder::list` in `worker.rs`). Null for audio whose note was
+	 *  never written.
+	 */
+	note: Step_Serialize | null,
 	/**  The transcribed text: the note's body, empty when there is none. */
 	text: string,
 	/**  Whether its audio, `<id>.webm`, is there. */
@@ -174,13 +174,13 @@ export type Microphone_Deserialize =
 /**  Closed. */
 { kind: "idle";
 /**
- *  Why the last press left no recording with a note, when it did.
+ *  Why the last press left no recording handed over, when it did.
  *  No note can say it, so this does, until the next recording opens.
  */
 failure?: NotRecorded_Deserialize | null } |
 /**
- *  Asking for access and opening the device. Only a cancel or a stop
- *  changes anything here: it gives up on the recording.
+ *  Asking for access and opening the device. A press here changes
+ *  nothing.
  */
 { kind: "opening" } |
 /**  Recording. */
@@ -195,7 +195,7 @@ startedAt: number;
 level: number;
 /**  Whether only silence has arrived for the last few seconds. */
 silent: boolean } |
-/**  Finishing the file and writing its note. A press here changes nothing. */
+/**  Finishing the file and handing it over. A press here changes nothing. */
 { kind: "closing" };
 
 /**  The microphone. */
@@ -203,13 +203,13 @@ export type Microphone_Serialize =
 /**  Closed. */
 { kind: "idle";
 /**
- *  Why the last press left no recording with a note, when it did.
+ *  Why the last press left no recording handed over, when it did.
  *  No note can say it, so this does, until the next recording opens.
  */
 failure: NotRecorded_Serialize | null } |
 /**
- *  Asking for access and opening the device. Only a cancel or a stop
- *  changes anything here: it gives up on the recording.
+ *  Asking for access and opening the device. A press here changes
+ *  nothing.
  */
 { kind: "opening" } |
 /**  Recording. */
@@ -224,7 +224,7 @@ startedAt: number;
 level: number;
 /**  Whether only silence has arrived for the last few seconds. */
 silent: boolean } |
-/**  Finishing the file and writing its note. A press here changes nothing. */
+/**  Finishing the file and handing it over. A press here changes nothing. */
 { kind: "closing" };
 
 /**  One thing missing. The page's words and fix links are keyed by `need`. */
@@ -249,7 +249,7 @@ export type Need =
 /**  Paste at the cursor is on, and macOS has not allowed it. */
 { need: "accessibility" };
 
-/**  A failure no note says: a press that left no recording with a note. */
+/**  A failure no note says: a press that left no recording handed over. */
 export type NotRecorded = NotRecorded_Serialize | NotRecorded_Deserialize;
 
 export type NotRecordedName =
@@ -260,10 +260,13 @@ export type NotRecordedName =
 "NoMicrophone" |
 /**  The microphone did not open. */
 "NotStarted" |
-/**  The recording's note could not be written. Its audio is kept. */
+/**
+ *  The recording could not be handed over to the worker. Its audio is
+ *  kept, and listed from the next launch, to transcribe.
+ */
 "NotSaved";
 
-/**  A failure no note says: a press that left no recording with a note. */
+/**  A failure no note says: a press that left no recording handed over. */
 export type NotRecorded_Deserialize = {
 	name: NotRecordedName,
 	/**  The cause's own message. */
@@ -272,7 +275,7 @@ export type NotRecorded_Deserialize = {
 	ended?: Ended | null,
 };
 
-/**  A failure no note says: a press that left no recording with a note. */
+/**  A failure no note says: a press that left no recording handed over. */
 export type NotRecorded_Serialize = {
 	name: NotRecordedName,
 	/**  The cause's own message. */
@@ -283,35 +286,31 @@ export type NotRecorded_Serialize = {
 
 /**  What a window or the `whispering` command asks of the microphone. */
 export type Press =
-/**
- *  Start recording; one under way goes on. Refused while the last one
- *  is still closing.
- */
+/**  Start recording; one under way goes on. */
 "start" |
 /**
- *  Stop and keep the recording under way, or give up on one that is
- *  still opening. It never starts one, so a Stop that lands just after
- *  a recording ended does nothing.
+ *  Stop and keep the recording under way. It never starts one, so a
+ *  Stop that lands just after a recording ended does nothing.
  */
 "stop" |
 /**  Start recording, or stop and keep it. */
 "toggle" |
-/**  Stop and throw away what was recorded, or give up on opening. */
+/**  Stop and throw away what was recorded. */
 "cancel";
 
 /**
- *  What a press is answered, once the microphone is listening or idle:
- *  whether it records now, and the id of the recording this press started,
- *  or stopped and handed to the worker. A press that kept nothing, or found
- *  nothing to stop, has no id.
+ *  What a press is answered: whether it records now, and the id of the
+ *  recording this press started, or stopped and handed to the worker. A
+ *  press that kept nothing, found nothing to stop, or was ignored while the
+ *  microphone opened or closed, has no id.
  */
 export type Pressed = Pressed_Serialize | Pressed_Deserialize;
 
 /**
- *  What a press is answered, once the microphone is listening or idle:
- *  whether it records now, and the id of the recording this press started,
- *  or stopped and handed to the worker. A press that kept nothing, or found
- *  nothing to stop, has no id.
+ *  What a press is answered: whether it records now, and the id of the
+ *  recording this press started, or stopped and handed to the worker. A
+ *  press that kept nothing, found nothing to stop, or was ignored while the
+ *  microphone opened or closed, has no id.
  */
 export type Pressed_Deserialize = {
 	recording: boolean,
@@ -319,10 +318,10 @@ export type Pressed_Deserialize = {
 };
 
 /**
- *  What a press is answered, once the microphone is listening or idle:
- *  whether it records now, and the id of the recording this press started,
- *  or stopped and handed to the worker. A press that kept nothing, or found
- *  nothing to stop, has no id.
+ *  What a press is answered: whether it records now, and the id of the
+ *  recording this press started, or stopped and handed to the worker. A
+ *  press that kept nothing, found nothing to stop, or was ignored while the
+ *  microphone opened or closed, has no id.
  */
 export type Pressed_Serialize = {
 	recording: boolean,
@@ -351,11 +350,6 @@ export type Problem =
 "NoSpeech" |
 /**  Neither a model on this computer nor a server is set up. */
 "NoTranscriber" |
-/**
- *  Whispering stopped before the recording was finished; the body holds
- *  whatever text there was.
- */
-"Interrupted" |
 /**  The model or the server answered an error. */
 "NotTranscribed" |
 /**  The server refused the API key. */
@@ -364,6 +358,16 @@ export type Problem =
 "NoModel" |
 /**  The clipboard refused the text, which the body holds. */
 "NotCopied";
+
+/**
+ *  What a recording is doing while the worker has it. It is said to the
+ *  windows and never written: a note says only how a recording ended.
+ */
+export type Progress =
+/**  With the model or the server, or waiting its turn for them. */
+{ status: "transcribing"; durationMs: number } |
+/**  With the cleanup model. */
+{ status: "cleaning"; durationMs: number };
 
 /**
  *  Which transcriber is in use. The file keeps both filled in, so a switch
@@ -397,13 +401,11 @@ export type RecordingChanged = RecordingChanged_Serialize | RecordingChanged_Des
 export type RecordingChanged_Deserialize = {
 	id?: string | null,
 	/**
-	 *  What the worker just wrote to its note, when this is a step of a
-	 *  new recording or of a retry: the pill shows it. Null for every other change
-	 *  (an edit, a delete, a sweep, what a launch marks interrupted).
+	 *  What the recording is doing, or how it ended, when this is a step of
+	 *  a new recording or of a retry: the pill shows it. Null for every
+	 *  other change (an edit, a delete, a sweep).
 	 */
-	note?: Recording_Deserialize | null,
-	/**  Whether the recording was deleted. */
-	gone: boolean,
+	note?: Step_Deserialize | null,
 };
 
 /**
@@ -413,13 +415,11 @@ export type RecordingChanged_Deserialize = {
 export type RecordingChanged_Serialize = {
 	id: string | null,
 	/**
-	 *  What the worker just wrote to its note, when this is a step of a
-	 *  new recording or of a retry: the pill shows it. Null for every other change
-	 *  (an edit, a delete, a sweep, what a launch marks interrupted).
+	 *  What the recording is doing, or how it ended, when this is a step of
+	 *  a new recording or of a retry: the pill shows it. Null for every
+	 *  other change (an edit, a delete, a sweep).
 	 */
-	note: Recording_Serialize | null,
-	/**  Whether the recording was deleted. */
-	gone: boolean,
+	note: Step_Serialize | null,
 };
 
 /**
@@ -430,10 +430,6 @@ export type RecordingChanged_Serialize = {
  *  or the system. The status says whether and how the person got the text.
  */
 export type Recording_Deserialize =
-/**  With the model or the server. */
-{ status: "transcribing"; durationMs: number } |
-/**  With the cleanup model; the body is the text before cleanup. */
-{ status: "cleaning"; durationMs: number } |
 /**  The text was pasted where the person was typing. */
 { status: "pasted"; durationMs: number;
 /**  The server's own words, when the text is no longer those. */
@@ -455,10 +451,6 @@ original?: string | null; problem?: Problem | null; reason?: string | null } |
  *  or the system. The status says whether and how the person got the text.
  */
 export type Recording_Serialize =
-/**  With the model or the server. */
-{ status: "transcribing"; durationMs: number } |
-/**  With the cleanup model; the body is the text before cleanup. */
-{ status: "cleaning"; durationMs: number } |
 /**  The text was pasted where the person was typing. */
 { status: "pasted"; durationMs: number;
 /**  The server's own words, when the text is no longer those. */
@@ -497,7 +489,7 @@ export type Settings_Deserialize = {
 	"output.pauseMedia": boolean,
 	/**  Play a sound when recording starts and stops. */
 	"output.sounds": boolean,
-	/**  Older recordings and transcripts are deleted after the next recording and when the app opens. Leave it empty to keep them all. */
+	/**  Older recordings and transcripts are deleted when this is chosen and when the app opens. Leave it empty to keep them all. */
 	"recordings.keepDays"?: number | null,
 	/**  Send each transcript to the cleanup model. */
 	"cleanup.enabled": boolean,
@@ -529,7 +521,7 @@ export type Settings_Serialize = {
 	"output.pauseMedia": boolean,
 	/**  Play a sound when recording starts and stops. */
 	"output.sounds": boolean,
-	/**  Older recordings and transcripts are deleted after the next recording and when the app opens. Leave it empty to keep them all. */
+	/**  Older recordings and transcripts are deleted when this is chosen and when the app opens. Leave it empty to keep them all. */
 	"recordings.keepDays": number | null,
 	/**  Send each transcript to the cleanup model. */
 	"cleanup.enabled": boolean,
@@ -538,6 +530,24 @@ export type Settings_Serialize = {
 	/**  The chat model that cleans up transcripts. */
 	"cleanup.model": string,
 };
+
+/**
+ *  A step of a recording as the pill shows it: under way, or how it ended,
+ *  in the shape a note's front matter has.
+ */
+export type Step = Step_Serialize | Step_Deserialize;
+
+/**
+ *  A step of a recording as the pill shows it: under way, or how it ended,
+ *  in the shape a note's front matter has.
+ */
+export type Step_Deserialize = Progress | Recording_Deserialize;
+
+/**
+ *  A step of a recording as the pill shows it: under way, or how it ended,
+ *  in the shape a note's front matter has.
+ */
+export type Step_Serialize = Progress | Recording_Serialize;
 
 /**
  *  A text file a person edits in the folder, by the name it has there.

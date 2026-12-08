@@ -44,15 +44,12 @@ const send = (event: string, payload: unknown) => {
 /** Send the page the microphone as Rust would. */
 const say = (microphone: Microphone) => send(MICROPHONE, microphone);
 
-/** Say the worker wrote `note` to the recording `id`: a step of a recording or a retry. */
+/** Say the recording `id` is now `note`: a step of a recording or a retry, under way or ended. */
 const step = (id: string, note: Recording) =>
-	send(RECORDINGS_CHANGED, { id, note, gone: false });
-/** Say the recording `id` changed some other way: an edit, a cancelled recording's audio, the worker done. */
+	send(RECORDINGS_CHANGED, { id, note });
+/** Say the recording `id` changed some other way: an edit or a delete, say. */
 const change = (id: string | null) =>
-	send(RECORDINGS_CHANGED, { id, note: null, gone: false });
-/** Say the recording `id` was deleted. */
-const gone = (id: string) =>
-	send(RECORDINGS_CHANGED, { id, note: null, gone: true });
+	send(RECORDINGS_CHANGED, { id, note: null });
 
 const TRANSCRIBING: Recording = { status: 'transcribing', durationMs: 1000 };
 const COPIED: Recording = { status: 'copied', durationMs: 1000 };
@@ -180,15 +177,15 @@ test('an earlier recording that finishes later says nothing over a newer one', a
 	expect(watch.result()).toEqual({ id: 'b', note: FAILED });
 });
 
-test('the recording showing deleted, nothing takes its place, and an edit is no step', async () => {
+test('an edit, a delete and a sweep are no step', async () => {
 	const watch = await pill();
 	step('a', COPIED);
 	step('b', COPIED);
-	// Deleting another recording changes nothing.
-	gone('a');
+	// Deleting a recording changes nothing: the one showing stays until
+	// its moment passes.
+	change('a');
+	change('b');
 	expect(watch.result()).toEqual({ id: 'b', note: COPIED });
-	gone('b');
-	expect(watch.result()).toBeUndefined();
 
 	step('c', COPIED);
 	watch.retire();

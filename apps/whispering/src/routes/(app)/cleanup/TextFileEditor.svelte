@@ -11,9 +11,7 @@
 	box shows and replace it, which is written at once.
 
 	Once typed in, the box shows what was typed (`draft`) and no longer the
-	file, so a write read back never replaces newer typing. Writes reach
-	Rust one at a time, in the order made (the `textFiles` scope in
-	`queries.ts`), so the last one is what the file holds.
+	file. Writes take no turns: the last one saved is what the file holds.
 -->
 <script lang="ts">
 	import { Button } from '#lib/components/ui/button/index.ts';

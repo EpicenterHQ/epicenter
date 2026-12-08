@@ -1,9 +1,11 @@
 /**
  * What became of a recording, in words. A recording's note says it as a
  * `Recording` (its status, and the one problem it met; defined in Rust,
- * `recordings.rs`), and `showResult` is the one place that puts one into
- * words: the pill and the main window both draw from it, so neither can
- * say something the other does not.
+ * `recordings.rs`); while the worker has it, Rust says what it is doing on
+ * `recordings-changed` in the same shape (`Progress`, never written). And
+ * `showResult` is the one place that puts either into words: the pill and
+ * the main window both draw from it, so neither can say something the
+ * other does not.
  *
  * A press that left no recording with a note (the microphone would not
  * open, or the note could not be written) has no note to say it: Rust says
@@ -19,6 +21,7 @@ import type {
 	NotRecorded,
 	NotRecordedName,
 	Problem,
+	Progress,
 	Recording_Serialize,
 } from './bindings.gen.ts';
 import { sectionHref } from './settings-sections.ts';
@@ -38,13 +41,20 @@ type Readable<R> = R extends unknown
 	: never;
 
 /**
- * A note's front matter as Rust writes it, by `status`. A screen reads
- * `original`, `problem` or `reason` without asking the status first.
+ * A note's front matter as Rust writes it, by `status`, or what a recording
+ * is doing while the worker has it (`transcribing`, `cleaning`), which no
+ * note says. A screen reads `original`, `problem` or `reason` without
+ * asking the status first.
  */
-export type Recording = Readable<Recording_Serialize>;
+export type Recording = Readable<Recording_Serialize | Progress>;
 
-/** A recording as Rust lists it, its note read as a `Recording`. */
-export type Listed = Listed_Serialize & { note: Recording | null };
+/**
+ * A recording as Rust lists it, its note read as a `Recording`: an
+ * outcome, or `transcribing` while it is transcribed again.
+ */
+export type Listed = Omit<Listed_Serialize, 'note'> & {
+	note: Recording | null;
+};
 
 export type Status = Recording['status'];
 
@@ -111,10 +121,6 @@ const PROBLEM: Record<
 	NoTranscriber: {
 		detail: 'No transcription server is set.',
 		fix: SERVER_SETTINGS,
-	},
-	Interrupted: {
-		label: 'Interrupted',
-		detail: 'Whispering closed before it finished.',
 	},
 	NotTranscribed: {},
 	NoKey: { label: 'Needs a key', fix: SERVER_SETTINGS },

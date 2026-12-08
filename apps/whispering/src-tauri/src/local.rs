@@ -51,7 +51,7 @@ pub async fn transcribe_local<R: Runtime>(
     language: Option<String>,
 ) -> Result<Transcript, LocalError> {
     let path = source
-        .path(|| files::recordings_dir(&app))
+        .path(|| files::working_dir(&app))
         .map_err(|message| LocalError::NoAudio { message })?;
     let data = files::data_dir(&app).map_err(|message| LocalError::NoAudio { message })?;
     let cache = model_cache(&app).map_err(|message| LocalError::Failed { message })?;

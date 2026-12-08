@@ -97,7 +97,7 @@
 			title: 'Delete this recording?',
 			description: "Its audio and transcript are deleted from this app's data folder.",
 			confirm: { text: 'Delete', variant: 'destructive' },
-			// Deleting a recording being transcribed cancels it (`worker.rs`).
+			// Refused while it is transcribed again (`worker.rs`), which the toast says.
 			onConfirm: async () => {
 				const deleted = await runMutation(queryClient, recordingsMutations.delete, { id: recording.id });
 				if (deleted.error) return toastOnError(deleted, 'Could not delete the recording');

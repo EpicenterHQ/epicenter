@@ -1,7 +1,8 @@
 <!--
 	Settings' Storage section. Where the recordings are, how many, how much room
 	they take, and how long they are kept. Keeping fewer days deletes the
-	older recordings at once, so it asks first and says how many. The folder
+	older recordings at once, so it asks first and says how many; after
+	that, Rust deletes what has grown old each time the app opens. The folder
 	opens in the file manager.
 -->
 <script lang="ts">
@@ -68,7 +69,7 @@
 		if (old === 0) return void keep(days);
 		confirmationDialog.open({
 			title: `Delete ${old.toLocaleString()} ${old === 1 ? 'recording' : 'recordings'}?`,
-			description: `Keeping ${days} days deletes every recording older than that now, audio and text, and each one as it reaches that age. This cannot be undone.`,
+			description: `Keeping ${days} days deletes every recording older than that now, audio and text, and each one that has reached that age when Whispering opens. This cannot be undone.`,
 			confirm: { text: 'Delete them', variant: 'destructive' },
 			onConfirm: () => keep(days),
 		});
@@ -89,7 +90,7 @@
 	</SettingsRow>
 	<SettingsRow
 		label="Keep recordings"
-		description="Older ones are deleted, audio and text, after each recording and when Whispering opens."
+		description="Older ones are deleted, audio and text, when you choose this and each time Whispering opens."
 		for="keep"
 	>
 		<Select.Root type="single" value={keepValue} onValueChange={choose}>

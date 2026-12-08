@@ -13,7 +13,8 @@ use serde::Deserialize;
 #[derive(Debug, Clone, PartialEq, Deserialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum AudioSource {
-    /// The recording `id`'s audio, `<id>.webm` in `recordings/`.
+    /// The recording `id`'s audio as the worker has it, `<id>.webm` in
+    /// `working/`.
     Recording { id: String },
     /// The audio file at `path`, which must be absolute: the app's working
     /// folder is not the caller's, so a relative path means nothing here.
@@ -21,16 +22,14 @@ pub enum AudioSource {
 }
 
 impl AudioSource {
-    /// The file this audio is in, given the `recordings` folder, or the
+    /// The file this audio is in, given the `working` folder, or the
     /// sentence that says why it names none.
     pub fn path(
         &self,
-        recordings: impl FnOnce() -> Result<PathBuf, String>,
+        working: impl FnOnce() -> Result<PathBuf, String>,
     ) -> Result<PathBuf, String> {
         match self {
-            Self::Recording { id } if is_bare_name(id) => {
-                Ok(recordings()?.join(format!("{id}.webm")))
-            }
+            Self::Recording { id } if is_bare_name(id) => Ok(working()?.join(format!("{id}.webm"))),
             Self::Recording { id } => Err(format!("{id:?} is not a recording")),
             Self::File { path } if !Path::new(path).is_absolute() => {
                 Err(format!("{path:?} is not an absolute path"))
@@ -62,7 +61,7 @@ impl AudioSource {
     }
 }
 
-/// Whether `id` names a file in `recordings/` and nothing outside it:
+/// Whether `id` names a file in `working/` and nothing outside it:
 /// letters, digits, `-` and `_` only.
 pub fn is_bare_name(id: &str) -> bool {
     !id.is_empty()
@@ -96,8 +95,8 @@ const NOT_AUDIO: &str = "application/octet-stream";
 mod tests {
     use super::*;
 
-    fn recordings() -> Result<PathBuf, String> {
-        Ok(PathBuf::from("/data/recordings"))
+    fn working() -> Result<PathBuf, String> {
+        Ok(PathBuf::from("/data/working"))
     }
 
     fn file(path: &str) -> AudioSource {
@@ -115,27 +114,27 @@ mod tests {
     }
 
     #[test]
-    fn a_recording_is_its_webm_in_the_recordings_folder() {
+    fn a_recording_is_its_webm_in_the_working_folder() {
         let source = AudioSource::Recording {
             id: "2026-a".to_string(),
         };
         assert_eq!(
-            source.path(recordings),
-            Ok(PathBuf::from("/data/recordings/2026-a.webm"))
+            source.path(working),
+            Ok(PathBuf::from("/data/working/2026-a.webm"))
         );
         let outside = AudioSource::Recording {
             id: "../settings".to_string(),
         };
-        assert!(outside.path(recordings).is_err());
+        assert!(outside.path(working).is_err());
     }
 
     #[test]
     fn a_file_must_be_named_by_an_absolute_path() {
         let absolute = std::env::temp_dir().join("talk.m4a");
         let absolute = absolute.to_str().unwrap();
-        assert_eq!(file(absolute).path(recordings), Ok(PathBuf::from(absolute)));
+        assert_eq!(file(absolute).path(working), Ok(PathBuf::from(absolute)));
         for relative in ["talk.m4a", "./talk.m4a", "../talk.m4a", ""] {
-            assert!(file(relative).path(recordings).is_err(), "{relative:?}");
+            assert!(file(relative).path(working).is_err(), "{relative:?}");
         }
     }
 
@@ -147,7 +146,7 @@ mod tests {
             "/a/notes.txt",
             "/a/b.",
         ] {
-            assert!(file(refused).path(recordings).is_err(), "{refused}");
+            assert!(file(refused).path(working).is_err(), "{refused}");
         }
     }
 
