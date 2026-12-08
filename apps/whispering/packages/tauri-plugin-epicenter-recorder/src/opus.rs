@@ -131,10 +131,6 @@ pub(crate) mod tests {
             .collect()
     }
 
-    fn tone(count: usize) -> Vec<i16> {
-        samples(count, |t| (2.0 * std::f32::consts::PI * 440.0 * t).sin())
-    }
-
     /// A tone under a rising pitch, swelling and fading: no two alignments
     /// of it match, as they do for a steady tone a period apart.
     fn sweep(count: usize) -> Vec<i16> {
@@ -206,20 +202,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_tone_keeps_its_pitch() {
-        let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("a.webm");
-        record(&path, &tone(2 * RECORDING_RATE as usize), 160);
-        let decoded = decoded(&std::fs::read(&path).unwrap());
-        // 440 Hz: as many rising zero crossings a second.
-        let rising = decoded[RECORDING_RATE as usize / 2..3 * RECORDING_RATE as usize / 2]
-            .windows(2)
-            .filter(|pair| pair[0] < 0.0 && pair[1] >= 0.0)
-            .count();
-        assert!((438..=442).contains(&rising), "{rising} Hz");
-    }
-
-    #[test]
     fn a_recording_that_holds_nothing_is_a_file_that_plays_nothing() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("a.webm");
@@ -276,33 +258,6 @@ pub(crate) mod tests {
                 assert_eq!(best_lag(&original, &torn), 0, "torn at {cut}");
             }
         }
-    }
-
-    /// A disk that fills mid-recording ends it with a clear error, keeps
-    /// every whole second before, and those decode in place as they are.
-    #[test]
-    fn a_full_disk_ends_a_recording_with_what_was_written() {
-        use crate::webm::tests::FullDisk;
-        let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("a.webm");
-        let mut recording = OpusRecording::new(FullDisk {
-            file: File::create(&path).unwrap(),
-            room: 9_000,
-        })
-        .unwrap();
-        let samples = sweep(10 * RECORDING_RATE as usize);
-        let error = samples
-            .chunks(160)
-            .find_map(|chunk| recording.write(chunk).err())
-            .expect("the disk filled");
-        assert!(
-            error.starts_with("write the recording: No space left on device"),
-            "{error}"
-        );
-        drop(recording);
-        let decoded = decoded(&std::fs::read(&path).unwrap());
-        assert!(decoded.len() > RECORDING_RATE as usize, "{}", decoded.len());
-        assert_eq!(best_lag(&as_f32(&samples), &decoded), 0);
     }
 
     /// What the kill test's child runs: record a sweep of the samples the

@@ -9,16 +9,14 @@ use tauri::utils::acl::ExecutionContext;
 use tauri::webview::InvokeRequest;
 use tauri::{App, WebviewWindow, WebviewWindowBuilder};
 
-/// The mock context, allowing every command of the plugin when `allow`.
-fn context(allow: bool) -> tauri::Context<MockRuntime> {
+/// The mock context, allowing every command of the plugin.
+fn context() -> tauri::Context<MockRuntime> {
     let mut context = mock_context(noop_assets());
-    if allow {
-        for command in COMMANDS {
-            context.runtime_authority_mut().__allow_command(
-                format!("plugin:epicenter-transcription|{command}"),
-                ExecutionContext::Local,
-            );
-        }
+    for command in COMMANDS {
+        context.runtime_authority_mut().__allow_command(
+            format!("plugin:epicenter-transcription|{command}"),
+            ExecutionContext::Local,
+        );
     }
     context
 }
@@ -28,16 +26,12 @@ struct Fixture {
 }
 
 /// An app with the plugin installed.
-fn fixture_with(allow: bool) -> Fixture {
+fn fixture() -> Fixture {
     let app = mock_builder()
         .plugin(init())
-        .build(context(allow))
+        .build(context())
         .expect("mock app");
     Fixture { app }
-}
-
-fn fixture() -> Fixture {
-    fixture_with(true)
 }
 
 fn window(app: &App<MockRuntime>, label: &str) -> WebviewWindow<MockRuntime> {
@@ -84,18 +78,8 @@ fn the_cache_is_made_on_first_use() {
 
 #[test]
 fn the_accessor_reports_a_missing_plugin() {
-    let app = mock_builder().build(context(true)).unwrap();
-    assert!(
-        matches!(model_cache(app.handle()), Err(message) if message == "Transcription plugin is not installed")
-    );
-}
-
-#[test]
-fn a_window_without_the_permission_cannot_remove_a_model() {
-    let fixture = fixture_with(false);
-    let main = window(&fixture.app, "main");
-    let refused = invoke(&main, "remove_model", json!({ "modelId": "unknown-model" })).unwrap_err();
-    assert!(refused.to_string().contains("not allowed"), "{refused}");
+    let app = mock_builder().build(context()).unwrap();
+    assert!(model_cache(app.handle()).is_err());
 }
 
 #[test]

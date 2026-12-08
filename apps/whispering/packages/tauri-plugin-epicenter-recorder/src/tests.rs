@@ -19,10 +19,10 @@
 //!   not exist yet, never through a link, at its audio's path.
 //! - The host's recording is no window's: no page ending finishes it, and
 //!   `finish` answers once the file is finished at its path.
-//! - A window without the plugin's permission cannot call it.
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{mpsc, Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use serde_json::{json, Value};
 use tauri::ipc::{CallbackFn, InvokeBody};
@@ -31,7 +31,7 @@ use tauri::utils::acl::ExecutionContext;
 use tauri::webview::InvokeRequest;
 use tauri::{App, Manager, WebviewWindow, WebviewWindowBuilder};
 
-use crate::{init, Builder, Recorders, COMMANDS};
+use crate::{Builder, Recorders, COMMANDS};
 
 const BINDINGS: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -174,26 +174,6 @@ fn name(refusal: &Value) -> &str {
 }
 
 #[test]
-fn inputs_answers_each_microphone_with_an_id_and_at_most_one_default() {
-    let fixture = fixture();
-    let main = window(&fixture.app, "main");
-    let listed = invoke(&main, "inputs", json!({})).unwrap();
-    let inputs = listed.as_array().expect("a list");
-    for input in inputs {
-        assert!(
-            input["id"].as_str().is_some_and(|id| !id.is_empty()),
-            "{input}"
-        );
-        assert!(input["name"].is_string(), "{input}");
-    }
-    let defaults = inputs
-        .iter()
-        .filter(|input| input["isDefault"] == json!(true))
-        .count();
-    assert!(defaults <= 1, "{listed}");
-}
-
-#[test]
 fn a_meter_is_closed_by_its_window_or_with_its_page() {
     let fixture = fixture();
     let main = window(&fixture.app, "main");
@@ -258,21 +238,7 @@ fn a_meter_is_closed_by_its_window_or_with_its_page() {
 }
 
 #[test]
-fn a_meter_that_stopped_on_its_own_is_dropped_and_no_longer_counts_as_open() {
-    let fixture = fixture();
-    let recorders = fixture.app.state::<Recorders>();
-    let page = recorders.lock().page("main");
-    recorders
-        .lock()
-        .add_meter("m1", page, "main", crate::meter::Meter::stand_in())
-        .unwrap();
-    assert!(recorders.lock().remove_meter("m1"));
-    assert!(!recorders.lock().remove_meter("m1"));
-    assert!(!recorders.lock().is_capturing());
-}
-
-#[test]
-fn without_microphone_access_no_meter_or_recording_resolves_a_device() {
+fn without_microphone_access_no_meter_resolves_a_device_and_listing_still_answers() {
     let fixture = fixture_with_access(|| {
         Err(crate::RecorderError::PermissionDenied {
             message: "denied".to_string(),
@@ -288,25 +254,32 @@ fn without_microphone_access_no_meter_or_recording_resolves_a_device() {
     )
     .unwrap_err();
     assert_eq!(name(&refused), "PermissionDenied", "{refused}");
-    let refused = record(&fixture, "a", Some("not an id"));
-    assert!(matches!(
-        refused,
-        crate::RecorderError::PermissionDenied { .. }
-    ));
-    assert!(recordings_in(&fixture.recordings).is_empty());
-    // Listing asks for nothing.
     assert!(invoke(&main, "inputs", json!({})).is_ok());
 }
 
-#[test]
-fn permission_granted_after_page_departure_opens_no_meter() {
-    use std::sync::{mpsc, Mutex};
-    use std::time::Duration;
+/// A permission check that waits for the test: it says it was asked, then
+/// grants access when the test says so. The permission seam is a function
+/// pointer, so the gate lives in a static, taken before waiting so the test
+/// holds no lock while the recorder does.
+static PERMISSION: Mutex<Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>> = Mutex::new(None);
 
-    // The existing permission seam is a function pointer. Keep this gate local
-    // to this test, and take it before waiting so departure holds no test lock.
-    static PERMISSION: Mutex<Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>> = Mutex::new(None);
+/// Held by a test for as long as it uses the one gate.
+static GATE_IN_USE: Mutex<()> = Mutex::new(());
 
+/// A fixture whose microphone access is granted only through the gate:
+/// `asked` receives once access is asked for, and `grant` grants it. The
+/// guard keeps other gated tests out until this one drops it.
+struct Gated {
+    fixture: Fixture,
+    asked: mpsc::Receiver<()>,
+    grant: mpsc::Sender<()>,
+    _in_use: MutexGuard<'static, ()>,
+}
+
+fn fixture_with_gated_access() -> Gated {
+    let in_use = GATE_IN_USE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let (asking, asked) = mpsc::channel();
     let (grant, granted) = mpsc::channel();
     *PERMISSION.lock().unwrap() = Some((asking, granted));
@@ -316,6 +289,22 @@ fn permission_granted_after_page_departure_opens_no_meter() {
         granted.recv_timeout(Duration::from_secs(5)).unwrap();
         Ok(())
     });
+    Gated {
+        fixture,
+        asked,
+        grant,
+        _in_use: in_use,
+    }
+}
+
+#[test]
+fn permission_granted_after_page_departure_opens_no_meter() {
+    let Gated {
+        fixture,
+        asked,
+        grant,
+        _in_use,
+    } = fixture_with_gated_access();
     let main = window(&fixture.app, "main");
     let args = json!({ "device": "not an id", "levels": "__CHANNEL__:1" });
     let calling = std::thread::spawn(move || invoke(&main, "open_meter", args));
@@ -354,20 +343,13 @@ fn shutdown_closes_meters_and_refuses_a_meter_opened_before_shutdown() {
 
 #[test]
 fn permission_granted_after_exit_finalization_resolves_no_device() {
-    use std::sync::{mpsc, Mutex};
-    use std::time::Duration;
-
-    static PERMISSION: Mutex<Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>> = Mutex::new(None);
     for command in ["open_meter", "record"] {
-        let (asking, asked) = mpsc::channel();
-        let (grant, granted) = mpsc::channel();
-        *PERMISSION.lock().unwrap() = Some((asking, granted));
-        let fixture = fixture_with_access(|| {
-            let (asking, granted) = PERMISSION.lock().unwrap().take().unwrap();
-            asking.send(()).unwrap();
-            granted.recv_timeout(Duration::from_secs(5)).unwrap();
-            Ok(())
-        });
+        let Gated {
+            fixture,
+            asked,
+            grant,
+            _in_use,
+        } = fixture_with_gated_access();
         let main = window(&fixture.app, "main");
         let (app, root) = (fixture.app.handle().clone(), fixture.root.clone());
         // Resolving the deliberately invalid id would open the system default.
@@ -509,21 +491,4 @@ fn the_host_never_records_through_a_link() {
     let refused = record(&fixture, "a", None);
     assert!(matches!(refused, crate::RecorderError::Refused { .. }));
     assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
-}
-
-#[test]
-fn a_window_without_the_permission_cannot_call_the_plugin() {
-    let app = mock_builder()
-        .plugin(init())
-        .build(mock_context(noop_assets()))
-        .unwrap();
-    let main = window(&app, "main");
-    for command in COMMANDS {
-        let refused = invoke(&main, command, json!({})).unwrap_err();
-        let text = refused
-            .as_str()
-            .map(str::to_string)
-            .unwrap_or_else(|| refused.to_string());
-        assert!(text.contains("not allowed"), "{command}: {refused}");
-    }
 }

@@ -27,42 +27,31 @@ fn fixture_bytes(name: &str) -> Vec<u8> {
     std::fs::read(&path).unwrap_or_else(|e| panic!("read fixture {}: {e}", path.display()))
 }
 
-fn assert_decodes_to_expected(name: &str) {
-    let bytes = fixture_bytes(name);
-    let samples = decode_to_pcm16k_mono(&bytes).unwrap_or_else(|e| panic!("decode {name}: {e}"));
-    let diff = samples.len().abs_diff(EXPECTED_SAMPLES);
-    assert!(
-        diff <= SAMPLE_COUNT_SLACK,
-        "decoded {} samples from {name}, expected ~{EXPECTED_SAMPLES} (off by {diff})",
-        samples.len(),
-    );
-    // Sanity: the file is a 0.5-amplitude sine, so the samples should
-    // actually contain audio rather than silence.
-    let peak = samples.iter().fold(0.0f32, |acc, &s| acc.max(s.abs()));
-    assert!(
-        peak > 0.1,
-        "fixture {name} decoded to near-silence (peak {peak})"
-    );
-}
-
 #[test]
-fn decodes_mp3_fixture() {
-    assert_decodes_to_expected("sine_440_2s.mp3");
-}
-
-#[test]
-fn decodes_m4a_aac_fixture() {
-    assert_decodes_to_expected("sine_440_2s.m4a");
-}
-
-#[test]
-fn decodes_webm_opus_fixture() {
-    assert_decodes_to_expected("sine_440_2s.webm");
-}
-
-#[test]
-fn decodes_ogg_opus_fixture() {
-    assert_decodes_to_expected("sine_440_2s.opus");
+fn each_container_decodes_to_its_two_seconds_of_audio() {
+    for name in [
+        "sine_440_2s.mp3",
+        "sine_440_2s.m4a",
+        "sine_440_2s.webm",
+        "sine_440_2s.opus",
+    ] {
+        let bytes = fixture_bytes(name);
+        let samples =
+            decode_to_pcm16k_mono(&bytes).unwrap_or_else(|e| panic!("decode {name}: {e}"));
+        let diff = samples.len().abs_diff(EXPECTED_SAMPLES);
+        assert!(
+            diff <= SAMPLE_COUNT_SLACK,
+            "decoded {} samples from {name}, expected ~{EXPECTED_SAMPLES} (off by {diff})",
+            samples.len(),
+        );
+        // Sanity: the file is a 0.5-amplitude sine, so the samples should
+        // actually contain audio rather than silence.
+        let peak = samples.iter().fold(0.0f32, |acc, &s| acc.max(s.abs()));
+        assert!(
+            peak > 0.1,
+            "fixture {name} decoded to near-silence (peak {peak})"
+        );
+    }
 }
 
 /// An EBML variable-length integer at `at` and its length, its marker kept

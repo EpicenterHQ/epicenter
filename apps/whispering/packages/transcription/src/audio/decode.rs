@@ -463,30 +463,6 @@ mod tests {
         assert_eq!(samples.len(), secs * rate as usize);
     }
 
-    #[test]
-    fn downmixes_and_resamples_48k_stereo_wav_to_16k_mono() {
-        let secs = 1;
-        let in_rate = 48_000;
-        let bytes = make_wav(secs * in_rate as usize, 2, in_rate, |i, c| {
-            // Different content per channel exercises the downmix.
-            if c == 0 {
-                sine_at(i, 440.0, in_rate)
-            } else {
-                sine_at(i, 880.0, in_rate)
-            }
-        });
-
-        let samples = decode_to_pcm16k_mono(&bytes).expect("decode");
-
-        let expected = secs * TARGET_RATE as usize;
-        // Resampler's fixed-chunk tail trimming gets us within a frame.
-        assert!(
-            samples.len().abs_diff(expected) <= 1,
-            "expected ~{expected} samples, got {}",
-            samples.len(),
-        );
-    }
-
     /// Ogg Opus as `opusenc` writes it (RFC 7845): `OpusHead`, `OpusTags`,
     /// 20 ms packets about a second to a page, and the last page's granule
     /// position stating where the stream ends, before its last packet does.
@@ -600,43 +576,38 @@ mod tests {
         );
     }
 
+    /// A 48 kHz stereo WAV is its channels' average at 16 kHz: decoding,
+    /// downmixing and resampling it matches resampling that average directly,
+    /// within i16 quantization noise.
     #[test]
-    fn decode_then_resample_matches_direct_resample_within_quantization_noise() {
-        // Verify the WAV decode + stereo downmix do not perturb samples
-        // beyond i16 quantization noise. We compare two paths that both
-        // end in the same `resample_mono`:
-        //   path A: WAV bytes -> decode_to_pcm16k_mono
-        //   path B: analytical mono sine -> resample_mono
-        // The legacy hound + rubato Tier 2 pipeline is gone, so this is
-        // an internal consistency check (decode+downmix is the identity
-        // on equal-channel stereo modulo quantization), not an old-vs-new
-        // pipeline comparison.
+    fn a_48k_stereo_wav_decodes_to_its_channels_average_at_16k() {
         let in_rate = 48_000;
         let secs = 1;
-        let bytes = make_wav(secs * in_rate as usize, 2, in_rate, |i, _| {
-            // Identical L/R channels so the downmix average equals the
-            // single-channel sine, making the comparison clean.
-            sine_at(i, 220.0, in_rate)
-        });
+        // Different content per channel exercises the downmix.
+        let channel = |i: usize, c: u16| sine_at(i, [440.0, 880.0][c as usize], in_rate);
+        let bytes = make_wav(secs * in_rate as usize, 2, in_rate, channel);
 
-        let new_samples = decode_to_pcm16k_mono(&bytes).expect("decode");
+        let decoded = decode_to_pcm16k_mono(&bytes).expect("decode");
 
-        let mono: Vec<f32> = (0..secs * in_rate as usize)
-            .map(|i| sine_at(i, 220.0, in_rate))
+        let average: Vec<f32> = (0..secs * in_rate as usize)
+            .map(|i| (channel(i, 0) + channel(i, 1)) / 2.0)
             .collect();
-        let expected = resample_mono(mono, in_rate, TARGET_RATE).expect("resample");
+        let expected = resample_mono(average, in_rate, TARGET_RATE).expect("resample");
+        // Resampler's fixed-chunk tail trimming gets us within a frame.
+        assert!(
+            decoded.len().abs_diff(secs * TARGET_RATE as usize) <= 1,
+            "expected ~{} samples, got {}",
+            secs * TARGET_RATE as usize,
+            decoded.len(),
+        );
 
-        let len = new_samples.len().min(expected.len());
+        let len = decoded.len().min(expected.len());
         // Ignore the first/last few samples where the resampler's edge
         // ringing on the quantization step amplifies above the noise floor.
         let pad = 32;
-        let mut max_diff = 0.0f32;
-        for i in pad..(len - pad) {
-            let d = (new_samples[i] - expected[i]).abs();
-            if d > max_diff {
-                max_diff = d;
-            }
-        }
+        let max_diff = (pad..len - pad)
+            .map(|i| (decoded[i] - expected[i]).abs())
+            .fold(0.0f32, f32::max);
         // i16 quantization noise floor is ~1/32768 ≈ 3e-5; allow a small
         // multiple for the resampler smearing the quantization.
         assert!(max_diff < 1e-3, "max diff {max_diff} exceeded tolerance");

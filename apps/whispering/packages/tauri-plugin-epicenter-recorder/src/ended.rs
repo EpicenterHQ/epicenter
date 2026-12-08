@@ -104,60 +104,29 @@ mod tests {
     use super::*;
     use cpal::{Error as CpalError, ErrorKind};
 
-    /// The regression this module exists to prevent: plugging in headphones
-    /// mid-dictation raises `DeviceChanged`, and cpal documents the stream as
-    /// still active. Ending the recording there would be a data-loss bug that
-    /// only shows up on real hardware.
+    /// Plugging in headphones mid-dictation raises `DeviceChanged`, and cpal
+    /// documents the stream as still active: ending the recording there would
+    /// be a data-loss bug that only shows up on real hardware. A withdrawn
+    /// grant is kept apart from a vanished microphone because the recovery
+    /// differs: the microphone is present and the fix is a permission toggle.
     #[test]
-    fn survivable_stream_errors_do_not_end_the_recording() {
-        for kind in [
-            ErrorKind::DeviceChanged,
-            ErrorKind::Xrun,
-            ErrorKind::RealtimeDenied,
+    fn a_stream_error_ends_the_recording_only_when_terminal_and_says_why() {
+        use EndedReason::*;
+        for (kind, expected) in [
+            (ErrorKind::DeviceChanged, None),
+            (ErrorKind::Xrun, None),
+            (ErrorKind::RealtimeDenied, None),
+            (ErrorKind::DeviceNotAvailable, Some(DeviceDisconnected)),
+            (ErrorKind::DeviceBusy, Some(DeviceDisconnected)),
+            (ErrorKind::PermissionDenied, Some(PermissionRevoked)),
+            (ErrorKind::StreamInvalidated, Some(StreamFailed)),
+            (ErrorKind::HostUnavailable, Some(StreamFailed)),
+            (ErrorKind::ResourceExhausted, Some(StreamFailed)),
+            (ErrorKind::BackendError, Some(StreamFailed)),
+            (ErrorKind::UnsupportedConfig, Some(StreamFailed)),
+            (ErrorKind::Other, Some(StreamFailed)),
         ] {
-            assert_eq!(
-                classify(&CpalError::new(kind)),
-                None,
-                "{kind:?} must not end a recording"
-            );
-        }
-    }
-
-    #[test]
-    fn a_vanished_microphone_reads_as_disconnected() {
-        for kind in [ErrorKind::DeviceNotAvailable, ErrorKind::DeviceBusy] {
-            assert_eq!(
-                classify(&CpalError::new(kind)),
-                Some(EndedReason::DeviceDisconnected)
-            );
-        }
-    }
-
-    /// Kept apart from `DeviceDisconnected` because the recovery differs: the
-    /// microphone is present and working, and the fix is a permission toggle.
-    #[test]
-    fn a_withdrawn_grant_reads_as_permission_revoked() {
-        assert_eq!(
-            classify(&CpalError::new(ErrorKind::PermissionDenied)),
-            Some(EndedReason::PermissionRevoked)
-        );
-    }
-
-    #[test]
-    fn everything_else_terminal_collapses_to_stream_failed() {
-        for kind in [
-            ErrorKind::StreamInvalidated,
-            ErrorKind::HostUnavailable,
-            ErrorKind::ResourceExhausted,
-            ErrorKind::BackendError,
-            ErrorKind::UnsupportedConfig,
-            ErrorKind::Other,
-        ] {
-            assert_eq!(
-                classify(&CpalError::new(kind)),
-                Some(EndedReason::StreamFailed),
-                "{kind:?} should collapse to StreamFailed"
-            );
+            assert_eq!(classify(&CpalError::new(kind)), expected, "{kind:?}");
         }
     }
 

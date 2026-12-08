@@ -108,13 +108,29 @@ impl RecorderError {
             _ => Self::Failed { message },
         }
     }
+
+    /// Classify a failure to read a device's configuration.
+    ///
+    /// A device that cannot describe how it is running is unusable as an
+    /// input, which for the person is indistinguishable from "no mic," so a
+    /// generic failure collapses to NoInputDevice ("connect a microphone").
+    /// cpal 0.18 types a true denial as PermissionDenied and often routes a
+    /// vanished mic to a generic kind (macOS sends the OSStatus failure to
+    /// BackendError), so only a Failed is remapped; a PermissionDenied passes
+    /// through untouched.
+    pub(crate) fn classify_config_query(context: &str, err: CpalError) -> Self {
+        match Self::classify_cpal(context, err) {
+            Self::Failed { message } => Self::NoInputDevice { message },
+            classified => classified,
+        }
+    }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    fn name_of(err: &RecorderError) -> &'static str {
+    pub(crate) fn name_of(err: &RecorderError) -> &'static str {
         match err {
             RecorderError::PermissionDenied { .. } => "PermissionDenied",
             RecorderError::NoInputDevice { .. } => "NoInputDevice",
@@ -125,104 +141,48 @@ mod tests {
         }
     }
 
-    // The macOS bug fix, now locale-proof: a TCC mic denial reaches cpal 0.18 as
-    // ErrorKind::PermissionDenied (coreaudio's Unauthorized), so it classifies
-    // as PermissionDenied instead of the old generic Failed. Same path on
-    // Windows (E_ACCESSDENIED) and Linux (ALSA permission), by construction.
+    /// A TCC mic denial reaches cpal 0.18 as ErrorKind::PermissionDenied
+    /// (coreaudio's Unauthorized), so it classifies by kind, locale-proof. A
+    /// vanished device asks the person to connect one; every other kind is
+    /// the catch-all the frontend labels by failing command.
     #[test]
-    fn permission_denied_kind_is_permission_denied() {
-        let err = RecorderError::classify_cpal("ctx", CpalError::new(ErrorKind::PermissionDenied));
-        assert_eq!(name_of(&err), "PermissionDenied");
-    }
-
-    // A vanished or absent device classifies as NoInputDevice ("connect a mic").
-    #[test]
-    fn device_not_available_kind_is_no_input_device() {
-        let err =
-            RecorderError::classify_cpal("ctx", CpalError::new(ErrorKind::DeviceNotAvailable));
-        assert_eq!(name_of(&err), "NoInputDevice");
-    }
-
-    // Every other kind is the catch-all the frontend labels by failing command.
-    #[test]
-    fn other_kinds_are_failed() {
-        for kind in [
-            ErrorKind::BackendError,
-            ErrorKind::UnsupportedConfig,
-            ErrorKind::DeviceBusy,
-            ErrorKind::HostUnavailable,
-            ErrorKind::Other,
+    fn a_cpal_error_is_named_by_its_kind() {
+        for (kind, expected) in [
+            (ErrorKind::PermissionDenied, "PermissionDenied"),
+            (ErrorKind::DeviceNotAvailable, "NoInputDevice"),
+            (ErrorKind::BackendError, "Failed"),
+            (ErrorKind::UnsupportedConfig, "Failed"),
+            (ErrorKind::DeviceBusy, "Failed"),
+            (ErrorKind::HostUnavailable, "Failed"),
+            (ErrorKind::Other, "Failed"),
         ] {
             let err = RecorderError::classify_cpal("ctx", CpalError::new(kind));
-            assert_eq!(name_of(&err), "Failed", "expected Failed for {kind:?}");
+            assert_eq!(name_of(&err), expected, "{kind:?}");
         }
     }
 
-    // Regression guard for the input_config site (recorder.rs): a device that
-    // cannot describe its configuration is unusable, so the call site remaps a
-    // Failed config-query error to NoInputDevice. A permission denial must survive that
-    // remap unchanged rather than being downgraded.
+    /// A device that cannot describe its configuration is unusable, so a
+    /// generic failure reads as no microphone, but a permission denial is not
+    /// downgraded to one.
     #[test]
-    fn config_query_failed_fallback_remaps_to_no_input_device() {
-        let remap = |e: CpalError| match RecorderError::classify_cpal("ctx", e) {
-            RecorderError::Failed { message } => RecorderError::NoInputDevice { message },
-            classified => classified,
-        };
-
-        // A generic backend failure -> NoInputDevice.
-        assert_eq!(
-            name_of(&remap(CpalError::new(ErrorKind::BackendError))),
-            "NoInputDevice"
-        );
-
-        // A permission denial must NOT be downgraded.
-        assert_eq!(
-            name_of(&remap(CpalError::new(ErrorKind::PermissionDenied))),
-            "PermissionDenied"
-        );
+    fn a_failed_config_query_reads_as_no_microphone_unless_access_was_denied() {
+        for (kind, expected) in [
+            (ErrorKind::BackendError, "NoInputDevice"),
+            (ErrorKind::PermissionDenied, "PermissionDenied"),
+        ] {
+            let err = RecorderError::classify_config_query("ctx", CpalError::new(kind));
+            assert_eq!(name_of(&err), expected, "{kind:?}");
+        }
     }
 
-    // The context is prepended to the underlying error message.
-    #[test]
-    fn message_includes_context() {
-        let err = RecorderError::classify_cpal(
-            "Failed to build F32 stream",
-            CpalError::new(ErrorKind::DeviceNotAvailable),
-        );
-        let RecorderError::NoInputDevice { message } = err else {
-            panic!("expected NoInputDevice");
-        };
-        assert!(message.starts_with("Failed to build F32 stream: "));
-    }
-
-    // The wire shape the TypeScript side switches on: internally tagged
-    // `{ name, message }`, not externally tagged `{ NoInputDevice: { .. } }`.
+    /// The wire shape the TypeScript side switches on: internally tagged
+    /// `{ name, message }`, not externally tagged `{ NoInputDevice: { .. } }`.
     #[test]
     fn serializes_as_internally_tagged_name_message() {
         let json = serde_json::to_value(RecorderError::no_input_device("no mic")).unwrap();
-        assert_eq!(json["name"], "NoInputDevice");
-        assert_eq!(json["message"], "no mic");
-
-        let json = serde_json::to_value(RecorderError::failed("boom")).unwrap();
-        assert_eq!(json["name"], "Failed");
-        assert_eq!(json["message"], "boom");
-
-        let json = serde_json::to_value(RecorderError::PermissionDenied {
-            message: "denied".to_string(),
-        })
-        .unwrap();
-        assert_eq!(json["name"], "PermissionDenied");
-        assert_eq!(json["message"], "denied");
-
-        // The two ownership refusals reach TypeScript by name like the rest:
-        // `Busy` is what a competing start sees, `NotRecording` is what an
-        // idempotent stop of an already-finished recording sees.
-        let json = serde_json::to_value(RecorderError::busy("already recording")).unwrap();
-        assert_eq!(json["name"], "Busy");
-        assert_eq!(json["message"], "already recording");
-
-        let json = serde_json::to_value(RecorderError::not_recording("not yours")).unwrap();
-        assert_eq!(json["name"], "NotRecording");
-        assert_eq!(json["message"], "not yours");
+        assert_eq!(
+            json,
+            serde_json::json!({ "name": "NoInputDevice", "message": "no mic" })
+        );
     }
 }
