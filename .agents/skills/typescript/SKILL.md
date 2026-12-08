@@ -56,7 +56,7 @@ skill: [testing](../testing/SKILL.md).
 - When different cases require different data, model them as a discriminated union. Checking the discriminator should make the corresponding data available.
 - For Wellcrafted Results, check `error !== null` for failure.
 - Prefer `switch` over `if/else` for repeated equality comparisons against the same value. Use `default: value satisfies never` for exhaustiveness when needed.
-- Prefer `Record` lookup tables over nested ternaries for finite value mappings.
+- Prefer a `satisfies Record` lookup over nested ternaries for finite value mappings; see [record lookups](references/type-safety-and-control-flow.md#record-lookup-over-nested-ternaries).
 - Compose typed errors bottom-up. Do not filter a broad upstream error union at the boundary. See `error-handling` for Result propagation, recovery, and presentation.
 - Question silent fallbacks that hide invalid state. Preserve round-trip invariants when parsing and serializing.
 

@@ -320,6 +320,9 @@ const tooltip = ({
 
 `as const` is unnecessary here. `satisfies` already validates the shape and value types. `as const` would narrow values to literal types (`'Connected'` instead of `string`), which adds no value when the output is just rendered or passed as a string.
 
+In Svelte, the lookup keeps `$derived(...)` a single expression; keep
+`$derived.by()` for logic that needs statements.
+
 When the record is used once, inline it. When it's shared or has 5+ entries, extract to a named constant.
 
 ## Compose Errors Bottom-Up, Don't Filter Top-Down

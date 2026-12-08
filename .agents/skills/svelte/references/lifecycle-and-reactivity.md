@@ -258,61 +258,6 @@ For new APIs, expose live reads through explicit methods, following
 [typescript](../../typescript/SKILL.md). Keep existing getters and upstream
 protocols when callers rely on them.
 
-# Finite value mappings
-
-For a finite union mapped to constant labels, icons, or values, prefer a
-`satisfies Record` lookup: it declares the mapping and checks its keys.
-Use branching when cases require conditions or computation. Use template
-branches for different markup or variant-specific fields.
-
-```svelte
-<!-- Bad: nested ternary in $derived -->
-<script lang="ts">
-	const tooltip = $derived(
-		syncStatus.current === 'connected'
-			? 'Connected'
-			: syncStatus.current === 'connecting'
-				? 'Connecting...'
-				: 'Offline',
-	);
-</script>
-
-<!-- Bad: $derived.by with switch for a pure value lookup -->
-<script lang="ts">
-	const tooltip = $derived.by(() => {
-		switch (syncStatus.current) {
-			case 'connected': return 'Connected';
-			case 'connecting': return 'Connecting...';
-			case 'offline': return 'Offline';
-		}
-	});
-</script>
-
-<!-- Good: $derived with satisfies Record -->
-<script lang="ts">
-	type SyncStatus = 'connected' | 'connecting' | 'offline';
-
-	const tooltip = $derived(
-		({
-			connected: 'Connected',
-			connecting: 'Connecting...',
-			offline: 'Offline',
-		} satisfies Record<SyncStatus, string>)[syncStatus.current],
-	);
-</script>
-```
-
-Why `satisfies Record` wins:
-
-- Compile-time exhaustiveness: add a value to the union and TypeScript errors on the missing key. Nested ternaries silently fall through.
-- It's a data declaration, not control flow. The mapping is immediately visible.
-- `$derived()` stays a single expression: no need for `$derived.by()`.
-
-Reserve `$derived.by()` for multi-statement logic where you genuinely need a function body. For value lookups, keep it as `$derived()` with a record.
-
-`satisfies Record<T, string>` checks the mapping. Add `as const` when preserving
-literal value types is part of the contract.
-
 # Reactive collections
 
 Use `SvelteMap` when items have stable IDs and you need keyed lookup. Reads of
