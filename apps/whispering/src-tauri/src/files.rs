@@ -38,8 +38,8 @@ pub fn replace(path: &Path, contents: &[u8]) -> std::io::Result<()> {
     std::fs::rename(&temporary, path)
 }
 
-/// The folder in the data directory that holds each finished recording,
-/// note and audio.
+/// The folder in the data directory that holds every recording's note, and
+/// the audio of each one the worker does not have.
 pub const RECORDINGS: &str = "recordings";
 
 /// The folder in the data directory that holds what is not finished yet:

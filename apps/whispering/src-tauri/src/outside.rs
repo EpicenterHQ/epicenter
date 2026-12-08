@@ -274,7 +274,8 @@ mod tests {
             hands
         }
 
-        /// The note of `id` and its text, once it is in `recordings/`.
+        /// The note of `id` and its text, once it is written (its audio may
+        /// still be moving in beside it).
         fn note(&self, id: &str) -> Option<(Recording, String)> {
             let recordings = self.world.dir.path().join(crate::files::RECORDINGS);
             let mut notes = recordings::read(&recordings, &[id.to_string()]).unwrap();

@@ -25,9 +25,9 @@
 //! The settings are read once, when a recording starts, and ride with it:
 //! its job is sent to the worker on its channel before the rename, and the
 //! worker keeps the jobs it has been sent, by id, until it takes the
-//! recording. One it finds with none (one transcribed again, or one left by
-//! a session that quit) is read with the settings as they are then, and is
-//! copied, never pasted. Retention reads them afresh, once, at launch;
+//! recording; transcribing again sends one too, read at the click, with
+//! paste off. One it finds with none (left by a session that quit) is read
+//! with the settings as they are then, and is copied, never pasted. Retention reads them afresh, once, at launch;
 //! choosing fewer days deletes what is older then
 //! (`recordings_delete_older`).
 //!
@@ -171,15 +171,17 @@ pub struct Job {
     pub duration_ms: u32,
     /// Why the microphone ended it, when no one asked it to stop.
     pub ended: Option<Ended>,
-    /// The settings when it started recording (or, with none riding, when
-    /// the worker took it), or why they could not be read.
+    /// The settings when it started recording (or, transcribed again, when
+    /// that was asked; left by a session that ended, when the worker took
+    /// it), or why they could not be read.
     pub settings: Result<Settings, String>,
 }
 
 /// What the worker takes from its channel.
 pub enum Work {
-    /// The job of a recording about to be handed over. It is sent before
-    /// the rename, so the worker has it once it can find the file.
+    /// The job of a recording about to be handed over or taken back. It is
+    /// sent before the rename, so the worker has it once it can find the
+    /// file.
     Ride(Job),
     /// Look in `working/`: a recording was handed over or taken back.
     Nudge,
@@ -205,6 +207,9 @@ pub struct Folder {
 
 /// The answer to an edit or a delete of a recording the worker has.
 const BUSY: &str = "This recording is being transcribed. Try once it is done.";
+
+/// The answer to transcribing again a recording with no audio.
+const NO_AUDIO: &str = "This recording has no audio to transcribe.";
 
 /// The answer to an edit or a delete of a recording that is not there.
 const GONE: &str = "This recording is not in the list now: it was deleted.";
@@ -259,28 +264,32 @@ impl Folder {
         }
     }
 
+    /// The length of the saved recording `id`, from its note; 0 without one.
+    fn length(&self, id: &str) -> u32 {
+        recordings::read(&self.recordings, &[id.to_string()])
+            .ok()
+            .and_then(|mut notes| notes.pop())
+            .map_or(0, |note| note.recording.duration_ms())
+    }
+
     /// Take the saved recording `id` back to `working/` to transcribe
     /// again. Only its audio moves: its note stays in `recordings/`, with
     /// its text and status until the outcome replaces them, and the list
-    /// shows it as transcribing meanwhile (`list`). One the worker has
-    /// already (a second press) changes nothing. Refused for a recording
-    /// with no audio.
-    fn take_back(&self, id: &str) -> Result<(), String> {
-        if !recordings::is_id(id) {
-            return Err(format!("{id:?} is not a recording's id"));
-        }
-        if self.busy(id) {
-            return Ok(());
-        }
+    /// shows it as transcribing meanwhile (`list`). Refused for a
+    /// recording with no audio.
+    fn take_back(&self, id: &str, duration_ms: u32) -> Result<(), String> {
         let moved = std::fs::create_dir_all(&self.working).and_then(|()| {
             std::fs::rename(
                 Self::audio(&self.recordings, id),
                 Self::audio(&self.working, id),
             )
         });
-        self.tell(Some(id), None);
+        match moved {
+            Ok(()) => self.step(id, Progress::Transcribing { duration_ms }),
+            Err(_) => self.tell(Some(id), None),
+        }
         moved.map_err(|error| match error.kind() {
-            std::io::ErrorKind::NotFound => "This recording has no audio to transcribe.".to_string(),
+            std::io::ErrorKind::NotFound => NO_AUDIO.to_string(),
             _ => format!("The recording could not be taken back to transcribe: {error}"),
         })
     }
@@ -367,7 +376,7 @@ impl Folder {
         }
         let recording = match recordings::read(&self.recordings, &[id.to_string()])?.pop() {
             Some(note) => note.recording,
-            None if recordings::is_id(id) && Self::audio(&self.recordings, id).exists() => {
+            None if Self::audio(&self.recordings, id).exists() => {
                 Recording::Copied {
                     duration_ms: 0,
                     original: None,
@@ -387,18 +396,17 @@ impl Folder {
     /// delete that failed says the recording changed too: its audio may be
     /// gone.
     pub fn delete(&self, id: &str) -> Result<(), String> {
-        let removed = match self.busy(id) {
-            true => Err(BUSY.to_string()),
-            false => recordings::remove(&self.recordings, id)
-                .and_then(|found| found.then_some(()).ok_or_else(|| GONE.to_string())),
-        };
+        if self.busy(id) {
+            return Err(BUSY.to_string());
+        }
+        let removed = recordings::remove(&self.recordings, id);
         self.tell(Some(id), None);
-        removed
+        removed.and_then(|found| found.then_some(()).ok_or_else(|| GONE.to_string()))
     }
 
     /// The recordings made more than `keep_days` days before `now`
-    /// (milliseconds since 1970): what retention deletes. Only names are
-    /// read, and none the worker has is among them.
+    /// (milliseconds since 1970): what retention deletes. Their age is read
+    /// from their names, and none the worker has is among them.
     fn older(&self, keep_days: u32, now: i64) -> Result<Vec<String>, String> {
         if keep_days == 0 {
             return Err("Recordings are kept for at least one day.".to_string());
@@ -511,7 +519,7 @@ pub async fn run<H: Hands>(
     sweep(&folder, &hands).await;
     // The job of each recording sent this session, by id, until it is taken.
     let mut riding = HashMap::new();
-    // A recording whose files could not be moved into `recordings/` is not
+    // A recording whose audio could not be moved into `recordings/` is not
     // taken again this session, so it is never transcribed over and over;
     // the next launch finishes it.
     let mut stuck = HashSet::new();
@@ -581,16 +589,12 @@ async fn sweep<H: Hands>(folder: &Arc<Folder>, hands: &Arc<H>) {
     }
 }
 
-/// The job of a recording found in `working/` with none riding with it:
-/// one transcribed again, or one a session that ended left there. It has
-/// the settings as they are now, and is copied, never pasted, since the
-/// person may be in another app by now. Its length is its note's, when it
-/// has one.
+/// The job of a recording found in `working/` with none riding with it,
+/// left by a session that ended: the settings as they are now, and copied,
+/// never pasted, since the person is somewhere else by now. Its length is
+/// its note's, when it has one.
 fn leftover<H: Hands>(folder: &Folder, hands: &H, id: &str) -> Job {
-    let duration_ms = recordings::read(&folder.recordings, &[id.to_string()])
-        .ok()
-        .and_then(|mut notes| notes.pop())
-        .map_or(0, |note| note.recording.duration_ms());
+    let duration_ms = folder.length(id);
     folder.step(id, Progress::Transcribing { duration_ms });
     Job {
         id: id.to_string(),
@@ -604,7 +608,7 @@ fn leftover<H: Hands>(folder: &Folder, hands: &H, id: &str) -> Job {
 }
 
 /// Finish the recording `id` in `working/` and file it away in
-/// `recordings/`. A step that panics still ends the recording, as failed. An error is why its files could not be moved.
+/// `recordings/`. A step that panics still ends the recording, as failed. An error is why its audio could not be moved.
 async fn settle<H: Hands>(folder: &Arc<Folder>, hands: &Arc<H>, job: Job) -> Result<(), String> {
     let (id, duration_ms) = (job.id.clone(), job.duration_ms);
     let finishing = tauri::async_runtime::spawn(finish(folder.clone(), hands.clone(), job));
@@ -813,16 +817,36 @@ impl Worker {
     }
 
     /// Transcribe the saved recording `id` again: its audio moves back to
-    /// `working/` and takes its turn as a new recording does. Nothing rides
-    /// with it, so it is finished as a leftover is (`leftover`): with the
-    /// settings read when the worker takes it, and copied, never pasted. A
-    /// try that cannot transcribe keeps the text it had; once the new text
-    /// comes back it replaces the old, whatever comes after. A refusal (it
-    /// has no audio) is answered to whoever asked. One already being
-    /// transcribed is the worker's already, so a second press changes
-    /// nothing.
-    pub fn again(&self, id: &str) -> Result<(), String> {
-        self.folder.take_back(id)?;
+    /// `working/` and takes its turn as a new recording does, with the
+    /// settings read now riding with it, as a new recording's do. Its text
+    /// is copied and never pasted, since the person may be in another app
+    /// by now. A try that cannot transcribe keeps the text it had; once the
+    /// new text comes back it replaces the old, whatever comes after. A
+    /// refusal (it has no audio) is answered to whoever asked. One the
+    /// worker has already changes nothing: a second press sends no job.
+    pub fn again(&self, id: &str, settings: Result<Settings, String>) -> Result<(), String> {
+        if !recordings::is_id(id) {
+            return Err(format!("{id:?} is not a recording's id"));
+        }
+        if self.folder.busy(id) {
+            return Ok(());
+        }
+        if !Folder::audio(&self.folder.recordings, id).exists() {
+            return Err(NO_AUDIO.to_string());
+        }
+        let duration_ms = self.folder.length(id);
+        // Sent before the move, as a hand-over's job is. Paste is off, so
+        // this job also replaces any left riding for the id.
+        self.send(Work::Ride(Job {
+            id: id.to_string(),
+            duration_ms,
+            ended: None,
+            settings: settings.map(|settings| Settings {
+                output_paste: false,
+                ..settings
+            }),
+        }));
+        self.folder.take_back(id, duration_ms)?;
         self.send(Work::Nudge);
         Ok(())
     }
@@ -969,12 +993,17 @@ async fn on_folder<T: Send + 'static>(
 /// was.
 #[tauri::command]
 #[specta::specta]
-pub async fn recording_transcribe(worker: State<'_, Worker>, id: String) -> Result<(), String> {
+pub async fn recording_transcribe<R: Runtime>(
+    app: AppHandle<R>,
+    worker: State<'_, Worker>,
+    id: String,
+) -> Result<(), String> {
     let worker = worker.inner().clone();
-    files::blocking(move || worker.again(&id)).await
+    let settings = files::data_dir(&app).and_then(|data| Settings::read(&data));
+    files::blocking(move || worker.again(&id, settings)).await
 }
 
-/// Every finished recording, oldest first, with its time, current status,
+/// Every recording, oldest first (one the worker has as transcribing), with its time, current status,
 /// text and whether its audio is there.
 #[tauri::command]
 #[specta::specta]
@@ -993,7 +1022,12 @@ pub async fn recording_copy_latest<R: Runtime>(
         .await?
         .ok_or_else(|| "There is no recording yet.".to_string())?;
     if latest.text.is_empty() {
-        return Err("The latest recording has no text.".to_string());
+        let busy = matches!(latest.note, Some(Step::Working(_)));
+        return Err(match busy {
+            true => "The latest recording is still being transcribed.",
+            false => "The latest recording has no text.",
+        }
+        .to_string());
     }
     app.clipboard()
         .write_text(latest.text)
@@ -1019,8 +1053,8 @@ pub async fn recording_delete(worker: State<'_, Worker>, id: String) -> Result<(
     on_folder(&worker, move |folder| folder.delete(&id)).await
 }
 
-/// Delete every finished recording made more than `keep_days` days ago,
-/// note and audio. Answers how many went.
+/// Delete every recording made more than `keep_days` days ago, note and
+/// audio, but one the worker has. Answers how many went.
 #[tauri::command]
 #[specta::specta]
 pub async fn recordings_delete_older(
@@ -1787,13 +1821,13 @@ pub(crate) mod tests {
     }
 
     /// A saved recording `id` with audio and a note that says `recording`
-    /// with `text`, asked to be transcribed again. Nothing rides with it:
-    /// the worker is only nudged.
+    /// with `text`, asked to be transcribed again with the settings the
+    /// file holds now.
     fn again(world: &World, id: &str, recording: &Recording, text: &str) {
         std::fs::write(world.recordings().join(format!("{id}.webm")), "audio").unwrap();
         recordings::write(world.recordings(), id, recording, text).unwrap();
-        world.worker.again(id).unwrap();
-        assert_eq!(world.sent(), ["nudge"]);
+        world.worker.again(id, world.hands.settings()).unwrap();
+        assert_eq!(world.sent(), [format!("ride {id}"), "nudge".into()]);
     }
 
     /// What `settings.json` holds from now on.
@@ -1815,7 +1849,8 @@ pub(crate) mod tests {
         assert_eq!(world.note("a"), Some((old, "the old text".into())));
 
         // A second press finds the worker has it: it changes nothing.
-        assert_eq!(world.worker.again("a"), Ok(()));
+        assert_eq!(world.worker.again("a", Ok(pasting())), Ok(()));
+        assert_eq!(world.sent(), ["ride a", "nudge"], "sent once");
         assert_eq!(world.files(), ["recordings/a.md", "working/a.webm"]);
 
         world.run(vec![]);
@@ -1860,8 +1895,20 @@ pub(crate) mod tests {
 
         // Audio with no note is listed while it is transcribed.
         std::fs::write(world.recordings().join("b.webm"), "audio").unwrap();
-        world.worker.again("b").unwrap();
+        world.worker.again("b", Ok(Settings::default())).unwrap();
         assert_eq!(world.folder.list().unwrap()[1], transcribing("b", 0, ""));
+    }
+
+    /// A retry rides with the settings read at the click, as a new
+    /// recording does with those read as it started: one that waits its
+    /// turn is not sent wherever the settings say by then.
+    #[test]
+    fn a_retry_keeps_the_settings_of_the_click() {
+        let world = world();
+        again(&world, "a", &copied(None, None, None), "the old text");
+        set(&world, Ok(no_transcriber()));
+        world.run(vec![]);
+        assert_eq!(world.hands.steps(), ["transcribe a", &format!("deliver {SAID}")]);
     }
 
     #[test]
@@ -2050,7 +2097,7 @@ pub(crate) mod tests {
                 audio: true,
             }]
         );
-        world.worker.again("a").unwrap();
+        world.worker.again("a", Ok(Settings::default())).unwrap();
         world.run(vec![]);
         assert_eq!(world.note("a"), Some((unsaid(), SAID.into())));
     }
@@ -2096,12 +2143,12 @@ pub(crate) mod tests {
         let old = (copied(None, None, None), "hello".to_string());
         recordings::write(world.recordings(), "b", &old.0, &old.1).unwrap();
         assert_eq!(
-            worker.again("b"),
+            worker.again("b", Ok(Settings::default())),
             Err("This recording has no audio to transcribe.".into())
         );
         assert_eq!(world.note("b"), Some(old));
         assert!(world.sent().is_empty());
-        assert!(worker.again("../a").is_err());
+        assert!(worker.again("../a", Ok(Settings::default())).is_err());
         assert_eq!(world.files(), ["recordings/b.md"]);
     }
 
@@ -2111,7 +2158,7 @@ pub(crate) mod tests {
     fn audio_with_no_note_can_be_transcribed_again() {
         let world = world();
         std::fs::write(world.recordings().join("a.webm"), "audio").unwrap();
-        world.worker.again("a").unwrap();
+        world.worker.again("a", Ok(Settings::default())).unwrap();
         world.run(vec![]);
         assert_eq!(world.note("a"), Some((unsaid(), SAID.into())));
     }

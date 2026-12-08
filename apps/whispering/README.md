@@ -328,10 +328,9 @@ The layers answer different questions:
   pass over every note at launch.
 - **Transcribing a saved recording again is a first try that never
   pastes.** Its audio moves back to `working/`, and it
-  takes its turn through the same steps as a new recording
-  (`Worker::again`). Nothing rides with it: the worker finishes it as it
-  finishes what a session left, with the settings read when it takes it.
-  Two things differ. The new text is copied and never pasted: the person may be in
+  takes its turn through the same steps as a new recording, with the
+  settings read when Transcribe was pressed riding with it
+  (`Worker::again`). Two things differ. The new text is copied and never pasted: the person may be in
   another app by then. And the note has text already: a retry that cannot
   transcribe (the server failed, heard nothing, or the step panicked) keeps
   the old text, and once the new text comes back it replaces the old,
@@ -346,9 +345,9 @@ The layers answer different questions:
   press finds the audio in `working/` already, and changes nothing. Refused: a note that says `transcribing` meanwhile,
   which a quit left behind; and keeping the old status when a try fails
   and saying the failure on the pill alone, which said nothing at all once
-  a newer recording was the latest; and sending the settings read at the
-  click to ride with it, which made a retry a second kind of job for a
-  difference no one sees: it never pastes either way.
+  a newer recording was the latest; and reading the settings when the
+  worker takes it, as for what a session left, which could send a retry
+  that waited its turn to a server chosen after the click.
 - **Settings that cannot be read transcribe nothing.** A recording started
   while `settings.json` is unreadable is still recorded, from the default
   microphone, and is marked `failed`, with the
@@ -365,9 +364,9 @@ The layers answer different questions:
   is refused, since the worker's outcome would replace it. Nothing waits
   for the worker: an edit made in the moment a retry takes the recording
   away is lost to the retry's outcome, which shows. Refused: an edit that cleared the problem and made a
-  `kept` or `failed` note `copied`, which rewrote what happened; and
-  refusing an edit while the worker had the recording, which needed the
-  folder's lock and list of busy ids.
+  `kept` or `failed` note `copied`, which rewrote what happened; and an
+  edit that waited for the worker, which needed the folder's lock and
+  list of busy ids.
 - **Rust is the only reader and writer of `settings.json`, and its
   `Settings` struct is the only definition of the file.** `settings.rs`
   holds every key, its type and its default. The page's `Settings` type
@@ -553,13 +552,12 @@ The layers answer different questions:
     succeeded and before the worker is nudged, so it comes before the
     microphone says idle and the pill goes from Saving to Transcribing
     with nothing to wait for, and before anything the worker says of that
-    recording; a rename that fails says nothing is under way. A retry, and
-    a recording a session left, has its `transcribing` said by the worker
-    as it takes it, so every step after the hand-over comes from one
-    worker task, in order. Every other change (a retry's audio moving back,
-    an edit, a delete, a sweep) carries no note and is no step: the windows
-    list the folder again, which shows a retry transcribing. The pill reads
-    no file and no list.
+    recording; a rename that fails says nothing is under way. A retry says
+    it once its audio has moved, so the list read then shows it
+    transcribing, and a recording a session left has it said as the worker
+    takes it. After that one worker task says each step, so they arrive in
+    order. Every other change (an edit, a delete, a sweep) carries no note
+    and is no step. The pill reads no file and no list.
   - *The pill's whole rule* (`watchPill` in `dictation.svelte.ts`): take a
     step when its recording is the one showing or a later one, since an id
     starts with its time. So an earlier recording that finishes later says
@@ -643,10 +641,10 @@ The layers answer different questions:
   recording's job, which the hand-over sends to the worker on its channel
   before the rename, and which the worker keeps, by id, until it takes the
   recording. Once the worker finds a file it reads its channel before it
-  looks up the job, so the job sent before the rename is there. A
-  recording with none (one transcribed again, or one a session that ended
-  left in `working/`) is read with the settings then and copied, never
-  pasted. Refused:
+  looks up the job, so the job sent before the rename is there. Transcribe
+  sends one too, read at the click, with paste off. Only a recording a
+  session that ended left in `working/` has none, and it is read with the
+  settings then and copied, never pasted. Refused:
   reading the settings when the worker takes a recording, which would
   paste or clean up a recording made under other settings with no sign;
   and the jobs in a map under a lock beside the folder, which the
@@ -869,8 +867,9 @@ replacements apply again so the model cannot undo them.
   text, `skipped` when the model was not asked and nothing is wrong, or
   `notCleaned` with the cause's own message. A `settings.json` that could
   not be read is `notCleaned` and says so, never a silent skip. The worker
-  (`worker.rs`) calls the two, delivers, and writes each step to the note;
-  the note says `cleaning` meanwhile when cleanup will ask a model.
+  (`worker.rs`) calls the two, delivers, and writes the note once, with
+  how it ended; the windows hear `cleaning` meanwhile when cleanup will
+  ask a model.
   `whispering transcribe-file` goes through the same worker
   (`Worker::text_of`), in turn. Refused: the rules in TypeScript as well,
   which is two dictionaries to keep the same; and the page choosing the
@@ -973,7 +972,8 @@ replacements apply again so the model cannot undo them.
   Two of them press the microphone, the same press the pill, the shortcuts
   and the `whispering` command make in Rust. The third asks Rust to copy
   the newest recording's text through `recording_copy_latest`. If the list
-  is empty or that recording has no text, the palette says so. Rust uses
+  is empty or that recording has no text (or none yet, while it is
+  transcribed), the palette says so. Rust uses
   the clipboard plugin for this and for dictation delivery. The command
   palette lists every window action and links to Home, Recordings,
   Settings and the settings sections. Its titles, icons and groups live in

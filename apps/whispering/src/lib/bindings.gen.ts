@@ -16,7 +16,7 @@ export const commands = {
 	/**  Show Whispering's folder in the system's file manager. */
 	filesReveal: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("files_reveal", undefined, options)),
 	/**
-	 *  Every finished recording, oldest first, with its time, current status,
+	 *  Every recording, oldest first (one the worker has as transcribing), with its time, current status,
 	 *  text and whether its audio is there.
 	 */
 	recordingsList: (options?: InvokeOptions) => typedError<Listed_Serialize[], string>(__TAURI_INVOKE("recordings_list", undefined, options)),
@@ -36,8 +36,8 @@ export const commands = {
 	/**  Delete the recording `id`, note and audio. */
 	recordingDelete: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_delete", { id }, options)),
 	/**
-	 *  Delete every finished recording made more than `keep_days` days ago,
-	 *  note and audio. Answers how many went.
+	 *  Delete every recording made more than `keep_days` days ago, note and
+	 *  audio, but one the worker has. Answers how many went.
 	 */
 	recordingsDeleteOlder: (keepDays: number, options?: InvokeOptions) => typedError<number, string>(__TAURI_INVOKE("recordings_delete_older", { keepDays }, options)),
 	/**
