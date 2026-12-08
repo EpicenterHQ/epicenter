@@ -17,18 +17,21 @@ needs to carry, because a fresh agent can’t guess it.
 When revising an existing skill or instruction, also say what isn’t
 working: what agents do now that the user doesn’t want.
 
-Show how you’d want an agent to handle a realistic request. Show what
-it would notice, what it would decide, and what the user would receive.
-Let the user judge the example before you write the guidance.
+## Vision · “How would a good agent handle a real request?”
+
+Show a realistic request and how you’d want an agent to handle it: what it
+would notice, what it would decide, and what the user would receive. Let
+the user judge the example before writing any guidance.
+
+Then propose the outline: the sections in order, one line each for what
+that section helps the agent do, and which existing wording goes there.
+Ask whether each existing section needs to be there at all. Reordering,
+cutting, or merging is cheap here and expensive once sections are written,
+so settle the outline before writing any.
 
 ## Develop the guidance section by section
 
-Work backward from what you want the agent to do. Decide what it needs
-to understand and which decisions the guidance should help it make.
-Organize the skill around those needs.
-
 Develop the actual articulations section by section, at the user's pace.
-Before rewriting an existing section, ask whether it needs to be there at all.
 
 Show the proposed wording and explain what it would help the agent do.
 When revising, show the current wording alongside the proposal.
