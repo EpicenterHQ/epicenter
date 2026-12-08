@@ -5,7 +5,8 @@
 //! ```txt
 //! working/<id>.recording.webm   the microphone is writing it
 //! working/<id>.webm             handed over: the worker's to finish
-//! recordings/<id>.md + .webm    finished; changed only by the person
+//! recordings/<id>.webm          finished; changed only by the person
+//! recordings/<id>.md            the note, which never leaves recordings/
 //! ```
 //!
 //! A recording the microphone has stopped is renamed from its recording
@@ -14,11 +15,12 @@
 //! starts with its time), transcribes it with the dictionary's hints and
 //! replacements, cleans it up, puts the text on the clipboard and pastes it
 //! when that is asked for and allowed, then writes the note `<id>.md` with
-//! the outcome in `working/` and moves the audio, then the note, into
-//! `recordings/`. What it is doing meanwhile (transcribing, cleaning up) is
-//! said to the windows and never written. Transcribing again moves both
-//! files back to `working/` (`Worker::again`), so a second press finds
-//! nothing to move.
+//! the outcome in `recordings/` and moves the audio in beside it. What it
+//! is doing meanwhile (transcribing, cleaning up) is said to the windows
+//! and never written. Transcribing again moves the audio back to
+//! `working/` (`Worker::again`). Where the audio is says everything: the
+//! worker has a recording exactly while its audio is in `working/`, and
+//! the list shows it as transcribing then.
 //!
 //! The settings are read once, when a recording starts, and ride with it:
 //! its job is sent to the worker on its channel before the rename, and the
@@ -169,8 +171,8 @@ pub struct Job {
     pub duration_ms: u32,
     /// Why the microphone ended it, when no one asked it to stop.
     pub ended: Option<Ended>,
-    /// The settings when it started recording (or, transcribed again, when
-    /// that was asked), or why they could not be read.
+    /// The settings when it started recording (or, with none riding, when
+    /// the worker took it), or why they could not be read.
     pub settings: Result<Settings, String>,
 }
 
@@ -201,16 +203,11 @@ pub struct Folder {
     tell: Tell,
 }
 
-/// Move `name` from `from` to `to`. False when it is not in `from`.
-fn move_file(from: &Path, to: &Path, name: &str) -> Result<bool, String> {
-    match std::fs::rename(from.join(name), to.join(name)) {
-        Ok(()) => Ok(true),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound && !from.join(name).exists() => {
-            Ok(false)
-        }
-        Err(error) => Err(format!("{name} could not be moved: {error}")),
-    }
-}
+/// The answer to an edit or a delete of a recording the worker has.
+const BUSY: &str = "This recording is being transcribed. Try once it is done.";
+
+/// The answer to an edit or a delete of a recording that is not there.
+const GONE: &str = "This recording is not in the list now: it was deleted.";
 
 impl Folder {
     /// The folders in `data`, the app's data directory.
@@ -234,30 +231,21 @@ impl Folder {
         self.tell(Some(id), Some(Step::Working(progress)));
     }
 
-    fn has(dir: &Path, id: &str, extension: &str) -> bool {
-        recordings::is_id(id) && dir.join(format!("{id}.{extension}")).exists()
+    /// Where the audio of `id` is in `dir`.
+    fn audio(dir: &Path, id: &str) -> PathBuf {
+        dir.join(format!("{id}.webm"))
+    }
+
+    /// Whether the worker has the recording `id`: its audio is in
+    /// `working/`, handed over or taken back.
+    fn busy(&self, id: &str) -> bool {
+        recordings::is_id(id) && Self::audio(&self.working, id).exists()
     }
 
     /// Where the microphone writes the recording `id` while it records
     /// (the recorder plugin names it so).
     pub fn recording_path(&self, id: &str) -> PathBuf {
         self.working.join(format!("{id}.recording.webm"))
-    }
-
-    /// Hand over the recording the microphone just stopped: its audio is
-    /// renamed to `<id>.webm`, which is the hand-over itself, and the
-    /// windows hear it is transcribing. A rename that fails says nothing is
-    /// under way, and leaves the audio under its recording name, which the
-    /// next launch moves into `recordings/` (`recover`).
-    fn hand_over(&self, id: &str, duration_ms: u32) -> Result<(), String> {
-        std::fs::rename(self.recording_path(id), self.working.join(format!("{id}.webm")))
-            .map_err(|error| {
-                format!("The recording could not be handed over to be transcribed ({error}). Its audio is kept, and is in the list when Whispering next opens, to transcribe.")
-            })?;
-        // Said before the nudge, so it comes before every step the worker
-        // says of this recording, and before the microphone says idle.
-        self.step(id, Progress::Transcribing { duration_ms });
-        Ok(())
     }
 
     /// Throw away the recording the microphone just stopped, or could not
@@ -271,55 +259,30 @@ impl Folder {
         }
     }
 
-    /// The length of the saved recording `id`, to transcribe it again. None
-    /// when its audio is in `working/` already: a second press of
-    /// Transcribe, which changes nothing. Refused for a recording with no
-    /// audio.
-    fn retry_length(&self, id: &str) -> Result<Option<u32>, String> {
+    /// Take the saved recording `id` back to `working/` to transcribe
+    /// again. Only its audio moves: its note stays in `recordings/`, with
+    /// its text and status until the outcome replaces them, and the list
+    /// shows it as transcribing meanwhile (`list`). One the worker has
+    /// already (a second press) changes nothing. Refused for a recording
+    /// with no audio.
+    fn take_back(&self, id: &str) -> Result<(), String> {
         if !recordings::is_id(id) {
             return Err(format!("{id:?} is not a recording's id"));
         }
-        if !Self::has(&self.recordings, id, "webm") {
-            if Self::has(&self.working, id, "webm") {
-                return Ok(None);
-            }
-            return Err("This recording has no audio to transcribe.".to_string());
+        if self.busy(id) {
+            return Ok(());
         }
-        // Its note may have been left in `working/` (`list`).
-        let note = match recordings::read(&self.recordings, &[id.to_string()])?.pop() {
-            Some(note) => Some(note),
-            None => recordings::read(&self.working, &[id.to_string()])?.pop(),
-        };
-        Ok(Some(note.map_or(0, |note| note.recording.duration_ms())))
-    }
-
-    /// Take the saved recording `id` back to `working/` to transcribe
-    /// again: its note and then its audio move, so the note's text and
-    /// status stay until the outcome replaces them, and the list shows it
-    /// as transcribing meanwhile (`list`). Said once both have moved, so
-    /// the list read then finds it in `working/`. A note already in
-    /// `working/` (left there, `list`) stays, and only the audio moves.
-    /// Audio deleted in the meantime is refused, and nothing busy is said.
-    fn take_back(&self, id: &str, duration_ms: u32) -> Result<(), String> {
-        let moved = std::fs::create_dir_all(&self.working)
-            .map_err(|error| format!("{} could not be made: {error}", self.working.display()))
-            .and_then(|()| move_file(&self.recordings, &self.working, &format!("{id}.md")))
-            .and_then(|_| move_file(&self.recordings, &self.working, &format!("{id}.webm")))
-            .and_then(|audio| {
-                audio.then_some(()).ok_or_else(|| {
-                    "This recording is not in the list now: it was deleted.".to_string()
-                })
-            });
-        match moved {
-            Ok(_) => {
-                self.step(id, Progress::Transcribing { duration_ms });
-                Ok(())
-            }
-            Err(message) => {
-                self.tell(Some(id), None);
-                Err(message)
-            }
-        }
+        let moved = std::fs::create_dir_all(&self.working).and_then(|()| {
+            std::fs::rename(
+                Self::audio(&self.recordings, id),
+                Self::audio(&self.working, id),
+            )
+        });
+        self.tell(Some(id), None);
+        moved.map_err(|error| match error.kind() {
+            std::io::ErrorKind::NotFound => "This recording has no audio to transcribe.".to_string(),
+            _ => format!("The recording could not be taken back to transcribe: {error}"),
+        })
     }
 
     /// The oldest recording handed over in `working/`, but those in `skip`.
@@ -332,20 +295,25 @@ impl Folder {
             .map(|(id, _)| id))
     }
 
-    /// Write how the recording `id` ended to its note in `working/`, with
-    /// `text` or the body the note has, then move its audio and its note
-    /// into `recordings/`, and say so. A note that cannot be written leaves
-    /// the audio to be moved alone: the words matter more than the note.
+    /// Write how the recording `id` ended to its note in `recordings/`,
+    /// with `text` or the body the note has, then move its audio in beside
+    /// it, and say so. A note that cannot be written leaves the audio to be
+    /// moved alone: the words matter more than the note. An error is why
+    /// the audio could not move.
     fn file_away(&self, id: &str, recording: &Recording, text: Option<&str>) -> Result<(), String> {
-        if let Err(message) = recordings::update(&self.working, id, recording, text) {
+        if let Err(message) = recordings::update(&self.recordings, id, recording, text) {
             log::warn!("{message}");
         }
         let moved = std::fs::create_dir_all(&self.recordings)
-            .map_err(|error| format!("{} could not be made: {error}", self.recordings.display()))
-            .and_then(|()| move_file(&self.working, &self.recordings, &format!("{id}.webm")))
-            .and_then(|_| move_file(&self.working, &self.recordings, &format!("{id}.md")));
+            .and_then(|()| {
+                std::fs::rename(
+                    Self::audio(&self.working, id),
+                    Self::audio(&self.recordings, id),
+                )
+            })
+            .map_err(|error| format!("The audio of {id} could not be moved into the list: {error}"));
         self.tell(Some(id), Some(Step::Ended(recording.clone())));
-        moved.map(drop)
+        moved
     }
 
     /// Keep what a session that ended left recording, and hand none of it
@@ -382,7 +350,7 @@ impl Folder {
             if !recordings::is_id(id) {
                 continue;
             }
-            match std::fs::rename(entry.path(), self.recordings.join(format!("{id}.webm"))) {
+            match std::fs::rename(entry.path(), Self::audio(&self.recordings, id)) {
                 Ok(()) => kept.push(id.to_string()),
                 Err(error) => log::warn!("Recording {id} could not be moved into the list: {error}"),
             }
@@ -391,62 +359,53 @@ impl Folder {
     }
 
     /// Replace the text of the recording `id` with a person's own. Only the
-    /// body changes; audio with no note gets one, as `copied`.
+    /// body changes; audio with no note gets one, as `copied`. Refused while
+    /// the worker has it, whose outcome would replace the edit.
     pub fn edit(&self, id: &str, text: &str) -> Result<(), String> {
+        if self.busy(id) {
+            return Err(BUSY.to_string());
+        }
         let recording = match recordings::read(&self.recordings, &[id.to_string()])?.pop() {
             Some(note) => note.recording,
-            None if Self::has(&self.recordings, id, "webm") => Recording::Copied {
-                duration_ms: 0,
-                original: None,
-                problem: None,
-                reason: None,
-            },
-            None => {
-                return Err(
-                    "This recording is not in the list now: it was deleted, or is being transcribed again."
-                        .to_string(),
-                )
+            None if recordings::is_id(id) && Self::audio(&self.recordings, id).exists() => {
+                Recording::Copied {
+                    duration_ms: 0,
+                    original: None,
+                    problem: None,
+                    reason: None,
+                }
             }
+            None => return Err(GONE.to_string()),
         };
         recordings::write(&self.recordings, id, &recording, text)?;
         self.tell(Some(id), None);
         Ok(())
     }
 
-    /// Delete the recording `id` from `recordings/`, note and audio, and a
-    /// note of it left in `working/` with no audio beside it (`list`).
-    /// Refused when none is there: one being transcribed again has its
-    /// audio in `working/`. A delete that failed says the recording changed
-    /// too: its audio may be gone.
+    /// Delete the recording `id`, note and audio. Refused while the worker
+    /// has it, which would file it away again, and when it is not there. A
+    /// delete that failed says the recording changed too: its audio may be
+    /// gone.
     pub fn delete(&self, id: &str) -> Result<(), String> {
-        let removed = self.remove(id);
+        let removed = match self.busy(id) {
+            true => Err(BUSY.to_string()),
+            false => recordings::remove(&self.recordings, id)
+                .and_then(|found| found.then_some(()).ok_or_else(|| GONE.to_string())),
+        };
         self.tell(Some(id), None);
         removed
     }
 
-    fn remove(&self, id: &str) -> Result<(), String> {
-        let saved = recordings::remove(&self.recordings, id, &["webm", "md"])?;
-        let left = !Self::has(&self.working, id, "webm")
-            && recordings::remove(&self.working, id, &["md"])?;
-        if !saved && !left {
-            return Err(
-                "This recording is not in the list now: it was deleted, or is being transcribed again."
-                    .to_string(),
-            );
-        }
-        Ok(())
-    }
-
     /// The recordings made more than `keep_days` days before `now`
-    /// (milliseconds since 1970): what retention deletes. Only names in
-    /// `recordings/` are read, so nothing the worker has is among them.
+    /// (milliseconds since 1970): what retention deletes. Only names are
+    /// read, and none the worker has is among them.
     fn older(&self, keep_days: u32, now: i64) -> Result<Vec<String>, String> {
         if keep_days == 0 {
             return Err("Recordings are kept for at least one day.".to_string());
         }
         Ok(recordings::ids(&self.recordings)?
             .into_keys()
-            .filter(|id| recordings::is_older(id, keep_days, now))
+            .filter(|id| recordings::is_older(id, keep_days, now) && !self.busy(id))
             .collect())
     }
 
@@ -462,36 +421,37 @@ impl Folder {
         let old = self.older(keep_days, now)?;
         let removed = old
             .iter()
-            .try_for_each(|id| recordings::remove(&self.recordings, id, &["webm", "md"]).map(drop));
+            .try_for_each(|id| recordings::remove(&self.recordings, id).map(drop));
         if !old.is_empty() {
             self.tell(None, None);
         }
         removed.map(|()| old)
     }
 
-    /// Every finished recording, oldest first, with its current status,
-    /// and every one being transcribed again, as transcribing with the text
-    /// it had: its note and audio are in `working/`, which a new
-    /// recording's note is only for the moment before it moves. A note in
-    /// `working/` with no audio beside it is under way nowhere (a crash or
-    /// a failed move left it): it is listed as it says, so Delete removes
-    /// it, unless `recordings/` has the recording, which is then listed as
-    /// `recordings/` has it, as is one in both folders (a retry whose audio
-    /// could not move). Retry or Delete settles either.
+    /// Every recording, oldest first: each in `recordings/` with its
+    /// current status, and each the worker has (its audio in `working/`)
+    /// as transcribing, with the text its note had, if it has one.
     pub fn list(&self) -> Result<Vec<Listed>, String> {
         let mut listed: BTreeMap<String, Listed> = recordings::list(&self.recordings)?
             .into_iter()
             .map(|listed| (listed.id.clone(), listed))
             .collect();
-        for mut working in recordings::list(&self.working)? {
-            let Some(Step::Ended(note)) = &working.note else {
+        for (id, (_, audio)) in recordings::ids(&self.working)? {
+            if !audio {
                 continue;
-            };
-            if working.audio {
-                let duration_ms = note.duration_ms();
-                working.note = Some(Step::Working(Progress::Transcribing { duration_ms }));
             }
-            listed.entry(working.id.clone()).or_insert(working);
+            let row = listed.entry(id.clone()).or_insert_with(|| Listed {
+                at: recordings::recorded_at(&id),
+                id,
+                note: None,
+                text: String::new(),
+                audio: false,
+            });
+            let duration_ms = match &row.note {
+                Some(Step::Ended(note)) => note.duration_ms(),
+                _ => 0,
+            };
+            row.note = Some(Step::Working(Progress::Transcribing { duration_ms }));
         }
         Ok(listed.into_values().collect())
     }
@@ -627,7 +587,7 @@ async fn sweep<H: Hands>(folder: &Arc<Folder>, hands: &Arc<H>) {
 /// person may be in another app by now. Its length is its note's, when it
 /// has one.
 fn leftover<H: Hands>(folder: &Folder, hands: &H, id: &str) -> Job {
-    let duration_ms = recordings::read(&folder.working, &[id.to_string()])
+    let duration_ms = recordings::read(&folder.recordings, &[id.to_string()])
         .ok()
         .and_then(|mut notes| notes.pop())
         .map_or(0, |note| note.recording.duration_ms());
@@ -840,25 +800,29 @@ impl Worker {
             ended,
             settings,
         }));
-        self.folder.hand_over(id, duration_ms)?;
+        let folder = &self.folder;
+        std::fs::rename(folder.recording_path(id), Folder::audio(&folder.working, id))
+            .map_err(|error| {
+                format!("The recording could not be handed over to be transcribed ({error}). Its audio is kept, and is in the list when Whispering next opens, to transcribe.")
+            })?;
+        // Said before the nudge, so it comes before every step the worker
+        // says of this recording, and before the microphone says idle.
+        folder.step(id, Progress::Transcribing { duration_ms });
         self.send(Work::Nudge);
         Ok(())
     }
 
-    /// Transcribe the saved recording `id` again: it moves back to
+    /// Transcribe the saved recording `id` again: its audio moves back to
     /// `working/` and takes its turn as a new recording does. Nothing rides
     /// with it, so it is finished as a leftover is (`leftover`): with the
     /// settings read when the worker takes it, and copied, never pasted. A
     /// try that cannot transcribe keeps the text it had; once the new text
     /// comes back it replaces the old, whatever comes after. A refusal (it
     /// has no audio) is answered to whoever asked. One already being
-    /// transcribed is not in `recordings/` to move, so a second press
-    /// changes nothing.
+    /// transcribed is the worker's already, so a second press changes
+    /// nothing.
     pub fn again(&self, id: &str) -> Result<(), String> {
-        let Some(duration_ms) = self.folder.retry_length(id)? else {
-            return Ok(());
-        };
-        self.folder.take_back(id, duration_ms)?;
+        self.folder.take_back(id)?;
         self.send(Work::Nudge);
         Ok(())
     }
@@ -1392,6 +1356,17 @@ pub(crate) mod tests {
         }
     }
 
+    /// How the list shows `id` while the worker has it.
+    fn transcribing(id: &str, duration_ms: u32, text: &str) -> Listed {
+        Listed {
+            id: id.into(),
+            at: None,
+            note: Some(super::Step::Working(Progress::Transcribing { duration_ms })),
+            text: text.into(),
+            audio: false,
+        }
+    }
+
     fn pasting() -> Settings {
         Settings {
             output_paste: true,
@@ -1420,7 +1395,7 @@ pub(crate) mod tests {
         assert_eq!(world.files(), ["working/a.recording.webm"]);
         world.hand_over(stopped).unwrap();
         assert_eq!(world.files(), ["working/a.webm"]);
-        assert!(world.folder.list().unwrap().is_empty());
+        assert_eq!(world.folder.list().unwrap(), [transcribing("a", 0, "")]);
         assert_eq!(world.hands.log(), ["changed a: \"transcribing\""]);
         // Its job is sent ahead of the rename, and the nudge after it.
         assert_eq!(world.sent(), ["ride a", "nudge"]);
@@ -1827,7 +1802,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn transcribing_again_moves_both_back_keeps_the_text_meanwhile_and_never_pastes() {
+    fn transcribing_again_moves_its_audio_back_keeps_the_note_meanwhile_and_never_pastes() {
         let world = world();
         set(&world, Ok(pasting()));
         let old = copied(
@@ -1836,14 +1811,12 @@ pub(crate) mod tests {
             Some("No Accessibility."),
         );
         again(&world, "a", &old, "the old text");
-        assert_eq!(world.files(), ["working/a.md", "working/a.webm"]);
-        let note = recordings::read(world.working(), &["a".to_string()]).unwrap();
-        assert_eq!(note[0].text, "the old text");
+        assert_eq!(world.files(), ["recordings/a.md", "working/a.webm"]);
+        assert_eq!(world.note("a"), Some((old, "the old text".into())));
 
-        // A second press finds nothing to move: it changes nothing.
+        // A second press finds the worker has it: it changes nothing.
         assert_eq!(world.worker.again("a"), Ok(()));
-        assert_eq!(world.sent(), ["nudge"], "sent once");
-        assert_eq!(world.files(), ["working/a.md", "working/a.webm"]);
+        assert_eq!(world.files(), ["recordings/a.md", "working/a.webm"]);
 
         world.run(vec![]);
         // Copied, never pasted, though paste is on.
@@ -1858,27 +1831,25 @@ pub(crate) mod tests {
         assert_eq!(world.files(), ["recordings/a.md", "recordings/a.webm"]);
     }
 
-    /// While it is transcribed again, a recording stays in the list as
-    /// transcribing, with the text it had, and is not in `recordings/` to
-    /// delete or edit.
+    /// While the worker has a recording, it stays in the list as
+    /// transcribing, with the text it had, and is not edited, deleted or
+    /// swept away. One with no note stays listed too.
     #[test]
-    fn a_recording_transcribed_again_stays_listed_as_transcribing_and_cannot_be_deleted_or_edited() {
+    fn a_recording_transcribed_again_stays_listed_as_transcribing_and_is_left_alone() {
         let world = world();
-        again(&world, "a", &copied(None, None, None), "the old text");
-        let transcribing = super::Step::Working(Progress::Transcribing { duration_ms: 4200 });
+        again(&world, ANCIENT, &copied(None, None, None), "the old text");
         assert_eq!(
             world.folder.list().unwrap(),
             [Listed {
-                id: "a".into(),
-                at: None,
-                note: Some(transcribing),
-                text: "the old text".into(),
-                audio: true,
+                at: Some(DAY),
+                ..transcribing(ANCIENT, 4200, "the old text")
             }]
         );
-        assert!(world.folder.delete("a").is_err());
-        assert!(world.folder.edit("a", "typed").is_err());
-        assert_eq!(world.files(), ["working/a.md", "working/a.webm"]);
+        assert_eq!(world.folder.delete(ANCIENT), Err(BUSY.into()));
+        assert_eq!(world.folder.edit(ANCIENT, "typed"), Err(BUSY.into()));
+        assert_eq!(world.folder.delete_older(1, 10 * DAY), Ok(vec![]));
+        let both = [format!("recordings/{ANCIENT}.md"), format!("working/{ANCIENT}.webm")];
+        assert_eq!(world.files(), both);
 
         world.run(vec![]);
         let listed = world.folder.list().unwrap();
@@ -1886,6 +1857,11 @@ pub(crate) mod tests {
             (listed[0].note.clone(), listed[0].text.as_str()),
             (Some(super::Step::Ended(copied(None, None, None))), SAID)
         );
+
+        // Audio with no note is listed while it is transcribed.
+        std::fs::write(world.recordings().join("b.webm"), "audio").unwrap();
+        world.worker.again("b").unwrap();
+        assert_eq!(world.folder.list().unwrap()[1], transcribing("b", 0, ""));
     }
 
     #[test]
@@ -1994,7 +1970,8 @@ pub(crate) mod tests {
         std::fs::write(world.folder.recording_path("a"), "audio").unwrap();
         // Handed over, and not yet taken.
         std::fs::write(world.working().join("b.webm"), "audio").unwrap();
-        // Being transcribed again, with its old note.
+        // Being transcribed again: its audio in `working/`, its old note
+        // where it always is.
         std::fs::write(world.working().join("c.webm"), "audio").unwrap();
         let old = Recording::Pasted {
             duration_ms: 900,
@@ -2002,7 +1979,7 @@ pub(crate) mod tests {
             problem: None,
             reason: None,
         };
-        recordings::write(world.working(), "c", &old, "the old text").unwrap();
+        recordings::write(world.recordings(), "c", &old, "the old text").unwrap();
         recordings::write(
             world.recordings(),
             ANCIENT,
@@ -2078,58 +2055,11 @@ pub(crate) mod tests {
         assert_eq!(world.note("a"), Some((unsaid(), SAID.into())));
     }
 
-    /// A crash or a failed move can leave a recording's note in `working/`
-    /// with its audio in `recordings/`. Nothing is transcribing it, so it is
-    /// not listed as transcribing, and Delete or Retry settles it.
-    #[test]
-    fn a_note_left_in_working_with_no_audio_beside_it_can_be_deleted_or_retried() {
-        let world = world();
-        let left = |id: &str| {
-            std::fs::write(world.recordings().join(format!("{id}.webm")), "audio").unwrap();
-            recordings::write(world.working(), id, &copied(None, None, None), "the old text")
-                .unwrap();
-        };
-        left("a");
-        assert_eq!(
-            world.folder.list().unwrap(),
-            [Listed {
-                id: "a".into(),
-                at: None,
-                note: None,
-                text: String::new(),
-                audio: true,
-            }]
-        );
-        world.folder.delete("a").unwrap();
-        assert!(world.files().is_empty());
-
-        // Retried instead: the audio moves back beside its note.
-        left("b");
-        world.worker.again("b").unwrap();
-        assert_eq!(world.files(), ["working/b.md", "working/b.webm"]);
-        world.run(vec![]);
-        assert_eq!(
-            world.note("b"),
-            Some((copied(None, None, None), SAID.into()))
-        );
-        assert_eq!(world.files(), ["recordings/b.md", "recordings/b.webm"]);
-
-        // A note left with no audio anywhere is listed as it says, and
-        // Delete removes it.
-        recordings::write(world.working(), "c", &copied(None, None, None), "words").unwrap();
-        let listed = world.folder.list().unwrap();
-        assert_eq!(
-            (listed[1].note.clone(), listed[1].audio),
-            (Some(super::Step::Ended(copied(None, None, None))), false)
-        );
-        world.folder.delete("c").unwrap();
-        assert_eq!(world.files(), ["recordings/b.md", "recordings/b.webm"]);
-    }
-
-    /// A recording whose audio cannot be moved into `recordings/` is not
-    /// taken again that session, so it is not transcribed over and over,
-    /// and the recordings after it are still finished. The next launch
-    /// finishes it.
+    /// A recording whose audio cannot be moved into `recordings/` (or a
+    /// crash before it moved) is not taken again that session, so it is
+    /// not transcribed over and over, and the recordings after it are still
+    /// finished. Its note is written: it is listed as transcribing, with
+    /// its text, and the next launch finishes it, copied.
     #[test]
     fn a_recording_whose_audio_cannot_move_is_taken_once_a_session() {
         let world = world();
@@ -2149,11 +2079,14 @@ pub(crate) mod tests {
             ]
         );
         assert!(world.files().contains(&"working/a.webm".to_string()));
+        let listed = world.folder.list().unwrap();
+        let busy = transcribing("a", 0, SAID);
+        assert_eq!((&listed[0].note, &listed[0].text), (&busy.note, &busy.text));
 
         // The next launch finishes it, once the way is clear.
         std::fs::remove_dir_all(&blocked).unwrap();
         world.run(vec![]);
-        assert_eq!(world.note("a").unwrap().1, SAID);
+        assert_eq!(world.note("a"), Some((unsaid(), SAID.into())));
     }
 
     #[test]

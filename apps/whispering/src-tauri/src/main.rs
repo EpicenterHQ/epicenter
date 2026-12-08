@@ -1,7 +1,7 @@
 //! Whispering's desktop window. Recordings live in the app's local data
 //! directory, which the person cannot move: the native recorder writes
 //! `working/<id>.recording.webm` from the first second, the worker finishes
-//! it in `working/`, and a finished recording is `<id>.webm` and its note
+//! it as `working/<id>.webm`, and a finished recording is `<id>.webm` and its note
 //! `<id>.md` in `recordings/` (`recordings.rs` is the one reader and writer
 //! of notes). The page touches no file: it asks through the commands here,
 //! and plays a recording through the asset protocol. A second launch
@@ -14,7 +14,7 @@
 //! person's server (`servers.rs`, the API key from the Keychain in
 //! `keys.rs`) or a model on this computer (`local.rs`), applies the
 //! dictionary (`dictionary.rs`), cleans up (`cleanup.rs`), delivers, writes
-//! the note and moves the pair into `recordings/`. The settings are defined,
+//! the note into `recordings/` and moves the audio in beside it. The settings are defined,
 //! read and written here and nowhere else (`settings.rs`). The global shortcuts they
 //! name are held here too, and reach the microphone from any app (`shortcuts.rs`). What dictation
 //! still needs is worked out here, for the window and for a hidden start (`needs.rs`). A second, small window floats the

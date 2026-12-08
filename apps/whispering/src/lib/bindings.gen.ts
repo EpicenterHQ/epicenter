@@ -138,14 +138,14 @@ export type Listed_Deserialize = {
 	/**  Milliseconds since 1970, from the id. Null for ids without a time. */
 	at?: number | null,
 	/**
-	 *  The note's front matter, or `transcribing` while it is transcribed
-	 *  again (`Folder::list` in `worker.rs`). Null for audio whose note was
-	 *  never written.
+	 *  The note's front matter, or `transcribing` while the worker has it
+	 *  (`Folder::list` in `worker.rs`). Null for audio whose note was never
+	 *  written.
 	 */
 	note?: Step_Deserialize | null,
 	/**  The transcribed text: the note's body, empty when there is none. */
 	text: string,
-	/**  Whether its audio, `<id>.webm`, is there. */
+	/**  Whether its audio, `<id>.webm`, is in `recordings/` to play. */
 	audio: boolean,
 };
 
@@ -155,14 +155,14 @@ export type Listed_Serialize = {
 	/**  Milliseconds since 1970, from the id. Null for ids without a time. */
 	at: number | null,
 	/**
-	 *  The note's front matter, or `transcribing` while it is transcribed
-	 *  again (`Folder::list` in `worker.rs`). Null for audio whose note was
-	 *  never written.
+	 *  The note's front matter, or `transcribing` while the worker has it
+	 *  (`Folder::list` in `worker.rs`). Null for audio whose note was never
+	 *  written.
 	 */
 	note: Step_Serialize | null,
 	/**  The transcribed text: the note's body, empty when there is none. */
 	text: string,
-	/**  Whether its audio, `<id>.webm`, is there. */
+	/**  Whether its audio, `<id>.webm`, is in `recordings/` to play. */
 	audio: boolean,
 };
 

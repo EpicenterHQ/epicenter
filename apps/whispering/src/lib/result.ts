@@ -50,7 +50,7 @@ export type Recording = Readable<Recording_Serialize | Progress>;
 
 /**
  * A recording as Rust lists it, its note read as a `Recording`: an
- * outcome, or `transcribing` while it is transcribed again.
+ * outcome, or `transcribing` while the worker has it.
  */
 export type Listed = Omit<Listed_Serialize, 'note'> & {
 	note: Recording | null;
