@@ -126,3 +126,17 @@
 	--sidebar-border: oklch(1 0 0 / 10%);
 	--sidebar-ring: oklch(0.439 0 0);
 }
+
+/*
+  A change of page (`onNavigate` in the main window's layout). It is quick,
+  because the window takes no clicks while it runs. What moves keeps its
+  own size and cross-fades into its new shape, where the browser would
+  scale the old picture to the new width and zoom its text.
+*/
+::view-transition-group(*) {
+	animation-duration: 200ms;
+}
+::view-transition-old(*),
+::view-transition-new(*) {
+	width: auto;
+}
