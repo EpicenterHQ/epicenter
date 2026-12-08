@@ -7,10 +7,15 @@ description: Design, write, and maintain skills and agent instructions. Use when
 
 Develop a skill or instruction through [dialectic](../dialectic/SKILL.md).
 
-## Develop the intent and vision
+## Intent · “What should the agent do for me?”
 
-When the intent or vision is still unsettled, use
-[dialectic](../dialectic/SKILL.md) to develop it together.
+Start with one or two sentences in a block quote: “You want an agent to ___
+when ___.” Name the work, the moment it comes up, and the outcome the user
+wants, not the steps to get there. That purpose is what the skill most
+needs to carry, because a fresh agent can’t guess it.
+
+When revising an existing skill or instruction, also say what isn’t
+working: what agents do now that the user doesn’t want.
 
 Show how you’d want an agent to handle a realistic request. Show what
 it would notice, what it would decide, and what the user would receive.
