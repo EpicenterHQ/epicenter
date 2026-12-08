@@ -1,6 +1,7 @@
 //! The worker: finishes recordings one at a time, oldest first. The folder
-//! is the state, and a rename is each hand-over, so nothing holds a lock
-//! over the folder and nothing coordinates with the worker:
+//! is the state and a rename is each hand-over: the worker has a recording
+//! exactly while its audio is in `working/`. Only what rides with a
+//! recording (its settings) goes over a channel:
 //!
 //! ```txt
 //! working/<id>.recording.webm   the microphone is writing it
@@ -27,9 +28,10 @@
 //! worker keeps the jobs it has been sent, by id, until it takes the
 //! recording; transcribing again sends one too, read at the click, with
 //! paste off. One it finds with none (left by a session that quit) is read
-//! with the settings as they are then, and is copied, never pasted. Retention reads them afresh, once, at launch;
-//! choosing fewer days deletes what is older then
-//! (`recordings_delete_older`).
+//! with the settings as they are then, and is copied, never pasted.
+//!
+//! Retention reads the settings afresh, once, at launch; choosing fewer
+//! days deletes what is older then (`recordings_delete_older`).
 //!
 //! Every change to `recordings/` emits `recordings-changed` with the id (a
 //! retention sweep emits one, with no id). Each step of a recording carries
@@ -284,9 +286,11 @@ impl Folder {
 
     /// Write how the recording `id` ended to its note in `recordings/`,
     /// with `text` or the body the note has, then move its audio in beside
-    /// it, and say so. A note that cannot be written leaves the audio to be
-    /// moved alone: the words matter more than the note. An error is why
-    /// the audio could not move.
+    /// it, and say so. A note that cannot be written is logged and the
+    /// audio still moves: audio with no note is listed, and Transcribe
+    /// gives it one. How it ended is said even when the audio cannot move,
+    /// so the pill shows the outcome while the list says transcribing. An
+    /// error is why the audio could not move.
     fn file_away(&self, id: &str, recording: &Recording, text: Option<&str>) -> Result<(), String> {
         if let Err(message) = recordings::update(&self.recordings, id, recording, text) {
             log::warn!("{message}");
@@ -498,8 +502,10 @@ pub async fn run<H: Hands>(
     // The job of each recording sent this session, by id, until it is taken.
     let mut riding = HashMap::new();
     // A recording whose audio could not be moved into `recordings/` is not
-    // taken again this session, so it is never transcribed over and over;
-    // the next launch finishes it.
+    // taken again this session, so it is never transcribed over and over.
+    // It stays listed as transcribing, edits and deletes of it are
+    // refused, and Transcribe does nothing, until the next launch finishes
+    // it.
     let mut stuck = HashSet::new();
     loop {
         match folder.next(&stuck) {
@@ -586,7 +592,8 @@ fn leftover<H: Hands>(folder: &Folder, hands: &H, id: &str) -> Job {
 }
 
 /// Finish the recording `id` in `working/` and file it away in
-/// `recordings/`. A step that panics still ends the recording, as failed. An error is why its audio could not be moved.
+/// `recordings/`. A step that panics still ends the recording, as failed.
+/// An error is why its audio could not be moved.
 async fn settle<H: Hands>(folder: &Arc<Folder>, hands: &Arc<H>, job: Job) -> Result<(), String> {
     let (id, duration_ms) = (job.id.clone(), job.duration_ms);
     let finishing = tauri::async_runtime::spawn(finish(folder.clone(), hands.clone(), job));
@@ -694,7 +701,7 @@ async fn finish<H: Hands>(
 /// What became of text that reached the clipboard. It carries one problem,
 /// the first that happened: the microphone ending the recording, then
 /// cleanup, then the paste. `original` is kept when the text is no longer
-/// the server's own words.
+/// the transcriber's own words.
 fn delivered(
     duration_ms: u32,
     ended: Option<Ended>,
@@ -787,8 +794,9 @@ impl Worker {
             .map_err(|error| {
                 format!("The recording could not be handed over to be transcribed ({error}). Its audio is kept, and is in the list when Whispering next opens, to transcribe.")
             })?;
-        // Said before the nudge, so it comes before every step the worker
-        // says of this recording, and before the microphone says idle.
+        // Said before the nudge and before the microphone says idle. The
+        // worker can find the file on the job alone, but says nothing of it
+        // until its note is written, so this comes first in practice.
         folder.step(id, Progress::Transcribing { duration_ms });
         self.send(Work::Nudge);
         Ok(())
@@ -816,8 +824,9 @@ impl Worker {
             return Err(NO_AUDIO.to_string());
         }
         let duration_ms = self.folder.length(id);
-        // Sent before the move, as a hand-over's job is. Paste is off, so
-        // this job also replaces any left riding for the id.
+        // Sent before the move, as a hand-over's job is. It replaces any job
+        // left riding for this id (from a try whose move failed), so the
+        // worker uses this click's settings.
         self.send(Work::Ride(Job {
             id: id.to_string(),
             duration_ms,
@@ -1003,8 +1012,9 @@ pub async fn recording_transcribe<R: Runtime>(
     files::blocking(move || worker.again(&id, settings)).await
 }
 
-/// Every recording, oldest first (one the worker has as transcribing), with its time, current status,
-/// text and whether its audio is there.
+/// Every recording, oldest first, with its time, current status, text and
+/// whether its audio is there; one the worker has is listed as
+/// transcribing.
 #[tauri::command]
 #[specta::specta]
 pub async fn recordings_list(worker: State<'_, Worker>) -> Result<Vec<Listed>, String> {

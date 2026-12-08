@@ -7,8 +7,9 @@
  * the main window both draw from it, so neither can say something the
  * other does not.
  *
- * A press that left no recording with a note (the microphone would not
- * open, or the note could not be written) has no note to say it: Rust says
+ * A press that left no recording handed over (the microphone would not
+ * open, or the recording could not be handed to the worker) has no note to
+ * say it: Rust says
  * it as a `NotRecorded`, on the microphone once it is idle again
  * (`microphone.rs`), worded by `showFailure`.
  *

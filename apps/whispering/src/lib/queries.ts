@@ -68,7 +68,7 @@ export const recordingsMutations = resultMutations(['recordings'], {
 		said(commands.recordingTranscribe(id)),
 	/** Delete the recording's note and audio. Refused while it is being transcribed. */
 	delete: ({ id }: { id: string }) => said(commands.recordingDelete(id)),
-	/** Delete every recording older than `keepDays` days. Answers how many went. */
+	/** Delete every recording older than `keepDays` days, but one being transcribed. Answers how many went. */
 	deleteOlderThan: ({ keepDays }: { keepDays: number }) =>
 		said(commands.recordingsDeleteOlder(keepDays)),
 });

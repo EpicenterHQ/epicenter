@@ -8,9 +8,9 @@
  * through `DictationView` (`dictation-view.ts`).
  *
  * What became of a recording is its note, which a screen reads through the
- * recordings query, and the pill from each step Rust sends (`watchPill`). A press that left
- * no note is why the microphone is idle (its `failure`), until the next
- * press.
+ * recordings query, and the pill from each step Rust sends (`watchPill`).
+ * A press that left no recording handed over is why the microphone is idle
+ * (its `failure`), until the next press.
  */
 import { listen } from '@tauri-apps/api/event';
 import {
