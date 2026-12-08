@@ -991,6 +991,28 @@ apply again so the model cannot undo them.
   scrolls its list and its reading pane. Refused: sizing the frame with a
   viewport unit and giving each page its own `<main>` and scroll classes,
   which let the document scroll under the page and showed two scrollbars.
+- **A change of page is the browser's view transition, and only what both
+  pages show moves** (2026-12-07). `onNavigate` in the main window's
+  layout runs each navigation inside `document.startViewTransition`. A
+  page's name (`page-title`, in `PageHeader`) and the newest three takes,
+  which Home's Latest card and the top of Recordings both list, move to
+  their new place; the rest of the window cross-fades, in 200 ms because
+  the window takes no clicks while it runs. A row carries its take's name
+  only when told to `travel`, so Recordings names three rows however long
+  its list is, and no name is on a page twice. A new hash or `?id=` on the
+  same page does not animate: a section in Settings is the page's own
+  smooth scroll, and opening a recording, or stepping through the list
+  with the arrow keys, would hold the window still for each step. Arriving
+  at a section from another page does not animate either, since the page
+  is already scrolling to it. A webview without the API, and a person who
+  asks for less motion, get the next page at once. A moving piece is drawn
+  without its scroll area's edge, so a newest row scrolled out of the
+  list, or a title scrolled off the top, slides in from beyond it.
+  Refused: a transition library, a component wrapping each page, or
+  timing set per page; a name on every row in Recordings, thousands of
+  names for the three that can match; and taking the name off whatever is
+  scrolled out of sight before each change, more code than that edge is
+  worth.
 - **Every page opens with its name and one line about it, and a setting
   is a row in a card.** `SettingsSection` is a heading over one card (a
   smaller one, or none, under a section's own heading in Settings);
