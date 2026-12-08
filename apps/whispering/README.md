@@ -216,9 +216,8 @@ The layers answer different questions:
   note `recordings/<id>.md` with how it ended, and moves the audio in
   beside it. Transcribing again moves only the audio back (`worker.rs`).
   A note never leaves `recordings/`, so the worker has a recording exactly
-  while its audio is `working/<id>.webm`, and that one fact is what the
-  list shows as transcribing and why an edit, a delete or a sweep leaves
-  it alone. No lock spans the folder, no list of busy ids is kept, and
+  while its audio is `working/<id>.webm`: the list shows it transcribing
+  then, and an edit, a delete or a sweep leaves it alone, saying why. No lock spans the folder, no list of busy ids is kept, and
   nothing written at stop has to be marked or repaired later. The rule
   this rests on: a rare failure is accepted when it is visible and
   recoverable, because it shows in the list and Retry or Delete fixes it;
@@ -227,16 +226,14 @@ The layers answer different questions:
   choose, or fail silently. So a crash between the note and the audio's
   move leaves the note written and the audio in `working/`: the row says
   transcribing, with its text, and the next launch finishes it again,
-  copied. A delete or an edit of a recording the worker has is refused,
-  with its reason shown. Refused: one lock over `recordings/` with the ids
+  copied. Refused: one lock over `recordings/` with the ids
   queued or in progress and the recording under way held in memory beside
   it, which every write, edit, delete and sweep had to take, and which
   made deleting cancel, edits wait and the windows hear steps in the order
   the lock let them; a note written `transcribing` at stop, which a launch
   then had to find and mark `Interrupted`; and the note moving with the
-  audio, which let a crash between the two moves split them across the
-  folders, so the list, a retry and a delete each had a rule for a note
-  in `working/` with no audio beside it.
+  audio, which let a crash split the two across the folders and gave the
+  list, a retry and a delete each a rule for it.
 - **Rust is the one writer of `recordings/` and `working/`.** The microphone
   writes and renames in `working/`, the worker files recordings away, and
   the window lists, edits and deletes recordings and sweeps away old ones
