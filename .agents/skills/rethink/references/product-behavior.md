@@ -35,7 +35,7 @@ to remember, check, or repair later.
 
 ## Examples that teach the judgment
 
-These examples apply dialectic's intent, greenfield vision, and working backward
+These examples apply dialectic's intent, vision, and articulation
 to product choices. The alternatives make particular differences visible; they
 are not a required menu or sequence of collapse levels.
 
