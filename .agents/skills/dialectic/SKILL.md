@@ -32,19 +32,20 @@ Show an articulation in the form its audience will meet it: a sentence in
 its paragraph, a title on its cover, a frame at phone size. When there is a
 real choice, put the options together and vary only that choice.
 
-Work through the steps in order. If the user picks an idea, exact phrase,
-or example, carry it forward while the step is still open. Move to the
-next step only when the user says “that’s right” about the step as a
-whole. If they’ve already given that signal for the intent or vision,
-continue from there.
+## Intent · “What are we trying to understand or make?”
 
-## Articulate the intent
+Start with one or two sentences in a block quote: “You want to ___.” Give
+the user something they can recognize, correct, or say again in their own
+words, and revise it until they say it’s right. If they came with a
+solution, say what the solution is for.
 
-Give your best reading of what the user is trying to accomplish in a
-short, standalone block quote. If they came with a solution, articulate
-what they want that solution to accomplish. Let them respond to the
-statement as a whole. If they correct it, write a revised articulation.
-Carry the confirmed intent forward into the vision.
+Sometimes the intent is to understand what you mean: how something works,
+or how you’re picturing the problem. Then the user may say it back in
+their own words. Tell them plainly what they got right and what’s off.
+
+When the intent seems clear, offer the vision in the same message; if they
+correct the intent, settle that first. If they’ve already confirmed it,
+start from there.
 
 ## Articulate a greenfield vision
 
