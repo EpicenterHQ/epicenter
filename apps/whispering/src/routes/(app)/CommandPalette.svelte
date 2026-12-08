@@ -25,7 +25,7 @@
 
 	const dictation = getDictation();
 	const { perform } = dictation;
-	const recording = $derived(dictation.take().kind === 'listening');
+	const recording = $derived(dictation.microphone().kind === 'listening');
 	/** Every window action as the palette shows it; a new one does not compile until it has a row. */
 	const palette: Record<WindowActionName, PaletteItem> = $derived({
 		'toggle-recording': {

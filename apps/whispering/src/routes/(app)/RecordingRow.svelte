@@ -31,7 +31,7 @@
 	import { Spinner } from '#lib/components/ui/spinner/index.ts';
 	import { cn } from '#lib/components/ui/utils.ts';
 	import { excerpt, formatDuration } from '#lib/feed.ts';
-	import { type Listed, showResult } from '#lib/take-result.ts';
+	import { type Listed, showResult } from '#lib/result.ts';
 	import ToneIcon from '../ToneIcon.svelte';
 
 	let {
@@ -54,7 +54,7 @@
 	} = $props();
 
 	const shown = $derived(recording.note && showResult(recording.note));
-	/** What is worth saying about a take that is over: one that went wrong, or another way than asked. */
+	/** What is worth saying about a recording that is over: one that went wrong, or another way than asked. */
 	const noted = $derived(shown && shown.tone !== 'busy' && shown.tone !== 'good' ? shown : undefined);
 	const time = $derived(
 		recording.at === null ? recording.id : new Date(recording.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }),
@@ -85,7 +85,7 @@
 					{/each}
 				</span>
 			{:else if noted}
-				<!-- With no text, what became of the take is the line. -->
+				<!-- With no text, what became of the recording is the line. -->
 				<span class="flex items-center gap-2 self-center font-medium">
 					<ToneIcon tone={noted.tone} class="size-4" />
 					{noted.label}

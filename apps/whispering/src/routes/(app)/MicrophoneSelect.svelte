@@ -6,7 +6,7 @@
 	moment ago is there.
 
 	The choice is a preference. While the saved microphone is not connected
-	it stays the choice, the list says so, and takes use the system default.
+	it stays the choice, the list says so, and recordings use the system default.
 
 	`compact` is Home's form: a quiet line under the recorder that names the
 	microphone, so switching takes one click and never a trip to Settings.

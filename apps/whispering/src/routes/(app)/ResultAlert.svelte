@@ -1,5 +1,5 @@
 <!--
-	What became of a take, as an alert: its few words as the title, the
+	What became of a press or a recording, as an alert: its few words as the title, the
 	reason under them, and the fix and Dismiss at its end. The words are
 	neutral and the icon alone says how it reads (`ToneIcon`), as on the
 	pill. The words come from `showResult`, as the pill's do.
@@ -10,7 +10,7 @@
 	import { IconButton } from '#lib/components/ui/icon-button/index.ts';
 	import { cn } from '#lib/components/ui/utils.ts';
 	import XIcon from '@lucide/svelte/icons/x';
-	import type { Shown } from '#lib/take-result.ts';
+	import type { Shown } from '#lib/result.ts';
 	import ToneIcon from '../ToneIcon.svelte';
 
 	let {

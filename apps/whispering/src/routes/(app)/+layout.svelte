@@ -1,12 +1,12 @@
 <!--
-	The main window's frame: the sidebar, and the strip that shows a take
+	The main window's frame: the sidebar, and the strip that shows a recording
 	under way on any screen but Home, which shows its own. It hands the
 	screens the real dictation (`DictationView`), adding what dictation still
 	needs, as Rust lists it, and `perform` for window actions. It follows
 	the link when the pill is clicked. It is a view: the pill, the global
 	shortcuts and the `whispering` command are Rust's to answer, and need
 	nothing from this page. It toasts only what a person
-	clicked here; what became of a take is never a toast.
+	clicked here; what became of a recording is never a toast.
 -->
 <script lang="ts">
 	import { ConfirmationDialog } from '#lib/components/ui/confirmation-dialog/index.ts';
@@ -24,7 +24,7 @@
 	import { dictation } from '#lib/dictation.svelte.ts';
 	import { type DictationView, setDictation } from '#lib/dictation-view.ts';
 	import { MAIN_NAVIGATE, RECORDINGS_CHANGED, type RecordingChanged } from '#lib/bindings.gen.ts';
-	import { showFailure } from '#lib/take-result.ts';
+	import { showFailure } from '#lib/result.ts';
 	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
 	import { runQuery } from 'wellcrafted/query';
 	import {
@@ -40,11 +40,11 @@
 
 	let { children } = $props();
 
-	/** Development only: every state a take can show, at `/?states`. A release build drops the import. */
+	/** Development only: every state a recording can show, at `/?states`. A release build drops the import. */
 	const loadStates = import.meta.env.DEV ? () => import('./States.svelte') : undefined;
 
 	/**
-	 * Run the window action `name`. A take's failure is already on the
+	 * Run the window action `name`. A press's failure is already on the
 	 * microphone, which the pill and this window show, so only the copy,
 	 * which a person asks for here in the palette, gets a toast.
 	 */
@@ -88,7 +88,7 @@
 			: shortcutLabel(settings.data?.['shortcut.toggle'] ?? '', isMac()),
 	);
 	const view: DictationView = {
-		take: dictation.take,
+		microphone: dictation.microphone,
 		perform: (name) => void perform(name),
 		needs: () => needs.data ?? [],
 		shortcut: () => shortcut,
@@ -107,8 +107,8 @@
 	 * the microphone is idle. A recording's own result is on its row.
 	 */
 	const unrecorded = $derived.by(() => {
-		const take = dictation.take();
-		return take.kind === 'idle' ? take.failure : undefined;
+		const microphone = dictation.microphone();
+		return microphone.kind === 'idle' ? microphone.failure : undefined;
 	});
 
 	/**
@@ -174,10 +174,10 @@
 			>
 				<AppSidebar />
 				<Sidebar.Inset class="min-h-0">
-					{#if page.url.pathname !== '/' && dictation.take().kind !== 'idle'}
+					{#if page.url.pathname !== '/' && dictation.microphone().kind !== 'idle'}
 						<RecordingBar />
 					{/if}
-					<!-- A take that made no recording has no row to say why, so every screen says it here. -->
+					<!-- A press that made no recording has no row to say why, so every screen says it here. -->
 					{#if unrecorded}
 						<ResultAlert
 							shown={showFailure(unrecorded)}

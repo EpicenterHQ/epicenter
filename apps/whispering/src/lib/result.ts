@@ -70,7 +70,8 @@ export type Shown = {
 /**
  * Why the microphone ended a recording on its own, in the few words the
  * pill can hold. What reached the disk stays there whatever came next, so
- * "kept" is true even of a take that then could not be finished or saved.
+ * "kept" is true even of a recording that then could not be finished or
+ * saved.
  */
 const ENDED: Record<Ended, string> = {
 	MicrophoneDisconnected: 'Microphone disconnected. Audio kept.',
@@ -129,10 +130,10 @@ const UNRECORDED: Record<NotRecordedName, string> = {
 };
 
 /**
- * Where another microphone is chosen, for a take no microphone would
+ * Where another microphone is chosen, for a press no microphone would
  * record, and where access the system refused is allowed again. A chosen
- * one that is unplugged is no failure: the system default records that
- * take.
+ * one that is unplugged is no failure: the system default records
+ * instead.
  */
 export const MICROPHONE_SETTINGS: Fix = {
 	label: 'Open settings',
@@ -175,7 +176,7 @@ export function showResult(recording: Recording): Shown {
 
 /**
  * The words for a press that made no recording. When the microphone ended
- * a take, that explains a recording that could not be saved, and the
+ * a recording, that explains a recording that could not be saved, and the
  * step's own message is left out.
  */
 export function showFailure(failure: NotRecorded): Shown {

@@ -10,7 +10,7 @@
 	import { Spinner } from '#lib/components/ui/spinner/index.ts';
 	import { cn } from '#lib/components/ui/utils.ts';
 	import CheckIcon from '@lucide/svelte/icons/check';
-	import type { Shown } from '#lib/take-result.ts';
+	import type { Shown } from '#lib/result.ts';
 
 	let { tone, class: className }: { tone: Shown['tone']; class?: string } = $props();
 </script>

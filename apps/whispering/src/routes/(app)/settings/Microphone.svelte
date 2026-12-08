@@ -1,7 +1,7 @@
 <!--
 	Settings' Microphone section. Which microphone to record from
 	(`MicrophoneSelect`, which Home also shows), and a test of it: the live
-	level of the microphone a take would use, the chosen one or the system
+	level of the microphone a recording would use, the chosen one or the system
 	default while that one is not connected. So a muted or silent one shows
 	up here rather than in an empty transcript.
 
@@ -34,7 +34,7 @@
 	const settings = createQuery(() => settingsQueries.read());
 	const microphone = $derived(settings.data?.microphone);
 	/**
-	 * The microphone a take would use now: the saved one when connected,
+	 * The microphone a recording would use now: the saved one when connected,
 	 * else the system default. A test under way opens again when it changes,
 	 * as when the saved one is plugged in or taken away.
 	 */
@@ -49,14 +49,14 @@
 	let heard = $state(false);
 	let meterError = $state<string>();
 
-	const idle = $derived(dictation.take().kind === 'idle');
+	const idle = $derived(dictation.microphone().kind === 'idle');
 
-	// A recording ends the test; it does not come back when the take is over.
+	// A recording ends the test; it does not come back when the recording is over.
 	$effect(() => {
 		if (!idle) testing = false;
 	});
 
-	// Listen to the microphone a take would use, only while it is being tested.
+	// Listen to the microphone a recording would use, only while it is being tested.
 	$effect(() => {
 		if (!testing || !idle) return;
 		// Read so the meter follows it; the recorder resolves the preference itself.

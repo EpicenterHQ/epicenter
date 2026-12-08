@@ -1,21 +1,21 @@
 <!--
-	Development only: every state a take can show, at once, from plain data
-	(`take-result-samples.ts`). The pill, the result alert and a
+	Development only: every state a recording can show, at once, from plain data
+	(`result-samples.ts`). The pill, the result alert and a
 	recording's line are the real components; nothing here records, transcribes or
 	touches dictation. The layout shows it at `/?states` and a release
 	build has no trace of it.
 -->
 <script lang="ts">
 	import { Badge } from '#lib/components/ui/badge/index.ts';
-	import { type Listed, showFailure, showResult } from '#lib/take-result.ts';
-	import { FAILURE_SAMPLES, RECORDING_SAMPLES, type RecordingSample, takeSamples } from '#lib/take-result-samples.ts';
+	import { type Listed, showFailure, showResult } from '#lib/result.ts';
+	import { FAILURE_SAMPLES, RECORDING_SAMPLES, type RecordingSample, microphoneSamples } from '#lib/result-samples.ts';
 	import Pill from '../Pill.svelte';
 	import Page from './Page.svelte';
 	import RecordingRow from './RecordingRow.svelte';
 	import ResultAlert from './ResultAlert.svelte';
 
 	const now = Date.now();
-	const takes = takeSamples(now - 17_000);
+	const microphones = microphoneSamples(now - 17_000);
 
 	/** A level that moves like speech, so the meter can be judged. */
 	let level = $state(0);
@@ -33,7 +33,7 @@
 		audio: true,
 	});
 
-	/** What each sample shows: every recording, then every take that made none. */
+	/** What each sample shows: every recording, then every press that made none. */
 	const shownSamples = [
 		...RECORDING_SAMPLES.map((sample) => ({ label: sample.label, shown: showResult(sample.recording), sample })),
 		...FAILURE_SAMPLES.map(({ label, failure }) => ({ label, shown: showFailure(failure), sample: undefined })),
@@ -46,17 +46,17 @@
 
 <svelte:head><title>Every state · Whispering</title></svelte:head>
 
-<Page title="Every state" description="Development only. Made-up takes, drawn by the real components." class="max-w-5xl">
+<Page title="Every state" description="Development only. Made-up recordings, drawn by the real components." class="max-w-5xl">
 	<section class="flex flex-col gap-3" aria-label="Pill">
 		{@render heading("The pill. Each dashed box is the pill's whole window, 256 by 40.")}
 		<div
 			class="grid grid-cols-[repeat(auto-fill,16rem)] justify-center gap-x-8 gap-y-4 rounded-lg bg-linear-to-br from-sky-200 via-neutral-300 to-neutral-600 p-6"
 		>
-			{#each takes as { label, take } (label)}
+			{#each microphones as { label, microphone } (label)}
 				<div class="flex flex-col gap-1">
 					<span class="text-xs text-neutral-800">{label}</span>
 					<div class="flex h-10 w-64 items-center justify-center outline-1 outline-neutral-800/30 outline-dashed">
-						<Pill take={take.kind === 'listening' ? { ...take, level } : take} />
+						<Pill microphone={microphone.kind === 'listening' ? { ...microphone, level } : microphone} />
 					</div>
 				</div>
 			{/each}
@@ -64,7 +64,7 @@
 				<div class="flex flex-col gap-1">
 					<span class="text-xs text-neutral-800">{label}</span>
 					<div class="flex h-10 w-64 items-center justify-center outline-1 outline-neutral-800/30 outline-dashed">
-						<Pill take={{ kind: 'idle' }} {shown} />
+						<Pill microphone={{ kind: 'idle' }} {shown} />
 					</div>
 				</div>
 			{/each}
@@ -81,7 +81,7 @@
 				</div>
 				<ResultAlert {shown} />
 				<ResultAlert {shown} ondismiss={() => {}} banner />
-				<!-- A take that made no recording has no row. -->
+				<!-- A press that made no recording has no row. -->
 				{#if sample}
 					<RecordingRow recording={savedOf(sample)} copy class="border border-dashed" />
 				{/if}

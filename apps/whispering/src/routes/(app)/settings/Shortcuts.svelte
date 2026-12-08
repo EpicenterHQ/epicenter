@@ -1,6 +1,6 @@
 <!--
-	Settings' Shortcuts section. The keys that start and stop a take from
-	any app. Escape cancels a take while it records, and has no setting.
+	Settings' Shortcuts section. The keys that start and stop recording
+	from any app. Escape cancels a recording under way, and has no setting.
 	Pressing new keys changes and saves the shortcut. The row shows when
 	another app holds it.
 -->
@@ -31,7 +31,7 @@
 <SettingsSection description="This works from any app, while Whispering is open. Press it to change it.">
 	<SettingsRow
 		label="Start and stop"
-		description="Press once to start a take, and again to finish it. Escape cancels a take while it records."
+		description="Press once to start recording, and again to stop. Escape cancels while recording."
 		for="shortcut-toggle"
 		error={unheld}
 	>

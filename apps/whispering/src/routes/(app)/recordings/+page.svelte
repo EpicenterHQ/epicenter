@@ -2,7 +2,7 @@
 	Recordings, read like mail: the list on the left, one recording on the
 	right. The address names the open one (`?id=`), so Back and links work.
 	Search shows the words around each match. "Needs attention" gathers the
-	takes with no text, so recovering one is a click away; "Edited" the ones
+	recordings with no text, so recovering one is a click away; "Edited" the ones
 	whose text differs from what the server wrote. ↑ and ↓ move through the
 	list. In a narrow window the list fills it, and a row opens in its place.
 -->
@@ -18,7 +18,7 @@
 	import { page } from '$app/state';
 	import { groupByDay, matches } from '#lib/feed.ts';
 	import { recordingsQueries } from '#lib/queries.ts';
-	import type { Listed } from '#lib/take-result.ts';
+	import type { Listed } from '#lib/result.ts';
 	import RecordingRow from '../RecordingRow.svelte';
 	import RecordingDetail from './RecordingDetail.svelte';
 	import PageHeader from '../PageHeader.svelte';

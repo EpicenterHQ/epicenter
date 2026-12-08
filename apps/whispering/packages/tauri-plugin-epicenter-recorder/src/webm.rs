@@ -268,7 +268,7 @@ impl<S: Storage> LiveWebm<S> {
     /// Write the held Cluster, its last packet trimmed so that `played`
     /// samples at 48 kHz play after the pre-skip, and finish the file.
     /// Answers where it was written. On an error the file still holds its
-    /// whole Clusters, which play as a take a crash cut off.
+    /// whole Clusters, which play as a recording a crash cut off.
     pub fn finish(mut self, played: u64) -> io::Result<S> {
         if self.held.is_empty() {
             return Err(io::Error::new(

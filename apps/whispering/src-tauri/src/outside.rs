@@ -402,12 +402,12 @@ mod tests {
         assert_eq!(app.world.failures().len(), 1);
     }
 
-    /// A whole take, from the command's press to the text in the app in
+    /// A whole recording, from the command's press to the text in the app in
     /// front, through the socket, the microphone, the worker and the
     /// folder as the app runs them. Only the hardware and the network,
     /// clipboard and keyboard are stood in for.
     #[test]
-    fn a_take_goes_from_the_press_to_the_paste_and_escape_is_held_only_while_it_can_cancel() {
+    fn a_recording_goes_from_the_press_to_the_paste_and_escape_is_held_only_while_it_can_cancel() {
         let mut app = app();
         let hands = app.working();
         app.world.hands.settings.lock().unwrap().as_mut().unwrap().output_paste = true;
@@ -442,7 +442,7 @@ mod tests {
     }
 
     #[test]
-    fn a_take_under_settings_that_cannot_be_read_says_so_in_its_note_and_pastes_nothing() {
+    fn a_recording_under_settings_that_cannot_be_read_says_so_in_its_note_and_pastes_nothing() {
         let mut app = app();
         let hands = app.working();
         std::fs::write(app.world.dir.path().join("settings.json"), "[]").unwrap();
@@ -463,10 +463,10 @@ mod tests {
     }
 
     #[test]
-    fn a_take_made_while_the_one_before_is_transcribed_waits_its_turn_and_both_finish() {
+    fn a_recording_made_while_the_one_before_is_transcribed_waits_its_turn_and_both_finish() {
         let mut app = app();
         let hands = app.working();
-        // The first take's transcription waits until `release` is dropped.
+        // The first recording's transcription waits until `release` is dropped.
         let (release, held) = std::sync::mpsc::channel::<()>();
         let held = std::sync::Mutex::new(held);
         let record = |text: &'static str| {

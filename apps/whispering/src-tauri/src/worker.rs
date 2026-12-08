@@ -19,9 +19,9 @@
 //! refuse a recording that is gone, and nothing goes out for one), an edit
 //! waits until the recording is finished, and retention never deletes one
 //! still queued or in progress. That event is all the worker says. Each
-//! step of a take or a retry carries what was just written to the note, so
-//! the pill follows a take without reading the folder; every other window
-//! reads the notes.
+//! step of a new recording or a retry carries what was just written to the
+//! note, so the pill follows a recording without reading the folder; every
+//! other window reads the notes.
 
 use std::collections::BTreeSet;
 use std::future::Future;
@@ -50,7 +50,7 @@ pub const RECORDINGS_CHANGED: &str = "recordings-changed";
 pub struct RecordingChanged {
     pub id: Option<String>,
     /// What the worker just wrote to its note, when this is a step of a
-    /// take or of a retry: the pill shows it. Null for every other change
+    /// new recording or of a retry: the pill shows it. Null for every other change
     /// (an edit, a delete, a sweep, what a launch marks interrupted).
     pub note: Option<Recording>,
     /// Whether the recording was deleted.
@@ -187,7 +187,8 @@ impl Folder {
         self.tell(id, None, false);
     }
 
-    /// Say the note of `id` now says `recording`: a step of a take or a retry.
+    /// Say the note of `id` now says `recording`: a step of a new recording
+    /// or a retry.
     fn stepped(&self, id: &str, recording: &Recording) {
         self.tell(Some(id), Some(recording), false);
     }
@@ -1947,7 +1948,7 @@ pub(crate) mod tests {
         world.hands.log.lock().unwrap().clear();
         world.folder.edit("a", "typed").unwrap();
         world.folder.delete("a").unwrap();
-        // Neither is a step of a take: an edit carries no note for the pill.
+        // Neither is a step of a new recording: an edit carries no note for the pill.
         assert_eq!(world.hands.log(), ["changed a", "changed a: gone"]);
         // Nor does the note an edit gives audio that had none.
         std::fs::write(world.dir().join("b.webm"), "audio").unwrap();

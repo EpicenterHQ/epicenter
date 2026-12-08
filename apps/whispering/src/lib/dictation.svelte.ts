@@ -10,7 +10,7 @@
  * What became of a recording is its note, which a screen reads through the
  * recordings query, and the pill from each step Rust sends (`watchPill`). A press that left
  * no note is why the microphone is idle (its `failure`), until the next
- * take.
+ * press.
  */
 import { listen } from '@tauri-apps/api/event';
 import {
@@ -21,7 +21,7 @@ import {
 	RECORDINGS_CHANGED,
 	type RecordingChanged,
 } from './bindings.gen.ts';
-import { isBusy, type Recording } from './take-result';
+import { isBusy, type Recording } from './result';
 
 function createDictation() {
 	let mic = $state.raw<Microphone>({ kind: 'idle' });
@@ -41,7 +41,7 @@ function createDictation() {
 
 	return {
 		/** The microphone now; idle, it says why the last press made no recording, when it made none. */
-		take: () => mic,
+		microphone: () => mic,
 
 		/** Clear the failure of a press that made no recording, in this window. */
 		dismiss() {
@@ -52,11 +52,11 @@ function createDictation() {
 
 export const dictation = createDictation();
 
-/** A step of a take or a retry: the recording, and what its note said then. */
+/** A step of a recording or a retry: the recording, and what its note said then. */
 export type Step = { id: string; note: Recording };
 
 /**
- * What the pill says while no take is under way: why the last press made
+ * What the pill says while the microphone is idle: why the last press made
  * no recording, else the newest recording's last step. Rust sends each
  * step as it writes it (`recordings-changed` with a note), in the order
  * written, so nothing is read here and nothing is held but the step
@@ -80,8 +80,8 @@ export function watchPill() {
 		else if (id && note && (!step || id >= step.id))
 			step = { id, note: note as Recording };
 	});
-	// A new take clears how the last one ended. A recording still being
-	// worked on has not ended, and is shown again if the take comes to nothing.
+	// A new press clears how the last one ended. A recording still being
+	// worked on has not ended, and is shown again if the press comes to nothing.
 	void listen<Microphone>(MICROPHONE, ({ payload }) => {
 		if (payload.kind === 'opening' && step && !isBusy(step.note))
 			retired = step;
@@ -89,13 +89,13 @@ export function watchPill() {
 
 	/** What there is to say now, shown already or not. */
 	const now = (): Step | NotRecorded | undefined => {
-		const take = dictation.take();
-		if (take.kind !== 'idle') return undefined;
-		return take.failure ?? step;
+		const microphone = dictation.microphone();
+		if (microphone.kind !== 'idle') return undefined;
+		return microphone.failure ?? step;
 	};
 
 	return {
-		/** What the pill says now; nothing during a take, or once it was retired. */
+		/** What the pill says now; nothing while recording, or once it was retired. */
 		result() {
 			const result = now();
 			return result === retired ? undefined : result;
