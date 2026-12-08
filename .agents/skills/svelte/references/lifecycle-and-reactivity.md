@@ -185,13 +185,12 @@ The dashboard auth module constructs its client synchronously and exports `authR
 
 The promise answers “has the first read finished?” The live state answers “who is signed in now?” A later refresh can change that answer after the promise has settled.
 
-# Stable adapters and reactive reads
+# Reactive reads
 
-An adapted capability keeps its methods. Reading `auth.state()` in markup,
-`$derived`, or an effect tracks the capability. Reading it in component setup
-or an event handler takes a snapshot. Actions pass through untracked, so an
-effect can call `void ai.refresh()` without subscribing to that action.
-See the adapter contract.
+Reading a reactive method such as `auth.state()` in markup, `$derived`, or an
+effect tracks it. Reading it in component setup or an event handler takes a
+snapshot. Calling an action inside an effect does not subscribe to it, so an
+effect can call `void ai.refresh()` without re-running on its result.
 
 A check on one call to `auth.state()` cannot narrow the answer to a second
 call. Read it once when several expressions need the same answer. The
@@ -228,7 +227,7 @@ to inline it.
 The session's getters are reactive, so changes to the draft or save state need
 no reconstruction. If the owner can be replaced while this component stays
 mounted, key the component on the owner, or derive from the prop. For an
-adapter that owns a disposable resource, use an explicit lifecycle boundary
+owner of a disposable resource, use an explicit lifecycle boundary
 instead; `$derived` does not supply cleanup.
 
 Confirm owner stability at the caller before removing the wrapper. A keyed
