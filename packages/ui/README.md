@@ -83,6 +83,15 @@ colour, which wins over the theme. A screen says what a thing is, a `Row`,
 a `State`, a `type-title`, and adds layout only: width, margins, gaps,
 position. It never picks a size, colour, weight or corner.
 
+Most screens arrange the four blocks (List, Stream, Page, Bar) in one of
+three common ways. **Records**, for things you look after: a List, a Page
+for the one chosen, and a Bar of actions. **Conversations**, for things you
+answer: a List, a Stream, and a Bar to reply from. **Feed**, for things you
+read: a Stream. `Panes` arranges them on a wide screen and a phone. They are
+common, not required: a screen that does something else, such as a home
+screen with one big button over a short list, arranges the same parts its
+own way.
+
 A component nobody has yet is written here by hand: bits-ui's part for its
 behaviour, or plain HTML where there is none, and its look from
 `controls.css`. shadcn-svelte's version may be read for reference.
@@ -120,7 +129,7 @@ anything else the last. Release the packed file a home has already run.
   "Sending…" differ. Every tick box with words beside it was a hand-built
   `<label>`, the RadioGroup problem again, so `Checkbox` takes `label` and
   `description` and draws them as a radio option.
-- **Four blocks build every screen: List, Stream, Page, Bar** (2026-12-09).
+- **Four blocks: List, Stream, Page, Bar** (2026-12-09).
   A List is things to pick from, a Stream things read in order, a Page one
   thing opened, a Bar what you do next. A Stream is bubbles or posts, and a
   message and a post are one `Entry`: who, when, the words, any pictures.

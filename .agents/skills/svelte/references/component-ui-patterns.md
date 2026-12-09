@@ -10,8 +10,8 @@ For general CSS and Tailwind guidelines, see the `styling` skill.
 
 Whispering owns its copied components and theme in
 `src/lib/components/ui`, with no `components.json`. An Epicenter home's apps
-copy none: they import `@epicenter/ui` and build each screen from its archetype's
-blocks (see the ui-design skill). Read
+copy none: they import `@epicenter/ui` and build each screen from its parts
+(see the ui-design skill). Read
 [Whispering's components guide](../../../../apps/whispering/src/lib/components/ui/README.md)
 for imports, component selection, and styling. Do not run an unpinned
 `shadcn-svelte add` into the app: generated files need
