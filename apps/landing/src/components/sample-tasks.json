@@ -1,0 +1,23 @@
+[
+	{
+		"id": "2026-12-09T09-32-31-518Z-5yuyixys",
+		"title": "Email the landlord",
+		"done": false,
+		"lookAgain": "2026-12-10",
+		"deadline": "2026-12-15",
+		"notes": "They need to know by December 15 whether we're renewing the lease. Ask if the rent stays the same."
+	},
+	{
+		"id": "2026-12-09T09-32-31-492Z-9g331zon",
+		"title": "Renew passport",
+		"done": false,
+		"lookAgain": "2026-12-12",
+		"notes": "It expires in March, before the Tokyo trip. The form is printed; it still needs a photo."
+	},
+	{
+		"id": "2026-12-09T09-32-31-542Z-h6be9s03",
+		"title": "Book flights to Tokyo",
+		"done": true,
+		"notes": "Booked for April 3 to April 17. The confirmation is in Mail."
+	}
+]
