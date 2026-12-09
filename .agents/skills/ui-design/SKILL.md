@@ -27,6 +27,23 @@ Keep a custom piece only when it carries something the person needs, such as
 app-specific data, precise layout or a chart, and you can say what it is. When
 several screens need the same piece, make it one of the app's components.
 
+## Which component system
+
+Two exist, and the folder decides which:
+
+- **An Epicenter home** (the folder with `shared/ui/` beside `apps/`): every
+  app builds from `shared/ui`, imported as `import { … } from 'shared/ui'`.
+  First name the screen's archetype, then put its blocks together as
+  `shared/ui/README.md` describes: **Records**, things you look after, is
+  List + Page + Bar; **Conversations**, things you answer, is List + Stream +
+  Bar; **Feed**, things you read, is a Stream. `Panes` arranges them. Copy
+  the shape of an app already built that way. Never copy shadcn-svelte
+  components into an app. A part `shared/ui` lacks is added there once, with
+  a Decision in its README, and not built in the app.
+- **This library**: Whispering owns its copied components in
+  `src/lib/components/ui`, as
+  [references/component-system.md](references/component-system.md) says.
+
 ## Theme tokens
 
 Change colors through theme tokens. Before changing a token, check who uses it:

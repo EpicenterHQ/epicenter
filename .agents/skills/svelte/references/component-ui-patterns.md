@@ -8,9 +8,10 @@ For general CSS and Tailwind guidelines, see the `styling` skill.
 
 # UI component boundary
 
-Every app owns its copied components and theme: Whispering in
-`src/lib/components/ui`, with no `components.json`, and personal apps in an
-Epicenter in their own copy. Read
+Whispering owns its copied components and theme in
+`src/lib/components/ui`, with no `components.json`. An Epicenter home's apps
+copy none: they import `shared/ui` and build each screen from its archetype's
+blocks (see the ui-design skill). Read
 [Whispering's components guide](../../../../apps/whispering/src/lib/components/ui/README.md)
 for imports, component selection, and styling. Do not run an unpinned
 `shadcn-svelte add` into the app: generated files need

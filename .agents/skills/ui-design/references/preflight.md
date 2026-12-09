@@ -17,8 +17,9 @@ Observed:
 
 Foundation:
   Imports follow the app's established component boundary described in ui-design.
-  Each app imports its own copied components; shadcn-svelte is the
-  upstream source, never an import path.
+  In an Epicenter home, the screen is its archetype's blocks from
+  `shared/ui` and copies no component. Whispering imports its own copied
+  components; shadcn-svelte is the upstream source, never an import path.
   Does not create a one-off primitive when a local one exists.
   Preserves explicit user constraints; challenges incidental choices left open.
   Where the person has left markup and styling open, does not preserve
