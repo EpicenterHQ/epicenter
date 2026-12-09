@@ -942,3 +942,11 @@ See: #2835.
 `packages/ui` held shadcn-svelte source as a workspace package, with a script that checked it against upstream snapshots and a check that policed its import boundary; `packages/ai` held a model picker and an OpenAI-compatible client. Whispering was the only user of the first, and nothing imported the second. We moved the components Whispering uses into `apps/whispering/src/lib/components/ui`, where shadcn-svelte means them to live, and deleted both packages, the unused components, the upstream snapshots and the boundary check. We gave up one place to fix a component for several apps, which no second app was using: a home's apps already keep their own copies.
 
 Reopen if: a second app in this repository needs the same components and must not drift from Whispering's, which is when a shared copy earns its boundary again.
+
+## 2026-12-09 · ui · adopted · `@epicenter/ui` returns as the parts a home's apps share, published to npm
+
+The 2026-12-06 entry's reopening condition came true outside this repository: a home's apps, which had kept their own copies, collapsed into one shared set of parts, the four blocks (List, Stream, Page, Bar) and the controls inside them, on bits-ui, with one control stylesheet and three themes. We moved that set here as `packages/ui` and publish it as `@epicenter/ui`, under `@epicenter/core`'s release rules: a home runs the packed file from its `vendor/` before npm gets those bytes. It exports the index, the colour contract and the themes, and nothing by path. It is not the old package: that one was shadcn-svelte source for Whispering alone, and Whispering still owns those copies. We gave up editing a part in the home and seeing it at once; a change is now made here, packed and taken by the home.
+
+Reopen if: Whispering moves onto these parts, which is when its own copies go; or the release step slows the home's UI work enough that one copy edited in place is worth more than sharing.
+
+See: #2880.
