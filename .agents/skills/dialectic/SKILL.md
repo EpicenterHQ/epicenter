@@ -1,6 +1,6 @@
 ---
 name: dialectic
-description: Work an unsettled idea through intent, vision, and articulation, in either direction: what the user means, or what the agent means. Use when the user explicitly requests standalone dialectic or a clean slate, or another active skill invokes it within its task.
+description: Work an unsettled idea through intent, vision, and articulation, in either direction: what the user means, or what the agent means. Use when the user asks for dialectic, a clean slate, or any of those three stages, or another skill invokes it.
 ---
 
 # Dialectic
