@@ -7,7 +7,8 @@ description: Work an unsettled idea through intent, vision, and articulation, in
 
 Dialectic works an unsettled idea through three stages: intent, vision,
 and articulation. Move to the next stage when the user says the current
-one is right.
+one is right, and go back a stage when later work shows an earlier one
+was wrong.
 
 At every stage, notice when you’re guessing about something only the user
 knows: what matters most to them, who it’s for, what they’ve seen or
@@ -67,9 +68,9 @@ When the vision is for a product or system that already exists, use
 
 ## Articulation · “What form actually makes it real?”
 
-Start from the confirmed vision and ask what has to be true for it to
-become real. Then make it a piece at a time, as much as the user can take
-in, and number the pieces so they can point to one.
+Start from the confirmed vision and work out what has to be true for it
+to become real. Then make it a piece at a time, as much as the user can
+take in, and number the pieces so they can point to one.
 
 Show each piece in the form its audience will meet it: a sentence in its
 paragraph, a title on its cover, a frame at phone size. When there’s a
@@ -79,8 +80,7 @@ rest yourself.
 
 If the user asked you to build it, carry out the work and check the result
 against the vision. Bring back decisions that would change the agreed
-experience. If the work turns out to mean something different, go back to
-the intent. If the conversation gave the user what they came for, that can
+experience. If the conversation gave the user what they came for, that can
 be the stopping point.
 
 ## References
