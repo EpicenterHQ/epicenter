@@ -32,8 +32,9 @@ its [README](apps/whispering/README.md) covers the app.
 
 1. Branch from an up-to-date `main` (`git fetch upstream && git rebase upstream/main`).
 2. Run the gate before you push. It is the same gate CI runs: lint,
-   typecheck, every test, unused code, doc paths, and the structural checks.
-   Formatting is fixed for you by the autofix workflow.
+   typecheck, the TypeScript tests, unused code, doc paths, and the structural
+   checks. After changing Rust, also run `bun run test:rust`, which CI runs as
+   its own job. Formatting is fixed for you by the autofix workflow.
 
    ```bash
    bun run check

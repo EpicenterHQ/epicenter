@@ -18,7 +18,7 @@
   </p>
   <p>
     <a href="#one-app-every-way-to-call-it">Example</a> |
-    <a href="#try-the-cli">Try the CLI</a> |
+    <a href="#set-it-up">Set it up</a> |
     <a href="#how-it-works">How it works</a> |
     <a href="#status">Status</a> |
     <a href="docs/vision.md#who-can-read-your-files">Trust</a> |
@@ -42,33 +42,41 @@ Here is a whole to-do app: three actions over a folder of Markdown files.
 
 ```ts
 // epicenter.ts
+import { defineData, defineEpicenter, field } from '@epicenter/core';
+import { tasks } from './apps/tasks';
+
 export const data = defineData(import.meta.dir, {
   tasks: { description: 'a to-do', fields: { done: field.boolean() } },
 });
+export type Data = typeof data;
+
 export default defineEpicenter({ apps: { tasks: tasks(data) } });
 ```
 
 ```ts
 // apps/tasks/index.ts
+import { defineAction, field, Ok, partitionResults, timeId } from '@epicenter/core';
+import type { Data } from '../../epicenter';
+
 export function tasks({ tasks }: Data) {
   return {
     description: 'A to-do list',
     actions: {
       add: defineAction({
         description: 'Add a task',
-        input: { title: field.text({ pattern: '\\S' }) },
+        input: { title: field.text() },
         run: ({ title }) => tasks.create(timeId(), { done: false, body: title }),
       }),
       list: defineAction({
-        description: 'Tasks not done yet',
+        description: 'Every task, oldest first',
         input: {},
         run: async () =>
-          Ok(partitionResults(await tasks.list()).oks.map((t) => t.data).filter((t) => !t.done)),
+          Ok(partitionResults(await tasks.list()).oks.map((t) => t.data)),
       }),
       done: defineAction({
-        description: 'Mark a task done',
-        input: { id: field.text() },
-        run: ({ id }) => tasks.patch(id, { done: true }),
+        description: 'Tick a task, or untick it',
+        input: { id: field.text(), done: field.boolean() },
+        run: ({ id, done }) => tasks.patch(id, { done }),
       }),
     },
   };
@@ -107,11 +115,11 @@ const { tasks } = connect<typeof home>();
 const added = await tasks.add({ title: 'Book flights to Tokyo' });
 if (added.error) throw added.error;
 
-const open = await tasks.list({});
-console.log(open.data?.map((t) => t.body));
+const all = await tasks.list({});
+console.log(all.data?.map((t) => t.body));
 // [ "Renew passport", "Email the landlord", "Book flights to Tokyo" ]
 
-await tasks.done({ id: added.data.id });
+await tasks.done({ id: added.data.id, done: true });
 ```
 
 Each task is one file, whoever added it:
@@ -127,35 +135,44 @@ Book flights to Tokyo
 There's no separate API for agents: Claude Code and Codex call the same
 actions your page does.
 
-## Try the CLI
+## Set it up
 
 The developer preview runs on macOS and Linux with [Bun](https://bun.sh) and
 Git.
 
-Go to a new folder for your Epicenter. Give it a
-`package.json` with the following contents. Change the port if it is already
-in use.
+Make a folder for your Epicenter and run `git init` in it. Give it a
+`package.json` with these contents, changing the port if it is already in
+use:
 
 ```json
 {"type": "module", "epicenter": {"port": 4747}}
 ```
 
-Copy the two source files from [the Writing example](packages/core/README.md#a-home).
-Install the package and start your Epicenter.
+<!-- doc-path-check: ignore-next-line -->
+Save the two files above as `epicenter.ts` and `apps/tasks/index.ts`. Install
+the package and start your Epicenter:
 
 ```sh
 bun add @epicenter/core
 bun x --no-install epicenter serve
 ```
 
-From a second terminal in the same folder, save a note.
+From a second terminal in the same folder, add a task:
 
 ```sh
-bun x --no-install epicenter writing add '{"body":"My first note"}'
-ls data/notes
+bun x --no-install epicenter tasks add '{"title":"Renew passport"}'
+ls data/tasks
 ```
 
-For the command, MCP, and the routes serve answers, see
+Connect Claude Code or Codex, then ask it to add a task or tick one:
+
+```sh
+claude mcp add --transport http epicenter http://127.0.0.1:4747/
+codex mcp add epicenter --url http://127.0.0.1:4747/
+```
+
+When you change the code, `bun x --no-install epicenter serve restart` checks
+it and restarts. For the command, MCP, and the routes serve answers, see
 [the command and serve](packages/core/README.md#the-command-and-serve).
 
 ## How it works
@@ -220,6 +237,7 @@ Applications under `apps/` are programs that work without an Epicenter.
 | Package | What it is |
 | --- | --- |
 | [`@epicenter/core`](packages/core) | What your Epicenter's `epicenter.ts` imports (`defineData`, `defineAction`, `defineEpicenter`, fields), the client an app's UI calls actions with, and the `epicenter` command, which serves a home's actions to the command line, MCP and UIs ([its README](packages/core/README.md)). Your Epicenter depends on it and runs it with Bun. Git stores your Epicenter, one private root repository, and the command does not wrap it. On npm as `@epicenter/core`. |
+| [`@epicenter/ui`](packages/ui) | The buttons, text boxes, lists and other parts an app's page is built from, with three themes, for Svelte 5 and Tailwind 4 ([its README](packages/ui/README.md)). On npm as `@epicenter/ui`. |
 
 Whispering's own packages are under
 [apps/whispering/packages/](apps/whispering/packages).
