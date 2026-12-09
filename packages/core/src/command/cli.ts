@@ -212,12 +212,12 @@ export async function restartServe(
 				message: `serve answered ${status} to the restart`,
 			});
 		if (body?.restarting === false)
-			return ActionError.NotStarted({
-				message: `serve did not restart and is still running.\n${body.problem}`,
-			});
+			// Serve's own words: it may be running on, or already restarting for another caller.
+			return ActionError.NotStarted({ message: body.problem });
 		// A 200 cut partway is read like a cut connection: serve may be restarting.
 	}
-	const deadline = asked + waitMs;
+	// The wait starts now: the request itself lasted as long as serve's check.
+	const deadline = Date.now() + waitMs;
 	/** What the last look found: nothing listening, no answer, or the serve that was asked. */
 	let seen: 'refused' | 'silent' | 'unchanged' = 'refused';
 	for (;;) {

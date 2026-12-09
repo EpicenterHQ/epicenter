@@ -220,7 +220,9 @@ test('a restart keeps the pid and loads the changed program; a broken program is
 	await writeFile(join(home, 'epicenter.ts'), 'throw new Error("boom");\n');
 	const refused = await epicenter('serve', 'restart');
 	expect(refused.code).toBe(2);
-	expect(refused.stderr).toContain('epicenter.ts did not load: boom');
+	expect(refused.stderr).toBe(
+		'serve did not restart and is still running.\nepicenter.ts did not load: boom\n',
+	);
 	expect(await listing()).toEqual(first);
 	expect((await probe<About>('about')).pid).toBe(serve.pid);
 
@@ -334,7 +336,8 @@ test('a second request during a restart is told one is under way', async () => {
 	expect(answers).toContainEqual({ restarting: true });
 	expect(answers).toContainEqual({
 		restarting: false,
-		problem: 'A restart is already under way.',
+		problem:
+			'A restart is already under way; run epicenter in a moment to see it.',
 	});
 	await waitFor('the new serve', async () =>
 		((await listing())?.startedAt ?? startedAt) > startedAt ? true : undefined,
@@ -378,6 +381,22 @@ test('serve check runs beside a serve and disturbs nothing, and alone it prepare
 	expect(broken.code).toBe(2);
 	expect(broken.stderr).toContain('must default-export defineEpicenter');
 	expect(await listing()).toEqual(before);
+});
+
+test('a process the program starts while it loads does not outlive the check', async () => {
+	const { home, epicenter } = await makeHome();
+	const pidFile = join(home, 'child.pid');
+	await writeFile(
+		join(home, 'epicenter.ts'),
+		`await Bun.write(${JSON.stringify(pidFile)}, String(Bun.spawn(['sleep', '300']).pid));\n${EPICENTER_TS}`,
+	);
+	const checked = await epicenter('serve', 'check');
+	const child = Number(await Bun.file(pidFile).text());
+	cleanups.push(async () => {
+		if (exists(child)) process.kill(child, 9);
+	});
+	expect(checked.code, checked.stderr).toBe(0);
+	expect(exists(child)).toBe(false);
 });
 
 test('a check that hangs is killed with the processes it started', async () => {

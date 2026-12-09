@@ -755,7 +755,11 @@ export async function serveHome(home: Home): Promise<Answer> {
 					'This Bun has no process.execve, so serve cannot restart itself. Stop serve and start it again.',
 			};
 		if (restarting)
-			return { restarting: false, problem: 'A restart is already under way.' };
+			return {
+				restarting: false,
+				problem:
+					'A restart is already under way; run epicenter in a moment to see it.',
+			};
 		restarting = true;
 		// Whatever the check does, a refusal leaves the route open to the next request.
 		const problem = await checkProgram(home.folder).catch(
@@ -767,7 +771,10 @@ export async function serveHome(home: Home): Promise<Answer> {
 			writeErr(
 				`Not restarting, asked by ${callerOf(request)}: the check failed.\n${problem}`,
 			);
-			return { restarting: false, problem };
+			return {
+				restarting: false,
+				problem: `serve did not restart and is still running.\n${problem}`,
+			};
 		}
 		writeErr(`Restarting, asked by ${callerOf(request)}`);
 		setTimeout(() => void replace(), FLUSH_MS);

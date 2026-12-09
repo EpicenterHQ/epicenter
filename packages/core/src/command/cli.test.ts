@@ -14,12 +14,12 @@ afterEach(() => {
  * connection, or `'silent'` to hold it open and say nothing.
  */
 async function fakeServe(
-	answer: (requestLine: string) => object | 'cut' | 'silent',
+	answer: (requestLine: string) => object | 'cut' | 'silent' | Promise<object>,
 ) {
 	const server = createServer((socket) => {
 		socket.on('error', () => undefined);
-		socket.once('data', (data) => {
-			const reply = answer(String(data).split('\r\n')[0] ?? '');
+		socket.once('data', async (data) => {
+			const reply = await answer(String(data).split('\r\n')[0] ?? '');
 			if (reply === 'silent') return;
 			if (reply === 'cut') return socket.destroy();
 			const body = JSON.stringify(reply);
@@ -60,6 +60,27 @@ test('a serve that takes the restart and then never lists is reported as loading
 	const error = expectErr(await restartServe(home, { waitMs: 400 }));
 	expect(error.name).toBe('Unreachable');
 	expect(error.message).toContain('still loading, or hung');
+});
+
+test('the wait for the new serve starts when serve answers, however long its check took', async () => {
+	let restartedAt: number | undefined;
+	const home = await fakeServe(async (line) => {
+		if (line.startsWith('POST /serve/restart')) {
+			// A check slower than the whole wait.
+			await Bun.sleep(600);
+			restartedAt = Date.now() + 150;
+			return { restarting: true };
+		}
+		if (restartedAt === undefined || Date.now() < restartedAt) return 'cut';
+		return {
+			version: '9.9.9',
+			startedAt: new Date(restartedAt).toISOString(),
+			apps: [],
+		};
+	});
+	expect(expectOk(await restartServe(home, { waitMs: 500 }))).toContain(
+		'serve restarted',
+	);
 });
 
 test('a listing from the serve that was asked is not taken for the new one', async () => {

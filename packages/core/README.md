@@ -547,7 +547,10 @@ a rule here in the same pull request as the code.
   starts no work and takes no lock.** The check imports `epicenter.ts` in a
   second process while serve runs, so anything an app does when the program
   is built happens twice. An app opens a store, starts a child or takes a
-  lock on first use, inside an action.
+  lock on first use, inside an action. The check kills whatever its own
+  process started before it exits, but that is a net, not permission: it
+  cannot find a process that already detached from it, and serve's own
+  import starts the same work for real.
 - **Serve listens only on 127.0.0.1, takes no flags and signs no one in.**
   The owner's private network, such as Tailscale, brings other devices in.
   Refused: `--host` limited to loopback and Tailscale addresses; a token of

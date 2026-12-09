@@ -133,6 +133,17 @@ export async function stopDescendants(): Promise<number[]> {
 	);
 }
 
+/**
+ * Kill every process this one started, without a wait to finish, and wait
+ * until each is gone. The check ends this way, pass or fail: once it exits,
+ * whatever it started lists pid 1 and nobody can find it.
+ */
+async function killDescendants() {
+	const found = descendantsOf(await listProcesses(), process.pid);
+	signal(found, 'SIGKILL');
+	if (found.length) await stillListed(found, KILL_MS);
+}
+
 /** What starts this process again, after its executable: Bun's own flags, the bin, and its words. */
 const selfArguments = () => [...process.execArgv, ...process.argv.slice(1)];
 
@@ -196,8 +207,10 @@ export async function checkProgram(
  * `epicenter serve check`: say whether the home's program loads, and exit 0
  * or 2. It takes no lock, binds no port and prepares no `.epicenter/`, so it
  * runs beside a serve and disturbs nothing, as long as building the program
- * starts no work (the README's rule for apps). The exit is forced, since
- * an app may leave a timer running.
+ * starts no work (the README's rule for apps). A program that breaks the
+ * rule and starts a process has it killed here, before the check exits and
+ * the process is orphaned. The exit is forced, since an app may leave a
+ * timer running.
  */
 export async function checkHome(home: Home): Promise<never> {
 	process.chdir(home.folder);
@@ -208,6 +221,7 @@ export async function checkHome(home: Home): Promise<never> {
 			? Ok(`epicenter.ts loads: ${count} ${count === 1 ? 'app' : 'apps'}`)
 			: ActionError.NotStarted({ message: problem }),
 	);
+	await killDescendants();
 	// Forcing the exit must not cut what was just written.
 	await Promise.all(
 		[process.stdout, process.stderr].map(
