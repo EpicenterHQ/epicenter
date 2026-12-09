@@ -115,7 +115,7 @@ their actions the same way in each case.
 | Where edits count | How you work with it | What ends up in `data/` |
 | --- | --- | --- |
 | A file in your Epicenter | Zhongwen's actions read and update its Markdown records. An editor with the folder can also write those files directly in the app's format. | The live record. |
-| A store the app owns on your computer | Capture, Notes, and Tasks each use a Yjs document. The home saves it in `.epicenter/apps/<app>/log.bin`. The browser can edit its copy offline and merge changes into the same document when it reconnects. Agents use the app's actions to work with the live document. | The Markdown copy the app writes when you run `materialize`. The next export replaces hand edits to that copy. |
+| A store the app owns on your computer | Capture, Notes, and Tasks each use a Yjs document. The home saves it in `.epicenter/data/<key>.sqlite`. The browser can edit its copy offline and merge changes into the same document when it reconnects. Agents use the app's actions to work with the live document. | The Markdown copy the app writes when you run `materialize`. The next export replaces hand edits to that copy. |
 | An outside service or program | Mail applies changes through Gmail. It can pull Gmail's changes since a saved cursor into a local SQLite cache for search. Messages reads conversations from Beeper on demand. | What you choose to keep independently of the source. Mail's saved views are already file-backed records of their own. |
 
 The browser, terminal, and agents can work through actions in all three cases.
@@ -202,8 +202,9 @@ author's apps and do not ship here.
   open it, archive what it shows into the Outbox, and press Apply to send the
   changes to Gmail. Any changes Gmail fails to confirm stay in the Outbox.
 - **A capture from the phone.** You ask the agent on your phone, connected to
-  your computer over MCP, to save a quote. It calls `capture_add`; your Epicenter writes
-  `data/captures/<time>.md`, and your next commit records it.
+  your computer over MCP, to save a quote. It calls `capture_add`, which saves the quote in
+  Capture's live document; `materialize` writes `data/captures/<id>.md`, and
+  your next commit records it.
 - **Tasks from anywhere.** You add a task on the phone through an agent. You
   also drop things into Todoist from your watch; an agent pulls that inbox,
   adds each item worth keeping with `epicenter tasks add`, and completes it in

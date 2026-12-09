@@ -59,8 +59,8 @@ export function writing({ notes }: Data) {
 `defineData(dir, spec)` gives one handle per key. `data.notes` reads and
 writes `data/notes/<id>.md`, whose front matter holds the declared fields as
 one JSON value per line and whose body is the rest of the file. A handle
-has `list`, `get`, `create`, `patch`, `edit` and `delete`, each answering a
-Wellcrafted Result:
+has `get`, `create`, `patch`, `edit` and `delete`, each answering a
+Wellcrafted Result, and `list`, answering one Result per record:
 
 - A read that does not fit its fields is `Misfit`, naming each line and
   carrying the fields that fit, for repair.
@@ -250,14 +250,17 @@ or Node. Each action is a call, plus options for TanStack Query:
 
 ```ts
 import { connect } from '@epicenter/core/browser';
+import { createMutation } from '@tanstack/svelte-query';
 import type home from '../../../../epicenter.ts';
 
 const { writing } = connect<typeof home>();
 createMutation(() => writing.add.mutation);              // key ['writing', 'add']
 const added = await writing.add({ body: 'Fares drop in late March' });
-// A read action, such as one named list: key ['writing', 'list', [{}]]
-createQuery(() => writing.list.query());
 ```
+
+A read action you define, such as one named `list`, hands `createQuery` its
+options the same way: `createQuery(() => writing.list.query())`, keyed
+`['writing', 'list', [{}]]`.
 
 Each call resolves to a Result typed by the action. For an action that sends
 updates, pass `{ onUpdate, signal }` as the second argument to hear them and

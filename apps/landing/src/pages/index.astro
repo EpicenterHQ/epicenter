@@ -50,8 +50,9 @@ const tree = `~/Epicenter
 const serve = '<i>$</i> bun x --no-install <b>epicenter serve</b>';
 const packageJson = '{"type": "module", "epicenter": {"port": 4747}}';
 const installAndStart = `<i>$</i> ${install}\n${serve}`;
-const firstNote = `<i>$</i> bun x --no-install <b>epicenter writing add</b> '{"body":"My first note"}'
-<i>$</i> ls data/notes`;
+const restart = '<i>$</i> bun x --no-install <b>epicenter serve restart</b>';
+const firstTask = `<i>$</i> bun x --no-install <b>epicenter tasks add</b> '{"title":"Renew passport"}'
+<i>$</i> <b>claude mcp add</b> --transport http epicenter http://127.0.0.1:4747/`;
 ---
 
 <BaseLayout
@@ -177,11 +178,12 @@ const firstNote = `<i>$</i> bun x --no-install <b>epicenter writing add</b> '{"b
 				</li>
 				<li>
 					<h3>Restart serve</h3>
-					<pre set:html={serve} />
+					<pre set:html={restart} />
 					<p>
 						<code>epicenter serve</code> imports your code once, so a new app
-						needs a restart. Then <code>epicenter reading add</code> is a
-						command and <code>reading_add</code> is a tool your agent can call.
+						needs a restart, which runs only if the new code loads. Then
+						<code>epicenter reading add</code> is a command and
+						<code>reading_add</code> is a tool your agent can call.
 					</p>
 				</li>
 			</ol>
@@ -204,15 +206,13 @@ const firstNote = `<i>$</i> bun x --no-install <b>epicenter writing add</b> '{"b
 					<pre set:html={packageJson} />
 				</li>
 				<li>
-					<h3>Copy two source files</h3>
+					<h3>Save the Tasks app</h3>
 					<p>
-						Take <code>epicenter.ts</code> and{' '}
-						<code>apps/writing/index.ts</code> from{' '}
-						<a
-							class="more"
-							href={`${repo}/blob/main/packages/core/README.md#a-home`}
-							>the Writing example</a
-						>. Together they are one small note-taking app.
+						Copy <code>epicenter.ts</code> and{' '}
+						<code>apps/tasks/index.ts</code> from{' '}
+						<a class="more" href={`${repo}#one-app-every-way-to-call-it`}
+							>the README</a
+						>: the Tasks app above, as two whole files.
 					</p>
 				</li>
 				<li>
@@ -220,13 +220,16 @@ const firstNote = `<i>$</i> bun x --no-install <b>epicenter writing add</b> '{"b
 					<pre set:html={installAndStart} />
 				</li>
 				<li>
-					<h3>Save your first note</h3>
-					<p>From a second terminal in the same folder:</p>
-					<pre set:html={firstNote} />
+					<h3>Add a task, then ask your agent</h3>
+					<p>
+						From a second terminal in the same folder. Then ask Claude Code to
+						add one, or connect Codex with <code>codex mcp add</code>.
+					</p>
+					<pre set:html={firstTask} />
 				</li>
 			</ol>
 			<div class="go">
-				<a class="cta tall" href={`${repo}#try-the-cli`}
+				<a class="cta tall" href={`${repo}#set-it-up`}
 					>Open the guide on GitHub
 					<ArrowUpRight size={15} aria-hidden="true" /></a
 				>

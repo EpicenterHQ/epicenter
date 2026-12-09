@@ -34,7 +34,12 @@ with it.
 
 ```sh
 bun add @epicenter/ui svelte svelte-sonner mode-watcher tailwindcss
+bun add -d @tailwindcss/vite
 ```
+
+Tailwind builds through its bundler plugin: in `vite.config.ts`, use
+`plugins: [tailwindcss(), svelte()]`, with `tailwindcss` imported from
+`@tailwindcss/vite`. Without it the build stops at the theme's `@source`.
 
 A screen imports every part from one place:
 
