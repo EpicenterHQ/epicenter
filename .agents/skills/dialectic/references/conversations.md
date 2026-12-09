@@ -89,3 +89,43 @@ follow-up are illustrative. The italicized actions stand in for screenshots.
 The rendered comparison lets the user judge how the prose, code, quotation,
 and spacing work together. Once the user chooses the opening sentence and code,
 the next revision carries both forward.
+
+## Wedding toast: find the crux when the user can't say what's wrong
+
+This conversation is hypothetical.
+
+**User:** I'm giving the toast at my sister's wedding. I have a lot of
+stories but no idea what the toast is about.
+
+**Agent:** Here's my first guess at the intent.
+
+> You want to tell the room how far your sister has come.
+
+**User:** Close, but that's not it. I can't tell you what's off.
+
+**Agent:** So something in there is close, but it isn't the center. A few
+questions to help find what is. Answer however it comes out; no need to go
+in order.
+
+1. Which matters more to you: how far she's come, or who she is with him?
+2. What do you want the room to feel at the end?
+3. If she said one thing to you afterward, what would you want it to be?
+
+**User:** Hmm. Everyone's going to say how far she's come, that's kind of
+the obvious one. I guess it's more like she's different around him?
+Softer. She laughs more, like actually laughs. And I don't think she knows
+I've noticed. I don't really care if people cry. I just want her to feel
+like somebody saw it. If she came up after and said "I didn't know you saw
+that," that would be it.
+
+**Agent:** The crux sounds like this: you noticed something about her that
+she doesn't know you noticed. So:
+
+> You want your sister to know you've seen who she becomes around him.
+
+**User:** Yes. That's it.
+
+The user answered all three questions at once and out of order. The agent
+didn't match answers to numbers. It found the crux in what the user said
+("I don't think she knows I've noticed") and wrote the intent from the
+user's own words.
