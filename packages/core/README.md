@@ -402,10 +402,11 @@ a rule here in the same pull request as the code.
   RFC 7396's merge patch, with no second concept for agents to learn.
   Refused: `--unset <field>`; an `unset` verb; `set` replacing the whole
   file.
-- **Each thing is checked once, where it can change: code when serve
-  starts, records when they are read or written.** A sweep reads every
-  record for a question the reads already answer.
-  Refused: `epicenter check`; data problems in the listing.
+- **Each thing is checked where it can change: code when serve loads it
+  (at start, in `serve check`, and before a restart), records when they are
+  read or written.** A sweep reads every record for a question the reads
+  already answer.
+  Refused: a command that sweeps every record; data problems in the listing.
 - **Fields are the `field` helpers over TypeBox, and they serve agents, not a
   viewer.** One declaration does three jobs: a read checks a record against
   it, an action's input is the same JSON Schema, so the command and MCP show
