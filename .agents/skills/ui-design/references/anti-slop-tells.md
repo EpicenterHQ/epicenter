@@ -3,7 +3,7 @@
 This reference catalogs recurring visual, copy, layout-pattern, and attention
 tells that make public or expressive UI feel templated. Component-system
 consistency and state completeness belong to `component-system.md`; final
-accessibility, responsive, and motion verification belong to `preflight.md`.
+accessibility, responsive, and motion checks belong to `verification.md`.
 
 Treat these as strong defaults, not hard bans. Break one when the brief earns it
 and the result is more specific, accessible, and useful.

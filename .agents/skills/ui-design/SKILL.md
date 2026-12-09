@@ -21,7 +21,8 @@ or a theme token already does it. These usually mean yes:
 - the same class bundle copied across screens
 
 When something does, use it and delete the local version. Don't carry the old
-classes over line by line.
+classes over line by line: the existing screen is evidence, not a structure to
+reproduce.
 
 Keep a custom piece only when it carries something the person needs, such as
 app-specific data, precise layout or a chart, and you can say what it is. When
@@ -39,7 +40,8 @@ Two exist, and the folder decides which:
   Bar; **Feed**, things you read, is a Stream. `Panes` arranges them. Copy
   the shape of an app already built that way. Never copy shadcn-svelte
   components into an app. A part `shared/ui` lacks is added there once, with
-  a Decision in its README, and not built in the app.
+  a Decision in its README, and not built in the app. Its Decisions also say
+  how every screen looks and behaves; read them before designing one.
 - **This library**: Whispering owns its copied components in
   `src/lib/components/ui`, as
   [references/component-system.md](references/component-system.md) says.
@@ -79,11 +81,10 @@ phone never shows.
 
 ## References
 
-- Read [references/direction-discovery.md](references/direction-discovery.md)
-  when the user wants to co-design, compare directions, or turn a rough UI idea
-  into a buildable surface.
-- Read [references/comparable-apps.md](references/comparable-apps.md) when the
-  design question depends on category fit or what other apps do.
+- When the design depends on what other apps do, name three to five
+  comparable apps and how each handles the same concrete question. The
+  comparison should make a conventional choice unsurprising or a deliberate
+  deviation explicit.
 - Read [references/component-system.md](references/component-system.md) when a
   custom piece's owner is unclear or a value outside the theme seems needed.
 - Read [references/anti-slop-tells.md](references/anti-slop-tells.md) for public,
@@ -92,5 +93,3 @@ phone never shows.
 - Read [references/verification.md](references/verification.md) after
   implementing any visible or interactive change, including a small CSS fix,
   and when deciding what to report about a check you could not run.
-- Read [references/preflight.md](references/preflight.md) before final handoff or
-  committing any visible UI change. Report only failures or intentional exceptions.
