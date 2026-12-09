@@ -354,6 +354,13 @@ a rule here in the same pull request as the code.
   starts, records when they are read or written.** A sweep reads every
   record for a question the reads already answer.
   Refused: `epicenter check`; data problems in the listing.
+- **Fields are the `field` helpers over TypeBox, and they serve agents, not a
+  viewer.** One declaration does three jobs: a read checks a record against
+  it, an action's input is the same JSON Schema, so the command and MCP show
+  each field's description to the agent writing it, and TypeScript takes its
+  types from it.
+  Refused: a generic record viewer as their reason, such as
+  `/apps/records/`; `/files/` already shows a record as it is.
 
 ### Actions
 
