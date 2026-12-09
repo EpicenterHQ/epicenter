@@ -9,6 +9,12 @@ Dialectic works an unsettled idea through three stages: intent, vision,
 and articulation. Move to the next stage when the user says the current
 one is right.
 
+At every stage, notice when you’re guessing about something only the user
+knows: what matters most to them, who it’s for, what they’ve seen or
+remember. Make your best proposal anyway, then say what you couldn’t tell
+and ask, in a way they can answer quickly and roughly. Build the next
+version from their answer.
+
 Explain things in plain English throughout.
 
 ## Recognition and resonance
@@ -63,8 +69,7 @@ When the vision is for a product or system that already exists, use
 
 Start from the confirmed vision and ask what has to be true for it to
 become real. Then make it a piece at a time, as much as the user can take
-in, and number the pieces so they can point to one. If you’re guessing
-about something, ask in one line before you build on it.
+in, and number the pieces so they can point to one.
 
 Show each piece in the form its audience will meet it: a sentence in its
 paragraph, a title on its cover, a frame at phone size. When there’s a
