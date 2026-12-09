@@ -197,11 +197,6 @@ export async function restartServe(
 		});
 	if (answer !== 'cut') {
 		const { status, body } = answer;
-		if (status === 404)
-			return ActionError.NotStarted({
-				message:
-					'The running serve is older than serve restart. Stop it and start it again.',
-			});
 		if (status === 409)
 			return ActionError.NotStarted({
 				message:
