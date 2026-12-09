@@ -17,11 +17,12 @@
   See themes/ for the looks there are.
 */
 @import "tailwindcss" source(none);
-@source ".";
 @import "@fontsource-variable/geist/wght.css";
 @import "@fontsource-variable/geist-mono/wght.css";
 @import "tw-animate-css";
 @import "./controls.css";
+/* The parts' own classes: Tailwind reads this package's files, so an app adds only its own. */
+@source ".";
 
 @custom-variant dark (&:is(.dark *));
 
