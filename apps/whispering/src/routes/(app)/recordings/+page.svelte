@@ -202,7 +202,7 @@
 			title: one ? 'Delete this recording?' : `Delete ${targets.length} recordings?`,
 			description: `${one ? 'Its' : 'Their'} audio and transcript are deleted from this app's data folder.`,
 			confirm: { text: 'Delete', variant: 'destructive' },
-			// Refused while it is transcribed again (`worker.rs`): the callers leave those out.
+			// Rust refuses one being transcribed again (`worker.rs`), and its answer is the toast.
 			onConfirm: async () => {
 				selected.clear();
 				for (const r of targets) {
@@ -268,12 +268,10 @@
 				<Button variant="outline" size="sm" onclick={() => copy(ticked.filter((r) => r.text).map((r) => r.text).join('\n\n'), `${ticked.length} transcripts`)}>
 					<ClipboardIcon /> Copy
 				</Button>
-				<Button variant="outline" size="sm" disabled={!ticked.some((r) => r.audio)} onclick={() => transcribe(ticked.filter((r) => r.audio && problemOf(r) !== 'busy'))}>
+				<Button variant="outline" size="sm" disabled={!ticked.some((r) => r.audio)} onclick={() => transcribe(ticked.filter((r) => r.audio))}>
 					<RotateCwIcon /> Transcribe again
 				</Button>
-				<Button variant="outline" size="sm" disabled={ticked.every((r) => problemOf(r) === 'busy')} onclick={() => remove(ticked.filter((r) => problemOf(r) !== 'busy'))}>
-					<Trash2Icon /> Delete
-				</Button>
+				<Button variant="outline" size="sm" onclick={() => remove(ticked)}><Trash2Icon /> Delete</Button>
 				<Button variant="ghost" size="sm" onclick={() => selected.clear()}>Clear <XIcon /></Button>
 			{:else}
 				<Input type="search" placeholder="Search transcripts" aria-label="Search transcripts" class="h-8 w-44 lg:w-72" bind:value={search} oninput={() => (pageIndex = 0)} />
@@ -434,7 +432,7 @@
 													</details>
 												{/if}
 												<div class="flex items-center gap-2">
-													{#if r.audio && shown?.tone !== 'busy'}
+													{#if r.audio}
 														<Button variant="ghost" size="sm" class="-ms-2" onclick={() => transcribe([r])}>
 															<RotateCwIcon /> {r.text ? 'Transcribe again' : 'Transcribe'}
 														</Button>
@@ -489,11 +487,11 @@
 											{/snippet}
 										</DropdownMenu.Trigger>
 										<DropdownMenu.Content align="end" class="w-44">
-											<DropdownMenu.Item disabled={!r.audio || problem === 'busy'} onclick={() => transcribe([r])}>
+											<DropdownMenu.Item disabled={!r.audio} onclick={() => transcribe([r])}>
 												{r.text ? 'Transcribe again' : 'Transcribe'}
 											</DropdownMenu.Item>
 											<DropdownMenu.Separator />
-											<DropdownMenu.Item variant="destructive" disabled={problem === 'busy'} onclick={() => remove([r])}>Delete</DropdownMenu.Item>
+											<DropdownMenu.Item variant="destructive" onclick={() => remove([r])}>Delete</DropdownMenu.Item>
 										</DropdownMenu.Content>
 									</DropdownMenu.Root>
 								</Table.Cell>
