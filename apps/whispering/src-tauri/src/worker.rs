@@ -57,8 +57,8 @@ use crate::settings::{Settings, Transcriber};
 use crate::{files, keys, local, paste, servers};
 
 /// The event a change sends to every window: a `RecordingChanged` for a
-/// step of a recording, or null for any other change (an edit, a delete,
-/// a sweep, a retry's audio moving back).
+/// step of a recording, or null for any other change (a delete, a sweep,
+/// a retry's audio moving back).
 pub const RECORDINGS_CHANGED: &str = "recordings-changed";
 
 /// A step of a new recording or of a retry, which the pill shows.
@@ -205,13 +205,13 @@ pub struct Folder {
     tell: Tell,
 }
 
-/// The answer to an edit or a delete of a recording the worker has.
+/// The answer to a delete of a recording the worker has.
 const BUSY: &str = "This recording is being transcribed. Try once it is done.";
 
 /// The answer to transcribing again a recording with no audio.
 const NO_AUDIO: &str = "This recording has no audio to transcribe.";
 
-/// The answer to an edit or a delete of a recording that is not there.
+/// The answer to a delete of a recording that is not there.
 const GONE: &str = "This recording is not in the list now: it was deleted.";
 
 impl Folder {
@@ -353,30 +353,6 @@ impl Folder {
         Ok(kept)
     }
 
-    /// Replace the text of the recording `id` with a person's own. Only the
-    /// body changes; audio with no note gets one, as `copied`. Refused while
-    /// the worker has it, whose outcome would replace the edit.
-    pub fn edit(&self, id: &str, text: &str) -> Result<(), String> {
-        if self.busy(id) {
-            return Err(BUSY.to_string());
-        }
-        let recording = match recordings::read(&self.recordings, &[id.to_string()])?.pop() {
-            Some(note) => note.recording,
-            None if Self::audio(&self.recordings, id).exists() => {
-                Recording::Copied {
-                    duration_ms: 0,
-                    original: None,
-                    problem: None,
-                    reason: None,
-                }
-            }
-            None => return Err(GONE.to_string()),
-        };
-        recordings::write(&self.recordings, id, &recording, text)?;
-        self.changed();
-        Ok(())
-    }
-
     /// Delete the recording `id`, note and audio. Refused while the worker
     /// has it, which would file it away again, and when it is not there. A
     /// delete that failed says the recording changed too: its audio may be
@@ -507,7 +483,7 @@ pub async fn run<H: Hands>(
     let mut riding = HashMap::new();
     // A recording whose audio could not be moved into `recordings/` is not
     // taken again this session, so it is never transcribed over and over.
-    // It stays listed as transcribing, edits and deletes of it are
+    // It stays listed as transcribing, deletes of it are
     // refused, and Transcribe does nothing, until the next launch finishes
     // it.
     let mut stuck = HashSet::new();
@@ -1046,18 +1022,6 @@ pub async fn recording_copy_latest<R: Runtime>(
     app.clipboard()
         .write_text(latest.text)
         .map_err(|error| error.to_string())
-}
-
-/// Replace the text of the recording `id` with a person's own. Only the
-/// text changes.
-#[tauri::command]
-#[specta::specta]
-pub async fn recording_edit(
-    worker: State<'_, Worker>,
-    id: String,
-    text: String,
-) -> Result<(), String> {
-    on_folder(&worker, move |folder| folder.edit(&id, &text)).await
 }
 
 /// Delete the recording `id`, note and audio.
@@ -1857,7 +1821,7 @@ pub(crate) mod tests {
     }
 
     /// While the worker has a recording, it stays in the list as
-    /// transcribing, with the text it had, and is not edited, deleted or
+    /// transcribing, with the text it had, and is not deleted or
     /// swept away. One with no note stays listed too.
     #[test]
     fn a_recording_transcribed_again_stays_listed_as_transcribing_and_is_left_alone() {
@@ -1871,7 +1835,6 @@ pub(crate) mod tests {
             }]
         );
         assert_eq!(world.folder.delete(ANCIENT), Err(BUSY.into()));
-        assert_eq!(world.folder.edit(ANCIENT, "typed"), Err(BUSY.into()));
         assert_eq!(world.folder.delete_older(1, 10 * DAY), Ok(vec![]));
         let both = [format!("recordings/{ANCIENT}.md"), format!("working/{ANCIENT}.webm")];
         assert_eq!(world.files(), both);
@@ -2142,26 +2105,14 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn an_edit_changes_only_the_text_and_neither_it_nor_a_delete_is_a_step() {
+    fn a_delete_is_not_a_step() {
         let world = world();
         world.finish(world.recorded("a"));
         world.hands.log.lock().unwrap().clear();
-        world.folder.edit("a", "typed by hand").unwrap();
-        assert_eq!(
-            world.note("a"),
-            Some((copied(None, None, None), "typed by hand".into()))
-        );
         world.folder.delete("a").unwrap();
-        // Neither is a step of a recording: the pill shows nothing of them.
-        assert_eq!(world.hands.log(), ["changed", "changed"]);
-        // An edit after a delete does not bring the recording back.
-        assert!(world.folder.edit("a", "typed").is_err());
+        // Not a step of a recording: the pill shows nothing of it.
+        assert_eq!(world.hands.log(), ["changed"]);
         assert!(world.files().is_empty());
-
-        // Audio with no note gets one, which says nothing else.
-        std::fs::write(world.recordings().join("b.webm"), "audio").unwrap();
-        world.folder.edit("b", "typed").unwrap();
-        assert_eq!(world.note("b"), Some((unsaid(), "typed".into())));
     }
 
     #[test]

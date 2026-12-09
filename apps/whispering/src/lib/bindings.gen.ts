@@ -29,11 +29,6 @@ export const commands = {
 	 *  was.
 	 */
 	recordingTranscribe: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_transcribe", { id }, options)),
-	/**
-	 *  Replace the text of the recording `id` with a person's own. Only the
-	 *  text changes.
-	 */
-	recordingEdit: (id: string, text: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_edit", { id, text }, options)),
 	/**  Delete the recording `id`, note and audio. */
 	recordingDelete: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_delete", { id }, options)),
 	/**

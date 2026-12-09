@@ -60,9 +60,6 @@ export const recordingsQueries = resultQueries(['recordings'], {
 });
 
 export const recordingsMutations = resultMutations(['recordings'], {
-	/** Replace a recording's text with a person's own; nothing else its note says changes. */
-	edit: ({ id, text }: { id: string; text: string }) =>
-		said(commands.recordingEdit(id, text)),
 	/** Transcribe a saved recording again; its note says what the try comes to. Refused for one with no audio. */
 	transcribe: ({ id }: { id: string }) =>
 		said(commands.recordingTranscribe(id)),

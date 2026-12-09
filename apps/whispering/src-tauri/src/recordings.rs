@@ -698,7 +698,7 @@ mod tests {
     }
 
     #[test]
-    fn a_line_someone_added_survives_an_edit_and_a_new_transcript() {
+    fn a_line_someone_added_survives_a_rewrite_and_a_new_transcript() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("a.md");
         std::fs::write(
@@ -709,7 +709,7 @@ mod tests {
         let before = read(dir.path(), &["a".to_string()]).unwrap().remove(0);
         assert_eq!(before.recording, copied(5, Some("helo")));
 
-        // An edit writes the same recording with new text.
+        // A rewrite of the same recording, with new text, keeps it.
         write(dir.path(), "a", &before.recording, "hello there").unwrap();
         // A new transcript writes a new recording, with no original.
         let pasted = Recording::Pasted {
