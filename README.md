@@ -1,37 +1,131 @@
-<p align="center">
+<div align="center">
   <a href="https://epicenter.so">
-    <img width="200" src="https://github.com/user-attachments/assets/9e210c52-2740-43b6-af3f-e6eaf4b5c397" alt="Epicenter">
+    <img width="96" src="logos/epicenter-icon-squircle.svg" alt="Epicenter logo">
   </a>
-  <h1 align="center">Epicenter</h1>
-  <p align="center"><strong>Where one person's software lives.</strong></p>
-  <p align="center">Bring the parts of your life you want to keep into one folder on a computer you control. Use your own apps from your devices and agents, and keep the work in files you can take with you.</p>
-  <p align="center"><a href="apps/whispering">Whispering</a>, desktop speech-to-text for macOS, Windows, and Linux, installs today.</p>
-  <p align="center">Run it freely under AGPL-3.0-or-later. <a href="#license">What that means</a>.</p>
-</p>
+  <h1>Epicenter</h1>
+  <p><strong>Your life as Markdown in Git, on one computer you leave on.</strong></p>
+  <p>Developer preview · macOS/Linux · Bun</p>
+  <p>
+    <a href="https://github.com/EpicenterHQ/epicenter">
+      <img alt="GitHub stars" src="https://img.shields.io/github/stars/EpicenterHQ/epicenter?style=flat-square" />
+    </a>
+    <a href="#license">
+      <img alt="License: AGPL-3.0-or-later" src="https://img.shields.io/badge/license-AGPL--3.0--or--later-blue?style=flat-square" />
+    </a>
+    <a href="https://go.epicenter.so/discord">
+      <img alt="Discord" src="https://img.shields.io/badge/Discord-Join%20us-5865F2?style=flat-square&logo=discord&logoColor=white" />
+    </a>
+  </p>
+  <p>
+    <a href="#one-app-every-way-to-call-it">Example</a> |
+    <a href="#try-the-cli">Try the CLI</a> |
+    <a href="#how-it-works">How it works</a> |
+    <a href="#status">Status</a> |
+    <a href="docs/vision.md#who-can-read-your-files">Trust</a> |
+    <a href="#repo-map">Repo map</a> |
+    <a href="#development">Development</a> |
+    <a href="#license">License</a>
+  </p>
+</div>
 
-<p align="center">
-  <a href="https://github.com/EpicenterHQ/epicenter" target="_blank">
-    <img alt="GitHub stars" src="https://img.shields.io/github/stars/EpicenterHQ/epicenter?style=flat-square" />
-  </a>
-  <a href="#license">
-    <img alt="License: AGPL-3.0-or-later" src="https://img.shields.io/badge/license-AGPL--3.0--or--later-blue?style=flat-square" />
-  </a>
-  <a href="https://go.epicenter.so/discord" target="_blank">
-    <img alt="Discord" src="https://img.shields.io/badge/Discord-Join%20us-5865F2?style=flat-square&logo=discord&logoColor=white" />
-  </a>
-</p>
+Epicenter is an open-source TypeScript framework for personal software: the to-do list, reading log or habit tracker you'd only ever build for yourself. Each app is a few functions in one folder, and `epicenter serve` runs them all.
 
-<p align="center">
-  <a href="#try-the-cli">Try the CLI</a> |
-  <a href="#how-it-works">How it works</a> |
-  <a href="#status">Status</a> |
-  <a href="docs/vision.md#who-can-read-your-files">Trust</a> |
-  <a href="#repo-map">Repo map</a> |
-  <a href="#development">Development</a> |
-  <a href="#license">License</a>
-</p>
+Every action is a CLI command, an MCP tool and an HTTP route at once: type it in a terminal, let Claude Code or Codex call it, or tap it in the app on your phone over a private network like Tailscale. An app adds SQLite for fast search or Yjs for live editing when it needs them.
+
+> [Whispering](apps/whispering), desktop speech-to-text for macOS, Windows, and Linux, installs today.
 
 ---
+
+## One app, every way to call it
+
+Here is a whole to-do app: three actions over a folder of Markdown files.
+
+```ts
+// epicenter.ts
+export const data = defineData(import.meta.dir, {
+  tasks: { description: 'a to-do', fields: { done: field.boolean() } },
+});
+export default defineEpicenter({ apps: { tasks: tasks(data) } });
+```
+
+```ts
+// apps/tasks/index.ts
+export function tasks({ tasks }: Data) {
+  return {
+    description: 'A to-do list',
+    actions: {
+      add: defineAction({
+        description: 'Add a task',
+        input: { title: field.text({ pattern: '\\S' }) },
+        run: ({ title }) => tasks.create(timeId(), { done: false, body: title }),
+      }),
+      list: defineAction({
+        description: 'Tasks not done yet',
+        input: {},
+        run: async () =>
+          Ok(partitionResults(await tasks.list()).oks.map((t) => t.data).filter((t) => !t.done)),
+      }),
+      done: defineAction({
+        description: 'Mark a task done',
+        input: { id: field.text() },
+        run: ({ id }) => tasks.patch(id, { done: true }),
+      }),
+    },
+  };
+}
+```
+
+Type it in a terminal:
+
+```sh
+$ epicenter tasks add '{"title":"Renew passport"}'
+{
+  "path": "data/tasks/2026-12-09T09-32-31-492Z-9g331zon.md",
+  "id": "2026-12-09T09-32-31-492Z-9g331zon",
+  "done": false,
+  "body": "Renew passport"
+}
+```
+
+Ask Claude Code or Codex. They see the MCP tools `tasks_add`, `tasks_list`
+and `tasks_done`:
+
+```txt
+tasks_add {"title":"Email the landlord"}
+→ {"data":{"id":"2026-12-09T09-32-31-518Z-5yuyixys","done":false,"body":"Email the landlord"},"error":null}
+```
+
+Call it from your app's own page, typed end to end:
+
+```ts
+// apps/tasks/ui/main.ts
+import { connect } from '@epicenter/core/browser';
+import type home from '../../../epicenter.ts';
+
+const { tasks } = connect<typeof home>();
+
+const added = await tasks.add({ title: 'Book flights to Tokyo' });
+if (added.error) throw added.error;
+
+const open = await tasks.list({});
+console.log(open.data?.map((t) => t.body));
+// [ "Renew passport", "Email the landlord", "Book flights to Tokyo" ]
+
+await tasks.done({ id: added.data.id });
+```
+
+Each task is one file, whoever added it:
+
+```md
+<!-- data/tasks/2026-12-09T09-32-31-542Z-h6be9s03.md -->
+---
+done: true
+---
+Book flights to Tokyo
+```
+
+There's no separate API for agents: Claude Code and Codex call the same
+actions your page does.
 
 ## Try the CLI
 
