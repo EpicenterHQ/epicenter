@@ -23,15 +23,23 @@ test('a feed says how long ago, then the date', () => {
 	expect(ago(new Date('2026-12-09T14:55:00'), now)).toBe('5m');
 	expect(ago(new Date('2026-12-09T12:00:00'), now)).toBe('3h');
 	expect(ago(new Date('2026-12-07T15:00:00'), now)).toBe('2d');
-	expect(ago(new Date('2026-11-01T15:00:00'), now)).toBe(new Date('2026-11-01T15:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }));
+	expect(ago(new Date('2026-11-01T15:00:00'), now)).toBe(
+		new Date('2026-11-01T15:00:00').toLocaleDateString(undefined, {
+			month: 'short',
+			day: 'numeric',
+		}),
+	);
 });
 
 test('a conversation shows the time alone only today', () => {
-	const time = (at: Date) => at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+	const time = (at: Date) =>
+		at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 	const today = new Date('2026-12-09T10:12:00');
 	const monday = new Date('2026-12-07T10:12:00');
 	const old = new Date('2025-03-02T10:12:00');
 	expect(clock(today, now)).toBe(time(today));
-	expect(clock(monday, now)).toBe(`${monday.toLocaleDateString(undefined, { weekday: 'short' })} ${time(monday)}`);
+	expect(clock(monday, now)).toBe(
+		`${monday.toLocaleDateString(undefined, { weekday: 'short' })} ${time(monday)}`,
+	);
 	expect(clock(old, now)).toContain('2025');
 });
