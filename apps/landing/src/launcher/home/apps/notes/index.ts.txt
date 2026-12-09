@@ -1,0 +1,26 @@
+import { defineAction, field, Ok, partitionResults, timeId } from '@epicenter/core';
+import type { Data } from '../../epicenter';
+
+export function notes({ notes }: Data) {
+  return {
+    description: 'Notes, one file each',
+    actions: {
+      add: defineAction({
+        description: 'Start a note',
+        input: { title: field.text() },
+        run: ({ title }) => notes.create(timeId(), { title }),
+      }),
+      list: defineAction({
+        description: 'Every note, oldest first',
+        input: {},
+        run: async () =>
+          Ok(partitionResults(await notes.list()).oks.map((n) => n.data)),
+      }),
+      write: defineAction({
+        description: "Replace a note's title and text",
+        input: { id: field.text(), title: field.text(), body: field.text() },
+        run: ({ id, title, body }) => notes.patch(id, { title, body }),
+      }),
+    },
+  };
+}

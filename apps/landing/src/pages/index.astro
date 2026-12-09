@@ -1,217 +1,289 @@
 ---
-import { ArrowUpRight } from '@lucide/astro';
-import TasksDemo from '../components/tasks-demo.astro';
+import '../styles/home.css';
+import { ArrowUpRight, Check } from '@lucide/astro';
+import Launcher from '../components/launcher.astro';
+import { code } from '../launcher/code';
 import BaseLayout from '../layouts/BaseLayout.astro';
 
 const repo = 'https://github.com/EpicenterHQ/epicenter';
-const cliGuide = `${repo}#try-the-cli`;
-// Nine apps one person runs on their Epicenter. Each icon is the mark in the app's colour, holding its sign:
-// two discs and nothing around them, as the logo is.
-const apps = [
-	'Tasks',
-	'Notes',
-	'Capture',
-	'Mail',
-	'Messages',
-	'Flights',
-	'Feed',
-	'Vocab',
-	'Agents',
+const install = 'bun add @epicenter/core';
+
+// Text inside <pre> is kept here as strings, so no formatter can move its line breaks.
+// Every output below was copied from a run against @epicenter/core 0.2.0.
+const terminal = `<i>$</i> <b>epicenter tasks add</b> '{"title":"Renew passport"}'
+{
+  "path": "data/tasks/2026-12-09T09-32-31-492Z-9g331zon.md",
+  "id": "2026-12-09T09-32-31-492Z-9g331zon",
+  "done": false,
+  "body": "Renew passport"
+}`;
+const agent = `<b>tasks_add</b> {"title":"Email the landlord"}
+<i>→</i> {"data":{
+ "path":"data/tasks/2026-12-09T09-32-31-518Z-5yuyixys.md",
+ "id":"2026-12-09T09-32-31-518Z-5yuyixys",
+ "done":false,"body":"Email the landlord"},
+ "error":null}
+
+<i>They see one tool per action:
+tasks_add, tasks_list and tasks_done.</i>`;
+const landed = [
+	{
+		file: '2026-12-09T09-32-31-492Z-9g331zon.md',
+		text: '---\ndone: <b>true</b>\n---\nRenew passport',
+		how: 'Added in the terminal, ticked on the phone.',
+	},
+	{
+		file: '2026-12-09T09-32-31-518Z-5yuyixys.md',
+		text: '---\ndone: <b>false</b>\n---\nEmail the landlord',
+		how: 'Added by the agent, showing on the phone.',
+	},
 ];
+const tree = `~/Epicenter
+  epicenter.ts     <b>+${code.reading.added} lines</b>
+  apps/
+    tasks/
+    reading/       <b>new</b>
+      index.ts     <b>${code.reading.own} lines</b>
+  data/
+    tasks/
+    books/         <i>fills as you use it</i>`;
+const serve = '<i>$</i> bun x --no-install <b>epicenter serve</b>';
+const packageJson = '{"type": "module", "epicenter": {"port": 4747}}';
+const installAndStart = `<i>$</i> ${install}\n${serve}`;
+const firstNote = `<i>$</i> bun x --no-install <b>epicenter writing add</b> '{"body":"My first note"}'
+<i>$</i> ls data/notes`;
 ---
 
 <BaseLayout
-	title="Epicenter | A home for the apps you build"
-	description="Run small personal apps on your computer and keep the work in files you can open and edit."
+	title="Epicenter | Your life as Markdown in Git, on one computer you leave on"
+	description="Epicenter is an open-source TypeScript framework for personal software. Each app is a few functions in one folder, and epicenter serve runs them all."
 >
-	<main id="main" class="wrap">
-		<section class="poster">
-			<div class="words">
-				<svg
-					class="mark"
-					viewBox="0 0 160 160"
-					width="88"
-					height="88"
-					aria-hidden="true"
-				>
-					<circle cx="56" cy="56" r="56" fill="var(--copy)" />
-					<circle cx="104" cy="104" r="56" fill="var(--foreground)" />
-				</svg>
-				<h1>A home for the apps you build.</h1>
-				<p>
-					Run your personal apps on your computer. Open what they save in any
-					text editor.
-				</p>
-				<a class="cta tall" href={cliGuide}
-					>Try the CLI <ArrowUpRight size={15} aria-hidden="true" /></a
-				>
-				<small>Developer preview for macOS and Linux</small>
+	<main id="main">
+		<section class="wrap poster">
+			<h1 class="display">
+				Your life as Markdown in Git, on one computer you leave on.
+			</h1>
+			<p class="define">
+				Epicenter is an open-source TypeScript framework for personal software:
+				the to-do list, reading log or habit tracker you’d only ever build for
+				yourself. Each app is a few functions in one folder, and{' '}
+				<code>epicenter serve</code> runs them all.
+			</p>
+			<div class="get">
+				<button type="button" class="copy" data-copy={install}>
+					<code>{install}</code><span data-copied>Copy</span>
+				</button>
+				<a class="more" href="#tonight">Have yours tonight</a>
 			</div>
-			<figure class="screen" aria-labelledby="screen-caption">
+			<small>Developer preview · macOS and Linux · Bun · AGPL</small>
+		</section>
+
+		<Launcher />
+		<div class="wrap">
+			<p class="aside">
+				The author runs about twenty apps like these on their own Epicenter.
+			</p>
+		</div>
+
+		<section class="wrap sec" id="ways">
+			<h2 class="display">Every action, three ways in.</h2>
+			<p class="lead">
+				You write <code>add</code> once. It is a command in your terminal, a
+				tool your agent can call and a button on the app’s page on your phone,
+				and all three write the same folder. There is no separate API for
+				agents.
+			</p>
+			<div class="ways">
+				<figure class="way">
+					<figcaption>Your terminal <span>command line</span></figcaption>
+					<pre set:html={terminal} />
+				</figure>
+				<figure class="way">
+					<figcaption>Claude Code or Codex <span>MCP</span></figcaption>
+					<pre set:html={agent} />
+				</figure>
+				<figure class="way">
+					<figcaption>Your phone <span>the app’s own page</span></figcaption>
+					<div
+						class="phone"
+						data-skin="tasks"
+						role="img"
+						aria-label="The Tasks app on a phone, showing both tasks, with Renew passport ticked"
+					>
+						<div class="app-head">
+							<span class="app-mark" aria-hidden="true"></span>
+							<p class="app-name">Tasks</p>
+						</div>
+						<ul class="list" data-divided>
+							<li class="row">
+								<span class="tick" data-state="checked"
+									><Check size={14} stroke-width={3} aria-hidden="true" /></span
+								>
+								<span class="row-button struck">Renew passport</span>
+							</li>
+							<li class="row">
+								<span class="tick" data-state="unchecked"></span>
+								<span class="row-button">Email the landlord</span>
+							</li>
+						</ul>
+					</div>
+				</figure>
+			</div>
+			<p class="flow">
+				<span
+					>the same actions, <b>tasks.add</b> and <b>tasks.done</b>, running on
+					your computer</span
+				>
+			</p>
+			<div class="lands">
+				<p class="lands-head">
+					<code>~/Epicenter/data/tasks/</code>
+					<span>one Markdown file per task, whoever added it</span>
+				</p>
 				<ul>
-					{apps.map((name) => (
+					{landed.map((task) => (
 						<li>
-							<img
-								src={`/apps/${name.toLowerCase()}.svg`}
-								alt=""
-								width="72"
-								height="72"
-							>
-							{name}
+							<p>{task.file}</p>
+							<pre set:html={task.text} />
+							<small>{task.how}</small>
 						</li>
 					))}
 				</ul>
-				<figcaption id="screen-caption">
-					Nine of the apps one person runs on theirs.
-				</figcaption>
-			</figure>
-		</section>
-
-		<TasksDemo />
-
-		<section class="how" id="how">
-			<h2>The app runs here.<br>The files stay yours.</h2>
-			<div>
-				<p>
-					Your Epicenter is a folder on a computer you control. It holds the
-					code for your apps and the files they save.
-				</p>
-				<p>
-					In Tasks, every task is a Markdown file. Open it in any text editor,
-					even after the app stops running.
-				</p>
-				<p>
-					You can write an app yourself or build it with a coding agent. Once
-					it’s running, use it from your browser or terminal.
-				</p>
 			</div>
 		</section>
 
-		<div class="cards">
-			<section>
-				<div>
-					<h2>Start with one small app.</h2>
-					<p>The developer preview runs on macOS and Linux with Bun and Git.</p>
-				</div>
-				<a class="cta" href={cliGuide}
-					>Try the CLI <ArrowUpRight size={15} aria-hidden="true" /></a
-				>
-			</section>
-			<section>
-				<div>
-					<h2>Looking for Whispering?</h2>
+		<section class="wrap sec" id="agent">
+			<h2 class="display">Your agent writes the next one.</h2>
+			<p class="lead">
+				No apps come in the box, and there is no template to keep up with. An
+				app is one function in one folder, small enough for Claude Code or Codex
+				to write from a short request.
+			</p>
+			<ol class="steps">
+				<li>
+					<h3>Ask for it</h3>
+					<blockquote>
+						“Add a reading log to my Epicenter. I want to add a book, start it,
+						and finish it with a rating out of five.”
+					</blockquote>
+				</li>
+				<li>
+					<h3>It adds a folder</h3>
+					<pre class="tree" set:html={tree} />
 					<p>
-						Whispering records and transcribes speech on your device. It works
-						on its own and you can choose a local or hosted model.
+						Those are the Reading log’s actions above, all of them. Its page is
+						a folder of its own. Read it before you run it.
 					</p>
-				</div>
-				<a class="cta quiet" href="/whispering/">Get Whispering</a>
-			</section>
-		</div>
+				</li>
+				<li>
+					<h3>Restart serve</h3>
+					<pre set:html={serve} />
+					<p>
+						<code>epicenter serve</code> imports your code once, so a new app
+						needs a restart. Then <code>epicenter reading add</code> is a
+						command and <code>reading_add</code> is a tool your agent can call.
+					</p>
+				</li>
+			</ol>
+		</section>
+
+		<section class="wrap sec" id="tonight">
+			<h2 class="display">Set it up.</h2>
+			<p class="lead">
+				The developer preview runs on macOS and Linux. You need{' '}
+				<a class="more" href="https://bun.sh">Bun</a> and Git.
+			</p>
+			<ol class="steps four">
+				<li>
+					<h3>Make a folder for your Epicenter</h3>
+					<p>
+						Run <code>git init</code> in it and give it a
+						<code>package.json</code> with these contents. Change the port if it
+						is already in use.
+					</p>
+					<pre set:html={packageJson} />
+				</li>
+				<li>
+					<h3>Copy two source files</h3>
+					<p>
+						Take <code>epicenter.ts</code> and{' '}
+						<code>apps/writing/index.ts</code> from{' '}
+						<a
+							class="more"
+							href={`${repo}/blob/main/packages/core/README.md#a-home`}
+							>the Writing example</a
+						>. Together they are one small note-taking app.
+					</p>
+				</li>
+				<li>
+					<h3>Install the package and start</h3>
+					<pre set:html={installAndStart} />
+				</li>
+				<li>
+					<h3>Save your first note</h3>
+					<p>From a second terminal in the same folder:</p>
+					<pre set:html={firstNote} />
+				</li>
+			</ol>
+			<div class="go">
+				<a class="cta tall" href={`${repo}#try-the-cli`}
+					>Open the guide on GitHub
+					<ArrowUpRight size={15} aria-hidden="true" /></a
+				>
+				<a class="more" href="https://go.epicenter.so/discord"
+					>Ask in Discord</a
+				>
+			</div>
+		</section>
+
+		<section class="wrap sec" id="limits">
+			<h2 class="display">What it doesn’t do.</h2>
+			<ul class="limits">
+				<li>
+					<b>One person per server.</b>
+					<span
+						>Anyone who can reach your Epicenter’s computer can do everything in
+						it. There are no accounts.</span
+					>
+				</li>
+				<li>
+					<b>The computer stays on.</b>
+					<span
+						>Your apps run on it, so your agent reaches them only while it is
+						awake, and your phone only over a private network such as
+						Tailscale.</span
+					>
+				</li>
+				<li>
+					<b>No apps come bundled.</b>
+					<span
+						>You or your agent write them, pages included. The package is the
+						framework and the{' '}
+						<code>epicenter</code> command.</span
+					>
+				</li>
+				<li>
+					<b>Actions don’t commit to Git.</b>
+					<span
+						>An action writes the file and stops. Your Epicenter is a Git
+						repository, and committing is up to you.</span
+					>
+				</li>
+				<li>
+					<b>Pages aren’t live by default.</b>
+					<span
+						>A page shows a change made elsewhere when it reloads or asks again,
+						unless the app streams changes to it.</span
+					>
+				</li>
+				<li>
+					<b>Mail and photos stay at Google.</b>
+					<span
+						>An app can work with a service’s data through its actions.
+						Epicenter doesn’t move it onto your disk for you.</span
+					>
+				</li>
+			</ul>
+		</section>
 	</main>
 </BaseLayout>
-
-<style>
-	.how {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 24px 64px;
-		padding-block: 96px;
-		scroll-margin-top: 16px;
-	}
-	.how h2 {
-		font-size: clamp(34px, 4vw, 54px);
-		font-weight: 680;
-		line-height: 1.02;
-		letter-spacing: -0.05em;
-	}
-	.how p {
-		color: var(--muted-foreground);
-		line-height: 1.6;
-	}
-	.how p + p {
-		margin-top: 16px;
-	}
-	/* The words on the left, the apps as a home screen on the right. */
-	.poster {
-		display: grid;
-		grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
-		align-items: center;
-		gap: 48px 64px;
-		padding-block: 48px 32px;
-	}
-	.poster h1 {
-		margin-top: 28px;
-		font-size: clamp(44px, 5.4vw, 76px);
-		font-weight: 680;
-		line-height: 0.98;
-		letter-spacing: -0.055em;
-		text-wrap: balance;
-	}
-	.poster p {
-		max-width: 26em;
-		margin: 20px 0 24px;
-		color: var(--muted-foreground);
-		font-size: clamp(17px, 1.5vw, 19px);
-		text-wrap: pretty;
-	}
-	.poster small {
-		display: block;
-		margin-top: 12px;
-		color: var(--muted-foreground);
-	}
-	/* A dark sheet standing on one copy, up and to the left, as the logo's disc stands on its own. */
-	.screen ul {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 32px 8px;
-		margin: 12px 0 0 12px;
-		padding: 32px 24px;
-		border-radius: 32px;
-		background: #000;
-		box-shadow: -12px -12px 0 var(--copy);
-		color: #ccc;
-		font-size: 12px;
-		list-style: none;
-	}
-	:global(.dark) .screen ul {
-		background: #1a1a1a;
-	}
-	.screen li {
-		display: grid;
-		justify-items: center;
-		gap: 8px;
-	}
-	.screen figcaption {
-		margin-top: 16px;
-		color: var(--muted-foreground);
-		font-size: 13px;
-		text-align: center;
-	}
-	@media (max-width: 760px) {
-		.how {
-			grid-template-columns: minmax(0, 1fr);
-			padding-block: 64px;
-		}
-		.poster {
-			grid-template-columns: minmax(0, 1fr);
-			padding-block: 24px 16px;
-		}
-		.poster .mark {
-			width: 64px;
-			height: 64px;
-		}
-		.poster h1 {
-			margin-top: 20px;
-		}
-		.screen ul {
-			padding: 24px 12px;
-			border-radius: 24px;
-			box-shadow: -8px -8px 0 var(--copy);
-		}
-		.screen img {
-			width: 64px;
-			height: 64px;
-		}
-	}
-</style>
