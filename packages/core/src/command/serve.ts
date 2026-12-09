@@ -8,10 +8,12 @@
  * GET  /apps/                  a launcher: a link to every app's UI, with its icon
  * GET  /apps/<app>/<file>       the app's built UI, from the folder it names as `ui`
  * GET  /files/<path>            a file in the home, or a folder's list
+ * POST /serve/restart           check the program, then restart in place
  * ```
  *
  * Serve imports the home's `epicenter.ts` once, when it starts, and answers
- * every request from that one program until it stops (`program.ts`). A call's
+ * every request from that one program until it stops or is asked to
+ * restart (`program.ts`, `restart.ts`). A call's
  * answer is JSON lines: `{"update": value}` for each update the action
  * sends, then `{"answer": {data, error}}`. A call refused before it begins
  * is a 200 with that one line, a `NotStarted`; any other status means serve
@@ -44,7 +46,6 @@
  * another home with 409.
  */
 
-import { realpathSync } from 'node:fs';
 import { realpath, stat } from 'node:fs/promises';
 import { isIP } from 'node:net';
 import { join } from 'node:path';
@@ -56,7 +57,12 @@ import { Err, trySync } from 'wellcrafted/result';
 import packageJson from '../../package.json' with { type: 'json' };
 import type { Answer } from '../answer.ts';
 import { ActionError } from '../answer.ts';
-import { HOME_HEADER, type Listing, type ScheduleListing } from '../call.ts';
+import {
+	HOME_HEADER,
+	type Listing,
+	type Restart,
+	type ScheduleListing,
+} from '../call.ts';
 import { prepareEpicenter } from '../disk.ts';
 import { parseJson } from '../json.ts';
 import { isName } from '../name.ts';
@@ -66,6 +72,12 @@ import { lockHome } from './home-lock.ts';
 import { createMcp } from './mcp.ts';
 import { stderrJsonLines, writeErr } from './output.ts';
 import { holdsRecords, loadProgram, type Program, within } from './program.ts';
+import {
+	canExecSelf,
+	checkProgram,
+	execSelf,
+	stopDescendants,
+} from './restart.ts';
 import { callAction } from './run.ts';
 import { startSchedules } from './schedules.ts';
 
@@ -88,6 +100,12 @@ const ServeError = defineErrors({
 	}),
 	Uncaught: ({ cause }: { cause: unknown }) => ({
 		message: `An error nothing caught was thrown: ${extractErrorMessage(cause)}`,
+	}),
+	LeftRunning: ({ pids }: { pids: number[] }) => ({
+		message: `A restart left processes serve started still running: ${pids.join(', ')}`,
+	}),
+	NotReplaced: ({ cause }: { cause: unknown }) => ({
+		message: `serve stopped to restart and could not start again: ${extractErrorMessage(cause)}`,
 	}),
 });
 
@@ -167,9 +185,10 @@ function streamCall(
 }
 
 /** Every app and action serve offers, as `GET /actions/` answers it. */
-function listingOf({ apps, problem }: Program): Listing {
+function listingOf({ apps, problem }: Program, startedAt: string): Listing {
 	return {
 		version: packageJson.version,
+		startedAt,
 		...(problem === undefined ? {} : { problem }),
 		apps: Object.entries(apps).map(([name, app]) => ({
 			name,
@@ -430,11 +449,12 @@ async function sendLauncher(
 function createRoute(
 	program: Program,
 	folder: string,
+	startedAt: string,
 	listSchedules?: () => ScheduleListing[] | undefined,
 ) {
-	const listing = listingOf(program);
+	const listing = listingOf(program, startedAt);
 	const offered = offeredToMcp(program);
-	const mcp = createMcp(offered, listingOf(offered));
+	const mcp = createMcp(offered, listingOf(offered, startedAt));
 	return async (request: Request) => {
 		const { method } = request;
 		const { pathname } = new URL(request.url);
@@ -582,21 +602,51 @@ function guard(request: Request, home: Home) {
 /**
  * Serve's answer to every request: the guards, then the routes for
  * `program` once it has loaded. A request that arrives while serve loads
- * waits for it.
+ * waits for it, except one to `restart`, which is how a serve whose import
+ * hangs or failed is told to try again. The listing's `startedAt` is when
+ * this was made, once for each process image.
  */
 export function createHandler(
 	home: Home,
 	program: Promise<Program> | Program,
-	listSchedules?: () => ScheduleListing[] | undefined,
+	{
+		listSchedules,
+		restart,
+	}: {
+		listSchedules?: () => ScheduleListing[] | undefined;
+		/** Answers `POST /serve/restart`; without it there is no such route. */
+		restart?: (request: Request) => Promise<Restart>;
+	} = {},
 ) {
+	const startedAt = new Date().toISOString();
 	const route = Promise.resolve(program).then((loaded) =>
-		createRoute(loaded, home.folder, listSchedules),
+		createRoute(loaded, home.folder, startedAt, listSchedules),
 	);
-	return async (request: Request) =>
-		sandboxed(
-			guard(request, home) ?? gzipped(request, await (await route)(request)),
-		);
+	return async (request: Request) => {
+		const refused = guard(request, home);
+		if (refused) return sandboxed(refused);
+		if (restart && new URL(request.url).pathname === '/serve/restart')
+			return sandboxed(
+				request.method === 'POST'
+					? Response.json(await restart(request), {
+							headers: { 'cache-control': 'no-store' },
+						})
+					: methodNotAllowed('POST'),
+			);
+		return sandboxed(gzipped(request, await (await route)(request)));
+	};
 }
+
+/** Who asked for a restart, as far as the request says. */
+function callerOf({ headers }: Request) {
+	const named = (['tailscale-user-login', 'origin', 'user-agent'] as const)
+		.map((name) => headers.get(name))
+		.filter((value) => value);
+	return named.length ? named.join(', ') : 'a caller that named nothing';
+}
+
+/** Long enough for the answer to a restart to leave before serve stops listening. */
+const FLUSH_MS = 100;
 
 /**
  * `response` with `sandbox` unless it names its own policy, as a UI page and
@@ -611,24 +661,25 @@ function sandboxed(response: Response) {
 /**
  * Serve the home until the process receives SIGINT or SIGTERM, then exit
  * with 0; the answer is only ever why serve did not start, a `NotStarted`.
- * It refuses to start outside the home's folder, since Bun reads `.env` from
- * the folder a process starts in, and when it cannot listen, such as when
- * the port is taken.
+ * It moves to the home's folder first, so a relative path means the same
+ * wherever serve was started, and refuses when it cannot listen, such as
+ * when the port is taken.
+ *
+ * `POST /serve/restart` replaces the process with a fresh copy of itself
+ * (`restart.ts`), and only after `epicenter serve check` says the program
+ * loads: a program that does not load is the one mistake that takes every
+ * app down at once. It asks nothing of running work, which a power cut
+ * would stop the same way.
  */
 export async function serveHome(home: Home): Promise<Answer> {
-	const { data: folder, error: unread } = trySync({
-		try: () => realpathSync(process.cwd()),
+	const { error: unmoved } = trySync({
+		try: () => process.chdir(home.folder),
 		catch: (cause) =>
 			ActionError.NotStarted({
-				message: `serve cannot read the folder it started in: ${extractErrorMessage(cause)}`,
+				message: `serve could not move to ${home.folder}: ${extractErrorMessage(cause)}`,
 			}),
 	});
-	if (unread !== null) return Err(unread);
-	if (folder !== home.folder)
-		return ActionError.NotStarted({
-			message: `serve starts in your home's folder, ${home.folder}, so Bun reads its .env`,
-			next: `cd ${home.folder} && epicenter serve`,
-		});
+	if (unmoved !== null) return Err(unmoved);
 	// Before any app runs, so its private files land in a private folder.
 	const { data: state, error: unprepared } = trySync({
 		try: () => prepareEpicenter(home.folder),
@@ -654,7 +705,10 @@ export async function serveHome(home: Home): Promise<Answer> {
 				development: false,
 				// An address still belongs to one listener, even across different homes.
 				reusePort: false,
-				fetch: createHandler(home, loading.promise, () => schedules?.list()),
+				fetch: createHandler(home, loading.promise, {
+					listSchedules: () => schedules?.list(),
+					restart: (request) => restart(request),
+				}),
 				error: (error) => {
 					serveLog.error(ServeError.Unanswered({ cause: error }));
 					return sandboxed(
@@ -674,6 +728,58 @@ export async function serveHome(home: Home): Promise<Answer> {
 		lock.close();
 		return Err(unheard);
 	}
+	let restarting = false;
+	let replacing = false;
+	/** Stop what serve started, then become a fresh serve. Nothing here waits for running work. */
+	const replace = async () => {
+		replacing = true;
+		schedules?.stop();
+		// Stops listening; a call under way keeps its connection until the close below.
+		void server.stop();
+		const left = await stopDescendants();
+		if (left.length) serveLog.warn(ServeError.LeftRunning({ pids: left }));
+		await server.stop(true);
+		lock.close();
+		try {
+			execSelf();
+		} catch (cause) {
+			serveLog.error(ServeError.NotReplaced({ cause }));
+			process.exit(1);
+		}
+	};
+	const restart = async (request: Request): Promise<Restart> => {
+		if (!canExecSelf())
+			return {
+				restarting: false,
+				problem:
+					'This Bun has no process.execve, so serve cannot restart itself. Stop serve and start it again.',
+			};
+		if (restarting)
+			return {
+				restarting: false,
+				problem:
+					'A restart is already under way; run epicenter in a moment to see it.',
+			};
+		restarting = true;
+		// Whatever the check does, a refusal leaves the route open to the next request.
+		const problem = await checkProgram(home.folder).catch(
+			(cause: unknown) =>
+				`The check could not run: ${extractErrorMessage(cause)}`,
+		);
+		if (problem !== undefined) {
+			restarting = false;
+			writeErr(
+				`Not restarting, asked by ${callerOf(request)}: the check failed.\n${problem}`,
+			);
+			return {
+				restarting: false,
+				problem: `serve did not restart and is still running.\n${problem}`,
+			};
+		}
+		writeErr(`Restarting, asked by ${callerOf(request)}`);
+		setTimeout(() => void replace(), FLUSH_MS);
+		return { restarting: true };
+	};
 	// One app's stray timer or late rejection must not stop every app.
 	process.on('unhandledRejection', (cause) =>
 		serveLog.error(ServeError.Unhandled({ cause })),
@@ -694,7 +800,8 @@ export async function serveHome(home: Home): Promise<Answer> {
 			stopping.promise,
 		]);
 		if (program) {
-			schedules = startSchedules(program);
+			// A program that finishes loading while serve stops to restart runs no schedule.
+			if (!replacing) schedules = startSchedules(program);
 			loading.resolve(program);
 			const base = `http://${LOOPBACK}:${home.port}`;
 			writeErr(`Listening on ${base}. The listing: ${base}/actions/`);

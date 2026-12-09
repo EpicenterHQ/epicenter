@@ -15,7 +15,6 @@ keeps are under [Decisions](#decisions).
 ~/Epicenter/
   package.json     "epicenter": { "port": 4747 }; this key marks the home
   epicenter.ts     the program serve imports
-  .env             secrets and this computer's settings, read through process.env
   data/            record files, exports and attachments
   apps/            code only: each app is a function epicenter.ts calls
   .epicenter/      this computer's working state, private and ignored by Git
@@ -159,11 +158,54 @@ epicenter                            every app in this home
 epicenter <app>                      what an app can do
 epicenter <app> <action> [<input>]   run an action; the input is one JSON object
 epicenter serve                      run the home
+epicenter serve restart              ask the running serve to check its code and restart
+epicenter serve check                say whether the home's code loads; start nothing
 ```
 
-`epicenter serve` starts in the home's folder, imports `epicenter.ts`
-once, and listens on 127.0.0.1 at the marker's port. Restart it after
-changing code. Every other command asks serve and runs no app code.
+`epicenter serve` works from any folder in the home, like every other
+command: it moves to the home's folder, imports `epicenter.ts` once, and
+listens on 127.0.0.1 at the marker's port. It reads no `.env`. A variable
+from the shell or a service job still arrives in `process.env`; a home keeps
+its secrets where it chooses, such as a file under `.epicenter/` that its
+own code reads. Every other command asks serve and runs no app code, except
+`serve check`.
+
+### Restart it after changing code
+
+```txt
+$ epicenter serve restart
+serve restarted: epicenter 0.2.0, 12 apps
+```
+
+Serve runs `epicenter serve check` in a throwaway process. If the program
+does not load, serve keeps running the old code and the command prints the
+problem and exits 2. If it loads, serve stops what it started and replaces
+itself in place with `execve`: the same pid, the same terminal or service
+job, the same log, a fresh import. The command then waits up to 60 seconds
+for the new serve's listing. It works the same in a terminal, under launchd
+or systemd, and from a phone, since any caller the guards pass may post to
+`/serve/restart`.
+
+A restart asks nothing of running work. It cuts every call under way and
+stops every process serve started: SIGTERM, about three seconds to finish,
+then SIGKILL. An app picks up from what is on disk, as after a power cut. A
+restart asked from inside serve, such as from a chat's shell, stops that
+shell before the command can report; run bare `epicenter` afterwards, which
+prints how long ago serve started.
+
+Two cases get past the check. A file that changes between the check and the
+restart can leave the new serve with no apps and one problem; fix the file
+and restart again. And a new serve that cannot start, such as when
+`execve` fails, exits: in a terminal it stays down, and a service job starts
+it again.
+
+`epicenter serve check` is the same check by hand. It imports the program,
+prints the problem and exits 0 or 2. It takes no lock, binds no port and
+prepares no `.epicenter/`, so it runs beside a serve.
+
+The command's shebang passes Bun `--no-install --no-env-file`. A service job
+that runs `bun <path to the bin> serve` skips the shebang, so it passes both
+flags itself; a home with no `.env` loses nothing by forgetting.
 
 | Route | What it answers |
 | --- | --- |
@@ -172,7 +214,8 @@ changing code. Every other command asks serve and runs no app code.
 | `GET /apps/<app>/<file>` | the app's built UI, from the folder it returns as `ui` |
 | `GET /files/<path>` | a file in the home as it is, with range requests for video and audio, or a folder's list |
 | `POST /` | MCP, one tool per action not marked `mcp: false`, named `<app>_<action>` |
-| `GET /actions/` | every app, action, description and input schema |
+| `GET /actions/` | every app, action, description and input schema, and `startedAt`, when this serve started |
+| `POST /serve/restart` | `{ "restarting": true }`, then serve restarts; or `{ "restarting": false, "problem" }` and serve keeps running: the check failed, a restart is under way, or this Bun has no `process.execve` |
 
 Serve refuses a request Tailscale Funnel delivered, a `Host` that is not
 loopback, an IP literal or `*.ts.net`, and an `Origin` on another host. A
@@ -282,7 +325,9 @@ for the example above.
 Bare `epicenter` lists each schedule and its next occurrence. Serve calls
 scheduled actions through the usual action runner. Nobody receives a
 scheduled run's answer, so the runner's line on stderr is its only trace. After a restart the
-clock considers future occurrences. Apps own any saved results.
+clock considers future occurrences: an occurrence that falls inside a
+restart is skipped, and a run a restart cuts is not run again. Apps own any
+saved results.
 
 ## Not built yet
 
@@ -307,10 +352,17 @@ a rule here in the same pull request as the code.
   Refused: records under each app; apps discovered from `apps/`; each app
   declaring the keys it writes and serve refusing two writers.
 - **The command finds its home by walking up to the nearest `package.json`
-  with an `"epicenter"` key, and serve refuses to start outside that
-  folder.** A command run in an unrelated project must not act on a home
-  silently, and Bun reads `.env` from the folder serve starts in.
-  Refused: an `EPICENTER_ROOT` variable; `~/Epicenter` as a default.
+  with an `"epicenter"` key; serve finds it the same way, moves to that
+  folder and reads no `.env`.** A command run in an unrelated project must
+  not act on a home silently. Bun reads `.env` only from the folder a
+  process starts in and never lets it replace a variable already set, so a
+  serve that read one was tied to its start folder and kept stale values
+  across a restart. The bin's shebang passes `--no-env-file`; serve cannot
+  check for it, since Bun has read `.env` before any of serve's code runs,
+  so whoever starts serve as `bun <bin> serve` passes the flag.
+  Refused: reading the home's `.env`, and refusing to start outside the
+  home's folder so that Bun found it; an `EPICENTER_ROOT` variable;
+  `~/Epicenter` as a default.
 - **`.epicenter/` is the one folder Epicenter owns in a home. It is private
   and carries its own `.gitignore`.**
   The name says whose it is, where `local/` did not, since every folder in a
@@ -451,19 +503,65 @@ a rule here in the same pull request as the code.
   local filesystem and a stable lock file while serve runs. Every CLI call
   asks that one process; it alone loads the apps.
   Refused: relying on the listening port alone to protect the home.
-- **Serve imports the program once at start and never reloads.** Restart it
-  to run changed code. Reloading exposes half-written code to every caller,
-  and only the agent making edits knows when they are complete.
-  Refused: re-importing on each call; a file watcher.
+- **Serve imports the program once for each process image, and restarts
+  only when asked.** `POST /serve/restart` replaces the process in place
+  with `process.execve`, after stopping what it started, so a terminal,
+  launchd and systemd behave the same and no supervisor is needed. Reloading
+  unasked exposes half-written code to every caller, and only the agent
+  making edits knows when they are complete. A Bun without `execve` answers
+  that and keeps running.
+  Refused: re-importing on each call; a file watcher or `bun --watch`; two
+  serves with a switch-over, which the home's lock forbids; restart as an
+  action, which lives in the program that failed to load.
+- **The restart route's only check is that the program loads, and serve
+  runs it.** A program that does not load is the one mistake that takes
+  down every app, the chats that could fix it included; any other bug
+  breaks only the action that changed. Serve spawns `epicenter serve check`
+  with the executable, flags and environment it will `execve`, so the check
+  cannot pass under a different Bun, and since serve checks, every caller
+  the guards pass may restart. Typecheck and tests belong to committing.
+  This is not the record sweep `epicenter check` was: it reads no record.
+  Refused: a check in the command, which leaves the route an unchecked way
+  in; a status route, while the listing's `startedAt` answers the one
+  question a caller has.
+- **Serve may stop at any moment, and an app resumes from what is on
+  disk.** A power cut, a crash or sleep already stops it, so a restart asks
+  no permission of running work and cuts whatever is under way. A scheduled
+  occurrence that falls inside a restart is skipped, and a scheduled run a
+  restart cuts is not run again, as after a crash.
+  Refused: refusing while work runs, call tracking and `--force`; marking a
+  call "cut by restart"; catching up the gap.
+- **Before it restarts, serve stops and reaps every process it started.**
+  `execve` keeps children: one left running outlives every restart, and one
+  that exits later stays `<defunct>`, since the new image never waits for
+  it. Serve walks the process table by parent pid from a list made before
+  any signal, since a child whose parent died lists pid 1; sends SIGTERM and
+  waits about three seconds, so a `git commit` can release its lock; sends
+  SIGKILL; and looks again, three rounds at most. What is still there is
+  logged and left, as after a crash: a stuck process never decides whether
+  serve restarts. A process is known by its pid and start time, so a pid
+  the system gave to another process is not signalled.
+  Refused: a signal to the process group, which serve does not always lead,
+  so it would miss children or hit a terminal's other jobs.
+- **Building the program beside a running serve writes nothing shared,
+  starts no work and takes no lock.** The check imports `epicenter.ts` in a
+  second process while serve runs, so anything an app does when the program
+  is built happens twice. An app opens a store, starts a child or takes a
+  lock on first use, inside an action. The check kills whatever its own
+  process started before it exits, but that is a net, not permission: it
+  cannot find a process that already detached from it, and serve's own
+  import starts the same work for real.
 - **Serve listens only on 127.0.0.1, takes no flags and signs no one in.**
   The owner's private network, such as Tailscale, brings other devices in.
   Refused: `--host` limited to loopback and Tailscale addresses; a token of
   serve's own.
-- **The command writes no service job and restarts nothing.** The owner
-  keeps serve running; an action that throws already returns a failed
-  answer, and a restart would hide the rest.
-  Refused: `epicenter service` with a LaunchAgent; a parent process that
-  restarts serve.
+- **The command writes no service job, and nothing restarts serve after a
+  failure.** The owner keeps serve running; an action that throws already
+  returns a failed answer, and a restart nobody asked for would hide the
+  rest. Serve restarting itself when asked changes neither refusal.
+  Refused: `epicenter service` or `epicenter serve install` with a
+  LaunchAgent; a parent process that restarts serve, which rebuilds process
+  supervision and adds signal forwarding and an exit-code protocol.
 - **An app names its UI folder as `ui`, and serve answers `/apps/<app>/`
   from it** (2026-12-04). A UI page may call every action, so trusting one
   is a grant, and a grant is written in the program, not inferred from where

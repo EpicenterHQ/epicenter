@@ -2,7 +2,8 @@
  * What serve loads when it starts, once: the home's `epicenter.ts`. The
  * whole program loads or none of it does: a module that throws, or
  * anything serve refuses (`programOf`), leaves serve with no apps and
- * that one problem. To run changed code, restart serve.
+ * that one problem. To run changed code, restart serve: `epicenter serve
+ * restart` has serve load it in a throwaway process first (`restart.ts`).
  */
 import { realpathSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
