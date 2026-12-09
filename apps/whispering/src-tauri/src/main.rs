@@ -226,7 +226,6 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             worker::recordings_list,
             worker::recording_copy_latest::<tauri::Wry>,
             worker::recording_transcribe::<tauri::Wry>,
-            worker::recording_edit,
             worker::recording_delete,
             worker::recordings_delete_older,
             worker::recordings_count_older,

@@ -134,7 +134,7 @@ src/
       CommandPalette.svelte  searches grouped actions and pages with ⌘K or Ctrl+K
       navigation.ts          names and routes shared by the sidebar and the palette
       States.svelte          development only: every state dictation can show, at `/?states`
-      recordings/            the list and the reading pane, chosen by `?id=`
+      recordings/            the table of recordings, and the box that opens a transcript over its row
       Page.svelte            a page that scrolls as one column, under its name
       PageHeader.svelte      a page's name and the line under it
       settings/              Settings: one page (`+page.svelte`) with its list of sections, and one file per section, built of SettingsSection and SettingsRow
@@ -217,7 +217,7 @@ The layers answer different questions:
   beside it. Transcribing again moves only the audio back (`worker.rs`).
   A note never leaves `recordings/`, so the worker has a recording exactly
   while its audio is `working/<id>.webm`: the list shows it transcribing
-  then, an edit or a delete of it is refused, saying why, and a sweep
+  then, a delete of it is refused, saying why, and a sweep
   passes it over. No lock spans the folder, no list of busy ids is kept, and
   nothing written at stop has to be marked or repaired later. The rule
   this rests on: a rare failure is accepted when it is visible and
@@ -238,9 +238,8 @@ The layers answer different questions:
   list, a retry and a delete each a rule for it.
 - **Rust is the one writer of `recordings/` and `working/`.** The microphone
   writes and renames in `working/`, the worker files recordings away, and
-  the window lists, edits and deletes recordings and sweeps away old ones
-  only through Rust's commands (`recordings_list`, `recording_edit`,
-  `recording_delete`, `recordings_delete_older`, and
+  the window lists and deletes recordings and sweeps away old ones
+  only through Rust's commands (`recordings_list`, `recording_delete`, `recordings_delete_older`, and
   `recordings_count_older` to ask how many would go).
 - **Rust is the only reader and writer of a note, and its type is the only
   definition of one.** `recordings.rs` defines the front matter as the
@@ -251,14 +250,14 @@ The layers answer different questions:
   says: a recording whose audio is in `working/` is listed as
   `transcribing`, with the text its note had, if it has one. So a new
   recording is listed from the moment it is handed over, and a retry's row
-  and an open reading pane stay while the worker has it; `audio` is false
+  and its open box stay while the worker has it; `audio` is false
   meanwhile, since there is none in `recordings/` to play. TypeScript reads the
   generated type, adding only that a field a status omits reads as
   undefined (`Recording` in `result.ts`), so a screen reads `original`
   without asking the status first. Refused: parsing notes or decoding
   timestamps in the page; a status the worker lays over a row from memory;
   and leaving a retry out of the list, which made its row vanish and an
-  open reading pane go blank until it was done.
+  open box go blank until it was done.
 - **A write keeps every front matter line that is not a recording's own.**
   The five keys of a `Recording` are rewritten; any other line in the note
   is written back as it was, after them. Refused: writing only what the
@@ -337,10 +336,9 @@ The layers answer different questions:
   the note's status becomes what the try came to, `failed` with its
   `problem` and `reason` when a step failed, so the failure is on the
   recording whether or not it is still the newest. While the worker has
-  it, the recording is listed as transcribing, and cannot be edited or
-  deleted. Quitting during a retry leaves the audio in `working/`, and the
+  it, the recording is listed as transcribing, and cannot be deleted. Quitting during a retry leaves the audio in `working/`, and the
   next launch finishes it. A refused try (no audio) is the command's
-  error, which the reading pane toasts: a person clicked there. A second
+  error, which Recordings toasts: a person clicked there. A second
   press finds the audio in `working/` already, and changes nothing. Refused: a note that says `transcribing` meanwhile,
   which a quit left behind; and keeping the old status when a try fails
   and saying the failure on the pill alone, which said nothing at all once
@@ -353,19 +351,6 @@ The layers answer different questions:
   file's error as the reason, and `whispering transcribe-file` answers that error.
   Refused: transcribing with the defaults, which sends audio somewhere the
   person never chose.
-- **An edit changes only the body.** The status records how the
-  recording's text was delivered, and an edit delivers nothing, so
-  `status`, `problem`, `reason` and `original` stay as they were, and so do
-  front matter lines Whispering does not own. The note in `recordings/` is
-  rewritten through a temporary file. Audio with no note gets one; a
-  recording that is not in `recordings/` is refused, so an edit never
-  brings back one that was deleted, and one whose audio is in `working/`
-  is refused, since the worker's outcome would replace it. Nothing waits
-  for the worker: an edit made in the moment a retry takes the recording
-  away is lost to the retry's outcome, which shows. Refused: an edit that cleared the problem and made a
-  `kept` or `failed` note `copied`, which rewrote what happened; and an
-  edit that waited for the worker, which needed the folder's lock and
-  list of busy ids.
 - **Rust is the only reader and writer of `settings.json`, and its
   `Settings` struct is the only definition of the file.** `settings.rs`
   holds every key, its type and its default. The page's `Settings` type
@@ -556,7 +541,7 @@ The layers answer different questions:
     it once its audio has moved, so the list read then shows it
     transcribing, and a recording a session left has it said as the worker
     takes it. After that one worker task says each step, so they arrive in
-    order. Every other change (an edit, a delete, a sweep) is no step. The
+    order. Every other change (a delete, a sweep) is no step. The
     pill reads no file and no list.
   - *The pill's whole rule* (`watchPill` in `dictation.svelte.ts`): take a
     step when its recording is the one showing or a later one, since an id
@@ -925,7 +910,7 @@ replacements apply again so the model cannot undo them.
   and their clipboard.
 - **The note's body is the transcribed text; the status says whether and
   how the person got it. `original` is the transcriber's own words.** Search
-  finds what was pasted, and a hand edit keeps the original; a new
+  finds what was pasted; a new
   transcript removes an `original` that no longer applies. The body is
   empty when there is no text, holds text the clipboard refused (`failed`,
   `NotCopied`), and never holds a reason or a status. Refused: a second file beside the
@@ -985,7 +970,7 @@ replacements apply again so the model cannot undo them.
   action's input schema, which showed setting keys to a person, repeated
   the settings screens, and asked for a file's path typed out.
 - **Results show with the recording, where they can be read again.**
-  Home's Latest card, the list row and the reading pane show the result
+  Home's Latest card and rows, and Recordings' Status and box, show the result
   from `recordings_list`. Every change to the folders emits
   `recordings-changed`, and the screens fetch the list again; the step the
   event may carry is the pill's alone. Refused: an id on every change,
@@ -1021,7 +1006,8 @@ replacements apply again so the model cannot undo them.
   deletes what reached the disk, so the recording stays as audio with no
   note. Text Whispering does not word
   (a server's or the system's error) can run longer: the banner cuts it
-  to its one line, whole on hover, and the row and reading pane wrap it.
+  to its one line, whole on hover, and Home's row and the box over a
+  Recordings row wrap it.
   Refused: joining every reason into a paragraph, which made a three-line
   banner that read choppily.
 - **Whispering's words are the microphone, the press and the recording**
@@ -1093,7 +1079,7 @@ replacements apply again so the model cannot undo them.
 - **The frame is the window, and a page scrolls inside it.** The sidebar
   frame is pinned to the window's edges and is its one `<main>`; `Page`
   is the one element that scrolls on Home and Settings, and Recordings
-  scrolls its list and its reading pane. Refused: sizing the frame with a
+  scrolls its table between its toolbar and its page buttons. Refused: sizing the frame with a
   viewport unit and giving each page its own `<main>` and scroll classes,
   which let the document scroll under the page and showed two scrollbars.
 - **A change of page is the browser's view transition, and only what both
@@ -1206,11 +1192,30 @@ replacements apply again so the model cannot undo them.
   sends. Refused: an always-on-top window that activates on every click,
   a second copy of dictation, and focus steps in the page that needed
   window permissions.
-- **Recordings is a list and a reading pane, and the address names the
-  open one.** Search shows the words around each match; "Needs attention"
-  gathers recordings with no text. Refused: v7's table, whose columns
-  (title, subtitle, transformation output) no longer exist, and a feed of
-  inline editors, which leaves no room to read or to move with the keys.
+- **Recordings is one table, 50 rows a page, and a transcript opens in a
+  box over its row** (2026-12-08). The columns are what a person scans:
+  when (today, yesterday or the date, and the time), the transcript, what
+  went wrong, and the length, with ▶, Copy and a menu for Transcribe again
+  and Delete. Status is blank for a recording that went fine, so problems
+  stand out; one filter gathers them. Clicking a row, or Enter on it, opens
+  the whole transcript to read and copy, with the original before cleanup
+  and Transcribe again. Pages, not endless scrolling, so a
+  person sees where they are in the whole ("51-100 of 3,000", "Page 2 of
+  60"). `?id=` (the pill, Home) opens that recording's box on its page and
+  then leaves the address: nothing else is routed. The table is
+  shadcn-svelte's Table with state in the page; one `Audio` element plays
+  one row at a time. Refused: the list and reading pane before it, which
+  read one recording at a time and showed only the start of the rest; a
+  second view beside the table; a side panel or page for one recording,
+  which took the person away from the table to read a few lines; TanStack
+  Table, whose sorting, column menus and column picker this page does not
+  need; v7's columns (title, subtitle, transformation output), which no
+  longer exist; and editing a transcript in the app. The words were pasted
+  before the page is opened, so a fix belongs where they landed; a wrong
+  transcript is better redone with Transcribe again; and the note is a
+  file to open by hand in the rare case that is not enough. Editing cost a
+  draft that saved on pauses and closes, its failures, and a Rust command
+  refused mid-transcription, for a need this rare.
 
 ### Cache
 
