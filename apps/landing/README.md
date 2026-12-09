@@ -50,6 +50,10 @@ states and the typecheck does not need the package. The terminal and agent
 output in `index.astro` is copied from that same run. Change the sources, run
 them, and paste the new output together.
 
+**Every page shares one link preview.** `public/og.png` is the homepage's
+headline and its five app icons at 1200×630, made by screenshotting the live
+homepage with the rest hidden. Remake it when the headline or the apps change.
+
 **A page stays only if someone needs it.** `/whispering/` is where the released
 app and the old Whispering domains send people. The blog, logo, privacy and
 terms pages had no such reader, so they are gone; Git keeps them.
