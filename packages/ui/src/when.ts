@@ -15,7 +15,8 @@ export function moment(when: When): Date | undefined {
 	return Number.isNaN(at.getTime()) ? undefined : at;
 }
 
-const time = (at: Date) => at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+const time = (at: Date) =>
+	at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
 /** The day, when it is not today: the weekday within a week, the date before that, with its year once it is another year. */
 function day(at: Date, now: Date) {
@@ -23,7 +24,11 @@ function day(at: Date, now: Date) {
 	const days = Math.abs(now.getTime() - at.getTime()) / 86_400_000;
 	return days < 6
 		? at.toLocaleDateString(undefined, { weekday: 'short' })
-		: at.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: at.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
+		: at.toLocaleDateString(undefined, {
+				month: 'short',
+				day: 'numeric',
+				year: at.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+			});
 }
 
 /** A clock time today; the weekday with it within a week; the date with it before that. */
@@ -39,10 +44,17 @@ export function brief(at: Date, now = new Date()) {
 
 /** "5m", "3h", "2d", then the date: how long ago, as a feed shows it. */
 export function ago(at: Date, now = new Date()) {
-	const minutes = Math.max(0, Math.round((now.getTime() - at.getTime()) / 60_000));
+	const minutes = Math.max(
+		0,
+		Math.round((now.getTime() - at.getTime()) / 60_000),
+	);
 	if (minutes < 1) return 'now';
 	if (minutes < 60) return `${minutes}m`;
 	if (minutes < 24 * 60) return `${Math.round(minutes / 60)}h`;
 	if (minutes < 7 * 24 * 60) return `${Math.round(minutes / (24 * 60))}d`;
-	return at.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: at.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
+	return at.toLocaleDateString(undefined, {
+		month: 'short',
+		day: 'numeric',
+		year: at.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+	});
 }

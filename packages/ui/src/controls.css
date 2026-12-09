@@ -92,7 +92,10 @@
 		transition-duration: 0.06s;
 	}
 	/* A button that opens a menu stays still, so the menu does not jump with it. */
-	.key[aria-haspopup]:not(:disabled, [aria-disabled="true"]):is(:hover, :active) {
+	.key[aria-haspopup]:not(:disabled, [aria-disabled="true"]):is(
+		:hover,
+		:active
+	) {
 		--key-press: 0px;
 	}
 	.key:focus-visible {
@@ -160,7 +163,10 @@
 	}
 	/* On, or the one chosen of a few: level, and filled with the app's colour thinned into the page, so it
 	   is plainly stronger than a tint in every app's palette. Pressed, it keeps that fill and only sinks. */
-	.flat:is([aria-pressed="true"], [data-state="on"]):not(:disabled, [aria-disabled="true"]) {
+	.flat:is([aria-pressed="true"], [data-state="on"]):not(
+		:disabled,
+		[aria-disabled="true"]
+	) {
 		background: color-mix(in oklab, var(--primary) 26%, var(--background));
 		color: var(--foreground);
 	}
@@ -249,7 +255,10 @@
 		color: var(--muted-foreground);
 		cursor: not-allowed;
 	}
-	.tick:is(:disabled, [data-disabled]):is([data-state="checked"], [data-state="indeterminate"]) {
+	.tick:is(:disabled, [data-disabled]):is(
+		[data-state="checked"],
+		[data-state="indeterminate"]
+	) {
 		background: color-mix(in oklch, var(--secondary), var(--foreground) 22%);
 	}
 	.tick:is(:disabled, [data-disabled]) > [data-slot="switch-thumb"] {
@@ -445,12 +454,16 @@
 		outline: none;
 	}
 	@media (hover: hover) {
-		.row:not([data-open], [data-ticked]):hover:has(> .row-button:not(:disabled, [aria-disabled="true"])) {
+		.row:not([data-open], [data-ticked]):hover:has(
+			> .row-button:not(:disabled, [aria-disabled="true"])
+		) {
 			background: color-mix(in oklch, var(--foreground) 8%, transparent);
 		}
 	}
 	/* Pressed, a row sinks and keeps its own fill: a plain row its hover grey, a ticked or open row the app's colour. */
-	.row:not([data-open], [data-ticked]):has(> .row-button:not(:disabled, [aria-disabled="true"]):active) {
+	.row:not([data-open], [data-ticked]):has(
+		> .row-button:not(:disabled, [aria-disabled="true"]):active
+	) {
 		background: color-mix(in oklch, var(--foreground) 8%, transparent);
 	}
 	.row:has(> .row-button:not(:disabled, [aria-disabled="true"]):active) {
@@ -743,10 +756,16 @@
 		color: var(--primary-foreground);
 	}
 	/* A run from one side reads as one: the corner toward the one before is tighter. */
-	.stream[data-look="bubbles"] .entry:not([data-mine], [data-wide]) + .entry:not([data-mine], [data-wide]) .entry-body {
+	.stream[data-look="bubbles"]
+		.entry:not([data-mine], [data-wide])
+		+ .entry:not([data-mine], [data-wide])
+		.entry-body {
 		border-start-start-radius: 6px;
 	}
-	.stream[data-look="bubbles"] .entry[data-mine] + .entry[data-mine] .entry-body {
+	.stream[data-look="bubbles"]
+		.entry[data-mine]
+		+ .entry[data-mine]
+		.entry-body {
 		border-start-end-radius: 6px;
 	}
 	/* An agent's answer is not a bubble: flat and full width, so its tables and code keep their room. */
@@ -775,12 +794,20 @@
 		color: var(--muted-foreground);
 	}
 	/* The time shows on the last of a run from one side; a status, such as Not sent, always shows. */
-	.stream[data-look="bubbles"] .entry:not([data-mine]):has(+ .entry:not([data-mine])) .entry-when,
-	.stream[data-look="bubbles"] .entry[data-mine]:has(+ .entry[data-mine]) .entry-when {
+	.stream[data-look="bubbles"]
+		.entry:not([data-mine]):has(+ .entry:not([data-mine]))
+		.entry-when,
+	.stream[data-look="bubbles"]
+		.entry[data-mine]:has(+ .entry[data-mine])
+		.entry-when {
 		display: none;
 	}
-	.stream[data-look="bubbles"] .entry:not([data-mine]):has(+ .entry:not([data-mine])) .entry-meta:not(:has(.entry-status)),
-	.stream[data-look="bubbles"] .entry[data-mine]:has(+ .entry[data-mine]) .entry-meta:not(:has(.entry-status)) {
+	.stream[data-look="bubbles"]
+		.entry:not([data-mine]):has(+ .entry:not([data-mine]))
+		.entry-meta:not(:has(.entry-status)),
+	.stream[data-look="bubbles"]
+		.entry[data-mine]:has(+ .entry[data-mine])
+		.entry-meta:not(:has(.entry-status)) {
 		display: none;
 	}
 
@@ -1020,7 +1047,11 @@
 			background-color 0.12s,
 			box-shadow 0.12s;
 	}
-	.reply-box:has(.reply-input:not(:placeholder-shown), .reply-file, .reply-files li) {
+	.reply-box:has(
+		.reply-input:not(:placeholder-shown),
+		.reply-file,
+		.reply-files li
+	) {
 		background: transparent;
 		box-shadow: inset 0 0 0 2px var(--hollow-edge);
 	}
@@ -1113,7 +1144,9 @@
 		height: 14px;
 		cursor: pointer;
 		background: currentColor;
-		mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E") center / contain no-repeat;
+		mask:
+			url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E")
+			center / contain no-repeat;
 		opacity: 0.6;
 	}
 
@@ -1249,7 +1282,9 @@
 	color: var(--foreground);
 	background: color-mix(in oklch, var(--foreground) 8%, transparent);
 }
-[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button]:focus-visible {
+[data-sonner-toaster]
+	[data-sonner-toast][data-styled="true"]
+	[data-button]:focus-visible {
 	box-shadow: none;
 	outline: 2px solid var(--ring);
 	outline-offset: 2px;

@@ -12,7 +12,15 @@ let hash = $state(location.hash);
 
 window.addEventListener('hashchange', () => (hash = location.hash));
 window.addEventListener('click', (event) => {
-	if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+	if (
+		event.defaultPrevented ||
+		event.button !== 0 ||
+		event.metaKey ||
+		event.ctrlKey ||
+		event.shiftKey ||
+		event.altKey
+	)
+		return;
 	const link = (event.target as Element | null)?.closest?.('a[href^="#"]');
 	if (!link || link.getAttribute('target')) return;
 	event.preventDefault();
@@ -36,7 +44,9 @@ export const route = {
 	/** The id after `prefix/`, such as `route.under('t')`, or undefined on any other screen. */
 	under(prefix: string) {
 		const path = this.path;
-		return path.startsWith(`${prefix}/`) ? path.slice(prefix.length + 1) : undefined;
+		return path.startsWith(`${prefix}/`)
+			? path.slice(prefix.length + 1)
+			: undefined;
 	},
 	/** Go to `href`, as a link to it does. */
 	go(href: string) {
