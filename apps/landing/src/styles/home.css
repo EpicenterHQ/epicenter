@@ -329,7 +329,11 @@ body > footer {
 	--card-foreground: var(--foreground);
 	--ring: var(--primary);
 	--second: var(--foreground);
-	--control-muted: color-mix(in oklch, var(--muted-foreground), var(--foreground) 15%);
+	--control-muted: color-mix(
+		in oklch,
+		var(--muted-foreground),
+		var(--foreground) 15%
+	);
 	--well: color-mix(in srgb, var(--background), black 4%);
 	--hollow-edge: color-mix(in oklch, var(--foreground) 26%, var(--background));
 	color: var(--foreground);

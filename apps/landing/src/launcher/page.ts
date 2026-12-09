@@ -33,7 +33,9 @@ function start(win: HTMLElement) {
 			p.hidden = !(p.dataset.app === cur && p.dataset.face === face);
 		for (const t of document.querySelectorAll<HTMLElement>('.tile'))
 			t.setAttribute('aria-pressed', String(t.dataset.open === cur));
-		for (const b of win.querySelectorAll<HTMLButtonElement>('button[data-face]')) {
+		for (const b of win.querySelectorAll<HTMLButtonElement>(
+			'button[data-face]',
+		)) {
 			b.dataset.state = b.dataset.face === face ? 'on' : 'off';
 			b.setAttribute('aria-checked', String(b.dataset.face === face));
 			b.tabIndex = b.dataset.face === face ? 0 : -1;
