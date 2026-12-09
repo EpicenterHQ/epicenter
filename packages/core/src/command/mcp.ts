@@ -64,7 +64,7 @@ export function createMcp(program: Program, listing: Listing) {
 			if (program.problem)
 				throw new McpError(
 					ErrorCode.InternalError,
-					`${program.problem}\nFix it, then restart serve.`,
+					`${program.problem}\nFix it, then run: epicenter serve restart`,
 				);
 			return { tools };
 		});

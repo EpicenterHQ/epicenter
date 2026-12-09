@@ -1,0 +1,75 @@
+import { afterEach, expect, test } from 'bun:test';
+import { createServer, type Server } from 'node:net';
+import { expectErr, expectOk } from 'wellcrafted/testing';
+import { restartServe } from './cli.ts';
+
+const servers: Server[] = [];
+afterEach(() => {
+	for (const server of servers.splice(0)) server.close();
+});
+
+/**
+ * A stand-in for serve that speaks just enough HTTP: `answer` is given each
+ * request's first line and returns the JSON to send, `'cut'` to drop the
+ * connection, or `'silent'` to hold it open and say nothing.
+ */
+async function fakeServe(
+	answer: (requestLine: string) => object | 'cut' | 'silent',
+) {
+	const server = createServer((socket) => {
+		socket.on('error', () => undefined);
+		socket.once('data', (data) => {
+			const reply = answer(String(data).split('\r\n')[0] ?? '');
+			if (reply === 'silent') return;
+			if (reply === 'cut') return socket.destroy();
+			const body = JSON.stringify(reply);
+			socket.end(
+				`HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: ${Buffer.byteLength(body)}\r\nconnection: close\r\n\r\n${body}`,
+			);
+		});
+	});
+	servers.push(server);
+	await new Promise<void>((listening) =>
+		server.listen(0, '127.0.0.1', listening),
+	);
+	const { port } = server.address() as { port: number };
+	return { folder: '/home', port };
+}
+
+test('a connection cut after the restart was asked still ends in Ok once a later serve lists', async () => {
+	// Serve asked from one of its own descendants stops the caller before it can answer.
+	const home = await fakeServe((line) =>
+		line.startsWith('POST /serve/restart')
+			? 'cut'
+			: {
+					version: '9.9.9',
+					startedAt: new Date(Date.now() + 1_000).toISOString(),
+					apps: [],
+					problem: 'epicenter.ts did not load: boom',
+				},
+	);
+	expect(expectOk(await restartServe(home, { waitMs: 5_000 }))).toBe(
+		'serve restarted: epicenter 9.9.9, 0 apps\nepicenter.ts did not load: boom',
+	);
+});
+
+test('a serve that takes the restart and then never lists is reported as loading or hung', async () => {
+	const home = await fakeServe((line) =>
+		line.startsWith('POST /serve/restart') ? { restarting: true } : 'silent',
+	);
+	const error = expectErr(await restartServe(home, { waitMs: 400 }));
+	expect(error.name).toBe('Unreachable');
+	expect(error.message).toContain('still loading, or hung');
+});
+
+test('a listing from the serve that was asked is not taken for the new one', async () => {
+	const startedAt = new Date(Date.now() - 1_000).toISOString();
+	const home = await fakeServe((line) =>
+		line.startsWith('POST /serve/restart')
+			? { restarting: true }
+			: { version: '9.9.9', startedAt, apps: [] },
+	);
+	const error = expectErr(await restartServe(home, { waitMs: 400 }));
+	expect(error.name).toBe('Unreachable');
+	expect(error.message).toContain('has not restarted');
+});

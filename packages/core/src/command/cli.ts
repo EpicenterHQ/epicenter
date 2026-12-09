@@ -3,20 +3,30 @@
  * up to the marker, and asks that home's serve, reading the listing at
  * `GET /actions/` and calling an action as a UI does, with `postAction`.
  * It never starts serve and never runs an action in its place.
- * `epicenter serve` is the process that imports the home's `epicenter.ts`.
+ * `epicenter serve` is the process that imports the home's `epicenter.ts`;
+ * `epicenter serve restart` asks that process to check its code and replace
+ * itself, and `epicenter serve check` imports the program once, to say
+ * whether it loads, and starts nothing.
  */
 
 import { extractErrorMessage } from 'wellcrafted/error';
-import { Err, Ok } from 'wellcrafted/result';
+import { Err, Ok, type Result } from 'wellcrafted/result';
 import packageJson from '../../package.json' with { type: 'json' };
-import { ActionError, type Answer } from '../answer.ts';
+import {
+	ActionError,
+	type Answer,
+	type NotStarted,
+	type Unreachable,
+} from '../answer.ts';
 import {
 	type AppListing,
 	actionPath,
 	fetchServe,
 	HOME_HEADER,
+	isRefusedConnection,
 	type Listing,
 	postAction,
+	type Restart,
 	type ScheduleListing,
 } from '../call.ts';
 import { isName } from '../name.ts';
@@ -27,12 +37,15 @@ const HELP = `epicenter                          every app in this home
 epicenter <app>                    what an app can do
 epicenter <app> <action> [<input>] run an action; the input is one JSON object
 epicenter serve                    run the home: import epicenter.ts and listen
+epicenter serve restart            ask the running serve to check its code and restart
+epicenter serve check              say whether the home's code loads; start nothing
 epicenter --version
 
 The home is the nearest folder at or above this one whose package.json has
-an "epicenter" key, such as "epicenter": { "port": 4747 }. serve starts in
-that folder and listens on 127.0.0.1 at that port; every other command asks
-it, and runs no app code itself. Restart serve after changing code.
+an "epicenter" key, such as "epicenter": { "port": 4747 }. serve listens on
+127.0.0.1 at that port and reads no .env; every other command asks it, and
+only serve and serve check run app code. After changing code, run
+epicenter serve restart: serve restarts only if the changed code loads.
 Exit codes: 0 done, 1 failed or may have run, 2 did not run.`;
 
 const usage = (message: string, next = 'epicenter --help') =>
@@ -83,9 +96,28 @@ function scheduleText(schedule: ScheduleListing) {
 	return `  ${schedule.name} → ${schedule.action.join(' ')} · Next run ${next}`;
 }
 
+/** How long ago `iso` was, in the largest whole unit, or undefined when it is no time. */
+function ago(iso: string | undefined) {
+	const seconds = Math.floor((Date.now() - Date.parse(iso ?? '')) / 1000);
+	if (!Number.isFinite(seconds)) return undefined;
+	const [count, unit] =
+		seconds < 60
+			? [Math.max(0, seconds), 's']
+			: seconds < 3600
+				? [Math.floor(seconds / 60), 'm']
+				: seconds < 86_400
+					? [Math.floor(seconds / 3600), 'h']
+					: [Math.floor(seconds / 86_400), 'd'];
+	return `${count}${unit} ago`;
+}
+
 /** What bare `epicenter` prints. */
 function homeText(listing: Listing, home: Home) {
-	const lines = [`Home: ${home.folder} (epicenter ${listing.version})`, ''];
+	const started = ago(listing.startedAt);
+	const lines = [
+		`Home: ${home.folder} (epicenter ${listing.version}${started ? `, started ${started}` : ''})`,
+		'',
+	];
 	if (listing.problem) return [...lines, listing.problem].join('\n');
 	if (!listing.apps.length)
 		return [
@@ -129,13 +161,111 @@ function appText({ name, description, actions }: AppListing) {
 	].join('\n');
 }
 
+/** How long `epicenter serve restart` waits for the new serve's listing. */
+const RESTART_MS = 60_000;
+
+/**
+ * Ask the home's serve to restart, and wait until a serve that started
+ * after the request answers its listing. The command runs on the same
+ * computer as serve, so it compares serve's `startedAt` with its own clock.
+ * A connection cut after the request was sent means serve may be
+ * restarting, since a restart asked from inside serve, such as from a chat,
+ * stops the caller too; so that case waits like a plain yes.
+ */
+export async function restartServe(
+	home: Home,
+	{ waitMs = RESTART_MS } = {},
+): Promise<Result<string, NotStarted | Unreachable>> {
+	const { url, headers } = serveOf(home);
+	const asked = Date.now();
+	const answer = await fetch(`${url}/serve/restart`, {
+		method: 'POST',
+		headers: { ...headers, 'user-agent': `epicenter/${packageJson.version}` },
+	}).then(
+		async (response) => ({
+			status: response.status,
+			body: (await response.json().catch(() => undefined)) as
+				| Restart
+				| undefined,
+		}),
+		(cause: unknown) => (isRefusedConnection(cause) ? 'refused' : 'cut'),
+	);
+	if (answer === 'refused')
+		return ActionError.NotStarted({
+			message: 'serve is not running; if it stopped, its output says why',
+			next: 'epicenter serve',
+		});
+	if (answer !== 'cut') {
+		const { status, body } = answer;
+		if (status === 404)
+			return ActionError.NotStarted({
+				message:
+					'The running serve is older than serve restart. Stop it and start it again.',
+			});
+		if (status === 409)
+			return ActionError.NotStarted({
+				message:
+					"The serve on this port is another home's; give this home another port in its package.json",
+			});
+		if (status !== 200)
+			return ActionError.Unreachable({
+				message: `serve answered ${status} to the restart`,
+			});
+		if (body?.restarting === false)
+			return ActionError.NotStarted({
+				message: `serve did not restart and is still running.\n${body.problem}`,
+			});
+		// A 200 cut partway is read like a cut connection: serve may be restarting.
+	}
+	const deadline = asked + waitMs;
+	/** What the last look found: nothing listening, no answer, or the serve that was asked. */
+	let seen: 'refused' | 'silent' | 'unchanged' = 'refused';
+	for (;;) {
+		const left = deadline - Date.now();
+		if (left <= 0) break;
+		const listing = await fetch(`${url}/actions/`, {
+			headers,
+			signal: AbortSignal.timeout(left),
+		}).then(
+			(response) =>
+				response.json().catch(() => undefined) as Promise<Listing | undefined>,
+			(cause: unknown) => (isRefusedConnection(cause) ? 'refused' : undefined),
+		);
+		const listed = typeof listing === 'object' && Array.isArray(listing.apps);
+		seen = listing === 'refused' ? 'refused' : listed ? 'unchanged' : 'silent';
+		if (listed && Date.parse(listing.startedAt) > asked) {
+			const count = listing.apps.length;
+			const text = `serve restarted: epicenter ${listing.version}, ${count} ${count === 1 ? 'app' : 'apps'}`;
+			return Ok(listing.problem ? `${text}\n${listing.problem}` : text);
+		}
+		await Bun.sleep(Math.min(100, Math.max(0, deadline - Date.now())));
+	}
+	const seconds = Math.round(waitMs / 1000);
+	return ActionError.Unreachable({
+		message: {
+			refused: `serve has not come back after ${seconds} s; its output says why`,
+			silent: `serve is up but has not answered its listing after ${seconds} s: it is still loading, or hung`,
+			unchanged: `serve has not restarted after ${seconds} s; its output says why`,
+		}[seen],
+	});
+}
+
 /** Run the command `words` and give its answer, which `runCli` prints. */
 async function runCommand(words: string[]): Promise<Answer> {
 	const [app, action, input, ...extra] = words;
 	if (app === 'serve') {
-		if (action !== undefined) return usage('Usage: epicenter serve');
+		if (
+			input !== undefined ||
+			(action !== undefined && action !== 'restart' && action !== 'check')
+		)
+			return usage('Usage: epicenter serve [restart | check]');
 		const { data: home, error } = findHome();
 		if (error) return Err(error);
+		if (action === 'restart') return restartServe(home);
+		if (action === 'check') {
+			const { checkHome } = await import('./restart.ts');
+			return checkHome(home);
+		}
 		const { serveHome } = await import('./serve.ts');
 		return serveHome(home);
 	}
