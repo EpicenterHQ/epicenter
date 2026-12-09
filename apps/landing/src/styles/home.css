@@ -1090,25 +1090,6 @@ body > footer {
 	font-size: 17px;
 	text-wrap: pretty;
 }
-.next {
-	display: flex;
-	justify-content: center;
-	margin-top: 44px;
-	color: var(--muted-foreground);
-	font-size: 13.5px;
-}
-.next a {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	padding: 6px 12px;
-	border-radius: 9999px;
-}
-.next a:hover {
-	color: var(--foreground);
-	background: var(--muted);
-}
-
 .ways {
 	display: grid;
 	grid-template-columns: 1.25fr 1.25fr 0.7fr;

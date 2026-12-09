@@ -1,6 +1,6 @@
 ---
 import '../styles/home.css';
-import { ArrowDown, ArrowUpRight, Check } from '@lucide/astro';
+import { ArrowUpRight, Check } from '@lucide/astro';
 import Launcher from '../components/launcher.astro';
 import { code } from '../launcher/code';
 import BaseLayout from '../layouts/BaseLayout.astro';
@@ -83,20 +83,15 @@ const firstNote = `<i>$</i> bun x --no-install <b>epicenter writing add</b> '{"b
 			<p class="aside">
 				The author runs about twenty apps like these on their own Epicenter.
 			</p>
-			<p class="next">
-				<a href="#ways"
-					><ArrowDown size={14} stroke-width={2.2} aria-hidden="true" />How one
-					action gets called</a
-				>
-			</p>
 		</div>
 
 		<section class="wrap sec" id="ways">
 			<h2 class="display">Every action, three ways in.</h2>
 			<p class="lead">
 				You write <code>add</code> once. It is a command in your terminal, a
-				tool your agent can call and a button on your phone, and all three write
-				the same folder. There is no separate API for agents.
+				tool your agent can call and a button on the app’s page on your phone,
+				and all three write the same folder. There is no separate API for
+				agents.
 			</p>
 			<div class="ways">
 				<figure class="way">
@@ -162,7 +157,7 @@ const firstNote = `<i>$</i> bun x --no-install <b>epicenter writing add</b> '{"b
 			<p class="lead">
 				No apps come in the box, and there is no template to keep up with. An
 				app is one function in one folder, small enough for Claude Code or Codex
-				to write from a sentence.
+				to write from a short request.
 			</p>
 			<ol class="steps">
 				<li>
@@ -176,7 +171,8 @@ const firstNote = `<i>$</i> bun x --no-install <b>epicenter writing add</b> '{"b
 					<h3>It adds a folder</h3>
 					<pre class="tree" set:html={tree} />
 					<p>
-						That is the Reading log above, all of it. Read it before you run it.
+						Those are the Reading log’s actions above, all of them. Its page is
+						a folder of its own. Read it before you run it.
 					</p>
 				</li>
 				<li>
@@ -192,7 +188,7 @@ const firstNote = `<i>$</i> bun x --no-install <b>epicenter writing add</b> '{"b
 		</section>
 
 		<section class="wrap sec" id="tonight">
-			<h2 class="display">Have yours tonight.</h2>
+			<h2 class="display">Set it up.</h2>
 			<p class="lead">
 				The developer preview runs on macOS and Linux. You need{' '}
 				<a class="more" href="https://bun.sh">Bun</a> and Git.
@@ -201,8 +197,9 @@ const firstNote = `<i>$</i> bun x --no-install <b>epicenter writing add</b> '{"b
 				<li>
 					<h3>Make a folder for your Epicenter</h3>
 					<p>
-						Give it a <code>package.json</code> with these contents. Change the
-						port if it is already in use.
+						Run <code>git init</code> in it and give it a
+						<code>package.json</code> with these contents. Change the port if it
+						is already in use.
 					</p>
 					<pre set:html={packageJson} />
 				</li>
@@ -252,14 +249,16 @@ const firstNote = `<i>$</i> bun x --no-install <b>epicenter writing add</b> '{"b
 				<li>
 					<b>The computer stays on.</b>
 					<span
-						>Your apps run on it, so your phone and your agent reach them only
-						while it is awake.</span
+						>Your apps run on it, so your agent reaches them only while it is
+						awake, and your phone only over a private network such as
+						Tailscale.</span
 					>
 				</li>
 				<li>
 					<b>No apps come bundled.</b>
 					<span
-						>You or your agent write them. The package is the framework and the{' '}
+						>You or your agent write them, pages included. The package is the
+						framework and the{' '}
 						<code>epicenter</code> command.</span
 					>
 				</li>
@@ -273,8 +272,8 @@ const firstNote = `<i>$</i> bun x --no-install <b>epicenter writing add</b> '{"b
 				<li>
 					<b>Pages aren’t live by default.</b>
 					<span
-						>A page shows a change made elsewhere when it asks again, unless the
-						app streams changes to it.</span
+						>A page shows a change made elsewhere when it reloads or asks again,
+						unless the app streams changes to it.</span
 					>
 				</li>
 				<li>

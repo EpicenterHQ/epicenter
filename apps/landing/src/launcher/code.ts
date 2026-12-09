@@ -73,7 +73,7 @@ function read(app: AppName) {
 		added: added.count,
 		total: index.length + added.count,
 		face: `<div class="code-face">
-<figure class="code"><figcaption><span class="mono">apps/${app}/index.ts</span><span class="type-meta">${index.length} lines · the whole app</span></figcaption><pre><code>${codeLines(index.map((text, i) => ({ n: i + 1, text })))}</code></pre></figure>
+<figure class="code"><figcaption><span class="mono">apps/${app}/index.ts</span><span class="type-meta">${index.length} lines · every action</span></figcaption><pre><code>${codeLines(index.map((text, i) => ({ n: i + 1, text })))}</code></pre></figure>
 <figure class="code"><figcaption><span class="mono">epicenter.ts</span><span class="type-meta">${added.count} more lines add it to your Epicenter · ${index.length + added.count} in all</span></figcaption><pre><code>${codeLines(added.lines)}</code></pre></figure>
 </div>`,
 	};
