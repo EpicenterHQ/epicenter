@@ -7,7 +7,7 @@
 	 * Only classes for layout live here. The look (raised, flat, the press,
 	 * disabled and the focus ring) comes from `key` and `flat` in `../controls.css`.
 	 * One size: every button is 40 high. A button that shows only an icon is
-	 * `IconButton`; one that holds a few lines of words is `RowButton`.
+	 * `IconButton`.
 	 */
 	const BASE = "inline-flex h-10 shrink-0 items-center justify-center gap-1.5 px-4 whitespace-nowrap text-sm font-semibold select-none disabled:pointer-events-none aria-disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
 

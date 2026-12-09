@@ -10,14 +10,6 @@ export const UNDO_MS = 8_000;
  * failure. The app's `Toaster` shows it and announces it politely, and
  * Alt+T moves focus to it.
  */
-export function offerUndo(
-	message: string,
-	undo: () => void,
-	description?: string,
-) {
-	return toast(message, {
-		description,
-		duration: UNDO_MS,
-		action: { label: 'Undo', onClick: () => undo() },
-	});
+export function offerUndo(message: string, undo: () => void, description?: string) {
+	return toast(message, { description, duration: UNDO_MS, action: { label: 'Undo', onClick: () => undo() } });
 }

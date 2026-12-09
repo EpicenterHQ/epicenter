@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { type Ticks, tick, tickKey } from './ticking.ts';
+import { tick, tickKey, type Ticks } from './ticking.ts';
 
 const order = ['a', 'b', 'c', 'd', 'e'];
 const none: Ticks = { ticked: new Set() };
@@ -33,24 +33,11 @@ test('a shift-click with nothing ticked before it ticks only that row', () => {
 });
 
 test('a shift-click whose anchor has left the list ticks only that row', () => {
-	expect(
-		values(
-			tick({ ticked: new Set(['gone']), anchor: 'gone' }, 'c', order, true),
-		),
-	).toEqual(['c', 'gone']);
+	expect(values(tick({ ticked: new Set(['gone']), anchor: 'gone' }, 'c', order, true))).toEqual(['c', 'gone']);
 });
 
-test("Escape unticks everything, and is the app's when nothing is ticked", () => {
-	expect(
-		values(
-			tickKey(
-				{ ticked: new Set(['a', 'e']), anchor: 'e' },
-				'Escape',
-				'a',
-				order,
-			),
-		),
-	).toEqual([]);
+test('Escape unticks everything, and is the app\'s when nothing is ticked', () => {
+	expect(values(tickKey({ ticked: new Set(['a', 'e']), anchor: 'e' }, 'Escape', 'a', order))).toEqual([]);
 	expect(tickKey(none, 'Escape', 'a', order)).toBeUndefined();
 });
 

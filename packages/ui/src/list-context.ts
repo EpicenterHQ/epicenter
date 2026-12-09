@@ -2,7 +2,8 @@ export const listContextKey = Symbol('list');
 
 /** What a Row reads from its List. */
 export type ListContext = {
-	readonly density: 'comfortable' | 'compact';
+	/** Rows 36 high in small text. */
+	readonly compact: boolean;
 	/** Where a row's detail sits, once the list names an arrangement: under its title, or beside it. */
 	readonly detail: 'under' | 'beside' | undefined;
 	/** The list ticks its rows: each row with a value draws a tick box in its start. */

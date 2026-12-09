@@ -21,32 +21,42 @@
 	import Button from './Button.svelte';
 	import Tag from './Tag.svelte';
 
-	let { value = $bindable(''), chips = [], sending = false, disabled = false, label, placeholder, onsend, tools, ref = $bindable(null) }: {
+	let { value = $bindable(''), chips = [], sending = false, disabled = false, readonly = false, label, placeholder, sendLabel = 'Send', sendable, onsend, tools, actions, ref = $bindable(null) }: {
 		value?: string;
 		chips?: readonly ReplyChip[];
 		/** A send is on its way: Send waits, and says so. */
 		sending?: boolean;
 		disabled?: boolean;
+		/** The words stay on show but cannot change, such as while a recording runs. */
+		readonly?: boolean;
 		/** The box's accessible name, and its placeholder unless `placeholder` is given. */
 		label: string;
 		placeholder?: string;
+		/** Send's words, such as "Stop & send" while a recording runs. */
+		sendLabel?: string;
+		/** Whether Send works, when something other than the words decides it, such as a recording or files. */
+		sendable?: boolean;
 		onsend: (text: string) => void;
-		/** Beside Send inside the box: a model picker, record, attach. */
+		/** At the start of the box's bottom row: a model picker, record, attach. */
 		tools?: Snippet;
+		/** Buttons just before Send, at the end of that row. */
+		actions?: Snippet;
 		ref?: HTMLTextAreaElement | null;
 	} = $props();
 
 	// Leave Return to the on-screen keyboard on touch devices.
 	const desktopTyping = new MediaQuery('(hover: hover) and (pointer: fine) and (not (any-pointer: coarse))');
+	// ⌘Enter sends from anywhere, so it is the one Send shows; the label hides on touch screens with the box's other keys.
+	const sendKey = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘Enter' : 'Ctrl+Enter';
 	const prepared = $derived(chips.map((chip) => (typeof chip === 'string' ? { text: chip } : chip)));
-	const canSend = $derived(!disabled && !sending && value.trim() !== '');
+	const canSend = $derived(!disabled && !sending && (sendable ?? value.trim() !== ''));
 
 	function send() {
 		if (canSend) onsend(value);
 	}
 
 	function pick(text: string) {
-		if (disabled) return;
+		if (disabled || readonly) return;
 		value = text;
 		ref?.focus();
 		// After the new text is in the box, so the caret lands at its end.
@@ -54,7 +64,7 @@
 	}
 
 	function pickByNumber(event: KeyboardEvent) {
-		if (!prepared.length || disabled || event.defaultPrevented || event.repeat || event.isComposing ||
+		if (!prepared.length || disabled || readonly || event.defaultPrevented || event.repeat || event.isComposing ||
 			event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
 		if (event.composedPath().some((target) => target instanceof Element &&
 			target.matches('input, textarea, select, [contenteditable], [role="textbox"], [role="combobox"]'))) return;
@@ -71,7 +81,7 @@
 	{#if prepared.length}
 		<div class="reply-chips" role="group" aria-label="Prepared replies">
 			{#each prepared as chip, index (chip.text)}
-				<button type="button" class="flat flat-tint chip" aria-pressed={value === chip.text} {disabled}
+				<button type="button" class="flat flat-tint chip" aria-pressed={value === chip.text} disabled={disabled || readonly}
 					aria-keyshortcuts={index < 9 ? String(index + 1) : undefined} onclick={() => pick(chip.text)}>
 					{#if index < 9}<kbd>{index + 1}</kbd>{/if}
 					<span class="chip-text">{chip.label ?? chip.text}</span>
@@ -90,10 +100,12 @@
 			placeholder={placeholder ?? label}
 			enterkeyhint={desktopTyping.current ? 'send' : 'enter'}
 			{disabled}
+			{readonly}
 			onkeydown={(event) => {
 				// A held key never sends twice.
 				if (event.key !== 'Enter' || event.repeat || event.isComposing || event.keyCode === 229 || event.shiftKey) return;
-				if (!(event.metaKey || event.ctrlKey) && !desktopTyping.current) return;
+				// Read-only words, such as while a recording runs, send only on purpose: ⌘Enter or Ctrl+Enter.
+				if (!(event.metaKey || event.ctrlKey) && (!desktopTyping.current || readonly)) return;
 				event.preventDefault();
 				send();
 			}}
@@ -101,7 +113,12 @@
 		<div class="reply-tools">
 			{@render tools?.()}
 			<div class="reply-actions">
-				<Button variant="primary" type="submit" disabled={!canSend} pending={sending}>{sending ? 'Sending…' : 'Send'}</Button>
+				{@render actions?.()}
+				<Button variant="primary" type="submit" disabled={!canSend} pending={sending} aria-keyshortcuts="Meta+Enter Control+Enter"
+					title="{sendLabel} ({desktopTyping.current && !readonly ? 'Enter in the box, ' : ''}{sendKey})">
+					{sending ? 'Sending…' : sendLabel}
+					{#if !sending}<kbd aria-hidden="true">{sendKey}</kbd>{/if}
+				</Button>
 			</div>
 		</div>
 	</div>

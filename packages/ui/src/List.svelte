@@ -1,6 +1,6 @@
 <!--
-	A list of rows: a conversation list, a sidebar's links, a word list. `density` is the one spacing choice:
-	comfortable rows are 40 high in body text, compact rows are 36 high in small text, for long lists like mail.
+	A list of rows: a conversation list, a sidebar's links, a word list. Rows are 40 high in body text;
+	`compact` makes them 36 high in small text, for a sidebar's links.
 
 	Every list keeps the keyboard's place, its `cursor`: the value of one row, which a row without a `value`
 	makes up for itself. Focus says which pane you are in; the cursor says which row of this list. The list is
@@ -20,30 +20,26 @@
 	import type { Snippet } from 'svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
 	import { setContext } from 'svelte';
-	import { cn } from './utils.ts';
 	import { listContextKey, type ListContext } from './list-context.ts';
-	import { tick, tickKey } from './ticking.ts';
+	import { tick, tickKey as keyTicks } from './ticking.ts';
 	import Button from './Button.svelte';
 	import Spinner from './Spinner.svelte';
 
 	let {
-		density = 'comfortable',
-		divided = false,
+		compact = false,
 		cursor = $bindable(),
 		detail,
 		ticked = $bindable(),
 		label,
 		more,
 		children,
-		class: className,
 		onkeydown,
 		onfocusin,
 		onfocusout,
 		...rest
-	}: HTMLAttributes<HTMLUListElement> & {
-		density?: 'comfortable' | 'compact';
-		/** A hairline between rows, for lists of things rather than links. */
-		divided?: boolean;
+	}: Omit<HTMLAttributes<HTMLUListElement>, 'class'> & {
+		/** Rows 36 high in small text, for a sidebar's links. */
+		compact?: boolean;
 		/** The `value` of the row the keyboard is on. */
 		cursor?: string;
 		/** Where each row's detail sits: under its title, or beside it, dropping to under in a narrow pane. */
@@ -77,9 +73,9 @@
 	// The rows that can be ticked, in the order they are shown.
 	const tickable = () => [...(ul?.querySelectorAll<HTMLElement>(':scope > [data-tickable]') ?? [])].map((row) => row.dataset.value ?? '');
 
-	// Rows read the spacing and the cursor from here, so a list is compact or comfortable, and has one cursor, as a whole.
+	// Rows read the spacing and the cursor from here, so a list is compact or not, and has one cursor, as a whole.
 	setContext<ListContext>(listContextKey, {
-		get density() { return density; },
+		get compact() { return compact; },
 		get cursor() { return cursor; },
 		set cursor(value) { if (value !== cursor) cursor = value; },
 		get cursorShown() { return cursorShown; },
@@ -111,6 +107,20 @@
 		},
 	});
 
+	/**
+	 * x ticks or unticks the row the keyboard is on, and Escape unticks everything. The list does this itself
+	 * while focus is in it; an app whose keys work from anywhere, as Mail's do, hands the key over here when it
+	 * hears one elsewhere. Answers whether the key was the list's, so an Escape with nothing ticked stays the app's.
+	 */
+	export function tickKey(key: string) {
+		if (!ticked) return false;
+		const next = keyTicks({ ticked, anchor }, key, cursor, tickable());
+		if (!next) return false;
+		ticked = next.ticked;
+		anchor = next.anchor;
+		return true;
+	}
+
 	// Only a move of the cursor scrolls: rows loading below must never pull the list back to it.
 	let previous: string | undefined;
 	let first = true;
@@ -132,14 +142,9 @@
 		onkeydown?.(event);
 		if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
 		const target = event.target as HTMLElement;
-		if (ticked && (event.key === 'Escape' || target.matches('.row-button'))) {
-			const next = tickKey({ ticked, anchor }, event.key, cursor, tickable());
-			if (next) {
-				event.preventDefault();
-				ticked = next.ticked;
-				anchor = next.anchor;
-				return;
-			}
+		if ((event.key === 'Escape' || target.matches('.row-button')) && tickKey(event.key)) {
+			event.preventDefault();
+			return;
 		}
 		if (!target.matches('.row-button')) return;
 		// A row that is switched off is passed over; the row the keyboard is on stays, to step from.
@@ -158,12 +163,11 @@
 <ul
 	bind:this={ul}
 	data-slot="list"
-	data-density={density}
-	data-divided={divided ? '' : undefined}
+	data-compact={compact ? '' : undefined}
 	data-detail={detail}
 	data-visited={visited ? '' : undefined}
 	aria-label={label}
-	class={cn('list', className)}
+	class="list"
 	onkeydown={move}
 	onfocusin={(event) => { inside = true; visited = true; onfocusin?.(event); }}
 	onfocusout={(event) => {

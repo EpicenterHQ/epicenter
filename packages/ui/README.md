@@ -1,7 +1,7 @@
 # @epicenter/ui
 
-The blocks and controls every Epicenter app's screen is built from, kept
-once. They are Epicenter's own: the look is ours, in
+The buttons, text boxes, tick boxes and other small parts every app's screen
+is built from, kept once. They are Epicenter's own: the look is ours, in
 `controls.css`, and the keyboard and screen-reader behaviour of menus,
 tooltips and choices comes from [bits-ui](https://bits-ui.com). Some began
 as shadcn-svelte's and keep its file layout, but nothing here is kept in step
@@ -12,17 +12,17 @@ with it.
 | `app.css` | The contract every app's stylesheet ends up importing: Tailwind, the fonts, the nine colour names every control reads (unfilled), the status colours and `controls.css` |
 | `themes/` | The looks an app can wear: `plain`, `paper`, `coloured`. Each imports `app.css`, fills the page's seven colours in light and dark, and names its blanks at the top |
 | `controls.css` | The control language: how a button, a text box and a tick box look and move in every state, the mark beside an app's name, the group heading (`group-label`) and a toast's action button |
-| `Button`, `RowButton`, `IconButton`, `ToggleGroup` | Things you press. `Button` holds words and has four variants: `primary` is raised (`key`), for the main action of what you're looking at; `default`, left out, is a faint tint (`flat flat-tint`); `plain` is bare (`flat`); `danger` is a pale red pill (`flat flat-danger`). `pending` disables it, marks it busy and shows a spinner in place of its icon; its words stay the caller's ("Adding…"). `RowButton` holds a few lines of words (`flat-row`). `IconButton` holds one icon, bare or `primary`, and names it in a tooltip. A flat button is filled with the app's colour, thinned, while it is on. A two-way switch, `<ToggleGroup label="Show as" options={…} bind:value />`, is a `groove` whose chosen side is filled with the app's colour; one side is always chosen |
+| `Button`, `IconButton`, `ToggleGroup` | Things you press. `Button` holds words and has four variants: `primary` is raised (`key`), for the main action of what you're looking at; `default`, left out, is a faint tint (`flat flat-tint`); `plain` is bare (`flat`); `danger` is a pale red pill (`flat flat-danger`). `pending` disables it, marks it busy and shows a spinner in place of its icon; its words stay the caller's ("Adding…"). `IconButton` holds one icon, bare or `primary`, and names it in a tooltip. A flat button is filled with the app's colour, thinned, while it is on. A two-way switch, `<ToggleGroup label="Show as" options={…} bind:value />`, is a `groove` whose chosen side is filled with the app's colour; one side is always chosen |
 | `Input`, `Textarea`, `Select` | Things you fill. `field` is hollow while empty and level once it holds something. `Select` is one tag: `<Select label="Model" options={…} bind:value />`, its pill showing the chosen option's label |
 | `index.ts` | The whole of what an app may use, imported as `import { Button, Field, Input } from '@epicenter/ui'`. Each part is one file named for it, such as `Button.svelte`; nothing here is imported by path |
 | `Checkbox`, `RadioGroup`, `Switch` | Things you turn on. `tick` is a hollow with a rim that fills with `--primary`. `<RadioGroup label="Project" options={…} bind:value />` draws each option as the radio and its words, with an optional `description` under them; `row` sets them side by side. `<Checkbox label="…" description="…" bind:checked />` is the box and its words drawn the same way; without `label` it is the bare box a row's `start` holds |
-| `List`, `Row`, `ListLabel` | Things to pick from. `<List label="Notes" detail="under" bind:cursor bind:ticked more={…}>` holds `Row`s and `ListLabel` headings. A `Row` has four places: `start` (a snippet), the title (its children), `corner` and `detail` (words, or a snippet when they hold a pill). Open, cursor, ticked and unread are built in. `ticking.ts` is the rule for x, shift-click and Escape, with its test |
-| `Stream`, `Entry`, `Gist` | Things read in order. `<Stream look="bubbles" label="Messages" older={…}>` is a conversation and `look="posts"` a feed, with `more` and `bind:cursor`. An `Entry` is a message or a post: `mine`, `who`, `sub`, `when`, `avatar`, `href`, `images`, `status`, `value`, the snippets `above` and `below`, and `wide` for an agent's Markdown. `Gist` is the line at the top of a conversation. `when.ts` words an Entry's time |
+| `List`, `Row`, `ListLabel` | Things to pick from. `<List label="Notes" detail="under" bind:cursor bind:ticked more={…}>` holds `Row`s and `ListLabel` headings. A `Row` has four places: `start` (a snippet), the title (its children), `corner` and `detail` (words, or a snippet when they hold a pill). `when` is a timestamp the row words at the end of its corner, and a `<small>` in a detail is its quieter second part. Open, cursor, ticked, unread and `done` are built in. `compact` is the sidebar's list. `ticking.ts` is the rule for x, shift-click and Escape, with its test; `tickKey` on the List takes one of those keys heard elsewhere |
+| `Stream`, `Entry`, `Gist` | Things read in order. `<Stream look="bubbles" label="Messages" older={…}>` is a conversation and `look="posts"` a feed, with `more` and `bind:cursor`. An `Entry` is a message or a post: `mine`, `who`, `sub`, `when`, `avatar`, `href`, `images`, `status`, `value`, the snippets `above` and `below`, and `wide` for an agent's Markdown. `Gist` is the line at the top of a conversation. `when.ts` words an Entry's time and a Row's |
 | `Page` | One thing, opened: `<Page title meta back facts={[['Budget', '$500']]}>` with a `lede` snippet and the body as children |
 | `Bar`, `Reply` | What you do next, under a Stream or a Page. `<Bar>` holds Buttons, the main one first and the rest in its `end` snippet, or a `<Reply bind:value chips sending onsend label>` with a `tools` snippet |
 | `Panes` | Layout only: `<Panes open={id !== undefined}>` with a `side` snippet for the list and the open thing as children. Side by side when the panes are wide, one at a time when narrow |
 | `route` | Where a screen is, from the address's hash: `route.path`, `route.under('t')` for the id in `#/t/<id>`, `route.href('t', id)` for a link to it and `route.go(href)`. A press on a `#/` link changes the screen inside the press, so an iPhone raises the keyboard for a box that takes focus as it appears |
-| `Avatar`, `Filters`, `Tag` | Small pieces. `<Avatar name={…} src={…} />` is a disc with a picture or a letter. `<Filters label="Show" options={[{ value, label, count }]} bind:value />` is the pills above a list. `Tag` is a small filled label, and the pill in a row's corner |
+| `Avatar`, `Filters`, `Tag` | Small pieces. `<Avatar name={…} src={…} />` is a disc with a picture or a letter. `<Filters label="Show" options={[{ value, label, count }]} bind:value />` is the pills above a list, wrapped, or with `scroll` on one line that scrolls sideways. `Tag` is a small filled label, and the pill in a row's corner |
 | `State`, `Spinner`, `Disclosure` | Screen parts. `State` is loading, empty or failed, as a line or a whole pane; `Disclosure` is a section that opens |
 | `type-title`, `type-heading`, `type-body`, `type-meta` | The four kinds of text, in `controls.css`, with `group-label` as a fifth |
 | `Toaster`, `undo.ts` | The toasts: `Toaster`, which an app mounts once, and `offerUndo`, the message a deletion shows with its Undo |
@@ -91,6 +91,17 @@ anything else the last. Release the packed file a home has already run.
 
 ## Decisions
 
+- **A screen is dense, quiet and truthful** (2026-12-09). Product screens are
+  operational: they stand out by fitting the work, through hierarchy, words
+  and states, not decoration. A screen shows only the activity and status its
+  source actually reports, and no control implies a state that cannot happen,
+  such as a button for an action the server refuses. A borrowed pattern keeps
+  the app's verb: filling a draft and sending a message are different
+  actions, so a button that only fills a draft is not Send. A choice records
+  a decision; the server owns what it allows. Refused: decorating a screen so
+  it looks designed. These came back from the ui-design skill's retired
+  preflight and Product UI notes.
+
 - **One `route` reads the hash for every app** (2026-12-09). Notes, Messages,
   Twitter, Vocab and Zhongwen each kept the hash in their own state, decoded
   ids their own way, and Notes alone made a link change the screen inside the
@@ -122,6 +133,9 @@ anything else the last. Release the packed file a home has already run.
   adds a line on a phone, ⌘Enter always sends, and 1 to 9 pick a chip only
   while focus is outside any text box, since "2 pm works" starts with a
   digit. A chip replaces the text; one marked `check` says "Check first".
+  `sendLabel`, `sendable`, `readonly` and `actions` let an app send
+  something other than typed words, as a chat does with a recording,
+  without the box changing shape.
   When a send opens the next conversation with a reply already in the box,
   the app moves focus to the list, so a second Enter cannot send it. `Panes`
   only arranges the blocks, and switches by its own width, not the window's;
@@ -137,10 +151,21 @@ anything else the last. Release the packed file a home has already run.
   The whole row is one thing you press: its button's press target stretches
   over the row, and a control in `start` sits above it, because a button
   cannot live inside a link. Before, 25 of 28 rows passed their own layout
-  classes, so the time sat in a different place in every app. `class`,
-  `itemClass`, `lead` and `trail` still work while apps move, and go when
-  the last one has. Refused: keeping them for good, which keeps the layout in
-  the apps.
+  classes, so the time sat in a different place in every app. A Row takes no
+  `class`, and a List none either: `class`, `itemClass`, `lead` and `trail`
+  on Row, and `class`, `divided` and `density` on List, went once the last
+  app had moved (2026-12-09), so svelte-check refuses them. Refused: keeping
+  them for good, which keeps the layout in the apps.
+- **a home's design-rules test also counts what an app still lays out itself**
+  (2026-12-09): a raw `<li>` in a screen, which is a row built by hand; a
+  fill on something pushed to one side, which is the app's own bubble;
+  `flex-col`, `grid-cols-` or `truncate` on what sits inside a `Row`; and
+  every rule in the app's stylesheet after its palette. Before, only look
+  was counted, so Mail's sheet, which lays a whole screen out, scored 6.
+  The counts may only fall, and one at zero is strict. `RowButton` is folded
+  into `Row` and no longer exported: its uses outside a row were suggested
+  replies, which became chips. Refused: a fixed budget of rules per app,
+  which would be a number to argue with; the baseline is what each app has.
 - **A list arranges its rows one of two ways: the detail under the title, or
   beside it, dropping to under when the pane is narrow** (2026-12-09).
   `detail="beside"` is the dense one-line list with a hairline between rows,
@@ -161,6 +186,34 @@ anything else the last. Release the packed file a home has already run.
   Checkbox in `start`, the one control a row may hold. Refused: the list
   knowing about "select all", which in Mail reaches rows that are not
   loaded.
+- **A row is handed the timestamp and words it: the time today, the weekday
+  within a week, the date before that** (2026-12-09). `when` on a Row is
+  what `when` on an Entry is: the app's timestamp, or words shown as they
+  are. The row puts it last in its corner, after any count or pill, and
+  `brief` in `when.ts` words it on the same days as a conversation's
+  `clock`, without the time after the day, since a corner has room for one
+  of the two. Before, Messages, Instagram and Notes each carried the same
+  ten lines, Mail had a rule of its own, and the chat apps wrote "Dec 9,
+  4:27 AM", which cut their titles to a word. Codex still hands over the
+  time alone for a row under a day heading. Refused: exporting the wording
+  for apps to call, which leaves the `<time>` element and its place in the
+  corner to each app.
+- **What the apps asked of the blocks once all had moved** (2026-12-09).
+  Each was a workaround in one app, and is now the block's. A List is
+  `compact` for a sidebar's links: 36 high in small text. `tickKey` on a List
+  takes x or Escape heard outside it, for an app whose keys work from
+  anywhere, in place of Mail sending the row a made-up key press. A row's
+  tick box is named by its title and its detail, so two emails from one
+  sender have boxes with two names. A `<small>` in a `detail` is its quieter
+  second part and stays quiet on an unread row, as a Page's `lede` already
+  read a `<small>`. `done` strikes a row's title through. `Filters` with
+  `scroll` is one line that scrolls sideways from edge to edge of what holds
+  it, pads its own ends 16 as a Bar does, and keeps the chosen pill in
+  sight. A Bar reads `--safe-bottom` for the room it keeps clear of a
+  phone's home indicator; a tab bar under it that already keeps that room
+  sets it to `0px`. A picture alone in an Entry is capped at 28rem; in a
+  grid the cell sets the height. Stepping to a post taller than the room it
+  has shows its top.
 - **A pill is a Tag in a row's corner; a filter is a larger pill above a
   list, with a count** (2026-12-09). The tinted pill is the `second` tone
   Tag already had; there is no new tone. A filter is a chip: 32 high, a
@@ -215,7 +268,7 @@ anything else the last. Release the packed file a home has already run.
   `Disclosure`, `Tag`, and four kinds of text. Body text is 16, the size of
   what you type into a text box and of a list row, so reading and typing
   match; small print is 13, a compact list 14, and a page title 24. A list chooses only
-  comfortable or compact; a Row's open, cursor, ticked and unread looks are
+  whether it is compact; a Row's open, cursor, ticked and unread looks are
   the same in every app. A row is one shape, its tick box and menu
   included: open is the on fill, ticked a faint tint, and the keyboard's
   place the focus ring, all painted on the whole row and never on its
@@ -226,8 +279,8 @@ anything else the last. Release the packed file a home has already run.
   A `State` under a page title is a line right below it; `pane` is only for
   a whole pane with nothing else in it, such as the reading side before a
   chat is picked, and sits in that pane's middle. Drift is caught by a test, not an audit:
-  a home's design-rules test counts what each app still styles itself and
-  fails if a count rises. Refused: an app's own text sizes, colours and corners,
+  a home's design-rules test counts what each app still styles itself and fails
+  if a count rises. Refused: an app's own text sizes, colours and corners,
   which is where every difference between apps came from.
 - **Every list keeps the keyboard's place; the ring shows only once you
   have been in the list** (2026-12-09). Focus says which pane you are in; the
@@ -241,9 +294,11 @@ anything else the last. Release the packed file a home has already run.
   you were. A list nobody has been in, and whose cursor the app has not
   moved, draws no ring, so a sidebar does not open with one. An app's own
   letter keys, such as Mail's j and k, set the bound `cursor` and the list
-  does the rest. A control an app still puts in a row's `lead` or `trail` is
-  the app's to take out of the Tab order on rows that are not the cursor, as
-  Mail does with its tick box. In high contrast, open is a bar down the row's
+  does the rest. A tick box is the List's, in every row's `start` and out of
+  the Tab order, Mail's included (2026-12-09): x ticks the row the keyboard
+  is on. A control an app puts in a row's `start`, as Tasks' Done box is, is the
+  app's to take out of the Tab order on rows that are not the cursor. In
+  high contrast, open is a bar down the row's
   start, so it and the cursor can be told apart on one row. The list counts
   the rows that carry the cursor with a plain number, not state: a row
   uncounts itself in an effect's teardown, where Svelte reads state as it was
@@ -277,7 +332,8 @@ anything else the last. Release the packed file a home has already run.
   restyling from outside with `data-slot` selectors, which cannot tell one
   kind of button from another.
 - **The control language is plain CSS in one file, and only the components
-  wear it** (2026-12-04). A raised button is one
+  wear it** (2026-12-04). The rule itself is in
+  the home's apps README. A raised button is one
   element: it moves itself, and its copy (a shadow) and its hit area stay
   put. Refused: an inner element for the face, which every caller's markup
   would then depend on.
@@ -367,9 +423,10 @@ anything else the last. Release the packed file a home has already run.
   `aria-expanded`; handlers from both still run, the tooltip's first.
   An `IconButton` existed before and was deleted while unused, because
   `size="icon"` did the same job; now `size="icon"` is gone, so there is
-  one way to make an icon button and it always has a name. A button that
-  holds a few lines of words, such as a suggested reply, is `RowButton`,
-  tinted, or bare for a list `Row`'s button; its corner is 16. Refused: the
+  one way to make an icon button and it always has a name. A list `Row`'s
+  button holds a few lines of words, bare, with a corner of 16; `RowButton`,
+  which drew the same for a suggested reply, went when replies became chips
+  (2026-12-09). Refused: the
   36 `sm` size, which was a second height to reason about beside a 40
   text box, and keeping `size="row"` on Button, which was the only size
   that changed alignment, wrapping and corner rather than height. Toggle,
@@ -391,7 +448,7 @@ anything else the last. Release the packed file a home has already run.
   oklab, so a grey page does not drag the hue round), which is plainly
   stronger than a tint in every palette; the old `--accent`, since removed, was not (2026-12-06). Refused:
   showing the chosen one as a raised button, which says press me about the
-  one thing that does nothing when pressed. A home's design-rules test fails on
+  one thing that does nothing when pressed. a home's design-rules test fails on
   a Button or IconButton that is `primary` beside `aria-pressed` or
   `data-state` (2026-12-09, after Codex's area chips raised the chosen
   one). The rule is a test, not a type: a type refusing `primary` with

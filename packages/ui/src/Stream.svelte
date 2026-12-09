@@ -73,6 +73,14 @@
 		return () => observer.disconnect();
 	}
 
+	/** How tall a post can be and still show whole: the height of what scrolls it, less what a sticky header keeps. */
+	function room(entry: HTMLElement) {
+		let box = entry.parentElement;
+		while (box && box !== document.body && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+		const scrolls = box && box !== document.body ? box : document.documentElement;
+		return scrolls.clientHeight - (parseFloat(getComputedStyle(scrolls).scrollPaddingTop) || 0);
+	}
+
 	// Only a move of the cursor scrolls or takes focus, and focus only if it was already here.
 	let previous: string | undefined;
 	let first = true;
@@ -85,7 +93,9 @@
 		visited = true;
 		const link = stream.querySelector<HTMLElement>('[data-cursor] .entry-link');
 		if (!link) return;
-		link.closest('.entry')?.scrollIntoView({ block: 'nearest' });
+		const entry = link.closest<HTMLElement>('.entry');
+		// A post taller than the room it has is shown from its top: `nearest` stops at its bottom when stepping up to it.
+		if (entry) entry.scrollIntoView({ block: entry.offsetHeight > room(entry) ? 'start' : 'nearest' });
 		const active = document.activeElement;
 		if (inside && (active === document.body || active === null || stream.contains(active))) link.focus({ preventScroll: true });
 	});

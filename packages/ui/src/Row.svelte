@@ -1,80 +1,73 @@
 <!--
-	One row of a List: the shared bare RowButton (a link with `href`, else a button), with `lead` and `trail`
-	beside it. The row is one shape: open, ticked and the keyboard's place paint the whole row, tick box
-	and menu included, never only the button; unread makes its words bold.
-	`lead` holds a tick box before it and `trail` a menu or pin after it, outside the button.
-	A `value` names the row to its List's cursor (see List.svelte); without one, the row makes one up, so every
-	list keeps the keyboard's place.
+	One row of a List: one shape and one thing to press, a link with `href`, else a button. Open, ticked and
+	the keyboard's place paint the whole row, never only its button; unread makes its words bold and `done`
+	strikes its title through. A `value` names the row to its List's cursor and ticks (see List.svelte);
+	without one the row makes one up, so every list keeps the keyboard's place.
 
 	A row has four places, and the app fills them without laying them out: `start` (an avatar, or the one
-	control a row may hold, such as a Done box), the title (its children), `corner` (a time, a count, a pill)
-	and `detail` (one more line). The List's `detail` says whether the detail sits under the title or beside
-	it. The whole row is the press target; a control in `start` sits above it, because a button cannot live
-	inside a link. In a List that ticks, the row draws its tick box in `start` unless `tickable` is false.
-	`class`, `itemClass`, `lead` and `trail` are the old way, kept until every app has moved.
+	control a row may hold, such as a Done box), the title (its children), `corner` (a count, a pill, and
+	`when` it was) and `detail` (one more line). The List's `detail` says whether the detail sits under the
+	title or beside it. The whole row is the press target; a control in `start` sits above it, because a
+	button cannot live inside a link. In a List that ticks, the row draws its tick box in `start` unless
+	`tickable` is false. A row takes no `class`: what it needs that the places lack is added to the block.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import type { HTMLLiAttributes } from 'svelte/elements';
-	import RowButton, { type RowButtonProps } from './RowButton.svelte';
+	import Button, { type ButtonProps } from './Button.svelte';
 	import Checkbox from './Checkbox.svelte';
 	import { getContext } from 'svelte';
 	import { cn } from './utils.ts';
 	import { listContextKey, type ListContext } from './list-context.ts';
+	import { brief, moment, type When } from './when.ts';
 
 	let {
 		open = false,
 		value,
-		ticked = false,
 		unread = false,
-		lead,
-		trail,
+		done = false,
 		start,
 		corner,
+		when,
 		detail,
 		tickable = true,
 		children,
-		class: className,
-		itemClass,
-		item,
 		ref = $bindable(null),
 		...rest
-	}: Omit<RowButtonProps, 'variant'> & {
+	}: Omit<ButtonProps, 'variant' | 'class'> & {
 		/** The one shown now: the open chat, the current view or tab. */
 		open?: boolean;
 		/** Names this row to its List's cursor and its ticks. Without one the row makes one up. */
 		value?: string;
-		/** Picked for a bulk action with the tick box in `lead`. */
-		ticked?: boolean;
 		unread?: boolean;
-		lead?: Snippet;
-		trail?: Snippet;
+		/** Finished: the title is struck through and quiet, as a completed task's is. */
+		done?: boolean;
 		/** Before the title: an avatar, or the one control a row may hold. */
 		start?: Snippet;
 		/** The top-right corner: a time, a count, a pill. */
 		corner?: string | Snippet;
-		/** One more line, under the title or beside it as the List says. */
+		/**
+		 * When it was, last in the corner: a timestamp (an ISO string, milliseconds or a Date), worded as the time
+		 * today, the weekday within a week and the date before that, or words shown as they are.
+		 */
+		when?: When | null;
+		/** One more line, under the title or beside it as the List says. A `<small>` in it is a quieter second part. */
 		detail?: string | Snippet;
 		/** In a List that ticks, whether this row has a tick box. */
 		tickable?: boolean;
 		children?: Snippet;
-		/** Layout of the row's item, outside the button. */
-		itemClass?: string;
-		/** Attributes for the row's item, such as a test id or drag handlers. */
-		item?: HTMLLiAttributes;
 	} = $props();
 
 	const list = getContext<ListContext | undefined>(listContextKey);
-	const compact = $derived(list?.density === 'compact');
 	const id = $props.id();
 	// Every row in a List has a place the keyboard can be on: its value, or one of its own.
 	const spot = $derived(value ?? id);
 	const keyed = list !== undefined;
 	const cursor = $derived(keyed && list?.cursor === spot);
-	// The row uses the four places once it fills one, or its List names an arrangement or ticks.
-	const placed = $derived(start !== undefined || corner !== undefined || detail !== undefined || list?.detail !== undefined || (list?.ticking ?? false));
 	const ticks = $derived(keyed && value !== undefined && tickable && (list?.ticking ?? false));
-	const isTicked = $derived(ticks && value !== undefined ? (list?.isTicked(value) ?? false) : ticked);
+	const isTicked = $derived(ticks && value !== undefined && (list?.isTicked(value) ?? false));
+	const at = $derived(when == null ? undefined : moment(when));
+	// A timestamp is worded for a corner; words are shown as they are; no time, or an empty one, shows nothing.
+	const whenWords = $derived(at ? brief(at) : when == null ? '' : String(when));
 	// A click on the tick box with Shift held reaches from the row last ticked. The box reports only its new state.
 	let shift = false;
 
@@ -94,6 +87,8 @@
 	}
 </script>
 
+<!-- The click and focus are the row's own button's, heard here as they bubble; the item takes neither itself. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <li
 	data-slot="row"
 	data-open={open ? '' : undefined}
@@ -102,19 +97,18 @@
 	data-ticked={isTicked ? '' : undefined}
 	data-tickable={ticks ? '' : undefined}
 	data-unread={unread ? '' : undefined}
-	class={cn('row', placed && 'row-places', itemClass)}
-	{...item}
-	onfocusin={(event) => { place(event); item?.onfocusin?.(event); }}
-	onclick={(event) => { place(event); item?.onclick?.(event); }}
+	data-done={done ? '' : undefined}
+	class="row"
+	onfocusin={place}
+	onclick={place}
 >
-	{@render lead?.()}
-	{#if placed && (start || list?.ticking)}
+	{#if start || list?.ticking}
 		<span class="row-start" onclickcapture={(event) => { shift = event.shiftKey; }}>
 			{#if ticks && value !== undefined}
 				<!-- Out of the Tab order: the list is one Tab stop, and x ticks the row the keyboard is on. -->
 				<Checkbox
 					tabindex={-1}
-					aria-labelledby="{id}-title"
+					aria-labelledby={detail === undefined ? `${id}-title` : `${id}-title ${id}-detail`}
 					bind:checked={() => isTicked, () => {
 						list?.tick(value, shift);
 						shift = false;
@@ -127,32 +121,28 @@
 			{@render start?.()}
 		</span>
 	{/if}
-	<RowButton
+	<Button
 		bind:ref
 		variant="plain"
 		class={cn(
-			'row-button',
-			placed && 'row-press grid gap-x-2.5 gap-y-0 py-2',
-			(compact || list?.detail === 'beside') && 'min-h-9 text-sm',
-			placed && list?.detail === 'beside' && 'py-1.5',
+			'row-button row-press grid h-auto min-h-10 justify-start gap-x-2.5 gap-y-0 px-3 py-2 text-left text-base font-normal whitespace-normal',
+			(list?.compact || list?.detail === 'beside') && 'min-h-9 text-sm',
+			list?.detail === 'beside' && 'py-1.5',
 			unread && 'font-semibold',
-			className,
 		)}
 		aria-current={open ? (rest.href ? 'page' : 'true') : undefined}
 		tabindex={keyed && !rest.disabled ? (stop ? 0 : -1) : undefined}
 		{...rest}
 	>
-		{#if placed}
-			<span class="row-title" id="{id}-title">{@render children?.()}</span>
-			{#if corner !== undefined}
-				<span class="row-corner">{#if typeof corner === 'string'}{corner}{:else}{@render corner()}{/if}</span>
-			{/if}
-			{#if detail !== undefined}
-				<span class="row-detail">{#if typeof detail === 'string'}{detail}{:else}{@render detail()}{/if}</span>
-			{/if}
-		{:else}
-			{@render children?.()}
+		<span class="row-title" id="{id}-title">{@render children?.()}</span>
+		{#if corner !== undefined || whenWords}
+			<span class="row-corner">
+				{#if typeof corner === 'string'}{corner}{:else}{@render corner?.()}{/if}
+				{#if at}<time class="row-when" datetime={at.toISOString()}>{whenWords}</time>{:else if whenWords}<span class="row-when">{whenWords}</span>{/if}
+			</span>
 		{/if}
-	</RowButton>
-	{@render trail?.()}
+		{#if detail !== undefined}
+			<span class="row-detail" id="{id}-detail">{#if typeof detail === 'string'}{detail}{:else}{@render detail()}{/if}</span>
+		{/if}
+	</Button>
 </li>
