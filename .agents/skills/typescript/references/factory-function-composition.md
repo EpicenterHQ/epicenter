@@ -148,7 +148,7 @@ supply the derivation; this placement is our navigation convention.
 If the public type is a nested slice of a result, use a focused inference
 helper rather than forcing the whole return shape into that name. Keep writable
 internals private and expose read methods before deriving the public type.
-Svelte reads through `reactive`, which retains those methods; existing getters
+Existing getters
 and upstream protocols remain contracts until an authorized redesign.
 
 Keep explicit contract types for protocol vocabulary, several implementations,
