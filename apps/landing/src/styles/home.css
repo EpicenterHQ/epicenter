@@ -329,6 +329,7 @@ body > footer {
 	--card-foreground: var(--foreground);
 	--ring: var(--primary);
 	--second: var(--foreground);
+	--control-muted: color-mix(in oklch, var(--muted-foreground), var(--foreground) 15%);
 	--well: color-mix(in srgb, var(--background), black 4%);
 	--hollow-edge: color-mix(in oklch, var(--foreground) 26%, var(--background));
 	color: var(--foreground);
@@ -476,6 +477,9 @@ body > footer {
 	--deeper: color-mix(in oklch, var(--foreground) 13%, transparent);
 	background: color-mix(in oklch, var(--foreground) 8%, transparent);
 }
+.win-foot .flat-tint {
+	color: var(--control-muted);
+}
 @media (hover: hover) {
 	.flat:hover {
 		background: var(--deeper);
@@ -582,7 +586,7 @@ body > footer {
 	height: 32px;
 	padding: 2px 14px;
 	border-radius: 9999px;
-	color: var(--muted-foreground);
+	color: var(--control-muted);
 	font-size: 14px;
 	font-weight: 600;
 	-webkit-tap-highlight-color: transparent;
@@ -668,7 +672,7 @@ body > footer {
 }
 .tag[data-tone="second"] {
 	background: color-mix(in oklab, var(--primary) 14%, var(--background));
-	color: var(--primary);
+	color: color-mix(in oklch, var(--primary), var(--foreground) 15%);
 }
 .list {
 	display: flex;
@@ -745,6 +749,9 @@ body > footer {
 	line-height: 1.4;
 	color: var(--muted-foreground);
 }
+.row[data-open] :is(.row-detail, .row-corner) {
+	color: color-mix(in oklch, var(--muted-foreground), var(--foreground) 25%);
+}
 .struck {
 	color: var(--muted-foreground);
 	text-decoration: line-through;
@@ -813,9 +820,6 @@ body > footer {
 	font-size: 16px;
 	line-height: 1.6;
 	resize: none;
-}
-[data-skin] :is(.note-title, .note-body):focus-visible {
-	outline: none;
 }
 .catch {
 	display: grid;
