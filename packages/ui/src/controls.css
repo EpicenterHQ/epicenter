@@ -1,0 +1,1234 @@
+/*
+ * The control language. Raised means press me, sunken means empty, level
+ * means filled. Pressing takes anything one step lower and what sits on it
+ * rides down too. One ring, in the app's colour, shows where you are.
+ *
+ * Only the components in this folder put these classes on: Button and IconButton
+ * (`key`, `flat`, `flat-tint`, `flat-danger`), RowButton (`flat-row`), Toggle (`flat`), ToggleGroup (`groove`, `groove-option`), Input, Textarea and the Select's button
+ * (`field`), and Checkbox, the radio and Switch (`tick`). A use
+ * of a component adds layout only (width, height, margins). Every colour
+ * comes from each app's palette in its app.css; the one new colour, the hollow, is
+ * derived from the page.
+ *
+ * A screen's one main button (`primary`) is raised: it stands 4 above a copy of itself in
+ * the app's colour, lifts 2 more on hover and presses level with what is beside it. The everyday
+ * button is flat with a faint tint; one that recedes, and an icon, is flat and bare; Delete is a
+ * pale red pill. All sink 2 while pressed and keep their own colour, a shade deeper: pressing
+ * changes depth, never colour. Disabled, every button lies flat with no
+ * fill but a raised one's faint face, and its words go faint.
+ *
+ * Every size is on a grid of 4, with 2 for the steps. A hollow is 2 deep. A
+ * control is 40 high on every device; the raised button's face is 40 too, and
+ * stands 4 above the line on its copy, so its bottom lines up with what is beside it. A tick box is 20 with 2 clear around it. Anything pressed or
+ * filled is fully round; anything that holds other things has a corner of 16.
+ */
+
+/* A raised button moves itself; its copy (a shadow) and its hit area (::after) stay put. */
+@property --key-press {
+	syntax: "<length>";
+	inherits: true;
+	initial-value: 0px;
+}
+
+/* The hollow is the page a little darker in light, a little lighter in dark; its edge is the
+   text colour thinned into the page. Each in a rule of its own: the build keeps one derived
+   colour per rule. */
+:root {
+	--well: color-mix(in srgb, var(--background), black 4%);
+}
+.dark {
+	--well: color-mix(in srgb, var(--background), white 6%);
+}
+:is(:root) {
+	--hollow-edge: color-mix(in oklch, var(--foreground) 26%, var(--background));
+}
+:is(.dark) {
+	--hollow-edge: color-mix(in oklch, var(--foreground) 30%, var(--background));
+}
+
+@layer components {
+	/* Raised: a screen's one main button. Its face is the text colour, the copy under it the app's colour. */
+	.key {
+		--step: 4px;
+		--face: var(--foreground);
+		--ink: var(--background);
+		--under: var(--primary);
+		position: relative;
+		border-radius: 9999px;
+		background: var(--face);
+		color: var(--ink);
+		/* It stands its step above the line, on its copy: the box it takes up is the plain 40 of its neighbours. */
+		transform: translateY(calc(var(--key-press) - var(--step)));
+		box-shadow: 0 calc(var(--step) - var(--key-press)) 0 var(--under);
+		transition:
+			--key-press 0.26s cubic-bezier(0.3, 1.6, 0.5, 1),
+			background-color 0.12s,
+			color 0.12s;
+		-webkit-tap-highlight-color: transparent;
+		touch-action: manipulation;
+	}
+	/* The hit area and the focus ring: from 2 above the face to the bottom of the copy, never moving. */
+	.key::after {
+		content: "";
+		position: absolute;
+		inset: -2px 0 calc(var(--step) * -1);
+		border-radius: inherit;
+		transform: translateY(calc(var(--key-press) * -1));
+	}
+	/* Disabled, a raised button lies flat: no step and no copy, a faint face and faint words. */
+	.key:is(:disabled, [aria-disabled="true"]) {
+		--step: 0px;
+		--face: color-mix(in oklch, var(--foreground) 8%, transparent);
+		--ink: var(--muted-foreground);
+		box-shadow: none;
+	}
+	@media (hover: hover) {
+		.key:not(:disabled, [aria-disabled="true"]):hover {
+			--key-press: -2px;
+		}
+	}
+	.key:not(:disabled, [aria-disabled="true"]):active {
+		--key-press: var(--step);
+		transition-duration: 0.06s;
+	}
+	/* A button that opens a menu stays still, so the menu does not jump with it. */
+	.key[aria-haspopup]:not(:disabled, [aria-disabled="true"]):is(:hover, :active) {
+		--key-press: 0px;
+	}
+	.key:focus-visible {
+		outline: none;
+	}
+	.key:focus-visible::after {
+		outline: 2px solid var(--ring);
+		outline-offset: 2px;
+	}
+
+	/*
+	 * Flat: nothing underneath it. Tinted, for the everyday button; bare, for one that recedes
+	 * and for icons; red, for Delete and its confirm. Hover deepens its own fill; pressed, it keeps
+	 * that deeper fill, sinks 2 and its contents ride down. Pressing changes depth, never colour:
+	 * a red button stays red and an on button keeps the app's colour.
+	 */
+	.flat {
+		border-radius: 9999px;
+		/* Pressing moves both 2s to the top: contents ride down 2 and a button of any height keeps its size.
+		   A caller's own py-* wins over both, and that button then holds still. */
+		padding-block: 2px;
+		transition:
+			background-color 0.12s,
+			box-shadow 0.12s,
+			padding 0.06s;
+		-webkit-tap-highlight-color: transparent;
+	}
+	.flat-tint {
+		background: color-mix(in oklch, var(--foreground) 8%, transparent);
+	}
+	/* Mixed in sRGB, like the raised red: in OKLCH a pale red drifts to beige. */
+	.flat-danger {
+		background: color-mix(in srgb, var(--destructive) 14%, transparent);
+	}
+	/* A rule of its own: the build keeps only one derived colour per rule. */
+	.flat.flat-danger {
+		color: color-mix(in srgb, var(--destructive) 72%, var(--foreground));
+	}
+	/* Disabled, a flat button loses its tint, red or grey, and its words go faint, so it plainly does nothing. */
+	.flat:is(:disabled, [aria-disabled="true"]),
+	.flat.flat-danger:is(:disabled, [aria-disabled="true"]) {
+		background: transparent;
+		color: var(--muted-foreground);
+	}
+	/* A button that holds a few lines of words is a row: the corner of things that hold other things. */
+	.flat-row {
+		border-radius: var(--radius);
+	}
+	/* Each flat button's own fill, deeper: what hover and the press show. Bare deepens to a faint grey,
+	   tinted to a stronger grey, red to a stronger red. Each in a rule of its own, for the build. */
+	.flat {
+		--deeper: color-mix(in oklch, var(--foreground) 8%, transparent);
+	}
+	.flat-tint {
+		--deeper: color-mix(in oklch, var(--foreground) 13%, transparent);
+	}
+	.flat-danger {
+		--deeper: color-mix(in srgb, var(--destructive) 22%, transparent);
+	}
+	@media (hover: hover) {
+		.flat:not(:disabled, [aria-disabled="true"]):hover {
+			background: var(--deeper);
+		}
+	}
+	.flat:not(:disabled, [aria-disabled="true"]):active {
+		background: var(--deeper);
+		box-shadow: inset 0 2px 0 var(--hollow-edge);
+		padding-block: 4px 0;
+	}
+	/* On, or the one chosen of a few: level, and filled with the app's colour thinned into the page, so it
+	   is plainly stronger than a tint in every app's palette. Pressed, it keeps that fill and only sinks. */
+	.flat:is([aria-pressed="true"], [data-state="on"]):not(:disabled, [aria-disabled="true"]) {
+		background: color-mix(in oklab, var(--primary) 26%, var(--background));
+		color: var(--foreground);
+	}
+	/* Sunken when empty, level when filled: a text box fills as you type. */
+	.field {
+		--edge: var(--hollow-edge);
+		border: 0;
+		background: var(--well);
+		box-shadow: inset 0 2px 0 var(--edge);
+		transition:
+			background-color 0.12s,
+			box-shadow 0.12s;
+	}
+	/* A Select's button is a box too: hollow until something is chosen. A date box is hollow
+	   until it holds a date (`data-empty`, set by Input). */
+	.field:not(:placeholder-shown, [data-placeholder], [data-empty]) {
+		background: transparent;
+		box-shadow: inset 0 0 0 2px var(--edge);
+	}
+	@media (hover: hover) {
+		.field:not(:disabled, :focus):hover {
+			--edge: color-mix(in oklch, var(--hollow-edge), var(--foreground) 35%);
+		}
+	}
+	/* Disabled, a field keeps its hollow and greys its words. */
+	.field:disabled {
+		color: var(--muted-foreground);
+		cursor: not-allowed;
+	}
+	.field[aria-invalid="true"] {
+		--edge: var(--destructive);
+	}
+	.field:focus,
+	.field:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: 2px;
+	}
+
+	/* A tick box is a hollow with nothing showing in it, so it also has a soft rim; ticked, it fills level with the app's colour. */
+	.tick {
+		--edge: var(--hollow-edge);
+		--rim: color-mix(in oklch, var(--edge), var(--background) 55%);
+		border-radius: 9999px;
+		background: var(--well);
+		color: var(--primary-foreground);
+		box-shadow:
+			inset 0 2px 0 var(--edge),
+			inset 0 0 0 2px var(--rim);
+		transition:
+			background-color 0.15s,
+			box-shadow 0.12s;
+	}
+	@media (hover: hover) {
+		.tick:not(:disabled):hover {
+			--edge: color-mix(in oklch, var(--hollow-edge), var(--foreground) 35%);
+		}
+	}
+	.tick:not(:disabled):active {
+		box-shadow:
+			inset 0 4px 0 var(--edge),
+			inset 0 0 0 2px var(--rim);
+	}
+	.tick[data-state="checked"],
+	.tick[data-state="indeterminate"] {
+		background: var(--primary);
+		box-shadow: none;
+	}
+	.tick[data-state="checked"]:not(:disabled):active {
+		box-shadow: inset 0 2px 0 color-mix(in oklch, var(--primary), black 35%);
+	}
+	.tick[data-state="checked"]:not(:disabled):active > * {
+		translate: 0 2px;
+	}
+	/* A switch is the same hollow, longer, with a knob lying in it; on, it fills and the knob crosses. */
+	.tick > [data-slot="switch-thumb"] {
+		background: var(--muted-foreground);
+		transition:
+			translate 0.15s,
+			background-color 0.15s;
+	}
+	.tick[data-state="checked"] > [data-slot="switch-thumb"] {
+		background: var(--primary-foreground);
+	}
+	/* Disabled, a tick box greys what fills it instead of fading whole, as a disabled button does. */
+	.tick:is(:disabled, [data-disabled]) {
+		color: var(--muted-foreground);
+		cursor: not-allowed;
+	}
+	.tick:is(:disabled, [data-disabled]):is([data-state="checked"], [data-state="indeterminate"]) {
+		background: color-mix(in oklch, var(--secondary), var(--foreground) 22%);
+	}
+	.tick:is(:disabled, [data-disabled]) > [data-slot="switch-thumb"] {
+		background: var(--muted-foreground);
+	}
+
+	/*
+	 * A two-way switch (ToggleGroup) is a hollow 40 high, and the chosen side is a knob in it, 32 high
+	 * with 4 clear all round, filled level with the app's colour: sunken is empty, level is filled.
+	 * The arrow keys move the ring between the sides without choosing, so the ring marks one side: round
+	 * the knob, in its 4 of clear, or, on the side not chosen, exactly where the knob would land.
+	 */
+	.groove {
+		height: 40px;
+		padding: 4px;
+		border-radius: 9999px;
+		background: var(--well);
+		box-shadow: inset 0 2px 0 var(--hollow-edge);
+	}
+	.groove-option {
+		height: 32px;
+		border-radius: 9999px;
+		padding-block: 2px;
+		color: var(--muted-foreground);
+		transition:
+			background-color 0.15s,
+			color 0.15s,
+			box-shadow 0.12s,
+			padding 0.06s;
+		-webkit-tap-highlight-color: transparent;
+	}
+	@media (hover: hover) {
+		.groove-option:not(:disabled, [data-state="on"]):hover {
+			color: var(--foreground);
+			background: color-mix(in oklch, var(--foreground) 6%, transparent);
+		}
+	}
+	.groove-option[data-state="on"] {
+		background: var(--primary);
+		color: var(--primary-foreground);
+	}
+	/* Pressed, a side sinks 2 and its words ride down, as a flat button does. */
+	.groove-option:not(:disabled):active {
+		box-shadow: inset 0 2px 0 var(--hollow-edge);
+		padding-block: 4px 0;
+	}
+	.groove-option[data-state="on"]:not(:disabled):active {
+		box-shadow: inset 0 2px 0 color-mix(in oklch, var(--primary), black 35%);
+	}
+	.groove-option:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: -2px;
+	}
+	.groove-option[data-state="on"]:focus-visible {
+		outline-offset: 2px;
+	}
+	.groove-option:disabled {
+		cursor: not-allowed;
+	}
+
+	/* A label over a group of rows: small, bold and grey, in sentence case, in every app. */
+	.group-label {
+		font-size: 12px;
+		font-weight: 600;
+		color: var(--muted-foreground);
+	}
+
+	/* The mark: a disc in front of its copy in the app's colour, the same size in every app. */
+	.app-mark {
+		position: relative;
+		flex: none;
+		width: 24px;
+		height: 24px;
+	}
+	.app-mark::before,
+	.app-mark::after {
+		content: "";
+		position: absolute;
+		border-radius: 9999px;
+	}
+	.app-mark::before {
+		inset: 0 8px 8px 0;
+		background: var(--primary);
+	}
+	.app-mark::after {
+		inset: 8px 0 0 8px;
+		background: var(--foreground);
+	}
+	/* The app's name beside its mark: sized to the mark, the same in every app, and not a page title. */
+	.app-name {
+		font-size: 1.25rem;
+		line-height: 1.2;
+		font-weight: 700;
+		letter-spacing: -0.01em;
+	}
+
+	/* Four kinds of text, named for what they are; an app never picks a size. The group label above is the fifth.
+	   Body is 16, the size of what you type into a text box and of a list row, so what you read and what you
+	   type match; a compact list is 14. */
+	.type-title {
+		font-size: 1.5rem;
+		line-height: 1.2;
+		font-weight: 700;
+		letter-spacing: -0.01em;
+	}
+	.type-heading {
+		font-size: 1.0625rem;
+		line-height: 1.3;
+		font-weight: 650;
+	}
+	.type-body {
+		font-size: 1rem;
+		line-height: 1.5;
+	}
+	.type-meta {
+		font-size: 0.8125rem;
+		line-height: 1.4;
+		font-weight: 400;
+		color: var(--muted-foreground);
+	}
+
+	/* Waiting, nothing here, or failed: one muted line in place, or centred in a whole pane. */
+	.state {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px 12px;
+		font-size: 0.875rem;
+		color: var(--muted-foreground);
+	}
+	.state > svg {
+		flex: none;
+	}
+	.state-text {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.state-title {
+		margin-right: 0.35em;
+		font-weight: 600;
+		color: var(--foreground);
+	}
+	.state[data-kind="failed"],
+	.state[data-kind="failed"] .state-title {
+		color: var(--destructive);
+	}
+	/* A pane fills the space it is given, so its words sit in the middle whatever holds it. */
+	.state[data-pane] {
+		flex: 1;
+		box-sizing: border-box;
+		height: 100%;
+		flex-direction: column;
+		justify-content: center;
+		gap: 12px;
+		min-height: 12rem;
+		padding: 48px 16px;
+		text-align: center;
+		text-wrap: balance;
+	}
+	.state[data-pane] .state-title {
+		display: block;
+		margin: 0 0 4px;
+		font-size: 1.0625rem;
+	}
+
+	/* A row is one shape, tick box and menu included: open is the on fill, ticked is a faint tint (they
+	   stack), and the keyboard's place is the focus ring drawn inside it. Its button paints nothing itself:
+	   no fill, no hollow when pressed, no ring of its own. Hover and press are of the whole row too. */
+	.list {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+	.list[data-divided] {
+		gap: 0;
+	}
+	/* Square, so the hairline between rows runs straight. */
+	.list[data-divided] > .row {
+		border-radius: 0;
+		border-bottom: 1px solid color-mix(in oklch, var(--border) 55%, transparent);
+	}
+	.row {
+		position: relative;
+		display: flex;
+		align-items: center;
+		min-width: 0;
+		border-radius: var(--radius);
+	}
+	.row-button {
+		flex: 1;
+		min-width: 0;
+	}
+	.row > .row-button,
+	.row > .row-button:is(:hover, :active) {
+		background: none;
+		box-shadow: none;
+	}
+	.row > .row-button:focus-visible {
+		outline: none;
+	}
+	@media (hover: hover) {
+		.row:not([data-open], [data-ticked]):hover:has(> .row-button:not(:disabled, [aria-disabled="true"])) {
+			background: color-mix(in oklch, var(--foreground) 8%, transparent);
+		}
+	}
+	/* Pressed, a row sinks and keeps its own fill: a plain row its hover grey, a ticked or open row the app's colour. */
+	.row:not([data-open], [data-ticked]):has(> .row-button:not(:disabled, [aria-disabled="true"]):active) {
+		background: color-mix(in oklch, var(--foreground) 8%, transparent);
+	}
+	.row:has(> .row-button:not(:disabled, [aria-disabled="true"]):active) {
+		box-shadow: inset 0 2px 0 var(--hollow-edge);
+	}
+	.row[data-ticked] {
+		background: color-mix(in oklab, var(--primary) 14%, transparent);
+	}
+	.row[data-open] {
+		background: color-mix(in oklab, var(--primary) 26%, var(--background));
+	}
+	.row[data-open][data-ticked] {
+		background: color-mix(in oklab, var(--primary) 32%, var(--background));
+	}
+	/* The keyboard's place. In a list it is only ever the list's cursor: bright while focus is in the list, faint
+	   while it is elsewhere, so the list shows where you were, and not drawn at all until you have been in the
+	   list. A row outside any list rings when it is focused. */
+	.list:focus-within > .row[data-cursor],
+	.list[data-visited] > .row[data-cursor],
+	.row:not([data-value]):has(> .row-button:focus-visible) {
+		outline: 2px solid var(--ring);
+		outline-offset: -2px;
+	}
+	.list:not(:focus-within) > .row[data-cursor] {
+		outline-color: color-mix(in oklab, var(--ring) 50%, transparent);
+	}
+	.list[data-divided] > .row:is([data-cursor], :has(> .row-button:focus-visible)) {
+		border-radius: 8px;
+	}
+
+	/*
+	 * A row's four places: start, title, corner, detail. The app fills them and the list arranges them.
+	 * Under (the default): the title and the corner on one line, the detail on the next. Beside: one dense
+	 * line of title, detail, corner with a hairline between rows, for mail and word lists; it drops to
+	 * under when the pane, not the window, is narrow. The whole row is the press target, stretched over
+	 * the row from its button, and a control in `start` sits above it: a button cannot live inside a link.
+	 */
+	.row-places > .row-button::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+	}
+	.row-start {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding-inline-start: 12px;
+	}
+	.row-start :is(button, a, input, select) {
+		position: relative;
+		z-index: 1;
+	}
+	/* A row that cannot be ticked keeps the tick box's room, so titles line up. */
+	.row-tick-gap {
+		width: 24px;
+	}
+	.row-press {
+		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-areas:
+			"title corner"
+			"detail detail";
+		align-items: center;
+	}
+	.row-title {
+		grid-area: title;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.row-corner {
+		grid-area: corner;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		font-size: 0.8125rem;
+		font-weight: 400;
+		white-space: nowrap;
+		color: var(--muted-foreground);
+	}
+	.row-detail {
+		grid-area: detail;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 0.875rem;
+		line-height: 1.4;
+		font-weight: 400;
+		color: var(--muted-foreground);
+	}
+	/* Unread: the title is bold (Row sets it) and the detail comes up to the text colour. */
+	.row[data-unread] .row-detail {
+		color: var(--foreground);
+	}
+	.list[data-detail="beside"] {
+		container-type: inline-size;
+		gap: 0;
+	}
+	.list[data-detail="beside"] > .row {
+		border-radius: 0;
+		border-bottom: 1px solid color-mix(in oklch, var(--border) 55%, transparent);
+	}
+	.list[data-detail="beside"] > .row[data-cursor] {
+		border-radius: 8px;
+	}
+	.list[data-detail="beside"] .row-press {
+		grid-template-columns: minmax(0, var(--list-title, 11rem)) minmax(0, 1fr) auto;
+		grid-template-areas: "title detail corner";
+	}
+	@container (width < 32rem) {
+		.list[data-detail="beside"] .row-press {
+			grid-template-columns: minmax(0, 1fr) auto;
+			grid-template-areas:
+				"title corner"
+				"detail detail";
+		}
+	}
+
+	/* A heading among the rows, with its count and one action at the end. */
+	.list-label {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		min-height: 32px;
+		padding: 8px 4px 0 12px;
+	}
+	.list-label-count {
+		margin-inline-start: 6px;
+		font-weight: 400;
+	}
+	/* The foot that loads more. */
+	.list-more {
+		display: flex;
+		justify-content: center;
+		padding-block: 8px;
+	}
+
+	/* Who it is from: a disc with a picture, or a letter on a colour that is always the same for that name. */
+	.avatar {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 40px;
+		height: 40px;
+		overflow: hidden;
+		border-radius: 9999px;
+		font-size: 1rem;
+		font-weight: 700;
+		line-height: 1;
+		background: oklch(0.84 0.09 var(--avatar-hue, 260));
+		color: oklch(0.28 0.06 var(--avatar-hue, 260));
+	}
+	.avatar[data-small] {
+		width: 24px;
+		height: 24px;
+		font-size: 0.75rem;
+	}
+	.avatar > img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+
+	/* A chip: a pill you press, 32 high. The filters above a list, with a count, and the prepared replies
+	   above a reply box. It is a flat tinted button, so hover, press and on are the flat button's. */
+	.filters {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+	.chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-width: 0;
+		max-width: 100%;
+		height: 32px;
+		padding-inline: 12px;
+		font-size: 0.875rem;
+		font-weight: 500;
+		white-space: nowrap;
+		cursor: pointer;
+	}
+	.chip:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: 2px;
+	}
+	.chip-count {
+		font-size: 0.75rem;
+		font-weight: 400;
+		color: var(--muted-foreground);
+	}
+
+	/*
+	 * A Stream: things read in order. Two looks of one block. Bubbles: a conversation, oldest at the top,
+	 * mine on the right in the app's colour; it is its own scroll area and keeps to the newest. Posts: a
+	 * feed, flat with a line between, the avatar on the left.
+	 */
+	.stream {
+		min-width: 0;
+	}
+	.stream[data-look="bubbles"] {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+		overflow-y: auto;
+		padding: 16px max(16px, calc((100% - 720px) / 2));
+	}
+	.stream-entries {
+		display: flex;
+		flex-direction: column;
+	}
+	/* A short conversation sits at the bottom, by the reply box. */
+	.stream[data-look="bubbles"] > .stream-entries {
+		gap: 4px;
+		margin-top: auto;
+	}
+	.stream-load {
+		display: flex;
+		justify-content: center;
+		padding-block: 4px 8px;
+	}
+	/* What a conversation is about, at the top of its stream. */
+	.gist {
+		margin-bottom: 12px;
+		padding: 8px 12px;
+		border-radius: var(--radius);
+		background: color-mix(in oklab, var(--primary) 9%, var(--background));
+		font-size: 0.875rem;
+		line-height: 1.45;
+	}
+	.gist > .group-label {
+		margin-inline-end: 4px;
+		color: var(--foreground);
+	}
+
+	/* A message: a bubble, at most 85% of the stream, whose words keep their line breaks. */
+	.stream[data-look="bubbles"] .entry {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		min-width: 0;
+	}
+	.stream[data-look="bubbles"] .entry[data-mine] {
+		align-items: flex-end;
+	}
+	.stream[data-look="bubbles"] .entry-body {
+		max-width: min(85%, 34rem);
+		padding: 8px 14px;
+		border-radius: 18px;
+		background: var(--muted);
+		line-height: 1.45;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+	.stream[data-look="bubbles"] .entry[data-mine] .entry-body {
+		background: var(--primary);
+		color: var(--primary-foreground);
+	}
+	/* A run from one side reads as one: the corner toward the one before is tighter. */
+	.stream[data-look="bubbles"] .entry:not([data-mine], [data-wide]) + .entry:not([data-mine], [data-wide]) .entry-body {
+		border-start-start-radius: 6px;
+	}
+	.stream[data-look="bubbles"] .entry[data-mine] + .entry[data-mine] .entry-body {
+		border-start-end-radius: 6px;
+	}
+	/* An agent's answer is not a bubble: flat and full width, so its tables and code keep their room. */
+	.stream[data-look="bubbles"] .entry[data-wide] {
+		align-items: stretch;
+		margin-block: 8px;
+	}
+	.stream[data-look="bubbles"] .entry[data-wide] .entry-body {
+		max-width: none;
+		padding: 0;
+		border-radius: 0;
+		background: none;
+		color: inherit;
+		white-space: normal;
+	}
+	.stream[data-look="bubbles"] .entry-who {
+		margin: 6px 14px 2px;
+		font-size: 0.8125rem;
+		color: var(--muted-foreground);
+	}
+	.entry-meta {
+		display: flex;
+		gap: 6px;
+		margin: 2px 6px 6px;
+		font-size: 0.75rem;
+		color: var(--muted-foreground);
+	}
+	/* The time shows on the last of a run from one side; a status, such as Not sent, always shows. */
+	.stream[data-look="bubbles"] .entry:not([data-mine]):has(+ .entry:not([data-mine])) .entry-when,
+	.stream[data-look="bubbles"] .entry[data-mine]:has(+ .entry[data-mine]) .entry-when {
+		display: none;
+	}
+	.stream[data-look="bubbles"] .entry:not([data-mine]):has(+ .entry:not([data-mine])) .entry-meta:not(:has(.entry-status)),
+	.stream[data-look="bubbles"] .entry[data-mine]:has(+ .entry[data-mine]) .entry-meta:not(:has(.entry-status)) {
+		display: none;
+	}
+
+	/* A post: the avatar, then who, a handle and when on one line, the words, any pictures. The whole post
+	   opens, from the link on its time stretched over it; links inside it sit above that. */
+	.stream[data-look="posts"] .entry {
+		position: relative;
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		column-gap: 12px;
+		padding: 12px 16px;
+		border-bottom: 1px solid color-mix(in oklch, var(--border) 55%, transparent);
+	}
+	.stream[data-look="posts"] .entry-above {
+		grid-column: 2;
+		margin-bottom: 4px;
+		font-size: 0.8125rem;
+		color: var(--muted-foreground);
+	}
+	.entry-main {
+		min-width: 0;
+	}
+	.entry-head {
+		display: flex;
+		align-items: baseline;
+		gap: 4px;
+		min-width: 0;
+	}
+	.entry-head > .entry-who {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-weight: 600;
+	}
+	.entry-sub {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.entry-sub,
+	.entry-link,
+	.entry-head > .entry-when {
+		font-size: 0.8125rem;
+		color: var(--muted-foreground);
+	}
+	.entry-link,
+	.entry-head > .entry-when {
+		flex: none;
+		white-space: nowrap;
+	}
+	.entry-link::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+	}
+	.entry-link:focus-visible {
+		outline: none;
+	}
+	.stream[data-look="posts"] .entry-body {
+		margin-top: 2px;
+		line-height: 1.5;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+	.stream[data-look="posts"] :is(.entry-above, .entry-body, .entry-below) a {
+		position: relative;
+		z-index: 1;
+	}
+	@media (hover: hover) {
+		.stream[data-look="posts"] .entry:has(.entry-link):hover {
+			background: color-mix(in oklch, var(--foreground) 4%, transparent);
+		}
+	}
+	/* The keyboard's place among the posts, as in a list: bright here, faint elsewhere, none until visited. */
+	.stream:focus-within .entry[data-cursor],
+	.stream[data-visited] .entry[data-cursor] {
+		border-radius: 8px;
+		outline: 2px solid var(--ring);
+		outline-offset: -2px;
+	}
+	.stream:not(:focus-within) .entry[data-cursor] {
+		outline-color: color-mix(in oklab, var(--ring) 50%, transparent);
+	}
+	.entry-below {
+		margin-top: 8px;
+	}
+	/* A quoted post, under the words. */
+	.entry-below blockquote {
+		padding: 8px 12px;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+	}
+	/* Up to four pictures: one large, or a grid of squares with the first of three taking the side. */
+	.entry-images {
+		display: grid;
+		gap: 2px;
+		margin-top: 8px;
+		overflow: hidden;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+	}
+	.entry-images > div {
+		position: relative;
+		background: var(--muted);
+	}
+	.entry-images img {
+		width: 100%;
+		max-height: 28rem;
+		object-fit: cover;
+	}
+	.entry-images:not([data-count="1"]) {
+		grid-template-columns: 1fr 1fr;
+	}
+	.entry-images:not([data-count="1"]) > div {
+		aspect-ratio: 1;
+	}
+	.entry-images:not([data-count="1"]) img {
+		height: 100%;
+	}
+	.entry-images[data-count="3"] > div:first-child {
+		grid-row: span 2;
+		aspect-ratio: auto;
+	}
+	.entry-images-rest {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		background: rgb(0 0 0 / 0.5);
+		color: white;
+		font-size: 1.125rem;
+		font-weight: 600;
+	}
+
+	/* A Page: one thing, opened. A readable column that scrolls, with the Bar under it. */
+	.page {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+		padding: 24px max(20px, calc((100% - 720px) / 2));
+	}
+	/* Back shows only where Panes shows one pane at a time. */
+	.page-back {
+		display: none;
+		margin: -12px 0 -8px -12px;
+	}
+	.page-head {
+		display: grid;
+		gap: 4px;
+	}
+	.page-meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 8px;
+	}
+	.page-lede {
+		font-size: 2.5rem;
+		line-height: 1.1;
+		font-weight: 700;
+		letter-spacing: -0.02em;
+		font-variant-numeric: tabular-nums;
+	}
+	.page-lede small {
+		margin-inline-start: 6px;
+		font-size: 0.8125rem;
+		font-weight: 400;
+		letter-spacing: 0;
+		color: var(--muted-foreground);
+	}
+	.page-facts {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+		gap: 12px 16px;
+	}
+	.page-facts dd {
+		font-weight: 600;
+	}
+	.page-body {
+		flex: 1;
+		min-width: 0;
+	}
+
+	/* A Bar: what you do next, at the bottom of a pane. A raised button stands 4 above its row. */
+	.bar {
+		flex: none;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+		padding: 12px max(16px, calc((100% - 720px) / 2));
+		padding-bottom: max(12px, env(safe-area-inset-bottom));
+		border-top: 1px solid var(--border);
+	}
+	.bar-end {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		margin-inline-start: auto;
+	}
+	.reply {
+		flex: 1 1 100%;
+		min-width: 0;
+		display: grid;
+		gap: 8px;
+	}
+	.reply-chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+	.chip-text {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	/* The reply box is a text box with tools in it, so it follows the text-box rule: sunken while
+	   empty, level once it holds words or a file, and the one focus ring round it while you type. */
+	.reply-box {
+		display: grid;
+		container-type: inline-size;
+		padding: 5px;
+		border-radius: var(--radius);
+		background: var(--well);
+		box-shadow: inset 0 2px 0 var(--hollow-edge);
+		transition:
+			background-color 0.12s,
+			box-shadow 0.12s;
+	}
+	.reply-box:has(.reply-input:not(:placeholder-shown), .reply-file, .reply-files li) {
+		background: transparent;
+		box-shadow: inset 0 0 0 2px var(--hollow-edge);
+	}
+	.reply-box:has(.reply-input:focus) {
+		outline: 2px solid var(--ring);
+		outline-offset: 2px;
+	}
+	.reply-input {
+		min-width: 0;
+		min-height: 40px;
+		max-height: 24dvh;
+		padding: 10px 12px;
+		overflow-y: auto;
+		resize: none;
+		outline: none;
+		font-size: 16px;
+		field-sizing: content;
+	}
+	.reply-input::placeholder {
+		color: var(--muted-foreground);
+	}
+	.reply-input:disabled {
+		cursor: not-allowed;
+		color: var(--muted-foreground);
+	}
+	/* Send stands 4 above its row, so the row keeps 4 more from the text above and between wrapped lines. */
+	.reply-tools {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px 4px;
+		margin-top: 4px;
+	}
+	.reply-actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		gap: 8px 4px;
+		margin-inline-start: auto;
+	}
+	@media (hover: none) {
+		.reply-tools kbd,
+		.reply-chips kbd {
+			display: none;
+		}
+	}
+
+	/* Panes: a list beside the open thing, or one at a time when the panes themselves are narrow. */
+	.panes {
+		container: panes / inline-size;
+		display: flex;
+		height: 100%;
+		min-width: 0;
+		min-height: 0;
+	}
+	.panes-side {
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		width: var(--panes-side, 20rem);
+		min-height: 0;
+		overflow-y: auto;
+		border-inline-end: 1px solid var(--border);
+	}
+	.panes-main {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		min-height: 0;
+	}
+	@container panes (width < 48rem) {
+		.panes-side {
+			width: 100%;
+			border-inline-end: 0;
+		}
+		.panes[data-open] > .panes-side,
+		.panes:not([data-open]) > .panes-main {
+			display: none;
+		}
+		.page-back {
+			display: block;
+		}
+	}
+
+	/* A search box's clear button in the text colour, not the browser's blue. */
+	.field::-webkit-search-cancel-button {
+		-webkit-appearance: none;
+		width: 14px;
+		height: 14px;
+		cursor: pointer;
+		background: currentColor;
+		mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E") center / contain no-repeat;
+		opacity: 0.6;
+	}
+
+	/* A menu's chosen option is filled like an open row, so a Select and a list of Rows look alike. */
+	[data-slot="select-item"][data-selected] {
+		background: color-mix(in oklab, var(--primary) 26%, var(--background));
+	}
+
+	/* A section that opens: a bare 40 button whose arrow turns. */
+	.disclosure-summary {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 40px;
+		padding-inline: 12px;
+		font-size: 0.875rem;
+		font-weight: 600;
+		list-style: none;
+		cursor: pointer;
+		user-select: none;
+	}
+	.disclosure-summary::-webkit-details-marker {
+		display: none;
+	}
+	.disclosure-arrow {
+		flex: none;
+		width: 16px;
+		height: 16px;
+		transition: transform 0.15s;
+	}
+	.disclosure[open] > .disclosure-summary .disclosure-arrow {
+		transform: rotate(90deg);
+	}
+	.disclosure-body {
+		padding: 4px 0 8px;
+	}
+
+	/* A small filled label. Its tones are the app's second colour and the three that mean the same everywhere. */
+	.tag {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		height: 22px;
+		padding: 0 9px;
+		border-radius: 9999px;
+		font-size: 0.75rem;
+		font-weight: 600;
+		white-space: nowrap;
+		background: var(--muted);
+		color: var(--muted-foreground);
+	}
+	.tag[data-tone="second"] {
+		background: color-mix(in oklab, var(--second) 14%, var(--background));
+		color: var(--second);
+	}
+	.tag[data-tone="warning"] {
+		background: color-mix(in oklab, var(--warning) 16%, var(--background));
+		color: var(--foreground);
+	}
+	.tag[data-tone="danger"] {
+		background: color-mix(in oklab, var(--destructive) 14%, var(--background));
+		color: var(--destructive);
+	}
+	.tag[data-tone="success"] {
+		background: color-mix(in oklab, var(--success) 18%, var(--background));
+		color: var(--foreground);
+	}
+
+	/* High contrast drops shadows, so every control gets a real edge there. */
+	@media (forced-colors: active) {
+		.key,
+		.flat-tint,
+		.flat-danger,
+		.field,
+		.tick,
+		.groove {
+			border: 2px solid ButtonText;
+		}
+		/* Open is a bar down the row's start, so the outline stays the keyboard's place, which is often the
+		   same row; a ticked row's tick box shows it is ticked. Faint is dotted here. */
+		.row[data-open]::before {
+			content: "";
+			position: absolute;
+			inset-block: 0;
+			inset-inline-start: 0;
+			width: 4px;
+			background: Highlight;
+			forced-color-adjust: none;
+		}
+		.row[data-cursor] {
+			outline-color: CanvasText;
+		}
+		.list:not(:focus-within) > .row[data-cursor] {
+			outline-style: dotted;
+		}
+		/* Fills vanish here, so what is on carries an outline instead. */
+		.flat:is([aria-pressed="true"], [data-state="on"]),
+		.groove-option[data-state="on"] {
+			outline: 2px solid Highlight;
+			outline-offset: -2px;
+		}
+		.tick[data-state="checked"] {
+			background: Highlight;
+			color: HighlightText;
+			forced-color-adjust: none;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.key,
+		.flat,
+		.field,
+		.tick,
+		.groove-option,
+		.reply-box,
+		.disclosure-arrow {
+			transition: none;
+		}
+		/* Menus, popovers, tooltips and dialogs appear without zooming or sliding. */
+		[data-slot$="-content"],
+		[data-slot$="-overlay"] {
+			animation: none;
+		}
+	}
+}
+
+/* A toast's action is a tinted button, 36 high and fully round. Sonner styles it outside any layer,
+   so this has to be outside one too, and as specific. */
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button] {
+	height: 36px;
+	padding-inline: 12px;
+	border-radius: 9999px;
+	font-weight: 600;
+	color: var(--foreground);
+	background: color-mix(in oklch, var(--foreground) 8%, transparent);
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button]:focus-visible {
+	box-shadow: none;
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}

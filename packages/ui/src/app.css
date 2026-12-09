@@ -1,0 +1,156 @@
+/*
+  The uniform every personal app wears: Tailwind, the fonts, the names
+  Tailwind gives the colours, the status colours, and the controls. It is
+  the contract: the nine shadcn colours every control reads (background,
+  foreground, card, secondary, muted, muted-foreground, border, primary,
+  primary-foreground). It fills none of them.
+
+  A theme fills them. An app's stylesheet imports one theme, fills the
+  theme's blanks, and may set any colour below that; what it writes wins:
+
+    @import "@epicenter/ui/themes/paper.css";
+    @source ".";
+    :root { --primary: …; --primary-foreground: …; }
+    .dark { --primary: …; --primary-foreground: …; }
+
+  An app hand-tuned throughout imports this file instead and sets all nine.
+  See themes/ for the looks there are.
+*/
+@import "tailwindcss" source(none);
+@source ".";
+@import "@fontsource-variable/geist/wght.css";
+@import "@fontsource-variable/geist-mono/wght.css";
+@import "tw-animate-css";
+@import "./controls.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Bits UI marks state with data-state; the copied components style it with these names. */
+@custom-variant data-open {
+	&:where([data-state="open"]),
+	&:where([data-open]:not([data-open="false"])) {
+		@slot;
+	}
+}
+@custom-variant data-closed {
+	&:where([data-state="closed"]),
+	&:where([data-closed]:not([data-closed="false"])) {
+		@slot;
+	}
+}
+@custom-variant data-checked {
+	&:where([data-state="checked"]),
+	&:where([data-checked]:not([data-checked="false"])) {
+		@slot;
+	}
+}
+@custom-variant data-unchecked {
+	&:where([data-state="unchecked"]),
+	&:where([data-unchecked]:not([data-unchecked="false"])) {
+		@slot;
+	}
+}
+@custom-variant data-disabled {
+	&:where([data-disabled="true"]),
+	&:where([data-disabled]:not([data-disabled="false"])) {
+		@slot;
+	}
+}
+@custom-variant data-active {
+	&:where([data-state="active"]),
+	&:where([data-active]:not([data-active="false"])) {
+		@slot;
+	}
+}
+@custom-variant data-horizontal (&:where([data-orientation="horizontal"]));
+@custom-variant data-vertical (&:where([data-orientation="vertical"]));
+
+/* The type, the corners, and the status colours, which are the same in every app. */
+:root {
+	color-scheme: light;
+	--radius: 1rem;
+	--font-sans:
+		"Geist Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+		Roboto, sans-serif;
+	--font-mono:
+		"Geist Mono Variable", "SF Mono", ui-monospace, SFMono-Regular, Menlo,
+		Consolas, monospace;
+	--destructive: oklch(0.577 0.245 27.325);
+	--warning: oklch(0.666 0.179 58.318);
+	--success: oklch(0.736 0.196 144.128);
+}
+/* color-scheme follows the class, so `light-dark(<light>, <dark>)` sets a colour for both modes in one line. */
+.dark {
+	color-scheme: dark;
+	--destructive: oklch(0.704 0.191 22.216);
+	--warning: oklch(0.769 0.188 70.08);
+	--success: oklch(0.64 0.169 145.386);
+}
+/* Colours that follow others unless an app sets them: text on a card or a menu is the page's text. */
+:root {
+	--card-foreground: var(--foreground);
+	--popover: var(--card);
+	--popover-foreground: var(--foreground);
+	--secondary-foreground: var(--foreground);
+	--ring: var(--primary);
+	/* An app's second colour. It is the ink unless the app names another; it marks highlights,
+	   counts and a chart's second line, never a control. */
+	--second: var(--foreground);
+}
+
+/* Tailwind's names for those colours: bg-primary, text-muted-foreground, rounded-lg. */
+@theme inline {
+	--font-sans: var(--font-sans);
+	--font-mono: var(--font-mono);
+	--radius-sm: calc(var(--radius) - 8px);
+	--radius-md: calc(var(--radius) - 4px);
+	--radius-lg: var(--radius);
+	--radius-xl: var(--radius);
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+	--color-card: var(--card);
+	--color-card-foreground: var(--card-foreground);
+	--color-popover: var(--popover);
+	--color-popover-foreground: var(--popover-foreground);
+	--color-primary: var(--primary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-secondary: var(--secondary);
+	--color-secondary-foreground: var(--secondary-foreground);
+	--color-muted: var(--muted);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-destructive: var(--destructive);
+	--color-warning: var(--warning);
+	--color-success: var(--success);
+	--color-border: var(--border);
+	--color-ring: var(--ring);
+}
+
+@layer base {
+	* {
+		@apply border-border;
+	}
+	/* One focus ring for anything you can tab to, controls or not. */
+	:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: 2px;
+	}
+	body {
+		@apply bg-background text-foreground;
+	}
+	/* A failure says so in red, wherever it appears; a warning colours itself. */
+	[role="alert"] {
+		color: var(--destructive);
+	}
+	/* A button offered inside one, such as Try again, keeps its own colour. */
+	[role="alert"] [data-slot="button"] {
+		color: var(--foreground);
+	}
+	/* One keycap everywhere, in the colour of what holds it, so a key inside a button is not greyed. */
+	kbd {
+		padding: 1px 5px;
+		border: 1px solid color-mix(in srgb, currentColor 55%, transparent);
+		border-radius: 4px;
+		font: 500 11px var(--font-sans);
+		color: inherit;
+	}
+}
