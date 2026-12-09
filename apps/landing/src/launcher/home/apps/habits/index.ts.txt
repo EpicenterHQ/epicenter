@@ -1,0 +1,31 @@
+import { defineAction, field, Ok, partitionResults, timeId } from '@epicenter/core';
+import type { Data } from '../../epicenter';
+
+export function habits({ habits }: Data) {
+  return {
+    description: 'A habit tracker',
+    actions: {
+      add: defineAction({
+        description: 'Start tracking a habit',
+        input: { name: field.text() },
+        run: ({ name }) => habits.create(timeId(), { days: [], body: name }),
+      }),
+      list: defineAction({
+        description: 'Every habit, oldest first',
+        input: {},
+        run: async () =>
+          Ok(partitionResults(await habits.list()).oks.map((h) => h.data)),
+      }),
+      tick: defineAction({
+        description: 'Tick a day for a habit, or untick it',
+        input: { id: field.text(), day: field.date() },
+        run: ({ id, day }) =>
+          habits.edit(id, (habit) => {
+            const days = new Set(habit!.days);
+            if (!days.delete(day)) days.add(day);
+            return Ok({ days: [...days].sort() });
+          }),
+      }),
+    },
+  };
+}

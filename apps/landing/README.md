@@ -25,8 +25,24 @@ script in front of static assets for one redirect; the rule needs none.
 
 **The site is static HTML with one layout.** `BaseLayout` brings the header, the
 footer and the saved theme. It uses no UI framework, Tailwind or shared component
-package, because every page is text, links and one small demo. Add one when a
-page needs it.
+package, because every page is text and links, and the homepage's launcher is
+strings of HTML and one small script. Add one when a page needs it.
+
+**The homepage opens on a launcher of five small apps.** Tasks, Notes, Capture,
+Reading and Habits each show three faces in one window: the app, its code and
+its files. Every face is drawn at build time with Tasks open, so the page reads
+with JavaScript off; `src/launcher/page.ts` redraws an app after each press. A
+press changes sample records in the page and nothing else: the Files face shows
+the file the real action would write. The grid of nine app icons and the single
+Tasks demo lost because neither showed how little code an app is.
+
+**The code on the homepage is code that ran.** `src/launcher/home/` holds the
+five apps and their `epicenter.ts` as they ran against `@epicenter/core` 0.2.0,
+and the line counts under each icon are counted from those files at build time.
+They are stored as `.txt`, so the formatter cannot change a count the page
+states and the typecheck does not need the package. The terminal and agent
+output in `index.astro` is copied from that same run. Change the sources, run
+them, and paste the new output together.
 
 **A page stays only if someone needs it.** `/whispering/` is where the released
 app and the old Whispering domains send people. The blog, logo, privacy and
@@ -47,11 +63,16 @@ must keep true.
 a pill, standing 4px above a copy of itself in the logo's gray. It lifts 2 on
 hover and presses flat onto its copy. Each page's main button is `.cta.tall`,
 two steps; a side door is `.cta.quiet`, gray. The theme switch has no face: it
-shows a footprint on hover and sinks 2 while pressed. The Tasks demo's window
-stands on one copy, once, as the most important thing on the page. These are
-the rules the personal apps in a home follow, written here in plain CSS
-because this site has no component package. Underlined text links lost for
-actions: nothing said they could be pressed.
+shows a footprint on hover and sinks 2 while pressed. The command to copy is a
+hollow with its Copy key inside. The launcher's window lies flat with a soft
+shadow, because the controls inside it are the raised things. These are the
+rules the personal apps in a home follow, written here in plain CSS because
+this site has no component package: `styles/home.css` copies the apps'
+controls for the launcher. Underlined text links lost for actions: nothing said
+they could be pressed. A link to somewhere else on the page or to a place to
+read (`.more`) is underlined.
 
-**Pages take their colors from `styles/site.css`.** The Tasks demo is the
-exception: it looks the same in both themes.
+**Pages take their colors from `styles/site.css`.** The launcher's window is
+the exception: each app wears its own colors (`[data-skin]` in
+`styles/home.css`), light and dark, and follows the `.dark` switch with the
+rest of the page.

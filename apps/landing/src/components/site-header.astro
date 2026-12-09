@@ -7,7 +7,8 @@ import Brand from './brand.astro';
 <header class="wrap">
 	<Brand size={28} />
 	<nav aria-label="Main navigation">
-		<a href="/#how">How it works</a>
+		<a class="wide" href="/#ways">How it works</a>
+		<a class="wide" href="/#tonight">Set it up</a>
 		<a href="https://github.com/EpicenterHQ/epicenter"
 			>GitHub <ArrowUpRight size={14} aria-hidden="true" /></a
 		>
@@ -98,6 +99,9 @@ import Brand from './brand.astro';
 		}
 		nav {
 			column-gap: 16px;
+		}
+		nav .wide {
+			display: none;
 		}
 	}
 	@media (max-width: 380px) {
