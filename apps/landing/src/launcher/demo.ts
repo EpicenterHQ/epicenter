@@ -303,10 +303,10 @@ export const app: Record<AppName, (s: State) => string> = {
 		const kinds = ['thought', 'quote', 'link'];
 		return `${head('capture')}<div class="app-main">
 <form class="catch" data-form="capture.add"><textarea class="field area" name="body" rows="3" placeholder="What’s on your mind?" aria-label="Capture"></textarea>
-<div class="catch-row"><div class="groove" role="radiogroup" aria-label="Kind">${kinds
+<div class="catch-row"><div class="groove" role="radiogroup" aria-label="Kind" data-arrows>${kinds
 			.map(
 				(k) =>
-					`<button type="button" class="groove-option" role="radio" aria-checked="${s.ui.kind === k}" data-state="${s.ui.kind === k ? 'on' : 'off'}" data-do="capture.kind" data-id="${k}">${k.charAt(0).toUpperCase() + k.slice(1)}</button>`,
+					`<button type="button" class="groove-option" role="radio" aria-checked="${s.ui.kind === k}" tabindex="${s.ui.kind === k ? 0 : -1}" data-state="${s.ui.kind === k ? 'on' : 'off'}" data-do="capture.kind" data-id="${k}">${k.charAt(0).toUpperCase() + k.slice(1)}</button>`,
 			)
 			.join(
 				'',

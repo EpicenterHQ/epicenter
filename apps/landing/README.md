@@ -16,6 +16,12 @@ so the site and its address change in the same commit. A Cloudflare Pages
 project used to serve the domain from hand uploads. It drifted from this code,
 and it kept serving deleted pages for up to a week.
 
+**Only fingerprinted assets get a year of immutable browser caching.**
+`public/_headers` applies that policy to `/_astro/*` through Workers static
+assets. HTML keeps Cloudflare's default revalidation so a returning visitor
+gets the current page. Caching every path for a year would keep old HTML and
+unversioned public files after a deploy.
+
 **www.epicenter.so redirects in Cloudflare, not in this Worker.** A Redirect
 Rule on the epicenter.so zone, "Redirect www to epicenter.so", sends every
 `https://www.*` request to the same path and query on epicenter.so with a 301.
@@ -76,3 +82,6 @@ read (`.more`) is underlined.
 the exception: each app wears its own colors (`[data-skin]` in
 `styles/home.css`), light and dark, and follows the `.dark` switch with the
 rest of the page.
+Muted words on tinted controls and selected rows mix toward the app's
+foreground to keep at least 4.5:1 contrast in both themes. Full foreground
+lost because a smaller adjustment keeps the quieter text distinct.

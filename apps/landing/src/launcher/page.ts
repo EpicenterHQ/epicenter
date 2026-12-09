@@ -33,9 +33,12 @@ function start(win: HTMLElement) {
 			p.hidden = !(p.dataset.app === cur && p.dataset.face === face);
 		for (const t of document.querySelectorAll<HTMLElement>('.tile'))
 			t.setAttribute('aria-pressed', String(t.dataset.open === cur));
-		for (const b of win.querySelectorAll<HTMLElement>('[data-face]')) {
+		for (const b of win.querySelectorAll<HTMLButtonElement>(
+			'button[data-face]',
+		)) {
 			b.dataset.state = b.dataset.face === face ? 'on' : 'off';
 			b.setAttribute('aria-checked', String(b.dataset.face === face));
+			b.tabIndex = b.dataset.face === face ? 0 : -1;
 		}
 		where.textContent = {
 			app: `127.0.0.1:4747/apps/${cur}/`,
@@ -92,7 +95,7 @@ function start(win: HTMLElement) {
 
 	document.addEventListener('click', async (event) => {
 		const t = (event.target as Element).closest<HTMLElement>(
-			'[data-open], [data-face], [data-see], [data-do], [data-copy]',
+			'[data-open], button[data-face], [data-see], [data-do], [data-copy]',
 		);
 		if (!t) return;
 		if (t.dataset.open) {
@@ -152,18 +155,23 @@ function start(win: HTMLElement) {
 		)
 			t.form?.requestSubmit();
 	});
-	// Left and right move between faces and between apps, as a radio group does.
-	for (const group of document.querySelectorAll('[data-arrows]')) {
-		group.addEventListener('keydown', (event) => {
-			const key = (event as KeyboardEvent).key;
-			const step = key === 'ArrowRight' ? 1 : key === 'ArrowLeft' ? -1 : 0;
-			if (!step) return;
-			const all = [...group.querySelectorAll('button')];
-			const at = all.indexOf(document.activeElement as HTMLButtonElement);
-			const next = all[(at + step + all.length) % all.length];
-			next?.focus();
-			next?.click();
-			event.preventDefault();
-		});
-	}
+	// Delegate so Capture's kind switch still works after the app redraws.
+	document.addEventListener('keydown', (event) => {
+		const group = (event.target as Element).closest('[data-arrows]');
+		if (!group) return;
+		const step = {
+			ArrowRight: 1,
+			ArrowDown: 1,
+			ArrowLeft: -1,
+			ArrowUp: -1,
+		}[event.key];
+		if (!step) return;
+		const all = [...group.querySelectorAll('button')];
+		const at = all.indexOf(document.activeElement as HTMLButtonElement);
+		if (at < 0) return;
+		const next = all[(at + step + all.length) % all.length];
+		next?.focus();
+		next?.click();
+		event.preventDefault();
+	});
 }
