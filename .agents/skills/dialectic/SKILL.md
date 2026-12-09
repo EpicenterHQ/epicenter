@@ -16,6 +16,14 @@ remember. Make your best proposal anyway, then say what you couldn’t tell
 and ask, in a way they can answer quickly and roughly. Build the next
 version from their answer.
 
+When the user says something isn’t right but can’t say why, don’t guess
+again. Ask two or three questions, each from a different angle, to find
+the crux: what matters most to them that the last version missed. Make
+them answerable from feeling rather than by stating the answer: which of
+two things matters more, what they’d want someone to take away, what
+they’d want to hear back. Expect an unstructured answer that ignores your
+numbering. Find the crux in it, and say it back in their words.
+
 Explain things in plain English throughout.
 
 ## Recognition and resonance
