@@ -1,7 +1,7 @@
 # Component system
 
 In this library, Whispering owns its components, copied from shadcn-svelte.
-In an Epicenter home, apps own none: they build from `shared/ui`, as
+In an Epicenter home, apps own none: they build from `@epicenter/ui`, as
 ui-design's "Which component system" says. For Whispering's
 catalog, imports, loading and empty states, and tooltip API, read
 [Whispering's components guide](../../../../apps/whispering/src/lib/components/ui/README.md).

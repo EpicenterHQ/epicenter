@@ -20,6 +20,8 @@
 	--quiet: #e6e6e6;
 	--well: #ececec;
 	--edge: #b3b3b3;
+	--line: #e2e2e2;
+	--font-sans: "Geist Variable", system-ui, sans-serif;
 	--font-mono:
 		"Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
 	color-scheme: light;
@@ -34,6 +36,7 @@
 	--quiet: #2b2b2b;
 	--well: #0f0f0f;
 	--edge: #666;
+	--line: #2e2e2e;
 	color-scheme: dark;
 }
 
@@ -46,7 +49,7 @@
 	border: 0 solid;
 }
 html {
-	font-family: "Geist Variable", system-ui, sans-serif;
+	font-family: var(--font-sans);
 	line-height: 1.5;
 	-webkit-text-size-adjust: 100%;
 	-webkit-font-smoothing: antialiased;

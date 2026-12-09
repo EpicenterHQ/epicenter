@@ -170,8 +170,9 @@ and backups.
 one `epicenter.ts` that declares the records, and one function per app that
 returns its actions.
 
-`epicenter serve` imports your Epicenter's program once and runs every action; restart it
-after changing code. The `epicenter` command sends each call to it.
+`epicenter serve` imports your Epicenter's program once and runs every action; after
+changing code, `epicenter serve restart` has it check the code and restart. The
+`epicenter` command sends each call to it.
 
 `epicenter serve` offers actions over MCP and HTTP on your computer. Your
 private network, such as Tailscale, brings your other devices in. Your

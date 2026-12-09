@@ -53,7 +53,7 @@ export async function callAction(
 	function findAndRun(): Answer | Promise<Answer> {
 		if (program.problem)
 			return ActionError.NotStarted({
-				message: `${program.problem}\nFix it, then restart serve.`,
+				message: `${program.problem}\nFix it, then run: epicenter serve restart`,
 			});
 		const found = Object.hasOwn(program.apps, app)
 			? program.apps[app]

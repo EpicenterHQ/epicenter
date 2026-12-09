@@ -396,6 +396,7 @@ test('a home whose program did not load answers that one problem', async () => {
 		);
 	expect(await (await request('/actions/')).json()).toEqual({
 		version: expect.any(String),
+		startedAt: expect.any(String),
 		apps: [],
 		problem: 'epicenter.ts did not load: boom',
 	});
@@ -412,6 +413,48 @@ test('a home whose program did not load answers that one problem', async () => {
 		})
 	).json()) as { error: { message: string } };
 	expect(listed.error.message).toContain('boom');
+});
+
+test('a restart is asked past the guards and without waiting for the program', async () => {
+	const asked: Request[] = [];
+	// A program that never finishes loading, as when an import hangs.
+	const answer = createHandler(
+		{ folder: '/home', port: 4747 },
+		new Promise(() => {}),
+		{
+			restart: async (request) => {
+				asked.push(request);
+				return { restarting: false, problem: 'boom' };
+			},
+		},
+	);
+	const request = (init: RequestInit) =>
+		answer(
+			new Request('http://127.0.0.1:4747/serve/restart', {
+				...init,
+				headers: { host: '127.0.0.1:4747', ...init.headers },
+			}),
+		);
+	const taken = await request({ method: 'POST' });
+	expect(await taken.json()).toEqual({ restarting: false, problem: 'boom' });
+	expect(taken.headers.get('content-security-policy')).toBe('sandbox');
+	// A page on another site, a request through Funnel and a plain link ask nothing.
+	const refused = [
+		await request({
+			method: 'POST',
+			headers: { origin: 'http://evil.example' },
+		}),
+		await request({
+			method: 'POST',
+			headers: { 'tailscale-funnel-request': '?1' },
+		}),
+		await request({ method: 'POST', headers: { host: 'evil.example' } }),
+		await request({ method: 'GET' }),
+	];
+	expect(refused.map((response) => response.status)).toEqual([
+		403, 403, 403, 405,
+	]);
+	expect(asked).toHaveLength(1);
 });
 
 test('serve that cannot listen answers NotStarted, never a throw', async () => {

@@ -1,0 +1,26 @@
+import { defineAction, field, Ok, partitionResults, timeId } from '@epicenter/core';
+import type { Data } from '../../epicenter';
+
+export function tasks({ tasks }: Data) {
+  return {
+    description: 'A to-do list',
+    actions: {
+      add: defineAction({
+        description: 'Add a task',
+        input: { title: field.text() },
+        run: ({ title }) => tasks.create(timeId(), { done: false, body: title }),
+      }),
+      list: defineAction({
+        description: 'Every task, oldest first',
+        input: {},
+        run: async () =>
+          Ok(partitionResults(await tasks.list()).oks.map((t) => t.data)),
+      }),
+      done: defineAction({
+        description: 'Tick a task, or untick it',
+        input: { id: field.text(), done: field.boolean() },
+        run: ({ id, done }) => tasks.patch(id, { done }),
+      }),
+    },
+  };
+}

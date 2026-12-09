@@ -1,0 +1,39 @@
+import { defineData, defineEpicenter, field } from '@epicenter/core';
+import { capture } from './apps/capture';
+import { habits } from './apps/habits';
+import { notes } from './apps/notes';
+import { reading } from './apps/reading';
+import { tasks } from './apps/tasks';
+
+export const data = defineData(import.meta.dir, {
+  tasks: { description: 'a to-do', fields: { done: field.boolean() } },
+  notes: { description: 'a note', fields: { title: field.text() } },
+  captures: {
+    description: 'a thought, quote or link, caught before it goes',
+    fields: { kind: field.select(['thought', 'quote', 'link']) },
+  },
+  books: {
+    description: 'a book, with my notes on it as the body',
+    fields: {
+      title: field.text(),
+      author: field.text(),
+      status: field.select(['want', 'reading', 'finished']),
+      rating: field.integer({ min: 1, max: 5, optional: true }),
+    },
+  },
+  habits: {
+    description: 'a habit, and the days I kept it',
+    fields: { days: field.list(field.date()) },
+  },
+});
+export type Data = typeof data;
+
+export default defineEpicenter({
+  apps: {
+    tasks: tasks(data),
+    notes: notes(data),
+    capture: capture(data),
+    reading: reading(data),
+    habits: habits(data),
+  },
+});

@@ -1,0 +1,32 @@
+import { defineAction, field, Ok, partitionResults, timeId } from '@epicenter/core';
+import type { Data } from '../../epicenter';
+
+export function reading({ books }: Data) {
+  return {
+    description: 'A reading log',
+    actions: {
+      add: defineAction({
+        description: 'Add a book I want to read',
+        input: { title: field.text(), author: field.text() },
+        run: ({ title, author }) =>
+          books.create(timeId(), { title, author, status: 'want' }),
+      }),
+      list: defineAction({
+        description: 'Every book, oldest first',
+        input: {},
+        run: async () =>
+          Ok(partitionResults(await books.list()).oks.map((b) => b.data)),
+      }),
+      start: defineAction({
+        description: 'Start reading a book',
+        input: { id: field.text() },
+        run: ({ id }) => books.patch(id, { status: 'reading' }),
+      }),
+      finish: defineAction({
+        description: 'Finish a book and rate it from 1 to 5',
+        input: { id: field.text(), rating: field.integer({ min: 1, max: 5 }) },
+        run: ({ id, rating }) => books.patch(id, { status: 'finished', rating }),
+      }),
+    },
+  };
+}

@@ -11,6 +11,10 @@ its only user, so the package boundary guarded nothing and cost every change a
 second place to think about. Components nothing imported were deleted with it;
 add one back from shadcn-svelte when a screen needs it.
 
+Since 2026-12-09 the name `@epicenter/ui` belongs to a different package: the
+parts an Epicenter home's apps share, in [`packages/ui`](../../../../../../packages/ui/README.md).
+Whispering does not use it yet; these copies are still its own.
+
 ## Usage
 
 ```svelte

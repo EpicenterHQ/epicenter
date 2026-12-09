@@ -32,14 +32,14 @@ several screens need the same piece, make it one of the app's components.
 
 Two exist, and the folder decides which:
 
-- **An Epicenter home** (the folder with `shared/ui/` beside `apps/`): every
-  app builds from `shared/ui`, imported as `import { … } from 'shared/ui'`.
+- **An Epicenter home** (a folder with `apps/` and an `epicenter.ts`): every
+  app builds from `@epicenter/ui`, imported as `import { … } from '@epicenter/ui'`.
   First name the screen's archetype, then put its blocks together as
-  `shared/ui/README.md` describes: **Records**, things you look after, is
+  [`packages/ui/README.md`](../../../packages/ui/README.md) describes: **Records**, things you look after, is
   List + Page + Bar; **Conversations**, things you answer, is List + Stream +
   Bar; **Feed**, things you read, is a Stream. `Panes` arranges them. Copy
   the shape of an app already built that way. Never copy shadcn-svelte
-  components into an app. A part `shared/ui` lacks is added there once, with
+  components into an app. A part the package lacks is added to `packages/ui` once, with
   a Decision in its README, and not built in the app. Its Decisions also say
   how every screen looks and behaves; read them before designing one.
 - **This library**: Whispering owns its copied components in

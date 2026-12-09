@@ -1,0 +1,24 @@
+import { defineAction, field, Ok, partitionResults, timeId } from '@epicenter/core';
+import type { Data } from '../../epicenter';
+
+export function capture({ captures }: Data) {
+  return {
+    description: 'Catch a thought, quote or link before it goes',
+    actions: {
+      add: defineAction({
+        description: 'Save a thought, quote or link',
+        input: {
+          body: field.text(),
+          kind: field.select(['thought', 'quote', 'link']),
+        },
+        run: ({ body, kind }) => captures.create(timeId(), { kind, body }),
+      }),
+      list: defineAction({
+        description: 'Every capture, oldest first',
+        input: {},
+        run: async () =>
+          Ok(partitionResults(await captures.list()).oks.map((c) => c.data)),
+      }),
+    },
+  };
+}

@@ -59,11 +59,22 @@ export type ScheduleListing = {
 export type Listing = {
 	/** The version of `@epicenter/core` serve runs. */
 	version: string;
+	/** When this serve started, as ISO-8601. A restart makes it later. */
+	startedAt: string;
 	apps: AppListing[];
 	schedules?: ScheduleListing[];
 	/** Why `epicenter.ts` did not load, when it did not; then there are no apps. */
 	problem?: string;
 };
+
+/**
+ * What `POST /serve/restart` answers. Serve restarts only after it has
+ * checked that the home's program loads; otherwise it keeps running and
+ * says why.
+ */
+export type Restart =
+	| { restarting: true }
+	| { restarting: false; problem: string };
 
 /** Where an action is called, from serve's root. */
 export const actionPath = (app: string, action: string) =>
@@ -75,14 +86,19 @@ const REFUSED: Record<number, string> = {
 	409: "The serve on this port is another home's; give this home another port in its package.json",
 };
 
+/** Whether a fetch threw because nothing listens at the address. */
+export function isRefusedConnection(cause: unknown) {
+	const { code } = (cause ?? {}) as { code?: string };
+	return code === 'ECONNREFUSED' || code === 'ConnectionRefused';
+}
+
 /**
  * What a fetch that threw means: nothing listening is `NotStarted`, and any
  * other failure is `Unreachable`, saying `ended`, since the request may have
  * reached serve before the connection dropped.
  */
 function fetchFailed(cause: unknown, ended: string) {
-	const { code } = (cause ?? {}) as { code?: string };
-	return code === 'ECONNREFUSED' || code === 'ConnectionRefused'
+	return isRefusedConnection(cause)
 		? ActionError.NotStarted({
 				message: 'serve is not running; if it stopped, its output says why',
 				next: 'epicenter serve',
