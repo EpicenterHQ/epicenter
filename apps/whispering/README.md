@@ -1121,6 +1121,9 @@ replacements apply again so the model cannot undo them.
   part's place and the line says only the clean-up part. Refused: a line
   each for transcription and cleanup with a "Change" and an "Edit" link,
   two grey lines for one fact about a recording.
+  Also refused (2026-12-09): a Home of status only, and no Home at all with
+  the window opening on Recordings. The owner opens the window, presses its
+  record button and reads the numbers, so all three stay.
 - **A setting saves itself, except a server's three fields.** A switch,
   a choice in a list and the shortcut are written as they change. The
   instruction and the dictionary are written a moment after typing stops
