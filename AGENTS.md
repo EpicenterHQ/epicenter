@@ -11,8 +11,8 @@ current code. Package and app READMEs describe their contracts. Load only the co
 
 ## License
 
-Everything is AGPL-3.0-or-later; do not add another license. `@epicenter/core` is
-the one package published to npm; every other package is private.
+Everything is AGPL-3.0-or-later; do not add another license. `@epicenter/core` and
+`@epicenter/ui` are the packages published to npm; every other package is private.
 [Its release rules](packages/core/README.md#releases).
 
 ## Always use bun
