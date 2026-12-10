@@ -657,12 +657,8 @@ a rule here in the same pull request as the code.
 
 ### Releases
 
-The next core release is **0.3.0**: core ships JavaScript and declarations in
-`dist/`, including `dist/command/bin.js` for service jobs that name the CLI
-file directly. The package exports and installed `epicenter` command keep
-their names. Workspace consumers build the packages before running; core's
-tests run from `src/` only. This raises the middle number because source-path
-launchers and workspace setup must change.
+What changed in each version, and what a home must change to take it, is
+in [CHANGELOG.md](CHANGELOG.md).
 
 - **Both published packages, `@epicenter/core` and `@epicenter/ui`, export
   built `dist/` files, and `prepack` builds them first.** Core's TypeScript
@@ -688,6 +684,13 @@ launchers and workspace setup must change.
   Refused: starting at `0.0.1`, where every release may break and a range
   matches one version; carrying the unreleased `0.9.0`, which suggested an
   API close to finished.
+- **Each package keeps a `CHANGELOG.md`, and a release adds its entry
+  before the file is packed.** An entry lists what a home or app must change
+  first, then what was added and changed, in the reader's terms rather than
+  commit titles. The version and its entry change in the same pull request.
+  Refused: generating notes from commit messages, which describe the code
+  rather than what a reader must do; GitHub releases as the only record,
+  which a reader of the repository or npm does not see.
 - **A release publishes the file `bun pm pack` made, after a home has run
   that same file.** Packing resolves `catalog:` versions, which `npm
   publish` run in this folder would send unresolved. The owner's home keeps
