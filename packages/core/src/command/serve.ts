@@ -753,7 +753,7 @@ export async function serveHome(home: Home): Promise<Answer> {
 		await server.stop(true);
 		lock.close();
 		try {
-			execSelf();
+			execSelf(home.folder);
 		} catch (cause) {
 			serveLog.error(ServeError.NotReplaced({ cause }));
 			process.exit(1);

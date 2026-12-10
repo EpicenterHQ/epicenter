@@ -192,8 +192,9 @@ Serve runs `epicenter serve check` in a throwaway process. If the program
 does not load, serve keeps running the old code and the command prints the
 problem and exits 2. If it loads, serve stops what it started and replaces
 itself in place with `execve`: the same pid, the same terminal or service
-job, the same log, a fresh import. The command then waits up to 60 seconds
-for the new serve's listing. It works the same in a terminal, under launchd
+job, the same log, a fresh import of the library the home has installed
+now. The command then waits up to 60 seconds for the new serve's listing.
+It works the same in a terminal, under launchd
 or systemd, and from a phone, since any caller the guards pass may post to
 `/serve/restart`.
 
@@ -569,6 +570,13 @@ a rule here in the same pull request as the code.
   Refused: a check in the command, which leaves the route an unchecked way
   in; a status route, while the listing's `startedAt` answers the one
   question a caller has.
+- **A restart, and the check before it, run the home's
+  `node_modules/.bin/epicenter`, and only a home without one runs the bin
+  serve started with.** Bun puts the bin link's real path in `argv[1]`, the
+  installed package's own folder, so reusing it ran the version serve first
+  started with after every update, and checked a new program against that
+  old library's rules.
+  Refused: reusing `argv[1]`.
 - **Serve may stop at any moment, and an app resumes from what is on
   disk.** A power cut, a crash or sleep already stops it, so a restart asks
   no permission of running work and cuts whatever is under way. A scheduled

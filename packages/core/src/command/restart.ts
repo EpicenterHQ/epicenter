@@ -14,6 +14,8 @@
  * one that exits afterwards is never reaped, since the new image does not
  * know it. So serve stops and reaps them all first.
  */
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { extractErrorMessage } from 'wellcrafted/error';
 import { Ok } from 'wellcrafted/result';
 import { ActionError } from '../answer.js';
@@ -144,8 +146,23 @@ async function killDescendants() {
 	if (found.length) await stillListed(found, KILL_MS);
 }
 
-/** What starts this process again, after its executable: Bun's own flags, the bin, and its words. */
-const selfArguments = () => [...process.execArgv, ...process.argv.slice(1)];
+/**
+ * What starts serve again in the home `home`, after Bun's executable: Bun's
+ * own flags, the bin, and its words. The bin is the home's
+ * `node_modules/.bin/epicenter` when there is one, so a restart runs the
+ * library the home has installed now. `argv[1]` cannot be reused: Bun puts
+ * the bin link's real path there, which names the version serve first
+ * started with. A home without that link, such as one served from a
+ * checkout of the library, keeps `argv[1]`.
+ */
+export function selfArguments(
+	home: string,
+	{ argv = process.argv, execArgv = process.execArgv } = {},
+) {
+	const [, bin = '', ...words] = argv;
+	const installed = join(home, 'node_modules', '.bin', 'epicenter');
+	return [...execArgv, existsSync(installed) ? installed : bin, ...words];
+}
 
 /**
  * Whether the program in the home `folder` loads: undefined when it does,
@@ -157,7 +174,7 @@ const selfArguments = () => [...process.execArgv, ...process.argv.slice(1)];
 export async function checkProgram(
 	folder: string,
 	{
-		command = [process.execPath, ...selfArguments(), 'check'],
+		command = [process.execPath, ...selfArguments(folder), 'check'],
 		timeoutMs = CHECK_MS,
 	} = {},
 ): Promise<string | undefined> {
@@ -244,16 +261,17 @@ export async function exitAlone(code: number): Promise<never> {
 export const canExecSelf = () => typeof process.execve === 'function';
 
 /**
- * Replace this process with a fresh copy of itself: the same pid, terminal
- * and environment, and the command line it was started with. `process.argv`
+ * Replace this process with a fresh serve for the home `home`: the same pid,
+ * terminal and environment, and the command line it was started with, but
+ * the library the home has installed now (`selfArguments`). `process.argv`
  * alone would drop Bun's own flags, such as the shebang's `--no-install`,
  * which are only in `execArgv`. It returns only by throwing.
  */
-export function execSelf(): never {
+export function execSelf(home: string): never {
 	const [executable = process.execPath] = process.argv;
 	process.execve?.(
 		process.execPath,
-		[executable, ...selfArguments()],
+		[executable, ...selfArguments(home)],
 		process.env,
 	);
 	throw new Error('process.execve returned');

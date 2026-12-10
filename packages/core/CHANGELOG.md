@@ -28,6 +28,12 @@ tagged `@epicenter/core@<version>` at the commit it was packed from.
 - An app that names a page with no build yet answers 404 with the command that
   builds it, and the launcher lists it by name.
 
+**Fixed**
+
+- `epicenter serve restart` runs the library the home has installed now, its
+  `node_modules/.bin/epicenter`. It used to run the version serve first
+  started with, and checked a new program against that version's rules.
+
 ## 0.3.0 (2026-12-09)
 
 **Changes you must make**
