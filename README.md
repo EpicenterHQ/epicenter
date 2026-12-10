@@ -88,8 +88,8 @@ Type it in a terminal:
 ```sh
 $ epicenter tasks add '{"title":"Renew passport"}'
 {
-  "path": "data/tasks/2026-12-09T09-32-31-492Z-9g331zon.md",
-  "id": "2026-12-09T09-32-31-492Z-9g331zon",
+  "path": "data/tasks/2026-12-10T06-21-51-649Z-x2u78mud.md",
+  "id": "2026-12-10T06-21-51-649Z-x2u78mud",
   "done": false,
   "body": "Renew passport"
 }
@@ -100,7 +100,7 @@ and `tasks_done`:
 
 ```txt
 tasks_add {"title":"Email the landlord"}
-→ {"data":{"id":"2026-12-09T09-32-31-518Z-5yuyixys","done":false,"body":"Email the landlord"},"error":null}
+→ {"data":{"path":"data/tasks/2026-12-10T06-21-51-661Z-zo9cvlme.md","id":"2026-12-10T06-21-51-661Z-zo9cvlme","done":false,"body":"Email the landlord"},"error":null}
 ```
 
 Call it from your app's own page, typed end to end:
@@ -125,7 +125,7 @@ await tasks.done({ id: added.data.id, done: true });
 Each task is one file, whoever added it:
 
 ```md
-<!-- data/tasks/2026-12-09T09-32-31-542Z-h6be9s03.md -->
+<!-- data/tasks/2026-12-10T06-22-56-027Z-35gikov9.md -->
 ---
 done: true
 ---

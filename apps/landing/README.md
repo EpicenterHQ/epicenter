@@ -43,7 +43,7 @@ the file the real action would write. The grid of nine app icons and the single
 Tasks demo lost because neither showed how little code an app is.
 
 **The code on the homepage is code that ran.** `src/launcher/home/` holds the
-five apps and their `epicenter.ts` as they ran against `@epicenter/core` 0.2.0,
+five apps and their `epicenter.ts` as they ran against `@epicenter/core` 0.3.0,
 and the line counts under each icon are counted from those files at build time.
 They are stored as `.txt`, so the formatter cannot change a count the page
 states and the typecheck does not need the package. The terminal and agent
