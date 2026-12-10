@@ -2,6 +2,7 @@
 	A button that shows one icon: 40 square and fully round. `label` is its accessible name and the tooltip a
 	pointer that can hover shows; a phone never shows it, so the icon must read without it. It brings its own
 	tooltip provider, so it works in any app without one. `shortcut` names the key that does the same thing.
+	While `pending`, the spinner takes the place of whatever it holds, a glyph such as 拼 as well as an icon.
 -->
 <script lang="ts" module>
 	import type { Snippet } from "svelte";
@@ -30,6 +31,7 @@
 		variant = "plain",
 		ref = $bindable(null),
 		disabled,
+		pending = false,
 		children,
 		...restProps
 	}: IconButtonProps = $props();
@@ -51,11 +53,12 @@
 					class={cn("size-10 px-0", merged.class)}
 					{variant}
 					{disabled}
+					{pending}
 					tabindex={disabled ? -1 : merged.tabindex}
 					aria-label={label}
 					aria-keyshortcuts={merged["aria-keyshortcuts"] ?? (shortcut === "Esc" ? "Escape" : shortcut)}
 				>
-					{@render children()}
+					{#if !pending}{@render children()}{/if}
 				</Button>
 			{/snippet}
 		</Tooltip.Trigger>

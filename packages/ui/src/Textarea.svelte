@@ -20,7 +20,7 @@
 	bind:this={ref}
 	data-slot={dataSlot}
 	class={cn(
-		"field placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed w-full min-w-0 text-base flex field-sizing-content min-h-16 rounded-lg px-3.5 py-2",
+		"field disabled:pointer-events-none disabled:cursor-not-allowed w-full min-w-0 text-base flex field-sizing-content min-h-16 rounded-lg px-3.5 py-2",
 		className
 	)}
 	id={field?.id}

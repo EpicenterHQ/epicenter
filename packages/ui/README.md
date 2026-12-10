@@ -11,8 +11,8 @@ with it.
 | --- | --- |
 | `app.css` | The contract every app's stylesheet ends up importing: Tailwind, the fonts, the nine colour names every control reads (unfilled), the status colours and `controls.css` |
 | `theme.css` | The page's seven colours, calculated from the app's `--hue` and `--tint` in light and dark; imports `app.css` |
-| `controls.css` | The control language: how a button, a text box and a tick box look and move in every state, the mark beside an app's name, the group heading (`group-label`) and a toast's action button |
-| `Button`, `IconButton`, `ToggleGroup` | Things you press. `Button` holds words and has four variants: `primary` is raised (`key`), for the main action of what you're looking at; `default`, left out, is a faint tint (`flat flat-tint`); `plain` is bare (`flat`); `danger` is a pale red pill (`flat flat-danger`). `pending` disables it, marks it busy and shows a spinner in place of its icon; its words stay the caller's ("Adding…"). `IconButton` holds one icon, bare or `primary`, and names it in a tooltip. A flat button is filled with the app's colour, thinned, while it is on. A two-way switch, `<ToggleGroup label="Show as" options={…} bind:value />`, is a `groove` whose chosen side is filled with the app's colour; one side is always chosen |
+| `controls.css` | The control language: how a button, a text box and a tick box look and move in every state, the window an app fills (`app-window`), the mark beside an app's name, the group heading (`group-label`) and a toast's action button |
+| `Button`, `IconButton`, `ToggleGroup` | Things you press. `Button` holds words and has four variants: `primary` is raised (`key`), for the main action of what you're looking at; `default`, left out, is a faint tint (`flat flat-tint`); `plain` is bare (`flat`); `danger` is a pale red pill (`flat flat-danger`). `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, bare or `primary`, and names it in a tooltip. A flat button is filled with the app's colour, thinned, while it is on. A two-way switch, `<ToggleGroup label="Show as" options={…} bind:value />`, is a `groove` whose chosen side is filled with the app's colour; one side is always chosen |
 | `Input`, `Textarea`, `Select` | Things you fill. `field` is hollow while empty and level once it holds something. `Select` is one tag: `<Select label="Model" options={…} bind:value />`, its pill showing the chosen option's label |
 | `index.ts` | The whole of what an app may use, imported as `import { Button, Field, Input } from '@epicenter/ui'`. Each part is one file named for it, such as `Button.svelte`; nothing here is imported by path |
 | `Checkbox`, `RadioGroup`, `Switch` | Things you turn on. `tick` is a hollow with a rim that fills with `--primary`. `<RadioGroup label="Project" options={…} bind:value />` draws each option as the radio and its words, with an optional `description` under them; `row` sets them side by side. `<Checkbox label="…" description="…" bind:checked />` is the box and its words drawn the same way; without `label` it is the bare box a row's `start` holds |
@@ -24,10 +24,10 @@ with it.
 | `Sidebar`, `SidebarButton` | The level above a screen: `<Sidebar label="Views and accounts">` with a `nav` snippet for what it holds (compact `List`s), an optional `foot` pinned under it, and whatever is beside it as children: a `Panes`, or an app's own layout. A column when the Sidebar is 64rem wide, `--sidebar-width` across (13.5rem); narrower, a modal sheet that `<SidebarButton />`, put in the app's header, slides over the window |
 | `route` | Where a screen is, from the address's hash: `route.path`, `route.under('t')` for the id in `#/t/<id>`, `route.href('t', id)` for a link to it and `route.go(href)`. A press on a `#/` link changes the screen inside the press, so an iPhone raises the keyboard for a box that takes focus as it appears |
 | `Avatar`, `Tag` | Small pieces. `<Avatar name={…} src={…} />` is a disc with a picture or a letter. `Tag` is a small filled label, and the pill in a row's corner |
-| `State`, `Spinner`, `Disclosure` | Screen parts. `State` is loading, empty or failed, as a line or a whole pane; `Disclosure` is a section that opens |
+| `State`, `Spinner`, `Disclosure` | Screen parts. `State` is loading, empty, warning or failed, as a line or a whole pane; `Disclosure` is a section that opens |
 | `type-title`, `type-heading`, `type-body`, `type-meta` | The four kinds of text, in `controls.css`, with `group-label` as a fifth |
 | `Toaster`, `undo.ts` | The toasts: `Toaster`, which an app mounts once, and `offerUndo`, the message a deletion shows with its Undo |
-| `Popover` | A panel beside the button that opens it: `<Popover label="…" panelClass="…">{#snippet trigger()}Details{/snippet}…</Popover>`. The button is a plain `Button` unless `variant` names another; `button` opens it from your own element instead, such as an `IconButton` or a `Row` |
+| `Popover` | A panel beside the button that opens it: `<Popover label="…" panelClass="…">{#snippet trigger()}Details{/snippet}…</Popover>`. The button is a plain `Button` unless `variant` names another; `button` opens it from your own element instead, such as an `IconButton` or a `Row`. The panel is 24rem wide and scrolls inside the room the screen leaves; holding only a `List`, it is a menu that hugs its rows |
 | `Field`, `field-context.ts` | A label over a control: `<Field label="Name" hint="…" error={errors.name}><Input name="name" /></Field>`. The `Input`, `Textarea` or `RadioGroup` inside, at any depth, takes its id, `aria-invalid` and `aria-describedby` from the field, so a call site writes no ids. A group of fields is a `div` with a gap |
 | `utils.ts` | `cn`, which joins class names so a call site's class replaces a part's own for the same property |
 
@@ -185,7 +185,12 @@ merging a PR does not publish it.
   29 buttons swapped their words while working and some disabled themselves,
   set `aria-busy` or spun an icon by hand, each differently; `pending` does
   the three together. The words stay at the call site, since "Adding…" and
-  "Sending…" differ. Every tick box with words beside it was a hand-built
+  "Sending…" differ. A pending button is `aria-disabled`, not `disabled`, and
+  ignores presses itself: a truly disabled button drops keyboard focus to the
+  top of the page, so pressing one from the keyboard lost your place. A
+  pending `IconButton` hides whatever it holds, a glyph as well as an icon,
+  for the spinner. Refused: `disabled` while pending, which is simpler and
+  loses focus. Every tick box with words beside it was a hand-built
   `<label>`, the RadioGroup problem again, so `Checkbox` takes `label` and
   `description` and draws them as a radio option.
 - **Four blocks: List, Stream, Page, Bar** (2026-12-09).
@@ -246,6 +251,32 @@ merging a PR does not publish it.
   have names and no icons; folding it away on a wide screen, ⌘B, a saved
   state, left or right and variants, which nothing needs; and a swipe from
   the left edge, which on an iPhone already means Back.
+- **A warning is a line with an amber edge, not a tinted box** (2026-12-09).
+  `State kind="warning"` is a muted line like the other kinds, with a 2px
+  `--warning` line down its start, announced politely. Every other State is
+  a line with no fill, and amber words are hard to read on a light page.
+  Refused: Mail's tinted box, which made a warning heavier than a failure.
+- **A popover is 24rem wide and scrolls; holding only a List it is a menu**
+  (2026-12-09). Every popover in the home set its own width, and none used
+  the old 18rem. The panel is `min(24rem, 100vw - 1rem)` wide, no taller
+  than the room the screen leaves, and scrolls inside. When a `List` is all
+  it holds, it hugs the list (4 of padding, as wide as its rows from 10rem
+  to that cap). It reads its content rather than taking a `menu` prop,
+  because Mail's view menu steps from a list to a form in one popover.
+  Refused: a `wide` option, which one popover needed.
+- **A Disclosure's summary hangs its padding outside the column**
+  (2026-12-09). The summary keeps 12 of padding for its hover fill, set in
+  12 with a negative margin, so its arrow and its body line up with the text
+  above and below; the body stacks what it holds 4 apart. Every Disclosure
+  sits inside 12 or more of padding, so the fill is not clipped. Refused:
+  indenting the body to the summary's words, which Mail did by hand while
+  Flights pulled the whole Disclosure out.
+- **The window is a class an app names, not a part** (2026-12-09).
+  `app-window` is the full-height column, clear of the notch and the side
+  insets, with the page behind it held still; twelve apps wrote it by hand.
+  It is not on `Panes`, because Messages, Instagram and Bots put a strip
+  above theirs, and a feed that scrolls the whole page does not use it.
+  Refused: a `<Window>` part, a tag that would only carry a class.
 - **A row has four places, and an app fills them without laying them out**
   (2026-12-09). Start, title, corner, detail. `start` holds an avatar or the
   one control a row may hold; the title is the row's children; `corner` is
@@ -314,7 +345,9 @@ merging a PR does not publish it.
   phone's home indicator; a tab bar under it that already keeps that room
   sets it to `0px`. A picture alone in an Entry is capped at 28rem; in a
   grid the cell sets the height. Stepping to a post taller than the room it
-  has shows its top.
+  has shows its top. In a conversation, what sits between messages and is not
+  one (a State line, a panel, a heading) keeps 8 above and below, as a wide
+  Entry does.
 - **A pill is a Tag in a row's corner; a chip is a larger pill you press**
   (2026-12-09). The tinted pill is the `second` tone Tag already had; there
   is no new tone. A chip is 32 high, a flat tinted button, filled with the
@@ -457,7 +490,13 @@ merging a PR does not publish it.
   screen on a name.
 - **One keycap, and a failure is red** (2026-12-06). `app.css` draws every
   `<kbd>` once, in the colour of what holds it, so a key inside a raised or
-  bare button is never greyed; an app adds only spacing or hides it.
+  bare button is never greyed; an app adds only spacing or hides it. A keycap
+  hides where nothing can hover (`hover: none`), since it means something
+  only where there is a keyboard; words that explain keys, such as Mail's
+  shortcut hints, are the app's to hide whole. Every placeholder is muted,
+  once, in `app.css`, a plain `<textarea>` included. Refused: hiding keycaps
+  by pane width, which hid them on a narrow laptop window and showed them on
+  an iPad.
   Before, there were four keycap looks and Messages greyed the E inside its
   Archive button. A message with `role="alert"` is in `--destructive`, set once in
   `app.css`, and a button offered inside it keeps its own colour; a wait or

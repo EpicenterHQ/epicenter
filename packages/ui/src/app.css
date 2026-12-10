@@ -151,4 +151,16 @@
 		font: 500 11px var(--font-sans);
 		color: inherit;
 	}
+	/* A keycap means something only where there is a keyboard, so it hides where nothing can hover, as a
+	   tooltip does. An app that shows words beside its keys, such as Mail's shortcut hints, hides the line. */
+	@media (hover: none) {
+		kbd {
+			display: none;
+		}
+	}
+	/* Every text box's hint is muted, a plain <textarea> included. */
+	::placeholder {
+		color: var(--muted-foreground);
+		opacity: 1;
+	}
 }
