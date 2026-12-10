@@ -1,7 +1,7 @@
 <!--
 	One thing, opened: an email, a note, a flight, a word. Its title, a meta line, an optional big `lede` (a
 	price, a pair of times), `facts` as label and value pairs, then the body. The width, the padding, the safe
-	areas and the phone's Back are the Page's: `back` shows only where Panes shows one pane at a time.
+	areas and the phone's Back are the Page's: `back` is hidden in the open pane while Panes shows both, and shown everywhere else.
 	A note is a Page with no title, whose body is the text box. What you do next goes in a Bar after it.
 -->
 <script lang="ts">

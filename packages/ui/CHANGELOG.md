@@ -9,6 +9,11 @@ are listed first, under **Changes you must make**. Each version is tagged
 
 **Added**
 
+- `Head`: the strip across the top of a pane. Back in words or a `start`
+  snippet, a title (words, or a snippet for an app's mark and name), `meta`
+  under it, `about` for a panel the title opens, `end` for buttons and
+  `under` for a full-width second row. It sticks, draws a line under
+  itself, and keeps rows reached by the arrow keys clear of it.
 - `State kind="warning"`: a muted line with an amber line down its start,
   announced politely.
 - `app-window` in `controls.css`: the full-height column an app that fills
@@ -17,6 +22,8 @@ are listed first, under **Changes you must make**. Each version is tagged
 
 **Changed**
 
+- A `Page`'s Back now shows everywhere except the open pane while `Panes`
+  shows both; before, it showed only inside a narrow `Panes`.
 - A pending `Button` or `IconButton` is `aria-disabled` and ignores presses
   instead of being `disabled`, so it keeps keyboard focus. A pending
   `IconButton` shows only the spinner, whatever it held.

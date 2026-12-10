@@ -965,9 +965,8 @@
 		gap: 16px;
 		padding: 24px max(20px, calc((100% - 720px) / 2));
 	}
-	/* Back shows only where Panes shows one pane at a time. */
+	/* Back is hidden in the open pane while Panes shows the panes side by side (see Panes), shown elsewhere. */
 	.page-back {
-		display: none;
 		margin: -12px 0 -8px -12px;
 	}
 	.page-head {
@@ -1005,6 +1004,103 @@
 	.page-body {
 		flex: 1;
 		min-width: 0;
+	}
+
+	/*
+	 * A Head: the strip across the top of a pane. At least 56 high, a line under it, the page's colour behind
+	 * it, and stuck to the top of whatever scrolls it. A one-line title and a one-line meta under it, both
+	 * ending in an ellipsis; buttons at the end 4 apart; a second row that wraps, 8 apart. Outside a window
+	 * (`app-window`), as on a feed that scrolls the whole page, it keeps clear of the notch itself.
+	 */
+	.head {
+		position: sticky;
+		top: 0;
+		z-index: 10;
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		min-height: 56px;
+		padding: calc(8px + env(safe-area-inset-top)) 16px 8px;
+		border-bottom: 1px solid var(--border);
+		background: var(--background);
+	}
+	.app-window .head {
+		padding-top: 8px;
+	}
+	.head-row {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+		min-height: 40px;
+	}
+	/* Back or the menu button hangs its padding outside the strip's edge, so its icon lines up with the text below. */
+	.head-row > [data-slot="button"]:first-child {
+		margin-inline-start: -12px;
+	}
+	.head-back {
+		flex: none;
+		margin-inline-start: -12px;
+	}
+	.head-heading {
+		flex: 1;
+		min-width: 0;
+	}
+	.head-title,
+	.head-meta {
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	.head-meta {
+		margin-top: 1px;
+	}
+	/* A title the app draws itself, such as its mark beside its name, sits in a row. */
+	.head-own {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+	}
+	/* A title that opens a panel: the words and a small arrow, underlined on hover. */
+	.head-title-button {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		max-width: 100%;
+		text-align: start;
+		cursor: pointer;
+		border-radius: 4px;
+	}
+	.head-title-text {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.head-title-arrow {
+		flex: none;
+		width: 16px;
+		height: 16px;
+		color: var(--muted-foreground);
+	}
+	@media (hover: hover) {
+		.head-title-button:hover .head-title-text {
+			text-decoration: underline;
+			text-underline-offset: 3px;
+		}
+	}
+	.head-end {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		margin-inline-start: auto;
+	}
+	.head-under {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
 	}
 
 	/* A Bar: what you do next, at the bottom of a pane. A raised button stands 4 above its row. */
@@ -1131,8 +1227,11 @@
 		.panes:not([data-open]) > .panes-main {
 			display: none;
 		}
-		.page-back {
-			display: block;
+	}
+	/* Side by side, the list is in view, so the open pane's Back (a Page's or a Head's) has nowhere to go. */
+	@container panes (width >= 48rem) {
+		.panes-main :is(.page-back, .head-back) {
+			display: none;
 		}
 	}
 
