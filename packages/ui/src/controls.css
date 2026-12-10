@@ -3,7 +3,8 @@
  * means filled. Pressing takes anything one step lower and what sits on it
  * rides down too. One ring, in the app's colour, shows where you are.
  *
- * Only the components in this folder put these classes on: Button and IconButton
+ * Only the components in this folder put these classes on, but for the few an app names itself
+ * (`app-window`, `app-name`, `app-mark`, `group-label` and the `type-` names): Button and IconButton
  * (`key`, `flat`, `flat-tint`, `flat-danger`), Toggle (`flat`), ToggleGroup (`groove`, `groove-option`), Input, Textarea and the Select's button
  * (`field`), and Checkbox, the radio and Switch (`tick`). A use
  * of a component adds layout only (width, height, margins). Every colour
@@ -326,6 +327,25 @@
 		color: var(--muted-foreground);
 	}
 
+	/* The window: an app that fills the screen and scrolls inside its panes puts this on its outermost
+	   element. The full height, a column, clear of the notch and the side insets; the bottom is left to
+	   the Bar and the lists, which keep clear of the home indicator. The page behind it neither scrolls
+	   nor bounces. A screen that scrolls the whole page, such as a feed, does not use it. */
+	.app-window {
+		display: flex;
+		flex-direction: column;
+		height: 100dvh;
+		min-height: 0;
+		padding: env(safe-area-inset-top) env(safe-area-inset-right) 0
+			env(safe-area-inset-left);
+	}
+	:root:has(.app-window),
+	:root:has(.app-window) body {
+		height: 100%;
+		overflow: hidden;
+		overscroll-behavior: none;
+	}
+
 	/* The mark: a disc in front of its copy in the app's colour, the same size in every app. */
 	.app-mark {
 		position: relative;
@@ -404,6 +424,12 @@
 	.state[data-kind="failed"],
 	.state[data-kind="failed"] .state-title {
 		color: var(--destructive);
+	}
+	/* Needs a look: an amber line down its start, with the words in the line's usual colours, not amber, and
+	   no fill, so it stays lighter than a failure and readable in both modes. */
+	.state[data-kind="warning"] {
+		padding: 4px 10px;
+		border-inline-start: 2px solid var(--warning);
 	}
 	/* A pane fills the space it is given, so its words sit in the middle whatever holds it. */
 	.state[data-pane] {
@@ -689,6 +715,11 @@
 	.stream[data-look="bubbles"] > .stream-entries {
 		gap: 4px;
 		margin-top: auto;
+	}
+	/* What sits between messages and is not one, such as a State line, a panel or a heading, keeps 8 above
+	   and below, as an agent's wide answer does. */
+	.stream[data-look="bubbles"] > .stream-entries > :not(.entry) {
+		margin-block: 8px;
 	}
 	.stream-load {
 		display: flex;
@@ -1047,9 +1078,6 @@
 		font-size: 16px;
 		field-sizing: content;
 	}
-	.reply-input::placeholder {
-		color: var(--muted-foreground);
-	}
 	.reply-input:disabled {
 		cursor: not-allowed;
 		color: var(--muted-foreground);
@@ -1068,12 +1096,6 @@
 		justify-content: flex-end;
 		gap: 8px 4px;
 		margin-inline-start: auto;
-	}
-	@media (hover: none) {
-		.reply-tools kbd,
-		.reply-chips kbd {
-			display: none;
-		}
 	}
 
 	/* Panes: a list beside the open thing, or one at a time when the panes themselves are narrow. */
@@ -1216,11 +1238,15 @@
 	}
 
 	/* A section that opens: a bare 40 button whose arrow turns. */
+	/* The summary's 12 of padding, for its hover fill, hangs outside the column, so the arrow and the body
+	   line up with the text above and below. A Disclosure sits inside 12 or more of padding, so the fill
+	   is not clipped there. */
 	.disclosure-summary {
 		display: flex;
 		align-items: center;
 		gap: 8px;
 		min-height: 40px;
+		margin-inline: -12px;
 		padding-inline: 12px;
 		font-size: 0.875rem;
 		font-weight: 600;
@@ -1242,6 +1268,10 @@
 	}
 	.disclosure-body {
 		padding: 4px 0 8px;
+	}
+	/* What it holds stacks 4 apart, without changing how each piece lays itself out. */
+	.disclosure-body > * + * {
+		margin-block-start: 4px;
 	}
 
 	/* A small filled label. Its tones are the app's second colour and the three that mean the same everywhere. */

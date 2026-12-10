@@ -5,6 +5,31 @@ app change something to keep working raises the middle number; those changes
 are listed first, under **Changes you must make**. Each version is tagged
 `@epicenter/ui@<version>` at the commit it was packed from.
 
+## Unreleased
+
+**Added**
+
+- `State kind="warning"`: a muted line with an amber line down its start,
+  announced politely.
+- `app-window` in `controls.css`: the full-height column an app that fills
+  the screen puts on its outermost element. The page behind it stops
+  scrolling.
+
+**Changed**
+
+- A pending `Button` or `IconButton` is `aria-disabled` and ignores presses
+  instead of being `disabled`, so it keeps keyboard focus. A pending
+  `IconButton` shows only the spinner, whatever it held.
+- `Popover`'s panel is `min(24rem, 100vw - 1rem)` wide (it was 18rem), no
+  taller than the screen's room, and scrolls; holding only a `List`, it
+  hugs it with 4 of padding.
+- In a conversation, anything between messages that is not an `Entry` keeps
+  8 above and below.
+- `Disclosure`'s arrow and body line up with the text around it; the body
+  stacks its children 4 apart.
+- Every placeholder is muted, a plain `<textarea>`'s included.
+- Every `<kbd>` hides where the device cannot hover.
+
 ## 0.5.0 (2026-12-09)
 
 **Changes you must make**

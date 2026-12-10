@@ -5,6 +5,11 @@
 	other attribute, such as `aria-label`, `title` or `disabled`, goes on the button. `label` names the
 	panel; `panelClass` lays it out; `inline` keeps it in place instead of at the end of the page, for a
 	panel inside something that clips or scrolls.
+
+	The panel is 24rem wide, or the screen less 8 either side, at most as tall as the room the screen leaves
+	it, and scrolls inside when taller. When all it holds is one `List`, it is a menu: it hugs the list, as
+	wide as its rows between 10rem and that cap, with 4 of padding. It reads its content rather than taking a
+	prop, because one popover can step from a menu to a form, as Mail's view menu does.
 -->
 <script lang="ts">
 	import { Popover } from 'bits-ui';
@@ -63,7 +68,7 @@
 			collisionPadding={8}
 			aria-label={label}
 			class={cn(
-				'bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 ring-foreground/10 z-50 flex w-72 origin-(--bits-popover-content-transform-origin) flex-col gap-4 rounded-lg p-4 text-sm shadow-md ring-1 outline-hidden duration-100',
+				'bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 ring-foreground/10 z-50 flex w-[min(24rem,calc(100vw-1rem))] max-h-(--bits-popover-content-available-height) overflow-y-auto origin-(--bits-popover-content-transform-origin) flex-col gap-4 rounded-lg p-4 text-sm has-[>[data-slot=list]:only-child]:w-max has-[>[data-slot=list]:only-child]:min-w-40 has-[>[data-slot=list]:only-child]:max-w-[min(24rem,calc(100vw-1rem))] has-[>[data-slot=list]:only-child]:p-1 shadow-md ring-1 outline-hidden duration-100',
 				panelClass,
 			)}
 		>

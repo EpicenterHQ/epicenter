@@ -31,7 +31,7 @@
 	bind:this={ref}
 	data-slot={dataSlot}
 	class={cn(
-		"field placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed w-full min-w-0 text-base h-10 rounded-full px-3.5 py-1",
+		"field disabled:pointer-events-none disabled:cursor-not-allowed w-full min-w-0 text-base h-10 rounded-full px-3.5 py-1",
 		className
 	)}
 	{type}

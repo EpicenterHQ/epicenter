@@ -32,8 +32,10 @@
 			variant?: ButtonVariant;
 			ref?: HTMLElement | null;
 			/**
-			 * Working on what was pressed: the button is disabled and busy, and a spinner takes
-			 * the place of its icon. Its words stay the caller's, such as "Adding…".
+			 * Working on what was pressed: the button is busy, looks disabled and ignores presses, and
+			 * a spinner takes the place of its icon. Its words stay the caller's, such as "Adding…".
+			 * It stays focusable (`aria-disabled`, not `disabled`), so a button pressed from the
+			 * keyboard keeps focus instead of dropping it to the top of the page.
 			 */
 			pending?: boolean;
 		};
@@ -48,9 +50,19 @@
 		type = "button",
 		disabled,
 		pending = false,
+		onclick,
 		children,
 		...restProps
 	}: ButtonProps = $props();
+
+	/** While pending, a press (a click, or Enter or Space on the focused button) does nothing, a form's submit included. */
+	function guard(event: MouseEvent) {
+		if (pending) {
+			event.preventDefault();
+			return;
+		}
+		(onclick as ((event: MouseEvent) => void) | null | undefined)?.(event);
+	}
 </script>
 
 {#snippet content()}
@@ -69,6 +81,7 @@
 		role={disabled || pending ? "link" : undefined}
 		tabindex={disabled || pending ? -1 : undefined}
 		{...restProps}
+		onclick={guard}
 	>
 		{@render content()}
 	</a>
@@ -78,9 +91,11 @@
 		data-slot="button"
 		class={cn(BASE, VARIANTS[variant], pending && PENDING, className)}
 		{type}
-		disabled={disabled || pending}
+		{disabled}
+		aria-disabled={(pending && !disabled) || undefined}
 		aria-busy={pending || undefined}
 		{...restProps}
+		onclick={guard}
 	>
 		{@render content()}
 	</button>

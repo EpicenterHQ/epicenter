@@ -1,6 +1,7 @@
 <!--
-	How a pane or a line says it is waiting, has nothing, or failed. One look everywhere: a muted line with
-	the spinner while loading, a muted line (or a centred title in a whole pane) when empty, red when it failed.
+	How a pane or a line says it is waiting, has nothing, needs a look, or failed. One look everywhere: a muted
+	line with the spinner while loading, a muted line (or a centred title in a whole pane) when empty, a muted
+	line with an amber line down its start when something needs a look, red when it failed.
 	`pane` centres it in the space it is given, for an empty screen; without it, it is a line in place.
 -->
 <script lang="ts">
@@ -18,7 +19,7 @@
 		class: className,
 		...rest
 	}: Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children'> & {
-		kind: 'loading' | 'empty' | 'failed';
+		kind: 'loading' | 'empty' | 'warning' | 'failed';
 		/** A short first sentence in the page's text colour; the rest follows muted. */
 		title?: string;
 		pane?: boolean;
@@ -34,7 +35,7 @@
 	data-slot="state"
 	data-kind={kind}
 	data-pane={pane ? '' : undefined}
-	role={kind === 'loading' ? 'status' : kind === 'failed' ? 'alert' : undefined}
+	role={kind === 'loading' || kind === 'warning' ? 'status' : kind === 'failed' ? 'alert' : undefined}
 	class={cn('state', className)}
 	{...rest}
 >
