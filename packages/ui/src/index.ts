@@ -13,7 +13,6 @@ export { default as Checkbox } from './Checkbox.svelte';
 export { default as Disclosure } from './Disclosure.svelte';
 export { default as Entry } from './Entry.svelte';
 export { default as Field } from './Field.svelte';
-export { default as Filters } from './Filters.svelte';
 export { default as Gist } from './Gist.svelte';
 export {
 	default as IconButton,

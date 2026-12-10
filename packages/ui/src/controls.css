@@ -645,26 +645,8 @@
 		object-fit: cover;
 	}
 
-	/* A chip: a pill you press, 32 high. The filters above a list, with a count, and the prepared replies
-	   above a reply box. It is a flat tinted button, so hover, press and on are the flat button's. */
-	.filters {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-	}
-	/* One line that scrolls sideways, from edge to edge of what holds it: it pads its own ends 16, as a Bar
-	   does, and keeps 4 above and below so a pill's ring is not cut. */
-	.filters[data-scroll] {
-		flex-wrap: nowrap;
-		overflow-x: auto;
-		padding: 4px 16px;
-		scroll-padding-inline: 16px;
-		scrollbar-width: none;
-	}
-	.filters[data-scroll] > .chip {
-		flex: none;
-		max-width: none;
-	}
+	/* A chip: a pill you press, 32 high: a prepared reply above a reply box. It is a flat tinted button, so
+	   hover, press and on are the flat button's. */
 	.chip {
 		display: inline-flex;
 		align-items: center;
@@ -681,11 +663,6 @@
 	.chip:focus-visible {
 		outline: 2px solid var(--ring);
 		outline-offset: 2px;
-	}
-	.chip-count {
-		font-size: 0.75rem;
-		font-weight: 400;
-		color: var(--muted-foreground);
 	}
 
 	/*
