@@ -30,6 +30,8 @@ export { default as Reply, type ReplyChip } from './Reply.svelte';
 export { default as Row } from './Row.svelte';
 export { route } from './route.svelte.ts';
 export { default as Select } from './Select.svelte';
+export { default as Sidebar } from './Sidebar.svelte';
+export { default as SidebarButton } from './SidebarButton.svelte';
 export { default as Spinner } from './Spinner.svelte';
 export { default as State } from './State.svelte';
 export { default as Stream } from './Stream.svelte';

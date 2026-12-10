@@ -1,0 +1,20 @@
+<!--
+	The menu button that slides a `Sidebar` over the page. Put it where the app's header is, anywhere inside
+	the Sidebar. It draws nothing while the sidebar is a column, so it is always in the markup and the
+	Sidebar's own width decides whether it shows, as a Page's Back does. Its name is the Sidebar's `label`.
+-->
+<script lang="ts">
+	import { getContext } from 'svelte';
+	import MenuIcon from '@lucide/svelte/icons/menu';
+	import IconButton, { type IconButtonProps } from './IconButton.svelte';
+	import { sidebarContextKey, type SidebarContext } from './sidebar-context.ts';
+
+	let { class: className }: { /** Layout only. */ class?: IconButtonProps['class'] } = $props();
+	const sidebar = getContext<SidebarContext | undefined>(sidebarContextKey);
+</script>
+
+{#if sidebar?.behind}
+	<IconButton class={className} label={sidebar.label} aria-haspopup="dialog" aria-expanded={sidebar.showing} onclick={sidebar.toggle}>
+		<MenuIcon aria-hidden="true" />
+	</IconButton>
+{/if}
