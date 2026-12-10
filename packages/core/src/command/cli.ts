@@ -21,6 +21,7 @@ import {
 import {
 	type AppListing,
 	actionPath,
+	fetchFailed,
 	fetchServe,
 	HOME_HEADER,
 	isRefusedConnection,
@@ -28,6 +29,7 @@ import {
 	postAction,
 	type Restart,
 	type ScheduleListing,
+	statusFailed,
 } from '../call.ts';
 import { isName } from '../name.ts';
 import { findHome, type Home } from './home.ts';
@@ -178,38 +180,28 @@ export async function restartServe(
 ): Promise<Result<string, NotStarted | Unreachable>> {
 	const { url, headers } = serveOf(home);
 	const asked = Date.now();
-	const answer = await fetch(`${url}/serve/restart`, {
+	const { data: response, error } = await fetch(`${url}/serve/restart`, {
 		method: 'POST',
 		headers: { ...headers, 'user-agent': `epicenter/${packageJson.version}` },
 	}).then(
-		async (response) => ({
-			status: response.status,
-			body: (await response.json().catch(() => undefined)) as
-				| Restart
-				| undefined,
-		}),
-		(cause: unknown) => (isRefusedConnection(cause) ? 'refused' : 'cut'),
+		(response) => Ok(response),
+		(cause: unknown) =>
+			fetchFailed(
+				cause,
+				'The connection to serve ended before the restart answer',
+			),
 	);
-	if (answer === 'refused')
-		return ActionError.NotStarted({
-			message: 'serve is not running; if it stopped, its output says why',
-			next: 'epicenter serve',
-		});
-	if (answer !== 'cut') {
-		const { status, body } = answer;
-		if (status === 409)
-			return ActionError.NotStarted({
-				message:
-					"The serve on this port is another home's; give this home another port in its package.json",
-			});
-		if (status !== 200)
-			return ActionError.Unreachable({
-				message: `serve answered ${status} to the restart`,
-			});
+	if (error !== null && error.name === 'NotStarted') return Err(error);
+	if (response !== null) {
+		if (response.status !== 200) {
+			void response.body?.cancel().catch(() => undefined);
+			return statusFailed(response);
+		}
+		const body = (await response.json().catch(() => undefined)) as
+			| Restart
+			| undefined;
 		if (body?.restarting === false)
-			// Serve's own words: it may be running on, or already restarting for another caller.
 			return ActionError.NotStarted({ message: body.problem });
-		// A 200 cut partway is read like a cut connection: serve may be restarting.
 	}
 	// The wait starts now: the request itself lasted as long as serve's check.
 	const deadline = Date.now() + waitMs;

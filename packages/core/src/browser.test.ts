@@ -52,7 +52,7 @@ const home = defineEpicenter({ apps: { flights: flights(data) } });
 const server = Bun.serve({
 	hostname: '127.0.0.1',
 	port: 0,
-	fetch: createHandler({ folder, port: 0 }, programOf(home)),
+	fetch: createHandler({ folder, port: 0 }, programOf(home, folder)),
 });
 afterAll(async () => {
 	await server.stop(true);

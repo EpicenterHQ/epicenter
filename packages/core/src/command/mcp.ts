@@ -18,8 +18,7 @@ import {
 	ListToolsRequestSchema,
 	McpError,
 } from '@modelcontextprotocol/sdk/types.js';
-import { extractErrorMessage } from 'wellcrafted/error';
-import { ActionError, type Answer } from '../answer.ts';
+import type { Answer } from '../answer.ts';
 import type { Listing } from '../call.ts';
 import { errorText } from './output.ts';
 import type { Program } from './program.ts';
@@ -72,14 +71,10 @@ export function createMcp(program: Program, listing: Listing) {
 			CallToolRequestSchema,
 			async ({ params }, extra) => {
 				const [app = '', ...action] = params.name.split('_');
-				// As on the route, a throw that escapes the call is still an answer
-				// rather than a protocol error.
 				const answer = await callAction(
 					program,
 					{ app, action: action.join('_'), input: params.arguments ?? {} },
 					{ signal: extra.signal },
-				).catch((cause: unknown) =>
-					ActionError.Threw({ message: extractErrorMessage(cause) }),
 				);
 				return toolResult(answer);
 			},

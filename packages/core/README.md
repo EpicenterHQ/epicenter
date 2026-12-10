@@ -445,11 +445,14 @@ a rule here in the same pull request as the code.
   through `run`'s second argument. The line records that a call happened, so
   it is `info` whether or not the answer was an error, and a call that never
   began has one too. It is complete by itself because a scheduled run has no
-  caller to hold the error. The message is whatever the action wrote or
-  threw, so an action keeps private data out of its error messages.
+  caller to hold the error. The shared runner catches failures during lookup,
+  input checking and execution, so HTTP, MCP and schedules receive the same
+  answer and log, including a getter that throws after loading. The message
+  is whatever the action wrote or threw, so an action keeps private data out of its error messages.
   Refused: `async function*` and `yield`; an ambient `report()`; the whole
   error on the line, whose fields can hold a record; a second line from the
-  scheduler, which left each failed run as two partial records.
+  scheduler, which left each failed run as two partial records; fallback
+  catches at each caller.
 - **A caller leaving aborts `run`'s `signal` and stops nothing by itself.**
   A command interrupted after starting a send must not cancel it halfway,
   and a stream of changes must stop listening once its UI is gone. The
@@ -500,7 +503,10 @@ a rule here in the same pull request as the code.
   object. No input means `{}`.** One grammar covers every input shape.
   Refused: flags spelling the same JSON; JSON5 or `key=value`.
 - **The command exits 0 for success, 2 for `NotStarted` and 1 otherwise.**
-  A script can retry what never started without guessing.
+  A script can retry what never started without guessing. Restart uses the
+  same connection and HTTP status classification as every other command;
+  it alone waits to reconnect after a cut connection.
+  Refused: a separate refusal classification for restart.
 - **One serve per home holds a SQLite write lock in
   `.epicenter/serve-lock.sqlite` from before app loading through exit.** The
   lock covers the home even if the configured port changes. It requires a
@@ -571,7 +577,8 @@ a rule here in the same pull request as the code.
   is a grant, and a grant is written in the program, not inferred from where
   a folder sits. Naming it lets two apps made by one function share a build,
   lets a UI live wherever its app's code does, and means a folder no app
-  names is never trusted. Serve refuses a folder that holds the home's
+  names is never trusted. Loading always requires the home to check
+  containment. Serve refuses a folder that holds the home's
   `data/` or sits in it, where attachments and agents' files land, whether
   the path is written that way or a link leads there; that covers the home
   itself. It judges the path the app names: it does not search `data/` for a

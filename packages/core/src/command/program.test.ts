@@ -1,5 +1,5 @@
-import { expect, test } from 'bun:test';
-import { realpathSync } from 'node:fs';
+import { afterAll, expect, test } from 'bun:test';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Type } from 'typebox';
@@ -9,9 +9,12 @@ import { defineEpicenter } from '../epicenter.ts';
 import { field } from '../field.ts';
 import { programOf } from './program.ts';
 
+const folder = mkdtempSync(join(tmpdir(), 'epicenter-program-'));
+afterAll(() => rmSync(folder, { recursive: true, force: true }));
+
 /** What serve refuses in `exported`, one sentence each. */
 const problemsOf = (exported: unknown) =>
-	programOf(exported).problem?.split('\n') ?? [];
+	programOf(exported, folder).problem?.split('\n') ?? [];
 
 const count = defineAction({
 	description: 'Count to a number',

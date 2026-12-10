@@ -92,9 +92,6 @@ const ServeError = defineErrors({
 	DroppedLine: ({ cause }: { cause: unknown }) => ({
 		message: `Dropped an update that is not JSON: ${extractErrorMessage(cause)}`,
 	}),
-	Unanswered: ({ cause }: { cause: unknown }) => ({
-		message: `A request threw before its answer: ${extractErrorMessage(cause)}`,
-	}),
 	Unhandled: ({ cause }: { cause: unknown }) => ({
 		message: `A promise nothing awaited rejected: ${extractErrorMessage(cause)}`,
 	}),
@@ -162,16 +159,10 @@ function streamCall(
 					leave();
 				}
 			};
-			// Every stream ends with an answer: a throw anywhere before it is
-			// Threw, since serve cannot say how far the call got.
 			void Promise.resolve()
 				.then(() =>
 					answering((update) => send({ update: update ?? null }), gone.signal),
 				)
-				.catch((cause: unknown) => {
-					serveLog.error(ServeError.Unanswered({ cause }));
-					return ActionError.Threw({ message: extractErrorMessage(cause) });
-				})
 				.then((answer) => {
 					send({ answer });
 					if (listening) controller.close();
@@ -710,7 +701,7 @@ export async function serveHome(home: Home): Promise<Answer> {
 					restart: (request) => restart(request),
 				}),
 				error: (error) => {
-					serveLog.error(ServeError.Unanswered({ cause: error }));
+					serveLog.error(error);
 					return sandboxed(
 						new Response('serve could not answer', { status: 500 }),
 					);

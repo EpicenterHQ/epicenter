@@ -147,6 +147,7 @@ async function setup() {
 				},
 			},
 		}),
+		folder,
 	);
 	const answer = createHandler({ folder, port: 4747 }, program);
 	const request = (path: string, init: RequestInit = {}) =>
@@ -609,6 +610,7 @@ test('a ui written with a trailing slash serves the same files', async () => {
 			defineEpicenter({
 				apps: { a: { description: 'A', actions: {}, ui: `${dist}/` } },
 			}),
+			folder,
 		),
 	);
 	const response = await answer(
@@ -651,6 +653,7 @@ test('an app with no ui has no UI address', async () => {
 			defineEpicenter({
 				apps: { quiet: { description: 'No UI', actions: {} } },
 			}),
+			folder,
 		),
 	);
 	const response = await answer(
@@ -682,6 +685,7 @@ async function launcherHome(files: Record<string, string>) {
 					chat: { description: 'Talk', actions: {}, ui: ui('chat') },
 				},
 			}),
+			folder,
 		),
 	);
 	return (path: string, init: RequestInit = {}) =>
