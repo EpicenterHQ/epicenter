@@ -1182,7 +1182,9 @@
 		width: 100%;
 		height: 100%;
 		border-inline-end: 0;
-		padding: calc(14px + env(safe-area-inset-top)) 10px max(14px, env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
+		padding: calc(14px + env(safe-area-inset-top)) 10px
+			max(14px, env(safe-area-inset-bottom))
+			calc(10px + env(safe-area-inset-left));
 	}
 	@media (prefers-reduced-motion: no-preference) {
 		.sidebar-sheet {
