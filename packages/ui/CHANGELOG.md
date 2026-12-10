@@ -2,9 +2,10 @@
 
 Each version of `@epicenter/ui` on npm, newest first. A version that makes an
 app change something to keep working raises the middle number; those changes
-are listed first, under **Changes you must make**.
+are listed first, under **Changes you must make**. Each version is tagged
+`@epicenter/ui@<version>` at the commit it was packed from.
 
-## 0.5.0 (unreleased)
+## 0.5.0 (2026-12-09)
 
 **Changes you must make**
 

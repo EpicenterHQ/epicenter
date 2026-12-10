@@ -2,7 +2,8 @@
 
 Each version of `@epicenter/core` on npm, newest first. A version that makes
 an Epicenter change something to keep working raises the middle number; those
-changes are listed first, under **Changes you must make**.
+changes are listed first, under **Changes you must make**. Each version is
+tagged `@epicenter/core@<version>` at the commit it was packed from.
 
 ## 0.3.0 (2026-12-09)
 

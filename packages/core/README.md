@@ -688,6 +688,8 @@ in [CHANGELOG.md](CHANGELOG.md).
   before the file is packed.** An entry lists what a home or app must change
   first, then what was added and changed, in the reader's terms rather than
   commit titles. The version and its entry change in the same pull request.
+  Once published, the version is tagged `@epicenter/<package>@<version>` at
+  the commit it was packed from, so two versions can be compared in Git.
   Refused: generating notes from commit messages, which describe the code
   rather than what a reader must do; GitHub releases as the only record,
   which a reader of the repository or npm does not see.
