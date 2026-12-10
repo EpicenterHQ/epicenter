@@ -645,26 +645,8 @@
 		object-fit: cover;
 	}
 
-	/* A chip: a pill you press, 32 high. The filters above a list, with a count, and the prepared replies
-	   above a reply box. It is a flat tinted button, so hover, press and on are the flat button's. */
-	.filters {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-	}
-	/* One line that scrolls sideways, from edge to edge of what holds it: it pads its own ends 16, as a Bar
-	   does, and keeps 4 above and below so a pill's ring is not cut. */
-	.filters[data-scroll] {
-		flex-wrap: nowrap;
-		overflow-x: auto;
-		padding: 4px 16px;
-		scroll-padding-inline: 16px;
-		scrollbar-width: none;
-	}
-	.filters[data-scroll] > .chip {
-		flex: none;
-		max-width: none;
-	}
+	/* A chip: a pill you press, 32 high: a prepared reply above a reply box. It is a flat tinted button, so
+	   hover, press and on are the flat button's. */
 	.chip {
 		display: inline-flex;
 		align-items: center;
@@ -681,11 +663,6 @@
 	.chip:focus-visible {
 		outline: 2px solid var(--ring);
 		outline-offset: 2px;
-	}
-	.chip-count {
-		font-size: 0.75rem;
-		font-weight: 400;
-		color: var(--muted-foreground);
 	}
 
 	/*
@@ -1134,6 +1111,89 @@
 		}
 		.page-back {
 			display: block;
+		}
+	}
+
+	/* A Sidebar: the level above a screen, beside whatever the screen is. A column when the Sidebar itself is
+	   wide, and a sheet over the window when not. */
+	.sidebar {
+		display: flex;
+		height: 100%;
+		min-width: 0;
+		min-height: 0;
+	}
+	.sidebar-beside {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		min-height: 0;
+		outline: none;
+	}
+	/* Only what it holds scrolls; the foot stays. */
+	.sidebar-nav {
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		width: var(--sidebar-width, 13.5rem);
+		min-height: 0;
+		padding: 14px 10px;
+		border-inline-end: 1px solid var(--border);
+	}
+	.sidebar-scroll {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+		margin-inline: -10px;
+		padding-inline: 10px;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+	.sidebar-foot {
+		flex: none;
+		padding-top: 12px;
+	}
+	/* The sheet slides in from the left over the whole window. It is the dialog's whole box, and keeps clear
+	   of the notch, the home indicator and, with the phone sideways, the left inset. */
+	.sidebar-sheet {
+		position: fixed;
+		inset: 0 auto 0 0;
+		width: min(20rem, 85vw);
+		max-width: none;
+		height: 100dvh;
+		max-height: none;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		color: var(--foreground);
+		background: var(--background);
+		/* A panel opened inside it, wider than the sheet, shows whole. */
+		overflow: visible;
+		overscroll-behavior: contain;
+	}
+	.sidebar-sheet:not([open]) {
+		display: none;
+	}
+	.sidebar-sheet::backdrop {
+		background: oklch(0 0 0 / 0.5);
+	}
+	.sidebar-sheet > .sidebar-nav {
+		width: 100%;
+		height: 100%;
+		border-inline-end: 0;
+		padding: calc(14px + env(safe-area-inset-top)) 10px
+			max(14px, env(safe-area-inset-bottom))
+			calc(10px + env(safe-area-inset-left));
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.sidebar-sheet {
+			transition: translate 0.2s ease-out;
+		}
+		@starting-style {
+			.sidebar-sheet[open] {
+				translate: -100% 0;
+			}
 		}
 	}
 

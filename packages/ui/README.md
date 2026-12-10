@@ -21,8 +21,9 @@ with it.
 | `Page` | One thing, opened: `<Page title meta back facts={[['Budget', '$500']]}>` with a `lede` snippet and the body as children |
 | `Bar`, `Reply` | What you do next, under a Stream or a Page. `<Bar>` holds Buttons, the main one first and the rest in its `end` snippet, or a `<Reply bind:value chips sending onsend label>` with a `tools` snippet |
 | `Panes` | Layout only: `<Panes open={id !== undefined}>` with a `side` snippet for the list and the open thing as children. Side by side when the panes are wide, one at a time when narrow |
+| `Sidebar`, `SidebarButton` | The level above a screen: `<Sidebar label="Views and accounts">` with a `nav` snippet for what it holds (compact `List`s), an optional `foot` pinned under it, and whatever is beside it as children: a `Panes`, or an app's own layout. A column when the Sidebar is 64rem wide, `--sidebar-width` across (13.5rem); narrower, a modal sheet that `<SidebarButton />`, put in the app's header, slides over the window |
 | `route` | Where a screen is, from the address's hash: `route.path`, `route.under('t')` for the id in `#/t/<id>`, `route.href('t', id)` for a link to it and `route.go(href)`. A press on a `#/` link changes the screen inside the press, so an iPhone raises the keyboard for a box that takes focus as it appears |
-| `Avatar`, `Filters`, `Tag` | Small pieces. `<Avatar name={…} src={…} />` is a disc with a picture or a letter. `<Filters label="Show" options={[{ value, label, count }]} bind:value />` is the pills above a list, wrapped, or with `scroll` on one line that scrolls sideways. `Tag` is a small filled label, and the pill in a row's corner |
+| `Avatar`, `Tag` | Small pieces. `<Avatar name={…} src={…} />` is a disc with a picture or a letter. `Tag` is a small filled label, and the pill in a row's corner |
 | `State`, `Spinner`, `Disclosure` | Screen parts. `State` is loading, empty or failed, as a line or a whole pane; `Disclosure` is a section that opens |
 | `type-title`, `type-heading`, `type-body`, `type-meta` | The four kinds of text, in `controls.css`, with `group-label` as a fifth |
 | `Toaster`, `undo.ts` | The toasts: `Toaster`, which an app mounts once, and `offerUndo`, the message a deletion shows with its Undo |
@@ -213,6 +214,35 @@ merging a PR does not publish it.
   uses, so they look the same until they move onto `Reply`. Refused: a
   separate feed component, since a post and a message differ in one look;
   and a fifth block for the two-pane frame, which draws nothing.
+- **A sidebar is its own part, beside whatever the screen is; Panes stays
+  layout only** (2026-12-09). Mail has views above its emails and Codex has
+  areas above its chats. `Sidebar` is that level and one behaviour: a `<nav>`
+  column when it is itself 64rem wide, and behind a `SidebarButton`
+  otherwise, where it slides over the window as a modal `<dialog>`. The
+  browser's `showModal()` gives what a drawer needs and a popover does not:
+  the page behind is out of reach, Tab stays inside, Escape closes, focus
+  returns to the button, and the backdrop swallows the tap (a popover's
+  backdrop lets it through to whatever is under the finger; a press on it
+  is kept from moving focus, so the button gets focus back there too).
+  Opening puts focus on the `aria-current` place. A press on a link inside
+  closes it and moves focus to the first `List` beside the sidebar, at its
+  one Tab stop, not back to the button, where Enter would open it again: the
+  next arrow moves through the new place's rows and Enter opens one. When
+  the new place's rows come later, the list takes focus as they arrive;
+  with no list, what is beside the sidebar takes it. `nav` is handed
+  `close` for a row that is a button. The sheet keeps the safe-area insets, is `100dvh` high and
+  contains its overscroll; it slides in unless motion is reduced. The three
+  widths fall out of two parts each measuring itself: at 64rem the Sidebar
+  is a column and the Panes inside it still have 50rem; under that the
+  Sidebar is behind its button, and Panes goes one at a time at 48rem as it
+  always has. What goes in it is `List`, `Row` and `ListLabel`; shadcn's
+  twenty sidebar parts come to these two. Refused: a `places` pane on
+  `Panes`, which was built first and grew Panes from three props to eight,
+  three of them (`fill`, `head`, `under`) only to make Mail fit; a native
+  popover, for the reasons above; a rail of icons, since views and areas
+  have names and no icons; folding it away on a wide screen, ⌘B, a saved
+  state, left or right and variants, which nothing needs; and a swipe from
+  the left edge, which on an iPhone already means Back.
 - **A row has four places, and an app fills them without laying them out**
   (2026-12-09). Start, title, corner, detail. `start` holds an avatar or the
   one control a row may hold; the title is the row's children; `corner` is
@@ -277,19 +307,18 @@ merging a PR does not publish it.
   tick box is named by its title and its detail, so two emails from one
   sender have boxes with two names. A `<small>` in a `detail` is its quieter
   second part and stays quiet on an unread row, as a Page's `lede` already
-  read a `<small>`. `done` strikes a row's title through. `Filters` with
-  `scroll` is one line that scrolls sideways from edge to edge of what holds
-  it, pads its own ends 16 as a Bar does, and keeps the chosen pill in
-  sight. A Bar reads `--safe-bottom` for the room it keeps clear of a
+  read a `<small>`. `done` strikes a row's title through. A Bar reads `--safe-bottom` for the room it keeps clear of a
   phone's home indicator; a tab bar under it that already keeps that room
   sets it to `0px`. A picture alone in an Entry is capped at 28rem; in a
   grid the cell sets the height. Stepping to a post taller than the room it
   has shows its top.
-- **A pill is a Tag in a row's corner; a filter is a larger pill above a
-  list, with a count** (2026-12-09). The tinted pill is the `second` tone
-  Tag already had; there is no new tone. A filter is a chip: 32 high, a
-  flat tinted button, filled with the app's colour, thinned, while it is
-  the one chosen. Prepared replies above a reply box are the same chip.
+- **A pill is a Tag in a row's corner; a chip is a larger pill you press**
+  (2026-12-09). The tinted pill is the `second` tone Tag already had; there
+  is no new tone. A chip is 32 high, a flat tinted button, filled with the
+  app's colour, thinned, while it is the one chosen: the prepared replies
+  above a reply box. `Filters`, the chips above a list that narrowed it,
+  went once Mail's views moved into the `Sidebar` and nothing else used
+  them; a switch between two or three is the `ToggleGroup`.
 - **A part is one tag that takes what it shows as props; it is split into
   pieces only where callers arrange the pieces differently** (2026-12-09).
   Every Select in every app was the same four tags, with the trigger's text

@@ -13,7 +13,6 @@ export { default as Checkbox } from './Checkbox.svelte';
 export { default as Disclosure } from './Disclosure.svelte';
 export { default as Entry } from './Entry.svelte';
 export { default as Field } from './Field.svelte';
-export { default as Filters } from './Filters.svelte';
 export { default as Gist } from './Gist.svelte';
 export {
 	default as IconButton,
@@ -30,6 +29,8 @@ export { default as Reply, type ReplyChip } from './Reply.svelte';
 export { default as Row } from './Row.svelte';
 export { route } from './route.svelte.js';
 export { default as Select } from './Select.svelte';
+export { default as Sidebar } from './Sidebar.svelte';
+export { default as SidebarButton } from './SidebarButton.svelte';
 export { default as Spinner } from './Spinner.svelte';
 export { default as State } from './State.svelte';
 export { default as Stream } from './Stream.svelte';
