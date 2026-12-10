@@ -11,11 +11,11 @@
 	how it went out another way than asked. Audio with no note says only
 	"No transcript". Where cleanup changed the
 	text, Home's lines offer the original beside Copy; in Recordings the
-	box over its row does.
+	opened recording does.
 
 	A row told to `travel` carries its recording's view-transition name, so
 	on a change of page it moves to the same recording on the next one. Home names its
-	three; Recordings names only those three of its table rows, so a page
+	three; Recordings names only those three of its rows, so a page
 	holds each name once and a long list costs nothing.
 -->
 <script lang="ts" module>

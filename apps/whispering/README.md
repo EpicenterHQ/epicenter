@@ -135,7 +135,7 @@ src/
       CommandPalette.svelte  searches grouped actions and pages with ⌘K or Ctrl+K
       navigation.ts          names and routes shared by the sidebar and the palette
       States.svelte          development only: every state dictation can show, at `/?states`
-      recordings/            the table of recordings, and the box that opens a transcript over its row
+      recordings/            the list of recordings by day (`ListRow`), and one opened beside it or over it (`RecordingDetail`)
       Page.svelte            a page that scrolls as one column, under its name
       PageHeader.svelte      a page's name and the line under it
       settings/              Settings: one page (`+page.svelte`) with its list of sections, and one file per section, built of SettingsSection and SettingsRow
@@ -976,7 +976,7 @@ replacements apply again so the model cannot undo them.
   action's input schema, which showed setting keys to a person, repeated
   the settings screens, and asked for a file's path typed out.
 - **Results show with the recording, where they can be read again.**
-  Home's Latest card and rows, and Recordings' Status and box, show the result
+  Home's Latest card and rows, and the rows with no text and the opened recording in Recordings, show the result
   from `recordings_list`. Every change to the folders emits
   `recordings-changed`, and the screens fetch the list again; the step the
   event may carry is the pill's alone. Refused: an id on every change,
@@ -1012,8 +1012,8 @@ replacements apply again so the model cannot undo them.
   deletes what reached the disk, so the recording stays as audio with no
   note. Text Whispering does not word
   (a server's or the system's error) can run longer: the banner cuts it
-  to its one line, whole on hover, and Home's row and the box over a
-  Recordings row wrap it.
+  to its one line, whole on hover, and Home's row and an opened recording
+  in Recordings wrap it.
   Refused: joining every reason into a paragraph, which made a three-line
   banner that read choppily.
 - **Whispering's words are the microphone, the press and the recording**
@@ -1085,7 +1085,7 @@ replacements apply again so the model cannot undo them.
 - **The frame is the window, and a page scrolls inside it.** The sidebar
   frame is pinned to the window's edges and is its one `<main>`; `Page`
   is the one element that scrolls on Home and Settings, and Recordings
-  scrolls its table between its toolbar and its page buttons. Refused: sizing the frame with a
+  scrolls its list between its toolbar and the window's bottom. Refused: sizing the frame with a
   viewport unit and giving each page its own `<main>` and scroll classes,
   which let the document scroll under the page and showed two scrollbars.
 - **A change of page is the browser's view transition, and only what both
@@ -1198,30 +1198,45 @@ replacements apply again so the model cannot undo them.
   sends. Refused: an always-on-top window that activates on every click,
   a second copy of dictation, and focus steps in the page that needed
   window permissions.
-- **Recordings is one table, 50 rows a page, and a transcript opens in a
-  box over its row** (2026-12-08). The columns are what a person scans:
-  when (today, yesterday or the date, and the time), the transcript, what
-  went wrong, and the length, with ▶, Copy and a menu for Transcribe again
-  and Delete. Status is blank for a recording that went fine, so problems
-  stand out; one filter gathers them. Clicking a row, or Enter on it, opens
-  the whole transcript to read and copy, with the original before cleanup
-  and Transcribe again. Pages, not endless scrolling, so a
-  person sees where they are in the whole ("51-100 of 3,000", "Page 2 of
-  60"). `?id=` (the pill, Home) opens that recording's box on its page and
-  then leaves the address: nothing else is routed. The table is
-  shadcn-svelte's Table with state in the page; one `Audio` element plays
-  one row at a time. Refused: the list and reading pane before it, which
-  read one recording at a time and showed only the start of the rest; a
-  second view beside the table; a side panel or page for one recording,
-  which took the person away from the table to read a few lines; TanStack
-  Table, whose sorting, column menus and column picker this page does not
-  need; v7's columns (title, subtitle, transformation output), which no
-  longer exist; and editing a transcript in the app. The words were pasted
-  before the page is opened, so a fix belongs where they landed; a wrong
-  transcript is better redone with Transcribe again; and the note is a
-  file to open by hand in the rare case that is not enough. Editing cost a
-  draft that saved on pauses and closes, its failures, and a Rust command
-  refused mid-transcription, for a need this rare.
+- **Recordings is one list by day, each row one action, and a recording
+  opens beside it** (2026-12-10). A person comes to clear out a week and
+  to find something by what they said, so the list is grouped by day,
+  newest first, and each row is the time, the words (search hits marked)
+  and one icon in a column every row and day heading shares: Copy when
+  there are words, the result's fix when there is one, Transcribe when
+  there is only audio, nothing while it is transcribed. So a resting
+  pointer meets only Copy or a harmless fix. Each day heading ends in that
+  column with Delete for the day, always shown, which asks first ("Delete
+  4 recordings from Today?"); every confirmation opens with the keys on
+  its answer, so Enter confirms, where Bits UI put them on the dialog
+  itself and Enter did nothing. A row with words shows no result at all: whether it was pasted or cleaned up
+  belongs to the moment, which the pill reports, and the note keeps it. A
+  row with no words shows what became of it where the words would be.
+  Clicking a row, or Enter on it, opens it in a panel beside the list
+  (`RecordingDetail`), or over the whole page in a narrow window, with
+  Back: when and how long, the whole transcript, the audio, the original
+  before cleanup with Copy original, and Copy, Transcribe again and
+  Delete. With no text a bordered notice stands where the transcript
+  would be, so it cannot be read as one. ↑ and ↓ move the row the keys act
+  on, and an open recording follows. Select ticks rows and swaps the
+  toolbar for the bulk actions. The list is one scroll, drawn 100 rows at
+  a time as its end comes near; `reveal` draws a row before scrolling to
+  it. `?id=` (the pill, Home) opens that recording and then leaves the
+  address: nothing else is routed. One `Audio` element plays one
+  recording at a time. This reverses the 2026-12-08 refusal of a side
+  panel, which took the person away from the list to read a few lines:
+  the list now shows the words, so the panel is for what a row cannot
+  hold, the audio, the original before cleanup and the actions. Refused: the table it replaced, with Status and Length
+  columns and pages of 50; the Status filter, since the problems that
+  matter are the rows with no words, which say so themselves; showing
+  delivery results (not pasted, not cleaned up, a "Cleaned up" badge) on
+  rows; an Undo toast instead of asking first, when asking costs one
+  Enter and a toast is gone before a slip is noticed; actions that appear only
+  on hover, which a phone never shows and a pointer has to hunt for; and
+  editing a transcript in the app. The words were pasted before the page
+  is opened, so a fix belongs where they landed; a wrong transcript is
+  better redone with Transcribe again; and the note is a file to open by
+  hand in the rare case that is not enough.
 
 ### Cache
 

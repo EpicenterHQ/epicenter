@@ -170,10 +170,23 @@
 	import { Input } from '../input/index.js';
 	import { Spinner } from '../spinner/index.js';
 	import { cn } from '../utils.js';
+
+	let confirmButton = $state<HTMLButtonElement | null>(null);
+	let confirmInput = $state<HTMLInputElement | null>(null);
 </script>
 
 <AlertDialog.Root bind:open={confirmationDialog.isOpen}>
+	<!--
+		The dialog opens with the keys on its answer, so Enter confirms and
+		Escape cancels; with a phrase to type, on the box for it. Bits UI
+		would focus the dialog itself, where Enter does nothing. Its own
+		focus waits a tick too, for the content to be in the page.
+	-->
 	<AlertDialog.Content
+		onOpenAutoFocus={(event) => {
+			event.preventDefault();
+			setTimeout(() => (confirmInput ?? confirmButton)?.focus());
+		}}
 		onEscapeKeydown={(event) => {
 			event.preventDefault();
 			confirmationDialog.cancel();
@@ -199,6 +212,7 @@
 
 			{#if confirmationDialog.options?.input}
 				<Input
+					bind:ref={confirmInput}
 					bind:value={confirmationDialog.inputText}
 					placeholder='Type "{confirmationDialog.options.input.confirmationText}" to confirm'
 				/>
@@ -231,6 +245,7 @@
 					{/snippet}
 				</AlertDialog.Cancel>
 				<AlertDialog.Action
+					bind:ref={confirmButton}
 					type="submit"
 					disabled={confirmationDialog.isPending ||
 						!confirmationDialog.canConfirm}
