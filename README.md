@@ -269,6 +269,18 @@ the dev servers, and the `bun run check` gate are in
 
 Each area's rules live in a `## Decisions` section of its README, beside the code they govern. [docs/history.md](docs/history.md) logs what Epicenter tried, kept, and turned down, and why. The old decision records are in the `adr-archive` Git tag. Specs in [specs/](specs) are in-flight design scaffolding rather than current truth. Start with [the vision](docs/vision.md).
 
+## Decisions
+
+- **Astro files and Whispering's UI barrels use the common Biome rules.**
+  Biome sees imports and variables used by Astro templates, and the UI barrels
+  no longer export restricted names such as `Error` or `Set`. Refused: broad
+  overrides that would hide new unused imports or restricted names.
+- **Knip uses its built-in TypeScript, test discovery and project defaults.**
+  Its plugins handle Whispering's SvelteKit config and Bun tests. The root
+  keeps explicit script entry points, since those are commands rather than
+  imports. Refused: disabling the TypeScript plugin and repeating the test and
+  root project globs, which can drift from the common discovery path.
+
 ## Contributing
 
 Contributions are welcome. Good entry points are docs, the `epicenter` command, Svelte interfaces, Whispering, and small changes that make the repo easier to understand.

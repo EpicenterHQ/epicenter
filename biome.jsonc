@@ -75,60 +75,12 @@
 	"overrides": [
 		{
 			// Library code logs through `wellcrafted/logger`, so its host decides
-			// where output goes. A benchmark exists to print its report. Any
-			// other deliberate call carries a `biome-ignore` with its reason.
-			"includes": ["packages/*/src/**", "!**/*.bench.ts"],
+			// where output goes. Any deliberate call carries a `biome-ignore`
+			// with its reason.
+			"includes": ["packages/*/src/**"],
 			"linter": {
 				"rules": { "suspicious": { "noConsole": "error" } }
 			}
-		},
-		{
-			// Biome can lint <script> blocks in .astro components but can't see
-			// template usage, so imports and handlers used only in templates
-			// appear unused. (.svelte files are excluded from Biome entirely;
-			// svelte-check owns them.)
-			"includes": ["**/*.astro"],
-			"linter": {
-				"rules": {
-					"correctness": {
-						"noUnusedImports": "off",
-						"noUnusedVariables": "off"
-					},
-					"style": {
-						"useImportType": "off",
-						"noNonNullAssertion": "off"
-					},
-					"suspicious": {
-						"noConfusingVoidType": "off",
-						"noTemplateCurlyInString": "off",
-						"useIterableCallbackReturn": "off",
-						"noExplicitAny": "off"
-					},
-					"a11y": {
-						// SVG icons in components don't always need <title>
-						"noSvgWithoutTitle": "off",
-						// Astro components often omit button type in templates
-						"useButtonType": "off",
-						// autofocus is intentional UX in dialogs and forms
-						"noAutofocus": "off",
-						// Audio recording playback doesn't have captions
-						"useMediaCaption": "off"
-					}
-				}
-			}
-		},
-		{
-			// shadcn-svelte barrels export parts by short names such as
-			// `Dialog.Root` and `Select.Item`; the names stay as upstream wrote them.
-			"includes": ["apps/whispering/src/lib/components/ui/*/index.ts"],
-			"linter": {
-				"rules": { "suspicious": { "noShadowRestrictedNames": "off" } }
-			}
-		},
-		{
-			// Vendored PostHog analytics snippet — minified code, not worth linting
-			"includes": ["**/posthog.astro"],
-			"linter": { "enabled": false }
 		}
 	]
 }

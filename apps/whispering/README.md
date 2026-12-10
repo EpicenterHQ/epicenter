@@ -200,6 +200,11 @@ The layers answer different questions:
 
 ## Decisions
 
+- **Preparation must finish SvelteKit sync successfully.** A broken Vite config
+  must fail preparation so it is fixed before development or a build continues.
+  Refused: swallowing sync failures with `|| echo ''`, which reports success
+  while leaving generated types missing or stale.
+
 ### Storage
 
 - **A recording is a note and its audio, joined by id, with its time in the

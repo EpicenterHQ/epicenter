@@ -9,7 +9,7 @@ All workflows live flat in `.github/workflows/` (GitHub Actions requirement). We
 | `deploy.{target}` | Web app deployment | Deployed web targets |
 | `ci.{name}` | Code quality checks | Whole repo |
 
-The landing Worker uses the `build.command` in `apps/landing/wrangler.jsonc` for deployments and previews. The public homepage at `epicenter.so` has a [separate Pages release process](../../apps/landing/README.md). Repo-wide lint, typecheck, and unrelated package builds belong to CI.
+The landing Worker uses the `build.command` in `apps/landing/wrangler.jsonc` for deployments and previews. That Worker serves the [public homepage at `epicenter.so`](../../apps/landing/README.md). Repo-wide lint, typecheck, and unrelated package builds belong to CI.
 
 ## Workflows
 
@@ -25,7 +25,7 @@ say how.
 | File | Trigger | What it does |
 |---|---|---|
 | `deploy.cloudflare.yml` | Push to `main`, manual | Deploys Landing to Cloudflare Workers. `wrangler deploy` runs its `build.command` first, so a deploy can never ship stale assets. Posts Discord notification. |
-| `deploy.cloudflare-preview.yml` | Pull requests touching `apps/landing/**`, `packages/**`, or the workflow | Uploads preview versions via `wrangler versions upload --preview-alias`. Posts PR comment with preview URLs. No cleanup needed (aliases auto-expire at 1000). |
+| `deploy.cloudflare-preview.yml` | Pull requests touching `apps/landing/**`, `packages/**`, or the workflow | Uploads the landing preview via `wrangler versions upload --preview-alias`. Posts PR comment with its preview URL. No cleanup needed (aliases auto-expire at 1000). |
 
 ### CI
 
@@ -66,4 +66,12 @@ on its own trigger.
 
 ## Rollback
 
-For the landing Worker, revert the commit on `main` or run `bunx wrangler rollback --name landing` for an immediate rollback. The [public Pages site](../../apps/landing/README.md) has its own deployments.
+For the landing Worker, revert the commit on `main` or run `bunx wrangler rollback --name landing` for an immediate rollback. That Worker also serves the public homepage.
+
+## Decisions
+
+- **The PR preview uploads landing directly.** It is the only deployed web app,
+  so the workflow has no app list or loop. A build or upload failure still
+  becomes a row in the PR comment. Same-repository gating and the dedicated
+  preview token keep the existing credential boundary. Refused: a multi-app
+  loop for one upload.
