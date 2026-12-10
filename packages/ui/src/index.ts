@@ -14,6 +14,7 @@ export { default as Disclosure } from './Disclosure.svelte';
 export { default as Entry } from './Entry.svelte';
 export { default as Field } from './Field.svelte';
 export { default as Gist } from './Gist.svelte';
+export { default as Head } from './Head.svelte';
 export {
 	default as IconButton,
 	type IconButtonProps,

@@ -19,9 +19,10 @@ with it.
 | `List`, `Row`, `ListLabel` | Things to pick from. `<List label="Notes" detail="under" bind:cursor bind:ticked more={…}>` holds `Row`s and `ListLabel` headings. A `Row` has four places: `start` (a snippet), the title (its children), `corner` and `detail` (words, or a snippet when they hold a pill). `when` is a timestamp the row words at the end of its corner, and a `<small>` in a detail is its quieter second part. Open, cursor, ticked, unread and `done` are built in. `compact` is the sidebar's list. `ticking.ts` is the rule for x, shift-click and Escape, with its test; `tickKey` on the List takes one of those keys heard elsewhere |
 | `Stream`, `Entry`, `Gist` | Things read in order. `<Stream look="bubbles" label="Messages" older={…}>` is a conversation and `look="posts"` a feed, with `more` and `bind:cursor`. An `Entry` is a message or a post: `mine`, `who`, `sub`, `when`, `avatar`, `href`, `images`, `status`, `value`, the snippets `above` and `below`, and `wide` for an agent's Markdown. `Gist` is the line at the top of a conversation. `when.ts` words an Entry's time and a Row's |
 | `Page` | One thing, opened: `<Page title meta back facts={[['Budget', '$500']]}>` with a `lede` snippet and the body as children |
+| `Head` | The strip across the top of a pane: `<Head back title meta about>` with `start`, `end` and `under` snippets. Back in words or the menu button, a title with its line under it, buttons at the end, then an optional full-width row such as a search box. A pane has a Head or a Page title, never both |
 | `Bar`, `Reply` | What you do next, under a Stream or a Page. `<Bar>` holds Buttons, the main one first and the rest in its `end` snippet, or a `<Reply bind:value chips sending onsend label>` with a `tools` snippet |
 | `Panes` | Layout only: `<Panes open={id !== undefined}>` with a `side` snippet for the list and the open thing as children. Side by side when the panes are wide, one at a time when narrow |
-| `Sidebar`, `SidebarButton` | The level above a screen: `<Sidebar label="Views and accounts">` with a `nav` snippet for what it holds (compact `List`s), an optional `foot` pinned under it, and whatever is beside it as children: a `Panes`, or an app's own layout. A column when the Sidebar is 64rem wide, `--sidebar-width` across (13.5rem); narrower, a modal sheet that `<SidebarButton />`, put in the app's header, slides over the window |
+| `Sidebar`, `SidebarButton` | The level above a screen: `<Sidebar label="Views and accounts">` with a `nav` snippet for what it holds (compact `List`s), an optional `foot` pinned under it, and whatever is beside it as children: a `Panes`, or an app's own layout. A column when the Sidebar is 64rem wide, `--sidebar-width` across (13.5rem); narrower, a modal sheet that `<SidebarButton />`, put in a `Head`'s `start`, slides over the window |
 | `route` | Where a screen is, from the address's hash: `route.path`, `route.under('t')` for the id in `#/t/<id>`, `route.href('t', id)` for a link to it and `route.go(href)`. A press on a `#/` link changes the screen inside the press, so an iPhone raises the keyboard for a box that takes focus as it appears |
 | `Avatar`, `Tag` | Small pieces. `<Avatar name={…} src={…} />` is a disc with a picture or a letter. `Tag` is a small filled label, and the pill in a row's corner |
 | `State`, `Spinner`, `Disclosure` | Screen parts. `State` is loading, empty, warning or failed, as a line or a whole pane; `Disclosure` is a section that opens |
@@ -217,7 +218,8 @@ merging a PR does not publish it.
   When a send opens the next conversation with a reply already in the box,
   the app moves focus to the list, so a second Enter cannot send it. `Panes`
   only arranges the blocks, and switches by its own width, not the window's;
-  a Page's Back shows only where Panes shows one pane. The reply box's look
+  a Page's Back, and a Head's, is hidden only in the open pane while Panes
+  shows both. The reply box's look
   is in `controls.css` under the names the chat apps' stylesheet already
   uses, so they look the same until they move onto `Reply`. Refused: a
   separate feed component, since a post and a message differ in one look;
@@ -277,6 +279,23 @@ merging a PR does not publish it.
   It is not on `Panes`, because Messages, Instagram and Bots put a strip
   above theirs, and a feed that scrolls the whole page does not use it.
   Refused: a `<Window>` part, a tag that would only carry a class.
+- **Every pane's top strip is a Head, one look everywhere** (2026-12-09).
+  Fourteen apps drew their own strip, so heights, borders and Back differed
+  from screen to screen. `Head` is one: always a line under it, at least 56
+  high, sticky to whatever scrolls it; Back in words ("Back" with a chevron)
+  or what `start` holds, such as the `SidebarButton`; the title in words as a
+  one-line heading or an app's own mark and name as a snippet; `meta` always
+  on its own line under the title, on a phone and a computer alike; buttons
+  in `end`; and `under`, a second row across the full width, for a search
+  box or steps between messages. `about` turns a title in words into a
+  button that opens a panel, as a chat's details do. Head sets its
+  scroller's `scroll-padding-top` to its own height, so the arrow keys never
+  park a row under it. Back is hidden only in the open pane while `Panes`
+  shows both, as a Page's is, and shown everywhere else; a screen outside
+  Panes decides for itself whether to pass `back`. Refused: an icon-only
+  Back, which reads as a menu on a phone; meta beside the title on a
+  computer, which made a strip one height in one app and another elsewhere;
+  and a `level` or `size` prop, which no two apps asked for alike.
 - **A row has four places, and an app fills them without laying them out**
   (2026-12-09). Start, title, corner, detail. `start` holds an avatar or the
   one control a row may hold; the title is the row's children; `corner` is
