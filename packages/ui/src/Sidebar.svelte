@@ -15,7 +15,7 @@
 -->
 <script lang="ts">
 	import { setContext, tick, type Snippet } from 'svelte';
-	import { sidebarContextKey, type SidebarContext } from './sidebar-context.ts';
+	import { sidebarContextKey, type SidebarContext } from './sidebar-context.js';
 
 	let { label, nav, foot, children }: {
 		/** What the sidebar holds, for the button and a screen reader: "Views and accounts". */
