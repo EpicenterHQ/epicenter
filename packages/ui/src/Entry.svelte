@@ -14,8 +14,8 @@
 	import type { Snippet } from 'svelte';
 	import { getContext } from 'svelte';
 	import Avatar from './Avatar.svelte';
-	import { streamContextKey, type StreamContext } from './stream-context.ts';
-	import { ago, clock, moment, type When } from './when.ts';
+	import { streamContextKey, type StreamContext } from './stream-context.js';
+	import { ago, clock, moment, type When } from './when.js';
 
 	let { mine = false, wide = false, who, sub, when, avatar, href, images = [], status, value, above, below, children }: {
 		/** Yours: on the right, in the app's colour. */

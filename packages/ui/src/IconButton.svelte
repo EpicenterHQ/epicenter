@@ -22,7 +22,7 @@
 <script lang="ts">
 	import { mergeProps, Tooltip } from "bits-ui";
 	import Button from "./Button.svelte";
-	import { cn } from "./utils.ts";
+	import { cn } from "./utils.js";
 
 	let {
 		label,

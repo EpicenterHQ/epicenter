@@ -6,9 +6,9 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { setField } from './field-context.ts';
+	import { setField } from './field-context.js';
 	import State from './State.svelte';
-	import { cn } from './utils.ts';
+	import { cn } from './utils.js';
 
 	let {
 		label,

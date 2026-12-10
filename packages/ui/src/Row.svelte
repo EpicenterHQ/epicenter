@@ -16,9 +16,9 @@
 	import Button, { type ButtonProps } from './Button.svelte';
 	import Checkbox from './Checkbox.svelte';
 	import { getContext } from 'svelte';
-	import { cn } from './utils.ts';
-	import { listContextKey, type ListContext } from './list-context.ts';
-	import { brief, moment, type When } from './when.ts';
+	import { cn } from './utils.js';
+	import { listContextKey, type ListContext } from './list-context.js';
+	import { brief, moment, type When } from './when.js';
 
 	let {
 		open = false,

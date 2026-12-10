@@ -6,8 +6,8 @@
 -->
 <script lang="ts">
 	import { RadioGroup } from 'bits-ui';
-	import { getField } from './field-context.ts';
-	import { cn } from './utils.ts';
+	import { getField } from './field-context.js';
+	import { cn } from './utils.js';
 
 	let {
 		label,

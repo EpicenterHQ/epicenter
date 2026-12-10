@@ -8,7 +8,7 @@
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import { Select } from 'bits-ui';
 	import type { Component } from 'svelte';
-	import { cn } from './utils.ts';
+	import { cn } from './utils.js';
 
 	let {
 		label,
