@@ -46,9 +46,10 @@ Use the part and delete the hand-made version. When reworking an old
 screen, don't carry its classes over line by line: it shows what the person
 needs, not how to build it.
 
-An app's own colors are set in its own stylesheet. A theme in
-`@epicenter/ui` is shared by every app that wears it, so changing one is
-the user's call.
+An app imports `@epicenter/ui/theme.css` and sets `--hue`, `--tint` and its
+primaries in its own stylesheet. Keep the same tint in light and dark.
+Page colours come from the package's formulas; do not hand-write surfaces
+or introduce named themes. Changing the shared rule is the user's call.
 
 ## When the parts run out
 

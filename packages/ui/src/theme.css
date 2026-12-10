@@ -1,0 +1,40 @@
+/*
+  One page palette. Apps supply --hue (0 to 360), --tint (0 to 1),
+  --primary and --primary-foreground. Tint is shared by light and dark.
+*/
+@import "./app.css";
+
+@layer palette {
+	:root {
+		--background: oklch(
+			calc(0.965 - 0.045 * var(--tint)) calc(0.037 * var(--tint)) var(--hue)
+		);
+		--card: oklch(
+			calc(1 - 0.045 * var(--tint)) calc(0.02 * var(--tint)) var(--hue)
+		);
+		--secondary: oklch(
+			calc(0.93 - 0.055 * var(--tint)) calc(0.052 * var(--tint)) var(--hue)
+		);
+		--muted: oklch(
+			calc(0.93 - 0.045 * var(--tint)) calc(0.046 * var(--tint)) var(--hue)
+		);
+		--foreground: oklch(
+			calc(0.22 - 0.02 * var(--tint)) calc(0.03 * var(--tint)) var(--hue)
+		);
+		--muted-foreground: oklch(
+			calc(0.44 - 0.08 * var(--tint)) calc(0.06 * var(--tint)) var(--hue)
+		);
+		--border: oklch(
+			calc(0.85 - 0.06 * var(--tint)) calc(0.062 * var(--tint)) var(--hue)
+		);
+	}
+	.dark {
+		--background: oklch(0.239 calc(0.037 * var(--tint)) var(--hue));
+		--card: oklch(0.285 calc(0.044 * var(--tint)) var(--hue));
+		--secondary: oklch(0.366 calc(0.059 * var(--tint)) var(--hue));
+		--muted: oklch(0.341 calc(0.051 * var(--tint)) var(--hue));
+		--foreground: oklch(0.965 calc(0.015 * var(--tint)) var(--hue));
+		--muted-foreground: oklch(0.87 calc(0.037 * var(--tint)) var(--hue));
+		--border: oklch(0.466 calc(0.074 * var(--tint)) var(--hue));
+	}
+}

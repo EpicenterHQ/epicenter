@@ -10,7 +10,7 @@ with it.
 | Path | What it is |
 | --- | --- |
 | `app.css` | The contract every app's stylesheet ends up importing: Tailwind, the fonts, the nine colour names every control reads (unfilled), the status colours and `controls.css` |
-| `themes/` | The looks an app can wear: `plain`, `paper`, `coloured`. Each imports `app.css`, fills the page's seven colours in light and dark, and names its blanks at the top |
+| `theme.css` | The page's seven colours, calculated from the app's `--hue` and `--tint` in light and dark; imports `app.css` |
 | `controls.css` | The control language: how a button, a text box and a tick box look and move in every state, the mark beside an app's name, the group heading (`group-label`) and a toast's action button |
 | `Button`, `IconButton`, `ToggleGroup` | Things you press. `Button` holds words and has four variants: `primary` is raised (`key`), for the main action of what you're looking at; `default`, left out, is a faint tint (`flat flat-tint`); `plain` is bare (`flat`); `danger` is a pale red pill (`flat flat-danger`). `pending` disables it, marks it busy and shows a spinner in place of its icon; its words stay the caller's ("Adding…"). `IconButton` holds one icon, bare or `primary`, and names it in a tooltip. A flat button is filled with the app's colour, thinned, while it is on. A two-way switch, `<ToggleGroup label="Show as" options={…} bind:value />`, is a `groove` whose chosen side is filled with the app's colour; one side is always chosen |
 | `Input`, `Textarea`, `Select` | Things you fill. `field` is hollow while empty and level once it holds something. `Select` is one tag: `<Select label="Model" options={…} bind:value />`, its pill showing the chosen option's label |
@@ -57,32 +57,42 @@ A screen imports every part from one place:
 The app's stylesheet starts with a theme and its own markup:
 
 ```css
-@import "@epicenter/ui/themes/paper.css";
+@import "@epicenter/ui/theme.css";
 @source ".";
-:root { --primary: oklch(0.55 0.2 250); --primary-foreground: white; }
+:root {
+  --hue: 56;
+  --tint: 0.12;
+  --primary: oklch(0.55 0.2 250);
+  --primary-foreground: white;
+}
+.dark {
+  --primary: oklch(0.8 0.1 250);
+  --primary-foreground: oklch(0.22 0.025 250);
+}
 ```
 
 The theme brings Tailwind, the fonts and the control look, and tells
 Tailwind to read the package's own files, so the parts' classes are always
-built. `@source "."` adds the app's. An app tuned throughout imports
-`@epicenter/ui/app.css` instead and sets all nine colours.
+built. `@source "."` adds the app's. Every app uses this palette and supplies
+its hue, tint and primaries. The lower-level `app.css` remains the contract
+that `theme.css` imports.
 
 | Export | What it is |
 | --- | --- |
 | `@epicenter/ui` | Every part and helper, from `dist/index.js` with `dist/index.d.ts` |
 | `@epicenter/ui/app.css` | The contract: Tailwind, fonts, the nine colour names (unfilled), controls |
-| `@epicenter/ui/themes/plain.css`, `paper.css`, `coloured.css` | A look that fills the contract and leaves the app its blanks |
+| `@epicenter/ui/theme.css` | The one palette: seven page colours from hue and tint |
 
 Nothing else is exported, so no app depends on a file's place inside the
 package. Svelte, Tailwind, `svelte-sonner` and `mode-watcher` are peers:
 the app owns the one copy that the parts and the app share (one toast
 queue, one light-or-dark setting).
 
-Below the theme the app fills its blanks (its colour, `--primary` and
-`--primary-foreground`, and a `--hue` for `coloured`), may set its second
-colour (`--second`, the ink unless it names one), and may set any other
-colour, which wins over the theme. A screen says what a thing is, a `Row`,
-a `State`, a `type-title`, and adds layout only: width, margins, gaps,
+Below the theme the app sets `--hue` (0 to 360) and `--tint` (0 to 1),
+and `--primary` and `--primary-foreground` in light and dark. It may set a
+second accent (`--second`, the ink unless supplied). Page colours come
+from the shared formulas. A screen says what a thing is, a `Row`, a
+`State`, a `type-title`, and adds layout only: width, margins, gaps,
 position. It never picks a size, colour, weight or corner.
 
 Most screens arrange the four blocks (List, Stream, Page, Bar) in one of
@@ -130,6 +140,19 @@ UIs, then publish that same file under the core release rules. Packing or
 merging a PR does not publish it.
 
 ## Decisions
+
+- **Every page palette comes from hue and tint.** Hue picks the app's colour;
+  tint says how much of it the page holds, from neutral at 0 to fully tinted
+  at 1. The same tint in light and dark preserves the app's identity when
+  the mode changes. `theme.css` interpolates light lightness and chroma;
+  dark lightness is fixed and only chroma scales. Full-tint light background
+  drops to L .92 because near-white cannot hold that chroma at every hue
+  inside sRGB. One dark lightness for every app keeps the approved charcoal
+  background, including Mail. Apps still supply their primaries.
+  `theme.test.ts` reads the shipped formulas and checks sRGB gamut and at
+  least 6.3:1 text contrast at every 5° hue and .05 tint step in both modes.
+  Refused: three named themes, per-app surface colours, and a second knob
+  for dark lightness.
 
 - **Consumers use built `dist/` files, and packing builds them first.**
   `@sveltejs/package` removes TypeScript and emits declarations; internal
@@ -296,7 +319,7 @@ merging a PR does not publish it.
   for it** (2026-12-09). The folder per part, its `index.ts` and the
   `<part>` import were shadcn's install layout; an app wrote up to ten
   import lines for one screen. `package.json` exports only the index, the
-  contract and the themes, so a deep import fails, and marks the package
+  contract and the palette, so a deep import fails, and marks the package
   free of side effects but for its stylesheets, so a
   screen's bundle leaves out the parts it does not use: without it the
   design preview loaded `Toaster`, whose `mode-watcher` reads
@@ -378,7 +401,7 @@ merging a PR does not publish it.
   release rules as [`@epicenter/core`](../core/README.md#releases): a home
   takes the file `bun pm pack` made, in its `vendor/`, and npm gets those
   bytes only after that home has run them. A change to a part is made here.
-  The palette stays in each app, which is what makes Mail look like Mail.
+  Each app supplies its hue, tint and primaries, which make Mail look like Mail.
   Refused: a registry; restyling through the theme alone, which can change
   a colour but not depth, movement or a box that fills as you type; and
   restyling from outside with `data-slot` selectors, which cannot tell one
