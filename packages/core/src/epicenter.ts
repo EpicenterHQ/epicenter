@@ -13,7 +13,7 @@
  * (`epicenter flights daily`), the MCP tool prefix (`flights_daily`) and the
  * route (`/actions/flights/daily`).
  */
-import type { Action } from './action.ts';
+import type { Action } from './action.js';
 
 /** An app as its function returns it: what it is for, and each action under its name. */
 export type App = {

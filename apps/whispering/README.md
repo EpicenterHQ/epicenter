@@ -10,6 +10,7 @@ can open.
 Run the desktop app from the repository root:
 
 ```bash
+bun run --filter './packages/*' build
 bun dev:whispering:desktop
 ```
 

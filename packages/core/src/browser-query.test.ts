@@ -5,14 +5,14 @@ import { join } from 'node:path';
 import { CancelledError, QueryClient } from '@tanstack/query-core';
 import { runMutation, runQuery } from 'wellcrafted/query';
 import { Err, Ok } from 'wellcrafted/result';
-import { defineAction } from './action.ts';
-import { ActionError } from './answer.ts';
-import { connect } from './browser.ts';
-import { programOf } from './command/program.ts';
-import { createHandler } from './command/serve.ts';
-import { defineData } from './data.ts';
-import { defineEpicenter } from './epicenter.ts';
-import { field } from './field.ts';
+import { defineAction } from './action.js';
+import { ActionError } from './answer.js';
+import { connect } from './browser.js';
+import { programOf } from './command/program.js';
+import { createHandler } from './command/serve.js';
+import { defineData } from './data.js';
+import { defineEpicenter } from './epicenter.js';
+import { field } from './field.js';
 
 const folder = await mkdtemp(join(tmpdir(), 'epicenter-query-'));
 const data = defineData(folder, {

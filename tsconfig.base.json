@@ -8,9 +8,9 @@
 		// Each package opts in explicitly via `"types": ["bun"]` or `["node"]`.
 		"types": [],
 
-		// Modules: packages are source-only by default and consumed by Bun or a
-		// bundler. The externally bundled app SDK closure emits from its own
-		// build configs. `module: preserve` implies `moduleResolution: bundler`;
+		// Modules: workspace development uses Bun or bundlers. Published packages
+		// (@epicenter/core and @epicenter/ui) emit dist/ with their own build
+		// configs. `module: preserve` implies `moduleResolution: bundler`;
 		// the pair is kept explicit for readability.
 		"module": "preserve",
 		"moduleResolution": "bundler",
@@ -20,7 +20,7 @@
 		// JavaScript Support
 		"allowJs": true,
 
-		// Emit: type-check only; Bun and bundlers handle transpilation.
+		// Emit: type-check by default; published packages override this to build.
 		"noEmit": true,
 
 		// Interop

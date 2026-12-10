@@ -20,9 +20,9 @@ import {
 	isResult,
 	type NotStarted,
 	type Unreachable,
-} from './answer.ts';
-import type { ObjectSchema } from './field.ts';
-import { isPlainObject, parseJson } from './json.ts';
+} from './answer.js';
+import type { ObjectSchema } from './field.js';
+import { isPlainObject, parseJson } from './json.js';
 
 /**
  * The header a request from the command names its home in: the home's real

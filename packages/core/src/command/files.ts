@@ -5,7 +5,7 @@
 
 import { readdir, realpath, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
-import { within } from './program.ts';
+import { within } from './program.js';
 
 /**
  * Whether a path may be shown. No name in it starts with a dot, which hides

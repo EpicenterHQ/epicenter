@@ -10,10 +10,10 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Listing } from '../call.ts';
+import type { Listing } from '../call.js';
 
 const cli = new URL('./bin.ts', import.meta.url).pathname;
-const app = import.meta.resolve('../index.ts');
+const app = import.meta.resolve('../index.js');
 const pending: Array<{
 	child: ReturnType<typeof Bun.spawn>;
 	stderr: Promise<string>;

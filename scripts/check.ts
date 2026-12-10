@@ -12,6 +12,8 @@ import { $ } from 'bun';
 
 // Errors fail the gate; warnings do not. GitHub Actions gets annotations.
 const reporter = process.env.GITHUB_ACTIONS ? ['--reporter=github'] : [];
+// Consumers resolve published packages through their built exports.
+await $`bun run --filter './packages/*' build`;
 await $`bun x biome lint --diagnostic-level=error ${reporter}`;
 await $`bun run typecheck`;
 await $`bun run test`;

@@ -10,7 +10,7 @@
  * would go stale across a restart. The flags apply only when this file is
  * run as a program; `bun <this file> serve` must pass them itself.
  */
-import { runCli } from './cli.ts';
+import { runCli } from './cli.js';
 
 void runCli(Bun.argv.slice(2)).then((code) => {
 	process.exitCode = code;

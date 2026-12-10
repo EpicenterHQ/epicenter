@@ -1,8 +1,8 @@
 import { afterEach, expect, test } from 'bun:test';
 import { createServer, type Server } from 'node:net';
 import { expectErr, expectOk } from 'wellcrafted/testing';
-import { fetchServe } from '../call.ts';
-import { restartServe } from './cli.ts';
+import { fetchServe } from '../call.js';
+import { restartServe } from './cli.js';
 
 const servers: Server[] = [];
 afterEach(() => {

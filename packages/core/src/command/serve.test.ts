@@ -15,13 +15,13 @@ import { pipeline, Readable } from 'node:stream';
 import { createGunzip } from 'node:zlib';
 import { Type } from 'typebox';
 import { Err, Ok } from 'wellcrafted/result';
-import { defineAction, type Update } from '../action.ts';
-import { postAction } from '../call.ts';
-import { defineData } from '../data.ts';
-import { defineEpicenter } from '../epicenter.ts';
-import { field } from '../field.ts';
-import { programOf } from './program.ts';
-import { createHandler, serveHome } from './serve.ts';
+import { defineAction, type Update } from '../action.js';
+import { postAction } from '../call.js';
+import { defineData } from '../data.js';
+import { defineEpicenter } from '../epicenter.js';
+import { field } from '../field.js';
+import { programOf } from './program.js';
+import { createHandler, serveHome } from './serve.js';
 
 const homes: string[] = [];
 afterEach(async () => {

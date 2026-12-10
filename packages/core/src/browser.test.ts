@@ -3,14 +3,14 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Err, Ok } from 'wellcrafted/result';
-import { defineAction, type Update } from './action.ts';
-import { ActionError } from './answer.ts';
-import { connect } from './browser.ts';
-import { programOf } from './command/program.ts';
-import { createHandler } from './command/serve.ts';
-import { defineData } from './data.ts';
-import { defineEpicenter } from './epicenter.ts';
-import { field } from './field.ts';
+import { defineAction, type Update } from './action.js';
+import { ActionError } from './answer.js';
+import { connect } from './browser.js';
+import { programOf } from './command/program.js';
+import { createHandler } from './command/serve.js';
+import { defineData } from './data.js';
+import { defineEpicenter } from './epicenter.js';
+import { field } from './field.js';
 
 /** A home's epicenter.ts, as one module would write it. */
 const folder = await mkdtemp(join(tmpdir(), 'epicenter-client-'));

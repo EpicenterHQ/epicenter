@@ -17,7 +17,7 @@ import {
 	type Answer,
 	type NotStarted,
 	type Unreachable,
-} from '../answer.ts';
+} from '../answer.js';
 import {
 	type AppListing,
 	actionPath,
@@ -30,10 +30,10 @@ import {
 	type Restart,
 	type ScheduleListing,
 	statusFailed,
-} from '../call.ts';
-import { isName } from '../name.ts';
-import { findHome, type Home } from './home.ts';
-import { printAnswer, writeErr } from './output.ts';
+} from '../call.js';
+import { isName } from '../name.js';
+import { findHome, type Home } from './home.js';
+import { printAnswer, writeErr } from './output.js';
 
 const HELP = `epicenter                          every app in this home
 epicenter <app>                    what an app can do
@@ -250,10 +250,10 @@ async function runCommand(words: string[]): Promise<Answer> {
 		if (error) return Err(error);
 		if (action === 'restart') return restartServe(home);
 		if (action === 'check') {
-			const { checkHome } = await import('./restart.ts');
+			const { checkHome } = await import('./restart.js');
 			return checkHome(home);
 		}
-		const { serveHome } = await import('./serve.ts');
+		const { serveHome } = await import('./serve.js');
 		return serveHome(home);
 	}
 	if (app !== undefined && !isName(app))

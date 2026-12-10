@@ -657,6 +657,24 @@ a rule here in the same pull request as the code.
 
 ### Releases
 
+The next core release is **0.3.0**: core ships JavaScript and declarations in
+`dist/`, including `dist/command/bin.js` for service jobs that name the CLI
+file directly. The package exports and installed `epicenter` command keep
+their names. Workspace consumers build the packages before running; core's
+tests run from `src/` only. This raises the middle number because source-path
+launchers and workspace setup must change.
+
+- **Both published packages, `@epicenter/core` and `@epicenter/ui`, export
+  built `dist/` files, and `prepack` builds them first.** Core's TypeScript
+  compiler emits JavaScript, declarations and their maps; UI's Svelte
+  packager also emits its components and CSS. Internal module imports use
+  `.js`, so declarations work with ordinary strict TypeScript settings,
+  including exact optional properties, without allowing `.ts` imports.
+  Workspace consumers build first and use the same exports as a packed
+  release. Tests run from source and no test output ships.
+  Refused: exporting raw TypeScript and making every consumer configure
+  source transpilation; packing stale build output.
+
 - **A release that makes any Epicenter change something to keep working
   raises the middle number; every other release raises the last.** Before
   1.0 a version is `0.x.y`. A removed or renamed export, a changed action

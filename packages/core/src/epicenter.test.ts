@@ -3,10 +3,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Ok } from 'wellcrafted/result';
-import { defineAction } from './action.ts';
-import { programOf } from './command/program.ts';
-import { defineEpicenter } from './epicenter.ts';
-import { field } from './field.ts';
+import { defineAction } from './action.js';
+import { programOf } from './command/program.js';
+import { defineEpicenter } from './epicenter.js';
+import { field } from './field.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'epicenter-program-'));
 afterAll(() => rmSync(folder, { recursive: true, force: true }));

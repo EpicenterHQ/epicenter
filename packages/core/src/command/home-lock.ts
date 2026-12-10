@@ -2,7 +2,7 @@ import { Database, SQLiteError } from 'bun:sqlite';
 import { join } from 'node:path';
 import { extractErrorMessage } from 'wellcrafted/error';
 import { Ok } from 'wellcrafted/result';
-import { ActionError } from '../answer.ts';
+import { ActionError } from '../answer.js';
 
 /** Keep the write transaction open in a dedicated database until serve exits. */
 export function lockHome(state: string) {

@@ -20,11 +20,11 @@
  */
 import type { Static, TObject } from 'typebox';
 import type { Result } from 'wellcrafted/result';
-import type { Exists, Misfit, Missing, PublicError } from './answer.ts';
-import type { Fields, Flat, OptionalKeys } from './field.ts';
-import { isFieldKey } from './markdown.ts';
-import { isName, NAME_RULE } from './name.ts';
-import { createHandle } from './records.ts';
+import type { Exists, Misfit, Missing, PublicError } from './answer.js';
+import type { Fields, Flat, OptionalKeys } from './field.js';
+import { isFieldKey } from './markdown.js';
+import { isName, NAME_RULE } from './name.js';
+import { createHandle } from './records.js';
 
 /**
  * One data key: what one of its records is, as a noun ("trip idea"), and

@@ -154,15 +154,11 @@ merging a PR does not publish it.
   Refused: three named themes, per-app surface colours, and a second knob
   for dark lightness.
 
-- **Consumers use built `dist/` files, and packing builds them first.**
-  `@sveltejs/package` removes TypeScript and emits declarations; internal
-  imports use `.js` so those declarations work with an ordinary app's
-  TypeScript settings. The CSS stays beside the shipped components so
-  Tailwind's relative `@source` still finds them. Workspace consumers build
-  before running and use the same exports as the packed release.
-  Refused: publishing raw TypeScript, which breaks Vite's dependency
-  optimizer on `.svelte.ts` and requires consumers to allow `.ts` imports;
-  asking each app to exclude this package from dependency optimization.
+- **The [published-package rule](../core/README.md#releases) governs UI's
+  build and pack too.** `@sveltejs/package` removes TypeScript and emits
+  declarations. The CSS stays beside the shipped components so Tailwind's
+  relative `@source` still finds them.
+  Refused: asking each app to exclude this package from dependency optimization.
 
 - **A screen is dense, quiet and truthful** (2026-12-09). Product screens are
   operational: they stand out by fitting the work, through hierarchy, words

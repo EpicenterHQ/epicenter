@@ -9,6 +9,10 @@
 		".": {
 			"entry": ["scripts/*.ts", ".agents/skills/*/scripts/*.ts"]
 		},
+		"packages/core": {
+			// Published exports point at dist/; audit the source entry points.
+			"entry": ["src/index.ts", "src/browser.ts", "src/**/*.test.ts"]
+		},
 		"apps/whispering": {
 			// Generated from Rust (`src-tauri/src/recordings.rs`): Specta exports a
 			// type as read, as written, and as both, and the app uses the first.

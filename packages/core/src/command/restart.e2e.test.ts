@@ -15,8 +15,8 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import type { Listing, Restart } from '../call.ts';
-import { checkProgram } from './restart.ts';
+import type { Listing, Restart } from '../call.js';
+import { checkProgram } from './restart.js';
 
 setDefaultTimeout(60_000);
 

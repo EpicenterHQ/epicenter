@@ -12,8 +12,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Err, Ok } from 'wellcrafted/result';
 import { expectErr } from 'wellcrafted/testing';
-import { defineData } from './data.ts';
-import { field } from './field.ts';
+import { defineData } from './data.js';
+import { field } from './field.js';
 
 const homes: string[] = [];
 afterEach(async () => {

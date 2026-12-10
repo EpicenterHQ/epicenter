@@ -21,7 +21,8 @@ here. Run everything from the repository root.
 | `:desktop` | the native Tauri window of the same app |
 | `:remote` | wraps Infisical's `prod` environment; a production admin operation |
 
-`check` is the local merge gate and the one step CI runs. It is a script here
+`check` builds the published packages before checking their consumers.
+It is the local merge gate and the one step CI runs. It is a script here
 that calls other root scripts in order; add or remove a check in
 `scripts/check.ts`.
 
@@ -38,6 +39,11 @@ that calls other root scripts in order; add or remove a check in
 
 ## Decisions
 
+- **The merge check builds published packages before checking their consumers.**
+  Their exports point at `dist/` in the workspace as well as in a tarball, so
+  a fresh checkout needs those files before typechecking or running tests.
+  Knip audits the source entry points behind those exports.
+  Refused: letting checks depend on build output left by a previous run.
 - **Shared dependency pins live only in `workspaces.catalog`.**
   `check:catalog-pins` accepts an exact, caret or tilde semver version, including
   prerelease and build identifiers. Frozen installs keep those ranges locked

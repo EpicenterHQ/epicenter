@@ -15,6 +15,7 @@ its [README](apps/whispering/README.md) covers the app.
    cd epicenter
    git remote add upstream https://github.com/EpicenterHQ/epicenter.git
    bun install
+   bun run --filter './packages/*' build
    ```
 
 3. Start an app from the repository root. `bun run` with no arguments lists
