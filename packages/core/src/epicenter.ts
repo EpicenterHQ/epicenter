@@ -9,10 +9,11 @@
  * ```
  *
  * An app is a function of what it uses that returns its description, its
- * actions and, when it has a UI, its `ui` folder. Its name is its key in `apps`: the command word
- * (`epicenter flights daily`), the MCP tool prefix (`flights_daily`) and the
- * route (`/actions/flights/daily`).
+ * actions and, when it has a UI, its `ui` page. Its name is its key in
+ * `apps`: the command word (`epicenter flights daily`), the MCP tool prefix
+ * (`flights_daily`) and the route (`/actions/flights/daily`).
  */
+import type { HTMLBundle } from 'bun';
 import type { Action } from './action.js';
 
 /** An app as its function returns it: what it is for, and each action under its name. */
@@ -20,17 +21,19 @@ export type App = {
 	readonly description: string;
 	readonly actions: { readonly [name: string]: Action };
 	/**
-	 * The folder of the app's built UI, as an absolute path, which serve
-	 * answers at `/apps/<app>/`. A page there may call every action in the
-	 * home, so only a folder the owner's build writes belongs here; serve
-	 * refuses the home itself and anything in or around its `data/`. An app
-	 * without one has no UI.
+	 * The app's UI: its `index.html`, imported. `epicenter build` builds the
+	 * page's folder with Vite into `.epicenter/ui/<app>/`, and serve answers
+	 * that build at `/apps/<app>/`. A page there may call every action in the
+	 * home, so naming one is a grant; serve refuses a page whose folder is
+	 * the home or in or around its `data/`. An app without one has no UI.
 	 *
 	 * ```ts
-	 * return { description, actions, ui: join(import.meta.dir, 'ui/dist') };
+	 * import page from './ui/index.html';
+	 *
+	 * return { description, actions, ui: page };
 	 * ```
 	 */
-	readonly ui?: string;
+	readonly ui?: HTMLBundle;
 };
 
 /** One scheduled call, with the input of its named action. */
@@ -62,11 +65,11 @@ export type Epicenter<TApps extends Record<string, App> = Record<string, App>> =
 
 /**
  * Define a home's program from its apps. Serve checks the names when it
- * loads the program; an app named `serve`, the command's own word, is
- * refused by the type.
+ * loads the program; an app named `serve` or `build`, the command's own
+ * words, is refused by the type.
  */
 export const defineEpicenter = <
-	const TApps extends Record<string, App> & { serve?: never },
+	const TApps extends Record<string, App> & { serve?: never; build?: never },
 >({
 	apps,
 	schedules,

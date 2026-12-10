@@ -39,12 +39,19 @@
 		"wellcrafted": "catalog:"
 	},
 	"peerDependencies": {
-		"@tanstack/query-core": "^5.102.0"
+		"@tanstack/query-core": "^5.102.0",
+		"vite": "^8.0.0"
+	},
+	"peerDependenciesMeta": {
+		"vite": {
+			"optional": true
+		}
 	},
 	"devDependencies": {
 		"@tanstack/query-core": "catalog:",
 		"@types/bun": "catalog:",
-		"typescript": "catalog:"
+		"typescript": "catalog:",
+		"vite": "catalog:"
 	},
 	"publishConfig": {
 		"access": "public"

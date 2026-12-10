@@ -62,6 +62,13 @@ export function prepareEpicenter(home: string) {
 }
 
 /**
+ * Where `epicenter build` puts `app`'s UI in `home`, and serve answers
+ * `/apps/<app>/` from: `.epicenter/ui/<app>/`.
+ */
+export const builtUi = (home: string, app: string) =>
+	join(home, '.epicenter', 'ui', app);
+
+/**
  * Replace the file at `path` all at once, making its folder, so a reader or a
  * crash never finds half a file. Node's `writeFileSync` can leave one.
  *

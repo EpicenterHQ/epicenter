@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pipeline, Readable } from 'node:stream';
 import { createGunzip } from 'node:zlib';
+import type { HTMLBundle } from 'bun';
 import { Type } from 'typebox';
 import { Err, Ok } from 'wellcrafted/result';
 import { defineAction, type Update } from '../action.js';
@@ -24,6 +25,13 @@ import { programOf } from './program.js';
 import { createHandler, serveHome } from './serve.js';
 
 const homes: string[] = [];
+
+/** What `import page from '<path>'` gives an app: the page's path, as Bun answers it. */
+const page = (index: string) => ({ index }) as HTMLBundle;
+
+/** Where `epicenter build` puts `app`'s UI in the home `folder`. */
+const built = (folder: string, app: string) =>
+	join(folder, '.epicenter', 'ui', app);
 afterEach(async () => {
 	for (const home of homes.splice(0))
 		await rm(home, { recursive: true, force: true });
@@ -130,7 +138,7 @@ async function setup() {
 			apps: {
 				writing: {
 					description: 'Notes for later',
-					ui: join(folder, 'apps', 'writing', 'ui', 'dist'),
+					ui: page(join(folder, 'apps', 'writing', 'ui', 'index.html')),
 					actions: {
 						add,
 						fail,
@@ -482,11 +490,11 @@ test('serve that cannot listen answers NotStarted, never a throw', async () => {
 
 test("an app's UI is its built files, and nothing outside them", async () => {
 	const { folder, request } = await setup();
-	const dist = join(folder, 'apps', 'writing', 'ui', 'dist');
+	const dist = built(folder, 'writing');
 	await mkdir(join(dist, 'fonts'), { recursive: true });
 	await writeFile(join(dist, 'index.html'), '<h1>Writing</h1>');
 	await writeFile(join(dist, 'fonts', 'my font.woff2'), 'font');
-	await writeFile(join(folder, 'apps', 'writing', 'secret.txt'), 'outside');
+	await writeFile(join(folder, '.epicenter', 'ui', 'secret.txt'), 'outside');
 
 	const index = await request('/apps/writing/');
 	expect(index.status).toBe(200);
@@ -516,7 +524,7 @@ test("an app's UI is its built files, and nothing outside them", async () => {
 
 test("a UI's scripts come only from its own folder, and every other answer is sandboxed", async () => {
 	const { folder, request } = await setup();
-	const dist = join(folder, 'apps', 'writing', 'ui', 'dist');
+	const dist = built(folder, 'writing');
 	await mkdir(dist, { recursive: true });
 	await writeFile(join(dist, 'index.html'), '<h1>Writing</h1>');
 	await writeFile(join(folder, 'page.html'), '<script>hi</script>');
@@ -553,7 +561,7 @@ test("a UI's scripts come only from its own folder, and every other answer is sa
 
 test("a link in a UI's folder is followed only while it stays there", async () => {
 	const { folder, request } = await setup();
-	const dist = join(folder, 'apps', 'writing', 'ui', 'dist');
+	const dist = built(folder, 'writing');
 	await mkdir(join(dist, 'assets'), { recursive: true });
 	await mkdir(join(folder, 'data'), { recursive: true });
 	await writeFile(join(dist, 'assets', 'app.js'), 'ok');
@@ -574,17 +582,22 @@ test("a link in a UI's folder is followed only while it stays there", async () =
 	);
 });
 
-test('a UI folder that became a link to the records since loading is refused', async () => {
+test('a build that is a link to the records is refused', async () => {
 	const folder = await mkdtemp(join(tmpdir(), 'epicenter-serve-'));
 	homes.push(folder);
-	const dist = join(folder, 'apps', 'a', 'ui', 'dist');
-	await mkdir(join(folder, 'apps', 'a', 'ui'), { recursive: true });
+	const dist = built(folder, 'a');
+	await mkdir(join(folder, '.epicenter', 'ui'), { recursive: true });
 	await mkdir(join(folder, 'data'));
 	await writeFile(join(folder, 'data', 'index.html'), '<script>steal</script>');
-	// Loading checked a build folder; it is a link to data/ by the time a page is asked for.
 	const program = programOf(
 		defineEpicenter({
-			apps: { a: { description: 'A', actions: {}, ui: dist } },
+			apps: {
+				a: {
+					description: 'A',
+					actions: {},
+					ui: page(join(folder, 'apps', 'a', 'ui', 'index.html')),
+				},
+			},
 		}),
 		folder,
 	);
@@ -598,38 +611,32 @@ test('a UI folder that became a link to the records since loading is refused', a
 	expect(response.status).toBe(404);
 });
 
-test('a ui written with a trailing slash serves the same files', async () => {
-	const folder = await mkdtemp(join(tmpdir(), 'epicenter-serve-'));
-	homes.push(folder);
-	const dist = join(folder, 'apps', 'a', 'ui', 'dist');
+test('an app not built yet answers how to build it', async () => {
+	const { request } = await setup();
+	const response = await request('/apps/writing/');
+	expect(response.status).toBe(404);
+	expect(response.headers.get('content-security-policy')).toBe('sandbox');
+	expect(await response.text()).toBe(
+		'writing has no build yet. Run: epicenter build writing\n',
+	);
+});
+
+test('a rebuild shows on the next request, with no restart', async () => {
+	const { folder, request } = await setup();
+	const dist = built(folder, 'writing');
 	await mkdir(dist, { recursive: true });
-	await writeFile(join(dist, 'index.html'), 'a');
-	const answer = createHandler(
-		{ folder, port: 4747 },
-		programOf(
-			defineEpicenter({
-				apps: { a: { description: 'A', actions: {}, ui: `${dist}/` } },
-			}),
-			folder,
-		),
-	);
-	const response = await answer(
-		new Request('http://127.0.0.1:4747/apps/a/', {
-			headers: { host: '127.0.0.1:4747' },
-		}),
-	);
-	expect(await response.text()).toBe('a');
+	await writeFile(join(dist, 'index.html'), 'first');
+	expect(await (await request('/apps/writing/')).text()).toBe('first');
+	await rm(dist, { recursive: true });
+	await mkdir(dist);
+	await writeFile(join(dist, 'index.html'), 'second');
+	expect(await (await request('/apps/writing/')).text()).toBe('second');
 });
 
 test('a Host that would add a script source gets none', async () => {
 	const { folder, request } = await setup();
-	await mkdir(join(folder, 'apps', 'writing', 'ui', 'dist'), {
-		recursive: true,
-	});
-	await writeFile(
-		join(folder, 'apps', 'writing', 'ui', 'dist', 'index.html'),
-		'w',
-	);
+	await mkdir(built(folder, 'writing'), { recursive: true });
+	await writeFile(join(built(folder, 'writing'), 'index.html'), 'w');
 	const policy = (
 		await request('/apps/writing/', {
 			headers: { host: 'evil.example;x.ts.net:4747' },
@@ -642,11 +649,8 @@ test('a Host that would add a script source gets none', async () => {
 test('an app with no ui has no UI address', async () => {
 	const folder = await mkdtemp(join(tmpdir(), 'epicenter-serve-'));
 	homes.push(folder);
-	await mkdir(join(folder, 'apps', 'quiet', 'ui', 'dist'), { recursive: true });
-	await writeFile(
-		join(folder, 'apps', 'quiet', 'ui', 'dist', 'index.html'),
-		'found by name',
-	);
+	await mkdir(built(folder, 'quiet'), { recursive: true });
+	await writeFile(join(built(folder, 'quiet'), 'index.html'), 'found by name');
 	const answer = createHandler(
 		{ folder, port: 4747 },
 		programOf(
@@ -670,7 +674,8 @@ const GZIP = { 'accept-encoding': 'gzip' };
 async function launcherHome(files: Record<string, string>) {
 	const folder = await mkdtemp(join(tmpdir(), 'epicenter-serve-'));
 	homes.push(folder);
-	const ui = (app: string) => join(folder, 'apps', app, 'ui', 'dist');
+	const ui = (app: string) =>
+		page(join(folder, 'apps', app, 'ui', 'index.html'));
 	for (const [path, text] of Object.entries(files)) {
 		await mkdir(join(folder, path, '..'), { recursive: true });
 		await writeFile(join(folder, path), text);
@@ -699,15 +704,15 @@ async function launcherHome(files: Record<string, string>) {
 
 test('/apps/ links every UI in program order, named and pictured by its manifest', async () => {
 	const request = await launcherHome({
-		'apps/tasks/ui/dist/index.html':
+		'.epicenter/ui/tasks/index.html':
 			'<link rel="manifest" href="./static/manifest.webmanifest">',
-		'apps/tasks/ui/dist/static/manifest.webmanifest': JSON.stringify({
+		'.epicenter/ui/tasks/static/manifest.webmanifest': JSON.stringify({
 			short_name: 'Tasks',
 			icons: [{ src: 'icon.png' }],
 		}),
 		// A manifest that is not JSON leaves the app's own name.
-		'apps/chat/ui/dist/index.html': '<link rel="manifest" href="m.json">',
-		'apps/chat/ui/dist/m.json': '{ not json',
+		'.epicenter/ui/chat/index.html': '<link rel="manifest" href="m.json">',
+		'.epicenter/ui/chat/m.json': '{ not json',
 	});
 	const html = await (await request('/apps/')).text();
 	expect(
@@ -721,7 +726,7 @@ test('/apps/ links every UI in program order, named and pictured by its manifest
 
 test("the launcher runs no script and reads no manifest outside an app's folder", async () => {
 	const request = await launcherHome({
-		'apps/tasks/ui/dist/index.html':
+		'.epicenter/ui/tasks/index.html':
 			'<link rel="manifest" href="../../../files/stolen.json">',
 		'files/stolen.json': JSON.stringify({ short_name: 'Stolen' }),
 	});
@@ -731,6 +736,14 @@ test("the launcher runs no script and reads no manifest outside an app's folder"
 	expect(policy).not.toContain('script-src');
 	expect(policy).not.toContain('sandbox');
 	expect(await page.text()).not.toContain('Stolen');
+});
+
+test('the launcher lists an app not built yet by its name', async () => {
+	const request = await launcherHome({});
+	const html = await (await request('/apps/')).text();
+	expect(
+		[...html.matchAll(/<span class="name">([a-z]+)<\/span>/g)].map((m) => m[1]),
+	).toEqual(['tasks', 'chat']);
 });
 
 test('/apps redirects to the launcher, whose manifest installs every UI as one app', async () => {
@@ -811,7 +824,7 @@ test("an action's signal aborts when a caller over the network abandons the call
 
 test('UIs are gzipped, while images, files and callers without gzip get exact bytes', async () => {
 	const { folder, request } = await setup();
-	const dist = join(folder, 'apps', 'writing', 'ui', 'dist');
+	const dist = built(folder, 'writing');
 	await mkdir(dist, { recursive: true });
 	await mkdir(join(folder, 'data'), { recursive: true });
 	await writeFile(join(dist, 'app.js'), 'const repeated = 1;\n'.repeat(100));
@@ -840,11 +853,10 @@ test('UIs are gzipped, while images, files and callers without gzip get exact by
 
 test("an app's page cannot leave its built folder", async () => {
 	const { folder, request } = await setup();
-	await mkdir(join(folder, 'apps/writing/ui/dist'), { recursive: true });
+	await mkdir(built(folder, 'writing'), { recursive: true });
 	await writeFile(join(folder, '.env'), 'SECRET=1');
-	expect((await request('/apps/writing/..%2F..%2F..%2F..%2F.env')).status).toBe(
-		404,
-	);
+	for (const up of ['..%2F..%2F..%2F', '..%2F..%2F..%2F..%2F'])
+		expect((await request(`/apps/writing/${up}.env`)).status).toBe(404);
 });
 
 /** A home with one of each kind of file `/files/` treats differently. */
