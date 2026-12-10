@@ -15,7 +15,7 @@ knows: what matters most to them, who it’s for, what they’ve seen or
 remember. Make your best proposal anyway, then say what you couldn’t tell
 and ask, in a way they can answer quickly and roughly. When you’re torn
 between genuinely different readings, propose them side by side instead of
-picking one, as many as there really are, usually two or three. Reacting to
+picking one, as many as there really are. Reacting to
 concrete options is easier than explaining. Build the next version from
 their answer.
 
