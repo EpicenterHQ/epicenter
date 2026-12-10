@@ -44,3 +44,9 @@ that calls other root scripts in order; add or remove a check in
   a fresh checkout needs those files before typechecking or running tests.
   Knip audits the source entry points behind those exports.
   Refused: letting checks depend on build output left by a previous run.
+- **Shared dependency pins live only in `workspaces.catalog`.**
+  `check:catalog-pins` accepts an exact, caret or tilde semver version, including
+  prerelease and build identifiers. Frozen installs keep those ranges locked
+  until an intentional update. Refused: named catalogs and a top-level fallback,
+  which this repository does not use; a dist-tag blacklist, which misses new
+  tags such as `preview` and non-version specs such as `workspace:*`.
