@@ -71,7 +71,7 @@ async function fixture() {
 	await writeFile(
 		join(folder, 'epicenter.ts'),
 		`
-		import { appendFileSync } from 'node:fs';
+		import { appendFileSync, existsSync } from 'node:fs';
 		import { defineAction, defineData, defineEpicenter, field, Ok } from ${JSON.stringify(app)};
 		appendFileSync(${JSON.stringify(marker)}, 'imported\\n');
 		const data = defineData(import.meta.dir, {
@@ -88,6 +88,11 @@ async function fixture() {
 				return result.error ? result : Ok({ state: 'unfinished' });
 			},
 		});
+		const schema = daily.input;
+		Object.defineProperty(daily, 'input', { get() {
+			if (existsSync(${JSON.stringify(join(folder, 'break-input'))})) throw Error('input getter broke');
+			return schema;
+		} });
 		export default defineEpicenter({
 			apps: { flights: { description: 'Flights', actions: { daily } } },
 			schedules: { 'morning-flights': { cron: '0 8 * * *', action: ['flights', 'daily'], input: {} } },
@@ -282,4 +287,71 @@ test('a scheduled action error is on the runner line with its message and serve 
 	expect(stderr).toContain(
 		'"error":"Threw","message":"fixture action failure"',
 	);
+});
+
+test('a getter that throws after load answers and logs Threw over HTTP, MCP and a schedule', async () => {
+	const home = await fixture();
+	const listingUrl = await home.usePort();
+	const url = new URL('/', listingUrl);
+	await home.setTime('07:59:59');
+	const running = home.launch();
+	await home.list(listingUrl);
+	await writeFile(join(home.folder, 'break-input'), 'armed');
+	const http = await fetch(new URL('/actions/flights/daily', url), {
+		method: 'POST',
+		body: '{}',
+	});
+	const answer = JSON.parse((await http.text()).trim()).answer;
+	expect(answer).toEqual({
+		data: null,
+		error: { name: 'Threw', message: 'input getter broke' },
+	});
+	const mcp = await fetch(url, {
+		method: 'POST',
+		headers: {
+			'content-type': 'application/json',
+			accept: 'application/json, text/event-stream',
+		},
+		body: JSON.stringify({
+			jsonrpc: '2.0',
+			id: 1,
+			method: 'tools/call',
+			params: { name: 'flights_daily', arguments: {} },
+		}),
+	});
+	const called = (await mcp.json()) as {
+		result: { structuredContent: unknown; isError: boolean };
+	};
+	expect(called.result.structuredContent).toEqual(answer);
+	expect(called.result.isError).toBe(true);
+	await home.setTime('08:00:20');
+	await waitFor(async () =>
+		(await home.list(listingUrl)).schedules?.[0]?.nextRun ===
+		'2026-11-27T16:00:00.000Z'
+			? true
+			: undefined,
+	);
+	running.child.kill('SIGTERM');
+	expect(await running.child.exited).toBe(0);
+	const records = (await running.stderr)
+		.trim()
+		.split('\n')
+		.filter((line) => line.startsWith('{'))
+		.map((line) => JSON.parse(line));
+	const calls = records.filter(
+		(record) => record.message === 'action call ended',
+	);
+	expect(calls).toHaveLength(3);
+	for (const record of calls) {
+		expect(record.data).toMatchObject({
+			app: 'flights',
+			action: 'daily',
+			error: 'Threw',
+		});
+		expect(JSON.stringify(record)).toContain('input getter broke');
+	}
+	expect(
+		records.some((record) => JSON.stringify(record).includes('Unanswered')),
+	).toBe(false);
+	expect(existsSync(home.invocations)).toBe(false);
 });

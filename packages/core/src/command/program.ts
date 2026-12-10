@@ -97,10 +97,10 @@ export function holdsRecords(ui: string, home: string, followed: string) {
 }
 
 /** What serve refuses in an app's `ui`, or undefined. */
-function uiProblem(name: string, ui: unknown, home?: string) {
+function uiProblem(name: string, ui: unknown, home: string) {
 	if (typeof ui !== 'string' || !isAbsolute(ui))
 		return `apps.${name}.ui must be an absolute path, such as join(import.meta.dir, 'ui/dist')`;
-	if (home !== undefined && holdsRecords(ui, home, real(ui)))
+	if (holdsRecords(ui, home, real(ui)))
 		return `apps.${name}.ui must be a build folder, not the home or a folder in or around its data/`;
 	return undefined;
 }
@@ -115,7 +115,7 @@ function uiProblem(name: string, ui: unknown, home?: string) {
  * the home `home` or holds its records. An MCP tool is `<app>_<action>`, so
  * a name with `_` would be read wrongly.
  */
-export function programOf(exported: unknown, home?: string): Program {
+export function programOf(exported: unknown, home: string): Program {
 	const apps = isPlainObject(exported) ? exported.apps : undefined;
 	if (!isPlainObject(apps))
 		return refused(

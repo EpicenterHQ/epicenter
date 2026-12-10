@@ -39,7 +39,12 @@ export async function callAction(
 	options: CallOptions<unknown> = {},
 ): Promise<Answer> {
 	const started = performance.now();
-	const answer = await findAndRun();
+	const ran = await tryAsync({
+		try: findAndRun,
+		catch: (cause) =>
+			ActionError.Threw({ message: extractErrorMessage(cause) }),
+	});
+	const answer = ran.error === null ? ran.data : ran;
 	// The logger catches a sink that throws, so the record cannot change the answer.
 	runLog.info('action call ended', {
 		app,
@@ -50,7 +55,7 @@ export async function callAction(
 	});
 	return answer;
 
-	function findAndRun(): Answer | Promise<Answer> {
+	async function findAndRun(): Promise<Answer> {
 		if (program.problem)
 			return ActionError.NotStarted({
 				message: `${program.problem}\nFix it, then run: epicenter serve restart`,
@@ -81,27 +86,8 @@ export async function callAction(
 				message: problem,
 				next: `epicenter ${app}`,
 			});
-		return answerOf(action, run, input, options);
+		return returnedAnswer(action, await run(input, options));
 	}
-}
-
-/**
- * Run `run` and answer what it returned. A throw while running or while
- * reading what the run returned, such as a getter on its error, means it
- * ran and broke.
- */
-async function answerOf(
-	action: string,
-	run: (input: unknown, options: CallOptions<unknown>) => Promise<unknown>,
-	input: unknown,
-	options: CallOptions<unknown>,
-): Promise<Answer> {
-	const ran = await tryAsync({
-		try: async () => returnedAnswer(action, await run(input, options)),
-		catch: (cause) =>
-			ActionError.Threw({ message: extractErrorMessage(cause) }),
-	});
-	return ran.error === null ? ran.data : ran;
 }
 
 /**

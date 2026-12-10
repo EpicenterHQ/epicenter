@@ -1,4 +1,7 @@
-import { expect, test } from 'bun:test';
+import { afterAll, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Ok } from 'wellcrafted/result';
 import { expectErr } from 'wellcrafted/testing';
 import { defineAction } from '../action.ts';
@@ -6,6 +9,9 @@ import { defineEpicenter } from '../epicenter.ts';
 import { field } from '../field.ts';
 import { programOf } from './program.ts';
 import { callAction } from './run.ts';
+
+const folder = mkdtempSync(join(tmpdir(), 'epicenter-program-'));
+afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
 const program = programOf(
 	defineEpicenter({
@@ -29,6 +35,7 @@ const program = programOf(
 			},
 		},
 	}),
+	folder,
 );
 
 test('valid input runs the action and answers with its data', async () => {

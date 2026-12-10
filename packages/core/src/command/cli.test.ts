@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { createServer, type Server } from 'node:net';
 import { expectErr, expectOk } from 'wellcrafted/testing';
+import { fetchServe } from '../call.ts';
 import { restartServe } from './cli.ts';
 
 const servers: Server[] = [];
@@ -93,4 +94,24 @@ test('a listing from the serve that was asked is not taken for the new one', asy
 	const error = expectErr(await restartServe(home, { waitMs: 400 }));
 	expect(error.name).toBe('Unreachable');
 	expect(error.message).toContain('has not restarted');
+});
+
+test('restart classifies a 403 exactly like another command', async () => {
+	const server = Bun.serve({
+		hostname: '127.0.0.1',
+		port: 0,
+		fetch: () => new Response('Forbidden', { status: 403 }),
+	});
+	try {
+		const home = { folder: '/home', port: server.port! };
+		const usual = expectErr(
+			await fetchServe(`${server.url}actions/`, {}, 'cut'),
+		);
+		const restarted = expectErr(await restartServe(home));
+		expect(restarted).toEqual(usual);
+		expect(restarted.name).toBe('NotStarted');
+		expect(restarted.message).toContain('serve refused the request');
+	} finally {
+		await server.stop(true);
+	}
 });

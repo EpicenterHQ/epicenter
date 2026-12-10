@@ -97,7 +97,7 @@ export function isRefusedConnection(cause: unknown) {
  * other failure is `Unreachable`, saying `ended`, since the request may have
  * reached serve before the connection dropped.
  */
-function fetchFailed(cause: unknown, ended: string) {
+export function fetchFailed(cause: unknown, ended: string) {
 	return isRefusedConnection(cause)
 		? ActionError.NotStarted({
 				message: 'serve is not running; if it stopped, its output says why',
@@ -107,7 +107,7 @@ function fetchFailed(cause: unknown, ended: string) {
 }
 
 /** A response that is not 200, as the error it means. */
-function statusFailed({ status, statusText }: Response) {
+export function statusFailed({ status, statusText }: Response) {
 	const message =
 		REFUSED[status] ?? `serve answered ${status} ${statusText}`.trim();
 	return status >= 400 && status < 500

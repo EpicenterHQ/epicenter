@@ -1,9 +1,15 @@
-import { expect, test } from 'bun:test';
+import { afterAll, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Ok } from 'wellcrafted/result';
 import { defineAction } from './action.ts';
 import { programOf } from './command/program.ts';
 import { defineEpicenter } from './epicenter.ts';
 import { field } from './field.ts';
+
+const folder = mkdtempSync(join(tmpdir(), 'epicenter-program-'));
+afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
 test('a schedule uses the named action’s input, in TypeScript and at startup', () => {
 	const apps = {
@@ -28,7 +34,7 @@ test('a schedule uses the named action’s input, in TypeScript and at startup',
 		morning: { cron, action: ['flights', 'daily'], input: {} },
 	} as const;
 	expect(
-		programOf(defineEpicenter({ apps, schedules })).problem,
+		programOf(defineEpicenter({ apps, schedules }), folder).problem,
 	).toBeUndefined();
 	expect(
 		programOf(
@@ -39,6 +45,7 @@ test('a schedule uses the named action’s input, in TypeScript and at startup',
 					morning: { cron, action: ['flights', 'daliy'], input: {} },
 				},
 			}),
+			folder,
 		).problem,
 	).toContain('there is no action flights daliy');
 	expect(
@@ -54,6 +61,7 @@ test('a schedule uses the named action’s input, in TypeScript and at startup',
 					},
 				},
 			}),
+			folder,
 		).problem,
 	).toContain('recheck');
 	expect(
@@ -65,6 +73,7 @@ test('a schedule uses the named action’s input, in TypeScript and at startup',
 					morning: { cron, action: ['flights', 'get'], input: {} },
 				},
 			}),
+			folder,
 		).problem,
 	).toContain('id is needed');
 });
