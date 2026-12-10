@@ -14,9 +14,9 @@
 import { realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Ok, type Result } from 'wellcrafted/result';
-import { ActionError, type NotStarted } from '../answer.ts';
-import { readBytes } from '../disk.ts';
-import { isPlainObject, parseJson } from '../json.ts';
+import { ActionError, type NotStarted } from '../answer.js';
+import { readBytes } from '../disk.js';
+import { isPlainObject, parseJson } from '../json.js';
 
 /** A home, found once and passed to everything that reads it. */
 export type Home = {

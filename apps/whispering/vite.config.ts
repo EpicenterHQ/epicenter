@@ -20,7 +20,7 @@ export default defineConfig({
 		strictPort: true,
 		host: 'localhost',
 		// SvelteKit allows only the app's own folders; `@epicenter/core` is
-		// source in a sibling workspace package.
+		// built in a sibling workspace package.
 		fs: { allow: [searchForWorkspaceRoot(process.cwd())] },
 	},
 	// Tauri prints its own errors; keep Vite from clearing them.

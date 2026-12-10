@@ -1,6 +1,6 @@
 {
 	"name": "@epicenter/core",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"description": "Epicenter: what a home's epicenter.ts imports to define its data, apps and actions, the client a page calls actions through, and the epicenter command that serves them. A home depends on it and runs it with Bun.",
 	"repository": {
 		"type": "git",
@@ -10,19 +10,27 @@
 	"homepage": "https://epicenter.so",
 	"type": "module",
 	"bin": {
-		"epicenter": "./src/command/bin.ts"
+		"epicenter": "./dist/command/bin.js"
 	},
 	"exports": {
-		".": "./src/index.ts",
-		"./browser": "./src/browser.ts"
+		".": {
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		},
+		"./browser": {
+			"types": "./dist/browser.d.ts",
+			"default": "./dist/browser.js"
+		}
 	},
 	"files": [
-		"src",
-		"!src/**/*.test.ts"
+		"dist",
+		"!dist/**/*.test.*"
 	],
 	"scripts": {
+		"build": "tsc -p tsconfig.build.json",
+		"prepack": "bun run build",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
-		"test": "bun test"
+		"test": "bun test src"
 	},
 	"dependencies": {
 		"@modelcontextprotocol/sdk": "catalog:",

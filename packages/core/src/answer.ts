@@ -13,7 +13,7 @@ import {
 	type InferErrors,
 } from 'wellcrafted/error';
 import type { Result } from 'wellcrafted/result';
-import { isPlainObject, type JsonValue } from './json.ts';
+import { isPlainObject, type JsonValue } from './json.js';
 
 /**
  * What every action error is: a name and a message, plus fields of its own.

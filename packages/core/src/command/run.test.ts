@@ -4,11 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Ok } from 'wellcrafted/result';
 import { expectErr } from 'wellcrafted/testing';
-import { defineAction } from '../action.ts';
-import { defineEpicenter } from '../epicenter.ts';
-import { field } from '../field.ts';
-import { programOf } from './program.ts';
-import { callAction } from './run.ts';
+import { defineAction } from '../action.js';
+import { defineEpicenter } from '../epicenter.js';
+import { field } from '../field.js';
+import { programOf } from './program.js';
+import { callAction } from './run.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'epicenter-program-'));
 afterAll(() => rmSync(folder, { recursive: true, force: true }));

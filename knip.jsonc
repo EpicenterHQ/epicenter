@@ -10,6 +10,10 @@
 			"entry": ["scripts/*.ts", ".agents/skills/*/scripts/*.ts"],
 			"project": ["scripts/**/*.ts", ".agents/skills/**/*.ts"]
 		},
+		"packages/core": {
+			// Published exports point at dist/; audit the source entry points.
+			"entry": ["src/index.ts", "src/browser.ts", "src/**/*.test.ts"]
+		},
 		"apps/whispering": {
 			"entry": ["src/**/*.test.ts"],
 			// Generated from Rust (`src-tauri/src/recordings.rs`): Specta exports a

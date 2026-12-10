@@ -18,17 +18,17 @@ import { Value } from 'typebox/value';
 import { extractErrorMessage } from 'wellcrafted/error';
 import { createLogger } from 'wellcrafted/logger';
 import { Err, tryAsync, trySync } from 'wellcrafted/result';
-import type { CallOptions } from '../action.ts';
+import type { CallOptions } from '../action.js';
 import {
 	ActionError,
 	type Answer,
 	isResult,
 	PLATFORM_NAMES,
-} from '../answer.ts';
-import { type ObjectSchema, whyNot } from '../field.ts';
-import { isPlainObject } from '../json.ts';
-import { stderrJsonLines } from './output.ts';
-import type { Program } from './program.ts';
+} from '../answer.js';
+import { type ObjectSchema, whyNot } from '../field.js';
+import { isPlainObject } from '../json.js';
+import { stderrJsonLines } from './output.js';
+import type { Program } from './program.js';
 
 /** Where serve writes one record for each call, when it ends. */
 const runLog = createLogger('epicenter/run', stderrJsonLines);

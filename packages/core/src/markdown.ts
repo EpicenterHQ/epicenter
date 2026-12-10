@@ -20,7 +20,7 @@
  * closing fence, and removes a deleted key's line. Every other line stays
  * byte for byte, a line whose text is not JSON included.
  */
-import { type JsonValue, parseJson } from './json.ts';
+import { type JsonValue, parseJson } from './json.js';
 
 export type { JsonValue };
 

@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
 import { Err, Ok } from 'wellcrafted/result';
-import { defineAction, type Update } from './action.ts';
-import { defineEpicenter } from './epicenter.ts';
-import { field } from './field.ts';
+import { defineAction, type Update } from './action.js';
+import { defineEpicenter } from './epicenter.js';
+import { field } from './field.js';
 
 const count = defineAction({
 	description: 'Count to a number, saying each one',

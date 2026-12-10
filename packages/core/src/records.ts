@@ -2,16 +2,16 @@ import { join, parse } from 'node:path';
 import type { TSchema } from 'typebox';
 import { Value } from 'typebox/value';
 import { Ok, type Result } from 'wellcrafted/result';
-import { ActionError, type Misfit, type PublicError } from './answer.ts';
-import type { DataDef } from './data.ts';
+import { ActionError, type Misfit, type PublicError } from './answer.js';
+import type { DataDef } from './data.js';
 import {
 	filesIn,
 	prepareEpicenter,
 	readBytes,
 	removeFile,
 	replaceFile,
-} from './disk.ts';
-import { type Fields, isOptional, whyNot } from './field.ts';
+} from './disk.js';
+import { type Fields, isOptional, whyNot } from './field.js';
 import {
 	changeMarkdown,
 	type FieldValues,
@@ -19,7 +19,7 @@ import {
 	type MarkdownFile,
 	type NotJson,
 	readMarkdown,
-} from './markdown.ts';
+} from './markdown.js';
 
 type AnyRecord = Record<string, JsonValue> & {
 	path: string;

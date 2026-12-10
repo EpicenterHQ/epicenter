@@ -18,11 +18,11 @@ import {
 	ListToolsRequestSchema,
 	McpError,
 } from '@modelcontextprotocol/sdk/types.js';
-import type { Answer } from '../answer.ts';
-import type { Listing } from '../call.ts';
-import { errorText } from './output.ts';
-import type { Program } from './program.ts';
-import { callAction } from './run.ts';
+import type { Answer } from '../answer.js';
+import type { Listing } from '../call.js';
+import { errorText } from './output.js';
+import type { Program } from './program.js';
+import { callAction } from './run.js';
 
 /** An answer as an MCP tool result. A failure's text is what the command prints on stderr. */
 function toolResult(answer: Answer) {

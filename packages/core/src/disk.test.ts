@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, statSync } from 'node:fs';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { prepareEpicenter, replaceFile } from './disk.ts';
+import { prepareEpicenter, replaceFile } from './disk.js';
 
 const homes: string[] = [];
 afterEach(async () => {

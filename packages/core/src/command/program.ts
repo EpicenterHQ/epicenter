@@ -12,11 +12,11 @@ import type { TSchema } from 'typebox';
 import { Compile, type Validator } from 'typebox/compile';
 import { extractErrorMessage } from 'wellcrafted/error';
 import { Err, tryAsync, trySync } from 'wellcrafted/result';
-import type { Action } from '../action.ts';
-import type { App, Epicenter } from '../epicenter.ts';
-import { isPlainObject } from '../json.ts';
-import { isName, NAME_RULE } from '../name.ts';
-import { compileSchedules, type Schedule } from './schedules.ts';
+import type { Action } from '../action.js';
+import type { App, Epicenter } from '../epicenter.js';
+import { isPlainObject } from '../json.js';
+import { isName, NAME_RULE } from '../name.js';
+import { compileSchedules, type Schedule } from './schedules.js';
 
 /** The home's program as serve answers from it. */
 export type Program = {

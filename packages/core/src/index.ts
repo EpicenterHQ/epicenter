@@ -1,6 +1,6 @@
 export { defineErrors } from 'wellcrafted/error';
 export { Err, Ok, partitionResults, type Result } from 'wellcrafted/result';
-export { type Action, defineAction, type Update } from './action.ts';
+export { type Action, defineAction, type Update } from './action.js';
 export {
 	ActionError,
 	type Exists,
@@ -10,15 +10,15 @@ export {
 	type PublicError,
 	type Threw,
 	type Unreachable,
-} from './answer.ts';
+} from './answer.js';
 export {
 	type DataDef,
 	type DataRecord,
 	defineData,
 	type Handle,
-} from './data.ts';
-export { replaceFile } from './disk.ts';
-export { type App, defineEpicenter, type Epicenter } from './epicenter.ts';
-export { field } from './field.ts';
-export { type MarkdownFile, readMarkdown } from './markdown.ts';
-export { localDay, localTime, timeId } from './time.ts';
+} from './data.js';
+export { replaceFile } from './disk.js';
+export { type App, defineEpicenter, type Epicenter } from './epicenter.js';
+export { field } from './field.js';
+export { type MarkdownFile, readMarkdown } from './markdown.js';
+export { localDay, localTime, timeId } from './time.js';

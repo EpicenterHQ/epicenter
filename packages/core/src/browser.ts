@@ -38,23 +38,23 @@ import type { MutationObserverOptions } from '@tanstack/query-core';
 import { extractErrorMessage } from 'wellcrafted/error';
 import { resultMutationOptions, resultQueryOptions } from 'wellcrafted/query';
 import { Err, type Ok, type Result, trySync } from 'wellcrafted/result';
-import type { ActionUpdate, CallOptions } from './action.ts';
+import type { ActionUpdate, CallOptions } from './action.js';
 import {
 	ActionError,
 	type NotStarted,
 	type Threw,
 	type Unreachable,
-} from './answer.ts';
-import { actionPath, postAction } from './call.ts';
-import type { Epicenter } from './epicenter.ts';
+} from './answer.js';
+import { actionPath, postAction } from './call.js';
+import type { Epicenter } from './epicenter.js';
 
 export type {
 	ActionError,
 	NotStarted,
 	Threw,
 	Unreachable,
-} from './answer.ts';
-export { localDay, localTime, timeId } from './time.ts';
+} from './answer.js';
+export { localDay, localTime, timeId } from './time.js';
 
 /** What action `A` takes from a caller. */
 export type ActionInput<A> = A extends (input: infer In) => unknown

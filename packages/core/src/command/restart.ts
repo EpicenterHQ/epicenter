@@ -16,10 +16,10 @@
  */
 import { extractErrorMessage } from 'wellcrafted/error';
 import { Ok } from 'wellcrafted/result';
-import { ActionError } from '../answer.ts';
-import type { Home } from './home.ts';
-import { printAnswer } from './output.ts';
-import { loadProgram } from './program.ts';
+import { ActionError } from '../answer.js';
+import type { Home } from './home.js';
+import { printAnswer } from './output.js';
+import { loadProgram } from './program.js';
 
 /** How long the check may take. A program loads in seconds; an import that hangs never ends. */
 const CHECK_MS = 60_000;

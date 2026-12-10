@@ -43,8 +43,8 @@
 
 import type { Static, TObject, TSchema } from 'typebox';
 import type { Result } from 'wellcrafted/result';
-import type { PublicError } from './answer.ts';
-import { type Flat, type ObjectSchema, objectSchema } from './field.ts';
+import type { PublicError } from './answer.js';
+import { type Flat, type ObjectSchema, objectSchema } from './field.js';
 
 /** An action's input as an app writes it: a record of fields. */
 export type Input = Record<string, TSchema>;

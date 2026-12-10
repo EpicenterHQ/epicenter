@@ -55,31 +55,31 @@ import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
 import { createLogger } from 'wellcrafted/logger';
 import { Err, trySync } from 'wellcrafted/result';
 import packageJson from '../../package.json' with { type: 'json' };
-import type { Answer } from '../answer.ts';
-import { ActionError } from '../answer.ts';
+import type { Answer } from '../answer.js';
+import { ActionError } from '../answer.js';
 import {
 	HOME_HEADER,
 	type Listing,
 	type Restart,
 	type ScheduleListing,
-} from '../call.ts';
-import { prepareEpicenter } from '../disk.ts';
-import { parseJson } from '../json.ts';
-import { isName } from '../name.ts';
-import { showFile } from './files.ts';
-import type { Home } from './home.ts';
-import { lockHome } from './home-lock.ts';
-import { createMcp } from './mcp.ts';
-import { stderrJsonLines, writeErr } from './output.ts';
-import { holdsRecords, loadProgram, type Program, within } from './program.ts';
+} from '../call.js';
+import { prepareEpicenter } from '../disk.js';
+import { parseJson } from '../json.js';
+import { isName } from '../name.js';
+import { showFile } from './files.js';
+import type { Home } from './home.js';
+import { lockHome } from './home-lock.js';
+import { createMcp } from './mcp.js';
+import { stderrJsonLines, writeErr } from './output.js';
+import { holdsRecords, loadProgram, type Program, within } from './program.js';
 import {
 	canExecSelf,
 	checkProgram,
 	execSelf,
 	stopDescendants,
-} from './restart.ts';
-import { callAction } from './run.ts';
-import { startSchedules } from './schedules.ts';
+} from './restart.js';
+import { callAction } from './run.js';
+import { startSchedules } from './schedules.js';
 
 /** Serve listens only here. */
 const LOOPBACK = '127.0.0.1';
