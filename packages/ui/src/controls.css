@@ -1039,6 +1039,10 @@
 	.head-row > [data-slot="button"]:first-child {
 		margin-inline-start: -12px;
 	}
+	.head-back {
+		flex: none;
+		margin-inline-start: -12px;
+	}
 	.head-heading {
 		flex: 1;
 		min-width: 0;

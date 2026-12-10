@@ -60,9 +60,12 @@
 <header data-slot="head" class="head" {@attach keepRowsClear}>
 	<div class="head-row">
 		{#if back !== undefined}
-			<Button variant="plain" class="head-back" href={typeof back === 'string' ? back : undefined} onclick={typeof back === 'function' ? back : undefined}>
-				<ChevronLeftIcon aria-hidden="true" />Back
-			</Button>
+			<!-- A wrapper, as a Page's is, so Panes can hide it: the Button's own display is a utility, which wins. -->
+			<div class="head-back">
+				<Button variant="plain" href={typeof back === 'string' ? back : undefined} onclick={typeof back === 'function' ? back : undefined}>
+					<ChevronLeftIcon aria-hidden="true" />Back
+				</Button>
+			</div>
 		{:else}
 			{@render start?.()}
 		{/if}
