@@ -6,7 +6,8 @@
  * `epicenter serve` is the process that imports the home's `epicenter.ts`;
  * `epicenter serve restart` asks that process to check its code and replace
  * itself, and `epicenter serve check` imports the program once, to say
- * whether it loads, and starts nothing.
+ * whether it loads, and starts nothing. `epicenter build` imports it too,
+ * to build each app's UI page with Vite.
  */
 
 import { extractErrorMessage } from 'wellcrafted/error';
@@ -41,13 +42,17 @@ epicenter <app> <action> [<input>] run an action; the input is one JSON object
 epicenter serve                    run the home: import epicenter.ts and listen
 epicenter serve restart            ask the running serve to check its code and restart
 epicenter serve check              say whether the home's code loads; start nothing
+epicenter build [<app>]            build every app's UI, or one app's, with Vite
 epicenter --version
 
 The home is the nearest folder at or above this one whose package.json has
 an "epicenter" key, such as "epicenter": { "port": 4747 }. serve listens on
 127.0.0.1 at that port and reads no .env; every other command asks it, and
-only serve and serve check run app code. After changing code, run
+only serve, serve check and build run app code. After changing code, run
 epicenter serve restart: serve restarts only if the changed code loads.
+After changing a UI, run epicenter build <app>; serve shows the new build
+without a restart. Building needs vite in the home's package.json, and
+uses the home's vite.config.ts for plugins.
 Exit codes: 0 done, 1 failed or may have run, 2 did not run.`;
 
 const usage = (message: string, next = 'epicenter --help') =>
@@ -255,6 +260,14 @@ async function runCommand(words: string[]): Promise<Answer> {
 		}
 		const { serveHome } = await import('./serve.js');
 		return serveHome(home);
+	}
+	if (app === 'build') {
+		if (input !== undefined || (action !== undefined && !isName(action)))
+			return usage('Usage: epicenter build [<app>]');
+		const { data: home, error } = findHome();
+		if (error) return Err(error);
+		const { buildHome } = await import('./build.js');
+		return buildHome(home, action);
 	}
 	if (app !== undefined && !isName(app))
 		return usage(`${JSON.stringify(app)} is not an app's name`, 'epicenter');

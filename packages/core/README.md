@@ -84,12 +84,13 @@ Visible folders are yours. `.epicenter/` is this computer's:
 ```txt
 .epicenter/
   apps/<app>/   an app's sign-ins, caches and other local state
+  ui/<app>/     an app's built UI, which epicenter build writes
   tmp/          writes in progress
 ```
 
 Deleting `.epicenter/` removes app state. Some apps keep their live records
 there. Check what the app stores and how to recover it first. Git can restore
-anything already committed.
+anything already committed, and `epicenter build` makes the UIs again.
 [Where edits count](../../docs/vision.md#where-edits-count)
 
 `epicenter.ts` is the only file that knows where the home is. It builds each
@@ -138,12 +139,21 @@ action that ignores it runs to the end. One that only streams, such as a
 feed of changes, returns when it aborts.
 
 An app is a function of what it uses, returning `{ description, actions }`
-and, when it has a UI, `ui`: the absolute path of its built folder, such as
-`join(import.meta.dir, 'ui/dist')`. Its
-name is its key in `defineEpicenter({ apps })`. Serve refuses an app or
+and, when it has a UI, `ui`: its page, imported.
+
+```ts
+import page from './ui/index.html';
+
+return { description: 'Notes for later writing', actions: { add }, ui: page };
+```
+
+Under Bun the import is an `HTMLBundle`, whose `index` is the page's path.
+The page is named `index.html`, and its folder is what
+[`epicenter build`](#build-a-ui) builds. Its name is its key in
+`defineEpicenter({ apps })`. Serve refuses an app or
 action name that is not lowercase letters, digits and dashes, starting
 with a letter, since an MCP tool is `<app>_<action>`; the type refuses an
-app named `serve`, the command's own word. Serve also refuses an input
+app named `serve` or `build`, the command's own words. Serve also refuses an input
 schema that does not compile, such as a raw `pattern` that is not a regular
 expression; every call runs the check compiled then, so it cannot fail a
 call. An action whose `run` returns something other than a Result, data
@@ -160,6 +170,7 @@ epicenter <app> <action> [<input>]   run an action; the input is one JSON object
 epicenter serve                      run the home
 epicenter serve restart              ask the running serve to check its code and restart
 epicenter serve check                say whether the home's code loads; start nothing
+epicenter build [<app>]              build every app's UI, or one app's, with Vite
 ```
 
 `epicenter serve` works from any folder in the home, like every other
@@ -168,7 +179,7 @@ listens on 127.0.0.1 at the marker's port. It reads no `.env`. A variable
 from the shell or a service job still arrives in `process.env`; a home keeps
 its secrets where it chooses, such as a file under `.epicenter/` that its
 own code reads. Every other command asks serve and runs no app code, except
-`serve check`.
+`serve check` and `build`.
 
 ### Restart it after changing code
 
@@ -211,7 +222,7 @@ flags itself; a home with no `.env` loses nothing by forgetting.
 | --- | --- |
 | `POST /actions/<app>/<action>` | JSON lines: `{"update": ...}` for each update, then `{"answer": {data, error}}` |
 | `GET /apps/` | a launcher: every app with a UI, by its manifest's name and icon |
-| `GET /apps/<app>/<file>` | the app's built UI, from the folder it returns as `ui` |
+| `GET /apps/<app>/<file>` | the app's UI as `epicenter build` last built it, from `.epicenter/ui/<app>/` |
 | `GET /files/<path>` | a file in the home as it is, with range requests for video and audio, or a folder's list |
 | `POST /` | MCP, one tool per action not marked `mcp: false`, named `<app>_<action>` |
 | `GET /actions/` | every app, action, description and input schema, and `startedAt`, when this serve started |
@@ -219,16 +230,15 @@ flags itself; a home with no `.env` loses nothing by forgetting.
 
 Serve refuses a request Tailscale Funnel delivered, a `Host` that is not
 loopback, an IP literal or `*.ts.net`, and an `Origin` on another host. A
-program that
-throws on import leaves serve answering that one problem with no apps, and
-so does a `ui` that is not an absolute path, or that is the home or a folder
-in or around its `data/`. Serve asks that again on every request for a
-page, so a UI folder that has since become a link into the records answers
-404.
+program that throws on import leaves serve answering that one problem with
+no apps, and so does a `ui` that is not an imported `index.html`, or whose
+folder is the home or a folder in or around its `data/`. Serve asks the same
+of an app's build on every request for a page, so a build that has become a
+link into the records answers 404.
 
 Every page serve sends shares one origin, so a page is either trusted with
 every action or with none. Only a UI page is trusted. Its scripts may come
-only from its own address, `/apps/<app>/`, and a link in its folder is
+only from its own address, `/apps/<app>/`, and a link in its build is
 followed only while it stays there. Serve adds the `sandbox` policy to every
 answer that names no policy of its own; the `/apps/` launcher's allows no
 script. A UI never acts on its address alone: any website can send
@@ -242,6 +252,30 @@ serve that is not running, is `NotStarted`. Every call over the route and
 MCP ends in one answer; a command that fails where it cannot tell whether
 serve ran the action answers `Unreachable`. The command exits 0 for success, 2
 for `NotStarted` and 1 otherwise.
+
+### Build a UI
+
+```txt
+$ epicenter build tasks
+tasks: built in 812 ms
+```
+
+`epicenter build` imports the program, as `serve check` does, and builds
+each app's page with Vite, one app after another, or only the app it names.
+Vite's root is the page's folder, so its `public/` is copied as it is and
+everything else lands in `assets/` with hashed names. Every URL is relative,
+since serve answers the app under `/apps/<app>/`. Vite reads the home's
+`vite.config.ts` when there is one, so a home lists its plugins there, such
+as Svelte's or Tailwind's; without one, plain HTML, CSS and TypeScript
+build. Vite is the home's dependency: the command says so when the home's
+`package.json` lacks it.
+
+The build lands in a new folder beside `.epicenter/ui/<app>/` and replaces
+it only when Vite succeeds. A page that does not build keeps the build it
+had, the next app still builds, and the command prints Vite's error and
+exits 1. Serve reads the build on each request, so a rebuild shows on the
+next page load, with no restart. An app that names a page with no build yet
+answers 404 with the command that builds it.
 
 ## A UI's client
 
@@ -367,10 +401,11 @@ a rule here in the same pull request as the code.
   home's folder so that Bun found it; an `EPICENTER_ROOT` variable;
   `~/Epicenter` as a default.
 - **`.epicenter/` is the one folder Epicenter owns in a home. It is private
-  and carries its own `.gitignore`.**
+  and carries its own `.gitignore`. Builds of UIs live in `.epicenter/ui/`.**
   The name says whose it is, where `local/` did not, since every folder in a
   home is local. Other tools keep their own dot folders, so a leading dot
-  alone does not mean Epicenter.
+  alone does not mean Epicenter. A build is made again from the page, so it
+  belongs to this computer, not to Git.
   Refused: `local/`; treating every dot name as Epicenter's; separate state,
   cache and secrets folders; state under `~/Library`, which a renamed home
   would orphan.
@@ -572,23 +607,33 @@ a rule here in the same pull request as the code.
   Refused: `epicenter service` or `epicenter serve install` with a
   LaunchAgent; a parent process that restarts serve, which rebuilds process
   supervision and adds signal forwarding and an exit-code protocol.
-- **An app names its UI folder as `ui`, and serve answers `/apps/<app>/`
-  from it** (2026-12-04). A UI page may call every action, so trusting one
+- **An app names its page as `ui`, `epicenter build` builds it with Vite
+  into `.epicenter/ui/<app>/`, and serve answers `/apps/<app>/` from that
+  build** (2026-12-10). A UI page may call every action, so trusting one
   is a grant, and a grant is written in the program, not inferred from where
-  a folder sits. Naming it lets two apps made by one function share a build,
-  lets a UI live wherever its app's code does, and means a folder no app
-  names is never trusted. Loading always requires the home to check
-  containment. Serve refuses a folder that holds the home's
+  a folder sits: an app with no `ui` has no address, whatever is built.
+  Importing the page names it as code does, so a moved or misspelled page
+  fails when the program loads. The library builds, so every home gets the
+  same build with no script of its own. Vite builds because every SPA
+  framework ships an official Vite plugin, so any screen, plain HTML,
+  Svelte or React, meets one contract, and the home's `vite.config.ts`
+  names its plugins. Loading always requires the home to check
+  containment. Serve refuses a page whose folder holds the home's
   `data/` or sits in it, where attachments and agents' files land, whether
   the path is written that way or a link leads there; that covers the home
   itself. It judges the path the app names: it does not search `data/` for a
-  link that leads into a UI folder. It asks when loading, where the owner hears of it, and again on
-  each request, since a link can change while serve runs: that catches a
-  link that stands, not one swapped in the instant of a request, which only
-  someone who can already write the build folder could do. A link in the
-  folder is followed only while it stays inside.
-  Refused (until 2026-12-04, when it blocked one function serving two apps):
-  finding `apps/<app>/ui/dist/` by the app's name.
+  link that leads into a page's folder. It asks when loading, where the
+  owner hears of it, and asks the same of the build on each request, since a
+  link can change while serve runs: that catches a link that stands, not one
+  swapped in the instant of a request, which only someone who can already
+  write `.epicenter/` could do. A link in a build is followed only while it
+  stays inside.
+  Refused: `ui` as the path of a built folder, with each home's own
+  Bun.build script; plugins listed in `defineEpicenter`; plugins in
+  bunfig's `[serve.static]`, which Bun.build ignores; serve building a page
+  in-process when it is asked for, deferred because it would have to track
+  every file a page imports to know when to build again; and, until
+  2026-12-04, finding `apps/<app>/ui/dist/` by the app's name.
 - **A UI page's scripts come only from its own address, and every other
   answer is sandboxed** (2026-12-04). One origin serves UIs and files, so
   `script-src 'self'` would let a UI load a script from `/files/`; a chat UI
@@ -602,9 +647,10 @@ a rule here in the same pull request as the code.
 - **`/apps/` is a launcher serve writes from the program, and installs as
   one web app** (2026-12-07). It links every app that names a `ui`, in the
   order `epicenter.ts` lists them, with the short name and first icon of
-  the manifest its `index.html` links, read on each request so a rebuilt
-  icon shows without a restart. A manifest or icon is used only inside that
-  app's own folder, by the same check as its pages. Its manifest's scope is
+  the manifest its built `index.html` links, read on each request so a
+  rebuilt icon shows without a restart; an app not built yet shows its
+  name. A manifest or icon is used only inside that app's own build, by the
+  same check as its pages. Its manifest's scope is
   `/apps/`, so moving between apps stays in one standalone window, and a
   phone shell needs only the home's address. The page has no script: its
   policy is `default-src 'none'` with images, inline styles and its
@@ -632,8 +678,8 @@ a rule here in the same pull request as the code.
 - **Serve has one owner, so it checks only what stops a website in that
   owner's browser.** It keeps `Host`, `Origin`, the
   Funnel check, one path check that stays inside the served folder, the
-  sandbox on `/files/` and what it hides, and, for a UI, the folder its app
-  names, its script policy, and links that stay in that folder. Each stops a
+  sandbox on `/files/` and what it hides, and, for a UI, the page its app
+  names, its script policy, and links that stay in its build. Each stops a
   demonstrated attack.
   Refused: other file name rules; refusing links the owner made under
   `/files/`; body size caps; `Sec-Fetch-Site`, which blocked links to the

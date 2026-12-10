@@ -64,7 +64,7 @@ test('serve refuses an app that is not one, an action not made by defineAction, 
 	expect(problems[2]).toBe('apps.counter.plain must be made with defineAction');
 });
 
-test('serve refuses a ui that is not an absolute path, or that is the home or holds or sits in its records', () => {
+test('serve refuses a ui that is not an imported index.html, or whose folder is the home or holds or sits in its records', () => {
 	// Never created, and under the temp folder rather than /home, which macOS
 	// automounts and can stall a realpath.
 	const root = join(realpathSync(tmpdir()), 'epicenter-program-test');
@@ -74,15 +74,23 @@ test('serve refuses a ui that is not an absolute path, or that is the home or ho
 			{ apps: { notes: { description: 'Notes', actions: { count }, ui } } },
 			home,
 		).problem?.split('\n') ?? [];
-	expect(withUi(`${home}/apps/notes/ui/dist`)).toEqual([]);
+	/** What `import page from` gives for the page in `folder`. */
+	const pageIn = (folder: string) => ({ index: join(folder, 'index.html') });
+	expect(withUi(pageIn(`${home}/apps/notes/ui`))).toEqual([]);
 	expect(withUi(undefined)).toEqual([]);
-	expect(withUi('ui/dist')).toEqual([
-		"apps.notes.ui must be an absolute path, such as join(import.meta.dir, 'ui/dist')",
+	const notPage = [
+		"apps.notes.ui must be a page: import page from './ui/index.html', then ui: page",
+	];
+	// The built-folder path an app used to name, and a page path not made absolute by Bun.
+	expect(withUi(`${home}/apps/notes/ui/dist`)).toEqual(notPage);
+	expect(withUi({ index: 'ui/index.html' })).toEqual(notPage);
+	expect(withUi({ index: `${home}/apps/notes/ui/app.html` })).toEqual([
+		"apps.notes.ui must be a page named index.html, such as import page from './ui/index.html'",
 	]);
 	const refused = [
-		'apps.notes.ui must be a build folder, not the home or a folder in or around its data/',
+		'apps.notes.ui must be a page outside data/: its folder may not be the home or a folder in or around its data/',
 	];
-	for (const ui of [
+	for (const folder of [
 		home,
 		root,
 		`${home}/data`,
@@ -90,49 +98,58 @@ test('serve refuses a ui that is not an absolute path, or that is the home or ho
 		`${home}/data/../data/x`,
 		// A name that starts with two dots is still a folder in data/.
 		`${home}/data/..drafts`,
-		`${home}/data/..x/dist`,
+		`${home}/data/..x/ui`,
 	])
-		expect(withUi(ui)).toEqual(refused);
+		expect(withUi(pageIn(folder))).toEqual(refused);
 	// A sibling whose name starts like data/ is not inside it.
-	expect(withUi(`${home}/database-ui`)).toEqual([]);
-	expect(withUi(`${home}/..dist`)).toEqual([]);
+	expect(withUi(pageIn(`${home}/database-ui`))).toEqual([]);
+	expect(withUi(pageIn(`${home}/..ui`))).toEqual([]);
 	// A home whose own name starts with two dots is still inside its parent.
 	expect(
 		programOf(
-			{ apps: { a: { description: 'A', actions: { count }, ui: '/srv' } } },
+			{
+				apps: {
+					a: { description: 'A', actions: { count }, ui: pageIn('/srv') },
+				},
+			},
 			'/srv/..home',
 		).problem,
-	).toContain('must be a build folder');
+	).toContain('must be a page outside data/');
 });
 
-test('serve follows links before deciding a ui holds the home or its records', async () => {
+test("serve follows links before deciding a page's folder holds the home or its records", async () => {
 	const { mkdtemp, mkdir, symlink, rm } = await import('node:fs/promises');
 	const base = await mkdtemp(join(tmpdir(), 'epicenter-ui-'));
 	try {
 		const home = join(base, 'home');
 		await mkdir(join(home, 'data'), { recursive: true });
-		await mkdir(join(home, 'apps', 'a', 'ui', 'dist'), { recursive: true });
+		await mkdir(join(home, 'apps', 'a', 'ui'), { recursive: true });
 		await symlink(join(home, 'data'), join(base, 'to-data'));
 		await symlink(home, join(base, 'to-home'));
-		// A link in data/ that leads out, as to another disk: a ui written under data/ is still in it.
+		// A link in data/ that leads out, as to another disk: a page written under data/ is still in it.
 		await mkdir(join(base, 'disk', 'clips'), { recursive: true });
 		await symlink(join(base, 'disk', 'clips'), join(home, 'data', 'clips'));
-		const problemOf = (ui: string) =>
+		const problemOf = (folder: string, at = home) =>
 			programOf(
-				{ apps: { a: { description: 'A', actions: { count }, ui } } },
-				home,
+				{
+					apps: {
+						a: {
+							description: 'A',
+							actions: { count },
+							ui: { index: join(folder, 'index.html') },
+						},
+					},
+				},
+				at,
 			).problem;
-		expect(problemOf(join(home, 'apps', 'a', 'ui', 'dist'))).toBeUndefined();
-		expect(
-			problemOf(join(home, 'apps', 'a', 'ui', 'dist') + '/'),
-		).toBeUndefined();
-		for (const ui of [
+		expect(problemOf(join(home, 'apps', 'a', 'ui'))).toBeUndefined();
+		for (const folder of [
 			join(base, 'to-data'),
 			join(base, 'to-data', 'pages'),
 			join(base, 'to-home'),
 			join(home, 'data', 'clips'),
 		])
-			expect(problemOf(ui)).toContain('must be a build folder');
+			expect(problemOf(folder)).toContain('must be a page outside data/');
 		// A data/ that is itself a link out of the home: the folder around where it leads is refused.
 		const linked = join(base, 'linked');
 		await mkdir(join(linked, 'home'), { recursive: true });
@@ -141,20 +158,9 @@ test('serve follows links before deciding a ui holds the home or its records', a
 			join(linked, 'disk', 'records'),
 			join(linked, 'home', 'data'),
 		);
-		expect(
-			programOf(
-				{
-					apps: {
-						a: {
-							description: 'A',
-							actions: { count },
-							ui: join(linked, 'disk'),
-						},
-					},
-				},
-				join(linked, 'home'),
-			).problem,
-		).toContain('must be a build folder');
+		expect(problemOf(join(linked, 'disk'), join(linked, 'home'))).toContain(
+			'must be a page outside data/',
+		);
 	} finally {
 		await rm(base, { recursive: true, force: true });
 	}

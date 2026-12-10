@@ -221,6 +221,15 @@ export async function checkHome(home: Home): Promise<never> {
 			? Ok(`epicenter.ts loads: ${count} ${count === 1 ? 'app' : 'apps'}`)
 			: ActionError.NotStarted({ message: problem }),
 	);
+	return exitAlone(code);
+}
+
+/**
+ * Kill whatever this process started, let stdout and stderr drain, and exit
+ * with `code`. A command that imports the program ends this way, since an
+ * app may leave a timer running or a process behind.
+ */
+export async function exitAlone(code: number): Promise<never> {
 	await killDescendants();
 	// Forcing the exit must not cut what was just written.
 	await Promise.all(

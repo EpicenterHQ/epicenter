@@ -5,6 +5,29 @@ an Epicenter change something to keep working raises the middle number; those
 changes are listed first, under **Changes you must make**. Each version is
 tagged `@epicenter/core@<version>` at the commit it was packed from.
 
+## 0.4.0 (unreleased)
+
+**Changes you must make**
+
+- An app's `ui` is its page, imported, not the path of a built folder:
+  `import page from './ui/index.html'`, then `ui: page`. The page is named
+  `index.html`, and its folder may not be the home or in or around `data/`.
+- Run `epicenter build` to make each app's UI, and again after changing one.
+  Serve answers `/apps/<app>/` from `.epicenter/ui/<app>/`, which the command
+  writes; a home's own build script and `ui/dist/` folders are no longer used.
+- Add `vite` to the home's `package.json`, and list any Vite plugins, such as
+  Svelte's or Tailwind's, in a root `vite.config.ts`.
+- An app may not be named `build`, which is now the command's own word.
+
+**Added**
+
+- `epicenter build [<app>]` builds every app's page, or one app's, with the
+  home's Vite and its `vite.config.ts`, into `.epicenter/ui/<app>/`. A page
+  that does not build keeps its last build; the command prints Vite's error
+  and exits 1.
+- An app that names a page with no build yet answers 404 with the command that
+  builds it, and the launcher lists it by name.
+
 ## 0.3.0 (2026-12-09)
 
 **Changes you must make**

@@ -6,7 +6,7 @@
  * GET  /actions/                every app, action, description and input schema
  * POST /actions/<app>/<action>  run one action; the body is its input as JSON
  * GET  /apps/                  a launcher: a link to every app's UI, with its icon
- * GET  /apps/<app>/<file>       the app's built UI, from the folder it names as `ui`
+ * GET  /apps/<app>/<file>       the app's built UI, from .epicenter/ui/<app>/
  * GET  /files/<path>            a file in the home, or a folder's list
  * POST /serve/restart           check the program, then restart in place
  * ```
@@ -40,13 +40,15 @@
  * at all, are sent without one. Everything else carries `sandbox`, and a
  * file `/files/` sends runs its scripts on an origin of its own, whose
  * `Origin: null` the guards refuse. A UI's scripts may come only
- * from its own folder, so a file saved in the home cannot run as one.
+ * from its own folder, so a file saved in the home cannot run as one. A UI
+ * is what `epicenter build` wrote, read on each request, so a rebuild shows
+ * without a restart.
  *
  * A request from the command also names its home, and serve refuses one for
  * another home with 409.
  */
 
-import { realpath, stat } from 'node:fs/promises';
+import { lstat, realpath, stat } from 'node:fs/promises';
 import { isIP } from 'node:net';
 import { join } from 'node:path';
 import { pipeline, Readable } from 'node:stream';
@@ -63,7 +65,7 @@ import {
 	type Restart,
 	type ScheduleListing,
 } from '../call.js';
-import { prepareEpicenter } from '../disk.js';
+import { builtUi, prepareEpicenter } from '../disk.js';
 import { parseJson } from '../json.js';
 import { isName } from '../name.js';
 import { showFile } from './files.js';
@@ -232,18 +234,18 @@ const uiPolicy = (host: string, app: string) =>
 	].join('; ');
 
 /**
- * Where the built file `encoded` names in the UI folder `ui` really is, or
- * undefined when there is none or the folder now holds the home `home`'s
- * records. Where the folder leads is found once, and that one answer is both
+ * Where the built file `encoded` names in the build `built` really is, or
+ * undefined when there is none or the build now holds the home `home`'s
+ * records. Where the build leads is found once, and that one answer is both
  * checked and read from. The URL parser removes a plain `..`, but decoding
  * turns `..%2F` into one, so the file's links are followed too and it counts
  * only while it stays in that folder: neither a `..` nor a link can make a
  * file elsewhere in the home a trusted page.
  */
-async function uiFile(ui: string, home: string, encoded: string) {
+async function uiFile(built: string, home: string, encoded: string) {
 	try {
-		const root = await realpath(ui);
-		if (holdsRecords(ui, home, root)) return undefined;
+		const root = await realpath(built);
+		if (holdsRecords(built, home, root)) return undefined;
 		const file = await realpath(join(root, decodeURIComponent(encoded)));
 		if (!within(root, file) || !(await stat(file)).isFile()) return undefined;
 		return file;
@@ -253,18 +255,34 @@ async function uiFile(ui: string, home: string, encoded: string) {
 	}
 }
 
-/** The built file `encoded` names in `ui`, under `policy`, or 404 (`uiFile`). */
+/**
+ * The file `encoded` names in `app`'s build, under `policy`; 404 when there
+ * is none (`uiFile`), saying how to build it when the app has no build yet.
+ */
 async function sendUi(
-	ui: string,
+	app: string,
 	home: string,
 	encoded: string,
 	policy: string,
 ) {
-	const file = await uiFile(ui, home, encoded);
-	if (file === undefined) return notFound();
-	return new Response(Bun.file(file), {
-		headers: { 'content-security-policy': policy },
-	});
+	const built = builtUi(home, app);
+	const file = await uiFile(built, home, encoded);
+	if (file !== undefined)
+		return new Response(Bun.file(file), {
+			headers: { 'content-security-policy': policy },
+		});
+	const unbuilt = await lstat(built).then(
+		() => false,
+		() => true,
+	);
+	if (!unbuilt) return notFound();
+	return new Response(
+		`${app} has no build yet. Run: epicenter build ${app}\n`,
+		{
+			status: 404,
+			headers: { 'content-type': 'text/plain; charset=utf-8' },
+		},
+	);
 }
 
 /**
@@ -314,11 +332,13 @@ function inApp(app: string, base: string, href: string) {
 
 /**
  * How the launcher shows `app`: the short name and first icon of the
- * manifest its page links inside its own folder, or its name alone.
+ * manifest its built page links inside its own build, or its name alone,
+ * as for an app not built yet.
  */
-async function tileOf(app: string, ui: string, home: string): Promise<Tile> {
+async function tileOf(app: string, home: string): Promise<Tile> {
+	const built = builtUi(home, app);
 	const read = async (path: string) => {
-		const file = await uiFile(ui, home, path.slice(`/apps/${app}/`.length));
+		const file = await uiFile(built, home, path.slice(`/apps/${app}/`.length));
 		return file === undefined ? undefined : Bun.file(file).text();
 	};
 	try {
@@ -420,7 +440,7 @@ async function sendLauncher(
 		});
 	const tiles = await Promise.all(
 		Object.entries(apps).flatMap(([name, app]) =>
-			app.ui === undefined ? [] : [tileOf(name, app.ui, home)],
+			app.ui === undefined ? [] : [tileOf(name, home)],
 		),
 	);
 	return new Response(launcherPage(tiles), {
@@ -485,6 +505,7 @@ function createRoute(
 				isName(app) && Object.hasOwn(program.apps, app)
 					? program.apps[app]?.ui
 					: undefined;
+			// Only an app that names a page is trusted with one, built or not.
 			if (ui === undefined) return notFound();
 			// A UI's URLs are relative, so they resolve only under the slash.
 			if (action === undefined)
@@ -494,7 +515,7 @@ function createRoute(
 				});
 			const file = pathname.slice(`/apps/${app}/`.length) || 'index.html';
 			return sendUi(
-				ui,
+				app,
 				folder,
 				file,
 				uiPolicy(request.headers.get('host') ?? '', app),

@@ -6,7 +6,15 @@
  * restart` has serve load it in a throwaway process first (`restart.ts`).
  */
 import { realpathSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import {
+	basename,
+	dirname,
+	isAbsolute,
+	join,
+	relative,
+	resolve,
+	sep,
+} from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { TSchema } from 'typebox';
 import { Compile, type Validator } from 'typebox/compile';
@@ -73,19 +81,20 @@ function real(path: string): string {
 }
 
 /**
- * Whether the UI folder `ui` and the home `home`'s data/ hold one another,
- * as written or with links followed, which covers the home itself and any
- * folder around it. A page there may call every action, so such a folder
- * would trust whatever is saved in it, such as an attachment. `home` is the
- * home's real path, and `followed` is where `ui` leads: loading follows it
- * as far as it exists, since a build may not be made yet, and a request
- * passes the folder it serves from, so a folder that became a link since
- * serve loaded is caught then.
+ * Whether the folder `ui` and the home `home`'s data/ hold one another, as
+ * written or with links followed, which covers the home itself and any
+ * folder around it. `ui` is a page's folder, which `epicenter build` builds,
+ * or a build, which serve answers from. A page there may call every action,
+ * so such a folder would trust whatever is saved in it, such as an
+ * attachment. `home` is the home's real path, and `followed` is where `ui`
+ * leads: loading follows it as far as it exists, and a request passes the
+ * folder it serves from, so a build that became a link since serve loaded
+ * is caught then.
  *
- * This judges the path the app named, not every way to reach the folder:
- * it does not look for a link inside data/ that leads into a UI folder, and
- * a link under data/ that leads out is refused only when `ui` is written
- * through it.
+ * This judges the path named, not every way to reach the folder: it does
+ * not look for a link inside data/ that leads into a UI folder, and a link
+ * under data/ that leads out is refused only when `ui` is written through
+ * it.
  */
 export function holdsRecords(ui: string, home: string, followed: string) {
 	const data = join(home, 'data');
@@ -96,12 +105,25 @@ export function holdsRecords(ui: string, home: string, followed: string) {
 	);
 }
 
+/**
+ * Whether `ui` is what `import page from './ui/index.html'` gives under Bun:
+ * an `HTMLBundle`, whose `index` is the page's path.
+ */
+const isPage = (ui: unknown): ui is { index: string } =>
+	typeof ui === 'object' &&
+	ui !== null &&
+	typeof (ui as { index?: unknown }).index === 'string';
+
 /** What serve refuses in an app's `ui`, or undefined. */
 function uiProblem(name: string, ui: unknown, home: string) {
-	if (typeof ui !== 'string' || !isAbsolute(ui))
-		return `apps.${name}.ui must be an absolute path, such as join(import.meta.dir, 'ui/dist')`;
-	if (holdsRecords(ui, home, real(ui)))
-		return `apps.${name}.ui must be a build folder, not the home or a folder in or around its data/`;
+	if (!isPage(ui) || !isAbsolute(ui.index))
+		return `apps.${name}.ui must be a page: import page from './ui/index.html', then ui: page`;
+	// Vite builds the folder's index.html, and serve answers /apps/<app>/ with it.
+	if (basename(ui.index) !== 'index.html')
+		return `apps.${name}.ui must be a page named index.html, such as import page from './ui/index.html'`;
+	const folder = dirname(ui.index);
+	if (holdsRecords(folder, home, real(folder)))
+		return `apps.${name}.ui must be a page outside data/: its folder may not be the home or a folder in or around its data/`;
 	return undefined;
 }
 
@@ -111,9 +133,9 @@ function uiProblem(name: string, ui: unknown, home: string) {
  * `apps` object, an app or action name that is not a name, an app that is
  * not `{ description, actions }`, an action that is not a function, an
  * input schema TypeBox cannot compile, such as a raw `pattern` that is not
- * a regular expression, or a `ui` that is not an absolute path or that is
- * the home `home` or holds its records. An MCP tool is `<app>_<action>`, so
- * a name with `_` would be read wrongly.
+ * a regular expression, or a `ui` that is not an imported `index.html` or
+ * whose folder is the home `home` or holds its records. An MCP tool is
+ * `<app>_<action>`, so a name with `_` would be read wrongly.
  */
 export function programOf(exported: unknown, home: string): Program {
 	const apps = isPlainObject(exported) ? exported.apps : undefined;
