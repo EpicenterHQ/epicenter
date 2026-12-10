@@ -9,18 +9,18 @@ const repo = 'https://github.com/EpicenterHQ/epicenter';
 const install = 'bun add @epicenter/core';
 
 // Text inside <pre> is kept here as strings, so no formatter can move its line breaks.
-// Every output below was copied from a run against @epicenter/core 0.2.0.
+// Every output below was copied from a run against @epicenter/core 0.3.0.
 const terminal = `<i>$</i> <b>epicenter tasks add</b> '{"title":"Renew passport"}'
 {
-  "path": "data/tasks/2026-12-09T09-32-31-492Z-9g331zon.md",
-  "id": "2026-12-09T09-32-31-492Z-9g331zon",
+  "path": "data/tasks/2026-12-10T06-21-51-649Z-x2u78mud.md",
+  "id": "2026-12-10T06-21-51-649Z-x2u78mud",
   "done": false,
   "body": "Renew passport"
 }`;
 const agent = `<b>tasks_add</b> {"title":"Email the landlord"}
 <i>→</i> {"data":{
- "path":"data/tasks/2026-12-09T09-32-31-518Z-5yuyixys.md",
- "id":"2026-12-09T09-32-31-518Z-5yuyixys",
+ "path":"data/tasks/2026-12-10T06-21-51-661Z-zo9cvlme.md",
+ "id":"2026-12-10T06-21-51-661Z-zo9cvlme",
  "done":false,"body":"Email the landlord"},
  "error":null}
 
@@ -28,12 +28,12 @@ const agent = `<b>tasks_add</b> {"title":"Email the landlord"}
 tasks_add, tasks_list and tasks_done.</i>`;
 const landed = [
 	{
-		file: '2026-12-09T09-32-31-492Z-9g331zon.md',
+		file: '2026-12-10T06-21-51-649Z-x2u78mud.md',
 		text: '---\ndone: <b>true</b>\n---\nRenew passport',
 		how: 'Added in the terminal, ticked on the phone.',
 	},
 	{
-		file: '2026-12-09T09-32-31-518Z-5yuyixys.md',
+		file: '2026-12-10T06-21-51-661Z-zo9cvlme.md',
 		text: '---\ndone: <b>false</b>\n---\nEmail the landlord',
 		how: 'Added by the agent, showing on the phone.',
 	},

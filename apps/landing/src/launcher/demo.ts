@@ -106,63 +106,63 @@ export const APP_NAMES = Object.keys(APPS) as AppName[];
 export const initial = (): State => ({
 	tasks: [
 		{
-			id: '2026-12-08T19-05-44-120Z-w2m4q8ad',
+			id: '2026-12-10T06-23-25-395Z-aznogq77',
 			done: false,
 			body: 'Fix the bike’s back brake',
 		},
 		{
-			id: '2026-12-09T09-32-31-492Z-9g331zon',
+			id: '2026-12-10T06-21-51-649Z-x2u78mud',
 			done: false,
 			body: 'Renew passport',
 		},
 		{
-			id: '2026-12-09T09-32-31-518Z-5yuyixys',
+			id: '2026-12-10T06-21-51-661Z-zo9cvlme',
 			done: false,
 			body: 'Email the landlord',
 		},
 		{
-			id: '2026-12-09T09-32-31-542Z-h6be9s03',
+			id: '2026-12-10T06-22-56-027Z-35gikov9',
 			done: true,
 			body: 'Book flights to Tokyo',
 		},
 	],
 	notes: [
 		{
-			id: '2026-12-02T20-11-09-774Z-r7c1mz4e',
+			id: '2026-12-10T06-23-25-412Z-iajhxa8w',
 			title: 'Questions for the landlord',
 			body: 'Can the lease go month to month after June?\nWho fixes the boiler, and how fast?',
 		},
 		{
-			id: '2026-12-06T10-48-37-205Z-b0xk93tn',
+			id: '2026-12-10T06-23-25-445Z-r16nenyc',
 			title: 'Sourdough, attempt 4',
 			body: '75% hydration was too slack.\nTry 70% and a longer cold proof.',
 		},
 		{
-			id: '2026-12-08T22-17-52-631Z-u5hd2pqa',
+			id: '2026-12-10T06-23-25-477Z-u203sr5m',
 			title: 'Trip ideas',
 			body: 'Lisbon in March, before the crowds.\n\n- Night train from Madrid\n- The tile museum, on a weekday',
 		},
 	],
 	capture: [
 		{
-			id: '2026-12-07T07-52-18-044Z-e8n2vw6j',
+			id: '2026-12-10T06-23-25-510Z-ftfgakwy',
 			kind: 'thought',
 			body: 'Ask Dad how he sharpens the kitchen knives.',
 		},
 		{
-			id: '2026-12-08T13-26-40-917Z-m1qz7y3c',
+			id: '2026-12-10T06-23-25-526Z-3vmkwk6l',
 			kind: 'link',
 			body: 'https://bun.sh/docs/runtime/shell',
 		},
 		{
-			id: '2026-12-09T08-03-55-360Z-t4s9gk0x',
+			id: '2026-12-10T06-23-25-543Z-jcr7d5o1',
 			kind: 'quote',
 			body: 'The days are long but the years are short.',
 		},
 	],
 	reading: [
 		{
-			id: '2026-10-19T21-30-06-482Z-p3f8dn5v',
+			id: '2026-12-10T06-23-25-559Z-f0pimtcm',
 			title: 'The Dispossessed',
 			author: 'Ursula K. Le Guin',
 			status: 'finished',
@@ -170,7 +170,7 @@ export const initial = (): State => ({
 			body: 'Walls, and who they keep in.',
 		},
 		{
-			id: '2026-11-14T08-12-45-093Z-a9w2ro7l',
+			id: '2026-12-10T06-23-25-611Z-f75z1onv',
 			title: 'Piranesi',
 			author: 'Susanna Clarke',
 			status: 'finished',
@@ -178,14 +178,14 @@ export const initial = (): State => ({
 			body: '',
 		},
 		{
-			id: '2026-11-30T19-44-21-758Z-z6j0cb1u',
+			id: '2026-12-10T06-23-25-659Z-a55gmcz2',
 			title: 'A Pattern Language',
 			author: 'Christopher Alexander',
 			status: 'reading',
 			body: 'Pattern 159: light on two sides of every room.',
 		},
 		{
-			id: '2026-12-05T16-09-33-270Z-h2y5xe8q',
+			id: '2026-12-10T06-23-25-692Z-c5e4k39l',
 			title: 'The Death and Life of Great American Cities',
 			author: 'Jane Jacobs',
 			status: 'want',
@@ -194,7 +194,7 @@ export const initial = (): State => ({
 	],
 	habits: [
 		{
-			id: '2026-11-02T07-00-14-551Z-c4v7ui2m',
+			id: '2026-12-10T06-23-25-708Z-u2rw9bie',
 			days: [
 				'2026-12-03',
 				'2026-12-04',
@@ -205,17 +205,17 @@ export const initial = (): State => ({
 			body: 'Stretch',
 		},
 		{
-			id: '2026-11-02T07-00-48-206Z-n8k1sa6d',
+			id: '2026-12-10T06-23-25-806Z-clvhtxa3',
 			days: ['2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09'],
 			body: 'Read 20 pages',
 		},
 		{
-			id: '2026-11-20T22-35-02-839Z-y0g3tb9f',
+			id: '2026-12-10T06-23-25-887Z-ixpt511m',
 			days: ['2026-12-04', '2026-12-08'],
 			body: 'Lights out by 11',
 		},
 	],
-	ui: { note: '2026-12-08T22-17-52-631Z-u5hd2pqa', kind: 'thought', wrote: {} },
+	ui: { note: '2026-12-10T06-23-25-477Z-u203sr5m', kind: 'thought', wrote: {} },
 });
 
 const e = (s: unknown) =>
