@@ -85,6 +85,15 @@ colour, which wins over the theme. A screen says what a thing is, a `Row`,
 a `State`, a `type-title`, and adds layout only: width, margins, gaps,
 position. It never picks a size, colour, weight or corner.
 
+Most screens arrange the four blocks (List, Stream, Page, Bar) in one of
+three common ways. **Records**, for things you look after: a List, a Page
+for the one chosen, and a Bar of actions. **Conversations**, for things you
+answer: a List, a Stream, and a Bar to reply from. **Feed**, for things you
+read: a Stream. `Panes` arranges them on a wide screen and a phone. They are
+common, not required: a screen that does something else, such as a home
+screen with one big button over a short list, arranges the same parts its
+own way.
+
 A component nobody has yet is written here by hand: bits-ui's part for its
 behaviour, or plain HTML where there is none, and its look from
 `controls.css`. shadcn-svelte's version may be read for reference.
@@ -156,7 +165,7 @@ merging a PR does not publish it.
   "Sending…" differ. Every tick box with words beside it was a hand-built
   `<label>`, the RadioGroup problem again, so `Checkbox` takes `label` and
   `description` and draws them as a radio option.
-- **Four blocks build every screen: List, Stream, Page, Bar** (2026-12-09).
+- **Four blocks: List, Stream, Page, Bar** (2026-12-09).
   A List is things to pick from, a Stream things read in order, a Page one
   thing opened, a Bar what you do next. A Stream is bubbles or posts, and a
   message and a post are one `Entry`: who, when, the words, any pictures.
@@ -240,7 +249,9 @@ merging a PR does not publish it.
   for apps to call, which leaves the `<time>` element and its place in the
   corner to each app.
 - **What the apps asked of the blocks once all had moved** (2026-12-09).
-  Each was a workaround in one app, and is now the block's. A List is
+  Each was a workaround in one app, and is now the block's, because other
+  apps needed the same; a block takes no option that only one screen uses.
+  A List is
   `compact` for a sidebar's links: 36 high in small text. `tickKey` on a List
   takes x or Escape heard outside it, for an app whose keys work from
   anywhere, in place of Mail sending the row a made-up key press. A row's
@@ -474,6 +485,17 @@ merging a PR does not publish it.
   ToggleGroup, Select and Switch lost their unused `sm` too (2026-12-09).
   svelte-check refuses an old variant name or a `size` on a Button, so no
   test repeats it.
+- **A tooltip never carries meaning** (2026-12-09). A phone has no hover,
+  so words only a tooltip shows are words a phone never shows. A `Button`
+  with words has no tooltip; its words are its name. An `IconButton`'s icon
+  stands alone only when it reads without the label (close, add, search,
+  settings, theme); otherwise the button gets words. A tooltip may add a
+  keyboard shortcut, since shortcuts exist only where hover does. A toggle
+  keeps one label and states its state with `aria-pressed`: "Pin", pressed
+  or not, never "Pin" and "Unpin". What a button sends, deletes or costs,
+  and why it is disabled, goes in visible text beside it or in its
+  confirmation. Moved here from the ui-design skill, since it is how every
+  screen behaves.
 - **A disabled button loses its fill** (2026-12-08). A disabled `default`
   or `danger` button has no tint and faint words (`--muted-foreground`); a
   disabled `plain` button has faint words; a disabled `primary` lies flat,

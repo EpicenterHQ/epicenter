@@ -10,8 +10,8 @@ metadata:
 
 When styling depends on shadcn-svelte structure, class merging, variants, Bits UI
 composition, or local wrapper behavior, read
-[ui-design's component-system reference](../ui-design/references/component-system.md)
-for upstream grounding. Ordinary Tailwind utilities and the repo-local layout
+[`@epicenter/ui`'s README](../../../packages/ui/README.md) for how its parts
+are built. Ordinary Tailwind utilities and the repo-local layout
 rules below need no external lookup.
 
 ## Look at the result
@@ -59,7 +59,7 @@ This principle applies to all elements where the styling doesn't conflict with t
 
 ## Shared Primitive Overrides
 
-When styling one of the app's own primitives, use `ui-design`'s component-system reference. Tailwind classes on shared primitives should usually express parent layout or product state, not redefine the primitive's visual budget.
+When styling one of the shared parts, read [`@epicenter/ui`'s README](../../../packages/ui/README.md) and its Decisions. Tailwind classes on shared primitives should usually express parent layout or product state, not redefine the primitive's visual budget.
 
 Good primitive overrides:
 
