@@ -213,7 +213,9 @@ anything else the last. Release the packed file a home has already run.
   for apps to call, which leaves the `<time>` element and its place in the
   corner to each app.
 - **What the apps asked of the blocks once all had moved** (2026-12-09).
-  Each was a workaround in one app, and is now the block's. A List is
+  Each was a workaround in one app, and is now the block's, because other
+  apps needed the same; a block takes no option that only one screen uses.
+  A List is
   `compact` for a sidebar's links: 36 high in small text. `tickKey` on a List
   takes x or Escape heard outside it, for an app whose keys work from
   anywhere, in place of Mail sending the row a made-up key press. A row's
@@ -447,6 +449,17 @@ anything else the last. Release the packed file a home has already run.
   ToggleGroup, Select and Switch lost their unused `sm` too (2026-12-09).
   svelte-check refuses an old variant name or a `size` on a Button, so no
   test repeats it.
+- **A tooltip never carries meaning** (2026-12-09). A phone has no hover,
+  so words only a tooltip shows are words a phone never shows. A `Button`
+  with words has no tooltip; its words are its name. An `IconButton`'s icon
+  stands alone only when it reads without the label (close, add, search,
+  settings, theme); otherwise the button gets words. A tooltip may add a
+  keyboard shortcut, since shortcuts exist only where hover does. A toggle
+  keeps one label and states its state with `aria-pressed`: "Pin", pressed
+  or not, never "Pin" and "Unpin". What a button sends, deletes or costs,
+  and why it is disabled, goes in visible text beside it or in its
+  confirmation. Moved here from the ui-design skill, since it is how every
+  screen behaves.
 - **A disabled button loses its fill** (2026-12-08). A disabled `default`
   or `danger` button has no tint and faint words (`--muted-foreground`); a
   disabled `plain` button has faint words; a disabled `primary` lies flat,

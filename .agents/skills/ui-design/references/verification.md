@@ -30,8 +30,9 @@ the rendered result.
 
 ## Pick the views
 
-Choose the sizes, themes, data, and states where this change could look or
-behave wrong, not a fixed matrix. A truncation fix needs the narrow width and
+Always view a screen at phone and desktop width. Beyond that, choose the
+sizes, themes, data, and states where this change could look or behave
+wrong, not a fixed matrix. A truncation fix needs the narrow width and
 the longest realistic content. A new empty state needs empty data. A theme
 token change needs each theme that uses it. Include the neighboring view most
 likely to regress. Prefer disposable local data when the journey writes state.

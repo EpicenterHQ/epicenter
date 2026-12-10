@@ -1,95 +1,85 @@
 ---
 name: ui-design
-description: Design and review Epicenter interfaces while collapsing local UI primitives into the established component system. Use when co-designing, exploring comparable apps, turning a feature idea into Svelte UI, or changing an app's own components, not for a tiny CSS repair.
+description: Design an Epicenter screen by asking what the person comes to it to do, then compose it from @epicenter/ui so every app feels like one family. Use when adding, rearranging or reviewing a screen, or adding something visible to one. Not for changing a part inside @epicenter/ui itself, or a one-line CSS fix.
 metadata:
   author: epicenter
-  version: '1.0'
+  version: '2.0'
 license: Complete terms in LICENSE.txt
 ---
 
 # UI design
 
-Build screens from the app's own components and theme instead of hand-made
-markup and one-off styles.
+Epicenter is many small apps built from one shared set of parts, so they
+feel like one family: the same buttons, colors and places for things. Each
+screen is designed around what the person comes to it to do.
 
-Before writing markup or styles, ask whether a component, one of its variants,
-or a theme token already does it. These usually mean yes:
+So before drawing anything, say in one line what the person comes here to
+do, such as "You come here to see what's coming up and act on anything
+due," and let the user correct it. That line decides the screen; the parts
+only carry it out. A change that leaves the screen's purpose as it was,
+such as a new field, needs no line: build it.
+
+## Compose it from the shared parts
+
+The parts are `@epicenter/ui`. Its README says what each part is for and
+names the few arrangements most screens use; its Decisions say how every
+screen looks and behaves, buttons and tooltips included. Read them before
+designing. Never copy shadcn-svelte components into an app.
+
+When a screen already arranged the way this one needs exists, in this app
+or another, copy it and build: a new subject in a familiar arrangement
+needs no mockup. An app may put parts together in its own components, as a
+task's page puts a Page, its fields and a Bar together, but never recreates
+a part or its look.
+
+## Don't hand-make what a part already does
+
+Before writing markup or a style, ask whether a part, one of its variants,
+or a theme color already does it. These usually mean one does:
 
 - a wrapper `div` whose only job is carrying classes
-- a hex, RGB or palette color where a theme token fits
-- an arbitrary Tailwind value such as `text-[11px]`
-- the same class bundle copied across screens
+- a hex, RGB or palette color where a theme color fits
+- an arbitrary value such as `text-[11px]`
+- the same classes copied across screens
 
-When something does, use it and delete the local version. Don't carry the old
-classes over line by line: the existing screen is evidence, not a structure to
-reproduce.
+Use the part and delete the hand-made version. When reworking an old
+screen, don't carry its classes over line by line: it shows what the person
+needs, not how to build it.
 
-Keep a custom piece only when it carries something the person needs, such as
-app-specific data, precise layout or a chart, and you can say what it is. When
-several screens need the same piece, make it one of the app's components.
+An app's own colors are set in its own stylesheet. A theme in
+`@epicenter/ui` is shared by every app that wears it, so changing one is
+the user's call.
 
-## Which component system
+## When the parts run out
 
-Two exist, and the folder decides which:
+When no screen is arranged the way this one needs, the arrangement is new.
+Show the user a mockup before building it: the real parts with sample
+data, at phone and desktop width, in a file of its own. In a home that is
+a page under `previews/`, built the way `scripts/design-system` builds its
+gallery, without editing the gallery. Settle it with the user as
+[dialectic](../dialectic/SKILL.md)'s vision stage does. When it's a
+question other apps have answered, such as where undo goes or how a phone
+shows two panes, say how two or three of them do it, so the choice is
+either familiar or deliberately different. Build once the user says it's
+right. A new arrangement needs no name.
 
-- **An Epicenter home** (a folder with `apps/` and an `epicenter.ts`): every
-  app builds from `@epicenter/ui`, imported as `import { … } from '@epicenter/ui'`.
-  First name the screen's archetype, then put its blocks together as
-  [`packages/ui/README.md`](../../../packages/ui/README.md) describes: **Records**, things you look after, is
-  List + Page + Bar; **Conversations**, things you answer, is List + Stream +
-  Bar; **Feed**, things you read, is a Stream. `Panes` arranges them. Copy
-  the shape of an app already built that way. Never copy shadcn-svelte
-  components into an app. A part the package lacks is added to `packages/ui` once, with
-  a Decision in its README, and not built in the app. Its Decisions also say
-  how every screen looks and behaves; read them before designing one.
-- **This library**: Whispering owns its copied components in
-  `src/lib/components/ui`, as
-  [references/component-system.md](references/component-system.md) says.
+When a part seems missing, such as a date picker no app has needed before,
+treat adding it as the user's decision, because every app shares the
+package and it is published. First try composing what exists: most needs
+are met by parts put together as they are. Don't bend a part for one
+screen with an option or variant only that screen uses. If something new
+is truly needed, propose it as a small block that combines with the
+others: what it's for, how it would look, and what it replaces. Add it to
+`@epicenter/ui` only once the user agrees, with a Decision in its README.
+Meanwhile, arrange the parts that exist; don't hand-make a copy of the
+missing part in the app. A part that handles focus, keyboard or screen
+readers is worth proposing even when only one screen needs it, so it isn't
+rebuilt wrong elsewhere.
 
-## Theme tokens
+## Look at what you made
 
-Change colors through theme tokens. Before changing a token, check who uses it:
-in shadcn, `--accent` also colors hover and other interactive surfaces.
-
-## Agent interactions
-
-When they fit the work, consult shadcn-svelte's
-[Trace](https://www.shadcn-svelte.com/docs/components/trace),
-[Code Block](https://www.shadcn-svelte.com/docs/components/code-block),
-[Questionnaire](https://www.shadcn-svelte.com/docs/components/questionnaire), and
-[AI Elements](https://www.shadcn-svelte.com/docs/ai-elements).
-Verify local exports and current upstream source and dependencies before
-adopting one; follow the component-system guide for its source ownership.
-
-## Buttons And Tooltips
-
-A tooltip never carries meaning. A phone has no hover, and the phone is one of
-the screens every view serves, so text that only a tooltip shows is text a
-phone never shows.
-
-- A button with words is a `Button` and has no tooltip; its words are its name.
-- A button with only an icon is an `IconButton`, whose required `label` is its
-  accessible name and the tooltip a pointer that can hover shows. Use an icon
-  alone only when the icon reads without the label (close, add, search,
-  settings, theme); otherwise give the button words.
-- A tooltip may add a keyboard shortcut (`IconButton`'s `shortcut`), since
-  shortcuts exist only where hover does.
-- A toggle keeps one label and states its state with `aria-pressed`: "Pin",
-  pressed or not, never "Pin" and "Unpin".
-- What a button sends, deletes, or costs, and why it is disabled, goes in
-  visible text beside it or in its confirmation, never in a tooltip.
-
-## References
-
-- When the design depends on what other apps do, name three to five
-  comparable apps and how each handles the same concrete question. The
-  comparison should make a conventional choice unsurprising or a deliberate
-  deviation explicit.
-- Read [references/component-system.md](references/component-system.md) when a
-  custom piece's owner is unclear or a value outside the theme seems needed.
-- Read [references/anti-slop-tells.md](references/anti-slop-tells.md) for public,
-  marketing, docs, portfolio-like, or highly polished work where templated output
-  is a material risk.
-- Read [references/verification.md](references/verification.md) after
-  implementing any visible or interactive change, including a small CSS fix,
-  and when deciding what to report about a check you could not run.
+Before calling it done, open the running screen at phone and desktop
+width, plus any view the change could break, and use what you changed as a
+person would. Fix what looks wrong and look again. Say in a sentence or two
+what you looked at and what you couldn't check.
+[references/verification.md](references/verification.md) covers how.
