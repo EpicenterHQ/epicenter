@@ -83,7 +83,7 @@
 
 		{#if instead}
 			<div class="flex items-start gap-2.5 rounded-lg border bg-card px-3 py-2.5 text-sm" role="status">
-				<ToneIcon tone={instead.tone} class="mt-0.5 size-4" />
+				<ToneIcon tone={instead.tone} outline class="mt-0.5 size-4" />
 				<div class="flex min-w-0 flex-col gap-0.5">
 					<p class="font-medium">{instead.label}</p>
 					<!-- A result with no reason of its own (no speech, no note) still says what to do. -->

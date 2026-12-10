@@ -1205,7 +1205,15 @@ replacements apply again so the model cannot undo them.
   and one icon in a column every row and day heading shares: Copy when
   there are words, the result's fix when there is one, Transcribe when
   there is only audio, nothing while it is transcribed. So a resting
-  pointer meets only Copy or a harmless fix. Each day heading ends in that
+  pointer meets only Copy or a harmless fix. The time is a column at the
+  left at every width; a narrow list gives the words two lines, and a row
+  is only as tall as what it holds, so a one-line status row is shorter
+  than two lines of words. The icon stays small on the first line, its
+  tap area reaching 44px without adding height. A problem's mark is a
+  muted outline: its words already say what is wrong. One kind of
+  highlight: the open recording is filled, and the row the keys act on,
+  like the one under the pointer, lightly; nothing is marked before the
+  person does something. Each day heading ends in that
   column with Delete for the day, always shown, which asks first ("Delete
   4 recordings from Today?"); every confirmation opens with the keys on
   its answer, so Enter confirms, where Bits UI put them on the dialog

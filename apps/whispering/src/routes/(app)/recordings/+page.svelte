@@ -326,13 +326,15 @@
 						scroller?.scrollTo({ top: 0 });
 					}}
 				/>
-				<Button variant="outline" size="sm" class="ms-auto hidden @2xl/page:flex" onclick={showInFinder}><FolderOpenIcon /> Show in Finder</Button>
+				<IconButton label="Show in Finder" variant="ghost" size="sm" class="ms-auto hidden @2xl/page:inline-flex" onclick={showInFinder}>
+					<FolderOpenIcon />
+				</IconButton>
 				<Button variant="outline" size="sm" onclick={() => (selecting = true)}>Select</Button>
 			{/if}
 		</div>
 
 		<div class="flex min-h-0 flex-1">
-			<!-- The list is its rows' container: a narrow one puts the time above two lines of words. -->
+			<!-- The list is its rows' container: in a narrow one the time is smaller and the words take two lines. -->
 			<div class="@container min-h-0 flex-1 overflow-y-auto px-6 pb-6" bind:this={scroller} inert={covered}>
 				{#each drawn as day (day.label)}
 					{@const count = `${day.items.length.toLocaleString()} ${day.items.length === 1 ? 'recording' : 'recordings'}`}
@@ -340,12 +342,12 @@
 						<div class="sticky top-0 z-10 flex h-10 items-center gap-2 border-b bg-background ps-2 text-sm">
 							<h2 class="font-medium">{day.label}</h2>
 							<span class="text-muted-foreground tabular-nums">{day.items.length.toLocaleString()}</span>
-							<div class="ms-auto flex w-11 shrink-0 justify-center @md:w-8">
+							<div class="ms-auto flex w-8 shrink-0 justify-center">
 								<IconButton
 									label="Delete {count} from {day.label}"
 									variant="ghost"
 									size="sm"
-									class="size-11 text-muted-foreground/60 hover:text-destructive @md:size-8"
+									class="relative size-7 text-muted-foreground/60 after:absolute after:-inset-2 after:content-[''] hover:text-destructive"
 									onclick={() => remove(day.items, day.label)}
 								>
 									<Trash2Icon />
@@ -356,7 +358,8 @@
 							<ListRow
 								recording={r}
 								{search}
-								active={r.id === focusId}
+								tabbable={r.id === focusId}
+								active={r.id === activeId && openId === undefined}
 								opened={r.id === openId}
 								{selecting}
 								selected={selected.has(r.id)}

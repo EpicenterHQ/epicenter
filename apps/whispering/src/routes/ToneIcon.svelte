@@ -5,20 +5,34 @@
 	failed. The filled shapes read at 14px, where an outline thins away;
 	their "!" is cut out in `--card`, so set that where the surface behind
 	is another colour. Give it a `size-*`; an alert sizes it itself.
+
+	`outline` draws the warning and the failure as outlines instead, for a
+	place where the words beside the mark already say what is wrong and the
+	mark should not shout: a Recordings row, and the notice in an opened
+	recording.
 -->
 <script lang="ts">
 	import { Spinner } from '#lib/components/ui/spinner/index.ts';
 	import { cn } from '#lib/components/ui/utils.ts';
 	import CheckIcon from '@lucide/svelte/icons/check';
+	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
+	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import type { Shown } from '#lib/result.ts';
 
-	let { tone, class: className }: { tone: Shown['tone']; class?: string } = $props();
+	let {
+		tone,
+		outline = false,
+		class: className,
+	}: { tone: Shown['tone']; outline?: boolean; class?: string } = $props();
 </script>
 
 {#if tone === 'busy'}
 	<Spinner class={className} />
 {:else if tone === 'good'}
 	<CheckIcon class={cn('shrink-0 text-success', className)} />
+{:else if outline}
+	{@const Icon = tone === 'warn' ? TriangleAlertIcon : CircleAlertIcon}
+	<Icon aria-hidden="true" class={cn('shrink-0', tone === 'warn' ? 'text-warning' : 'text-destructive', className)} />
 {:else}
 	<svg
 		viewBox="0 0 16 16"
