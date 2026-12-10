@@ -1191,7 +1191,8 @@
 		border: 0;
 		color: var(--foreground);
 		background: var(--background);
-		overflow: hidden;
+		/* A panel opened inside it, wider than the sheet, shows whole. */
+		overflow: visible;
 		overscroll-behavior: contain;
 	}
 	.sidebar-sheet:not([open]) {
