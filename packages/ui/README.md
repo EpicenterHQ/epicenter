@@ -111,6 +111,9 @@ behaviour, or plain HTML where there is none, and its look from
 
 ## Releases
 
+What changed in each version, and what an app must change to take it, is in
+[CHANGELOG.md](CHANGELOG.md).
+
 The rules are [`@epicenter/core`'s](../core/README.md#releases): before 1.0,
 a change that makes an app change something raises the middle number
 (a removed or renamed part or prop, a changed class or colour name), and

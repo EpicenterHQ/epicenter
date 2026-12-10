@@ -63,11 +63,14 @@ under `theme` in `localStorage`, and `theme-script.astro` sets `.dark` before th
 page paints. `mode-watcher`, which shadcn-svelte uses, lost because it ships a
 Svelte runtime.
 
-**There is no analytics, and no privacy or terms page.** The site collects
-nothing, so a privacy page would have nothing to say, and the AGPL already
-grants use of the code without warranty. GitHub's download counts are the only
-usage numbers. Analytics lost because it needs a server and a promise someone
-must keep true.
+**Cloudflare Web Analytics counts visits; there is no privacy or terms
+page.** It is switched on for the epicenter.so zone in Cloudflare's
+dashboard, not in this code: Cloudflare adds its beacon script to each page
+as it serves it. It sets no cookies and does not fingerprint visitors, so there
+is no consent to ask for, and the AGPL already grants use of the code without
+warranty. Turning it off is a dashboard switch and changes nothing here.
+Refused: an analytics script in this code, which needs a server or a vendor
+and a promise someone must keep true.
 
 **Raised means press me.** A button (`.cta`) is the logo's disc stretched into
 a pill, standing 4px above a copy of itself in the logo's gray. It lifts 2 on
