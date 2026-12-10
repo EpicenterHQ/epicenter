@@ -35,3 +35,12 @@ that calls other root scripts in order; add or remove a check in
    script picks up `scripts/*.test.ts`.
 4. `scripts/tsconfig.json` covers every `.ts` file here, so the root `typecheck`
    checks it.
+
+## Decisions
+
+- **Shared dependency pins live only in `workspaces.catalog`.**
+  `check:catalog-pins` accepts an exact, caret or tilde semver version, including
+  prerelease and build identifiers. Frozen installs keep those ranges locked
+  until an intentional update. Refused: named catalogs and a top-level fallback,
+  which this repository does not use; a dist-tag blacklist, which misses new
+  tags such as `preview` and non-version specs such as `workspace:*`.

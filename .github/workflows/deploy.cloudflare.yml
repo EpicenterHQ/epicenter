@@ -61,11 +61,9 @@ jobs:
       # For a `deploy` the URL is the {"type":"deploy"} entry's first target
       # (`.targets[0]`), which is exactly what wrangler-action set deployment-url to.
       #
-      # Unlike the preview workflow's fault-tolerant loop, these are two separate
-      # fail-fast steps (`set -euo pipefail`, no `if: always()`): a failed production
-      # deploy MUST fail the job so the Discord alert fires, and keeping the steps
-      # separate shows which app failed. URL extraction is best-effort (`|| true`), so
-      # a parsing hiccup can never turn an already-successful deploy red.
+      # A failed production deploy must fail the job so the Discord alert fires.
+      # URL extraction is best-effort (`|| true`), so a parsing hiccup cannot
+      # turn an already-successful deploy red.
       #
       # Token asymmetry is deliberate: production uses the full-scope
       # CLOUDFLARE_API_TOKEN (it needs Zone > Workers Routes > Edit for the custom
