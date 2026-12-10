@@ -7,7 +7,7 @@
 	import { getContext } from 'svelte';
 	import MenuIcon from '@lucide/svelte/icons/menu';
 	import IconButton, { type IconButtonProps } from './IconButton.svelte';
-	import { sidebarContextKey, type SidebarContext } from './sidebar-context.ts';
+	import { sidebarContextKey, type SidebarContext } from './sidebar-context.js';
 
 	let { class: className }: { /** Layout only. */ class?: IconButtonProps['class'] } = $props();
 	const sidebar = getContext<SidebarContext | undefined>(sidebarContextKey);
