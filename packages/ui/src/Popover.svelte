@@ -10,7 +10,7 @@
 	import { Popover } from 'bits-ui';
 	import type { Snippet } from 'svelte';
 	import Button, { type ButtonVariant } from './Button.svelte';
-	import { cn } from './utils.ts';
+	import { cn } from './utils.js';
 
 	let {
 		open = $bindable(false),

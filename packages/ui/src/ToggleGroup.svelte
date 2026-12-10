@@ -8,7 +8,7 @@
 <script lang="ts" generics="Option extends { value: string; label: string }">
 	import { ToggleGroup } from 'bits-ui';
 	import type { Snippet } from 'svelte';
-	import { cn } from './utils.ts';
+	import { cn } from './utils.js';
 
 	let {
 		label,

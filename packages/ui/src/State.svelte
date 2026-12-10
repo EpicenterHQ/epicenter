@@ -7,7 +7,7 @@
 	import type { Snippet } from 'svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
 	import Spinner from './Spinner.svelte';
-	import { cn } from './utils.ts';
+	import { cn } from './utils.js';
 
 	let {
 		kind,

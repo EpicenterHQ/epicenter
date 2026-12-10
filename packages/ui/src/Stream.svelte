@@ -15,7 +15,7 @@
 	import { setContext } from 'svelte';
 	import Button from './Button.svelte';
 	import Spinner from './Spinner.svelte';
-	import { streamContextKey, type StreamContext } from './stream-context.ts';
+	import { streamContextKey, type StreamContext } from './stream-context.js';
 
 	type Load = { label?: string; busy?: boolean; onclick: () => void };
 

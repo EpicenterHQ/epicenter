@@ -20,8 +20,8 @@
 	import type { Snippet } from 'svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
 	import { setContext } from 'svelte';
-	import { listContextKey, type ListContext } from './list-context.ts';
-	import { tick, tickKey as keyTicks } from './ticking.ts';
+	import { listContextKey, type ListContext } from './list-context.js';
+	import { tick, tickKey as keyTicks } from './ticking.js';
 	import Button from './Button.svelte';
 	import Spinner from './Spinner.svelte';
 

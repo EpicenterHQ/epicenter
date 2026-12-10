@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { getField } from "./field-context.ts";
-	import { cn } from "./utils.ts";
+	import { getField } from "./field-context.js";
+	import { cn } from "./utils.js";
 	import type { HTMLInputAttributes, HTMLInputTypeAttribute } from "svelte/elements";
 
 	type InputType = Exclude<HTMLInputTypeAttribute, "file">;

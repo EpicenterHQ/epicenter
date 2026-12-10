@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { cn } from "./utils.ts";
+	import { cn } from "./utils.js";
 	import Spinner from "./Spinner.svelte";
 	import type { HTMLAnchorAttributes, HTMLButtonAttributes } from "svelte/elements";
 

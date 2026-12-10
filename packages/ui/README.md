@@ -40,6 +40,8 @@ bun add -d @tailwindcss/vite
 Tailwind builds through its bundler plugin: in `vite.config.ts`, use
 `plugins: [tailwindcss(), svelte()]`, with `tailwindcss` imported from
 `@tailwindcss/vite`. Without it the build stops at the theme's `@source`.
+The package works with Vite's default dependency optimization and the app's
+standard TypeScript configuration.
 
 A screen imports every part from one place:
 
@@ -67,7 +69,7 @@ built. `@source "."` adds the app's. An app tuned throughout imports
 
 | Export | What it is |
 | --- | --- |
-| `@epicenter/ui` | Every part and helper, from `src/index.ts` |
+| `@epicenter/ui` | Every part and helper, from `dist/index.js` with `dist/index.d.ts` |
 | `@epicenter/ui/app.css` | The contract: Tailwind, fonts, the nine colour names (unfilled), controls |
 | `@epicenter/ui/themes/plain.css`, `paper.css`, `coloured.css` | A look that fills the contract and leaves the app its blanks |
 
@@ -94,7 +96,41 @@ a change that makes an app change something raises the middle number
 (a removed or renamed part or prop, a changed class or colour name), and
 anything else the last. Release the packed file a home has already run.
 
+From the repository root, install dependencies with `bun install`. Then pack:
+
+```sh
+cd packages/ui
+bun pm pack
+```
+
+Bun runs `prepack`, which calls `bun run build` (`svelte-package -i src -o dist`).
+It strips TypeScript from modules and component scripts, emits `.js` and
+`.d.ts` files, and copies the components and CSS to `dist/`. Only `dist/`
+ships, with tests excluded. Do not use `--ignore-scripts` when packing.
+The theme imports and `@source "."` keep their relative layout in `dist/`,
+so Tailwind scans the shipped components for the parts' classes.
+
+A workspace consumer uses the same `dist/` exports as an installed package:
+run `bun run --cwd packages/ui build` before starting its dev server or build,
+and rebuild after changing the parts (or run the build with `--watch`).
+Whispering currently keeps its own UI components and landing uses Astro;
+neither imports this package.
+
+Install the resulting tarball in the owner's home, build and try its affected
+UIs, then publish that same file under the core release rules. Packing or
+merging a PR does not publish it.
+
 ## Decisions
+
+- **Consumers use built `dist/` files, and packing builds them first.**
+  `@sveltejs/package` removes TypeScript and emits declarations; internal
+  imports use `.js` so those declarations work with an ordinary app's
+  TypeScript settings. The CSS stays beside the shipped components so
+  Tailwind's relative `@source` still finds them. Workspace consumers build
+  before running and use the same exports as the packed release.
+  Refused: publishing raw TypeScript, which breaks Vite's dependency
+  optimizer on `.svelte.ts` and requires consumers to allow `.ts` imports;
+  asking each app to exclude this package from dependency optimization.
 
 - **A screen is dense, quiet and truthful** (2026-12-09). Product screens are
   operational: they stand out by fitting the work, through hierarchy, words

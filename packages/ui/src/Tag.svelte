@@ -5,7 +5,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
-	import { cn } from './utils.ts';
+	import { cn } from './utils.js';
 
 	let {
 		tone = 'plain',
