@@ -15,6 +15,21 @@ are listed first, under **Changes you must make**. Each version is tagged
 - `@epicenter/ui/quiet.css`: optional quiet product surface (`32px` controls,
   `6px`/`8px` corners, `500` weight, hairline-outlined buttons and inputs,
   neutral selection, deep `0.129` dark scale).
+- `Row`'s `end`: the one action a row may hold, beside its button rather
+  than inside it, such as Copy. The snippet is handed `{ tabindex }` to
+  spread on the action, so the list stays one Tab stop. It shares a column
+  with a `ListLabel`'s action, so every icon in a list lines up; a bare
+  `IconButton` there is 32 across with 40 to press.
+- `ConfirmDialog` and `confirm()`: mount the dialog once, then
+  `await confirm({ title, description, confirm: 'Delete' })` answers true or
+  false. Its confirm button has focus. Only for an action with no Undo.
+- `List`'s `narrow="wrap"`, with `detail="beside"`: in a narrow pane the
+  title's column stays beside the detail, which takes two lines.
+
+**Changed**
+
+- A `ListLabel`'s action sits in the list's end column. It ends 4 from the
+  edge, as before.
 
 ## 0.5.1 (2026-12-11)
 

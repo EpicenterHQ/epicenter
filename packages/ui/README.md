@@ -16,7 +16,7 @@ with it.
 | `Input`, `Textarea`, `Select` | Things you fill. `field` is hollow while empty and level once it holds something. `Select` is one tag: `<Select label="Model" options={…} bind:value />`, its pill showing the chosen option's label |
 | `index.ts` | The whole of what an app may use, imported as `import { Button, Field, Input } from '@epicenter/ui'`. Each part is one file named for it, such as `Button.svelte`; nothing here is imported by path |
 | `Checkbox`, `RadioGroup`, `Switch` | Things you turn on. `tick` is a hollow with a rim that fills with `--primary`. `<RadioGroup label="Project" options={…} bind:value />` draws each option as the radio and its words, with an optional `description` under them; `row` sets them side by side. `<Checkbox label="…" description="…" bind:checked />` is the box and its words drawn the same way; without `label` it is the bare box a row's `start` holds |
-| `List`, `Row`, `ListLabel` | Things to pick from. `<List label="Notes" detail="under" bind:cursor bind:ticked more={…}>` holds `Row`s and `ListLabel` headings. A `Row` has four places: `start` (a snippet), the title (its children), `corner` and `detail` (words, or a snippet when they hold a pill). `when` is a timestamp the row words at the end of its corner, and a `<small>` in a detail is its quieter second part. Open, cursor, ticked, unread and `done` are built in. `compact` is the sidebar's list. `ticking.ts` is the rule for x, shift-click and Escape, with its test; `List` listens for x and Escape on the keyboard stack whenever `ticked` is bound |
+| `List`, `Row`, `ListLabel` | Things to pick from. `<List label="Notes" detail="under" bind:cursor bind:ticked more={…}>` holds `Row`s and `ListLabel` headings. A `Row` has five places: `start` (a snippet), the title (its children), `corner` and `detail` (words, or a snippet when they hold a pill), and `end`, a snippet for its one action, handed the `tabindex` to spread on it. `when` is a timestamp the row words at the end of its corner, and a `<small>` in a detail is its quieter second part. `detail="beside"` with `narrow="wrap"` keeps its columns in a narrow pane and lets the detail take two lines. Open, cursor, ticked, unread and `done` are built in. `compact` is the sidebar's list. `ticking.ts` is the rule for x, shift-click and Escape, with its test; `List` listens for x and Escape on the keyboard stack whenever `ticked` is bound |
 | `Stream`, `Entry`, `Gist` | Things read in order. `<Stream look="bubbles" label="Messages" older={…}>` is a conversation and `look="posts"` a feed, with `more` and `bind:cursor`. An `Entry` is a message or a post: `mine`, `who`, `sub`, `when`, `avatar`, `href`, `images`, `status`, `value`, the snippets `above` and `below`, and `wide` for an agent's Markdown. `Gist` is the line at the top of a conversation. `when.ts` words an Entry's time and a Row's |
 | `Page` | One thing, opened: `<Page title meta back facts={[['Budget', '$500']]}>` with a `lede` snippet and the body as children |
 | `Head` | The strip across the top of a pane: `<Head back backLabel title meta about>` with `start`, `end` and `under` snippets. Back in words (`backLabel`, defaulting to `"Back"`) or the menu button, a title with its line under it, buttons at the end, then an optional full-width row such as a search box. A pane has a Head or a Page title, never both |
@@ -29,6 +29,7 @@ with it.
 | `State`, `Spinner`, `Disclosure` | Screen parts. `State` is loading, empty, warning or failed, as a line or a whole pane; `Disclosure` is a section that opens |
 | `type-title`, `type-heading`, `type-body`, `type-meta` | The four kinds of text, in `controls.css`, with `group-label` as a fifth |
 | `Toaster`, `undo.ts` | The toasts: `Toaster`, which an app mounts once (defaulting to `position="bottom-center"` and `calc(var(--safe-bottom, env(safe-area-inset-bottom)) + 16px)` bottom offset), and `offerUndo`, the message a deletion shows with its Undo |
+| `ConfirmDialog`, `confirm` | Asking first, only where there is no Undo, such as files deleted from disk: `ConfirmDialog`, which an app mounts once, and `await confirm({ title, description, confirm: 'Delete' })`, true once the focused confirm button is pressed |
 | `Popover` | A panel beside the button that opens it: `<Popover label="…" panelClass="…">{#snippet trigger()}Details{/snippet}…</Popover>`. The button is a plain `Button` unless `variant` names another; `button` opens it from your own element instead, such as an `IconButton` or a `Row`. The panel is 24rem wide and scrolls inside the room the screen leaves; holding only a `List`, it is a menu that hugs its rows |
 | `Dialog` | A modal panel centered near the top of the window: `<Dialog bind:open label="Switch chat" {top}>…</Dialog>`. Native `<dialog>` traps focus and closes on Escape (without leaking Escape to the screen behind) or a backdrop click; `top` stays pinned above the scrolling body, and any `[autofocus]` field takes focus on open |
 | `Field`, `field-context.ts` | A label over a control: `<Field label="Name" hint="…" error={errors.name}><Input name="name" /></Field>`. The `Input`, `Textarea` or `RadioGroup` inside, at any depth, takes its id, `aria-invalid` and `aria-describedby` from the field, so a call site writes no ids. A group of fields is a `div` with a gap |
@@ -292,11 +293,20 @@ merging a PR does not publish it.
   have names and no icons; folding it away on a wide screen, ⌘B, a saved
   state, left or right and variants, which nothing needs; and a swipe from
   the left edge, which on an iPhone already means Back.
-- **A warning is a line with an amber edge, not a tinted box** (2026-12-09).
-  `State kind="warning"` is a muted line like the other kinds, with a 2px
-  `--warning` line down its start, announced politely. Every other State is
-  a line with no fill, and amber words are hard to read on a light page.
-  Refused: Mail's tinted box, which made a warning heavier than a failure.
+- **A problem's weight follows its place** (2026-12-10, replacing "a warning
+  is a line, not a tinted box" of 2026-12-09). Beside content, such as a
+  list's warning over its rows, a problem is a line: `State kind="warning"`
+  is a muted line with a 2px `--warning` line down its start, announced
+  politely, and a failure is red words. In place of the content of
+  something opened, such as a recording with no words, it is a box at the
+  top of it, the same box for a warning and a failure, since it is the
+  thing's whole content and a line would read as a footnote. An empty
+  screen is the centred `pane`. The box is not built yet: Whispering's
+  opened recording is the only one so far, and Whispering keeps its own
+  components, so it waits for a second app. Refused: Mail's tinted box for
+  a warning beside content, which made a warning heavier than a failure;
+  and a line for everything, which left an opened thing that failed with
+  only a footnote.
 - **A popover is 24rem wide and scrolls; holding only a List it is a menu**
   (2026-12-09). Every popover in the home set its own width, and none used
   the old 18rem. The panel is `min(24rem, 100vw - 1rem)` wide, no taller
@@ -335,13 +345,28 @@ merging a PR does not publish it.
   Back, which reads as a menu on a phone; meta beside the title on a
   computer, which made a strip one height in one app and another elsewhere;
   and a `level` or `size` prop, which no two apps asked for alike.
-- **A row has four places, and an app fills them without laying them out**
-  (2026-12-09). Start, title, corner, detail. `start` holds an avatar or the
-  one control a row may hold; the title is the row's children; `corner` is
-  the top-right, for a time, a count or a pill; `detail` is one more line.
-  The whole row is one thing you press: its button's press target stretches
-  over the row, and a control in `start` sits above it, because a button
-  cannot live inside a link. Before, 25 of 28 rows passed their own layout
+- **A row has five places, and an app fills them without laying them out**
+  (2026-12-09; `end` 2026-12-10). Start, title, corner, detail, end.
+  `start` holds an avatar or a box, such as the tick box or Tasks' Done; the
+  title is the row's children; `corner` is the top-right, for a time, a
+  count or a pill; `detail` is one more line; `end` is the one action a row
+  may hold, such as Copy. The whole row is one thing you press: its button's
+  press target stretches over the row, and a box in `start` and the action
+  in `end` sit above it, beside the button rather than inside it, because a
+  button cannot live inside another or inside a link. `end` is a column a
+  `ListLabel`'s action shares: 40 wide at least and 4 from the edge, and
+  once any row in a list has an action every row keeps the column's room, so
+  every icon, a day heading's trash among them, lines up by construction and
+  the corners do too. A bare `IconButton` there is 32 across with 40 to
+  press, so a row with an action is no taller than one without. The row
+  hands its action the `tabindex` of the row's own button, so the list stays
+  one Tab stop and Tab from a row reaches that row's action. This replaces
+  the rule that a row's one control sits at its start: Whispering's Copy is
+  something you grab without opening the row, and at the start it pushed
+  the words over, while inside the corner it was a button inside a button.
+  Refused: the action inside the row's button, which is invalid HTML; and
+  an end column only on rows that have an action, which let icons and
+  times drift by a column's width. Before, 25 of 28 rows passed their own layout
   classes, so the time sat in a different place in every app. A Row takes no
   `class`, and a List none either: `class`, `itemClass`, `lead` and `trail`
   on Row, and `class`, `divided` and `density` on List, went once the last
@@ -362,7 +387,12 @@ merging a PR does not publish it.
   `detail="beside"` is the dense one-line list with a hairline between rows,
   for mail and word lists; the title's column is 11rem unless the list sets
   `--list-title`. It drops by a container query on the list, so it follows
-  the pane's width and not the window's. Group headings are `ListLabel`s
+  the pane's width and not the window's. `narrow="wrap"` (2026-12-10) keeps
+  the columns in a narrow pane instead and lets the detail take two lines,
+  with the title, the corner and the action on its first line: for a list
+  whose title is a short column, such as Whispering's time, and whose words
+  are how you find a row, where dropping them under left four or five words
+  showing. The type refuses `narrow` without `detail="beside"`. Group headings are `ListLabel`s
   inside the one list, so the arrow keys cross them. Refused: a card look,
   kept for one app with a handful of items.
 - **Ticking is the list's: the box, x, shift-click, Escape and the set of
@@ -374,7 +404,7 @@ merging a PR does not publish it.
   row turns to. Escape unticks everything, and is left to the app when
   nothing is ticked. A row with `tickable={false}` keeps the box's room. A
   box that changes the thing itself, as Tasks' Done does, is the app's
-  Checkbox in `start`, the one control a row may hold. Refused: the list
+  Checkbox in `start`. Refused: the list
   knowing about "select all", which in Mail reaches rows that are not
   loaded.
 - **A row is handed the timestamp and words it: the time today, the weekday
@@ -490,8 +520,9 @@ merging a PR does not publish it.
   letter keys, such as Mail's j and k, set the bound `cursor` and the list
   does the rest. A tick box is the List's, in every row's `start` and out of
   the Tab order, Mail's included (2026-12-09): x ticks the row the keyboard
-  is on. A control an app puts in a row's `start`, as Tasks' Done box is, is the
-  app's to take out of the Tab order on rows that are not the cursor. In
+  is on. A box an app puts in a row's `start`, as Tasks' Done box is, is the
+  app's to take out of the Tab order on rows that are not the cursor; a
+  row's `end` hands its action that `tabindex` (2026-12-10). In
   high contrast, open is a bar down the row's
   start, so it and the cursor can be told apart on one row. The list counts
   the rows that carry the cursor with a plain number, not state: a row
@@ -608,9 +639,23 @@ merging a PR does not publish it.
   deletion, which asked every time for a mistake made rarely, trained a
   reflex press of the confirm, and could not help once it was pressed.
   With no confirm left, `AlertDialog` was deleted (2026-12-09), with
-  `Alert`, `Loading` and `Empty`, which `State` had replaced; a confirm
-  for something that leaves this home and cannot be undone would bring one
-  back, built on bits-ui's `AlertDialog`.
+  `Alert`, `Loading` and `Empty`, which `State` had replaced.
+- **Where there is no Undo, one dialog asks first** (2026-12-10). Some
+  actions cannot be written back: Whispering deletes a recording's audio
+  from disk, and a day's heading deletes all of them. Those ask with
+  `confirm()`, which opens the one `ConfirmDialog` an app mounts, as it
+  mounts `Toaster`, and answers true or false. It opens with focus on its
+  confirm button, a `danger` Button in the action's verb, so Enter confirms
+  and Escape cancels, and focus goes back to what opened it. It is built on
+  bits-ui's `AlertDialog`, which keeps Tab inside and the page behind out of
+  reach. Everything that can be written back still deletes at once and
+  offers Undo; the dialog is not a second way to do that. `confirm()`
+  throws when no `ConfirmDialog` is mounted, since nothing could answer.
+  Refused: a dialog drawn at each call site, which repeats its markup and
+  its focus handling; an `onConfirm` that keeps the dialog open while it
+  works, which the app's own failure message already reports; and bits-ui's
+  default focus on the dialog itself, where Enter did nothing, as it did in
+  Whispering until 2026-12-10.
 - **Toasts sit at the bottom centre in every app** (2026-12-08). `Toaster`
   defaults to `position="bottom-center"` with a bottom offset of
   `calc(var(--safe-bottom, env(safe-area-inset-bottom)) + 16px)` (matching
@@ -624,6 +669,8 @@ merging a PR does not publish it.
   it is `primary`. Its `label` is required: it is the button's accessible
   name and the tooltip a pointer shows on hover, so no icon goes unnamed.
   It brings its own tooltip provider, so an app adds nothing to use it.
+  In a row's or a list heading's `end` a bare one is drawn 32 across and
+  keeps 40 to press, so a dense row does not grow (2026-12-10).
   `shortcut`, such as `Esc`, puts the key in the tooltip as a keycap after
   the label and sets `aria-keyshortcuts` unless the caller set it.
   Used as a popover's or menu's trigger, the caller's props win over the

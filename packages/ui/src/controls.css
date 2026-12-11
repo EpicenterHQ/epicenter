@@ -533,11 +533,13 @@
 	}
 
 	/*
-	 * A row's four places: start, title, corner, detail. The app fills them and the list arranges them.
+	 * A row's five places: start, title, corner, detail, end. The app fills them and the list arranges them.
 	 * Under (the default): the title and the corner on one line, the detail on the next. Beside: one dense
 	 * line of title, detail, corner with a hairline between rows, for mail and word lists; it drops to
-	 * under when the pane, not the window, is narrow. The whole row is the press target, stretched over
-	 * the row from its button, and a control in `start` sits above it: a button cannot live inside a link.
+	 * under when the pane, not the window, is narrow, or with `narrow="wrap"` keeps its columns and lets the
+	 * detail take two lines. The whole row is the press target, stretched over the row from its button, and
+	 * a box in `start` and the action in `end` sit above it, beside the button: a button cannot live inside
+	 * another, or inside a link.
 	 */
 	.row > .row-button::after {
 		content: "";
@@ -552,9 +554,30 @@
 		gap: 8px;
 		padding-inline-start: 12px;
 	}
-	.row-start :is(button, a, input, select) {
+	.row-start :is(button, a, input, select),
+	.list-end :is(button, a, input, select) {
 		position: relative;
 		z-index: 1;
+	}
+	/* The end column: a row's one action, or a heading's, 40 wide at least and 4 from the edge, so every icon
+	   in a list lines up. A bare icon there is 32 across (IconButton sets it), with 40 to press, so a row with
+	   one is no taller than a row without. */
+	.list-end {
+		flex: none;
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		min-width: 40px;
+		padding-inline-end: 4px;
+	}
+	.list-end > .icon-button.flat::after {
+		content: "";
+		position: absolute;
+		inset: -4px;
+	}
+	/* Once any row in a list has an action, every row keeps the column's room, so corners line up too. */
+	.list:has(> .row > .row-end) > .row:not(:has(> .row-end)) {
+		padding-inline-end: 44px;
 	}
 	/* A row that cannot be ticked keeps the tick box's room, so titles line up. */
 	.row-tick-gap {
@@ -632,15 +655,30 @@
 		font-variant-numeric: tabular-nums;
 	}
 	@container (width < 32rem) {
-		.list[data-detail="beside"] .row-press {
+		.list[data-detail="beside"]:not([data-narrow="wrap"]) .row-press {
 			grid-template-columns: minmax(0, 1fr) auto;
 			grid-template-areas:
 				"title corner"
 				"detail detail";
 		}
+		/* Wrap: the columns stay, and the detail takes up to two lines. Everything sits on the first line. */
+		.list[data-narrow="wrap"] .row-press {
+			align-items: start;
+		}
+		.list[data-narrow="wrap"] .row-detail {
+			display: -webkit-box;
+			-webkit-box-orient: vertical;
+			-webkit-line-clamp: 2;
+			line-clamp: 2;
+			white-space: normal;
+		}
+		.list[data-narrow="wrap"] > .row > :is(.row-start, .row-end) {
+			align-self: flex-start;
+			height: 32px;
+		}
 	}
 
-	/* A heading among the rows, with its count and one action at the end. */
+	/* A heading among the rows, with its count and one action at the end, in the rows' end column. */
 	.list-label {
 		display: flex;
 		align-items: center;
@@ -648,6 +686,9 @@
 		gap: 8px;
 		min-height: 32px;
 		padding: 8px 4px 0 12px;
+	}
+	.list-label:has(> .list-end) {
+		padding-inline-end: 0;
 	}
 	.list-label-count {
 		margin-inline-start: 6px;

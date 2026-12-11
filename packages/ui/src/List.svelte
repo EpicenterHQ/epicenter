@@ -11,7 +11,9 @@
 	cursor: a list nobody has touched shows none. Bind `cursor` to set or read it, as Mail's j and k do.
 
 	`detail` names where every row's detail sits: `under` its title, or `beside` it on one dense line with a
-	hairline between rows, dropping to under when the pane is narrow. A row's four places are in Row.svelte.
+	hairline between rows, dropping to under when the pane is narrow. With `narrow="wrap"`, a narrow pane keeps
+	the title's column beside the detail and lets the detail take two lines, for a list whose title is a short
+	column, such as a time, and whose words are how you find a row. A row's five places are in Row.svelte.
 	`bind:ticked`, a set of row values, turns ticking on: each row draws a tick box, x ticks the row the
 	keyboard is on, a shift-click ticks a range, and Escape unticks everything. `more` is the foot that loads
 	more rows. A `ListLabel` among the rows is a heading the arrow keys cross.
@@ -30,6 +32,7 @@
 		compact = false,
 		cursor = $bindable(),
 		detail,
+		narrow = 'under',
 		ticked = $bindable(),
 		label,
 		more,
@@ -38,13 +41,25 @@
 		onfocusin,
 		onfocusout,
 		...rest
-	}: Omit<HTMLAttributes<HTMLUListElement>, 'class'> & {
+	}: Omit<HTMLAttributes<HTMLUListElement>, 'class'> & (
+		| {
+				/** Where each row's detail sits: under its title, or beside it, dropping to under in a narrow pane. */
+				detail?: 'under';
+				narrow?: never;
+		  }
+		| {
+				detail: 'beside';
+				/**
+				 * In a narrow pane, the detail drops `under` the title (the default), or the columns stay and the
+				 * detail `wrap`s onto a second line.
+				 */
+				narrow?: 'under' | 'wrap';
+		  }
+	) & {
 		/** Rows 36 high in small text, for a sidebar's links. */
 		compact?: boolean;
 		/** The `value` of the row the keyboard is on. */
 		cursor?: string;
-		/** Where each row's detail sits: under its title, or beside it, dropping to under in a narrow pane. */
-		detail?: 'under' | 'beside';
 		/** The values of the ticked rows. Binding it turns ticking on; the set is replaced, never changed in place. */
 		ticked?: ReadonlySet<string>;
 		/** The list's name to a screen reader. */
@@ -181,6 +196,7 @@
 	data-slot="list"
 	data-compact={compact ? '' : undefined}
 	data-detail={detail}
+	data-narrow={detail === 'beside' && narrow === 'wrap' ? 'wrap' : undefined}
 	data-visited={visited ? '' : undefined}
 	aria-label={label}
 	class="list"
