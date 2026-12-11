@@ -5,7 +5,7 @@ app change something to keep working raises the middle number; those changes
 are listed first, under **Changes you must make**. Each version is tagged
 `@epicenter/ui@<version>` at the commit it was packed from.
 
-## Unreleased
+## 0.5.1 (2026-12-11)
 
 **Added**
 
