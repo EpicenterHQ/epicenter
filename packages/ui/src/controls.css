@@ -25,7 +25,7 @@
  */
 
 /* A raised button moves itself; its copy (a shadow) and its hit area (::after) stay put. */
-@property --key-press {
+@property --button-lift {
 	syntax: "<length>";
 	inherits: true;
 	initial-value: 0px;
@@ -50,7 +50,7 @@
 @layer components {
 	/* Raised: a screen's one main button. Its face is the text colour, the copy under it the app's colour. */
 	.key {
-		--step: 4px;
+		--button-lift: 4px;
 		--face: var(--foreground);
 		--ink: var(--background);
 		--under: var(--primary);
@@ -59,10 +59,10 @@
 		background: var(--face);
 		color: var(--ink);
 		/* It stands its step above the line, on its copy: the box it takes up is the plain 40 of its neighbours. */
-		transform: translateY(calc(var(--key-press) - var(--step)));
-		box-shadow: 0 calc(var(--step) - var(--key-press)) 0 var(--under);
+		transform: translateY(calc(0px - var(--button-lift)));
+		box-shadow: 0 var(--button-lift) 0 var(--under);
 		transition:
-			--key-press 0.26s cubic-bezier(0.3, 1.6, 0.5, 1),
+			--button-lift 0.26s cubic-bezier(0.3, 1.6, 0.5, 1),
 			background-color 0.12s,
 			color 0.12s;
 		-webkit-tap-highlight-color: transparent;
@@ -72,24 +72,23 @@
 	.key::after {
 		content: "";
 		position: absolute;
-		inset: -2px 0 calc(var(--step) * -1);
+		inset: calc(var(--button-lift) - 6px) 0 calc(0px - var(--button-lift));
 		border-radius: inherit;
-		transform: translateY(calc(var(--key-press) * -1));
 	}
 	/* Disabled, a raised button lies flat: no step and no copy, a faint face and faint words. */
 	.key:is(:disabled, [aria-disabled="true"]) {
-		--step: 0px;
+		--button-lift: 0px;
 		--face: color-mix(in oklch, var(--foreground) 8%, transparent);
 		--ink: var(--muted-foreground);
 		box-shadow: none;
 	}
 	@media (hover: hover) {
 		.key:not(:disabled, [aria-disabled="true"]):hover {
-			--key-press: -2px;
+			--button-lift: 6px;
 		}
 	}
 	.key:not(:disabled, [aria-disabled="true"]):active {
-		--key-press: var(--step);
+		--button-lift: 0px;
 		transition-duration: 0.06s;
 	}
 	/* A button that opens a menu stays still, so the menu does not jump with it. */
@@ -97,7 +96,7 @@
 		:hover,
 		:active
 	) {
-		--key-press: 0px;
+		--button-lift: 4px;
 	}
 	.key:focus-visible {
 		outline: none;

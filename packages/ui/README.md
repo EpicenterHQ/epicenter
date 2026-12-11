@@ -490,7 +490,10 @@ merging a PR does not publish it.
   wear it** (2026-12-04). The rule itself is in
   the home's apps README. A raised button is one
   element: it moves itself, and its copy (a shadow) and its hit area stay
-  put. Refused: an inner element for the face, which every caller's markup
+  put. One lift value places the face above the surface and gives its shadow
+  the same depth: 4 at rest, 6 on hover and 0 while pressed.
+  Refused: separate step and press values that must be subtracted to find
+  the lift; an inner element for the face, which every caller's markup
   would then depend on.
 - **Sizes are on a grid of 4, and the hollow is soft** (2026-12-05). Steps
   are 2 and 4. A control is 40 high; the raised button's face is 40 too, standing 4 above the line on its copy, so beside a text box or a flat button
