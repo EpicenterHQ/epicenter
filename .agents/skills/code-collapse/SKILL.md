@@ -71,6 +71,19 @@ Use the difference between the sentences to choose what to try omitting.
 For a set of commands, endpoints, or options, check which ones the sentence
 needs to describe a useful job.
 
+## Don't trade repetition for indirection
+
+Collapse removes concepts, branching, and rules that can drift out of sync —
+not every repeated line. Keep a little local repetition when sharing it would
+cost more to decode than to read inline.
+
+Skip an extraction when it only moves tiny one-liners or thin library glue
+into a grab-bag utils file, when sharing a loop or query requires inverting
+linear control flow into callbacks and explicit generics, when every caller
+still keeps a wrapper around the shared piece, or when no current caller
+needs the export. Extract real invariants, state machines, and contracts
+whose drift causes bugs, and put each beside the concept it belongs to.
+
 ## Carry it through
 
 Before deleting anything, trace actual callers, including string-keyed
