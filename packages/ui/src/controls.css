@@ -662,8 +662,8 @@
 				"detail detail";
 		}
 		/* Wrap: the columns stay, and the detail takes up to two lines. Everything sits on the first line. */
-		.list[data-narrow="wrap"] .row-press {
-			align-items: start;
+		.list[data-narrow="wrap"] :is(.row-title, .row-corner) {
+			align-self: start;
 		}
 		.list[data-narrow="wrap"] .row-detail {
 			display: -webkit-box;
