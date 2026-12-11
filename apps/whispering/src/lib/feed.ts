@@ -29,18 +29,27 @@ export function dayLabel(at: Date, now = new Date()): string {
 	});
 }
 
-/** `items` in runs of one local day each, in the order given. */
+/**
+ * `items` in runs of one local day each, in the order given. Each run is
+ * labelled once, as it starts: a person can have 15,000 recordings, and a
+ * date in words costs far more than the day as digits.
+ */
 export function groupByDay<T extends { at: number | null }>(
 	items: T[],
 	now = new Date(),
 ): { label: string; items: T[] }[] {
-	const groups: { label: string; items: T[] }[] = [];
+	const groups: { day: string; label: string; items: T[] }[] = [];
 	for (const item of items) {
-		const label =
-			item.at === null ? 'Unknown date' : dayLabel(new Date(item.at), now);
+		const at = item.at === null ? undefined : new Date(item.at);
+		const day = at ? localDay(at) : '';
 		const last = groups.at(-1);
-		if (last?.label === label) last.items.push(item);
-		else groups.push({ label, items: [item] });
+		if (last?.day === day) last.items.push(item);
+		else
+			groups.push({
+				day,
+				label: at ? dayLabel(at, now) : 'Unknown date',
+				items: [item],
+			});
 	}
 	return groups;
 }
@@ -104,8 +113,10 @@ export function excerpt(text: string, query: string, width = 80): Part[] {
 	const first = Math.min(
 		...words.map((word) => lower.indexOf(word)).filter((at) => at >= 0),
 	);
+	// A third of the width before the hit, but no later than shows the end
+	// in full: a short text is shown from its start.
 	let start = Number.isFinite(first)
-		? Math.max(0, first - Math.floor(width / 3))
+		? Math.max(0, Math.min(first - Math.floor(width / 3), flat.length - width))
 		: 0;
 	// Start on a word, not inside one.
 	if (start > 0) start = flat.indexOf(' ', start) + 1 || start;

@@ -68,6 +68,14 @@ describe('excerpt', () => {
 		]);
 	});
 
+	test('shows a text that fits from its start, whatever it matched', () => {
+		expect(
+			excerpt(text, 'holidays', 200)
+				.map((part) => part.text)
+				.join(''),
+		).toBe(text);
+	});
+
 	test('marks a match whatever its case', () => {
 		expect(excerpt('Call Dana', 'dana').at(-1)).toEqual({
 			text: 'Dana',

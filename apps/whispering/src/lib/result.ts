@@ -182,6 +182,21 @@ export function showResult(recording: Recording): Shown {
 }
 
 /**
+ * What a recording with no text says where its words would be: what its
+ * note says became of it, or, for audio whose note was never written (or
+ * a note that went fine and holds no words), only that there is no
+ * transcript.
+ */
+export function showUntranscribed({ note, audio }: Listed): Shown {
+	const shown = note && showResult(note);
+	if (shown && shown.tone !== 'good') return shown;
+	return {
+		tone: 'bad',
+		label: audio ? 'No transcript' : 'No transcript and no audio',
+	};
+}
+
+/**
  * The words for a press that made no recording. When the microphone ended
  * a recording, that explains a recording that could not be saved, and the
  * step's own message is left out.

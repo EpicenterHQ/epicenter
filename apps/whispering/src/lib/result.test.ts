@@ -1,12 +1,14 @@
 import { expect, test } from 'bun:test';
 import type { NotRecorded } from './bindings.gen.ts';
 import {
+	type Listed,
 	MICROPHONE_SETTINGS,
 	type Recording,
 	SERVER_SETTINGS,
 	type Shown,
 	showFailure,
 	showResult,
+	showUntranscribed,
 } from './result';
 
 test('the tone comes from the status and whether there is a problem', () => {
@@ -145,4 +147,34 @@ test("a problem's own name replaces or extends its status's, and a pair the work
 	];
 	for (const [recording, label] of rows)
 		expect(showResult(recording).label).toBe(label);
+});
+
+test('a recording with no text says what its note says, else that there is no transcript', () => {
+	const listed = (note: Recording | null, audio: boolean): Listed => ({
+		id: 'x',
+		at: 0,
+		note,
+		text: '',
+		audio,
+	});
+	expect(
+		showUntranscribed(
+			listed({ status: 'kept', durationMs: 1, problem: 'NoSpeech' }, true),
+		).label,
+	).toBe('No speech heard');
+	expect(
+		showUntranscribed(listed({ status: 'transcribing', durationMs: 1 }, true))
+			.tone,
+	).toBe('busy');
+	// Audio whose note was never written, and a note that went fine with no words.
+	expect(showUntranscribed(listed(null, true))).toEqual({
+		tone: 'bad',
+		label: 'No transcript',
+	});
+	expect(
+		showUntranscribed(listed({ status: 'copied', durationMs: 1 }, false)),
+	).toEqual({
+		tone: 'bad',
+		label: 'No transcript and no audio',
+	});
 });
