@@ -14,6 +14,7 @@
 	import type { Snippet } from 'svelte';
 	import { setContext } from 'svelte';
 	import Button from './Button.svelte';
+	import { useKeyboard } from './keyboard.svelte.js';
 	import Spinner from './Spinner.svelte';
 	import { streamContextKey, type StreamContext } from './stream-context.js';
 
@@ -99,6 +100,31 @@
 		const active = document.activeElement;
 		if (inside && (active === document.body || active === null || stream.contains(active))) link.focus({ preventScroll: true });
 	});
+
+	function stepPost(delta: number) {
+		if (look !== 'posts' || !stream) return false;
+		const posts = [...stream.querySelectorAll<HTMLElement>('.entry[data-value]')];
+		if (!posts.length) return false;
+		const here = posts.findIndex((entry) => entry.dataset.value === cursor);
+		cursor = posts[Math.max(0, Math.min(posts.length - 1, here + delta))]?.dataset.value;
+	}
+
+	// For a feed (`posts`), J/K, arrows and Enter step and open from anywhere outside typing/controls.
+	useKeyboard(
+		() =>
+			look === 'posts' && {
+				j: () => stepPost(1),
+				ArrowDown: () => stepPost(1),
+				k: () => stepPost(-1),
+				ArrowUp: () => stepPost(-1),
+				Enter: () => {
+					const link = stream?.querySelector<HTMLAnchorElement>('[data-cursor] .entry-link');
+					if (!link) return false;
+					link.click();
+				},
+			},
+		{ lane: 'screen' },
+	);
 
 	function move(event: KeyboardEvent & { currentTarget: HTMLElement }) {
 		if (look !== 'posts' || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;

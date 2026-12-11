@@ -9,6 +9,7 @@
 -->
 <script lang="ts">
 	import { type Snippet, tick } from 'svelte';
+	import { setKeyboardLane, useKeyboard } from './keyboard.svelte.js';
 
 	let {
 		open = $bindable(false),
@@ -21,6 +22,9 @@
 		top?: Snippet;
 		children: Snippet;
 	} = $props();
+
+	useKeyboard({}, { lane: 'overlay', opaque: true, when: () => open });
+	setKeyboardLane('overlay');
 
 	let dialog = $state<HTMLDialogElement | null>(null);
 	let backdropPress = false;

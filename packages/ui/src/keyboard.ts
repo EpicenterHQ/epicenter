@@ -1,0 +1,656 @@
+/**
+ * Centralized 5-lane Vim-inspired keyboard layer stack for `@epicenter/ui`.
+ *
+ * One router owns the window's keydown and pointer-click listeners so every
+ * primitive (`Dialog`, `Popover`, `Select`, `Sidebar`, `Button`, `IconButton`,
+ * `Input`, `Reply`, `Head`, `Page`, `List`, `Stream`, `offerUndo`) and every
+ * screen's `useKeyboard` call share one priority stack:
+ *
+ *   5. `overlay`   — Dialog, Popover, Select, mobile Sidebar (`opaque: true`
+ *                    barriers; children inside a Dialog sit above its barrier)
+ *   4. `transient` — Live voice recording (`opaque: true`), pending 2-key chords
+ *   3. (typing)    — Built-in check: focused text/select fields pass typing
+ *                    through, blur on `Esc`, and allow `mod+...` global combos
+ *   2. `view`      — Buttons/Inputs with `shortcut`, `Reply` (`1–9`, `i`),
+ *                    `Head`/`Page` `back` (`Esc`)
+ *   1. `screen`    — Headless navigation (`G` chords, `⌘K`, `K`), `List`/`Stream`,
+ *                    `offerUndo` (`z`)
+ *
+ * One flat key-string syntax works everywhere:
+ *   - `'e'`, `'j'`, `'/'`, `'#'`, `'Space'` — bare single key
+ *   - `'g i'`, `'g n'`, `'g 1'`             — prefix-free two-key chord
+ *   - `'⌘K'`, `'mod+k'`, `'⌘Enter'`         — modified global combo
+ *   - `'Esc'`, `'Escape'`                   — Escape handler for this layer
+ */
+
+export type KeyboardLane = 'screen' | 'view' | 'transient' | 'overlay';
+
+/** Return `false` to decline handling and let the key fall through to lower layers. */
+export type KeyHandler = (event: KeyboardEvent) => unknown;
+
+export type KeyBindings = Record<string, KeyHandler | undefined>;
+export type KeyBindingsInput = KeyBindings | false | '' | null | undefined;
+
+export interface KeyboardOptions {
+	/** Stack lane: `'overlay'` > `'transient'` > (typing) > `'view'` > `'screen'`. Defaults to `'view'`. */
+	lane?: KeyboardLane;
+	/** Layer is active only while this returns true (defaults to always active). */
+	when?: () => boolean;
+	/** When true, keys stop at this layer and never fall through below it. */
+	opaque?: boolean;
+	/** Optional extra filter for bare keys and chords (e.g. skipping sidebar arrows). */
+	allowIn?: (event: KeyboardEvent) => boolean;
+}
+
+export type ParsedKey =
+	| { kind: 'escape' }
+	| { kind: 'global'; combo: string }
+	| { kind: 'chord'; prefix: string; key: string }
+	| { kind: 'bare'; key: string };
+
+const CHORD_TIMEOUT_MS = 1200;
+
+const LANE_RANK: Record<KeyboardLane, number> = {
+	screen: 1,
+	view: 2,
+	transient: 3,
+	overlay: 4,
+};
+
+const NON_TEXT_INPUT_TYPES = new Set([
+	'button',
+	'checkbox',
+	'color',
+	'file',
+	'hidden',
+	'image',
+	'radio',
+	'range',
+	'reset',
+	'submit',
+]);
+
+const REPEATABLE_KEYS = new Set([
+	'j',
+	'k',
+	'arrowdown',
+	'arrowup',
+	'arrowleft',
+	'arrowright',
+]);
+
+const MODIFIER_ONLY_KEYS = new Set([
+	'Shift',
+	'Control',
+	'Meta',
+	'Alt',
+	'AltGraph',
+	'CapsLock',
+]);
+
+/** Normalize one key token (`'Space'` -> `' '`, `'Esc'` -> `'escape'`, `'E'` -> `'e'`). */
+function normalizeToken(raw: string): string {
+	if (raw === ' ') return ' ';
+	const lower = raw.trim().toLowerCase();
+	if (lower === 'space' || lower === 'spacebar') return ' ';
+	if (lower === 'esc') return 'escape';
+	if (lower === 'return' || lower === '↵') return 'enter';
+	return lower;
+}
+
+/**
+ * Parse a flat binding key (`'e'`, `'g n'`, `'⌘K'`, `'mod+enter'`, `'Esc'`, `'Space'`)
+ * into its dispatch kind so every component and screen uses one syntax.
+ */
+export function parseBindingKey(raw: string): ParsedKey | null {
+	if (raw === ' ') return { kind: 'bare', key: ' ' };
+	const trimmed = raw.trim();
+	if (!trimmed) return null;
+
+	// Normalize Mac glyph prefixes (`⌘K` -> `mod+k`, `⌘⇧K` -> `mod+shift+k`, `⌘Enter` -> `mod+enter`).
+	const expanded = trimmed
+		.replace(/⌘/g, 'mod+')
+		.replace(/⇧/g, 'shift+')
+		.replace(/\+\+/g, '+');
+
+	// Space-separated two-key chord (`'g n'`, `'G 1'`, `'g i'`).
+	const [chordPrefix, chordKey, extraChord] = expanded.split(/\s+/);
+	if (
+		chordPrefix &&
+		chordKey &&
+		extraChord === undefined &&
+		!expanded.includes('+')
+	) {
+		return {
+			kind: 'chord',
+			prefix: normalizeToken(chordPrefix),
+			key: normalizeToken(chordKey),
+		};
+	}
+
+	// Modified global combo (`'mod+k'`, `'ctrl+enter'`, `'meta+1'`, `'mod+shift+k'`).
+	if (expanded.includes('+')) {
+		const parts = expanded
+			.split('+')
+			.map((p) => p.trim())
+			.filter(Boolean);
+		const last = parts.pop();
+		if (!last) return null;
+		const mods = new Set(parts.map((m) => m.toLowerCase()));
+		const hasMod =
+			mods.has('mod') ||
+			mods.has('meta') ||
+			mods.has('cmd') ||
+			mods.has('command') ||
+			mods.has('ctrl') ||
+			mods.has('control');
+		const hasShift = mods.has('shift');
+		const key = normalizeToken(last);
+		if (hasMod) {
+			return {
+				kind: 'global',
+				combo:
+					hasShift && /^[a-z]$/.test(key) ? `mod+shift+${key}` : `mod+${key}`,
+			};
+		}
+		if (hasShift && /^[a-z]$/.test(key)) {
+			return { kind: 'bare', key: `shift+${key}` };
+		}
+		return { kind: 'bare', key };
+	}
+
+	const key = normalizeToken(expanded);
+	if (key === 'escape') return { kind: 'escape' };
+	return { kind: 'bare', key };
+}
+
+/** Convert a human shortcut string into a valid `aria-keyshortcuts` value. */
+export function ariaKeyShortcut(raw: string): string {
+	const parsed = parseBindingKey(raw);
+	if (!parsed) return raw;
+	if (parsed.kind === 'escape') return 'Escape';
+	if (parsed.kind === 'chord') return `${parsed.prefix} ${parsed.key}`;
+	if (parsed.kind === 'global') {
+		const rest = parsed.combo.replace(/^mod\+/, '');
+		const pretty =
+			rest === 'enter' ? 'Enter' : rest.replace(/^shift\+/, 'Shift+');
+		return `Meta+${pretty} Control+${pretty}`;
+	}
+	return parsed.key === ' ' ? 'Space' : parsed.key;
+}
+
+/** Build `'1'`..`'9'` bindings with a prefix (e.g. `'g '` or `'mod+'`) from a 0-based index handler. */
+export function digitBindings(
+	prefix: string,
+	open: (index: number) => unknown,
+): KeyBindings {
+	const map: KeyBindings = {};
+	for (let i = 0; i < 9; i++) {
+		map[`${prefix}${i + 1}`] = () => open(i);
+	}
+	return map;
+}
+
+/** True during IME composition (including WebKit's keyCode 229 workaround). */
+function isImeEvent(
+	event: Pick<KeyboardEvent, 'isComposing' | 'keyCode'>,
+): boolean {
+	return Boolean(event.isComposing || event.keyCode === 229);
+}
+
+/**
+ * True when `target` is an editable text-entry field where typing must pass through.
+ * Excludes radios, checkboxes, buttons, and read-only textareas (such as the reply box
+ * while a voice recording runs).
+ */
+export function isTypingTarget(target: EventTarget | null): boolean {
+	if (!(target instanceof Element)) return false;
+	const field = target.closest(
+		'textarea, input, [contenteditable], [role="textbox"], [role="combobox"], [role="searchbox"]',
+	);
+	if (!field) return false;
+	const tag = field.tagName.toLowerCase();
+	if (tag === 'textarea') {
+		const el = field as HTMLTextAreaElement;
+		return !el.readOnly && !el.disabled;
+	}
+	if (tag === 'input') {
+		const el = field as HTMLInputElement;
+		const type = (el.getAttribute('type') ?? 'text').toLowerCase();
+		if (NON_TEXT_INPUT_TYPES.has(type)) return false;
+		return !el.readOnly && !el.disabled;
+	}
+	if (field.hasAttribute('contenteditable')) {
+		return field.getAttribute('contenteditable') !== 'false';
+	}
+	return (
+		field.getAttribute('aria-readonly') !== 'true' &&
+		field.getAttribute('aria-disabled') !== 'true'
+	);
+}
+
+/** True when `target` is a native `<select>` or listbox widget that owns arrows and typeahead. */
+export function isSelectTarget(target: EventTarget | null): boolean {
+	if (!(target instanceof Element)) return false;
+	return target.closest('select, [role="listbox"]') !== null;
+}
+
+/** True when a focused interactive control owns bare `Space` or `Enter`. */
+export function isControlTarget(
+	target: EventTarget | null,
+	key: ' ' | 'enter',
+): boolean {
+	if (!(target instanceof Element)) return false;
+	if (key === ' ') {
+		const radio = target.closest('input[type="radio"]');
+		if (radio && (radio as HTMLInputElement).checked) return false;
+		return (
+			target.closest(
+				'button, summary, input[type="checkbox"], input[type="radio"], [role="button"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"]',
+			) !== null
+		);
+	}
+	return (
+		target.closest(
+			'button, a[href], summary, [role="button"], [role="link"], [role="tab"]',
+		) !== null
+	);
+}
+
+/** Normalize an incoming KeyboardEvent's key name. */
+function normalizeEventKey(event: Pick<KeyboardEvent, 'key'>): string {
+	return event.key === ' ' ? ' ' : event.key.toLowerCase();
+}
+
+/** Normalize a Meta/Ctrl modified shortcut (`'mod+enter'`, `'mod+1'`..`'mod+9'`, `'mod+shift+k'`). */
+function normalizeGlobalCombo(
+	event: Pick<
+		KeyboardEvent,
+		'key' | 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'
+	>,
+): string | null {
+	if (!(event.metaKey || event.ctrlKey) || event.altKey) return null;
+	// Match the physical number row even on layouts where those keys type symbols.
+	const digit = /^Digit([1-9])$/.exec(event.code)?.[1];
+	if (digit && !event.shiftKey) return `mod+${digit}`;
+	if (MODIFIER_ONLY_KEYS.has(event.key)) return null;
+	const key = normalizeEventKey(event);
+	return event.shiftKey && /^[a-z]$/.test(key)
+		? `mod+shift+${key}`
+		: `mod+${key}`;
+}
+
+interface CompiledBindings {
+	bare: Map<string, KeyHandler>;
+	chords: Map<string, Map<string, KeyHandler>>;
+	global: Map<string, KeyHandler>;
+	escape?: KeyHandler;
+}
+
+function compileBindings(input: KeyBindingsInput): CompiledBindings {
+	const bare = new Map<string, KeyHandler>();
+	const chords = new Map<string, Map<string, KeyHandler>>();
+	const global = new Map<string, KeyHandler>();
+	let onEscape: KeyHandler | undefined;
+
+	if (!input) return { bare, chords, global, escape: onEscape };
+	for (const [rawKey, handler] of Object.entries(input)) {
+		if (!handler) continue;
+		const parsed = parseBindingKey(rawKey);
+		if (!parsed) continue;
+		if (parsed.kind === 'escape') {
+			onEscape = handler;
+		} else if (parsed.kind === 'global') {
+			global.set(parsed.combo, handler);
+		} else if (parsed.kind === 'chord') {
+			let group = chords.get(parsed.prefix);
+			if (!group) {
+				group = new Map();
+				chords.set(parsed.prefix, group);
+			}
+			group.set(parsed.key, handler);
+		} else {
+			bare.set(parsed.key, handler);
+		}
+	}
+	return { bare, chords, global, escape: onEscape };
+}
+
+interface RegisteredEntry {
+	id: number;
+	lane: KeyboardLane;
+	opaque: boolean;
+	when?: () => boolean;
+	allowIn?: (event: KeyboardEvent) => boolean;
+	getBindings: () => KeyBindingsInput;
+}
+
+export interface Keyboard {
+	/** Push a layer onto the stack; returns an unsubscribe function. */
+	register(
+		bindings: KeyBindingsInput | (() => KeyBindingsInput),
+		options?: KeyboardOptions,
+	): () => void;
+	/** Currently armed chord prefix (e.g. `'g'`), or `null` when idle. */
+	pendingChord(): string | null;
+	/** Cancel any armed chord immediately. */
+	clearChord(): void;
+	/** Subscribe to chord state changes; returns an unsubscribe function. */
+	onChordChange(listener: (prefix: string | null) => void): () => void;
+	/** Capture-phase keydown handler (snapshots overlay barrier and resolves armed chords). */
+	handleCapture(event: KeyboardEvent): void;
+	/** Bubble-phase keydown handler (runs the 5-lane layer stack). */
+	handleBubble(event: KeyboardEvent): void;
+	/** Attach listeners to `win` (idempotent). */
+	attach(win?: Window, doc?: Document): () => void;
+}
+
+export function createKeyboard(
+	options: {
+		chordTimeoutMs?: number;
+		getDocument?: () => Document | null;
+	} = {},
+): Keyboard {
+	const timeoutMs = options.chordTimeoutMs ?? CHORD_TIMEOUT_MS;
+	const getDoc =
+		options.getDocument ??
+		(() => (typeof document !== 'undefined' ? document : null));
+
+	const entries: RegisteredEntry[] = [];
+	const captureBarriers = new WeakMap<KeyboardEvent, number>();
+	const chordListeners = new Set<(prefix: string | null) => void>();
+
+	let nextId = 1;
+	let chord: string | null = null;
+	let chordTimer: ReturnType<typeof setTimeout> | null = null;
+	let attachedWindow: Window | null = null;
+	let detachListeners: (() => void) | null = null;
+
+	function setChord(next: string | null) {
+		if (chordTimer !== null) {
+			clearTimeout(chordTimer);
+			chordTimer = null;
+		}
+		const changed = chord !== next;
+		chord = next;
+		if (next !== null) {
+			chordTimer = setTimeout(() => setChord(null), timeoutMs);
+		}
+		if (changed) {
+			for (const listener of chordListeners) listener(chord);
+		}
+	}
+
+	function activeEntries(): RegisteredEntry[] {
+		return entries
+			.filter((entry) => !entry.when || entry.when())
+			.sort((a, b) => {
+				const diff = LANE_RANK[b.lane] - LANE_RANK[a.lane];
+				return diff !== 0 ? diff : b.id - a.id;
+			});
+	}
+
+	function topOverlayBarrierId(): number | null {
+		let maxId: number | null = null;
+		for (const entry of entries) {
+			if (
+				entry.lane === 'overlay' &&
+				entry.opaque &&
+				(!entry.when || entry.when())
+			) {
+				if (maxId === null || entry.id > maxId) maxId = entry.id;
+			}
+		}
+		return maxId;
+	}
+
+	/**
+	 * Active entries reachable for this event: stops at any opaque overlay barrier
+	 * that was open when the key went down (even if the overlay closed itself
+	 * between capture and bubble phase, such as Bits UI Popover on Escape).
+	 */
+	function reachableEntries(event: KeyboardEvent): RegisteredEntry[] {
+		const barrierId = captureBarriers.get(event) ?? null;
+		const sorted = activeEntries();
+		if (barrierId === null) return sorted;
+		return sorted.filter(
+			(entry) => entry.lane === 'overlay' && entry.id > barrierId,
+		);
+	}
+
+	function handleCapture(event: KeyboardEvent) {
+		const barrierId = topOverlayBarrierId();
+		if (barrierId !== null) {
+			captureBarriers.set(event, barrierId);
+		}
+
+		if (chord === null) return;
+		if (isImeEvent(event)) return;
+		// Focus moving into a text/select field cancels any armed chord and lets typing pass through.
+		if (isTypingTarget(event.target) || isSelectTarget(event.target)) {
+			setChord(null);
+			return;
+		}
+		if (MODIFIER_ONLY_KEYS.has(event.key)) return;
+		if (event.metaKey || event.ctrlKey || event.altKey) {
+			setChord(null);
+			return;
+		}
+		if (event.repeat) {
+			event.preventDefault();
+			return;
+		}
+		if (event.key === 'Escape') {
+			setChord(null);
+			event.preventDefault();
+			return;
+		}
+
+		const prefix = chord;
+		setChord(null);
+		const key = normalizeEventKey(event);
+		for (const entry of reachableEntries(event)) {
+			if (entry.allowIn && !entry.allowIn(event)) {
+				if (entry.opaque) break;
+				continue;
+			}
+			const compiled = compileBindings(entry.getBindings());
+			const handler = compiled.chords.get(prefix)?.get(key);
+			if (handler && handler(event) !== false) {
+				event.preventDefault();
+				return;
+			}
+			if (entry.opaque) break;
+		}
+		// Unmatched second key cancels the chord without leaking as a stray bare action.
+		event.preventDefault();
+	}
+
+	function handleBubble(event: KeyboardEvent) {
+		if (event.defaultPrevented || isImeEvent(event)) return;
+
+		const target = event.target;
+		const typing = isTypingTarget(target);
+		const selecting = !typing && isSelectTarget(target);
+		const layers = reachableEntries(event);
+
+		// 1. Escape ladder: overlay/transient -> blur focused field -> view/screen.
+		if (
+			event.key === 'Escape' &&
+			!event.metaKey &&
+			!event.ctrlKey &&
+			!event.altKey
+		) {
+			if (event.repeat) return;
+			for (const entry of layers) {
+				if (LANE_RANK[entry.lane] < LANE_RANK.transient) break;
+				const compiled = compileBindings(entry.getBindings());
+				if (compiled.escape && compiled.escape(event) !== false) {
+					event.preventDefault();
+					return;
+				}
+				if (entry.opaque) return;
+			}
+			if (typing || selecting) {
+				if (target instanceof HTMLElement) target.blur();
+				event.preventDefault();
+				return;
+			}
+			for (const entry of layers) {
+				if (LANE_RANK[entry.lane] >= LANE_RANK.transient) continue;
+				const compiled = compileBindings(entry.getBindings());
+				if (compiled.escape && compiled.escape(event) !== false) {
+					event.preventDefault();
+					return;
+				}
+				if (entry.opaque) return;
+			}
+			return;
+		}
+
+		// 2. Modified global shortcuts (`mod+k`, `mod+enter`, `mod+1`–`9`) punch through typing.
+		if (event.metaKey || event.ctrlKey) {
+			const combo = normalizeGlobalCombo(event);
+			if (!combo) return;
+			for (const entry of layers) {
+				const compiled = compileBindings(entry.getBindings());
+				const handler = compiled.global.get(combo);
+				if (!handler) {
+					if (entry.opaque) break;
+					continue;
+				}
+				if (event.repeat) {
+					event.preventDefault();
+					return;
+				}
+				if (handler(event) !== false) {
+					event.preventDefault();
+					return;
+				}
+				if (entry.opaque) break;
+			}
+			return;
+		}
+
+		if (event.altKey || typing || selecting) return;
+
+		if (MODIFIER_ONLY_KEYS.has(event.key)) return;
+		const key = normalizeEventKey(event);
+		const lookupKey =
+			event.shiftKey && /^[a-z]$/.test(key) ? `shift+${key}` : key;
+		const isControlKey = lookupKey === ' ' || lookupKey === 'enter';
+
+		for (const entry of layers) {
+			const overridesControls = LANE_RANK[entry.lane] >= LANE_RANK.transient;
+			if (
+				isControlKey &&
+				!overridesControls &&
+				isControlTarget(target, lookupKey)
+			) {
+				if (entry.opaque) break;
+				continue;
+			}
+			if (entry.allowIn && !entry.allowIn(event)) {
+				if (entry.opaque) break;
+				continue;
+			}
+
+			const compiled = compileBindings(entry.getBindings());
+
+			// Prefix-free chord arming.
+			const chordGroup = compiled.chords.get(lookupKey);
+			if (chordGroup && chordGroup.size > 0) {
+				if (!event.repeat) setChord(lookupKey);
+				event.preventDefault();
+				return;
+			}
+
+			const handler = compiled.bare.get(lookupKey);
+			if (handler) {
+				if (event.repeat && !REPEATABLE_KEYS.has(lookupKey)) {
+					event.preventDefault();
+					return;
+				}
+				if (handler(event) !== false) {
+					event.preventDefault();
+					return;
+				}
+			}
+
+			if (entry.opaque) break;
+		}
+	}
+
+	function blurClickedButton(event: MouseEvent, doc: Document | null) {
+		if (!doc || event.detail <= 0 || topOverlayBarrierId() !== null) return;
+		const active = doc.activeElement;
+		if (!(active instanceof HTMLButtonElement)) return;
+		if (event.target instanceof Node && active.contains(event.target)) {
+			active.blur();
+		}
+	}
+
+	function attach(
+		win: Window | undefined = typeof window !== 'undefined'
+			? window
+			: undefined,
+		doc?: Document,
+	): () => void {
+		if (!win) return () => {};
+		if (attachedWindow === win && detachListeners) return detachListeners;
+		detachListeners?.();
+		const targetDoc = doc ?? win.document;
+		const onClick = (event: MouseEvent) => blurClickedButton(event, targetDoc);
+		win.addEventListener('keydown', handleCapture, true);
+		win.addEventListener('keydown', handleBubble, false);
+		win.addEventListener('click', onClick, false);
+		attachedWindow = win;
+		detachListeners = () => {
+			win.removeEventListener('keydown', handleCapture, true);
+			win.removeEventListener('keydown', handleBubble, false);
+			win.removeEventListener('click', onClick, false);
+			attachedWindow = null;
+			detachListeners = null;
+			setChord(null);
+		};
+		return detachListeners;
+	}
+
+	function register(
+		bindings: KeyBindingsInput | (() => KeyBindingsInput),
+		opts: KeyboardOptions = {},
+	): () => void {
+		const entry: RegisteredEntry = {
+			id: nextId++,
+			lane: opts.lane ?? 'view',
+			opaque: opts.opaque ?? false,
+			when: opts.when,
+			allowIn: opts.allowIn,
+			getBindings: typeof bindings === 'function' ? bindings : () => bindings,
+		};
+		entries.push(entry);
+		if (typeof window !== 'undefined' && !attachedWindow)
+			attach(window, getDoc() ?? undefined);
+		return () => {
+			const index = entries.indexOf(entry);
+			if (index !== -1) entries.splice(index, 1);
+			if (entries.length === 0) detachListeners?.();
+		};
+	}
+
+	return {
+		register,
+		pendingChord: () => chord,
+		clearChord: () => setChord(null),
+		onChordChange: (listener) => {
+			chordListeners.add(listener);
+			return () => chordListeners.delete(listener);
+		},
+		handleCapture,
+		handleBubble,
+		attach,
+	};
+}
+
+/** The default shared keyboard stack for browser apps (overridable via Svelte context). */
+export const defaultKeyboard = createKeyboard();

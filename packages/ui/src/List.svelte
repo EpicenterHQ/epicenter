@@ -21,6 +21,7 @@
 	import type { HTMLAttributes } from 'svelte/elements';
 	import { setContext } from 'svelte';
 	import { listContextKey, type ListContext } from './list-context.js';
+	import { useKeyboard } from './keyboard.svelte.js';
 	import { tick, tickKey as keyTicks } from './ticking.js';
 	import Button from './Button.svelte';
 	import Spinner from './Spinner.svelte';
@@ -120,6 +121,22 @@
 		anchor = next.anchor;
 		return true;
 	}
+
+	// When ticking is enabled, x and Escape work from anywhere on the screen (below any open view's Esc).
+	useKeyboard(
+		() =>
+			ticked !== undefined && {
+				x: (event) => {
+					if (event.target instanceof Node && ul?.contains(event.target)) return false;
+					return tickKey('x');
+				},
+				Escape: (event) => {
+					if (event.target instanceof Node && ul?.contains(event.target)) return false;
+					return tickKey('Escape');
+				},
+			},
+		{ lane: 'screen' },
+	);
 
 	// Only a move of the cursor scrolls: rows loading below must never pull the list back to it.
 	let previous: string | undefined;

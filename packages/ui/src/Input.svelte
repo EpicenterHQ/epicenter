@@ -1,23 +1,33 @@
 <script lang="ts">
 	import { getField } from "./field-context.js";
+	import { ariaKeyShortcut } from "./keyboard.js";
+	import { useKeyboard } from "./keyboard.svelte.js";
 	import { cn } from "./utils.js";
 	import type { HTMLInputAttributes, HTMLInputTypeAttribute } from "svelte/elements";
 
 	type InputType = Exclude<HTMLInputTypeAttribute, "file">;
 
 	// A file picker is a hidden native input behind a button, so there is no file box here.
-	type Props = Omit<HTMLInputAttributes, "type" | "files"> & { type?: InputType; ref?: HTMLInputElement | null };
+	type Props = Omit<HTMLInputAttributes, "type" | "files"> & {
+		type?: InputType;
+		ref?: HTMLInputElement | null;
+		/** Keyboard shortcut that focuses this input (e.g. `'/'` on a search box). */
+		shortcut?: string;
+	};
 
 	let {
 		ref = $bindable(null),
 		value = $bindable(),
 		type,
-	class: className,
+		shortcut,
+		class: className,
 		"data-slot": dataSlot = "input",
 		// A box with no hint still needs one, so `:placeholder-shown` can tell empty from filled.
 		placeholder = " ",
 		...restProps
 	}: Props = $props();
+
+	useKeyboard(() => shortcut && { [shortcut]: () => ref?.focus() });
 
 	const field = getField();
 
@@ -40,6 +50,7 @@
 	id={field?.id}
 	aria-invalid={field?.invalid || undefined}
 	aria-describedby={field?.describedBy}
+	aria-keyshortcuts={restProps["aria-keyshortcuts"] ?? (shortcut ? ariaKeyShortcut(shortcut) : undefined)}
 	bind:value
 	{...restProps}
 />

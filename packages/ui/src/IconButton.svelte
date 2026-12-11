@@ -54,9 +54,9 @@
 					{variant}
 					{disabled}
 					{pending}
+					{shortcut}
 					tabindex={disabled ? -1 : merged.tabindex}
 					aria-label={label}
-					aria-keyshortcuts={merged["aria-keyshortcuts"] ?? (shortcut === "Esc" ? "Escape" : shortcut)}
 				>
 					{#if !pending}{@render children()}{/if}
 				</Button>
