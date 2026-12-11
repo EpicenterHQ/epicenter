@@ -1331,7 +1331,13 @@
 		max-width: none;
 		max-height: min(
 			36rem,
-			calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - min(10dvh, 64px) - 24px)
+			calc(
+				100dvh -
+				env(safe-area-inset-top) -
+				env(safe-area-inset-bottom) -
+				min(10dvh, 64px) -
+				24px
+			)
 		);
 		margin: calc(env(safe-area-inset-top) + min(10dvh, 64px)) auto auto;
 		padding: 0;
@@ -1368,7 +1374,9 @@
 	}
 	@media (prefers-reduced-motion: no-preference) {
 		.dialog {
-			transition: opacity 0.14s ease-out, scale 0.14s ease-out;
+			transition:
+				opacity 0.14s ease-out,
+				scale 0.14s ease-out;
 		}
 		@starting-style {
 			.dialog[open] {
