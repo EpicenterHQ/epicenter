@@ -75,7 +75,8 @@ Use [radical options](references/radical-options.md) when the current framing
 makes alternatives hard to see.
 
 Use the [concept inventory](../code-collapse/references/concept-inventory.md)
-when deciding which concepts a workflow or API needs.
+to develop a simpler design for a complicated system and show which code
+it makes unnecessary.
 
 Keep what we're trying to accomplish separate from how we propose to do it.
 Explicit requirements still apply. If a promising design suggests changing
