@@ -140,6 +140,10 @@ actions your page does.
 The developer preview runs on macOS and Linux with [Bun](https://bun.sh) and
 Git.
 
+To have Claude Code or Codex do it, paste [docs/agent-setup.md](docs/agent-setup.md)
+into it: it asks four questions, makes the folder and a first app, and
+checks its work. To do it by hand:
+
 Make a folder for your Epicenter and run `git init` in it. Give it a
 `package.json` with these contents, changing the port if it is already in
 use:

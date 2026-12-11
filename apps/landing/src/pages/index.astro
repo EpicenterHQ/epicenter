@@ -1,12 +1,15 @@
 ---
 import '../styles/home.css';
 import { ArrowUpRight, Check } from '@lucide/astro';
+import guide from '../../../../docs/agent-setup.md?raw';
 import Launcher from '../components/launcher.astro';
 import { code } from '../launcher/code';
 import BaseLayout from '../layouts/BaseLayout.astro';
 
 const repo = 'https://github.com/EpicenterHQ/epicenter';
 const install = 'bun add @epicenter/core';
+// The setup prompt is the guide itself, so the box copies what GitHub shows.
+const guidePreview = guide.split('\n').slice(0, 14).join('\n');
 
 // Text inside <pre> is kept here as strings, so no formatter can move its line breaks.
 // Every output below was copied from a run against @epicenter/core 0.3.0.
@@ -195,6 +198,21 @@ const firstTask = `<i>$</i> bun x --no-install <b>epicenter tasks add</b> '{"tit
 				The developer preview runs on macOS and Linux. You need{' '}
 				<a class="more" href="https://bun.sh">Bun</a> and Git.
 			</p>
+			<div class="agent-setup">
+				<h3>Paste this into Claude Code or Codex</h3>
+				<p>
+					Your agent asks you four questions, sets up the folder and your first
+					app, and checks its own work.
+				</p>
+				<button type="button" class="prompt" data-copy={guide}>
+					<pre>{guidePreview}</pre>
+					<span data-copied>Copy</span>
+				</button>
+				<a class="more" href={`${repo}/blob/main/docs/agent-setup.md`}
+					>Read every step first</a
+				>
+			</div>
+			<p class="lead">Or do it by hand.</p>
 			<ol class="steps four">
 				<li>
 					<h3>Make a folder for your Epicenter</h3>
