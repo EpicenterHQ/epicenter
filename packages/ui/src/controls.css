@@ -68,7 +68,7 @@
 		-webkit-tap-highlight-color: transparent;
 		touch-action: manipulation;
 	}
-	/* The hit area and the focus ring: from 2 above the face to the bottom of the copy, never moving. */
+	/* Reserve the full hover height so moving the face never moves its click target. */
 	.key::after {
 		content: "";
 		position: absolute;
@@ -101,7 +101,13 @@
 	.key:focus-visible {
 		outline: none;
 	}
-	.key:focus-visible::after {
+	/* The visible outline follows the face and its shadow; the click target above stays still. */
+	.key:focus-visible::before {
+		content: "";
+		position: absolute;
+		inset: 0 0 calc(0px - var(--button-lift));
+		border-radius: 20px;
+		pointer-events: none;
 		outline: 2px solid var(--ring);
 		outline-offset: 2px;
 	}

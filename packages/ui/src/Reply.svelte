@@ -21,7 +21,7 @@
 	import Button from './Button.svelte';
 	import Tag from './Tag.svelte';
 
-	let { value = $bindable(''), chips = [], sending = false, disabled = false, readonly = false, label, placeholder, sendLabel = 'Send', sendable, onsend, tools, actions, ref = $bindable(null) }: {
+	let { value = $bindable(''), chips = [], sending = false, disabled = false, readonly = false, label, placeholder, sendLabel = 'Send', sendShortcut, sendable, onsend, tools, actions, ref = $bindable(null) }: {
 		value?: string;
 		chips?: readonly ReplyChip[];
 		/** A send is on its way: Send waits, and says so. */
@@ -34,6 +34,8 @@
 		placeholder?: string;
 		/** Send's words, such as "Stop & send" while a recording runs. */
 		sendLabel?: string;
+		/** An additional key the caller handles, such as `Space` for recording. Shown instead of the platform's modifier+Enter hint. */
+		sendShortcut?: string;
 		/** Whether Send works, when something other than the words decides it, such as a recording or files. */
 		sendable?: boolean;
 		onsend: (text: string) => void;
@@ -46,7 +48,7 @@
 
 	// Leave Return to the on-screen keyboard on touch devices.
 	const desktopTyping = new MediaQuery('(hover: hover) and (pointer: fine) and (not (any-pointer: coarse))');
-	// ⌘Enter sends from anywhere, so it is the one Send shows; the label hides on touch screens with the box's other keys.
+	// Modifier+Enter remains available when the caller advertises an additional page shortcut.
 	const sendKey = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘Enter' : 'Ctrl+Enter';
 	const prepared = $derived(chips.map((chip) => (typeof chip === 'string' ? { text: chip } : chip)));
 	const canSend = $derived(!disabled && !sending && (sendable ?? value.trim() !== ''));
@@ -114,10 +116,10 @@
 			{@render tools?.()}
 			<div class="reply-actions">
 				{@render actions?.()}
-				<Button variant="primary" type="submit" disabled={!canSend} pending={sending} aria-keyshortcuts="Meta+Enter Control+Enter"
-					title="{sendLabel} ({desktopTyping.current && !readonly ? 'Enter in the box, ' : ''}{sendKey})">
+				<Button variant="primary" type="submit" disabled={!canSend} pending={sending} aria-keyshortcuts="Meta+Enter Control+Enter{sendShortcut ? ` ${sendShortcut}` : ''}"
+					title="{sendLabel} ({sendShortcut ? `${sendShortcut}, ` : ''}{desktopTyping.current && !readonly ? 'Enter in the box, ' : ''}{sendKey})">
 					{sending ? 'Sending…' : sendLabel}
-					{#if !sending}<kbd aria-hidden="true">{sendKey}</kbd>{/if}
+					{#if !sending}<kbd aria-hidden="true">{sendShortcut ?? sendKey}</kbd>{/if}
 				</Button>
 			</div>
 		</div>
