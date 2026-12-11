@@ -1,6 +1,6 @@
 ---
 name: delegate-claude
-description: From Codex, ask Claude Code a question or hand it a bounded piece of work, and bring back a checked result. Use when asked to consult Claude, for a Claude review, or to delegate to Claude, or when a decision turns on reasoning or taste.
+description: Ask Claude Code a question or hand it a bounded piece of work, and bring back a checked result, from Codex, Antigravity, or any shell. Use when asked to consult Claude, for a Claude review, or to delegate to Claude, or when a decision turns on reasoning or taste.
 ---
 
 # Delegate to Claude

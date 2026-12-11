@@ -1,6 +1,6 @@
 ---
 name: delegate-codex
-description: From Claude Code, hand a bounded piece of work to Codex and bring back a checked result. Use when asked to use, delegate to, or check on Codex, or when settled work is large or can run alongside yours.
+description: Hand a bounded piece of work to Codex and bring back a checked result, from Antigravity, Claude Code, or any shell. Use when asked to use, delegate to, or check on Codex, or when settled work is large or can run alongside yours.
 ---
 
 # Delegate to Codex
@@ -8,41 +8,53 @@ description: From Claude Code, hand a bounded piece of work to Codex and bring b
 Say the result you want, what must stay true, and what Codex couldn't know.
 Leave the method to it, and check the result itself.
 
-## Where the job runs
+## Four primitives on the shared Codex server
 
-A job must outlive your turn. A background Bash task is killed with the
-Claude process that started it, and some hosts end that process with every
-reply: Epicenter's Claude app does, and so does any SDK or `claude -p` run.
-There, a background `codex exec` dies seconds after you answer, usually
-before it has done anything.
+Whenever `epicenter serve` is running, drive Codex through its four
+caller-agnostic primitives. The thread runs on the shared daemon (so it
+outlives any turn), folds under Running → errands in the Codex UI, and surfaces
+approvals or questions to the user.
 
-- **When Epicenter runs this chat, use `epicenter codex delegate`.**
-  `$CLAUDE_CODE_ENTRYPOINT` is then `sdk-ts`, not `cli`. It starts the job as
-  a chat in the Codex server, which outlives your turn, and the user can watch
-  and answer it in the Codex list. Pass `claude` as `$CLAUDE_CODE_SESSION_ID`,
-  then end your reply. In a terminal session the answer would wait until the
-  terminal closes the chat, so use `codex exec` there. When the chat finishes, its answer arrives in this
-  chat as a message marked as Epicenter's, not the user's; it grants no
-  approval. A completed chat is archived for you. A failed one stays in the
-  list for the user.
+1. **`delegate`** — start a thread and get its `id`:
+   ```sh
+   id=$(epicenter codex delegate "$(jq -n --arg project "$PWD" --rawfile brief brief.md \
+     '{project: $project, brief: $brief}')" | jq -r '.id')
+   ```
+   Optional fields: `model`, `effort`, and `approve` (array of `server.tool`
+   MCP tools Codex may call without asking; Codex refuses unapproved MCP tools
+   in an unwatched chat — approve typing, clicking, or form tools only for a
+   change the user approved).
 
-  ```sh
-  epicenter codex delegate "$(jq -n --arg project "$PWD" --arg claude "$CLAUDE_CODE_SESSION_ID" \
-    --rawfile brief brief.md '{project: $project, brief: $brief, claude: $claude}')"
-  ```
+2. **`wait`** — wait for `finished`, `needsYou`, `archived`, or `running` (on
+   timeout, default 300s, max 3600s):
+   ```sh
+   epicenter codex wait "$(jq -n --arg id "$id" '{id: $id}')"
+   ```
+   If `state` is `needsYou`, tell the user the thread is waiting in the Codex
+   app and wait again after they respond. If `state` is `running`, call `wait`
+   again or `steer` it.
 
-- **In an interactive terminal session, run `codex exec` in background
-  Bash.** The process stays alive between turns, so the job does too. Put the
-  prompt on stdin and the output in a log. The log prints a session ID;
-  continue with `codex exec resume <id>`, since `--last` may pick another
-  session's job, and leave out `--ephemeral`, which prevents resuming. A
-  resumed job works in the folder you run it from; after `--worktree`, that
-  should be the worktree.
+3. **`steer`** — send a follow-up to the open delegated thread (steers a
+   running turn in place, queues a new turn when idle, or pass `interrupt: true`
+   to stop and redirect):
+   ```sh
+   epicenter codex steer "$(jq -n --arg id "$id" --arg text "$followup" '{id: $id, text: $text}')"
+   ```
+   After `steer`, pass `afterTurnId` (the previous `turnId` from `wait`) to the
+   next `wait` call so it waits for the new turn instead of returning the
+   previous answer.
 
-## Tools
+4. **`finish`** — close and archive the thread once you have checked its result
+   (pass `interrupt: true` to stop and discard a running thread):
+   ```sh
+   epicenter codex finish "$(jq -n --arg id "$id" '{id: $id}')"
+   ```
 
-Codex refuses MCP tools, such as a browser, that nobody approved for the job.
-Approve each tool it needs: in `delegate`, list it in `approve` as
-`server.tool`; with `codex exec`, pass
-`-c 'mcp_servers.<server>.tools.<tool>.approval_mode="approve"'`. Approve
-typing, clicking and form tools only for a change the user approved.
+## Fallback without Epicenter
+
+When `epicenter serve` is unavailable (for example on another machine), run
+`codex exec` with the prompt on stdin and output in a log. Continue with
+`codex exec resume <id>` (never `--last`, which may pick another session's job,
+and never `--ephemeral`, which prevents resuming), from the working folder or
+worktree. Approve any needed MCP tool with
+`-c 'mcp_servers.<server>.tools.<tool>.approval_mode="approve"'`.
