@@ -1323,6 +1323,61 @@
 		}
 	}
 
+	/* A modal dialog centered near the top of the window, keeping clear of phone safe areas. */
+	.dialog {
+		position: fixed;
+		inset: 0;
+		width: min(38rem, calc(100vw - 24px));
+		max-width: none;
+		max-height: min(
+			36rem,
+			calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - min(10dvh, 64px) - 24px)
+		);
+		margin: calc(env(safe-area-inset-top) + min(10dvh, 64px)) auto auto;
+		padding: 0;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		color: var(--foreground);
+		background: var(--background);
+		box-shadow: 0 24px 60px oklch(0 0 0 / 0.24);
+		display: flex;
+		flex-direction: column;
+		overflow: hidden;
+		overscroll-behavior: contain;
+	}
+	.dialog:not([open]) {
+		display: none;
+	}
+	.dialog::backdrop {
+		background: oklch(0 0 0 / 0.5);
+	}
+	.dialog-top {
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		padding: 12px 14px;
+		border-bottom: 1px solid var(--border);
+	}
+	.dialog-body {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		padding: 8px;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.dialog {
+			transition: opacity 0.14s ease-out, scale 0.14s ease-out;
+		}
+		@starting-style {
+			.dialog[open] {
+				opacity: 0;
+				scale: 0.98;
+			}
+		}
+	}
+
 	/* A search box's clear button in the text colour, not the browser's blue. */
 	.field::-webkit-search-cancel-button {
 		-webkit-appearance: none;
