@@ -212,9 +212,12 @@ merging a PR does not publish it.
   adds a line on a phone, ⌘Enter always sends, and 1 to 9 pick a chip only
   while focus is outside any text box, since "2 pm works" starts with a
   digit. A chip replaces the text; one marked `check` says "Check first".
-  `sendLabel`, `sendable`, `readonly` and `actions` let an app send
+  `sendLabel`, `sendShortcut`, `sendable`, `readonly` and `actions` let an app send
   something other than typed words, as a chat does with a recording,
-  without the box changing shape.
+  without the box changing shape. `sendShortcut` advertises an additional
+  key the app handles, such as Space for recording; modifier+Enter stays
+  available. The app owns that key because Reply does not know when a
+  recording can start or stop.
   When a send opens the next conversation with a reply already in the box,
   the app moves focus to the list, so a second Enter cannot send it. `Panes`
   only arranges the blocks, and switches by its own width, not the window's;
@@ -490,7 +493,13 @@ merging a PR does not publish it.
   wear it** (2026-12-04). The rule itself is in
   the home's apps README. A raised button is one
   element: it moves itself, and its copy (a shadow) and its hit area stay
-  put. Refused: an inner element for the face, which every caller's markup
+  put. One lift value places the face above the surface and gives its shadow
+  the same depth: 4 at rest, 6 on hover and 0 while pressed.
+  The focus ring follows the face and shadow with an even gap, while the
+  click target stays still through both movements.
+  Refused: separate step and press values that must be subtracted to find
+  the lift; using the stationary click target for the focus ring, which
+  leaves unequal gaps as the face moves; an inner element for the face, which every caller's markup
   would then depend on.
 - **Sizes are on a grid of 4, and the hollow is soft** (2026-12-05). Steps
   are 2 and 4. A control is 40 high; the raised button's face is 40 too, standing 4 above the line on its copy, so beside a text box or a flat button

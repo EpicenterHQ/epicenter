@@ -5,10 +5,12 @@ app change something to keep working raises the middle number; those changes
 are listed first, under **Changes you must make**. Each version is tagged
 `@epicenter/ui@<version>` at the commit it was packed from.
 
-## Unreleased
+## 0.5.1 (2026-12-11)
 
 **Added**
 
+- `Reply.sendShortcut`: shows an additional caller-handled shortcut, such
+  as Space for recording, while keeping modifier+Enter available.
 - `Head`: the strip across the top of a pane. Back in words or a `start`
   snippet, a title (words, or a snippet for an app's mark and name), `meta`
   under it, `about` for a panel the title opens, `end` for buttons and
@@ -22,6 +24,8 @@ are listed first, under **Changes you must make**. Each version is tagged
 
 **Changed**
 
+- A raised button's focus ring follows its face and lower shadow with an
+  even gap when resting, hovered or pressed. Its click target stays still.
 - A `Page`'s Back now shows everywhere except the open pane while `Panes`
   shows both; before, it showed only inside a narrow `Panes`.
 - A pending `Button` or `IconButton` is `aria-disabled` and ignores presses
