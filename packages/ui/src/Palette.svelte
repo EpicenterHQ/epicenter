@@ -77,13 +77,18 @@
 		return () => observer.disconnect();
 	}
 
+	// A native search input can consume Escape to clear its text before the dialog closes.
+	function close() {
+		open = false;
+	}
+
 	function toggleMode() {
 		picker.query = only ? picker.query.trimStart().slice(1).trimStart() : '> ' + picker.query;
 		input?.focus();
 	}
 </script>
 
-<Dialog bind:open {label} shortcuts={shortcut && { [shortcut]: () => { open = false; } }}>
+<Dialog bind:open {label} shortcuts={shortcut ? { Esc: close, [shortcut]: close } : { Esc: close }}>
 	{#snippet top()}
 		<div class="flex items-center gap-2">
 			<Input bind:ref={input} type="search" autofocus aria-label={label} placeholder={label}

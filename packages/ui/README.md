@@ -182,7 +182,9 @@ merging a PR does not publish it.
   a chosen ID again on activation. Missing, disabled and pending actions drop
   out. A query can preselect a destination, or a command marked `navigation`
   in `>` mode. Other commands require an explicit choice by keyboard or click.
-  Hover cannot select a command for Enter.
+  Hover cannot select a command for Enter. The palette owns Escape so a
+  single press dismisses it even when the browser would clear the search
+  text first. The dialog's keyboard scope keeps that press off the page.
 
 - **A prefix belongs to the registration that started it.** Dismissing or
   opening an overlay, removing the owner or pressing Tab cancels a pending
