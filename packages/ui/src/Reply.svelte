@@ -19,6 +19,8 @@
 	import type { Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import Button from './Button.svelte';
+	import { digitBindings } from './keyboard.js';
+	import { useKeyboard } from './keyboard.svelte.js';
 	import Tag from './Tag.svelte';
 
 	let { value = $bindable(''), chips = [], sending = false, disabled = false, readonly = false, label, placeholder, sendLabel = 'Send', sendShortcut, sendable, onsend, tools, actions, ref = $bindable(null) }: {
@@ -65,19 +67,18 @@
 		queueMicrotask(() => ref?.setSelectionRange(text.length, text.length));
 	}
 
-	function pickByNumber(event: KeyboardEvent) {
-		if (!prepared.length || disabled || readonly || event.defaultPrevented || event.repeat || event.isComposing ||
-			event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-		if (event.composedPath().some((target) => target instanceof Element &&
-			target.matches('input, textarea, select, [contenteditable], [role="textbox"], [role="combobox"]'))) return;
-		const chip = /^[1-9]$/.test(event.key) ? prepared[Number(event.key) - 1] : undefined;
-		if (!chip) return;
-		event.preventDefault();
-		pick(chip.text);
-	}
+	useKeyboard(() => {
+		if (disabled || readonly) return;
+		return {
+			i: () => { ref?.focus(); },
+			...digitBindings('', (index) => {
+				const chip = prepared[index];
+				if (!chip) return false;
+				pick(chip.text);
+			}),
+		};
+	});
 </script>
-
-<svelte:window onkeydown={pickByNumber} />
 
 <form data-slot="reply" class="reply" onsubmit={(event) => { event.preventDefault(); send(); }}>
 	{#if prepared.length}
@@ -105,7 +106,7 @@
 			{readonly}
 			onkeydown={(event) => {
 				// A held key never sends twice.
-				if (event.key !== 'Enter' || event.repeat || event.isComposing || event.keyCode === 229 || event.shiftKey) return;
+				if (event.key !== 'Enter' || event.repeat || event.isComposing || event.keyCode === 229 || event.shiftKey || event.altKey) return;
 				// Read-only words, such as while a recording runs, send only on purpose: ⌘Enter or Ctrl+Enter.
 				if (!(event.metaKey || event.ctrlKey) && (!desktopTyping.current || readonly)) return;
 				event.preventDefault();

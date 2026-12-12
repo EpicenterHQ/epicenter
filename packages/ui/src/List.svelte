@@ -21,6 +21,7 @@
 	import type { HTMLAttributes } from 'svelte/elements';
 	import { setContext } from 'svelte';
 	import { listContextKey, type ListContext } from './list-context.js';
+	import { useKeyboard } from './keyboard.svelte.js';
 	import { tick, tickKey as keyTicks } from './ticking.js';
 	import Button from './Button.svelte';
 	import Spinner from './Spinner.svelte';
@@ -108,11 +109,10 @@
 	});
 
 	/**
-	 * x ticks or unticks the row the keyboard is on, and Escape unticks everything. The list does this itself
-	 * while focus is in it; an app whose keys work from anywhere, as Mail's do, hands the key over here when it
-	 * hears one elsewhere. Answers whether the key was the list's, so an Escape with nothing ticked stays the app's.
+	 * x ticks or unticks the row the keyboard is on, and Escape unticks everything.
+	 * Answers whether the key was the list's, so an Escape with nothing ticked stays available to layers below.
 	 */
-	export function tickKey(key: string) {
+	function tickKey(key: string) {
 		if (!ticked) return false;
 		const next = keyTicks({ ticked, anchor }, key, cursor, tickable());
 		if (!next) return false;
@@ -120,6 +120,22 @@
 		anchor = next.anchor;
 		return true;
 	}
+
+	// When ticking is enabled, x and Escape work from anywhere on the screen (below any open view's Esc).
+	useKeyboard(
+		() =>
+			ticked !== undefined && {
+				x: (event) => {
+					if (event.target instanceof Node && ul?.contains(event.target)) return false;
+					return tickKey('x');
+				},
+				Escape: (event) => {
+					if (event.target instanceof Node && ul?.contains(event.target)) return false;
+					return tickKey('Escape');
+				},
+			},
+		{ lane: 'screen' },
+	);
 
 	// Only a move of the cursor scrolls: rows loading below must never pull the list back to it.
 	let previous: string | undefined;

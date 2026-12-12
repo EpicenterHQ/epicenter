@@ -9,18 +9,26 @@
 -->
 <script lang="ts">
 	import { type Snippet, tick } from 'svelte';
+	import { defaultKeyboard, type KeyBindingsInput } from './keyboard.js';
+	import { createKeyboardOverlay, useKeyboard } from './keyboard.svelte.js';
 
 	let {
 		open = $bindable(false),
 		label,
+		shortcuts,
 		top,
 		children,
 	}: {
 		open?: boolean;
 		label: string;
+		/** Optional shortcuts owned by this dialog while open (e.g. `⌘K` to toggle it closed). */
+		shortcuts?: KeyBindingsInput;
 		top?: Snippet;
 		children: Snippet;
 	} = $props();
+
+	const overlay = createKeyboardOverlay(() => open);
+	useKeyboard(() => open && shortcuts);
 
 	let dialog = $state<HTMLDialogElement | null>(null);
 	let backdropPress = false;
@@ -45,7 +53,13 @@
 	aria-label={label}
 	onclose={() => { open = false; }}
 	onkeydown={(event) => {
-		if (event.key === 'Escape') event.stopPropagation();
+		// Bits UI overlays (Popover, Select) listen for Escape on `document` bubble,
+		// ahead of `window`. When this Dialog is the topmost overlay, run its scoped
+		// Escape handlers here and stop propagation before `document` sees it.
+		if (event.key === 'Escape' && overlay.isTop()) {
+			defaultKeyboard.handleBubble(event);
+			event.stopPropagation();
+		}
 	}}
 	onmousedown={(event) => {
 		backdropPress = event.target === event.currentTarget;

@@ -8,6 +8,7 @@
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import { Select } from 'bits-ui';
 	import type { Component } from 'svelte';
+	import { createKeyboardOverlay } from './keyboard.svelte.js';
 	import { cn } from './utils.js';
 
 	let {
@@ -25,10 +26,13 @@
 		icon?: Component;
 	} = $props();
 
+	let open = $state(false);
+	createKeyboardOverlay(() => open);
+
 	const chosen = $derived(options.find((option) => option.value === value));
 </script>
 
-<Select.Root type="single" bind:value items={[...options]}>
+<Select.Root type="single" bind:open bind:value items={[...options]}>
 	<Select.Trigger
 		aria-label={label}
 		class={cn(

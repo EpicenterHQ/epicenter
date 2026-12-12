@@ -16,18 +16,19 @@ with it.
 | `Input`, `Textarea`, `Select` | Things you fill. `field` is hollow while empty and level once it holds something. `Select` is one tag: `<Select label="Model" options={…} bind:value />`, its pill showing the chosen option's label |
 | `index.ts` | The whole of what an app may use, imported as `import { Button, Field, Input } from '@epicenter/ui'`. Each part is one file named for it, such as `Button.svelte`; nothing here is imported by path |
 | `Checkbox`, `RadioGroup`, `Switch` | Things you turn on. `tick` is a hollow with a rim that fills with `--primary`. `<RadioGroup label="Project" options={…} bind:value />` draws each option as the radio and its words, with an optional `description` under them; `row` sets them side by side. `<Checkbox label="…" description="…" bind:checked />` is the box and its words drawn the same way; without `label` it is the bare box a row's `start` holds |
-| `List`, `Row`, `ListLabel` | Things to pick from. `<List label="Notes" detail="under" bind:cursor bind:ticked more={…}>` holds `Row`s and `ListLabel` headings. A `Row` has four places: `start` (a snippet), the title (its children), `corner` and `detail` (words, or a snippet when they hold a pill). `when` is a timestamp the row words at the end of its corner, and a `<small>` in a detail is its quieter second part. Open, cursor, ticked, unread and `done` are built in. `compact` is the sidebar's list. `ticking.ts` is the rule for x, shift-click and Escape, with its test; `tickKey` on the List takes one of those keys heard elsewhere |
+| `List`, `Row`, `ListLabel` | Things to pick from. `<List label="Notes" detail="under" bind:cursor bind:ticked more={…}>` holds `Row`s and `ListLabel` headings. A `Row` has four places: `start` (a snippet), the title (its children), `corner` and `detail` (words, or a snippet when they hold a pill). `when` is a timestamp the row words at the end of its corner, and a `<small>` in a detail is its quieter second part. Open, cursor, ticked, unread and `done` are built in. `compact` is the sidebar's list. `ticking.ts` is the rule for x, shift-click and Escape, with its test; `List` listens for x and Escape on the keyboard stack whenever `ticked` is bound |
 | `Stream`, `Entry`, `Gist` | Things read in order. `<Stream look="bubbles" label="Messages" older={…}>` is a conversation and `look="posts"` a feed, with `more` and `bind:cursor`. An `Entry` is a message or a post: `mine`, `who`, `sub`, `when`, `avatar`, `href`, `images`, `status`, `value`, the snippets `above` and `below`, and `wide` for an agent's Markdown. `Gist` is the line at the top of a conversation. `when.ts` words an Entry's time and a Row's |
 | `Page` | One thing, opened: `<Page title meta back facts={[['Budget', '$500']]}>` with a `lede` snippet and the body as children |
-| `Head` | The strip across the top of a pane: `<Head back title meta about>` with `start`, `end` and `under` snippets. Back in words or the menu button, a title with its line under it, buttons at the end, then an optional full-width row such as a search box. A pane has a Head or a Page title, never both |
+| `Head` | The strip across the top of a pane: `<Head back backLabel title meta about>` with `start`, `end` and `under` snippets. Back in words (`backLabel`, defaulting to `"Back"`) or the menu button, a title with its line under it, buttons at the end, then an optional full-width row such as a search box. A pane has a Head or a Page title, never both |
 | `Bar`, `Reply` | What you do next, under a Stream or a Page. `<Bar>` holds Buttons, the main one first and the rest in its `end` snippet, or a `<Reply bind:value chips sending onsend label>` with a `tools` snippet |
-| `Panes` | Layout only: `<Panes open={id !== undefined}>` with a `side` snippet for the list and the open thing as children. Side by side when the panes are wide, one at a time when narrow |
+| `Panes` | Layout only: `<Panes open={id !== undefined} class="[--panes-side:13.5rem]">` with a `side` snippet for the list and the open thing as children. Side by side when the panes are wide (`>= 48rem`), one at a time when narrow |
 | `Sidebar`, `SidebarButton` | The level above a screen: `<Sidebar label="Views and accounts">` with a `nav` snippet for what it holds (compact `List`s), an optional `foot` pinned under it, and whatever is beside it as children: a `Panes`, or an app's own layout. A column when the Sidebar is 64rem wide, `--sidebar-width` across (13.5rem); narrower, a modal sheet that `<SidebarButton />`, put in a `Head`'s `start`, slides over the window |
-| `route` | Where a screen is, from the address's hash: `route.path`, `route.under('t')` for the id in `#/t/<id>`, `route.href('t', id)` for a link to it and `route.go(href)`. A press on a `#/` link changes the screen inside the press, so an iPhone raises the keyboard for a box that takes focus as it appears |
+| `route` | Where a screen is, from the address's hash: `route.segments` (decoded path segments), `route.path`, `route.under('t')` for the id in `#/t/<id>`, `route.href('t', id)` for a link to it, `route.go(href)` and `route.replace(href)`. A press on a `#/` link changes the screen inside the press, so an iPhone raises the keyboard for a box that takes focus as it appears |
+| `keyboard.ts`, `keyboard.svelte.ts` | Centralized Vim-inspired keyboard layer stack (active overlay scope, then `transient` > typing > `view` > `screen`) with one flat key-string syntax (`'e'`, `'g n'`, `'⌘K'`, `'Esc'`) and built-in Vim scrolling (`d`, `u`, `g g`, `Shift+G`). `Dialog`, `Popover`, `Select` and mobile `Sidebar` activate overlay scopes; `Button`/`IconButton`/`Input` wire their `shortcut` prop directly; `Head`/`Page` wire `back` to `Esc`; `Reply` owns `1–9` chips and `i`; `List` owns `x`/`Esc` ticking; `Stream` (`posts`) owns `j`/`k`/`Enter`; `offerUndo` owns `z`; `useKeyboard` registers headless screen shortcuts |
 | `Avatar`, `Tag` | Small pieces. `<Avatar name={…} src={…} />` is a disc with a picture or a letter. `Tag` is a small filled label, and the pill in a row's corner |
 | `State`, `Spinner`, `Disclosure` | Screen parts. `State` is loading, empty, warning or failed, as a line or a whole pane; `Disclosure` is a section that opens |
 | `type-title`, `type-heading`, `type-body`, `type-meta` | The four kinds of text, in `controls.css`, with `group-label` as a fifth |
-| `Toaster`, `undo.ts` | The toasts: `Toaster`, which an app mounts once, and `offerUndo`, the message a deletion shows with its Undo |
+| `Toaster`, `undo.ts` | The toasts: `Toaster`, which an app mounts once (defaulting to `position="bottom-center"` and `calc(var(--safe-bottom, env(safe-area-inset-bottom)) + 16px)` bottom offset), and `offerUndo`, the message a deletion shows with its Undo |
 | `Popover` | A panel beside the button that opens it: `<Popover label="…" panelClass="…">{#snippet trigger()}Details{/snippet}…</Popover>`. The button is a plain `Button` unless `variant` names another; `button` opens it from your own element instead, such as an `IconButton` or a `Row`. The panel is 24rem wide and scrolls inside the room the screen leaves; holding only a `List`, it is a menu that hugs its rows |
 | `Dialog` | A modal panel centered near the top of the window: `<Dialog bind:open label="Switch chat" {top}>…</Dialog>`. Native `<dialog>` traps focus and closes on Escape (without leaking Escape to the screen behind) or a backdrop click; `top` stays pinned above the scrolling body, and any `[autofocus]` field takes focus on open |
 | `Field`, `field-context.ts` | A label over a control: `<Field label="Name" hint="…" error={errors.name}><Input name="name" /></Field>`. The `Input`, `Textarea` or `RadioGroup` inside, at any depth, takes its id, `aria-invalid` and `aria-describedby` from the field, so a call site writes no ids. A group of fields is a `div` with a gap |
@@ -146,6 +147,36 @@ UIs, then publish that same file under the core release rules. Packing or
 merging a PR does not publish it.
 
 ## Decisions
+
+- **An open overlay owns its descendants' keyboard registrations by scope.**
+  Dialog, Popover, Select and the mobile Sidebar drawer provide a stable scope
+  through one Svelte context (`KEYBOARD_SCOPE_CONTEXT`). Opening activates it
+  above earlier overlays; closing restores the one below. The three priority
+  lanes (`transient`, `view`, `screen`) and registration order apply within that
+  scope. The Sidebar's adjacent screen and Popover's trigger stay outside it.
+  Dialog accepts `shortcuts` inside its own scope, and when it is the topmost
+  overlay (`overlay.isTop()`) runs its scoped `Escape` handlers and stops
+  propagation before Bits UI's `document`-level `Escape` listeners can close an
+  enclosing Popover. Built-in Vim scrolling (`d`, `u`, `g g`, `Shift+G`) keeps
+  `defaultKeyboard` attached in browsers and picks the scrollable target by
+  focused ancestor first, then largest visible non-sidebar scrollable area (with
+  no app-specific CSS selectors), arming `g` only when something scrolls.
+  Refused: modelling overlays as a fourth lane (`lane: 'overlay'` + `opaque`),
+  treating registrations newer than a barrier as its children, extra Svelte
+  contexts for keyboard instances or default lanes (`setKeyboard`,
+  `setKeyboardLane`), app-specific CSS class lists or one-parent hacks for
+  scroll detection, and hidden retry timers in `offerUndo` (a toast on screen
+  and the `Z` shortcut stay strictly 1:1).
+
+- **CSS-hidden controls decline their shortcuts** (2026-12-11). `Button` and
+  `Input` check `isVisibleControl(ref)` (`getClientRects()` and
+  `checkVisibility()`) before handling their `shortcut` and return `false` when
+  hidden. When `Panes` hides `.head-back` or `.page-back` side-by-side via
+  `@container`, or hides an inactive narrow pane, pressing `Esc` or `/` falls
+  through cleanly instead of activating an invisible control. `Head` also
+  accepts `backLabel` (defaulting to `'Back'`) and `Panes` accepts `class`
+  (e.g. `[--panes-side:13.5rem]`) so screens can use pure-CSS `Panes` drill-in
+  without a JS drawer.
 
 - **Every page palette comes from hue and tint.** Hue picks the app's colour;
   tint says how much of it the page holds, from neutral at 0 to fully tinted
@@ -358,9 +389,9 @@ merging a PR does not publish it.
   Each was a workaround in one app, and is now the block's, because other
   apps needed the same; a block takes no option that only one screen uses.
   A List is
-  `compact` for a sidebar's links: 36 high in small text. `tickKey` on a List
-  takes x or Escape heard outside it, for an app whose keys work from
-  anywhere, in place of Mail sending the row a made-up key press. A row's
+  `compact` for a sidebar's links: 36 high in small text. `List` handles x and
+  Escape from anywhere when `ticked` is bound (originally via an exported
+  `tickKey` method, retired once `List` joined the keyboard stack directly). A row's
   tick box is named by its title and its detail, so two emails from one
   sender have boxes with two names. A `<small>` in a `detail` is its quieter
   second part and stays quiet on an unread row, as a Page's `lede` already
@@ -576,11 +607,13 @@ merging a PR does not publish it.
   `Alert`, `Loading` and `Empty`, which `State` had replaced; a confirm
   for something that leaves this home and cannot be undone would bring one
   back, built on bits-ui's `AlertDialog`.
-- **Toasts sit at the bottom centre in every app** (2026-12-08). Each
-  app mounts `Toaster` with `position="bottom-center"`, lifted above a
-  phone tab bar where the app has one, so Undo is in the same place and in
-  reach of a thumb everywhere. Refused: each app choosing, which put Undo at
-  the top in Zhongwen and at the bottom in Tasks.
+- **Toasts sit at the bottom centre in every app** (2026-12-08). `Toaster`
+  defaults to `position="bottom-center"` with a bottom offset of
+  `calc(var(--safe-bottom, env(safe-area-inset-bottom)) + 16px)` (matching
+  `Bar`'s `--safe-bottom`), lifted further above a phone tab bar where an app
+  overrides `offset`, so Undo is in the same place and in reach of a thumb
+  everywhere. Refused: each app choosing, which put Undo at the top in Zhongwen
+  and at the bottom in Tasks.
 - **A button is 40 high, and an icon is `IconButton`** (2026-12-08). Every
   Button is 40 high with 16 either side; there is no size prop. A button
   that shows one icon is `IconButton`: 40 square, fully round, bare unless

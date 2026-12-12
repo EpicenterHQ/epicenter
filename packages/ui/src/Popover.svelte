@@ -15,6 +15,7 @@
 	import { Popover } from 'bits-ui';
 	import type { Snippet } from 'svelte';
 	import Button, { type ButtonVariant } from './Button.svelte';
+	import KeyboardScope from './KeyboardScope.svelte';
 	import { cn } from './utils.js';
 
 	let {
@@ -72,7 +73,7 @@
 				panelClass,
 			)}
 		>
-			{@render children()}
+			<KeyboardScope active={open}>{@render children()}</KeyboardScope>
 		</Popover.Content>
 	</Popover.Portal>
 </Popover.Root>

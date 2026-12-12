@@ -1,0 +1,789 @@
+import { afterAll, afterEach, describe, expect, test } from 'bun:test';
+import {
+	ariaKeyShortcut,
+	createKeyboard,
+	digitBindings,
+	isControlTarget,
+	isTypingTarget,
+	isVisibleControl,
+	parseBindingKey,
+} from './keyboard.js';
+
+class FakeElement {
+	tagName: string;
+	attrs: Record<string, string>;
+	parent: FakeElement | null = null;
+	readOnly = false;
+	disabled = false;
+	checked = false;
+	blurred = false;
+
+	constructor(tag: string, attrs: Record<string, string> = {}) {
+		this.tagName = tag.toUpperCase();
+		this.attrs = attrs;
+	}
+
+	getAttribute(name: string): string | null {
+		return this.attrs[name] ?? null;
+	}
+
+	hasAttribute(name: string): boolean {
+		return name in this.attrs;
+	}
+
+	matches(selector: string): boolean {
+		return selector.split(',').some((part) => {
+			const s = part.trim();
+			if (s === this.tagName.toLowerCase()) return true;
+			const tagAttr = /^([a-z]+)\[([^=\]]+)="([^"]+)"\]$/.exec(s);
+			if (tagAttr?.[1] && tagAttr[2] && tagAttr[3]) {
+				return (
+					this.tagName.toLowerCase() === tagAttr[1] &&
+					(this.getAttribute(tagAttr[2]) ?? '').toLowerCase() ===
+						tagAttr[3].toLowerCase()
+				);
+			}
+			const tagHasAttr = /^([a-z]+)\[([^=\]]+)\]$/.exec(s);
+			if (tagHasAttr?.[1] && tagHasAttr[2]) {
+				return (
+					this.tagName.toLowerCase() === tagHasAttr[1] &&
+					this.hasAttribute(tagHasAttr[2])
+				);
+			}
+			const attrEq = /^\[([^=\]]+)="([^"]+)"\]$/.exec(s);
+			if (attrEq?.[1]) return this.getAttribute(attrEq[1]) === attrEq[2];
+			const hasAttr = /^\[([^=\]]+)\]$/.exec(s);
+			if (hasAttr?.[1]) return this.hasAttribute(hasAttr[1]);
+			return false;
+		});
+	}
+
+	closest(selector: string): FakeElement | null {
+		let cur: FakeElement | null = this;
+		while (cur) {
+			if (cur.matches(selector)) return cur;
+			cur = cur.parent;
+		}
+		return null;
+	}
+
+	blur() {
+		this.blurred = true;
+	}
+}
+
+class FakeButton extends FakeElement {
+	constructor(attrs: Record<string, string> = {}) {
+		super('button', attrs);
+	}
+}
+
+const prevGlobals = {
+	Node: globalThis.Node,
+	Element: globalThis.Element,
+	HTMLElement: globalThis.HTMLElement,
+	HTMLButtonElement: globalThis.HTMLButtonElement,
+};
+
+(globalThis as Record<string, unknown>).Node = FakeElement;
+(globalThis as Record<string, unknown>).Element = FakeElement;
+(globalThis as Record<string, unknown>).HTMLElement = FakeElement;
+(globalThis as Record<string, unknown>).HTMLButtonElement = FakeButton;
+
+function makeEvent(init: {
+	key: string;
+	code?: string;
+	target?: FakeElement | null;
+	metaKey?: boolean;
+	ctrlKey?: boolean;
+	altKey?: boolean;
+	shiftKey?: boolean;
+	repeat?: boolean;
+	isComposing?: boolean;
+	keyCode?: number;
+	defaultPrevented?: boolean;
+}) {
+	const ev = {
+		key: init.key,
+		code:
+			init.code ??
+			(init.key.length === 1 && /[1-9]/.test(init.key)
+				? `Digit${init.key}`
+				: ''),
+		target: init.target ?? new FakeElement('body'),
+		metaKey: init.metaKey ?? false,
+		ctrlKey: init.ctrlKey ?? false,
+		altKey: init.altKey ?? false,
+		shiftKey: init.shiftKey ?? false,
+		repeat: init.repeat ?? false,
+		isComposing: init.isComposing ?? false,
+		keyCode: init.keyCode ?? 0,
+		defaultPrevented: init.defaultPrevented ?? false,
+		preventDefault() {
+			this.defaultPrevented = true;
+		},
+	};
+	return ev as unknown as KeyboardEvent;
+}
+
+function dispatch(
+	kb: ReturnType<typeof createKeyboard>,
+	event: KeyboardEvent,
+	between?: () => void,
+) {
+	kb.handleCapture(event);
+	between?.();
+	kb.handleBubble(event);
+	return event;
+}
+
+describe('keyboard', () => {
+	const cleanups: (() => void)[] = [];
+	afterEach(() => {
+		while (cleanups.length) cleanups.pop()?.();
+	});
+	afterAll(() => {
+		Object.assign(globalThis, prevGlobals);
+	});
+
+	test('parses flat key strings into bare, chord, global, and escape', () => {
+		expect(parseBindingKey('E')).toEqual({ kind: 'bare', key: 'e' });
+		expect(parseBindingKey('Space')).toEqual({ kind: 'bare', key: ' ' });
+		expect(parseBindingKey(' ')).toEqual({ kind: 'bare', key: ' ' });
+		expect(parseBindingKey('Esc')).toEqual({ kind: 'escape' });
+		expect(parseBindingKey('Escape')).toEqual({ kind: 'escape' });
+		expect(parseBindingKey('G N')).toEqual({
+			kind: 'chord',
+			prefix: 'g',
+			key: 'n',
+		});
+		expect(parseBindingKey('g 1')).toEqual({
+			kind: 'chord',
+			prefix: 'g',
+			key: '1',
+		});
+		expect(parseBindingKey('⌘K')).toEqual({ kind: 'global', combo: 'mod+k' });
+		expect(parseBindingKey('mod+enter')).toEqual({
+			kind: 'global',
+			combo: 'mod+enter',
+		});
+		expect(parseBindingKey('⌘⇧P')).toEqual({
+			kind: 'global',
+			combo: 'mod+shift+p',
+		});
+		expect(ariaKeyShortcut('⌘K')).toBe('Meta+k Control+k');
+		expect(ariaKeyShortcut('Esc')).toBe('Escape');
+		expect(ariaKeyShortcut('G N')).toBe('g n');
+	});
+
+	test('classifies typing targets vs radios, checkboxes, and read-only boxes', () => {
+		const textarea = new FakeElement('textarea');
+		expect(isTypingTarget(textarea as unknown as EventTarget)).toBe(true);
+		textarea.readOnly = true;
+		expect(isTypingTarget(textarea as unknown as EventTarget)).toBe(false);
+
+		const radio = new FakeElement('input', { type: 'radio' });
+		expect(isTypingTarget(radio as unknown as EventTarget)).toBe(false);
+		expect(isControlTarget(radio as unknown as EventTarget, ' ')).toBe(true);
+		radio.checked = true;
+		expect(isControlTarget(radio as unknown as EventTarget, ' ')).toBe(false);
+	});
+
+	test('scope ownership survives early children, late background registrations, nested overlays and reopen', () => {
+		const kb = createKeyboard({ getDocument: () => null });
+		const lower = kb.createOverlayScope();
+		const upper = kb.createOverlayScope();
+		const calls: string[] = [];
+		cleanups.push(
+			kb.register(
+				{
+					e: () => {
+						calls.push('screen');
+					},
+				},
+				{ lane: 'screen' },
+			),
+		);
+		// Children may register before their owner activates, in any lane.
+		cleanups.push(
+			lower.register({
+				e: () => {
+					calls.push('lower');
+				},
+			}),
+		);
+		cleanups.push(
+			upper.register(
+				{
+					e: () => {
+						calls.push('upper');
+					},
+				},
+				{ lane: 'screen' },
+			),
+		);
+		dispatch(kb, makeEvent({ key: 'e' }));
+		expect(calls).toEqual(['screen']);
+		const closeLower = lower.activate();
+		cleanups.push(closeLower);
+		dispatch(kb, makeEvent({ key: 'e' }));
+		const closeUpper = upper.activate();
+		cleanups.push(closeUpper);
+		// A changed shortcut in the background re-registers after the upper modal opened.
+		cleanups.push(
+			lower.register(
+				{
+					e: () => {
+						calls.push('late-lower');
+					},
+				},
+				{ lane: 'transient' },
+			),
+		);
+		dispatch(kb, makeEvent({ key: 'e' }));
+		expect(calls).toEqual(['screen', 'lower', 'upper']);
+		closeUpper();
+		dispatch(kb, makeEvent({ key: 'e' }));
+		expect(calls.at(-1)).toBe('late-lower');
+		closeLower();
+		dispatch(kb, makeEvent({ key: 'e' }));
+		expect(calls.at(-1)).toBe('screen');
+		cleanups.push(upper.activate());
+		cleanups.push(lower.activate());
+		dispatch(kb, makeEvent({ key: 'e' }));
+		expect(calls.at(-1)).toBe('late-lower');
+	});
+
+	test('an active overlay scope runs its own bindings and blocks every background lane', () => {
+		const kb = createKeyboard({ getDocument: () => null });
+		const scope = kb.createOverlayScope();
+		const calls: string[] = [];
+		cleanups.push(
+			kb.register(
+				{
+					'⌘K': () => {
+						calls.push('background');
+					},
+				},
+				{ lane: 'transient' },
+			),
+		);
+		cleanups.push(
+			scope.register({
+				'⌘K': () => {
+					calls.push('owner');
+				},
+			}),
+		);
+		dispatch(kb, makeEvent({ key: 'k', metaKey: true }));
+		const close = scope.activate();
+		cleanups.push(close);
+		dispatch(kb, makeEvent({ key: 'k', metaKey: true }));
+		close();
+		dispatch(kb, makeEvent({ key: 'k', metaKey: true }));
+		expect(calls).toEqual(['background', 'owner', 'background']);
+	});
+
+	test('lane priority and latest registration apply within the active scope', () => {
+		const kb = createKeyboard({ getDocument: () => null });
+		const scope = kb.createOverlayScope();
+		const calls: string[] = [];
+		cleanups.push(
+			scope.register(
+				{
+					e: () => {
+						calls.push('transient');
+						return false;
+					},
+				},
+				{ lane: 'transient' },
+			),
+		);
+		cleanups.push(
+			scope.register({
+				e: () => {
+					calls.push('old-view');
+				},
+			}),
+		);
+		cleanups.push(
+			scope.register(
+				{
+					e: () => {
+						calls.push('screen');
+					},
+				},
+				{ lane: 'screen' },
+			),
+		);
+		cleanups.push(
+			scope.register({
+				e: () => {
+					calls.push('new-view');
+				},
+			}),
+		);
+		cleanups.push(scope.activate());
+		dispatch(kb, makeEvent({ key: 'e' }));
+		expect(calls).toEqual(['transient', 'new-view']);
+	});
+
+	for (const lane of ['view', 'screen'] as const) {
+		test(`an overlay's ${lane} Escape handler consumes Escape before native close, even while typing`, () => {
+			const kb = createKeyboard({ getDocument: () => null });
+			const scope = kb.createOverlayScope();
+			const calls: string[] = [];
+			const box = new FakeElement('textarea');
+			cleanups.push(
+				kb.register({
+					Esc: () => {
+						calls.push('background');
+					},
+				}),
+			);
+			cleanups.push(
+				scope.register(
+					{
+						Esc: () => {
+							calls.push('child');
+						},
+					},
+					{ lane },
+				),
+			);
+			cleanups.push(scope.activate());
+
+			const event = dispatch(kb, makeEvent({ key: 'Escape', target: box }));
+			expect(event.defaultPrevented).toBe(true);
+			expect(box.blurred).toBe(false);
+			expect(calls).toEqual(['child']);
+		});
+	}
+
+	test('unhandled overlay Escape permits native close without blurring or reaching the screen', () => {
+		const kb = createKeyboard({ getDocument: () => null });
+		const scope = kb.createOverlayScope();
+		const calls: string[] = [];
+		const box = new FakeElement('textarea');
+		cleanups.push(
+			kb.register({
+				Esc: () => {
+					calls.push('background');
+				},
+			}),
+		);
+		cleanups.push(
+			scope.register({
+				Esc: () => {
+					calls.push('declined');
+					return false;
+				},
+			}),
+		);
+		cleanups.push(scope.activate());
+
+		const event = dispatch(kb, makeEvent({ key: 'Escape', target: box }));
+		expect(event.defaultPrevented).toBe(false);
+		expect(box.blurred).toBe(false);
+		expect(calls).toEqual(['declined']);
+	});
+
+	test('closing a scoped overlay during propagation cannot expose the lower overlay', () => {
+		const kb = createKeyboard({ getDocument: () => null });
+		const lower = kb.createOverlayScope();
+		const upper = kb.createOverlayScope();
+		let calls = 0;
+		cleanups.push(
+			lower.register({
+				Esc: () => {
+					calls++;
+				},
+			}),
+		);
+		cleanups.push(lower.activate());
+		const closeUpper = upper.activate();
+		cleanups.push(closeUpper);
+		const event = dispatch(kb, makeEvent({ key: 'Escape' }), closeUpper);
+		expect(event.defaultPrevented).toBe(false);
+		expect(calls).toBe(0);
+		dispatch(kb, makeEvent({ key: 'Escape' }));
+		expect(calls).toBe(1);
+	});
+
+	test('a background chord clears without consuming the first Escape after an overlay opens', () => {
+		const kb = createKeyboard({ getDocument: () => null });
+		const scope = kb.createOverlayScope();
+		cleanups.push(kb.register({ 'g n': () => {} }));
+		dispatch(kb, makeEvent({ key: 'g' }));
+		expect(kb.pendingChord()).toBe('g');
+		cleanups.push(scope.activate());
+		const escapeEvent = dispatch(kb, makeEvent({ key: 'Escape' }));
+		expect(kb.pendingChord()).toBeNull();
+		expect(escapeEvent.defaultPrevented).toBe(false);
+	});
+
+	test('a chord owned by the active overlay still resolves and consumes Escape to cancel', () => {
+		const kb = createKeyboard({ getDocument: () => null });
+		const scope = kb.createOverlayScope();
+		let calls = 0;
+		cleanups.push(
+			scope.register({
+				'g n': () => {
+					calls++;
+				},
+			}),
+		);
+		cleanups.push(scope.activate());
+		dispatch(kb, makeEvent({ key: 'g' }));
+		expect(dispatch(kb, makeEvent({ key: 'Escape' })).defaultPrevented).toBe(
+			true,
+		);
+		dispatch(kb, makeEvent({ key: 'g' }));
+		dispatch(kb, makeEvent({ key: 'n' }));
+		expect(calls).toBe(1);
+	});
+
+	test('a lower overlay chord cannot consume Escape in a newer overlay', () => {
+		const kb = createKeyboard({ getDocument: () => null });
+		const lower = kb.createOverlayScope();
+		cleanups.push(lower.register({ 'g n': () => {} }));
+		cleanups.push(lower.activate());
+		dispatch(kb, makeEvent({ key: 'g' }));
+		cleanups.push(kb.createOverlayScope().activate());
+		expect(dispatch(kb, makeEvent({ key: 'Escape' })).defaultPrevented).toBe(
+			false,
+		);
+		expect(kb.pendingChord()).toBeNull();
+	});
+
+	test('overlay closing between capture and bubble still blocks Escape from leaking behind it', () => {
+		const kb = createKeyboard({ getDocument: () => null });
+		const scope = kb.createOverlayScope();
+		const calls: string[] = [];
+
+		cleanups.push(
+			kb.register(
+				{
+					Esc: () => {
+						calls.push('leave-screen');
+					},
+				},
+				{ lane: 'view' },
+			),
+		);
+		const close = scope.activate();
+		cleanups.push(close);
+
+		// Popover closes itself during target phase on Escape.
+		dispatch(kb, makeEvent({ key: 'Escape' }), () => {
+			close();
+		});
+		expect(calls).toEqual([]);
+
+		// Second Escape now reaches the view layer.
+		dispatch(kb, makeEvent({ key: 'Escape' }));
+		expect(calls).toEqual(['leave-screen']);
+	});
+
+	test('Escape ladder: chord -> transient -> blur text box -> view -> screen', () => {
+		const kb = createKeyboard({ getDocument: () => null });
+		let recording = true;
+		const calls: string[] = [];
+
+		cleanups.push(
+			kb.register(
+				{
+					'g n': () => {
+						calls.push('new');
+					},
+					Esc: () => {
+						calls.push('screen-esc');
+					},
+				},
+				{ lane: 'screen' },
+			),
+		);
+		cleanups.push(
+			kb.register(
+				{
+					Esc: () => {
+						calls.push('view-esc');
+					},
+				},
+				{ lane: 'view' },
+			),
+		);
+		cleanups.push(
+			kb.register(
+				{
+					Esc: () => {
+						recording = false;
+						calls.push('discard-rec');
+					},
+				},
+				{ lane: 'transient', opaque: true, when: () => recording },
+			),
+		);
+
+		// 1. Transient recording first.
+		dispatch(kb, makeEvent({ key: 'Escape' }));
+		expect(calls).toEqual(['discard-rec']);
+
+		// 2. Blur text box second.
+		const box = new FakeElement('textarea');
+		dispatch(kb, makeEvent({ key: 'Escape', target: box }));
+		expect(box.blurred).toBe(true);
+		expect(calls).toEqual(['discard-rec']);
+
+		// 3. Cancel pending chord third.
+		dispatch(kb, makeEvent({ key: 'g' }));
+		expect(kb.pendingChord()).toBe('g');
+		dispatch(kb, makeEvent({ key: 'Escape' }));
+		expect(kb.pendingChord()).toBeNull();
+		expect(calls).toEqual(['discard-rec']);
+
+		// 4. View layer fourth (does not fall through to screen).
+		dispatch(kb, makeEvent({ key: 'Escape' }));
+		expect(calls).toEqual(['discard-rec', 'view-esc']);
+	});
+
+	test('chords resolve cleanly and unmatched second key cancels without firing bare actions', () => {
+		const kb = createKeyboard({ getDocument: () => null });
+		const calls: string[] = [];
+		cleanups.push(
+			kb.register(
+				{
+					e: () => {
+						calls.push('archive');
+					},
+					'g i': () => {
+						calls.push('inbox');
+					},
+					...digitBindings('g ', (i) => {
+						calls.push(`chat-${i + 1}`);
+					}),
+				},
+				{ lane: 'screen' },
+			),
+		);
+
+		// g -> 1 works in capture phase.
+		dispatch(kb, makeEvent({ key: 'g' }));
+		dispatch(kb, makeEvent({ key: '1' }));
+		expect(calls).toEqual(['chat-1']);
+
+		// Typing "ge" cancels g chord without firing archive!
+		dispatch(kb, makeEvent({ key: 'g' }));
+		dispatch(kb, makeEvent({ key: 'e' }));
+		expect(calls).toEqual(['chat-1']);
+		expect(kb.pendingChord()).toBeNull();
+
+		// g -> i works.
+		dispatch(kb, makeEvent({ key: 'g' }));
+		dispatch(kb, makeEvent({ key: 'i' }));
+		expect(calls).toEqual(['chat-1', 'inbox']);
+	});
+
+	test('mod+ combos punch through typing targets while bare keys stand down', () => {
+		const kb = createKeyboard({ getDocument: () => null });
+		const calls: string[] = [];
+		cleanups.push(
+			kb.register(
+				{
+					e: () => {
+						calls.push('archive');
+					},
+					'⌘Enter': () => {
+						calls.push('send');
+					},
+					...digitBindings('mod+', (i) => {
+						calls.push(`mod-${i + 1}`);
+					}),
+				},
+				{ lane: 'screen' },
+			),
+		);
+
+		const box = new FakeElement('textarea');
+		dispatch(kb, makeEvent({ key: 'e', target: box }));
+		dispatch(kb, makeEvent({ key: 'Enter', metaKey: true, target: box }));
+		dispatch(
+			kb,
+			makeEvent({ key: '!', code: 'Digit2', ctrlKey: true, target: box }),
+		);
+		expect(calls).toEqual(['send', 'mod-2']);
+	});
+
+	test('Vim scrolling (d, u, g g, Shift+G) picks largest primary container, skips nav, and ignores unscrollable pages', () => {
+		const makeScrollable = (
+			tag: string,
+			opts: {
+				width: number;
+				height: number;
+				scrollHeight: number;
+				attrs?: Record<string, string>;
+				inNav?: boolean;
+				inClosedDialog?: boolean;
+			},
+		) => {
+			const log: string[] = [];
+			const el = Object.assign(new FakeElement(tag, opts.attrs), {
+				clientWidth: opts.width,
+				clientHeight: opts.height,
+				scrollHeight: opts.scrollHeight,
+				parentElement: null as FakeElement | null,
+				closest(selector: string) {
+					if (opts.inClosedDialog && selector.includes('dialog:not([open])'))
+						return el;
+					if (opts.inNav && selector.includes('nav')) return el;
+					return null;
+				},
+				scrollBy(s: ScrollToOptions) {
+					log.push(`by:${s.top}:${s.behavior}`);
+				},
+				scrollTo(s: ScrollToOptions) {
+					log.push(`to:${s.top}:${s.behavior}`);
+				},
+			});
+			return { el, log };
+		};
+
+		// Desktop Mail shape: overflowing sidebar nav appears BEFORE the open reader in DOM order,
+		// and a hidden closed dialog is larger still. The visible main reader must win.
+		const nav = makeScrollable('div', {
+			width: 240,
+			height: 800,
+			scrollHeight: 2000,
+			inNav: true,
+		});
+		const closedDialog = makeScrollable('div', {
+			width: 1200,
+			height: 900,
+			scrollHeight: 3000,
+			inClosedDialog: true,
+		});
+		const sideList = makeScrollable('div', {
+			width: 320,
+			height: 800,
+			scrollHeight: 2400,
+		});
+		const reader = makeScrollable('article', {
+			width: 800,
+			height: 600,
+			scrollHeight: 2400,
+		});
+		const doc = {
+			body: Object.assign(new FakeElement('body'), {
+				querySelectorAll: () => [
+					nav.el,
+					closedDialog.el,
+					sideList.el,
+					reader.el,
+				],
+			}),
+			documentElement: new FakeElement('html'),
+			scrollingElement: null,
+		} as unknown as Document;
+
+		const kb = createKeyboard({ getDocument: () => doc });
+		dispatch(kb, makeEvent({ key: 'd' }));
+		dispatch(kb, makeEvent({ key: 'u', repeat: true }));
+		dispatch(kb, makeEvent({ key: 'g' }));
+		dispatch(kb, makeEvent({ key: 'g' }));
+		dispatch(kb, makeEvent({ key: 'G', shiftKey: true }));
+		expect(reader.log).toEqual([
+			'by:300:smooth',
+			'by:-300:instant',
+			'to:0:smooth',
+			'to:2400:smooth',
+		]);
+		expect(nav.log).toEqual([]);
+		expect(closedDialog.log).toEqual([]);
+		expect(sideList.log).toEqual([]);
+
+		// Focused target inside the narrower side list scrolls the side list instead.
+		const listChild = Object.assign(new FakeElement('div'), {
+			parentElement: sideList.el,
+		});
+		dispatch(kb, makeEvent({ key: 'd', target: listChild }));
+		expect(sideList.log).toEqual(['by:400:smooth']);
+
+		// An active overlay blocks page scrolling behind it.
+		const scope = kb.createOverlayScope();
+		const close = scope.activate();
+		cleanups.push(close);
+		dispatch(kb, makeEvent({ key: 'd' }));
+		expect(reader.log.length).toBe(4);
+		close();
+
+		// A screen binding overrides built-in `d`.
+		let customD = 0;
+		cleanups.push(
+			kb.register(
+				{
+					d: () => {
+						customD++;
+					},
+				},
+				{ lane: 'screen' },
+			),
+		);
+		dispatch(kb, makeEvent({ key: 'd' }));
+		expect(customD).toBe(1);
+		expect(reader.log.length).toBe(4);
+
+		// On an unscrollable page with no `g` bindings, pressing `g` does NOT arm a chord.
+		const emptyDoc = {
+			body: Object.assign(new FakeElement('body'), {
+				querySelectorAll: () => [],
+			}),
+			documentElement: new FakeElement('html'),
+			scrollingElement: null,
+		} as unknown as Document;
+		const emptyKb = createKeyboard({ getDocument: () => emptyDoc });
+		const gEvent = dispatch(emptyKb, makeEvent({ key: 'g' }));
+		expect(gEvent.defaultPrevented).toBe(false);
+		expect(emptyKb.pendingChord()).toBeNull();
+	});
+
+	test('overlay scope isTop() reflects the topmost active overlay', () => {
+		const kb = createKeyboard({ getDocument: () => null });
+		const outer = kb.createOverlayScope();
+		const inner = kb.createOverlayScope();
+		expect(outer.isTop()).toBe(false);
+		const closeOuter = outer.activate();
+		cleanups.push(closeOuter);
+		expect(outer.isTop()).toBe(true);
+		expect(inner.isTop()).toBe(false);
+		const closeInner = inner.activate();
+		cleanups.push(closeInner);
+		expect(outer.isTop()).toBe(false);
+		expect(inner.isTop()).toBe(true);
+		closeInner();
+		expect(outer.isTop()).toBe(true);
+		closeOuter();
+		expect(outer.isTop()).toBe(false);
+	});
+
+	test('isVisibleControl skips null, display:none, and visibility:hidden controls', () => {
+		expect(isVisibleControl(null)).toBe(false);
+		expect(isVisibleControl(undefined)).toBe(false);
+		expect(
+			isVisibleControl({
+				getClientRects: () => [],
+			} as unknown as HTMLElement),
+		).toBe(false);
+		expect(
+			isVisibleControl({
+				getClientRects: () => [{ width: 40, height: 40 }],
+				checkVisibility: () => false,
+			} as unknown as HTMLElement),
+		).toBe(false);
+		expect(
+			isVisibleControl({
+				getClientRects: () => [{ width: 40, height: 40 }],
+				checkVisibility: () => true,
+			} as unknown as HTMLElement),
+		).toBe(true);
+	});
+});

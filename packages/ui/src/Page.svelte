@@ -26,7 +26,7 @@
 <article data-slot="page" class="page">
 	{#if back !== undefined}
 		<div class="page-back">
-			<Button variant="plain" href={typeof back === 'string' ? back : undefined} onclick={typeof back === 'function' ? back : undefined}>
+			<Button variant="plain" shortcut="Esc" href={typeof back === 'string' ? back : undefined} onclick={typeof back === 'function' ? back : undefined}>
 				<ChevronLeftIcon aria-hidden="true" />Back
 			</Button>
 		</div>

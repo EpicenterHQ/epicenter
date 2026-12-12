@@ -21,6 +21,18 @@ export {
 	type IconButtonProps,
 } from './IconButton.svelte';
 export { default as Input } from './Input.svelte';
+export {
+	digitBindings,
+	isSelectTarget,
+	isTypingTarget,
+	type KeyBindings,
+	type KeyBindingsInput,
+	type Keyboard,
+	type KeyboardLane,
+	type KeyboardOptions,
+	type KeyHandler,
+} from './keyboard.js';
+export { useKeyboard } from './keyboard.svelte.js';
 export { default as List } from './List.svelte';
 export { default as ListLabel } from './ListLabel.svelte';
 export { default as Page } from './Page.svelte';
