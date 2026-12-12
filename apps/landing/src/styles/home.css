@@ -1546,3 +1546,55 @@ body > footer {
 		scroll-behavior: auto;
 	}
 }
+
+/* The setup prompt: its first lines in a well, fading out, with the copy button over them. */
+.agent-setup {
+	margin-top: 28px;
+}
+.agent-setup h3 {
+	font-size: 17px;
+	font-weight: 650;
+}
+.agent-setup p {
+	margin-top: 6px;
+	color: var(--muted-foreground);
+	font-size: 14.5px;
+	line-height: 1.55;
+}
+.prompt {
+	position: relative;
+	display: block;
+	width: 100%;
+	margin: 14px 0 10px;
+	border-radius: 14px;
+	background: var(--well);
+	box-shadow: inset 0 2px 0 var(--edge);
+	text-align: left;
+	overflow: hidden;
+}
+.prompt pre {
+	max-height: 168px;
+	padding: 14px 16px;
+	font-size: 12.5px;
+	line-height: 1.65;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	mask-image: linear-gradient(to bottom, #000 55%, transparent);
+}
+.prompt span {
+	position: absolute;
+	top: 10px;
+	right: 10px;
+	display: inline-flex;
+	align-items: center;
+	height: 32px;
+	padding: 0 12px;
+	border-radius: 9999px;
+	background: var(--background);
+	font-size: 13px;
+	font-weight: 600;
+}
+.prompt:hover span {
+	background: var(--foreground);
+	color: var(--background);
+}

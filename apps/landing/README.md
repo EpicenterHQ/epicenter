@@ -50,6 +50,14 @@ states and the typecheck does not need the package. The terminal and agent
 output in `index.astro` is copied from that same run. Change the sources, run
 them, and paste the new output together.
 
+**Setup opens with one prompt for the visitor's agent.** The box under "Set
+it up." copies `docs/agent-setup.md` whole, imported at build time, so the
+page, GitHub and what an agent receives are one text. It shows the first
+lines and links to the rest, since a person should be able to read what
+they paste into an agent that can change their files. The hand steps stay
+below it. Refused: a one-line prompt that tells the agent to fetch the guide
+from a URL, which fails where an agent has no network and hides what runs.
+
 **Every page shares one link preview.** `public/og.png` is the homepage's
 headline and its five app icons at 1200×630, made by screenshotting the live
 homepage with the rest hidden. Remake it when the headline or the apps change.
