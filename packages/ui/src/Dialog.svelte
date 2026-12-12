@@ -33,6 +33,31 @@
 	let dialog = $state<HTMLDialogElement | null>(null);
 	let backdropPress = false;
 
+	// A focused search field can pan the visible viewport as well as shrink it.
+	// Leave pinch zoom and panning to the browser.
+	$effect(() => {
+		const node = dialog;
+		const viewport = window.visualViewport;
+		if (!node || !open || !viewport) return;
+		function reset() {
+			node?.style.removeProperty('--dialog-viewport');
+			node?.style.removeProperty('--dialog-offset');
+		}
+		const fit = () => {
+			if (viewport.scale !== 1) return reset();
+			node.style.setProperty('--dialog-viewport', viewport.height + 'px');
+			node.style.setProperty('--dialog-offset', viewport.offsetTop + 'px');
+		};
+		fit();
+		viewport.addEventListener('resize', fit);
+		viewport.addEventListener('scroll', fit);
+		return () => {
+			viewport.removeEventListener('resize', fit);
+			viewport.removeEventListener('scroll', fit);
+			reset();
+		};
+	});
+
 	$effect(() => {
 		if (!dialog) return;
 		if (open && !dialog.open) {

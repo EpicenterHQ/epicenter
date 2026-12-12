@@ -1394,17 +1394,13 @@
 		inset: 0;
 		width: min(38rem, calc(100vw - 24px));
 		max-width: none;
-		max-height: min(
-			36rem,
-			calc(
-				100dvh -
-				env(safe-area-inset-top) -
-				env(safe-area-inset-bottom) -
-				min(10dvh, 64px) -
-				24px
-			)
-		);
-		margin: calc(env(safe-area-inset-top) + min(10dvh, 64px)) auto auto;
+		/* The keyboard can reduce the visible window without changing dvh. */
+		--room: min(100dvh, var(--dialog-viewport, 100dvh));
+		--above: calc(env(safe-area-inset-top) + clamp(12px, (var(--room) - 24rem) * 0.2, 64px));
+		--below: calc(env(safe-area-inset-bottom) + 12px);
+		height: fit-content;
+		max-height: min(36rem, var(--room) - var(--above) - var(--below));
+		margin: calc(var(--dialog-offset, 0px) + var(--above)) auto auto;
 		padding: 0;
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
@@ -1431,7 +1427,8 @@
 		border-bottom: 1px solid var(--border);
 	}
 	.dialog-body {
-		flex: 1;
+		flex: 0 1 auto;
+		scroll-padding-block: 8px;
 		min-height: 0;
 		overflow-y: auto;
 		overscroll-behavior: contain;

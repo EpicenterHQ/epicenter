@@ -65,6 +65,49 @@
 		else runCommand(current.command);
 	}
 
+	// Fit whole results on first display. Section headings, wrapping and tags can
+	// all change row heights. Leave a very short window free to use every pixel.
+	function fitResults(list: HTMLUListElement) {
+		const dialog = list.closest('dialog');
+		const body = list.parentElement;
+		if (!dialog || !body) return;
+
+		const fit = () => {
+			const limit = parseFloat(getComputedStyle(dialog).maxHeight);
+			const borders = dialog.offsetHeight - dialog.clientHeight;
+			const padding = parseFloat(getComputedStyle(body).paddingBottom);
+			const bottom = limit - borders - padding;
+			let end = 0;
+			for (const row of list.querySelectorAll<HTMLElement>(':scope > [data-slot="row"]')) {
+				const edge = row.offsetTop + row.offsetHeight;
+				if (edge > bottom) break;
+				end = edge;
+			}
+			body.style.maxHeight = end && end < list.offsetTop + list.offsetHeight
+				? end - body.offsetTop + padding + 'px' : '';
+			// Resizing doesn't move the cursor, so List won't scroll it back into view.
+			list.querySelector('[data-cursor]')?.scrollIntoView({ block: 'nearest' });
+		};
+		const observer = new ResizeObserver(fit);
+		observer.observe(list);
+		if (body.previousElementSibling) observer.observe(body.previousElementSibling);
+		// Measure after Dialog has applied the new visible viewport, regardless
+		// of which resize listener was registered first.
+		const viewport = window.visualViewport ?? window;
+		let frame = 0;
+		const resize = () => {
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(fit);
+		};
+		viewport.addEventListener('resize', resize);
+		return () => {
+			cancelAnimationFrame(frame);
+			observer.disconnect();
+			viewport.removeEventListener('resize', resize);
+			body.style.removeProperty('max-height');
+		};
+	}
+
 	function toggleMode() {
 		picker.query = only ? picker.query.trimStart().slice(1).trimStart() : '> ' + picker.query;
 		input?.focus();
@@ -86,7 +129,7 @@
 		</span>
 	{/snippet}
 	{#if picker.shown.length}
-		<List {label} variant="nav" bind:cursor={picker.cursor}>
+		<List {@attach fitResults} {label} variant="nav" bind:cursor={picker.cursor}>
 			{#each picker.shown as item, index (item.id)}
 				{@const previous = picker.shown[index - 1]}
 				{#if 'destination' in item}
