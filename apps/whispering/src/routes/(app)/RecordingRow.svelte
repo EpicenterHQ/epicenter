@@ -86,9 +86,9 @@
 		</a>
 		{#if copy && recording.text && shown?.tone !== 'busy'}
 			{#if recording.note?.original}
-				<CopyButton text={recording.note.original} size="sm" variant="ghost">Use original</CopyButton>
+				<CopyButton text={recording.note.original} variant="plain">Use original</CopyButton>
 			{/if}
-			<CopyButton text={recording.text} size="sm" variant="ghost">Copy</CopyButton>
+			<CopyButton text={recording.text} variant="plain">Copy</CopyButton>
 		{/if}
 	</div>
 	<!-- Outside the link, so the fix is its own press; under the text, past the time. -->

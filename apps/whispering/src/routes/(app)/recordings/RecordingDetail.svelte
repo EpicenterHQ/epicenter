@@ -117,7 +117,7 @@
 			<div class="flex flex-col gap-1 border-s-2 ps-3 text-sm text-muted-foreground">
 				<p class="text-xs font-medium tracking-wide uppercase">Before cleanup</p>
 				<p class="whitespace-pre-wrap select-text">{recording.note.original}</p>
-				<CopyButton text={recording.note.original} size="sm" variant="ghost" tabindex={0} class="-ms-2.5 w-fit">Copy original</CopyButton>
+				<CopyButton text={recording.note.original} variant="plain" tabindex={0} class="-ms-2.5 w-fit">Copy original</CopyButton>
 			</div>
 		{/if}
 
@@ -129,7 +129,7 @@
 {#snippet actions(className: string)}
 	<div class={cn('flex gap-2', className)}>
 		{#if recording.text && !busy}
-			<CopyButton text={recording.text} size="sm" variant="outline" tabindex={0}>Copy</CopyButton>
+			<CopyButton text={recording.text} variant="default" tabindex={0}>Copy</CopyButton>
 		{/if}
 		{#if recording.audio}
 			<Button disabled={busy} onclick={ontranscribe}>

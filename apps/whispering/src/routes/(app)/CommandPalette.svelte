@@ -1,6 +1,6 @@
 <script lang="ts">
+	import { Dialog } from '@epicenter/ui';
 	import * as Command from '#lib/components/ui/command/index.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import MicIcon from '@lucide/svelte/icons/mic';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -75,22 +75,16 @@
 
 <svelte:window onkeydown={togglePalette} />
 
-<Dialog.Root bind:open>
-	{#if open}
-		<Dialog.Content showCloseButton={false} class="top-10 translate-y-0 p-0">
-			<Dialog.Header class="sr-only">
-				<Dialog.Title>Command palette</Dialog.Title>
-				<Dialog.Description>Search for actions and pages.</Dialog.Description>
-			</Dialog.Header>
-			<!-- Bits UI's Ctrl+K navigation would consume the palette toggle. -->
-			<Command.Root
-				vimBindings={false}
-				filter={(title, query, keywords = []) => {
-					const term = query.trim().toLowerCase();
-					return Number([title, ...keywords].some((text) => text.toLowerCase().includes(term)));
-				}}
-			>
-				<Command.Input aria-label="Search actions" placeholder="Search actions…" />
+<Dialog bind:open label="Command palette">
+	<!-- Bits UI's Ctrl+K navigation would consume the palette toggle. -->
+	<Command.Root
+		vimBindings={false}
+		filter={(title, query, keywords = []) => {
+			const term = query.trim().toLowerCase();
+			return Number([title, ...keywords].some((text) => text.toLowerCase().includes(term)));
+		}}
+	>
+		<Command.Input autofocus aria-label="Search actions" placeholder="Search actions…" />
 				<Command.List class="max-h-[calc(100dvh-6rem)]">
 					<Command.Empty>No matching actions or pages.</Command.Empty>
 					{#each ACTION_GROUPS as group (group)}
@@ -133,8 +127,6 @@
 							{/each}
 						</Command.Group>
 					{/each}
-				</Command.List>
-			</Command.Root>
-		</Dialog.Content>
-	{/if}
-</Dialog.Root>
+		</Command.List>
+	</Command.Root>
+</Dialog>

@@ -114,7 +114,7 @@
 		{#if selecting || busy}
 			<!-- Nothing to act on one at a time. -->
 		{:else if recording.text}
-			<CopyButton text={recording.text} size="icon-sm" class={action} />
+			<CopyButton text={recording.text} class={action} />
 		{:else if instead?.fix}
 			<IconButton label={instead.fix.label} href={instead.fix.href} class={action} tabindex={-1}>
 				<SettingsIcon />

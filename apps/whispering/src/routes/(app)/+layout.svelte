@@ -9,8 +9,7 @@
 	clicked here; what became of a recording is never a toast.
 -->
 <script lang="ts">
-	import { Sidebar, Toaster } from '@epicenter/ui';
-	import { ConfirmationDialog } from '#lib/components/ui/confirmation-dialog/index.ts';
+	import { ConfirmDialog, Sidebar, Toaster } from '@epicenter/ui';
 	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
 	import { createQuery, QueryClientProvider } from '@tanstack/svelte-query';
 	import { listen } from '@tauri-apps/api/event';
@@ -184,6 +183,6 @@
 	{/await}
 </QueryClientProvider>
 
-<ConfirmationDialog />
+<ConfirmDialog />
 <CommandPalette settings={settings.data} />
 <Toaster offset={16} closeButton />

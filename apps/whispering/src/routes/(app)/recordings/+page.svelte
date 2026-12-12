@@ -18,8 +18,7 @@
 	opens, Space plays, ⌘C copies, Escape closes.
 -->
 <script lang="ts">
-	import { Button, IconButton, Input, Spinner, State } from '@epicenter/ui';
-	import { confirmationDialog } from '#lib/components/ui/confirmation-dialog/index.ts';
+	import { Button, IconButton, Input, Spinner, State, confirm } from '@epicenter/ui';
 	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
 	import ClipboardIcon from '@lucide/svelte/icons/clipboard';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
@@ -208,7 +207,7 @@
 	}
 
 	/** Transcribe `targets` again, asking first when it would replace text a person may have edited. */
-	function transcribe(targets: Listed[]) {
+	async function transcribe(targets: Listed[]) {
 		const go = async () => {
 			selected.clear();
 			for (const r of targets) {
@@ -218,39 +217,38 @@
 		};
 		if (!targets.some((r) => r.text)) return void go();
 		const one = targets.length === 1;
-		confirmationDialog.open({
+		const yes = await confirm({
 			title: one ? 'Transcribe this recording again?' : `Transcribe ${targets.length} recordings again?`,
 			description: `The new transcript replaces the text ${one ? 'here' : 'of each'}, including any edits.`,
-			confirm: { text: 'Transcribe again' },
-			onConfirm: go,
+			confirm: 'Transcribe again',
 		});
+		if (yes) await go();
 	}
 
 	/** Delete `targets` once the person says so. `day` names the day they are all of, for its heading's Delete. */
-	function remove(targets: Listed[], day?: string) {
+	async function remove(targets: Listed[], day?: string) {
 		const one = targets.length === 1;
 		const count = `${targets.length.toLocaleString()} ${one ? 'recording' : 'recordings'}`;
-		confirmationDialog.open({
+		const yes = await confirm({
 			title: day ? `Delete ${count} from ${day}?` : one ? 'Delete this recording?' : `Delete ${count}?`,
 			description: one
 				? "Its audio and transcript are deleted from this app's data folder."
 				: "Their audio and transcripts are deleted from this app's data folder.",
-			confirm: { text: 'Delete', variant: 'destructive' },
-			// Rust refuses one being transcribed (`worker.rs`), and its answer is the toast.
-			onConfirm: async () => {
-				selected.clear();
-				for (const r of targets) {
-					const deleted = await runMutation(queryClient, recordingsMutations.delete, { id: r.id });
-					if (deleted.error) toastOnError(deleted, 'Could not delete the recording');
-				}
-			},
+			confirm: 'Delete',
 		});
+		if (!yes) return;
+		// Rust refuses one being transcribed (`worker.rs`), and its answer is the toast.
+		selected.clear();
+		for (const r of targets) {
+			const deleted = await runMutation(queryClient, recordingsMutations.delete, { id: r.id });
+			if (deleted.error) toastOnError(deleted, 'Could not delete the recording');
+		}
 	}
 
 	function keydown(event: KeyboardEvent) {
 		const target = event.target instanceof Element ? event.target : undefined;
 		// Keys typed into a field, or meant for a menu or a dialog, are theirs.
-		if (confirmationDialog.isOpen || target?.closest('input, textarea, [role=menu], [role=dialog], [role=alertdialog]')) return;
+		if (target?.closest('input, textarea, [role=menu], [role=dialog], [role=alertdialog]')) return;
 		if (event.key === 'Escape' && openId !== undefined) {
 			event.preventDefault();
 			void close();
