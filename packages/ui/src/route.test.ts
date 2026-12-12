@@ -1,5 +1,19 @@
 import { expect, test } from 'bun:test';
-import { decodeSegment, parseHashSegments } from './route.js';
+import {
+	decodeSegment,
+	normalizeHashHref,
+	parseHashSegments,
+} from './route.js';
+
+test('normalizeHashHref keeps hash URLs and prefixes bare paths with #', () => {
+	expect(normalizeHashHref('#/')).toBe('#/');
+	expect(normalizeHashHref('#/c/abc')).toBe('#/c/abc');
+	expect(normalizeHashHref('#/?view=inbox')).toBe('#/?view=inbox');
+	expect(normalizeHashHref('/c/abc')).toBe('#/c/abc');
+	expect(normalizeHashHref('c/abc')).toBe('#/c/abc');
+	expect(normalizeHashHref('/')).toBe('#/');
+	expect(normalizeHashHref('')).toBe('#/');
+});
 
 test('parseHashSegments returns empty list for root hashes', () => {
 	expect(parseHashSegments('')).toEqual([]);
