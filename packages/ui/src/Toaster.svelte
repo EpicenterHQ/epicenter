@@ -7,12 +7,22 @@
 	import InfoIcon from '@lucide/svelte/icons/info';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 
-	let { ...restProps }: SonnerProps = $props();
+	const defaultOffset = { bottom: 'calc(var(--safe-bottom, env(safe-area-inset-bottom)) + 16px)' };
+
+	let {
+		position = 'bottom-center',
+		offset = defaultOffset,
+		mobileOffset = defaultOffset,
+		...restProps
+	}: SonnerProps = $props();
 </script>
 
 <Sonner
 	richColors
 	theme={mode.current}
+	{position}
+	{offset}
+	{mobileOffset}
 	class="toaster group"
 	style="--normal-bg: var(--color-popover); --normal-text: var(--color-popover-foreground); --normal-border: var(--color-border); --border-radius: var(--radius);"
 	{...restProps}

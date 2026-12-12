@@ -23,12 +23,12 @@ with it.
 | `Bar`, `Reply` | What you do next, under a Stream or a Page. `<Bar>` holds Buttons, the main one first and the rest in its `end` snippet, or a `<Reply bind:value chips sending onsend label>` with a `tools` snippet |
 | `Panes` | Layout only: `<Panes open={id !== undefined}>` with a `side` snippet for the list and the open thing as children. Side by side when the panes are wide, one at a time when narrow |
 | `Sidebar`, `SidebarButton` | The level above a screen: `<Sidebar label="Views and accounts">` with a `nav` snippet for what it holds (compact `List`s), an optional `foot` pinned under it, and whatever is beside it as children: a `Panes`, or an app's own layout. A column when the Sidebar is 64rem wide, `--sidebar-width` across (13.5rem); narrower, a modal sheet that `<SidebarButton />`, put in a `Head`'s `start`, slides over the window |
-| `route` | Where a screen is, from the address's hash: `route.path`, `route.under('t')` for the id in `#/t/<id>`, `route.href('t', id)` for a link to it and `route.go(href)`. A press on a `#/` link changes the screen inside the press, so an iPhone raises the keyboard for a box that takes focus as it appears |
+| `route` | Where a screen is, from the address's hash: `route.segments` (decoded path segments), `route.path`, `route.under('t')` for the id in `#/t/<id>`, `route.href('t', id)` for a link to it, `route.go(href)` and `route.replace(href)`. A press on a `#/` link changes the screen inside the press, so an iPhone raises the keyboard for a box that takes focus as it appears |
 | `keyboard.ts`, `keyboard.svelte.ts` | Centralized 5-lane Vim-inspired keyboard layer stack (`overlay` > `transient` > typing > `view` > `screen`) with one flat key-string syntax (`'e'`, `'g n'`, `'⌘K'`, `'Esc'`). `Dialog`, `Popover`, `Select` and mobile `Sidebar` push `opaque` overlay scopes; `Button`/`IconButton`/`Input` wire their `shortcut` prop directly; `Head`/`Page` wire `back` to `Esc`; `Reply` owns `1–9` chips and `i`; `List` owns `x`/`Esc` ticking; `Stream` (`posts`) owns `j`/`k`/`Enter`; `offerUndo` owns `z`; `useKeyboard` registers headless screen shortcuts |
 | `Avatar`, `Tag` | Small pieces. `<Avatar name={…} src={…} />` is a disc with a picture or a letter. `Tag` is a small filled label, and the pill in a row's corner |
 | `State`, `Spinner`, `Disclosure` | Screen parts. `State` is loading, empty, warning or failed, as a line or a whole pane; `Disclosure` is a section that opens |
 | `type-title`, `type-heading`, `type-body`, `type-meta` | The four kinds of text, in `controls.css`, with `group-label` as a fifth |
-| `Toaster`, `undo.ts` | The toasts: `Toaster`, which an app mounts once, and `offerUndo`, the message a deletion shows with its Undo |
+| `Toaster`, `undo.ts` | The toasts: `Toaster`, which an app mounts once (defaulting to `position="bottom-center"` and `calc(var(--safe-bottom, env(safe-area-inset-bottom)) + 16px)` bottom offset), and `offerUndo`, the message a deletion shows with its Undo |
 | `Popover` | A panel beside the button that opens it: `<Popover label="…" panelClass="…">{#snippet trigger()}Details{/snippet}…</Popover>`. The button is a plain `Button` unless `variant` names another; `button` opens it from your own element instead, such as an `IconButton` or a `Row`. The panel is 24rem wide and scrolls inside the room the screen leaves; holding only a `List`, it is a menu that hugs its rows |
 | `Dialog` | A modal panel centered near the top of the window: `<Dialog bind:open label="Switch chat" {top}>…</Dialog>`. Native `<dialog>` traps focus and closes on Escape (without leaking Escape to the screen behind) or a backdrop click; `top` stays pinned above the scrolling body, and any `[autofocus]` field takes focus on open |
 | `Field`, `field-context.ts` | A label over a control: `<Field label="Name" hint="…" error={errors.name}><Input name="name" /></Field>`. The `Input`, `Textarea` or `RadioGroup` inside, at any depth, takes its id, `aria-invalid` and `aria-describedby` from the field, so a call site writes no ids. A group of fields is a `div` with a gap |
@@ -586,11 +586,13 @@ merging a PR does not publish it.
   `Alert`, `Loading` and `Empty`, which `State` had replaced; a confirm
   for something that leaves this home and cannot be undone would bring one
   back, built on bits-ui's `AlertDialog`.
-- **Toasts sit at the bottom centre in every app** (2026-12-08). Each
-  app mounts `Toaster` with `position="bottom-center"`, lifted above a
-  phone tab bar where the app has one, so Undo is in the same place and in
-  reach of a thumb everywhere. Refused: each app choosing, which put Undo at
-  the top in Zhongwen and at the bottom in Tasks.
+- **Toasts sit at the bottom centre in every app** (2026-12-08). `Toaster`
+  defaults to `position="bottom-center"` with a bottom offset of
+  `calc(var(--safe-bottom, env(safe-area-inset-bottom)) + 16px)` (matching
+  `Bar`'s `--safe-bottom`), lifted further above a phone tab bar where an app
+  overrides `offset`, so Undo is in the same place and in reach of a thumb
+  everywhere. Refused: each app choosing, which put Undo at the top in Zhongwen
+  and at the bottom in Tasks.
 - **A button is 40 high, and an icon is `IconButton`** (2026-12-08). Every
   Button is 40 high with 16 either side; there is no size prop. A button
   that shows one icon is `IconButton`: 40 square, fully round, bare unless
