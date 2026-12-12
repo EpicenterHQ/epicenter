@@ -157,14 +157,15 @@ merging a PR does not publish it.
 
 ## Decisions
 
-- **Dialog fits the visible window. Palette fits the results.** An on-screen
-  keyboard can shrink or shift the visual viewport while the page keeps its
-  height. While open, Dialog follows that viewport at normal zoom and keeps
-  the search field above the scrolling body. The browser owns pinch zoom.
-  Palette measures the rendered rows, including headings and wrapped titles,
-  to end the initial view at a complete result. If even one row cannot fit,
-  the body uses all the space available. A resize keeps the keyboard's
-  current result in view. Apps supply content without sizing the overlay.
+- **Dialog fits the visible window.** An on-screen keyboard can shrink or
+  shift the visual viewport while the page keeps its height. At normal zoom
+  Dialog follows that viewport and keeps the search field above the scrolling
+  body. The browser owns pinch zoom. The commands toggle accepts repeated
+  taps without triggering double-tap zoom.
+  Only animate the opening on devices with hover. In iPhone Safari, an
+  opening transition could send later swipes to the page behind the
+  results. Palette uses the available space and keeps the selected result
+  in view when the body shrinks. Apps supply content without sizing the overlay.
 
 - **The screen chooses what its palette can do.** Pass the same live actions
   used by buttons and `useCommands` to `<Palette bind:open label="Search"

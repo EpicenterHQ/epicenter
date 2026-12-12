@@ -1434,7 +1434,8 @@
 		overscroll-behavior: contain;
 		padding: 8px;
 	}
-	@media (prefers-reduced-motion: no-preference) {
+	/* On iPhone Safari, animating the dialog can send later swipes to the page behind it. */
+	@media (prefers-reduced-motion: no-preference) and (hover: hover) {
 		.dialog {
 			transition:
 				opacity 0.14s ease-out,
