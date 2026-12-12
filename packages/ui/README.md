@@ -148,6 +148,15 @@ merging a PR does not publish it.
 
 ## Decisions
 
+- **An open overlay owns its descendants' keyboard registrations by scope.**
+  Dialog, Popover and the mobile Sidebar drawer provide a stable scope through
+  Svelte context. Opening activates it above earlier overlays; closing restores
+  the one below. Lane priority and registration order apply within that scope.
+  The Sidebar's adjacent screen and Popover's trigger stay outside it. Dialog
+  offers Escape to scoped shortcuts before allowing native dismissal.
+  Refused: treating registrations newer than a barrier as its children, since
+  effects can run before the barrier and background shortcuts can re-register.
+
 - **Every page palette comes from hue and tint.** Hue picks the app's colour;
   tint says how much of it the page holds, from neutral at 0 to fully tinted
   at 1. The same tint in light and dark preserves the app's identity when

@@ -188,51 +188,273 @@ describe('keyboard', () => {
 		expect(isControlTarget(radio as unknown as EventTarget, ' ')).toBe(false);
 	});
 
-	test('overlay scope blocks behind the barrier while allowing shortcuts mounted inside it', () => {
+	test('scope ownership survives early children, late background registrations, nested overlays and reopen', () => {
 		const kb = createKeyboard({ getDocument: () => null });
-		let open = true;
+		const lower = kb.createOverlayScope();
+		const upper = kb.createOverlayScope();
 		const calls: string[] = [];
-
 		cleanups.push(
 			kb.register(
 				{
 					e: () => {
-						calls.push('archive-behind');
+						calls.push('screen');
 					},
+				},
+				{ lane: 'screen' },
+			),
+		);
+		// Children may register before their owner activates, in any lane.
+		cleanups.push(
+			lower.register({
+				e: () => {
+					calls.push('lower');
+				},
+			}),
+		);
+		cleanups.push(
+			upper.register(
+				{
+					e: () => {
+						calls.push('upper');
+					},
+				},
+				{ lane: 'screen' },
+			),
+		);
+		dispatch(kb, makeEvent({ key: 'e' }));
+		expect(calls).toEqual(['screen']);
+		const closeLower = lower.activate();
+		cleanups.push(closeLower);
+		dispatch(kb, makeEvent({ key: 'e' }));
+		const closeUpper = upper.activate();
+		cleanups.push(closeUpper);
+		// A changed shortcut in the background re-registers after the upper modal opened.
+		cleanups.push(
+			lower.register(
+				{
+					e: () => {
+						calls.push('late-lower');
+					},
+				},
+				{ lane: 'overlay' },
+			),
+		);
+		dispatch(kb, makeEvent({ key: 'e' }));
+		expect(calls).toEqual(['screen', 'lower', 'upper']);
+		closeUpper();
+		dispatch(kb, makeEvent({ key: 'e' }));
+		expect(calls.at(-1)).toBe('late-lower');
+		closeLower();
+		dispatch(kb, makeEvent({ key: 'e' }));
+		expect(calls.at(-1)).toBe('screen');
+		cleanups.push(upper.activate());
+		cleanups.push(lower.activate());
+		dispatch(kb, makeEvent({ key: 'e' }));
+		expect(calls.at(-1)).toBe('late-lower');
+	});
+
+	test('an opaque overlay registration runs its own bindings and blocks every background lane', () => {
+		const kb = createKeyboard({ getDocument: () => null });
+		const calls: string[] = [];
+		let open = false;
+		cleanups.push(
+			kb.register(
+				{
 					'⌘K': () => {
-						calls.push('open-behind');
+						calls.push('background');
+					},
+				},
+				{ lane: 'overlay' },
+			),
+		);
+		cleanups.push(
+			kb.register(
+				{
+					'⌘K': () => {
+						calls.push('owner');
+					},
+				},
+				{ lane: 'overlay', opaque: true, when: () => open },
+			),
+		);
+		dispatch(kb, makeEvent({ key: 'k', metaKey: true }));
+		open = true;
+		dispatch(kb, makeEvent({ key: 'k', metaKey: true }));
+		open = false;
+		dispatch(kb, makeEvent({ key: 'k', metaKey: true }));
+		expect(calls).toEqual(['background', 'owner', 'background']);
+	});
+
+	test('lane priority and latest registration apply within the active scope', () => {
+		const kb = createKeyboard({ getDocument: () => null });
+		const scope = kb.createOverlayScope();
+		const calls: string[] = [];
+		cleanups.push(
+			scope.register(
+				{
+					e: () => {
+						calls.push('overlay');
+						return false;
+					},
+				},
+				{ lane: 'overlay', opaque: true },
+			),
+		);
+		cleanups.push(
+			scope.register({
+				e: () => {
+					calls.push('old-view');
+				},
+			}),
+		);
+		cleanups.push(
+			scope.register(
+				{
+					e: () => {
+						calls.push('screen');
 					},
 				},
 				{ lane: 'screen' },
 			),
 		);
 		cleanups.push(
-			kb.register({}, { lane: 'overlay', opaque: true, when: () => open }),
+			scope.register({
+				e: () => {
+					calls.push('new-view');
+				},
+			}),
+		);
+		cleanups.push(scope.activate());
+		dispatch(kb, makeEvent({ key: 'e' }));
+		expect(calls).toEqual(['overlay', 'new-view']);
+	});
+
+	for (const lane of ['view', 'screen'] as const) {
+		test(`an overlay's ${lane} Escape handler consumes Escape before native close, even while typing`, () => {
+			const kb = createKeyboard({ getDocument: () => null });
+			const scope = kb.createOverlayScope();
+			const calls: string[] = [];
+			const box = new FakeElement('textarea');
+			cleanups.push(
+				kb.register({
+					Esc: () => {
+						calls.push('background');
+					},
+				}),
+			);
+			cleanups.push(
+				scope.register(
+					{
+						Esc: () => {
+							calls.push('child');
+						},
+					},
+					{ lane },
+				),
+			);
+			cleanups.push(scope.activate());
+
+			const event = dispatch(kb, makeEvent({ key: 'Escape', target: box }));
+			expect(event.defaultPrevented).toBe(true);
+			expect(box.blurred).toBe(false);
+			expect(calls).toEqual(['child']);
+		});
+	}
+
+	test('unhandled overlay Escape permits native close without blurring or reaching the screen', () => {
+		const kb = createKeyboard({ getDocument: () => null });
+		const scope = kb.createOverlayScope();
+		const calls: string[] = [];
+		const box = new FakeElement('textarea');
+		cleanups.push(
+			kb.register({
+				Esc: () => {
+					calls.push('background');
+				},
+			}),
 		);
 		cleanups.push(
-			kb.register(
-				{
-					'⌘K': () => {
-						open = false;
-						calls.push('close-inside');
-					},
+			scope.register({
+				Esc: () => {
+					calls.push('declined');
+					return false;
 				},
-				{ lane: 'overlay', when: () => open },
-			),
+			}),
 		);
+		cleanups.push(scope.activate());
 
-		// Behind-dialog bare key is blocked.
-		dispatch(kb, makeEvent({ key: 'e' }));
-		expect(calls).toEqual([]);
+		const event = dispatch(kb, makeEvent({ key: 'Escape', target: box }));
+		expect(event.defaultPrevented).toBe(false);
+		expect(box.blurred).toBe(false);
+		expect(calls).toEqual(['declined']);
+	});
 
-		// Inside-dialog ⌘K runs above the barrier!
-		dispatch(kb, makeEvent({ key: 'k', metaKey: true }));
-		expect(calls).toEqual(['close-inside']);
-		expect(open).toBe(false);
+	test('closing a scoped overlay during propagation cannot expose the lower overlay', () => {
+		const kb = createKeyboard({ getDocument: () => null });
+		const lower = kb.createOverlayScope();
+		const upper = kb.createOverlayScope();
+		let calls = 0;
+		cleanups.push(
+			lower.register({
+				Esc: () => {
+					calls++;
+				},
+			}),
+		);
+		cleanups.push(lower.activate());
+		const closeUpper = upper.activate();
+		cleanups.push(closeUpper);
+		const event = dispatch(kb, makeEvent({ key: 'Escape' }), closeUpper);
+		expect(event.defaultPrevented).toBe(false);
+		expect(calls).toBe(0);
+		dispatch(kb, makeEvent({ key: 'Escape' }));
+		expect(calls).toBe(1);
+	});
 
-		// Once closed, behind-dialog keys work again.
-		dispatch(kb, makeEvent({ key: 'e' }));
-		expect(calls).toEqual(['close-inside', 'archive-behind']);
+	test('a background chord clears without consuming the first Escape after an overlay opens', () => {
+		const kb = createKeyboard({ getDocument: () => null });
+		const scope = kb.createOverlayScope();
+		cleanups.push(kb.register({ 'g n': () => {} }));
+		dispatch(kb, makeEvent({ key: 'g' }));
+		expect(kb.pendingChord()).toBe('g');
+		cleanups.push(scope.activate());
+		const escapeEvent = dispatch(kb, makeEvent({ key: 'Escape' }));
+		expect(kb.pendingChord()).toBeNull();
+		expect(escapeEvent.defaultPrevented).toBe(false);
+	});
+
+	test('a chord owned by the active overlay still resolves and consumes Escape to cancel', () => {
+		const kb = createKeyboard({ getDocument: () => null });
+		const scope = kb.createOverlayScope();
+		let calls = 0;
+		cleanups.push(
+			scope.register({
+				'g n': () => {
+					calls++;
+				},
+			}),
+		);
+		cleanups.push(scope.activate());
+		dispatch(kb, makeEvent({ key: 'g' }));
+		expect(dispatch(kb, makeEvent({ key: 'Escape' })).defaultPrevented).toBe(
+			true,
+		);
+		dispatch(kb, makeEvent({ key: 'g' }));
+		dispatch(kb, makeEvent({ key: 'n' }));
+		expect(calls).toBe(1);
+	});
+
+	test('a lower overlay chord cannot consume Escape in a newer overlay', () => {
+		const kb = createKeyboard({ getDocument: () => null });
+		const lower = kb.createOverlayScope();
+		cleanups.push(lower.register({ 'g n': () => {} }));
+		cleanups.push(lower.activate());
+		dispatch(kb, makeEvent({ key: 'g' }));
+		cleanups.push(kb.createOverlayScope().activate());
+		expect(dispatch(kb, makeEvent({ key: 'Escape' })).defaultPrevented).toBe(
+			false,
+		);
+		expect(kb.pendingChord()).toBeNull();
 	});
 
 	test('overlay closing between capture and bubble still blocks Escape from leaking behind it', () => {

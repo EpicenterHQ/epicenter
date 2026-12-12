@@ -15,7 +15,7 @@
 -->
 <script lang="ts">
 	import { setContext, tick, type Snippet } from 'svelte';
-	import { useKeyboard } from './keyboard.svelte.js';
+	import KeyboardScope from './KeyboardScope.svelte';
 	import { sidebarContextKey, type SidebarContext } from './sidebar-context.js';
 
 	let { label, nav, foot, children }: {
@@ -37,8 +37,6 @@
 	let dialog = $state<HTMLDialogElement | null>(null);
 	let beside = $state<HTMLElement | null>(null);
 	let showing = $state(false);
-
-	useKeyboard({}, { lane: 'overlay', opaque: true, when: () => showing && column === false });
 
 	setContext<SidebarContext>(sidebarContextKey, {
 		get label() { return label; },
@@ -106,7 +104,7 @@
 				if (event.target === event.currentTarget && outside) event.currentTarget.close();
 				else if (event.target instanceof Element && event.target.closest('a[href]')) void close();
 			}}>
-			{@render content()}
+			<KeyboardScope active={showing}>{@render content()}</KeyboardScope>
 		</dialog>
 	{/if}
 	<!-- Takes focus after a place is picked. -->

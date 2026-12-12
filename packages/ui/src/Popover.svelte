@@ -15,7 +15,7 @@
 	import { Popover } from 'bits-ui';
 	import type { Snippet } from 'svelte';
 	import Button, { type ButtonVariant } from './Button.svelte';
-	import { useKeyboard } from './keyboard.svelte.js';
+	import KeyboardScope from './KeyboardScope.svelte';
 	import { cn } from './utils.js';
 
 	let {
@@ -49,8 +49,6 @@
 		inline?: boolean;
 		children: Snippet;
 	} = $props();
-
-	useKeyboard({}, { lane: 'overlay', opaque: true, when: () => open });
 </script>
 
 <Popover.Root bind:open {onOpenChange}>
@@ -75,7 +73,7 @@
 				panelClass,
 			)}
 		>
-			{@render children()}
+			<KeyboardScope active={open}>{@render children()}</KeyboardScope>
 		</Popover.Content>
 	</Popover.Portal>
 </Popover.Root>

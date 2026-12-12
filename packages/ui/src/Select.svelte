@@ -8,7 +8,7 @@
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import { Select } from 'bits-ui';
 	import type { Component } from 'svelte';
-	import { useKeyboard } from './keyboard.svelte.js';
+	import { createKeyboardOverlay } from './keyboard.svelte.js';
 	import { cn } from './utils.js';
 
 	let {
@@ -27,7 +27,7 @@
 	} = $props();
 
 	let open = $state(false);
-	useKeyboard({}, { lane: 'overlay', opaque: true, when: () => open });
+	createKeyboardOverlay(() => open);
 
 	const chosen = $derived(options.find((option) => option.value === value));
 </script>

@@ -7,7 +7,7 @@
  * screen's `useKeyboard` call share one priority stack:
  *
  *   5. `overlay`   — Dialog, Popover, Select, mobile Sidebar (`opaque: true`
- *                    barriers; children inside a Dialog sit above its barrier)
+ *                    scopes; descendants belong to their overlay regardless of lane)
  *   4. `transient` — Live voice recording (`opaque: true`), pending 2-key chords
  *   3. (typing)    — Built-in check: focused text/select fields pass typing
  *                    through, blur on `Esc`, and allow `mod+...` global combos
@@ -316,8 +316,11 @@ function compileBindings(input: KeyBindingsInput): CompiledBindings {
 	return { bare, chords, global, escape: onEscape };
 }
 
+type OverlayScope = { active: boolean };
+
 interface RegisteredEntry {
 	id: number;
+	scope: OverlayScope | null;
 	lane: KeyboardLane;
 	opaque: boolean;
 	when?: () => boolean;
@@ -331,6 +334,12 @@ export interface Keyboard {
 		bindings: KeyBindingsInput | (() => KeyBindingsInput),
 		options?: KeyboardOptions,
 	): () => void;
+	/** Own registrations in an opaque overlay, independently of their lane or mount order. */
+	createOverlayScope(): {
+		register: Keyboard['register'];
+		/** Activate on open; disposing restores the previously active overlay. */
+		activate(): () => void;
+	};
 	/** Currently armed chord prefix (e.g. `'g'`), or `null` when idle. */
 	pendingChord(): string | null;
 	/** Cancel any armed chord immediately. */
@@ -357,16 +366,20 @@ export function createKeyboard(
 		(() => (typeof document !== 'undefined' ? document : null));
 
 	const entries: RegisteredEntry[] = [];
-	const captureBarriers = new WeakMap<KeyboardEvent, number>();
+	const captureScopes = new WeakMap<KeyboardEvent, OverlayScope>();
+	const activeScopes: OverlayScope[] = [];
+	const syncStandaloneOverlays = new Set<() => void>();
 	const chordListeners = new Set<(prefix: string | null) => void>();
 
 	let nextId = 1;
 	let chord: string | null = null;
+	let chordScope: OverlayScope | null = null;
 	let chordTimer: ReturnType<typeof setTimeout> | null = null;
 	let attachedWindow: Window | null = null;
 	let detachListeners: (() => void) | null = null;
 
-	function setChord(next: string | null) {
+	function setChord(next: string | null, scope: OverlayScope | null = null) {
+		chordScope = scope;
 		if (chordTimer !== null) {
 			clearTimeout(chordTimer);
 			chordTimer = null;
@@ -383,48 +396,39 @@ export function createKeyboard(
 
 	function activeEntries(): RegisteredEntry[] {
 		return entries
-			.filter((entry) => !entry.when || entry.when())
+			.filter(
+				(entry) =>
+					(!entry.scope || entry.scope.active) && (!entry.when || entry.when()),
+			)
 			.sort((a, b) => {
 				const diff = LANE_RANK[b.lane] - LANE_RANK[a.lane];
 				return diff !== 0 ? diff : b.id - a.id;
 			});
 	}
 
-	function topOverlayBarrierId(): number | null {
-		let maxId: number | null = null;
-		for (const entry of entries) {
-			if (
-				entry.lane === 'overlay' &&
-				entry.opaque &&
-				(!entry.when || entry.when())
-			) {
-				if (maxId === null || entry.id > maxId) maxId = entry.id;
-			}
-		}
-		return maxId;
+	function topOverlayScope(): OverlayScope | null {
+		for (const sync of syncStandaloneOverlays) sync();
+		return activeScopes.at(-1) ?? null;
 	}
 
-	/**
-	 * Active entries reachable for this event: stops at any opaque overlay barrier
-	 * that was open when the key went down (even if the overlay closed itself
-	 * between capture and bubble phase, such as Bits UI Popover on Escape).
-	 */
+	/** Keep capture-time ownership even if the overlay closes during the target phase. */
 	function reachableEntries(event: KeyboardEvent): RegisteredEntry[] {
-		const barrierId = captureBarriers.get(event) ?? null;
+		const scope = captureScopes.get(event);
 		const sorted = activeEntries();
-		if (barrierId === null) return sorted;
-		return sorted.filter(
-			(entry) => entry.lane === 'overlay' && entry.id > barrierId,
-		);
+		return scope ? sorted.filter((entry) => entry.scope === scope) : sorted;
 	}
 
 	function handleCapture(event: KeyboardEvent) {
-		const barrierId = topOverlayBarrierId();
-		if (barrierId !== null) {
-			captureBarriers.set(event, barrierId);
-		}
+		const topScope = topOverlayScope();
+		if (topScope !== null) captureScopes.set(event, topScope);
+		else captureScopes.delete(event);
 
 		if (chord === null) return;
+		// A background chord must not consume the first Escape intended for an overlay.
+		if (topScope !== null && chordScope !== topScope) {
+			setChord(null);
+			return;
+		}
 		if (isImeEvent(event)) return;
 		// Focus moving into a text/select field cancels any armed chord and lets typing pass through.
 		if (isTypingTarget(event.target) || isSelectTarget(event.target)) {
@@ -482,6 +486,19 @@ export function createKeyboard(
 			!event.altKey
 		) {
 			if (event.repeat) return;
+			// An overlay gets first refusal, including view/screen descendants of a text field.
+			// Leave unhandled Escape to the overlay's native dismissal, without blurring first.
+			if (captureScopes.has(event)) {
+				for (const entry of layers) {
+					const handler = compileBindings(entry.getBindings()).escape;
+					if (handler && handler(event) !== false) {
+						event.preventDefault();
+						return;
+					}
+					if (entry.opaque) return;
+				}
+				return;
+			}
 			for (const entry of layers) {
 				if (LANE_RANK[entry.lane] < LANE_RANK.transient) break;
 				const compiled = compileBindings(entry.getBindings());
@@ -560,7 +577,7 @@ export function createKeyboard(
 			// Prefix-free chord arming.
 			const chordGroup = compiled.chords.get(lookupKey);
 			if (chordGroup && chordGroup.size > 0) {
-				if (!event.repeat) setChord(lookupKey);
+				if (!event.repeat) setChord(lookupKey, entry.scope);
 				event.preventDefault();
 				return;
 			}
@@ -582,7 +599,7 @@ export function createKeyboard(
 	}
 
 	function blurClickedButton(event: MouseEvent, doc: Document | null) {
-		if (!doc || event.detail <= 0 || topOverlayBarrierId() !== null) return;
+		if (!doc || event.detail <= 0 || topOverlayScope() !== null) return;
 		const active = doc.activeElement;
 		if (!(active instanceof HTMLButtonElement)) return;
 		if (event.target instanceof Node && active.contains(event.target)) {
@@ -616,14 +633,17 @@ export function createKeyboard(
 		return detachListeners;
 	}
 
-	function register(
+	function registerEntry(
 		bindings: KeyBindingsInput | (() => KeyBindingsInput),
-		opts: KeyboardOptions = {},
+		opts: KeyboardOptions,
+		scope: OverlayScope | null,
 	): () => void {
 		const entry: RegisteredEntry = {
 			id: nextId++,
+			scope,
 			lane: opts.lane ?? 'view',
-			opaque: opts.opaque ?? false,
+			// Overlay opacity is enforced by scope ownership, never by an entry's position.
+			opaque: (opts.opaque ?? false) && opts.lane !== 'overlay',
 			when: opts.when,
 			allowIn: opts.allowIn,
 			getBindings: typeof bindings === 'function' ? bindings : () => bindings,
@@ -634,12 +654,64 @@ export function createKeyboard(
 		return () => {
 			const index = entries.indexOf(entry);
 			if (index !== -1) entries.splice(index, 1);
-			if (entries.length === 0) detachListeners?.();
+			if (entries.length === 0 && activeScopes.length === 0)
+				detachListeners?.();
+		};
+	}
+
+	function createOverlayScope(): ReturnType<Keyboard['createOverlayScope']> {
+		const scope: OverlayScope = { active: false };
+		return {
+			register: (bindings, opts = {}) => registerEntry(bindings, opts, scope),
+			activate() {
+				if (scope.active)
+					throw new Error('Keyboard overlay scope is already active');
+				scope.active = true;
+				activeScopes.push(scope);
+				if (typeof window !== 'undefined' && !attachedWindow)
+					attach(window, getDoc() ?? undefined);
+				let disposed = false;
+				return () => {
+					if (disposed) return;
+					disposed = true;
+					scope.active = false;
+					const index = activeScopes.indexOf(scope);
+					if (index !== -1) activeScopes.splice(index, 1);
+					if (entries.length === 0 && activeScopes.length === 0)
+						detachListeners?.();
+				};
+			},
+		};
+	}
+
+	function register(
+		bindings: KeyBindingsInput | (() => KeyBindingsInput),
+		opts: KeyboardOptions = {},
+	): () => void {
+		if (opts.lane !== 'overlay' || !opts.opaque)
+			return registerEntry(bindings, opts, null);
+		const scope = createOverlayScope();
+		const unregister = scope.register(bindings, opts);
+		let deactivate: (() => void) | undefined;
+		const sync = () => {
+			if (!opts.when || opts.when()) deactivate ??= scope.activate();
+			else {
+				deactivate?.();
+				deactivate = undefined;
+			}
+		};
+		syncStandaloneOverlays.add(sync);
+		sync();
+		return () => {
+			syncStandaloneOverlays.delete(sync);
+			deactivate?.();
+			unregister();
 		};
 	}
 
 	return {
 		register,
+		createOverlayScope,
 		pendingChord: () => chord,
 		clearChord: () => setChord(null),
 		onChordChange: (listener) => {

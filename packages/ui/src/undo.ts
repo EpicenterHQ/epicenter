@@ -4,13 +4,9 @@ import { defaultKeyboard } from './keyboard.js';
 /** How long Undo is offered after a deletion. */
 export const UNDO_MS = 8_000;
 
-interface UndoEntry {
-	id: number;
-	run: () => void;
-}
+type UndoEntry = { run: () => void };
 
 const undoStack: UndoEntry[] = [];
-let nextUndoId = 1;
 let detachUndoKey: (() => void) | null = null;
 
 function syncUndoBinding() {
@@ -18,8 +14,7 @@ function syncUndoBinding() {
 		detachUndoKey = defaultKeyboard.register(
 			{
 				z: () => {
-					const last = undoStack.pop();
-					syncUndoBinding();
+					const last = undoStack.at(-1);
 					if (!last) return false;
 					last.run();
 				},
@@ -33,31 +28,76 @@ function syncUndoBinding() {
 }
 
 /**
- * Say what was just deleted or archived, such as `Deleted 你好`, with `description` as
- * a line under it, and offer Undo for `UNDO_MS` (and on `Z`). The change has already
- * happened; `undo` puts the thing back as it was and reports its own failure.
- * Clicking Undo or pressing `Z` runs it at most once.
+ * Offer Undo for an already completed deletion, by toast or Z, for `UNDO_MS`.
+ * The callback restores the record and reports its own failure. Returning false
+ * or rejecting makes it retryable for another `UNDO_MS`; concurrent presses do nothing.
  */
 export function offerUndo(
 	message: string,
-	undo: () => void,
+	undo: () => unknown,
 	description?: string,
 ) {
-	const id = nextUndoId++;
-	let ran = false;
-	const runOnce = () => {
-		if (ran) return;
-		ran = true;
-		const index = undoStack.findIndex((entry) => entry.id === id);
+	let running = false;
+	let finished = false;
+	let toastActive = true;
+	let retryTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function remove() {
+		clearTimeout(retryTimer);
+		const index = undoStack.indexOf(entry);
 		if (index !== -1) undoStack.splice(index, 1);
 		syncUndoBinding();
-		undo();
+	}
+
+	function expire() {
+		// Dismissing the toast when execution starts must not expire a subsequent retry.
+		if (running || finished) return;
+		finished = true;
+		remove();
+	}
+
+	function retry() {
+		running = false;
+		undoStack.push(entry);
+		retryTimer = setTimeout(expire, UNDO_MS);
+		syncUndoBinding();
+	}
+
+	async function run() {
+		if (running || finished) return;
+		running = true;
+		toastActive = false;
+		remove();
+		toast.dismiss(toastId);
+		try {
+			if ((await undo()) === false) {
+				retry();
+				return;
+			}
+			finished = true;
+			running = false;
+		} catch {
+			retry();
+		}
+	}
+
+	const entry: UndoEntry = {
+		run: () => {
+			void run();
+		},
 	};
-	undoStack.push({ id, run: runOnce });
-	syncUndoBinding();
-	return toast(message, {
+	const toastId = toast(message, {
 		description,
 		duration: UNDO_MS,
-		action: { label: 'Undo', onClick: runOnce },
+		action: { label: 'Undo', onClick: entry.run },
+		onAutoClose: () => {
+			if (toastActive) expire();
+		},
+		onDismiss: () => {
+			if (toastActive) expire();
+		},
 	});
+	undoStack.push(entry);
+	syncUndoBinding();
+	return toastId;
 }

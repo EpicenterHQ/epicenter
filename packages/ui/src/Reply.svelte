@@ -106,7 +106,7 @@
 			{readonly}
 			onkeydown={(event) => {
 				// A held key never sends twice.
-				if (event.key !== 'Enter' || event.repeat || event.isComposing || event.keyCode === 229 || event.shiftKey) return;
+				if (event.key !== 'Enter' || event.repeat || event.isComposing || event.keyCode === 229 || event.shiftKey || event.altKey) return;
 				// Read-only words, such as while a recording runs, send only on purpose: ⌘Enter or Ctrl+Enter.
 				if (!(event.metaKey || event.ctrlKey) && (!desktopTyping.current || readonly)) return;
 				event.preventDefault();

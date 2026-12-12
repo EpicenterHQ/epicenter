@@ -9,7 +9,7 @@
 -->
 <script lang="ts">
 	import { type Snippet, tick } from 'svelte';
-	import { setKeyboardLane, useKeyboard } from './keyboard.svelte.js';
+	import { createKeyboardOverlay, getKeyboard } from './keyboard.svelte.js';
 
 	let {
 		open = $bindable(false),
@@ -23,8 +23,8 @@
 		children: Snippet;
 	} = $props();
 
-	useKeyboard({}, { lane: 'overlay', opaque: true, when: () => open });
-	setKeyboardLane('overlay');
+	const keyboard = getKeyboard();
+	createKeyboardOverlay(() => open);
 
 	let dialog = $state<HTMLDialogElement | null>(null);
 	let backdropPress = false;
@@ -49,7 +49,10 @@
 	aria-label={label}
 	onclose={() => { open = false; }}
 	onkeydown={(event) => {
-		if (event.key === 'Escape') event.stopPropagation();
+		if (event.key === 'Escape') {
+			keyboard.handleBubble(event);
+			event.stopPropagation();
+		}
 	}}
 	onmousedown={(event) => {
 		backdropPress = event.target === event.currentTarget;
