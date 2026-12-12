@@ -19,9 +19,9 @@ with it.
 | `List`, `Row`, `ListLabel` | Things to pick from. `<List label="Notes" detail="under" bind:cursor bind:ticked more={…}>` holds `Row`s and `ListLabel` headings. A `Row` has four places: `start` (a snippet), the title (its children), `corner` and `detail` (words, or a snippet when they hold a pill). `when` is a timestamp the row words at the end of its corner, and a `<small>` in a detail is its quieter second part. Open, cursor, ticked, unread and `done` are built in. `compact` is the sidebar's list. `ticking.ts` is the rule for x, shift-click and Escape, with its test; `tickKey` on the List takes one of those keys heard elsewhere |
 | `Stream`, `Entry`, `Gist` | Things read in order. `<Stream look="bubbles" label="Messages" older={…}>` is a conversation and `look="posts"` a feed, with `more` and `bind:cursor`. An `Entry` is a message or a post: `mine`, `who`, `sub`, `when`, `avatar`, `href`, `images`, `status`, `value`, the snippets `above` and `below`, and `wide` for an agent's Markdown. `Gist` is the line at the top of a conversation. `when.ts` words an Entry's time and a Row's |
 | `Page` | One thing, opened: `<Page title meta back facts={[['Budget', '$500']]}>` with a `lede` snippet and the body as children |
-| `Head` | The strip across the top of a pane: `<Head back title meta about>` with `start`, `end` and `under` snippets. Back in words or the menu button, a title with its line under it, buttons at the end, then an optional full-width row such as a search box. A pane has a Head or a Page title, never both |
+| `Head` | The strip across the top of a pane: `<Head back backLabel title meta about>` with `start`, `end` and `under` snippets. Back in words (`backLabel`, defaulting to `"Back"`) or the menu button, a title with its line under it, buttons at the end, then an optional full-width row such as a search box. A pane has a Head or a Page title, never both |
 | `Bar`, `Reply` | What you do next, under a Stream or a Page. `<Bar>` holds Buttons, the main one first and the rest in its `end` snippet, or a `<Reply bind:value chips sending onsend label>` with a `tools` snippet |
-| `Panes` | Layout only: `<Panes open={id !== undefined}>` with a `side` snippet for the list and the open thing as children. Side by side when the panes are wide, one at a time when narrow |
+| `Panes` | Layout only: `<Panes open={id !== undefined} class="[--panes-side:13.5rem]">` with a `side` snippet for the list and the open thing as children. Side by side when the panes are wide (`>= 48rem`), one at a time when narrow |
 | `Sidebar`, `SidebarButton` | The level above a screen: `<Sidebar label="Views and accounts">` with a `nav` snippet for what it holds (compact `List`s), an optional `foot` pinned under it, and whatever is beside it as children: a `Panes`, or an app's own layout. A column when the Sidebar is 64rem wide, `--sidebar-width` across (13.5rem); narrower, a modal sheet that `<SidebarButton />`, put in a `Head`'s `start`, slides over the window |
 | `route` | Where a screen is, from the address's hash: `route.segments` (decoded path segments), `route.path`, `route.under('t')` for the id in `#/t/<id>`, `route.href('t', id)` for a link to it, `route.go(href)` and `route.replace(href)`. A press on a `#/` link changes the screen inside the press, so an iPhone raises the keyboard for a box that takes focus as it appears |
 | `keyboard.ts`, `keyboard.svelte.ts` | Centralized 5-lane Vim-inspired keyboard layer stack (`overlay` > `transient` > typing > `view` > `screen`) with one flat key-string syntax (`'e'`, `'g n'`, `'⌘K'`, `'Esc'`). `Dialog`, `Popover`, `Select` and mobile `Sidebar` push `opaque` overlay scopes; `Button`/`IconButton`/`Input` wire their `shortcut` prop directly; `Head`/`Page` wire `back` to `Esc`; `Reply` owns `1–9` chips and `i`; `List` owns `x`/`Esc` ticking; `Stream` (`posts`) owns `j`/`k`/`Enter`; `offerUndo` owns `z`; `useKeyboard` registers headless screen shortcuts |
@@ -161,6 +161,16 @@ merging a PR does not publish it.
   contexts for keyboard instances or default lanes (`setKeyboard`,
   `setKeyboardLane`), and hidden retry timers in `offerUndo` (a toast on screen
   and the `Z` shortcut stay strictly 1:1).
+
+- **CSS-hidden controls decline their shortcuts** (2026-12-11). `Button` and
+  `Input` check `isVisibleControl(ref)` (`getClientRects()` and
+  `checkVisibility()`) before handling their `shortcut` and return `false` when
+  hidden. When `Panes` hides `.head-back` or `.page-back` side-by-side via
+  `@container`, or hides an inactive narrow pane, pressing `Esc` or `/` falls
+  through cleanly instead of activating an invisible control. `Head` also
+  accepts `backLabel` (defaulting to `'Back'`) and `Panes` accepts `class`
+  (e.g. `[--panes-side:13.5rem]`) so screens can use pure-CSS `Panes` drill-in
+  without a JS drawer.
 
 - **Every page palette comes from hue and tint.** Hue picks the app's colour;
   tint says how much of it the page holds, from neutral at 0 to fully tinted

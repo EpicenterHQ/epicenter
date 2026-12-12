@@ -5,6 +5,7 @@ import {
 	digitBindings,
 	isControlTarget,
 	isTypingTarget,
+	isVisibleControl,
 	parseBindingKey,
 } from './keyboard.js';
 
@@ -672,5 +673,27 @@ describe('keyboard', () => {
 		dispatch(kb, makeEvent({ key: 'd' }));
 		expect(customD).toBe(1);
 		expect(scrolled.length).toBe(4);
+	});
+
+	test('isVisibleControl skips null, display:none, and visibility:hidden controls', () => {
+		expect(isVisibleControl(null)).toBe(false);
+		expect(isVisibleControl(undefined)).toBe(false);
+		expect(
+			isVisibleControl({
+				getClientRects: () => [],
+			} as unknown as HTMLElement),
+		).toBe(false);
+		expect(
+			isVisibleControl({
+				getClientRects: () => [{ width: 40, height: 40 }],
+				checkVisibility: () => false,
+			} as unknown as HTMLElement),
+		).toBe(false);
+		expect(
+			isVisibleControl({
+				getClientRects: () => [{ width: 40, height: 40 }],
+				checkVisibility: () => true,
+			} as unknown as HTMLElement),
+		).toBe(true);
 	});
 });

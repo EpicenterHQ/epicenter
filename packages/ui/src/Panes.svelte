@@ -7,16 +7,18 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { cn } from './utils.js';
 
-	let { open = false, side, children }: {
+	let { open = false, class: className, side, children }: {
 		/** Something is open, so one pane at a time shows it rather than the list. */
 		open?: boolean;
+		class?: string;
 		side: Snippet;
 		children?: Snippet;
 	} = $props();
 </script>
 
-<div data-slot="panes" class="panes" data-open={open ? '' : undefined}>
+<div data-slot="panes" class={cn('panes', className)} data-open={open ? '' : undefined}>
 	<div class="panes-side">{@render side()}</div>
 	<div class="panes-main">{@render children?.()}</div>
 </div>

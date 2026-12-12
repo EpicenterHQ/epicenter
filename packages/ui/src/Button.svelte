@@ -1,6 +1,6 @@
 <script lang="ts" module>
 	import { cn } from "./utils.js";
-	import { ariaKeyShortcut } from "./keyboard.js";
+	import { ariaKeyShortcut, isVisibleControl } from "./keyboard.js";
 	import Spinner from "./Spinner.svelte";
 	import type { HTMLAnchorAttributes, HTMLButtonAttributes } from "svelte/elements";
 
@@ -64,7 +64,15 @@
 		...restProps
 	}: ButtonProps = $props();
 
-	useKeyboard(() => shortcut && { [shortcut]: () => ref?.click() });
+	useKeyboard(
+		() =>
+			shortcut && {
+				[shortcut]: () => {
+					if (!isVisibleControl(ref)) return false;
+					ref?.click();
+				},
+			},
+	);
 
 	/** While disabled or pending, a press (a click, shortcut, or Enter/Space) does nothing, a form's submit included. */
 	function guard(event: MouseEvent) {

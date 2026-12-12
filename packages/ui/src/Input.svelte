@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { getField } from "./field-context.js";
-	import { ariaKeyShortcut } from "./keyboard.js";
+	import { ariaKeyShortcut, isVisibleControl } from "./keyboard.js";
 	import { useKeyboard } from "./keyboard.svelte.js";
 	import { cn } from "./utils.js";
 	import type { HTMLInputAttributes, HTMLInputTypeAttribute } from "svelte/elements";
@@ -27,7 +27,15 @@
 		...restProps
 	}: Props = $props();
 
-	useKeyboard(() => shortcut && { [shortcut]: () => ref?.focus() });
+	useKeyboard(
+		() =>
+			shortcut && {
+				[shortcut]: () => {
+					if (!isVisibleControl(ref)) return false;
+					ref?.focus();
+				},
+			},
+	);
 
 	const field = getField();
 

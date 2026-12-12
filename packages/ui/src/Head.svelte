@@ -21,13 +21,15 @@
 	import Button from './Button.svelte';
 	import Popover from './Popover.svelte';
 
-	let { title, meta, back, about, end, under, start }: {
+	let { title, meta, back, backLabel = 'Back', about, end, under, start }: {
 		/** The title: words become a one-line heading; a snippet is drawn as given. */
 		title: string | Snippet;
 		/** The line under the title: who and when, a project and its branch. A snippet when it holds a pill or an icon. */
 		meta?: string | Snippet;
 		/** Where Back goes: a link, or what to do. */
 		back?: string | (() => void);
+		/** Words on the Back button (defaults to `'Back'`, or the parent place such as `'Areas'`). */
+		backLabel?: string;
 		/** A panel the title opens, such as what is known about a chat. Needs the title in words. */
 		about?: Snippet;
 		/** Buttons at the end. */
@@ -63,7 +65,7 @@
 			<!-- A wrapper, as a Page's is, so Panes can hide it: the Button's own display is a utility, which wins. -->
 			<div class="head-back">
 				<Button variant="plain" shortcut="Esc" href={typeof back === 'string' ? back : undefined} onclick={typeof back === 'function' ? back : undefined}>
-					<ChevronLeftIcon aria-hidden="true" />Back
+					<ChevronLeftIcon aria-hidden="true" />{backLabel}
 				</Button>
 			</div>
 		{:else}

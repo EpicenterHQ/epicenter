@@ -192,6 +192,21 @@ export function digitBindings(
 	return map;
 }
 
+/** True when `el` is rendered and visible so its `shortcut` can fire (skips CSS-hidden controls such as Back in wide `Panes`). */
+export function isVisibleControl(el: HTMLElement | null | undefined): boolean {
+	if (!el) return false;
+	if (typeof el.getClientRects === 'function' && el.getClientRects().length === 0) {
+		return false;
+	}
+	if (
+		typeof el.checkVisibility === 'function' &&
+		!el.checkVisibility({ visibilityProperty: true })
+	) {
+		return false;
+	}
+	return true;
+}
+
 /** True during IME composition (including WebKit's keyCode 229 workaround). */
 function isImeEvent(
 	event: Pick<KeyboardEvent, 'isComposing' | 'keyCode'>,
