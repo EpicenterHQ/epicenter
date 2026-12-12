@@ -59,10 +59,7 @@ struct ModelCoord {
     sha256: &'static str,
 }
 
-/// One curated catalog entry. Capabilities are static per model (a UI hint for
-/// whether to show the prompt/language fields); the runtime independently guards
-/// prompt support via `session.model().supports(Feature::InitialPrompt)` at use,
-/// so a slightly-off flag can only hide a field, never misfeed the model.
+/// One curated catalog entry.
 struct CatalogEntry {
     /// The stored model id. Frozen once shipped (see the module docs).
     id: &'static str,
@@ -71,8 +68,6 @@ struct CatalogEntry {
     description: &'static str,
     /// Approximate download size, for the picker's "Download (172 MB)" affordance.
     size_bytes: u64,
-    /// Whisper accepts an `initial_prompt`; the Parakeet TDT family does not.
-    supports_prompt: bool,
     /// Whether the picker should offer a spoken-language selection for this model.
     supports_language: bool,
     /// The single model the picker builds its first-run default around.
@@ -98,7 +93,6 @@ static CATALOG: &[CatalogEntry] = &[
         name: "Whisper Tiny",
         description: "Fastest, multilingual, basic accuracy",
         size_bytes: 46_000_000,
-        supports_prompt: true,
         supports_language: true,
         recommended: false,
     },
@@ -113,7 +107,6 @@ static CATALOG: &[CatalogEntry] = &[
         name: "Whisper Small",
         description: "Fast, multilingual, good accuracy",
         size_bytes: 172_000_000,
-        supports_prompt: true,
         supports_language: true,
         recommended: true,
     },
@@ -128,7 +121,6 @@ static CATALOG: &[CatalogEntry] = &[
         name: "Parakeet TDT 0.6B v3",
         description: "Fast multilingual model with automatic language detection",
         size_bytes: 485_000_000,
-        supports_prompt: false,
         supports_language: false,
         recommended: false,
     },
@@ -259,7 +251,6 @@ pub struct ModelInfo {
     /// ints in TS; model sizes are far below `f64`'s exact-integer ceiling.
     #[specta(type = f64)]
     pub size_bytes: u64,
-    pub supports_prompt: bool,
     pub supports_language: bool,
     pub recommended: bool,
     pub downloaded: bool,
@@ -299,7 +290,6 @@ pub fn list_models() -> Vec<ModelInfo> {
             name: entry.name.to_string(),
             description: entry.description.to_string(),
             size_bytes: entry.size_bytes,
-            supports_prompt: entry.supports_prompt,
             supports_language: entry.supports_language,
             recommended: entry.recommended,
             downloaded: entry.cached_path().is_some(),

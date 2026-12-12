@@ -79,9 +79,7 @@
 					{/if}
 				</p>
 				<p class="text-sm text-muted-foreground">
-					{model.description} · {megabytes(model.sizeBytes)}{model.supportsPrompt
-						? ''
-						: ' · Takes no dictionary hints'}
+					{model.description} · {megabytes(model.sizeBytes)}
 				</p>
 				{#if share !== undefined}
 					<Progress value={share * 100} class="mt-2" aria-label="Downloading {model.name}" />

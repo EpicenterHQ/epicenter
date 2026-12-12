@@ -29,14 +29,13 @@ whispering toggle-recording                           # start a recording, or st
 whispering start-recording                            # start one; one under way goes on
 whispering stop-recording                             # stop and keep it; never starts one
 whispering cancel-recording                           # stop, or give up on starting, and keep nothing
-whispering transcribe-file '{"path":"/Users/me/talk.m4a"}'
 ```
 
-Those five are every action. The four that press the microphone print
+Each command takes no arguments and prints
 `{"recording": true, "id": "2026-10-30T22-41-05-123Z-k3x9a2f8"}`: whether
 it records now, and the id of the recording the call started, or stopped
 and kept. The id is null when the call kept nothing or found nothing to
-stop. `transcribe-file` prints the file's text and nothing else.
+stop.
 
 No action changes a setting: edit `settings.json`, or use the window.
 
@@ -176,8 +175,7 @@ src-tauri/src/
   dictionary.rs              pure rules: what dictionary.txt says, its hints, and how its replacements apply
   cleanup.rs                 cleanup for the worker: when it runs, what the model is told, when its answer is thrown away
   servers.rs                 transcription and cleanup requests, with the key
-  local.rs                   transcribes a recording or a file with a model on this computer
-  audio.rs                   the audio both read: a recording's id, or a file's absolute path
+  local.rs                   transcribes a recording with a model on this computer
   pill.rs                    the pill's window: a panel over every app that never takes focus
   needs.rs                   what dictation still needs now, from the settings and the system; shows the window at a hidden start with something missing
   shortcuts.rs               works out which global keys to hold, holds them, and sends each press to the microphone
@@ -354,7 +352,7 @@ The layers answer different questions:
 - **Settings that cannot be read transcribe nothing.** A recording started
   while `settings.json` is unreadable is still recorded, from the default
   microphone, and is marked `failed`, with the
-  file's error as the reason, and `whispering transcribe-file` answers that error.
+  file's error as the reason.
   Refused: transcribing with the defaults, which sends audio somewhere the
   person never chose.
 - **Rust is the only reader and writer of `settings.json`, and its
@@ -445,10 +443,9 @@ The layers answer different questions:
 - **The desktop app transcribes on this computer unless a server is
   chosen.** A fresh install needs one model download and no account, key or
   network after it. The engine is transcribe.cpp, in the transcription
-  plugin, which also lists, downloads and removes models; `local.rs` reads
-  the recording and runs the model, as `servers.rs` reads it and sends it.
-  Parakeet, the default, takes no dictionary words as hints; the
-  dictionary's replacements still apply to its text. Refused: a server as
+  plugin, which also lists, downloads and removes models. Both Parakeet
+  TDT and Whisper accept dictionary terms through the runtime's vocabulary
+  option. A hint can improve spelling without guaranteeing it. Refused: a server as
   the only way, which left a new install doing nothing until an address
   and a key were typed in.
 - **The first on-device recording after installing or updating Whispering
@@ -458,23 +455,22 @@ The layers answer different questions:
   transcribe.cpp, which can ship precompiled shaders. Refused: warming up
   the GPU at launch. It adds a command and a trigger and spends CPU time
   compiling shaders for people who never transcribe on this computer.
-- **An audio file outside the app's folder is read by Rust, named by its
-  absolute path.** `servers.rs` and `local.rs` take a recording's id or a
-  file's path (`audio.rs`) and read either one themselves, so the page
-  reads no file. A relative path is refused, since the app's working
-  folder is different from the caller's. Refused: a file system scope wide
-  enough for the page to read and send the bytes.
+- **The command only controls the microphone.** The worker reads each
+  recording from `working/<id>.webm`, including retries and crash recovery.
+  Accepting paths from other programs let long file jobs delay dictation
+  and applied personal settings to unrelated audio. Programs with their
+  own audio choose their own transcriber.
 - **Rust answers the `whispering` command through a private socket.** The
   [socket protocol](src-tauri/src/outside.rs) describes access, startup,
   framing, limits and errors. The socket lives in the app's data directory
   because macOS can clear idle files from its temporary folder while the
   app is running. If binding fails, Whispering logs it and keeps running.
-  The same microphone and worker answer the command and the windows, so
+  The same microphone answers the command and the windows, so
   calls work while the main window is closed or loading.
   Refused: relaying calls through the page, which dropped them on reload;
   HTTP on localhost, which websites can reach; and an MCP server, since
   an agent can use the command with its shell's approval for microphone
-  access. An unknown action gets the five names in its error, so there is
+  access. An unknown action gets the four names in its error, so there is
   no separate schema listing. Quitting turns the command off. A caller
   leaving lets the action finish, including when piped through `nc`.
   Copy stays in the palette because other callers can read the note.
@@ -727,7 +723,9 @@ The layers answer different questions:
   in the app's data directory.** A socket that would not bind, a
   cancelled recording that could not be deleted, a note that could not be
   written: `logs.rs` writes each as one line with its time, level and
-  module. The file is appended to, and a launch that finds it over a
+  module. Native `transcribe_cpp` messages can quote private dictionary
+  terms, so the logger drops them before writing to either destination.
+  The file is appended to, and a launch that finds it over a
   megabyte starts it afresh. Before this, every `log::` call went nowhere,
   since nothing was installed to take them. Refused: a logging plugin
   with rotation, formats and a console bridge, a dependency tree for some
@@ -844,29 +842,18 @@ The layers answer different questions:
 
 ### Cleanup
 
-The dictionary supplies hints to the transcription server and applies its
-replacements to the transcript before Whispering saves it. The cleanup
-model then gets more time for longer recordings, up to 15 seconds. The
-replacements apply again so the model cannot undo them.
-
-- **Everything after the microphone is Rust's.** A transcription
-  (`servers.rs`, `local.rs`) reads `dictionary.txt` itself, sends its words
-  as hints, and answers the model's words beside the text with the
-  replacements applied (`Transcript`, from `dictionary.rs`). Cleanup
-  (`clean_with` in `cleanup.rs`) is given the text and the settings read
-  when the recording started; it reads the prompt, the dictionary
-  and the key when it runs, and answers one result, `cleaned` with the
-  text, `skipped` when the model was not asked and nothing is wrong, or
-  `notCleaned` with the cause's own message. A `settings.json` that could
-  not be read is `notCleaned` and says so, never a silent skip. The worker
-  (`worker.rs`) calls the two, delivers, and writes the note once, with
-  how it ended; the windows hear `cleaning` meanwhile when cleanup will
-  ask a model.
-  `whispering transcribe-file` goes through the same worker
-  (`Worker::text_of`), in turn. Refused: the rules in TypeScript as well,
-  which is two dictionaries to keep the same; and the page choosing the
-  transcriber or passing the server, the prompt or the hints, which made
-  the page read what only Rust uses.
+- **One dictionary per transcription, one replacement pass before delivery.**
+  The worker reads `dictionary.txt` alongside the audio. Bare entries and
+  the written side of each rule guide recognition and optional cleanup.
+  A cleanup server receives the original transcript, including words a
+  rule might later delete. The worker applies rules once to the accepted
+  answer, or to the original when cleanup is off, skipped or fails. With
+  `a -> b` and `b -> c`, running rules twice could turn `a` into `c`.
+  Edits during inference take effect on the next transcription.
+- **Rust owns the recording from capture to delivery.** The worker sends
+  bytes to the selected model or server, announces cleanup when needed,
+  delivers the result and writes the note. The page never has to read
+  audio or repeat the dictionary rules.
 
 - **Cleanup fixes the text and never reshapes it, unless the person's
   instruction says otherwise.** The built-in instruction only fixes. One

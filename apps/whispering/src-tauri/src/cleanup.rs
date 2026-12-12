@@ -2,16 +2,15 @@
 //! without it rather than a wrong rewrite. The worker (`worker.rs`) calls
 //! `clean_with` with the settings read when the recording started; the
 //! rest it reads when it runs: the person's prompt `cleanup.md` or the
-//! built-in one, the dictionary (`dictionary.rs`) and the server's API key
+//! built-in one, the server's API key
 //! (`keys.rs`).
 //!
 //! The order is fixed. Text of fewer than four words is left as it is.
 //! The model gets the prompt, then the lines the app adds to every prompt,
 //! and the text alone as the user message, and more time for longer text,
 //! up to 15 seconds. Its answer is thrown away when it is empty, padded,
-//! cut short, chatty, or repeats a line the app added. The dictionary's
-//! replacements apply again to an answer that is kept, so the model cannot
-//! undo them.
+//! cut short, chatty, or repeats a line the app added. The worker applies replacements
+//! after choosing between the answer and the original.
 
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -20,7 +19,7 @@ use std::time::Duration;
 use regex::Regex;
 use serde::Serialize;
 
-use crate::dictionary::{is_space, Dictionary};
+use crate::dictionary::is_space;
 use crate::files::TextFile;
 use crate::servers;
 use crate::settings::Settings;
@@ -54,7 +53,7 @@ const MIN_WORDS: usize = 4;
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(tag = "outcome", rename_all = "camelCase")]
 pub enum Cleanup {
-    /// The model's answer, with the dictionary's replacements applied again.
+    /// The model's accepted answer.
     Cleaned { text: String },
     /// The model was not asked, and nothing is wrong: cleanup is off or not
     /// filled in, or the text is a few words.
@@ -81,12 +80,13 @@ pub fn will_clean(settings: &Settings, text: &str) -> bool {
 }
 
 /// `text` cleaned up as `settings` say, the settings read when the recording
-/// started, with the prompt and the dictionary in `data`, the app's data
+/// started, with the prompt in `data`, the app's data
 /// directory, and the key `read_key` finds for the server's address.
 pub async fn clean_with(
     data: PathBuf,
     settings: Settings,
     text: String,
+    hints: Option<String>,
     read_key: impl FnOnce(&str) -> Result<Option<String>, String> + Send + 'static,
 ) -> Cleanup {
     if !should_clean(&text) {
@@ -96,7 +96,7 @@ pub async fn clean_with(
         let Some(server) = Server::chosen(&settings) else {
             return Err(Cleanup::Skipped);
         };
-        Request::read(&data, server, read_key)
+        Request::read(&data, server, hints.as_deref(), read_key)
     })
     .await;
     match read {
@@ -139,24 +139,22 @@ struct Request {
     /// The server's API key, when one is kept.
     key: Option<String>,
     instructions: String,
-    dictionary: Dictionary,
 }
 
 impl Request {
-    /// What to send `server`, from the prompt and the dictionary in `data`
+    /// What to send `server`, from the prompt in `data`
     /// and the key `read_key` finds for the server's address.
     fn read(
         data: &Path,
         server: Server,
+        hints: Option<&str>,
         read_key: impl FnOnce(&str) -> Result<Option<String>, String>,
     ) -> Result<Self, Cleanup> {
         let key = read_key(&server.base_url).map_err(Cleanup::not_cleaned)?;
-        let dictionary = Dictionary::read(data);
         Ok(Self {
-            instructions: instructions(&prompt(data), dictionary.hint_prompt().as_deref()),
+            instructions: instructions(&prompt(data), hints),
             server,
             key,
-            dictionary,
         })
     }
 
@@ -177,9 +175,7 @@ impl Request {
         };
         match rejected(&cleaned, text) {
             Some(reason) => Cleanup::not_cleaned(reason),
-            None => Cleanup::Cleaned {
-                text: self.dictionary.replace(&cleaned),
-            },
+            None => Cleanup::Cleaned { text: cleaned },
         }
     }
 }
@@ -282,8 +278,8 @@ mod tests {
     /// holding `dictionary`, with the key `sk-test`.
     fn request(base_url: &str, dictionary: &str) -> Request {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("dictionary.txt"), dictionary).unwrap();
-        Request::read(dir.path(), server(base_url), |_| {
+        let hints = crate::dictionary::Dictionary::parse(dictionary).hint_prompt();
+        Request::read(dir.path(), server(base_url), hints.as_deref(), |_| {
             Ok(Some("sk-test".to_string()))
         })
         .unwrap()
@@ -471,7 +467,7 @@ mod tests {
     }
 
     #[test]
-    fn an_answer_is_kept_with_the_replacements_applied_again() {
+    fn cleanup_leaves_replacements_to_the_worker() {
         let (base, sent) = serve_once(
             "200 OK",
             chat_answer(" So I think we should use whisper ring on Friday. "),
@@ -480,7 +476,7 @@ mod tests {
         assert_eq!(
             ask(&request, "so i think we should use Whispering on friday"),
             Cleanup::Cleaned {
-                text: "So I think we should use Whispering on Friday.".to_string()
+                text: "So I think we should use whisper ring on Friday.".to_string()
             }
         );
         let sent = sent.recv().unwrap();
@@ -535,7 +531,7 @@ mod tests {
     #[test]
     fn a_key_the_keychain_does_not_give_up_leaves_the_text() {
         let dir = tempfile::tempdir().unwrap();
-        let read = Request::read(dir.path(), server("http://localhost:8000/v1"), |_| {
+        let read = Request::read(dir.path(), server("http://localhost:8000/v1"), None, |_| {
             Err("The API key could not be reached".to_string())
         });
         assert_eq!(
@@ -555,6 +551,7 @@ mod tests {
             dir.path().to_path_buf(),
             read,
             SAID.to_string(),
+            None,
             read_key,
         ))
     }

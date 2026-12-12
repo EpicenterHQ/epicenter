@@ -34,7 +34,9 @@ fn line(now: i64, record: &log::Record) -> String {
 
 impl log::Log for Logger {
     fn enabled(&self, metadata: &log::Metadata) -> bool {
-        metadata.level() <= log::Level::Info
+        // Native warnings can quote private dictionary terms that the
+        // tokenizer skipped. Keep the plugin's own diagnostics instead.
+        metadata.target() != "transcribe_cpp" && metadata.level() <= log::Level::Info
     }
 
     fn log(&self, record: &log::Record) {
@@ -99,6 +101,31 @@ mod tests {
             line(1_793_400_065_123, &record),
             "2026-10-30T22-41-05-123Z WARN whispering: The socket could not be opened\n"
         );
+    }
+
+    #[test]
+    fn native_warnings_cannot_copy_dictionary_terms_into_the_log() {
+        use log::Log;
+        let dir = tempfile::tempdir().unwrap();
+        let logger = Logger(Mutex::new(Some(open(dir.path()).unwrap())));
+        logger.log(
+            &log::Record::builder()
+                .level(log::Level::Warn)
+                .target("transcribe_cpp")
+                .args(format_args!(
+                    "parakeet: vocabulary term 'Private🦊' skipped"
+                ))
+                .build(),
+        );
+        assert!(text(dir.path()).is_empty());
+        logger.log(
+            &log::Record::builder()
+                .level(log::Level::Warn)
+                .target("whispering")
+                .args(format_args!("socket error"))
+                .build(),
+        );
+        assert!(text(dir.path()).contains("socket error"));
     }
 
     #[test]

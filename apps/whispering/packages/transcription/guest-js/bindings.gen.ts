@@ -69,7 +69,6 @@ export type ModelInfo = {
 	 *  ints in TS; model sizes are far below `f64`'s exact-integer ceiling.
 	 */
 	sizeBytes: number | null,
-	supportsPrompt: boolean,
 	supportsLanguage: boolean,
 	recommended: boolean,
 	downloaded: boolean,

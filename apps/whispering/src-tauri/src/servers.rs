@@ -1,7 +1,6 @@
 //! Asks the person's OpenAI-compatible servers: `transcribe` sends a
-//! recording's audio, or an audio file's, to `POST <base>/audio/transcriptions`,
-//! with the dictionary's words as hints, and answers the server's text with
-//! the dictionary's replacements applied (`dictionary.rs`). `chat` sends
+//! recording's audio and dictionary hints to `POST <base>/audio/transcriptions`.
+//! `chat` sends
 //! text and instructions to `POST <base>/chat/completions`, for cleanup
 //! (`cleanup.rs`).
 //!
@@ -13,11 +12,7 @@ use std::time::Duration;
 
 use tauri::{AppHandle, Runtime};
 
-use crate::{
-    audio::{media_type, AudioSource},
-    dictionary::{Dictionary, Transcript},
-    files, keys,
-};
+use crate::keys;
 
 /// How long a transcription request may take in all, as the request's own
 /// timeout. One worker transcribes every recording in turn, so a server that
@@ -32,8 +27,6 @@ const EXCERPT: usize = 200;
 /// variant carries the API key.
 #[derive(Debug, PartialEq)]
 pub enum ServerError {
-    /// The audio is not there to send, or its path is not absolute.
-    NoAudio { message: String },
     /// The server refused the API key, or wanted one (401 or 403).
     Unauthorized { message: String },
     /// The server answered with another error status.
@@ -50,8 +43,7 @@ impl ServerError {
     /// What the error says, for a person.
     pub fn into_message(self) -> String {
         match self {
-            Self::NoAudio { message }
-            | Self::Unauthorized { message }
+            Self::Unauthorized { message }
             | Self::Rejected { message, .. }
             | Self::Unreachable { message }
             | Self::BadResponse { message }
@@ -60,51 +52,33 @@ impl ServerError {
     }
 }
 
-/// The transcript of `source`, from the server at `base_url` with `model`.
-/// The dictionary's words are sent as the request's `prompt`, words the
-/// server should spell as written, and its replacements apply to the text
-/// that comes back. The server's key, when one is kept, goes as a bearer
-/// token. The worker calls it (`worker.rs`); the page never does.
+/// Send only the recording and advisory hints. The worker owns replacements.
 pub async fn transcribe<R: Runtime>(
     app: AppHandle<R>,
-    source: AudioSource,
+    audio: Vec<u8>,
+    prompt: Option<String>,
     base_url: String,
     model: String,
     language: Option<String>,
-) -> Result<Transcript, ServerError> {
+) -> Result<String, ServerError> {
     keys::origin(&base_url).map_err(|message| ServerError::Unreachable { message })?;
-    let path = source
-        .path(|| files::working_dir(&app))
-        .map_err(|message| ServerError::NoAudio { message })?;
-    let data = files::data_dir(&app).map_err(|message| ServerError::NoAudio { message })?;
     let endpoint = endpoint(&base_url);
-    let reading = path.clone();
-    let (audio, key, dictionary) = tauri::async_runtime::spawn_blocking(move || {
-        let audio = source
-            .read(&reading)
-            .map_err(|message| ServerError::NoAudio { message })?;
-        let key = keys::read(&app, &base_url)
-            .map_err(|message| ServerError::KeyUnreadable { message })?;
-        Ok((audio, key, Dictionary::read(&data)))
-    })
-    .await
-    // The read stopped without finishing (it panicked); say so rather than
-    // claim the audio is gone.
-    .map_err(|error| ServerError::NoAudio {
-        message: format!("Reading the audio stopped: {error}"),
-    })??;
-    let original = send(
+    let key = tauri::async_runtime::spawn_blocking(move || keys::read(&app, &base_url))
+        .await
+        .map_err(|error| ServerError::KeyUnreadable {
+            message: format!("Reading the key stopped: {error}"),
+        })?
+        .map_err(|message| ServerError::KeyUnreadable { message })?;
+    send(
         &endpoint,
         &model,
-        dictionary.hint_prompt().as_deref(),
+        prompt.as_deref(),
         language.as_deref(),
         key.as_deref(),
         audio,
-        &path,
         TIMEOUT,
     )
-    .await?;
-    Ok(dictionary.transcript(original))
+    .await
 }
 
 /// Where a server at `base_url` takes audio.
@@ -166,9 +140,7 @@ async fn post(
     Ok((status, body.to_vec()))
 }
 
-/// Post `audio`, read from `path`, under its file name to `endpoint`, with `prompt` when given,
-/// and read the answer, giving up after `timeout`.
-#[allow(clippy::too_many_arguments)]
+/// Use a fixed filename to keep the timestamp and recording id local.
 async fn send(
     endpoint: &str,
     model: &str,
@@ -176,17 +148,12 @@ async fn send(
     language: Option<&str>,
     key: Option<&str>,
     audio: Vec<u8>,
-    path: &std::path::Path,
     timeout: Duration,
 ) -> Result<String, ServerError> {
     let client = client(endpoint, timeout)?;
     let file = reqwest::multipart::Part::bytes(audio)
-        .file_name(
-            path.file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_default(),
-        )
-        .mime_str(media_type(path))
+        .file_name("recording.webm")
+        .mime_str("audio/webm")
         .map_err(unreachable(endpoint))?;
     let mut form = reqwest::multipart::Form::new().text("model", model.to_string());
     if let Some(prompt) = prompt.filter(|prompt| !prompt.is_empty()) {
@@ -378,7 +345,6 @@ pub mod tests {
                     None,
                     None,
                     b"AUDIO".to_vec(),
-                    std::path::Path::new("/r/a.webm"),
                     Duration::from_millis(100),
                 ));
                 (endpoint, answered)
@@ -488,7 +454,6 @@ pub mod tests {
             None,
             key,
             b"AUDIO".to_vec(),
-            std::path::Path::new("/r/a.webm"),
             TIMEOUT,
         ))
     }
@@ -514,7 +479,6 @@ pub mod tests {
                 language,
                 key,
                 b"AUDIO".to_vec(),
-                std::path::Path::new("/r/a.webm"),
                 TIMEOUT,
             ));
             assert_eq!(sent, Ok("Hello.".to_string()), "{row}");
@@ -529,7 +493,7 @@ pub mod tests {
             );
             assert!(
                 request.contains(
-                    "name=\"file\"; filename=\"a.webm\"\r\nContent-Type: audio/webm\r\n\r\nAUDIO\r\n"
+                    "name=\"file\"; filename=\"recording.webm\"\r\nContent-Type: audio/webm\r\n\r\nAUDIO\r\n"
                 ),
                 "{row}: {request}"
             );
