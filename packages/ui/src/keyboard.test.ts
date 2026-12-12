@@ -163,6 +163,8 @@ describe('keyboard', () => {
 		expect(() => commandBindings([first, { ...first, shortcut: 'j' }])).toThrow('Duplicate command');
 		expect(() => commandBindings([first, { ...first, id: 'other', shortcut: 'ctrl+k' }])).toThrow('Duplicate shortcut');
 		expect(() => commandBindings([{ ...first, shortcut: '' }])).toThrow('Empty shortcut');
+		expect(() => commandBindings([{ ...first, shortcut: 'g' }])).toThrow('prefix');
+		expect(() => commandBindings([{ ...first, shortcut: 'a' }, { ...first, id: 'two', shortcut: 'a b' }])).toThrow('prefix');
 	});
 
 	test('buttons and shortcuts share the live guard, and an unavailable action still owns its key', () => {
@@ -651,6 +653,33 @@ describe('keyboard', () => {
 		// 4. View layer fourth (does not fall through to screen).
 		dispatch(kb, makeEvent({ key: 'Escape' }));
 		expect(calls).toEqual(['discard-rec', 'view-esc']);
+	});
+
+	test('a pending prefix cannot cross a dialog close or a screen replacement', () => {
+		const kb = createKeyboard({ getDocument: () => null });
+		const calls: string[] = [];
+		const press = (key: string) => dispatch(kb, makeEvent({ key }));
+		const bindings = { 'g i': () => calls.push('inbox'), i: () => calls.push('reply') };
+		const leave = kb.register(bindings);
+		const dialog = kb.createOverlayScope();
+		cleanups.push(dialog.register({ 'g i': () => calls.push('dialog') }));
+		const close = dialog.activate();
+		press('g');
+		close();
+		press('i');
+		press('g');
+		leave();
+		cleanups.push(kb.register(bindings));
+		press('i');
+		expect(calls).toEqual(['reply', 'reply']);
+	});
+
+	test('Tab cancels a prefix and still moves focus', () => {
+		const kb = createKeyboard({ getDocument: () => null });
+		cleanups.push(kb.register({ 'g i': () => {} }));
+		dispatch(kb, makeEvent({ key: 'g' }));
+		expect(dispatch(kb, makeEvent({ key: 'Tab' })).defaultPrevented).toBe(false);
+		expect(kb.pendingChord()).toBeNull();
 	});
 
 	test('chords resolve cleanly and unmatched second key cancels without firing bare actions', () => {

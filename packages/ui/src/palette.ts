@@ -1,0 +1,52 @@
+import type { Command } from './commands.js';
+import type { When } from './when.js';
+
+export type Destination = {
+	id: string;
+	title: string;
+	href: string;
+	searchText: string;
+	when?: When;
+};
+
+export type PaletteResult<T extends Destination> =
+	| { id: string; destination: T }
+	| { id: string; command: Command };
+
+export function matches<T extends { searchText: string }>(items: readonly T[], query: string, limit = Infinity) {
+	const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+	const results: T[] = [];
+	for (const item of items) {
+		if (results.length >= limit) break;
+		if (words.length) {
+			const text = item.searchText.toLowerCase();
+			if (!words.every(word => text.includes(word))) continue;
+		}
+		results.push(item);
+	}
+	return results;
+}
+
+/** Keep the rest of the matches reachable without burying commands below forty links. */
+export function paletteResults<T extends Destination>(
+	query: string, destinations: readonly T[], commands: readonly Command[], scope: string,
+): PaletteResult<T>[] {
+	const only = query.trimStart().startsWith('>');
+	const links = only ? [] : matches(destinations, query, 40).map(destination => ({
+		id: 'destination:' + destination.id, destination,
+	}));
+	const available = commands.filter(command => !command.disabled && !command.pending);
+	const ids = new Set<string>();
+	for (const command of available) {
+		if (ids.has(command.id)) throw new Error(`Duplicate palette command: ${command.id}`);
+		ids.add(command.id);
+	}
+	const actions = matches(available.map(command => ({
+		id: JSON.stringify([scope, command.id]), command, searchText: command.label,
+	})), only ? query.trimStart().slice(1) : query);
+	return [...links.slice(0, 3), ...actions, ...links.slice(3)];
+}
+
+export function mayPreselect(item: PaletteResult<Destination>, query: string) {
+	return 'destination' in item || (query.trimStart().startsWith('>') && item.command.navigation === true);
+}

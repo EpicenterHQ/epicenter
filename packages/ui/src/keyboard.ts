@@ -560,14 +560,14 @@ export function createKeyboard(
 
 	let nextId = 1;
 	let chord: string | null = null;
-	let chordScope: OverlayScope | null = null;
+	let chordOwner: RegisteredEntry | null = null;
 	let chordTimer: ReturnType<typeof setTimeout> | null = null;
 	let owners = 0;
 	let attachedWindow: Window | null = null;
 	let detachListeners: (() => void) | null = null;
 
-	function setChord(next: string | null, scope: OverlayScope | null = null) {
-		chordScope = scope;
+	function setChord(next: string | null, owner: RegisteredEntry | null = null) {
+		chordOwner = owner;
 		if (chordTimer !== null) {
 			clearTimeout(chordTimer);
 			chordTimer = null;
@@ -607,8 +607,9 @@ export function createKeyboard(
 		else captureScopes.delete(event);
 
 		if (chord === null) return;
-		// A background chord must not consume the first Escape intended for an overlay.
-		if (topScope !== null && chordScope !== topScope) {
+		// A prefix belongs to the interaction that started it. Let Tab move focus.
+		if (event.key === 'Tab' || (chordOwner?.scope ?? null) !== topScope ||
+			(chordOwner?.when && !chordOwner.when())) {
 			setChord(null);
 			return;
 		}
@@ -769,7 +770,7 @@ export function createKeyboard(
 			// Prefix-free chord arming.
 			const chordGroup = compiled.chords.get(lookupKey);
 			if (chordGroup && chordGroup.size > 0) {
-				if (!event.repeat) setChord(lookupKey, entry.scope);
+				if (!event.repeat) setChord(lookupKey, entry);
 				event.preventDefault();
 				return;
 			}
@@ -886,6 +887,7 @@ export function createKeyboard(
 		// Scoped bindings may outlive their overlay. Only its open lifetime owns listeners.
 		const release = scope ? undefined : listen();
 		return () => {
+			if (chordOwner === entry) setChord(null);
 			const index = entries.indexOf(entry);
 			if (index !== -1) entries.splice(index, 1);
 			release?.();
@@ -900,6 +902,7 @@ export function createKeyboard(
 			activate() {
 				if (scope.active)
 					throw new Error('Keyboard overlay scope is already active');
+				setChord(null);
 				scope.active = true;
 				activeScopes.push(scope);
 				const release = listen();
@@ -907,6 +910,7 @@ export function createKeyboard(
 				return () => {
 					if (disposed) return;
 					disposed = true;
+					if (activeScopes.at(-1) === scope) setChord(null);
 					scope.active = false;
 					const index = activeScopes.indexOf(scope);
 					if (index !== -1) activeScopes.splice(index, 1);

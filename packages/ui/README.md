@@ -26,6 +26,7 @@ with it.
 | `Sidebar`, `SidebarButton` | The level above a screen: `<Sidebar label="Views and accounts">` with a `nav` snippet for what it holds (`variant="nav"` `List`s), an optional `foot` pinned under it, and whatever is beside it as children: a `Panes`, or an app's own layout. A column when the Sidebar is 64rem wide, `--sidebar-width` across (13.5rem); narrower, a modal sheet that `<SidebarButton />`, put in a `Head`'s `start`, slides over the window |
 | `route` | Where a screen is, from the address's hash: `route.hash` (raw reactive hash), `route.params` (`URLSearchParams` after `?`), `route.segments` (decoded path segments, excluding `?query`), `route.path`, `route.under('t')` for the id in `#/t/<id>`, `route.href(...segments)` for a link (`route.href('t', id)`, `route.href('ideas', name, 'edit')`), `route.go(href)` and `route.replace(href)` (typed as `HashHref` and normalized so a missing `#` can never overwrite `location.pathname`). A press on a `#/` link changes the screen inside the press, so an iPhone raises the keyboard for a box that takes focus as it appears |
 | `Command`, `useCommands`, `Shortcut` | Give a button and a keyboard shortcut the same action and availability. `<Shortcut keys="mod+k" />` displays a key without binding it. |
+| `Palette` | Search destinations and available screen commands together. A leading `>` shows commands only. |
 | `createPicker` | Filter items and keep a cursor on one result while focus stays in the search field. |
 | `keyboard.ts`, `keyboard.svelte.ts` | Centralized Vim-inspired keyboard layer stack (active overlay scope, then `transient` > typing > `view` > `screen`) with one flat key-string syntax (`'e'`, `'g n'`, `'⌘K'`, `'Esc'`) and built-in Vim scrolling (`d`, `u`, `g g`, `Shift+G`). `Dialog`, `Popover`, `Select` and mobile `Sidebar` activate overlay scopes; `Button`/`IconButton`/`Input` wire their `shortcut` prop directly; `Head`/`Page` wire `back` to `Esc`; `Reply` owns `1–9` chips and `i`; `List` owns `x`/`Esc` ticking; `Feed` owns `j`/`k`/`Enter`; `offerUndo` owns `z`; `useKeyboard` registers headless screen shortcuts |
 | `Avatar`, `Tag` | Small pieces. `<Avatar name={…} src={…} />` is a disc with a picture or a letter. `Tag` is a small filled label, and the pill in a row's corner |
@@ -156,6 +157,29 @@ merging a PR does not publish it.
 
 ## Decisions
 
+- **The screen chooses what its palette can do.** Pass the same live actions
+  used by buttons and `useCommands` to `<Palette bind:open label="Search"
+  group="Chats" {destinations} {commands} scope={route.hash} {onselect} />`.
+  A destination provides `id`, `title`, `href`, `searchText` and optionally
+  `when`. Modified clicks retain link behavior. The first three matches come
+  before the commands. Up to 37 more follow. Keep arrow handling, dismissal
+  and controls within a particular row local to their components.
+
+- **Search must preserve the intended target.** Give the palette a scope
+  identifying the active view and record. Changing it closes the palette.
+  Give commands unique IDs within that scope, including the target if it can
+  change independently, such as the task being stopped. The picker looks up
+  a chosen ID again on activation. Missing, disabled and pending actions drop
+  out. A query can preselect a destination, or a command marked `navigation`
+  in `>` mode. Other commands require an explicit choice by keyboard or click.
+  Hover cannot select a command for Enter.
+
+- **A prefix belongs to the registration that started it.** Dismissing or
+  opening an overlay, removing the owner or pressing Tab cancels a pending
+  sequence. Tab still moves focus. Reserve `g` for sequences, including
+  `g g` to scroll to the top and the app's own `g i` to return home.
+  A queued native close event can only dismiss a dialog that is still closed.
+
 - **A screen owns its commands.** When one action has several ways to run it,
   define a `Command` with a stable ID, label, optional shortcut and `run`.
   Keep `pending` and `disabled` on that command. Register the current set once
@@ -171,8 +195,9 @@ merging a PR does not publish it.
 - **A search result keeps its identity across refreshes.** Give
   `createPicker({ items: () => rows, onselect })` items with a unique `id` and
   `searchText`. Bind the input to `picker.query`, forward `picker.onkeydown`
-  and bind a list of `picker.shown` to `picker.cursor`. Setting the query
-  highlights the first match. If the highlighted ID leaves the results, Enter
+  and bind a list of `picker.shown` to `picker.cursor`. By default, setting the query
+  highlights the first match. For grouped results supply `results(query)`
+  instead of `items` and decide which first matches to `preselect`. If the highlighted ID leaves the results, Enter
   waits for a new selection. The caller owns the dialog, markup and navigation.
 
 - **Bind lasting state and ask the part to perform a one-time operation.**

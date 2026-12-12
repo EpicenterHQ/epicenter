@@ -1,0 +1,34 @@
+import { expect, test } from 'bun:test';
+import { mayPreselect, paletteResults } from './palette.js';
+
+const chats = Array.from({ length: 50 }, (_, i) => ({
+	id: String(i), title: 'Plan ' + i, searchText: 'Project Plan ' + i, href: '#/' + i,
+}));
+const archive = { id: 'archive', label: 'Archive chat', run() {} };
+const next = { id: 'next', label: 'Next chat', navigation: true, run() {} };
+
+test('commands cannot be crowded out by a long list, and later chats remain searchable', () => {
+	const rows = paletteResults('', chats, [next, archive], 'chat-1');
+	expect(rows).toHaveLength(42);
+	expect(rows[0]).toMatchObject({ destination: chats[0] });
+	expect(rows[3]).toMatchObject({ command: next });
+	expect(rows[5]).toMatchObject({ destination: chats[3] });
+	expect(paletteResults('49  PROJECT', chats, [archive], 'chat-1')[0]).toMatchObject({ destination: chats[49] });
+});
+
+test('only an explicit command search can preselect navigation and typing never selects Archive', () => {
+	const first = (query: string) => paletteResults(query, chats, [next, archive], 'chat-1')[0]!;
+	expect(mayPreselect(first(''), '')).toBe(true);
+	expect(mayPreselect(first('next'), 'next')).toBe(false);
+	expect(mayPreselect(first('  > Ne'), '  > Ne')).toBe(true);
+	expect(mayPreselect(first('> archive'), '> archive')).toBe(false);
+	expect(paletteResults('> plan', chats, [archive], 'chat-1')).toEqual([]);
+});
+
+test('a command belongs to its target, disappears when unavailable and cannot be ambiguous', () => {
+	const before = paletteResults('>', chats, [archive], 'first');
+	const after = paletteResults('>', chats, [archive], 'second');
+	expect(before[0]?.id).not.toBe(after[0]?.id);
+	expect(paletteResults('>', chats, [{ ...archive, pending: true }, { ...next, disabled: true }], 'first')).toEqual([]);
+	expect(() => paletteResults('>', chats, [next, next], 'first')).toThrow('Duplicate palette command');
+});

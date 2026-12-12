@@ -5,6 +5,8 @@ export type Command = {
 	id: string;
 	label: string;
 	shortcut?: string;
+	/** Only navigation may be preselected by typing in commands-only search. */
+	navigation?: boolean;
 	disabled?: boolean;
 	pending?: boolean;
 	run: () => void;
@@ -18,6 +20,8 @@ export function runCommand(command: Command) {
 export function commandBindings(commands: readonly Command[]): KeyBindings {
 	const keys = new Set<string>();
 	const ids = new Set<string>();
+	const bare = new Set<string>();
+	const prefixes = new Set(['g']); // gg always belongs to scrolling.
 	const bindings: KeyBindings = {};
 	for (const command of commands) {
 		if (ids.has(command.id)) throw new Error(`Duplicate command: ${command.id}`);
@@ -25,11 +29,16 @@ export function commandBindings(commands: readonly Command[]): KeyBindings {
 		if (command.shortcut === undefined) continue;
 		const parsed = parseBindingKey(command.shortcut);
 		if (!parsed) throw new Error(`Empty shortcut for ${command.id}`);
+		if (parsed.kind === 'chord') prefixes.add(parsed.prefix);
+		if (parsed.kind === 'bare') bare.add(parsed.key);
 		const key = JSON.stringify(parsed);
 		if (keys.has(key)) throw new Error(`Duplicate shortcut: ${command.shortcut}`);
 		keys.add(key);
 		// A disabled command still owns the key. Never fall through to another action.
 		bindings[command.shortcut] = () => runCommand(command);
+	}
+	for (const prefix of prefixes) {
+		if (bare.has(prefix)) throw new Error(`Shortcut is also a prefix: ${prefix}`);
 	}
 	return bindings;
 }

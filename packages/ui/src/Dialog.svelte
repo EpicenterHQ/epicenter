@@ -51,7 +51,10 @@
 	data-slot="dialog"
 	class="dialog"
 	aria-label={label}
-	onclose={() => { open = false; }}
+	onclose={event => {
+		// Native close is queued. The same dialog may already have opened again.
+		if (!event.currentTarget.open) open = false;
+	}}
 	onkeydown={(event) => {
 		// Bits UI overlays (Popover, Select) listen for Escape on `document` bubble,
 		// ahead of `window`. When this Dialog is the topmost overlay, run its scoped
