@@ -72,7 +72,8 @@
 	.key::after {
 		content: "";
 		position: absolute;
-		inset: calc(var(--button-lift) - calc(var(--key-step) * 1.5)) 0 calc(0px - var(--button-lift));
+		inset: calc(var(--button-lift) - calc(var(--key-step) * 1.5)) 0
+			calc(0px - var(--button-lift));
 		border-radius: inherit;
 	}
 	/* Disabled, a raised button lies flat: no step and no copy, a faint face and faint words. */
