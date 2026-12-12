@@ -1,8 +1,6 @@
 //! The dictionary, `dictionary.txt`: words to spell as written, and
-//! `heard -> written` replacements. Every transcription reads it here
-//! (`servers.rs`, `local.rs`): its words go to the model as hints, and its
-//! replacements apply to the text that comes back. Cleanup reads it again
-//! (`cleanup.rs`), so the cleanup model cannot undo a replacement.
+//! `heard -> written` replacements. The worker reads one dictionary per recording.
+//! Its words guide recognition and cleanup. Its rules run once before delivery.
 //!
 //! ```txt
 //! Epicenter
@@ -18,7 +16,6 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use regex::Regex;
-use serde::Serialize;
 
 use crate::files::TextFile;
 
@@ -37,17 +34,6 @@ pub struct Dictionary {
     /// `written`, each once, in the order first met.
     hints: Vec<String>,
     replacements: Vec<Replacement>,
-}
-
-/// What a transcription answers: the model's own words, and those words
-/// with the dictionary's replacements. Both are empty when no speech was
-/// heard.
-#[derive(Debug, PartialEq, Serialize, specta::Type)]
-pub struct Transcript {
-    /// What the model or the server wrote.
-    pub original: String,
-    /// `original` with the dictionary's replacements applied.
-    pub text: String,
 }
 
 /// White space as a line of the dictionary is trimmed of it: Unicode's, and
@@ -105,13 +91,8 @@ impl Dictionary {
         (!self.hints.is_empty()).then(|| format!("{}.", self.hints.join(", ")))
     }
 
-    /// What a model's `original` words become: themselves, and with the
-    /// replacements applied.
-    pub fn transcript(&self, original: String) -> Transcript {
-        Transcript {
-            text: self.replace(&original),
-            original,
-        }
+    pub fn terms(&self) -> &[String] {
+        &self.hints
     }
 
     /// `text` with every replacement applied in one pass, so a written word

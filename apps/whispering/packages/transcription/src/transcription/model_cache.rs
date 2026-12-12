@@ -17,9 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Once};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use transcribe_cpp::{
-    Backend, Feature, Model, ModelOptions, RunExtension, RunOptions, WhisperRunOptions,
-};
+use transcribe_cpp::{Backend, Feature, Model, ModelOptions, RunOptions};
 
 /// Resident model metadata. The identity fingerprints the bytes at load time so
 /// the cache can notice the file changed underneath a stable path (a delete then
@@ -285,44 +283,21 @@ fn load_gguf_model(model_path: &Path) -> Result<Model, String> {
     })
 }
 
-/// Open a session on the resident model and run one batch transcription. Whisper
-/// accepts an `initial_prompt`; the runtime is asked directly via
-/// `Feature::InitialPrompt` so a non-prompt model (Parakeet) simply ignores it,
-/// independent of the catalog's static capability hint.
-///
-/// Returns the text with an `AppliedHints` built from the same expressions that
-/// decide what reaches the runtime, so the report cannot drift from the run: a
-/// prompt the model will not take is reported as not applied rather than
-/// dropped in silence.
-/// Decide which advisory hints actually reach the runtime, and report exactly
-/// those.
-///
-/// The whole point is that `applied` is derived from the same values that go
-/// into `RunOptions`, in one place, so the report cannot drift from the run.
-/// A hint the model cannot take is filtered here rather than handed over and
-/// silently ignored downstream.
-///
-/// `accepts_prompt` is runtime-authoritative (`Feature::InitialPrompt`), asked
-/// of the loaded model itself. `accepts_language` is the catalog's static
-/// verdict, because transcribe.cpp exposes no language feature query: its
-/// `Feature` enum covers prompt, temperature fallback, long form, cancellation,
-/// PNC, and ITN, and nothing about language. That is the most authoritative
-/// answer available, and it is the same value readiness reports, so what an
-/// application was told it could send is exactly what gets sent.
-fn plan_hints(
-    hints: &TranscriptionHints,
-    accepts_prompt: bool,
-    accepts_language: bool,
-) -> (Option<String>, Option<String>) {
-    let language = hints
-        .language
-        .clone()
-        .filter(|language| !language.is_empty() && accepts_language);
-    let initial_prompt = hints
-        .initial_prompt
-        .clone()
-        .filter(|prompt| !prompt.is_empty() && accepts_prompt);
-    (language, initial_prompt)
+/// Vocabulary is a runtime capability. Language selection comes from the
+/// catalog because the runtime has no feature query for it.
+fn run_options(hints: &TranscriptionHints, vocabulary: bool, language: bool) -> RunOptions {
+    RunOptions {
+        language: hints
+            .language
+            .clone()
+            .filter(|code| language && !code.is_empty()),
+        vocabulary: if vocabulary {
+            hints.vocabulary.clone()
+        } else {
+            Vec::new()
+        },
+        ..Default::default()
+    }
 }
 
 fn run_gguf(
@@ -340,30 +315,14 @@ fn run_gguf(
             ),
         })?;
 
-    let accepts_prompt = session.model().supports(Feature::InitialPrompt);
-    let (language, initial_prompt) = plan_hints(hints, accepts_prompt, accepts_language);
-    if hints.initial_prompt.is_some() && initial_prompt.is_none() {
-        debug!("[Transcription] model does not accept an initial prompt; not applied");
-    }
-    if hints.language.is_some() && language.is_none() {
-        debug!("[Transcription] model does not accept a language hint; not applied");
-    }
-
-    // `applied` mirrors `run_options` field for field: both are built from the
-    // same two values, so the transcript cannot report a hint the run did not get.
+    let run_options = run_options(
+        hints,
+        session.model().supports(Feature::Vocabulary),
+        accepts_language,
+    );
     let applied = AppliedHints {
-        language: language.clone(),
-        initial_prompt: initial_prompt.is_some(),
-    };
-    let run_options = RunOptions {
-        language,
-        family: initial_prompt.map(|prompt| {
-            RunExtension::Whisper(WhisperRunOptions {
-                initial_prompt: Some(prompt),
-                ..Default::default()
-            })
-        }),
-        ..Default::default()
+        language: run_options.language.clone(),
+        vocabulary: !run_options.vocabulary.is_empty(),
     };
 
     session
@@ -512,35 +471,21 @@ mod tests {
         ));
     }
 
-    /// A hint the model cannot take must not be handed to the runtime and
-    /// must not be reported as applied. Reporting it would tell the user
-    /// their choice took effect when the recognizer never saw it. An empty
-    /// hint is never sent.
     #[test]
-    fn only_a_hint_the_model_can_take_is_sent() {
-        let both = |language: &str, prompt: &str| TranscriptionHints {
-            language: Some(language.to_string()),
-            initial_prompt: Some(prompt.to_string()),
+    fn vocabulary_keeps_phrases_intact_and_is_independent_of_language() {
+        let hints = TranscriptionHints {
+            language: Some("fr".into()),
+            vocabulary: vec!["Codex".into(), "San Francisco".into()],
         };
-        let fr = Some("fr".to_string());
-        let epicenter = Some("Epicenter".to_string());
-        for (hints, accepts_prompt, accepts_language, expected) in [
-            (
-                both("fr", "Epicenter"),
-                true,
-                false,
-                (None, epicenter.clone()),
-            ),
-            (both("fr", "Epicenter"), false, true, (fr.clone(), None)),
-            (both("fr", "Epicenter"), true, true, (fr, epicenter)),
-            (both("", ""), true, true, (None, None)),
-        ] {
-            assert_eq!(
-                plan_hints(&hints, accepts_prompt, accepts_language),
-                expected,
-                "{hints:?}, accepts prompt {accepts_prompt}, accepts language {accepts_language}"
-            );
-        }
+        let options = run_options(&hints, true, false);
+        assert_eq!(options.vocabulary, hints.vocabulary);
+        assert_eq!(options.language, None);
+        let options = run_options(&hints, false, true);
+        assert!(options.vocabulary.is_empty());
+        assert_eq!(options.language, hints.language);
+        let empty = run_options(&TranscriptionHints::default(), true, true);
+        assert!(empty.vocabulary.is_empty());
+        assert_eq!(empty.language, None);
     }
 
     /// Empty audio ran no model, so the outcome must not name one or claim a
@@ -628,7 +573,7 @@ mod explicit_inference_evidence {
                 &audio,
                 TranscriptionHints {
                     language: Some("en".into()),
-                    initial_prompt: Some("The quick brown fox.".into()),
+                    vocabulary: vec!["Codex".into(), "brown fox".into()],
                 },
             )
             .expect("native inference");
@@ -644,6 +589,27 @@ mod explicit_inference_evidence {
         assert!(!text.trim().is_empty());
         assert_eq!(model_id, id);
         assert_eq!(applied.language.as_deref(), Some("en"));
-        assert!(applied.initial_prompt);
+        assert!(applied.vocabulary);
+    }
+
+    #[test]
+    #[ignore = "requires EPICENTER_NATIVE_AUDIO and cached Parakeet TDT v3"]
+    fn parakeet_accepts_dictionary_terms() {
+        let audio = std::fs::read(std::env::var("EPICENTER_NATIVE_AUDIO").unwrap()).unwrap();
+        let id = "handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf";
+        let hints = TranscriptionHints {
+            language: Some("en".into()),
+            vocabulary: vec!["Codex".into(), "brown fox".into()],
+        };
+        let TranscriptionOutcome::Transcribed { text, applied, .. } = ModelCache::new()
+            .transcribe_bytes(id.into(), &audio, hints)
+            .unwrap()
+        else {
+            panic!("expected speech")
+        };
+        eprintln!("Parakeet: {text}");
+        assert!(!text.is_empty());
+        assert!(applied.vocabulary);
+        assert_eq!(applied.language, None);
     }
 }

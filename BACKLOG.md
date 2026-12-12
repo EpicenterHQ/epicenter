@@ -70,23 +70,12 @@ current code and dirty work: several chats share this checkout.
   and cleanup do with text that arrives in pieces, and what a server that
   does not stream does.
 
-### Whispering as a transcription engine
+### Whispering recording commands
 
-- Open Whispering, then run `whispering transcribe-file '{"path":"/full/path/to/audio.m4a"}'`.
-  The action uses the app's selected model or server, applies the dictionary
-  and any configured cleanup, and prints the text alone. The command
-  exits 2 if it cannot reach the app because the socket is missing or
-  refuses the connection.
-- An Epicenter action can run the command by its full path. The Epicenter
-  voice reply uses Handy today.
-- The command also runs recording actions. Whispering shows the recording
-  pill.
-- Refused: a folder picker and a background server for an Epicenter to call.
-- Set aside, not refused: a Whispering app to copy into an Epicenter, and
-  Whispering sending each finished recording to one.
-- Set aside, not refused: transcribing a file from Home, chosen in the
-  system's file picker. The palette's typed-path form was removed, so
-  today only the command transcribes a file.
+- The [four microphone actions](apps/whispering/README.md) require the open
+  app. An Epicenter with its own audio chooses its own transcriber.
+- Set aside for later, sending finished recordings to an Epicenter or
+  importing audio from the system file picker.
 - Owed: the command on Linux is built but untested. Its socket is
   `$XDG_DATA_HOME/<identifier>/run/a.sock`, or under `~/.local/share`.
   Windows needs a named pipe; today the command says it cannot call there

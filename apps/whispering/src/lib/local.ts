@@ -22,8 +22,6 @@ type LocalModel = {
 	name: string;
 	description: string;
 	sizeBytes: number;
-	/** Whether it takes the dictionary's words as hints. Whisper does; Parakeet does not. */
-	supportsPrompt: boolean;
 	downloaded: boolean;
 };
 

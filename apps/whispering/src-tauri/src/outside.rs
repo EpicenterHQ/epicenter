@@ -1,5 +1,5 @@
 //! Calls from outside the window: the `whispering` command (`cli.rs`)
-//! reaches the microphone and the worker through a socket file here, and
+//! reaches the microphone through a socket file here, and
 //! Rust answers it. No window is asked, so a call works while the main
 //! window is closed or loading.
 //!
@@ -7,8 +7,8 @@
 //! answers with one line, and the connection closes:
 //!
 //! ```txt
-//! in    {"action":"transcribe-file","input":{"path":"/Users/me/talk.m4a"}}
-//! out   {"answer":{"data":"Hello there.","error":null}}
+//! in    {"action":"stop-recording"}
+//! out   {"answer":{"data":{"recording":false,"id":null},"error":null}}
 //! ```
 //!
 //! A caller that leaves early changes nothing: what it asked for runs to
@@ -20,14 +20,11 @@
 //! replaces a file nothing answers at. Only this account can open the
 //! `run` folder. Windows has no listener yet.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde_json::{json, Value};
 
 use crate::microphone::{Engine, Press};
-use crate::settings::Settings;
-use crate::worker::Worker;
-
 /// The longest request line read, in bytes. A longer one, or one that is
 /// not UTF-8, closes the connection unanswered.
 #[cfg(unix)]
@@ -69,91 +66,64 @@ const PRESSES: [(&str, Press); 4] = [
     ("cancel-recording", Press::Cancel),
 ];
 
-/// The one action that takes input.
-const TRANSCRIBE_FILE: &str = "transcribe-file";
-
-/// What answers a call: the microphone, the worker, and the folder
-/// `settings.json` is read from.
-#[derive(Clone)]
-pub struct Calls {
-    pub engine: Engine,
-    pub worker: Worker,
-    pub data: PathBuf,
-}
-
 /// The error of a call that never began: the command exits 2 on its name.
 fn not_started(message: String) -> Value {
     json!({ "name": "NotStarted", "message": message })
 }
 
-impl Calls {
-    /// Answer the call `line`, `{"action": name, "input": {...}}` with
-    /// `input` left out for none, as the line `{"answer": {data, error}}`.
-    ///
-    /// The four presses answer what a window's press is answered,
-    /// `{recording, id}`, or the failure of a press that left no recording.
-    /// `transcribe-file` answers the text of the audio file at an absolute
-    /// `path` and nothing else, empty when no speech was heard: it saves no
-    /// recording and never copies or pastes, so a caller cannot type into
-    /// the app in front. A line that is no call, an unknown name and a path
-    /// that is not absolute answer `NotStarted`, before anything runs.
-    pub async fn answer(&self, line: &str) -> String {
-        let answered = self.run(line).await;
-        let (data, error) = match answered {
-            Ok(data) => (data, Value::Null),
-            Err(error) => (Value::Null, error),
-        };
-        json!({ "answer": { "data": data, "error": error } }).to_string()
-    }
-
-    async fn run(&self, line: &str) -> Result<Value, Value> {
-        let asked = serde_json::from_str::<Value>(line).unwrap_or_default();
-        let Some(action) = asked["action"].as_str() else {
-            return Err(not_started(
-                r#"A call is one line of JSON like {"action":"toggle-recording"}"#.to_string(),
-            ));
-        };
-        if let Some((_, press)) = PRESSES.iter().find(|(name, _)| *name == action) {
-            let pressed = self.engine.press(*press).await;
-            return pressed
-                .map(|pressed| json!(pressed))
-                .map_err(|failure| json!(failure));
-        }
-        if action != TRANSCRIBE_FILE {
-            let names = PRESSES.map(|(name, _)| name).join(", ");
-            return Err(not_started(format!(
-                "Whispering has no action {action:?}; it has {names}, and {TRANSCRIBE_FILE} with {{\"path\": ...}}"
-            )));
-        }
-        // The app's working folder is not the caller's, so a relative path
-        // would name some other file.
-        let path = asked["input"]["path"].as_str().unwrap_or_default();
-        if !Path::new(path).is_absolute() {
-            return Err(not_started(format!(
-                "{TRANSCRIBE_FILE} takes the audio file as a full path, like {{\"path\":\"/Users/me/talk.m4a\"}}"
-            )));
-        }
-        let settings = Settings::read(&self.data);
-        let text = self.worker.text_of(path.to_string(), settings).await;
-        text.map(Value::String)
-            .map_err(|message| json!({ "name": "FileNotTranscribed", "message": message }))
-    }
+async fn answer_call(engine: &Engine, line: &str) -> String {
+    let answered = run(engine, line).await;
+    let (data, error) = match answered {
+        Ok(data) => (data, Value::Null),
+        Err(error) => (Value::Null, error),
+    };
+    json!({ "answer": { "data": data, "error": error } }).to_string()
 }
 
-/// Take calls for `calls` on the app's socket for as long as the app runs.
+async fn run(engine: &Engine, line: &str) -> Result<Value, Value> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Call {
+        action: String,
+    }
+
+    // Serde can also read a struct from a positional array. Only objects are calls.
+    let Some(Call { action }) = line
+        .trim_start()
+        .starts_with('{')
+        .then(|| serde_json::from_str::<Call>(line).ok())
+        .flatten()
+    else {
+        return Err(not_started(
+            r#"A call is one line of JSON like {"action":"toggle-recording"}"#.to_string(),
+        ));
+    };
+    if let Some((_, press)) = PRESSES.iter().find(|(name, _)| *name == action) {
+        let pressed = engine.press(*press).await;
+        return pressed
+            .map(|pressed| json!(pressed))
+            .map_err(|failure| json!(failure));
+    }
+    let names = PRESSES.map(|(name, _)| name).join(", ");
+    Err(not_started(format!(
+        "Whispering has no action {action:?}. Choose from {names}."
+    )))
+}
+
+/// Take calls for the microphone on the app's socket for as long as the app runs.
 /// An error is why the `whispering` command cannot reach this app.
-pub fn open(identifier: &str, calls: Calls) -> Result<(), String> {
+pub fn open(identifier: &str, engine: Engine) -> Result<(), String> {
     #[cfg(unix)]
-    listen(socket_path(identifier)?, calls)?;
+    listen(socket_path(identifier)?, engine)?;
     #[cfg(not(unix))]
-    let _ = (identifier, calls);
+    let _ = (identifier, engine);
     Ok(())
 }
 
 /// Bind the socket at `path`, in a folder only this account can open, and
-/// answer each call with `calls`.
+/// answer each call with `engine`.
 #[cfg(unix)]
-fn listen(path: PathBuf, calls: Calls) -> Result<(), String> {
+fn listen(path: PathBuf, engine: Engine) -> Result<(), String> {
     use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 
     let folder = path.parent().unwrap_or(&path);
@@ -187,7 +157,7 @@ fn listen(path: PathBuf, calls: Calls) -> Result<(), String> {
         loop {
             match listener.accept().await {
                 Ok((stream, _)) => {
-                    tauri::async_runtime::spawn(serve(stream, calls.clone()));
+                    tauri::async_runtime::spawn(serve(stream, engine.clone()));
                 }
                 // Out of file descriptors, say: wait for some to close
                 // rather than spin on the same failure.
@@ -201,7 +171,7 @@ fn listen(path: PathBuf, calls: Calls) -> Result<(), String> {
 /// One call: read the caller's line, and write the line that answers it.
 /// A caller that left is found out only at the end, as a write that fails.
 #[cfg(unix)]
-async fn serve(stream: tokio::net::UnixStream, calls: Calls) {
+async fn serve(stream: tokio::net::UnixStream, engine: Engine) {
     use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
     let mut stream = BufReader::new(stream);
@@ -213,7 +183,7 @@ async fn serve(stream: tokio::net::UnixStream, calls: Calls) {
     if !matches!(whole, Ok(Ok(_))) || line.pop() != Some('\n') {
         return;
     }
-    let answer = calls.answer(&line).await;
+    let answer = answer_call(&engine, &line).await;
     let _ = stream.write_all(format!("{answer}\n").as_bytes()).await;
     let _ = stream.shutdown().await;
 }
@@ -229,7 +199,6 @@ mod tests {
     use tauri_plugin_epicenter_recorder::RecorderError;
 
     use super::*;
-    use crate::dictionary::Transcript;
     use crate::microphone::tests::{eventually, world, World, IDLE};
     use crate::microphone::Microphone;
     use crate::recordings::{self, Recording};
@@ -250,19 +219,11 @@ mod tests {
         let world = world();
         let path = world.dir.path().join("run").join("a.sock");
         let app = App { world, path };
-        listen(app.path.clone(), app.calls()).unwrap();
+        listen(app.path.clone(), app.world.engine.clone()).unwrap();
         app
     }
 
     impl App {
-        fn calls(&self) -> Calls {
-            Calls {
-                engine: self.world.engine.clone(),
-                worker: self.world.worker.clone(),
-                data: self.world.dir.path().to_path_buf(),
-            }
-        }
-
         /// Start the worker on what the microphone hands over, as the app
         /// does, and answer its hands: no server, clipboard or keyboard.
         fn working(&mut self) -> Arc<crate::worker::tests::Fake> {
@@ -422,12 +383,7 @@ mod tests {
         let record = |text: &'static str| {
             let id = app.call("toggle-recording")["data"]["id"].clone();
             let id = id.as_str().unwrap().to_string();
-            (id, move || {
-                Ok(Transcript {
-                    original: text.to_string(),
-                    text: text.to_string(),
-                })
-            })
+            (id, move || Ok(text.to_string()))
         };
         let stop = |id: &str| assert_eq!(app.call("toggle-recording"), data(false, &json!(id)));
         let (first, long) = record("the long one");
@@ -461,35 +417,17 @@ mod tests {
     }
 
     #[test]
-    fn transcribe_file_answers_the_text_through_the_worker() {
-        let mut app = app();
-        app.working();
-        let text = |path: &str| {
-            answer(app.calling(&format!(
-                "{{\"action\":\"transcribe-file\",\"input\":{{\"path\":\"{path}\"}}}}\n"
-            )))
-        };
-        assert_eq!(
-            text("/tmp/talk.m4a"),
-            json!({ "data": "remind me to send the invoice b4 friday", "error": null })
-        );
-        // A relative path names some other file from here: refused first.
-        for path in ["talk.m4a", "./talk.m4a", "~/talk.m4a", ""] {
-            assert_eq!(text(path)["error"]["name"], "NotStarted", "{path}");
-        }
-        // Settings that cannot be read transcribe nothing.
-        std::fs::write(app.world.dir.path().join("settings.json"), "[]").unwrap();
-        let unread = text("/tmp/talk.m4a");
-        assert_eq!(unread["error"]["name"], "FileNotTranscribed", "{unread}");
-    }
-
-    #[test]
     fn a_line_that_is_no_call_or_names_no_action_never_begins() {
         let app = app();
         for line in [
             "",
             "copy-latest",
+            r#"{"action":"transcribe-file","input":{"path":"/tmp/a.webm"}}"#,
+            r#"{"action":"start-recording","input":{}}"#,
             "[]",
+            r#"["start-recording"]"#,
+            r#"{"action":"stop-recording","action":"start-recording"}"#,
+            r#"{"action":"transcribe-file"}"#,
             "null",
             "{\"input\":{}}",
             "{\"action\":3}",
@@ -525,7 +463,7 @@ mod tests {
         std::fs::create_dir(stale.parent().unwrap()).unwrap();
         drop(std::os::unix::net::UnixListener::bind(&stale).unwrap());
         assert!(stale.exists());
-        listen(stale.clone(), app.calls()).unwrap();
+        listen(stale.clone(), app.world.engine.clone()).unwrap();
         let mut caller = Caller::connect(&stale).unwrap();
         caller.set_read_timeout(Some(SOON)).unwrap();
         caller
@@ -539,7 +477,7 @@ mod tests {
     #[test]
     fn a_socket_that_answers_is_left_to_the_app_that_has_it() {
         let app = app();
-        let second = listen(app.path.clone(), app.calls());
+        let second = listen(app.path.clone(), app.world.engine.clone());
         assert!(second.is_err_and(|why| why.contains("another Whispering")));
         assert!(app.path.exists());
         assert_eq!(app.call("stop-recording"), data(false, &Value::Null));

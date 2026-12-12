@@ -49,9 +49,10 @@ the same name with other bytes. A model still downloading is refused `Busy`.
 
 ## Transcribing
 
-The app transcribes from a command of its own, so the page never carries
-audio. Whispering's `transcribe_local` (`src-tauri/src/local.rs`) reads a
-recording's file and calls:
+Whispering's worker reads the recording and dictionary. It passes the audio
+and individual vocabulary terms to `transcribe_local` in `src-tauri/src/local.rs`.
+The page never carries audio. Both Whisper and Parakeet TDT accept terms
+through `Feature::Vocabulary`. The worker handles exact replacements.
 
 ```rust
 let cache = tauri_plugin_epicenter_transcription::model_cache(&app)?;
@@ -128,4 +129,4 @@ The commands are listed twice, in `src/command_names.rs` and in
 `specta_builder` in `src/lib.rs`. The build script reads the first list and
 rewrites `permissions/`; delete the permission file of a command you remove.
 Real inference is an ignored test that needs `EPICENTER_NATIVE_AUDIO` and an
-already cached Whisper Tiny model; it never downloads.
+already cached Whisper Tiny or Parakeet TDT v3 model; it never downloads.
