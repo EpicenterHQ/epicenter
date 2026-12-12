@@ -13,7 +13,7 @@
 	import State from './State.svelte';
 
 	let {
-		open = $bindable(false), label, shortcut, destinations, group, commands, prompts = [], scope,
+		open = $bindable(false), label, shortcut, destinations, group, commands, scope,
 		context, corner: destinationCorner, onpreload, onselect,
 	}: {
 		open?: boolean;
@@ -21,8 +21,7 @@
 		shortcut?: string;
 		destinations: readonly T[];
 		group: string;
-		commands: readonly Command[];
-		prompts?: readonly Prompt[];
+		commands: readonly (Command | Prompt)[];
 		/** Identity of the current view and target, independent of its displayed name. */
 		scope: string;
 		context?: string;
@@ -34,9 +33,10 @@
 	let openedFor = $state<string>();
 	let input = $state<HTMLInputElement | null>(null);
 	let promptId = $state<string>();
-	const prompt = $derived(prompts.find(item => item.id === promptId && !item.disabled && !item.pending));
+	const prompt = $derived(commands.find((item): item is Prompt =>
+		'choices' in item && item.id === promptId && !item.disabled && !item.pending));
 	const search = createPicker<PaletteResult<T>>({
-		results: query => open ? paletteResults(query, destinations, [...commands, ...prompts], scope) : [],
+		results: query => open ? paletteResults(query, destinations, commands, scope) : [],
 		preselect: mayPreselect,
 		onselect: pick,
 	});
@@ -57,8 +57,12 @@
 		} else if (openedFor === undefined) {
 			openedFor = scope;
 			untrack(() => { search.query = ''; });
-		} else if (openedFor !== scope || (promptId !== undefined && !prompt)) {
+		} else if (openedFor !== scope) {
 			open = false;
+		} else if (promptId !== undefined && !prompt) {
+			// A remote edit must not redirect continued typing into the page.
+			search.cursor = undefined;
+			back();
 		}
 	});
 
@@ -124,22 +128,23 @@
 			{#if prompt}
 				<Button variant="plain" onclick={back} aria-label="Back to search">‹ Back</Button>
 			{/if}
-			<Input bind:ref={input} type="search" autofocus aria-label={prompt?.label ?? label} placeholder={prompt?.placeholder ?? label}
+			<Input bind:ref={input} type="search" autofocus aria-label={prompt?.label ?? label} placeholder={prompt?.placeholder ?? label} autocomplete="off"
 				bind:value={picker.query} onkeydown={picker.onkeydown} />
 			{#if !prompt}
 				<Button class="touch-manipulation" variant={only ? 'default' : 'plain'} aria-pressed={only} aria-label="Commands only"
-				title="Commands only (>)" onclick={toggleMode}>&gt;<span class="hidden sm:inline">Commands</span></Button>
+					title="Commands only (>)" onclick={toggleMode}>&gt;<span class="hidden sm:inline">Commands</span></Button>
 			{/if}
 		</div>
 		<span class="sr-only" role="status">
-			{#if active}{'label' in active ? active.label : 'command' in active ? active.command.label : active.destination.title}
+			{#if active && 'label' in active}{active.label}{active.detail ? ', ' + active.detail : ''}
+			{:else if active}{'command' in active ? active.command.label : active.destination.title}
 			{:else if picker.shown.length}Use the arrow keys to choose a result.
 			{:else}{hint}{/if}
 		</span>
 	{/snippet}
 	{#if prompt}
 		<List {@attach keepCursorVisible} label={prompt.label} variant="nav" bind:cursor={answers.cursor}>
-			<ListLabel><span class="line-clamp-2 wrap-anywhere">{prompt.label}{context ? ' · ' + context : ''}</span></ListLabel>
+			<ListLabel><span class="line-clamp-2 wrap-anywhere">{prompt.label.replace(/…$/, '')}{context ? ' · ' + context : ''}</span></ListLabel>
 			{#each answers.shown as choice (choice.id)}
 				<Row value={choice.id} current={answers.cursor === choice.id} corner={choice.detail}
 					onclick={() => submit(choice)}>{choice.label}</Row>
