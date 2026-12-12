@@ -5,8 +5,8 @@
 	line under the heading says, since Remove takes a model from them too.
 -->
 <script lang="ts">
+	import { Button } from '@epicenter/ui';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Progress } from '#lib/components/ui/progress/index.ts';
 	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -92,15 +92,15 @@
 				{#if share !== undefined}
 					<span class="text-sm text-muted-foreground tabular-nums">{Math.round(share * 100)}%</span>
 				{:else if !model.downloaded}
-					<Button size="sm" variant="outline" onclick={() => download(model.id)}>
+					<Button onclick={() => download(model.id)}>
 						Download · {megabytes(model.sizeBytes)}
 					</Button>
 				{:else}
 					{#if model.id !== inUse}
-						<Button size="sm" variant="outline" onclick={() => use(model.id)}>Use</Button>
+						<Button onclick={() => use(model.id)}>Use</Button>
 					{/if}
-					<Button size="sm" variant="ghost" onclick={() => local.reveal(model.id)}>Show in Finder</Button>
-					<Button size="sm" variant="ghost" onclick={() => remove(model.id)}>Remove</Button>
+					<Button variant="plain" onclick={() => local.reveal(model.id)}>Show in Finder</Button>
+					<Button variant="plain" onclick={() => remove(model.id)}>Remove</Button>
 				{/if}
 			</div>
 		</div>

@@ -14,8 +14,7 @@
 	file. Writes take no turns: the last one saved is what the file holds.
 -->
 <script lang="ts">
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Button, Textarea } from '@epicenter/ui';
 	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { onDestroy, type Snippet } from 'svelte';
@@ -103,7 +102,7 @@
 			onblur={save}
 		/>
 		{#if fallback && text.trim() !== fallback.trim()}
-			<Button variant="ghost" size="sm" class="self-start" onclick={reset}>Reset to built-in</Button>
+			<Button variant="plain" class="self-start" onclick={reset}>Reset to built-in</Button>
 		{/if}
 	</div>
 </SettingsSection>

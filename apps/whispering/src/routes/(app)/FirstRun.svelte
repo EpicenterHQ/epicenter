@@ -6,7 +6,7 @@
 	brings it back.
 -->
 <script lang="ts">
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@epicenter/ui';
 	import { Progress } from '#lib/components/ui/progress/index.ts';
 	import { sectionHref } from '#lib/settings-sections.ts';
 	import DownloadIcon from '@lucide/svelte/icons/download';
@@ -62,11 +62,11 @@
 			<p class="text-sm text-destructive" role="alert">{error}</p>
 		{/if}
 		<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-			<Button onclick={ondownload}>
+			<Button variant="primary" onclick={ondownload}>
 				<DownloadIcon />
 				{error ? 'Try again' : 'Download'} · {megabytes(sizeBytes)}
 			</Button>
-			<Button variant="link" size="sm" class="h-auto p-0 text-muted-foreground" href={sectionHref('transcription')}>
+			<Button variant="plain" class="h-auto p-0 text-muted-foreground underline-offset-4 hover:underline" href={sectionHref('transcription')}>
 				Use another model, or a server
 			</Button>
 		</div>

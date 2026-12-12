@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { ComponentProps } from 'svelte';
-	import { Input } from '../input/index.js';
+	import { Input } from '@epicenter/ui';
 	import { cn } from '../utils.js';
 
 	let {

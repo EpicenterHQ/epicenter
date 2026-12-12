@@ -5,8 +5,7 @@
 	microphone shows up while recording rather than in an empty transcript.
 -->
 <script lang="ts">
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Spinner } from '#lib/components/ui/spinner/index.ts';
+	import { Button, Spinner } from '@epicenter/ui';
 	import SquareIcon from '@lucide/svelte/icons/square';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import Elapsed from '../Elapsed.svelte';
@@ -26,7 +25,7 @@
 		{:else}
 			<LevelMeter level={microphone.level} class="flex-1 text-destructive" />
 		{/if}
-		<Button variant="destructive" size="sm" onclick={() => perform('toggle-recording')}>
+		<Button variant="danger" onclick={() => perform('toggle-recording')}>
 			<SquareIcon class="fill-current" />
 			Stop
 			<kbd class="font-sans text-xs opacity-70">{dictation.shortcut()}</kbd>

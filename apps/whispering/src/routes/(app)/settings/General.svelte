@@ -3,7 +3,7 @@
 	The system remembers it, so the switch asks and changes it there.
 -->
 <script lang="ts">
-	import { Switch } from '#lib/components/ui/switch/index.ts';
+	import { Switch } from '@epicenter/ui';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 	import { runMutation } from 'wellcrafted/query';

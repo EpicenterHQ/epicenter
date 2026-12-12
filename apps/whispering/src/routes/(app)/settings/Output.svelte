@@ -6,8 +6,7 @@
 	granted the row says so and offers the place to grant it.
 -->
 <script lang="ts">
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Switch } from '#lib/components/ui/switch/index.ts';
+	import { Button, Switch } from '@epicenter/ui';
 	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { runMutation } from 'wellcrafted/query';
@@ -37,7 +36,7 @@
 		error={blocked ? 'macOS has not allowed Whispering to paste yet. Until it does, the text stays on the clipboard.' : undefined}
 	>
 		{#if blocked}
-			<Button variant="outline" size="sm" onclick={() => void commands.pasteAsk()}>Allow in System Settings</Button>
+			<Button onclick={() => void commands.pasteAsk()}>Allow in System Settings</Button>
 		{/if}
 		<Switch
 			id="to-cursor"

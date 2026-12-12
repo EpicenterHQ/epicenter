@@ -6,7 +6,7 @@
 	says what became of it when that needs saying. Finding an older one is Recordings' job.
 -->
 <script lang="ts">
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@epicenter/ui';
 	import { CopyButton } from '#lib/components/ui/copy-button/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { getDictation } from '#lib/dictation-view.ts';
@@ -119,7 +119,7 @@
 				<h2 id="latest" class="flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
 					Latest
 				</h2>
-				<Button variant="link" size="sm" href="/recordings">All recordings</Button>
+				<Button variant="plain" class="h-auto px-1 text-xs underline-offset-4 hover:underline" href="/recordings">All recordings</Button>
 			</div>
 
 			{#if latest.text && latestShown?.tone !== 'busy'}

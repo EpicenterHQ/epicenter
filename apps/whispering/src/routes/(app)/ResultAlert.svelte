@@ -5,10 +5,8 @@
 	pill. The words come from `showResult`, as the pill's do.
 -->
 <script lang="ts">
+	import { Button, IconButton, cn } from '@epicenter/ui';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { IconButton } from '#lib/components/ui/icon-button/index.ts';
-	import { cn } from '#lib/components/ui/utils.ts';
 	import XIcon from '@lucide/svelte/icons/x';
 	import type { Shown } from '#lib/result.ts';
 	import ToneIcon from '../ToneIcon.svelte';
@@ -62,10 +60,10 @@
 	{#if acts}
 		<Alert.Action class="static col-start-3 row-span-2 row-start-1 flex items-center gap-1 self-center">
 			{#if shown.fix}
-				<Button variant="outline" size="sm" href={shown.fix.href}>{shown.fix.label}</Button>
+				<Button href={shown.fix.href}>{shown.fix.label}</Button>
 			{/if}
 			{#if ondismiss}
-				<IconButton label="Dismiss" variant="ghost" size="xs" class="text-muted-foreground" onclick={ondismiss}>
+				<IconButton label="Dismiss" class="size-6 text-muted-foreground" onclick={ondismiss}>
 					<XIcon />
 				</IconButton>
 			{/if}

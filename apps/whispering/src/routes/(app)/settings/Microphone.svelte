@@ -14,7 +14,7 @@
 -->
 <script lang="ts">
 	import { getDictation } from '#lib/dictation-view.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@epicenter/ui';
 	import { commands, HEARD } from '#lib/bindings.gen.ts';
 	import { recorder } from '#lib/recorder.ts';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -98,7 +98,7 @@
 		error={refused ? 'macOS has not allowed Whispering the microphone. Until it does, nothing can be recorded.' : listError}
 	>
 		{#if refused}
-			<Button variant="outline" size="sm" onclick={() => void commands.microphoneAllow()}>Allow in System Settings</Button>
+			<Button onclick={() => void commands.microphoneAllow()}>Allow in System Settings</Button>
 		{/if}
 		<div class="w-64 max-w-full"><MicrophoneSelect id="record-from" /></div>
 	</SettingsRow>
@@ -117,7 +117,7 @@
 			<LevelMeter {level} class="w-24 text-primary" />
 		{/if}
 		{#if idle}
-			<Button variant="outline" size="sm" onclick={() => (testing = !testing)}>{testing ? 'Stop' : 'Test'}</Button>
+			<Button onclick={() => (testing = !testing)}>{testing ? 'Stop' : 'Test'}</Button>
 		{/if}
 	</SettingsRow>
 </SettingsSection>

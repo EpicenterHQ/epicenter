@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Textarea } from "../textarea/index.js";
+	import { Textarea } from '@epicenter/ui';
 	import { cn } from "../utils.js";
 	import type { ComponentProps } from "svelte";
 

@@ -8,7 +8,7 @@
 	as in Settings, is a smooth scroll unless motion is reduced.
 -->
 <script lang="ts">
-	import { cn } from '#lib/components/ui/utils.ts';
+	import { cn } from '@epicenter/ui';
 	import type { Snippet } from 'svelte';
 	import PageHeader from './PageHeader.svelte';
 

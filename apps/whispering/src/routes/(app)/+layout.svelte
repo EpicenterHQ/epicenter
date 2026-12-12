@@ -9,9 +9,9 @@
 	clicked here; what became of a recording is never a toast.
 -->
 <script lang="ts">
+	import { Toaster } from '@epicenter/ui';
 	import { ConfirmationDialog } from '#lib/components/ui/confirmation-dialog/index.ts';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.ts';
-	import { Toaster } from '#lib/components/ui/sonner/index.ts';
 	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import { createQuery, QueryClientProvider } from '@tanstack/svelte-query';

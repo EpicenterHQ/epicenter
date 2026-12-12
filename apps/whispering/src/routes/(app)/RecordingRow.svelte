@@ -26,10 +26,8 @@
 </script>
 
 <script lang="ts">
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button, Spinner, cn } from '@epicenter/ui';
 	import { CopyButton } from '#lib/components/ui/copy-button/index.ts';
-	import { Spinner } from '#lib/components/ui/spinner/index.ts';
-	import { cn } from '#lib/components/ui/utils.ts';
 	import { formatDuration } from '#lib/feed.ts';
 	import { type Listed, showResult } from '#lib/result.ts';
 	import ToneIcon from '../ToneIcon.svelte';
@@ -103,7 +101,7 @@
 			{/if}
 			{noted.detail}
 			{#if noted.fix}
-				<Button variant="link" size="sm" class="ml-1 h-auto p-0 text-xs" href={noted.fix.href}>{noted.fix.label}</Button>
+				<Button variant="plain" class="ml-1 h-auto p-0 text-xs underline underline-offset-4" href={noted.fix.href}>{noted.fix.label}</Button>
 			{/if}
 		</p>
 	{/if}

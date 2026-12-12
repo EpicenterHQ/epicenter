@@ -6,7 +6,7 @@
 	opens in the file manager.
 -->
 <script lang="ts">
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@epicenter/ui';
 	import { confirmationDialog } from '#lib/components/ui/confirmation-dialog/index.ts';
 	import * as Select from '#lib/components/ui/select/index.ts';
 	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
@@ -103,6 +103,6 @@
 		</Select.Root>
 	</SettingsRow>
 	<SettingsRow label="The folder" description="Plain files you can open, copy and back up.">
-		<Button variant="outline" size="sm" onclick={reveal}><FolderOpenIcon /> Open the folder</Button>
+		<Button onclick={reveal}><FolderOpenIcon /> Open the folder</Button>
 	</SettingsRow>
 </SettingsSection>

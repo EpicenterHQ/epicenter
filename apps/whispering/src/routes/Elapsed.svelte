@@ -1,6 +1,6 @@
 <!-- The time since `since`, as `0:42`, ticking four times a second while shown. -->
 <script lang="ts">
-	import { cn } from '#lib/components/ui/utils.ts';
+	import { cn } from '@epicenter/ui';
 	import { formatDuration } from '#lib/feed.ts';
 
 	let { since, class: className }: { since: number; class?: string } = $props();
