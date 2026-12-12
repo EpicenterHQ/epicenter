@@ -72,6 +72,7 @@
 	--control-weight: 600;
 	--control-border: transparent;
 	--key-step: 4px;
+	--press-depth: 2px;
 	--font-sans:
 		"Geist Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
 		Roboto, sans-serif;

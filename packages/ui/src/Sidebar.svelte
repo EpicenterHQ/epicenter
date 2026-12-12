@@ -3,7 +3,7 @@
 	there is room, and a sheet that slides over the window from a `SidebarButton` when there is not. What is
 	beside it is the children, and is anything: a `Panes`, or an app's own layout. Neither knows the other.
 
-	`nav` is what it holds, usually compact `List`s of `Row`s under the app's name; it scrolls. `foot` stays
+	`nav` is what it holds, usually `List variant="nav"` groups of `Row`s under the app's name; it scrolls. `foot` stays
 	pinned under it. `label` names the region and the button. The column is 13.5rem wide unless
 	`--sidebar-width` says otherwise, and shows once the Sidebar itself is 64rem wide.
 

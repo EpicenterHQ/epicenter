@@ -4,7 +4,10 @@
 	`onsend`, and the app opens the next one.
 -->
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
+	import { defaultKeyboard } from './keyboard.js';
+
+	onMount(defaultKeyboard.listen);
 
 	let { label = 'Actions', end, children }: {
 		/** The bar's name to a screen reader. */

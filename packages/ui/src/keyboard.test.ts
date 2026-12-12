@@ -146,6 +146,68 @@ describe('keyboard', () => {
 		Object.assign(globalThis, prevGlobals);
 	});
 
+	test('importing controls leaves the window alone, and the last keyboard owner restores it', async () => {
+		const button = Object.assign(new FakeButton(), {
+			contains: (target: unknown) => target === button,
+		});
+		const clicks = new Set<(event: MouseEvent) => void>();
+		const keys = new Set<(event: KeyboardEvent) => void>();
+		const win = {
+			document: { activeElement: button },
+			addEventListener(
+				type: string,
+				fn: (event: MouseEvent | KeyboardEvent) => void,
+			) {
+				if (type === 'click') clicks.add(fn);
+				if (type === 'keydown') keys.add(fn);
+			},
+			removeEventListener(
+				type: string,
+				fn: (event: MouseEvent | KeyboardEvent) => void,
+			) {
+				if (type === 'click') clicks.delete(fn);
+				if (type === 'keydown') keys.delete(fn);
+			},
+		};
+		const previous = Object.getOwnPropertyDescriptor(globalThis, 'window');
+		Object.defineProperty(globalThis, 'window', {
+			configurable: true,
+			value: win,
+		});
+		cleanups.push(() => {
+			if (previous) Object.defineProperty(globalThis, 'window', previous);
+			else Reflect.deleteProperty(globalThis, 'window');
+		});
+
+		// Import a fresh module with a browser window already present.
+		const url = new URL('./keyboard.ts?browser', import.meta.url);
+		const { defaultKeyboard: keyboard }: typeof import('./keyboard.js') =
+			await import(url.href);
+		const overlay = keyboard.createOverlayScope();
+		const removeShortcut = overlay.register({ Escape: () => {} });
+		expect(keys.size).toBe(0);
+		expect(clicks.size).toBe(0);
+		const close = overlay.activate();
+		expect(keys.size).toBe(2);
+		close();
+		expect(keys.size).toBe(0);
+		expect(clicks.size).toBe(0);
+
+		removeShortcut();
+		const unmount = keyboard.listen();
+		const unregister = keyboard.register({ x: () => {} });
+		expect(keys.size).toBe(2);
+		expect(clicks.size).toBe(1);
+		unregister();
+		// A screen without bindings still blurs a button on pointer click.
+		for (const click of clicks)
+			click({ detail: 1, target: button } as unknown as MouseEvent);
+		expect(button.blurred).toBe(true);
+		unmount();
+		expect(keys.size).toBe(0);
+		expect(clicks.size).toBe(0);
+	});
+
 	test('parses flat key strings into bare, chord, global, and escape', () => {
 		expect(parseBindingKey('E')).toEqual({ kind: 'bare', key: 'e' });
 		expect(parseBindingKey('Space')).toEqual({ kind: 'bare', key: ' ' });

@@ -16,7 +16,6 @@
 		onCopy,
 		copyFn,
 		class: className,
-		tabindex = -1,
 		children,
 		...rest
 	}: CopyButtonProps = $props();
@@ -29,7 +28,6 @@
 	{...rest}
 	bind:ref
 	{variant}
-	{tabindex}
 	class={cn(!children && 'size-(--control-height) px-0', className)}
 	type="button"
 	name="copy"
@@ -55,7 +53,7 @@
 			{:else}
 				<CopyIcon tabindex={-1} />
 			{/if}
-			<span class="sr-only">Copy</span>
+			{#if !children}<span class="sr-only">Copy</span>{/if}
 		</div>
 	{/if}
 	{@render children?.()}

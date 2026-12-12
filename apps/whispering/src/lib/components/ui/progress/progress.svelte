@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Progress as ProgressPrimitive } from "bits-ui";
-	import { cn, type WithoutChildrenOrChild } from "../utils.js";
+	import { cn } from '@epicenter/ui';
 
 	let {
 		ref = $bindable(null),
@@ -8,7 +8,7 @@
 		max = 100,
 		value,
 		...restProps
-	}: WithoutChildrenOrChild<ProgressPrimitive.RootProps> = $props();
+	}: Omit<ProgressPrimitive.RootProps, 'children' | 'child'> = $props();
 </script>
 
 <ProgressPrimitive.Root

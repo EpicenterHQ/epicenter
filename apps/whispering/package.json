@@ -26,13 +26,10 @@
 		"@tauri-apps/cli": "catalog:",
 		"@types/bun": "catalog:",
 		"bits-ui": "catalog:",
-		"clsx": "^2.1.1",
 		"mode-watcher": "catalog:",
 		"svelte": "catalog:",
 		"svelte-check": "catalog:",
 		"svelte-sonner": "catalog:",
-		"tailwind-merge": "^3.7.3",
-		"tailwind-variants": "^4.1.0",
 		"tailwindcss": "catalog:",
 		"typescript": "catalog:",
 		"vite": "catalog:"

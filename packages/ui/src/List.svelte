@@ -13,15 +13,17 @@
 	Mail's j and k do. `bind:ticked` turns ticking on (x, shift-click, Escape). `more` loads more rows.
 -->
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { onMount, setContext, type Snippet } from 'svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
-	import { setContext } from 'svelte';
 	import Button from './Button.svelte';
 	import { createCursor } from './cursor.svelte.js';
+	import { defaultKeyboard } from './keyboard.js';
 	import { useKeyboard } from './keyboard.svelte.js';
 	import { listContextKey, type ListContext, type ListVariant } from './list-context.js';
 	import Spinner from './Spinner.svelte';
 	import { tick, tickKey as keyTicks } from './ticking.js';
+
+	onMount(defaultKeyboard.listen);
 
 	let {
 		variant = 'default',

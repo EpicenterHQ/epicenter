@@ -1,5 +1,5 @@
 <!--
-	What a conversation is about, in a line, at the top of its Stream: the summary an agent prepared.
+	What a conversation is about, in a line, at the top of its Thread: the summary an agent prepared.
 	`label` names it; the words are the children.
 -->
 <script lang="ts">

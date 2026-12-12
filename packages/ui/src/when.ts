@@ -1,5 +1,5 @@
 /**
- * How an Entry or a Row says when it was. An app hands over the timestamp it has, an ISO string, a number of
+ * How a Message, Post or Row says when it was. An app hands over the timestamp it has, an ISO string, a number of
  * milliseconds or a Date, and the part picks the words: a clock in a conversation, how long ago in a feed,
  * and the short form in a row's corner. Words that are not a timestamp, such as "Yesterday", are shown as
  * they are.

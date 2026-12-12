@@ -44,7 +44,12 @@
 	{id}
 	class="min-w-24"
 	aria-label={reading ? 'Press the new shortcut' : `Change shortcut${keys ? `, now ${shortcutLabel(keys, isMac())}` : ''}`}
-	onclick={() => (reading = !reading)}
+	onclick={(event) => {
+		// Keep this click local. Safari also needs explicit focus for blur to cancel capture.
+		event.stopPropagation();
+		event.currentTarget.focus();
+		reading = !reading;
+	}}
 	onblur={() => (reading = false)}
 >
 	{#if reading}

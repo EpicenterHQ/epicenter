@@ -1,7 +1,7 @@
 /*
   Quiet product surface: 32px controls, 6px/8px corners, 500 weight, flat hairline buttons,
   1px bordered inputs, neutral grey selection, and a deep 0.129 dark scale.
-  Import after @epicenter/ui/theme.css.
+  Import after @epicenter/ui/theme.css or @epicenter/ui/app.css.
 */
 :root {
 	--radius: 0.5rem;
@@ -11,9 +11,10 @@
 	--control-fill: var(--well);
 	--control-border: var(--hollow-edge);
 	--key-step: 0px;
+	--press-depth: 0px;
 	--selected: var(--secondary);
-	--field-shadow: inset 0 0 0 1px var(--edge);
-	--field-filled-shadow: inset 0 0 0 1px var(--edge);
+	--field-shadow-shape: inset 0 0 0 1px;
+	--field-filled-shadow-shape: var(--field-shadow-shape);
 	--groove-shadow: inset 0 0 0 1px var(--control-border);
 }
 
@@ -28,4 +29,42 @@
 	--ring: oklch(0.551 calc(0.027 * var(--tint, 1)) var(--hue, 264));
 	--hollow-edge: oklch(1 0 0 / 15%);
 	--well: oklch(1 0 0 / 4.5%);
+}
+
+@theme inline {
+	--radius-sm: calc(var(--radius) - 4px);
+	--radius-md: calc(var(--radius) - 2px);
+}
+
+@layer components {
+	/* With no step underneath, the face carries the primary colour. */
+	.key {
+		--face: var(--primary);
+		--ink: var(--primary-foreground);
+	}
+	@media (hover: hover) {
+		.key:not(:disabled, [aria-disabled="true"]):hover {
+			--face: color-mix(in oklab, var(--primary), var(--primary-foreground) 8%);
+		}
+	}
+	.key:not(:disabled, [aria-disabled="true"]):active {
+		--face: color-mix(in oklab, var(--primary), var(--primary-foreground) 16%);
+	}
+
+	.field,
+	[data-slot="select-item"] {
+		@apply text-sm;
+	}
+
+	/* A zero flex basis collapses an auto-height dialog to its padding in WebKit. */
+	.dialog-body {
+		flex-basis: auto;
+	}
+
+	.row[data-ticked] {
+		background: color-mix(in oklab, var(--selected) 60%, transparent);
+	}
+	.row[data-current][data-ticked] {
+		background: color-mix(in oklab, var(--selected), var(--foreground) 6%);
+	}
 }

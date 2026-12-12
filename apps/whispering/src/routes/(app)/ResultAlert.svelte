@@ -6,7 +6,6 @@
 -->
 <script lang="ts">
 	import { Button, IconButton, cn } from '@epicenter/ui';
-	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import XIcon from '@lucide/svelte/icons/x';
 	import type { Shown } from '#lib/result.ts';
 	import ToneIcon from '../ToneIcon.svelte';
@@ -25,40 +24,28 @@
 
 	/** Whether there is a fix or Dismiss to hold at the end. */
 	const acts = $derived(shown.fix !== undefined || ondismiss !== undefined);
-
-	const VARIANT = {
-		busy: 'default',
-		good: 'success',
-		warn: 'warning',
-		bad: 'destructive',
-	} satisfies Record<Shown['tone'], Alert.AlertVariant>;
 </script>
 
-<!--
-	The fix and Dismiss take a column of their own, as wide as they are, so
-	no words run under them: the primitive keeps 72px for its action, which
-	holds a small button and not "Set up transcription" beside Dismiss.
--->
-<Alert.Root
-	variant={VARIANT[shown.tone]}
+<div
 	role={shown.tone === 'bad' ? 'alert' : 'status'}
 	class={cn(
-		// The icon sits at the middle of the words, whether they are one line or two.
-		'*:[svg]:translate-y-0 *:[svg]:self-center',
-		acts && 'has-[>svg]:grid-cols-[auto_1fr_auto] has-data-[slot=alert-action]:pr-3',
-		banner && 'rounded-none border-0 border-b py-2',
+		'grid w-full grid-cols-[auto_minmax(0,1fr)] gap-x-2.5 gap-y-0.5 bg-card px-4 text-left text-sm text-card-foreground',
+		acts && 'grid-cols-[auto_minmax(0,1fr)_auto] pr-3',
+		banner ? 'border-b py-2' : 'rounded-lg border py-3',
 	)}
 >
-	<ToneIcon tone={shown.tone} />
-	<Alert.Title>{shown.label}</Alert.Title>
+	<ToneIcon tone={shown.tone} class="row-span-2 size-4 self-center" />
+	<div class="col-start-2 font-medium">{shown.label}</div>
 	{#if shown.detail}
-		<!-- The banner is two lines at most: a reason from outside that runs longer is cut, and whole on hover. -->
-		<Alert.Description class={cn('col-start-2', banner && 'truncate')} title={banner ? shown.detail : undefined}>
+		<div
+			class={cn('col-start-2 text-muted-foreground', banner ? 'truncate' : 'text-balance md:text-pretty')}
+			title={banner ? shown.detail : undefined}
+		>
 			{shown.detail}
-		</Alert.Description>
+		</div>
 	{/if}
 	{#if acts}
-		<Alert.Action class="static col-start-3 row-span-2 row-start-1 flex items-center gap-1 self-center">
+		<div class="col-start-3 row-span-2 row-start-1 flex items-center gap-1 self-center">
 			{#if shown.fix}
 				<Button href={shown.fix.href}>{shown.fix.label}</Button>
 			{/if}
@@ -67,6 +54,6 @@
 					<XIcon />
 				</IconButton>
 			{/if}
-		</Alert.Action>
+		</div>
 	{/if}
-</Alert.Root>
+</div>
