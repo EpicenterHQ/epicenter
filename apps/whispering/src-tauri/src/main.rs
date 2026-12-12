@@ -12,15 +12,13 @@
 //! recording to the worker, which finishes
 //! it here (`worker.rs`), one at a time and oldest first: it transcribes with the
 //! person's server (`servers.rs`, the API key from the Keychain in
-//! `keys.rs`) or a model on this computer (`local.rs`), applies the
-//! dictionary (`dictionary.rs`), cleans up (`cleanup.rs`), delivers, writes
+//! `keys.rs`) or a model on this computer (`local.rs`), cleans up
+//! (`cleanup.rs`), applies the dictionary (`dictionary.rs`), delivers, writes
 //! the note into `recordings/` and moves the audio in beside it. The settings are defined,
 //! read and written here and nowhere else (`settings.rs`). The global shortcuts they
 //! name are held here too, and reach the microphone from any app (`shortcuts.rs`). What dictation
 //! still needs is worked out here, for the window and for a hidden start (`needs.rs`). A second, small window floats the
-//! pill over every app while a recording is under way (`pill.rs`). An audio
-//! file named by its absolute path (`audio.rs`) is transcribed by the same
-//! worker for the `whispering` command. From a terminal, the same
+//! pill over every app while a recording is under way (`pill.rs`). From a terminal, the same
 //! program runs an action in the open app and prints its answer (`cli.rs`),
 //! through a socket file Rust answers itself (`outside.rs`), whatever the
 //! windows are doing.
@@ -28,7 +26,6 @@
 // Keeps a console window from opening beside the app in a Windows release build.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod audio;
 mod autostart;
 mod cleanup;
 mod cli;
@@ -63,9 +60,7 @@ fn main() {
     let identifier = &context.config().identifier;
     match cli::parse(std::env::args().skip(1)) {
         Ok(cli::Asked::App) => {}
-        Ok(cli::Asked::Call { action, input }) => {
-            std::process::exit(cli::call(identifier, &action, input.as_deref()))
-        }
+        Ok(cli::Asked::Call(action)) => std::process::exit(cli::call(identifier, &action)),
         Err(message) => {
             eprintln!("{message}");
             std::process::exit(2)
@@ -84,7 +79,9 @@ fn main() {
     let builder = builder.plugin(tauri_nspanel::init());
     let app = builder
         // First, so a second launch stops before anything else starts.
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| main_show(app.clone(), None)))
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            main_show(app.clone(), None)
+        }))
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(
@@ -126,16 +123,11 @@ fn main() {
             if starts_hidden() {
                 needs::show_if_any(app.handle());
             }
-            let engine = microphone::start(app.handle(), worker.clone(), shortcuts)?;
+            let engine = microphone::start(app.handle(), worker, shortcuts)?;
             app.manage(engine.clone());
             // The app is no worse for a socket that cannot be bound: only
             // the `whispering` command goes without.
-            let calls = outside::Calls {
-                engine,
-                worker,
-                data,
-            };
-            if let Err(why) = outside::open(&app.config().identifier, calls) {
+            if let Err(why) = outside::open(&app.config().identifier, engine) {
                 log::warn!("The whispering command cannot reach this app: {why}");
             }
             pill::open(app.handle())

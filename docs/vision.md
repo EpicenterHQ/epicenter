@@ -232,8 +232,7 @@ author's apps and do not ship here.
 - **A voice reply from the phone.** You record a reply in an app's UI. Its
   action hands the audio to a speech program installed on your computer, run
   as a command with the file's path, and reads the text it prints. Handy does
-  this today; Whispering's command line can transcribe a file, and the switch to it is next
-  ([the backlog](../BACKLOG.md#whispering-as-a-transcription-engine)).
+  this today. Whispering handles its own dictation independently.
 
 ## The pieces
 

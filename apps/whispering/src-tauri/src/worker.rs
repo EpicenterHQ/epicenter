@@ -13,8 +13,8 @@
 //! A recording the microphone has stopped is renamed from its recording
 //! name to `<id>.webm` (`Worker::hand_over`, from `microphone.rs`), and the
 //! worker is nudged. It takes the oldest `<id>.webm` in `working/` (an id
-//! starts with its time), transcribes it with the dictionary's hints and
-//! replacements, cleans it up, puts the text on the clipboard and pastes it
+//! starts with its time), transcribes it with dictionary hints, cleans it up,
+//! applies replacements, puts the text on the clipboard and pastes it
 //! when that is asked for and allowed, then writes the note `<id>.md` with
 //! the outcome in `recordings/` and moves the audio in beside it. What it
 //! is doing meanwhile (transcribing, cleaning up) is said to the windows
@@ -47,11 +47,11 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_epicenter_recorder::EndedReason;
-use tokio::sync::{mpsc, oneshot};
+use tauri_plugin_epicenter_transcription::TranscriptionError;
+use tokio::sync::mpsc;
 
-use crate::audio::AudioSource;
 use crate::cleanup::{self, Cleanup};
-use crate::dictionary::Transcript;
+use crate::dictionary::Dictionary;
 use crate::recordings::{self, Listed, Problem, Recording};
 use crate::settings::{Settings, Transcriber};
 use crate::{files, keys, local, paste, servers};
@@ -147,19 +147,25 @@ impl From<servers::ServerError> for Unheard {
     }
 }
 
-impl From<local::LocalError> for Unheard {
-    fn from(error: local::LocalError) -> Self {
+impl Unheard {
+    pub fn failed(message: String) -> Self {
+        Self {
+            problem: Problem::NotTranscribed,
+            message,
+        }
+    }
+}
+
+impl From<TranscriptionError> for Unheard {
+    fn from(error: TranscriptionError) -> Self {
         match error {
-            local::LocalError::ModelMissing { message } => Self {
+            TranscriptionError::ModelUnavailable { message } => Self {
                 problem: Problem::NoModel,
                 message,
             },
-            local::LocalError::NoAudio { message } | local::LocalError::Failed { message } => {
-                Self {
-                    problem: Problem::NotTranscribed,
-                    message,
-                }
-            }
+            TranscriptionError::AudioReadError { message }
+            | TranscriptionError::ModelLoadError { message }
+            | TranscriptionError::TranscriptionError { message } => Self::failed(message),
         }
     }
 }
@@ -186,13 +192,6 @@ pub enum Work {
     Ride(Job),
     /// Look in `working/`: a recording was handed over or taken back.
     Nudge,
-    /// The text of an audio file, for the `whispering` command: transcribed
-    /// and cleaned up, never saved, copied or pasted.
-    File {
-        path: String,
-        settings: Result<Settings, String>,
-        reply: oneshot::Sender<Result<String, String>>,
-    },
 }
 
 /// Tells the windows the folders changed, with the step when it is one.
@@ -200,6 +199,7 @@ type Tell = Box<dyn Fn(Option<RecordingChanged>) + Send + Sync>;
 
 /// `recordings/` and `working/`. Every change tells the windows.
 pub struct Folder {
+    data: PathBuf,
     recordings: PathBuf,
     working: PathBuf,
     tell: Tell,
@@ -218,6 +218,7 @@ impl Folder {
     /// The folders in `data`, the app's data directory.
     pub fn new(data: &Path, tell: Tell) -> Self {
         Self {
+            data: data.to_path_buf(),
             recordings: data.join(files::RECORDINGS),
             working: data.join(files::WORKING),
             tell,
@@ -306,7 +307,9 @@ impl Folder {
                     Self::audio(&self.recordings, id),
                 )
             })
-            .map_err(|error| format!("The audio of {id} could not be moved into the list: {error}"));
+            .map_err(|error| {
+                format!("The audio of {id} could not be moved into the list: {error}")
+            });
         self.said(id, Step::Ended(recording.clone()));
         moved
     }
@@ -347,7 +350,9 @@ impl Folder {
             }
             match std::fs::rename(entry.path(), Self::audio(&self.recordings, id)) {
                 Ok(()) => kept.push(id.to_string()),
-                Err(error) => log::warn!("Recording {id} could not be moved into the list: {error}"),
+                Err(error) => {
+                    log::warn!("Recording {id} could not be moved into the list: {error}")
+                }
             }
         }
         Ok(kept)
@@ -442,15 +447,22 @@ pub enum Delivered {
 /// for the servers, the clipboard, the keyboard, the window and the
 /// settings file.
 pub trait Hands: Send + Sync + 'static {
-    /// The transcript of `source` from `with`, in `language` when one is set.
+    /// The raw text of a recording from `with`, in `language` when one is set.
     fn transcribe(
         &self,
-        source: AudioSource,
+        id: &str,
+        audio: Vec<u8>,
+        dictionary: &Dictionary,
         with: Transcriber,
         language: Option<String>,
-    ) -> impl Future<Output = Result<Transcript, Unheard>> + Send;
+    ) -> impl Future<Output = Result<String, Unheard>> + Send;
     /// `text` cleaned up as `settings` say.
-    fn clean(&self, settings: Settings, text: String) -> impl Future<Output = Cleanup> + Send;
+    fn clean(
+        &self,
+        settings: Settings,
+        text: String,
+        hints: Option<String>,
+    ) -> impl Future<Output = Cleanup> + Send;
     /// Put `text` on the clipboard, or say why it could not; then, when
     /// `may_paste` and Whispering's own window is not in front, press the
     /// paste keys.
@@ -493,7 +505,7 @@ pub async fn run<H: Hands>(
                 // A job is sent before its rename: with the file found, it
                 // is in the channel by now, if it has one.
                 while let Ok(sent) = work.try_recv() {
-                    take(&hands, &mut riding, sent).await;
+                    take(&mut riding, sent);
                 }
                 let job = riding
                     .remove(&id)
@@ -509,28 +521,15 @@ pub async fn run<H: Hands>(
         }
         match work.recv().await {
             None => break,
-            Some(sent) => take(&hands, &mut riding, sent).await,
+            Some(sent) => take(&mut riding, sent),
         }
     }
 }
 
-/// Take what came down the channel: keep a job until its recording is
-/// taken, and answer a file's text.
-async fn take<H: Hands>(hands: &Arc<H>, riding: &mut HashMap<String, Job>, work: Work) {
-    match work {
-        Work::Ride(job) => drop(riding.insert(job.id.clone(), job)),
-        Work::Nudge => {}
-        Work::File {
-            path,
-            settings,
-            reply,
-        } => {
-            // A step that panics answers so, and the worker goes on.
-            let text = tauri::async_runtime::spawn(file_text(hands.clone(), path, settings))
-                .await
-                .unwrap_or_else(|error| Err(format!("Transcription stopped: {error}")));
-            let _ = reply.send(text);
-        }
+/// Keep a job until its recording appears in working/.
+fn take(riding: &mut HashMap<String, Job>, work: Work) {
+    if let Work::Ride(job) = work {
+        riding.insert(job.id.clone(), job);
     }
 }
 
@@ -588,18 +587,20 @@ async fn settle<H: Hands>(folder: &Arc<Folder>, hands: &Arc<H>, job: Job) -> Res
     folder.file_away(&id, &recording, text.as_deref())
 }
 
-/// The transcript of `source` from what the settings choose, in their
-/// language; None when neither a model on this computer nor a server is
-/// set up.
-async fn hear<H: Hands>(
-    hands: &H,
-    settings: &Settings,
-    source: AudioSource,
-) -> Option<Result<Transcript, Unheard>> {
-    let transcriber = settings.transcriber()?;
-    let language =
-        Some(settings.transcription_language.clone()).filter(|language| !language.is_empty());
-    Some(hands.transcribe(source, transcriber, language).await)
+/// Only the worker reads audio for inference. A retry and crash recovery
+/// both put the recording back in the same working folder.
+fn read_recording(folder: &Folder, id: &str) -> Result<(Vec<u8>, Dictionary), String> {
+    if !recordings::is_id(id) {
+        return Err(format!("{id:?} is not a recording"));
+    }
+    let audio = std::fs::read(Folder::audio(&folder.working, id)).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            "This recording's audio is gone.".to_string()
+        } else {
+            format!("This recording's audio could not be read: {error}")
+        }
+    })?;
+    Ok((audio, Dictionary::read(&folder.data)))
 }
 
 /// Transcribe the recording, clean up its text and deliver it: how it
@@ -628,8 +629,7 @@ async fn finish<H: Hands>(
             return (failed, None);
         }
     };
-    let source = AudioSource::Recording { id: id.clone() };
-    let Some(heard) = hear(&*hands, &settings, source).await else {
+    let Some(transcriber) = settings.transcriber() else {
         let kept = Recording::Kept {
             duration_ms,
             problem: ended.map_or(Problem::NoTranscriber, Problem::from),
@@ -637,8 +637,30 @@ async fn finish<H: Hands>(
         };
         return (kept, None);
     };
-    let Transcript { original, text } = match heard {
-        Ok(transcript) => transcript,
+    let reading = {
+        let folder = folder.clone();
+        let id = id.clone();
+        files::blocking(move || read_recording(&folder, &id)).await
+    };
+    let (audio, dictionary) = match reading {
+        Ok(input) => input,
+        Err(reason) => {
+            return (
+                Recording::Failed {
+                    duration_ms,
+                    problem: Problem::NotTranscribed,
+                    reason,
+                },
+                None,
+            )
+        }
+    };
+    let language = Some(settings.transcription_language.clone()).filter(|s| !s.is_empty());
+    let original = match hands
+        .transcribe(&id, audio, &dictionary, transcriber, language)
+        .await
+    {
+        Ok(text) => text,
         Err(Unheard { problem, message }) => {
             let failed = Recording::Failed {
                 duration_ms,
@@ -657,15 +679,19 @@ async fn finish<H: Hands>(
         return (kept, None);
     }
 
-    if cleanup::will_clean(&settings, &text) {
+    if cleanup::will_clean(&settings, &original) {
         folder.step(&id, Progress::Cleaning { duration_ms });
     }
     let may_paste = settings.output_paste;
-    let (text, not_cleaned) = match hands.clean(settings, text.clone()).await {
+    let cleaned = hands
+        .clean(settings, original.clone(), dictionary.hint_prompt())
+        .await;
+    let (chosen, not_cleaned) = match &cleaned {
         Cleanup::Cleaned { text } => (text, None),
-        Cleanup::Skipped => (text, None),
-        Cleanup::NotCleaned { reason } => (text, Some(reason)),
+        Cleanup::Skipped => (&original, None),
+        Cleanup::NotCleaned { reason } => (&original, Some(reason.clone())),
     };
+    let text = dictionary.replace(chosen);
     // Once the new text comes back it replaces the old, whatever comes after.
     let recording = match hands.deliver(&text, may_paste).await {
         Ok(went) => delivered(duration_ms, ended, &original, &text, not_cleaned, went),
@@ -712,28 +738,6 @@ fn delivered(
         problem,
         reason,
     }
-}
-
-/// The text of the audio file at `path`, transcribed and cleaned up as
-/// `settings` say; empty when no speech was heard, and without cleanup
-/// when cleanup could not improve it.
-async fn file_text<H: Hands>(
-    hands: Arc<H>,
-    path: String,
-    settings: Result<Settings, String>,
-) -> Result<String, String> {
-    let settings = settings?;
-    let heard = hear(&*hands, &settings, AudioSource::File { path })
-        .await
-        .ok_or_else(|| "No transcription server is set.".to_string())?
-        .map_err(|unheard| unheard.message)?;
-    if heard.original.is_empty() {
-        return Ok(String::new());
-    }
-    Ok(match hands.clean(settings, heard.text.clone()).await {
-        Cleanup::Cleaned { text } => text,
-        _ => heard.text,
-    })
 }
 
 /// The worker as the app holds it: the folder and the channel that nudges it.
@@ -831,33 +835,11 @@ impl Worker {
             }
             // A press a moment earlier moved it: the worker has it.
             Err(_) if folder.busy(id) => Ok(()),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                Err(NO_AUDIO.to_string())
-            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(NO_AUDIO.to_string()),
             Err(error) => Err(format!(
                 "The recording could not be taken back to transcribe: {error}"
             )),
         }
-    }
-
-    /// The text of the audio file at `path`, an absolute one, transcribed
-    /// and cleaned up as a recording is, once the worker is free. Empty
-    /// when no speech was heard. It saves, copies and pastes nothing.
-    /// `settings` are the ones read now.
-    pub async fn text_of(
-        &self,
-        path: String,
-        settings: Result<Settings, String>,
-    ) -> Result<String, String> {
-        let stopped = || "Whispering's worker has stopped.".to_string();
-        let (reply, answer) = oneshot::channel();
-        let file = Work::File {
-            path,
-            settings,
-            reply,
-        };
-        self.work.send(file).map_err(|_| stopped())?;
-        answer.await.map_err(|_| stopped())?
     }
 }
 
@@ -871,33 +853,50 @@ struct Desktop<R: Runtime> {
 impl<R: Runtime> Hands for Desktop<R> {
     fn transcribe(
         &self,
-        source: AudioSource,
+        _id: &str,
+        audio: Vec<u8>,
+        dictionary: &Dictionary,
         with: Transcriber,
         language: Option<String>,
-    ) -> impl Future<Output = Result<Transcript, Unheard>> + Send {
+    ) -> impl Future<Output = Result<String, Unheard>> + Send {
         let app = self.app.clone();
         async move {
             match with {
                 // No timeout: a model running here cannot be stopped part way,
                 // and the next recording waits for it.
                 Transcriber::Local { model } => {
-                    local::transcribe_local(app, source, model, language)
-                        .await
-                        .map_err(Unheard::from)
+                    local::transcribe_local(
+                        app,
+                        audio,
+                        dictionary.terms().to_vec(),
+                        model,
+                        language,
+                    )
+                    .await
                 }
                 // The request has its own timeout (`servers::TIMEOUT`).
-                Transcriber::Server { base_url, model } => {
-                    servers::transcribe(app, source, base_url, model, language)
-                        .await
-                        .map_err(Unheard::from)
-                }
+                Transcriber::Server { base_url, model } => servers::transcribe(
+                    app,
+                    audio,
+                    dictionary.hint_prompt(),
+                    base_url,
+                    model,
+                    language,
+                )
+                .await
+                .map_err(Unheard::from),
             }
         }
     }
 
-    fn clean(&self, settings: Settings, text: String) -> impl Future<Output = Cleanup> + Send {
+    fn clean(
+        &self,
+        settings: Settings,
+        text: String,
+        hints: Option<String>,
+    ) -> impl Future<Output = Cleanup> + Send {
         let app = self.app.clone();
-        cleanup::clean_with(self.data.clone(), settings, text, move |base_url| {
+        cleanup::clean_with(self.data.clone(), settings, text, hints, move |base_url| {
             keys::read(&app, base_url)
         })
     }
@@ -1072,13 +1071,13 @@ pub(crate) mod tests {
     const ANCIENT: &str = "1970-01-02T00-00-00-000Z-ancient1";
 
     /// What the fake does when asked to transcribe one source.
-    type Step = Arc<dyn Fn() -> Result<Transcript, Unheard> + Send + Sync>;
+    type Step = Arc<dyn Fn() -> Result<String, Unheard> + Send + Sync>;
 
     /// The worker's hands, standing in for the servers, clipboard, window
     /// and settings file.
     #[derive(Default)]
     pub(crate) struct Fake {
-        /// What each recording or file is heard as; `SAID` by default.
+        /// What each recording is heard as; `SAID` by default.
         heard: Mutex<HashMap<String, Step>>,
         /// How long each transcription takes.
         slow: Mutex<HashMap<String, Duration>>,
@@ -1097,7 +1096,7 @@ pub(crate) mod tests {
         pub(crate) fn hear(
             &self,
             source: &str,
-            step: impl Fn() -> Result<Transcript, Unheard> + Send + Sync + 'static,
+            step: impl Fn() -> Result<String, Unheard> + Send + Sync + 'static,
         ) {
             self.heard
                 .lock()
@@ -1126,28 +1125,23 @@ pub(crate) mod tests {
         }
     }
 
-    fn said(text: &str) -> Result<Transcript, Unheard> {
-        Ok(Transcript {
-            original: text.to_string(),
-            text: text.to_string(),
-        })
+    fn said(text: &str) -> Result<String, Unheard> {
+        Ok(text.to_string())
     }
 
     impl Hands for Fake {
         fn transcribe(
             &self,
-            source: AudioSource,
+            key: &str,
+            _audio: Vec<u8>,
+            _dictionary: &Dictionary,
             _with: Transcriber,
             _language: Option<String>,
-        ) -> impl Future<Output = Result<Transcript, Unheard>> + Send {
-            let key = match source {
-                AudioSource::Recording { id } => id,
-                AudioSource::File { path } => path,
-            };
+        ) -> impl Future<Output = Result<String, Unheard>> + Send {
             self.note(format!("transcribe {key}"));
-            let slow = self.slow.lock().unwrap().get(&key).copied();
+            let slow = self.slow.lock().unwrap().get(key).copied();
             // Taken out of the lock first, so a step that panics poisons nothing.
-            let step = self.heard.lock().unwrap().get(&key).cloned();
+            let step = self.heard.lock().unwrap().get(key).cloned();
             let heard = step.map_or_else(|| said(SAID), |step| step());
             async move {
                 if let Some(slow) = slow {
@@ -1161,6 +1155,7 @@ pub(crate) mod tests {
             &self,
             _settings: Settings,
             _text: String,
+            _hints: Option<String>,
         ) -> impl Future<Output = Cleanup> + Send {
             let cleaned = self
                 .cleaned
@@ -1293,7 +1288,6 @@ pub(crate) mod tests {
                 .map(|work| match work {
                     Work::Ride(job) => format!("ride {}", job.id),
                     Work::Nudge => "nudge".to_string(),
-                    Work::File { path, .. } => format!("file {path}"),
                 })
                 .collect();
             for work in held {
@@ -1329,16 +1323,6 @@ pub(crate) mod tests {
         fn finish(&self, job: Job) {
             self.hand_over(job).unwrap();
             self.run(vec![]);
-        }
-
-        fn file_text(&self, path: &str, settings: Settings) -> Result<String, String> {
-            let (reply, answer) = oneshot::channel();
-            self.run(vec![Work::File {
-                path: path.into(),
-                settings: Ok(settings),
-                reply,
-            }]);
-            answer.blocking_recv().unwrap()
         }
     }
 
@@ -1521,7 +1505,6 @@ pub(crate) mod tests {
 
     #[test]
     fn server_and_local_errors_name_what_settings_can_repair() {
-        use crate::local::LocalError;
         use crate::servers::ServerError;
         let message = || "said".to_string();
         let problem = |unheard: Unheard| unheard.problem;
@@ -1534,11 +1517,11 @@ pub(crate) mod tests {
             Problem::NotTranscribed
         );
         assert_eq!(
-            problem(LocalError::ModelMissing { message: message() }.into()),
+            problem(TranscriptionError::ModelUnavailable { message: message() }.into()),
             Problem::NoModel
         );
         assert_eq!(
-            Unheard::from(LocalError::Failed { message: message() }),
+            Unheard::from(TranscriptionError::ModelLoadError { message: message() }),
             Unheard {
                 problem: Problem::NotTranscribed,
                 message: message()
@@ -1643,18 +1626,33 @@ pub(crate) mod tests {
         let not_cleaned = || Cleanup::NotCleaned {
             reason: "Cleanup answered like a chat.".into(),
         };
-        let cases: [(&str, Option<fn() -> Cleanup>, Option<Result<Delivered, String>>, Recording); 3] = [
+        let cases: [(
+            &str,
+            Option<fn() -> Cleanup>,
+            Option<Result<Delivered, String>>,
+            Recording,
+        ); 3] = [
             (
                 "a paste that cannot land",
                 None,
-                Some(Ok(Delivered::NotPasted("macOS has not allowed pasting.".into()))),
-                copied(None, Some(Problem::NotPasted), Some("macOS has not allowed pasting.")),
+                Some(Ok(Delivered::NotPasted(
+                    "macOS has not allowed pasting.".into(),
+                ))),
+                copied(
+                    None,
+                    Some(Problem::NotPasted),
+                    Some("macOS has not allowed pasting."),
+                ),
             ),
             (
                 "cleanup that could not clean",
                 Some(not_cleaned),
                 None,
-                copied(None, Some(Problem::NotCleaned), Some("Cleanup answered like a chat.")),
+                copied(
+                    None,
+                    Some(Problem::NotCleaned),
+                    Some("Cleanup answered like a chat."),
+                ),
             ),
             (
                 "a clipboard that refuses",
@@ -1681,8 +1679,20 @@ pub(crate) mod tests {
     #[test]
     fn audio_with_nothing_to_transcribe_with_or_nothing_said_is_kept_and_why() {
         let cases = [
-            ("no transcriber", no_transcriber(), None, SAID, Problem::NoTranscriber),
-            ("nothing said", Settings::default(), None, "", Problem::NoSpeech),
+            (
+                "no transcriber",
+                no_transcriber(),
+                None,
+                SAID,
+                Problem::NoTranscriber,
+            ),
+            (
+                "nothing said",
+                Settings::default(),
+                None,
+                "",
+                Problem::NoSpeech,
+            ),
             (
                 "a microphone that ended with nothing said",
                 Settings::default(),
@@ -1726,13 +1736,6 @@ pub(crate) mod tests {
                 reason: unreadable.into()
             }
         );
-        let (reply, answer) = oneshot::channel();
-        world.run(vec![Work::File {
-            path: "/tmp/talk.m4a".into(),
-            settings: Err(unreadable.into()),
-            reply,
-        }]);
-        assert_eq!(answer.blocking_recv().unwrap(), Err(unreadable.into()));
         assert_eq!(world.hands.steps(), Vec::<String>::new());
     }
 
@@ -1747,31 +1750,6 @@ pub(crate) mod tests {
             "{recording:?}"
         );
         assert_eq!(world.files(), ["recordings/a.md", "recordings/a.webm"]);
-    }
-
-    #[test]
-    fn a_file_that_panics_answers_so_and_the_worker_goes_on() {
-        let world = world();
-        world
-            .hands
-            .hear("/tmp/broken.wav", || panic!("the decoder crashed"));
-        let (first, first_text) = oneshot::channel();
-        let (second, second_text) = oneshot::channel();
-        world.run(vec![
-            Work::File {
-                path: "/tmp/broken.wav".into(),
-                settings: Ok(Settings::default()),
-                reply: first,
-            },
-            Work::File {
-                path: "/tmp/talk.m4a".into(),
-                settings: Ok(Settings::default()),
-                reply: second,
-            },
-        ]);
-        let broken = first_text.blocking_recv().unwrap().unwrap_err();
-        assert!(broken.starts_with("Transcription stopped"), "{broken}");
-        assert_eq!(second_text.blocking_recv().unwrap(), Ok(SAID.into()));
     }
 
     /// A saved recording `id` with audio and a note that says `recording`
@@ -1836,7 +1814,10 @@ pub(crate) mod tests {
         );
         assert_eq!(world.folder.delete(ANCIENT), Err(BUSY.into()));
         assert_eq!(world.folder.delete_older(1, 10 * DAY), Ok(vec![]));
-        let both = [format!("recordings/{ANCIENT}.md"), format!("working/{ANCIENT}.webm")];
+        let both = [
+            format!("recordings/{ANCIENT}.md"),
+            format!("working/{ANCIENT}.webm"),
+        ];
         assert_eq!(world.files(), both);
 
         world.run(vec![]);
@@ -1861,7 +1842,10 @@ pub(crate) mod tests {
         again(&world, "a", &copied(None, None, None), "the old text");
         set(&world, Ok(no_transcriber()));
         world.run(vec![]);
-        assert_eq!(world.hands.steps(), ["transcribe a", &format!("deliver {SAID}")]);
+        assert_eq!(
+            world.hands.steps(),
+            ["transcribe a", &format!("deliver {SAID}")]
+        );
     }
 
     #[test]
@@ -2169,30 +2153,49 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_files_text_is_transcribed_and_cleaned_and_goes_nowhere() {
+    fn one_dictionary_pass_after_cleanup_or_fallback() {
+        let cases: [(fn() -> Cleanup, &str); 3] = [
+            (|| Cleanup::Skipped, "beta original"),
+            (
+                || Cleanup::NotCleaned {
+                    reason: "offline".into(),
+                },
+                "beta original",
+            ),
+            (
+                || Cleanup::Cleaned {
+                    text: "alpha cleaned".into(),
+                },
+                "beta cleaned",
+            ),
+        ];
+        for (cleanup, expected) in cases {
+            let world = world();
+            let path = world.folder.data.join("dictionary.txt");
+            std::fs::write(&path, "alpha -> beta\nbeta -> gamma").unwrap();
+            world.hands.hear("a", move || {
+                std::fs::write(&path, "alpha -> changed").unwrap();
+                said("alpha original")
+            });
+            *world.hands.cleaned.lock().unwrap() = Some(Box::new(cleanup));
+            world.finish(world.recorded("a"));
+            let (note, text) = world.note("a").unwrap();
+            assert_eq!(text, expected);
+            assert!(
+                matches!(note, Recording::Copied { original: Some(raw), .. } if raw == "alpha original")
+            );
+        }
+    }
+
+    #[test]
+    fn recording_reads_reject_paths_and_report_missing_audio() {
         let world = world();
-        let defaults = Settings::default;
+        assert!(read_recording(&world.folder, "../settings")
+            .unwrap_err()
+            .contains("not a recording"));
         assert_eq!(
-            world.file_text("/tmp/talk.m4a", defaults()),
-            Ok(SAID.into())
+            read_recording(&world.folder, "a").unwrap_err(),
+            "This recording's audio is gone."
         );
-        world.hands.hear("/tmp/silence.wav", || said(""));
-        assert_eq!(
-            world.file_text("/tmp/silence.wav", defaults()),
-            Ok(String::new())
-        );
-        *world.hands.cleaned.lock().unwrap() = Some(Box::new(|| Cleanup::Cleaned {
-            text: "Cleaned.".into(),
-        }));
-        assert_eq!(
-            world.file_text("/tmp/talk.m4a", defaults()),
-            Ok("Cleaned.".into())
-        );
-        assert_eq!(
-            world.file_text("/tmp/talk.m4a", no_transcriber()),
-            Err("No transcription server is set.".into())
-        );
-        assert!(world.hands.delivered_nothing());
-        assert!(world.files().is_empty());
     }
 }

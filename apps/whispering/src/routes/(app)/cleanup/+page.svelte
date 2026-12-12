@@ -218,9 +218,9 @@
 			rows={6}
 			placeholder={'Epicenter\nwhisper ring -> Whispering\num ->'}
 		>
-			One entry per line, used with or without cleanup. A word on its own is spelled as written.
-			<code>heard -> written</code> replaces what was transcribed, and <code>um -></code> with
-			nothing after the arrow deletes it.
+			One entry per line. A word on its own suggests a spelling.
+			<code>heard -> written</code> replaces words and <code>um -></code> deletes them.
+			Rules run once after optional cleanup. If enabled, cleanup receives the original transcript.
 		</TextFileEditor>
 
 		{#if saved}{@render modelForm()}{/if}
