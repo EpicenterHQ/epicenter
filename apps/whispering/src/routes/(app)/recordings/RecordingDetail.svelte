@@ -102,10 +102,10 @@
 		{#if recording.audio}
 			<div class="flex items-center gap-3 rounded-lg border py-1 ps-1 pe-3">
 				<IconButton label={playing ? 'Pause' : 'Play'} class="rounded-full" onclick={onplay}>
-					{#if playing}<PauseIcon />{:else}<PlayIcon />{/if}
+					{#if playing}<PauseIcon class="size-3.5 fill-current" />{:else}<PlayIcon class="size-3.5 translate-x-px fill-current" />{/if}
 				</IconButton>
 				<div class="h-1 flex-1 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Played" aria-valuenow={Math.round(progress * 100)}>
-					<div class="h-full bg-primary transition-[width] duration-200" style:width="{progress * 100}%"></div>
+					<div class="h-full bg-primary" style:width="{progress * 100}%"></div>
 				</div>
 				{#if durationMs}
 					<span class="text-xs text-muted-foreground tabular-nums">{formatDuration(progress * durationMs)} / {formatDuration(durationMs)}</span>

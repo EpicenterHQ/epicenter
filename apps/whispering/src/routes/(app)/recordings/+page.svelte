@@ -146,10 +146,19 @@
 	let paused = $state(true);
 	let progress = $state(0);
 	$effect(() => {
-		const tick = () => (progress = player.duration ? player.currentTime / player.duration : 0);
+		const durationOf = () => {
+			if (Number.isFinite(player.duration) && player.duration > 0) return player.duration;
+			const ms = all.find((r) => r.id === playingId)?.note?.durationMs;
+			return ms ? ms / 1000 : 0;
+		};
+		const tick = () => {
+			const total = durationOf();
+			progress = total > 0 ? Math.min(1, player.currentTime / total) : 0;
+		};
 		const pause = () => (paused = true);
 		const end = () => {
 			paused = true;
+			progress = 0;
 			playingId = undefined;
 		};
 		player.addEventListener('timeupdate', tick);
@@ -161,6 +170,20 @@
 			player.removeEventListener('pause', pause);
 			player.removeEventListener('ended', end);
 		};
+	});
+	$effect(() => {
+		if (paused) return;
+		let frame = 0;
+		const step = () => {
+			const total =
+				Number.isFinite(player.duration) && player.duration > 0
+					? player.duration
+					: ((all.find((r) => r.id === playingId)?.note?.durationMs ?? 0) / 1000);
+			if (total > 0) progress = Math.min(1, player.currentTime / total);
+			frame = requestAnimationFrame(step);
+		};
+		frame = requestAnimationFrame(step);
+		return () => cancelAnimationFrame(frame);
 	});
 	async function play(id: string) {
 		if (playingId === id && !paused) return player.pause();
