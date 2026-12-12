@@ -129,10 +129,10 @@ test('quiet field shadows leave the edge colour to the field or reply box', () =
 	);
 	for (const shape of ['--field-shadow-shape', '--field-filled-shadow-shape']) {
 		expect(controls).toMatch(
-			new RegExp(`var\\(${shape},[^)]+\\) var\\(--edge\\)`),
+			new RegExp(`var\\(${shape},[^)]+\\)\\s+var\\(--edge\\)`),
 		);
 		expect(controls).toMatch(
-			new RegExp(`var\\(${shape},[^)]+\\) var\\(--hollow-edge\\)`),
+			new RegExp(`var\\(${shape},[^)]+\\)\\s+var\\(--hollow-edge\\)`),
 		);
 	}
 });
