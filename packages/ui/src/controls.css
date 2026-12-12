@@ -495,14 +495,14 @@
 		outline: none;
 	}
 	@media (hover: hover) {
-		.row:not([data-open], [data-ticked]):hover:has(
+		.row:not([data-current], [data-ticked]):hover:has(
 			> .row-button:not(:disabled, [aria-disabled="true"])
 		) {
 			background: color-mix(in oklch, var(--foreground) 8%, transparent);
 		}
 	}
-	/* Pressed, a row sinks and keeps its own fill: a plain row its hover grey, a ticked or open row the app's colour. */
-	.row:not([data-open], [data-ticked]):has(
+	/* Pressed, a row sinks and keeps its own fill: a plain row its hover grey, a ticked or current row the app's colour. */
+	.row:not([data-current], [data-ticked]):has(
 		> .row-button:not(:disabled, [aria-disabled="true"]):active
 	) {
 		background: color-mix(in oklch, var(--foreground) 8%, transparent);
@@ -513,10 +513,10 @@
 	.row[data-ticked] {
 		background: color-mix(in oklab, var(--primary) 14%, transparent);
 	}
-	.row[data-open] {
+	.row[data-current] {
 		background: var(--selected);
 	}
-	.row[data-open][data-ticked] {
+	.row[data-current][data-ticked] {
 		background: color-mix(in oklab, var(--primary) 32%, var(--background));
 	}
 	/* The keyboard's place. In a list it is only ever the list's cursor: bright while focus is in the list, faint
@@ -632,30 +632,30 @@
 		color: var(--muted-foreground);
 		text-decoration: line-through;
 	}
-	.list[data-detail="beside"] {
+	.list[data-variant="table"] {
 		container-type: inline-size;
 		gap: 0;
 	}
 	/* Square, so the hairline between rows runs straight. */
-	.list[data-detail="beside"] > .row {
+	.list[data-variant="table"] > .row {
 		border-radius: 0;
 		border-bottom: 1px solid color-mix(in oklch, var(--border) 55%, transparent);
 	}
-	.list[data-detail="beside"] > .row[data-cursor] {
+	.list[data-variant="table"] > .row[data-cursor] {
 		border-radius: 8px;
 	}
-	.list[data-detail="beside"] .row-press {
+	.list[data-variant="table"] .row-press {
 		grid-template-columns: minmax(0, var(--list-title, 11rem)) minmax(0, 1fr) auto;
 		grid-template-areas: "title detail corner";
 	}
-	/* Down a dense list the times end on one line. */
-	.list[data-detail="beside"] .row-when {
+	/* Down a table list the times end on one line. */
+	.list[data-variant="table"] .row-when {
 		min-width: 4rem;
 		text-align: right;
 		font-variant-numeric: tabular-nums;
 	}
 	@container (width < 32rem) {
-		.list[data-detail="beside"]:not([data-narrow="wrap"]) .row-press {
+		.list[data-variant="table"]:not([data-narrow="wrap"]) .row-press {
 			grid-template-columns: minmax(0, 1fr) auto;
 			grid-template-areas:
 				"title corner"
@@ -748,41 +748,37 @@
 	}
 
 	/*
-	 * A Stream: things read in order. Two looks of one block. Bubbles: a conversation, oldest at the top,
-	 * mine on the right in the app's colour; it is its own scroll area and keeps to the newest. Posts: a
-	 * feed, flat with a line between, the avatar on the left.
+	 * A Thread: a conversation read in chronological order (oldest at the top, newest at the bottom).
+	 * Its own scroll area that stays pinned to the newest message.
 	 */
-	.stream {
-		min-width: 0;
-	}
-	.stream[data-look="bubbles"] {
+	.thread {
 		flex: 1;
 		display: flex;
 		flex-direction: column;
+		min-width: 0;
 		min-height: 0;
 		overflow-y: auto;
 		padding: 16px max(16px, calc((100% - 720px) / 2));
 	}
-	.stream-entries {
+	.thread-messages {
 		display: flex;
 		flex-direction: column;
-	}
-	/* A short conversation sits at the bottom, by the reply box. */
-	.stream[data-look="bubbles"] > .stream-entries {
 		gap: 4px;
+		/* A short conversation sits at the bottom, by the reply box. */
 		margin-top: auto;
 	}
 	/* What sits between messages and is not one, such as a State line, a panel or a heading, keeps 8 above
-	   and below, as an agent's wide answer does. */
-	.stream[data-look="bubbles"] > .stream-entries > :not(.entry) {
+	   and below, as a prose answer does. */
+	.thread-messages > :not(.thread-message) {
 		margin-block: 8px;
 	}
-	.stream-load {
+	.thread-load,
+	.feed-load {
 		display: flex;
 		justify-content: center;
 		padding-block: 4px 8px;
 	}
-	/* What a conversation is about, at the top of its stream. */
+	/* What a conversation is about, at the top of its thread. */
 	.gist {
 		margin-bottom: 12px;
 		padding: 8px 12px;
@@ -796,17 +792,17 @@
 		color: var(--foreground);
 	}
 
-	/* A message: a bubble, at most 85% of the stream, whose words keep their line breaks. */
-	.stream[data-look="bubbles"] .entry {
+	/* A Message: received bubble (default), sent bubble on the right, or flat full-width prose. */
+	.thread-message {
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
 		min-width: 0;
 	}
-	.stream[data-look="bubbles"] .entry[data-mine] {
+	.thread-message[data-variant="sent"] {
 		align-items: flex-end;
 	}
-	.stream[data-look="bubbles"] .entry-body {
+	.thread-message-body {
 		max-width: min(85%, 34rem);
 		padding: 8px 14px;
 		border-radius: 18px;
@@ -815,29 +811,27 @@
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 	}
-	.stream[data-look="bubbles"] .entry[data-mine] .entry-body {
+	.thread-message[data-variant="sent"] .thread-message-body {
 		background: var(--primary);
 		color: var(--primary-foreground);
 	}
 	/* A run from one side reads as one: the corner toward the one before is tighter. */
-	.stream[data-look="bubbles"]
-		.entry:not([data-mine], [data-wide])
-		+ .entry:not([data-mine], [data-wide])
-		.entry-body {
+	.thread-message[data-variant="received"]
+		+ .thread-message[data-variant="received"]
+		.thread-message-body {
 		border-start-start-radius: 6px;
 	}
-	.stream[data-look="bubbles"]
-		.entry[data-mine]
-		+ .entry[data-mine]
-		.entry-body {
+	.thread-message[data-variant="sent"]
+		+ .thread-message[data-variant="sent"]
+		.thread-message-body {
 		border-start-end-radius: 6px;
 	}
-	/* An agent's answer is not a bubble: flat and full width, so its tables and code keep their room. */
-	.stream[data-look="bubbles"] .entry[data-wide] {
+	/* Prose: flat and full width, so tables, code blocks, and long Markdown keep their room. */
+	.thread-message[data-variant="prose"] {
 		align-items: stretch;
 		margin-block: 8px;
 	}
-	.stream[data-look="bubbles"] .entry[data-wide] .entry-body {
+	.thread-message[data-variant="prose"] .thread-message-body {
 		max-width: none;
 		padding: 0;
 		border-radius: 0;
@@ -845,39 +839,53 @@
 		color: inherit;
 		white-space: normal;
 	}
-	.stream[data-look="bubbles"] .entry-who {
+	.thread-message-who {
 		margin: 6px 14px 2px;
 		font-size: 0.8125rem;
 		color: var(--muted-foreground);
 	}
-	.entry-meta {
+	.thread-message-meta {
 		display: flex;
 		gap: 6px;
 		margin: 2px 6px 6px;
 		font-size: 0.75rem;
 		color: var(--muted-foreground);
 	}
-	/* The time shows on the last of a run from one side; a status, such as Not sent, always shows. */
-	.stream[data-look="bubbles"]
-		.entry:not([data-mine]):has(+ .entry:not([data-mine]))
-		.entry-when,
-	.stream[data-look="bubbles"]
-		.entry[data-mine]:has(+ .entry[data-mine])
-		.entry-when {
+	/* The time shows on the last of a bubble run from one side; a status, such as Not sent, always shows. */
+	.thread-message[data-variant="received"]:has(
+			+ .thread-message[data-variant="received"]
+		)
+		.thread-message-when,
+	.thread-message[data-variant="sent"]:has(
+			+ .thread-message[data-variant="sent"]
+		)
+		.thread-message-when {
 		display: none;
 	}
-	.stream[data-look="bubbles"]
-		.entry:not([data-mine]):has(+ .entry:not([data-mine]))
-		.entry-meta:not(:has(.entry-status)),
-	.stream[data-look="bubbles"]
-		.entry[data-mine]:has(+ .entry[data-mine])
-		.entry-meta:not(:has(.entry-status)) {
+	.thread-message[data-variant="received"]:has(
+			+ .thread-message[data-variant="received"]
+		)
+		.thread-message-meta:not(:has(.thread-message-status)),
+	.thread-message[data-variant="sent"]:has(
+			+ .thread-message[data-variant="sent"]
+		)
+		.thread-message-meta:not(:has(.thread-message-status)) {
 		display: none;
+	}
+	.thread-message-below,
+	.post-below {
+		margin-top: 8px;
 	}
 
-	/* A post: the avatar, then who, a handle and when on one line, the words, any pictures. The whole post
-	   opens, from the link on its time stretched over it; links inside it sit above that. */
-	.stream[data-look="posts"] .entry {
+	/* A Feed: top-down posts separated by hairlines, scrolling with what holds it. */
+	.feed {
+		min-width: 0;
+	}
+	.feed-posts {
+		display: flex;
+		flex-direction: column;
+	}
+	.post {
 		position: relative;
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr);
@@ -885,89 +893,86 @@
 		padding: 12px 16px;
 		border-bottom: 1px solid color-mix(in oklch, var(--border) 55%, transparent);
 	}
-	.stream[data-look="posts"] .entry-above {
+	.post-above {
 		grid-column: 2;
 		margin-bottom: 4px;
 		font-size: 0.8125rem;
 		color: var(--muted-foreground);
 	}
-	.entry-main {
+	.post-main {
 		min-width: 0;
 	}
-	.entry-head {
+	.post-head {
 		display: flex;
 		align-items: baseline;
 		gap: 4px;
 		min-width: 0;
 	}
-	.entry-head > .entry-who {
+	.post-head > .post-who {
 		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		font-weight: 600;
 	}
-	.entry-sub {
+	.post-sub {
 		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	.entry-sub,
-	.entry-link,
-	.entry-head > .entry-when {
+	.post-sub,
+	.post-link,
+	.post-head > .post-when {
 		font-size: 0.8125rem;
 		color: var(--muted-foreground);
 	}
-	.entry-link,
-	.entry-head > .entry-when {
+	.post-link,
+	.post-head > .post-when {
 		flex: none;
 		white-space: nowrap;
 	}
-	.entry-link::after {
+	.post-link::after {
 		content: "";
 		position: absolute;
 		inset: 0;
 	}
-	.entry-link:focus-visible {
+	.post-link:focus-visible {
 		outline: none;
 	}
-	.stream[data-look="posts"] .entry-body {
+	.post-body {
 		margin-top: 2px;
 		line-height: 1.5;
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 	}
-	.stream[data-look="posts"] :is(.entry-above, .entry-body, .entry-below) a {
+	.post :is(.post-above, .post-body, .post-below) a {
 		position: relative;
 		z-index: 1;
 	}
 	@media (hover: hover) {
-		.stream[data-look="posts"] .entry:has(.entry-link):hover {
+		.post:has(.post-link):hover {
 			background: color-mix(in oklch, var(--foreground) 4%, transparent);
 		}
 	}
 	/* The keyboard's place among the posts, as in a list: bright here, faint elsewhere, none until visited. */
-	.stream:focus-within .entry[data-cursor],
-	.stream[data-visited] .entry[data-cursor] {
+	.feed:focus-within .post[data-cursor],
+	.feed[data-visited] .post[data-cursor] {
 		border-radius: 8px;
 		outline: 2px solid var(--ring);
 		outline-offset: -2px;
 	}
-	.stream:not(:focus-within) .entry[data-cursor] {
+	.feed:not(:focus-within) .post[data-cursor] {
 		outline-color: color-mix(in oklab, var(--ring) 50%, transparent);
 	}
-	.entry-below {
-		margin-top: 8px;
-	}
 	/* A quoted post, under the words. */
-	.entry-below blockquote {
+	.post-below blockquote {
 		padding: 8px 12px;
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
 	}
 	/* Up to four pictures: one large, or a grid of squares with the first of three taking the side. */
-	.entry-images {
+	.media-grid {
 		display: grid;
 		gap: 2px;
 		margin-top: 8px;
@@ -975,32 +980,32 @@
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
 	}
-	.entry-images > div {
+	.media-grid > div {
 		position: relative;
 		background: var(--muted);
 	}
-	.entry-images img {
+	.media-grid img {
 		width: 100%;
 		object-fit: cover;
 	}
 	/* Only a picture alone is capped: in a grid the cell sets the height, and the first of three fills two rows. */
-	.entry-images[data-count="1"] img {
+	.media-grid[data-count="1"] img {
 		max-height: 28rem;
 	}
-	.entry-images:not([data-count="1"]) {
+	.media-grid:not([data-count="1"]) {
 		grid-template-columns: 1fr 1fr;
 	}
-	.entry-images:not([data-count="1"]) > div {
+	.media-grid:not([data-count="1"]) > div {
 		aspect-ratio: 1;
 	}
-	.entry-images:not([data-count="1"]) img {
+	.media-grid:not([data-count="1"]) img {
 		height: 100%;
 	}
-	.entry-images[data-count="3"] > div:first-child {
+	.media-grid[data-count="3"] > div:first-child {
 		grid-row: span 2;
 		aspect-ratio: auto;
 	}
-	.entry-images-rest {
+	.media-grid-rest {
 		position: absolute;
 		inset: 0;
 		display: grid;
@@ -1535,9 +1540,9 @@
 		.groove {
 			border: 2px solid ButtonText;
 		}
-		/* Open is a bar down the row's start, so the outline stays the keyboard's place, which is often the
+		/* Current is a bar down the row's start, so the outline stays the keyboard's place, which is often the
 		   same row; a ticked row's tick box shows it is ticked. Faint is dotted here. */
-		.row[data-open]::before {
+		.row[data-current]::before {
 			content: "";
 			position: absolute;
 			inset-block: 0;

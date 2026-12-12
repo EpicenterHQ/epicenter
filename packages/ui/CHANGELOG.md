@@ -5,6 +5,32 @@ app change something to keep working raises the middle number; those changes
 are listed first, under **Changes you must make**. Each version is tagged
 `@epicenter/ui@<version>` at the commit it was packed from.
 
+## 0.7.0 (Unreleased)
+
+**Changes you must make**
+
+- **`Stream` and `Entry` split into `Thread`/`Message` and `Feed`/`Post`.**
+  - Replace `<Stream look="bubbles" …>` with `<Thread …>`, and its `<Entry>`
+    children with `<Message variant="received | sent | prose">` (default
+    `'received'`, replacing the overlapping `mine` and `wide` booleans).
+  - Replace `<Stream look="posts" …>` with `<Feed …>`, and its `<Entry>`
+    children with `<Post …>`.
+- **`List` replaces `compact` and `detail` with `variant`.**
+  - Replace `compact` with `variant="nav"`.
+  - Replace `detail="beside"` with `variant="table"` (still accepts `narrow="under" | "wrap"`).
+  - Drop redundant `detail="under"` (the `'default'` variant).
+- **`Row` renames `open` to `current`.**
+  - Replace `<Row open={…}>` with `<Row current={…}>` (matches `aria-current`).
+
+**Added**
+
+- `Page` accepts `backLabel` (default `'Back'`), matching `Head`, via a shared
+  internal `BackButton`.
+
+**Changed**
+
+- `List` and `Feed` share one internal roving-cursor helper (`cursor.svelte.ts`).
+
 ## 0.6.0 (2026-12-11)
 
 **Changes you must make**

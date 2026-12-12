@@ -16,15 +16,16 @@ with it.
 | `Input`, `Textarea`, `Select` | Things you fill. `field` is hollow while empty and level once it holds something. `Select` is one tag: `<Select label="Model" options={…} bind:value />`, its pill showing the chosen option's label |
 | `index.ts` | The whole of what an app may use, imported as `import { Button, Field, Input } from '@epicenter/ui'`. Each part is one file named for it, such as `Button.svelte`; nothing here is imported by path |
 | `Checkbox`, `RadioGroup`, `Switch` | Things you turn on. `tick` is a hollow with a rim that fills with `--primary`. `<RadioGroup label="Project" options={…} bind:value />` draws each option as the radio and its words, with an optional `description` under them; `row` sets them side by side. `<Checkbox label="…" description="…" bind:checked />` is the box and its words drawn the same way; without `label` it is the bare box a row's `start` holds |
-| `List`, `Row`, `ListLabel` | Things to pick from. `<List label="Notes" detail="under" bind:cursor bind:ticked more={…}>` holds `Row`s and `ListLabel` headings. A `Row` has five places: `start` (a snippet), the title (its children), `corner` and `detail` (words, or a snippet when they hold a pill), and `end`, a snippet for its one action, handed the `tabindex` to spread on it. `when` is a timestamp the row words at the end of its corner, and a `<small>` in a detail is its quieter second part. `detail="beside"` with `narrow="wrap"` keeps its columns in a narrow pane and lets the detail take two lines. Open, cursor, ticked, unread and `done` are built in. `compact` is the sidebar's list. `ticking.ts` is the rule for x, shift-click and Escape, with its test; `List` listens for x and Escape on the keyboard stack whenever `ticked` is bound |
-| `Stream`, `Entry`, `Gist` | Things read in order. `<Stream look="bubbles" label="Messages" older={…}>` is a conversation and `look="posts"` a feed, with `more` and `bind:cursor`. An `Entry` is a message or a post: `mine`, `who`, `sub`, `when`, `avatar`, `href`, `images`, `status`, `value`, the snippets `above` and `below`, and `wide` for an agent's Markdown. `Gist` is the line at the top of a conversation. `when.ts` words an Entry's time and a Row's |
-| `Page` | One thing, opened: `<Page title meta back facts={[['Budget', '$500']]}>` with a `lede` snippet and the body as children |
+| `List`, `Row`, `ListLabel` | Things to pick from. `<List label="Notes" variant="default \| nav \| table" bind:cursor bind:ticked more={…}>` holds `Row`s and `ListLabel` headings. `variant="nav"` is the 36px small-text navigation/menu list; `variant="table"` is the 1-line columnar triage list with hairlines (accepting `narrow="under" \| "wrap"`). A `Row` has five places: `start`, title (children), `corner`, `detail`, and `end` (handed `{ tabindex }`). `current`, cursor, ticked, unread and `done` are built in. `ticking.ts` is the rule for x, shift-click and Escape |
+| `Thread`, `Message`, `Gist` | Conversations read in chronological order (oldest at top, pinned to newest at bottom): `<Thread label="Messages" older={…} top={…}>` holds `<Message variant="received \| sent \| prose" who when images status above below>`. `Gist` is the summary line at the top of a thread |
+| `Feed`, `Post` | Top-down feeds separated by hairlines: `<Feed label="Timeline" more={…} bind:cursor>` holds `<Post value who sub when avatar href images above below>`, sharing the roving keyboard cursor (`cursor.svelte.ts`) with `List` |
+| `Page` | One thing, opened: `<Page title meta back backLabel facts={[['Budget', '$500']]}>` with a `lede` snippet and the body as children |
 | `Head` | The strip across the top of a pane: `<Head back backLabel title meta about>` with `start`, `end` and `under` snippets. Back in words (`backLabel`, defaulting to `"Back"`) or the menu button, a title with its line under it, buttons at the end, then an optional full-width row such as a search box. A pane has a Head or a Page title, never both |
-| `Bar`, `Reply` | What you do next, under a Stream or a Page. `<Bar>` holds Buttons, the main one first and the rest in its `end` snippet, or a `<Reply bind:value chips sending onsend label>` with a `tools` snippet |
+| `Bar`, `Reply` | What you do next, under a `Thread` or a `Page`. `<Bar>` holds Buttons, the main one first and the rest in its `end` snippet, or a `<Reply bind:value chips sending onsend label>` with a `tools` snippet |
 | `Panes` | Layout only: `<Panes open={id !== undefined} class="[--panes-side:13.5rem]">` with a `side` snippet for the list and the open thing as children. Side by side when the panes are wide (`>= 48rem`), one at a time when narrow |
-| `Sidebar`, `SidebarButton` | The level above a screen: `<Sidebar label="Views and accounts">` with a `nav` snippet for what it holds (compact `List`s), an optional `foot` pinned under it, and whatever is beside it as children: a `Panes`, or an app's own layout. A column when the Sidebar is 64rem wide, `--sidebar-width` across (13.5rem); narrower, a modal sheet that `<SidebarButton />`, put in a `Head`'s `start`, slides over the window |
+| `Sidebar`, `SidebarButton` | The level above a screen: `<Sidebar label="Views and accounts">` with a `nav` snippet for what it holds (`variant="nav"` `List`s), an optional `foot` pinned under it, and whatever is beside it as children: a `Panes`, or an app's own layout. A column when the Sidebar is 64rem wide, `--sidebar-width` across (13.5rem); narrower, a modal sheet that `<SidebarButton />`, put in a `Head`'s `start`, slides over the window |
 | `route` | Where a screen is, from the address's hash: `route.hash` (raw reactive hash), `route.params` (`URLSearchParams` after `?`), `route.segments` (decoded path segments, excluding `?query`), `route.path`, `route.under('t')` for the id in `#/t/<id>`, `route.href(...segments)` for a link (`route.href('t', id)`, `route.href('ideas', name, 'edit')`), `route.go(href)` and `route.replace(href)` (typed as `HashHref` and normalized so a missing `#` can never overwrite `location.pathname`). A press on a `#/` link changes the screen inside the press, so an iPhone raises the keyboard for a box that takes focus as it appears |
-| `keyboard.ts`, `keyboard.svelte.ts` | Centralized Vim-inspired keyboard layer stack (active overlay scope, then `transient` > typing > `view` > `screen`) with one flat key-string syntax (`'e'`, `'g n'`, `'⌘K'`, `'Esc'`) and built-in Vim scrolling (`d`, `u`, `g g`, `Shift+G`). `Dialog`, `Popover`, `Select` and mobile `Sidebar` activate overlay scopes; `Button`/`IconButton`/`Input` wire their `shortcut` prop directly; `Head`/`Page` wire `back` to `Esc`; `Reply` owns `1–9` chips and `i`; `List` owns `x`/`Esc` ticking; `Stream` (`posts`) owns `j`/`k`/`Enter`; `offerUndo` owns `z`; `useKeyboard` registers headless screen shortcuts |
+| `keyboard.ts`, `keyboard.svelte.ts` | Centralized Vim-inspired keyboard layer stack (active overlay scope, then `transient` > typing > `view` > `screen`) with one flat key-string syntax (`'e'`, `'g n'`, `'⌘K'`, `'Esc'`) and built-in Vim scrolling (`d`, `u`, `g g`, `Shift+G`). `Dialog`, `Popover`, `Select` and mobile `Sidebar` activate overlay scopes; `Button`/`IconButton`/`Input` wire their `shortcut` prop directly; `Head`/`Page` wire `back` to `Esc`; `Reply` owns `1–9` chips and `i`; `List` owns `x`/`Esc` ticking; `Feed` owns `j`/`k`/`Enter`; `offerUndo` owns `z`; `useKeyboard` registers headless screen shortcuts |
 | `Avatar`, `Tag` | Small pieces. `<Avatar name={…} src={…} />` is a disc with a picture or a letter. `Tag` is a small filled label, and the pill in a row's corner |
 | `State`, `Spinner`, `Disclosure` | Screen parts. `State` is loading, empty, warning or failed, as a line or a whole pane; `Disclosure` is a section that opens |
 | `type-title`, `type-heading`, `type-body`, `type-meta` | The four kinds of text, in `controls.css`, with `group-label` as a fifth |
@@ -101,11 +102,13 @@ from the shared formulas. A screen says what a thing is, a `Row`, a
 `State`, a `type-title`, and adds layout only: width, margins, gaps,
 position. It never picks a size, colour, weight or corner.
 
-Most screens arrange the four blocks (List, Stream, Page, Bar) in one of
-three common ways. **Records**, for things you look after: a List, a Page
-for the one chosen, and a Bar of actions. **Conversations**, for things you
-answer: a List, a Stream, and a Bar to reply from. **Feed**, for things you
-read: a Stream. `Panes` arranges them on a wide screen and a phone. They are
+Most screens arrange the content blocks (`List`, `Thread`, `Feed`, `Page`, `Bar`) in one of
+three common ways. **Records**, for things you look after: a `List`, a `Page`
+for the one chosen, and a `Bar` of actions. **Conversations**, for things you
+answer: a `List`, a `Thread`, and a `Bar` to reply from. **Feed**, for things you
+read: a `Feed`. `Panes` arranges them on a wide screen and a phone (either as a
+Split View pairing `List | Open Item`, or as a Focus Room pairing `Views | Wide
+Inbox` that unmounts into a centered room on open). They are
 common, not required: a screen that does something else, such as a home
 screen with one big button over a short list, arranges the same parts its
 own way.
@@ -149,6 +152,30 @@ UIs, then publish that same file under the core release rules. Packing or
 merging a PR does not publish it.
 
 ## Decisions
+
+- **0.7.0 splits `Stream`/`Entry` into `Thread`/`Message` + `Feed`/`Post`, and
+  replaces look/overlapping props on `List`, `Row`, and `Message` with mutually
+  exclusive variants** (2026-12-11). Auditing all 15 Epicenter apps showed three
+  places where two booleans/modes allowed impossible combinations:
+  1. `Stream` (`bubbles` vs `posts`) shared almost no props or scroll behavior
+     (10 conversation callers vs 1 feed caller), and `Entry`'s `mine` + `wide`
+     allowed the broken `<Entry mine wide>` state. Splitting into `Thread` +
+     `Message` (`variant?: 'received' | 'sent' | 'prose'`) and `Feed` + `Post`
+     eliminates every cross-mode dead prop and domain word (`agent`) while
+     sharing one internal roving-cursor helper (`cursor.svelte.ts`) between
+     `List` and `Feed`.
+  2. `List`'s `compact` + `detail="beside"` allowed the impossible
+     `compact` + `detail="beside"` combo, and `compact` was a size adjective.
+     Collapsing them into one 3-way `variant?: 'default' | 'nav' | 'table'`
+     (with `narrow?: 'under' | 'wrap'` allowed only on `'table'`) makes every
+     valid list shape explicit and every invalid combo a type error.
+  3. `Row`'s `open` was translated from `current` in four apps (`Notes`,
+     `Tasks`, `Mail`, `Switcher`) and maps to `aria-current`, so it is now
+     `current`. `Page` also gains `backLabel` via a shared internal `BackButton`
+     with `Head`.
+  Refused: splitting `List` into three separate components (all three variants
+  share 95% of `Row`, `ListLabel`, ticking, and roving cursor behavior); and a
+  compound Radix-style rewrite, which invited per-app layout drift.
 
 - **An open overlay owns its descendants' keyboard registrations by scope.**
   Dialog, Popover, Select and the mobile Sidebar drawer provide a stable scope

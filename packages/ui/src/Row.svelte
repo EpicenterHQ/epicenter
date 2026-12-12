@@ -1,13 +1,13 @@
 <!--
-	One row of a List: one shape and one thing to press, a link with `href`, else a button. Open, ticked and
+	One row of a List: one shape and one thing to press, a link with `href`, else a button. `current`, ticked and
 	the keyboard's place paint the whole row, never only its button; unread makes its words bold and `done`
 	strikes its title through. A `value` names the row to its List's cursor and ticks (see List.svelte);
 	without one the row makes one up, so every list keeps the keyboard's place.
 
 	A row has five places, and the app fills them without laying them out: `start` (an avatar, or a box such
 	as a Done box), the title (its children), `corner` (a count, a pill, and `when` it was), `detail` (one
-	more line) and `end` (the one action a row may hold, such as Copy). The List's `detail` says whether the
-	detail sits under the title or beside it. The whole row is the press target; a box in `start` and the
+	more line) and `end` (the one action a row may hold, such as Copy). The List's `variant` says whether the
+	detail sits under the title or beside it (`table`). The whole row is the press target; a box in `start` and the
 	action in `end` sit above it, beside the row's button rather than inside it, because a button cannot live
 	inside another or inside a link. `end` is a column the list's headings share, so every action lines up.
 	In a List that ticks, the row draws its tick box in `start` unless `tickable` is false. A row takes no
@@ -23,7 +23,7 @@
 	import { brief, moment, type When } from './when.js';
 
 	let {
-		open = false,
+		current = false,
 		value,
 		unread = false,
 		done = false,
@@ -37,8 +37,8 @@
 		ref = $bindable(null),
 		...rest
 	}: Omit<ButtonProps, 'variant' | 'class'> & {
-		/** The one shown now: the open chat, the current view or tab. */
-		open?: boolean;
+		/** The active or open item: the current view, tab, or opened record. */
+		current?: boolean;
 		/** Names this row to its List's cursor and its ticks. Without one the row makes one up. */
 		value?: string;
 		unread?: boolean;
@@ -84,10 +84,10 @@
 		if (cursor) return list?.claim();
 	});
 	$effect(() => {
-		if (open) return list?.claimOpen();
+		if (current) return list?.claimCurrent();
 	});
-	// The list's one Tab stop: the cursor's row; before there is one, the open row; with neither, every row.
-	const stop = $derived(cursor || (!list?.cursorShown && (open || !list?.openShown)));
+	// The list's one Tab stop: the cursor's row; before there is one, the current row; with neither, every row.
+	const stop = $derived(cursor || (!list?.cursorShown && (current || !list?.currentShown)));
 
 	// Focusing or clicking the row's button names it the cursor; its tick box and menu do not. Safari focuses no
 	// link or button on a click, so a click counts as well as focus.
@@ -100,7 +100,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <li
 	data-slot="row"
-	data-open={open ? '' : undefined}
+	data-current={current ? '' : undefined}
 	data-value={keyed ? spot : undefined}
 	data-cursor={cursor ? '' : undefined}
 	data-ticked={isTicked ? '' : undefined}
@@ -135,11 +135,11 @@
 		variant="plain"
 		class={cn(
 			'row-button row-press grid h-auto min-h-10 justify-start gap-x-2.5 gap-y-0 px-3 py-2 text-left text-base font-normal whitespace-normal',
-			(list?.compact || list?.detail === 'beside') && 'min-h-9 text-sm',
-			list?.detail === 'beside' && 'py-1.5',
+			(list?.variant === 'nav' || list?.variant === 'table') && 'min-h-9 text-sm',
+			list?.variant === 'table' && 'py-1.5',
 			unread && 'font-semibold',
 		)}
-		aria-current={open ? (rest.href ? 'page' : 'true') : undefined}
+		aria-current={current ? (rest.href ? 'page' : 'true') : undefined}
 		tabindex={keyed && !rest.disabled ? (stop ? 0 : -1) : undefined}
 		{...rest}
 	>

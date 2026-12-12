@@ -1,6 +1,6 @@
 {
 	"name": "@epicenter/ui",
-	"version": "0.6.0",
+	"version": "0.7.0",
 	"description": "The parts every Epicenter app's screen is built from: four blocks (List, Stream, Page, Bar) and the controls inside them, with their look in one stylesheet and one hue-and-tint palette. Svelte 5 and Tailwind 4, on bits-ui.",
 	"repository": {
 		"type": "git",

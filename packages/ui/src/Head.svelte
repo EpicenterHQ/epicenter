@@ -17,8 +17,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
-	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
-	import Button from './Button.svelte';
+	import BackButton from './BackButton.svelte';
 	import Popover from './Popover.svelte';
 
 	let { title, meta, back, backLabel = 'Back', about, end, under, start }: {
@@ -64,9 +63,7 @@
 		{#if back !== undefined}
 			<!-- A wrapper, as a Page's is, so Panes can hide it: the Button's own display is a utility, which wins. -->
 			<div class="head-back">
-				<Button variant="plain" shortcut="Esc" href={typeof back === 'string' ? back : undefined} onclick={typeof back === 'function' ? back : undefined}>
-					<ChevronLeftIcon aria-hidden="true" />{backLabel}
-				</Button>
+				<BackButton {back} label={backLabel} />
 			</div>
 		{:else}
 			{@render start?.()}
