@@ -133,9 +133,9 @@
 						</a>
 						<span class="ml-auto"></span>
 						{#if latest.note?.original}
-							<CopyButton text={latest.note.original} size="sm" variant="ghost">Use original</CopyButton>
+							<CopyButton text={latest.note.original} variant="plain">Use original</CopyButton>
 						{/if}
-						<CopyButton text={latest.text} size="sm" variant="ghost">Copy</CopyButton>
+						<CopyButton text={latest.text} variant="plain">Copy</CopyButton>
 					</div>
 				</div>
 			{:else}

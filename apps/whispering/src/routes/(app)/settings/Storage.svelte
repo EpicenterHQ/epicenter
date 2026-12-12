@@ -6,8 +6,7 @@
 	opens in the file manager.
 -->
 <script lang="ts">
-	import { Button, Select } from '@epicenter/ui';
-	import { confirmationDialog } from '#lib/components/ui/confirmation-dialog/index.ts';
+	import { Button, Select, confirm } from '@epicenter/ui';
 	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
@@ -68,12 +67,12 @@
 		const { data: old, error } = await commands.recordingsCountOlder(days);
 		if (error !== null) return void toast.error('Could not count the old recordings', { description: error });
 		if (old === 0) return void keep(days);
-		confirmationDialog.open({
+		const yes = await confirm({
 			title: `Delete ${old.toLocaleString()} ${old === 1 ? 'recording' : 'recordings'}?`,
 			description: `Keeping ${days} days deletes every recording older than that now, audio and text, and each one that has reached that age when Whispering opens. This cannot be undone.`,
-			confirm: { text: 'Delete them', variant: 'destructive' },
-			onConfirm: () => keep(days),
+			confirm: 'Delete them',
 		});
+		if (yes) await keep(days);
 	}
 
 	async function reveal() {

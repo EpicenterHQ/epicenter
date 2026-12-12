@@ -1,7 +1,6 @@
 import { Command as CommandPrimitive } from 'bits-ui';
 
 import Root from './command.svelte';
-import Dialog from './command-dialog.svelte';
 import Empty from './command-empty.svelte';
 import Group from './command-group.svelte';
 import Input from './command-input.svelte';
@@ -14,8 +13,6 @@ import Shortcut from './command-shortcut.svelte';
 const Loading = CommandPrimitive.Loading;
 
 export {
-	Dialog,
-	Dialog as CommandDialog,
 	Empty,
 	Empty as CommandEmpty,
 	Group,

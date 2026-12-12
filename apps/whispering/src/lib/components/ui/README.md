@@ -15,10 +15,10 @@ Since 2026-12-09 the name `@epicenter/ui` belongs to the shared primitives
 package in [`packages/ui`](../../../../../../packages/ui/README.md). Whispering
 imports `@epicenter/ui/app.css` and `@epicenter/ui/quiet.css`, uses
 `@epicenter/ui` for shared controls (`Button`, `IconButton`, `Input`,
-`Textarea`, `Select`, `Switch`, `Checkbox`, `Sidebar`, `SidebarButton`,
-`Spinner`, `State`, `Tag`, `Toaster`, `cn`), and keeps only Whispering-specific
-components (`Command`, `Dialog`, `ConfirmationDialog`, `AlertDialog`,
-`CopyButton`, `Progress`, `Alert`, `toast-on-error`) in this folder.
+`Textarea`, `Select`, `Switch`, `Checkbox`, `Dialog`, `ConfirmDialog`,
+`confirm`, `Sidebar`, `SidebarButton`, `Spinner`, `State`, `Tag`, `Toaster`,
+`cn`), and keeps only Whispering-specific components (`Command`, `CopyButton`,
+`Progress`, `Alert`, `toast-on-error`) in this folder.
 
 ## Usage
 
@@ -47,12 +47,8 @@ this folder.
 ## Choosing components
 
 - Use `@epicenter/ui` for standard controls (`Button`, `IconButton`, `Input`,
-  `Textarea`, `Select`, `Switch`, `Checkbox`, `Sidebar`, `Spinner`, `State`,
-  `Tag`, `Toaster`).
-- Use `ConfirmationDialog` for reusable confirmations and `AlertDialog` for
-  composed confirmations. Use `Dialog` for other overlays. Dialogs need
-  accessible titles; use an `sr-only` title when the design already supplies
-  the context.
+  `Textarea`, `Select`, `Switch`, `Checkbox`, `Dialog`, `ConfirmDialog`,
+  `Sidebar`, `Spinner`, `State`, `Tag`, `Toaster`).
 - Use `Command` for filtered actions and search.
 - Use `IconButton` from `@epicenter/ui` for an icon-only button. Its required
   `label` is both its accessible name and its tooltip; `shortcut` adds a
