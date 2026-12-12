@@ -8,11 +8,18 @@
  * keyboard only for a focus made during a tap: a new note's box can then take focus as it appears.
  */
 import { flushSync } from 'svelte';
-import { parseHashSegments } from './route.js';
+import {
+	type HashHref,
+	hashHref,
+	normalizeHashHref,
+	parseHashParams,
+	parseHashSegments,
+} from './route.js';
 
 let hash = $state(location.hash);
 
 window.addEventListener('hashchange', () => (hash = location.hash));
+window.addEventListener('popstate', () => (hash = location.hash));
 window.addEventListener('click', (event) => {
 	if (
 		event.defaultPrevented ||
@@ -26,10 +33,18 @@ window.addEventListener('click', (event) => {
 	const link = (event.target as Element | null)?.closest?.('a[href^="#"]');
 	if (!link || link.getAttribute('target')) return;
 	event.preventDefault();
-	route.go(link.getAttribute('href') ?? '#/');
+	route.go(normalizeHashHref(link.getAttribute('href') ?? '#/'));
 });
 
 export const route = {
+	/** The raw address hash, such as `'#/'` or `'#/?view=inbox'`, reactive to every route change. */
+	get hash() {
+		return hash;
+	},
+	/** The query parameters after `?` in the hash, such as `route.params.get('view')`. */
+	get params() {
+		return parseHashParams(hash);
+	},
 	/** The decoded path segments the hash names, such as `['t', '2026-…']`, or `[]` for the list. */
 	get segments() {
 		return parseHashSegments(hash);
@@ -45,16 +60,16 @@ export const route = {
 			? path.slice(prefix.length + 1)
 			: undefined;
 	},
-	/** Go to `href`, as a link to it does. */
-	go(href: string) {
-		history.pushState(null, '', href);
+	/** Go to a `#` hash URL, as a link to it does. */
+	go(href: HashHref) {
+		history.pushState(null, '', normalizeHashHref(href));
 		flushSync(() => (hash = location.hash));
 	},
-	/** Replace the current history entry with `href` without pushing a new Back stop. */
-	replace(href: string) {
-		history.replaceState(null, '', href);
+	/** Replace the current history entry with a `#` hash URL without pushing a new Back stop. */
+	replace(href: HashHref) {
+		history.replaceState(null, '', normalizeHashHref(href));
 		flushSync(() => (hash = location.hash));
 	},
-	/** The link to an id under `prefix`. */
-	href: (prefix: string, id: string) => `#/${prefix}/${encodeURIComponent(id)}`,
+	/** Build a hash URL from path segments, encoding each one: `route.href('c', id)` → `'#/c/...'`, `route.href()` → `'#/'`. */
+	href: hashHref,
 };
