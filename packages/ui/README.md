@@ -29,6 +29,7 @@ with it.
 | `type-title`, `type-heading`, `type-body`, `type-meta` | The four kinds of text, in `controls.css`, with `group-label` as a fifth |
 | `Toaster`, `undo.ts` | The toasts: `Toaster`, which an app mounts once, and `offerUndo`, the message a deletion shows with its Undo |
 | `Popover` | A panel beside the button that opens it: `<Popover label="…" panelClass="…">{#snippet trigger()}Details{/snippet}…</Popover>`. The button is a plain `Button` unless `variant` names another; `button` opens it from your own element instead, such as an `IconButton` or a `Row`. The panel is 24rem wide and scrolls inside the room the screen leaves; holding only a `List`, it is a menu that hugs its rows |
+| `Dialog` | A modal panel centered near the top of the window: `<Dialog bind:open label="Switch chat" {top}>…</Dialog>`. Native `<dialog>` traps focus and closes on Escape (without leaking Escape to the screen behind) or a backdrop click; `top` stays pinned above the scrolling body, and any `[autofocus]` field takes focus on open |
 | `Field`, `field-context.ts` | A label over a control: `<Field label="Name" hint="…" error={errors.name}><Input name="name" /></Field>`. The `Input`, `Textarea` or `RadioGroup` inside, at any depth, takes its id, `aria-invalid` and `aria-describedby` from the field, so a call site writes no ids. A group of fields is a `div` with a gap |
 | `utils.ts` | `cn`, which joins class names so a call site's class replaces a part's own for the same property |
 

@@ -10,6 +10,7 @@ export {
 	default as Button,
 } from './Button.svelte';
 export { default as Checkbox } from './Checkbox.svelte';
+export { default as Dialog } from './Dialog.svelte';
 export { default as Disclosure } from './Disclosure.svelte';
 export { default as Entry } from './Entry.svelte';
 export { default as Field } from './Field.svelte';
