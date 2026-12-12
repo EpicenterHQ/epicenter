@@ -22,11 +22,8 @@
 	keys act on, or under the pointer, is filled more lightly.
 -->
 <script lang="ts">
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Checkbox, IconButton, Spinner, cn } from '@epicenter/ui';
 	import { CopyButton } from '#lib/components/ui/copy-button/index.ts';
-	import { IconButton } from '#lib/components/ui/icon-button/index.ts';
-	import { Spinner } from '#lib/components/ui/spinner/index.ts';
-	import { cn } from '#lib/components/ui/utils.ts';
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import { excerpt } from '#lib/feed.ts';
@@ -119,11 +116,11 @@
 		{:else if recording.text}
 			<CopyButton text={recording.text} size="icon-sm" class={action} />
 		{:else if instead?.fix}
-			<IconButton label={instead.fix.label} href={instead.fix.href} variant="ghost" size="sm" class={action} tabindex={-1}>
+			<IconButton label={instead.fix.label} href={instead.fix.href} class={action} tabindex={-1}>
 				<SettingsIcon />
 			</IconButton>
 		{:else if recording.audio}
-			<IconButton label="Transcribe" variant="ghost" size="sm" class={action} tabindex={-1} onclick={ontranscribe}>
+			<IconButton label="Transcribe" class={action} tabindex={-1} onclick={ontranscribe}>
 				<RotateCwIcon />
 			</IconButton>
 		{/if}

@@ -18,12 +18,9 @@
 	opens, Space plays, ⌘C copies, Escape closes.
 -->
 <script lang="ts">
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button, IconButton, Input, Spinner } from '@epicenter/ui';
 	import { confirmationDialog } from '#lib/components/ui/confirmation-dialog/index.ts';
 	import * as Empty from '#lib/components/ui/empty/index.ts';
-	import { IconButton } from '#lib/components/ui/icon-button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Spinner } from '#lib/components/ui/spinner/index.ts';
 	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
 	import ClipboardIcon from '@lucide/svelte/icons/clipboard';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
@@ -292,20 +289,17 @@
 			{#if selecting}
 				<span class="text-sm font-medium tabular-nums">{ticked.length.toLocaleString()} selected</span>
 				<Button
-					variant="outline"
-					size="sm"
 					disabled={!ticked.some((r) => r.text)}
 					onclick={() => copy(ticked.filter((r) => r.text).map((r) => r.text).join('\n\n'), `${ticked.length} transcripts`)}
 				>
 					<ClipboardIcon /> Copy
 				</Button>
-				<Button variant="outline" size="sm" disabled={!ticked.some((r) => r.audio)} onclick={() => transcribe(ticked.filter((r) => r.audio))}>
+				<Button disabled={!ticked.some((r) => r.audio)} onclick={() => transcribe(ticked.filter((r) => r.audio))}>
 					<RotateCwIcon /> Transcribe again
 				</Button>
-				<Button variant="outline" size="sm" disabled={ticked.length === 0} onclick={() => remove(ticked)}><Trash2Icon /> Delete</Button>
+				<Button disabled={ticked.length === 0} onclick={() => remove(ticked)}><Trash2Icon /> Delete</Button>
 				<Button
-					variant="ghost"
-					size="sm"
+					variant="plain"
 					class="ms-auto"
 					onclick={() => {
 						selecting = false;
@@ -319,17 +313,17 @@
 					type="search"
 					placeholder="Search transcripts"
 					aria-label="Search transcripts"
-					class="h-8 min-w-0 flex-1 @2xl/page:max-w-72"
+					class="min-w-0 flex-1 text-sm @2xl/page:max-w-72"
 					bind:value={search}
 					oninput={() => {
 						limit = STEP;
 						scroller?.scrollTo({ top: 0 });
 					}}
 				/>
-				<IconButton label="Show in Finder" variant="ghost" size="sm" class="ms-auto hidden @2xl/page:inline-flex" onclick={showInFinder}>
+				<IconButton label="Show in Finder" class="ms-auto hidden @2xl/page:inline-flex" onclick={showInFinder}>
 					<FolderOpenIcon />
 				</IconButton>
-				<Button variant="outline" size="sm" onclick={() => (selecting = true)}>Select</Button>
+				<Button onclick={() => (selecting = true)}>Select</Button>
 			{/if}
 		</div>
 
@@ -345,8 +339,6 @@
 							<div class="ms-auto flex w-8 shrink-0 justify-center">
 								<IconButton
 									label="Delete {count} from {day.label}"
-									variant="ghost"
-									size="sm"
 									class="relative size-7 text-muted-foreground/60 after:absolute after:-inset-2 after:content-[''] hover:text-destructive"
 									onclick={() => remove(day.items, day.label)}
 								>

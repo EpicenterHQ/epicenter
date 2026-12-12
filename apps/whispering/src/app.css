@@ -6,15 +6,12 @@
   line and never a grey box. The dark sidebar is navy too, a step above the
   page, where version 7's was a neutral grey that sat apart from it.
 */
-@import "tailwindcss";
-
-@import "@fontsource-variable/geist/wght.css";
-@import "@fontsource-variable/geist-mono/wght.css";
-
-@import "tw-animate-css";
-/* Tailwind's names for the variables below, then the variants the components use. */
+@import "@epicenter/ui/app.css";
+@import "@epicenter/ui/quiet.css";
+/* Tailwind's names for Whispering's remaining local variables, then the variants local components use. */
 @import "./lib/components/ui/tailwind.css";
 @import "./lib/components/ui/shadcn-base.css";
+@source ".";
 
 /*
   The default border color has changed to `currentcolor` in Tailwind CSS v4,
@@ -32,7 +29,6 @@
 }
 
 :root {
-	--radius: 0.625rem;
 	--font-sans:
 		"Geist Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
 		Roboto, sans-serif;
