@@ -9,8 +9,15 @@ test('parseHashSegments returns empty list for root hashes', () => {
 
 test('parseHashSegments splits before decoding so encoded slashes stay inside one segment', () => {
 	expect(parseHashSegments('#/words')).toEqual(['words']);
-	expect(parseHashSegments('#/words/%E4%BD%A0%E5%A5%BD')).toEqual(['words', '你好']);
-	expect(parseHashSegments('#/ideas/tokyo%2Fkyoto/edit')).toEqual(['ideas', 'tokyo/kyoto', 'edit']);
+	expect(parseHashSegments('#/words/%E4%BD%A0%E5%A5%BD')).toEqual([
+		'words',
+		'你好',
+	]);
+	expect(parseHashSegments('#/ideas/tokyo%2Fkyoto/edit')).toEqual([
+		'ideas',
+		'tokyo/kyoto',
+		'edit',
+	]);
 });
 
 test('decodeSegment falls back to the raw string on invalid percent-encoding', () => {

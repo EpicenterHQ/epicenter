@@ -10,7 +10,10 @@ import {
 import type { ExternalToast, ToastT } from 'svelte-sonner';
 import { defaultKeyboard } from './keyboard.js';
 
-const toasts = new Map<number, { kind: 'default' | 'error'; options: ExternalToast }>();
+const toasts = new Map<
+	number,
+	{ kind: 'default' | 'error'; options: ExternalToast }
+>();
 let nextId = 1;
 const dismiss = mock((_id: string | number | undefined) => {});
 const toast = Object.assign(

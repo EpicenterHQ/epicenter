@@ -195,7 +195,10 @@ export function digitBindings(
 /** True when `el` is rendered and visible so its `shortcut` can fire (skips CSS-hidden controls such as Back in wide `Panes`). */
 export function isVisibleControl(el: HTMLElement | null | undefined): boolean {
 	if (!el) return false;
-	if (typeof el.getClientRects === 'function' && el.getClientRects().length === 0) {
+	if (
+		typeof el.getClientRects === 'function' &&
+		el.getClientRects().length === 0
+	) {
 		return false;
 	}
 	if (
@@ -390,7 +393,10 @@ function visibleArea(el: HTMLElement): number {
 		const rect = el.getBoundingClientRect();
 		const vw = typeof window !== 'undefined' ? window.innerWidth : rect.right;
 		const vh = typeof window !== 'undefined' ? window.innerHeight : rect.bottom;
-		const width = Math.max(0, Math.min(rect.right, vw) - Math.max(rect.left, 0));
+		const width = Math.max(
+			0,
+			Math.min(rect.right, vw) - Math.max(rect.left, 0),
+		);
 		const height = Math.max(
 			0,
 			Math.min(rect.bottom, vh) - Math.max(rect.top, 0),
@@ -409,7 +415,9 @@ function isHiddenOrInert(el: Element): boolean {
 
 function isSecondaryNav(el: Element): boolean {
 	if (typeof el.closest !== 'function') return false;
-	return el.closest('nav, aside, [data-slot="sidebar"] > .sidebar-column') !== null;
+	return (
+		el.closest('nav, aside, [data-slot="sidebar"] > .sidebar-column') !== null
+	);
 }
 
 /**

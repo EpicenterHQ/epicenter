@@ -674,7 +674,12 @@ describe('keyboard', () => {
 		});
 		const doc = {
 			body: Object.assign(new FakeElement('body'), {
-				querySelectorAll: () => [nav.el, closedDialog.el, sideList.el, reader.el],
+				querySelectorAll: () => [
+					nav.el,
+					closedDialog.el,
+					sideList.el,
+					reader.el,
+				],
 			}),
 			documentElement: new FakeElement('html'),
 			scrollingElement: null,
