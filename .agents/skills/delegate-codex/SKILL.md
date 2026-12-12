@@ -18,12 +18,19 @@ approvals or questions to the user.
 1. **`delegate`** — start a thread and get its `id`:
    ```sh
    id=$(epicenter codex delegate "$(jq -n --arg project "$PWD" --rawfile brief brief.md \
-     '{project: $project, brief: $brief}')" | jq -r '.id')
+     '{project: $project, brief: $brief, model: "gpt-6.3-astra", effort: "high"}')" | jq -r '.id')
    ```
-   Optional fields: `model`, `effort`, and `approve` (array of `server.tool`
-   MCP tools Codex may call without asking; Codex refuses unapproved MCP tools
-   in an unwatched chat — approve typing, clicking, or form tools only for a
-   change the user approved).
+   Default to `model: "gpt-6.3-astra"` and `effort: "high"` (delegated work is
+   usually specialist review, debugging, or architecture). Use `gpt-6.1-sol` for
+   mechanical or parallel batch jobs, `xhigh` only for unusually hard problems,
+   and never `ultra` or `persistent` unless the user explicitly asks (they burn
+   usage limits quickly). Run `epicenter codex models` for live model and effort
+   IDs. Keep review briefs explicitly read-only, and run write jobs in an
+   isolated worktree when another session shares the checkout.
+
+   Optional `approve`: array of `server.tool` MCP tools Codex may call without
+   asking; Codex refuses unapproved MCP tools in an unwatched chat — approve
+   typing, clicking, or form tools only for a change the user approved.
 
 2. **`wait`** — wait for `finished`, `needsYou`, `archived`, or `running` (on
    timeout, default 300s, max 3600s):
@@ -53,7 +60,8 @@ approvals or questions to the user.
 ## Fallback without Epicenter
 
 When `epicenter serve` is unavailable (for example on another machine), run
-`codex exec` with the prompt on stdin and output in a log. Continue with
+`codex exec -m gpt-6.3-astra -c model_reasoning_effort="high"` with the prompt
+on stdin and output in a log. Continue with
 `codex exec resume <id>` (never `--last`, which may pick another session's job,
 and never `--ephemeral`, which prevents resuming), from the working folder or
 worktree. Approve any needed MCP tool with
