@@ -154,12 +154,18 @@ merging a PR does not publish it.
   above earlier overlays; closing restores the one below. The three priority
   lanes (`transient`, `view`, `screen`) and registration order apply within that
   scope. The Sidebar's adjacent screen and Popover's trigger stay outside it.
-  Dialog accepts `shortcuts` inside its own scope and lets `Escape` bubble to
-  the router before native `<dialog>` dismissal.
+  Dialog accepts `shortcuts` inside its own scope, and when it is the topmost
+  overlay (`overlay.isTop()`) runs its scoped `Escape` handlers and stops
+  propagation before Bits UI's `document`-level `Escape` listeners can close an
+  enclosing Popover. Built-in Vim scrolling (`d`, `u`, `g g`, `Shift+G`) keeps
+  `defaultKeyboard` attached in browsers and picks the scrollable target by
+  focused ancestor first, then largest visible non-sidebar scrollable area (with
+  no app-specific CSS selectors), arming `g` only when something scrolls.
   Refused: modelling overlays as a fourth lane (`lane: 'overlay'` + `opaque`),
   treating registrations newer than a barrier as its children, extra Svelte
   contexts for keyboard instances or default lanes (`setKeyboard`,
-  `setKeyboardLane`), and hidden retry timers in `offerUndo` (a toast on screen
+  `setKeyboardLane`), app-specific CSS class lists or one-parent hacks for
+  scroll detection, and hidden retry timers in `offerUndo` (a toast on screen
   and the `Z` shortcut stay strictly 1:1).
 
 - **CSS-hidden controls decline their shortcuts** (2026-12-11). `Button` and

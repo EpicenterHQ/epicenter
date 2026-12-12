@@ -354,6 +354,8 @@ export interface Keyboard {
 		register: Keyboard['register'];
 		/** Activate on open; disposing restores the previously active overlay. */
 		activate(): () => void;
+		/** True when this overlay is currently the topmost active scope. */
+		isTop(): boolean;
 	};
 	/** Currently armed chord prefix (e.g. `'g'`), or `null` when idle. */
 	pendingChord(): string | null;
@@ -365,15 +367,15 @@ export interface Keyboard {
 	attach(win?: Window, doc?: Document): () => void;
 }
 
-const SCROLL_PANE_SELECTOR =
-	'[data-slot="stream"], [data-slot="page"], .chat-list, .m-reader, .m-scroll, [data-slot="list"]';
-
 function isElementScrollable(el: Element, isRoot: boolean): boolean {
 	const html = el as HTMLElement;
 	if (
 		typeof html.scrollHeight !== 'number' ||
 		typeof html.clientHeight !== 'number'
 	)
+		return false;
+	if (html.clientHeight <= 0) return false;
+	if (typeof html.clientWidth === 'number' && html.clientWidth <= 0)
 		return false;
 	if (html.scrollHeight <= html.clientHeight + 2) return false;
 	if (isRoot || typeof getComputedStyle !== 'function') return true;
@@ -383,7 +385,39 @@ function isElementScrollable(el: Element, isRoot: boolean): boolean {
 	);
 }
 
-/** Find the active scrollable pane for Vim scrolling (`d`, `u`, `g g`, `Shift+G`). */
+function visibleArea(el: HTMLElement): number {
+	if (typeof el.getBoundingClientRect === 'function') {
+		const rect = el.getBoundingClientRect();
+		const vw = typeof window !== 'undefined' ? window.innerWidth : rect.right;
+		const vh = typeof window !== 'undefined' ? window.innerHeight : rect.bottom;
+		const width = Math.max(0, Math.min(rect.right, vw) - Math.max(rect.left, 0));
+		const height = Math.max(
+			0,
+			Math.min(rect.bottom, vh) - Math.max(rect.top, 0),
+		);
+		return width * height;
+	}
+	return (el.clientWidth || 1) * (el.clientHeight || 1);
+}
+
+function isHiddenOrInert(el: Element): boolean {
+	if (typeof el.closest !== 'function') return false;
+	return (
+		el.closest('dialog:not([open]), [aria-hidden="true"], [inert]') !== null
+	);
+}
+
+function isSecondaryNav(el: Element): boolean {
+	if (typeof el.closest !== 'function') return false;
+	return el.closest('nav, aside, [data-slot="sidebar"] > .sidebar-column') !== null;
+}
+
+/**
+ * Find the active scrollable container for Vim scrolling (`d`, `u`, `g g`, `Shift+G`).
+ * Walks up from the focused target first; when focus is on `body` or a non-scrollable
+ * header, picks the largest visible scrollable area (preferring main content over nav
+ * sidebars) with zero app-specific CSS selectors.
+ */
 function findScrollContainer(
 	target: EventTarget | null,
 	doc: Document | null,
@@ -392,32 +426,60 @@ function findScrollContainer(
 	const root = (doc.scrollingElement ??
 		doc.documentElement) as HTMLElement | null;
 
-	// 1. Walk up from the event target for a scrollable container.
+	// 1. Walk up from the event target for a scrollable ancestor.
 	let cur = target instanceof Element ? target : null;
 	while (cur && cur !== doc.body && cur !== doc.documentElement) {
 		if (isElementScrollable(cur, false)) return cur as HTMLElement;
 		cur = cur.parentElement;
 	}
 
-	// 2. When focus is on the document body, prefer the primary scrollable block on screen.
-	if (typeof doc.querySelectorAll === 'function') {
-		for (const candidate of doc.querySelectorAll(SCROLL_PANE_SELECTOR)) {
-			if (isElementScrollable(candidate, false))
-				return candidate as HTMLElement;
-			// Check one ancestor in case a wrapper (e.g. `.m-scroll` or `.chat-list`) scrolls the block.
-			const parent = candidate.parentElement;
-			if (
-				parent &&
-				parent !== doc.body &&
-				parent !== doc.documentElement &&
-				isElementScrollable(parent, false)
-			) {
-				return parent as HTMLElement;
+	// 2. When focus is outside any scrollable pane, pick the largest visible scrollable
+	// container on screen, preferring primary content over navigation sidebars.
+	let bestPrimary: HTMLElement | null = null;
+	let bestPrimaryArea = 0;
+	let bestSecondary: HTMLElement | null = null;
+	let bestSecondaryArea = 0;
+
+	const consider = (el: HTMLElement, isRoot: boolean) => {
+		if (!isRoot && isHiddenOrInert(el)) return;
+		if (!isElementScrollable(el, isRoot)) return;
+		const area = visibleArea(el);
+		if (area <= 0) return;
+		if (!isRoot && isSecondaryNav(el)) {
+			if (area > bestSecondaryArea) {
+				bestSecondaryArea = area;
+				bestSecondary = el;
 			}
+		} else if (area > bestPrimaryArea) {
+			bestPrimaryArea = area;
+			bestPrimary = el;
+		}
+	};
+
+	const nodes =
+		typeof doc.body?.querySelectorAll === 'function'
+			? doc.body.querySelectorAll('*')
+			: typeof doc.querySelectorAll === 'function'
+				? doc.querySelectorAll('*')
+				: null;
+	if (nodes) {
+		for (const node of nodes) {
+			const html = node as HTMLElement;
+			// Pure integer pre-filter skips 99%+ of elements without touching computed styles.
+			if (
+				typeof html.scrollHeight !== 'number' ||
+				typeof html.clientHeight !== 'number' ||
+				html.clientHeight <= 0 ||
+				html.scrollHeight <= html.clientHeight + 2
+			)
+				continue;
+			consider(html, false);
 		}
 	}
 
-	return root && isElementScrollable(root, true) ? root : null;
+	if (root) consider(root, true);
+
+	return bestPrimary ?? bestSecondary;
 }
 
 function scrollPage(
@@ -456,9 +518,12 @@ export function createKeyboard(
 	options: {
 		chordTimeoutMs?: number;
 		getDocument?: () => Document | null;
+		/** Keep window listeners attached even with zero shortcut entries (for built-in scrolling). */
+		keepAttached?: boolean;
 	} = {},
 ): Keyboard {
 	const timeoutMs = options.chordTimeoutMs ?? CHORD_TIMEOUT_MS;
+	const keepAttached = options.keepAttached ?? false;
 	const getDoc =
 		options.getDocument ??
 		(() => (typeof document !== 'undefined' ? document : null));
@@ -704,6 +769,8 @@ export function createKeyboard(
 		// below all screen layers so any screen may override them.
 		if (!blockedByOpaque && !captureScopes.has(event)) {
 			if (lookupKey === 'g') {
+				// Only arm built-in `g` when there is actually something scrollable on screen.
+				if (!findScrollContainer(event.target, getDoc())) return;
 				if (!event.repeat) setChord('g', null);
 				event.preventDefault();
 				return;
@@ -780,7 +847,7 @@ export function createKeyboard(
 		return () => {
 			const index = entries.indexOf(entry);
 			if (index !== -1) entries.splice(index, 1);
-			if (entries.length === 0 && activeScopes.length === 0)
+			if (!keepAttached && entries.length === 0 && activeScopes.length === 0)
 				detachListeners?.();
 		};
 	}
@@ -789,6 +856,7 @@ export function createKeyboard(
 		const scope: OverlayScope = { active: false };
 		return {
 			register: (bindings, opts = {}) => registerEntry(bindings, opts, scope),
+			isTop: () => activeScopes.at(-1) === scope,
 			activate() {
 				if (scope.active)
 					throw new Error('Keyboard overlay scope is already active');
@@ -803,11 +871,19 @@ export function createKeyboard(
 					scope.active = false;
 					const index = activeScopes.indexOf(scope);
 					if (index !== -1) activeScopes.splice(index, 1);
-					if (entries.length === 0 && activeScopes.length === 0)
+					if (
+						!keepAttached &&
+						entries.length === 0 &&
+						activeScopes.length === 0
+					)
 						detachListeners?.();
 				};
 			},
 		};
+	}
+
+	if (keepAttached && typeof window !== 'undefined') {
+		attach(window, getDoc() ?? undefined);
 	}
 
 	return {
@@ -820,5 +896,5 @@ export function createKeyboard(
 	};
 }
 
-/** The default shared keyboard stack for browser apps. */
-export const defaultKeyboard = createKeyboard();
+/** The default shared keyboard stack for browser apps (always attached in browsers). */
+export const defaultKeyboard = createKeyboard({ keepAttached: true });

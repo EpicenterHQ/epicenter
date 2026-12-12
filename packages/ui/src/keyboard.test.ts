@@ -614,27 +614,70 @@ describe('keyboard', () => {
 		expect(calls).toEqual(['send', 'mod-2']);
 	});
 
-	test('Vim scrolling (d, u, g g, Shift+G) scrolls the active pane and respects overrides and overlays', () => {
-		const scrolled: string[] = [];
-		const pane = Object.assign(
-			new FakeElement('section', { 'data-slot': 'stream' }),
-			{
-				clientHeight: 600,
-				scrollHeight: 2400,
-				parentElement: null,
-				scrollBy(opts: ScrollToOptions) {
-					scrolled.push(`by:${opts.top}:${opts.behavior}`);
-				},
-				scrollTo(opts: ScrollToOptions) {
-					scrolled.push(`to:${opts.top}:${opts.behavior}`);
-				},
+	test('Vim scrolling (d, u, g g, Shift+G) picks largest primary container, skips nav, and ignores unscrollable pages', () => {
+		const makeScrollable = (
+			tag: string,
+			opts: {
+				width: number;
+				height: number;
+				scrollHeight: number;
+				attrs?: Record<string, string>;
+				inNav?: boolean;
+				inClosedDialog?: boolean;
 			},
-		);
+		) => {
+			const log: string[] = [];
+			const el = Object.assign(new FakeElement(tag, opts.attrs), {
+				clientWidth: opts.width,
+				clientHeight: opts.height,
+				scrollHeight: opts.scrollHeight,
+				parentElement: null as FakeElement | null,
+				closest(selector: string) {
+					if (opts.inClosedDialog && selector.includes('dialog:not([open])'))
+						return el;
+					if (opts.inNav && selector.includes('nav')) return el;
+					return null;
+				},
+				scrollBy(s: ScrollToOptions) {
+					log.push(`by:${s.top}:${s.behavior}`);
+				},
+				scrollTo(s: ScrollToOptions) {
+					log.push(`to:${s.top}:${s.behavior}`);
+				},
+			});
+			return { el, log };
+		};
+
+		// Desktop Mail shape: overflowing sidebar nav appears BEFORE the open reader in DOM order,
+		// and a hidden closed dialog is larger still. The visible main reader must win.
+		const nav = makeScrollable('div', {
+			width: 240,
+			height: 800,
+			scrollHeight: 2000,
+			inNav: true,
+		});
+		const closedDialog = makeScrollable('div', {
+			width: 1200,
+			height: 900,
+			scrollHeight: 3000,
+			inClosedDialog: true,
+		});
+		const sideList = makeScrollable('div', {
+			width: 320,
+			height: 800,
+			scrollHeight: 2400,
+		});
+		const reader = makeScrollable('article', {
+			width: 800,
+			height: 600,
+			scrollHeight: 2400,
+		});
 		const doc = {
-			body: new FakeElement('body'),
+			body: Object.assign(new FakeElement('body'), {
+				querySelectorAll: () => [nav.el, closedDialog.el, sideList.el, reader.el],
+			}),
 			documentElement: new FakeElement('html'),
 			scrollingElement: null,
-			querySelectorAll: () => [pane],
 		} as unknown as Document;
 
 		const kb = createKeyboard({ getDocument: () => doc });
@@ -643,19 +686,29 @@ describe('keyboard', () => {
 		dispatch(kb, makeEvent({ key: 'g' }));
 		dispatch(kb, makeEvent({ key: 'g' }));
 		dispatch(kb, makeEvent({ key: 'G', shiftKey: true }));
-		expect(scrolled).toEqual([
+		expect(reader.log).toEqual([
 			'by:300:smooth',
 			'by:-300:instant',
 			'to:0:smooth',
 			'to:2400:smooth',
 		]);
+		expect(nav.log).toEqual([]);
+		expect(closedDialog.log).toEqual([]);
+		expect(sideList.log).toEqual([]);
+
+		// Focused target inside the narrower side list scrolls the side list instead.
+		const listChild = Object.assign(new FakeElement('div'), {
+			parentElement: sideList.el,
+		});
+		dispatch(kb, makeEvent({ key: 'd', target: listChild }));
+		expect(sideList.log).toEqual(['by:400:smooth']);
 
 		// An active overlay blocks page scrolling behind it.
 		const scope = kb.createOverlayScope();
 		const close = scope.activate();
 		cleanups.push(close);
 		dispatch(kb, makeEvent({ key: 'd' }));
-		expect(scrolled.length).toBe(4);
+		expect(reader.log.length).toBe(4);
 		close();
 
 		// A screen binding overrides built-in `d`.
@@ -672,7 +725,39 @@ describe('keyboard', () => {
 		);
 		dispatch(kb, makeEvent({ key: 'd' }));
 		expect(customD).toBe(1);
-		expect(scrolled.length).toBe(4);
+		expect(reader.log.length).toBe(4);
+
+		// On an unscrollable page with no `g` bindings, pressing `g` does NOT arm a chord.
+		const emptyDoc = {
+			body: Object.assign(new FakeElement('body'), {
+				querySelectorAll: () => [],
+			}),
+			documentElement: new FakeElement('html'),
+			scrollingElement: null,
+		} as unknown as Document;
+		const emptyKb = createKeyboard({ getDocument: () => emptyDoc });
+		const gEvent = dispatch(emptyKb, makeEvent({ key: 'g' }));
+		expect(gEvent.defaultPrevented).toBe(false);
+		expect(emptyKb.pendingChord()).toBeNull();
+	});
+
+	test('overlay scope isTop() reflects the topmost active overlay', () => {
+		const kb = createKeyboard({ getDocument: () => null });
+		const outer = kb.createOverlayScope();
+		const inner = kb.createOverlayScope();
+		expect(outer.isTop()).toBe(false);
+		const closeOuter = outer.activate();
+		cleanups.push(closeOuter);
+		expect(outer.isTop()).toBe(true);
+		expect(inner.isTop()).toBe(false);
+		const closeInner = inner.activate();
+		cleanups.push(closeInner);
+		expect(outer.isTop()).toBe(false);
+		expect(inner.isTop()).toBe(true);
+		closeInner();
+		expect(outer.isTop()).toBe(true);
+		closeOuter();
+		expect(outer.isTop()).toBe(false);
 	});
 
 	test('isVisibleControl skips null, display:none, and visibility:hidden controls', () => {

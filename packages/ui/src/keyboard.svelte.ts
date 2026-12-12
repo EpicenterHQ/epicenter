@@ -14,7 +14,9 @@ type KeyboardOverlay = {
 };
 
 /** Provide stable overlay ownership to descendants; opening activates its barrier. */
-export function createKeyboardOverlay(when: () => boolean): void {
+export function createKeyboardOverlay(when: () => boolean): {
+	isTop: () => boolean;
+} {
 	const parent = getContext<KeyboardOverlay | undefined>(
 		KEYBOARD_SCOPE_CONTEXT,
 	);
@@ -25,6 +27,7 @@ export function createKeyboardOverlay(when: () => boolean): void {
 	$effect.pre(() => {
 		if (isOpen()) return scope.activate();
 	});
+	return { isTop: scope.isTop };
 }
 
 /**
