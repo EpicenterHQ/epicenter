@@ -54,6 +54,7 @@ export type {
 	Threw,
 	Unreachable,
 } from './answer.js';
+export { field } from './field.js';
 export { localDay, localTime, timeId } from './time.js';
 
 /** What action `A` takes from a caller. */

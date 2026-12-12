@@ -451,6 +451,9 @@ a rule here in the same pull request as the code.
   it, an action's input is the same JSON Schema, so the command and MCP show
   each field's description to the agent writing it, and TypeScript takes its
   types from it.
+  A page can import `field` from `@epicenter/core/browser` to share a
+  declaration with an app without importing server code. The page chooses
+  which inputs to present. The server still checks every action call.
   Refused: a generic record viewer as their reason, such as
   `/apps/records/`; `/files/` already shows a record as it is.
 
