@@ -12,7 +12,6 @@
 	carries a mark.
 -->
 <script lang="ts">
-	import { Separator } from '#lib/components/ui/separator/index.ts';
 	import type { Component } from 'svelte';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { showNeed } from '#lib/needs.ts';
@@ -43,7 +42,7 @@
 <svelte:head><title>Settings · Whispering</title></svelte:head>
 
 <Page title="Settings" description="How Whispering records, transcribes and hands you the text." class="max-w-5xl">
-	<Separator />
+	<hr class="border-border" />
 	<div class="flex flex-col gap-6 md:flex-row md:gap-10">
 		<nav
 			aria-label="Settings sections"

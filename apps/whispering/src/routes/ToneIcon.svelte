@@ -12,8 +12,7 @@
 	recording.
 -->
 <script lang="ts">
-	import { Spinner } from '#lib/components/ui/spinner/index.ts';
-	import { cn } from '#lib/components/ui/utils.ts';
+	import { Spinner, cn } from '@epicenter/ui';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';

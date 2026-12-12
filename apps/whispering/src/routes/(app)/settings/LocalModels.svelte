@@ -5,8 +5,7 @@
 	line under the heading says, since Remove takes a model from them too.
 -->
 <script lang="ts">
-	import { Badge } from '#lib/components/ui/badge/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button, Tag } from '@epicenter/ui';
 	import { Progress } from '#lib/components/ui/progress/index.ts';
 	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -72,11 +71,11 @@
 				<p class="flex items-center gap-2 text-sm font-medium">
 					{model.name}
 					{#if model.downloaded && model.id === inUse}
-						<Badge variant="secondary">In use</Badge>
+						<Tag tone="second">In use</Tag>
 					{:else if model.downloaded}
-						<Badge variant="outline">Downloaded</Badge>
+						<Tag>Downloaded</Tag>
 					{:else if model.id === DEFAULT_SETTINGS['transcription.local.model']}
-						<Badge variant="outline">Recommended</Badge>
+						<Tag>Recommended</Tag>
 					{/if}
 				</p>
 				<p class="text-sm text-muted-foreground">
@@ -92,15 +91,15 @@
 				{#if share !== undefined}
 					<span class="text-sm text-muted-foreground tabular-nums">{Math.round(share * 100)}%</span>
 				{:else if !model.downloaded}
-					<Button size="sm" variant="outline" onclick={() => download(model.id)}>
+					<Button onclick={() => download(model.id)}>
 						Download · {megabytes(model.sizeBytes)}
 					</Button>
 				{:else}
 					{#if model.id !== inUse}
-						<Button size="sm" variant="outline" onclick={() => use(model.id)}>Use</Button>
+						<Button onclick={() => use(model.id)}>Use</Button>
 					{/if}
-					<Button size="sm" variant="ghost" onclick={() => local.reveal(model.id)}>Show in Finder</Button>
-					<Button size="sm" variant="ghost" onclick={() => remove(model.id)}>Remove</Button>
+					<Button variant="plain" onclick={() => local.reveal(model.id)}>Show in Finder</Button>
+					<Button variant="plain" onclick={() => remove(model.id)}>Remove</Button>
 				{/if}
 			</div>
 		</div>

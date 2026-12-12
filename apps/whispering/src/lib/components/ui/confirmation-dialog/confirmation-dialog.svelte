@@ -167,8 +167,7 @@
 
 <script lang="ts">
 	import * as AlertDialog from '../alert-dialog/index.js';
-	import { Input } from '../input/index.js';
-	import { Spinner } from '../spinner/index.js';
+	import { Input, Spinner } from '@epicenter/ui';
 	import { cn } from '../utils.js';
 
 	let confirmButton = $state<HTMLButtonElement | null>(null);

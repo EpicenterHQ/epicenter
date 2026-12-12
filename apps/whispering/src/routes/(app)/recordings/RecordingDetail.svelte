@@ -14,10 +14,8 @@
 	shows where it is.
 -->
 <script lang="ts">
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button, IconButton, cn } from '@epicenter/ui';
 	import { CopyButton } from '#lib/components/ui/copy-button/index.ts';
-	import { IconButton } from '#lib/components/ui/icon-button/index.ts';
-	import { cn } from '#lib/components/ui/utils.ts';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import PauseIcon from '@lucide/svelte/icons/pause';
 	import PlayIcon from '@lucide/svelte/icons/play';
@@ -70,14 +68,14 @@
 <aside aria-label="Recording" class={cn('flex min-h-0 flex-col bg-background', className)}>
 	{#if full}
 		<div class="shrink-0 border-b px-3 py-2">
-			<Button variant="ghost" size="sm" onclick={onclose} {@attach (node: HTMLElement) => node.focus()}><ChevronLeftIcon /> Back</Button>
+			<Button variant="plain" onclick={onclose} {@attach (node: HTMLElement) => node.focus()}><ChevronLeftIcon /> Back</Button>
 		</div>
 	{/if}
 	<div class={cn('flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4', !full && 'pt-1 pe-6')}>
 		<div class="flex min-h-8 items-center gap-2">
 			<p class="text-sm text-muted-foreground tabular-nums">{when}</p>
 			{#if !full}
-				<IconButton label="Close" variant="ghost" size="sm" class="ms-auto -me-2" onclick={onclose}><XIcon /></IconButton>
+				<IconButton label="Close" class="ms-auto -me-2" onclick={onclose}><XIcon /></IconButton>
 			{/if}
 		</div>
 
@@ -93,7 +91,7 @@
 						<p class="text-muted-foreground">Nothing was transcribed. Play it to check.</p>
 					{/if}
 					{#if instead.fix}
-						<Button variant="link" size="sm" class="h-auto w-fit p-0" href={instead.fix.href}>{instead.fix.label}</Button>
+						<Button variant="plain" class="h-auto w-fit p-0 underline underline-offset-4" href={instead.fix.href}>{instead.fix.label}</Button>
 					{/if}
 				</div>
 			</div>
@@ -103,11 +101,11 @@
 
 		{#if recording.audio}
 			<div class="flex items-center gap-3 rounded-lg border py-1 ps-1 pe-3">
-				<IconButton label={playing ? 'Pause' : 'Play'} variant="ghost" size="sm" class="rounded-full" onclick={onplay}>
-					{#if playing}<PauseIcon />{:else}<PlayIcon />{/if}
+				<IconButton label={playing ? 'Pause' : 'Play'} class="rounded-full" onclick={onplay}>
+					{#if playing}<PauseIcon class="size-3.5 fill-current" />{:else}<PlayIcon class="size-3.5 translate-x-px fill-current" />{/if}
 				</IconButton>
 				<div class="h-1 flex-1 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Played" aria-valuenow={Math.round(progress * 100)}>
-					<div class="h-full bg-primary transition-[width] duration-200" style:width="{progress * 100}%"></div>
+					<div class="h-full bg-primary" style:width="{progress * 100}%"></div>
 				</div>
 				{#if durationMs}
 					<span class="text-xs text-muted-foreground tabular-nums">{formatDuration(progress * durationMs)} / {formatDuration(durationMs)}</span>
@@ -134,10 +132,10 @@
 			<CopyButton text={recording.text} size="sm" variant="outline" tabindex={0}>Copy</CopyButton>
 		{/if}
 		{#if recording.audio}
-			<Button variant="outline" size="sm" disabled={busy} onclick={ontranscribe}>
+			<Button disabled={busy} onclick={ontranscribe}>
 				<RotateCwIcon /> {recording.text ? 'Transcribe again' : 'Transcribe'}
 			</Button>
 		{/if}
-		<Button variant="outline" size="sm" onclick={ondelete}><Trash2Icon /> Delete</Button>
+		<Button onclick={ondelete}><Trash2Icon /> Delete</Button>
 	</div>
 {/snippet}

@@ -10,7 +10,7 @@
 	 * One size: every button is 40 high. A button that shows only an icon is
 	 * `IconButton`.
 	 */
-	const BASE = "inline-flex h-10 shrink-0 items-center justify-center gap-1.5 px-4 whitespace-nowrap text-sm font-semibold select-none disabled:pointer-events-none aria-disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
+	const BASE = "inline-flex h-(--control-height) shrink-0 items-center justify-center gap-1.5 px-[clamp(0.625rem,calc(var(--control-height)-1.5rem),1rem)] whitespace-nowrap text-sm font-(--control-weight) select-none disabled:pointer-events-none aria-disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
 
 	const VARIANTS = {
 		// Raised: the one action that matters most on a screen. Never a destructive one.

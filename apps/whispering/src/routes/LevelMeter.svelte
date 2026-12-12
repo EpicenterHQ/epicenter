@@ -5,7 +5,7 @@
 	(`text-*`); the bars glide between readings unless motion is reduced.
 -->
 <script lang="ts">
-	import { cn } from '#lib/components/ui/utils.ts';
+	import { cn } from '@epicenter/ui';
 	import { loudness } from '#lib/loudness.ts';
 
 	let { level, class: className }: { level: number; class?: string } = $props();

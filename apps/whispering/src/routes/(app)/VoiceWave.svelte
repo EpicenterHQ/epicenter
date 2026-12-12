@@ -8,7 +8,7 @@
 	ripple stops: every bar shows the voice as it is now.
 -->
 <script lang="ts">
-	import { cn } from '#lib/components/ui/utils.ts';
+	import { cn } from '@epicenter/ui';
 	import type { Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { loudness } from '#lib/loudness.ts';

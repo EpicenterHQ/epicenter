@@ -14,9 +14,7 @@
 	every transcript, with or without cleanup.
 -->
 <script lang="ts">
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Switch } from '#lib/components/ui/switch/index.ts';
+	import { Button, Input, Switch } from '@epicenter/ui';
 	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
@@ -139,7 +137,7 @@
 				</SettingsRow>
 			{/if}
 		</SettingsSection>
-		<Button type="submit" variant="outline" size="sm" class="self-start">
+		<Button type="submit" class="self-start">
 			{saved ? 'Save model' : 'Turn on cleanup'}
 		</Button>
 	</form>

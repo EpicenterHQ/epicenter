@@ -34,7 +34,7 @@
 	{#each options as option (option.value)}
 		<ToggleGroup.Item
 			value={option.value}
-			class="groove-option inline-flex min-w-8 shrink-0 items-center justify-center gap-1 px-3.5 text-sm font-semibold whitespace-nowrap select-none [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0"
+			class="groove-option inline-flex min-w-8 shrink-0 items-center justify-center gap-1 px-3.5 text-sm font-(--control-weight) whitespace-nowrap select-none [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0"
 		>
 			{#if item}{@render item(option)}{:else}{option.label}{/if}
 		</ToggleGroup.Item>

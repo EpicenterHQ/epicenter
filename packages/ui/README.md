@@ -86,6 +86,7 @@ that `theme.css` imports.
 | `@epicenter/ui` | Every part and helper, from `dist/index.js` with `dist/index.d.ts` |
 | `@epicenter/ui/app.css` | The contract: Tailwind, fonts, the nine colour names (unfilled), controls |
 | `@epicenter/ui/theme.css` | The one palette: seven page colours from hue and tint |
+| `@epicenter/ui/quiet.css` | Optional quiet product surface: 32px controls, 6px/8px corners, 500 weight, hairline-outlined buttons and inputs, neutral selection, deep dark scale |
 
 Nothing else is exported, so no app depends on a file's place inside the
 package. Svelte, Tailwind, `svelte-sonner` and `mode-watcher` are peers:
@@ -701,3 +702,15 @@ merging a PR does not publish it.
   text box's** (2026-12-04). So there are three looks to learn, not seven. A
   date box cannot tell CSS it is empty, so Input marks it `data-empty` while
   it holds no date, and it is hollow like any other empty box.
+- **One primitive kit, two surfaces from six tokens** (2026-12-11). Home apps
+  keep the tactile look (`40px` height, `9999px` pills, `600` weight, `4px`
+  raised `.key` lift, `--primary`-tinted selection, borderless `.flat-tint`),
+  now read from `--control-height`, `--control-radius`, `--control-weight`,
+  `--control-border`, `--key-step` and `--selected` in `app.css`. Standalone
+  products import `@epicenter/ui/quiet.css` after `theme.css` (or `app.css`)
+  to switch the same primitives to `32px`, `6px`/`8px` corners, `500` weight,
+  `1px` hairline-outlined buttons and inputs, neutral selection and a deeper
+  `0.129` dark scale — without forking components or changing home apps.
+  Refused: hardcoding `h-10`/`rounded-full`/`font-semibold` inside `.svelte`
+  files (which forced unlayered CSS overrides) and duplicating shadcn-svelte
+  primitive folders per product.

@@ -16,7 +16,8 @@
 			"default": "./dist/index.js"
 		},
 		"./app.css": "./dist/app.css",
-		"./theme.css": "./dist/theme.css"
+		"./theme.css": "./dist/theme.css",
+		"./quiet.css": "./dist/quiet.css"
 	},
 	"files": [
 		"dist",

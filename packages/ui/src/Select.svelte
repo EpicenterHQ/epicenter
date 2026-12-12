@@ -16,6 +16,8 @@
 		options,
 		value = $bindable(''),
 		icon: Icon,
+		disabled = false,
+		onOpenChange,
 		class: className,
 		...restProps
 	}: Omit<Select.TriggerProps, 'children' | 'child' | 'value'> & {
@@ -24,6 +26,7 @@
 		options: readonly { value: string; label: string }[];
 		value?: string;
 		icon?: Component;
+		onOpenChange?: (open: boolean) => void;
 	} = $props();
 
 	let open = $state(false);
@@ -32,11 +35,11 @@
 	const chosen = $derived(options.find((option) => option.value === value));
 </script>
 
-<Select.Root type="single" bind:open bind:value items={[...options]}>
+<Select.Root type="single" bind:open bind:value disabled={Boolean(disabled)} {onOpenChange} items={[...options]}>
 	<Select.Trigger
 		aria-label={label}
 		class={cn(
-			'field flex h-10 w-fit min-w-0 items-center justify-between gap-1.5 rounded-full py-1 pr-2.5 pl-3.5 text-base whitespace-nowrap disabled:cursor-not-allowed [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
+			'field flex h-(--control-height) w-fit min-w-0 items-center justify-between gap-1.5 rounded-(--control-radius) py-1 pr-2.5 pl-3.5 text-base whitespace-nowrap disabled:cursor-not-allowed [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
 			className,
 		)}
 		{...restProps}
@@ -55,7 +58,7 @@
 					<Select.Item
 						value={option.value}
 						label={option.label}
-						class="data-highlighted:bg-foreground/8 data-disabled:text-muted-foreground relative flex h-10 w-full shrink-0 cursor-default items-center gap-2 rounded-full pr-8 pl-3.5 text-base whitespace-nowrap outline-hidden select-none data-disabled:pointer-events-none"
+						class="data-highlighted:bg-foreground/8 data-disabled:text-muted-foreground relative flex h-(--control-height) w-full shrink-0 cursor-default items-center gap-2 rounded-(--control-radius) pr-8 pl-3.5 text-base whitespace-nowrap outline-hidden select-none data-disabled:pointer-events-none"
 					>
 						{#snippet children({ selected })}
 							{option.label}

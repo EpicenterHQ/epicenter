@@ -4,7 +4,7 @@
 	one transcribes. The language dictated in applies to either.
 -->
 <script lang="ts">
-	import * as Select from '#lib/components/ui/select/index.ts';
+	import { Select } from '@epicenter/ui';
 	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { runMutation } from 'wellcrafted/query';
@@ -15,6 +15,11 @@
 	import LocalModels from './LocalModels.svelte';
 	import ServerForm from './ServerForm.svelte';
 
+	const PROVIDERS = [
+		{ value: 'local', label: 'This computer' },
+		{ value: 'server', label: 'A server' },
+	] as const;
+	const LANGUAGE_OPTIONS = LANGUAGES.map((known) => ({ value: known.code, label: known.name }));
 	const settings = createQuery(() => settingsQueries.read());
 	const provider = $derived(settings.data?.['transcription.provider'] ?? 'local');
 
@@ -44,15 +49,13 @@
 			: 'OpenAI, Groq, or a server of your own. Each recording is sent to it.'}
 		for="provider"
 	>
-		<Select.Root type="single" value={provider} onValueChange={(value) => void choose(value)}>
-			<Select.Trigger id="provider" class="w-44">
-				{provider === 'local' ? 'This computer' : 'A server'}
-			</Select.Trigger>
-			<Select.Content>
-				<Select.Item value="local">This computer</Select.Item>
-				<Select.Item value="server">A server</Select.Item>
-			</Select.Content>
-		</Select.Root>
+		<Select
+			id="provider"
+			label="Transcribe with"
+			options={PROVIDERS}
+			class="w-44 text-sm"
+			bind:value={() => provider, (value) => void choose(value)}
+		/>
 	</SettingsRow>
 </SettingsSection>
 
@@ -62,16 +65,13 @@
 		description="Detecting it suits switching between languages, and can guess wrong on a recording of a few words. Parakeet always detects it."
 		for="language"
 	>
-		<Select.Root type="single" value={language} onValueChange={(code) => void chooseLanguage(code)}>
-			<Select.Trigger id="language" class="w-44">
-				{LANGUAGES.find((known) => known.code === language)?.name ?? language}
-			</Select.Trigger>
-			<Select.Content class="max-h-72">
-				{#each LANGUAGES as known (known.code)}
-					<Select.Item value={known.code}>{known.name}</Select.Item>
-				{/each}
-			</Select.Content>
-		</Select.Root>
+		<Select
+			id="language"
+			label="I dictate in"
+			options={LANGUAGE_OPTIONS}
+			class="w-44 text-sm"
+			bind:value={() => language, (code) => void chooseLanguage(code)}
+		/>
 	</SettingsRow>
 </SettingsSection>
 

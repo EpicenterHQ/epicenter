@@ -6,7 +6,7 @@
 	Escape throws that recording away.
 -->
 <script lang="ts">
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@epicenter/ui';
 	import { isMac, shortcutLabel, shortcutOf } from '#lib/shortcut.ts';
 	import Key from '../Key.svelte';
 
@@ -42,8 +42,6 @@
 
 <Button
 	{id}
-	variant="outline"
-	size="sm"
 	class="min-w-24"
 	aria-label={reading ? 'Press the new shortcut' : `Change shortcut${keys ? `, now ${shortcutLabel(keys, isMac())}` : ''}`}
 	onclick={() => (reading = !reading)}
