@@ -16,6 +16,8 @@
 		options,
 		value = $bindable(''),
 		icon: Icon,
+		disabled = false,
+		onOpenChange,
 		class: className,
 		...restProps
 	}: Omit<Select.TriggerProps, 'children' | 'child' | 'value'> & {
@@ -24,6 +26,7 @@
 		options: readonly { value: string; label: string }[];
 		value?: string;
 		icon?: Component;
+		onOpenChange?: (open: boolean) => void;
 	} = $props();
 
 	let open = $state(false);
@@ -32,7 +35,7 @@
 	const chosen = $derived(options.find((option) => option.value === value));
 </script>
 
-<Select.Root type="single" bind:open bind:value items={[...options]}>
+<Select.Root type="single" bind:open bind:value disabled={Boolean(disabled)} {onOpenChange} items={[...options]}>
 	<Select.Trigger
 		aria-label={label}
 		class={cn(

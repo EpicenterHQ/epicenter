@@ -9,11 +9,9 @@
 	clicked here; what became of a recording is never a toast.
 -->
 <script lang="ts">
-	import { Toaster } from '@epicenter/ui';
+	import { Sidebar, Toaster } from '@epicenter/ui';
 	import { ConfirmationDialog } from '#lib/components/ui/confirmation-dialog/index.ts';
-	import * as Sidebar from '#lib/components/ui/sidebar/index.ts';
 	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
-	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import { createQuery, QueryClientProvider } from '@tanstack/svelte-query';
 	import { listen } from '@tauri-apps/api/event';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -95,13 +93,6 @@
 	setDictation(view);
 
 	/**
-	 * A narrow window keeps the sidebar folded to its icons, so the page has
-	 * the room; a wide one shows it as the person last left it.
-	 */
-	const wide = new MediaQuery('min-width: 768px');
-	let sidebarOpen = $state(true);
-
-	/**
 	 * The last press's failure, when it left no recording to show it on: why
 	 * the microphone is idle. A recording's own result is on its row.
 	 */
@@ -159,20 +150,18 @@
 </script>
 
 <QueryClientProvider client={queryClient}>
-	<Tooltip.Provider>
-		{#await settingsRead then}
-			<!--
-				The frame is pinned to the window's edges, so it is exactly the
-				window whatever a viewport unit says, and the document under it
-				has nothing to scroll. Each page scrolls inside the inset, which
-				is the window's one `<main>`.
-			-->
-			<Sidebar.Provider
-				class="fixed inset-0 min-h-0"
-				bind:open={() => wide.current && sidebarOpen, (open) => (sidebarOpen = open)}
-			>
-				<AppSidebar />
-				<Sidebar.Inset class="min-h-0">
+	{#await settingsRead then}
+		<!--
+			The frame is pinned to the window's edges, so it is exactly the
+			window whatever a viewport unit says, and the document under it
+			has nothing to scroll. Each page scrolls inside the window's one `<main>`.
+		-->
+		<div class="fixed inset-0 flex min-h-0">
+			<Sidebar label="Whispering">
+				{#snippet nav()}
+					<AppSidebar />
+				{/snippet}
+				<main class="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
 					{#if page.url.pathname !== '/' && dictation.microphone().kind !== 'idle'}
 						<RecordingBar />
 					{/if}
@@ -189,10 +178,10 @@
 					{:else}
 						{@render children()}
 					{/if}
-				</Sidebar.Inset>
-			</Sidebar.Provider>
-		{/await}
-	</Tooltip.Provider>
+				</main>
+			</Sidebar>
+		</div>
+	{/await}
 </QueryClientProvider>
 
 <ConfirmationDialog />

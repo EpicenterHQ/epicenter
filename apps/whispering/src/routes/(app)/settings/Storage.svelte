@@ -6,9 +6,8 @@
 	opens in the file manager.
 -->
 <script lang="ts">
-	import { Button } from '@epicenter/ui';
+	import { Button, Select } from '@epicenter/ui';
 	import { confirmationDialog } from '#lib/components/ui/confirmation-dialog/index.ts';
-	import * as Select from '#lib/components/ui/select/index.ts';
 	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
@@ -34,8 +33,10 @@
 	const count = $derived(list.data?.length ?? 0);
 	const keepDays = $derived(settings.data?.['recordings.keepDays'] ?? null);
 	const keepValue = $derived(keepDays === null ? '' : String(keepDays));
-	const keepLabel = $derived(
-		KEEP.find((choice) => choice.value === keepValue)?.label ?? `${keepDays} days`,
+	const keepOptions = $derived(
+		KEEP.some((choice) => choice.value === keepValue)
+			? KEEP
+			: [...KEEP, { value: keepValue, label: `${keepDays} days` }],
 	);
 
 	/** `bytes` as a person reads a file's size: `12.4 MB`. */
@@ -93,14 +94,13 @@
 		description="Older ones are deleted, audio and text, when you choose this and each time Whispering opens."
 		for="keep"
 	>
-		<Select.Root type="single" value={keepValue} onValueChange={choose}>
-			<Select.Trigger id="keep" class="w-32">{keepLabel}</Select.Trigger>
-			<Select.Content>
-				{#each KEEP as choice (choice.value)}
-					<Select.Item value={choice.value}>{choice.label}</Select.Item>
-				{/each}
-			</Select.Content>
-		</Select.Root>
+		<Select
+			id="keep"
+			label="Keep recordings"
+			options={keepOptions}
+			class="w-32 text-sm"
+			bind:value={() => keepValue, (value) => void choose(value)}
+		/>
 	</SettingsRow>
 	<SettingsRow label="The folder" description="Plain files you can open, copy and back up.">
 		<Button onclick={reveal}><FolderOpenIcon /> Open the folder</Button>

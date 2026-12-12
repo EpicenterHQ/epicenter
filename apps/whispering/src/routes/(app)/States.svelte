@@ -6,7 +6,7 @@
 	build has no trace of it.
 -->
 <script lang="ts">
-	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Tag } from '@epicenter/ui';
 	import { type Listed, showFailure, showResult } from '#lib/result.ts';
 	import { FAILURE_SAMPLES, RECORDING_SAMPLES, type RecordingSample, microphoneSamples } from '#lib/result-samples.ts';
 	import Pill from '../Pill.svelte';
@@ -77,7 +77,7 @@
 			<div class="flex flex-col gap-2 rounded-xl bg-card px-4 py-3 shadow-xs ring-1 ring-foreground/10">
 				<div class="flex items-center gap-2 text-xs text-muted-foreground">
 					<span class="font-mono">{label}</span>
-					<Badge variant="outline">{shown.tone}</Badge>
+					<Tag>{shown.tone}</Tag>
 				</div>
 				<ResultAlert {shown} />
 				<ResultAlert {shown} ondismiss={() => {}} banner />

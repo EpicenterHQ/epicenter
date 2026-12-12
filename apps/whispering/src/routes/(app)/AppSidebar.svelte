@@ -4,7 +4,7 @@
 	something set there; Home says what.
 -->
 <script lang="ts">
-	import * as Sidebar from '#lib/components/ui/sidebar/index.ts';
+	import { cn } from '@epicenter/ui';
 	import { page } from '$app/state';
 	import studioMicrophone from '#lib/assets/studio-microphone.png';
 	import { getDictation } from '#lib/dictation-view.ts';
@@ -17,50 +17,33 @@
 	const unmet = $derived(dictation.needs().length > 0);
 </script>
 
-<Sidebar.Root collapsible="icon">
-	<Sidebar.Header>
-		<Sidebar.Menu>
-			<Sidebar.MenuItem>
-				<Sidebar.MenuButton size="lg" tooltipContent="Whispering">
-					{#snippet child({ props })}
-						<a href="/" {...props}>
-							<img src={studioMicrophone} alt="" class="size-8 shrink-0 drop-shadow" />
-							<span class="truncate text-base font-semibold">Whispering</span>
-						</a>
-					{/snippet}
-				</Sidebar.MenuButton>
-			</Sidebar.MenuItem>
-		</Sidebar.Menu>
-	</Sidebar.Header>
+<div class="flex items-center gap-2.5 px-2 pb-4 pt-1">
+	<a href="/" class="flex min-w-0 items-center gap-2.5 rounded-md px-1 py-1">
+		<img src={studioMicrophone} alt="" class="size-7 shrink-0 drop-shadow" />
+		<span class="truncate text-base font-semibold">Whispering</span>
+	</a>
+</div>
 
-	<Sidebar.Content>
-		<Sidebar.Group>
-			<Sidebar.GroupContent>
-				<Sidebar.Menu aria-label="Pages">
-					{#each PLACES as item (item.href)}
-						{@const active =
-							item.href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(item.href)}
-						<Sidebar.MenuItem>
-							<Sidebar.MenuButton isActive={active} tooltipContent={item.label}>
-								{#snippet child({ props })}
-									<a href={item.href} aria-current={active ? 'page' : undefined} {...props}>
-										<item.icon />
-										<span>{item.label}</span>
-									</a>
-								{/snippet}
-							</Sidebar.MenuButton>
-							{#if item.href === SETTINGS_PAGE.href && unmet}
-								<Sidebar.MenuBadge class="text-destructive">
-									<span aria-hidden="true">!</span>
-									<span class="sr-only">Needs attention</span>
-								</Sidebar.MenuBadge>
-							{/if}
-						</Sidebar.MenuItem>
-					{/each}
-				</Sidebar.Menu>
-			</Sidebar.GroupContent>
-		</Sidebar.Group>
-	</Sidebar.Content>
-
-	<Sidebar.Rail />
-</Sidebar.Root>
+<nav aria-label="Pages" class="flex flex-col gap-1 px-1 text-sm">
+	{#each PLACES as item (item.href)}
+		{@const active =
+			item.href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(item.href)}
+		<a
+			href={item.href}
+			aria-current={active ? 'page' : undefined}
+			class={cn(
+				'flex items-center gap-2.5 rounded-md px-2.5 py-2 transition-colors',
+				active
+					? 'bg-secondary font-medium text-foreground'
+					: 'text-muted-foreground hover:bg-secondary/50 hover:text-foreground',
+			)}
+		>
+			<item.icon class="size-4 shrink-0" />
+			<span class="min-w-0 flex-1 truncate">{item.label}</span>
+			{#if item.href === SETTINGS_PAGE.href && unmet}
+				<span class="font-semibold text-destructive" aria-hidden="true">!</span>
+				<span class="sr-only">Needs attention</span>
+			{/if}
+		</a>
+	{/each}
+</nav>

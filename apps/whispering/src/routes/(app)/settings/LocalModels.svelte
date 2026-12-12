@@ -5,8 +5,7 @@
 	line under the heading says, since Remove takes a model from them too.
 -->
 <script lang="ts">
-	import { Button } from '@epicenter/ui';
-	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Button, Tag } from '@epicenter/ui';
 	import { Progress } from '#lib/components/ui/progress/index.ts';
 	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -72,11 +71,11 @@
 				<p class="flex items-center gap-2 text-sm font-medium">
 					{model.name}
 					{#if model.downloaded && model.id === inUse}
-						<Badge variant="secondary">In use</Badge>
+						<Tag tone="second">In use</Tag>
 					{:else if model.downloaded}
-						<Badge variant="outline">Downloaded</Badge>
+						<Tag>Downloaded</Tag>
 					{:else if model.id === DEFAULT_SETTINGS['transcription.local.model']}
-						<Badge variant="outline">Recommended</Badge>
+						<Tag>Recommended</Tag>
 					{/if}
 				</p>
 				<p class="text-sm text-muted-foreground">

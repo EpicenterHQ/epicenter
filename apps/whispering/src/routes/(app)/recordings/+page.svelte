@@ -18,13 +18,11 @@
 	opens, Space plays, ⌘C copies, Escape closes.
 -->
 <script lang="ts">
-	import { Button, IconButton, Input, Spinner } from '@epicenter/ui';
+	import { Button, IconButton, Input, Spinner, State } from '@epicenter/ui';
 	import { confirmationDialog } from '#lib/components/ui/confirmation-dialog/index.ts';
-	import * as Empty from '#lib/components/ui/empty/index.ts';
 	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
 	import ClipboardIcon from '@lucide/svelte/icons/clipboard';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
-	import ListIcon from '@lucide/svelte/icons/list';
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -276,13 +274,9 @@
 	{:else if list.isError}
 		<p class="p-6 text-sm text-destructive">{list.error.message}</p>
 	{:else if all.length === 0}
-		<Empty.Root>
-			<Empty.Header>
-				<Empty.Media variant="icon"><ListIcon /></Empty.Media>
-				<Empty.Title>No recordings yet</Empty.Title>
-				<Empty.Description>Record from <a href="/">Home</a>, or press ⌘⇧; in any app.</Empty.Description>
-			</Empty.Header>
-		</Empty.Root>
+		<State kind="empty" pane title="No recordings yet">
+			Record from <a class="underline underline-offset-4 hover:text-foreground" href="/">Home</a>, or press ⌘⇧; in any app.
+		</State>
 	{:else}
 		<!-- While selecting, what to do with the ticked rows; otherwise search. -->
 		<div class="flex min-h-14 flex-wrap items-center gap-2 px-6 py-3" inert={covered}>

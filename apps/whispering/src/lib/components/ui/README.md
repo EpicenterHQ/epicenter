@@ -15,9 +15,10 @@ Since 2026-12-09 the name `@epicenter/ui` belongs to the shared primitives
 package in [`packages/ui`](../../../../../../packages/ui/README.md). Whispering
 imports `@epicenter/ui/app.css` and `@epicenter/ui/quiet.css`, uses
 `@epicenter/ui` for shared controls (`Button`, `IconButton`, `Input`,
-`Textarea`, `Switch`, `Checkbox`, `Spinner`, `Toaster`, `cn`), and keeps only
-Whispering-specific components (`Command`, `Dialog`, `ConfirmationDialog`,
-`CopyButton`, `Progress`, `Alert`, `Sidebar`, etc.) in this folder.
+`Textarea`, `Select`, `Switch`, `Checkbox`, `Sidebar`, `SidebarButton`,
+`Spinner`, `State`, `Tag`, `Toaster`, `cn`), and keeps only Whispering-specific
+components (`Command`, `Dialog`, `ConfirmationDialog`, `AlertDialog`,
+`CopyButton`, `Progress`, `Alert`, `toast-on-error`) in this folder.
 
 ## Usage
 
@@ -45,26 +46,17 @@ this folder.
 
 ## Choosing components
 
+- Use `@epicenter/ui` for standard controls (`Button`, `IconButton`, `Input`,
+  `Textarea`, `Select`, `Switch`, `Checkbox`, `Sidebar`, `Spinner`, `State`,
+  `Tag`, `Toaster`).
 - Use `ConfirmationDialog` for reusable confirmations and `AlertDialog` for
   composed confirmations. Use `Dialog` for other overlays. Dialogs need
   accessible titles; use an `sr-only` title when the design already supplies
   the context.
 - Use `Command` for filtered actions and search.
-- Put Select options inside `Select.Group`, which owns their padding.
-- Use `SectionHeader`, `InputGroup`, and `Sidebar` for sections, grouped
-  controls, and navigation.
-- Use `Empty` for empty, error, pending, or prompt states, `Spinner` for
-  spinning affordances, and `Skeleton` for known content shapes.
-
-### Tooltips
-
-Place one `Tooltip.Provider` around the app's root content. It shares the
-300 ms opening delay and 150 ms skip delay across controls. Nesting another
-provider creates a separate hover group.
-
-Use `IconButton` for an icon-only button. Its required `label` is both its
-accessible name and its tooltip; `shortcut` adds a keyboard shortcut to the
-tooltip. Buttons with visible words need no tooltip.
+- Use `IconButton` from `@epicenter/ui` for an icon-only button. Its required
+  `label` is both its accessible name and its tooltip; `shortcut` adds a
+  keyboard shortcut to the tooltip. Buttons with visible words need no tooltip.
 
 ## Checking a change
 

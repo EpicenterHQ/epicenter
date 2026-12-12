@@ -12,8 +12,7 @@
 	microphone, so switching takes one click and never a trip to Settings.
 -->
 <script lang="ts">
-	import { cn } from '@epicenter/ui';
-	import * as Select from '#lib/components/ui/select/index.ts';
+	import { Select, cn } from '@epicenter/ui';
 	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
 	import MicIcon from '@lucide/svelte/icons/mic';
 	import type { Input } from '@epicenter/recorder/native';
@@ -44,14 +43,13 @@
 	const saved = $derived(inputs.find((input) => input.id === chosen));
 	/** The saved microphone is not in the list that was just read. */
 	const missing = $derived(chosen !== DEFAULT && connected.data !== undefined && !saved);
-	const label = $derived.by(() => {
-		if (missing) {
-			return `Saved microphone not connected. Using ${systemDefault?.name ?? 'the system default'}.`;
-		}
-		if (chosen !== DEFAULT) return saved?.name ?? 'Saved microphone';
-		if (compact) return systemDefault?.name ?? 'System default microphone';
-		return defaultLabel;
-	});
+	const options = $derived([
+		{ value: DEFAULT, label: compact ? (systemDefault?.name ?? 'System default microphone') : defaultLabel },
+		...(missing
+			? [{ value: chosen, label: `Saved microphone not connected. Using ${systemDefault?.name ?? 'the system default'}.` }]
+			: []),
+		...inputs.map((input) => ({ value: input.id, label: input.name })),
+	]);
 
 	async function choose(value: string) {
 		const saved = await runMutation(queryClient, settingsMutations.update, {
@@ -61,34 +59,20 @@
 	}
 </script>
 
-<Select.Root
-	type="single"
-	value={chosen}
+<Select
+	{id}
+	label="Microphone"
+	{options}
 	{disabled}
-	onValueChange={(value) => void choose(value)}
+	icon={compact ? MicIcon : undefined}
+	bind:value={() => chosen, (value) => void choose(value)}
 	onOpenChange={(open) => {
 		if (open) void connected.refetch();
 	}}
->
-	<Select.Trigger
-		{id}
-		aria-label={compact ? 'Microphone' : undefined}
-		class={cn(
-			compact
-				? 'h-8 max-w-72 border-none bg-transparent text-muted-foreground shadow-none hover:text-foreground dark:bg-transparent dark:hover:bg-transparent'
-				: 'w-full',
-		)}
-	>
-		{#if compact}<MicIcon class="size-4" />{/if}
-		<span class="truncate">{label}</span>
-	</Select.Trigger>
-	<Select.Content>
-		<Select.Item value={DEFAULT}>{defaultLabel}</Select.Item>
-		{#if missing}
-			<Select.Item value={chosen}>Saved microphone (not connected)</Select.Item>
-		{/if}
-		{#each inputs as input (input.id)}
-			<Select.Item value={input.id}>{input.name}</Select.Item>
-		{/each}
-	</Select.Content>
-</Select.Root>
+	class={cn(
+		'text-sm',
+		compact
+			? 'max-w-72 border-none bg-transparent text-muted-foreground shadow-none! hover:text-foreground'
+			: 'w-full',
+	)}
+/>

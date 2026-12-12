@@ -5,7 +5,7 @@
 	moves to where the next page's name is (`onNavigate` in `+layout.svelte`).
 -->
 <script lang="ts">
-	import * as SectionHeader from '#lib/components/ui/section-header/index.ts';
+	import { SidebarButton } from '@epicenter/ui';
 	import type { Snippet } from 'svelte';
 
 	let {
@@ -16,9 +16,12 @@
 </script>
 
 <div class="flex flex-wrap items-end justify-between gap-4">
-	<SectionHeader.Root>
-		<SectionHeader.Title level={1} class="text-3xl font-bold tracking-tight [view-transition-name:page-title]">{title}</SectionHeader.Title>
-		<SectionHeader.Description>{description}</SectionHeader.Description>
-	</SectionHeader.Root>
+	<div class="flex flex-col gap-1">
+		<div class="flex items-center gap-2">
+			<SidebarButton />
+			<h1 class="text-3xl font-bold tracking-tight [view-transition-name:page-title]">{title}</h1>
+		</div>
+		<p class="text-sm text-muted-foreground">{description}</p>
+	</div>
 	{@render children?.()}
 </div>

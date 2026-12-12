@@ -1,8 +1,7 @@
 <script lang="ts">
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import { Command as CommandPrimitive } from 'bits-ui';
-	import * as InputGroup from '../input-group/index.js';
-	import { cn } from '../utils.js';
+	import { cn } from '@epicenter/ui';
 
 	let {
 		ref = $bindable(null),
@@ -13,24 +12,17 @@
 </script>
 
 <div data-slot="command-input-wrapper" class="p-1 pb-0">
-	<InputGroup.Root
-		class="bg-input/30 border-input/30 h-8! rounded-lg! shadow-none! *:data-[slot=input-group-addon]:pl-2!"
-	>
+	<div class="flex h-8 items-center gap-2 rounded-lg border border-input/30 bg-input/30 px-2.5">
+		<SearchIcon class="size-4 shrink-0 opacity-50" />
 		<CommandPrimitive.Input
-			{value}
+			bind:ref
+			bind:value
 			data-slot="command-input"
 			class={cn(
-				'w-full text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50',
+				'w-full bg-transparent text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50',
 				className,
 			)}
 			{...restProps}
-		>
-			{#snippet child({ props })}
-				<InputGroup.Input {...props} bind:value bind:ref />
-			{/snippet}
-		</CommandPrimitive.Input>
-		<InputGroup.Addon>
-			<SearchIcon class="size-4 shrink-0 opacity-50" />
-		</InputGroup.Addon>
-	</InputGroup.Root>
+		/>
+	</div>
 </div>
