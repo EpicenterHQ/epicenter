@@ -340,6 +340,28 @@ const mailApp = mail(defineData(tmp, data), join(tmp, 'mail'));
 `defineData(tmp, data)` takes an earlier result as its spec and returns
 the same type, with every key.
 
+When you [adapt an app](../../docs/vision.md#design-for-an-owner-with-an-agent),
+`epicenter serve check` tells you whether the program loads. It reads no
+records. To verify a one-time migration, run it on a copy first. Compare
+the ids and bodies before and after, check the fields you meant to change,
+and account for every `Misfit` in `list()`. A count of successful reads
+alone can hide a skipped file.
+
+For an app with a live store, check [where edits count](../../docs/vision.md#where-edits-count)
+before changing anything. The next export can overwrite edits to a snapshot.
+
+Start with the result of the action itself. If an import promises to
+account for every book, report skipped books in that result. A second
+command would make every caller remember to run it.
+
+An app can define a read-only `check` action for a question that spans
+records. For example, a reading list can name a book that has since been
+deleted. Both files could pass their field checks before deletion, and the
+list still passes afterward. Have `epicenter reading check` name the list,
+the field and the missing book id. Return an empty list when every reference
+resolves. Keep repairs separate so the owner can decide whether to restore
+the book or remove the reference.
+
 ## Scheduled actions
 
 A home can name an action and its input on a cron schedule in `epicenter.ts`:

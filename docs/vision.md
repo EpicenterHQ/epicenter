@@ -196,13 +196,39 @@ An agent on another device can call the home to read a record or run an
 action. The home supplies service credentials when an action needs them.
 [Who can read your files](#who-can-read-your-files)
 
-Agents make apps: you start Claude Code on that computer, ask for an app, and it
-writes its code in `apps/`, its data keys in `epicenter.ts`, and its records.
-An app can also start as a copy of another Epicenter's `apps/<app>/` folder, taken
-with ordinary file tools and kept without a remote or later merge (no command
-copies an app: [the package's rules](../packages/core/README.md#the-home)). The
-agent adds the data keys it reads and adapts any later source changes in
-place.
+## Design for an owner with an agent
+
+Assume the owner can ask an agent to inspect the source, repair a record,
+migrate a folder or change an application.
+
+Keep files readable, formats small and failures precise. Give the owner a
+way to verify that a change worked.
+
+An app can be installed by copying its source and asking an agent to adapt
+it. A change to a record format may need a migration once. Neither
+necessarily needs a permanent framework.
+
+The software remains responsible for preserving the owner's work. An agent
+can repair a record it can read. It cannot recover information that no
+longer exists.
+
+Ask a coding agent working in your home to write an app in `apps/` or
+adapt a copy of another home's app. Review the code before running it.
+The agent connects it to your data keys in `epicenter.ts`. The copy is
+yours to change, with no remote or later merge.
+[How a home takes in an app](../packages/core/README.md#the-home)
+
+Before adding a feature, ask three questions.
+
+1. **Could an agent do this once?** Converting an old reading log can be a
+   one-time job. Keep the original until the owner has checked the result.
+2. **Will the owner need this repeatedly?** If new books arrive every week,
+   give the reading app an import action.
+3. **Can the agent verify that it worked?** Account for each book in the
+   source. If the importer skips one, name it and explain why.
+
+An app can [check its own rules](../packages/core/README.md#tests) when
+the ordinary actions leave a question unanswered.
 
 ## What it is like
 
