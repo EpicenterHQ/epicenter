@@ -68,10 +68,12 @@ export function tasks({ tasks }: Data) {
         run: ({ title }) => tasks.create(timeId(), { done: false, body: title }),
       }),
       list: defineAction({
-        description: 'Every task, oldest first',
+        description: 'Every task, oldest first, or the first file that needs repair',
         input: {},
-        run: async () =>
-          Ok(partitionResults(await tasks.list()).oks.map((t) => t.data)),
+        run: async () => {
+          const { oks, errs } = partitionResults(await tasks.list());
+          return errs.at(0) ?? Ok(oks.map((t) => t.data));
+        },
       }),
       done: defineAction({
         description: 'Tick a task, or untick it',
@@ -116,7 +118,8 @@ const added = await tasks.add({ title: 'Book flights to Tokyo' });
 if (added.error) throw added.error;
 
 const all = await tasks.list({});
-console.log(all.data?.map((t) => t.body));
+if (all.error) throw all.error;
+console.log(all.data.map((t) => t.body));
 // [ "Renew passport", "Email the landlord", "Book flights to Tokyo" ]
 
 await tasks.done({ id: added.data.id, done: true });

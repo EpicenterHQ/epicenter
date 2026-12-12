@@ -218,10 +218,17 @@ The agent connects it to your data keys in `epicenter.ts`. The copy is
 yours to change, with no remote or later merge.
 [How a home takes in an app](../packages/core/README.md#the-home)
 
-Before adding a command, ask what the owner will need to do again. An
-agent can convert a reading log once. If you import new books every week,
-give the app an import action. If an import could drop a book, make the
-action report which book it couldn't read and leave the original intact.
+Before adding a feature, ask three questions.
+
+1. **Could an agent do this once?** Converting an old reading log can be a
+   one-time job. Keep the original until the owner has checked the result.
+2. **Will the owner need this repeatedly?** If new books arrive every week,
+   give the reading app an import action.
+3. **Can the agent verify that it worked?** Account for each book in the
+   source. If the importer skips one, name it and explain why.
+
+An app can [check its own rules](../packages/core/README.md#tests) when
+the ordinary actions leave a question unanswered.
 
 ## What it is like
 
