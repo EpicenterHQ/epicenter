@@ -68,6 +68,16 @@
 	let currents = 0;
 	let currentShown = $state(false);
 
+	/** Focus a mounted row by value. A hidden pane or missing row leaves focus alone. */
+	export function focusRow(value: string): boolean {
+		const button = ul?.querySelector<HTMLElement>(
+			`:scope > [data-value="${CSS.escape(value)}"] > .row-button`,
+		);
+		if (!button || button.matches(':disabled, [aria-disabled="true"]')) return false;
+		button.focus();
+		return button.ownerDocument.activeElement === button;
+	}
+
 	const roving = createCursor({
 		getContainer: () => ul,
 		getCursor: () => cursor,

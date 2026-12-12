@@ -6,7 +6,7 @@
 	marked `check` says "Check first": a reply that guesses, which the app never pre-fills.
 
 	The app owns the text: `onsend` gets it, and the app empties `value` when it has taken it. When a send
-	opens the next conversation with its best reply already in the box, the app moves focus to the list, so
+	opens the next conversation with its best reply already in the box, the app moves focus to the list or heading, so
 	a second Enter cannot send the next person's reply. Use one Reply with chips on a screen, since the number
 	keys are the whole window's.
 -->
@@ -54,6 +54,17 @@
 	const sendKey = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘Enter' : 'Ctrl+Enter';
 	const prepared = $derived(chips.map((chip) => (typeof chip === 'string' ? { text: chip } : chip)));
 	const canSend = $derived(!disabled && !sending && (sendable ?? value.trim() !== ''));
+
+	let primary = $state<HTMLElement | null>(null);
+
+	/** Restore focus after a tool disappears, without scrolling the conversation. */
+	export function focusPrimary() {
+		primary?.focus({ preventScroll: true });
+	}
+
+	export function focusEditor() {
+		ref?.focus({ preventScroll: true });
+	}
 
 	function send() {
 		if (canSend) onsend(value);
@@ -117,7 +128,12 @@
 			{@render tools?.()}
 			<div class="reply-actions">
 				{@render actions?.()}
-				<Button variant="primary" type="submit" disabled={!canSend} pending={sending} aria-keyshortcuts="Meta+Enter Control+Enter{sendShortcut ? ` ${sendShortcut}` : ''}"
+				<Button bind:ref={primary} variant="primary" type="submit"
+					onkeydown={(event) => {
+						// Holding Enter through a change from Record to Stop must not press Stop.
+						if (event.key === 'Enter' && event.repeat) event.preventDefault();
+					}}
+					disabled={!canSend} pending={sending} aria-keyshortcuts="Meta+Enter Control+Enter{sendShortcut ? ` ${sendShortcut}` : ''}"
 					title="{sendLabel} ({sendShortcut ? `${sendShortcut}, ` : ''}{desktopTyping.current && !readonly ? 'Enter in the box, ' : ''}{sendKey})">
 					{sending ? 'Sending…' : sendLabel}
 					{#if !sending}<kbd aria-hidden="true">{sendShortcut ?? sendKey}</kbd>{/if}

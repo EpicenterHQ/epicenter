@@ -11,6 +11,7 @@
 	import { onMount, type Snippet } from 'svelte';
 	import Button from './Button.svelte';
 	import { defaultKeyboard } from './keyboard.js';
+	import { createReadingPosition } from './reading-position.js';
 	import Spinner from './Spinner.svelte';
 
 	type Load = { label?: string; busy?: boolean; onclick: () => void };
@@ -27,37 +28,20 @@
 		children?: Snippet;
 	} = $props();
 
-	let thread = $state<HTMLElement | null>(null);
-	// Stay at the newest while already there, and stay put once the reader scrolls up.
-	let follow = true;
-	// Distance from the bottom when earlier messages were requested, restored once they arrive.
-	let held: number | undefined;
+	const reading = createReadingPosition();
 
-	function settle() {
-		if (!thread) return;
-		if (held !== undefined) {
-			thread.scrollTop = thread.scrollHeight - held;
-			held = undefined;
-		} else if (follow) {
-			thread.scrollTop = thread.scrollHeight;
-		}
-	}
-
-	function watch(entries: HTMLElement) {
-		const observer = new ResizeObserver(settle);
-		observer.observe(entries);
-		return () => observer.disconnect();
-	}
+	/** Reveal an item in this thread. With ifLast, later content takes priority.
+	 * Use fromTop to include the introductory material above the item. */
+	export const reveal = reading.reveal;
+	/** Resume following new messages. */
+	export const followLatest = reading.followLatest;
 </script>
 
 <section
-	bind:this={thread}
 	data-slot="thread"
 	class="thread"
 	aria-label={label}
-	onscroll={() => {
-		if (thread) follow = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80;
-	}}
+	onscroll={reading.scrolled}
 >
 	{@render top?.()}
 	{#if older}
@@ -66,7 +50,7 @@
 				variant="plain"
 				disabled={older.busy}
 				onclick={() => {
-					if (thread) held = thread.scrollHeight - thread.scrollTop;
+					reading.hold();
 					older.onclick();
 				}}
 			>
@@ -75,7 +59,7 @@
 			</Button>
 		</div>
 	{/if}
-	<div class="thread-messages" {@attach watch}>
+	<div class="thread-messages" {@attach reading.watch}>
 		{@render children?.()}
 	</div>
 </section>

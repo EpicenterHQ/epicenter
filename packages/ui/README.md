@@ -154,6 +154,26 @@ merging a PR does not publish it.
 
 ## Decisions
 
+- **Bind lasting state and ask the part to perform a one-time operation.**
+  A native control can expose its element through `bind:ref`. Use
+  `bind:this` on a composite part to call its methods. An app chooses
+  where focus should go without depending on the part's internal HTML.
+  `List.focusRow(value)` returns whether focus landed, including when the
+  cursor already named that row. A hidden or missing row returns false.
+  `Reply.focusEditor()` and `Reply.focusPrimary()` restore focus when a
+  tool disappears. The primary button ignores held Enter so changing
+  its job from Record to Stop cannot immediately press Stop.
+
+- **Thread owns the reader's place.** `thread.reveal(element)` scrolls
+  only that thread. Pass `{ fromTop: true }` to include the introduction
+  or `{ ifLast: true }` to follow the end when another item comes after
+  the target. `thread.followLatest()` resumes following. The private
+  reading-position helper observes the content and viewport for the
+  lifetime of the thread, and keeps an existing item in place when
+  older history arrives. Callers never have to synthesize scroll events.
+  These measurements drive only the browser's scroll position, so they
+  stay local to the helper without reactive state.
+
 - **0.7.0 splits `Stream`/`Entry` into `Thread`/`Message` + `Feed`/`Post`, and
   replaces look/overlapping props on `List`, `Row`, and `Message` with mutually
   exclusive variants** (2026-12-11). Auditing all 15 Epicenter apps showed three
@@ -284,7 +304,7 @@ merging a PR does not publish it.
   available. The app owns that key because Reply does not know when a
   recording can start or stop.
   When a send opens the next conversation with a reply already in the box,
-  the app moves focus to the list, so a second Enter cannot send it. `Panes`
+  the app moves focus to the list or a visible heading, so a second Enter cannot send it. `Panes`
   only arranges the blocks, and switches by its own width, not the window's;
   a Page's Back, and a Head's, is hidden only in the open pane while Panes
   shows both. The reply box's look
