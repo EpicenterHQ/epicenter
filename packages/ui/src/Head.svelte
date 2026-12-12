@@ -1,7 +1,7 @@
 <!--
 	The strip across the top of a pane: Back or the menu button, a title with a line under it, buttons at the
 	end, and an optional second row of tools across the full width. It is the app's own strip (its mark and
-	name) at the top of a list, or the opened thing's (Back, a title, its buttons) above a Stream, an email
+	name) at the top of a list, or the opened thing's (Back, a title, its buttons) above a Thread, a Feed, an email
 	frame or anything else that scrolls itself. A Page's own title scrolls with the page instead: a pane has
 	a Head or a Page title, never both.
 
@@ -15,10 +15,13 @@
 	stepping through a list with the arrow keys never hides a row behind the strip.
 -->
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import BackButton from './BackButton.svelte';
+	import { defaultKeyboard } from './keyboard.js';
 	import Popover from './Popover.svelte';
+
+	onMount(defaultKeyboard.listen);
 
 	let { title, meta, back, backLabel = 'Back', about, end, under, start }: {
 		/** The title: words become a one-line heading; a snippet is drawn as given. */

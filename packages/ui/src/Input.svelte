@@ -49,7 +49,7 @@
 	bind:this={ref}
 	data-slot={dataSlot}
 	class={cn(
-		"field disabled:pointer-events-none disabled:cursor-not-allowed w-full min-w-0 text-base h-(--control-height) rounded-(--control-radius) px-3.5 py-1",
+		"field disabled:pointer-events-none disabled:cursor-not-allowed w-full min-w-0 h-(--control-height) rounded-(--control-radius) px-3.5 py-1",
 		className
 	)}
 	{type}

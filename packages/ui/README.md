@@ -79,7 +79,7 @@ The app's stylesheet starts with a theme and its own markup:
 
 The theme brings Tailwind, the fonts and the control look, and tells
 Tailwind to read the package's own files, so the parts' classes are always
-built. `@source "."` adds the app's. Every app uses this palette and supplies
+built. `@source "."` adds the app's. Each Home app supplies
 its hue, tint and primaries. The lower-level `app.css` remains the contract
 that `theme.css` imports.
 
@@ -144,8 +144,9 @@ so Tailwind scans the shipped components for the parts' classes.
 A workspace consumer uses the same `dist/` exports as an installed package:
 run `bun run --cwd packages/ui build` before starting its dev server or build,
 and rebuild after changing the parts (or run the build with `--watch`).
-Whispering currently keeps its own UI components and landing uses Astro;
-neither imports this package.
+Whispering imports the shared controls and layers `quiet.css` over `app.css`
+with its own navy palette. Its [local components](../../apps/whispering/src/lib/components/ui/README.md)
+include the command palette and clipboard button.
 
 Install the resulting tarball in the owner's home, build and try its affected
 UIs, then publish that same file under the core release rules. Packing or
@@ -177,6 +178,14 @@ merging a PR does not publish it.
   share 95% of `Row`, `ListLabel`, ticking, and roving cursor behavior); and a
   compound Radix-style rewrite, which invited per-app layout drift.
 
+- **Mounted screens and shortcut registrations own the window listeners.**
+  `List`, `Thread`, `Page`, `Head`, `Panes` and `Bar` keep Vim scrolling and
+  pointer-click button blur active even without shortcuts. `Feed` registers
+  its own navigation keys. An overlay holds the listeners while open and
+  blocks both behaviours behind it. The last owner removes the listeners.
+  Attaching on import took focus from Whispering's shortcut recorder and
+  claimed scroll keys in apps that only used the controls.
+
 - **An open overlay owns its descendants' keyboard registrations by scope.**
   Dialog, Popover, Select and the mobile Sidebar drawer provide a stable scope
   through one Svelte context (`KEYBOARD_SCOPE_CONTEXT`). Opening activates it
@@ -186,8 +195,8 @@ merging a PR does not publish it.
   Dialog accepts `shortcuts` inside its own scope, and when it is the topmost
   overlay (`overlay.isTop()`) runs its scoped `Escape` handlers and stops
   propagation before Bits UI's `document`-level `Escape` listeners can close an
-  enclosing Popover. Built-in Vim scrolling (`d`, `u`, `g g`, `Shift+G`) keeps
-  `defaultKeyboard` attached in browsers and picks the scrollable target by
+  enclosing Popover. Built-in Vim scrolling (`d`, `u`, `g g`, `Shift+G`)
+  picks the scrollable target by
   focused ancestor first, then largest visible non-sidebar scrollable area (with
   no app-specific CSS selectors), arming `g` only when something scrolls.
   Refused: modelling overlays as a fourth lane (`lane: 'overlay'` + `opaque`),
@@ -258,21 +267,13 @@ merging a PR does not publish it.
   loses focus. Every tick box with words beside it was a hand-built
   `<label>`, the RadioGroup problem again, so `Checkbox` takes `label` and
   `description` and draws them as a radio option.
-- **Four blocks: List, Stream, Page, Bar** (2026-12-09).
-  A List is things to pick from, a Stream things read in order, a Page one
-  thing opened, a Bar what you do next. A Stream is bubbles or posts, and a
-  message and a post are one `Entry`: who, when, the words, any pictures.
-  Bubbles are a conversation: oldest at the top, mine on the right in the
-  app's colour, its own scroll area that keeps to the newest unless you have
-  scrolled up, and the time shown on the last of a run from one side. An
-  agent's answer is a `wide` entry, flat and full width, because a bubble
-  squeezes tables and code. Posts are a feed: flat, a line between, the
-  avatar on the left; the whole post opens from the link on its time, and
-  posts keep the keyboard's place as a list does, with J and K beside the
-  arrows. An Entry is handed the timestamp the app has and words it for its
-  look, a clock in a conversation and how long ago in a feed. A Bar is a row
-  of Buttons or a `Reply`, and does not know what "next" is: the app opens
-  the next one. `Reply` owns the keys: Enter sends with a real keyboard and
+- **List, Thread, Feed, Page and Bar each own one screen behaviour.**
+  A List holds choices. A Thread follows the newest Message until you scroll
+  up. A Message with `variant="prose"` uses the full width for tables and code.
+  A Feed keeps the keyboard cursor on a Post as you move with J, K or the
+  arrows. Messages show clock time and posts show how long ago they appeared.
+  A Page opens one item. A Bar holds the next actions or a `Reply`.
+  `Reply` owns the keys. Enter sends with a real keyboard and
   adds a line on a phone, ⌘Enter always sends, and 1 to 9 pick a chip only
   while focus is outside any text box, since "2 pm works" starts with a
   digit. A chip replaces the text; one marked `check` says "Check first".
@@ -328,9 +329,8 @@ merging a PR does not publish it.
   something opened, such as a recording with no words, it is a box at the
   top of it, the same box for a warning and a failure, since it is the
   thing's whole content and a line would read as a footnote. An empty
-  screen is the centred `pane`. The box is not built yet: Whispering's
-  opened recording is the only one so far, and Whispering keeps its own
-  components, so it waits for a second app. Refused: Mail's tinted box for
+  screen is the centred `pane`. Whispering keeps this box in
+  `ResultAlert` until another app needs it. Refused: Mail's tinted box for
   a warning beside content, which made a warning heavier than a failure;
   and a line for everything, which left an opened thing that failed with
   only a footnote.
@@ -411,7 +411,7 @@ merging a PR does not publish it.
   which would be a number to argue with; the baseline is what each app has.
 - **A list arranges its rows one of two ways: the detail under the title, or
   beside it, dropping to under when the pane is narrow** (2026-12-09).
-  `detail="beside"` is the dense one-line list with a hairline between rows,
+  `variant="table"` is the dense one-line list with a hairline between rows,
   for mail and word lists; the title's column is 11rem unless the list sets
   `--list-title`. It drops by a container query on the list, so it follows
   the pane's width and not the window's. `narrow="wrap"` (2026-12-10) keeps
@@ -419,7 +419,7 @@ merging a PR does not publish it.
   with the title, the corner and the action on its first line: for a list
   whose title is a short column, such as Whispering's time, and whose words
   are how you find a row, where dropping them under left four or five words
-  showing. The type refuses `narrow` without `detail="beside"`. Group headings are `ListLabel`s
+  showing. The type refuses `narrow` without `variant="table"`. Group headings are `ListLabel`s
   inside the one list, so the arrow keys cross them. Refused: a card look,
   kept for one app with a handful of items.
 - **Ticking is the list's: the box, x, shift-click, Escape and the set of
@@ -436,7 +436,7 @@ merging a PR does not publish it.
   loaded.
 - **A row is handed the timestamp and words it: the time today, the weekday
   within a week, the date before that** (2026-12-09). `when` on a Row is
-  what `when` on an Entry is: the app's timestamp, or words shown as they
+  what `when` on a Message or Post is: the app's timestamp, or words shown as they
   are. The row puts it last in its corner, after any count or pill, and
   `brief` in `when.ts` words it on the same days as a conversation's
   `clock`, without the time after the day, since a corner has room for one
@@ -449,8 +449,7 @@ merging a PR does not publish it.
 - **What the apps asked of the blocks once all had moved** (2026-12-09).
   Each was a workaround in one app, and is now the block's, because other
   apps needed the same; a block takes no option that only one screen uses.
-  A List is
-  `compact` for a sidebar's links: 36 high in small text. `List` handles x and
+  A sidebar's links use `List variant="nav"` for 36px rows in small text. `List` handles x and
   Escape from anywhere when `ticked` is bound (originally via an exported
   `tickKey` method, retired once `List` joined the keyboard stack directly). A row's
   tick box is named by its title and its detail, so two emails from one
@@ -458,11 +457,11 @@ merging a PR does not publish it.
   second part and stays quiet on an unread row, as a Page's `lede` already
   read a `<small>`. `done` strikes a row's title through. A Bar reads `--safe-bottom` for the room it keeps clear of a
   phone's home indicator; a tab bar under it that already keeps that room
-  sets it to `0px`. A picture alone in an Entry is capped at 28rem; in a
+  sets it to `0px`. A picture alone in a Message or Post is capped at 28rem; in a
   grid the cell sets the height. Stepping to a post taller than the room it
   has shows its top. In a conversation, what sits between messages and is not
-  one (a State line, a panel, a heading) keeps 8 above and below, as a wide
-  Entry does.
+  one (a State line, a panel, a heading) keeps 8 above and below, as a Message with
+  `variant="prose"` does.
 - **A pill is a Tag in a row's corner; a chip is a larger pill you press**
   (2026-12-09). The tinted pill is the `second` tone Tag already had; there
   is no new tone. A chip is 32 high, a flat tinted button, filled with the
@@ -518,8 +517,8 @@ merging a PR does not publish it.
   classes. So those are shared pieces too: `List` and `Row`, `State`,
   `Disclosure`, `Tag`, and four kinds of text. Body text is 16, the size of
   what you type into a text box and of a list row, so reading and typing
-  match; small print is 13, a compact list 14, and a page title 24. A list chooses only
-  whether it is compact; a Row's open, cursor, ticked and unread looks are
+  match. Small print is 13, navigation and table rows 14, and a page title 24.
+  A Row's current, cursor, ticked and unread looks are
   the same in every app. A row is one shape, its tick box and menu
   included: open is the on fill, ticked a faint tint, and the keyboard's
   place the focus ring, all painted on the whole row and never on its
@@ -776,15 +775,11 @@ merging a PR does not publish it.
   text box's** (2026-12-04). So there are three looks to learn, not seven. A
   date box cannot tell CSS it is empty, so Input marks it `data-empty` while
   it holds no date, and it is hollow like any other empty box.
-- **One primitive kit, two surfaces from six tokens** (2026-12-11). Home apps
-  keep the tactile look (`40px` height, `9999px` pills, `600` weight, `4px`
-  raised `.key` lift, `--primary`-tinted selection, borderless `.flat-tint`),
-  now read from `--control-height`, `--control-radius`, `--control-weight`,
-  `--control-border`, `--key-step` and `--selected` in `app.css`. Standalone
-  products import `@epicenter/ui/quiet.css` after `theme.css` (or `app.css`)
-  to switch the same primitives to `32px`, `6px`/`8px` corners, `500` weight,
-  `1px` hairline-outlined buttons and inputs, neutral selection and a deeper
-  `0.129` dark scale — without forking components or changing home apps.
-  Refused: hardcoding `h-10`/`rounded-full`/`font-semibold` inside `.svelte`
-  files (which forced unlayered CSS overrides) and duplicating shadcn-svelte
-  primitive folders per product.
+- **The same controls support tactile and quiet surfaces.** Home apps use
+  `theme.css` for 40px pills, a 4px primary step, a 2px press and tinted
+  selection. Import `quiet.css` after `theme.css` or `app.css` for flat 32px
+  controls, 14px input and select text, 1px borders and neutral selection.
+  A flat primary button puts the app colour on its face because there is
+  no visible underside. Fields combine the surface's shadow shape with the
+  local edge colour so hover and validation can change it.
+  Refused: separate component copies for each product.

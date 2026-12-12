@@ -24,7 +24,7 @@
 	</a>
 </div>
 
-<nav aria-label="Pages" class="flex flex-col gap-1 px-1 text-sm">
+<div class="flex flex-col gap-1 px-1 text-sm">
 	{#each PLACES as item (item.href)}
 		{@const active =
 			item.href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(item.href)}
@@ -46,4 +46,4 @@
 			{/if}
 		</a>
 	{/each}
-</nav>
+</div>

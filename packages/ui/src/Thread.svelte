@@ -8,11 +8,14 @@
 	scroll position while they arrive. `top` is a line above everything, such as a `Gist`.
 -->
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import Button from './Button.svelte';
+	import { defaultKeyboard } from './keyboard.js';
 	import Spinner from './Spinner.svelte';
 
 	type Load = { label?: string; busy?: boolean; onclick: () => void };
+
+	onMount(defaultKeyboard.listen);
 
 	let { label, older, top, children }: {
 		/** The thread's name to a screen reader. */

@@ -150,6 +150,7 @@
 	.flat.flat-danger:is(:disabled, [aria-disabled="true"]) {
 		background: transparent;
 		color: var(--muted-foreground);
+		box-shadow: none;
 	}
 	/* Each flat button's own fill, deeper: what hover and the press show. Bare deepens to a faint grey,
 	   tinted to a stronger grey, red to a stronger red. Each in a rule of its own, for the build. */
@@ -169,12 +170,12 @@
 	}
 	.flat:not(:disabled, [aria-disabled="true"]):active {
 		background: var(--deeper);
-		box-shadow: inset 0 2px 0 var(--hollow-edge);
-		padding-block: 4px 0;
+		box-shadow: inset 0 var(--press-depth) 0 var(--hollow-edge);
+		padding-block: calc(2px + var(--press-depth)) calc(2px - var(--press-depth));
 	}
 	.flat-tint:not(:disabled, [aria-disabled="true"]):active {
 		box-shadow:
-			inset 0 2px 0 var(--hollow-edge),
+			inset 0 var(--press-depth) 0 var(--hollow-edge),
 			inset 0 0 0 1px var(--control-border);
 	}
 	/* On, or the one chosen of a few: level, and filled with the app's colour thinned into the page, so it
@@ -186,12 +187,16 @@
 		background: var(--selected);
 		color: var(--foreground);
 	}
+	.field,
+	[data-slot="select-item"] {
+		@apply text-base;
+	}
 	/* Sunken when empty, level when filled: a text box fills as you type. */
 	.field {
 		--edge: var(--hollow-edge);
 		border: 0;
 		background: var(--well);
-		box-shadow: var(--field-shadow, inset 0 2px 0 var(--edge));
+		box-shadow: var(--field-shadow-shape, inset 0 2px 0) var(--edge);
 		transition:
 			background-color 0.12s,
 			box-shadow 0.12s;
@@ -200,7 +205,7 @@
 	   until it holds a date (`data-empty`, set by Input). */
 	.field:not(:placeholder-shown, [data-placeholder], [data-empty]) {
 		background: transparent;
-		box-shadow: var(--field-filled-shadow, inset 0 0 0 2px var(--edge));
+		box-shadow: var(--field-filled-shadow-shape, inset 0 0 0 2px) var(--edge);
 	}
 	@media (hover: hover) {
 		.field:not(:disabled, :focus):hover {
@@ -318,11 +323,11 @@
 	}
 	/* Pressed, a side sinks 2 and its words ride down, as a flat button does. */
 	.groove-option:not(:disabled):active {
-		box-shadow: inset 0 2px 0 var(--hollow-edge);
-		padding-block: 4px 0;
+		box-shadow: inset 0 var(--press-depth) 0 var(--hollow-edge);
+		padding-block: calc(2px + var(--press-depth)) calc(2px - var(--press-depth));
 	}
 	.groove-option[data-state="on"]:not(:disabled):active {
-		box-shadow: inset 0 2px 0 color-mix(in oklch, var(--primary), black 35%);
+		box-shadow: inset 0 var(--press-depth) 0 color-mix(in oklch, var(--primary), black 35%);
 	}
 	.groove-option:focus-visible {
 		outline: 2px solid var(--ring);
@@ -392,7 +397,7 @@
 
 	/* Four kinds of text, named for what they are; an app never picks a size. The group label above is the fifth.
 	   Body is 16, the size of what you type into a text box and of a list row, so what you read and what you
-	   type match; a compact list is 14. */
+	   type match; a navigation list is 14. */
 	.type-title {
 		font-size: 1.5rem;
 		line-height: 1.2;
@@ -508,7 +513,7 @@
 		background: color-mix(in oklch, var(--foreground) 8%, transparent);
 	}
 	.row:has(> .row-button:not(:disabled, [aria-disabled="true"]):active) {
-		box-shadow: inset 0 2px 0 var(--hollow-edge);
+		box-shadow: inset 0 var(--press-depth) 0 var(--hollow-edge);
 	}
 	.row[data-ticked] {
 		background: color-mix(in oklab, var(--primary) 14%, transparent);
@@ -1207,7 +1212,7 @@
 		padding: 5px;
 		border-radius: var(--radius);
 		background: var(--well);
-		box-shadow: inset 0 2px 0 var(--hollow-edge);
+		box-shadow: var(--field-shadow-shape, inset 0 2px 0) var(--hollow-edge);
 		transition:
 			background-color 0.12s,
 			box-shadow 0.12s;
@@ -1218,7 +1223,7 @@
 		.reply-files li
 	) {
 		background: transparent;
-		box-shadow: inset 0 0 0 2px var(--hollow-edge);
+		box-shadow: var(--field-filled-shadow-shape, inset 0 0 0 2px) var(--hollow-edge);
 	}
 	.reply-box:has(.reply-input:focus) {
 		outline: 2px solid var(--ring);

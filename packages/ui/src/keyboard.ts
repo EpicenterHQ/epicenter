@@ -3,7 +3,7 @@
  *
  * One router owns the window's keydown and pointer-click listeners so every
  * primitive (`Dialog`, `Popover`, `Select`, `Sidebar`, `Button`, `IconButton`,
- * `Input`, `Reply`, `Head`, `Page`, `List`, `Stream`, `offerUndo`) and every
+ * `Input`, `Reply`, `Head`, `Page`, `List`, `Thread`, `Feed`, `offerUndo`) and every
  * screen's `useKeyboard` call share one model:
  *
  * - **Overlay scopes** (`Dialog`, `Popover`, `Select`, mobile `Sidebar`): an
@@ -15,7 +15,7 @@
  *                    through, blur on `Esc`, and allow `mod+...` global combos
  *   3. `view`      — Buttons/Inputs with `shortcut`, `Reply` (`1–9`, `i`),
  *                    `Head`/`Page` `back` (`Esc`)
- *   4. `screen`    — Headless navigation (`G` chords, `⌘K`, `K`), `List`/`Stream`,
+ *   4. `screen`    — Headless navigation (`G` chords, `⌘K`, `K`), `List`/`Feed`,
  *                    `offerUndo` (`z`)
  *
  * One flat key-string syntax works everywhere:
@@ -526,12 +526,9 @@ export function createKeyboard(
 	options: {
 		chordTimeoutMs?: number;
 		getDocument?: () => Document | null;
-		/** Keep window listeners attached even with zero shortcut entries (for built-in scrolling). */
-		keepAttached?: boolean;
 	} = {},
-): Keyboard {
+): Keyboard & { listen(): () => void } {
 	const timeoutMs = options.chordTimeoutMs ?? CHORD_TIMEOUT_MS;
-	const keepAttached = options.keepAttached ?? false;
 	const getDoc =
 		options.getDocument ??
 		(() => (typeof document !== 'undefined' ? document : null));
@@ -544,6 +541,7 @@ export function createKeyboard(
 	let chord: string | null = null;
 	let chordScope: OverlayScope | null = null;
 	let chordTimer: ReturnType<typeof setTimeout> | null = null;
+	let owners = 0;
 	let attachedWindow: Window | null = null;
 	let detachListeners: (() => void) | null = null;
 
@@ -836,6 +834,20 @@ export function createKeyboard(
 		return detachListeners;
 	}
 
+	// A screen can need scrolling and pointer blur even without a single shortcut.
+	// Share the window listeners until the last screen, binding or overlay goes away.
+	function listen() {
+		if (!attachedWindow && typeof window !== 'undefined')
+			attach(window, getDoc() ?? undefined);
+		owners++;
+		let disposed = false;
+		return () => {
+			if (disposed) return;
+			disposed = true;
+			if (--owners === 0) detachListeners?.();
+		};
+	}
+
 	function registerEntry(
 		bindings: KeyBindingsInput | (() => KeyBindingsInput),
 		opts: KeyboardOptions,
@@ -850,13 +862,12 @@ export function createKeyboard(
 			getBindings: typeof bindings === 'function' ? bindings : () => bindings,
 		};
 		entries.push(entry);
-		if (typeof window !== 'undefined' && !attachedWindow)
-			attach(window, getDoc() ?? undefined);
+		// Scoped bindings may outlive their overlay. Only its open lifetime owns listeners.
+		const release = scope ? undefined : listen();
 		return () => {
 			const index = entries.indexOf(entry);
 			if (index !== -1) entries.splice(index, 1);
-			if (!keepAttached && entries.length === 0 && activeScopes.length === 0)
-				detachListeners?.();
+			release?.();
 		};
 	}
 
@@ -870,8 +881,7 @@ export function createKeyboard(
 					throw new Error('Keyboard overlay scope is already active');
 				scope.active = true;
 				activeScopes.push(scope);
-				if (typeof window !== 'undefined' && !attachedWindow)
-					attach(window, getDoc() ?? undefined);
+				const release = listen();
 				let disposed = false;
 				return () => {
 					if (disposed) return;
@@ -879,19 +889,10 @@ export function createKeyboard(
 					scope.active = false;
 					const index = activeScopes.indexOf(scope);
 					if (index !== -1) activeScopes.splice(index, 1);
-					if (
-						!keepAttached &&
-						entries.length === 0 &&
-						activeScopes.length === 0
-					)
-						detachListeners?.();
+					release();
 				};
 			},
 		};
-	}
-
-	if (keepAttached && typeof window !== 'undefined') {
-		attach(window, getDoc() ?? undefined);
 	}
 
 	return {
@@ -901,8 +902,9 @@ export function createKeyboard(
 		handleCapture,
 		handleBubble,
 		attach,
+		listen,
 	};
 }
 
-/** The default shared keyboard stack for browser apps (always attached in browsers). */
-export const defaultKeyboard = createKeyboard({ keepAttached: true });
+/** The default shared keyboard stack for mounted screens and shortcuts. */
+export const defaultKeyboard = createKeyboard();

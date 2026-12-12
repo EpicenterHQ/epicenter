@@ -18,7 +18,7 @@ imports `@epicenter/ui/app.css` and `@epicenter/ui/quiet.css`, uses
 `Textarea`, `Select`, `Switch`, `Checkbox`, `Dialog`, `ConfirmDialog`,
 `confirm`, `Sidebar`, `SidebarButton`, `Spinner`, `State`, `Tag`, `Toaster`,
 `cn`), and keeps only Whispering-specific components (`Command`, `CopyButton`,
-`Progress`, `Alert`, `toast-on-error`) in this folder.
+`Progress`, `toast-on-error`) in this folder.
 
 ## Usage
 
@@ -35,10 +35,9 @@ folder, components import each other with relative paths.
 
 ## Styling
 
-`src/app.css` owns the fonts, the colors under `:root` and `.dark`, and the
-corner radius. `tailwind.css` here maps those variables to Tailwind names and
-declares no colors; `shadcn-base.css` holds the data-state variants the
-components use. Components own their utility classes.
+The shared stylesheets supply fonts, corners, status colors and state variants.
+`src/app.css` sets Whispering's light and dark palettes and adds the command
+palette's input color and `no-scrollbar` utility.
 
 Use existing variants and props first, then caller classes for layout that
 belongs to one screen. Keep app data, persistence, and product policy out of

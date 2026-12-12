@@ -114,3 +114,43 @@ for (const [mode, selector] of [
 		}
 	});
 }
+
+const controls = readFileSync(
+	new URL('./controls.css', import.meta.url),
+	'utf8',
+);
+const quiet = readFileSync(new URL('./quiet.css', import.meta.url), 'utf8');
+
+test('quiet field shadows leave the edge colour to the field or reply box', () => {
+	expect(quiet).not.toContain('var(--edge)');
+	expect(quiet).toContain('--field-shadow-shape: inset 0 0 0 1px');
+	expect(quiet).toContain(
+		'--field-filled-shadow-shape: var(--field-shadow-shape)',
+	);
+	for (const shape of ['--field-shadow-shape', '--field-filled-shadow-shape']) {
+		expect(controls).toMatch(
+			new RegExp(`var\\(${shape},[^)]+\\) var\\(--edge\\)`),
+		);
+		expect(controls).toMatch(
+			new RegExp(`var\\(${shape},[^)]+\\) var\\(--hollow-edge\\)`),
+		);
+	}
+});
+
+test('quiet small corners retain 4px at the default 16px root size', () => {
+	expect(quiet).toContain('--radius: 0.5rem');
+	expect(quiet).toMatch(
+		/@theme inline\s*\{[^}]*--radius-sm: calc\(var\(--radius\) - 4px\)/,
+	);
+});
+
+test('Select puts the selection fill on the item that Bits UI marks selected', () => {
+	const select = readFileSync(
+		new URL('./Select.svelte', import.meta.url),
+		'utf8',
+	);
+	expect(select).toMatch(/<Select\.Item\s[^>]*data-slot="select-item"/);
+	expect(controls).toMatch(
+		/\[data-slot="select-item"\]\[data-selected\]\s*\{\s*background: var\(--selected\)/,
+	);
+});

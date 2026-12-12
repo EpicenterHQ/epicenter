@@ -5,7 +5,10 @@ app change something to keep working raises the middle number; those changes
 are listed first, under **Changes you must make**. Each version is tagged
 `@epicenter/ui@<version>` at the commit it was packed from.
 
-## 0.7.0 (Unreleased)
+## 0.7.0 (2026-12-11)
+
+0.7.0 supersedes 0.6.0 before publication to npm. The changes below include
+the upgrade steps from 0.5.0.
 
 **Changes you must make**
 
@@ -21,26 +24,12 @@ are listed first, under **Changes you must make**. Each version is tagged
   - Drop redundant `detail="under"` (the `'default'` variant).
 - **`Row` renames `open` to `current`.**
   - Replace `<Row open={…}>` with `<Row current={…}>` (matches `aria-current`).
+- Remove `bind:tickKey` and calls to `List.tickKey`. Binding `ticked` enables
+  the list's own `x` and `Escape` handlers.
 
 **Added**
 
-- `Page` accepts `backLabel` (default `'Back'`), matching `Head`, via a shared
-  internal `BackButton`.
-
-**Changed**
-
-- `List` and `Feed` share one internal roving-cursor helper (`cursor.svelte.ts`).
-
-## 0.6.0 (2026-12-11)
-
-**Changes you must make**
-
-- `List.tickKey` has been removed. `List` now listens for `x` and `Escape` on
-  the centralized keyboard stack whenever `ticked` is bound; remove any
-  `bind:tickKey` forwarding from app screens.
-
-**Added**
-
+- `Page` accepts `backLabel` (default `'Back'`), matching `Head`.
 - Control surface tokens in `app.css` (`--control-height`, `--control-radius`,
   `--control-weight`, `--control-border`, `--key-step`, `--selected`) with
   Tactile Home defaults unchanged.
@@ -58,9 +47,9 @@ are listed first, under **Changes you must make**. Each version is tagged
   spread on the action, so the list stays one Tab stop. It shares a column
   with a `ListLabel`'s action, so every icon in a list lines up; a bare
   `IconButton` there is 32 across with 40 to press.
-- `List`'s `narrow="wrap"`, with `detail="beside"`: in a narrow pane the
+- `List`'s `narrow="wrap"`, with `variant="table"`: in a narrow pane the
   title's column stays beside the detail, which takes two lines.
-- Centralized 5-lane keyboard layer stack (`useKeyboard`, `digitBindings`,
+- Centralized keyboard layer stack (`useKeyboard`, `digitBindings`,
   `isTypingTarget`, `isSelectTarget`) with built-in Vim page scrolling
   (`d`, `u`, `g g`, `Shift+G`) and `Z` wired 1:1 to `offerUndo`.
 - `route` additions: variadic `route.href(...segments)`, `route.params`,
@@ -70,11 +59,23 @@ are listed first, under **Changes you must make**. Each version is tagged
 
 **Changed**
 
+- `List` and `Feed` share one internal roving-cursor helper (`cursor.svelte.ts`).
 - `Toaster` defaults to `position="bottom-center"` with safe-area bottom
   offset.
 - `.sidebar` now sets `flex: 1; width: 100%` so it fills flex containers.
 - A `ListLabel`'s action sits in the list's end column. It ends 4 from the
   edge, as before.
+
+**Fixed**
+
+- Importing controls leaves button focus and scroll keys alone. Mounted
+  Home screens keep pointer blur and Vim scrolling even without shortcuts.
+- `Select` marks the selected option so its fill matches the current row.
+- Quiet inputs and reply boxes keep a 1px edge. Quiet primary buttons use
+  both primary colours and respond to hover and press. Small corners stay
+  rounded, disabled buttons lose their outline, and ticked rows stay neutral.
+- Quiet buttons, rows and toggle groups stay level on press. Inputs and
+  selects use 14px text. Quiet dialogs size to their contents in WebKit.
 
 ## 0.5.1 (2026-12-11)
 
