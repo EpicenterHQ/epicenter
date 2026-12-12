@@ -2,7 +2,7 @@
 	import { untrack, type Snippet } from 'svelte';
 	import { type Command, runCommand } from './commands.js';
 	import { createPicker } from './picker.svelte.js';
-	import { type Destination, type PaletteResult, mayPreselect, paletteResults } from './palette.js';
+	import { type Choice, type Destination, type PaletteResult, type Prompt, mayPreselect, paletteResults } from './palette.js';
 	import Button from './Button.svelte';
 	import Dialog from './Dialog.svelte';
 	import Input from './Input.svelte';
@@ -13,7 +13,7 @@
 	import State from './State.svelte';
 
 	let {
-		open = $bindable(false), label, shortcut, destinations, group, commands, scope,
+		open = $bindable(false), label, shortcut, destinations, group, commands, prompts = [], scope,
 		context, corner: destinationCorner, onpreload, onselect,
 	}: {
 		open?: boolean;
@@ -22,6 +22,7 @@
 		destinations: readonly T[];
 		group: string;
 		commands: readonly Command[];
+		prompts?: readonly Prompt[];
 		/** Identity of the current view and target, independent of its displayed name. */
 		scope: string;
 		context?: string;
@@ -32,21 +33,31 @@
 
 	let openedFor = $state<string>();
 	let input = $state<HTMLInputElement | null>(null);
-	const picker = createPicker<PaletteResult<T>>({
-		results: query => open ? paletteResults(query, destinations, commands, scope) : [],
+	let promptId = $state<string>();
+	const prompt = $derived(prompts.find(item => item.id === promptId && !item.disabled && !item.pending));
+	const search = createPicker<PaletteResult<T>>({
+		results: query => open ? paletteResults(query, destinations, [...commands, ...prompts], scope) : [],
 		preselect: mayPreselect,
 		onselect: pick,
 	});
-	const only = $derived(picker.query.trimStart().startsWith('>'));
+	const answers = createPicker<Choice>({
+		results: query => open ? prompt?.choices(query) ?? [] : [],
+		preselect: (_, query) => query.trim() !== '',
+		onselect: submit,
+	});
+	const picker = $derived(promptId === undefined ? search : answers);
+	const only = $derived(search.query.trimStart().startsWith('>'));
 	const active = $derived(picker.shown.find(item => item.id === picker.cursor));
+	const hint = $derived(prompt?.empty ?? (only ? 'No matching commands.' : 'No matches.'));
 
 	$effect(() => {
 		if (!open) {
 			openedFor = undefined;
+			promptId = undefined;
 		} else if (openedFor === undefined) {
 			openedFor = scope;
-			untrack(() => { picker.query = ''; });
-		} else if (openedFor !== scope) {
+			untrack(() => { search.query = ''; });
+		} else if (openedFor !== scope || (promptId !== undefined && !prompt)) {
 			open = false;
 		}
 	});
@@ -58,11 +69,30 @@
 
 	function pick(result: PaletteResult<T>) {
 		// Look up the live action for this exact target, including on pointer activation.
-		const current = picker.shown.find(item => item.id === result.id);
-		if (!current || openedFor !== scope) return;
+		const current = search.shown.find(item => item.id === result.id);
+		if (!current || promptId !== undefined || openedFor !== scope) return;
+		if ('command' in current && 'choices' in current.command) {
+			promptId = current.command.id;
+			answers.query = '';
+			input?.focus();
+			return;
+		}
 		open = false;
 		if ('destination' in current) onselect(current.destination);
-		else runCommand(current.command);
+		else if ('run' in current.command) runCommand(current.command);
+	}
+
+	function submit(choice: { id: string }) {
+		const current = answers.shown.find(item => item.id === choice.id);
+		if (!current || !prompt || openedFor !== scope) return;
+		open = false;
+		current.run();
+	}
+
+	function back() {
+		if (promptId === undefined) return close();
+		promptId = undefined;
+		input?.focus();
 	}
 
 	// List follows cursor changes. The phone keyboard can shrink the scroll
@@ -83,35 +113,49 @@
 	}
 
 	function toggleMode() {
-		picker.query = only ? picker.query.trimStart().slice(1).trimStart() : '> ' + picker.query;
+		search.query = only ? search.query.trimStart().slice(1).trimStart() : '> ' + search.query;
 		input?.focus();
 	}
 </script>
 
-<Dialog bind:open {label} shortcuts={shortcut ? { Esc: close, [shortcut]: close } : { Esc: close }}>
+<Dialog bind:open {label} shortcuts={shortcut ? { Esc: back, [shortcut]: close } : { Esc: back }}>
 	{#snippet top()}
 		<div class="flex items-center gap-2">
-			<Input bind:ref={input} type="search" autofocus aria-label={label} placeholder={label}
+			{#if prompt}
+				<Button variant="plain" onclick={back} aria-label="Back to search">‹ Back</Button>
+			{/if}
+			<Input bind:ref={input} type="search" autofocus aria-label={prompt?.label ?? label} placeholder={prompt?.placeholder ?? label}
 				bind:value={picker.query} onkeydown={picker.onkeydown} />
-			<Button class="touch-manipulation" variant={only ? 'default' : 'plain'} aria-pressed={only} aria-label="Commands only"
+			{#if !prompt}
+				<Button class="touch-manipulation" variant={only ? 'default' : 'plain'} aria-pressed={only} aria-label="Commands only"
 				title="Commands only (>)" onclick={toggleMode}>&gt;<span class="hidden sm:inline">Commands</span></Button>
+			{/if}
 		</div>
 		<span class="sr-only" role="status">
-			{#if active}{'command' in active ? active.command.label : active.destination.title}
+			{#if active}{'label' in active ? active.label : 'command' in active ? active.command.label : active.destination.title}
 			{:else if picker.shown.length}Use the arrow keys to choose a result.
-			{:else}No matches.{/if}
+			{:else}{hint}{/if}
 		</span>
 	{/snippet}
-	{#if picker.shown.length}
-		<List {@attach keepCursorVisible} {label} variant="nav" bind:cursor={picker.cursor}>
-			{#each picker.shown as item, index (item.id)}
-				{@const previous = picker.shown[index - 1]}
+	{#if prompt}
+		<List {@attach keepCursorVisible} label={prompt.label} variant="nav" bind:cursor={answers.cursor}>
+			<ListLabel><span class="line-clamp-2 wrap-anywhere">{prompt.label}{context ? ' · ' + context : ''}</span></ListLabel>
+			{#each answers.shown as choice (choice.id)}
+				<Row value={choice.id} current={answers.cursor === choice.id} corner={choice.detail}
+					onclick={() => submit(choice)}>{choice.label}</Row>
+			{/each}
+		</List>
+		{#if !answers.shown.length}<State kind="empty">{hint}</State>{/if}
+	{:else if search.shown.length}
+		<List {@attach keepCursorVisible} {label} variant="nav" bind:cursor={search.cursor}>
+			{#each search.shown as item, index (item.id)}
+				{@const previous = search.shown[index - 1]}
 				{#if 'destination' in item}
 					{@const destination = item.destination}
 					{#if !previous || 'command' in previous}
 						<ListLabel>{previous ? 'More ' + group.toLowerCase() : group}</ListLabel>
 					{/if}
-					<Row value={item.id} href={destination.href} when={destination.when} current={picker.cursor === item.id}
+					<Row value={item.id} href={destination.href} when={destination.when} current={search.cursor === item.id}
 						onfocus={() => onpreload?.(destination)} onpointerdown={() => onpreload?.(destination)}
 						onclick={event => {
 							if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -125,17 +169,17 @@
 					{#if !previous || 'destination' in previous}
 						<ListLabel><span class="line-clamp-2 wrap-anywhere">{context ? `Commands · ${context}` : 'Commands'}</span></ListLabel>
 					{/if}
-					<Row value={item.id} current={picker.cursor === item.id} onclick={() => pick(item)}>
+					<Row value={item.id} current={search.cursor === item.id} onclick={() => pick(item)}>
 						{item.command.label}
 						{#snippet corner()}
 							{#if !active && !index}<span class="type-meta hidden [@media(hover:hover)]:inline">↓ to select</span>{/if}
-							{#if item.command.shortcut}<Shortcut keys={item.command.shortcut} />{/if}
+							{#if 'shortcut' in item.command && item.command.shortcut}<Shortcut keys={item.command.shortcut} />{/if}
 						{/snippet}
 					</Row>
 				{/if}
 			{/each}
 		</List>
 	{:else}
-		<State kind="empty">{only ? 'No matching commands.' : 'No matches.'}</State>
+		<State kind="empty">{hint}</State>
 	{/if}
 </Dialog>

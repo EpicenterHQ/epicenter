@@ -175,6 +175,16 @@ merging a PR does not publish it.
   before the commands. Up to 37 more follow. Keep arrow handling, dismissal
   and controls within a particular row local to their components.
 
+- **A prompt asks for one missing value inside Palette.** Pass `prompts`
+  alongside `commands`. Each has a unique command ID, label, placeholder,
+  empty message and `choices(query)`. Each choice has a stable ID, label,
+  optional detail and a function to run. Opening a prompt from `>` is safe.
+  With an empty query, choose a row explicitly. Typing selects a matching
+  choice for Enter. Back or Escape restores the previous search. A change
+  of scope or loss of the prompt cancels it. Keep field validation and
+  the meaning of each value with the app.
+  Refused a stack of dialogs that would take focus from the search box.
+
 - **Search must preserve the intended target.** Give the palette a scope
   identifying the active view and record. Changing it closes the palette.
   Give commands unique IDs within that scope, including the target if it can

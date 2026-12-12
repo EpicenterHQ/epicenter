@@ -44,7 +44,7 @@ export type { ListVariant } from './list-context.js';
 export { default as Message, type MessageVariant } from './Message.svelte';
 export { default as Page } from './Page.svelte';
 export { default as Palette } from './Palette.svelte';
-export type { Destination } from './palette.js';
+export type { Destination, Prompt } from './palette.js';
 export { default as Panes } from './Panes.svelte';
 export { default as Popover } from './Popover.svelte';
 export { default as Post } from './Post.svelte';

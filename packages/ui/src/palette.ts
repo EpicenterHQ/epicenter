@@ -11,7 +11,7 @@ export type Destination = {
 
 export type PaletteResult<T extends Destination> =
 	| { id: string; destination: T }
-	| { id: string; command: Command };
+	| { id: string; command: Command | Prompt };
 
 export function matches<T extends { searchText: string }>(items: readonly T[], query: string, limit = Infinity) {
 	const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -29,7 +29,7 @@ export function matches<T extends { searchText: string }>(items: readonly T[], q
 
 /** Keep the rest of the matches reachable without burying commands below forty links. */
 export function paletteResults<T extends Destination>(
-	query: string, destinations: readonly T[], commands: readonly Command[], scope: string,
+	query: string, destinations: readonly T[], commands: readonly (Command | Prompt)[], scope: string,
 ): PaletteResult<T>[] {
 	const only = query.trimStart().startsWith('>');
 	const links = only ? [] : matches(destinations, query, 40).map(destination => ({
@@ -48,5 +48,19 @@ export function paletteResults<T extends Destination>(
 }
 
 export function mayPreselect(item: PaletteResult<Destination>, query: string) {
-	return 'destination' in item || (query.trimStart().startsWith('>') && item.command.navigation === true);
+	return 'destination' in item || (query.trimStart().startsWith('>') && ('choices' in item.command || item.command.navigation === true));
 }
+
+/** The screen supplies the missing value as concrete, selectable outcomes. */
+export type Choice = {
+	id: string;
+	label: string;
+	detail?: string;
+	run: () => void;
+};
+
+export type Prompt = Pick<Command, 'id' | 'label' | 'disabled' | 'pending'> & {
+	placeholder: string;
+	empty: string;
+	choices: (query: string) => readonly Choice[];
+};

@@ -32,3 +32,12 @@ test('a command belongs to its target, disappears when unavailable and cannot be
 	expect(paletteResults('>', chats, [{ ...archive, pending: true }, { ...next, disabled: true }], 'first')).toEqual([]);
 	expect(() => paletteResults('>', chats, [next, next], 'first')).toThrow('Duplicate palette command');
 });
+
+test('a prompt is safe to open from commands-only search and shares the command namespace', () => {
+	const prompt = { id: 'day', label: 'Look again…', placeholder: 'Day', empty: 'No days', choices: () => [] };
+	const [row] = paletteResults('> look', [], [prompt], 'task');
+	expect(mayPreselect(row!, '> look')).toBe(true);
+	expect(mayPreselect(row!, 'look')).toBe(false);
+	expect(paletteResults('>', [], [{ ...prompt, pending: true }], 'task')).toEqual([]);
+	expect(() => paletteResults('', [], [prompt, { ...archive, id: 'day' }], 'task')).toThrow('Duplicate');
+});
