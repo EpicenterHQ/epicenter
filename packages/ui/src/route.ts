@@ -10,6 +10,13 @@ export function normalizeHashHref(href: string): HashHref {
 	return `#${href.startsWith('/') ? href : `/${href}`}`;
 }
 
+/** Build a hash URL from path segments, encoding each one: `hashHref('c', id)` → `'#/c/...'`, `hashHref()` → `'#/'`. */
+export function hashHref(...segments: string[]): HashHref {
+	return segments.length === 0
+		? '#/'
+		: `#/${segments.map(encodeURIComponent).join('/')}`;
+}
+
 /** A segment decoded, or as written when it is not valid percent-encoding. */
 export function decodeSegment(segment: string): string {
 	try {
@@ -20,11 +27,20 @@ export function decodeSegment(segment: string): string {
 }
 
 /**
- * Split a hash into decoded path segments: `''` or `'#/'` -> `[]`,
- * `'#/words/foo%2Fbar'` -> `['words', 'foo/bar']`.
- * Splits before decoding so an encoded `/` stays inside one segment.
+ * Split a hash's path (ignoring any `?query` suffix) into decoded segments:
+ * `''`, `'#/'` or `'#/?view=inbox'` -> `[]`, `'#/words/foo%2Fbar'` -> `['words', 'foo/bar']`.
+ * Splits before decoding so an encoded `/` or `?` stays inside one segment.
  */
 export function parseHashSegments(hash: string): string[] {
-	const raw = hash.replace(/^#\/?/, '');
+	const [beforeQuery = ''] = hash.split('?');
+	const raw = beforeQuery.replace(/^#\/?/, '');
 	return raw === '' ? [] : raw.split('/').map(decodeSegment);
+}
+
+/** Parse query parameters after `?` in a hash, such as `view` from `'#/?view=inbox'`. */
+export function parseHashParams(hash: string): URLSearchParams {
+	const queryIndex = hash.indexOf('?');
+	return new URLSearchParams(
+		queryIndex === -1 ? '' : hash.slice(queryIndex + 1),
+	);
 }

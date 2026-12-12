@@ -23,7 +23,7 @@ with it.
 | `Bar`, `Reply` | What you do next, under a Stream or a Page. `<Bar>` holds Buttons, the main one first and the rest in its `end` snippet, or a `<Reply bind:value chips sending onsend label>` with a `tools` snippet |
 | `Panes` | Layout only: `<Panes open={id !== undefined} class="[--panes-side:13.5rem]">` with a `side` snippet for the list and the open thing as children. Side by side when the panes are wide (`>= 48rem`), one at a time when narrow |
 | `Sidebar`, `SidebarButton` | The level above a screen: `<Sidebar label="Views and accounts">` with a `nav` snippet for what it holds (compact `List`s), an optional `foot` pinned under it, and whatever is beside it as children: a `Panes`, or an app's own layout. A column when the Sidebar is 64rem wide, `--sidebar-width` across (13.5rem); narrower, a modal sheet that `<SidebarButton />`, put in a `Head`'s `start`, slides over the window |
-| `route` | Where a screen is, from the address's hash: `route.hash` (raw reactive hash), `route.segments` (decoded path segments), `route.path`, `route.under('t')` for the id in `#/t/<id>`, `route.href('t', id)` for a link to it, `route.go(href)` and `route.replace(href)` (typed as `HashHref` and normalized so a missing `#` can never overwrite `location.pathname`). A press on a `#/` link changes the screen inside the press, so an iPhone raises the keyboard for a box that takes focus as it appears |
+| `route` | Where a screen is, from the address's hash: `route.hash` (raw reactive hash), `route.params` (`URLSearchParams` after `?`), `route.segments` (decoded path segments, excluding `?query`), `route.path`, `route.under('t')` for the id in `#/t/<id>`, `route.href(...segments)` for a link (`route.href('t', id)`, `route.href('ideas', name, 'edit')`), `route.go(href)` and `route.replace(href)` (typed as `HashHref` and normalized so a missing `#` can never overwrite `location.pathname`). A press on a `#/` link changes the screen inside the press, so an iPhone raises the keyboard for a box that takes focus as it appears |
 | `keyboard.ts`, `keyboard.svelte.ts` | Centralized Vim-inspired keyboard layer stack (active overlay scope, then `transient` > typing > `view` > `screen`) with one flat key-string syntax (`'e'`, `'g n'`, `'⌘K'`, `'Esc'`) and built-in Vim scrolling (`d`, `u`, `g g`, `Shift+G`). `Dialog`, `Popover`, `Select` and mobile `Sidebar` activate overlay scopes; `Button`/`IconButton`/`Input` wire their `shortcut` prop directly; `Head`/`Page` wire `back` to `Esc`; `Reply` owns `1–9` chips and `i`; `List` owns `x`/`Esc` ticking; `Stream` (`posts`) owns `j`/`k`/`Enter`; `offerUndo` owns `z`; `useKeyboard` registers headless screen shortcuts |
 | `Avatar`, `Tag` | Small pieces. `<Avatar name={…} src={…} />` is a disc with a picture or a letter. `Tag` is a small filled label, and the pill in a row's corner |
 | `State`, `Spinner`, `Disclosure` | Screen parts. `State` is loading, empty, warning or failed, as a line or a whole pane; `Disclosure` is a section that opens |
@@ -211,12 +211,12 @@ merging a PR does not publish it.
 - **One `route` reads the hash for every app** (2026-12-09, tightened 2026-12-11). Notes, Messages,
   Twitter, Vocab and Zhongwen each kept the hash in their own state, decoded
   ids their own way, and Notes alone made a link change the screen inside the
-  tap. `route` is that once, exposing `route.hash` for apps with custom hash
-  parsers (such as Mail's query parameters) and enforcing `HashHref` (`#${string}`)
-  at compile time and runtime in `go`/`replace` so a missing `#` can never
-  clobber `location.pathname`. An app still names its own paths. Refused: a
-  router with patterns and parameters, since every app has a list and one
-  kind of thing opened from it.
+  tap. `route` is that once, exposing `route.hash`, `route.params` (`URLSearchParams`
+  after `?`, stripped before `route.segments`), variadic `route.href(...segments)`,
+  and enforcing `HashHref` (`#${string}`) at compile time and runtime in
+  `go`/`replace` so a missing `#` can never clobber `location.pathname`. An app
+  still names its own paths. Refused: a router with patterns and parameters,
+  since every app has a list and one kind of thing opened from it.
 - **A busy button and a worded tick box are props, not markup** (2026-12-09).
   29 buttons swapped their words while working and some disabled themselves,
   set `aria-busy` or spun an icon by hand, each differently; `pending` does
