@@ -131,6 +131,7 @@
 		</span>
 	{/if}
 	<Button
+		showShortcut={false}
 		bind:ref
 		variant="plain"
 		class={cn(

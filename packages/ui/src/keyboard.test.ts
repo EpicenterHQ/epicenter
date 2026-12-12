@@ -1,8 +1,10 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test';
+import { commandBindings, runCommand, type Command } from './commands.js';
 import {
 	ariaKeyShortcut,
 	createKeyboard,
 	digitBindings,
+	formatShortcut,
 	isControlTarget,
 	isTypingTarget,
 	isVisibleControl,
@@ -144,6 +146,48 @@ describe('keyboard', () => {
 	});
 	afterAll(() => {
 		Object.assign(globalThis, prevGlobals);
+	});
+
+	test('hints use the same tokens as dispatch, with the local modifier', () => {
+		expect(formatShortcut('⌘K', false)).toBe('Ctrl+K');
+		expect(formatShortcut('ctrl+shift+k', true)).toBe('⌘⇧K');
+		expect(formatShortcut('mod+enter', false)).toBe('Ctrl+Enter');
+		expect(formatShortcut('g i')).toBe('G I');
+		expect(formatShortcut(' ')).toBe('Space');
+		expect(formatShortcut('escape')).toBe('Esc');
+		expect(formatShortcut('e')).toBe('E');
+	});
+
+	test('a screen rejects duplicate IDs and equivalent keys within one command set', () => {
+		const first = { id: 'switch', label: 'Switch', shortcut: '⌘K', run() {} };
+		expect(() => commandBindings([first, { ...first, shortcut: 'j' }])).toThrow('Duplicate command');
+		expect(() => commandBindings([first, { ...first, id: 'other', shortcut: 'ctrl+k' }])).toThrow('Duplicate shortcut');
+		expect(() => commandBindings([{ ...first, shortcut: '' }])).toThrow('Empty shortcut');
+	});
+
+	test('buttons and shortcuts share the live guard, and an unavailable action still owns its key', () => {
+		const kb = createKeyboard({ getDocument: () => null });
+		const calls: string[] = [];
+		const archive: Command = {
+			id: 'archive', label: 'Archive', shortcut: 'e', run: () => calls.push('archive'),
+		};
+		cleanups.push(kb.register({ e: () => calls.push('behind') }, { lane: 'screen' }));
+		const unregister = kb.register(commandBindings([archive]));
+		cleanups.push(unregister);
+		const press = () => dispatch(kb, makeEvent({ key: 'e' }));
+		runCommand(archive);
+		press();
+		archive.disabled = true;
+		runCommand(archive);
+		press();
+		archive.disabled = false;
+		archive.pending = true;
+		runCommand(archive);
+		press();
+		expect(calls).toEqual(['archive', 'archive']);
+		unregister();
+		press();
+		expect(calls).toEqual(['archive', 'archive', 'behind']);
 	});
 
 	test('importing controls leaves the window alone, and the last keyboard owner restores it', async () => {

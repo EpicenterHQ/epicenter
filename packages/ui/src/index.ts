@@ -25,6 +25,7 @@ export {
 export { default as Input } from './Input.svelte';
 export {
 	digitBindings,
+	formatShortcut,
 	isSelectTarget,
 	isTypingTarget,
 	type KeyBindings,
@@ -34,7 +35,9 @@ export {
 	type KeyboardOptions,
 	type KeyHandler,
 } from './keyboard.js';
-export { useKeyboard } from './keyboard.svelte.js';
+export { type Command, runCommand } from './commands.js';
+export { default as Shortcut } from './Shortcut.svelte';
+export { useCommands, useKeyboard } from './keyboard.svelte.js';
 export { default as List } from './List.svelte';
 export { default as ListLabel } from './ListLabel.svelte';
 export type { ListVariant } from './list-context.js';
@@ -61,3 +64,4 @@ export { default as Toaster } from './Toaster.svelte';
 export { default as ToggleGroup } from './ToggleGroup.svelte';
 export { offerUndo, UNDO_MS } from './undo.js';
 export { cn } from './utils.js';
+export { createPicker } from './picker.svelte.js';

@@ -1,6 +1,8 @@
 <script lang="ts" module>
 	import { cn } from "./utils.js";
 	import { ariaKeyShortcut, isVisibleControl } from "./keyboard.js";
+	import { type Command, runCommand } from "./commands.js";
+	import Shortcut from "./Shortcut.svelte";
 	import Spinner from "./Spinner.svelte";
 	import type { HTMLAnchorAttributes, HTMLButtonAttributes } from "svelte/elements";
 
@@ -28,8 +30,12 @@
 
 	export type ButtonVariant = keyof typeof VARIANTS;
 
-	export type ButtonProps = HTMLButtonAttributes &
+	export type ButtonProps = Omit<HTMLButtonAttributes, "command"> &
 		HTMLAnchorAttributes & {
+			/** A screen command presents its shortcut here. useCommands owns the binding. */
+			command?: Command | HTMLButtonAttributes["command"];
+			/** Icon buttons, rows and Back place their hints elsewhere or omit them. */
+			showShortcut?: boolean;
 			variant?: ButtonVariant;
 			ref?: HTMLElement | null;
 			/**
@@ -56,17 +62,25 @@
 		ref = $bindable(null),
 		href = undefined,
 		type = "button",
-		disabled,
-		pending = false,
+		command: supplied,
+		showShortcut = true,
+		disabled: disabledProp,
+		pending: pendingProp,
 		shortcut,
 		onclick,
 		children,
 		...restProps
 	}: ButtonProps = $props();
 
+	const command = $derived(supplied && typeof supplied === "object" ? supplied : undefined);
+	const disabled = $derived(disabledProp || command?.disabled);
+	const pending = $derived(pendingProp || command?.pending);
+	const hint = $derived(command ? command.shortcut : shortcut);
+	const ariaKeys = $derived(hint ? ariaKeyShortcut(hint) : undefined);
+
 	useKeyboard(
 		() =>
-			shortcut && {
+			!command && shortcut && {
 				[shortcut]: () => {
 					if (!isVisibleControl(ref)) return false;
 					ref?.click();
@@ -81,13 +95,19 @@
 			event.preventDefault();
 			return;
 		}
+		if (command) {
+			event.preventDefault();
+			runCommand(command);
+			return;
+		}
 		(onclick as ((event: MouseEvent) => void) | null | undefined)?.(event);
 	}
 </script>
 
 {#snippet content()}
 	{#if pending}<Spinner aria-hidden="true" role="presentation" />{/if}
-	{@render children?.()}
+	{#if children}{@render children()}{:else if command}{command.label}{/if}
+	{#if showShortcut && hint && !pending}<Shortcut keys={hint} />{/if}
 {/snippet}
 
 {#if href}
@@ -100,7 +120,7 @@
 		aria-busy={pending || undefined}
 		role={disabled || pending ? "link" : undefined}
 		tabindex={disabled || pending ? -1 : undefined}
-		aria-keyshortcuts={restProps["aria-keyshortcuts"] ?? (shortcut ? ariaKeyShortcut(shortcut) : undefined)}
+		aria-keyshortcuts={restProps["aria-keyshortcuts"] ?? ariaKeys}
 		{...restProps}
 		onclick={guard}
 	>
@@ -112,10 +132,11 @@
 		data-slot="button"
 		class={cn(BASE, VARIANTS[variant], pending && PENDING, className)}
 		{type}
+		command={typeof supplied === "string" ? supplied : undefined}
 		{disabled}
 		aria-disabled={(pending && !disabled) || undefined}
 		aria-busy={pending || undefined}
-		aria-keyshortcuts={restProps["aria-keyshortcuts"] ?? (shortcut ? ariaKeyShortcut(shortcut) : undefined)}
+		aria-keyshortcuts={restProps["aria-keyshortcuts"] ?? ariaKeys}
 		{...restProps}
 		onclick={guard}
 	>

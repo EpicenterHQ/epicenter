@@ -7,13 +7,14 @@
 -->
 <script lang="ts" module>
 	import type { Snippet } from "svelte";
+	import type { Command } from "./commands.js";
+	import Shortcut from "./Shortcut.svelte";
 	import type { ButtonProps } from "./Button.svelte";
 
-	export type IconButtonProps = Omit<ButtonProps, "variant" | "children" | "aria-label"> & {
-		/** What the button does, in a few words. */
-		label: string;
-		/** The key that does the same thing, such as `Esc`: shown as a keycap after the label and set as `aria-keyshortcuts`. */
-		shortcut?: string;
+	export type IconButtonProps = Omit<ButtonProps, "variant" | "children" | "aria-label" | "showShortcut"> & (
+		| { label: string }
+		| { command: Command; label?: never }
+	) & {
 		/** Bare by default; `primary` raises it, for the one action that matters most on a screen. */
 		variant?: "plain" | "primary";
 		/** The icon. */
@@ -27,15 +28,22 @@
 	import { cn } from "./utils.js";
 
 	let {
-		label,
+		label: explicitLabel,
+		command,
 		shortcut,
 		variant = "plain",
 		ref = $bindable(null),
-		disabled,
-		pending = false,
+		disabled: disabledProp,
+		pending: pendingProp,
 		children,
 		...restProps
 	}: IconButtonProps = $props();
+
+	const action = $derived(command && typeof command === "object" ? command : undefined);
+	const disabled = $derived(disabledProp || action?.disabled);
+	const pending = $derived(pendingProp || action?.pending);
+	const label = $derived(explicitLabel ?? action?.label);
+	const hint = $derived(action ? action.shortcut : shortcut);
 </script>
 
 <!--
@@ -55,7 +63,9 @@
 					{variant}
 					{disabled}
 					{pending}
+					{command}
 					{shortcut}
+					showShortcut={false}
 					tabindex={disabled ? -1 : merged.tabindex}
 					aria-label={label}
 				>
@@ -69,7 +79,7 @@
 				class="data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 bg-foreground text-background z-50 inline-flex w-fit max-w-xs origin-(--bits-tooltip-content-transform-origin) items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs"
 			>
 				{label}
-				{#if shortcut}<kbd>{shortcut}</kbd>{/if}
+				{#if hint}<Shortcut keys={hint} />{/if}
 				<Tooltip.Arrow>
 					{#snippet child({ props })}
 						<div

@@ -19,7 +19,8 @@
 	import type { Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import Button from './Button.svelte';
-	import { digitBindings } from './keyboard.js';
+	import Shortcut from './Shortcut.svelte';
+	import { digitBindings, formatShortcut } from './keyboard.js';
 	import { useKeyboard } from './keyboard.svelte.js';
 	import Tag from './Tag.svelte';
 
@@ -51,7 +52,7 @@
 	// Leave Return to the on-screen keyboard on touch devices.
 	const desktopTyping = new MediaQuery('(hover: hover) and (pointer: fine) and (not (any-pointer: coarse))');
 	// Modifier+Enter remains available when the caller advertises an additional page shortcut.
-	const sendKey = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘Enter' : 'Ctrl+Enter';
+	const sendKey = formatShortcut('mod+enter');
 	const prepared = $derived(chips.map((chip) => (typeof chip === 'string' ? { text: chip } : chip)));
 	const canSend = $derived(!disabled && !sending && (sendable ?? value.trim() !== ''));
 
@@ -97,7 +98,7 @@
 			{#each prepared as chip, index (chip.text)}
 				<button type="button" class="flat flat-tint chip" aria-pressed={value === chip.text} disabled={disabled || readonly}
 					aria-keyshortcuts={index < 9 ? String(index + 1) : undefined} onclick={() => pick(chip.text)}>
-					{#if index < 9}<kbd>{index + 1}</kbd>{/if}
+					{#if index < 9}<Shortcut keys={String(index + 1)} />{/if}
 					<span class="chip-text">{chip.label ?? chip.text}</span>
 					{#if chip.check}<Tag tone="warning">Check first</Tag>{/if}
 				</button>
@@ -136,7 +137,7 @@
 					disabled={!canSend} pending={sending} aria-keyshortcuts="Meta+Enter Control+Enter{sendShortcut ? ` ${sendShortcut}` : ''}"
 					title="{sendLabel} ({sendShortcut ? `${sendShortcut}, ` : ''}{desktopTyping.current && !readonly ? 'Enter in the box, ' : ''}{sendKey})">
 					{sending ? 'Sending…' : sendLabel}
-					{#if !sending}<kbd aria-hidden="true">{sendShortcut ?? sendKey}</kbd>{/if}
+					{#if !sending}<Shortcut keys={sendShortcut ?? 'mod+enter'} />{/if}
 				</Button>
 			</div>
 		</div>

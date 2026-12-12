@@ -13,6 +13,7 @@
 </script>
 
 <Button
+	showShortcut={false}
 	variant="plain"
 	shortcut="Esc"
 	href={typeof back === 'string' ? back : undefined}

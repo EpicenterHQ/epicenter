@@ -1,3 +1,4 @@
+import { type Command, commandBindings } from './commands.js';
 import { getContext, setContext } from 'svelte';
 import {
 	defaultKeyboard,
@@ -55,4 +56,10 @@ export function useKeyboard(
 		if (!hasKeys && !options.opaque) return;
 		return owner.register(() => getBindings(), options);
 	});
+}
+
+/** Register a screen's current command set in its existing keyboard scope. */
+export function useCommands(commands: () => readonly Command[], options: KeyboardOptions = {}) {
+	const bindings = $derived(commandBindings(commands()));
+	useKeyboard(() => bindings, options);
 }

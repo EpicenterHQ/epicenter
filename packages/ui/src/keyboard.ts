@@ -165,6 +165,27 @@ export function parseBindingKey(raw: string): ParsedKey | null {
 	return { kind: 'bare', key };
 }
 
+/** Show the key the current platform uses for a mod binding. */
+export function formatShortcut(
+	raw: string,
+	apple = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.platform),
+): string {
+	const parsed = parseBindingKey(raw);
+	if (!parsed) return raw;
+	function key(token: string): string {
+		if (token === ' ') return 'Space';
+		if (token === 'escape') return 'Esc';
+		if (token.startsWith('shift+')) return (apple ? '⇧' : 'Shift+') + key(token.slice(6));
+		return token.charAt(0).toUpperCase() + token.slice(1);
+	}
+	switch (parsed.kind) {
+		case 'escape': return 'Esc';
+		case 'chord': return `${key(parsed.prefix)} ${key(parsed.key)}`;
+		case 'global': return (apple ? '⌘' : 'Ctrl+') + key(parsed.combo.slice(4));
+		case 'bare': return key(parsed.key);
+	}
+}
+
 /** Convert a human shortcut string into a valid `aria-keyshortcuts` value. */
 export function ariaKeyShortcut(raw: string): string {
 	const parsed = parseBindingKey(raw);
