@@ -156,8 +156,8 @@
 			window whatever a viewport unit says, and the document under it
 			has nothing to scroll. Each page scrolls inside the window's one `<main>`.
 		-->
-		<div class="fixed inset-0 flex min-h-0">
-			<Sidebar label="Whispering">
+		<div class="fixed inset-0 min-h-0">
+			<Sidebar label="Whispering" columnFrom={48}>
 				{#snippet nav()}
 					<AppSidebar />
 				{/snippet}

@@ -18,9 +18,11 @@
 	import KeyboardScope from './KeyboardScope.svelte';
 	import { sidebarContextKey, type SidebarContext } from './sidebar-context.js';
 
-	let { label, nav, foot, children }: {
+	let { label, columnFrom = 64, nav, foot, children }: {
 		/** What the sidebar holds, for the button and a screen reader: "Views and accounts". */
 		label: string;
+		/** Width in rem at which the sidebar sits as a column beside the page (default 64rem). */
+		columnFrom?: number;
 		/** What it holds. A row that is a button, not a link, calls `close` once it has picked a place. */
 		nav: Snippet<[close: () => void]>;
 		/** What stays pinned under it. */
@@ -29,11 +31,11 @@
 		children?: Snippet;
 	} = $props();
 
-	// A column from 64rem of its own width, as Panes switches by its own. Unmeasured, neither form is drawn,
+	// A column from `columnFrom` rem of its own width, as Panes switches by its own. Unmeasured, neither form is drawn,
 	// so what it holds is never built twice.
 	let width = $state<number>();
 	const column = $derived(width === undefined ? undefined
-		: width >= 64 * parseFloat(getComputedStyle(document.documentElement).fontSize));
+		: width >= columnFrom * parseFloat(getComputedStyle(document.documentElement).fontSize));
 	let dialog = $state<HTMLDialogElement | null>(null);
 	let beside = $state<HTMLElement | null>(null);
 	let showing = $state(false);
