@@ -6,15 +6,16 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
-	import Button from './Button.svelte';
+	import BackButton from './BackButton.svelte';
 
-	let { title, meta, back, facts = [], lede, children }: {
+	let { title, meta, back, backLabel = 'Back', facts = [], lede, children }: {
 		title?: string;
 		/** A line under the title: who and when, a route and its dates. A snippet when it holds a pill. */
 		meta?: string | Snippet;
 		/** Where Back goes on a phone: a link, or what to do. */
 		back?: string | (() => void);
+		/** Words on the Back button (defaults to `'Back'`, or the parent place such as `'Folders'`). */
+		backLabel?: string;
 		/** Label and value pairs under the title. */
 		facts?: readonly (readonly [label: string, value: string])[];
 		/** The one big thing: a price, a pair of times. A `small` inside it is its caption. */
@@ -26,9 +27,7 @@
 <article data-slot="page" class="page">
 	{#if back !== undefined}
 		<div class="page-back">
-			<Button variant="plain" shortcut="Esc" href={typeof back === 'string' ? back : undefined} onclick={typeof back === 'function' ? back : undefined}>
-				<ChevronLeftIcon aria-hidden="true" />Back
-			</Button>
+			<BackButton {back} label={backLabel} />
 		</div>
 	{/if}
 	{#if title || meta !== undefined}
