@@ -175,6 +175,17 @@ When you change the code, `bun x --no-install epicenter serve restart` checks
 it and restarts. For the command, MCP, and the routes serve answers, see
 [the command and serve](packages/core/README.md#the-command-and-serve).
 
+To change the example, give a coding agent access to the project files
+and try this prompt.
+
+> Add a way to list only unfinished tasks. Keep the existing list action
+> working as it does today. Test both lists with one open task and one
+> completed task in a temporary folder. Show me the new command and the
+> test results.
+
+[Design for an owner with an agent](docs/vision.md#design-for-an-owner-with-an-agent)
+explains when a prompt is enough and when to add an action.
+
 ## How it works
 
 `~/Epicenter` is your Epicenter, on a computer you control and keep on. It is one

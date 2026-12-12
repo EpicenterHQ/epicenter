@@ -340,6 +340,16 @@ const mailApp = mail(defineData(tmp, data), join(tmp, 'mail'));
 `defineData(tmp, data)` takes an earlier result as its spec and returns
 the same type, with every key.
 
+When you [adapt an app](../../docs/vision.md#design-for-an-owner-with-an-agent),
+`epicenter serve check` tells you whether the program loads. It reads no
+records. To verify a one-time migration, run it on a copy first. Compare
+the ids and bodies before and after, check the fields you meant to change,
+and account for every `Misfit` in `list()`. A count of successful reads
+alone can hide a skipped file.
+
+For an app with a live store, check [where edits count](../../docs/vision.md#where-edits-count)
+before changing anything. The next export can overwrite edits to a snapshot.
+
 ## Scheduled actions
 
 A home can name an action and its input on a cron schedule in `epicenter.ts`:
