@@ -60,20 +60,29 @@
 		claim: () => roving.claim(),
 	});
 
-	function stepPost(delta: number) {
+	function movePost(step: -1 | 1 | 'first' | 'last') {
 		if (!feed) return false;
 		const posts = [...feed.querySelectorAll<HTMLElement>('.post[data-value]')];
 		if (!posts.length) return false;
 		const here = posts.findIndex((post) => post.dataset.value === cursor);
-		cursor = posts[Math.max(0, Math.min(posts.length - 1, here + delta))]?.dataset.value;
+		const to = step === 'first' ? 0 : step === 'last' ? posts.length - 1 : Math.max(0, Math.min(posts.length - 1, here + step));
+		cursor = posts[to]?.dataset.value;
+		return true;
+	}
+
+	function onPostLink(event: KeyboardEvent) {
+		const target = event.target;
+		return !event.shiftKey && target instanceof Element && target.matches('.post-link') && !!feed?.contains(target);
 	}
 
 	useKeyboard(
 		{
-			j: () => stepPost(1),
-			ArrowDown: () => stepPost(1),
-			k: () => stepPost(-1),
-			ArrowUp: () => stepPost(-1),
+			j: () => movePost(1),
+			ArrowDown: (event) => (event.shiftKey ? false : movePost(1)),
+			k: () => movePost(-1),
+			ArrowUp: (event) => (event.shiftKey ? false : movePost(-1)),
+			Home: (event) => (onPostLink(event) ? movePost('first') : false),
+			End: (event) => (onPostLink(event) ? movePost('last') : false),
 			Enter: () => {
 				const link = feed?.querySelector<HTMLAnchorElement>('[data-cursor] .post-link');
 				if (!link) return false;
@@ -82,29 +91,14 @@
 		},
 		{ lane: 'screen' },
 	);
-
-	function move(event: KeyboardEvent & { currentTarget: HTMLElement }) {
-		if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-		const target = event.target as HTMLElement;
-		if (!target.matches('.post-link')) return;
-		const posts = [...event.currentTarget.querySelectorAll<HTMLElement>('.post[data-value]')];
-		const here = posts.indexOf(target.closest<HTMLElement>('.post') as HTMLElement);
-		const to = { ArrowDown: here + 1, j: here + 1, ArrowUp: here - 1, k: here - 1, Home: 0, End: posts.length - 1 }[event.key];
-		if (to === undefined || !posts.length) return;
-		event.preventDefault();
-		cursor = posts[Math.max(0, Math.min(posts.length - 1, to))]?.dataset.value;
-	}
 </script>
 
-<!-- The keys are the posts' own links', caught here as they bubble; the section itself takes no focus. -->
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section
 	bind:this={feed}
 	data-slot="feed"
 	data-visited={roving.visited ? '' : undefined}
 	class="feed"
 	aria-label={label}
-	onkeydown={move}
 	onfocusin={() => roving.onfocusin()}
 	onfocusout={(event) => roving.onfocusout(event)}
 >
