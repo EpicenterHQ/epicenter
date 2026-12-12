@@ -60,6 +60,11 @@ the upgrade steps from 0.5.0.
 **Changed**
 
 - `List` and `Feed` share one internal roving-cursor helper (`cursor.svelte.ts`).
+- `List` handles `x` and `Escape` solely through `useKeyboard` (`screen` lane) so
+  higher-lane view `Escape` (such as closing an open email) takes precedence even
+  when focus is inside a ticked list.
+- `Feed` handles all post stepping (`j`/`k`/`ArrowDown`/`ArrowUp`/`Home`/`End`/`Enter`)
+  through one `useKeyboard` registration.
 - `Toaster` defaults to `position="bottom-center"` with safe-area bottom
   offset.
 - `.sidebar` now sets `flex: 1; width: 100%` so it fills flex containers.

@@ -121,16 +121,27 @@
 		return true;
 	}
 
-	// When ticking is enabled, x and Escape work from anywhere on the screen (below any open view's Esc).
+	// When ticking is enabled, x and Escape live on the centralized keyboard stack (screen lane,
+	// below any open view's Esc such as Mail's open email). Yield when focus is inside another
+	// tickable List, or on a nested control inside a row (for x).
 	useKeyboard(
 		() =>
 			ticked !== undefined && {
 				x: (event) => {
-					if (event.target instanceof Node && ul?.contains(event.target)) return false;
+					const target = event.target;
+					if (target instanceof Element) {
+						const host = target.closest('[data-slot="list"][data-ticking]');
+						if (host && host !== ul) return false;
+						if (ul?.contains(target) && !target.matches('.row-button')) return false;
+					}
 					return tickKey('x');
 				},
 				Escape: (event) => {
-					if (event.target instanceof Node && ul?.contains(event.target)) return false;
+					const target = event.target;
+					if (target instanceof Element) {
+						const host = target.closest('[data-slot="list"][data-ticking]');
+						if (host && host !== ul) return false;
+					}
 					return tickKey('Escape');
 				},
 			},
@@ -141,10 +152,6 @@
 		onkeydown?.(event);
 		if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
 		const target = event.target as HTMLElement;
-		if ((event.key === 'Escape' || target.matches('.row-button')) && tickKey(event.key)) {
-			event.preventDefault();
-			return;
-		}
 		if (!target.matches('.row-button')) return;
 		// A row that is switched off is passed over; the row the keyboard is on stays, to step from.
 		const rows = [...event.currentTarget.querySelectorAll<HTMLElement>(':scope > [data-value]')].filter(
@@ -165,6 +172,7 @@
 	data-slot="list"
 	data-variant={variant === 'default' ? undefined : variant}
 	data-narrow={variant === 'table' && narrow === 'wrap' ? 'wrap' : undefined}
+	data-ticking={ticked !== undefined ? '' : undefined}
 	data-visited={roving.visited ? '' : undefined}
 	aria-label={label}
 	class="list"
