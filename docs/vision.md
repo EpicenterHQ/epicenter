@@ -28,6 +28,22 @@ live there, and `epicenter serve` makes them available to your agents and, with
 a private connection, to your other devices. The computer can be a laptop you
 use, an older laptop you repurpose, or a desktop.
 
+An Epicenter home runs natively on macOS or Linux, with no Docker or virtual
+machine required for one person on their own computer. Windows machines,
+phones, and tablets reach it over the network in a browser or through MCP (and
+Windows users who want to self-host on their own PC can run Linux in WSL2 or
+use an inexpensive Linux mini-PC).
+
+The portable unit is the folder, not a container, though you can wrap a home in
+a lightweight Linux VM or micro-VM whenever you want stronger isolation. For
+example, when several people who want privacy share one always-on machine (such
+as a family sharing one desktop), the host can give each person their own
+micro-VM and private network. Private files, secrets, and agents stay isolated
+per home, while everyone can optionally share stateless compute on the host
+(such as local transcription or LLMs). Because every home is the same
+self-contained folder, moving between a native machine, a family VM, or a
+rented server is just moving the folder.
+
 `serve` listens only on that computer and signs no one in. Your private network
 decides which other devices reach it ([serve's rules](../packages/core/README.md#running-the-home)):
 
@@ -258,6 +274,11 @@ Code goes where what it needs is. Recording needs the microphone, so it lives
 in Whispering. Searching Gmail needs your sign-in, so it is an action that
 runs on your computer. One `serve` there runs every action
 ([running `serve`](../packages/core/README.md#running-the-home)).
+
+Reusable apps stay OS-independent, relying on Bun, SQLite, Git, and HTTP, so
+the same home runs on macOS or Linux. OS-specific conveniences (such as reading
+macOS Voice Memos or calling a desktop speech program) stay optional plug-ins
+on that machine rather than assumptions baked into core apps.
 
 ## One ladder
 
