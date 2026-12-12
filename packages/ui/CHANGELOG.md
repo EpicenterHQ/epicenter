@@ -5,7 +5,13 @@ app change something to keep working raises the middle number; those changes
 are listed first, under **Changes you must make**. Each version is tagged
 `@epicenter/ui@<version>` at the commit it was packed from.
 
-## Unreleased
+## 0.6.0 (2026-12-11)
+
+**Changes you must make**
+
+- `List.tickKey` has been removed. `List` now listens for `x` and `Escape` on
+  the centralized keyboard stack whenever `ticked` is bound; remove any
+  `bind:tickKey` forwarding from app screens.
 
 **Added**
 
@@ -15,19 +21,32 @@ are listed first, under **Changes you must make**. Each version is tagged
 - `@epicenter/ui/quiet.css`: optional quiet product surface (`32px` controls,
   `6px`/`8px` corners, `500` weight, hairline-outlined buttons and inputs,
   neutral selection, deep `0.129` dark scale).
+- `Dialog`: native modal `<dialog>` block with backdrop click, focus trapping,
+  pinned `top` snippet, `[autofocus]` support, and overlay-scoped `Escape` and
+  `shortcuts`.
+- `ConfirmDialog` and `confirm()`: mount the dialog once, then
+  `await confirm({ title, description, confirm: 'Delete' })` answers true or
+  false. Its confirm button has focus. Only for an action with no Undo.
 - `Row`'s `end`: the one action a row may hold, beside its button rather
   than inside it, such as Copy. The snippet is handed `{ tabindex }` to
   spread on the action, so the list stays one Tab stop. It shares a column
   with a `ListLabel`'s action, so every icon in a list lines up; a bare
   `IconButton` there is 32 across with 40 to press.
-- `ConfirmDialog` and `confirm()`: mount the dialog once, then
-  `await confirm({ title, description, confirm: 'Delete' })` answers true or
-  false. Its confirm button has focus. Only for an action with no Undo.
 - `List`'s `narrow="wrap"`, with `detail="beside"`: in a narrow pane the
   title's column stays beside the detail, which takes two lines.
+- Centralized 5-lane keyboard layer stack (`useKeyboard`, `digitBindings`,
+  `isTypingTarget`, `isSelectTarget`) with built-in Vim page scrolling
+  (`d`, `u`, `g g`, `Shift+G`) and `Z` wired 1:1 to `offerUndo`.
+- `route` additions: variadic `route.href(...segments)`, `route.params`,
+  `route.hash`, `route.segments`, `route.replace`, and `HashHref` typing.
+- `Head.backLabel`, `Panes.class`, `Sidebar.columnFrom` (default `64` rem),
+  and `Select` `disabled` / `onOpenChange` props.
 
 **Changed**
 
+- `Toaster` defaults to `position="bottom-center"` with safe-area bottom
+  offset.
+- `.sidebar` now sets `flex: 1; width: 100%` so it fills flex containers.
 - A `ListLabel`'s action sits in the list's end column. It ends 4 from the
   edge, as before.
 
