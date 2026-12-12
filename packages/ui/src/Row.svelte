@@ -4,12 +4,14 @@
 	strikes its title through. A `value` names the row to its List's cursor and ticks (see List.svelte);
 	without one the row makes one up, so every list keeps the keyboard's place.
 
-	A row has four places, and the app fills them without laying them out: `start` (an avatar, or the one
-	control a row may hold, such as a Done box), the title (its children), `corner` (a count, a pill, and
-	`when` it was) and `detail` (one more line). The List's `detail` says whether the detail sits under the
-	title or beside it. The whole row is the press target; a control in `start` sits above it, because a
-	button cannot live inside a link. In a List that ticks, the row draws its tick box in `start` unless
-	`tickable` is false. A row takes no `class`: what it needs that the places lack is added to the block.
+	A row has five places, and the app fills them without laying them out: `start` (an avatar, or a box such
+	as a Done box), the title (its children), `corner` (a count, a pill, and `when` it was), `detail` (one
+	more line) and `end` (the one action a row may hold, such as Copy). The List's `detail` says whether the
+	detail sits under the title or beside it. The whole row is the press target; a box in `start` and the
+	action in `end` sit above it, beside the row's button rather than inside it, because a button cannot live
+	inside another or inside a link. `end` is a column the list's headings share, so every action lines up.
+	In a List that ticks, the row draws its tick box in `start` unless `tickable` is false. A row takes no
+	`class`: what it needs that the places lack is added to the block.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -29,6 +31,7 @@
 		corner,
 		when,
 		detail,
+		end,
 		tickable = true,
 		children,
 		ref = $bindable(null),
@@ -41,7 +44,7 @@
 		unread?: boolean;
 		/** Finished: the title is struck through and quiet, as a completed task's is. */
 		done?: boolean;
-		/** Before the title: an avatar, or the one control a row may hold. */
+		/** Before the title: an avatar, or a box such as a Done box. */
 		start?: Snippet;
 		/** The top-right corner: a time, a count, a pill. */
 		corner?: string | Snippet;
@@ -52,6 +55,12 @@
 		when?: When | null;
 		/** One more line, under the title or beside it as the List says. A `<small>` in it is a quieter second part. */
 		detail?: string | Snippet;
+		/**
+		 * The one action a row may hold, at its end, beside the row's button: usually an `IconButton`, such as
+		 * Copy. Spread `props` onto it: its `tabindex` keeps the list one Tab stop, so only the action of the row
+		 * the keyboard is on is reached by Tab, straight after the row.
+		 */
+		end?: Snippet<[props: { tabindex: number | undefined }]>;
 		/** In a List that ticks, whether this row has a tick box. */
 		tickable?: boolean;
 		children?: Snippet;
@@ -145,4 +154,7 @@
 			<span class="row-detail" id="{id}-detail">{#if typeof detail === 'string'}{detail}{:else}{@render detail()}{/if}</span>
 		{/if}
 	</Button>
+	{#if end}
+		<span class="list-end row-end">{@render end({ tabindex: keyed && !rest.disabled ? (stop ? 0 : -1) : undefined })}</span>
+	{/if}
 </li>

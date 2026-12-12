@@ -1,6 +1,7 @@
 <!--
 	A button that shows one icon: 40 square and fully round. `label` is its accessible name and the tooltip a
-	pointer that can hover shows; a phone never shows it, so the icon must read without it. It brings its own
+	pointer that can hover shows; a phone never shows it, so the icon must read without it. In a row's or a
+	list heading's end it is drawn 32 across with 40 to press, so the row does not grow. It brings its own
 	tooltip provider, so it works in any app without one. `shortcut` names the key that does the same thing.
 	While `pending`, the spinner takes the place of whatever it holds, a glyph such as 拼 as well as an icon.
 -->
@@ -50,7 +51,7 @@
 				<Button
 					bind:ref
 					{...merged}
-					class={cn("size-(--control-height) px-0", merged.class)}
+					class={cn("icon-button size-(--control-height) px-0", variant === "plain" && "in-[.list-end]:size-8", merged.class)}
 					{variant}
 					{disabled}
 					{pending}

@@ -10,6 +10,8 @@ export {
 	default as Button,
 } from './Button.svelte';
 export { default as Checkbox } from './Checkbox.svelte';
+export { default as ConfirmDialog } from './ConfirmDialog.svelte';
+export { type Confirmation, confirm } from './confirm.svelte.js';
 export { default as Dialog } from './Dialog.svelte';
 export { default as Disclosure } from './Disclosure.svelte';
 export { default as Entry } from './Entry.svelte';
