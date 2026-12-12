@@ -9,22 +9,26 @@
 -->
 <script lang="ts">
 	import { type Snippet, tick } from 'svelte';
-	import { createKeyboardOverlay, getKeyboard } from './keyboard.svelte.js';
+	import type { KeyBindingsInput } from './keyboard.js';
+	import { createKeyboardOverlay, useKeyboard } from './keyboard.svelte.js';
 
 	let {
 		open = $bindable(false),
 		label,
+		shortcuts,
 		top,
 		children,
 	}: {
 		open?: boolean;
 		label: string;
+		/** Optional shortcuts owned by this dialog while open (e.g. `⌘K` to toggle it closed). */
+		shortcuts?: KeyBindingsInput;
 		top?: Snippet;
 		children: Snippet;
 	} = $props();
 
-	const keyboard = getKeyboard();
 	createKeyboardOverlay(() => open);
+	useKeyboard(() => open && shortcuts);
 
 	let dialog = $state<HTMLDialogElement | null>(null);
 	let backdropPress = false;
@@ -48,12 +52,6 @@
 	class="dialog"
 	aria-label={label}
 	onclose={() => { open = false; }}
-	onkeydown={(event) => {
-		if (event.key === 'Escape') {
-			keyboard.handleBubble(event);
-			event.stopPropagation();
-		}
-	}}
 	onmousedown={(event) => {
 		backdropPress = event.target === event.currentTarget;
 		if (backdropPress) event.preventDefault();

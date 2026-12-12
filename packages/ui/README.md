@@ -149,13 +149,18 @@ merging a PR does not publish it.
 ## Decisions
 
 - **An open overlay owns its descendants' keyboard registrations by scope.**
-  Dialog, Popover and the mobile Sidebar drawer provide a stable scope through
-  Svelte context. Opening activates it above earlier overlays; closing restores
-  the one below. Lane priority and registration order apply within that scope.
-  The Sidebar's adjacent screen and Popover's trigger stay outside it. Dialog
-  offers Escape to scoped shortcuts before allowing native dismissal.
-  Refused: treating registrations newer than a barrier as its children, since
-  effects can run before the barrier and background shortcuts can re-register.
+  Dialog, Popover, Select and the mobile Sidebar drawer provide a stable scope
+  through one Svelte context (`KEYBOARD_SCOPE_CONTEXT`). Opening activates it
+  above earlier overlays; closing restores the one below. The three priority
+  lanes (`transient`, `view`, `screen`) and registration order apply within that
+  scope. The Sidebar's adjacent screen and Popover's trigger stay outside it.
+  Dialog accepts `shortcuts` inside its own scope and lets `Escape` bubble to
+  the router before native `<dialog>` dismissal.
+  Refused: modelling overlays as a fourth lane (`lane: 'overlay'` + `opaque`),
+  treating registrations newer than a barrier as its children, extra Svelte
+  contexts for keyboard instances or default lanes (`setKeyboard`,
+  `setKeyboardLane`), and hidden retry timers in `offerUndo` (a toast on screen
+  and the `Z` shortcut stay strictly 1:1).
 
 - **Every page palette comes from hue and tint.** Hue picks the app's colour;
   tint says how much of it the page holds, from neutral at 0 to fully tinted

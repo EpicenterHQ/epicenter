@@ -1,19 +1,21 @@
 /**
- * Centralized 5-lane Vim-inspired keyboard layer stack for `@epicenter/ui`.
+ * Centralized keyboard layer stack for `@epicenter/ui`.
  *
  * One router owns the window's keydown and pointer-click listeners so every
  * primitive (`Dialog`, `Popover`, `Select`, `Sidebar`, `Button`, `IconButton`,
  * `Input`, `Reply`, `Head`, `Page`, `List`, `Stream`, `offerUndo`) and every
- * screen's `useKeyboard` call share one priority stack:
+ * screen's `useKeyboard` call share one model:
  *
- *   5. `overlay`   — Dialog, Popover, Select, mobile Sidebar (`opaque: true`
- *                    scopes; descendants belong to their overlay regardless of lane)
- *   4. `transient` — Live voice recording (`opaque: true`), pending 2-key chords
- *   3. (typing)    — Built-in check: focused text/select fields pass typing
+ * - **Overlay scopes** (`Dialog`, `Popover`, `Select`, mobile `Sidebar`): an
+ *   open overlay owns its descendants through Svelte context and blocks
+ *   everything behind it.
+ * - **Priority lanes** (within the active scope, or on the page):
+ *   1. `transient` — Live voice recording (`opaque: true`), pending 2-key chords
+ *   2. (typing)    — Built-in check: focused text/select fields pass typing
  *                    through, blur on `Esc`, and allow `mod+...` global combos
- *   2. `view`      — Buttons/Inputs with `shortcut`, `Reply` (`1–9`, `i`),
+ *   3. `view`      — Buttons/Inputs with `shortcut`, `Reply` (`1–9`, `i`),
  *                    `Head`/`Page` `back` (`Esc`)
- *   1. `screen`    — Headless navigation (`G` chords, `⌘K`, `K`), `List`/`Stream`,
+ *   4. `screen`    — Headless navigation (`G` chords, `⌘K`, `K`), `List`/`Stream`,
  *                    `offerUndo` (`z`)
  *
  * One flat key-string syntax works everywhere:
@@ -23,7 +25,7 @@
  *   - `'Esc'`, `'Escape'`                   — Escape handler for this layer
  */
 
-export type KeyboardLane = 'screen' | 'view' | 'transient' | 'overlay';
+export type KeyboardLane = 'screen' | 'view' | 'transient';
 
 /** Return `false` to decline handling and let the key fall through to lower layers. */
 export type KeyHandler = (event: KeyboardEvent) => unknown;
@@ -32,14 +34,12 @@ export type KeyBindings = Record<string, KeyHandler | undefined>;
 export type KeyBindingsInput = KeyBindings | false | '' | null | undefined;
 
 export interface KeyboardOptions {
-	/** Stack lane: `'overlay'` > `'transient'` > (typing) > `'view'` > `'screen'`. Defaults to `'view'`. */
+	/** Stack lane: `'transient'` > (typing) > `'view'` > `'screen'`. Defaults to `'view'`. */
 	lane?: KeyboardLane;
 	/** Layer is active only while this returns true (defaults to always active). */
 	when?: () => boolean;
 	/** When true, keys stop at this layer and never fall through below it. */
 	opaque?: boolean;
-	/** Optional extra filter for bare keys and chords (e.g. skipping sidebar arrows). */
-	allowIn?: (event: KeyboardEvent) => boolean;
 }
 
 export type ParsedKey =
@@ -54,7 +54,6 @@ const LANE_RANK: Record<KeyboardLane, number> = {
 	screen: 1,
 	view: 2,
 	transient: 3,
-	overlay: 4,
 };
 
 const NON_TEXT_INPUT_TYPES = new Set([
@@ -324,7 +323,6 @@ interface RegisteredEntry {
 	lane: KeyboardLane;
 	opaque: boolean;
 	when?: () => boolean;
-	allowIn?: (event: KeyboardEvent) => boolean;
 	getBindings: () => KeyBindingsInput;
 }
 
@@ -342,13 +340,9 @@ export interface Keyboard {
 	};
 	/** Currently armed chord prefix (e.g. `'g'`), or `null` when idle. */
 	pendingChord(): string | null;
-	/** Cancel any armed chord immediately. */
-	clearChord(): void;
-	/** Subscribe to chord state changes; returns an unsubscribe function. */
-	onChordChange(listener: (prefix: string | null) => void): () => void;
-	/** Capture-phase keydown handler (snapshots overlay barrier and resolves armed chords). */
+	/** Capture-phase keydown handler (snapshots overlay scope and resolves armed chords). */
 	handleCapture(event: KeyboardEvent): void;
-	/** Bubble-phase keydown handler (runs the 5-lane layer stack). */
+	/** Bubble-phase keydown handler (runs the layer stack). */
 	handleBubble(event: KeyboardEvent): void;
 	/** Attach listeners to `win` (idempotent). */
 	attach(win?: Window, doc?: Document): () => void;
@@ -368,8 +362,6 @@ export function createKeyboard(
 	const entries: RegisteredEntry[] = [];
 	const captureScopes = new WeakMap<KeyboardEvent, OverlayScope>();
 	const activeScopes: OverlayScope[] = [];
-	const syncStandaloneOverlays = new Set<() => void>();
-	const chordListeners = new Set<(prefix: string | null) => void>();
 
 	let nextId = 1;
 	let chord: string | null = null;
@@ -384,13 +376,9 @@ export function createKeyboard(
 			clearTimeout(chordTimer);
 			chordTimer = null;
 		}
-		const changed = chord !== next;
 		chord = next;
 		if (next !== null) {
 			chordTimer = setTimeout(() => setChord(null), timeoutMs);
-		}
-		if (changed) {
-			for (const listener of chordListeners) listener(chord);
 		}
 	}
 
@@ -407,7 +395,6 @@ export function createKeyboard(
 	}
 
 	function topOverlayScope(): OverlayScope | null {
-		for (const sync of syncStandaloneOverlays) sync();
 		return activeScopes.at(-1) ?? null;
 	}
 
@@ -454,10 +441,6 @@ export function createKeyboard(
 		setChord(null);
 		const key = normalizeEventKey(event);
 		for (const entry of reachableEntries(event)) {
-			if (entry.allowIn && !entry.allowIn(event)) {
-				if (entry.opaque) break;
-				continue;
-			}
 			const compiled = compileBindings(entry.getBindings());
 			const handler = compiled.chords.get(prefix)?.get(key);
 			if (handler && handler(event) !== false) {
@@ -567,10 +550,6 @@ export function createKeyboard(
 				if (entry.opaque) break;
 				continue;
 			}
-			if (entry.allowIn && !entry.allowIn(event)) {
-				if (entry.opaque) break;
-				continue;
-			}
 
 			const compiled = compileBindings(entry.getBindings());
 
@@ -642,10 +621,8 @@ export function createKeyboard(
 			id: nextId++,
 			scope,
 			lane: opts.lane ?? 'view',
-			// Overlay opacity is enforced by scope ownership, never by an entry's position.
-			opaque: (opts.opaque ?? false) && opts.lane !== 'overlay',
+			opaque: opts.opaque ?? false,
 			when: opts.when,
-			allowIn: opts.allowIn,
 			getBindings: typeof bindings === 'function' ? bindings : () => bindings,
 		};
 		entries.push(entry);
@@ -684,45 +661,15 @@ export function createKeyboard(
 		};
 	}
 
-	function register(
-		bindings: KeyBindingsInput | (() => KeyBindingsInput),
-		opts: KeyboardOptions = {},
-	): () => void {
-		if (opts.lane !== 'overlay' || !opts.opaque)
-			return registerEntry(bindings, opts, null);
-		const scope = createOverlayScope();
-		const unregister = scope.register(bindings, opts);
-		let deactivate: (() => void) | undefined;
-		const sync = () => {
-			if (!opts.when || opts.when()) deactivate ??= scope.activate();
-			else {
-				deactivate?.();
-				deactivate = undefined;
-			}
-		};
-		syncStandaloneOverlays.add(sync);
-		sync();
-		return () => {
-			syncStandaloneOverlays.delete(sync);
-			deactivate?.();
-			unregister();
-		};
-	}
-
 	return {
-		register,
+		register: (bindings, opts = {}) => registerEntry(bindings, opts, null),
 		createOverlayScope,
 		pendingChord: () => chord,
-		clearChord: () => setChord(null),
-		onChordChange: (listener) => {
-			chordListeners.add(listener);
-			return () => chordListeners.delete(listener);
-		},
 		handleCapture,
 		handleBubble,
 		attach,
 	};
 }
 
-/** The default shared keyboard stack for browser apps (overridable via Svelte context). */
+/** The default shared keyboard stack for browser apps. */
 export const defaultKeyboard = createKeyboard();

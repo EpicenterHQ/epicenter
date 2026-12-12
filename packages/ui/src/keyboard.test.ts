@@ -236,7 +236,7 @@ describe('keyboard', () => {
 						calls.push('late-lower');
 					},
 				},
-				{ lane: 'overlay' },
+				{ lane: 'transient' },
 			),
 		);
 		dispatch(kb, makeEvent({ key: 'e' }));
@@ -253,10 +253,10 @@ describe('keyboard', () => {
 		expect(calls.at(-1)).toBe('late-lower');
 	});
 
-	test('an opaque overlay registration runs its own bindings and blocks every background lane', () => {
+	test('an active overlay scope runs its own bindings and blocks every background lane', () => {
 		const kb = createKeyboard({ getDocument: () => null });
+		const scope = kb.createOverlayScope();
 		const calls: string[] = [];
-		let open = false;
 		cleanups.push(
 			kb.register(
 				{
@@ -264,23 +264,21 @@ describe('keyboard', () => {
 						calls.push('background');
 					},
 				},
-				{ lane: 'overlay' },
+				{ lane: 'transient' },
 			),
 		);
 		cleanups.push(
-			kb.register(
-				{
-					'⌘K': () => {
-						calls.push('owner');
-					},
+			scope.register({
+				'⌘K': () => {
+					calls.push('owner');
 				},
-				{ lane: 'overlay', opaque: true, when: () => open },
-			),
+			}),
 		);
 		dispatch(kb, makeEvent({ key: 'k', metaKey: true }));
-		open = true;
+		const close = scope.activate();
+		cleanups.push(close);
 		dispatch(kb, makeEvent({ key: 'k', metaKey: true }));
-		open = false;
+		close();
 		dispatch(kb, makeEvent({ key: 'k', metaKey: true }));
 		expect(calls).toEqual(['background', 'owner', 'background']);
 	});
@@ -293,11 +291,11 @@ describe('keyboard', () => {
 			scope.register(
 				{
 					e: () => {
-						calls.push('overlay');
+						calls.push('transient');
 						return false;
 					},
 				},
-				{ lane: 'overlay', opaque: true },
+				{ lane: 'transient' },
 			),
 		);
 		cleanups.push(
@@ -326,7 +324,7 @@ describe('keyboard', () => {
 		);
 		cleanups.push(scope.activate());
 		dispatch(kb, makeEvent({ key: 'e' }));
-		expect(calls).toEqual(['overlay', 'new-view']);
+		expect(calls).toEqual(['transient', 'new-view']);
 	});
 
 	for (const lane of ['view', 'screen'] as const) {
@@ -459,7 +457,7 @@ describe('keyboard', () => {
 
 	test('overlay closing between capture and bubble still blocks Escape from leaking behind it', () => {
 		const kb = createKeyboard({ getDocument: () => null });
-		let open = true;
+		const scope = kb.createOverlayScope();
 		const calls: string[] = [];
 
 		cleanups.push(
@@ -472,13 +470,12 @@ describe('keyboard', () => {
 				{ lane: 'view' },
 			),
 		);
-		cleanups.push(
-			kb.register({}, { lane: 'overlay', opaque: true, when: () => open }),
-		);
+		const close = scope.activate();
+		cleanups.push(close);
 
 		// Popover closes itself during target phase on Escape.
 		dispatch(kb, makeEvent({ key: 'Escape' }), () => {
-			open = false;
+			close();
 		});
 		expect(calls).toEqual([]);
 

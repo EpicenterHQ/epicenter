@@ -22,9 +22,6 @@ export {
 } from './IconButton.svelte';
 export { default as Input } from './Input.svelte';
 export {
-	ariaKeyShortcut,
-	createKeyboard,
-	defaultKeyboard,
 	digitBindings,
 	isSelectTarget,
 	isTypingTarget,
@@ -34,14 +31,8 @@ export {
 	type KeyboardLane,
 	type KeyboardOptions,
 	type KeyHandler,
-	parseBindingKey,
 } from './keyboard.js';
-export {
-	getKeyboard,
-	setKeyboard,
-	setKeyboardLane,
-	useKeyboard,
-} from './keyboard.svelte.js';
+export { useKeyboard } from './keyboard.svelte.js';
 export { default as List } from './List.svelte';
 export { default as ListLabel } from './ListLabel.svelte';
 export { default as Page } from './Page.svelte';
