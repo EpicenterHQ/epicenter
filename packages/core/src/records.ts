@@ -114,7 +114,7 @@ export function createHandle(home: string, key: string, def: DataDef) {
 		file: MarkdownFile,
 	): Result<AnyRecord, Misfit> {
 		const path = pathOf(id);
-		const values: FieldValues = {};
+		const values: FieldValues = Object.create(null);
 		const problems: string[] = file.readable ? [] : [UNREADABLE];
 		for (const [key, schema] of Object.entries(fields)) {
 			const value = file.fields[key];
@@ -149,7 +149,7 @@ export function createHandle(home: string, key: string, def: DataDef) {
 	/** Split a patch into fields to set and remove, and check each supplied value. */
 	function splitPatch(id: string, given: Patch, creating: boolean) {
 		const removed: string[] = [];
-		const set: FieldValues = {};
+		const set: FieldValues = Object.create(null);
 		for (const [key, value] of Object.entries(given)) {
 			if (!Object.hasOwn(fields, key))
 				return misfitFor(id, `has no field "${key}"`);

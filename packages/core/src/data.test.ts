@@ -11,7 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Err, Ok } from 'wellcrafted/result';
-import { expectErr } from 'wellcrafted/testing';
+import { expectErr, expectOk } from 'wellcrafted/testing';
 import { defineData } from './data.js';
 import { field } from './field.js';
 
@@ -73,6 +73,27 @@ test('a rebound handle writes a record as Markdown under data/<key>/<id>.md', as
 	expect(await watches.get('osaka')).toEqual(Ok(undefined));
 	expect(await watches.delete('tokyo')).toEqual(Ok(true));
 	expect(await watches.delete('tokyo')).toEqual(Ok(false));
+});
+
+test('adding a body after a final fence keeps its first newline', async () => {
+	const home = await tempHome();
+	const path = join(home, 'data/watches/tokyo.md');
+	await mkdir(join(home, 'data/watches'), { recursive: true });
+	await writeFile(path, '---\nto: "Tokyo"\n---');
+	const { watches } = defineData(home, data);
+	const body = '\nLate March.';
+	expectOk(await watches.patch('tokyo', { body }));
+	expect(expectOk(await watches.get('tokyo'))?.body).toBe(body);
+});
+
+test('a declared __proto__ field survives a write and read', async () => {
+	const { notes } = defineData(await tempHome(), {
+		notes: { description: 'note', fields: { ['__proto__']: field.text() } },
+	});
+	expectOk(await notes.create('a', { ['__proto__']: 'kept', body: '' }));
+	expect(expectOk(await notes.get('a'))).toMatchObject({
+		['__proto__']: 'kept',
+	});
 });
 
 test('patch changes only the lines it names, and null removes an optional field', async () => {

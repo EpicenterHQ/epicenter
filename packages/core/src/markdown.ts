@@ -120,12 +120,12 @@ export function readMarkdown(text: string): MarkdownFile {
 	const parts = split(text);
 	if (parts === 'unreadable')
 		return { fields: {}, notJson: [], body: text, readable: false };
-	const fields: FieldValues = {};
+	const fields: FieldValues = Object.create(null);
 	const notJson: NotJson[] = [];
 	for (const { key, lineNumber, text, value } of parts.fields)
 		if (value === undefined) notJson.push({ key, lineNumber, text });
 		else fields[key] = value;
-	return { fields, notJson, body: parts.body, readable: true };
+	return { fields: { ...fields }, notJson, body: parts.body, readable: true };
 }
 
 /** What a write changes: the fields it sets, the keys it removes, and the body that replaces the file's. */
@@ -161,5 +161,9 @@ export function changeMarkdown(
 			.filter((key) => !parts.fields.some((field) => field.key === key))
 			.map((key) => lineOf(key, endingOf(parts.open))),
 	];
-	return parts.open + lines.join('') + parts.close + (body ?? parts.body);
+	const separator =
+		body && !parts.close.endsWith('\n') ? endingOf(parts.open) : '';
+	return (
+		parts.open + lines.join('') + parts.close + separator + (body ?? parts.body)
+	);
 }

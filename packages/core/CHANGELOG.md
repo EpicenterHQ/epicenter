@@ -30,6 +30,9 @@ tagged `@epicenter/core@<version>` at the commit it was packed from.
 
 **Fixed**
 
+- Adding a body to a file ending in `---` without a final newline now keeps
+  the whole body, including any leading newline.
+- `readMarkdown` and record handles keep a field named `__proto__`.
 - `epicenter serve restart` runs the library the home has installed now, its
   `node_modules/.bin/epicenter`. It used to run the version serve first
   started with, and checked a new program against that version's rules.
