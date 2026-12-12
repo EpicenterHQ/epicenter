@@ -5,6 +5,17 @@ app change something to keep working raises the middle number; those changes
 are listed first, under **Changes you must make**. Each version is tagged
 `@epicenter/ui@<version>` at the commit it was packed from.
 
+## Unreleased
+
+**Added**
+
+- Control surface tokens in `app.css` (`--control-height`, `--control-radius`,
+  `--control-weight`, `--control-border`, `--key-step`, `--selected`) with
+  Tactile Home defaults unchanged.
+- `@epicenter/ui/quiet.css`: optional quiet product surface (`32px` controls,
+  `6px`/`8px` corners, `500` weight, hairline-outlined buttons and inputs,
+  neutral selection, deep `0.129` dark scale).
+
 ## 0.5.1 (2026-12-11)
 
 **Added**

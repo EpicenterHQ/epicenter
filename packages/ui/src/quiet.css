@@ -1,0 +1,31 @@
+/*
+  Quiet product surface: 32px controls, 6px/8px corners, 500 weight, flat hairline buttons,
+  1px bordered inputs, neutral grey selection, and a deep 0.129 dark scale.
+  Import after @epicenter/ui/theme.css.
+*/
+:root {
+	--radius: 0.5rem;
+	--control-height: 2rem;
+	--control-radius: 6px;
+	--control-weight: 500;
+	--control-fill: var(--well);
+	--control-border: var(--hollow-edge);
+	--key-step: 0px;
+	--selected: var(--secondary);
+	--field-shadow: inset 0 0 0 1px var(--edge);
+	--field-filled-shadow: inset 0 0 0 1px var(--edge);
+	--groove-shadow: inset 0 0 0 1px var(--control-border);
+}
+
+.dark {
+	--background: oklch(0.129 calc(0.042 * var(--tint, 1)) var(--hue, 265));
+	--card: oklch(0.208 calc(0.042 * var(--tint, 1)) var(--hue, 265));
+	--secondary: oklch(0.279 calc(0.041 * var(--tint, 1)) var(--hue, 260));
+	--muted: oklch(0.279 calc(0.041 * var(--tint, 1)) var(--hue, 260));
+	--foreground: oklch(0.984 calc(0.003 * var(--tint, 1)) var(--hue, 248));
+	--muted-foreground: oklch(0.704 calc(0.04 * var(--tint, 1)) var(--hue, 257));
+	--border: oklch(1 0 0 / 10%);
+	--ring: oklch(0.551 calc(0.027 * var(--tint, 1)) var(--hue, 264));
+	--hollow-edge: oklch(1 0 0 / 15%);
+	--well: oklch(1 0 0 / 4.5%);
+}

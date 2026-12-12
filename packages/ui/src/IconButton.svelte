@@ -50,7 +50,7 @@
 				<Button
 					bind:ref
 					{...merged}
-					class={cn("size-10 px-0", merged.class)}
+					class={cn("size-(--control-height) px-0", merged.class)}
 					{variant}
 					{disabled}
 					{pending}

@@ -50,12 +50,12 @@
 @layer components {
 	/* Raised: a screen's one main button. Its face is the text colour, the copy under it the app's colour. */
 	.key {
-		--button-lift: 4px;
+		--button-lift: var(--key-step);
 		--face: var(--foreground);
 		--ink: var(--background);
 		--under: var(--primary);
 		position: relative;
-		border-radius: 9999px;
+		border-radius: var(--control-radius);
 		background: var(--face);
 		color: var(--ink);
 		/* It stands its step above the line, on its copy: the box it takes up is the plain 40 of its neighbours. */
@@ -72,7 +72,7 @@
 	.key::after {
 		content: "";
 		position: absolute;
-		inset: calc(var(--button-lift) - 6px) 0 calc(0px - var(--button-lift));
+		inset: calc(var(--button-lift) - calc(var(--key-step) * 1.5)) 0 calc(0px - var(--button-lift));
 		border-radius: inherit;
 	}
 	/* Disabled, a raised button lies flat: no step and no copy, a faint face and faint words. */
@@ -84,7 +84,7 @@
 	}
 	@media (hover: hover) {
 		.key:not(:disabled, [aria-disabled="true"]):hover {
-			--button-lift: 6px;
+			--button-lift: calc(var(--key-step) * 1.5);
 		}
 	}
 	.key:not(:disabled, [aria-disabled="true"]):active {
@@ -96,7 +96,7 @@
 		:hover,
 		:active
 	) {
-		--button-lift: 4px;
+		--button-lift: var(--key-step);
 	}
 	.key:focus-visible {
 		outline: none;
@@ -106,7 +106,7 @@
 		content: "";
 		position: absolute;
 		inset: 0 0 calc(0px - var(--button-lift));
-		border-radius: 20px;
+		border-radius: calc(var(--control-radius) + 2px);
 		pointer-events: none;
 		outline: 2px solid var(--ring);
 		outline-offset: 2px;
@@ -119,7 +119,7 @@
 	 * a red button stays red and an on button keeps the app's colour.
 	 */
 	.flat {
-		border-radius: 9999px;
+		border-radius: var(--control-radius);
 		/* Pressing moves both 2s to the top: contents ride down 2 and a button of any height keeps its size.
 		   A caller's own py-* wins over both, and that button then holds still. */
 		padding-block: 2px;
@@ -130,7 +130,11 @@
 		-webkit-tap-highlight-color: transparent;
 	}
 	.flat-tint {
-		background: color-mix(in oklch, var(--foreground) 8%, transparent);
+		background: var(
+			--control-fill,
+			color-mix(in oklch, var(--foreground) 8%, transparent)
+		);
+		box-shadow: inset 0 0 0 1px var(--control-border);
 	}
 	/* Mixed in sRGB, like the raised red: in OKLCH a pale red drifts to beige. */
 	.flat-danger {
@@ -167,13 +171,18 @@
 		box-shadow: inset 0 2px 0 var(--hollow-edge);
 		padding-block: 4px 0;
 	}
+	.flat-tint:not(:disabled, [aria-disabled="true"]):active {
+		box-shadow:
+			inset 0 2px 0 var(--hollow-edge),
+			inset 0 0 0 1px var(--control-border);
+	}
 	/* On, or the one chosen of a few: level, and filled with the app's colour thinned into the page, so it
 	   is plainly stronger than a tint in every app's palette. Pressed, it keeps that fill and only sinks. */
 	.flat:is([aria-pressed="true"], [data-state="on"]):not(
 		:disabled,
 		[aria-disabled="true"]
 	) {
-		background: color-mix(in oklab, var(--primary) 26%, var(--background));
+		background: var(--selected);
 		color: var(--foreground);
 	}
 	/* Sunken when empty, level when filled: a text box fills as you type. */
@@ -181,7 +190,7 @@
 		--edge: var(--hollow-edge);
 		border: 0;
 		background: var(--well);
-		box-shadow: inset 0 2px 0 var(--edge);
+		box-shadow: var(--field-shadow, inset 0 2px 0 var(--edge));
 		transition:
 			background-color 0.12s,
 			box-shadow 0.12s;
@@ -190,7 +199,7 @@
 	   until it holds a date (`data-empty`, set by Input). */
 	.field:not(:placeholder-shown, [data-placeholder], [data-empty]) {
 		background: transparent;
-		box-shadow: inset 0 0 0 2px var(--edge);
+		box-shadow: var(--field-filled-shadow, inset 0 0 0 2px var(--edge));
 	}
 	@media (hover: hover) {
 		.field:not(:disabled, :focus):hover {
@@ -278,15 +287,15 @@
 	 * the knob, in its 4 of clear, or, on the side not chosen, exactly where the knob would land.
 	 */
 	.groove {
-		height: 40px;
+		height: var(--control-height);
 		padding: 4px;
-		border-radius: 9999px;
+		border-radius: var(--control-radius);
 		background: var(--well);
-		box-shadow: inset 0 2px 0 var(--hollow-edge);
+		box-shadow: var(--groove-shadow, inset 0 2px 0 var(--hollow-edge));
 	}
 	.groove-option {
-		height: 32px;
-		border-radius: 9999px;
+		height: calc(var(--control-height) - 8px);
+		border-radius: max(0px, calc(var(--control-radius) - 2px));
 		padding-block: 2px;
 		color: var(--muted-foreground);
 		transition:
@@ -504,7 +513,7 @@
 		background: color-mix(in oklab, var(--primary) 14%, transparent);
 	}
 	.row[data-open] {
-		background: color-mix(in oklab, var(--primary) 26%, var(--background));
+		background: var(--selected);
 	}
 	.row[data-open][data-ticked] {
 		background: color-mix(in oklab, var(--primary) 32%, var(--background));
@@ -1401,7 +1410,7 @@
 
 	/* A menu's chosen option is filled like an open row, so a Select and a list of Rows look alike. */
 	[data-slot="select-item"][data-selected] {
-		background: color-mix(in oklab, var(--primary) 26%, var(--background));
+		background: var(--selected);
 	}
 
 	/* A section that opens: a bare 40 button whose arrow turns. */
@@ -1412,11 +1421,11 @@
 		display: flex;
 		align-items: center;
 		gap: 8px;
-		min-height: 40px;
+		min-height: var(--control-height);
 		margin-inline: -12px;
 		padding-inline: 12px;
 		font-size: 0.875rem;
-		font-weight: 600;
+		font-weight: var(--control-weight);
 		list-style: none;
 		cursor: pointer;
 		user-select: none;
@@ -1534,8 +1543,8 @@
 [data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button] {
 	height: 36px;
 	padding-inline: 12px;
-	border-radius: 9999px;
-	font-weight: 600;
+	border-radius: var(--control-radius);
+	font-weight: var(--control-weight);
 	color: var(--foreground);
 	background: color-mix(in oklch, var(--foreground) 8%, transparent);
 }

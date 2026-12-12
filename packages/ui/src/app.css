@@ -67,6 +67,11 @@
 :root {
 	color-scheme: light;
 	--radius: 1rem;
+	--control-height: 2.5rem;
+	--control-radius: 9999px;
+	--control-weight: 600;
+	--control-border: transparent;
+	--key-step: 4px;
 	--font-sans:
 		"Geist Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
 		Roboto, sans-serif;
@@ -91,6 +96,7 @@
 	--popover-foreground: var(--foreground);
 	--secondary-foreground: var(--foreground);
 	--ring: var(--primary);
+	--selected: color-mix(in oklab, var(--primary) 26%, var(--background));
 	/* An app's second colour. It is the ink unless the app names another; it marks highlights,
 	   counts and a chart's second line, never a control. */
 	--second: var(--foreground);
