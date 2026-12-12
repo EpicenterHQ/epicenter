@@ -72,6 +72,8 @@ const NON_TEXT_INPUT_TYPES = new Set([
 const REPEATABLE_KEYS = new Set([
 	'j',
 	'k',
+	'd',
+	'u',
 	'arrowdown',
 	'arrowup',
 	'arrowleft',
@@ -348,6 +350,93 @@ export interface Keyboard {
 	attach(win?: Window, doc?: Document): () => void;
 }
 
+const SCROLL_PANE_SELECTOR =
+	'[data-slot="stream"], [data-slot="page"], .chat-list, .m-reader, .m-scroll, [data-slot="list"]';
+
+function isElementScrollable(el: Element, isRoot: boolean): boolean {
+	const html = el as HTMLElement;
+	if (
+		typeof html.scrollHeight !== 'number' ||
+		typeof html.clientHeight !== 'number'
+	)
+		return false;
+	if (html.scrollHeight <= html.clientHeight + 2) return false;
+	if (isRoot || typeof getComputedStyle !== 'function') return true;
+	const overflowY = getComputedStyle(html).overflowY;
+	return (
+		overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay'
+	);
+}
+
+/** Find the active scrollable pane for Vim scrolling (`d`, `u`, `g g`, `Shift+G`). */
+function findScrollContainer(
+	target: EventTarget | null,
+	doc: Document | null,
+): HTMLElement | null {
+	if (!doc) return null;
+	const root = (doc.scrollingElement ??
+		doc.documentElement) as HTMLElement | null;
+
+	// 1. Walk up from the event target for a scrollable container.
+	let cur = target instanceof Element ? target : null;
+	while (cur && cur !== doc.body && cur !== doc.documentElement) {
+		if (isElementScrollable(cur, false)) return cur as HTMLElement;
+		cur = cur.parentElement;
+	}
+
+	// 2. When focus is on the document body, prefer the primary scrollable block on screen.
+	if (typeof doc.querySelectorAll === 'function') {
+		for (const candidate of doc.querySelectorAll(SCROLL_PANE_SELECTOR)) {
+			if (isElementScrollable(candidate, false))
+				return candidate as HTMLElement;
+			// Check one ancestor in case a wrapper (e.g. `.m-scroll` or `.chat-list`) scrolls the block.
+			const parent = candidate.parentElement;
+			if (
+				parent &&
+				parent !== doc.body &&
+				parent !== doc.documentElement &&
+				isElementScrollable(parent, false)
+			) {
+				return parent as HTMLElement;
+			}
+		}
+	}
+
+	return root && isElementScrollable(root, true) ? root : null;
+}
+
+function scrollPage(
+	direction: 'down' | 'up' | 'top' | 'bottom',
+	event: KeyboardEvent,
+	doc: Document | null,
+): boolean {
+	const el = findScrollContainer(event.target, doc);
+	if (!el) return false;
+	const reduced =
+		typeof matchMedia === 'function' &&
+		matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const behavior: ScrollBehavior =
+		event.repeat || reduced ? 'instant' : 'smooth';
+	const step = Math.max(120, Math.round((el.clientHeight || 600) * 0.5));
+	if (direction === 'down' && typeof el.scrollBy === 'function') {
+		el.scrollBy({ top: step, behavior });
+		return true;
+	}
+	if (direction === 'up' && typeof el.scrollBy === 'function') {
+		el.scrollBy({ top: -step, behavior });
+		return true;
+	}
+	if (direction === 'top' && typeof el.scrollTo === 'function') {
+		el.scrollTo({ top: 0, behavior });
+		return true;
+	}
+	if (direction === 'bottom' && typeof el.scrollTo === 'function') {
+		el.scrollTo({ top: el.scrollHeight, behavior });
+		return true;
+	}
+	return false;
+}
+
 export function createKeyboard(
 	options: {
 		chordTimeoutMs?: number;
@@ -440,6 +529,7 @@ export function createKeyboard(
 		const prefix = chord;
 		setChord(null);
 		const key = normalizeEventKey(event);
+		let blockedByOpaque = false;
 		for (const entry of reachableEntries(event)) {
 			const compiled = compileBindings(entry.getBindings());
 			const handler = compiled.chords.get(prefix)?.get(key);
@@ -447,7 +537,19 @@ export function createKeyboard(
 				event.preventDefault();
 				return;
 			}
-			if (entry.opaque) break;
+			if (entry.opaque) {
+				blockedByOpaque = true;
+				break;
+			}
+		}
+		// Built-in Vim `g g` scrolls to the top when no layer overrode it.
+		if (
+			!blockedByOpaque &&
+			!captureScopes.has(event) &&
+			prefix === 'g' &&
+			key === 'g'
+		) {
+			scrollPage('top', event, getDoc());
 		}
 		// Unmatched second key cancels the chord without leaking as a stray bare action.
 		event.preventDefault();
@@ -540,6 +642,7 @@ export function createKeyboard(
 			event.shiftKey && /^[a-z]$/.test(key) ? `shift+${key}` : key;
 		const isControlKey = lookupKey === ' ' || lookupKey === 'enter';
 
+		let blockedByOpaque = false;
 		for (const entry of layers) {
 			const overridesControls = LANE_RANK[entry.lane] >= LANE_RANK.transient;
 			if (
@@ -547,7 +650,10 @@ export function createKeyboard(
 				!overridesControls &&
 				isControlTarget(target, lookupKey)
 			) {
-				if (entry.opaque) break;
+				if (entry.opaque) {
+					blockedByOpaque = true;
+					break;
+				}
 				continue;
 			}
 
@@ -573,7 +679,35 @@ export function createKeyboard(
 				}
 			}
 
-			if (entry.opaque) break;
+			if (entry.opaque) {
+				blockedByOpaque = true;
+				break;
+			}
+		}
+
+		// Built-in Vim scrolling fallback (`d` / `u` half-page, `g g` top, `Shift+G` bottom)
+		// below all screen layers so any screen may override them.
+		if (!blockedByOpaque && !captureScopes.has(event)) {
+			if (lookupKey === 'g') {
+				if (!event.repeat) setChord('g', null);
+				event.preventDefault();
+				return;
+			}
+			if (lookupKey === 'd' && scrollPage('down', event, getDoc())) {
+				event.preventDefault();
+				return;
+			}
+			if (lookupKey === 'u' && scrollPage('up', event, getDoc())) {
+				event.preventDefault();
+				return;
+			}
+			if (
+				lookupKey === 'shift+g' &&
+				!event.repeat &&
+				scrollPage('bottom', event, getDoc())
+			) {
+				event.preventDefault();
+			}
 		}
 	}
 

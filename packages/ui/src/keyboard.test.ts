@@ -612,4 +612,65 @@ describe('keyboard', () => {
 		);
 		expect(calls).toEqual(['send', 'mod-2']);
 	});
+
+	test('Vim scrolling (d, u, g g, Shift+G) scrolls the active pane and respects overrides and overlays', () => {
+		const scrolled: string[] = [];
+		const pane = Object.assign(
+			new FakeElement('section', { 'data-slot': 'stream' }),
+			{
+				clientHeight: 600,
+				scrollHeight: 2400,
+				parentElement: null,
+				scrollBy(opts: ScrollToOptions) {
+					scrolled.push(`by:${opts.top}:${opts.behavior}`);
+				},
+				scrollTo(opts: ScrollToOptions) {
+					scrolled.push(`to:${opts.top}:${opts.behavior}`);
+				},
+			},
+		);
+		const doc = {
+			body: new FakeElement('body'),
+			documentElement: new FakeElement('html'),
+			scrollingElement: null,
+			querySelectorAll: () => [pane],
+		} as unknown as Document;
+
+		const kb = createKeyboard({ getDocument: () => doc });
+		dispatch(kb, makeEvent({ key: 'd' }));
+		dispatch(kb, makeEvent({ key: 'u', repeat: true }));
+		dispatch(kb, makeEvent({ key: 'g' }));
+		dispatch(kb, makeEvent({ key: 'g' }));
+		dispatch(kb, makeEvent({ key: 'G', shiftKey: true }));
+		expect(scrolled).toEqual([
+			'by:300:smooth',
+			'by:-300:instant',
+			'to:0:smooth',
+			'to:2400:smooth',
+		]);
+
+		// An active overlay blocks page scrolling behind it.
+		const scope = kb.createOverlayScope();
+		const close = scope.activate();
+		cleanups.push(close);
+		dispatch(kb, makeEvent({ key: 'd' }));
+		expect(scrolled.length).toBe(4);
+		close();
+
+		// A screen binding overrides built-in `d`.
+		let customD = 0;
+		cleanups.push(
+			kb.register(
+				{
+					d: () => {
+						customD++;
+					},
+				},
+				{ lane: 'screen' },
+			),
+		);
+		dispatch(kb, makeEvent({ key: 'd' }));
+		expect(customD).toBe(1);
+		expect(scrolled.length).toBe(4);
+	});
 });
