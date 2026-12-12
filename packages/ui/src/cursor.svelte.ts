@@ -9,7 +9,9 @@
 export function createCursor(options: {
 	getContainer: () => HTMLElement | null;
 	getCursor: () => string | undefined;
-	scrollTarget: (container: HTMLElement) => { focusEl: HTMLElement; scroll?: () => void } | null;
+	scrollTarget: (
+		container: HTMLElement,
+	) => { focusEl: HTMLElement; scroll?: () => void } | null;
 }) {
 	// Plain, not state: an item uncounts itself in an effect's teardown, where Svelte reads state as it was.
 	let matches = 0;
@@ -39,7 +41,12 @@ export function createCursor(options: {
 			target.focusEl.scrollIntoView({ block: 'nearest' });
 		}
 		const active = document.activeElement;
-		if (inside && (active === document.body || active === null || container.contains(active))) {
+		if (
+			inside &&
+			(active === document.body ||
+				active === null ||
+				container.contains(active))
+		) {
 			target.focusEl.focus({ preventScroll: Boolean(target.scroll) });
 		}
 	});
@@ -66,7 +73,10 @@ export function createCursor(options: {
 		onfocusout(event: FocusEvent & { currentTarget: HTMLElement }) {
 			// Leaving for somewhere else ends it; a focused item taken out of the page does not.
 			const to = event.relatedTarget as Node | null;
-			if ((to && !event.currentTarget.contains(to)) || (!to && (event.target as Node).isConnected)) {
+			if (
+				(to && !event.currentTarget.contains(to)) ||
+				(!to && (event.target as Node).isConnected)
+			) {
 				inside = false;
 			}
 		},
