@@ -3,7 +3,7 @@
     <img width="96" src="logos/epicenter-icon-squircle.svg" alt="Epicenter logo">
   </a>
   <h1>Epicenter</h1>
-  <p><strong>Your life as Markdown in Git, on one computer you leave on.</strong></p>
+  <p><strong>Your apps and data live together in one Git repository.</strong></p>
   <p>Developer preview · macOS/Linux · Bun</p>
   <p>
     <a href="https://github.com/EpicenterHQ/epicenter">
@@ -28,11 +28,11 @@
   </p>
 </div>
 
-Epicenter is an open-source TypeScript framework for personal software: the to-do list, reading log or habit tracker you'd only ever build for yourself. Each app is a few functions in one folder, and `epicenter serve` runs them all.
+Epicenter is an open-source TypeScript framework for personal software. Put each app in its own folder and run them all with `epicenter serve`.
 
-Every action is a CLI command, an MCP tool and an HTTP route at once: type it in a terminal, let Claude Code or Codex call it, or tap it in the app on your phone over a private network like Tailscale. An app adds SQLite for fast search or Yjs for live editing when it needs them.
+Start with a task list. Define an action to add a task, then call it from your terminal or a coding agent. A web page can call the same action from your phone.
 
-> [Whispering](apps/whispering), desktop speech-to-text for macOS, Windows, and Linux, installs today.
+> Looking for [Whispering](https://epicenter.so/whispering/)? The desktop dictation app for macOS, Windows, and Linux works without Epicenter.
 
 ---
 
@@ -212,10 +212,7 @@ version it runs. Each app is ordinary editable source.
 The author's apps (including Capture, Mail, Messages, Notes, Tasks,
 and Zhongwen) run in their own Epicenter, outside this runtime repository.
 
-Whispering runs as a desktop app and needs no Epicenter. The hosted API is retired for now.
-
-The folder sync product that came before is retired. Some of its
-code stays here while Whispering imports it.
+Whispering runs as a desktop app and needs no Epicenter.
 
 Anyone who can reach your Epicenter's computer can do everything in it.
 [Who can read your files](docs/vision.md#who-can-read-your-files) says what
@@ -237,7 +234,7 @@ Applications under `apps/` are programs that work without an Epicenter.
 | Package | What it is |
 | --- | --- |
 | [`@epicenter/core`](packages/core) | What your Epicenter's `epicenter.ts` imports (`defineData`, `defineAction`, `defineEpicenter`, fields), the client an app's UI calls actions with, and the `epicenter` command, which serves a home's actions to the command line, MCP and UIs ([its README](packages/core/README.md)). Your Epicenter depends on it and runs it with Bun. Git stores your Epicenter, one private root repository, and the command does not wrap it. On npm as `@epicenter/core`. |
-| [`@epicenter/ui`](packages/ui) | The buttons, text boxes, lists and other parts an app's page is built from, with three themes, for Svelte 5 and Tailwind 4 ([its README](packages/ui/README.md)). On npm as `@epicenter/ui`. |
+| [`@epicenter/ui`](packages/ui) | The buttons, text boxes, lists and other parts an app's page is built from, for Svelte 5 and Tailwind 4 ([its README](packages/ui/README.md)). On npm as `@epicenter/ui`. |
 
 Whispering's own packages are under
 [apps/whispering/packages/](apps/whispering/packages).
