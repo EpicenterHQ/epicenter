@@ -23,8 +23,9 @@ Keep initial accounts private until all arrive. Where anchoring matters, let
 reviewers form accounts before seeing the proposed design and its rationale.
 Say when the request or visible source already reveals it.
 
-Use about three fresh, read-only reviewers at high effort, mixing model
-families when you can: your own agents for your side, and
+Seek independent, read-only reviewers when another perspective could change the
+decision, scaling count and effort to the stakes. Mix model families when you
+can: your own agents for your side, and
 [delegate-codex](../../delegate-codex/SKILL.md) or
 [delegate-claude](../../delegate-claude/SKILL.md) for another. The person's
 choices override this. Evidence helpers don't count as reviewers. If no
@@ -40,9 +41,9 @@ and the question. Preserve who raised an objection and why. Pass the person's
 decisions to affected reviewers. Add a reviewer when an unresolved question
 needs one.
 
-Work toward full reviewer support. Ask every reviewer to examine the same
-complete proposal and explicitly state their support, remaining objections,
-and conditions.
+Investigate material disagreements, and pass meaningful revisions back to the
+reviewers they affect. Do not force consensus: report what reviewers support,
+any conditions, and any unresolved minority objections clearly.
 
 ## Continue after review
 

@@ -1,6 +1,6 @@
 ---
 name: delegate-codex
-description: Hand a bounded piece of work to Codex and bring back a checked result, from Antigravity, Claude Code, or any shell. Use when asked to use, delegate to, or check on Codex, or when settled work is large or can run alongside yours.
+description: Hand a bounded piece of work to Codex and bring back a checked result, from Antigravity, Claude Code, or any shell. Use when asked to use, delegate to, or check on Codex, or when work benefits from independent specialist judgment.
 ---
 
 # Delegate to Codex
@@ -18,19 +18,15 @@ approvals or questions to the user.
 1. **`delegate`** — start a thread and get its `id`:
    ```sh
    id=$(epicenter codex delegate "$(jq -n --arg project "$PWD" --rawfile brief brief.md \
-     '{project: $project, brief: $brief, model: "gpt-6.3-astra", effort: "high"}')" | jq -r '.id')
+     '{project: $project, brief: $brief}')" | jq -r '.id')
    ```
-   Default to `model: "gpt-6.3-astra"` and `effort: "high"` (delegated work is
-   usually specialist review, debugging, or architecture). Use `gpt-6.1-sol` for
-   mechanical or parallel batch jobs, `xhigh` only for unusually hard problems,
-   and never `ultra` or `persistent` unless the user explicitly asks (they burn
-   usage limits quickly). Run `epicenter codex models` for live model and effort
-   IDs. Keep review briefs explicitly read-only, and run write jobs in an
-   isolated worktree when another session shares the checkout.
-
-   Optional `approve`: array of `server.tool` MCP tools Codex may call without
-   asking; Codex refuses unapproved MCP tools in an unwatched chat — approve
-   typing, clicking, or form tools only for a change the user approved.
+   Optional fields: `model`, `effort` (run `epicenter codex models` for live
+   IDs; omitted fields inherit `~/.codex/config.toml`), and `approve` (array of
+   `server.tool` MCP tools to approve for this thread — this adds overrides on
+   top of existing Codex config rather than restricting already-approved tools;
+   approve write or browser-action tools only for a change the user approved).
+   Delegated chats inherit Codex's configured sandbox and approval policy, so
+   state **read-only** explicitly in review briefs.
 
 2. **`wait`** — wait for `finished`, `needsYou`, `archived`, or `running` (on
    timeout, default 300s, max 3600s):
@@ -47,9 +43,13 @@ approvals or questions to the user.
    ```sh
    epicenter codex steer "$(jq -n --arg id "$id" --arg text "$followup" '{id: $id, text: $text}')"
    ```
-   After `steer`, pass `afterTurnId` (the previous `turnId` from `wait`) to the
-   next `wait` call so it waits for the new turn instead of returning the
-   previous answer.
+   Match the next `wait` call to `steer`'s `mode`:
+   - `steered` — continues the same turn; **omit `afterTurnId`** or `wait` will
+     ignore that turn even after it completes.
+   - `queued` — starts a new turn; pass the previous `turnId` as `afterTurnId`
+     if known.
+   - `interrupted` — starts a new turn; pass `interruptedTurnId` as
+     `afterTurnId`.
 
 4. **`finish`** — close and archive the thread once you have checked its result
    (pass `interrupt: true` to stop and discard a running thread):
@@ -60,8 +60,7 @@ approvals or questions to the user.
 ## Fallback without Epicenter
 
 When `epicenter serve` is unavailable (for example on another machine), run
-`codex exec -m gpt-6.3-astra -c model_reasoning_effort="high"` with the prompt
-on stdin and output in a log. Continue with
+`codex exec` with the prompt on stdin and output in a log. Continue with
 `codex exec resume <id>` (never `--last`, which may pick another session's job,
 and never `--ephemeral`, which prevents resuming), from the working folder or
 worktree. Approve any needed MCP tool with
