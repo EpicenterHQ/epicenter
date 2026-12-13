@@ -140,19 +140,26 @@ actions your page does.
 
 ## Set it up
 
-For a project using Core from this checkout, try the [one-file reading
-list](packages/core/starter/README.md). It uses an ordinary Bun package.
-The instructions below keep the package marker for the published CLI.
+Start with the app you want. Give a coding agent on your Mac or Linux
+computer this README and a request like this one.
 
-The developer preview runs on macOS and Linux with [Bun](https://bun.sh) and
-Git.
+> I want a task list on this computer. Use the task list example in the
+> Epicenter README. If I already have an Epicenter, check what’s there
+> and extend it without replacing my apps or records. If I don’t, start
+> in an empty private folder. Ask before installing anything. Keep my
+> files on this computer.
+> Add a sample task, mark it done, read it back and show me its Markdown
+> file. Give me the command to add my next task.
 
-Make a folder for your Epicenter and run `git init` in it. Give it a
-`package.json` with these contents, changing the port if it is already in
-use:
+### Try it by hand
+
+You need [Bun](https://bun.sh) for this example. You can run it without
+Git, a GitHub account or an MCP connection. In an empty folder, create
+`package.json` with the following contents. The published CLI uses the
+`epicenter` key to find your project. Pick a free port if 4747 is in use.
 
 ```json
-{"type": "module", "epicenter": {"port": 4747}}
+{"private": true, "type": "module", "epicenter": {"port": 4747}}
 ```
 
 <!-- doc-path-check: ignore-next-line -->
@@ -161,6 +168,7 @@ the package and start your Epicenter:
 
 ```sh
 bun add @epicenter/core
+bun x --no-install epicenter serve check
 bun x --no-install epicenter serve
 ```
 
@@ -168,10 +176,27 @@ From a second terminal in the same folder, add a task:
 
 ```sh
 bun x --no-install epicenter tasks add '{"title":"Renew passport"}'
+bun x --no-install epicenter tasks list
 ls data/tasks
 ```
 
-Connect Claude Code or Codex, then ask it to add a task or tick one:
+Open the file named in the result. Stop the server with Control-C and
+start it again. The same task should appear when you run `tasks list`.
+
+For an example using Core built from this checkout, see the
+[one-file reading list](packages/core/starter/README.md).
+
+### Keep your work
+
+For local history, ignore `node_modules/`, `.epicenter/` and secrets, then
+run `git init` and commit the files you want to keep. A remote is optional.
+Before you depend on the app, choose a
+[backup you can restore](docs/vision.md#where-edits-count).
+
+### Connect an agent
+
+An agent with a shell can use the same commands you just ran. To call the
+actions over MCP instead, choose the command for your agent.
 
 ```sh
 claude mcp add --transport http epicenter http://127.0.0.1:4747/
@@ -195,8 +220,8 @@ explains when a prompt is enough and when to add an action.
 
 ## How it works
 
-`~/Epicenter` is your Epicenter, on a computer you control and keep on. It is one
-private Git repository and one program. The root `epicenter.ts` declares the
+`~/Epicenter` is your Epicenter, on a computer you control and keep on. The
+apps run as one program. The root `epicenter.ts` declares the
 file-backed records and composes the apps, whose code lives in `apps/`. See
 [where edits count](docs/vision.md#where-edits-count) for live records, exports,
 and backups.
@@ -254,7 +279,7 @@ Applications under `apps/` are programs that work without an Epicenter.
 
 | Package | What it is |
 | --- | --- |
-| [`@epicenter/core`](packages/core) | What your Epicenter's `epicenter.ts` imports (`defineData`, `defineAction`, `defineEpicenter`, fields), the client an app's UI calls actions with, and the `epicenter` command, which serves a home's actions to the command line, MCP and UIs ([its README](packages/core/README.md)). Your Epicenter depends on it and runs it with Bun. Git stores your Epicenter, one private root repository, and the command does not wrap it. On npm as `@epicenter/core`. |
+| [`@epicenter/core`](packages/core) | What your Epicenter's `epicenter.ts` imports (`defineData`, `defineAction`, `defineEpicenter`, fields), the client an app's UI calls actions with, and the `epicenter` command, which serves a home's actions to the command line, MCP and UIs ([its README](packages/core/README.md)). Your Epicenter depends on it and runs it with Bun. For history, keep the whole project in one private Git repository. On npm as `@epicenter/core`. |
 | [`@epicenter/ui`](packages/ui) | The buttons, text boxes, lists and other parts an app's page is built from, with three themes, for Svelte 5 and Tailwind 4 ([its README](packages/ui/README.md)). On npm as `@epicenter/ui`. |
 
 Whispering's own packages are under
@@ -264,11 +289,11 @@ Whispering's own packages are under
 
 ```txt
 ~/Epicenter                    your Epicenter, on your computer
-  package.json                 its "epicenter" key marks the folder and names the port
+  package.json                 dependencies and, with Core 0.3, the local port
   epicenter.ts                 the program: data keys, and the apps composed from them
   AGENTS.md                    instructions for agents working in the folder
   apps/<app>/                  an app's code: a function of your Epicenter's data
-  data/<key>/<id>.md           the records, in the private root history
+  data/<key>/<id>.md           your app’s Markdown records
   .epicenter/                  this computer's caches, sign-ins and app state, ignored by Git
 
 packages/core                   what epicenter.ts imports

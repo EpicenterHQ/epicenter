@@ -12,7 +12,7 @@ keeps are under [Decisions](#decisions).
 ## A home
 
 [Start with a reading list](starter/README.md) to try a one-file project.
-The command walks up to `epicenter.ts` within the current Git repository.
+The command walks up to `epicenter.ts`, stopping at a Git root if it finds one.
 Keep the entry point in a trusted code folder. A command can find the home
 without loading any application code.
 

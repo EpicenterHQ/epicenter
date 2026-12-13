@@ -1,10 +1,14 @@
 # A reading list you can change
 
-Copy just `epicenter.ts` to an empty folder in a private Git repository.
-From that folder, use Bun 1.4 or later and install a build of Core that
-supports entry point discovery. From a library checkout, run `bun pm pack`
-in the Core package and pass the resulting archive to `bun add` in your
-project. Keep the dependency and lockfile with your project.
+Copy just [epicenter.ts](epicenter.ts) to an empty folder. With Bun 1.4
+or later you can try the reading list two ways.
+
+- **Published Core 0.3.** Use the [package settings in the setup
+  instructions](../../../README.md#try-it-by-hand) and run
+  `bun add @epicenter/core@0.3.0`. The port goes in `package.json`.
+- **Core from this checkout.** Run `bun pm pack` in the Core package.
+  Copy the archive into your project and pass its path to `bun add`.
+  This version finds `epicenter.ts` directly.
 
 ## Run it
 
@@ -20,10 +24,11 @@ bun x --no-install epicenter books add '{"title":"Middlemarch"}'
 bun x --no-install epicenter books list
 ```
 
-Look in `data/books/`. Each book is a Markdown file. Keep the records you
-care about in your private repository. Ignore `.epicenter/`, which holds
-local state. If port 4747 is busy, use the same override in every command,
-for example `bun x --no-install epicenter --port 5180 serve`.
+Look in `data/books/`. Each book is a Markdown file. Neither example needs
+Git or an account. If you keep the project, keep its dependency and lockfile
+with it. Ignore `.epicenter/`, which holds local state. With Core from this
+checkout, you can override the port in every command, for example
+`bun x --no-install epicenter --port 5180 serve`.
 
 ## Change it with a coding agent
 
@@ -32,6 +37,7 @@ names the folder and its fields describe each file's front matter. An action
 accepts one JSON object and returns a result. Use `patch(id, change)` to
 change a record and return its result so a missing file remains visible.
 
+The UI, build and hosting instructions below use Core from this checkout.
 For a UI, import the app's `./ui/index.html` as `page` and put `ui: page`
 beside its actions. Install Vite in this project and run
 `bun x --no-install epicenter build`. Serve answers that app at

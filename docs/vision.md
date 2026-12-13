@@ -8,11 +8,11 @@ Epicenter is where one person's software lives. Anyone who can reach its
 computer can do everything in it, so people who share an Epicenter share
 everything; separate access means a separate Epicenter. `~/Epicenter` is on a computer
 you control and keep on. Today that is a computer you own. A rented
-one you control is allowed and gets its own setup later. Your Epicenter, the
-folder, is one private Git repository and one Bun project: its root `epicenter.ts`
-declares the file-backed records and composes the apps. `epicenter serve` runs
-their actions on that computer. Your private network brings your other devices
-in. The package README shows the layout and a complete app.
+one you control is allowed and gets its own setup later. Your Epicenter is
+one Bun project. We keep it in a private Git repository for history.
+Its root `epicenter.ts` declares the file-backed records and composes the
+apps. `epicenter serve` runs their actions on that computer. Your private
+network brings your other devices in. The package README shows the layout and a complete app.
 [Your Epicenter](../packages/core/README.md#a-home)
 
 This page is the front door. Its core invariants state what Epicenter
@@ -99,7 +99,7 @@ with other tools.
 
 | Rule | What it lets us remove | What we give up |
 | --- | --- | --- |
-| 1. **Your Epicenter is a folder, and every kind of record has one source of truth.** The folder is one Git repository and one Bun project. See [where edits count](#where-edits-count). | Reconciling independent stores that both claim to hold the same record. | Editing both an app's live data and its export and expecting the edits to merge. |
+| 1. **Your Epicenter is a folder, and every kind of record has one source of truth.** The folder is one Bun project. Keep its history in one private repository. See [where edits count](#where-edits-count). | Reconciling independent stores that both claim to hold the same record. | Editing both an app's live data and its export and expecting the edits to merge. |
 | 2. **One running `serve` loads and runs all app code.** It reads code and packages when it starts, and you ask it to restart to change them. The command, UIs, and agents are its clients. | Separate CLI execution and fallback; cross-process action locks and their waits. | Actions while `serve` is stopped; process isolation between apps; automatic transactions across a whole action. |
 | 3. **What you make belongs in files you can use without Epicenter.** An action takes JSON and answers `{ data, error }`, and it is described in plain JSON. What must outlast the call goes in a file, and Git keeps its history. | Mandatory SDK access to records; a second platform store for run histories, replay, and receipts. | Automatic recovery of unsaved progress after a reload; an automatic audit of every attempt. An app saves any receipt it needs. |
 | 4. **Your Epicenter lives on one computer you control and keep running.** Your devices and agents reach it through your private connection. Sign-ins and caches stay there: `.epicenter/` keeps itself out of Git. Serve reads no `.env`. | A full Epicenter on every device and a separate sign-in system for it. | Running actions while the computer is unreachable, automatic failover, and public access with separate caller permissions. |
@@ -204,18 +204,26 @@ migrate a folder or change an application.
 Keep files readable, formats small and failures precise. Give the owner a
 way to verify that a change worked.
 
-An app can be installed by copying its source and asking an agent to adapt
-it. A change to a record format may need a migration once. Neither
-necessarily needs a permanent framework.
+The first request can be “Keep a list of the books I want to read.”
+If the owner already has an Epicenter, add the reading list there. Otherwise
+start a local project. Git gives the owner history when they want it.
+Choosing where to send a copy is a separate decision.
 
 The software remains responsible for preserving the owner's work. An agent
 can repair a record it can read. It cannot recover information that no
 longer exists.
 
-Ask a coding agent working in your home to write an app in `apps/` or
-adapt a copy of another home's app. Review the code before running it.
-The agent connects it to your data keys in `epicenter.ts`. The copy is
-yours to change, with no remote or later merge.
+An app author can share the source, the data fields it needs and an
+example that proves it works. Leave out personal records and secrets.
+For a reading list, the example might add a book, finish it and show
+that it left the unread list but stayed in the full list.
+
+Review the code before running it. Ask the agent to copy the app into
+`apps/`, bring over any shared code it uses and connect it to the right
+data keys in `epicenter.ts`. If you already keep books, check a copy of
+your records before changing their format. Run the author's example and
+check that your existing apps still work. The copy is yours to change.
+You can adopt a later improvement without merging the author's whole project.
 [How a home takes in an app](../packages/core/README.md#the-home)
 
 Before adding a feature, ask three questions.
