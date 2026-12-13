@@ -159,6 +159,14 @@ merging a PR does not publish it.
 
 ## Decisions
 
+- **Press the contents and keep the target still.** A flat button, disclosure,
+  section heading, row, toggle option or Select trigger gives up the same
+  space below its text and icons that it adds above. Set `--press-space`
+  inside the control for taller layouts. Direct vertical padding used to
+  override the press on rows and headings. Only the control being pressed
+  moves, so opening a section or a menu never leaves its trigger depressed.
+  Quiet mode sets the movement to zero.
+
 - **ExpandableSection mounts its body only while open.** A closed table
   must release its keyboard shortcuts. Keep selections and drafts in the
   caller if they must survive closing. The title is a button with its own

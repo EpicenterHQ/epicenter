@@ -119,16 +119,26 @@
 	 * that deeper fill, sinks 2 and its contents ride down. Pressing changes depth, never colour:
 	 * a red button stays red and an on button keeps the app's colour.
 	 */
-	.flat {
-		border-radius: var(--control-radius);
-		/* Pressing moves both 2s to the top: contents ride down 2 and a button of any height keeps its size.
-		   A caller's own py-* wins over both, and that button then holds still. */
-		padding-block: 2px;
+	/* Move space from below the contents to above them. The hit target, ring
+	   and neighbours stay put, even for a heading that wraps onto several lines. */
+	.flat,
+	.groove-option,
+	button.field {
+		--press-space: 2px;
+		--dip: 0px;
+		padding-block: calc(var(--press-space) + var(--dip)) calc(var(--press-space) - var(--dip));
 		transition:
 			background-color 0.12s,
-			box-shadow 0.12s,
-			padding 0.06s;
+			color 0.12s,
+			box-shadow 0.06s,
+			padding-block 0.06s;
 		-webkit-tap-highlight-color: transparent;
+	}
+	:is(.flat, .groove-option, button.field):not(:disabled, [aria-disabled="true"]):active {
+		--dip: var(--press-depth);
+	}
+	.flat {
+		border-radius: var(--control-radius);
 	}
 	.flat-tint {
 		background: var(
@@ -171,7 +181,6 @@
 	.flat:not(:disabled, [aria-disabled="true"]):active {
 		background: var(--deeper);
 		box-shadow: inset 0 var(--press-depth) 0 var(--hollow-edge);
-		padding-block: calc(2px + var(--press-depth)) calc(2px - var(--press-depth));
 	}
 	.flat-tint:not(:disabled, [aria-disabled="true"]):active {
 		box-shadow:
@@ -201,6 +210,9 @@
 			background-color 0.12s,
 			box-shadow 0.12s;
 	}
+	button.field {
+		--press-space: 4px;
+	}
 	/* A Select's button is a box too: hollow until something is chosen. A date box is hollow
 	   until it holds a date (`data-empty`, set by Input). */
 	.field:not(:placeholder-shown, [data-placeholder], [data-empty]) {
@@ -211,6 +223,12 @@
 		.field:not(:disabled, :focus):hover {
 			--edge: color-mix(in oklch, var(--hollow-edge), var(--foreground) 35%);
 		}
+	}
+	/* Keep the field's outline when a choice is already present. Opening the
+	   menu alone does not hold the trigger down. */
+	button.field:not(:disabled, [aria-disabled="true"]):active {
+		box-shadow: inset 0 var(--dip) 0 var(--hollow-edge),
+			var(--field-filled-shadow-shape, inset 0 0 0 2px) var(--edge);
 	}
 	/* Disabled, a field keeps its hollow and greys its words. */
 	.field:disabled {
@@ -302,14 +320,7 @@
 	.groove-option {
 		height: calc(var(--control-height) - 8px);
 		border-radius: max(0px, calc(var(--control-radius) - 2px));
-		padding-block: 2px;
 		color: var(--muted-foreground);
-		transition:
-			background-color 0.15s,
-			color 0.15s,
-			box-shadow 0.12s,
-			padding 0.06s;
-		-webkit-tap-highlight-color: transparent;
 	}
 	@media (hover: hover) {
 		.groove-option:not(:disabled, [data-state="on"]):hover {
@@ -324,7 +335,6 @@
 	/* Pressed, a side sinks 2 and its words ride down, as a flat button does. */
 	.groove-option:not(:disabled):active {
 		box-shadow: inset 0 var(--press-depth) 0 var(--hollow-edge);
-		padding-block: calc(2px + var(--press-depth)) calc(2px - var(--press-depth));
 	}
 	.groove-option[data-state="on"]:not(:disabled):active {
 		box-shadow: inset 0 var(--press-depth) 0
@@ -490,6 +500,7 @@
 	}
 	/* A row's button holds lines of words, so its corner is the one of things that hold other things. */
 	.row-button {
+		--press-space: 0.5rem;
 		flex: 1;
 		min-width: 0;
 		border-radius: var(--radius);
@@ -715,6 +726,7 @@
 		border-radius: 8px;
 	}
 	.list[data-variant="table"] .row-press {
+		--press-space: 0.375rem;
 		grid-template-columns: minmax(0, var(--list-title, 11rem)) minmax(0, 1fr) auto;
 		grid-template-areas: "title detail corner";
 	}
@@ -1552,15 +1564,12 @@
 		padding: 4px 8px 4px 0;
 	}
 	.expandable-toggle {
+		--press-space: 0.5rem;
 		min-height: var(--control-height);
-		border-radius: calc(var(--radius) - 1px);
-	}
-	.expandable-toggle[aria-expanded="true"] {
-		border-end-start-radius: 0;
-		border-end-end-radius: 0;
+		border-radius: calc(var(--radius) - 4px);
 	}
 	.expandable-toggle:focus-visible {
-		outline-offset: -3px;
+		outline-offset: -4px;
 	}
 
 	/* A section that opens: a bare 40 button whose arrow turns. */

@@ -135,9 +135,8 @@
 		bind:ref
 		variant="plain"
 		class={cn(
-			'row-button row-press grid h-auto min-h-10 justify-start gap-x-2.5 gap-y-0 px-3 py-2 text-left text-base font-normal whitespace-normal',
+			'row-button row-press grid h-auto min-h-10 justify-start gap-x-2.5 gap-y-0 px-3 text-left text-base font-normal whitespace-normal',
 			(list?.variant === 'nav' || list?.variant === 'table') && 'min-h-9 text-sm',
-			list?.variant === 'table' && 'py-1.5',
 			unread && 'font-semibold',
 		)}
 		aria-current={current ? (rest.href ? 'page' : 'true') : undefined}
