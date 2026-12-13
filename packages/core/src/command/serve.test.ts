@@ -872,6 +872,8 @@ async function setupFiles() {
 		'apps/a/index.ts': 'one\n<b>two</b>\n',
 		'data/a b#c?.md': 'é\n',
 		'data/page.html': '<script>1</script>',
+		'data/voice.mp3': '<script>1</script>',
+		'data/image.svg': '<svg/>',
 		'data/film.mp4': new Uint8Array([0, 1, 2, 3]),
 		'data/mock/a.js': '1',
 		'apps/a/ui/App.svelte': '<p>hi</p>',
@@ -965,10 +967,22 @@ test('/files/ shows no hidden file, by name, by traversal or through a link', as
 	);
 });
 
+test('/files/ lets native players open media while blocking file scripts', async () => {
+	const { open } = await setupFiles();
+	for (const path of ['data/film.mp4', 'data/voice.mp3']) {
+		const { headers } = await open(path);
+		expect(headers.get('content-security-policy')).toBe(
+			"script-src 'none'; object-src 'none'; frame-ancestors 'self'",
+		);
+		expect(headers.get('x-content-type-options')).toBe('nosniff');
+	}
+});
+
 test('/files/ gives scripts an origin of their own, which cannot call an action', async () => {
 	const { request, open } = await setupFiles();
 	for (const path of [
 		'data/page.html',
+		'data/image.svg',
 		'data/mock/a.js',
 		'data/a%20b%23c%3F.md',
 		'apps/a/ui/App.svelte',
@@ -980,10 +994,6 @@ test('/files/ gives scripts an origin of their own, which cannot call an action'
 		expect(policy).not.toContain('allow-same-origin');
 		expect(headers.get('x-content-type-options')).toBe('nosniff');
 	}
-	// Chrome plays no video without its origin; a video runs no script.
-	expect(
-		(await open('data/film.mp4')).headers.get('content-security-policy'),
-	).toContain('sandbox allow-same-origin;');
 	// What a page on an origin of its own sends with a call.
 	const call = await request('/actions/writing/send', {
 		method: 'POST',

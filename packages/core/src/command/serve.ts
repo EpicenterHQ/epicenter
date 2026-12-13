@@ -34,12 +34,9 @@
  * - An `Origin`, when there is one, must be that same host, so another site
  *   cannot run an action.
  *
- * Every page shares one origin, so the browser draws one line: a page sent
- * without a sandbox may call every action, and a sandboxed one may call
- * none. Only an app's UI, and the launcher, whose policy allows no script
- * at all, are sent without one. Everything else carries `sandbox`, and a
- * file `/files/` sends runs its scripts on an origin of its own, whose
- * `Origin: null` the guards refuse. A UI's scripts may come only
+ * Only app UIs can run scripts on serve's origin and call actions. The
+ * launcher and direct media responses block scripts. Other files run in a
+ * sandbox whose `Origin: null` the guards refuse. A UI's scripts may come only
  * from its own folder, so a file saved in the home cannot run as one. A UI
  * is what `epicenter build` wrote, read on each request, so a rebuild shows
  * without a restart.

@@ -720,8 +720,8 @@ a rule here in the same pull request as the code.
   in-process when it is asked for, deferred because it would have to track
   every file a page imports to know when to build again; and, until
   2026-12-04, finding `apps/<app>/ui/dist/` by the app's name.
-- **A UI page's scripts come only from its own address, and every other
-  answer is sandboxed** (2026-12-04). One origin serves UIs and files, so
+- **A UI page's scripts come only from its own address, and serve
+  sandboxes responses by default** (2026-12-04). One origin serves UIs and files, so
   `script-src 'self'` would let a UI load a script from `/files/`; a chat UI
   that shows hostile Markdown is one injection away from that. The policy
   names `<host>/apps/<app>/`, which covers its chunks, its service worker and
@@ -758,6 +758,10 @@ a rule here in the same pull request as the code.
   viewer; scripts only in one folder; a second port, whose pages could read
   every file; files at `/` itself, where `apps/` is both code and UIs; a
   list of hidden files to keep up to date.
+- **Direct audio and video links block scripts and objects without a sandbox.**
+  Chrome needs the media URL's origin. Keeping that origin with
+  `sandbox allow-same-origin` breaks WebKit's built-in playback controls.
+  The browser can play the original file without a separate viewer.
 - **Nothing is uploaded to a path.** `PUT /data/<path>` had no callers. An app
   that takes a file does it in an action, which knows what the file is for.
   Refused: keeping the route, its saved copies and their folder for later.

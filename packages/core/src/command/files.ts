@@ -25,16 +25,16 @@ const isShown = (path: string) =>
 const DOWNLOADED_TEXT = /^application\/(?:octet-stream|toml|x-sh|x-subrip)/;
 
 /**
- * What a file of `type` is sent with. A page's scripts run on an origin of
- * their own, so they can read no file and call no action. Chrome plays a video
- * only on serve's origin, where a video runs no script.
+ * Chrome needs the media URL's origin and WebKit's native player breaks
+ * under a script-blocking sandbox. Block file scripts directly for media.
+ * Other files can run scripts only on an isolated origin.
  */
 function headersFor(type: string) {
-	const sandbox = /^(?:video|audio)\//.test(type)
-		? 'allow-same-origin'
-		: 'allow-scripts';
+	const policy = /^(?:video|audio)\//.test(type)
+		? "script-src 'none'; object-src 'none'"
+		: 'sandbox allow-scripts';
 	return {
-		'content-security-policy': `sandbox ${sandbox}; frame-ancestors 'self'`,
+		'content-security-policy': `${policy}; frame-ancestors 'self'`,
 		'content-type': DOWNLOADED_TEXT.test(type)
 			? 'text/plain; charset=utf-8'
 			: type.replace(/^(text\/[^;]+)$/, '$1; charset=utf-8'),
