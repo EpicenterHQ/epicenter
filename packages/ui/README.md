@@ -654,9 +654,10 @@ merging a PR does not publish it.
 - **Every app names two colours: its own and a second, which is the ink
   unless it names another** (2026-12-06). The second colour is for what
   deserves the eye without being a control or a status: a `Tag` such as a
-  price that dropped, a count, a chart's second line. The mark stays the
-  app's colour and the ink, so an app's sign does not change when it names a
-  second colour. It never fills a button, row or text box, so pressing and choosing
+  price that dropped, a count, a chart's second line. The 24px mark keeps a white front disc on a
+  black squircle in both themes. The upper-left copy uses the app's
+  `--primary-bright` (falling back to `--primary`). Changing the second
+  colour or the text ink leaves the mark alone. It never fills a button, row or text box, so pressing and choosing
   look the same in every app. It is never red, amber or green, which mean
   failed, warning and done everywhere. Refused: a third colour, which would
   have no job of its own.

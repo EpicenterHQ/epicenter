@@ -367,12 +367,14 @@
 		overscroll-behavior: none;
 	}
 
-	/* The mark: a disc in front of its copy in the app's colour, the same size in every app. */
+	/* Same fourth-power squircle as the 24px website mark. The discs never invert with the text. */
 	.app-mark {
 		position: relative;
 		flex: none;
 		width: 24px;
 		height: 24px;
+		background: #000;
+		clip-path: path("M24 12C24 13.234 24.016 15.484 23.913 16.935 23.788 18.698 23.456 20.726 22.091 22.091 20.726 23.456 18.698 23.788 16.935 23.913 15.484 24.016 13.234 24 12 24 10.766 24 8.516 24.016 7.065 23.913 5.302 23.788 3.274 23.456 1.909 22.091 0.544 20.726 0.212 18.698 0.087 16.935 -0.016 15.484 0 13.234 0 12 0 10.766 -0.016 8.516 0.087 7.065 0.212 5.302 0.544 3.274 1.909 1.909 3.274 0.544 5.302 0.212 7.065 0.087 8.516 -0.016 10.766 0 12 0 13.234 0 15.484 -0.016 16.935 0.087 18.698 0.212 20.726 0.544 22.091 1.909 23.456 3.274 23.788 5.302 23.913 7.065 24.016 8.516 24 10.766 24 12Z");
 	}
 	.app-mark::before,
 	.app-mark::after {
@@ -381,12 +383,12 @@
 		border-radius: 9999px;
 	}
 	.app-mark::before {
-		inset: 0 8px 8px 0;
-		background: var(--primary);
+		inset: 3px 7px 7px 3px;
+		background: var(--primary-bright, var(--primary));
 	}
 	.app-mark::after {
-		inset: 8px 0 0 8px;
-		background: var(--foreground);
+		inset: 7px 3px 3px 7px;
+		background: #fff;
 	}
 	/* The app's name beside its mark: sized to the mark, the same in every app, and not a page title. */
 	.app-name {
