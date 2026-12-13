@@ -362,6 +362,8 @@ merging a PR does not publish it.
   A Feed keeps the keyboard cursor on a Post as you move with J, K or the
   arrows. Messages show clock time and posts show how long ago they appeared.
   A Page opens one item. A Bar holds the next actions or a `Reply`.
+  Reply chips wrap onto new rows. A long label ends in an ellipsis so the
+  reply box and Send button stay within the bar.
   `Reply` owns the keys. Enter sends with a real keyboard and
   adds a line on a phone, ⌘Enter always sends, and 1 to 9 pick a chip only
   while focus is outside any text box, since "2 pm works" starts with a

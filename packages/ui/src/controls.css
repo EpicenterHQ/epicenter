@@ -1193,6 +1193,7 @@
 		flex: 1 1 100%;
 		min-width: 0;
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 8px;
 	}
 	.reply-chips {
