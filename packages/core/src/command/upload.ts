@@ -12,7 +12,11 @@ const ENVELOPE_BYTES = 1024 * 1024;
 
 /** Reject declared oversize bodies immediately. Stop chunked bodies at the same
  * limit before the platform's JSON or multipart parser can buffer more. */
-export async function readInput(request: Request, schema: ObjectSchema) {
+export async function readInput(
+	request: Request,
+	schema: ObjectSchema,
+	signal = request.signal,
+) {
 	const type = request.headers.get('content-type') ?? '';
 	const multipart = /^multipart\/form-data\s*;/i.test(type);
 	const fields = Object.values(schema.properties).filter(isUploadField);
@@ -39,6 +43,7 @@ export async function readInput(request: Request, schema: ObjectSchema) {
 				else controller.enqueue(chunk);
 			},
 		}),
+		{ signal },
 	);
 	const bounded = new Response(stream, { headers: { 'content-type': type } });
 	try {
@@ -46,6 +51,7 @@ export async function readInput(request: Request, schema: ObjectSchema) {
 		const input = readParts(await bounded.formData(), schema);
 		return input ? Ok(input) : Err('Invalid multipart fields');
 	} catch {
+		if (signal.aborted) return Err('Upload cancelled');
 		return Err(received > limit ? tooLarge : 'Could not read the upload');
 	}
 }

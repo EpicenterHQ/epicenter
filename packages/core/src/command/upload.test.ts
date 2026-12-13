@@ -5,6 +5,21 @@ import { readInput } from './upload.js';
 const schema = objectSchema({
 	files: field.files({ maxBytes: 4, maxItems: 2 }),
 });
+
+test('abandoning an upload releases the input stream without waiting for EOF', async () => {
+	const controller = new AbortController();
+	const cancelled = Promise.withResolvers<void>();
+	const request = new Request('http://localhost/', {
+		method: 'POST',
+		body: new ReadableStream({ cancel: () => cancelled.resolve() }),
+		signal: controller.signal,
+	});
+	const result = readInput(request, schema);
+	controller.abort();
+	await cancelled.promise;
+	expect((await result).error).toBe('Upload cancelled');
+});
+
 for (const type of [
 	'multipart/form-data; boundary=sample',
 	'application/json',

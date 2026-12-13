@@ -64,9 +64,6 @@ export type CallOptions<U> = {
 	signal?: AbortSignal;
 };
 
-/** The signal a call without one gets: it never aborts. */
-const STAYING = new AbortController().signal;
-
 /**
  * An action: a function of its input that carries its description and its
  * input as one JSON Schema object. `U` is what it reports through `update`,
@@ -185,7 +182,7 @@ export function defineAction(
 			(value) => {
 				options?.onUpdate?.(value);
 			},
-			options?.signal ?? STAYING,
+			options?.signal ?? new AbortController().signal,
 		);
 	return Object.assign(action, {
 		description,

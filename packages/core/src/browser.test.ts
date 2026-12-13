@@ -175,10 +175,11 @@ test('a UI passes a Blob or omits it alongside ordinary fields', async () => {
 });
 
 test('a UI can send a recording alongside named files and typed fields', async () => {
+	const input = { title: 'List', files: [new File(['OK'], 'note.txt')] };
+	expect(() => epicenter.flights.inspect.query(input)).toThrow('query keys');
 	const result = await epicenter.flights.inspect({
-		title: 'List',
+		...input,
 		audio: new Blob(['x']),
-		files: [new File(['OK'], 'note.txt')],
 	});
 	expect(result.data).toEqual({
 		title: 'List',

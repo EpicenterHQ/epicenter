@@ -346,7 +346,8 @@ const added = await writing.add({ body: 'Fares drop in late March' });
 
 A read action you define, such as one named `list`, hands `createQuery` its
 options the same way: `createQuery(() => writing.list.query())`, keyed
-`['writing', 'list', [{}]]`.
+`['writing', 'list', [{}]]`. When the last observer leaves a pending
+query, TanStack cancels the request. A second observer keeps it alive.
 
 Each call resolves to a Result typed by the action. For an action that sends
 updates, pass `{ onUpdate, signal }` as the second argument to hear them and
@@ -606,9 +607,13 @@ a rule here in the same pull request as the code.
   scheduler, which left each failed run as two partial records; fallback
   catches at each caller.
 - **A caller leaving aborts `run`'s `signal` and stops nothing by itself.**
+  A query passes TanStack's signal to fetch. Serve combines the request
+  signal with response cancellation. Either ends an unfinished upload
+  before the action starts. Once running, the action decides how to react.
+  A direct call without a signal gets its own so a listener left behind
+  by an SDK can be collected with the call.
   A command interrupted after starting a send must not cancel it halfway,
-  and a stream of changes must stop listening once its UI is gone. The
-  action decides which it is.
+  and a stream of changes must stop listening once its UI is gone.
   Refused: aborting every action when its caller leaves; a stream that ends
   on a timer, which repeats the UI's own reconnect deadline on the server.
 - **A page imports one entry, `@epicenter/core/browser`, and its `connect`
@@ -622,6 +627,8 @@ a rule here in the same pull request as the code.
   a page that keeps its own copy of the data, or runs a long call with
   `onUpdate`, calls the action directly. The package has two entries,
   one for each place code runs: the home under Bun, and a page.
+  A field that requires multipart (`Blob` or a list of files) is refused
+  in a query key because distinct files would share the same JSON key.
   Refused: camelCase aliases for kebab-case names, a third spelling of
   each name; an action declaring itself a read or a write; a separate
   `connectQueries` and `./query` entry for UIs without TanStack Query, and

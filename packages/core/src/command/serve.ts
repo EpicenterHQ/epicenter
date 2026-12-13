@@ -130,18 +130,15 @@ function streamCall(
 	request?: Request,
 ) {
 	const encoder = new TextEncoder();
-	let listening = true;
-	// Aborts when the caller is gone: its stream was canceled or its request aborted.
-	const gone = new AbortController();
-	const leave = () => {
-		listening = false;
-		gone.abort();
-	};
-	request?.signal.addEventListener('abort', leave, { once: true });
+	const cancelled = new AbortController();
+	const signal = request
+		? AbortSignal.any([request.signal, cancelled.signal])
+		: cancelled.signal;
 	const body = new ReadableStream<Uint8Array>({
 		start(controller) {
+			if (signal.aborted) return controller.close();
 			const send = (line: object) => {
-				if (!listening) return;
+				if (signal.aborted) return;
 				// An update that is not JSON is dropped alone; the answer still comes.
 				const { data: text, error } = trySync({
 					try: () => JSON.stringify(line),
@@ -154,20 +151,20 @@ function streamCall(
 				try {
 					controller.enqueue(encoder.encode(`${text}\n`));
 				} catch {
-					leave();
+					cancelled.abort();
 				}
 			};
 			void Promise.resolve()
 				.then(() =>
-					answering((update) => send({ update: update ?? null }), gone.signal),
+					answering((update) => send({ update: update ?? null }), signal),
 				)
 				.then((answer) => {
 					send({ answer });
-					if (listening) controller.close();
+					if (!cancelled.signal.aborted) controller.close();
 				});
 		},
-		cancel() {
-			leave();
+		cancel(reason) {
+			cancelled.abort(reason);
 		},
 	});
 	return new Response(body, { headers: JSON_LINES });

@@ -778,6 +778,18 @@ test('an answer is gzipped for a caller that accepts it, and its update arrives 
 	expect(JSON.parse(rest)).toEqual({ answer: Ok('finished') });
 });
 
+test('a request abandoned before serve handles it cannot start a write', async () => {
+	const { request, folder } = await setup();
+	const response = await request('/actions/writing/add', {
+		...post({ id: 'cancelled', body: 'Too late' }),
+		signal: AbortSignal.abort(),
+	});
+	expect(await response.text()).toBe('');
+	expect(await Bun.file(join(folder, 'data/notes/cancelled.md')).exists()).toBe(
+		false,
+	);
+});
+
 test("an action's signal aborts when its caller cancels the stream, gzipped or not", async () => {
 	const { request, left } = await setup();
 	for (const [index, headers] of [{}, GZIP].entries()) {

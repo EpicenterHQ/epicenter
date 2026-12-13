@@ -90,7 +90,7 @@ export async function callAction(
 		// Resolve the action before consuming HTTP bytes. MCP and schedules already have JSON.
 		const schema = run.input;
 		if (input instanceof Request) {
-			const body = await readInput(input, schema);
+			const body = await readInput(input, schema, options.signal);
 			if (body.error !== null)
 				return ActionError.NotStarted({ message: body.error });
 			if (options.signal?.aborted)

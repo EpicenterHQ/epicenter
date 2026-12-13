@@ -45,7 +45,7 @@ import {
 	type Threw,
 	type Unreachable,
 } from './answer.js';
-import { actionBody } from './blob.js';
+import { actionBody, isUpload } from './blob.js';
 import { actionPath, postAction } from './call.js';
 import type { Epicenter } from './epicenter.js';
 import type { Runtime } from './installation.js';
@@ -195,14 +195,14 @@ export function connect<
 					if (
 						input &&
 						typeof input === 'object' &&
-						Object.values(input).some((value) => value instanceof Blob)
+						Object.values(input).some(isUpload)
 					)
 						throw new TypeError(
-							'Blob inputs cannot be query keys. Use a direct call or a mutation.',
+							'Blob and File[] inputs cannot be query keys. Use a direct call or a mutation.',
 						);
 					return resultQueryOptions({
 						queryKey: [...key, [input]],
-						queryFn: () => call(input),
+						queryFn: ({ signal }) => call(input, { signal }),
 					});
 				},
 				mutation: resultMutationOptions({

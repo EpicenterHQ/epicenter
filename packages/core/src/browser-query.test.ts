@@ -2,7 +2,11 @@ import { afterAll, expect, test } from 'bun:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CancelledError, QueryClient } from '@tanstack/query-core';
+import {
+	CancelledError,
+	QueryClient,
+	QueryObserver,
+} from '@tanstack/query-core';
 import { runMutation, runQuery } from 'wellcrafted/query';
 import { Err, Ok } from 'wellcrafted/result';
 import { defineAction } from './action.js';
@@ -22,10 +26,25 @@ const data = defineData(folder, {
 	},
 });
 
+const listening = Promise.withResolvers<AbortSignal>();
+const stopped = Promise.withResolvers<void>();
+
 function flights({ watches }: typeof data) {
 	return {
 		description: 'Trip ideas',
 		actions: {
+			wait: defineAction({
+				description: 'Stay until the caller leaves',
+				input: {},
+				async run(_, _update, signal) {
+					listening.resolve(signal);
+					signal.addEventListener('abort', () => stopped.resolve(), {
+						once: true,
+					});
+					await stopped.promise;
+					return Ok(null);
+				},
+			}),
 			idea: defineAction({
 				description: 'One trip idea',
 				input: { id: field.text() },
@@ -63,6 +82,23 @@ afterAll(async () => {
 });
 
 const trips = connect<typeof home>({ url: server.url.href }).flights;
+
+test('only the last observer leaving cancels a shared read on serve', async () => {
+	const client = new QueryClient();
+	const first = new QueryObserver(client, trips.wait.query()).subscribe(
+		() => {},
+	);
+	const second = new QueryObserver(client, trips.wait.query()).subscribe(
+		() => {},
+	);
+	const signal = await listening.promise;
+	first();
+	expect(signal.aborted).toBe(false);
+	second();
+	await stopped.promise;
+	expect(signal.aborted).toBe(true);
+	expect(client.getQueryData(trips.wait.query().queryKey)).toBeUndefined();
+});
 
 test('keys are the app and action names as defined, then the input', () => {
 	expect(trips.idea.key).toEqual(['flights', 'idea']);

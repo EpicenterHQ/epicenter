@@ -40,12 +40,18 @@ test("a direct call's signal reaches run, and one without a signal never aborts"
 	leave.abort();
 	expect(await answer).toEqual(Ok('left'));
 
+	const signals = new Set<AbortSignal>();
 	const seen = defineAction({
-		description: 'Reports whether it was asked to stop',
+		description: 'Checks each call gets its own signal',
 		input: {},
-		run: (_input, _update, signal) => Ok(signal.aborted),
+		run: (_input, _update, signal) => {
+			signals.add(signal);
+			return Ok(signal.aborted);
+		},
 	});
 	expect(await seen({})).toEqual(Ok(false));
+	expect(await seen({})).toEqual(Ok(false));
+	expect(signals.size).toBe(2);
 });
 
 /** Types only: checked, never run. */
