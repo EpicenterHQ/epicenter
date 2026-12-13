@@ -215,6 +215,7 @@ body > footer {
 
 /* ---------- An app's skin: the nine colours every control reads, from the real themes ---------- */
 [data-skin="tasks"] {
+	--mark: oklch(0.707 0.165 254.624);
 	--background: oklch(0.985 0.001 106.423);
 	--foreground: oklch(0.216 0.006 56.043);
 	--card: oklch(1 0 0);
@@ -226,6 +227,7 @@ body > footer {
 	--primary-foreground: oklch(0.985 0.001 106.423);
 }
 [data-skin="notes"] {
+	--mark: oklch(0.852 0.199 91.936);
 	--background: oklch(0.985 0.001 106.423);
 	--foreground: oklch(0.216 0.006 56.043);
 	--card: oklch(1 0 0);
@@ -237,6 +239,7 @@ body > footer {
 	--primary-foreground: oklch(0.985 0.001 106.423);
 }
 [data-skin="capture"] {
+	--mark: oklch(0.769 0.188 70.08);
 	--background: oklch(0.985 0.001 106.423);
 	--foreground: oklch(0.216 0.006 56.043);
 	--card: oklch(1 0 0);
@@ -248,6 +251,7 @@ body > footer {
 	--primary-foreground: oklch(0.985 0.001 106.423);
 }
 [data-skin="reading"] {
+	--mark: oklch(0.78 0.135 315);
 	--background: oklch(0.985 0.001 106.423);
 	--foreground: oklch(0.216 0.006 56.043);
 	--card: oklch(1 0 0);
@@ -259,6 +263,7 @@ body > footer {
 	--primary-foreground: oklch(0.985 0.001 106.423);
 }
 [data-skin="habits"] {
+	--mark: oklch(0.8 0.17 152);
 	--background: oklch(0.965 0.006 260);
 	--foreground: oklch(0.22 0.025 260);
 	--card: oklch(1 0 0);
@@ -628,6 +633,8 @@ body > footer {
 	flex: none;
 	width: 24px;
 	height: 24px;
+	border-radius: 22%;
+	background: #000;
 }
 .app-mark::before,
 .app-mark::after {
@@ -636,12 +643,12 @@ body > footer {
 	border-radius: 9999px;
 }
 .app-mark::before {
-	inset: 0 8px 8px 0;
-	background: var(--primary);
+	inset: 3px 7px 7px 3px;
+	background: var(--mark);
 }
 .app-mark::after {
-	inset: 8px 0 0 8px;
-	background: var(--foreground);
+	inset: 7px 3px 3px 7px;
+	background: #fff;
 }
 .app-name {
 	font-size: 1.25rem;

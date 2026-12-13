@@ -58,9 +58,10 @@ homepage with the rest hidden. Remake it when the headline or the apps change.
 app and the old Whispering domains send people. The blog, logo, privacy and
 terms pages had no such reader, so they are gone; Git keeps them.
 
-**The light header uses the favicon.** Its black squircle keeps the white
-front disc visible against the page. The dark header and footer keep the
-freestanding mark.
+**The mark keeps its white front disc in both themes.** The header and
+footer use the favicon. Each launcher icon and the small mark beside its
+app name have the same black squircle and the app’s coloured disc behind
+the white one. The tile keeps both discs visible on a light page.
 
 **The site opens light and remembers the switch.** It saves `light` or `dark`
 under `theme` in `localStorage`, and `theme-script.astro` sets `.dark` before the
