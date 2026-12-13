@@ -46,9 +46,22 @@ function flights({ watches }: Data) {
 	});
 	const inspect = defineAction({
 		description: 'Inspect a recording',
-		input: { audio: field.blob({ optional: true }), title: field.text() },
-		async run({ audio, title }) {
-			return Ok({ size: audio?.size, type: audio?.type, title });
+		input: {
+			audio: field.blob({ optional: true }),
+			files: field.files({ maxItems: 2, maxBytes: 8, optional: true }),
+			title: field.text(),
+		},
+		async run({ audio, title, files }) {
+			return Ok({
+				size: audio?.size,
+				type: audio?.type,
+				title,
+				...(files && {
+					files: await Promise.all(
+						files.map(async (f) => [f.name, await f.text()]),
+					),
+				}),
+			});
 		},
 	});
 	return { description: 'Trip ideas', actions: { idea, add, inspect } };
@@ -159,4 +172,18 @@ test('a UI passes a Blob or omits it alongside ordinary fields', async () => {
 	expect(await epicenter.flights.inspect({ audio, title })).toEqual(
 		Ok({ title, type: audio.type, size: 3 }),
 	);
+});
+
+test('a UI can send a recording alongside named files and typed fields', async () => {
+	const result = await epicenter.flights.inspect({
+		title: 'List',
+		audio: new Blob(['x']),
+		files: [new File(['OK'], 'note.txt')],
+	});
+	expect(result.data).toEqual({
+		title: 'List',
+		size: 1,
+		type: '',
+		files: [['note.txt', 'OK']],
+	});
 });

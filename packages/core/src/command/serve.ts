@@ -56,7 +56,6 @@ import { Err, trySync } from 'wellcrafted/result';
 import packageJson from '../../package.json' with { type: 'json' };
 import type { Answer } from '../answer.js';
 import { ActionError } from '../answer.js';
-import { readInput } from '../blob.js';
 import {
 	HOME_HEADER,
 	type Listing,
@@ -511,10 +510,13 @@ function createRoute(
 					next: 'epicenter',
 				}),
 			);
-		const input = await readInput(request);
 		return streamCall(
 			(onUpdate, signal) =>
-				callAction(program, { app, action, input }, { onUpdate, signal }),
+				callAction(
+					program,
+					{ app, action, input: request },
+					{ onUpdate, signal },
+				),
 			request,
 		);
 	};

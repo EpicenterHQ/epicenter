@@ -18,7 +18,7 @@ import {
 	McpError,
 } from '@modelcontextprotocol/sdk/types.js';
 import { ActionError, type Answer } from '../answer.js';
-import { isBlobField, type ObjectSchema } from '../field.js';
+import { isUploadField, type ObjectSchema } from '../field.js';
 import { errorText } from './output.js';
 import type { Program } from './program.js';
 import { callAction } from './run.js';
@@ -51,7 +51,7 @@ export function createMcp(program: Program, version: string) {
 			const properties = Object.fromEntries(
 				Object.entries(input.properties).filter(
 					([, field]) =>
-						!isBlobField(field) &&
+						!isUploadField(field) &&
 						!('x-epicenter-mcp' in field && field['x-epicenter-mcp'] === false),
 				),
 			);

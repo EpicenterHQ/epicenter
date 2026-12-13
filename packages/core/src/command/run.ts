@@ -25,10 +25,17 @@ import {
 	isResult,
 	PLATFORM_NAMES,
 } from '../answer.js';
-import { isBlobField, type ObjectSchema, whyNot } from '../field.js';
+import {
+	DEFAULT_UPLOAD_BYTES,
+	isUploadField,
+	type ObjectSchema,
+	type Upload,
+	whyNot,
+} from '../field.js';
 import { isPlainObject } from '../json.js';
 import { stderrJsonLines } from './output.js';
 import type { Program } from './program.js';
+import { readInput } from './upload.js';
 
 /** Where serve writes one record for each call, when it ends. */
 const runLog = createLogger('epicenter/run', stderrJsonLines);
@@ -80,7 +87,17 @@ export async function callAction(
 				next: `epicenter ${app}`,
 			});
 		}
-		const prepared = prepareInput(check, run.input, input);
+		// Resolve the action before consuming HTTP bytes. MCP and schedules already have JSON.
+		const schema = run.input;
+		if (input instanceof Request) {
+			const body = await readInput(input, schema);
+			if (body.error !== null)
+				return ActionError.NotStarted({ message: body.error });
+			if (options.signal?.aborted)
+				return ActionError.NotStarted({ message: 'Upload cancelled' });
+			input = body.data;
+		}
+		const prepared = prepareInput(check, schema, input);
 		if (prepared.error !== null)
 			return ActionError.NotStarted({
 				message: prepared.error,
@@ -90,54 +107,64 @@ export async function callAction(
 	}
 }
 
-/** Validate JSON before decoding it. An upload occupies the same required
- * string slot as base64, and only a declared blob field can receive one. */
+const decode = (text: string) =>
+	Uint8Array.fromBase64(text, { lastChunkHandling: 'strict' });
+
+/** Validate using the JSON schema, substituting empty byte strings for actual
+ * uploads. Older JSON clients carry the same bytes as base64. */
 function prepareInput(
 	check: { Check(value: unknown): boolean },
 	schema: ObjectSchema,
 	input: unknown,
 ) {
-	let wire = input;
-	if (
-		isPlainObject(input) &&
-		Object.values(input).some((value) => value instanceof Blob)
-	) {
-		const values = { ...input };
-		for (const [key, value] of Object.entries(values)) {
-			if (!(value instanceof Blob)) continue;
-			if (!isBlobField(schema.properties[key]))
-				return Err(`${key} does not take a file`);
-			values[key] = '';
-		}
-		wire = values;
+	if (!isPlainObject(input)) return Err('The input is not one JSON object');
+	const uploads = Object.entries(schema.properties).filter(
+		(entry): entry is [string, Upload] =>
+			isUploadField(entry[1]) && Object.hasOwn(input, entry[0]),
+	);
+	const wire = uploads.length ? { ...input } : input;
+	for (const [key, field] of uploads) {
+		const value = input[key];
+		if (field.type === 'string' && value instanceof Blob) wire[key] = '';
+		else if (
+			field.type === 'array' &&
+			Array.isArray(value) &&
+			value.every((item) => item instanceof File)
+		)
+			wire[key] = value.map((file) => ({ name: file.name, bytes: '' }));
 	}
 	const problem = inputProblem(check, schema, wire);
-	if (problem !== undefined || !isPlainObject(input))
-		return Err(problem ?? 'Expected an input object');
-	let decoded = input;
-	for (const [key, field] of Object.entries(schema.properties)) {
-		if (!isBlobField(field) || !Object.hasOwn(input, key)) continue;
+	if (problem !== undefined) return Err(problem);
+	for (const [key, field] of uploads) {
 		const value = input[key];
-		let blob: Blob;
+		let remaining = field['x-maxBytes'] ?? DEFAULT_UPLOAD_BYTES;
 		try {
-			blob =
-				value instanceof Blob
-					? value
-					: new Blob([
-							Uint8Array.fromBase64(value as string, {
-								lastChunkHandling: 'strict',
-							}),
-						]);
+			if (field.type === 'array') {
+				const files: File[] = [];
+				for (const item of value as Array<
+					File | { name: string; bytes: string }
+				>) {
+					const file =
+						item instanceof File
+							? item
+							: new File([decode(item.bytes)], item.name);
+					remaining -= file.size;
+					if (remaining < 0) break;
+					files.push(file);
+				}
+				wire[key] = files;
+			} else {
+				const blob =
+					value instanceof Blob ? value : new Blob([decode(value as string)]);
+				remaining -= blob.size;
+				wire[key] = blob;
+			}
 		} catch {
-			return Err(`${key} must be base64`);
+			return Err(`${key} must contain valid base64`);
 		}
-		const max = field['x-maxBytes'];
-		if (max !== undefined && blob.size > max)
-			return Err(`${key} exceeds the file size limit`);
-		if (decoded === input) decoded = { ...input };
-		decoded[key] = blob;
+		if (remaining < 0) return Err(`${key} exceeds the file size limit`);
 	}
-	return Ok(decoded);
+	return Ok(wire);
 }
 
 /**

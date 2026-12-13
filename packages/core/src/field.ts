@@ -104,9 +104,14 @@ function bounds(options: Bounds | undefined) {
 	};
 }
 
-export type BlobField = { 'x-epicenter-blob': true; 'x-maxBytes'?: number };
+export const DEFAULT_UPLOAD_BYTES = 16 * 1024 * 1024;
 
-export function isBlobField(value: unknown): value is BlobField {
+export type Upload = TSchema & {
+	'x-epicenter-blob': true;
+	'x-maxBytes'?: number;
+} & ({ type: 'string' } | { type: 'array'; maxItems: number });
+
+export function isUploadField(value: unknown): value is Upload {
 	return (
 		typeof value === 'object' &&
 		value !== null &&
@@ -115,22 +120,51 @@ export function isBlobField(value: unknown): value is BlobField {
 	);
 }
 
+function uploadOptions(options: Options & { maxBytes?: number }) {
+	const max = options.maxBytes ?? DEFAULT_UPLOAD_BYTES;
+	if (!Number.isSafeInteger(max) || max < 0)
+		throw new RangeError('maxBytes must be a nonnegative integer');
+	return {
+		...schemaOptions(options),
+		'x-epicenter-blob': true,
+		'x-maxBytes': max,
+	};
+}
+
+const encoded = (max = DEFAULT_UPLOAD_BYTES) =>
+	Type.String({
+		contentEncoding: 'base64',
+		maxLength: Math.ceil(max / 3) * 4,
+	});
+
 export const field = {
-	/** Top-level action input. Direct callers pass a Blob or File. JSON callers send base64. */
-	blob: <const O extends Options & { maxBytes?: number }>(options?: O) => {
-		const max = options?.maxBytes;
-		if (max !== undefined && (!Number.isSafeInteger(max) || max < 0))
-			throw new RangeError('maxBytes must be a nonnegative integer');
-		const schema = Type.String({
-			contentEncoding: 'base64',
-			...schemaOptions(options),
-			...(max === undefined ? {} : { maxLength: Math.ceil(max / 3) * 4 }),
-		});
+	/** Top-level anonymous upload. Only the JSON wire schema uses base64. */
+	blob: <const O extends Options & { maxBytes?: number }>(options?: O) =>
+		maybeOptional(
+			Type.Unsafe<Blob>({
+				...encoded(options?.maxBytes),
+				...uploadOptions(options ?? {}),
+			}),
+			options,
+		),
+
+	/** Ordered named uploads. maxBytes is shared by the whole selection. */
+	files: <const O extends Options & { maxItems: number; maxBytes: number }>(
+		options: O,
+	) => {
+		if (!Number.isSafeInteger(options.maxItems) || options.maxItems < 1)
+			throw new RangeError('maxItems must be a positive integer');
+		const file = Type.Object(
+			{ name: Type.String(), bytes: encoded(options.maxBytes) },
+			{ additionalProperties: false },
+		);
 		return maybeOptional(
-			Object.assign(schema, {
-				'x-epicenter-blob': true,
-				...(max === undefined ? {} : { 'x-maxBytes': max }),
-			} satisfies BlobField),
+			Type.Unsafe<File[]>(
+				Type.Array(file, {
+					...uploadOptions(options),
+					maxItems: options.maxItems,
+				}),
+			),
 			options,
 		);
 	},

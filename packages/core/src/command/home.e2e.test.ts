@@ -60,10 +60,15 @@ export function writing({ notes }: Data) {
 	});
 	const talk = defineAction({
 		description: 'Answer a line',
-		input: { text: field.text(), clip: field.blob({ optional: true }), hint: field.text({ optional: true, mcp: false }) },
+		input: { text: field.text(), clip: field.blob({ optional: true }), files: field.files({maxItems:2, maxBytes:4, optional:true}), hint: field.text({ optional: true, mcp: false }) },
 		run: ({ text, clip }) => Ok({text, size:clip?.size}),
 	});
-	return { description: 'Notes for later writing', actions: { add, read, talk } };
+	const upload = defineAction({
+		description: 'Read each named file',
+		input: { files: field.files({maxItems:2, maxBytes:4}) },
+		async run({files}) {return Ok(await Promise.all(files.map(async f=>[f.name,await f.text(),f.type])));},
+	});
+	return { description: 'Notes for later writing', actions: { add, read, talk, upload } };
 }
 `;
 
@@ -149,7 +154,7 @@ test('epicenter lists the apps serve loaded', async () => {
 	expect(stdout).toContain('writing  Notes for later writing');
 	const app = await epicenter('writing');
 	expect(app.stdout).toContain(
-		'add   Save a thought, quote or link, named by the time (body, kind?)',
+		'add     Save a thought, quote or link, named by the time (body, kind?)',
 	);
 });
 
@@ -311,6 +316,8 @@ test('MCP both lists and enforces the text-only view of the same actions', async
 		await call('writing_read', { clip: 'QQ==' }),
 		await call('writing_talk', { text: 'hey', clip: 'QQ==' }),
 		await call('writing_talk', { text: 'hey', hint: 'audio/wav' }),
+		await call('writing_talk', { text: 'hey', files: [] }),
+		await call('writing_upload', { files: [] }),
 	]) {
 		expect(result.structuredContent).toMatchObject({
 			error: { name: 'NotStarted' },
@@ -324,4 +331,66 @@ test('MCP both lists and enforces the text-only view of the same actions', async
 			)
 		).data,
 	).toEqual({ text: 'hey', size: 1 });
+});
+
+test('named files keep order, duplicate names and metadata across multipart, CLI and legacy JSON', async () => {
+	const urlUpload = `${url}actions/writing/upload`;
+	const name = '同名 "draft".txt';
+	const one = new File(['ab'], name, { type: 'text/plain' });
+	const two = new File(['cd'], name, { type: 'text/csv' });
+	const post = (files: unknown) => postAction(urlUpload, actionBody({ files }));
+	expect((await post([one, two])).data).toEqual([
+		[name, 'ab', one.type],
+		[name, 'cd', two.type],
+	]);
+	const direct = new FormData();
+	direct.append('files', one, 'a.txt');
+	direct.append('files', two, 'a.txt');
+	expect((await postAction(urlUpload, direct)).data).toMatchObject([
+		['a.txt', 'ab', expect.any(String)],
+		['a.txt', 'cd', expect.any(String)],
+	]);
+	expect((await post([{ name, bytes: 'YWI=' }])).data).toEqual([
+		[name, 'ab', ''],
+	]);
+	for (const files of [
+		[{ name, bytes: '!!!!' }],
+		[{ name, bytes: 'YQ' }],
+		[{ name, bytes: 'YQ=!' }],
+		[{ name, bytes: 'YQ==YQ==' }],
+		[
+			{ name, bytes: 'YWJjZA==' },
+			{ name, bytes: 'YQ==' },
+		],
+		[one, two, new File([], 'x')],
+		[one, new File(['abc'], 'x')],
+		one,
+	]) {
+		expect((await post(files)).error?.name).toBe('NotStarted');
+	}
+	const missing = actionBody({ files: [one, two] });
+	if (typeof missing === 'string') throw Error('Expected multipart');
+	missing.delete('blob:files');
+	missing.append('blob:files', one);
+	expect((await postAction(urlUpload, missing)).error?.name).toBe('NotStarted');
+	const path = join(home, name);
+	await writeFile(path, 'ab');
+	const args = [
+		'writing',
+		'upload',
+		'--file',
+		'files',
+		'-',
+		'--file',
+		'files',
+		path,
+	];
+	const run = await command(args, Uint8Array.of(99, 100));
+	expect(run.code).toBe(0);
+	expect(JSON.parse(run.stdout)).toEqual([
+		['stdin', 'cd', ''],
+		[name, 'ab', expect.any(String)],
+	]);
+	expect((await command(args, Uint8Array.of(97, 98, 99))).code).toBe(2);
+	expect((await command([...args, '--file', 'files', path])).code).toBe(2);
 });

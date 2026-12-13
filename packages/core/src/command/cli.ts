@@ -10,6 +10,7 @@
  * to build each app's UI page with Vite.
  */
 
+import { basename } from 'node:path';
 import { extractErrorMessage } from 'wellcrafted/error';
 import { Err, Ok, type Result } from 'wellcrafted/result';
 import packageJson from '../../package.json' with { type: 'json' };
@@ -33,7 +34,7 @@ import {
 	type ScheduleListing,
 	statusFailed,
 } from '../call.js';
-import { isBlobField } from '../field.js';
+import { DEFAULT_UPLOAD_BYTES, isUploadField, type Upload } from '../field.js';
 import { isPlainObject, parseJson } from '../json.js';
 import { isName } from '../name.js';
 import { findHome, type Home, isPort } from './home.js';
@@ -42,7 +43,7 @@ import { printAnswer, writeErr } from './output.js';
 const HELP = `epicenter                          every app in this home
 epicenter <app>                    what an app can do
 epicenter <app> <action> [<input>] run an action; the input is one JSON object
-  [--file <field> <path>]          attach a local file, or - for stdin once
+  [--file <field> <path>]          repeat for a file list, or - for stdin once
 epicenter serve [--host]           serve locally; --host enables shared jobs
 epicenter serve restart            ask the running serve to check its code and restart
 epicenter serve check [--host]     check the selected startup mode; start nothing
@@ -247,31 +248,82 @@ export async function restartServe(
 	});
 }
 
-/** Read to EOF before posting. Stop at the action's byte limit even for an endless pipe. */
-async function stdinBlob(home: Home, app: string, action: string, key: string) {
+// Check all arguments and file sizes before consuming the one possible pipe.
+async function withFiles(
+	home: Home,
+	app: string,
+	action: string,
+	values: Record<string, unknown>,
+	args: string[],
+) {
 	const { data: listing, error } = await fetchListing(home);
 	if (error !== null) return Err(error);
 	const schema = listing.apps
 		.find((item) => item.name === app)
 		?.actions.find((item) => item.name === action)?.input;
-	const field = schema?.properties[key];
-	if (!isBlobField(field))
-		return usage(`${app} ${action} does not accept a file for ${key}`);
-	if (process.stdin.isTTY) return usage('Pipe or redirect a file into stdin');
-	const max = field['x-maxBytes'] ?? 16 * 1024 * 1024;
-	const chunks: Uint8Array<ArrayBuffer>[] = [];
-	let size = 0;
-	try {
-		for await (const chunk of Bun.stdin.stream()) {
-			size += chunk.byteLength;
-			if (size > max)
-				return usage(`${key} exceeds the stdin limit of ${max} bytes`);
-			chunks.push(chunk);
+	const inputs = new Map<
+		string,
+		{ field: Upload; files: File[]; remaining: number }
+	>();
+	let pipe: { key: string; index: number } | undefined;
+	for (let i = 0; i < args.length; i += 3) {
+		const key = args[i + 1],
+			path = args[i + 2];
+		if (args[i] !== '--file' || !key || !path)
+			return usage('Expected --file <field> <path>');
+		const field = schema?.properties[key];
+		if (!isUploadField(field))
+			return usage(`${app} ${action} does not accept a file for ${key}`);
+		const group = inputs.get(key) ?? {
+			field,
+			files: [] as File[],
+			remaining: field['x-maxBytes'] ?? DEFAULT_UPLOAD_BYTES,
+		};
+		const files = group.files;
+		const count = files.length + Number(pipe?.key === key);
+		if (Object.hasOwn(values, key) || (field.type === 'string' && count))
+			return usage(`Repeated input field ${key}`);
+		if (field.type === 'array' && count >= field.maxItems)
+			return usage(`Too many files for ${key}`);
+		if (path === '-') {
+			if (pipe) return usage('Use stdin for only one field');
+			pipe = { key, index: files.length };
+		} else {
+			const file = Bun.file(path);
+			if (!(await file.exists())) return usage(`Cannot read file ${path}`);
+			group.remaining -= file.size;
+			if (group.remaining < 0)
+				return usage(`${key} exceeds the file size limit`);
+			files.push(new File([file], basename(path), { type: file.type }));
 		}
-	} catch {
-		return usage('Could not read stdin');
+		inputs.set(key, group);
 	}
-	return Ok(new Blob(chunks));
+	for (const [key, { files, field, remaining }] of inputs) {
+		if (pipe?.key === key) {
+			if (process.stdin.isTTY)
+				return usage('Pipe or redirect a file into stdin');
+			const chunks: Uint8Array<ArrayBuffer>[] = [];
+			let size = 0;
+			try {
+				for await (const chunk of Bun.stdin.stream()) {
+					size += chunk.byteLength;
+					if (size > remaining)
+						return usage(
+							`${key} exceeds the stdin limit of ${remaining} bytes`,
+						);
+					chunks.push(chunk);
+				}
+			} catch {
+				return usage('Could not read stdin');
+			}
+			files.splice(pipe.index, 0, new File(chunks, 'stdin'));
+		}
+		Object.defineProperty(values, key, {
+			value: field.type === 'array' ? files : files[0],
+			enumerable: true,
+		});
+	}
+	return Ok(actionBody(values));
 }
 
 /** Run the command `words` and give its answer, which `runCli` prints. */
@@ -351,33 +403,15 @@ async function runCommand(words: string[]): Promise<Answer> {
 			const values = fileIndex === 2 ? {} : parseJson(body);
 			if (!isPlainObject(values))
 				return usage('Expected a JSON object before --file');
-			let stdinKey: string | undefined;
-			for (let i = fileIndex; i < words.length; i += 3) {
-				const key = words[i + 1],
-					path = words[i + 2];
-				if (words[i] !== '--file' || !key || !path)
-					return usage('Expected --file <field> <path>');
-				if (Object.hasOwn(values, key) || key === stdinKey)
-					return usage(`Repeated input field ${key}`);
-				if (path === '-') {
-					if (stdinKey !== undefined)
-						return usage('Use stdin for only one field');
-					stdinKey = key;
-					continue;
-				}
-				const file = Bun.file(path);
-				if (!(await file.exists())) return usage(`Cannot read file ${path}`);
-				Object.defineProperty(values, key, { value: file, enumerable: true });
-			}
-			if (stdinKey !== undefined) {
-				const result = await stdinBlob(home, app, action, stdinKey);
-				if (result.error !== null) return result;
-				Object.defineProperty(values, stdinKey, {
-					value: result.data,
-					enumerable: true,
-				});
-			}
-			body = actionBody(values);
+			const result = await withFiles(
+				home,
+				app,
+				action,
+				values,
+				words.slice(fileIndex),
+			);
+			if (result.error !== null) return result;
+			body = result.data;
 		}
 		return postAction(`${url}${actionPath(app, action)}`, body, {
 			headers,

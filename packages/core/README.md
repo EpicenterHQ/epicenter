@@ -175,8 +175,11 @@ must not call through MCP, such as one that sends as you.
 ### Binary input
 
 Declare a top-level action field such as `audio: field.blob({ maxBytes: 15 * 1024 * 1024 })`.
-The action receives a web `Blob`. Direct callers and pages pass a `Blob` or
-`File`. Use a direct call or mutation for uploads. Query keys cannot
+The action receives a web `Blob` without a filename. For ordered files,
+declare `attachments: field.files({ maxItems: 4, maxBytes: 10 * 1024 * 1024, optional: true })`.
+Direct callers and pages pass a `File[]`. The action receives the names and
+contents in order, including duplicate names. Validate names before using
+them as paths. The byte budget covers the entire list. Use a direct call or mutation for uploads. Query keys cannot
 distinguish blobs. Like other field constraints, serve checks the size for
 remote callers. Check it in the action too if direct calls need that limit.
 
@@ -186,21 +189,26 @@ remote callers. Check it in the action too if direct calls need that limit.
 - For stdin, use `epicenter speech transcribe --file audio - < clip.webm`.
   One field may read stdin. The CLI checks the server's schema before
   reading, buffers until EOF and stops at `maxBytes` (16 MiB if omitted).
-  Stdin carries no filename or type. Use `./-` for a file named `-`.
+  Repeat `--file attachments PATH` for a file list. A pipe in a list
+  gets the name `stdin`. Paths contribute only their basename. Use `./-`
+  for a file named `-`.
 - JSON HTTP callers can still send standard padded base64. The HTTP
-  schema advertises `contentEncoding: "base64"`.
+  schema advertises `contentEncoding: "base64"`. A list uses an array
+  of objects like `{"name":"clip.txt","bytes":"YQ=="}`.
 - MCP omits blob inputs. Mark related top-level fields such as an optional
   MIME hint with `mcp: false` to omit them too. A required field that MCP
   cannot supply hides the whole action. A tool for saved content can take
   a record ID as ordinary text.
 - A file-only multipart request can use the field name directly, for example
   `curl -F audio=@clip.webm http://localhost:4747/actions/voice/transcribe`.
-  Send each field once. The browser client preserves type hints and mixed
+  Repeat a file-list field once per file. The browser client preserves type hints and mixed
   JSON fields by posting multipart on the same action URL. A text part
   named `input` contains the JSON object with each upload represented by
   its type hint, for example `{"audio":{"type":"audio/webm"},"language":"en"}`.
   A file part named `blob:audio` carries the bytes. Use an empty type
-  when unknown. Treat hints as untrusted.
+  when unknown. For lists, pair each entry of the metadata array
+  `[{"name":"a.txt","type":"text/plain"}]` with a file part of the same
+  field in order. Treat names and hints as untrusted.
 
 ## The command and serve
 
@@ -649,7 +657,11 @@ a rule here in the same pull request as the code.
   cannot grow memory indefinitely.
   Multipart keeps the bytes out of JSON and preserves type hints even when
   a form parser guesses from a filename. Serve checks the same declared
-  fields on each path and delivers blobs only to top-level blob fields.
+  fields on each path. Only declared lists may repeat. For actions with
+  uploads, cap the incoming stream at the sum of the field budgets
+  (16 MiB per unspecified budget), plus 1 MiB for fields and framing.
+  JSON gets room for base64 expansion. This bounds buffering even without
+  Content-Length. Check actual sizes again after parsing.
   Refused: a separate upload endpoint, which would need its own permissions,
   cleanup and reference lifetime.
 - **The command exits 0 for success, 2 for `NotStarted` and 1 otherwise.**
@@ -808,7 +820,7 @@ a rule here in the same pull request as the code.
   names, its script policy, and links that stay in its build. Each stops a
   demonstrated attack.
   Refused: other file name rules; refusing links the owner made under
-  `/files/`; body size caps; `Sec-Fetch-Site`, which blocked links to the
+  `/files/`; a single body size cap across unrelated routes; `Sec-Fetch-Site`, which blocked links to the
   owner's own UIs.
 - **Serve declares text as UTF-8.** Browsers may misread accented text and
   punctuation when the media type leaves the encoding implicit.
