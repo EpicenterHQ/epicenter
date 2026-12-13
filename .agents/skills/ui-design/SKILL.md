@@ -79,8 +79,11 @@ rebuilt wrong elsewhere.
 
 ## Look at what you made
 
-Before calling it done, open the running screen at phone and desktop
-width, plus any view the change could break, and use what you changed as a
-person would. Fix what looks wrong and look again. Say in a sentence or two
-what you looked at and what you couldn't check.
-[references/verification.md](references/verification.md) covers how.
+Open the running screen at phone and desktop width and use what changed
+as a person would. Check any view the change could break. For a repeated
+action, do it twice without resetting the screen. Where did focus go?
+If a save can fail, check what the person still has to work with after
+it fails and whether they can retry without retyping.
+
+Fix what looks wrong and look again. Say briefly what you checked and
+what you couldn’t. [Verification](references/verification.md) covers how.

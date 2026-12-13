@@ -12,9 +12,13 @@ Keep inputs, outputs, and dependencies easy to follow. Derive types from
 the values, functions, and schemas that own them when possible. Introduce
 explicit types for meaningful contracts and concepts.
 
-Judge an API from its call sites as well as its implementation: what does
-autocomplete offer, what does hover explain, and where does Go to Definition
-lead?
+Judge an API from its call sites. What does autocomplete offer, what
+does hover explain, and where does Go to Definition lead?
+
+When designing a public operation, sketch a real caller and the recovery
+it might need. If every caller would have to remember the same rule to
+recover safely, see whether the operation can own it. Keep decisions that
+depend on the person using the app with the caller.
 
 Use [query-layer](../query-layer/SKILL.md) when adapting Result-returning
 operations for caching and observable execution state. Tests have their own
