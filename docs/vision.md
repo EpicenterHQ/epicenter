@@ -19,6 +19,10 @@ This page is the front door. Its core invariants state what Epicenter
 promises and what it gives up. The package READMEs describe the code that
 exists.
 
+[Art direction](art-direction.md) follows one recording from a walk to an
+essay five years later. It asks what the writer should still be able to do
+after changing apps.
+
 ## A computer that stays on
 
 **Your Epicenter lives on a regular computer you keep on.**
