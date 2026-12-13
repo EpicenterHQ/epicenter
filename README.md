@@ -140,31 +140,34 @@ actions your page does.
 
 ## Set it up
 
-Start with the app you want. Give a coding agent on your Mac or Linux
-computer this README and a request like this one.
+Start with the app you want. Paste this into Claude Code or Codex on your Mac
+or Linux computer (or swap "task list" for any app you want to build).
 
-> I want a task list on this computer. Use the task list example in the
-> Epicenter README. If I already have an Epicenter, check what’s there
-> and extend it without replacing my apps or records. If I don’t, start
-> in an empty private folder. Ask before installing anything. Keep my
-> files on this computer.
-> Add a sample task, mark it done, read it back and show me its Markdown
-> file. Give me the command to add my next task.
+> Set up an Epicenter on this computer using `@epicenter/core` and its README
+> (`node_modules/@epicenter/core/README.md`, especially "Write an app").
+> If I already have an Epicenter, check what’s there and extend it without
+> replacing my apps or records. If I don’t, start in a new empty private folder
+> that is not inside another Git repository. Ask before installing anything.
+> Build me a task list (using the example in the Epicenter README), check it
+> with `tsc --noEmit` and `epicenter serve check`, add a sample task, mark it
+> done, read it back, and show me its Markdown file. Write a short `AGENTS.md`
+> pointing future sessions at `@epicenter/core`’s README, and give me the
+> command to run `epicenter serve` and add my next task.
 
 ### Try it by hand
 
 You need [Bun](https://bun.sh) for this example. You can run it without
-Git, a GitHub account or an MCP connection. In an empty folder, create
-`package.json` with the following contents. The published CLI uses the
-`epicenter` key to find your project. Pick a free port if 4747 is in use.
+Git, a GitHub account, or an MCP connection. In an empty private folder (not
+inside another Git repository), create `package.json`:
 
 ```json
-{"private": true, "type": "module", "epicenter": {"port": 4747}}
+{"private": true, "type": "module"}
 ```
 
 <!-- doc-path-check: ignore-next-line -->
 Save the two files above as `epicenter.ts` and `apps/tasks/index.ts`. Install
-the package and start your Epicenter:
+the package and start your Epicenter (pass `--port 5180` before `serve` and
+other commands if 4747 is in use):
 
 ```sh
 bun add @epicenter/core
@@ -183,7 +186,7 @@ ls data/tasks
 Open the file named in the result. Stop the server with Control-C and
 start it again. The same task should appear when you run `tasks list`.
 
-For an example using Core built from this checkout, see the
+For a single-file example, see the
 [one-file reading list](packages/core/starter/README.md).
 
 ### Keep your work
@@ -286,7 +289,7 @@ Whispering's own packages are under
 
 ```txt
 ~/Epicenter                    your Epicenter, on your computer
-  package.json                 dependencies and, with Core 0.3, the local port
+  package.json                 dependencies and scripts
   epicenter.ts                 the program: data keys, and the apps composed from them
   AGENTS.md                    instructions for agents working in the folder
   apps/<app>/                  an app's code: a function of your Epicenter's data

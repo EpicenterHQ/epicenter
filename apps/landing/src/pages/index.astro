@@ -48,11 +48,14 @@ const tree = `~/Epicenter
     tasks/
     books/         <i>fills as you use it</i>`;
 const serve = '<i>$</i> bun x --no-install <b>epicenter serve</b>';
-const packageJson = '{"type": "module", "epicenter": {"port": 4747}}';
+const packageJson = '{"private": true, "type": "module"}';
 const installAndStart = `<i>$</i> ${install}\n${serve}`;
 const restart = '<i>$</i> bun x --no-install <b>epicenter serve restart</b>';
 const firstTask = `<i>$</i> bun x --no-install <b>epicenter tasks add</b> '{"title":"Renew passport"}'
 <i>$</i> <b>claude mcp add</b> --transport http epicenter http://127.0.0.1:4747/`;
+const agentPrompt = `Set up an Epicenter on this computer using @epicenter/core and its README (node_modules/@epicenter/core/README.md, especially "Write an app").
+If I already have an Epicenter, check what’s there and extend it without replacing my apps or records. If I don’t, start in a new empty private folder that is not inside another Git repository. Ask before installing anything.
+Build me a task list (using the example in the Epicenter README), check it with tsc --noEmit and epicenter serve check, add a sample task, mark it done, read it back, and show me its Markdown file. Write a short AGENTS.md pointing future sessions at @epicenter/core’s README, and give me the command to run epicenter serve and add my next task.`;
 ---
 
 <BaseLayout
@@ -68,10 +71,7 @@ const firstTask = `<i>$</i> bun x --no-install <b>epicenter tasks add</b> '{"tit
 				anything, whenever you want.
 			</p>
 			<div class="get">
-				<button type="button" class="copy" data-copy={install}>
-					<code>{install}</code><span data-copied>Copy</span>
-				</button>
-				<a class="more" href="#tonight">Have yours tonight</a>
+				<a class="cta tall" href="#tonight">Set it up</a>
 			</div>
 			<small>Developer preview · macOS and Linux · Bun · AGPL</small>
 		</section>
@@ -189,16 +189,28 @@ const firstTask = `<i>$</i> bun x --no-install <b>epicenter tasks add</b> '{"tit
 		<section class="wrap sec" id="tonight">
 			<h2 class="display">Set it up.</h2>
 			<p class="lead">
-				The developer preview runs on macOS and Linux. You need{' '}
-				<a class="more" href="https://bun.sh">Bun</a> and Git.
+				The developer preview runs on macOS and Linux with{' '}
+				<a class="more" href="https://bun.sh">Bun</a>. Start with your coding
+				agent, or try it by hand below.
 			</p>
+			<div class="agent-setup">
+				<h3>Paste this into Claude Code or Codex</h3>
+				<p>
+					Swap “task list” for any app you want—a reading log that remembers who
+					recommended each book, a climbing log, or a daily journal.
+				</p>
+				<button type="button" class="prompt" data-copy={agentPrompt}>
+					<pre>{agentPrompt}</pre>
+					<span data-copied>Copy</span>
+				</button>
+			</div>
+			<p class="lead">Or try it by hand.</p>
 			<ol class="steps four">
 				<li>
-					<h3>Make a folder for your Epicenter</h3>
+					<h3>Make an empty private folder</h3>
 					<p>
-						Run <code>git init</code> in it and give it a
-						<code>package.json</code> with these contents. Change the port if it
-						is already in use.
+						Outside any existing Git repository. Add a <code>package.json</code>{' '}
+						with these contents (Git is optional until you want history):
 					</p>
 					<pre set:html={packageJson} />
 				</li>
@@ -265,7 +277,7 @@ const firstTask = `<i>$</i> bun x --no-install <b>epicenter tasks add</b> '{"tit
 				<li>
 					<b>Actions don’t commit to Git.</b>
 					<span
-						>An action writes the file and stops. Your Epicenter is a Git
+						>An action writes the file and stops. Your Epicenter can be a Git
 						repository, and committing is up to you.</span
 					>
 				</li>

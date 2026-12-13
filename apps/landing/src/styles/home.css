@@ -1553,3 +1553,53 @@ body > footer {
 		scroll-behavior: auto;
 	}
 }
+
+/* The setup prompt: readable in full inside a well, with a Copy pill in the corner. */
+.agent-setup {
+	margin-top: 28px;
+}
+.agent-setup h3 {
+	font-size: 17px;
+	font-weight: 650;
+}
+.agent-setup p {
+	margin-top: 6px;
+	color: var(--muted-foreground);
+	font-size: 14.5px;
+	line-height: 1.55;
+}
+.prompt {
+	position: relative;
+	display: block;
+	width: 100%;
+	margin: 14px 0 24px;
+	border-radius: 14px;
+	background: var(--well);
+	box-shadow: inset 0 2px 0 var(--edge);
+	text-align: left;
+	overflow: hidden;
+}
+.prompt pre {
+	padding: 16px 84px 16px 16px;
+	font-size: 13px;
+	line-height: 1.65;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.prompt span {
+	position: absolute;
+	top: 12px;
+	right: 12px;
+	display: inline-flex;
+	align-items: center;
+	height: 32px;
+	padding: 0 12px;
+	border-radius: 9999px;
+	background: var(--background);
+	font-size: 13px;
+	font-weight: 600;
+}
+.prompt:hover span {
+	background: var(--foreground);
+	color: var(--background);
+}

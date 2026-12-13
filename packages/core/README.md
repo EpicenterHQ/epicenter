@@ -11,7 +11,7 @@ keeps are under [Decisions](#decisions).
 
 ## A home
 
-[Start with a reading list](starter/README.md) to try a one-file project.
+[Start with a reading list](https://github.com/EpicenterHQ/epicenter/blob/main/packages/core/starter/README.md) to try a one-file project.
 The command walks up to `epicenter.ts`, stopping at a Git root if it finds one.
 Keep the entry point in a trusted code folder. A command can find the home
 without loading any application code.
@@ -209,6 +209,71 @@ remote callers. Check it in the action too if direct calls need that limit.
   when unknown. For lists, pair each entry of the metadata array
   `[{"name":"a.txt","type":"text/plain"}]` with a file part of the same
   field in order. Treat names and hints as untrusted.
+
+## Write an app
+
+An agent adding an app to a home needs only this section and the Tasks app
+in the repository README.
+
+1. **Declare its records** in `defineData` in `epicenter.ts`, as
+   `{ description, fields }`. Name a kind for what it holds; it need not
+   match the app (app `reading`, records `books`). Every record also has an
+   optional free-text `body`; keep anything an action looks records up by,
+   or sets, in a field.
+2. **Write `apps/<app>/index.ts`**: a function that takes the handles it
+   uses and returns `{ description, actions }`. Add it to
+   `defineEpicenter({ apps })` in `epicenter.ts`.
+3. **Check it**: `tsc --noEmit`, then `epicenter serve restart` (or
+   `epicenter serve check` before serve is running). The restart checks only
+   that the program loads, so a misspelled field passes it and fails the
+   first call; the typecheck catches it first.
+
+Fields, each taking an options object that may hold `optional: true`:
+
+| Field | Holds | Options |
+| --- | --- | --- |
+| `field.text()` | a string | `pattern`, a regular expression |
+| `field.integer()`, `field.number()` | a number | `min`, `max` |
+| `field.date()` | a day, `2026-12-10` | |
+| `field.datetime()` | a moment, as ISO text | |
+| `field.boolean()` | `true` or `false` | |
+| `field.select(['to-read', 'reading', 'finished'])` | one of the values | |
+| `field.list(field.text())` | a list of one field | `min` |
+| `field.blob()` | binary upload (`Blob`) | `maxBytes` |
+| `field.files()` | ordered `File[]` uploads | `maxItems`, `maxBytes` |
+
+A handle, such as `books`:
+
+```ts
+books.create(timeId(), { title, status: 'to-read' }); // refuses an id there with Exists
+books.patch(id, { status: 'reading', started: localDay() }); // names only what changes; refuses a missing id with Missing
+books.get(id);
+books.delete(id);
+const { oks, errs } = partitionResults(await books.list());
+return errs.at(0) ?? Ok(oks.map((r) => r.data)); // each as { path, id, body, ...fields }
+```
+
+`timeId()` makes an id that sorts by time. `localDay()` is today on the
+owner's calendar; `new Date().toISOString()` is tomorrow every evening in
+the Americas.
+
+An action refuses with an error whose name is fixed text, and `next` names
+the command that helps. The command prints it as `Run: <next>`:
+
+```ts
+const matches = all.filter((b) => b.title === title);
+if (matches.length !== 1)
+  return Err({
+    name: 'NoSuchBook' as const,
+    message: `${matches.length} books are titled "${title}"`,
+    next: 'epicenter reading list',
+  });
+```
+
+Without `as const` the name widens to `string`, and `defineEpicenter`
+refuses the app with a type error that says so; `defineErrors` makes named
+errors for an app that has several. Ids are long, so where a person would
+name a record ("finish Dune"), take the name and look it up, as above.
 
 ## The command and serve
 

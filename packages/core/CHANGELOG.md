@@ -5,7 +5,7 @@ an Epicenter change something to keep working raises the middle number; those
 changes are listed first, under **Changes you must make**. Each version is
 tagged `@epicenter/core@<version>` at the commit it was packed from.
 
-## 0.4.0 (unreleased)
+## 0.4.0 (2026-12-13)
 
 **Changes you must make**
 
@@ -18,27 +18,37 @@ tagged `@epicenter/core@<version>` at the commit it was packed from.
 - Add `vite` to the home's `package.json`, and list any Vite plugins, such as
   Svelte's or Tailwind's, in a root `vite.config.ts`.
 - An app may not be named `build`, which is now the command's own word.
+- Query keys reject `Blob` and `File` lists; use a direct call or mutation for
+  actions that upload binary inputs.
 
 **Added**
 
 - A plain Bun project with `epicenter.ts` works without a package marker.
   Use `--port` before a command to override the local port. Discovery
   stops at the nearest Git root.
-- On new projects `serve --host` enables schedules. A function exported
-  from `epicenter.ts` receives `{ hosting }`. Check and build support
-  `--host`, and restart keeps the exact launch mode. Existing package
-  markers, static programs and local installation settings remain supported.
-
+- On new projects without a `package.json` `epicenter` marker, `serve` leaves
+  schedules off unless started with `serve --host`. A function exported from
+  `epicenter.ts` receives `{ hosting }`. Check and build support `--host`, and
+  restart keeps the exact launch mode. Existing projects with a `package.json`
+  `epicenter` marker keep their legacy default of schedules on unless changed.
 - Pass `installation: readInstallation(import.meta.dir)` to `defineEpicenter`
   to validate schedules everywhere and run them only where the local
   `.epicenter/installation.json` enables `runSharedJobs`.
-
+- Binary action inputs: `field.blob({ maxBytes })` and
+  `field.files({ maxItems, maxBytes })`, accepted through multipart HTTP
+  uploads, JSON base64 calls, and CLI `--file <field> <path|->` (with bounded
+  stdin). Binary inputs are omitted from MCP.
+- Caller cancellation: `run(input, update, signal)` receives an `AbortSignal`
+  that aborts when the caller disconnects or cancels, and custom browser reads
+  accept `{ signal }` without changing mutation variables.
 - `epicenter build [<app>]` builds every app's page, or one app's, with the
   home's Vite and its `vite.config.ts`, into `.epicenter/ui/<app>/`. A page
   that does not build keeps its last build; the command prints Vite's error
   and exits 1.
 - An app that names a page with no build yet answers 404 with the command that
   builds it, and the launcher lists it by name.
+- `Write an app` section in the package README so coding agents have the field,
+  handle, error, and verification rules inside `node_modules/@epicenter/core`.
 
 **Fixed**
 
