@@ -504,20 +504,20 @@
 		.row:not([data-current], [data-ticked]):hover:has(
 			> .row-button:not(:disabled, [aria-disabled="true"])
 		) {
-			background: color-mix(in oklch, var(--foreground) 8%, transparent);
+			background: color-mix(in oklch, var(--foreground) 8%, var(--row-surface, transparent));
 		}
 	}
 	/* Pressed, a row sinks and keeps its own fill: a plain row its hover grey, a ticked or current row the app's colour. */
 	.row:not([data-current], [data-ticked]):has(
 		> .row-button:not(:disabled, [aria-disabled="true"]):active
 	) {
-		background: color-mix(in oklch, var(--foreground) 8%, transparent);
+		background: color-mix(in oklch, var(--foreground) 8%, var(--row-surface, transparent));
 	}
 	.row:has(> .row-button:not(:disabled, [aria-disabled="true"]):active) {
 		box-shadow: inset 0 var(--press-depth) 0 var(--hollow-edge);
 	}
 	.row[data-ticked] {
-		background: color-mix(in oklab, var(--primary) 14%, transparent);
+		background: color-mix(in oklab, var(--primary) 14%, var(--row-surface, transparent));
 	}
 	.row[data-current] {
 		background: var(--selected);
@@ -582,7 +582,7 @@
 		inset: -4px;
 	}
 	/* Once any row in a list has an action, every row keeps the column's room, so corners line up too. */
-	.list:has(> .row > .row-end) > .row:not(:has(> .row-end)) {
+	.list:where(:not([data-variant="grouped"])):has(> .row > .row-end) > .row:not(:has(> .row-end)) {
 		padding-inline-end: 44px;
 	}
 	/* A row that cannot be ticked keeps the tick box's room, so titles line up. */
@@ -637,6 +637,56 @@
 	.row[data-done] .row-title {
 		color: var(--muted-foreground);
 		text-decoration: line-through;
+	}
+	/* One continuous list. Adjacent rows meet squarely, including when a heading disappears.
+	   The shared tracks align a checkbox or number, the prompt and the widest action. */
+	.list[data-variant="grouped"] {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		gap: 0;
+	}
+	.list[data-variant="grouped"] > * {
+		grid-column: 1 / -1;
+	}
+	.list[data-variant="grouped"] > .list-label {
+		padding-block: 12px 6px;
+	}
+	:where(.list[data-variant="grouped"]) > .row {
+		--row-surface: var(--card);
+		background: var(--row-surface);
+		display: grid;
+		grid-template-columns: subgrid;
+	}
+	.list[data-variant="grouped"] > .row > .row-button {
+		grid-column: 2;
+	}
+	.list[data-variant="grouped"] > .row:has(+ .row) {
+		border-end-start-radius: 0;
+		border-end-end-radius: 0;
+	}
+	.list[data-variant="grouped"] > .row + .row {
+		border-start-start-radius: 0;
+		border-start-end-radius: 0;
+	}
+	/* ::before belongs to the current-row bar in forced colours. */
+	.list[data-variant="grouped"] > .row + .row::after {
+		content: "";
+		position: absolute;
+		inset: 0 12px auto;
+		height: 1px;
+		background: color-mix(in oklab, var(--border) 66%, transparent);
+		pointer-events: none;
+	}
+	.list[data-variant="grouped"] > .row > .row-end {
+		grid-column: 3;
+		display: grid;
+		grid-template-columns: 1px 1fr;
+		justify-items: stretch;
+	}
+	.list[data-variant="grouped"] > .row > .row-end::before {
+		content: "";
+		height: 1.25rem;
+		background: var(--border);
 	}
 	.list[data-variant="table"] {
 		container-type: inline-size;
