@@ -62,6 +62,8 @@ terms pages had no such reader, so they are gone; Git keeps them.
 footer use the favicon. Each launcher icon and the small mark beside its
 app name have the same black squircle and the app’s coloured disc behind
 the white one. The tile keeps both discs visible on a light page.
+Its outline follows the fourth-power curve `x⁴ + y⁴ = 1` with 16 cubic
+segments. The 24px mark uses the same path scaled to its box.
 
 **The site opens light and remembers the switch.** It saves `light` or `dark`
 under `theme` in `localStorage`, and `theme-script.astro` sets `.dark` before the
