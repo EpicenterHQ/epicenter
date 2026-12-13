@@ -13,12 +13,18 @@ a starting point. Identify what already earns its place.
 
 ## Choose the form
 
-If the direction is open, show the same promise in genuinely different
-forms. A photograph might explain why a memory matters. Editing a note
+Ask what a visitor could discover here that would be hard to convey in
+a description. When the direction is open, vary what the visitor gets
+to experience. A photograph might explain why a memory matters. Editing a note
 and seeing the same words in its file shows what you get to keep.
 Recommend the one that answers this visitor’s question.
 
 ## Finish the encounter
+
+Give the eye a clear place to start. Let the composition, type and
+timing carry the idea. If a moment looks beautiful in a still, try it
+at the visitor’s pace. What does moving, scrolling or interacting add?
+A quiet page can be an ambitious design.
 
 Follow the site’s README. On Epicenter’s Astro site, keep the first
 meaningful view readable before JavaScript runs. Make sample data clear.
