@@ -632,6 +632,15 @@ merging a PR does not publish it.
   a home's design-rules test counts what each app still styles itself and fails
   if a count rises. Refused: an app's own text sizes, colours and corners,
   which is where every difference between apps came from.
+- **Ask the list for a destination before moving focus** (2026-12-13).
+  `list.rowAt('next')` reads a value in mounted order across headings,
+  skipping disabled rows. First and last go to the ends. Next and previous
+  stop there. Without a cursor they start at the first and last enabled row
+  respectively. Before removing or regrouping a row, read
+  `list.rowAt('replacement', id)` for the next enabled row, falling back to
+  the previous one. It returns undefined when there is no neighbor or the
+  original row is missing. The app decides whether to focus a row with
+  `focusRow`, keep focus in a dialog or focus the next checkbox.
 - **Every list keeps the keyboard's place; the ring shows only once you
   have been in the list** (2026-12-09). Focus says which pane you are in; the
   list's `cursor` says which row. A row without a `value` makes one up, so no
