@@ -16,7 +16,7 @@ with it.
 | `Input`, `Textarea`, `Select` | Things you fill. `field` is hollow while empty and level once it holds something. `Select` is one tag: `<Select label="Model" options={…} bind:value />`, its pill showing the chosen option's label |
 | `index.ts` | The whole of what an app may use, imported as `import { Button, Field, Input } from '@epicenter/ui'`. Each part is one file named for it, such as `Button.svelte`; nothing here is imported by path |
 | `Checkbox`, `RadioGroup`, `Switch` | Things you turn on. `tick` is a hollow with a rim that fills with `--primary`. `<RadioGroup label="Project" options={…} bind:value />` draws each option as the radio and its words, with an optional `description` under them; `row` sets them side by side. `<Checkbox label="…" description="…" bind:checked />` is the box and its words drawn the same way; without `label` it is the bare box a row's `start` holds |
-| `List`, `Row`, `ListLabel` | Things to pick from. `<List label="Notes" variant="default \| nav \| table" bind:cursor bind:ticked more={…}>` holds `Row`s and `ListLabel` headings. `variant="nav"` is the 36px small-text navigation/menu list; `variant="table"` is the 1-line columnar triage list with hairlines (accepting `narrow="under" \| "wrap"`). A `Row` has five places: `start`, title (children), `corner`, `detail`, and `end` (handed `{ tabindex }`). `current`, cursor, ticked, unread and `done` are built in. `ticking.ts` is the rule for x, shift-click and Escape |
+| `List`, `Row`, `ListLabel` | Things to pick from. `<List label="Notes" variant="default \| nav \| table" bind:cursor bind:ticked more={…}>` holds `Row`s and `ListLabel` headings. `variant="grouped"` puts a surface behind each section with a shared action column. `variant="nav"` is the 36px small-text navigation/menu list; `variant="table"` is the 1-line columnar triage list with hairlines (accepting `narrow="under" \| "wrap"`). A `Row` has five places: `start`, title (children), `corner`, `detail`, and `end` (handed `{ tabindex }`). `current`, cursor, ticked, unread and `done` are built in. `ticking.ts` is the rule for x, shift-click and Escape |
 | `Thread`, `Message`, `Gist` | Conversations read in chronological order (oldest at top, pinned to newest at bottom): `<Thread label="Messages" older={…} top={…}>` holds `<Message variant="received \| sent \| prose" who when images status above below>`. `Gist` is the summary line at the top of a thread |
 | `Feed`, `Post` | Top-down feeds separated by hairlines: `<Feed label="Timeline" more={…} bind:cursor>` holds `<Post value who sub when avatar href images above below>`, sharing the roving keyboard cursor (`cursor.svelte.ts`) with `List` |
 | `Page` | One thing, opened: `<Page title meta back backLabel facts={[['Budget', '$500']]}>` with a `lede` snippet and the body as children |
@@ -511,8 +511,16 @@ merging a PR does not publish it.
   whose title is a short column, such as Whispering's time, and whose words
   are how you find a row, where dropping them under left four or five words
   showing. The type refuses `narrow` without `variant="table"`. Group headings are `ListLabel`s
-  inside the one list, so the arrow keys cross them. Refused: a card look,
-  kept for one app with a handful of items.
+  inside the one list, so the arrow keys cross them.
+- **Use `variant="grouped"` for sections with actions on the rows** (2026-12-13).
+  Tasks has a checkbox and Drafts has a Send button beside the row that opens
+  the prompt. Adjacent rows share a background with an inset divider. A
+  `ListLabel` starts a new section. Use a plain Button in `end` for short
+  actions. The widest action sets the column width. The list keeps its
+  direct rows so selection and keyboard movement cross headings. A wrapper
+  per section would split that movement. A separate pill for each row made
+  its action harder to distinguish. Headings alone do not imply grouping,
+  since an inbox can have date headings in one long stream.
 - **Ticking is the list's: the box, x, shift-click, Escape and the set of
   ticked values. What a tick means, and what is done with them, is the
   app's** (2026-12-09). `bind:ticked` turns it on; the set is replaced on
