@@ -159,22 +159,40 @@
 		{ lane: 'screen' },
 	);
 
+	/**
+	 * Read a mounted row value without moving focus. Steps stop at the ends.
+	 * Before removing a row, ask for its replacement (next, then previous).
+	 */
+	export function rowAt(
+		step: 'first' | 'previous' | 'next' | 'last' | 'replacement',
+		from: string | undefined = cursor,
+	): string | undefined {
+		if (!ul) return;
+		const buttons = [...ul.querySelectorAll<HTMLElement>(':scope > [data-value] > .row-button')];
+		const here = from === undefined ? -1 : buttons.findIndex(button => button.parentElement?.dataset.value === from);
+		function seek(start: number, by: 1 | -1) {
+			for (let i = start; i >= 0 && i < buttons.length; i += by) {
+				const button = buttons[i];
+				if (button && !button.matches(':disabled, [aria-disabled="true"]')) return button.parentElement?.dataset.value;
+			}
+		}
+		switch (step) {
+			case 'first': return seek(0, 1);
+			case 'last': return seek(buttons.length - 1, -1);
+			case 'next': return seek(here + 1, 1) ?? seek(here, -1);
+			case 'previous': return here < 0 ? seek(buttons.length - 1, -1) : seek(here - 1, -1) ?? seek(here, 1);
+			case 'replacement': return here < 0 ? undefined : seek(here + 1, 1) ?? seek(here - 1, -1);
+		}
+	}
+
 	function move(event: KeyboardEvent & { currentTarget: HTMLUListElement }) {
 		onkeydown?.(event);
 		if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+		const step = ({ ArrowDown: 'next', ArrowUp: 'previous', Home: 'first', End: 'last' } as const)[event.key];
 		const target = event.target as HTMLElement;
-		if (!target.matches('.row-button')) return;
-		// A row that is switched off is passed over; the row the keyboard is on stays, to step from.
-		const rows = [...event.currentTarget.querySelectorAll<HTMLElement>(':scope > [data-value]')].filter(
-			(row) => row === target.parentElement || !row.querySelector(':scope > .row-button:is(:disabled, [aria-disabled="true"])'),
-		);
-		if (!rows.length) return;
-		const here = rows.indexOf(target.parentElement as HTMLElement);
-		const to = { ArrowDown: here + 1, ArrowUp: here - 1, Home: 0, End: rows.length - 1 }[event.key];
-		if (to === undefined) return;
+		if (!step || !target.matches('.row-button') || target.parentElement?.parentElement !== ul) return;
 		event.preventDefault();
-		const next = rows[Math.max(0, Math.min(rows.length - 1, to))];
-		cursor = next?.dataset.value;
+		cursor = rowAt(step, target.parentElement.dataset.value);
 	}
 </script>
 
