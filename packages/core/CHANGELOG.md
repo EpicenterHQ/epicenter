@@ -21,6 +21,10 @@ tagged `@epicenter/core@<version>` at the commit it was packed from.
 
 **Added**
 
+- Pass `installation: readInstallation(import.meta.dir)` to `defineEpicenter`
+  to validate schedules everywhere and run them only where the local
+  `.epicenter/installation.json` enables `runSharedJobs`.
+
 - `epicenter build [<app>]` builds every app's page, or one app's, with the
   home's Vite and its `vite.config.ts`, into `.epicenter/ui/<app>/`. A page
   that does not build keeps its last build; the command prints Vite's error

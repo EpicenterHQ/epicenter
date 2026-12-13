@@ -185,10 +185,15 @@ export function programOf(exported: unknown, home: string): Program {
 	}
 	if (problems.length) return refused(problems.join('\n'));
 	const program = { apps: (exported as Epicenter).apps, inputChecks };
-	if (!isPlainObject(exported) || exported.schedules === undefined)
-		return program;
-	const schedules = compileSchedules(program, exported.schedules);
-	return typeof schedules === 'string'
-		? refused(schedules)
-		: { ...program, schedules };
+	if (!isPlainObject(exported)) return program;
+	const { schedules: active, inactiveSchedules: inactive } = exported;
+	if (active !== undefined && inactive !== undefined)
+		return refused(
+			'A program cannot have both schedules and inactiveSchedules',
+		);
+	const declared = active === undefined ? inactive : active;
+	if (declared === undefined) return program;
+	const schedules = compileSchedules(program, declared);
+	if (typeof schedules === 'string') return refused(schedules);
+	return active === undefined ? program : { ...program, schedules };
 }

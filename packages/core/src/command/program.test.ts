@@ -7,6 +7,7 @@ import { Ok } from 'wellcrafted/result';
 import { defineAction } from '../action.js';
 import { defineEpicenter } from '../epicenter.js';
 import { field } from '../field.js';
+import { readInstallation } from '../installation.js';
 import { programOf } from './program.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'epicenter-program-'));
@@ -163,5 +164,49 @@ test("serve follows links before deciding a page's folder holds the home or its 
 		);
 	} finally {
 		await rm(base, { recursive: true, force: true });
+	}
+});
+
+test('a clone validates the same scheduled calls as the publisher but runs none', async () => {
+	const home = mkdtempSync(join(folder, 'installation-'));
+	const file = join(home, '.epicenter/installation.json');
+	const apps = { counter: { description: 'Counter', actions: { count } } };
+	const load = (to = 1) =>
+		defineEpicenter({
+			installation: readInstallation(home),
+			apps,
+			schedules: {
+				tick: {
+					cron: '* * * * *',
+					action: ['counter', 'count'],
+					input: { to },
+				},
+			},
+		});
+	for (const config of [undefined, {}, { runSharedJobs: false }]) {
+		if (config) await Bun.write(file, JSON.stringify(config));
+		expect(load().schedules).toBeUndefined();
+		expect(programOf(load(), home)).toMatchObject({ apps });
+		expect(programOf(load(), home).schedules).toBeUndefined();
+		expect(programOf(load(0), home).problem).toContain('schedules.tick');
+	}
+	await Bun.write(file, '{"runSharedJobs":true}');
+	expect(programOf(load(), home).schedules?.map(({ name }) => name)).toEqual([
+		'tick',
+	]);
+	expect(programOf(load(0), home).problem).toContain('schedules.tick');
+});
+
+test('bad local settings cannot silently turn schedules on or off', async () => {
+	const home = mkdtempSync(join(folder, 'invalid-'));
+	for (const value of [
+		'{',
+		'null',
+		'[]',
+		'{"runSharedJobs":"false"}',
+		'{"runSharedJobs":true,"typo":true}',
+	]) {
+		await Bun.write(join(home, '.epicenter/installation.json'), value);
+		expect(() => readInstallation(home)).toThrow('installation.json');
 	}
 });

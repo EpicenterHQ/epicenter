@@ -15,6 +15,7 @@
  */
 import type { HTMLBundle } from 'bun';
 import type { Action } from './action.js';
+import type { Installation } from './installation.js';
 
 /** An app as its function returns it: what it is for, and each action under its name. */
 export type App = {
@@ -47,20 +48,24 @@ type Schedule<TApps extends Record<string, App>> = {
 	}[keyof TApps[AppName]['actions'] & string];
 }[keyof TApps & string];
 
+type Schedules = Readonly<
+	Record<
+		string,
+		{
+			readonly cron: string;
+			readonly action: readonly [string, string];
+			readonly input: unknown;
+		}
+	>
+>;
+
 /** A home's program: its apps and scheduled calls, by name. */
 export type Epicenter<TApps extends Record<string, App> = Record<string, App>> =
 	{
 		readonly apps: TApps;
-		readonly schedules?: Readonly<
-			Record<
-				string,
-				{
-					readonly cron: string;
-					readonly action: readonly [string, string];
-					readonly input: unknown;
-				}
-			>
-		>;
+		readonly schedules?: Schedules;
+		/** Validated here, run on another installation. */
+		readonly inactiveSchedules?: Schedules;
 	};
 
 /**
@@ -73,8 +78,18 @@ export const defineEpicenter = <
 >({
 	apps,
 	schedules,
+	installation,
 }: {
 	apps: TApps;
+	/** Pass readInstallation(import.meta.dir) to run schedules only on opted-in copies. */
+	installation?: Installation;
 	schedules?: Readonly<Record<string, Schedule<NoInfer<TApps>>>>;
-}): Epicenter<TApps> =>
-	schedules === undefined ? { apps } : { apps, schedules };
+}): Epicenter<TApps> => {
+	if (schedules === undefined) return { apps };
+	// Older launchers only see schedules they may run. Current ones also
+	// validate every declaration on copies where the scheduler stays idle.
+	if (installation !== undefined && installation.runSharedJobs !== true) {
+		return { apps, inactiveSchedules: schedules };
+	}
+	return { apps, schedules };
+};

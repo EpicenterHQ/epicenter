@@ -83,10 +83,16 @@ Visible folders are yours. `.epicenter/` is this computer's:
 
 ```txt
 .epicenter/
-  apps/<app>/   an app's sign-ins, caches and other local state
-  ui/<app>/     an app's built UI, which epicenter build writes
-  tmp/          writes in progress
+  installation.json  optional local permission to run shared jobs
+  apps/<app>/        an app's sign-ins, caches and other local state
+  ui/<app>/          an app's built UI, which epicenter build writes
+  tmp/               writes in progress
 ```
+
+A home with live collections can keep each collection's store in
+`.epicenter/data/<collection>.sqlite`. That file may hold edits newer than
+the exported Markdown. An app's outbox may also contain the only copy of
+pending work. Keep these separate from the UI builds that Core replaces.
 
 Deleting `.epicenter/` removes app state. Some apps keep their live records
 there. Check what the app stores and how to recover it first. Git can restore
@@ -376,6 +382,19 @@ schedules: {
 },
 ```
 
+To share the definition across computers while running jobs on one, pass
+`installation: readInstallation(import.meta.dir)` to `defineEpicenter`.
+On the chosen computer, put `{ "runSharedJobs": true }` in
+`.epicenter/installation.json` and restart serve. A missing file or key
+leaves schedules inactive. Invalid settings fail `epicenter serve check`.
+Every copy validates the same cron expressions, actions and inputs.
+Only active schedules appear with a next run. Without the `installation`
+option, serve runs the declared schedules as before.
+
+The setting is local. Stop the old scheduler before enabling another.
+An action called directly still runs, so a publisher must check permission
+inside the action as well.
+
 Use Bun 1.4 or later for the cron parser's local-time behavior. Serve validates
 the target, input and cron when it loads the home. An occurrence must be after
 serve became ready, and its local minute must still be current when serve checks
@@ -423,6 +442,12 @@ a rule here in the same pull request as the code.
   Refused: reading the home's `.env`, and refusing to start outside the
   home's folder so that Bun found it; an `EPICENTER_ROOT` variable;
   `~/Epicenter` as a default.
+- **A home can opt into installation-managed schedules.** Read the local
+  setting once when composing the home. Only runnable calls go in
+  `schedules`, so an older launcher cannot start them on a passive clone.
+  Core validates inactive declarations too. Omitting them entirely hid
+  broken targets until the publishing computer loaded the change.
+  Existing homes can upgrade without a new settings file.
 - **`.epicenter/` is the one folder Epicenter owns in a home. It is private
   and carries its own `.gitignore`. Builds of UIs live in `.epicenter/ui/`.**
   The name says whose it is, where `local/` did not, since every folder in a
