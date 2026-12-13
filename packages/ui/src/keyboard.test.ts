@@ -1,5 +1,5 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test';
-import { commandBindings, runCommand, type Command } from './commands.js';
+import { type Command, commandBindings, runCommand } from './commands.js';
 import {
 	ariaKeyShortcut,
 	createKeyboard,
@@ -160,20 +160,38 @@ describe('keyboard', () => {
 
 	test('a screen rejects duplicate IDs and equivalent keys within one command set', () => {
 		const first = { id: 'switch', label: 'Switch', shortcut: '⌘K', run() {} };
-		expect(() => commandBindings([first, { ...first, shortcut: 'j' }])).toThrow('Duplicate command');
-		expect(() => commandBindings([first, { ...first, id: 'other', shortcut: 'ctrl+k' }])).toThrow('Duplicate shortcut');
-		expect(() => commandBindings([{ ...first, shortcut: '' }])).toThrow('Empty shortcut');
-		expect(() => commandBindings([{ ...first, shortcut: 'g' }])).toThrow('prefix');
-		expect(() => commandBindings([{ ...first, shortcut: 'a' }, { ...first, id: 'two', shortcut: 'a b' }])).toThrow('prefix');
+		expect(() => commandBindings([first, { ...first, shortcut: 'j' }])).toThrow(
+			'Duplicate command',
+		);
+		expect(() =>
+			commandBindings([first, { ...first, id: 'other', shortcut: 'ctrl+k' }]),
+		).toThrow('Duplicate shortcut');
+		expect(() => commandBindings([{ ...first, shortcut: '' }])).toThrow(
+			'Empty shortcut',
+		);
+		expect(() => commandBindings([{ ...first, shortcut: 'g' }])).toThrow(
+			'prefix',
+		);
+		expect(() =>
+			commandBindings([
+				{ ...first, shortcut: 'a' },
+				{ ...first, id: 'two', shortcut: 'a b' },
+			]),
+		).toThrow('prefix');
 	});
 
 	test('buttons and shortcuts share the live guard, and an unavailable action still owns its key', () => {
 		const kb = createKeyboard({ getDocument: () => null });
 		const calls: string[] = [];
 		const archive: Command = {
-			id: 'archive', label: 'Archive', shortcut: 'e', run: () => calls.push('archive'),
+			id: 'archive',
+			label: 'Archive',
+			shortcut: 'e',
+			run: () => calls.push('archive'),
 		};
-		cleanups.push(kb.register({ e: () => calls.push('behind') }, { lane: 'screen' }));
+		cleanups.push(
+			kb.register({ e: () => calls.push('behind') }, { lane: 'screen' }),
+		);
 		const unregister = kb.register(commandBindings([archive]));
 		cleanups.push(unregister);
 		const press = () => dispatch(kb, makeEvent({ key: 'e' }));
@@ -659,7 +677,10 @@ describe('keyboard', () => {
 		const kb = createKeyboard({ getDocument: () => null });
 		const calls: string[] = [];
 		const press = (key: string) => dispatch(kb, makeEvent({ key }));
-		const bindings = { 'g i': () => calls.push('inbox'), i: () => calls.push('reply') };
+		const bindings = {
+			'g i': () => calls.push('inbox'),
+			i: () => calls.push('reply'),
+		};
 		const leave = kb.register(bindings);
 		const dialog = kb.createOverlayScope();
 		cleanups.push(dialog.register({ 'g i': () => calls.push('dialog') }));
@@ -678,7 +699,9 @@ describe('keyboard', () => {
 		const kb = createKeyboard({ getDocument: () => null });
 		cleanups.push(kb.register({ 'g i': () => {} }));
 		dispatch(kb, makeEvent({ key: 'g' }));
-		expect(dispatch(kb, makeEvent({ key: 'Tab' })).defaultPrevented).toBe(false);
+		expect(dispatch(kb, makeEvent({ key: 'Tab' })).defaultPrevented).toBe(
+			false,
+		);
 		expect(kb.pendingChord()).toBeNull();
 	});
 

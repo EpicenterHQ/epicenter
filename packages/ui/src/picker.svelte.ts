@@ -3,24 +3,31 @@ import { matches } from './palette.js';
 /** Filter a changing list while the keyboard stays in the search field.
  * Each item has a stable ID. A refresh must never redirect Enter to the
  * new occupant of an index, even if the old match falls outside the limit. */
-export function createPicker<T extends { id: string }>(options: {
-	onselect: (item: T) => void;
-	preselect?: (first: T, query: string) => boolean;
-} & (
-	| { items: () => readonly (T & { searchText: string })[]; limit?: number }
-	| { results: (query: string) => readonly T[] }
-)) {
+export function createPicker<T extends { id: string }>(
+	options: {
+		onselect: (item: T) => void;
+		preselect?: (first: T, query: string) => boolean;
+	} & (
+		| { items: () => readonly (T & { searchText: string })[]; limit?: number }
+		| { results: (query: string) => readonly T[] }
+	),
+) {
 	let query = $state('');
 	let selected = $state<string>();
-	const shown: readonly T[] = $derived('results' in options
-		? options.results(query)
-		: matches(options.items(), query, options.limit));
-	const index = $derived(shown.findIndex(item => item.id === selected));
+	const shown: readonly T[] = $derived(
+		'results' in options
+			? options.results(query)
+			: matches(options.items(), query, options.limit),
+	);
+	const index = $derived(shown.findIndex((item) => item.id === selected));
 
 	function search(text: string) {
 		query = text;
 		const first = shown[0];
-		selected = first && options.preselect?.(first, text) !== false ? first.id : undefined;
+		selected =
+			first && options.preselect?.(first, text) !== false
+				? first.id
+				: undefined;
 	}
 
 	function step(delta: number) {
@@ -31,7 +38,13 @@ export function createPicker<T extends { id: string }>(options: {
 	}
 
 	function onkeydown(event: KeyboardEvent) {
-		if (event.isComposing || event.keyCode === 229 || event.altKey || event.metaKey) return;
+		if (
+			event.isComposing ||
+			event.keyCode === 229 ||
+			event.altKey ||
+			event.metaKey
+		)
+			return;
 		const key = event.ctrlKey ? 'ctrl+' + event.key.toLowerCase() : event.key;
 		if (key === 'ArrowDown' || key === 'ctrl+n') {
 			event.preventDefault();
@@ -47,11 +60,21 @@ export function createPicker<T extends { id: string }>(options: {
 	}
 
 	return {
-		get query() { return query; },
-		set query(text: string) { search(text); },
-		get shown() { return shown; },
-		get cursor() { return shown[index]?.id; },
-		set cursor(id: string | undefined) { selected = id; },
+		get query() {
+			return query;
+		},
+		set query(text: string) {
+			search(text);
+		},
+		get shown() {
+			return shown;
+		},
+		get cursor() {
+			return shown[index]?.id;
+		},
+		set cursor(id: string | undefined) {
+			selected = id;
+		},
 		onkeydown,
 	};
 }
