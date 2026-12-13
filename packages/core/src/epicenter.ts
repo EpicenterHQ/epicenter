@@ -16,6 +16,7 @@
 import type { HTMLBundle } from 'bun';
 import type { Action } from './action.js';
 import type { Installation } from './installation.js';
+import { isName } from './name.js';
 
 /** An app as its function returns it: what it is for, and each action under its name. */
 export type App = {
@@ -36,6 +37,32 @@ export type App = {
 	 */
 	readonly ui?: HTMLBundle;
 };
+
+/** Give each callable the same [app, action] key its browser client uses.
+ * Register the returned app under that name. Reusing a definition in another
+ * app gives it a separate key without changing the original function.
+ */
+export function mount<const TName extends string, TApp extends App>(
+	name: TName,
+	app: TApp,
+) {
+	if (!isName(name)) throw new Error(`Invalid app name: ${name}`);
+	const actions = Object.fromEntries(
+		Object.entries(app.actions).map(([key, action]) => {
+			if (!isName(key)) throw new Error(`Invalid action name: ${name}.${key}`);
+			if ('key' in action) throw new Error(`Already mounted: ${name}.${key}`);
+			const callable = Object.assign(action.bind(undefined), action, {
+				key: Object.freeze([name, key]),
+			});
+			return [key, Object.freeze(callable)];
+		}),
+	) as {
+		[K in keyof TApp['actions']]: TApp['actions'][K] & {
+			readonly key: readonly [TName, K];
+		};
+	};
+	return { ...app, actions };
+}
 
 /** One scheduled call, with the input of its named action. */
 type Schedule<TApps extends Record<string, App>> = {

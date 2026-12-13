@@ -555,6 +555,16 @@ design taught each one must keep:
 
 ## Decisions
 
+- **A mounted action carries its address.** Use `const mail = mount('mail', createMail(...))`
+  when another app needs both a callable and its name. Register that same
+  object in `apps: { mail }`. Pass `mail.actions.search` to another app or
+  use `action: mail.actions.sync.key` in a schedule. The immutable pair
+  matches the browser key. Schedules resolve that address in the current
+  home. Serve checks the address against the registered app and action.
+  Giving the original function a name would let a second app overwrite
+  the first address. A global registry would mix separate homes and reloads.
+  Ordinary apps that need no references can still use plain definitions.
+
 These are the rules an agent or a contributor would most likely undo by
 mistake. Each says why, and names a tempting alternative that lost. Change
 a rule here in the same pull request as the code.

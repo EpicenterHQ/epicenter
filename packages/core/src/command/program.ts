@@ -187,6 +187,18 @@ export function programOf(
 				problems.push(
 					`apps.${name} has the action ${JSON.stringify(action)}, which must be ${NAME_RULE}`,
 				);
+			if (typeof run === 'function' && 'key' in run) {
+				const key = run.key;
+				if (
+					!Array.isArray(key) ||
+					key.length !== 2 ||
+					key[0] !== name ||
+					key[1] !== action
+				)
+					problems.push(
+						`apps.${name}.${action} does not match its mounted key`,
+					);
+			}
 			const input: unknown =
 				typeof run === 'function' ? (run as Partial<Action>).input : undefined;
 			if (!isPlainObject(input)) {

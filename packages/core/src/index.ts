@@ -18,7 +18,12 @@ export {
 	type Handle,
 } from './data.js';
 export { replaceFile } from './disk.js';
-export { type App, defineEpicenter, type Epicenter } from './epicenter.js';
+export {
+	type App,
+	defineEpicenter,
+	type Epicenter,
+	mount,
+} from './epicenter.js';
 export { field } from './field.js';
 export {
 	type Installation,
