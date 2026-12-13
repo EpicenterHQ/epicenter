@@ -7,7 +7,7 @@ import {
 	QueryClient,
 	QueryObserver,
 } from '@tanstack/query-core';
-import { runMutation, runQuery } from 'wellcrafted/query';
+import { resultMutations, runMutation, runQuery } from 'wellcrafted/query';
 import { Err, Ok } from 'wellcrafted/result';
 import { defineAction } from './action.js';
 import { ActionError } from './answer.js';
@@ -100,6 +100,11 @@ test('only the last observer leaving cancels a shared read on serve', async () =
 	expect(client.getQueryData(trips.wait.query().queryKey)).toBeUndefined();
 });
 
+test('a custom page read can pass its signal without a second query cache', async () => {
+	const result = await trips.count({}, { signal: AbortSignal.abort() });
+	expect(result.error?.name).toBe('Unreachable');
+});
+
 test('keys are the app and action names as defined, then the input', () => {
 	expect(trips.idea.key).toEqual(['flights', 'idea']);
 	expect([...trips.idea.query({ id: 'tokyo' }).queryKey]).toEqual([
@@ -145,6 +150,9 @@ test('each action is still the plain call, and the client is never thenable', as
 
 /** Types only: these are checked, never run. */
 export function typed() {
+	resultMutations(['flights'], { add: trips['add-idea'] });
+	// @ts-expect-error: count sends no updates.
+	void trips.count({}, { onUpdate: () => {} });
 	// @ts-expect-error: idea needs an id.
 	trips.idea.query({});
 	// @ts-expect-error: the name is the action's own, not a camelCase alias.

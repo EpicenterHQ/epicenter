@@ -88,21 +88,24 @@ export type InputArg<A> =
 		? [input?: ActionInput<A>]
 		: [input: ActionInput<A>];
 
-/** `{ onUpdate, signal }`, for an action that sends updates. */
+/** Only an action that sends updates takes a listener. */
 type OptionsArg<A> = [ActionUpdate<A>] extends [never]
 	? []
 	: [options?: CallOptions<ActionUpdate<A>>];
 
 /**
- * One action as a page calls it: a function of its input, and of
- * `{ onUpdate, signal }` when the action sends updates. Abandoning the call
- * aborts the action's signal and answers Unreachable. An action without
- * updates takes one argument, so helpers like Wellcrafted's
- * `resultMutations` accept it.
+ * A page can abandon any call. Keep the original signature last so
+ * Parameters and Wellcrafted's resultMutations still see a single input
+ * for actions without updates.
  */
-export type ActionCall<A> = (
-	...args: [...InputArg<A>, ...OptionsArg<A>]
-) => Promise<Result<ActionOutput<A>, Failure<A>>>;
+export type ActionCall<A> = {
+	(
+		...args: [...InputArg<A>, options: { signal: AbortSignal }]
+	): Promise<Result<ActionOutput<A>, Failure<A>>>;
+	(
+		...args: [...InputArg<A>, ...OptionsArg<A>]
+	): Promise<Result<ActionOutput<A>, Failure<A>>>;
+};
 
 /** One action of app `TApp`, named `TName`: its call, and its query and mutation options. */
 export type ClientAction<A, TApp, TName> = ActionCall<A> & {

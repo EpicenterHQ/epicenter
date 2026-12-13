@@ -349,10 +349,9 @@ options the same way: `createQuery(() => writing.list.query())`, keyed
 `['writing', 'list', [{}]]`. When the last observer leaves a pending
 query, TanStack cancels the request. A second observer keeps it alive.
 
-Each call resolves to a Result typed by the action. For an action that sends
-updates, pass `{ onUpdate, signal }` as the second argument to hear them and
-to abandon the call; abandoning aborts the action's `signal` and answers
-Unreachable. `key` is the start of every cached answer of an action, for
+Each call resolves to a Result typed by the action. Pass `{ signal }` as
+the second argument to abandon any call. This aborts the action's `signal`
+and answers Unreachable. Actions that send updates also accept `onUpdate`. `key` is the start of every cached answer of an action, for
 invalidating them. An `Err` reaches TanStack's error channel with the
 action's typed error. `@tanstack/query-core` is a required peer dependency.
 
@@ -607,7 +606,9 @@ a rule here in the same pull request as the code.
   scheduler, which left each failed run as two partial records; fallback
   catches at each caller.
 - **A caller leaving aborts `run`'s `signal` and stops nothing by itself.**
-  A query passes TanStack's signal to fetch. Serve combines the request
+  A query passes TanStack's signal to fetch. A custom page reader can
+  pass that signal to the action directly, keeping all pages under one
+  query key. Serve combines the request
   signal with response cancellation. Either ends an unfinished upload
   before the action starts. Once running, the action decides how to react.
   A direct call without a signal gets its own so a listener left behind
