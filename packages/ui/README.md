@@ -510,15 +510,18 @@ merging a PR does not publish it.
   are how you find a row, where dropping them under left four or five words
   showing. The type refuses `narrow` without `variant="table"`. Group headings are `ListLabel`s
   inside the one list, so the arrow keys cross them.
-- **Use `variant="grouped"` for sections with actions on the rows** (2026-12-13).
+- **Use `variant="grouped"` for short queues you work through by section** (2026-12-13).
   Tasks has a checkbox and Drafts has a Send button beside the row that opens
   the prompt. Adjacent rows share a background with an inset divider. A
   `ListLabel` starts a new section. Use a plain Button in `end` for short
-  actions. The widest action sets the column width. The list keeps its
+  actions. The widest action sets the column width. If actions change as
+  you work, give the buttons a common minimum width to keep prompts from
+  rewrapping. The list keeps its
   direct rows so selection and keyboard movement cross headings. A wrapper
   per section would split that movement. A separate pill for each row made
   its action harder to distinguish. Headings alone do not imply grouping,
-  since an inbox can have date headings in one long stream.
+  since an inbox can have date headings in one long stream. Keep long,
+  paginated lists flat for scanning.
 - **Ticking is the list's: the box, x, shift-click, Escape and the set of
   ticked values. What a tick means, and what is done with them, is the
   app's** (2026-12-09). `bind:ticked` turns it on; the set is replaced on
