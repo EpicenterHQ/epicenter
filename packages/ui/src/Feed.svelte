@@ -6,13 +6,10 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { setContext } from 'svelte';
-	import Button from './Button.svelte';
+	import Button, { type Load } from './Button.svelte';
 	import { createCursor } from './cursor.svelte.js';
-	import { feedContextKey, type FeedContext } from './feed-context.js';
+	import { feedContextKey } from './feed-context.js';
 	import { useKeyboard } from './keyboard.svelte.js';
-	import Spinner from './Spinner.svelte';
-
-	type Load = { label?: string; busy?: boolean; onclick: () => void };
 
 	let { label, more, cursor = $bindable(), children }: {
 		/** The feed's name to a screen reader. */
@@ -38,7 +35,8 @@
 
 	const roving = createCursor({
 		getContainer: () => feed,
-		getCursor: () => cursor,
+		get cursor() { return cursor; },
+		set cursor(value) { cursor = value; },
 		scrollTarget(container) {
 			const link = container.querySelector<HTMLElement>('[data-cursor] .post-link');
 			if (!link) return null;
@@ -53,12 +51,7 @@
 		},
 	});
 
-	setContext<FeedContext>(feedContextKey, {
-		get cursor() { return cursor; },
-		set cursor(value) { if (value !== cursor) cursor = value; },
-		get cursorShown() { return roving.cursorShown; },
-		claim: () => roving.claim(),
-	});
+	setContext(feedContextKey, roving);
 
 	function movePost(step: -1 | 1 | 'first' | 'last') {
 		if (!feed) return false;
@@ -107,8 +100,7 @@
 	</div>
 	{#if more}
 		<div class="feed-load">
-			<Button variant="plain" disabled={more.busy} onclick={more.onclick}>
-				{#if more.busy}<Spinner aria-hidden="true" role="presentation" />{/if}
+			<Button variant="plain" pending={more.busy} onclick={more.onclick}>
 				{more.label ?? 'Show more'}
 			</Button>
 		</div>

@@ -28,6 +28,9 @@
 	/** While pending, the spinner stands in for the button's own icon. */
 	const PENDING = "[&>svg:not(.animate-spin)]:hidden";
 
+	/** Fetch another page in a List, Feed or Thread. */
+	export type Load = { label?: string; busy?: boolean; onclick: () => void };
+
 	export type ButtonVariant = keyof typeof VARIANTS;
 
 	export type ButtonProps = Omit<HTMLButtonAttributes, "command"> &
@@ -51,6 +54,17 @@
 			 */
 			shortcut?: string;
 		};
+
+	/** A command owns its shortcut. Local state may also block a press. */
+	export function buttonState({ command: supplied, shortcut, disabled, pending }: Pick<ButtonProps, "command" | "shortcut" | "disabled" | "pending">) {
+		const command = supplied && typeof supplied === "object" ? supplied : undefined;
+		return {
+			command,
+			disabled: disabled || command?.disabled,
+			pending: pending || command?.pending,
+			hint: command ? command.shortcut : shortcut,
+		};
+	}
 </script>
 
 <script lang="ts">
@@ -72,11 +86,17 @@
 		...restProps
 	}: ButtonProps = $props();
 
-	const command = $derived(supplied && typeof supplied === "object" ? supplied : undefined);
-	const disabled = $derived(disabledProp || command?.disabled);
-	const pending = $derived(pendingProp || command?.pending);
-	const hint = $derived(command ? command.shortcut : shortcut);
-	const ariaKeys = $derived(hint ? ariaKeyShortcut(hint) : undefined);
+	const { command, disabled, pending, hint } = $derived(buttonState({
+		command: supplied, shortcut, disabled: disabledProp, pending: pendingProp,
+	}));
+	const attributes = $derived({
+		"data-slot": "button",
+		class: cn(BASE, VARIANTS[variant], pending && PENDING, className),
+		"aria-busy": pending || undefined,
+		...restProps,
+		"aria-keyshortcuts": restProps["aria-keyshortcuts"] ?? (hint ? ariaKeyShortcut(hint) : undefined),
+		onclick: guard,
+	});
 
 	useKeyboard(
 		() =>
@@ -113,32 +133,22 @@
 {#if href}
 	<a
 		bind:this={ref}
-		data-slot="button"
-		class={cn(BASE, VARIANTS[variant], pending && PENDING, className)}
 		href={disabled || pending ? undefined : href}
 		aria-disabled={disabled || pending}
-		aria-busy={pending || undefined}
 		role={disabled || pending ? "link" : undefined}
 		tabindex={disabled || pending ? -1 : undefined}
-		aria-keyshortcuts={restProps["aria-keyshortcuts"] ?? ariaKeys}
-		{...restProps}
-		onclick={guard}
+		{...attributes}
 	>
 		{@render content()}
 	</a>
 {:else}
 	<button
 		bind:this={ref}
-		data-slot="button"
-		class={cn(BASE, VARIANTS[variant], pending && PENDING, className)}
 		{type}
 		command={typeof supplied === "string" ? supplied : undefined}
 		{disabled}
 		aria-disabled={(pending && !disabled) || undefined}
-		aria-busy={pending || undefined}
-		aria-keyshortcuts={restProps["aria-keyshortcuts"] ?? ariaKeys}
-		{...restProps}
-		onclick={guard}
+		{...attributes}
 	>
 		{@render content()}
 	</button>

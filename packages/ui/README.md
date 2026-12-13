@@ -159,6 +159,21 @@ merging a PR does not publish it.
 
 ## Decisions
 
+- **Buttons own pending feedback.** List, Feed and Thread pass the loading
+  state of their paging action to Button. A keyboard user can keep focus on
+  a busy button without submitting twice. Disabling it and adding a spinner
+  by hand dropped focus. IconButton reads the same command state as Button
+  for its tooltip, shortcut and pending icon.
+- **A collection decides where Tab lands.** Each mounted Row or linked Post
+  supplies its value to the collection's cursor. A mounted cursor takes
+  precedence over a current row. Keep list selection and feed scrolling
+  with their respective owners. Separate Tab rules in Row and Post made it
+  easy to fix focus recovery in only one.
+- **Field supplies the control's accessible attributes together.** Input,
+  Textarea and RadioGroup inherit the id, hint and validation error. A
+  group also uses the label's id. Previously the group got its name but
+  missed the hint and error.
+
 - **Press the contents and keep the target still.** A flat button, disclosure,
   section heading, row, toggle option or Select trigger gives up the same
   space below its text and icons that it adds above. Set `--press-space`

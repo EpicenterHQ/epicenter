@@ -16,12 +16,11 @@
 <script lang="ts">
 	import { onMount, setContext, type Snippet } from 'svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
-	import Button from './Button.svelte';
+	import Button, { type Load } from './Button.svelte';
 	import { createCursor } from './cursor.svelte.js';
 	import { defaultKeyboard } from './keyboard.js';
 	import { useKeyboard } from './keyboard.svelte.js';
 	import { listContextKey, type ListContext, type ListVariant } from './list-context.js';
-	import Spinner from './Spinner.svelte';
 	import { tick, tickKey as keyTicks } from './ticking.js';
 
 	onMount(defaultKeyboard.listen);
@@ -60,15 +59,11 @@
 		/** The list's name to a screen reader. */
 		label?: string;
 		/** The foot that loads more rows. */
-		more?: { label?: string; busy?: boolean; onclick: () => void };
+		more?: Load;
 		children?: Snippet;
 	} = $props();
 
 	let ul = $state<HTMLUListElement | null>(null);
-	// Plain, not state: a row uncounts itself in an effect's teardown, where Svelte reads state as it was.
-	let currents = 0;
-	let currentShown = $state(false);
-
 	/** Focus a mounted row by value. A hidden pane or missing row leaves focus alone. */
 	export function focusRow(value: string): boolean {
 		const button = ul?.querySelector<HTMLElement>(
@@ -81,7 +76,8 @@
 
 	const roving = createCursor({
 		getContainer: () => ul,
-		getCursor: () => cursor,
+		get cursor() { return cursor; },
+		set cursor(value) { cursor = value; },
 		scrollTarget(container) {
 			const button = container.querySelector<HTMLElement>(':scope > [data-cursor] > .row-button');
 			return button ? { focusEl: button } : null;
@@ -96,9 +92,7 @@
 
 	setContext<ListContext>(listContextKey, {
 		get variant(): ListVariant { return variant; },
-		get cursor() { return cursor; },
-		set cursor(value) { if (value !== cursor) cursor = value; },
-		get cursorShown() { return roving.cursorShown; },
+		roving,
 		get ticking() { return ticked !== undefined; },
 		isTicked(value) { return ticked?.has(value) ?? false; },
 		tick(value, shift) {
@@ -106,16 +100,6 @@
 			const next = tick({ ticked, anchor }, value, tickable(), shift);
 			ticked = next.ticked;
 			anchor = next.anchor;
-		},
-		claim: () => roving.claim(),
-		get currentShown() { return currentShown; },
-		claimCurrent() {
-			currents++;
-			currentShown = true;
-			return () => {
-				currents--;
-				currentShown = currents > 0;
-			};
 		},
 	});
 
@@ -213,8 +197,7 @@
 	{@render children?.()}
 	{#if more}
 		<li class="list-more">
-			<Button variant="plain" disabled={more.busy} onclick={more.onclick}>
-				{#if more.busy}<Spinner aria-hidden="true" role="presentation" />{/if}
+			<Button variant="plain" pending={more.busy} onclick={more.onclick}>
 				{more.label ?? 'Show more'}
 			</Button>
 		</li>

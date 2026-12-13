@@ -29,6 +29,7 @@
 
 <RadioGroup.Root
 	bind:value
+	{...field?.control}
 	aria-label={label}
 	aria-labelledby={label ? undefined : field?.labelId}
 	class={cn(row ? 'flex flex-wrap gap-x-5' : 'grid', className)}

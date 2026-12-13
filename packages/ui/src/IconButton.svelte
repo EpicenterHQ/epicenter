@@ -24,26 +24,19 @@
 
 <script lang="ts">
 	import { mergeProps, Tooltip } from "bits-ui";
-	import Button from "./Button.svelte";
+	import Button, { buttonState } from "./Button.svelte";
 	import { cn } from "./utils.js";
 
 	let {
 		label: explicitLabel,
-		command,
-		shortcut,
 		variant = "plain",
 		ref = $bindable(null),
-		disabled: disabledProp,
-		pending: pendingProp,
 		children,
 		...restProps
 	}: IconButtonProps = $props();
 
-	const action = $derived(command && typeof command === "object" ? command : undefined);
-	const disabled = $derived(disabledProp || action?.disabled);
-	const pending = $derived(pendingProp || action?.pending);
+	const { command: action, disabled, pending, hint } = $derived(buttonState(restProps));
 	const label = $derived(explicitLabel ?? action?.label);
-	const hint = $derived(action ? action.shortcut : shortcut);
 </script>
 
 <!--
@@ -62,9 +55,6 @@
 					class={cn("icon-button size-(--control-height) px-0", variant === "plain" && "in-[.list-end]:size-8", merged.class)}
 					{variant}
 					{disabled}
-					{pending}
-					{command}
-					{shortcut}
 					showShortcut={false}
 					tabindex={disabled ? -1 : merged.tabindex}
 					aria-label={label}

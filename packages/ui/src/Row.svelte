@@ -71,7 +71,7 @@
 	// Every row in a List has a place the keyboard can be on: its value, or one of its own.
 	const spot = $derived(value ?? id);
 	const keyed = list !== undefined;
-	const cursor = $derived(keyed && list?.cursor === spot);
+	const item = list?.roving.item(() => spot, () => current);
 	const ticks = $derived(keyed && value !== undefined && tickable && (list?.ticking ?? false));
 	const isTicked = $derived(ticks && value !== undefined && (list?.isTicked(value) ?? false));
 	const at = $derived(when == null ? undefined : moment(when));
@@ -80,19 +80,12 @@
 	// A click on the tick box with Shift held reaches from the row last ticked. The box reports only its new state.
 	let shift = false;
 
-	$effect(() => {
-		if (cursor) return list?.claim();
-	});
-	$effect(() => {
-		if (current) return list?.claimCurrent();
-	});
-	// The list's one Tab stop: the cursor's row; before there is one, the current row; with neither, every row.
-	const stop = $derived(cursor || (!list?.cursorShown && (current || !list?.currentShown)));
+	const tabindex = $derived(rest.disabled ? undefined : item?.tabindex);
 
 	// Focusing or clicking the row's button names it the cursor; its tick box and menu do not. Safari focuses no
 	// link or button on a click, so a click counts as well as focus.
 	function place(event: Event) {
-		if (list && ref?.contains(event.target as Node)) list.cursor = spot;
+		if (ref?.contains(event.target as Node)) item?.place();
 	}
 </script>
 
@@ -102,7 +95,7 @@
 	data-slot="row"
 	data-current={current ? '' : undefined}
 	data-value={keyed ? spot : undefined}
-	data-cursor={cursor ? '' : undefined}
+	data-cursor={item?.active ? '' : undefined}
 	data-ticked={isTicked ? '' : undefined}
 	data-tickable={ticks ? '' : undefined}
 	data-unread={unread ? '' : undefined}
@@ -140,7 +133,7 @@
 			unread && 'font-semibold',
 		)}
 		aria-current={current ? (rest.href ? 'page' : 'true') : undefined}
-		tabindex={keyed && !rest.disabled ? (stop ? 0 : -1) : undefined}
+		{tabindex}
 		{...rest}
 	>
 		<span class="row-title" id="{id}-title">{@render children?.()}</span>
@@ -155,6 +148,6 @@
 		{/if}
 	</Button>
 	{#if end}
-		<span class="list-end row-end">{@render end({ tabindex: keyed && !rest.disabled ? (stop ? 0 : -1) : undefined })}</span>
+		<span class="list-end row-end">{@render end({ tabindex })}</span>
 	{/if}
 </li>

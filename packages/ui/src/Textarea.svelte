@@ -23,9 +23,7 @@
 		"field disabled:pointer-events-none disabled:cursor-not-allowed w-full min-w-0 text-base flex field-sizing-content min-h-16 rounded-lg px-3.5 py-2",
 		className
 	)}
-	id={field?.id}
-	aria-invalid={field?.invalid || undefined}
-	aria-describedby={field?.describedBy}
+	{...field?.control}
 	bind:value
 	{placeholder}
 	{...restProps}></textarea>

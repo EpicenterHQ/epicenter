@@ -2,10 +2,12 @@ import { getContext, setContext } from 'svelte';
 
 /** What a `Field` tells the control inside it, so the label, hint and error are linked without ids at the call site. */
 export type FieldContext = {
-	readonly id: string;
 	readonly labelId: string;
-	readonly describedBy: string | undefined;
-	readonly invalid: boolean;
+	readonly control: {
+		id: string;
+		'aria-describedby': string | undefined;
+		'aria-invalid': boolean | undefined;
+	};
 };
 
 const KEY = Symbol('field');
