@@ -12,6 +12,7 @@ with it.
 | `app.css` | The contract every app's stylesheet ends up importing: Tailwind, the fonts, the nine colour names every control reads (unfilled), the status colours and `controls.css` |
 | `theme.css` | The page's seven colours, calculated from the app's `--hue` and `--tint` in light and dark; imports `app.css` |
 | `controls.css` | The control language: how a button, a text box and a tick box look and move in every state, the window an app fills (`app-window`), the mark beside an app's name, the group heading (`group-label`) and a toast's action button |
+| `SegmentedNav` | A short row of equal-width destination links. Supply a navigation `label` and `links` with unique labels, hrefs and a `current` boolean derived from the route. |
 | `Button`, `IconButton`, `ToggleGroup` | Things you press. `Button` holds words and has four variants: `primary` is raised (`key`), for the main action of what you're looking at; `default`, left out, is a faint tint (`flat flat-tint`); `plain` is bare (`flat`); `danger` is a pale red pill (`flat flat-danger`). `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, bare or `primary`, and names it in a tooltip. A flat button is filled with the app's colour, thinned, while it is on. A two-way switch, `<ToggleGroup label="Show as" options={…} bind:value />`, is a `groove` whose chosen side is filled with the app's colour; one side is always chosen |
 | `Input`, `Textarea`, `Select` | Things you fill. `field` is hollow while empty and level once it holds something. `Select` is one tag: `<Select label="Model" options={…} bind:value />`, its pill showing the chosen option's label |
 | `index.ts` | The whole of what an app may use, imported as `import { Button, Field, Input } from '@epicenter/ui'`. Each part is one file named for it, such as `Button.svelte`; nothing here is imported by path |
@@ -859,6 +860,12 @@ merging a PR does not publish it.
   colour. That broke the rule that a dangerous action looks the same from
   first press to last. Refused: the grey hollow for every press, which
   reads as sinking only on a button that was already grey.
+- **Use links for destinations and ToggleGroup for a choice within a page.**
+  `SegmentedNav` uses the same hollow and selected fill. The current page
+  comes from the caller's route, so a nested page can keep its section lit
+  even when the link goes back to a remembered page. Native anchors preserve
+  Tab, copying a link and opening in another tab. There is no second selection
+  to synchronize with Back.
 - **A two-way switch is a hollow with the chosen side filled in it**
   (2026-12-06). Emails and Senders, Inbox and Archive: the `ToggleGroup` is
   a hollow 40 high, and the chosen side is a knob 32 high with 4 clear all

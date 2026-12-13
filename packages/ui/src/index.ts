@@ -53,6 +53,7 @@ export { default as Reply, type ReplyChip } from './Reply.svelte';
 export { default as Row } from './Row.svelte';
 export type { HashHref } from './route.js';
 export { route } from './route.svelte.js';
+export { default as SegmentedNav } from './SegmentedNav.svelte';
 export { default as Select } from './Select.svelte';
 export { default as Sidebar } from './Sidebar.svelte';
 export { default as SidebarButton } from './SidebarButton.svelte';
