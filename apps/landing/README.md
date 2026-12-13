@@ -58,6 +58,10 @@ homepage with the rest hidden. Remake it when the headline or the apps change.
 app and the old Whispering domains send people. The blog, logo, privacy and
 terms pages had no such reader, so they are gone; Git keeps them.
 
+**The light header uses the favicon.** Its black squircle keeps the white
+front disc visible against the page. The dark header and footer keep the
+freestanding mark.
+
 **The site opens light and remembers the switch.** It saves `light` or `dark`
 under `theme` in `localStorage`, and `theme-script.astro` sets `.dark` before the
 page paints. `mode-watcher`, which shadcn-svelte uses, lost because it ships a

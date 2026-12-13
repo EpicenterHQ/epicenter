@@ -1,10 +1,10 @@
 ---
-type Props = { size: number };
-const { size } = Astro.props;
+type Props = { size: number; header?: boolean };
+const { size, header } = Astro.props;
 ---
 
 <a href="/" class="brand">
-	<!-- The mark with nothing around it: the gray disc, and the page's ink in front. -->
+	{header && <img src="/favicon.svg" width={size} height={size} alt="" />}
 	<svg viewBox="70 70 260 260" width={size} height={size} aria-hidden="true">
 		<circle cx="170" cy="170" r="100" fill="var(--copy)" />
 		<circle cx="230" cy="230" r="100" fill="var(--foreground)" />
@@ -20,7 +20,15 @@ const { size } = Astro.props;
 		font-weight: 650;
 		letter-spacing: -0.03em;
 	}
+	img,
 	svg {
 		flex: none;
+	}
+	img + svg,
+	:global(.dark) img {
+		display: none;
+	}
+	:global(.dark) img + svg {
+		display: block;
 	}
 </style>
