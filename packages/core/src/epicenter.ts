@@ -38,11 +38,7 @@ export type App = {
 	readonly ui?: HTMLBundle;
 };
 
-/** Give each callable the same [app, action] key its browser client uses.
- * Register the returned app under that name. Reusing a definition in another
- * app gives it a separate key without changing the original function.
- */
-export function mount<const TName extends string, TApp extends App>(
+function mountApp<const TName extends string, TApp extends App>(
 	name: TName,
 	app: TApp,
 ) {
@@ -62,6 +58,56 @@ export function mount<const TName extends string, TApp extends App>(
 		};
 	};
 	return { ...app, actions };
+}
+
+type Apps = Record<string, App>;
+type Mounted<TApps extends Apps> = {
+	[K in keyof TApps & string]: ReturnType<typeof mountApp<K, TApps[K]>>;
+};
+
+/** Mount a group by its keys, optionally extending a previously mounted group.
+ * The first group's callables keep their identity. No group can replace a name.
+ */
+export function mount<const TApps extends Apps>(apps: TApps): Mounted<TApps>;
+export function mount<
+	const TBase extends Mounted<Apps>,
+	const TMore extends Apps,
+>(
+	base: TBase,
+	more: TMore & { [K in keyof TBase]?: never },
+): TBase & Mounted<TMore>;
+/** Mount a single app when its address is supplied separately. */
+export function mount<const TName extends string, TApp extends App>(
+	name: TName,
+	app: TApp,
+): ReturnType<typeof mountApp<TName, TApp>>;
+export function mount(first: string | Apps, second?: App | Apps) {
+	if (typeof first === 'string') return mountApp(first, second as App);
+	const base = second ? first : {};
+	const group = (second ?? first) as Apps;
+	return {
+		...base,
+		...Object.fromEntries(
+			Object.entries(group).map(([name, app]) => {
+				if (Object.hasOwn(base, name))
+					throw new Error(`Duplicate app: ${name}`);
+				return [name, mountApp(name, app)];
+			}),
+		),
+	};
+}
+
+type ScheduledInput<TInput> = keyof TInput extends never
+	? Record<string, never>
+	: TInput;
+
+/** Schedule exactly this mounted action. The input type comes from the action alone. */
+export function schedule<const TKey extends readonly [string, string], TInput>(
+	cron: string,
+	action: Action<TInput> & { readonly key: TKey },
+	input: ScheduledInput<NoInfer<TInput>>,
+) {
+	return { cron, action: action.key, input, target: action };
 }
 
 /** One scheduled call, with the input of its named action. */

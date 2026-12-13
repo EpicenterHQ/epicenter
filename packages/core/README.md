@@ -480,17 +480,29 @@ the book or remove the reference.
 
 ## Scheduled actions
 
-A home can name an action and its input on a cron schedule in `epicenter.ts`:
+Use the app key once. Mount the apps that supply actions first, then
+extend that map when another app needs those actions during construction.
 
 ```ts
-schedules: {
-  'morning-flights': {
-    cron: '0 8 * * *',
-    action: ['flights', 'daily'],
-    input: {},
+import { defineEpicenter, mount, schedule } from '@epicenter/core';
+
+const sources = mount({ flights: flights(data) });
+const apps = mount(sources, {
+  trips: trips({ search: sources.flights.actions.search }),
+});
+
+export default defineEpicenter({
+  apps,
+  schedules: {
+    'morning-flights': schedule('0 8 * * *', apps.flights.actions.daily, {}),
   },
-},
+});
 ```
+
+The action determines the input type. The home checks that the scheduled
+function is the same one under that address, including on copies with jobs
+disabled. Earlier `{ cron, action: ['flights', 'daily'], input: {} }`
+declarations continue to resolve by name.
 
 New projects validate every schedule on every copy. Run
 `epicenter serve --host` on the one computer responsible for them.
@@ -555,21 +567,23 @@ design taught each one must keep:
 
 ## Decisions
 
-- **A mounted action carries its address.** Use `const mail = mount('mail', createMail(...))`
-  when another app needs both a callable and its name. Register that same
-  object in `apps: { mail }`. Pass `mail.actions.search` to another app or
-  use `action: mail.actions.sync.key` in a schedule. The immutable pair
-  matches the browser key. Schedules resolve that address in the current
-  home. Serve checks the address against the registered app and action.
-  Giving the original function a name would let a second app overwrite
-  the first address. A global registry would mix separate homes and reloads.
-  Ordinary apps that need no references can still use plain definitions.
-
 These are the rules an agent or a contributor would most likely undo by
 mistake. Each says why, and names a tempting alternative that lost. Change
 a rule here in the same pull request as the code.
 
 ### The home
+
+- **App keys name mounted actions.** Mounting a map gives every action
+  its immutable browser key. Extending that map preserves existing functions
+  and refuses duplicate names. Bots needs names while the home is still
+  being constructed. A lookup after registration would require another
+  initialization step. Each mount wraps its own callables so the same
+  definition can run under two names.
+- **Check the scheduled function before keeping its address.** Two Mail
+  instances can have identical keys and different accounts. The schedule
+  helper keeps the function until validation. The scheduler keeps only the
+  address and serialized input. Inferring input at the helper call also
+  catches mistakes when several actions have similar inputs.
 
 - **A home is one program: `epicenter.ts` opens the data once and passes it
   to every app, and serve imports that one module.** Records belong to the

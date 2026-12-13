@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { Ok } from 'wellcrafted/result';
 import { defineAction } from './action.js';
 import { programOf } from './command/program.js';
-import { defineEpicenter, mount } from './epicenter.js';
+import { defineEpicenter, mount, schedule } from './epicenter.js';
 import { field } from './field.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'epicenter-program-'));
@@ -130,4 +130,55 @@ test('mount preserves the call and gives a shared definition a key per address',
 			morning: { cron, action: read.key, input: {} },
 		},
 	});
+});
+
+test('group keys name apps once and a schedule must refer to this home even on a non-host', () => {
+	const description = 'Inbox';
+	const search = defineAction({
+		description,
+		input: { term: field.text() },
+		run: ({ term }) => Ok(term),
+	});
+	const clear = defineAction({ description, input: {}, run: () => Ok(null) });
+	const inbox = { description, actions: { ...{ search }, 'clear-all': clear } };
+	const sources = mount({ personal: inbox });
+	const apps = mount(sources, { work: inbox });
+	expect(apps.personal.actions.search).toBe(sources.personal.actions.search);
+	expect(apps.work.actions.search).not.toBe(sources.personal.actions.search);
+	expect(() => {
+		// @ts-expect-error A second group cannot replace a previously mounted app.
+		mount(sources, { personal: inbox });
+	}).toThrow('Duplicate app');
+	// @ts-expect-error Only a mounted group may supply existing callables.
+	mount({ personal: inbox }, { work: inbox });
+	const cron = '0 8 * * *';
+	const clearAll = apps.work.actions['clear-all'];
+	const cleanup = schedule(cron, clearAll, {});
+	const key: readonly ['work', 'clear-all'] = cleanup.action;
+	expect(key).toEqual(['work', 'clear-all']);
+	const morning = schedule(cron, apps.personal.actions.search, {
+		term: 'hello',
+	});
+	const home = defineEpicenter({ apps, schedules: { cleanup, morning } });
+	expect(programOf(home, folder).problem).toBeUndefined();
+	// @ts-expect-error The required field cannot come from another action.
+	schedule(cron, apps.personal.actions.search, {});
+	// @ts-expect-error This action accepts no fields.
+	schedule(cron, clearAll, { term: 'hello' });
+	// @ts-expect-error An unmounted callable has no address.
+	schedule(cron, search, { term: 'hello' });
+	const other = mount({ personal: inbox });
+	const wrong = schedule(cron, other.personal.actions.search, {
+		term: 'hello',
+	});
+	for (const runSharedJobs of [true, false]) {
+		const program = defineEpicenter({
+			apps,
+			schedules: { wrong },
+			installation: { runSharedJobs },
+		});
+		expect(programOf(program, folder).problem).toContain(
+			'not the registered personal.search',
+		);
+	}
 });

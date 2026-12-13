@@ -49,6 +49,10 @@ export function compileSchedules(
 		const check = run && program.inputChecks.get(run);
 		if (!run || !check)
 			return problem(`there is no action ${appName} ${actionName}`);
+		if (Object.hasOwn(definition, 'target') && definition.target !== run)
+			return problem(
+				`the scheduled action is not the registered ${appName}.${actionName}`,
+			);
 		if (!isPlainObject(input)) return problem('input must be one JSON object');
 		let inputJson: string;
 		try {
