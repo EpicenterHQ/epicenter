@@ -33,22 +33,23 @@ import {
 	statusFailed,
 } from '../call.js';
 import { isName } from '../name.js';
-import { findHome, type Home } from './home.js';
+import { findHome, type Home, isPort } from './home.js';
 import { printAnswer, writeErr } from './output.js';
 
 const HELP = `epicenter                          every app in this home
 epicenter <app>                    what an app can do
 epicenter <app> <action> [<input>] run an action; the input is one JSON object
-epicenter serve                    run the home: import epicenter.ts and listen
+epicenter serve [--host]           serve locally; --host enables shared jobs
 epicenter serve restart            ask the running serve to check its code and restart
-epicenter serve check              say whether the home's code loads; start nothing
-epicenter build [<app>]            build every app's UI, or one app's, with Vite
+epicenter serve check [--host]     check the selected startup mode; start nothing
+epicenter build [--host] [<app>]   build every app's UI, or one app's, with Vite
 epicenter --version
 
-The home is the nearest folder at or above this one whose package.json has
-an "epicenter" key, such as "epicenter": { "port": 4747 }. serve listens on
-127.0.0.1 at that port and reads no .env; every other command asks it, and
-only serve, serve check and build run app code. After changing code, run
+Run inside a project with epicenter.ts. The local port defaults to 4747.
+Put --port <number> before the command to override it, including on clients.
+Existing package.json markers still supply the port and legacy schedules.
+--host keeps the listener on 127.0.0.1. It does not expose a network port.
+Serve reads no .env. Only serve, serve check and build import your apps.
 epicenter serve restart: serve restarts only if the changed code loads.
 After changing a UI, run epicenter build <app>; serve shows the new build
 without a restart. Building needs vite in the home's package.json, and
@@ -244,31 +245,52 @@ export async function restartServe(
 
 /** Run the command `words` and give its answer, which `runCli` prints. */
 async function runCommand(words: string[]): Promise<Answer> {
+	let port: number | undefined;
+	if (words[0] === '--port') {
+		if (!/^\d+$/.test(words[1] ?? '') || !isPort(Number(words[1])))
+			return usage('--port needs a whole number from 1 to 65535');
+		port = Number(words[1]);
+		words = words.slice(2);
+	}
 	const [app, action, input, ...extra] = words;
-	if (app === 'serve') {
-		if (
-			input !== undefined ||
-			(action !== undefined && action !== 'restart' && action !== 'check')
-		)
-			return usage('Usage: epicenter serve [restart | check]');
+	if (app === 'serve' || app === 'build') {
+		const args = words.slice(1);
+		const host = args.includes('--host');
+		if (host) args.splice(args.indexOf('--host'), 1);
+		const [subcommand] = args;
+		if (app === 'serve') {
+			if (
+				args.length > 1 ||
+				(subcommand !== undefined &&
+					subcommand !== 'check' &&
+					(subcommand !== 'restart' || host))
+			)
+				return usage(
+					'Usage: epicenter serve [check] [--host] or epicenter serve restart',
+				);
+		} else if (
+			args.length > 1 ||
+			(subcommand !== undefined && !isName(subcommand))
+		) {
+			return usage('Usage: epicenter build [--host] [<app>]');
+		}
 		const { data: home, error } = findHome();
 		if (error) return Err(error);
-		if (action === 'restart') return restartServe(home);
-		if (action === 'check') {
+		if (port !== undefined) home.port = port;
+		if (app === 'build') {
+			const { buildHome } = await import('./build.js');
+			return buildHome(home, subcommand, host);
+		}
+		if (subcommand === 'restart') return restartServe(home);
+		if (subcommand === 'check') {
 			const { checkHome } = await import('./restart.js');
-			return checkHome(home);
+			return checkHome(home, host);
 		}
 		const { serveHome } = await import('./serve.js');
-		return serveHome(home);
+		return serveHome(home, host);
 	}
-	if (app === 'build') {
-		if (input !== undefined || (action !== undefined && !isName(action)))
-			return usage('Usage: epicenter build [<app>]');
-		const { data: home, error } = findHome();
-		if (error) return Err(error);
-		const { buildHome } = await import('./build.js');
-		return buildHome(home, action);
-	}
+	const flag = words.find((word) => word.startsWith('-'));
+	if (flag) return usage(`${flag} is not an option here`);
 	if (app !== undefined && !isName(app))
 		return usage(`${JSON.stringify(app)} is not an app's name`, 'epicenter');
 	if (action !== undefined && !isName(action))
@@ -283,6 +305,7 @@ async function runCommand(words: string[]): Promise<Answer> {
 		);
 	const { data: home, error } = findHome();
 	if (error) return Err(error);
+	if (port !== undefined) home.port = port;
 	if (app !== undefined && action !== undefined) {
 		const { url, headers } = serveOf(home);
 		// Serve reads and checks the input, as typed. Each update is one line
@@ -310,11 +333,6 @@ export async function runCli(argv: string[]) {
 		return printAnswer(Ok(HELP));
 	if (argv.length === 1 && (argv[0] === '--version' || argv[0] === '-V'))
 		return printAnswer(Ok(`epicenter ${packageJson.version}`));
-	const flag = argv.find((word) => word.startsWith('-'));
-	if (flag)
-		return printAnswer(
-			usage(`${flag} is not an option; the options are --help and --version`),
-		);
 	// A throw may come after serve was asked, so the command cannot say
 	// whether the action ran: Unreachable, never NotStarted, which a script
 	// may retry.

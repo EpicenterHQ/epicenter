@@ -11,7 +11,12 @@
 		},
 		"packages/core": {
 			// Published exports point at dist/; audit the source entry points.
-			"entry": ["src/index.ts", "src/browser.ts", "src/**/*.test.ts"]
+			"entry": [
+				"src/index.ts",
+				"src/browser.ts",
+				"src/**/*.test.ts",
+				"starter/epicenter.ts"
+			]
 		},
 		"apps/whispering": {
 			// Generated from Rust (`src-tauri/src/recordings.rs`): Specta exports a

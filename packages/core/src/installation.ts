@@ -12,11 +12,20 @@ const settings = Type.Object(
 	{ additionalProperties: false },
 );
 
+export type Runtime = {
+	/** This process may run shared schedules and provide host-only resources. */
+	hosting: boolean;
+};
+
 /** Read once at startup. A fresh clone needs no file and runs no shared jobs. */
 export function readInstallation(home: string): Installation {
+	return localInstallation(home) ?? { runSharedJobs: false };
+}
+
+export function localInstallation(home: string): Installation | undefined {
 	const path = join(home, '.epicenter/installation.json');
 	const bytes = readBytes(path);
-	if (bytes === undefined) return { runSharedJobs: false };
+	if (bytes === undefined) return undefined;
 	const value = parseJson(new TextDecoder().decode(bytes));
 	if (value === undefined) throw new Error(`${path} must contain valid JSON`);
 	if (!Value.Check(settings, value)) {

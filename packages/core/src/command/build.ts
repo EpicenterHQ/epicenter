@@ -193,9 +193,13 @@ export async function buildApps(
  * and build its UIs. Exits 0 when every UI built, 2 when nothing could start
  * (the program did not load, no such app, no Vite), and 1 when one failed.
  */
-export async function buildHome(home: Home, only?: string): Promise<never> {
+export async function buildHome(
+	home: Home,
+	only?: string,
+	host = false,
+): Promise<never> {
 	process.chdir(home.folder);
-	const { apps, problem } = await loadProgram(home.folder);
+	const { apps, problem } = await loadProgram(home, host);
 	let answer: Answer;
 	if (problem !== undefined)
 		answer = ActionError.NotStarted({ message: problem });

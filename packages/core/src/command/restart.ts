@@ -229,9 +229,9 @@ export async function checkProgram(
  * the process is orphaned. The exit is forced, since an app may leave a
  * timer running.
  */
-export async function checkHome(home: Home): Promise<never> {
+export async function checkHome(home: Home, host = false): Promise<never> {
 	process.chdir(home.folder);
-	const { apps, problem } = await loadProgram(home.folder);
+	const { apps, problem } = await loadProgram(home, host);
 	const count = Object.keys(apps).length;
 	const code = printAnswer(
 		problem === undefined

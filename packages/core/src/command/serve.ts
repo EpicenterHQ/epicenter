@@ -683,7 +683,7 @@ function sandboxed(response: Response) {
  * app down at once. It asks nothing of running work, which a power cut
  * would stop the same way.
  */
-export async function serveHome(home: Home): Promise<Answer> {
+export async function serveHome(home: Home, host = false): Promise<Answer> {
 	const { error: unmoved } = trySync({
 		try: () => process.chdir(home.folder),
 		catch: (cause) =>
@@ -732,7 +732,7 @@ export async function serveHome(home: Home): Promise<Answer> {
 			ActionError.NotStarted({
 				message:
 					(cause as NodeJS.ErrnoException | undefined)?.code === 'EADDRINUSE'
-						? `Port ${home.port} is in use. If that is not this home's serve, set another port in ${home.folder}/package.json.`
+						? `Port ${home.port} is in use. If that is not this home's serve, use --port <number> before the command.`
 						: `serve could not listen on ${LOOPBACK}:${home.port}: ${extractErrorMessage(cause)}`,
 			}),
 	});
@@ -808,7 +808,7 @@ export async function serveHome(home: Home): Promise<Answer> {
 	process.once('SIGTERM', stop);
 	try {
 		const program = await Promise.race([
-			loadProgram(home.folder),
+			loadProgram(home, host),
 			stopping.promise,
 		]);
 		if (program) {

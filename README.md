@@ -140,6 +140,10 @@ actions your page does.
 
 ## Set it up
 
+For a project using Core from this checkout, try the [one-file reading
+list](packages/core/starter/README.md). It uses an ordinary Bun package.
+The instructions below keep the package marker for the published CLI.
+
 The developer preview runs on macOS and Linux with [Bun](https://bun.sh) and
 Git.
 

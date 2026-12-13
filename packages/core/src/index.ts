@@ -20,6 +20,10 @@ export {
 export { replaceFile } from './disk.js';
 export { type App, defineEpicenter, type Epicenter } from './epicenter.js';
 export { field } from './field.js';
-export { type Installation, readInstallation } from './installation.js';
+export {
+	type Installation,
+	type Runtime,
+	readInstallation,
+} from './installation.js';
 export { type MarkdownFile, readMarkdown } from './markdown.js';
 export { localDay, localTime, timeId } from './time.js';

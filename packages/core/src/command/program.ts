@@ -22,8 +22,10 @@ import { extractErrorMessage } from 'wellcrafted/error';
 import { Err, tryAsync, trySync } from 'wellcrafted/result';
 import type { Action } from '../action.js';
 import type { App, Epicenter } from '../epicenter.js';
+import { localInstallation } from '../installation.js';
 import { isPlainObject } from '../json.js';
 import { isName, NAME_RULE } from '../name.js';
+import type { Home } from './home.js';
 import { compileSchedules, type Schedule } from './schedules.js';
 
 /** The home's program as serve answers from it. */
@@ -47,18 +49,33 @@ const refused = (problem: string): Program => ({
 });
 
 /** Import `<folder>/epicenter.ts`. Never throws. */
-export async function loadProgram(folder: string): Promise<Program> {
+export async function loadProgram(
+	{ folder, legacySchedules }: Home,
+	host = false,
+): Promise<Program> {
 	// Paths inside the home read the same on every computer.
 	const fromHome = (message: string) =>
 		message.replaceAll(`${folder}${sep}`, '');
-	const { data: module, error } = await tryAsync({
-		try: (): Promise<{ default?: unknown }> =>
-			import(pathToFileURL(join(folder, 'epicenter.ts')).href),
+	const { data: loaded, error } = await tryAsync({
+		try: async () => {
+			const installation = localInstallation(folder);
+			const hosting = host || installation?.runSharedJobs === true;
+			const definition: unknown = (
+				await import(pathToFileURL(join(folder, 'epicenter.ts')).href)
+			).default;
+			if (typeof definition === 'function') {
+				return { exported: await definition({ hosting }), active: hosting };
+			}
+			return {
+				exported: definition,
+				active: hosting || (installation === undefined && legacySchedules),
+			};
+		},
 		catch: (cause) =>
 			Err(`epicenter.ts did not load: ${fromHome(extractErrorMessage(cause))}`),
 	});
 	if (error !== null) return refused(error);
-	return programOf(module.default, folder);
+	return programOf(loaded.exported, folder, loaded.active === true);
 }
 
 /**
@@ -137,7 +154,11 @@ function uiProblem(name: string, ui: unknown, home: string) {
  * whose folder is the home `home` or holds its records. An MCP tool is
  * `<app>_<action>`, so a name with `_` would be read wrongly.
  */
-export function programOf(exported: unknown, home: string): Program {
+export function programOf(
+	exported: unknown,
+	home: string,
+	runSchedules = true,
+): Program {
 	const apps = isPlainObject(exported) ? exported.apps : undefined;
 	if (!isPlainObject(apps))
 		return refused(
@@ -195,5 +216,7 @@ export function programOf(exported: unknown, home: string): Program {
 	if (declared === undefined) return program;
 	const schedules = compileSchedules(program, declared);
 	if (typeof schedules === 'string') return refused(schedules);
-	return active === undefined ? program : { ...program, schedules };
+	return !runSchedules || active === undefined
+		? program
+		: { ...program, schedules };
 }

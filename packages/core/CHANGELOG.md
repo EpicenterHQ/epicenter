@@ -21,6 +21,14 @@ tagged `@epicenter/core@<version>` at the commit it was packed from.
 
 **Added**
 
+- A plain Bun project with `epicenter.ts` works without a package marker.
+  Use `--port` before a command to override the local port. Discovery
+  stops at the nearest Git root.
+- On new projects `serve --host` enables schedules. A function exported
+  from `epicenter.ts` receives `{ hosting }`. Check and build support
+  `--host`, and restart keeps the exact launch mode. Existing package
+  markers, static programs and local installation settings remain supported.
+
 - Pass `installation: readInstallation(import.meta.dir)` to `defineEpicenter`
   to validate schedules everywhere and run them only where the local
   `.epicenter/installation.json` enables `runSharedJobs`.

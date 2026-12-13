@@ -11,9 +11,14 @@ keeps are under [Decisions](#decisions).
 
 ## A home
 
+[Start with a reading list](starter/README.md) to try a one-file project.
+The command walks up to `epicenter.ts` within the current Git repository.
+Keep the entry point in a trusted code folder. A command can find the home
+without loading any application code.
+
 ```txt
 ~/Epicenter/
-  package.json     "epicenter": { "port": 4747 }; this key marks the home
+  package.json     ordinary Bun dependencies, scripts and exports
   epicenter.ts     the program serve imports
   data/            record files, exports and attachments
   apps/            code only: each app is a function epicenter.ts calls
@@ -173,15 +178,17 @@ must not call through MCP, such as one that sends as you.
 epicenter                            every app in this home
 epicenter <app>                      what an app can do
 epicenter <app> <action> [<input>]   run an action; the input is one JSON object
-epicenter serve                      run the home
+epicenter serve [--host]             run locally, optionally hosting shared work
 epicenter serve restart              ask the running serve to check its code and restart
-epicenter serve check                say whether the home's code loads; start nothing
-epicenter build [<app>]              build every app's UI, or one app's, with Vite
+epicenter serve check [--host]       validate the chosen startup mode without running jobs
+epicenter build [--host] [<app>]     build every app's UI, or one app's, with Vite
 ```
 
 `epicenter serve` works from any folder in the home, like every other
 command: it moves to the home's folder, imports `epicenter.ts` once, and
-listens on 127.0.0.1 at the marker's port. It reads no `.env`. A variable
+listens on 127.0.0.1, port 4747 by default. To use another port, put
+`--port 5180` before the command on both the server and the client. The
+folder check still prevents a command from acting on a different home. It reads no `.env`. A variable
 from the shell or a service job still arrives in `process.env`; a home keeps
 its secrets where it chooses, such as a file under `.epicenter/` that its
 own code reads. Every other command asks serve and runs no app code, except
@@ -382,18 +389,44 @@ schedules: {
 },
 ```
 
-To share the definition across computers while running jobs on one, pass
-`installation: readInstallation(import.meta.dir)` to `defineEpicenter`.
-On the chosen computer, put `{ "runSharedJobs": true }` in
-`.epicenter/installation.json` and restart serve. A missing file or key
-leaves schedules inactive. Invalid settings fail `epicenter serve check`.
-Every copy validates the same cron expressions, actions and inputs.
-Only active schedules appear with a next run. Without the `installation`
-option, serve runs the declared schedules as before.
+New projects validate every schedule on every copy. Run
+`epicenter serve --host` on the one computer responsible for them.
+Plain `serve` on a fresh copy keeps schedules inactive. Only active
+schedules have a next run. Both modes bind to loopback. A host flag
+does not change network access or prevent a second computer from
+starting jobs. Stop the first host before transferring responsibility.
 
-The setting is local. Stop the old scheduler before enabling another.
-An action called directly still runs, so a publisher must check permission
-inside the action as well.
+Most homes can export `defineEpicenter({ apps, schedules })` directly.
+If an action needs a host-only resource, export a function instead.
+Core calls it once at startup, on a build and during a check. For example,
+pass a publisher only to a host's Backup app.
+
+```ts
+import { defineEpicenter, type Runtime } from '@epicenter/core';
+
+export default function home({ hosting }: Runtime) {
+  return defineEpicenter({
+    apps: { backup: backup(hosting ? publisher : undefined) },
+  });
+}
+```
+
+The action must refuse a direct call without its publisher. Constructing
+apps must leave stores closed until first use. Use `serve check --host`
+and `build --host` to validate and build the host variant. Restart checks
+and resumes the same mode. A page can use `connect<typeof home>()` with
+either export.
+
+**Compatibility.** A legacy `package.json` with `"epicenter": {"port": 4747}`
+still selects the home and port. An existing object export there keeps
+its schedules active by default. A function export always uses the new
+default. An existing `.epicenter/installation.json` with
+`{"runSharedJobs": true}` still opts this checkout into hosting on plain
+`serve`. A file with false or an omitted key disables that fallback.
+Invalid settings stop startup. An explicit `--host` opts in for that run.
+Existing definitions that explicitly pass `installation` to
+`defineEpicenter` can suppress their own schedules too. Remove that argument
+when moving responsibility to the launcher.
 
 Use Bun 1.4 or later for the cron parser's local-time behavior. Serve validates
 the target, input and cron when it loads the home. An occurrence must be after
@@ -430,24 +463,19 @@ a rule here in the same pull request as the code.
   home, not to an app, so a file with no app or with two still has a place.
   Refused: records under each app; apps discovered from `apps/`; each app
   declaring the keys it writes and serve refusing two writers.
-- **The command finds its home by walking up to the nearest `package.json`
-  with an `"epicenter"` key; serve finds it the same way, moves to that
-  folder and reads no `.env`.** A command run in an unrelated project must
-  not act on a home silently. Bun reads `.env` only from the folder a
-  process starts in and never lets it replace a variable already set, so a
-  serve that read one was tied to its start folder and kept stale values
-  across a restart. The bin's shebang passes `--no-env-file`; serve cannot
-  check for it, since Bun has read `.env` before any of serve's code runs,
-  so whoever starts serve as `bun <bin> serve` passes the flag.
-  Refused: reading the home's `.env`, and refusing to start outside the
-  home's folder so that Bun found it; an `EPICENTER_ROOT` variable;
-  `~/Epicenter` as a default.
-- **A home can opt into installation-managed schedules.** Read the local
-  setting once when composing the home. Only runnable calls go in
-  `schedules`, so an older launcher cannot start them on a passive clone.
-  Core validates inactive declarations too. Omitting them entirely hid
-  broken targets until the publishing computer loaded the change.
-  Existing homes can upgrade without a new settings file.
+- **The entry point identifies the project.** A second declaration in
+  `package.json` used to repeat the same fact. Check each directory for a
+  legacy marker or an entry file, including the Git root. Stop at a nested
+  repository, a malformed marker or a broken manifest so a command cannot
+  fall through to another project's server. Read no app code for ordinary
+  CLI calls. The launcher passes `--no-env-file` so starting in a subfolder
+  cannot select different secrets.
+- **The process chooses hosting.** Validate all scheduled calls before
+  deciding which ones run. New homes default to local operation. Existing
+  package-marked object exports keep their old default so upgrading the
+  library cannot silently stop their schedules. A function receives the
+  same hosting decision as the scheduler. Reading the command line in each
+  app would make builds, restart checks and direct calls disagree.
 - **`.epicenter/` is the one folder Epicenter owns in a home. It is private
   and carries its own `.gitignore`. Builds of UIs live in `.epicenter/ui/`.**
   The name says whose it is, where `local/` did not, since every folder in a

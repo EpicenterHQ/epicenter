@@ -419,3 +419,92 @@ test('a check that hangs is killed with the processes it started', async () => {
 	});
 	await waitFor('the child to end', () => (exists(child) ? undefined : true));
 });
+
+test('the host flag and explicit port survive validation and restart on a plain project', async () => {
+	const { home, url, epicenter, listing, start } = await makeHome(`
+		import { defineAction, defineEpicenter, Ok } from '@epicenter/core';
+		export default function project({ hosting }) {
+			if (!hosting) throw Error("expected the host during preflight");
+			const status = defineAction({ description: 'Which mode', input: {}, run: () => Ok({ hosting }) });
+			return defineEpicenter({ apps: { probe: { description: 'Probe', actions: { status } } },
+				schedules: { check: { cron: '0 8 * * *', action: ['probe','status'], input: {} } }
+			});
+		}
+	`);
+	await writeFile(join(home, 'package.json'), '{"private":true}');
+	const port = ['--port', new URL(url).port];
+	expect((await epicenter(...port, 'serve', 'check')).code).toBe(2);
+	expect((await epicenter(...port, 'serve', 'check', '--host')).code).toBe(0);
+	expect(existsSync(join(home, '.epicenter'))).toBe(false);
+	await start({ command: [bin, ...port, 'serve', '--host'] });
+	expect((await waitFor('the listing', listing)).schedules?.[0]?.name).toBe(
+		'check',
+	);
+	const restart = await epicenter(...port, 'serve', 'restart');
+	expect(restart.code, restart.stderr).toBe(0);
+	const status = await epicenter(...port, 'probe', 'status');
+	expect(status.code, status.stderr).toBe(0);
+	expect(JSON.parse(status.stdout)).toEqual({ hosting: true });
+	expect((await listing())?.schedules?.[0]?.name).toBe('check');
+});
+
+test('plain projects check schedules even when a local server has none active', async () => {
+	const { home, url, epicenter, listing, start } = await makeHome(`
+		import { defineAction, defineEpicenter, Ok } from '@epicenter/core';
+		const status = defineAction({ description: 'Status', input: {}, run: () => Ok({}) });
+		export default defineEpicenter({ apps: { probe: { description: 'Probe', actions: { status } } },
+			schedules: { check: { cron: '0 8 * * *', action: ['probe','status'], input: {} } }
+		});
+	`);
+	await writeFile(join(home, 'package.json'), '{}');
+	const port = ['--port', new URL(url).port];
+	await start({ command: [bin, ...port, 'serve'] });
+	const local = await waitFor('the listing', listing);
+	expect(local.problem).toBeUndefined();
+	expect(local.schedules ?? []).toEqual([]);
+	const entry = join(home, 'epicenter.ts');
+	await writeFile(
+		entry,
+		(await Bun.file(entry).text()).replace(
+			"'probe','status'",
+			"'probe','missing'",
+		),
+	);
+	const result = await epicenter(...port, 'serve', 'check');
+	expect(result.code).toBe(2);
+	expect(result.stderr).toContain('schedules.check');
+	for (const args of [
+		['serve', '--host', 'restart'],
+		['serve', '--host', '--host'],
+		['--port', '0', 'serve', 'check'],
+		['--port', '65536', 'serve', 'check'],
+		['--port', '1.5', 'serve', 'check'],
+	]) {
+		expect((await epicenter(...args)).code).toBe(2);
+	}
+});
+
+test('the one-file reading list works from a plain project with no package marker', async () => {
+	const source = await Bun.file(
+		join(library, 'starter', 'epicenter.ts'),
+	).text();
+	const { home, url, epicenter, start } = await makeHome(source);
+	await writeFile(
+		join(home, 'package.json'),
+		'{"type":"module","private":true}',
+	);
+	const port = ['--port', new URL(url).port];
+	await start({ command: [bin, ...port, 'serve'] });
+	const add = await epicenter(
+		...port,
+		'books',
+		'add',
+		'{"title":"Middlemarch"}',
+	);
+	expect(add.code, add.stderr).toBe(0);
+	const list = await epicenter(...port, 'books', 'list');
+	expect(list.code, list.stderr).toBe(0);
+	expect(JSON.parse(list.stdout)).toMatchObject([
+		{ body: 'Middlemarch', finished: false },
+	]);
+});

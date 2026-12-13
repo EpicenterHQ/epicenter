@@ -63,7 +63,7 @@ export default {
 		await mkdir(join(folder, 'node_modules'));
 		await symlink(VITE, join(folder, 'node_modules', 'vite'));
 	}
-	const { apps, problem } = await loadProgram(folder);
+	const { apps, problem } = await loadProgram({ folder, port: 4747 });
 	expect(problem).toBeUndefined();
 	/** Each app's report, in order: `built`, or Vite's error. */
 	const reports: [string, string][] = [];
