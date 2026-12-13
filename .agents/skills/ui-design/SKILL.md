@@ -19,6 +19,11 @@ due," and let the user correct it. That line decides the screen; the parts
 only carry it out. A change that leaves the screen's purpose as it was,
 such as a new field, needs no line: build it.
 
+When a screen brings someone back to older work, try the return journey
+in the [art direction](../../../docs/art-direction.md). Can a writer follow
+a quote to the right moment in a recording and get back to the sentence
+she was editing? Check what the screen remembers when she returns.
+
 ## Compose it from the shared parts
 
 The parts are `@epicenter/ui`. Its README says what each part is for and
