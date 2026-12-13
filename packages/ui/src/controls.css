@@ -1532,6 +1532,37 @@
 		background: var(--selected);
 	}
 
+	.expandable {
+		border: 1px solid transparent;
+		border-radius: var(--radius);
+		min-width: 0;
+	}
+	.expandable[data-open] {
+		border-color: var(--border);
+		overflow: clip;
+	}
+	.expandable-head {
+		display: flex;
+		align-items: center;
+	}
+	.expandable[data-open] > .expandable-head {
+		border-bottom: 1px solid var(--border);
+	}
+	.expandable-end:not(:empty) {
+		padding: 4px 8px 4px 0;
+	}
+	.expandable-toggle {
+		min-height: var(--control-height);
+		border-radius: calc(var(--radius) - 1px);
+	}
+	.expandable-toggle[aria-expanded="true"] {
+		border-end-start-radius: 0;
+		border-end-end-radius: 0;
+	}
+	.expandable-toggle:focus-visible {
+		outline-offset: -3px;
+	}
+
 	/* A section that opens: a bare 40 button whose arrow turns. */
 	/* The summary's 12 of padding, for its hover fill, hangs outside the column, so the arrow and the body
 	   line up with the text above and below. A Disclosure sits inside 12 or more of padding, so the fill
@@ -1558,6 +1589,7 @@
 		height: 16px;
 		transition: transform 0.15s;
 	}
+	.expandable-toggle[aria-expanded="true"] > .disclosure-arrow,
 	.disclosure[open] > .disclosure-summary .disclosure-arrow {
 		transform: rotate(90deg);
 	}

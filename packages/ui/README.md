@@ -31,6 +31,7 @@ with it.
 | `createPicker` | Filter items and keep a cursor on one result while focus stays in the search field. |
 | `keyboard.ts`, `keyboard.svelte.ts` | Centralized Vim-inspired keyboard layer stack (active overlay scope, then `transient` > typing > `view` > `screen`) with one flat key-string syntax (`'e'`, `'g n'`, `'⌘K'`, `'Esc'`) and built-in Vim scrolling (`d`, `u`, `g g`, `Shift+G`). `Dialog`, `Popover`, `Select` and mobile `Sidebar` activate overlay scopes; `Button`/`IconButton`/`Input` wire their `shortcut` prop directly; `Head`/`Page` wire `back` to `Esc`; `Reply` owns `1–9` chips and `i`; `List` owns `x`/`Esc` ticking; `Feed` owns `j`/`k`/`Enter`; `offerUndo` owns `z`; `useKeyboard` registers headless screen shortcuts |
 | `Avatar`, `Tag` | Small pieces. `<Avatar name={…} src={…} />` is a disc with a picture or a letter. `Tag` is a small filled label, and the pill in a row's corner |
+| `ExpandableSection` | A heading that opens a framed section. Give it `title`, optional `detail` (each text or an inline snippet), a separate `end` snippet for an action and the body as children. `bind:open` is optional and defaults to false. |
 | `State`, `Spinner`, `Disclosure` | Screen parts. `State` is loading, empty, warning or failed, as a line or a whole pane; `Disclosure` is a section that opens |
 | `type-title`, `type-heading`, `type-body`, `type-meta` | The four kinds of text, in `controls.css`, with `group-label` as a fifth |
 | `Toaster`, `undo.ts` | The toasts: `Toaster`, which an app mounts once (defaulting to `position="bottom-center"` and `calc(var(--safe-bottom, env(safe-area-inset-bottom)) + 16px)` bottom offset), and `offerUndo`, the message a deletion shows with its Undo |
@@ -157,6 +158,16 @@ UIs, then publish that same file under the core release rules. Packing or
 merging a PR does not publish it.
 
 ## Decisions
+
+- **ExpandableSection mounts its body only while open.** A closed table
+  must release its keyboard shortcuts. Keep selections and drafts in the
+  caller if they must survive closing. The title is a button with its own
+  keyboard focus ring. The action beside it works without toggling the
+  section. If a focused control disappears, focus returns to the title
+  unless it has moved elsewhere. A List would retain a cursor on the
+  heading after a click. Tab moves between headings, arrows within a
+  table. Use native Disclosure for inline details that should stay mounted.
+  Static headings remain Head or ListLabel.
 
 - **Dialog fits the visible window.** An on-screen keyboard can shrink or
   shift the visual viewport while the page keeps its height. At normal zoom

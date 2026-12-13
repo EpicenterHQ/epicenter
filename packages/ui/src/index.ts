@@ -14,6 +14,7 @@ export { default as ConfirmDialog } from './ConfirmDialog.svelte';
 export { type Confirmation, confirm } from './confirm.svelte.js';
 export { default as Dialog } from './Dialog.svelte';
 export { default as Disclosure } from './Disclosure.svelte';
+export { default as ExpandableSection } from './ExpandableSection.svelte';
 export { default as Feed } from './Feed.svelte';
 export { default as Field } from './Field.svelte';
 export { default as Gist } from './Gist.svelte';
