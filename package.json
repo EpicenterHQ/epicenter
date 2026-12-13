@@ -3,9 +3,12 @@
 	"type": "module",
 	"private": true,
 	"version": "7.11.0",
-	"description": "Where one person's software lives: small apps as folders of plain files, run by the epicenter command on a computer you control.",
+	"description": "Build and run personal apps in TypeScript on your own computer.",
 	"keywords": [
-		"local-first",
+		"personal-software",
+		"typescript",
+		"bun",
+		"mcp",
 		"markdown",
 		"open-source",
 		"self-hosted"

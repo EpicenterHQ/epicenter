@@ -3,7 +3,10 @@ import Brand from './brand.astro';
 ---
 
 <footer class="wrap">
-	<Brand size={24} />
+	<div>
+		<Brand size={24} />
+		<p>Where one person’s software lives.</p>
+	</div>
 	<nav aria-label="Footer navigation">
 		<a href="/whispering/">Whispering</a>
 		<a href="https://github.com/EpicenterHQ/epicenter">GitHub</a>
@@ -18,9 +21,14 @@ import Brand from './brand.astro';
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
-		gap: 8px 12px;
+		gap: 16px 12px;
 		min-height: 72px;
 		padding-block: 16px;
+	}
+	p {
+		margin-top: 6px;
+		color: var(--muted-foreground);
+		font-size: 14px;
 	}
 	nav {
 		display: flex;
