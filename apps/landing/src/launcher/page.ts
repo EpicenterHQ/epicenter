@@ -22,6 +22,20 @@ function start(win: HTMLElement) {
 	const footText = need('[data-foot]');
 	const seeFiles = need('[data-see]');
 	const s = initial();
+	const launcher = document.getElementById('apps');
+	const demo = win.parentElement;
+	const opening = launcher?.parentElement;
+	if (!launcher || !demo || !opening) return;
+	// Close the space below the icons as the visitor enters the demo.
+	const positionWindow = () => {
+		const gap =
+			opening.getBoundingClientRect().bottom -
+			launcher.getBoundingClientRect().bottom;
+		demo.style.marginTop = -Math.min(gap, Math.max(0, scrollY) / 2) + 'px';
+	};
+	positionWindow();
+	window.addEventListener('scroll', positionWindow, { passive: true });
+	window.addEventListener('resize', positionWindow);
 	let cur: AppName = 'tasks';
 	let face: Face = 'app';
 	const pane = (a: AppName, f: Face) =>
@@ -99,8 +113,11 @@ function start(win: HTMLElement) {
 		);
 		if (!t) return;
 		if (t.dataset.open) {
+			const entering = launcher.getBoundingClientRect().top > innerHeight / 3;
 			cur = t.dataset.open as AppName;
+			if (entering) face = 'app';
 			show(true);
+			if (entering) launcher.scrollIntoView({ block: 'start' });
 		} else if (t.dataset.face) {
 			face = t.dataset.face as Face;
 			show(true);

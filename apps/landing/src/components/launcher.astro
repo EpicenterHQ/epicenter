@@ -20,31 +20,36 @@ const panes = APP_NAMES.flatMap((name) => [
 ]);
 ---
 
-<section class="wrap launcher" aria-labelledby="launcher-label">
-	<h2 class="launcher-label" id="launcher-label">
-		Five small apps. Here is every action each one has.
-	</h2>
-	{/* biome-ignore lint/a11y/useSemanticElements: a fieldset would bring a form's frame to five app icons */}
-	<div class="dock" role="group" aria-label="Open an app" data-arrows>
-		{APP_NAMES.map((name) => (
-			<button
-				type="button"
-				class="tile"
-				data-open={name}
-				aria-pressed={name === 'tasks' ? 'true' : 'false'}
-			>
-				<img
-					class="icon"
-					src={`/apps/${name}.svg`}
-					alt=""
-					width="56"
-					height="56"
+<div class="hero-frame">
+	<slot />
+	<section id="apps" class="wrap launcher" aria-labelledby="launcher-label">
+		<h2 class="launcher-label" id="launcher-label">
+			Try an app. See its code and the files it writes.
+		</h2>
+		{/* biome-ignore lint/a11y/useSemanticElements: a fieldset would bring a form's frame to five app icons */}
+		<div class="dock" role="group" aria-label="Open an app" data-arrows>
+			{APP_NAMES.map((name) => (
+				<button
+					type="button"
+					class="tile"
+					data-open={name}
+					aria-pressed={name === 'tasks' ? 'true' : 'false'}
 				>
-				<span class="tile-name">{tileName[name]}</span>
-				<span class="tile-lines">{code[name].total} lines</span>
-			</button>
-		))}
-	</div>
+					<img
+						class="icon"
+						src={`/apps/${name}.svg`}
+						alt=""
+						width="56"
+						height="56"
+					>
+					<span class="tile-name">{tileName[name]}</span>
+					<span class="tile-lines">{code[name].total} lines</span>
+				</button>
+			))}
+		</div>
+	</section>
+</div>
+<section class="wrap demo" aria-label="Interactive sample apps">
 	<div class="win" data-skin="tasks">
 		<div class="win-bar">
 			<span class="win-where mono">127.0.0.1:4747/apps/tasks/</span>
@@ -54,42 +59,22 @@ const panes = APP_NAMES.flatMap((name) => [
 				aria-label="What to show"
 				data-arrows
 			>
-				{/* biome-ignore lint/a11y/useSemanticElements: the groove is three buttons, as the apps' own switch is */}
-				<button
-					type="button"
-					class="groove-option"
-					role="radio"
-					aria-checked="true"
-					tabindex="0"
-					data-state="on"
-					data-face="app"
-				>
-					App
-				</button>
-				{/* biome-ignore lint/a11y/useSemanticElements: the groove is three buttons, as the apps' own switch is */}
-				<button
-					type="button"
-					class="groove-option"
-					role="radio"
-					aria-checked="false"
-					tabindex="-1"
-					data-state="off"
-					data-face="code"
-				>
-					Code
-				</button>
-				{/* biome-ignore lint/a11y/useSemanticElements: the groove is three buttons, as the apps' own switch is */}
-				<button
-					type="button"
-					class="groove-option"
-					role="radio"
-					aria-checked="false"
-					tabindex="-1"
-					data-state="off"
-					data-face="files"
-				>
-					Files
-				</button>
+				{(['app', 'code', 'files'] as const).map((face) => (
+					<>
+						{/* biome-ignore lint/a11y/useSemanticElements: This segmented button group implements radio keyboard navigation. */}
+						<button
+							type="button"
+							class="groove-option"
+							role="radio"
+							aria-checked={face === 'app'}
+							tabindex={face === 'app' ? 0 : -1}
+							data-state={face === 'app' ? 'on' : 'off'}
+							data-face={face}
+						>
+							{face.charAt(0).toUpperCase() + face.slice(1)}
+						</button>
+					</>
+				))}
 			</div>
 		</div>
 		<div class="win-body">

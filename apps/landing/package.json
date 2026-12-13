@@ -9,6 +9,7 @@
 		"build": "astro build",
 		"preview": "astro preview",
 		"deploy": "wrangler deploy",
+		"test": "bun test worker.test.js",
 		"typecheck": "astro check"
 	},
 	"dependencies": {

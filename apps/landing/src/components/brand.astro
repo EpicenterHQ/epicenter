@@ -1,11 +1,11 @@
 ---
-type Props = { size: number };
-const { size } = Astro.props;
+type Props = { size: number; developer: boolean };
+const { size, developer } = Astro.props;
 ---
 
-<a href="/" class="brand">
+<a href="https://epicenter.so/" class="brand">
 	<img src="/favicon.svg" width={size} height={size} alt="">
-	Epicenter
+	Epicenter{developer && <span>.md</span>}
 </a>
 
 <style>
@@ -15,6 +15,10 @@ const { size } = Astro.props;
 		gap: 8px;
 		font-weight: 650;
 		letter-spacing: -0.03em;
+	}
+	span {
+		margin-left: -8px;
+		color: var(--muted-foreground);
 	}
 	img {
 		flex: none;

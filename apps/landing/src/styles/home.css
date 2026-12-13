@@ -42,28 +42,47 @@ body > footer {
 	scroll-margin-top: 24px;
 }
 
+/* Share the spare height around the headline and the five apps. */
+.hero-frame {
+	display: flex;
+	flex-direction: column;
+	min-height: calc(100svh - var(--header-height));
+}
+.hero-frame::before,
+.hero-frame::after,
+.poster::after {
+	content: "";
+}
+.hero-frame::before {
+	flex: 1 0 18px;
+}
+.hero-frame::after {
+	flex: 1.1 0 20px;
+}
 .poster {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	padding-top: 20px;
 	text-align: center;
+	flex: 0.75 0 auto;
+}
+.poster::after {
+	flex: 1 0 40px;
 }
 .poster h1 {
-	max-width: 15.5em;
-	font-size: clamp(38px, 4.2vw, 58px);
-	line-height: 1.04;
+	max-width: 9em;
+	font-size: clamp(56px, min(7.35vw, 11.3svh), 110px);
+	line-height: 0.99;
 	letter-spacing: -0.04em;
 }
 .poster .define {
-	max-width: 46em;
-	margin: 16px 0 20px;
+	max-width: 640px;
+	margin: clamp(18px, 2.8svh, 28px) auto clamp(22px, 3.4svh, 34px);
 	color: var(--muted-foreground);
-	font-size: 17px;
-	line-height: 1.5;
-	text-wrap: pretty;
+	font-size: 19px;
+	line-height: 1.55;
+	text-wrap: balance;
 }
-.poster .define code,
 .lead code,
 .steps code:not(pre code),
 .limits code {
@@ -141,13 +160,14 @@ body > footer {
 
 /* ---------- The launcher ---------- */
 .launcher {
-	margin-top: 24px;
+	scroll-margin-top: clamp(16px, 3svh, 38px);
 }
 .launcher-label {
 	text-align: center;
 	text-wrap: balance;
-	font-size: 15px;
-	font-weight: 600;
+	font-size: 17px;
+	font-weight: 500;
+	line-height: 1.45;
 	letter-spacing: -0.01em;
 }
 .dock {
@@ -156,7 +176,7 @@ body > footer {
 	gap: 4px;
 	width: fit-content;
 	max-width: 100%;
-	margin: 10px auto 0;
+	margin: 16px auto 0;
 	padding: 6px;
 	border-radius: 26px;
 	background: var(--muted);
@@ -206,10 +226,15 @@ body > footer {
 	scale: 0.94;
 	translate: 0 0;
 }
+.aside span {
+	white-space: nowrap;
+}
 .aside {
-	margin-top: 14px;
+	margin: 24px auto 0;
+	line-height: 1.6;
+	text-wrap: balance;
 	color: var(--muted-foreground);
-	font-size: 13.5px;
+	font-size: 15px;
 	text-align: center;
 }
 
@@ -355,10 +380,12 @@ body > footer {
 }
 
 /* The window */
+.demo {
+	padding-top: 18px;
+}
 .win {
 	display: flex;
 	flex-direction: column;
-	margin-top: 12px;
 	border: 1px solid var(--border);
 	border-radius: 22px;
 	background: var(--background);
@@ -1371,19 +1398,26 @@ body > footer {
 }
 @media (max-width: 760px) {
 	.poster {
-		padding-top: 8px;
+		flex-grow: 0.55;
 	}
 	.poster h1 {
-		font-size: clamp(33px, 9.6vw, 44px);
+		font-size: clamp(36px, 11.4vw, 66px);
+		max-width: 100%;
 	}
 	.poster .define {
-		margin: 12px 0 16px;
-		font-size: 16px;
+		margin: 18px auto 24px;
+		font-size: 17px;
+		max-width: 31em;
 	}
-	.launcher {
-		margin-top: 24px;
+	.poster small {
+		font-size: 12px;
+	}
+	.launcher-label {
+		font-size: 15px;
 	}
 	.dock {
+		margin-top: 14px;
+
 		grid-template-columns: repeat(5, minmax(0, 1fr));
 		gap: 0;
 		width: 100%;
@@ -1604,4 +1638,28 @@ body > footer {
 .prompt:hover span {
 	background: var(--foreground);
 	color: var(--background);
+}
+
+@media (max-height: 700px) {
+	.poster .define {
+		margin: 14px auto 18px;
+	}
+	.poster small {
+		margin-top: 10px;
+	}
+	.dock {
+		margin-top: 12px;
+	}
+	.poster::after {
+		flex-basis: 28px;
+	}
+	.hero-frame::before,
+	.hero-frame::after {
+		flex-basis: 12px;
+	}
+}
+@media (max-width: 360px) and (max-height: 600px) {
+	.poster .define {
+		font-size: 16px;
+	}
 }

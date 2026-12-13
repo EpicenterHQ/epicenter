@@ -1,20 +1,27 @@
 # Epicenter website
 
-This Astro app builds the homepage at [epicenter.so](https://epicenter.so/).
+This Astro app builds [Epicenter](https://epicenter.so/) at `/` and the
+[developer site](https://epicenter.md/) at `/developers/`. Both paths work
+on localhost and PR previews.
 From the repository root, run `bun install` and `bun dev:landing` to work on it,
 or `bun run --cwd apps/landing build` to generate `apps/landing/dist/`.
 
 Pull requests get a Worker preview. A merge to main deploys the build to the
 `landing` Worker, which serves [epicenter.so](https://epicenter.so/) and
-[landing.epicenter.workers.dev](https://landing.epicenter.workers.dev/). There
+[epicenter.md](https://epicenter.md/), plus its workers.dev address. There
 is no other way to publish.
 
 ## Decisions
 
-**One Worker serves epicenter.so.** The domain is declared in `wrangler.jsonc`,
-so the site and its address change in the same commit. A Cloudflare Pages
-project used to serve the domain from hand uploads. It drifted from this code,
-and it kept serving deleted pages for up to a week.
+**One Worker serves both domains.** Astro builds the two documents once.
+`worker.js` maps the root, robots file and sitemap on epicenter.md to
+`/developers/` and sends Whispering links back to epicenter.so. Both domains
+use the same version of the static assets. Keeping them on one Worker makes
+previews and rollbacks atomic. Test each locally with
+`bunx wrangler dev --local --local-upstream epicenter.md` or
+`--local-upstream epicenter.so` after building. In Cloudflare, a zone redirect
+for www.epicenter.md must match only www. An apex redirect runs before the
+Worker and hides the developer site.
 
 **Only fingerprinted assets get a year of immutable browser caching.**
 `public/_headers` applies that policy to `/_astro/*` through Workers static
@@ -29,12 +36,15 @@ A proxied `www` A record to `192.0.2.1`, an address that is never reached,
 lets that rule see the requests. Serving www from the Worker would need a
 script in front of static assets for one redirect; the rule needs none.
 
-**The site is static HTML with one layout.** `BaseLayout` brings the header, the
-footer and the saved theme. It uses no UI framework, Tailwind or shared component
-package, because every page is text and links, and the homepage's launcher is
-strings of HTML and one small script. Add one when a page needs it.
+**The two pages share metadata and keep their own layouts.** The street
+uses full-screen scenes, two compressed images and a single painting that
+holds the SVG lights on the same crop as the windows. CSS handles movement,
+with reduced motion respected and sound off until requested. The text and
+links work without JavaScript. Developer pages use the header, footer and
+theme switch in BaseLayout. Both use plain CSS because the launcher also
+renders markup at runtime and the street has a distinct design.
 
-**The homepage opens on a launcher of five small apps.** Tasks, Notes, Capture,
+**The developer homepage opens on a launcher of five small apps.** Tasks, Notes, Capture,
 Reading and Habits each show three faces in one window: the app, its code and
 its files. Every face is drawn at build time with Tasks open, so the page reads
 with JavaScript off; `src/launcher/page.ts` redraws an app after each press. A
@@ -47,12 +57,13 @@ five apps and their `epicenter.ts` as they ran against `@epicenter/core` 0.3.0,
 and the line counts under each icon are counted from those files at build time.
 They are stored as `.txt`, so the formatter cannot change a count the page
 states and the typecheck does not need the package. The terminal and agent
-output in `index.astro` is copied from that same run. Change the sources, run
+output in `developers.astro` is copied from that same run. Change the sources, run
 them, and paste the new output together.
 
-**Every page shares one link preview.** `public/og.png` is the homepage's
-headline and its five app icons at 1200×630, made by screenshotting the live
-homepage with the rest hidden. Remake it when the headline or the apps change.
+**Each homepage has its own 1200×630 preview.** Capture the street and
+headline for `public/og.jpg`, and the headline and five app icons on black
+for `public/developer-card.png`. The canonical URL and social image use the
+public domain even when served from a preview.
 
 **A page stays only if someone needs it.** `/whispering/` is where the released
 app and the old Whispering domains send people. The blog, logo, privacy and
@@ -65,10 +76,9 @@ the white one. The tile keeps both discs visible on a light page.
 Its outline follows the fourth-power curve `x⁴ + y⁴ = 1` with 16 cubic
 segments. The 24px mark uses the same path scaled to its box.
 
-**The site opens light and remembers the switch.** It saves `light` or `dark`
-under `theme` in `localStorage`, and `theme-script.astro` sets `.dark` before the
-page paints. `mode-watcher`, which shadcn-svelte uses, lost because it ships a
-Svelte runtime.
+**The developer page always opens dark.** Astro writes the initial theme
+into the HTML. The switch applies for this visit so an old preference cannot
+override the opening. The street uses its own dusk palette.
 
 **Cloudflare Web Analytics counts visits; there is no privacy or terms
 page.** It is switched on for the epicenter.so zone in Cloudflare's
@@ -92,7 +102,7 @@ controls for the launcher. Underlined text links lost for actions: nothing said
 they could be pressed. A link to somewhere else on the page or to a place to
 read (`.more`) is underlined.
 
-**Pages take their colors from `styles/site.css`.** The launcher's window is
+**Developer pages take their colors from `styles/site.css`.** The launcher's window is
 the exception: each app wears its own colors (`[data-skin]` in
 `styles/home.css`), light and dark, and follows the `.dark` switch with the
 rest of the page.

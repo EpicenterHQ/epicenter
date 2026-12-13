@@ -1,51 +1,19 @@
----
-// Runs in <head> before anything paints, so a saved dark page never opens white.
----
-
 <script is:inline>
-	(() => {
-		const key = 'theme';
-		const root = document.documentElement;
-		let theme = 'light';
-
-		function read() {
-			try {
-				return localStorage.getItem(key) ?? 'light';
-			} catch {
-				// Storage is blocked: keep this page's choice.
-				return theme;
-			}
+	// The server chooses the opening palette. A change lasts for this visit.
+	const root = document.documentElement;
+	root.classList.add('js');
+	document.addEventListener('DOMContentLoaded', () => {
+		const toggle = document.querySelector('[data-theme-toggle]');
+		const color = document.querySelector('meta[name="theme-color"]');
+		function syncTheme() {
+			const dark = root.classList.contains('dark');
+			toggle.setAttribute('aria-pressed', String(dark));
+			color.content = dark ? '#000000' : '#ffffff';
 		}
-		function show(next) {
-			theme = next === 'dark' ? 'dark' : 'light';
-			const dark = theme === 'dark';
-			root.classList.toggle('dark', dark);
-			document
-				.querySelector('meta[name="theme-color"]')
-				?.setAttribute('content', dark ? '#000000' : '#ffffff');
-			document
-				.querySelector('[data-theme-toggle]')
-				?.setAttribute('aria-pressed', String(dark));
-		}
-
-		root.classList.add('js');
-		show(read());
-		// The switch does not exist until the body has been read.
-		document.addEventListener('DOMContentLoaded', () => show(theme));
-		// Back and Forward can restore a page saved before the last switch.
-		addEventListener('pageshow', (event) => {
-			if (event.persisted) show(read());
+		syncTheme();
+		toggle.addEventListener('click', () => {
+			root.classList.toggle('dark');
+			syncTheme();
 		});
-		// Other open tabs follow along.
-		addEventListener('storage', (event) => {
-			if (event.key === key) show(event.newValue);
-		});
-		document.addEventListener('click', (event) => {
-			if (!event.target.closest?.('[data-theme-toggle]')) return;
-			show(theme === 'dark' ? 'light' : 'dark');
-			try {
-				localStorage.setItem(key, theme);
-			} catch {}
-		});
-	})();
+	});
 </script>

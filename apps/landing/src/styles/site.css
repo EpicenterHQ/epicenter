@@ -10,6 +10,7 @@
   comes from theme-script.astro.
 */
 :root {
+	--header-height: 72px;
 	--background: #fff;
 	--foreground: #000;
 	--muted: #f4f4f4;
@@ -230,6 +231,9 @@ small {
 	}
 }
 @media (max-width: 760px) {
+	:root {
+		--header-height: 60px;
+	}
 	.wrap {
 		width: calc(100% - 32px);
 	}

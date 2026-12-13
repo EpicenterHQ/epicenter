@@ -2,57 +2,27 @@
 import '@fontsource-variable/geist/wght.css';
 import '@fontsource-variable/geist-mono/wght.css';
 import '../styles/site.css';
+
+import Metadata, {
+	type Props as MetadataProps,
+} from '../components/metadata.astro';
 import SiteFooter from '../components/site-footer.astro';
 import SiteHeader from '../components/site-header.astro';
 import ThemeScript from '../components/theme-script.astro';
 
-export type Props = {
-	title: string;
-	description: string;
-	/** Search engines list this page. The 404 page turns it off. */
-	indexed?: boolean;
-};
-
-const { title, description, indexed = true } = Astro.props;
-const url = new URL(Astro.url.pathname, Astro.site);
-const image = new URL('/og.png', Astro.site);
+type Props = MetadataProps;
+const { developer = false } = Astro.props;
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang="en" class:list={{ dark: developer }}>
 	<head>
-		<meta charset="UTF-8">
-		<meta name="viewport" content="width=device-width, initial-scale=1">
-		<title>{title}</title>
-		<meta name="description" content={description}>
-		<link rel="icon" type="image/svg+xml" href="/favicon.svg">
-		<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-		<meta name="theme-color" content="#ffffff">
-		<meta property="og:type" content="website">
-		<meta property="og:site_name" content="Epicenter">
-		<meta property="og:title" content={title}>
-		<meta property="og:description" content={description}>
-		<meta property="og:image" content={image}>
-		<meta property="og:image:width" content="1200">
-		<meta property="og:image:height" content="630">
-		<meta
-			property="og:image:alt"
-			content="Your software, made to your taste. Five small apps: Tasks, Notes, Capture, Reading and Habits."
-		>
-		<meta name="twitter:card" content="summary_large_image">
-		{indexed ? (
-			<>
-				<meta property="og:url" content={url}>
-				<link rel="canonical" href={url}>
-			</>
-		) : (
-			<meta name="robots" content="noindex">
-		)}
+		<Metadata {...Astro.props} />
 		<ThemeScript />
 	</head>
 	<body>
-		<SiteHeader />
+		<SiteHeader developer={developer} />
 		<slot />
-		<SiteFooter />
+		<SiteFooter developer={developer} />
 	</body>
 </html>
