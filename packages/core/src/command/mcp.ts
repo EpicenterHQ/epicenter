@@ -1,7 +1,6 @@
 /**
- * MCP for `epicenter serve`, at `POST /`: one tool per action, named
- * `<app>_<action>`, and nothing else. Serve hands it the program without
- * actions marked `mcp: false`, so here they are neither listed nor found.
+ * MCP for `epicenter serve`, at `POST /`: one tool per eligible action, named
+ * `<app>_<action>`, and nothing else. Listing and calling use the same set of tools and fields.
  * `tools/call` runs the action in serve as the command's call does, and
  * answers `{ data, error }` as `structuredContent`, with `isError` for any
  * error. Updates are not sent: an MCP client reads only the answer.
@@ -18,8 +17,8 @@ import {
 	ListToolsRequestSchema,
 	McpError,
 } from '@modelcontextprotocol/sdk/types.js';
-import type { Answer } from '../answer.js';
-import type { Listing } from '../call.js';
+import { ActionError, type Answer } from '../answer.js';
+import { isBlobField, type ObjectSchema } from '../field.js';
 import { errorText } from './output.js';
 import type { Program } from './program.js';
 import { callAction } from './run.js';
@@ -39,23 +38,36 @@ function toolResult(answer: Answer) {
 	};
 }
 
-/**
- * MCP for the program serve loaded, from its listing: the tools are made
- * once, and each request gets its own server and transport. A tool is named
- * `<app>_<action>`; a name has no underscore, so an app's name is the
- * part before the first one.
- */
-export function createMcp(program: Program, listing: Listing) {
-	const tools = listing.apps.flatMap((app) =>
-		app.actions.map((action) => ({
-			name: `${app.name}_${action.name}`,
-			description: action.description,
-			inputSchema: action.input,
-		})),
-	);
+/** The tool list is also the allowlist for direct calls. HTTP keeps the full schema. */
+export function createMcp(program: Program, version: string) {
+	const tools = new Map<
+		string,
+		{ name: string; description: string; inputSchema: ObjectSchema }
+	>();
+	for (const [app, { actions }] of Object.entries(program.apps)) {
+		for (const [key, action] of Object.entries(actions)) {
+			if (action.mcp === false) continue;
+			const { input, description } = action;
+			const properties = Object.fromEntries(
+				Object.entries(input.properties).filter(
+					([, field]) =>
+						!isBlobField(field) &&
+						!('x-epicenter-mcp' in field && field['x-epicenter-mcp'] === false),
+				),
+			);
+			if (input.required.some((key) => !Object.hasOwn(properties, key)))
+				continue;
+			const name = `${app}_${key}`;
+			tools.set(name, {
+				name,
+				description,
+				inputSchema: { ...input, properties },
+			});
+		}
+	}
 	return async (request: Request) => {
 		const server = new Server(
-			{ name: 'epicenter', version: listing.version },
+			{ name: 'epicenter', version },
 			{ capabilities: { tools: {} } },
 		);
 		// A program that did not load has no tools; say why rather than list none.
@@ -65,15 +77,33 @@ export function createMcp(program: Program, listing: Listing) {
 					ErrorCode.InternalError,
 					`${program.problem}\nFix it, then run: epicenter serve restart`,
 				);
-			return { tools };
+			return { tools: [...tools.values()] };
 		});
 		server.setRequestHandler(
 			CallToolRequestSchema,
 			async ({ params }, extra) => {
-				const [app = '', ...action] = params.name.split('_');
+				const [app = '', action = ''] = params.name.split('_');
+				const tool = tools.get(params.name);
+				if (!tool)
+					return toolResult(
+						ActionError.NotStarted({
+							message: `${app} has no action ${JSON.stringify(action)} available through MCP`,
+						}),
+					);
+				const input = params.arguments ?? {};
+				const unknown = Object.keys(input).find(
+					(key) => !Object.hasOwn(tool.inputSchema.properties, key),
+				);
+				if (unknown !== undefined)
+					return toolResult(
+						ActionError.NotStarted({
+							message: `${JSON.stringify(unknown)} is not an input of ${params.name} through MCP`,
+						}),
+					);
+
 				const answer = await callAction(
 					program,
-					{ app, action: action.join('_'), input: params.arguments ?? {} },
+					{ app, action, input },
 					{ signal: extra.signal },
 				);
 				return toolResult(answer);

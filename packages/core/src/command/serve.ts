@@ -2,7 +2,7 @@
  * `epicenter serve`: one address for the command, agents and UIs.
  *
  * ```txt
- * POST /                        MCP, one tool per action
+ * POST /                        MCP, one tool per eligible action
  * GET  /actions/                every app, action, description and input schema
  * POST /actions/<app>/<action>  run one action; the body is JSON or multipart
  * GET  /apps/                  a launcher: a link to every app's UI, with its icon
@@ -189,26 +189,6 @@ function listingOf({ apps, problem }: Program, startedAt: string): Listing {
 				input: run.input,
 			})),
 		})),
-	};
-}
-
-/** The program as MCP is given it: every action not marked `mcp: false`. */
-function offeredToMcp(program: Program): Program {
-	return {
-		...program,
-		apps: Object.fromEntries(
-			Object.entries(program.apps).map(([name, app]) => [
-				name,
-				{
-					...app,
-					actions: Object.fromEntries(
-						Object.entries(app.actions).filter(
-							([, action]) => action.mcp !== false,
-						),
-					),
-				},
-			]),
-		),
 	};
 }
 
@@ -461,8 +441,7 @@ function createRoute(
 	listSchedules?: () => ScheduleListing[] | undefined,
 ) {
 	const listing = listingOf(program, startedAt);
-	const offered = offeredToMcp(program);
-	const mcp = createMcp(offered, listingOf(offered, startedAt));
+	const mcp = createMcp(program, listing.version);
 	return async (request: Request) => {
 		const { method } = request;
 		const { pathname } = new URL(request.url);

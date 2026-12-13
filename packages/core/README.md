@@ -183,8 +183,16 @@ remote callers. Check it in the action too if direct calls need that limit.
 - Run `epicenter speech transcribe --file audio ./clip.webm`. Put any
   JSON argument first and repeat `--file` for other fields. The CLI reads
   the file locally. Serve never opens a client path.
-- MCP and JSON HTTP callers send a standard padded base64 string for that
-  field. The schema advertises `contentEncoding: "base64"`.
+- For stdin, use `epicenter speech transcribe --file audio - < clip.webm`.
+  One field may read stdin. The CLI checks the server's schema before
+  reading, buffers until EOF and stops at `maxBytes` (16 MiB if omitted).
+  Stdin carries no filename or type. Use `./-` for a file named `-`.
+- JSON HTTP callers can still send standard padded base64. The HTTP
+  schema advertises `contentEncoding: "base64"`.
+- MCP omits blob inputs. Mark related top-level fields such as an optional
+  MIME hint with `mcp: false` to omit them too. A required field that MCP
+  cannot supply hides the whole action. A tool for saved content can take
+  a record ID as ordinary text.
 - The browser client posts multipart on the same action URL. A text part
   named `input` contains the JSON object with each upload represented by
   its type hint, for example `{"audio":{"type":"audio/webm"},"language":"en"}`.
@@ -257,7 +265,7 @@ flags itself; a home with no `.env` loses nothing by forgetting.
 | `GET /apps/` | a launcher: every app with a UI, by its manifest's name and icon |
 | `GET /apps/<app>/<file>` | the app's UI as `epicenter build` last built it, from `.epicenter/ui/<app>/` |
 | `GET /files/<path>` | a file in the home as it is, with range requests for video and audio, or a folder's list |
-| `POST /` | MCP, one tool per action not marked `mcp: false`, named `<app>_<action>` |
+| `POST /` | MCP, one tool per eligible action, named `<app>_<action>` |
 | `GET /actions/` | every app, action, description and input schema, and `startedAt`, when this serve started |
 | `POST /serve/restart` | `{ "restarting": true }`, then serve restarts; or `{ "restarting": false, "problem" }` and serve keeps running: the check failed, a restart is under way, or this Bun has no `process.execve` |
 
@@ -634,6 +642,8 @@ a rule here in the same pull request as the code.
   a binary route beside actions, a second way to call one.
 - **One action accepts binary uploads and JSON.** The CLI takes one optional
   JSON object and a `--file` per upload so large files avoid argument limits.
+  Read stdin once with a byte limit before posting so an endless pipe
+  cannot grow memory indefinitely.
   Multipart keeps the bytes out of JSON and preserves type hints even when
   a form parser guesses from a filename. Serve checks the same declared
   fields on each path and delivers blobs only to top-level blob fields.
@@ -799,8 +809,13 @@ a rule here in the same pull request as the code.
   owner's own UIs.
 - **Serve declares text as UTF-8.** Browsers may misread accented text and
   punctuation when the media type leaves the encoding implicit.
-- **MCP offers one tool per action not marked `mcp: false`, and sends no
-  instructions.** An agent learns each tool from its action's description. A home's `AGENTS.md`
+- **MCP uses one list of allowed tools and inputs for discovery and calls.**
+  Leave out uploads and fields marked `mcp: false`. If any are required,
+  leave out the tool. This keeps binary data out of model arguments and
+  keeps a guessed field from bypassing the listing. HTTP and the CLI
+  share the complete definition. Refused: asking a model to copy base64
+  or allowing an arbitrary host path in place of a file.
+- **MCP sends no instructions.** An agent learns each tool from its action's description. A home's `AGENTS.md`
   guides an agent working in the home's files, with steps an MCP client
   cannot take, such as `bun install`; an agent working there reads it
   itself.

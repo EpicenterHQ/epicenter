@@ -1,8 +1,7 @@
 /**
  * The fields a data file and an action's input are made of. Each is
  * a TypeBox schema, which is JSON Schema, so raw TypeBox sits beside them.
- * Every caller gives an action's input as one JSON object whose keys are its
- * fields; MCP shows each as a property of the tool's input.
+ * MCP shows the action fields available to tools. Uploads travel via HTTP.
  *
  * Every field is required unless it says `optional`, and an absent optional
  * field stays absent: nothing is filled in. The code that reads a value
@@ -28,6 +27,8 @@ export type Flat<T> = { -readonly [K in keyof T]: T[K] } & {};
 type Options = {
 	description?: string;
 	optional?: boolean;
+	/** On a top-level action field, false leaves this input out of MCP. */
+	mcp?: false;
 };
 
 /**
@@ -83,11 +84,14 @@ function maybeOptional<T extends TSchema, O extends Options>(
 	>;
 }
 
-/** The schema options a field carries: its description. */
+/** Metadata shared by the field helpers. */
 function schemaOptions(options: Options | undefined) {
-	return options?.description === undefined
-		? {}
-		: { description: options.description };
+	return {
+		...(options?.description === undefined
+			? {}
+			: { description: options.description }),
+		...(options?.mcp === false ? { 'x-epicenter-mcp': false } : {}),
+	};
 }
 
 type Bounds = { min?: number; max?: number };
@@ -101,6 +105,15 @@ function bounds(options: Bounds | undefined) {
 }
 
 export type BlobField = { 'x-epicenter-blob': true; 'x-maxBytes'?: number };
+
+export function isBlobField(value: unknown): value is BlobField {
+	return (
+		typeof value === 'object' &&
+		value !== null &&
+		'x-epicenter-blob' in value &&
+		value['x-epicenter-blob'] === true
+	);
+}
 
 export const field = {
 	/** Top-level action input. Direct callers pass a Blob or File. JSON callers send base64. */

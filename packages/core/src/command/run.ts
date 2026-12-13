@@ -25,7 +25,7 @@ import {
 	isResult,
 	PLATFORM_NAMES,
 } from '../answer.js';
-import { type BlobField, type ObjectSchema, whyNot } from '../field.js';
+import { isBlobField, type ObjectSchema, whyNot } from '../field.js';
 import { isPlainObject } from '../json.js';
 import { stderrJsonLines } from './output.js';
 import type { Program } from './program.js';
@@ -105,7 +105,7 @@ function prepareInput(
 		const values = { ...input };
 		for (const [key, value] of Object.entries(values)) {
 			if (!(value instanceof Blob)) continue;
-			if (!blobField(schema.properties[key]))
+			if (!isBlobField(schema.properties[key]))
 				return Err(`${key} does not take a file`);
 			values[key] = '';
 		}
@@ -116,7 +116,7 @@ function prepareInput(
 		return Err(problem ?? 'Expected an input object');
 	let decoded = input;
 	for (const [key, field] of Object.entries(schema.properties)) {
-		if (!blobField(field) || !Object.hasOwn(input, key)) continue;
+		if (!isBlobField(field) || !Object.hasOwn(input, key)) continue;
 		const value = input[key];
 		let blob: Blob;
 		try {
@@ -138,10 +138,6 @@ function prepareInput(
 		decoded[key] = blob;
 	}
 	return Ok(decoded);
-}
-
-function blobField(field: unknown): field is BlobField {
-	return isPlainObject(field) && field['x-epicenter-blob'] === true;
 }
 
 /**

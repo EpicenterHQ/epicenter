@@ -58,7 +58,12 @@ export function writing({ notes }: Data) {
 		input: { clip: field.blob({maxBytes: 4}), n: field.integer({optional: true}) },
 		run: async ({clip, n}) => Ok({bytes:[...await clip.bytes()],type:clip.type,n}),
 	});
-	return { description: 'Notes for later writing', actions: { add, read } };
+	const talk = defineAction({
+		description: 'Answer a line',
+		input: { text: field.text(), clip: field.blob({ optional: true }), hint: field.text({ optional: true, mcp: false }) },
+		run: ({ text, clip }) => Ok({text, size:clip?.size}),
+	});
+	return { description: 'Notes for later writing', actions: { add, read, talk } };
 }
 `;
 
@@ -79,9 +84,13 @@ let url: string;
 let serve: ReturnType<typeof Bun.spawn>;
 
 /** Run the command in the home, as a person would. */
-async function epicenter(...args: string[]) {
+function epicenter(...args: string[]) {
+	return command(args);
+}
+async function command(args: string[], stdin?: Uint8Array<ArrayBuffer>) {
 	const run = Bun.spawn(['bun', bin, ...args], {
 		cwd: home,
+		stdin,
 		stdout: 'pipe',
 		stderr: 'pipe',
 	});
@@ -178,7 +187,7 @@ test('a second serve refuses the home before it runs app code', async () => {
 	expect(stderr).toContain('Epicenter is already running for this home');
 });
 
-test('one blob field accepts CLI files, multipart HTTP and MCP base64', async () => {
+test('one blob field accepts CLI files, multipart HTTP and legacy JSON', async () => {
 	const bytes = [0, 255, 13, 10];
 	const path = join(home, 'sample');
 	await writeFile(path, Uint8Array.from(bytes));
@@ -203,37 +212,7 @@ test('one blob field accepts CLI files, multipart HTTP and MCP base64', async ()
 	if (typeof repeated === 'string') throw new Error('Expected multipart');
 	repeated.append('blob:clip', file);
 	expect((await postAction(endpoint, repeated)).error?.name).toBe('NotStarted');
-	const rpc = async (method: string, params: object) => {
-		const result = await fetch(url, {
-			method: 'POST',
-			headers: {
-				'content-type': 'application/json',
-				accept: 'application/json, text/event-stream',
-			},
-			body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-		});
-		return (
-			(await result.json()) as {
-				result: {
-					tools: {
-						name: string;
-						inputSchema: { properties: { clip: unknown } };
-					}[];
-					structuredContent: { data: unknown };
-				};
-			}
-		).result;
-	};
-	const tools = await rpc('tools/list', {});
-	expect(
-		tools.tools.find((tool) => tool.name === 'writing_read')?.inputSchema
-			.properties.clip,
-	).toMatchObject({ type: 'string', contentEncoding: 'base64', maxLength: 8 });
-	const call = await rpc('tools/call', {
-		name: 'writing_read',
-		arguments: { clip: 'AP8NCg==', n: 2 },
-	});
-	expect(call.structuredContent.data).toMatchObject({ bytes, n: 2 });
+	expect((await post('AP8NCg==')).data).toMatchObject({ bytes, n: 2 });
 	for (const bad of [
 		'!!!!',
 		'AP8NCgA=',
@@ -260,4 +239,84 @@ test('one blob field accepts CLI files, multipart HTTP and MCP base64', async ()
 			)
 		).code,
 	).toBe(2);
+});
+
+test('stdin is binary, bounded and only consumed once', async () => {
+	const args = ['writing', 'read', '--file', 'clip', '-'];
+	const bytes = Uint8Array.of(0, 255, 13, 10);
+	const read = await command(args, bytes);
+	expect(read.code).toBe(0);
+	expect(JSON.parse(read.stdout).bytes).toEqual([...bytes]);
+	const larger = await command(
+		['writing', 'talk', '{"text":"large"}', '--file', 'clip', '-'],
+		new Uint8Array(512 * 1024),
+	);
+	expect(JSON.parse(larger.stdout)).toEqual({
+		text: 'large',
+		size: 512 * 1024,
+	});
+	const oversized = await command(args, new Uint8Array(5));
+	expect(oversized.code).toBe(2);
+	expect(oversized.stderr).toContain('4 bytes');
+	expect((await command([...args, '--file', 'other', '-'], bytes)).code).toBe(
+		2,
+	);
+	expect(
+		(await command(['writing', 'talk', '--file', 'text', '-'], bytes)).code,
+	).toBe(2);
+});
+
+test('MCP both lists and enforces the text-only view of the same actions', async () => {
+	const rpc = async (method: string, params: object) => {
+		const result = await fetch(url, {
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				accept: 'application/json, text/event-stream',
+			},
+			body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+		});
+		return (
+			(await result.json()) as {
+				result: {
+					tools: {
+						name: string;
+						inputSchema: { properties: Record<string, unknown> };
+					}[];
+					structuredContent: { data: unknown };
+				};
+			}
+		).result;
+	};
+
+	const tools = await rpc('tools/list', {});
+	expect(tools.tools.map((t) => t.name)).toEqual([
+		'writing_add',
+		'writing_talk',
+	]);
+	expect(
+		tools.tools.find((t) => t.name === 'writing_talk')?.inputSchema.properties,
+	).toEqual({ text: { type: 'string' } });
+	const call = (name: string, args: object) =>
+		rpc('tools/call', { name, arguments: args });
+	expect(
+		(await call('writing_talk', { text: 'hey' })).structuredContent.data,
+	).toEqual({ text: 'hey' });
+	for (const result of [
+		await call('writing_read', { clip: 'QQ==' }),
+		await call('writing_talk', { text: 'hey', clip: 'QQ==' }),
+		await call('writing_talk', { text: 'hey', hint: 'audio/wav' }),
+	]) {
+		expect(result.structuredContent).toMatchObject({
+			error: { name: 'NotStarted' },
+		});
+	}
+	expect(
+		(
+			await postAction(
+				`${url}actions/writing/talk`,
+				JSON.stringify({ text: 'hey', clip: 'QQ==', hint: 'audio/wav' }),
+			)
+		).data,
+	).toEqual({ text: 'hey', size: 1 });
 });
