@@ -189,28 +189,30 @@ export function connect<
 					signal: options?.signal,
 				});
 			};
-			const key = [app, action] as const;
-			return Object.assign(call, {
-				key,
-				query: (input: unknown = {}) => {
-					if (
-						input &&
-						typeof input === 'object' &&
-						Object.values(input).some(isUpload)
-					)
-						throw new TypeError(
-							'Blob and File[] inputs cannot be query keys. Use a direct call or a mutation.',
-						);
-					return resultQueryOptions({
-						queryKey: [...key, [input]],
-						queryFn: ({ signal }) => call(input, { signal }),
-					});
-				},
-				mutation: resultMutationOptions({
-					mutationKey: key,
-					mutationFn: (input: unknown) => call(input),
+			const key = Object.freeze([app, action] as const);
+			return Object.freeze(
+				Object.assign(call, {
+					key,
+					query: (input: unknown = {}) => {
+						if (
+							input &&
+							typeof input === 'object' &&
+							Object.values(input).some(isUpload)
+						)
+							throw new TypeError(
+								'Blob and File[] inputs cannot be query keys. Use a direct call or a mutation.',
+							);
+						return resultQueryOptions({
+							queryKey: [...key, [input]],
+							queryFn: ({ signal }) => call(input, { signal }),
+						});
+					},
+					mutation: resultMutationOptions({
+						mutationKey: key,
+						mutationFn: (input: unknown) => call(input),
+					}),
 				}),
-			});
+			);
 		}),
 	) as unknown as Client<H>;
 }

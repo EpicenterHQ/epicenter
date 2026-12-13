@@ -20,7 +20,7 @@ import {
 import { ActionError, type Answer } from '../answer.js';
 import { isUploadField, type ObjectSchema } from '../field.js';
 import { errorText } from './output.js';
-import type { Program } from './program.js';
+import type { Program, RegisteredAction } from './program.js';
 import { callAction } from './run.js';
 
 /** An answer as an MCP tool result. A failure's text is what the command prints on stderr. */
@@ -42,7 +42,10 @@ function toolResult(answer: Answer) {
 export function createMcp(program: Program, version: string) {
 	const tools = new Map<
 		string,
-		{ name: string; description: string; inputSchema: ObjectSchema }
+		{
+			target: RegisteredAction;
+			listing: { name: string; description: string; inputSchema: ObjectSchema };
+		}
 	>();
 	for (const [app, { actions }] of Object.entries(program.apps)) {
 		for (const [key, action] of Object.entries(actions)) {
@@ -59,9 +62,12 @@ export function createMcp(program: Program, version: string) {
 				continue;
 			const name = `${app}_${key}`;
 			tools.set(name, {
-				name,
-				description,
-				inputSchema: { ...input, properties },
+				target: action,
+				listing: {
+					name,
+					description,
+					inputSchema: { ...input, properties },
+				},
 			});
 		}
 	}
@@ -77,22 +83,23 @@ export function createMcp(program: Program, version: string) {
 					ErrorCode.InternalError,
 					`${program.problem}\nFix it, then run: epicenter serve restart`,
 				);
-			return { tools: [...tools.values()] };
+			return { tools: [...tools.values()].map((tool) => tool.listing) };
 		});
 		server.setRequestHandler(
 			CallToolRequestSchema,
 			async ({ params }, extra) => {
-				const [app = '', action = ''] = params.name.split('_');
 				const tool = tools.get(params.name);
-				if (!tool)
+				if (!tool) {
+					const [app = '', action = ''] = params.name.split('_');
 					return toolResult(
 						ActionError.NotStarted({
 							message: `${app} has no action ${JSON.stringify(action)} available through MCP`,
 						}),
 					);
+				}
 				const input = params.arguments ?? {};
 				const unknown = Object.keys(input).find(
-					(key) => !Object.hasOwn(tool.inputSchema.properties, key),
+					(key) => !Object.hasOwn(tool.listing.inputSchema.properties, key),
 				);
 				if (unknown !== undefined)
 					return toolResult(
@@ -103,7 +110,7 @@ export function createMcp(program: Program, version: string) {
 
 				const answer = await callAction(
 					program,
-					{ app, action, input },
+					{ target: tool.target, input },
 					{ signal: extra.signal },
 				);
 				return toolResult(answer);

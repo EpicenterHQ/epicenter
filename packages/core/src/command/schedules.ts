@@ -2,14 +2,14 @@ import { extractErrorMessage } from 'wellcrafted/error';
 import type { ScheduleListing } from '../call.js';
 import { isPlainObject, parseJson } from '../json.js';
 import { isName, NAME_RULE } from '../name.js';
-import type { Program } from './program.js';
-import { callAction, inputProblem } from './run.js';
+import type { Program, RegisteredAction } from './program.js';
+import { callAction, prepareInput } from './run.js';
 
 const MINUTE = 60_000;
 export type Schedule = {
 	name: string;
 	cron: string;
-	action: readonly [string, string];
+	target: RegisteredAction;
 	inputJson: string;
 };
 
@@ -39,17 +39,9 @@ export function compileSchedules(
 		if (!Array.isArray(action) || action.length !== 2 || !action.every(isName))
 			return problem('action must be [app, action]');
 		const [appName, actionName] = action as [string, string];
-		const app = Object.hasOwn(program.apps, appName)
-			? program.apps[appName]
-			: undefined;
-		const run =
-			app && Object.hasOwn(app.actions, actionName)
-				? app.actions[actionName]
-				: undefined;
-		const check = run && program.inputChecks.get(run);
-		if (!run || !check)
-			return problem(`there is no action ${appName} ${actionName}`);
-		if (Object.hasOwn(definition, 'target') && definition.target !== run)
+		const target = program.apps[appName]?.actions[actionName];
+		if (!target) return problem(`there is no action ${appName} ${actionName}`);
+		if (Object.hasOwn(definition, 'target') && definition.target !== target.run)
 			return problem(
 				`the scheduled action is not the registered ${appName}.${actionName}`,
 			);
@@ -62,9 +54,9 @@ export function compileSchedules(
 				`input cannot be JSON encoded: ${extractErrorMessage(cause)}`,
 			);
 		}
-		const invalid = inputProblem(check, run.input, parseJson(inputJson));
-		if (invalid !== undefined) return problem(invalid);
-		schedules.push({ name, cron, action: [appName, actionName], inputJson });
+		const prepared = prepareInput(target, parseJson(inputJson));
+		if (prepared.error !== null) return problem(prepared.error);
+		schedules.push({ name, cron, target, inputJson });
 	}
 	return schedules;
 }
@@ -84,12 +76,7 @@ export function startSchedules(program: Program) {
 		timer = setTimeout(tick, MINUTE - (now % MINUTE));
 		for (const entry of entries) {
 			const current = Date.now();
-			const {
-				cron,
-				action: [app, action],
-				inputJson,
-				next: due,
-			} = entry;
+			const { cron, target, inputJson, next: due } = entry;
 			if (due === null || due > current) continue;
 			entry.next = nextRun(cron, current);
 			const currentMinute = current - (current % MINUTE);
@@ -97,7 +84,7 @@ export function startSchedules(program: Program) {
 				due >= currentMinute ? due : nextRun(cron, currentMinute - 1);
 			if (occurrence !== null && occurrence <= current)
 				// Nobody awaits a scheduled run; the runner's line records how it ended.
-				void callAction(program, { app, action, input: parseJson(inputJson) });
+				void callAction(program, { target, input: parseJson(inputJson) });
 		}
 	}
 	tick();
@@ -105,10 +92,10 @@ export function startSchedules(program: Program) {
 	return {
 		stop: () => clearTimeout(timer),
 		list(): ScheduleListing[] {
-			return entries.map(({ name, cron, action, next }) => ({
+			return entries.map(({ name, cron, target, next }) => ({
 				name,
 				cron,
-				action,
+				action: target.key,
 				timeZone,
 				nextRun: next === null ? null : new Date(next).toISOString(),
 			}));

@@ -128,10 +128,7 @@ test("a page that does not build keeps the app's last build, and the others stil
 
 test('serve answers the build and shows a rebuild with no restart', async () => {
 	const { build, folder, apps } = await setup({});
-	const answer = createHandler(
-		{ folder, port: 4747 },
-		{ apps, inputChecks: new Map() },
-	);
+	const answer = createHandler({ folder, port: 4747 }, { apps });
 	const page = async () =>
 		(
 			await answer(

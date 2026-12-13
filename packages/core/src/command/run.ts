@@ -34,7 +34,7 @@ import {
 } from '../field.js';
 import { isPlainObject } from '../json.js';
 import { stderrJsonLines } from './output.js';
-import type { Program } from './program.js';
+import type { Program, RegisteredAction } from './program.js';
 import { readInput } from './upload.js';
 
 /** Where serve writes one record for each call, when it ends. */
@@ -42,9 +42,14 @@ const runLog = createLogger('epicenter/run', stderrJsonLines);
 
 export async function callAction(
 	program: Program,
-	{ app, action, input }: { app: string; action: string; input: unknown },
+	call:
+		| { app: string; action: string; input: unknown }
+		| { target: RegisteredAction; input: unknown },
 	options: CallOptions<unknown> = {},
 ): Promise<Answer> {
+	const [app, action] =
+		'target' in call ? call.target.key : [call.app, call.action];
+	let { input } = call;
 	const started = performance.now();
 	const ran = await tryAsync({
 		try: findAndRun,
@@ -67,28 +72,23 @@ export async function callAction(
 			return ActionError.NotStarted({
 				message: `${program.problem}\nFix it, then run: epicenter serve restart`,
 			});
-		const found = Object.hasOwn(program.apps, app)
-			? program.apps[app]
-			: undefined;
-		if (!found)
-			return ActionError.NotStarted({
-				message: `There is no app "${app}"`,
-				next: 'epicenter',
-			});
-		const run = Object.hasOwn(found.actions, action)
-			? found.actions[action]
-			: undefined;
-		// A program from programOf has a compiled check for every action.
-		const check = run && program.inputChecks.get(run);
-		if (!run || !check) {
+		// Only HTTP still has a name to resolve. Both registration tables have null prototypes.
+		const target =
+			'target' in call ? call.target : program.apps[app]?.actions[action];
+		if (!target) {
+			const found = program.apps[app];
+			if (!found)
+				return ActionError.NotStarted({
+					message: `There is no app "${app}"`,
+					next: 'epicenter',
+				});
 			const names = Object.keys(found.actions);
 			return ActionError.NotStarted({
 				message: `${app} has no action ${JSON.stringify(action)}; ${names.length ? `its actions: ${names.join(', ')}` : 'it has none'}`,
 				next: `epicenter ${app}`,
 			});
 		}
-		// Resolve the action before consuming HTTP bytes. MCP and schedules already have JSON.
-		const schema = run.input;
+		const { run, input: schema } = target;
 		if (input instanceof Request) {
 			const body = await readInput(input, schema, options.signal);
 			if (body.error !== null)
@@ -97,7 +97,7 @@ export async function callAction(
 				return ActionError.NotStarted({ message: 'Upload cancelled' });
 			input = body.data;
 		}
-		const prepared = prepareInput(check, schema, input);
+		const prepared = prepareInput(target, input);
 		if (prepared.error !== null)
 			return ActionError.NotStarted({
 				message: prepared.error,
@@ -112,9 +112,8 @@ const decode = (text: string) =>
 
 /** Validate using the JSON schema, substituting empty byte strings for actual
  * uploads. Older JSON clients carry the same bytes as base64. */
-function prepareInput(
-	check: { Check(value: unknown): boolean },
-	schema: ObjectSchema,
+export function prepareInput(
+	{ check, input: schema }: RegisteredAction,
 	input: unknown,
 ) {
 	if (!isPlainObject(input)) return Err('The input is not one JSON object');
@@ -200,7 +199,7 @@ function returnedAnswer(action: string, returned: unknown): Answer {
  * name the one at fault, is part of a schema that compiled. A key the
  * action does not take is refused, naming the keys it does.
  */
-export function inputProblem(
+function inputProblem(
 	check: { Check(value: unknown): boolean },
 	schema: ObjectSchema,
 	value: unknown,

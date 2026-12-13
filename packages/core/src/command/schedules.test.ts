@@ -88,11 +88,6 @@ async function fixture() {
 				return result.error ? result : Ok({ state: 'unfinished' });
 			},
 		});
-		const schema = daily.input;
-		Object.defineProperty(daily, 'input', { get() {
-			if (existsSync(${JSON.stringify(join(folder, 'break-input'))})) throw Error('input getter broke');
-			return schema;
-		} });
 		export default defineEpicenter({
 			apps: { flights: { description: 'Flights', actions: { daily } } },
 			schedules: { 'morning-flights': { cron: '0 8 * * *', action: ['flights', 'daily'], input: {} } },
@@ -289,14 +284,13 @@ test('a scheduled action error is on the runner line with its message and serve 
 	);
 });
 
-test('a getter that throws after load answers and logs Threw over HTTP, MCP and a schedule', async () => {
+test('a run that throws after load answers and logs Threw over HTTP, MCP and a schedule', async () => {
 	const home = await fixture();
 	const listingUrl = await home.usePort();
 	const url = new URL('/', listingUrl);
 	await home.setTime('07:59:59');
-	const running = home.launch();
+	const running = home.launch({ fails: true });
 	await home.list(listingUrl);
-	await writeFile(join(home.folder, 'break-input'), 'armed');
 	const http = await fetch(new URL('/actions/flights/daily', url), {
 		method: 'POST',
 		body: '{}',
@@ -304,7 +298,7 @@ test('a getter that throws after load answers and logs Threw over HTTP, MCP and 
 	const answer = JSON.parse((await http.text()).trim()).answer;
 	expect(answer).toEqual({
 		data: null,
-		error: { name: 'Threw', message: 'input getter broke' },
+		error: { name: 'Threw', message: 'fixture action failure' },
 	});
 	const mcp = await fetch(url, {
 		method: 'POST',
@@ -348,10 +342,12 @@ test('a getter that throws after load answers and logs Threw over HTTP, MCP and 
 			action: 'daily',
 			error: 'Threw',
 		});
-		expect(JSON.stringify(record)).toContain('input getter broke');
+		expect(JSON.stringify(record)).toContain('fixture action failure');
 	}
 	expect(
 		records.some((record) => JSON.stringify(record).includes('Unanswered')),
 	).toBe(false);
-	expect(existsSync(home.invocations)).toBe(false);
+	expect(
+		(await readFile(home.invocations, 'utf8')).trim().split('\n'),
+	).toHaveLength(3);
 });

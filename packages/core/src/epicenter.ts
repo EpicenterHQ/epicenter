@@ -42,10 +42,12 @@ function mountApp<const TName extends string, TApp extends App>(
 	name: TName,
 	app: TApp,
 ) {
-	if (!isName(name)) throw new Error(`Invalid app name: ${name}`);
+	if (name === 'then' || !isName(name))
+		throw new Error(`Invalid app name: ${name}`);
 	const actions = Object.fromEntries(
 		Object.entries(app.actions).map(([key, action]) => {
-			if (!isName(key)) throw new Error(`Invalid action name: ${name}.${key}`);
+			if (key === 'then' || !isName(key))
+				throw new Error(`Invalid action name: ${name}.${key}`);
 			if ('key' in action) throw new Error(`Already mounted: ${name}.${key}`);
 			const callable = Object.assign(action.bind(undefined), action, {
 				key: Object.freeze([name, key]),

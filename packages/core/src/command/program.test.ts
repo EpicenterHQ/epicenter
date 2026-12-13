@@ -5,10 +5,12 @@ import { join } from 'node:path';
 import { Type } from 'typebox';
 import { Ok } from 'wellcrafted/result';
 import { defineAction } from '../action.js';
-import { defineEpicenter } from '../epicenter.js';
+import { connect } from '../browser.js';
+import { defineEpicenter, mount, schedule } from '../epicenter.js';
 import { field } from '../field.js';
 import { readInstallation } from '../installation.js';
 import { programOf } from './program.js';
+import { callAction } from './run.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'epicenter-program-'));
 afterAll(() => rmSync(folder, { recursive: true, force: true }));
@@ -186,7 +188,9 @@ test('a clone validates the same scheduled calls as the publisher but runs none'
 	for (const config of [undefined, {}, { runSharedJobs: false }]) {
 		if (config) await Bun.write(file, JSON.stringify(config));
 		expect(load().schedules).toBeUndefined();
-		expect(programOf(load(), home)).toMatchObject({ apps });
+		expect(programOf(load(), home).apps.counter?.actions.count?.run).toBe(
+			count,
+		);
 		expect(programOf(load(), home).schedules).toBeUndefined();
 		expect(programOf(load(0), home).problem).toContain('schedules.tick');
 	}
@@ -209,4 +213,134 @@ test('bad local settings cannot silently turn schedules on or off', async () => 
 		await Bun.write(join(home, '.epicenter/installation.json'), value);
 		expect(() => readInstallation(home)).toThrow('installation.json');
 	}
+});
+
+test('HTTP and schedules keep their registration when the author changes the original table or schema', async () => {
+	const make = (value: string) =>
+		defineAction({
+			description: value,
+			input: { word: field.text() },
+			run: () => Ok(value),
+		});
+	const apps = mount({
+		demo: {
+			description: 'Demo',
+			actions: { first: make('first'), other: make('other') },
+		},
+	});
+	const program = programOf(
+		defineEpicenter({
+			apps,
+			schedules: {
+				tick: schedule('* * * * *', apps.demo.actions.first, { word: 'hi' }),
+			},
+		}),
+		folder,
+	);
+	const first = apps.demo.actions.first;
+	const job = program.schedules?.[0];
+	if (!job) throw Error(program.problem);
+	expect(job.target.run).toBe(first);
+	Object.assign(apps.demo.actions, { first: apps.demo.actions.other });
+	Object.assign(first.input.properties, { word: field.integer() });
+	expect(job.target.input.properties.word).toMatchObject({ type: 'string' });
+	for (const call of [{ app: 'demo', action: 'first' }, { target: job.target }])
+		expect(
+			await callAction(program, { ...call, input: JSON.parse(job.inputJson) }),
+		).toEqual(Ok('first'));
+});
+
+test('schedule validation decodes files and checks aggregate bytes even on an idle host', () => {
+	const upload = defineAction({
+		description: 'Upload',
+		input: { files: field.files({ maxItems: 2, maxBytes: 1 }) },
+		run: () => Ok(null),
+	});
+	const apps = { demo: { description: 'Demo', actions: { upload } } };
+	const load = (...bytes: string[]) =>
+		programOf(
+			{
+				apps,
+				inactiveSchedules: {
+					tick: {
+						cron: '* * * * *',
+						action: ['demo', 'upload'],
+						input: {
+							files: bytes.map((bytes, i) => ({ name: String(i), bytes })),
+						},
+					},
+				},
+			},
+			folder,
+			false,
+		);
+	expect(load('AA==').problem).toBeUndefined();
+	expect(load('!!!!').problem).toContain('valid base64');
+	expect(load('AA==', 'AA==').problem).toContain('file size limit');
+});
+
+test('mount and serve reserve then at both levels, and the browser freezes action keys', () => {
+	const app = { description: 'Demo', actions: { count } };
+	const reserved: string = 'then';
+	const badApp = { [reserved]: app };
+	const badAction = {
+		demo: { description: 'Demo', actions: { [reserved]: count } },
+	};
+	expect(() => mount(badApp)).toThrow(reserved);
+	expect(() => mount(badAction)).toThrow(reserved);
+	for (const apps of [badApp, badAction])
+		expect(programOf({ apps }, folder).problem).toContain(reserved);
+	const home = defineEpicenter({ apps: { demo: app } });
+	const browser = connect<typeof home>();
+	expect(Object.isFrozen(browser.demo.count.key)).toBe(true);
+	expect(Reflect.set(browser.demo.count, 'key', ['demo', 'other'])).toBe(false);
+});
+
+test('registration reads metadata once and refuses broken declarations before serving them', async () => {
+	const run = defineAction({ description: 'Run', input: {}, run: () => Ok(1) });
+	const schema = run.input;
+	let reads = 0;
+	Object.defineProperty(run, 'input', {
+		get() {
+			if (++reads > 1) throw Error('read again');
+			return schema;
+		},
+	});
+	const app = { description: 'Demo', actions: { run } };
+	const program = programOf({ apps: { demo: app } }, folder);
+	expect(
+		await callAction(program, { app: 'demo', action: 'run', input: {} }),
+	).toEqual(Ok(1));
+	expect(reads).toBe(1);
+	expect(programOf({ apps: { demo: app } }, folder).problem).toContain(
+		'read again',
+	);
+	const broken = Object.assign(() => {}, { input: { type: 'string' } });
+	expect(
+		problemsOf({
+			apps: { demo: { description: 'Demo', actions: { broken } } },
+		})[0],
+	).toContain('properties');
+});
+
+test('the schema snapshot retains TypeBox refinements and fields named constructor', async () => {
+	const check = defineAction({
+		description: 'Only yes',
+		input: {
+			constructor: Type.Refine(Type.String(), (word) => word === 'yes'),
+		},
+		run: () => Ok(true),
+	});
+	const program = programOf(
+		{ apps: { demo: { description: 'Demo', actions: { check } } } },
+		folder,
+	);
+	const call = (word: string) =>
+		callAction(program, {
+			app: 'demo',
+			action: 'check',
+			input: { constructor: word },
+		});
+	expect((await call('no')).error?.name).toBe('NotStarted');
+	expect(await call('yes')).toEqual(Ok(true));
 });

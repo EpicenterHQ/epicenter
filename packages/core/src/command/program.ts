@@ -21,22 +21,58 @@ import { Compile, type Validator } from 'typebox/compile';
 import { extractErrorMessage } from 'wellcrafted/error';
 import { Err, tryAsync, trySync } from 'wellcrafted/result';
 import type { Action } from '../action.js';
-import type { App, Epicenter } from '../epicenter.js';
+import type { App } from '../epicenter.js';
 import { localInstallation } from '../installation.js';
 import { isPlainObject } from '../json.js';
 import { isName, NAME_RULE } from '../name.js';
 import type { Home } from './home.js';
 import { compileSchedules, type Schedule } from './schedules.js';
 
-/** The home's program as serve answers from it. */
+// TypeBox stores refinements on non-enumerable properties. Read getters once,
+// preserving those properties and legal input names such as constructor.
+function snapshot(value: unknown): unknown {
+	if (Array.isArray(value)) return Object.freeze(value.map(snapshot));
+	if (!isPlainObject(value)) return value;
+	const copy = {};
+	for (const key of Reflect.ownKeys(value)) {
+		Object.defineProperty(copy, key, {
+			enumerable: Object.prototype.propertyIsEnumerable.call(value, key),
+			value: snapshot(Reflect.get(value, key)),
+		});
+	}
+	return Object.freeze(copy);
+}
+
+function snapshotInput(input: unknown) {
+	const schema = snapshot(input) as Action['input'];
+	const { properties, required } = schema;
+	if (
+		schema.type !== 'object' ||
+		!isPlainObject(properties) ||
+		!Object.values(properties).every(isPlainObject) ||
+		!Array.isArray(required) ||
+		!required.every(
+			(key) => typeof key === 'string' && Object.hasOwn(properties, key),
+		)
+	)
+		throw Error('Expected object properties and a required field list');
+
+	return schema;
+}
+
+export type RegisteredAction = Pick<Action, 'description' | 'input' | 'mcp'> & {
+	readonly key: readonly [string, string];
+	readonly run: Action;
+	readonly check: Validator;
+};
+
+/** Each address binds one callable and its validated schema for this program's lifetime. */
 export type Program = {
-	apps: Record<string, App>;
+	apps: Record<
+		string,
+		Omit<App, 'actions'> & { actions: Record<string, RegisteredAction> }
+	>;
 	schedules?: readonly Schedule[];
-	/**
-	 * Each action's input schema, compiled once when the program loaded.
-	 * Every call runs this checker, so one that compiled cannot fail a call.
-	 */
-	inputChecks: ReadonlyMap<Action, Validator>;
 	/** Why `epicenter.ts` did not load; then there are no apps. */
 	problem?: string;
 };
@@ -44,7 +80,6 @@ export type Program = {
 /** A program that did not load: no apps, and why. */
 const refused = (problem: string): Program => ({
 	apps: {},
-	inputChecks: new Map(),
 	problem,
 });
 
@@ -159,15 +194,32 @@ export function programOf(
 	home: string,
 	runSchedules = true,
 ): Program {
+	// User-defined getters can fail while reading any part of a declaration.
+	try {
+		return register(exported, home, runSchedules);
+	} catch (cause) {
+		return refused(
+			`epicenter.ts could not be registered: ${extractErrorMessage(cause)}`,
+		);
+	}
+}
+
+function register(
+	exported: unknown,
+	home: string,
+	runSchedules: boolean,
+): Program {
 	const apps = isPlainObject(exported) ? exported.apps : undefined;
 	if (!isPlainObject(apps))
 		return refused(
 			'epicenter.ts must default-export defineEpicenter({ apps })',
 		);
 	const problems: string[] = [];
-	const inputChecks = new Map<Action, Validator>();
+	const registered: Program['apps'] = Object.create(null);
 	for (const [name, app] of Object.entries(apps)) {
-		if (!isName(name))
+		if (name === 'then')
+			problems.push('The browser reserves the app name then');
+		else if (!isName(name))
 			problems.push(
 				`The app name ${JSON.stringify(name)} must be ${NAME_RULE}`,
 			);
@@ -178,12 +230,19 @@ export function programOf(
 			);
 			continue;
 		}
-		if ((app as Partial<App>).ui !== undefined) {
-			const problem = uiProblem(name, (app as Partial<App>).ui, home);
+		const { description, ui } = app as App;
+		if (ui !== undefined) {
+			const problem = uiProblem(name, ui, home);
 			if (problem !== undefined) problems.push(problem);
 		}
+		const entries: Record<string, RegisteredAction> = Object.create(null);
+		registered[name] = Object.freeze({ description, ui, actions: entries });
 		for (const [action, run] of Object.entries(actions)) {
-			if (!isName(action))
+			if (action === 'then')
+				problems.push(
+					`apps.${name} uses the reserved browser action name then`,
+				);
+			else if (!isName(action))
 				problems.push(
 					`apps.${name} has the action ${JSON.stringify(action)}, which must be ${NAME_RULE}`,
 				);
@@ -205,19 +264,31 @@ export function programOf(
 				problems.push(`apps.${name}.${action} must be made with defineAction`);
 				continue;
 			}
-			const { data: check, error } = trySync({
-				try: () => Compile(input as TSchema),
+			const { data: entry, error } = trySync({
+				try: (): RegisteredAction => {
+					const schema = snapshotInput(input);
+					const fn = run as Action;
+					return Object.freeze({
+						key: Object.freeze([name, action] as const),
+						run: fn,
+						description: fn.description,
+						mcp: fn.mcp,
+						input: schema,
+						check: Compile(schema as TSchema),
+					});
+				},
 				catch: (cause) => Err(extractErrorMessage(cause)),
 			});
 			if (error !== null)
 				problems.push(
 					`apps.${name}.${action} has an input schema that does not compile: ${error}`,
 				);
-			else inputChecks.set(run as Action, check);
+			else entries[action] = entry;
 		}
+		Object.freeze(entries);
 	}
 	if (problems.length) return refused(problems.join('\n'));
-	const program = { apps: (exported as Epicenter).apps, inputChecks };
+	const program = { apps: Object.freeze(registered) };
 	if (!isPlainObject(exported)) return program;
 	const { schedules: active, inactiveSchedules: inactive } = exported;
 	if (active !== undefined && inactive !== undefined)

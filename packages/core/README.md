@@ -164,7 +164,8 @@ The page is named `index.html`, and its folder is what
 `defineEpicenter({ apps })`. Serve refuses an app or
 action name that is not lowercase letters, digits and dashes, starting
 with a letter, since an MCP tool is `<app>_<action>`; the type refuses an
-app named `serve` or `build`, the command's own words. Serve also refuses an input
+app named `serve` or `build`, the command's own words. The browser reserves
+`then` for promise handling at both levels. Serve also refuses an input
 schema that does not compile, such as a raw `pattern` that is not a regular
 expression; every call runs the check compiled then, so it cannot fail a
 call. An action whose `run` returns something other than a Result, data
@@ -573,16 +574,24 @@ a rule here in the same pull request as the code.
 
 ### The home
 
+- Serve binds each address to its callable and a copy of its schema at load.
+  HTTP resolves addresses in that snapshot. MCP keeps the registered action
+  behind each permitted tool, and schedules keep it with the original JSON.
+  Schedule validation prepares that JSON just as a call would, including
+  upload decoding and byte limits. Each run gets a fresh input.
+- The browser reserves `then` on both app and action proxies so awaiting a
+  client never invokes an action. Mount and serve reject those names.
+
 - **App keys name mounted actions.** Mounting a map gives every action
   its immutable browser key. Extending that map preserves existing functions
   and refuses duplicate names. Bots needs names while the home is still
   being constructed. A lookup after registration would require another
   initialization step. Each mount wraps its own callables so the same
   definition can run under two names.
-- **Check the scheduled function before keeping its address.** Two Mail
+- **Keep the validated scheduled function.** Two Mail
   instances can have identical keys and different accounts. The schedule
-  helper keeps the function until validation. The scheduler keeps only the
-  address and serialized input. Inferring input at the helper call also
+  helper keeps the function until validation. The scheduler keeps that
+  registration and serialized input. Inferring input at the helper call also
   catches mistakes when several actions have similar inputs.
 
 - **A home is one program: `epicenter.ts` opens the data once and passes it
