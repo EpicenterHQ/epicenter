@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { Err, Ok } from 'wellcrafted/result';
 import { defineAction, type Update } from './action.js';
 import { ActionError } from './answer.js';
-import { connect } from './browser.js';
+import { connect, query } from './browser.js';
 import { programOf } from './command/program.js';
 import { createHandler } from './command/serve.js';
 import { defineData } from './data.js';
@@ -179,7 +179,7 @@ test('a UI passes a Blob or omits it alongside ordinary fields', async () => {
 
 test('a UI can send a recording alongside named files and typed fields', async () => {
 	const input = { title: 'List', files: [new File(['OK'], 'note.txt')] };
-	expect(() => epicenter.flights.inspect.query(input)).toThrow('query keys');
+	expect(() => query(epicenter.flights.inspect, input)).toThrow('query keys');
 	const result = await epicenter.flights.inspect({
 		...input,
 		audio: new Blob(['x']),

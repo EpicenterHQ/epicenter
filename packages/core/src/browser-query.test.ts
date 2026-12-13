@@ -9,9 +9,9 @@ import {
 } from '@tanstack/query-core';
 import { resultMutations, runMutation, runQuery } from 'wellcrafted/query';
 import { Err, Ok } from 'wellcrafted/result';
-import { defineAction } from './action.js';
+import { defineAction, type Update } from './action.js';
 import { ActionError } from './answer.js';
-import { connect } from './browser.js';
+import { connect, mutation, query } from './browser.js';
 import { programOf } from './command/program.js';
 import { createHandler } from './command/serve.js';
 import { defineData } from './data.js';
@@ -33,6 +33,14 @@ function flights({ watches }: typeof data) {
 	return {
 		description: 'Trip ideas',
 		actions: {
+			search: defineAction({
+				description: 'Report progress for one trip',
+				input: { id: field.text() },
+				async run({ id }, update: Update<string>) {
+					update(id);
+					return Ok({ id });
+				},
+			}),
 			wait: defineAction({
 				description: 'Stay until the caller leaves',
 				input: {},
@@ -85,7 +93,7 @@ const trips = connect<typeof home>({ url: server.url.href }).flights;
 
 test('only the last observer leaving cancels a shared read on serve', async () => {
 	const client = new QueryClient();
-	const first = new QueryObserver(client, trips.wait.query()).subscribe(
+	const first = new QueryObserver(client, query(trips.wait)).subscribe(
 		() => {},
 	);
 	const second = new QueryObserver(client, trips.wait.query()).subscribe(
@@ -148,8 +156,79 @@ test('each action is still the plain call, and the client is never thenable', as
 	expect(await trips).toBe(trips);
 });
 
+test('independent mutation listeners share a key and receive only their own updates', async () => {
+	const client = new QueryClient();
+	const run = async (id: string) => {
+		const pieces: string[] = [];
+		const options = mutation(trips.search, {
+			onUpdate: (piece) => pieces.push(piece),
+		});
+		expect(options.mutationKey).toBe(trips.search.key);
+		const answer = await runMutation(client, options, { id });
+		expect(answer.data?.id).toBe(id);
+		expect(pieces).toEqual([id]);
+	};
+	await Promise.all([run('a'), run('b')]);
+	expect(
+		client
+			.getMutationCache()
+			.getAll()
+			.map((m) => m.state.variables),
+	).toEqual([{ id: 'a' }, { id: 'b' }]);
+	client.clear();
+});
+
+test('standalone adapters agree with the shortcuts', async () => {
+	expect(query(trips.count).queryKey).toEqual(trips.count.query({}).queryKey);
+	expect(mutation(trips.idea).mutationKey).toBe(trips.idea.key);
+	const client = new QueryClient();
+	const missing = await runMutation(client, mutation(trips.idea), {
+		id: 'missing',
+	});
+	expect(missing.error?.name).toBe('Missing');
+	const stopped = await runMutation(
+		client,
+		mutation(trips.count, { signal: AbortSignal.abort() }),
+		{},
+	);
+	expect(stopped.error?.name).toBe('Unreachable');
+	client.clear();
+});
+
 /** Types only: these are checked, never run. */
 export function typed() {
+	const key: readonly ['flights', 'search'] = mutation(
+		trips.search,
+	).mutationKey;
+	void key;
+	void runQuery(new QueryClient(), query(trips.idea, { id: 'test' })).then(
+		({ error }) => {
+			if (!error || error instanceof CancelledError) return;
+			const name:
+				| 'Misfit'
+				| 'Missing'
+				| 'NotStarted'
+				| 'Threw'
+				| 'Unreachable' = error.name;
+			return name;
+		},
+	);
+	const countMutation: typeof trips.count.mutation = mutation(trips.count);
+	const countQuery: ReturnType<typeof trips.count.query> = query(trips.count);
+	void [countMutation, countQuery];
+	const options = { signal: new AbortController().signal, onUpdate: () => {} };
+	// @ts-expect-error a signal does not make count report progress
+	mutation(trips.count, options);
+	// @ts-expect-error count has no updates
+	mutation(trips.count, { onUpdate: () => {} });
+	// @ts-expect-error search sends text
+	mutation(trips.search, { onUpdate: (piece: number) => piece });
+	// @ts-expect-error idea needs an id
+	query(trips.idea);
+	// @ts-expect-error idea needs a text id
+	query(trips.idea, { id: 2 });
+	// @ts-expect-error search needs a text id
+	void runMutation(new QueryClient(), mutation(trips.search), { id: 5 });
 	resultMutations(['flights'], { add: trips['add-idea'] });
 	// @ts-expect-error: count sends no updates.
 	void trips.count({}, { onUpdate: () => {} });

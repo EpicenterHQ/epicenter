@@ -34,9 +34,7 @@
  * `await connect()` is the client itself and never a call. An app or action
  * named `then` cannot be reached this way.
  */
-import type { MutationObserverOptions } from '@tanstack/query-core';
 import { extractErrorMessage } from 'wellcrafted/error';
-import { resultMutationOptions, resultQueryOptions } from 'wellcrafted/query';
 import { Err, type Ok, type Result, trySync } from 'wellcrafted/result';
 import type { ActionUpdate, CallOptions } from './action.js';
 import {
@@ -45,7 +43,12 @@ import {
 	type Threw,
 	type Unreachable,
 } from './answer.js';
-import { actionBody, isUpload } from './blob.js';
+import { actionBody } from './blob.js';
+import { type InputArgs, mutation, query } from './browser-query.js';
+
+export type { ActionUpdate } from './action.js';
+export { mutation, query };
+
 import { actionPath, postAction } from './call.js';
 import type { Epicenter } from './epicenter.js';
 import type { Runtime } from './installation.js';
@@ -83,10 +86,7 @@ type ReturnedError<A> = Exclude<
 type Failure<A> = ReturnedError<A> | NotStarted | Threw | Unreachable;
 
 /** An action's input argument, which may be left out when every key is optional. */
-export type InputArg<A> =
-	Record<string, never> extends ActionInput<A>
-		? [input?: ActionInput<A>]
-		: [input: ActionInput<A>];
+export type InputArg<A> = InputArgs<ActionInput<A>>;
 
 type AnswerOf<A> = Promise<Result<ActionOutput<A>, Failure<A>>>;
 
@@ -106,7 +106,11 @@ export type ActionCall<A> = [ActionUpdate<A>] extends [never]
 		) => AnswerOf<A>;
 
 /** One action of app `TApp`, named `TName`: its call, and its query and mutation options. */
-export type ClientAction<A, TApp, TName> = ActionCall<A> & {
+export type ClientAction<
+	A,
+	TApp extends string,
+	TName extends string,
+> = ActionCall<A> & {
 	/** The start of every cached answer of this action, for invalidating them all. */
 	key: readonly [TApp, TName];
 	/**
@@ -116,21 +120,22 @@ export type ClientAction<A, TApp, TName> = ActionCall<A> & {
 	query(
 		...input: InputArg<A>
 	): ReturnType<
-		typeof resultQueryOptions<
+		typeof query<
+			ActionInput<A>,
 			ActionOutput<A>,
 			Failure<A>,
-			ActionOutput<A>,
-			ActionOutput<A>,
-			readonly [TApp, TName, [ActionInput<A>]]
+			readonly [TApp, TName]
 		>
 	>;
-	/** Options that run this action with the mutation's variables as its input, keyed `[app, action]`. */
-	mutation: MutationObserverOptions<
-		ActionOutput<A>,
-		Failure<A>,
-		ActionInput<A>,
-		unknown
-	> & { mutationKey: readonly [TApp, TName] };
+	/** Run this action with the mutation's variables as its input. */
+	mutation: ReturnType<
+		typeof mutation<
+			ActionInput<A>,
+			ActionOutput<A>,
+			Failure<A>,
+			readonly [TApp, TName]
+		>
+	>;
 };
 
 /** The apps of the home `H`, by name. */
@@ -147,8 +152,8 @@ export type Client<H> = {
 	readonly [TApp in keyof AppsOf<H>]: {
 		readonly [TName in keyof AppsOf<H>[TApp]['actions']]: ClientAction<
 			AppsOf<H>[TApp]['actions'][TName],
-			TApp,
-			TName
+			TApp & string,
+			TName & string
 		>;
 	};
 };
@@ -190,27 +195,11 @@ export function connect<
 				});
 			};
 			const key = Object.freeze([app, action] as const);
+			const addressed = Object.assign(call, { key });
 			return Object.freeze(
-				Object.assign(call, {
-					key,
-					query: (input: unknown = {}) => {
-						if (
-							input &&
-							typeof input === 'object' &&
-							Object.values(input).some(isUpload)
-						)
-							throw new TypeError(
-								'Blob and File[] inputs cannot be query keys. Use a direct call or a mutation.',
-							);
-						return resultQueryOptions({
-							queryKey: [...key, [input]],
-							queryFn: ({ signal }) => call(input, { signal }),
-						});
-					},
-					mutation: resultMutationOptions({
-						mutationKey: key,
-						mutationFn: (input: unknown) => call(input),
-					}),
+				Object.assign(addressed, {
+					query: (input: unknown = {}) => query(addressed, input),
+					mutation: mutation(addressed),
 				}),
 			);
 		}),

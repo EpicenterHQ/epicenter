@@ -415,6 +415,23 @@ options the same way: `createQuery(() => writing.list.query())`, keyed
 `['writing', 'list', [{}]]`. When the last observer leaves a pending
 query, TanStack cancels the request. A second observer keeps it alive.
 
+The standalone helpers take the same actions. Use `query(action, input)`
+for a read and `mutation(action, { onUpdate, signal })` to listen to a
+write. Both options are optional. For example, a page can display each
+fare as it arrives.
+
+```ts
+import { mutation } from '@epicenter/core/browser';
+
+const search = createMutation(() =>
+  mutation(flights['search-fares'], { onUpdate: showProgress }),
+);
+search.mutate({ id });
+```
+
+The listener belongs to these options. For overlapping calls with separate
+listeners, create options for each call. A signal stays aborted once fired.
+
 Each call resolves to a Result typed by the action. Pass `{ signal }` as
 the second argument to abandon any call. This aborts the action's `signal`
 and answers Unreachable. Actions that send updates also accept `onUpdate`. `key` is the start of every cached answer of an action, for
@@ -723,8 +740,11 @@ a rule here in the same pull request as the code.
   action. Whether a call is observed or run belongs to the UI: an action
   that writes a cache can still be read as a query. A page that asks the
   home for answers uses TanStack Query, so the options are on every action;
-  a page that keeps its own copy of the data, or runs a long call with
-  `onUpdate`, calls the action directly. The package has two entries,
+  a page that keeps its own copy of the data can call the action directly.
+  The shortcuts delegate to `query` and `mutation`. A mutation can bind a
+  progress listener and signal while keeping its variables equal to the
+  action input. A separate streaming mutation would give the same write
+  two input shapes. The package has two entries,
   one for each place code runs: the home under Bun, and a page.
   A field that requires multipart (`Blob` or a list of files) is refused
   in a query key because distinct files would share the same JSON key.
