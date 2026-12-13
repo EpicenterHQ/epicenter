@@ -44,7 +44,14 @@ function flights({ watches }: Data) {
 			return watches.create(id, { to });
 		},
 	});
-	return { description: 'Trip ideas', actions: { idea, add } };
+	const inspect = defineAction({
+		description: 'Inspect a recording',
+		input: { audio: field.blob({ optional: true }), title: field.text() },
+		async run({ audio, title }) {
+			return Ok({ size: audio?.size, type: audio?.type, title });
+		},
+	});
+	return { description: 'Trip ideas', actions: { idea, add, inspect } };
 }
 
 const home = defineEpicenter({ apps: { flights: flights(data) } });
@@ -139,3 +146,17 @@ export function typed() {
 		run: () => Ok([1, undefined]),
 	});
 }
+
+test('a UI passes a Blob or omits it alongside ordinary fields', async () => {
+	const title = '旅行';
+	expect(await epicenter.flights.inspect({ title })).toMatchObject(
+		Ok({ title }),
+	);
+	const audio = new Blob(['abc'], { type: 'audio/webm;codecs=opus' });
+	expect(() => epicenter.flights.inspect.query({ audio, title })).toThrow(
+		'query keys',
+	);
+	expect(await epicenter.flights.inspect({ audio, title })).toEqual(
+		Ok({ title, type: audio.type, size: 3 }),
+	);
+});

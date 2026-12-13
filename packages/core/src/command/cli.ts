@@ -19,6 +19,7 @@ import {
 	type NotStarted,
 	type Unreachable,
 } from '../answer.js';
+import { actionBody } from '../blob.js';
 import {
 	type AppListing,
 	actionPath,
@@ -32,6 +33,7 @@ import {
 	type ScheduleListing,
 	statusFailed,
 } from '../call.js';
+import { isPlainObject, parseJson } from '../json.js';
 import { isName } from '../name.js';
 import { findHome, type Home, isPort } from './home.js';
 import { printAnswer, writeErr } from './output.js';
@@ -39,6 +41,7 @@ import { printAnswer, writeErr } from './output.js';
 const HELP = `epicenter                          every app in this home
 epicenter <app>                    what an app can do
 epicenter <app> <action> [<input>] run an action; the input is one JSON object
+  [--file <field> <path>]          attach a local file to a blob field
 epicenter serve [--host]           serve locally; --host enables shared jobs
 epicenter serve restart            ask the running serve to check its code and restart
 epicenter serve check [--host]     check the selected startup mode; start nothing
@@ -289,7 +292,10 @@ async function runCommand(words: string[]): Promise<Answer> {
 		const { serveHome } = await import('./serve.js');
 		return serveHome(home, host);
 	}
-	const flag = words.find((word) => word.startsWith('-'));
+	const fileIndex = words.indexOf('--file', 2);
+	const flag = words
+		.slice(0, fileIndex < 0 ? words.length : fileIndex)
+		.find((word) => word.startsWith('-'));
 	if (flag) return usage(`${flag} is not an option here`);
 	if (app !== undefined && !isName(app))
 		return usage(`${JSON.stringify(app)} is not an app's name`, 'epicenter');
@@ -298,7 +304,7 @@ async function runCommand(words: string[]): Promise<Answer> {
 			`Name an action of ${app} before its input`,
 			`epicenter ${app}`,
 		);
-	if (extra.length)
+	if (extra.length && fileIndex < 0)
 		return usage(
 			'The input is one argument, a JSON object; quote it whole',
 			`epicenter ${app}`,
@@ -310,7 +316,27 @@ async function runCommand(words: string[]): Promise<Answer> {
 		const { url, headers } = serveOf(home);
 		// Serve reads and checks the input, as typed. Each update is one line
 		// of JSON on stderr, as it arrives.
-		return postAction(`${url}${actionPath(app, action)}`, input ?? '{}', {
+		let body: string | FormData = input ?? '{}';
+		if (fileIndex >= 0) {
+			if (fileIndex > 3)
+				return usage('Put --file after the optional JSON object');
+			const values = fileIndex === 2 ? {} : parseJson(body);
+			if (!isPlainObject(values))
+				return usage('Expected a JSON object before --file');
+			for (let i = fileIndex; i < words.length; i += 3) {
+				const key = words[i + 1],
+					path = words[i + 2];
+				if (words[i] !== '--file' || !key || !path)
+					return usage('Expected --file <field> <path>');
+				if (Object.hasOwn(values, key))
+					return usage(`Repeated input field ${key}`);
+				const file = Bun.file(path);
+				if (!(await file.exists())) return usage(`Cannot read file ${path}`);
+				Object.defineProperty(values, key, { value: file, enumerable: true });
+			}
+			body = actionBody(values);
+		}
+		return postAction(`${url}${actionPath(app, action)}`, body, {
 			headers,
 			onUpdate: (update) => writeErr(JSON.stringify(update)),
 		});

@@ -4,7 +4,7 @@
  * ```txt
  * POST /                        MCP, one tool per action
  * GET  /actions/                every app, action, description and input schema
- * POST /actions/<app>/<action>  run one action; the body is its input as JSON
+ * POST /actions/<app>/<action>  run one action; the body is JSON or multipart
  * GET  /apps/                  a launcher: a link to every app's UI, with its icon
  * GET  /apps/<app>/<file>       the app's built UI, from .epicenter/ui/<app>/
  * GET  /files/<path>            a file in the home, or a folder's list
@@ -56,6 +56,7 @@ import { Err, trySync } from 'wellcrafted/result';
 import packageJson from '../../package.json' with { type: 'json' };
 import type { Answer } from '../answer.js';
 import { ActionError } from '../answer.js';
+import { readInput } from '../blob.js';
 import {
 	HOME_HEADER,
 	type Listing,
@@ -63,7 +64,6 @@ import {
 	type ScheduleListing,
 } from '../call.js';
 import { builtUi, prepareEpicenter } from '../disk.js';
-import { parseJson } from '../json.js';
 import { isName } from '../name.js';
 import { showFile } from './files.js';
 import type { Home } from './home.js';
@@ -532,7 +532,7 @@ function createRoute(
 					next: 'epicenter',
 				}),
 			);
-		const input = parseJson(await request.text());
+		const input = await readInput(request);
 		return streamCall(
 			(onUpdate, signal) =>
 				callAction(program, { app, action, input }, { onUpdate, signal }),

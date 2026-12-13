@@ -45,6 +45,7 @@ import {
 	type Threw,
 	type Unreachable,
 } from './answer.js';
+import { actionBody } from './blob.js';
 import { actionPath, postAction } from './call.js';
 import type { Epicenter } from './epicenter.js';
 import type { Runtime } from './installation.js';
@@ -175,7 +176,7 @@ export function connect<
 		lazyKeys((action) => {
 			const call = async (input?: unknown, options?: CallOptions<unknown>) => {
 				const { data: body, error } = trySync({
-					try: () => JSON.stringify(input ?? {}),
+					try: () => actionBody(input ?? {}),
 					catch: (cause) =>
 						ActionError.NotStarted({
 							message: `The input is not JSON: ${extractErrorMessage(cause)}`,
@@ -190,11 +191,20 @@ export function connect<
 			const key = [app, action] as const;
 			return Object.assign(call, {
 				key,
-				query: (input: unknown = {}) =>
-					resultQueryOptions({
+				query: (input: unknown = {}) => {
+					if (
+						input &&
+						typeof input === 'object' &&
+						Object.values(input).some((value) => value instanceof Blob)
+					)
+						throw new TypeError(
+							'Blob inputs cannot be query keys. Use a direct call or a mutation.',
+						);
+					return resultQueryOptions({
 						queryKey: [...key, [input]],
 						queryFn: () => call(input),
-					}),
+					});
+				},
 				mutation: resultMutationOptions({
 					mutationKey: key,
 					mutationFn: (input: unknown) => call(input),

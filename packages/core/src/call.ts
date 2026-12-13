@@ -1,7 +1,7 @@
 /**
  * The HTTP contract between serve and its callers, a UI and the command
  * alike: the listing, the header that names a home, and one action call.
- * A call is `POST /actions/<app>/<action>` with the input as JSON, answered
+ * A call is `POST /actions/<app>/<action>` with JSON or multipart input, answered
  * by JSON lines, `{"update": value}` for each update, then
  * `{"answer": {data, error}}`. A call serve refused before it began is a 200
  * with one line, its `NotStarted` answer.
@@ -161,14 +161,14 @@ function hear(
 }
 
 /**
- * Post `body`, an action's input as JSON text, to `url`, hand each update to
+ * Post `body`, an action's input as JSON text or a form, to `url`, hand each update to
  * `onUpdate` in order, and give the answer. A listener that throws is
  * reported and the call goes on. A stream that ends before its answer was
  * cut off, and the action may still be running or may have finished.
  */
 export async function postAction(
 	url: string,
-	body: string,
+	body: string | FormData,
 	{
 		headers,
 		onUpdate,
@@ -185,7 +185,10 @@ export async function postAction(
 		url,
 		{
 			method: 'POST',
-			headers: { 'content-type': 'application/json', ...headers },
+			headers:
+				typeof body === 'string'
+					? { 'content-type': 'application/json', ...headers }
+					: headers,
 			body,
 			signal,
 		},

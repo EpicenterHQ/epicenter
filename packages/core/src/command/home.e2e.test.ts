@@ -16,6 +16,8 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { actionBody } from '../blob.js';
+import { postAction } from '../call.js';
 
 setDefaultTimeout(30_000);
 
@@ -36,7 +38,7 @@ export type Data = typeof data;
 export default defineEpicenter({ apps: { writing: writing(data) } });
 `;
 
-const WRITING_TS = `import { defineAction, field, timeId, type Update } from '@epicenter/core';
+const WRITING_TS = `import { defineAction, field, timeId, type Update, Ok } from '@epicenter/core';
 import type { Data } from '../../epicenter';
 
 export function writing({ notes }: Data) {
@@ -51,7 +53,12 @@ export function writing({ notes }: Data) {
 			return notes.create(timeId(), { body, kind });
 		},
 	});
-	return { description: 'Notes for later writing', actions: { add } };
+	const read = defineAction({
+		description: 'Count bytes',
+		input: { clip: field.blob({maxBytes: 4}), n: field.integer({optional: true}) },
+		run: async ({clip, n}) => Ok({bytes:[...await clip.bytes()],type:clip.type,n}),
+	});
+	return { description: 'Notes for later writing', actions: { add, read } };
 }
 `;
 
@@ -68,6 +75,7 @@ function freePort() {
 }
 
 let home: string;
+let url: string;
 let serve: ReturnType<typeof Bun.spawn>;
 
 /** Run the command in the home, as a person would. */
@@ -88,6 +96,7 @@ async function epicenter(...args: string[]) {
 beforeAll(async () => {
 	home = await realpath(await mkdtemp(join(tmpdir(), 'epicenter-e2e-')));
 	const port = freePort();
+	url = `http://127.0.0.1:${port}/`;
 	await writeFile(
 		join(home, 'package.json'),
 		JSON.stringify({ private: true, epicenter: { port } }),
@@ -131,7 +140,7 @@ test('epicenter lists the apps serve loaded', async () => {
 	expect(stdout).toContain('writing  Notes for later writing');
 	const app = await epicenter('writing');
 	expect(app.stdout).toContain(
-		'add  Save a thought, quote or link, named by the time (body, kind?)',
+		'add   Save a thought, quote or link, named by the time (body, kind?)',
 	);
 });
 
@@ -167,4 +176,88 @@ test('a second serve refuses the home before it runs app code', async () => {
 	const { stderr, code } = await epicenter('serve');
 	expect(code).toBe(2);
 	expect(stderr).toContain('Epicenter is already running for this home');
+});
+
+test('one blob field accepts CLI files, multipart HTTP and MCP base64', async () => {
+	const bytes = [0, 255, 13, 10];
+	const path = join(home, 'sample');
+	await writeFile(path, Uint8Array.from(bytes));
+	const cli = await epicenter(
+		'writing',
+		'read',
+		'{"n":2}',
+		'--file',
+		'clip',
+		path,
+	);
+	expect(cli.code).toBe(0);
+	expect(JSON.parse(cli.stdout)).toMatchObject({ bytes, n: 2 });
+	const endpoint = `${url}actions/writing/read`;
+	const post = (clip: unknown) =>
+		postAction(endpoint, actionBody({ clip, n: 2 }));
+	const file = new File([Uint8Array.from(bytes)], 'private.mp4', {
+		type: 'audio/mp4',
+	});
+	expect((await post(file)).data).toEqual({ bytes, n: 2, type: 'audio/mp4' });
+	const repeated = actionBody({ clip: file });
+	if (typeof repeated === 'string') throw new Error('Expected multipart');
+	repeated.append('blob:clip', file);
+	expect((await postAction(endpoint, repeated)).error?.name).toBe('NotStarted');
+	const rpc = async (method: string, params: object) => {
+		const result = await fetch(url, {
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				accept: 'application/json, text/event-stream',
+			},
+			body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+		});
+		return (
+			(await result.json()) as {
+				result: {
+					tools: {
+						name: string;
+						inputSchema: { properties: { clip: unknown } };
+					}[];
+					structuredContent: { data: unknown };
+				};
+			}
+		).result;
+	};
+	const tools = await rpc('tools/list', {});
+	expect(
+		tools.tools.find((tool) => tool.name === 'writing_read')?.inputSchema
+			.properties.clip,
+	).toMatchObject({ type: 'string', contentEncoding: 'base64', maxLength: 8 });
+	const call = await rpc('tools/call', {
+		name: 'writing_read',
+		arguments: { clip: 'AP8NCg==', n: 2 },
+	});
+	expect(call.structuredContent.data).toMatchObject({ bytes, n: 2 });
+	for (const bad of [
+		'!!!!',
+		'AP8NCgA=',
+		'AAAAAAAAAAAA',
+		new Blob(['12345']),
+		{},
+		null,
+	]) {
+		expect((await post(bad)).error?.name).toBe('NotStarted');
+	}
+	expect(
+		(await postAction(endpoint, actionBody({ clip: file, n: file }))).error
+			?.name,
+	).toBe('NotStarted');
+	expect(
+		(
+			await epicenter(
+				'writing',
+				'read',
+				'{"clip":"AP8NCg=="}',
+				'--file',
+				'clip',
+				path,
+			)
+		).code,
+	).toBe(2);
 });

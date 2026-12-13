@@ -100,7 +100,28 @@ function bounds(options: Bounds | undefined) {
 	};
 }
 
+export type BlobField = { 'x-epicenter-blob': true; 'x-maxBytes'?: number };
+
 export const field = {
+	/** Top-level action input. Direct callers pass a Blob or File. JSON callers send base64. */
+	blob: <const O extends Options & { maxBytes?: number }>(options?: O) => {
+		const max = options?.maxBytes;
+		if (max !== undefined && (!Number.isSafeInteger(max) || max < 0))
+			throw new RangeError('maxBytes must be a nonnegative integer');
+		const schema = Type.String({
+			contentEncoding: 'base64',
+			...schemaOptions(options),
+			...(max === undefined ? {} : { maxLength: Math.ceil(max / 3) * 4 }),
+		});
+		return maybeOptional(
+			Object.assign(schema, {
+				'x-epicenter-blob': true,
+				...(max === undefined ? {} : { 'x-maxBytes': max }),
+			} satisfies BlobField),
+			options,
+		);
+	},
+
 	/**
 	 * Text. `pattern` is a regular expression the value must contain a match
 	 * of, as JSON Schema reads it: `'\\S'` is not blank, and `'^[A-Z]{3}$'`

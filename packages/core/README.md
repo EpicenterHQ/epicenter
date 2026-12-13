@@ -172,12 +172,31 @@ JSON cannot carry, or an error named `NotStarted`, `Threw` or `Unreachable`,
 which only Epicenter answers, answers `Threw`. Add `mcp: false` to an action an agent
 must not call through MCP, such as one that sends as you.
 
+### Binary input
+
+Declare a top-level action field such as `audio: field.blob({ maxBytes: 15 * 1024 * 1024 })`.
+The action receives a web `Blob`. Direct callers and pages pass a `Blob` or
+`File`. Use a direct call or mutation for uploads. Query keys cannot
+distinguish blobs. Like other field constraints, serve checks the size for
+remote callers. Check it in the action too if direct calls need that limit.
+
+- Run `epicenter speech transcribe --file audio ./clip.webm`. Put any
+  JSON argument first and repeat `--file` for other fields. The CLI reads
+  the file locally. Serve never opens a client path.
+- MCP and JSON HTTP callers send a standard padded base64 string for that
+  field. The schema advertises `contentEncoding: "base64"`.
+- The browser client posts multipart on the same action URL. A text part
+  named `input` contains the JSON object with each upload represented by
+  its type hint, for example `{"audio":{"type":"audio/webm"},"language":"en"}`.
+  A file part named `blob:audio` carries the bytes. Use an empty type
+  when unknown. Treat hints as untrusted.
+
 ## The command and serve
 
 ```txt
 epicenter                            every app in this home
 epicenter <app>                      what an app can do
-epicenter <app> <action> [<input>]   run an action; the input is one JSON object
+epicenter <app> <action> [<input>] [--file <field> <path>]   run an action
 epicenter serve [--host]             run locally, optionally hosting shared work
 epicenter serve restart              ask the running serve to check its code and restart
 epicenter serve check [--host]       validate the chosen startup mode without running jobs
@@ -613,9 +632,13 @@ a rule here in the same pull request as the code.
   its own answers. Each write is flushed, so an update still arrives live.
   Refused: compressing inside an action, which hides it from every other app;
   a binary route beside actions, a second way to call one.
-- **After an action's words the command takes at most one more word, a JSON
-  object. No input means `{}`.** One grammar covers every input shape.
-  Refused: flags spelling the same JSON; JSON5 or `key=value`.
+- **One action accepts binary uploads and JSON.** The CLI takes one optional
+  JSON object and a `--file` per upload so large files avoid argument limits.
+  Multipart keeps the bytes out of JSON and preserves type hints even when
+  a form parser guesses from a filename. Serve checks the same declared
+  fields on each path and delivers blobs only to top-level blob fields.
+  Refused: a separate upload endpoint, which would need its own permissions,
+  cleanup and reference lifetime.
 - **The command exits 0 for success, 2 for `NotStarted` and 1 otherwise.**
   A script can retry what never started without guessing. Restart uses the
   same connection and HTTP status classification as every other command;

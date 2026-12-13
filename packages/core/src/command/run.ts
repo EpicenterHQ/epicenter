@@ -17,7 +17,7 @@
 import { Value } from 'typebox/value';
 import { extractErrorMessage } from 'wellcrafted/error';
 import { createLogger } from 'wellcrafted/logger';
-import { Err, tryAsync, trySync } from 'wellcrafted/result';
+import { Err, Ok, tryAsync, trySync } from 'wellcrafted/result';
 import type { CallOptions } from '../action.js';
 import {
 	ActionError,
@@ -25,7 +25,7 @@ import {
 	isResult,
 	PLATFORM_NAMES,
 } from '../answer.js';
-import { type ObjectSchema, whyNot } from '../field.js';
+import { type BlobField, type ObjectSchema, whyNot } from '../field.js';
 import { isPlainObject } from '../json.js';
 import { stderrJsonLines } from './output.js';
 import type { Program } from './program.js';
@@ -80,14 +80,68 @@ export async function callAction(
 				next: `epicenter ${app}`,
 			});
 		}
-		const problem = inputProblem(check, run.input, input);
-		if (problem !== undefined)
+		const prepared = prepareInput(check, run.input, input);
+		if (prepared.error !== null)
 			return ActionError.NotStarted({
-				message: problem,
+				message: prepared.error,
 				next: `epicenter ${app}`,
 			});
-		return returnedAnswer(action, await run(input, options));
+		return returnedAnswer(action, await run(prepared.data, options));
 	}
+}
+
+/** Validate JSON before decoding it. An upload occupies the same required
+ * string slot as base64, and only a declared blob field can receive one. */
+function prepareInput(
+	check: { Check(value: unknown): boolean },
+	schema: ObjectSchema,
+	input: unknown,
+) {
+	let wire = input;
+	if (
+		isPlainObject(input) &&
+		Object.values(input).some((value) => value instanceof Blob)
+	) {
+		const values = { ...input };
+		for (const [key, value] of Object.entries(values)) {
+			if (!(value instanceof Blob)) continue;
+			if (!blobField(schema.properties[key]))
+				return Err(`${key} does not take a file`);
+			values[key] = '';
+		}
+		wire = values;
+	}
+	const problem = inputProblem(check, schema, wire);
+	if (problem !== undefined || !isPlainObject(input))
+		return Err(problem ?? 'Expected an input object');
+	let decoded = input;
+	for (const [key, field] of Object.entries(schema.properties)) {
+		if (!blobField(field) || !Object.hasOwn(input, key)) continue;
+		const value = input[key];
+		let blob: Blob;
+		try {
+			blob =
+				value instanceof Blob
+					? value
+					: new Blob([
+							Uint8Array.fromBase64(value as string, {
+								lastChunkHandling: 'strict',
+							}),
+						]);
+		} catch {
+			return Err(`${key} must be base64`);
+		}
+		const max = field['x-maxBytes'];
+		if (max !== undefined && blob.size > max)
+			return Err(`${key} exceeds the file size limit`);
+		if (decoded === input) decoded = { ...input };
+		decoded[key] = blob;
+	}
+	return Ok(decoded);
+}
+
+function blobField(field: unknown): field is BlobField {
+	return isPlainObject(field) && field['x-epicenter-blob'] === true;
 }
 
 /**

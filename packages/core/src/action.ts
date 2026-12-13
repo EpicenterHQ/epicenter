@@ -44,7 +44,7 @@
 import type { Static, TObject, TSchema } from 'typebox';
 import type { Result } from 'wellcrafted/result';
 import type { PublicError } from './answer.js';
-import { type Flat, type ObjectSchema, objectSchema } from './field.js';
+import { type BlobField, type ObjectSchema, objectSchema } from './field.js';
 
 /** An action's input as an app writes it: a record of fields. */
 export type Input = Record<string, TSchema>;
@@ -126,7 +126,13 @@ type ErrorName<Out> =
 		: never;
 
 /** The value of `input`, as a caller gives it and `run` receives it. */
-type InputOf<I extends Input> = Flat<Static<TObject<I>>>;
+type InputOf<I extends Input, T = Static<TObject<I>>> = {
+	-readonly [K in keyof T]: K extends keyof I
+		? I[K] extends BlobField
+			? Blob
+			: T[K]
+		: T[K];
+};
 
 /** An action as an app writes it. */
 type ActionDef<
