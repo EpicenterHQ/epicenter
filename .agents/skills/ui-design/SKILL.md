@@ -1,6 +1,6 @@
 ---
 name: ui-design
-description: Design an Epicenter screen by asking what the person comes to it to do, then compose it from @epicenter/ui so every app feels like one family. Use when adding, rearranging or reviewing a screen, or adding something visible to one. Not for changing a part inside @epicenter/ui itself, or a one-line CSS fix.
+description: Design an Epicenter screen by asking what the person comes to it to do, then compose it from @epicenter/ui so every app feels like one family. Use when designing or reviewing a screen or how someone moves through a task, even if the layout stays the same. Not for changing a part inside @epicenter/ui itself, or a one-line CSS fix.
 metadata:
   author: epicenter
   version: '2.0'
@@ -24,6 +24,16 @@ in the [art direction](../../../docs/art-direction.md). Can a writer follow
 a quote to the right moment in a recording and get back to the sentence
 she was editing? Check what the screen remembers when she returns.
 
+## Show the interaction when timing matters
+
+A familiar layout can still leave a design question open. After archiving
+a message, can someone tell which message the next keystroke will act on?
+
+Show just enough of the task to answer the question. A short video walkthrough
+can show when the selection moves. If the person needs to try archiving
+several messages at their own pace, give them a working preview with
+sample data. Say which behavior is simulated.
+
 ## Compose it from the shared parts
 
 The parts are `@epicenter/ui`. Its README says what each part is for and
@@ -31,11 +41,10 @@ names the few arrangements most screens use; its Decisions say how every
 screen looks and behaves, buttons and tooltips included. Read them before
 designing. Never copy shadcn-svelte components into an app.
 
-When a screen already arranged the way this one needs exists, in this app
-or another, copy it and build: a new subject in a familiar arrangement
-needs no mockup. An app may put parts together in its own components, as a
-task's page puts a Page, its fields and a Bar together, but never recreates
-a part or its look.
+When another screen already has the layout and interaction you need,
+follow its example and build without a mockup. An app may put parts
+together in its own components, as a task's page puts a Page, its fields
+and a Bar together, but never recreates a part or its look.
 
 ## Don't hand-make what a part already does
 
@@ -89,6 +98,10 @@ as a person would. Check any view the change could break. For a repeated
 action, do it twice without resetting the screen. Where did focus go?
 If a save can fail, check what the person still has to work with after
 it fails and whether they can retry without retyping.
+
+If a preview settled a design question, repeat that task in the running
+app and check the outcome the user chose. For example, archive twice
+with the keyboard and check which messages actually moved.
 
 Fix what looks wrong and look again. Say briefly what you checked and
 what you couldn’t. [Verification](references/verification.md) covers how.
