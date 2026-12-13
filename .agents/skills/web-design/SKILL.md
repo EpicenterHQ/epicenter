@@ -11,6 +11,11 @@ Name the visitor and the decision they came to make. What could they
 see or try here that would help them decide? Use the existing page as
 a starting point. Identify what already earns its place.
 
+For Epicenter, read the [art direction](../../../docs/art-direction.md).
+If an illustration opens the page, follow it through the first interaction.
+A street of different homes suggests individuality. What can the visitor
+change for themselves, and where can they see the result?
+
 ## Choose the form
 
 Ask what a visitor could discover here that would be hard to convey in
