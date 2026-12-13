@@ -88,24 +88,22 @@ export type InputArg<A> =
 		? [input?: ActionInput<A>]
 		: [input: ActionInput<A>];
 
-/** Only an action that sends updates takes a listener. */
-type OptionsArg<A> = [ActionUpdate<A>] extends [never]
-	? []
-	: [options?: CallOptions<ActionUpdate<A>>];
+type AnswerOf<A> = Promise<Result<ActionOutput<A>, Failure<A>>>;
 
 /**
- * A page can abandon any call. Keep the original signature last so
- * Parameters and Wellcrafted's resultMutations still see a single input
- * for actions without updates.
+ * A page can abandon any call. For actions without updates, keep the
+ * plain signature last so Parameters and resultMutations see one input.
  */
-export type ActionCall<A> = {
-	(
-		...args: [...InputArg<A>, options: { signal: AbortSignal }]
-	): Promise<Result<ActionOutput<A>, Failure<A>>>;
-	(
-		...args: [...InputArg<A>, ...OptionsArg<A>]
-	): Promise<Result<ActionOutput<A>, Failure<A>>>;
-};
+export type ActionCall<A> = [ActionUpdate<A>] extends [never]
+	? {
+			(
+				...args: [...InputArg<A>, options: { signal: AbortSignal }]
+			): AnswerOf<A>;
+			(...args: InputArg<A>): AnswerOf<A>;
+		}
+	: (
+			...args: [...InputArg<A>, options?: CallOptions<ActionUpdate<A>>]
+		) => AnswerOf<A>;
 
 /** One action of app `TApp`, named `TName`: its call, and its query and mutation options. */
 export type ClientAction<A, TApp, TName> = ActionCall<A> & {

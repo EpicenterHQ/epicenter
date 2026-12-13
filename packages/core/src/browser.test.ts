@@ -85,7 +85,10 @@ test('a UI calls an action by property, hearing its updates, and gets a Result',
 	const steps: string[] = [];
 	const added = await epicenter.flights.add(
 		{ id: 'tokyo', to: 'Tokyo' },
-		{ onUpdate: ({ step }) => steps.push(step) },
+		{
+			signal: new AbortController().signal,
+			onUpdate: ({ step }) => steps.push(step),
+		},
 	);
 	expect(steps).toEqual(['writing']);
 	expect(added.data?.to).toBe('Tokyo');
