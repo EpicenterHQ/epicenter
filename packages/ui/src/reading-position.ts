@@ -7,7 +7,8 @@ export function createReadingPosition() {
 
 	function scrolled() {
 		// If the reader moves while older history is in flight, keep the new position.
-		if (held && held.item === entries.firstElementChild) held.top = offset(held.item);
+		if (held && held.item === entries.firstElementChild)
+			held.top = offset(held.item);
 		follow = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
 	}
 
@@ -21,7 +22,10 @@ export function createReadingPosition() {
 		return item.getBoundingClientRect().top - box.getBoundingClientRect().top;
 	}
 
-	function reveal(target: HTMLElement, options?: { ifLast?: boolean; fromTop?: boolean }) {
+	function reveal(
+		target: HTMLElement,
+		options?: { ifLast?: boolean; fromTop?: boolean },
+	) {
 		if (!entries.contains(target)) return;
 		if (options?.ifLast && !entries.lastElementChild?.contains(target)) {
 			followLatest();

@@ -229,7 +229,11 @@
 	/* A tick box is a hollow with nothing showing in it, so it also has a soft rim; ticked, it fills level with the app's colour. */
 	.tick {
 		--edge: var(--hollow-edge);
-		--rim: color-mix(in oklch, var(--edge), var(--background) 55%);
+		--rim: color-mix(
+			in oklch,
+			var(--edge),
+			var(--row-surface, var(--background)) 55%
+		);
 		border-radius: 9999px;
 		background: var(--well);
 		color: var(--primary-foreground);
@@ -504,20 +508,32 @@
 		.row:not([data-current], [data-ticked]):hover:has(
 			> .row-button:not(:disabled, [aria-disabled="true"])
 		) {
-			background: color-mix(in oklch, var(--foreground) 8%, transparent);
+			background: color-mix(
+				in oklch,
+				var(--foreground) 8%,
+				var(--row-surface, transparent)
+			);
 		}
 	}
 	/* Pressed, a row sinks and keeps its own fill: a plain row its hover grey, a ticked or current row the app's colour. */
 	.row:not([data-current], [data-ticked]):has(
 		> .row-button:not(:disabled, [aria-disabled="true"]):active
 	) {
-		background: color-mix(in oklch, var(--foreground) 8%, transparent);
+		background: color-mix(
+			in oklch,
+			var(--foreground) 8%,
+			var(--row-surface, transparent)
+		);
 	}
 	.row:has(> .row-button:not(:disabled, [aria-disabled="true"]):active) {
 		box-shadow: inset 0 var(--press-depth) 0 var(--hollow-edge);
 	}
 	.row[data-ticked] {
-		background: color-mix(in oklab, var(--primary) 14%, transparent);
+		background: color-mix(
+			in oklab,
+			var(--primary) 14%,
+			var(--row-surface, transparent)
+		);
 	}
 	.row[data-current] {
 		background: var(--selected);
@@ -582,7 +598,8 @@
 		inset: -4px;
 	}
 	/* Once any row in a list has an action, every row keeps the column's room, so corners line up too. */
-	.list:has(> .row > .row-end) > .row:not(:has(> .row-end)) {
+	.list:where(:not([data-variant="grouped"])):has(> .row > .row-end)
+		> .row:not(:has(> .row-end)) {
 		padding-inline-end: 44px;
 	}
 	/* A row that cannot be ticked keeps the tick box's room, so titles line up. */
@@ -637,6 +654,70 @@
 	.row[data-done] .row-title {
 		color: var(--muted-foreground);
 		text-decoration: line-through;
+	}
+	/* One continuous list. Adjacent rows meet squarely, including when a heading disappears.
+	   The shared tracks align a checkbox or number, the prompt and the widest action. */
+	.list[data-variant="grouped"] {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		gap: 0;
+	}
+	.list[data-variant="grouped"] > * {
+		grid-column: 1 / -1;
+	}
+	.list[data-variant="grouped"] > .list-label {
+		padding-block: 12px 6px;
+	}
+	.list[data-variant="grouped"] > .list-label:has(> .list-end) {
+		display: grid;
+		grid-template-columns: subgrid;
+		gap: 0;
+	}
+	.list[data-variant="grouped"] > .list-label > .group-label {
+		grid-column: 1 / 3;
+	}
+	:where(.list[data-variant="grouped"]) > .row {
+		--row-surface: var(--card);
+		background: var(--row-surface);
+		display: grid;
+		grid-template-columns: subgrid;
+	}
+	/* Empty checkboxes need a visible well against the raised section in dark mode. */
+	.dark .list[data-variant="grouped"] > .row {
+		--well: color-mix(in srgb, var(--card), white 8%);
+	}
+	.list[data-variant="grouped"] > .row > .row-button {
+		grid-column: 2;
+	}
+	.list[data-variant="grouped"] > .row:has(+ .row) {
+		border-end-start-radius: 0;
+		border-end-end-radius: 0;
+	}
+	.list[data-variant="grouped"] > .row + .row {
+		border-start-start-radius: 0;
+		border-start-end-radius: 0;
+	}
+	/* ::before belongs to the current-row bar in forced colours. */
+	.list[data-variant="grouped"]
+		> .row:not([data-current])
+		+ .row:not([data-current])::after {
+		content: "";
+		position: absolute;
+		inset: 0 12px auto;
+		height: 1px;
+		background: color-mix(in oklab, var(--border) 66%, transparent);
+		pointer-events: none;
+	}
+	.list[data-variant="grouped"] > .row > .row-end {
+		grid-column: 3;
+		display: grid;
+		grid-template-columns: 1px 1fr;
+		justify-items: stretch;
+	}
+	.list[data-variant="grouped"] > .row > .row-end::before {
+		content: "";
+		height: 1.25rem;
+		background: var(--border);
 	}
 	.list[data-variant="table"] {
 		container-type: inline-size;
@@ -1396,7 +1477,10 @@
 		max-width: none;
 		/* The keyboard can reduce the visible window without changing dvh. */
 		--room: min(100dvh, var(--dialog-viewport, 100dvh));
-		--above: calc(env(safe-area-inset-top) + clamp(12px, (var(--room) - 24rem) * 0.2, 64px));
+		--above: calc(
+			env(safe-area-inset-top) +
+			clamp(12px, (var(--room) - 24rem) * 0.2, 64px)
+		);
 		--below: calc(env(safe-area-inset-bottom) + 12px);
 		height: fit-content;
 		max-height: min(36rem, var(--room) - var(--above) - var(--below));

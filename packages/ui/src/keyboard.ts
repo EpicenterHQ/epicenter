@@ -168,21 +168,27 @@ export function parseBindingKey(raw: string): ParsedKey | null {
 /** Show the key the current platform uses for a mod binding. */
 export function formatShortcut(
 	raw: string,
-	apple = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.platform),
+	apple = typeof navigator !== 'undefined' &&
+		/Mac|iPhone|iPad|iPod/.test(navigator.platform),
 ): string {
 	const parsed = parseBindingKey(raw);
 	if (!parsed) return raw;
 	function key(token: string): string {
 		if (token === ' ') return 'Space';
 		if (token === 'escape') return 'Esc';
-		if (token.startsWith('shift+')) return (apple ? '⇧' : 'Shift+') + key(token.slice(6));
+		if (token.startsWith('shift+'))
+			return (apple ? '⇧' : 'Shift+') + key(token.slice(6));
 		return token.charAt(0).toUpperCase() + token.slice(1);
 	}
 	switch (parsed.kind) {
-		case 'escape': return 'Esc';
-		case 'chord': return `${key(parsed.prefix)} ${key(parsed.key)}`;
-		case 'global': return (apple ? '⌘' : 'Ctrl+') + key(parsed.combo.slice(4));
-		case 'bare': return key(parsed.key);
+		case 'escape':
+			return 'Esc';
+		case 'chord':
+			return `${key(parsed.prefix)} ${key(parsed.key)}`;
+		case 'global':
+			return (apple ? '⌘' : 'Ctrl+') + key(parsed.combo.slice(4));
+		case 'bare':
+			return key(parsed.key);
 	}
 }
 
@@ -608,8 +614,11 @@ export function createKeyboard(
 
 		if (chord === null) return;
 		// A prefix belongs to the interaction that started it. Let Tab move focus.
-		if (event.key === 'Tab' || (chordOwner?.scope ?? null) !== topScope ||
-			(chordOwner?.when && !chordOwner.when())) {
+		if (
+			event.key === 'Tab' ||
+			(chordOwner?.scope ?? null) !== topScope ||
+			(chordOwner?.when && !chordOwner.when())
+		) {
 			setChord(null);
 			return;
 		}

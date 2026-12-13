@@ -1,7 +1,8 @@
 <!--
 	A list of rows: a conversation list, a sidebar's navigation, a triage table.
-	Three mutually exclusive `variant`s:
+	Four mutually exclusive `variant`s:
 	- `'default'`: 40px+ rows in body text with optional detail underneath.
+	- `'grouped'`: stacked rows sharing a surface between list headings.
 	- `'nav'`: 36px small-text navigation/menu rows (sidebars, popovers, command switchers).
 	- `'table'`: 1-line columnar rows with hairlines, dropping to stacked when narrow (or wrapping
 	  to two lines with `narrow="wrap"`).
@@ -39,8 +40,8 @@
 		...rest
 	}: Omit<HTMLAttributes<HTMLUListElement>, 'class'> & (
 		| {
-				/** Row layout: standard stacked (`'default'`), 36px navigation/menu (`'nav'`), or 1-line columnar (`'table'`). */
-				variant?: 'default' | 'nav';
+				/** Row layout: stacked (`'default'`), sectioned (`'grouped'`), 36px navigation/menu (`'nav'`), or 1-line columnar (`'table'`). */
+				variant?: 'default' | 'grouped' | 'nav';
 				narrow?: never;
 		  }
 		| {
