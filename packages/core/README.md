@@ -193,7 +193,10 @@ remote callers. Check it in the action too if direct calls need that limit.
   MIME hint with `mcp: false` to omit them too. A required field that MCP
   cannot supply hides the whole action. A tool for saved content can take
   a record ID as ordinary text.
-- The browser client posts multipart on the same action URL. A text part
+- A file-only multipart request can use the field name directly, for example
+  `curl -F audio=@clip.webm http://localhost:4747/actions/voice/transcribe`.
+  Send each field once. The browser client preserves type hints and mixed
+  JSON fields by posting multipart on the same action URL. A text part
   named `input` contains the JSON object with each upload represented by
   its type hint, for example `{"audio":{"type":"audio/webm"},"language":"en"}`.
   A file part named `blob:audio` carries the bytes. Use an empty type

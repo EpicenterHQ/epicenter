@@ -28,9 +28,18 @@ export async function readInput(request: Request) {
 	)
 		return parseJson(await request.text());
 	const form = await request.formData().catch(() => undefined);
-	const json = form?.get('input');
-	if (!form || typeof json !== 'string' || form.getAll('input').length !== 1)
-		return;
+	if (!form) return;
+	// A file-only form needs no JSON envelope. Keep the field name and discard the filename.
+	const json = form.get('input');
+	if (typeof json !== 'string') {
+		const files: Record<string, Blob> = Object.create(null);
+		for (const [name, part] of form) {
+			if (!(part instanceof Blob) || Object.hasOwn(files, name)) return;
+			files[name] = part.slice(0, part.size, part.type);
+		}
+		return Object.keys(files).length ? files : undefined;
+	}
+	if (form.getAll('input').length !== 1) return;
 	const input: unknown = parseJson(json);
 	if (!isPlainObject(input)) return;
 	for (const [name, part] of form) {

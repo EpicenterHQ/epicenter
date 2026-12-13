@@ -208,6 +208,11 @@ test('one blob field accepts CLI files, multipart HTTP and legacy JSON', async (
 		type: 'audio/mp4',
 	});
 	expect((await post(file)).data).toEqual({ bytes, n: 2, type: 'audio/mp4' });
+	const direct = new FormData();
+	direct.append('clip', file);
+	expect((await postAction(endpoint, direct)).data).toMatchObject({ bytes });
+	direct.append('clip', file);
+	expect((await postAction(endpoint, direct)).error?.name).toBe('NotStarted');
 	const repeated = actionBody({ clip: file });
 	if (typeof repeated === 'string') throw new Error('Expected multipart');
 	repeated.append('blob:clip', file);
