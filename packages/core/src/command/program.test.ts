@@ -168,7 +168,7 @@ test("serve follows links before deciding a page's folder holds the home or its 
 	}
 });
 
-test('only a host receives jobs, and both modes check their inputs', () => {
+test('every declared schedule is registered and its input checked', () => {
 	const load = (to: number) =>
 		defineEpicenter({
 			apps: { counter: { description: 'Counter', actions: { count } } },
@@ -180,14 +180,10 @@ test('only a host receives jobs, and both modes check their inputs', () => {
 				},
 			},
 		});
-	expect(programOf(load(1), folder).schedules).toBeUndefined();
-	expect(
-		programOf(load(1), folder, true).schedules?.map((job) => job.name),
-	).toEqual(['tick']);
-	for (const hosting of [false, true])
-		expect(programOf(load(0), folder, hosting).problem).toContain(
-			'schedules.tick',
-		);
+	expect(programOf(load(1), folder).schedules?.map((job) => job.name)).toEqual([
+		'tick',
+	]);
+	expect(programOf(load(0), folder).problem).toContain('schedules.tick');
 });
 
 test('HTTP and schedules keep their registration when the author changes the original table or schema', async () => {
@@ -211,7 +207,6 @@ test('HTTP and schedules keep their registration when the author changes the ori
 			},
 		}),
 		folder,
-		true,
 	);
 	const first = apps.demo.actions.first;
 	const job = program.schedules?.[0];
@@ -226,7 +221,7 @@ test('HTTP and schedules keep their registration when the author changes the ori
 		).toEqual(Ok('first'));
 });
 
-test('schedule validation decodes files and checks aggregate bytes even on an idle host', () => {
+test('schedule validation decodes files and checks aggregate bytes', () => {
 	const upload = defineAction({
 		description: 'Upload',
 		input: { files: field.files({ maxItems: 2, maxBytes: 1 }) },
@@ -248,7 +243,6 @@ test('schedule validation decodes files and checks aggregate bytes even on an id
 				},
 			},
 			folder,
-			false,
 		);
 	expect(load('AA==').problem).toBeUndefined();
 	expect(load('!!!!').problem).toContain('valid base64');

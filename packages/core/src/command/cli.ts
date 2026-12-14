@@ -44,16 +44,15 @@ const HELP = `epicenter                          every app in this home
 epicenter <app>                    what an app can do
 epicenter <app> <action> [<input>] run an action; the input is one JSON object
   [--file <field> <path>]          repeat for a file list, or - for stdin once
-epicenter serve [--host]           serve locally; --host enables shared jobs
+epicenter serve                    run all apps and declared schedules on loopback
 epicenter serve restart            ask the running serve to check its code and restart
-epicenter serve check [--host]     check the selected startup mode; start nothing
-epicenter build [--host] [<app>]   build every app's UI, or one app's, with Vite
+epicenter serve check              validate the program without running jobs
+epicenter build [<app>]            build every app's UI, or one app's, with Vite
 epicenter --version
 
 Run inside a project with epicenter.ts. The local port defaults to 4747.
 Put --port <number> before the command to override it, including on clients.
-Existing package.json markers still supply the port. Only --host enables shared jobs.
---host keeps the listener on 127.0.0.1. It does not expose a network port.
+Existing package.json markers still supply the port.
 Serve reads no .env. Only serve, serve check and build import your apps.
 epicenter serve restart: serve restarts only if the changed code loads.
 After changing a UI, run epicenter build <app>; serve shows the new build
@@ -338,39 +337,37 @@ async function runCommand(words: string[]): Promise<Answer> {
 	const [app, action, input, ...extra] = words;
 	if (app === 'serve' || app === 'build') {
 		const args = words.slice(1);
-		const host = args.includes('--host');
-		if (host) args.splice(args.indexOf('--host'), 1);
 		const [subcommand] = args;
 		if (app === 'serve') {
 			if (
 				args.length > 1 ||
 				(subcommand !== undefined &&
 					subcommand !== 'check' &&
-					(subcommand !== 'restart' || host))
+					subcommand !== 'restart')
 			)
 				return usage(
-					'Usage: epicenter serve [check] [--host] or epicenter serve restart',
+					'Usage: epicenter serve [check] or epicenter serve restart',
 				);
 		} else if (
 			args.length > 1 ||
 			(subcommand !== undefined && !isName(subcommand))
 		) {
-			return usage('Usage: epicenter build [--host] [<app>]');
+			return usage('Usage: epicenter build [<app>]');
 		}
 		const { data: home, error } = findHome();
 		if (error) return Err(error);
 		if (port !== undefined) home.port = port;
 		if (app === 'build') {
 			const { buildHome } = await import('./build.js');
-			return buildHome(home, subcommand, host);
+			return buildHome(home, subcommand);
 		}
 		if (subcommand === 'restart') return restartServe(home);
 		if (subcommand === 'check') {
 			const { checkHome } = await import('./restart.js');
-			return checkHome(home, host);
+			return checkHome(home);
 		}
 		const { serveHome } = await import('./serve.js');
-		return serveHome(home, host);
+		return serveHome(home);
 	}
 	const fileIndex = words.indexOf('--file', 2);
 	const flag = words

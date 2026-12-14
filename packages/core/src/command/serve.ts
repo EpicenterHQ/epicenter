@@ -512,6 +512,9 @@ function createRoute(
 	return async (request: Request) => {
 		const { method } = request;
 		const { pathname } = new URL(request.url);
+		// Keep diagnostics and the separate restart route available for recovery.
+		if (program.problem !== undefined && /^\/(apps|files)(\/|$)/.test(pathname))
+			return notFound();
 		if (pathname === '/') {
 			if (method === 'POST') return mcp(request);
 			// A GET from an MCP client asks for a stream. We only offer POST.
@@ -753,7 +756,7 @@ function sandboxed(response: Response) {
  * app down at once. It asks nothing of running work, which a power cut
  * would stop the same way.
  */
-export async function serveHome(home: Home, host = false): Promise<Answer> {
+export async function serveHome(home: Home): Promise<Answer> {
 	const { error: unmoved } = trySync({
 		try: () => process.chdir(home.folder),
 		catch: (cause) =>
@@ -877,10 +880,7 @@ export async function serveHome(home: Home, host = false): Promise<Answer> {
 	process.once('SIGINT', stop);
 	process.once('SIGTERM', stop);
 	try {
-		const program = await Promise.race([
-			loadProgram(home, host),
-			stopping.promise,
-		]);
+		const program = await Promise.race([loadProgram(home), stopping.promise]);
 		if (program) {
 			// A program that finishes loading while serve stops to restart runs no schedule.
 			if (!replacing) schedules = startSchedules(program);

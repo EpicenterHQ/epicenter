@@ -286,10 +286,10 @@ name a record ("finish Dune"), take the name and look it up, as above.
 epicenter                            every app in this home
 epicenter <app>                      what an app can do
 epicenter <app> <action> [<input>] [--file <field> <path>]   run an action
-epicenter serve [--host]             run locally, optionally hosting shared work
+epicenter serve                      run all apps and schedules on loopback
 epicenter serve restart              ask the running serve to check its code and restart
-epicenter serve check [--host]       validate the chosen startup mode without running jobs
-epicenter build [--host] [<app>]     build every app's UI, or one app's, with Vite
+epicenter serve check                validate the program without running jobs
+epicenter build [<app>]              build every app's UI, or one app's, with Vite
 ```
 
 `epicenter serve` works from any folder in the home, like every other
@@ -553,43 +553,19 @@ export default defineEpicenter({
 ```
 
 The action determines the input type. The home checks that the scheduled
-function is the same one under that address, including on copies with jobs
-disabled. Earlier `{ cron, action: ['flights', 'daily'], input: {} }`
-declarations continue to resolve by name.
+function is the same one under that address. Earlier
+`{ cron, action: ['flights', 'daily'], input: {} }` declarations resolve by name.
 
-Every copy validates every schedule. Run
-`epicenter serve --host` on the one computer responsible for them.
-Plain `serve` keeps schedules inactive. Only active
-schedules have a next run. Both modes bind to loopback. A host flag
-does not change network access or prevent a second computer from
-starting jobs. Stop the first host before transferring responsibility.
+Export one program with `export default defineEpicenter({ apps, schedules })`.
+`epicenter serve` runs every declared schedule. Run it on one computer per
+home. The listener binds to loopback. A local lock cannot prevent a second
+computer from running a second copy. Stop the first before moving the home.
 
-Most homes can export `defineEpicenter({ apps, schedules })` directly.
-If an action needs a host-only resource, export a function instead.
-Core calls it once at startup, on a build and during a check. For example,
-pass a publisher only to a host's Backup app.
-
-```ts
-import { defineEpicenter, type Runtime } from '@epicenter/core';
-
-export default function home({ hosting }: Runtime) {
-  return defineEpicenter({
-    apps: { backup: backup(hosting ? publisher : undefined) },
-  });
-}
-```
-
-The action must refuse a direct call without its publisher. Constructing
-apps must leave stores closed until first use. Use `serve check --host`
-and `build --host` to validate and build the host variant. Restart checks
-and resumes the same mode. A page can use `connect<typeof home>()` with
-either export.
-
-**Upgrading a host.** Start it with `epicenter serve --host` before upgrading.
-Verify the running arguments and the active schedules. Restart preserves
-the original arguments. A package marker can still select a project and
-port. Local settings no longer control jobs. Remove the `installation`
-argument from `defineEpicenter` and declare all jobs under `schedules`.
+`epicenter serve check` and `epicenter build` load the same program without
+starting timers. Open resources on first use so importing the program is safe.
+For development, supply temporary records, credentials and external services.
+If loading fails, the listing reports the problem and restart remains available.
+Files and pages are unavailable until the program loads successfully.
 
 Use Bun 1.4 or later for the cron parser's local-time behavior. Serve validates
 the target, input and cron when it loads the home. An occurrence must be after
@@ -653,12 +629,9 @@ a rule here in the same pull request as the code.
   fall through to another project's server. Read no app code for ordinary
   CLI calls. The launcher passes `--no-env-file` so starting in a subfolder
   cannot select different secrets.
-- **The process chooses hosting.** Validate all scheduled calls before
-  deciding which ones run. Only `--host` enables them. The entry function
-  receives the same decision as the scheduler through the read-only
-  `hosting` field, including on checks and builds.
-  Refused: inferring authority from a package marker, export shape or local
-  settings file. These could start jobs on a clone or leave a host idle.
+- **One program declares all work.** Serve runs every validated schedule.
+  Check and build only inspect the declaration. A home with a machine-specific
+  requirement checks it before exporting its program.
 
 - **`.epicenter/` is the one folder Epicenter owns in a home. It is private
   and carries its own `.gitignore`. Builds of UIs live in `.epicenter/ui/`.**

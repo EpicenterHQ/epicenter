@@ -50,7 +50,7 @@ export type { ActionUpdate } from './action.js';
 export { mutation, query };
 
 import { actionPath, postAction } from './call.js';
-import type { Epicenter, Runtime } from './epicenter.js';
+import type { Epicenter } from './epicenter.js';
 
 export type {
 	ActionError,
@@ -138,13 +138,7 @@ export type ClientAction<
 };
 
 /** The apps of the home `H`, by name. */
-export type AppsOf<H> = H extends (runtime: Runtime) => infer Program
-	? Program extends Epicenter<infer TApps>
-		? TApps
-		: never
-	: H extends Epicenter<infer TApps>
-		? TApps
-		: never;
+export type AppsOf<H> = H extends Epicenter<infer TApps> ? TApps : never;
 
 /** The client for the home `H`: each app, then each of its actions, by the name it defines. */
 export type Client<H> = {
@@ -173,9 +167,11 @@ export const fileUrl = (path: string) =>
  * where serve answers, this origin's `/` by default: an action is
  * `POST <url>actions/<app>/<action>`.
  */
-export function connect<
-	H extends Epicenter | ((runtime: Runtime) => Epicenter),
->({ url = '/' }: { url?: string } = {}): Client<H> {
+export function connect<H extends Epicenter>({
+	url = '/',
+}: {
+	url?: string;
+} = {}): Client<H> {
 	const base = url.replace(/\/$/, '');
 	return lazyKeys((app) =>
 		lazyKeys((action) => {

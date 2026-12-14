@@ -24,7 +24,6 @@ export {
 	defineEpicenter,
 	type Epicenter,
 	mount,
-	type Runtime,
 	schedule,
 } from './epicenter.js';
 export { field } from './field.js';

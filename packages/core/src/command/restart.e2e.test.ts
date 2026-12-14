@@ -317,11 +317,20 @@ test('the route answers while the program is still loading', async () => {
 });
 
 test('a serve whose program failed to load restarts into the fixed one', async () => {
-	const { home, epicenter, listing, start } = await makeHome(
+	const { home, url, epicenter, listing, start } = await makeHome(
 		'throw new Error("boom");\n',
 	);
 	await start();
 	expect((await waitFor('the listing', listing)).problem).toContain('boom');
+	for (const path of [
+		'/files',
+		'/files/epicenter.ts',
+		'/files/',
+		'/apps/home.ui/',
+		'/apps/home.ui/folders/',
+	]) {
+		expect((await fetch(url + path)).status).toBe(404);
+	}
 	await writeFile(join(home, 'epicenter.ts'), EPICENTER_TS);
 	const restarted = await epicenter('serve', 'restart');
 	expect(restarted.code, restarted.stderr).toBe(0);
@@ -420,23 +429,19 @@ test('a check that hangs is killed with the processes it started', async () => {
 	await waitFor('the child to end', () => (exists(child) ? undefined : true));
 });
 
-test('the host flag and explicit port survive validation and restart on a plain project', async () => {
+test('schedules and an explicit port survive validation and restart on a plain project', async () => {
 	const { home, url, epicenter, listing, start } = await makeHome(`
 		import { defineAction, defineEpicenter, Ok } from '@epicenter/core';
-		export default function project({ hosting }) {
-			if (!hosting) throw Error("expected the host during preflight");
-			const status = defineAction({ description: 'Which mode', input: {}, run: () => Ok({ hosting }) });
-			return defineEpicenter({ apps: { probe: { description: 'Probe', actions: { status } } },
-				schedules: { check: { cron: '0 8 * * *', action: ['probe','status'], input: {} } }
-			});
-		}
+		const status = defineAction({ description: 'Status', input: {}, run: () => Ok({ ready: true }) });
+		export default defineEpicenter({ apps: { probe: { description: 'Probe', actions: { status } } },
+			schedules: { check: { cron: '0 8 * * *', action: ['probe','status'], input: {} } }
+		});
 	`);
 	await writeFile(join(home, 'package.json'), '{"private":true}');
 	const port = ['--port', new URL(url).port];
-	expect((await epicenter(...port, 'serve', 'check')).code).toBe(2);
-	expect((await epicenter(...port, 'serve', 'check', '--host')).code).toBe(0);
+	expect((await epicenter(...port, 'serve', 'check')).code).toBe(0);
 	expect(existsSync(join(home, '.epicenter'))).toBe(false);
-	await start({ command: [bin, ...port, 'serve', '--host'] });
+	await start({ command: [bin, ...port, 'serve'] });
 	expect((await waitFor('the listing', listing)).schedules?.[0]?.name).toBe(
 		'check',
 	);
@@ -444,11 +449,23 @@ test('the host flag and explicit port survive validation and restart on a plain 
 	expect(restart.code, restart.stderr).toBe(0);
 	const status = await epicenter(...port, 'probe', 'status');
 	expect(status.code, status.stderr).toBe(0);
-	expect(JSON.parse(status.stdout)).toEqual({ hosting: true });
+	expect(JSON.parse(status.stdout)).toEqual({ ready: true });
 	expect((await listing())?.schedules?.[0]?.name).toBe('check');
 });
 
-test('a package marker and old settings cannot grant or block hosting', async () => {
+test('a former entry function is refused without invoking it', async () => {
+	const { home, epicenter } = await makeHome(`
+		export default function home() {
+			throw Error("must not run");
+		}
+	`);
+	const check = await epicenter('serve', 'check');
+	expect(check.code).toBe(2);
+	expect(check.stderr).toContain('must default-export defineEpicenter');
+	expect(existsSync(join(home, '.epicenter'))).toBe(false);
+});
+
+test('old settings cannot disable declared jobs', async () => {
 	const { home, start, listing, epicenter } = await makeHome(`
 		import { defineAction, defineEpicenter, Ok } from '@epicenter/core';
 		const status = defineAction({ description: 'Status', input: {}, run: () => Ok({}) });
@@ -457,16 +474,16 @@ test('a package marker and old settings cannot grant or block hosting', async ()
 		});
 	`);
 	const file = join(home, '.epicenter/installation.json');
-	await Bun.write(file, '{"runSharedJobs":true}');
+	await Bun.write(file, '{"runSharedJobs":false}');
 	await start();
 	const local = await waitFor('the listing', listing);
 	expect(local.problem).toBeUndefined();
-	expect(local.schedules ?? []).toEqual([]);
+	expect(local.schedules?.[0]?.name).toBe('check');
 	await Bun.write(file, '{');
-	expect((await epicenter('serve', 'check', '--host')).code).toBe(0);
+	expect((await epicenter('serve', 'check')).code).toBe(0);
 });
 
-test('plain projects check schedules even when a local server has none active', async () => {
+test('plain projects run declared schedules and reject invalid calls', async () => {
 	const { home, url, epicenter, listing, start } = await makeHome(`
 		import { defineAction, defineEpicenter, Ok } from '@epicenter/core';
 		const status = defineAction({ description: 'Status', input: {}, run: () => Ok({}) });
@@ -479,7 +496,7 @@ test('plain projects check schedules even when a local server has none active', 
 	await start({ command: [bin, ...port, 'serve'] });
 	const local = await waitFor('the listing', listing);
 	expect(local.problem).toBeUndefined();
-	expect(local.schedules ?? []).toEqual([]);
+	expect(local.schedules?.[0]?.name).toBe('check');
 	const entry = join(home, 'epicenter.ts');
 	await writeFile(
 		entry,
@@ -492,7 +509,9 @@ test('plain projects check schedules even when a local server has none active', 
 	expect(result.code).toBe(2);
 	expect(result.stderr).toContain('schedules.check');
 	for (const args of [
-		['serve', '--host', 'restart'],
+		['serve', '--host'],
+		['build', '--host'],
+		['serve', 'check', '--host'],
 		['serve', '--host', '--host'],
 		['--port', '0', 'serve', 'check'],
 		['--port', '65536', 'serve', 'check'],

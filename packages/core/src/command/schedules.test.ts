@@ -114,7 +114,7 @@ async function fixture() {
 	}
 	function launch({ hold = false, fails = false, cwd = folder } = {}) {
 		const child = Bun.spawn(
-			[process.execPath, '--preload', preload, cli, 'serve', '--host'],
+			[process.execPath, '--preload', preload, cli, 'serve'],
 			{
 				cwd,
 				env: {

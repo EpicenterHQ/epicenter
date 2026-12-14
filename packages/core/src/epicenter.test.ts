@@ -132,7 +132,7 @@ test('mount preserves the call and gives a shared definition a key per address',
 	});
 });
 
-test('group keys name apps once and a schedule must refer to this home even on a non-host', () => {
+test('group keys name apps once and a schedule must refer to this home', () => {
 	const description = 'Inbox';
 	const search = defineAction({
 		description,
@@ -172,9 +172,7 @@ test('group keys name apps once and a schedule must refer to this home even on a
 		term: 'hello',
 	});
 	const program = defineEpicenter({ apps, schedules: { wrong } });
-	for (const hosting of [true, false]) {
-		expect(programOf(program, folder, hosting).problem).toContain(
-			'not the registered personal.search',
-		);
-	}
+	expect(programOf(program, folder).problem).toContain(
+		'not the registered personal.search',
+	);
 });

@@ -9,17 +9,16 @@ tagged `@epicenter/core@<version>` at the commit it was packed from.
 
 **Changes you must make**
 
-Before upgrading a home that runs shared jobs, add `--host` to its startup
-command and relaunch it. Verify that the running command includes the flag
-and the expected schedules have a next run. `epicenter serve restart` keeps
-the current arguments. Choose only one host per home.
+Plain `epicenter serve` runs **every declared schedule**. Stop any extra
+servers before upgrading. Remove `--host` from startup, check and build commands.
+Replace entry functions and `Runtime` with a default export of
+`defineEpicenter({ apps, schedules })`. Remove `readInstallation`, `Installation`
+and the `installation` option. Package markers and `.epicenter/installation.json`
+do not control jobs. Review any `inactiveSchedules` before moving them into
+`schedules`. Verify the next run for every expected job after starting serve.
 
-Plain `epicenter serve` now validates schedules and runs none, even with
-a package marker or `.epicenter/installation.json`. Remove `readInstallation`,
-the `Installation` type and the `installation` option from `defineEpicenter`.
-Move any `inactiveSchedules` entries to `schedules`. A home function receives
-a read-only `hosting` flag. Use `epicenter serve check --host` to check the host
-and `epicenter build --host` to include its host-only pages.
+A program that fails to load keeps diagnostics and restart available while
+refusing file and UI requests.
 
 **Added**
 

@@ -84,27 +84,20 @@ const refused = (problem: string): Program => ({
 });
 
 /** Import `<folder>/epicenter.ts`. Never throws. */
-export async function loadProgram(
-	{ folder }: Home,
-	hosting = false,
-): Promise<Program> {
+export async function loadProgram({ folder }: Home): Promise<Program> {
 	// Paths inside the home read the same on every computer.
 	const fromHome = (message: string) =>
 		message.replaceAll(`${folder}${sep}`, '');
 	const { data: loaded, error } = await tryAsync({
 		try: async () => {
-			const definition: unknown = (
-				await import(pathToFileURL(join(folder, 'epicenter.ts')).href)
-			).default;
-			return typeof definition === 'function'
-				? definition({ hosting })
-				: definition;
+			return (await import(pathToFileURL(join(folder, 'epicenter.ts')).href))
+				.default;
 		},
 		catch: (cause) =>
 			Err(`epicenter.ts did not load: ${fromHome(extractErrorMessage(cause))}`),
 	});
 	if (error !== null) return refused(error);
-	return programOf(loaded, folder, hosting);
+	return programOf(loaded, folder);
 }
 
 /**
@@ -183,14 +176,10 @@ function uiProblem(name: string, ui: unknown, home: string) {
  * whose folder is the home `home` or holds its records. An MCP tool is
  * `<app>_<action>`, so a name with `_` would be read wrongly.
  */
-export function programOf(
-	exported: unknown,
-	home: string,
-	hosting = false,
-): Program {
+export function programOf(exported: unknown, home: string): Program {
 	// User-defined getters can fail while reading any part of a declaration.
 	try {
-		return register(exported, home, hosting);
+		return register(exported, home);
 	} catch (cause) {
 		return refused(
 			`epicenter.ts could not be registered: ${extractErrorMessage(cause)}`,
@@ -198,7 +187,7 @@ export function programOf(
 	}
 }
 
-function register(exported: unknown, home: string, hosting: boolean): Program {
+function register(exported: unknown, home: string): Program {
 	const apps = isPlainObject(exported) ? exported.apps : undefined;
 	if (!isPlainObject(apps))
 		return refused(
@@ -308,5 +297,5 @@ function register(exported: unknown, home: string, hosting: boolean): Program {
 	if (declared === undefined) return program;
 	const schedules = compileSchedules(program, declared);
 	if (typeof schedules === 'string') return refused(schedules);
-	return hosting ? { ...program, schedules } : program;
+	return { ...program, schedules };
 }
