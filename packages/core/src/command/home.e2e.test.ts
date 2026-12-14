@@ -188,7 +188,7 @@ test('a second serve refuses the home before it runs app code', async () => {
 	expect(stderr).toContain('Epicenter is already running for this home');
 });
 
-test('one blob field accepts CLI files, multipart HTTP and legacy JSON', async () => {
+test('one blob field accepts CLI files and multipart HTTP, rejecting encoded JSON', async () => {
 	const bytes = [0, 255, 13, 10];
 	const path = join(home, 'sample');
 	await writeFile(path, Uint8Array.from(bytes));
@@ -218,12 +218,21 @@ test('one blob field accepts CLI files, multipart HTTP and legacy JSON', async (
 	if (typeof repeated === 'string') throw new Error('Expected multipart');
 	repeated.append('blob:clip', file);
 	expect((await postAction(endpoint, repeated)).error?.name).toBe('NotStarted');
-	expect((await post('AP8NCg==')).data).toMatchObject({ bytes, n: 2 });
+	expect((await post('AP8NCg==')).error?.message).toContain('multipart');
+	const encoded = await epicenter('writing', 'read', '{"clip":"AP8NCg=="}');
+	expect(encoded.code).toBe(2);
+	expect(encoded.stderr).toContain('--file');
+	const mixed = actionBody({
+		text: 'hey',
+		clip: file,
+		files: [{ name: 'x', bytes: 'QQ==' }],
+	});
+	expect(
+		(await postAction(`${url}actions/writing/talk`, mixed)).error?.name,
+	).toBe('NotStarted');
 	for (const bad of [
-		'!!!!',
-		'AP8NCgA=',
-		'AAAAAAAAAAAA',
 		new Blob(['12345']),
+		{ bytes: 'QQ==', type: 'audio/wav' },
 		{},
 		null,
 	]) {
@@ -323,13 +332,13 @@ test('MCP both lists and enforces the text-only view of the same actions', async
 		(
 			await postAction(
 				`${url}actions/writing/talk`,
-				JSON.stringify({ text: 'hey', clip: 'QQ==', hint: 'audio/wav' }),
+				actionBody({ text: 'hey', clip: new Blob(['A']), hint: 'audio/wav' }),
 			)
 		).data,
 	).toEqual({ text: 'hey', size: 1 });
 });
 
-test('named files keep order, duplicate names and metadata across multipart, CLI and legacy JSON', async () => {
+test('named files keep order, duplicate names and metadata across multipart and CLI', async () => {
 	const urlUpload = `${url}actions/writing/upload`;
 	const name = '同名 "draft".txt';
 	const one = new File(['ab'], name, { type: 'text/plain' });
@@ -346,18 +355,11 @@ test('named files keep order, duplicate names and metadata across multipart, CLI
 		['a.txt', 'ab', expect.any(String)],
 		['a.txt', 'cd', expect.any(String)],
 	]);
-	expect((await post([{ name, bytes: 'YWI=' }])).data).toEqual([
-		[name, 'ab', ''],
-	]);
+	expect((await post([{ name, bytes: 'YWI=' }])).error?.message).toContain(
+		'multipart',
+	);
+	expect((await post([])).data).toEqual([]);
 	for (const files of [
-		[{ name, bytes: '!!!!' }],
-		[{ name, bytes: 'YQ' }],
-		[{ name, bytes: 'YQ=!' }],
-		[{ name, bytes: 'YQ==YQ==' }],
-		[
-			{ name, bytes: 'YWJjZA==' },
-			{ name, bytes: 'YQ==' },
-		],
 		[one, two, new File([], 'x')],
 		[one, new File(['abc'], 'x')],
 		one,

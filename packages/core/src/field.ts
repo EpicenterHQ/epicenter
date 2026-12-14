@@ -109,7 +109,7 @@ export const DEFAULT_UPLOAD_BYTES = 16 * 1024 * 1024;
 export type Upload = TSchema & {
 	'x-epicenter-blob': true;
 	'x-maxBytes'?: number;
-} & ({ type: 'string' } | { type: 'array'; maxItems: number });
+} & ({ type: 'object' } | { type: 'array'; maxItems: number });
 
 export function isUploadField(value: unknown): value is Upload {
 	return (
@@ -131,18 +131,12 @@ function uploadOptions(options: Options & { maxBytes?: number }) {
 	};
 }
 
-const encoded = (max = DEFAULT_UPLOAD_BYTES) =>
-	Type.String({
-		contentEncoding: 'base64',
-		maxLength: Math.ceil(max / 3) * 4,
-	});
-
 export const field = {
-	/** Top-level anonymous upload. Only the JSON wire schema uses base64. */
+	/** Top-level anonymous upload. Serve checks the actual Blob after parsing. */
 	blob: <const O extends Options & { maxBytes?: number }>(options?: O) =>
 		maybeOptional(
 			Type.Unsafe<Blob>({
-				...encoded(options?.maxBytes),
+				type: 'object',
 				...uploadOptions(options ?? {}),
 			}),
 			options,
@@ -154,13 +148,9 @@ export const field = {
 	) => {
 		if (!Number.isSafeInteger(options.maxItems) || options.maxItems < 1)
 			throw new RangeError('maxItems must be a positive integer');
-		const file = Type.Object(
-			{ name: Type.String(), bytes: encoded(options.maxBytes) },
-			{ additionalProperties: false },
-		);
 		return maybeOptional(
 			Type.Unsafe<File[]>(
-				Type.Array(file, {
+				Type.Array(Type.Object({}), {
 					...uploadOptions(options),
 					maxItems: options.maxItems,
 				}),

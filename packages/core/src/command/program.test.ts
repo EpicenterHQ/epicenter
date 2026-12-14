@@ -221,32 +221,30 @@ test('HTTP and schedules keep their registration when the author changes the ori
 		).toEqual(Ok('first'));
 });
 
-test('schedule validation decodes files and checks aggregate bytes', () => {
+test('scheduled JSON cannot supply uploads, but may omit optional files', () => {
 	const upload = defineAction({
 		description: 'Upload',
-		input: { files: field.files({ maxItems: 2, maxBytes: 1 }) },
+		input: { files: field.files({ maxItems: 2, maxBytes: 1, optional: true }) },
 		run: () => Ok(null),
 	});
 	const apps = { demo: { description: 'Demo', actions: { upload } } };
-	const load = (...bytes: string[]) =>
+	const load = (input: object) =>
 		programOf(
 			{
 				apps,
 				schedules: {
-					tick: {
-						cron: '* * * * *',
-						action: ['demo', 'upload'],
-						input: {
-							files: bytes.map((bytes, i) => ({ name: String(i), bytes })),
-						},
-					},
+					tick: { cron: '* * * * *', action: ['demo', 'upload'], input },
 				},
 			},
 			folder,
 		);
-	expect(load('AA==').problem).toBeUndefined();
-	expect(load('!!!!').problem).toContain('valid base64');
-	expect(load('AA==', 'AA==').problem).toContain('file size limit');
+	expect(load({}).problem).toBeUndefined();
+	expect(load({ files: [{ name: 'x', bytes: 'AA==' }] }).problem).toContain(
+		'multipart',
+	);
+	expect(load({ files: [new File(['a'], 'x')] }).problem).toContain(
+		'multipart',
+	);
 });
 
 test('mount and serve reserve then at both levels, and the browser freezes action keys', () => {

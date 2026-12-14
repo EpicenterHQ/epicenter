@@ -24,9 +24,9 @@ export async function readInput(
 		return Err('This action does not accept files');
 	if (!fields.length) return Ok(parseJson(await request.text()));
 	let limit = ENVELOPE_BYTES;
-	for (const field of fields) {
-		const bytes = field['x-maxBytes'] ?? DEFAULT_UPLOAD_BYTES;
-		limit += multipart ? bytes : 4 * Math.ceil(bytes / 3);
+	if (multipart) {
+		for (const field of fields)
+			limit += field['x-maxBytes'] ?? DEFAULT_UPLOAD_BYTES;
 	}
 	const tooLarge = `Upload exceeds the request limit of ${limit} bytes`;
 	if (Number(request.headers.get('content-length')) > limit) {

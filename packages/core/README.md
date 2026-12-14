@@ -197,9 +197,9 @@ remote callers. Check it in the action too if direct calls need that limit.
   Repeat `--file attachments PATH` for a file list. A pipe in a list
   gets the name `stdin`. Paths contribute only their basename. Use `./-`
   for a file named `-`.
-- JSON HTTP callers can still send standard padded base64. The HTTP
-  schema advertises `contentEncoding: "base64"`. A list uses an array
-  of objects like `{"name":"clip.txt","bytes":"YQ=="}`.
+- Send files over HTTP as multipart. JSON can omit optional uploads or
+  send an empty list. Encoded file contents are rejected before the action
+  runs. A scheduled action can take a saved record ID and read it at run time.
 - MCP omits blob inputs. Mark related top-level fields such as an optional
   MIME hint with `mcp: false` to omit them too. A required field that MCP
   cannot supply hides the whole action. A tool for saved content can take
@@ -598,8 +598,8 @@ a rule here in the same pull request as the code.
 - Serve binds each address to its callable and a copy of its schema at load.
   HTTP resolves addresses in that snapshot. MCP keeps the registered action
   behind each permitted tool, and schedules keep it with the original JSON.
-  Schedule validation prepares that JSON just as a call would, including
-  upload decoding and byte limits. Each run gets a fresh input.
+  Schedule validation checks that JSON just as a call would. Schedules
+  cannot carry file contents. Each run gets a fresh input.
 - The browser reserves `then` on both app and action proxies so awaiting a
   client never invokes an action. Mount and serve reject those names.
 
@@ -787,7 +787,7 @@ a rule here in the same pull request as the code.
   its own answers. Each write is flushed, so an update still arrives live.
   Refused: compressing inside an action, which hides it from every other app;
   a binary route beside actions, a second way to call one.
-- **One action accepts binary uploads and JSON.** The CLI takes one optional
+- **Only multipart carries file bytes over HTTP.** The CLI takes one optional
   JSON object and a `--file` per upload so large files avoid argument limits.
   Read stdin once with a byte limit before posting so an endless pipe
   cannot grow memory indefinitely.
@@ -796,8 +796,10 @@ a rule here in the same pull request as the code.
   fields on each path. Only declared lists may repeat. For actions with
   uploads, cap the incoming stream at the sum of the field budgets
   (16 MiB per unspecified budget), plus 1 MiB for fields and framing.
-  JSON gets room for base64 expansion. This bounds buffering even without
-  Content-Length. Check actual sizes again after parsing.
+  JSON alone gets only the 1 MiB envelope on these actions. This bounds
+  buffering even without Content-Length. Check actual sizes again after
+  parsing. Accepting base64 in JSON required a second decoder and a larger
+  request budget for the same files.
   Refused: a separate upload endpoint, which would need its own permissions,
   cleanup and reference lifetime.
 - **The command exits 0 for success, 2 for `NotStarted` and 1 otherwise.**

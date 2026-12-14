@@ -279,7 +279,7 @@ async function withFiles(
 		};
 		const files = group.files;
 		const count = files.length + Number(pipe?.key === key);
-		if (Object.hasOwn(values, key) || (field.type === 'string' && count))
+		if (Object.hasOwn(values, key) || (field.type !== 'array' && count))
 			return usage(`Repeated input field ${key}`);
 		if (field.type === 'array' && count >= field.maxItems)
 			return usage(`Too many files for ${key}`);

@@ -29,7 +29,6 @@ import {
 	DEFAULT_UPLOAD_BYTES,
 	isUploadField,
 	type ObjectSchema,
-	type Upload,
 	whyNot,
 } from '../field.js';
 import { isPlainObject } from '../json.js';
@@ -107,63 +106,32 @@ export async function callAction(
 	}
 }
 
-const decode = (text: string) =>
-	Uint8Array.fromBase64(text, { lastChunkHandling: 'strict' });
-
-/** Validate using the JSON schema, substituting empty byte strings for actual
- * uploads. Older JSON clients carry the same bytes as base64. */
+/** JSON Schema checks structure. Only multipart can supply actual files over HTTP. */
 export function prepareInput(
 	{ check, input: schema }: RegisteredAction,
 	input: unknown,
 ) {
 	if (!isPlainObject(input)) return Err('The input is not one JSON object');
-	const uploads = Object.entries(schema.properties).filter(
-		(entry): entry is [string, Upload] =>
-			isUploadField(entry[1]) && Object.hasOwn(input, entry[0]),
-	);
-	const wire = uploads.length ? { ...input } : input;
-	for (const [key, field] of uploads) {
+	for (const [key, field] of Object.entries(schema.properties)) {
+		if (!isUploadField(field) || !Object.hasOwn(input, key)) continue;
 		const value = input[key];
-		if (field.type === 'string' && value instanceof Blob) wire[key] = '';
-		else if (
-			field.type === 'array' &&
-			Array.isArray(value) &&
-			value.every((item) => item instanceof File)
-		)
-			wire[key] = value.map((file) => ({ name: file.name, bytes: '' }));
-	}
-	const problem = inputProblem(check, schema, wire);
-	if (problem !== undefined) return Err(problem);
-	for (const [key, field] of uploads) {
-		const value = input[key];
-		let remaining = field['x-maxBytes'] ?? DEFAULT_UPLOAD_BYTES;
-		try {
-			if (field.type === 'array') {
-				const files: File[] = [];
-				for (const item of value as Array<
-					File | { name: string; bytes: string }
-				>) {
-					const file =
-						item instanceof File
-							? item
-							: new File([decode(item.bytes)], item.name);
-					remaining -= file.size;
-					if (remaining < 0) break;
-					files.push(file);
-				}
-				wire[key] = files;
-			} else {
-				const blob =
-					value instanceof Blob ? value : new Blob([decode(value as string)]);
-				remaining -= blob.size;
-				wire[key] = blob;
-			}
-		} catch {
-			return Err(`${key} must contain valid base64`);
+		let size = 0;
+		if (field.type === 'array') {
+			if (!Array.isArray(value) || !value.every((item) => item instanceof File))
+				return Err(
+					`${key} must contain files sent as multipart or with --file`,
+				);
+			for (const file of value) size += file.size;
+		} else {
+			if (!(value instanceof Blob))
+				return Err(`${key} must be a file sent as multipart or with --file`);
+			size = value.size;
 		}
-		if (remaining < 0) return Err(`${key} exceeds the file size limit`);
+		if (size > (field['x-maxBytes'] ?? DEFAULT_UPLOAD_BYTES))
+			return Err(`${key} exceeds the file size limit`);
 	}
-	return Ok(wire);
+	const problem = inputProblem(check, schema, input);
+	return problem === undefined ? Ok(input) : Err(problem);
 }
 
 /**

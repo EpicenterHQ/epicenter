@@ -6,6 +6,15 @@ const schema = objectSchema({
 	files: field.files({ maxBytes: 4, maxItems: 2 }),
 });
 
+test('JSON cannot borrow the multipart file budget', async () => {
+	const request = new Request('http://localhost/', {
+		method: 'POST',
+		body: ' '.repeat(1024 * 1024 + 1),
+		headers: { 'content-type': 'application/json' },
+	});
+	expect((await readInput(request, schema)).error).toContain('request limit');
+});
+
 test('abandoning an upload releases the input stream without waiting for EOF', async () => {
 	const controller = new AbortController();
 	const cancelled = Promise.withResolvers<void>();
