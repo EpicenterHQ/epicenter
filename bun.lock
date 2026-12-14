@@ -14,7 +14,6 @@
     },
     "apps/landing": {
       "name": "@epicenter/landing",
-      "version": "0.0.2",
       "dependencies": {
         "@astrojs/check": "0.9.12",
         "@fontsource-variable/geist": "^5.3.0",
@@ -28,7 +27,6 @@
     },
     "apps/whispering": {
       "name": "@epicenter/whispering",
-      "version": "8.0.0",
       "dependencies": {
         "@epicenter/core": "workspace:*",
         "@epicenter/recorder": "workspace:*",

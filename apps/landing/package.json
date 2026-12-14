@@ -3,12 +3,15 @@
 	"description": "Public landing site for Epicenter",
 	"private": true,
 	"type": "module",
-	"version": "0.0.2",
 	"scripts": {
 		"dev": "astro dev",
 		"build": "astro build",
 		"preview": "astro preview",
-		"deploy": "wrangler deploy",
+		"check:build": "bun run build && wrangler deploy --env '' --dry-run && wrangler deploy --env preview --dry-run",
+		"deploy": "bun run check:build && bun run upload",
+		"upload": "wrangler deploy --env ''",
+		"upload:preview": "bun run scripts/preview.ts",
+		"verify": "bun run scripts/verify.ts",
 		"test": "bun test worker.test.js",
 		"typecheck": "astro check"
 	},

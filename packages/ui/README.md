@@ -138,14 +138,14 @@ anything else the last. Release the packed file a home has already run.
 From the repository root, install dependencies with `bun install`. Then pack:
 
 ```sh
-cd packages/ui
-bun pm pack
+bun run --cwd packages/ui release
 ```
 
+The command prints the verified archive’s temporary path and SHA-256.
 Bun runs `prepack`, which calls `bun run build` (`svelte-package -i src -o dist`).
 It strips TypeScript from modules and component scripts, emits `.js` and
-`.d.ts` files, and copies the components and CSS to `dist/`. Only `dist/`
-ships, with tests excluded. Do not use `--ignore-scripts` when packing.
+`.d.ts` files, and copies the components and CSS to `dist/`. The archive includes `dist/` without tests, the manifest, license, README
+and changelog. Do not use `--ignore-scripts` when packing.
 The theme imports and `@source "."` keep their relative layout in `dist/`,
 so Tailwind scans the shipped components for the parts' classes.
 
@@ -157,9 +157,10 @@ for compact controls and navy surfaces. It uses `Palette` for commands,
 `List` for navigation and recordings, and keeps the microphone, waveform
 and floating pill in [Whispering](../../apps/whispering/README.md).
 
-Install the resulting tarball in the owner's home, build and try its affected
-UIs, then publish that same file under the core release rules. Packing or
-merging a PR does not publish it.
+Pin the resulting tarball in the owner's home and try the affected UIs.
+Run `bun run --cwd packages/ui release --check /path/to/home` to compare
+the pin with a fresh build. Only `--publish /path/to/home` uploads the
+package under the [release rules](../core/README.md#releases).
 
 ## Decisions
 

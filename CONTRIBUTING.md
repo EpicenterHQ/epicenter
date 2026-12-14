@@ -32,19 +32,14 @@ its [README](apps/whispering/README.md) covers the app.
 ## Making a change
 
 1. Branch from an up-to-date `main` (`git fetch upstream && git rebase upstream/main`).
-2. Run the gate before you push. It is the same gate CI runs: lint,
-   typecheck, the TypeScript tests, unused code, doc paths, and the structural
-   checks. After changing Rust, also run `bun run test:rust`, which CI runs as
-   its own job. Formatting is fixed for you by the autofix workflow.
-
-   ```bash
-   bun run check
-   ```
-
+2. Run `bun run check` before pushing. It includes the website build and
+   checks the packages as consumers receive them. For native changes, also
+   run `bun run test:rust`. Neither command needs release credentials.
 3. Commit with [Conventional Commits](https://www.conventionalcommits.org/),
    for example `fix(whispering): keep the model picker open while loading`.
 4. Open a pull request against `main`. The template asks for a changelog line
-   when the change is user-visible.
+   when the change is user-visible. See [CI and releases](.github/workflows/README.md#merging)
+   for the required checks and what happens after merge.
 
 Repository conventions (writing style, logging, error handling, Svelte and
 TypeScript patterns) live in [`AGENTS.md`](AGENTS.md) and the skills under

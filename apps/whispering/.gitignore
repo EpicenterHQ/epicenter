@@ -3,3 +3,7 @@
 # Vite
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+
+/installers/
+/src-tauri/gen/icons/
+/src-tauri/icons/icon.ico

@@ -1,77 +1,76 @@
-# CI/CD Workflows
+# Integration and releases
 
-All workflows live flat in `.github/workflows/` (GitHub Actions requirement). We use **period-delimited prefixes** so they group naturally when sorted alphabetically. Periods are structural delimiters (category from name); hyphens are word separators within a segment.
+PRs check changes without deployment or signing credentials. The website
+is the only product that ships automatically from `main`.
 
-## Naming Convention
+| Product | What makes a change public |
+| --- | --- |
+| [Website](../../apps/landing/README.md) | A change to website inputs on `main` deploys both domains. A manual run on `main` also deploys. |
+| [Core](../../packages/core/README.md#releases) and [UI](../../packages/ui/README.md#releases) | A maintainer publishes one package from the current tip of `main` after a home has tried the archive. |
+| [Whispering](../../apps/whispering/README.md#releases) | A maintainer publishes the signed draft. A separate website change offers the update to installed clients. |
 
-| Prefix | Purpose | Scope |
-|---|---|---|
-| `deploy.{target}` | Web app deployment | Deployed web targets |
-| `ci.{name}` | Code quality checks | Whole repo |
+## Merging
 
-The landing Worker uses the `build.command` in `apps/landing/wrangler.jsonc` for deployments and previews. That Worker serves the [public homepage at `epicenter.so`](../../apps/landing/README.md). Repo-wide lint, typecheck, and unrelated package builds belong to CI.
+Keep the PR up to date with `main`. All three required checks report on
+every PR, even when there is nothing to build for a particular target.
 
-## Workflows
+| Check | What runs in CI | Local command |
+| --- | --- | --- |
+| [`quality`](ci.format.yml) | The [local checks](../../scripts/check.ts) except the website build. CI also checks PR commit messages. | `bun run check --without-site-build` |
+| [`rust`](ci.format.yml) | Native tests when their inputs change | `bun run test:rust` |
+| [`website`](deploy.cloudflare.yml) | Routing tests, an Astro build and dry runs of both Wrangler targets when website inputs change | `bun run --cwd apps/landing test` and `bun run --cwd apps/landing check:build` |
 
-### Package releases
+Run `bun run check` for the combined local checks including the website.
+Rust runs separately. [Autofix](ci.autofix.yml) formats PRs only.
 
-No workflow builds or publishes `@epicenter/core`. It holds the library and
-the `epicenter` command, and is the one package an Epicenter depends on. The
-owner publishes it by hand; [its release rules](../../packages/core/README.md#releases)
-say how.
+## Core and UI
 
-### Web Deployment (Cloudflare Workers)
+The required quality check packs both packages, checks their contents and
+verifies that the other workspaces and native crates are private.
 
-| File | Trigger | What it does |
-|---|---|---|
-| `deploy.cloudflare.yml` | Push to `main`, manual | Deploys Landing to Cloudflare Workers. `wrangler deploy` runs its `build.command` first, so a deploy can never ship stale assets. Posts Discord notification. |
-| `deploy.cloudflare-preview.yml` | Pull requests touching `apps/landing/**`, `packages/**`, or the workflow | Uploads the landing preview via `wrangler versions upload --preview-alias`. Posts PR comment with its preview URL. No cleanup needed (aliases auto-expire at 1000). |
+The local [release command](../../packages/core/README.md#releases) with
+`--check` compares a clean build byte for byte with the archive pinned in the
+home. With `--publish`, it repeats that check, uploads to npm and verifies
+npm’s checksum before pushing `@epicenter/<package>@<version>` to GitHub.
 
-### CI
+## Website
 
-`ci.format.yml` is the merge gate, and `bun run check` is that same gate on your
-machine. Every step in it is a root script, so a check is added or removed in
-`scripts/check.ts` and nowhere else. Do not re-list the steps here or in the workflow.
+For a shareable PR link, follow the [manual preview instructions](../../apps/landing/README.md)
+on a trusted checkout. The production job deploys the checked build, then
+verifies both public domains. If verification fails, the new site may already
+be live. Run `bun run check:landing` from the repository root to check again.
 
-The Rust tests are the gate's second job, `rust`: `bun run test:rust`, which
-is `cargo test` over the workspace (Whispering and its two plugins). They are
-not in `bun run check`, because they need a Rust toolchain and a long first
-compile; run them by name after changing Rust. The job installs Tauri's Linux
-libraries and the Vulkan headers transcribe-cpp builds against, and caches
-cargo's registry and `target/`.
+Use `bunx --no-install wrangler deployments list --name landing` to identify
+the last good version. Run `bunx --no-install wrangler rollback <version-id> --name landing`
+to restore both domains together. Check both again, then revert or fix the source.
 
-The one other exception is the commit message step, which runs on pull requests
-only. The job checks out a single merge commit, so the step reads the pull
-request's commit messages from the GitHub API and refuses AI or tool
-attribution. No root script can see those messages, so `bun run check` does
-not run it.
+Keep `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in the main-only
+`production` environment. Restrict the token to the resources needed by
+`landing` and its two zones in Cloudflare. A GitHub environment controls
+which revisions can use a token. Cloudflare controls what it can change.
 
-| File | Trigger | What it does |
-|---|---|---|
-| `ci.format.yml` | Push to `main`, pull requests | The merge gate, in two jobs: `bun run check` (lint, typecheck, test, and the structural checks) and `bun run test:rust` (the Rust tests). Cancels older runs for the same branch or PR. |
-| `ci.autofix.yml` | Push to `main`, pull requests | Runs `bun run format` and commits fixes back via autofix-ci. This is why the gate does not check formatting. Cancels older runs for the same branch or PR. |
+## Whispering
 
-Formatting stays off the gate because autofix owns it. Anything needing a
-secret or a network endpoint other than GitHub's own API gets its own workflow
-on its own trigger.
-
-## Secrets Reference
-
-| Secret | Used by | Description |
-|---|---|---|
-| `CLOUDFLARE_API_TOKEN` | `deploy.cloudflare` | Production Cloudflare API token. Named `github-actions-cloudflare-deploy` in the CF dashboard (Account API Tokens). Uses the "Edit Cloudflare Workers" template (`deploy` needs zone Workers Routes for custom domains, which previews do not). |
-| `CLOUDFLARE_PREVIEW_API_TOKEN` | `deploy.cloudflare-preview` | Least-privilege Cloudflare API token for PR previews. Custom token, **Account › Workers Scripts › Edit** only (covers Static Assets; no zone/routes/KV/R2/D1), scoped to the one account. Separate from the prod token so a leak from the PR-triggered preview path cannot reach production. |
-| `CLOUDFLARE_ACCOUNT_ID` | `deploy.cloudflare`, `deploy.cloudflare-preview` | Cloudflare account ID |
-| `DISCORD_WEBHOOK_URL` | `deploy.cloudflare` | Discord webhook for deployment notifications (optional) |
-
-## Rollback
-
-For the landing Worker, revert the commit on `main` or run `bunx wrangler rollback --name landing` for an immediate rollback. That Worker also serves the public homepage.
+Run the [Whispering workflow](release.whispering.yml) on any branch to
+rehearse all three platforms. Select `draft` on `main` for a signed candidate.
+The [release commands](../../apps/whispering/README.md#releases)
+own versioning, packaging and verification. The workflow supplies machines
+and credentials. Only main can use the `whispering-release` environment.
+It holds the Apple and Tauri secrets. Keep `whispering-rehearsal` empty so
+branches can test packages without signing. Rehearsals use read-only access.
+Only the draft job can write to GitHub. Publication stays manual.
 
 ## Decisions
 
-- **The PR preview uploads landing directly.** It is the only deployed web app,
-  so the workflow has no app list or loop. A build or upload failure still
-  becomes a row in the PR comment. Same-repository gating and the dedicated
-  preview token keep the existing credential boundary. Refused: a multi-app
-  loop for one upload.
+- **The required Rust job succeeds cheaply on unrelated changes.** It compares
+  the test merge with its first parent or the push with its previous tip.
+  Missing history runs the tests. Filtering the whole workflow could leave a
+  required check pending.
+- **Build the site once per affected revision.** The required job tests routing,
+  builds Astro and dry-runs both Wrangler targets. A separate job receives
+  the static files from a main build and the production credential. PRs need
+  neither an upload nor permission to comment.
+- **Each installable program owns its tags.** A second program can release
+  independently. Keep its signing, update and rollback decisions local until
+  two programs actually need the same procedure. Repository-wide version tags
+  would leave downloaders guessing which program changed.

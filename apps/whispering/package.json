@@ -1,7 +1,6 @@
 {
 	"name": "@epicenter/whispering",
 	"private": true,
-	"version": "8.0.0",
 	"description": "Dictation: press a shortcut, speak, and copy the text",
 	"type": "module",
 	"license": "AGPL-3.0-or-later",
@@ -13,8 +12,12 @@
 		"build": "vite build",
 		"dev:desktop": "tauri dev --config src-tauri/tauri.dev.conf.json",
 		"build:desktop": "tauri build --bundles app",
+		"package": "bun run scripts/package.ts",
+		"sign": "bun run scripts/sign.ts",
+		"feed": "bun run scripts/feed.ts",
+		"release": "bun run scripts/release.ts",
 		"prepare": "svelte-kit sync",
-		"test": "bun test src",
+		"test": "bun test src scripts",
 		"typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
 	},
 	"devDependencies": {

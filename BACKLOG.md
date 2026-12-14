@@ -23,15 +23,15 @@ current code and dirty work: several chats share this checkout.
   interrupted native recording releases the microphone and is finished when
   the app opens again; a recording shows where its audio and transcript live.
 - Owed, each its own pull request:
-  - Updates: the app finds, downloads and installs a newer release, with
-    signing and a release workflow. Nothing exists yet.
+  - Rehearse a signed upgrade from one build to a newer one on clean machines.
+    Check the installer, recording recovery and relaunch before promoting
+    the first public update. Keep the Whispering 7 feed separate.
   - A menu-bar icon with Show, Record and Quit, so closing the window is safe
     on every platform. Today a Mac hides the window to the Dock and other
     platforms quit.
-  - Windows and Linux: the media pause and paste code for them has never been
-    compiled in the rewrite, the pill's window is untried there, and the
-    transcribe.cpp runtime libraries that `build.rs` stages are not bundled
-    as resources.
+  - On Windows and Linux, test media pause, paste and the pill on actual
+    desktops. Verify local transcription works from each installed package
+    without the build machine’s libraries.
   - One place for failures: where every user action finishes, the app shows
     the message and records a line in a log file in its own folder (time,
     what was being done, the error's name and message; never transcript text

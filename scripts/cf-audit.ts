@@ -8,11 +8,10 @@
  * New zone? Add it to ZONES with a mail policy: 'none' (must be spoof-proof),
  * 'external' (provider-managed mail, leave alone), or 'review' (undecided).
  */
-import { resolveTxt } from 'node:dns/promises';
 
 const ZONES = [
 	{ name: 'epicenter.so', mail: 'external' },
-	{ name: 'epicenter.sh', mail: 'review' },
+	{ name: 'epicenter.sh', mail: 'external' },
 	{ name: 'epicenter.audio', mail: 'none' }, // keep while the registration is active
 	{ name: 'epicenter.build', mail: 'none' },
 	{ name: 'epicenter.chat', mail: 'none' },
@@ -55,19 +54,24 @@ for (const zone of ZONES) {
 		}
 		const zoneId = match.id;
 		const settingIds = [...Object.keys(WEB_BASELINE), 'min_tls_version'];
-		const [settings, dnssec, rootTxt, dmarcTxt] = await Promise.all([
-			Promise.all(
-				settingIds.map(async (id) => {
-					const setting = await readCloudflare<{ value: unknown }>(
-						`/zones/${zoneId}/settings/${id}`,
-					);
-					return [id, setting.value] as const;
-				}),
-			),
-			readCloudflare<{ status: string }>(`/zones/${zoneId}/dnssec`),
-			readTxt(zone.name),
-			readTxt(`_dmarc.${zone.name}`),
-		]);
+		const [settings, dnssec, rootTxt, dmarcTxt, delegation] = await Promise.all(
+			[
+				Promise.all(
+					settingIds.map(async (id) => {
+						const setting = await readCloudflare<{ value: unknown }>(
+							`/zones/${zoneId}/settings/${id}`,
+						);
+						return [id, setting.value] as const;
+					}),
+				),
+				readCloudflare<{ status: string; ds: string | null }>(
+					`/zones/${zoneId}/dnssec`,
+				),
+				readTxt(zone.name),
+				readTxt(`_dmarc.${zone.name}`),
+				lookup(zone.name, 'DS'),
+			],
+		);
 		const values = Object.fromEntries(settings);
 		for (const [id, expected] of Object.entries(WEB_BASELINE)) {
 			check(
@@ -80,10 +84,25 @@ for (const zone of ZONES) {
 			Number.isFinite(tls) && tls >= 1.2,
 			`minimum TLS: ${values.min_tls_version}; expected at least 1.2`,
 		);
-		check(
-			dnssec.status === 'active',
-			`Cloudflare DNSSEC status: ${dnssec.status}`,
-		);
+		const ds = dnssec.ds?.split(/\s+DS\s+/i)[1]?.toLowerCase();
+		const published =
+			delegation.Answer?.filter((record) => record.type === 43) ?? [];
+		if (!delegation.AD || !published.length) {
+			const parent = zone.name.split('.').slice(1).join('.');
+			const parentDS = await lookup(parent, 'DS');
+			const reason = !parentDS.Answer?.some((record) => record.type === 43)
+				? `no DS at .${parent} in the root`
+				: !published.length
+					? 'no public DS in the parent zone'
+					: 'delegation could not be validated';
+			check(false, `DNSSEC ${dnssec.status}: ${reason}`);
+		} else {
+			check(
+				dnssec.status === 'active' &&
+					published.some((record) => record.data.toLowerCase() === ds),
+				`DNSSEC ${dnssec.status}: public DS must match Cloudflare`,
+			);
+		}
 
 		const spf = rootTxt.filter((record) => /^v=spf1(?:\s|$)/i.test(record));
 		const dmarc = dmarcTxt.filter((record) =>
@@ -99,6 +118,10 @@ for (const zone of ZONES) {
 			dmarc.length <= 1,
 			`DMARC record count: ${dmarc.length}; duplicates need review`,
 		);
+		if (zone.mail === 'external') {
+			check(spf.length > 0, 'mail domain publishes SPF');
+			check(dmarc.length > 0, 'mail domain publishes DMARC');
+		}
 		if (zone.mail === 'none') {
 			check(
 				spf.length === 1 && spf[0]?.toLowerCase() === 'v=spf1 -all',
@@ -118,9 +141,7 @@ for (const zone of ZONES) {
 	}
 }
 
-console.log(
-	`\n${issues} issue(s). DNSSEC delegation (the registrar's DS record) needs separate review.`,
-);
+console.log(`\n${issues} issue(s).`);
 process.exitCode = issues > 0 ? 1 : 0;
 
 function check(passed: boolean, message: string) {
@@ -148,15 +169,30 @@ async function readCloudflare<T>(path: string): Promise<T> {
 }
 
 async function readTxt(name: string) {
-	try {
-		return (await resolveTxt(name)).map((chunks) => chunks.join(''));
-	} catch (error) {
-		if (
-			error instanceof Error &&
-			'code' in error &&
-			(error.code === 'ENODATA' || error.code === 'ENOTFOUND')
-		)
-			return [];
-		throw error;
-	}
+	const result = await lookup(name, 'TXT');
+	return (result.Answer ?? [])
+		.filter((record) => record.type === 16)
+		.map((record) => record.data.replace(/^"|"$/g, '').replace(/"\s+"/g, ''));
+}
+
+// Ask a validating resolver separately from Cloudflare's zone configuration.
+// The DNSSEC status alone cannot say which level is missing a DS record.
+async function lookup(name: string, type: 'DS' | 'TXT') {
+	const url = new URL('https://cloudflare-dns.com/dns-query');
+	url.searchParams.set('name', name);
+	url.searchParams.set('type', type);
+	const response = await fetch(url, {
+		headers: { accept: 'application/dns-json' },
+		signal: AbortSignal.timeout(10000),
+	});
+	if (!response.ok)
+		throw new Error(`${type} lookup for ${name}: HTTP ${response.status}`);
+	const result = (await response.json()) as {
+		Status: number;
+		AD: boolean;
+		Answer?: Array<{ type: number; data: string }>;
+	};
+	if (result.Status !== 0 && !(type === 'TXT' && result.Status === 3))
+		throw new Error(`${type} lookup for ${name}: DNS status ${result.Status}`);
+	return result;
 }

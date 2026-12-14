@@ -23,12 +23,14 @@
 		}
 	},
 	"files": [
+		"CHANGELOG.md",
 		"dist",
 		"!dist/**/*.test.*"
 	],
 	"scripts": {
 		"build": "tsc -p tsconfig.build.json && vite build --config home/vite.config.ts",
 		"prepack": "bun run build",
+		"release": "bun run ../../scripts/release-package.ts",
 		"typecheck": "tsc --noEmit -p tsconfig.json && svelte-check --workspace home --tsconfig ./tsconfig.json --threshold error",
 		"test": "bun test ./src ./home"
 	},

@@ -20,6 +20,16 @@ export default {
 				return Response.redirect(url, 301);
 			}
 		}
+		if (url.pathname === '/whispering/latest.json') {
+			const feed = await env.ASSETS.fetch(request);
+			// Tauri treats 204 as no update before the first release or after a withdrawal.
+			return feed.status === 404
+				? new Response(null, {
+						status: 204,
+						headers: { 'Cache-Control': 'no-store' },
+					})
+				: feed;
+		}
 		return env.ASSETS.fetch(new Request(url, request));
 	},
 };
