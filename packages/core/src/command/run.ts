@@ -25,14 +25,9 @@ import {
 	isResult,
 	PLATFORM_NAMES,
 } from '../answer.js';
-import {
-	DEFAULT_UPLOAD_BYTES,
-	isUploadField,
-	type ObjectSchema,
-	type Upload,
-	whyNot,
-} from '../field.js';
+import { type ObjectSchema, whyNot } from '../field.js';
 import { isPlainObject } from '../json.js';
+import type { EncodedBlob, EncodedFile } from '../upload.js';
 import { stderrJsonLines } from './output.js';
 import type { Program, RegisteredAction } from './program.js';
 import { readInput } from './upload.js';
@@ -88,9 +83,9 @@ export async function callAction(
 				next: `epicenter ${app}`,
 			});
 		}
-		const { run, input: schema } = target;
+		const { run, uploads } = target;
 		if (input instanceof Request) {
-			const body = await readInput(input, schema, options.signal);
+			const body = await readInput(input, uploads, options.signal);
 			if (body.error !== null)
 				return ActionError.NotStarted({ message: body.error });
 			if (options.signal?.aborted)
@@ -110,51 +105,57 @@ export async function callAction(
 const decode = (text: string) =>
 	Uint8Array.fromBase64(text, { lastChunkHandling: 'strict' });
 
-/** Validate using the JSON schema, substituting empty byte strings for actual
- * uploads. Older JSON clients carry the same bytes as base64. */
+/** Validate the JSON envelope. Multipart bytes stay in their original objects
+ * while the same schema checks metadata and counts. Always charge actual bytes. */
 export function prepareInput(
-	{ check, input: schema }: RegisteredAction,
+	{ check, input: schema, uploads }: RegisteredAction,
 	input: unknown,
 ) {
 	if (!isPlainObject(input)) return Err('The input is not one JSON object');
-	const uploads = Object.entries(schema.properties).filter(
-		(entry): entry is [string, Upload] =>
-			isUploadField(entry[1]) && Object.hasOwn(input, entry[0]),
+	const supplied = Object.entries(uploads).filter(([key]) =>
+		Object.hasOwn(input, key),
 	);
-	const wire = uploads.length ? { ...input } : input;
-	for (const [key, field] of uploads) {
+	const wire = supplied.length ? { ...input } : input;
+	for (const [key, upload] of supplied) {
 		const value = input[key];
-		if (field.type === 'string' && value instanceof Blob) wire[key] = '';
-		else if (
-			field.type === 'array' &&
+		if (upload.kind === 'blob') {
+			if (value instanceof Blob) wire[key] = { bytes: '', type: value.type };
+			// Bare base64 is the original JSON input, including saved schedules.
+			else if (typeof value === 'string') wire[key] = { bytes: value };
+		} else if (
 			Array.isArray(value) &&
 			value.every((item) => item instanceof File)
 		)
-			wire[key] = value.map((file) => ({ name: file.name, bytes: '' }));
+			wire[key] = value.map((file) => ({
+				name: file.name,
+				type: file.type,
+				bytes: '',
+			}));
 	}
 	const problem = inputProblem(check, schema, wire);
 	if (problem !== undefined) return Err(problem);
-	for (const [key, field] of uploads) {
+	for (const [key, upload] of supplied) {
 		const value = input[key];
-		let remaining = field['x-maxBytes'] ?? DEFAULT_UPLOAD_BYTES;
+		let remaining = upload.maxBytes;
 		try {
-			if (field.type === 'array') {
+			if (upload.kind === 'files') {
 				const files: File[] = [];
-				for (const item of value as Array<
-					File | { name: string; bytes: string }
-				>) {
+				for (const item of value as (File | EncodedFile)[]) {
 					const file =
 						item instanceof File
 							? item
-							: new File([decode(item.bytes)], item.name);
+							: new File([decode(item.bytes)], item.name, { type: item.type });
 					remaining -= file.size;
 					if (remaining < 0) break;
 					files.push(file);
 				}
 				wire[key] = files;
 			} else {
+				const encoded = wire[key] as EncodedBlob;
 				const blob =
-					value instanceof Blob ? value : new Blob([decode(value as string)]);
+					value instanceof Blob
+						? value
+						: new Blob([decode(encoded.bytes)], { type: encoded.type });
 				remaining -= blob.size;
 				wire[key] = blob;
 			}

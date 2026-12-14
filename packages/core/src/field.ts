@@ -16,6 +16,7 @@ import {
 	Type,
 } from 'typebox';
 import { Value } from 'typebox/value';
+import { DEFAULT_UPLOAD_BYTES, type Upload } from './upload.js';
 
 /** Declared fields, each a TypeBox schema. */
 export type Fields = Record<string, TSchema>;
@@ -27,8 +28,8 @@ export type Flat<T> = { -readonly [K in keyof T]: T[K] } & {};
 type Options = {
 	description?: string;
 	optional?: boolean;
-	/** On a top-level action field, false leaves this input out of MCP. */
-	mcp?: false;
+	/** Use mcp: false on the action. */
+	mcp?: never;
 };
 
 /**
@@ -86,12 +87,13 @@ function maybeOptional<T extends TSchema, O extends Options>(
 
 /** Metadata shared by the field helpers. */
 function schemaOptions(options: Options | undefined) {
-	return {
-		...(options?.description === undefined
-			? {}
-			: { description: options.description }),
-		...(options?.mcp === false ? { 'x-epicenter-mcp': false } : {}),
-	};
+	if (options?.mcp !== undefined)
+		throw new Error(
+			'Set mcp: false on the action. For an upload, send its type with its bytes.',
+		);
+	return options?.description === undefined
+		? {}
+		: { description: options.description };
 }
 
 type Bounds = { min?: number; max?: number };
@@ -104,67 +106,90 @@ function bounds(options: Bounds | undefined) {
 	};
 }
 
-export const DEFAULT_UPLOAD_BYTES = 16 * 1024 * 1024;
+const encoded = (maxBytes: number) =>
+	Type.String({
+		contentEncoding: 'base64',
+		maxLength: Math.ceil(maxBytes / 3) * 4,
+	});
 
-export type Upload = TSchema & {
-	'x-epicenter-blob': true;
-	'x-maxBytes'?: number;
-} & ({ type: 'string' } | { type: 'array'; maxItems: number });
-
-export function isUploadField(value: unknown): value is Upload {
-	return (
-		typeof value === 'object' &&
-		value !== null &&
-		'x-epicenter-blob' in value &&
-		value['x-epicenter-blob'] === true
+/** Only for commands that expect the original base64 string schema. */
+export function legacyUploadSchema(upload: Upload, field: TSchema) {
+	const options = {
+		...('description' in field && typeof field.description === 'string'
+			? { description: field.description }
+			: {}),
+		'x-epicenter-blob': true,
+		'x-maxBytes': upload.maxBytes,
+	};
+	const bytes = encoded(upload.maxBytes);
+	if (upload.kind === 'blob') return { ...bytes, ...options };
+	return Type.Array(
+		Type.Object(
+			{ name: Type.String(), bytes },
+			{ additionalProperties: false },
+		),
+		{ ...options, maxItems: upload.maxItems },
 	);
 }
 
-function uploadOptions(options: Options & { maxBytes?: number }) {
-	const max = options.maxBytes ?? DEFAULT_UPLOAD_BYTES;
-	if (!Number.isSafeInteger(max) || max < 0)
-		throw new RangeError('maxBytes must be a nonnegative integer');
-	return {
-		...schemaOptions(options),
-		'x-epicenter-blob': true,
-		'x-maxBytes': max,
+export function uploadSchema(upload: Upload, config?: Options) {
+	const { maxBytes } = upload;
+	const data = {
+		bytes: encoded(maxBytes),
+		type: Type.Optional(Type.String()),
 	};
+	const options = {
+		...schemaOptions(config),
+		'x-epicenter-upload': { maxBytes },
+	};
+	if (upload.kind === 'blob')
+		return Type.Object(data, { ...options, additionalProperties: false });
+	return Type.Array(
+		Type.Object(
+			{ name: Type.String(), ...data },
+			{ additionalProperties: false },
+		),
+		{
+			...options,
+			maxItems: upload.maxItems,
+			...(upload.minItems ? { minItems: upload.minItems } : {}),
+		},
+	);
 }
 
-const encoded = (max = DEFAULT_UPLOAD_BYTES) =>
-	Type.String({
-		contentEncoding: 'base64',
-		maxLength: Math.ceil(max / 3) * 4,
-	});
+function uploadField<T extends Blob | File[], O extends Options>(
+	upload: Upload,
+	options: O | undefined,
+) {
+	if (!Number.isSafeInteger(upload.maxBytes) || upload.maxBytes < 0)
+		throw new RangeError('maxBytes must be a nonnegative integer');
+	const schema = Type.Unsafe<T>(uploadSchema(upload, options));
+	const field = maybeOptional(schema, options);
+	// Older launchers do not recognize the new upload marker. Keep the
+	// argument out of their MCP tools without publishing a second annotation.
+	Object.defineProperty(field, 'x-epicenter-mcp', { value: false });
+	return field;
+}
 
 export const field = {
 	/** Top-level anonymous upload. Only the JSON wire schema uses base64. */
 	blob: <const O extends Options & { maxBytes?: number }>(options?: O) =>
-		maybeOptional(
-			Type.Unsafe<Blob>({
-				...encoded(options?.maxBytes),
-				...uploadOptions(options ?? {}),
-			}),
+		uploadField<Blob, O>(
+			{ kind: 'blob', maxBytes: options?.maxBytes ?? DEFAULT_UPLOAD_BYTES },
 			options,
 		),
 
 	/** Ordered named uploads. maxBytes is shared by the whole selection. */
-	files: <const O extends Options & { maxItems: number; maxBytes: number }>(
+	files: <const O extends ListOptions & { maxItems: number; maxBytes: number }>(
 		options: O,
 	) => {
-		if (!Number.isSafeInteger(options.maxItems) || options.maxItems < 1)
+		const { maxItems, maxBytes, min: minItems = 0 } = options;
+		if (!Number.isSafeInteger(maxItems) || maxItems < 1)
 			throw new RangeError('maxItems must be a positive integer');
-		const file = Type.Object(
-			{ name: Type.String(), bytes: encoded(options.maxBytes) },
-			{ additionalProperties: false },
-		);
-		return maybeOptional(
-			Type.Unsafe<File[]>(
-				Type.Array(file, {
-					...uploadOptions(options),
-					maxItems: options.maxItems,
-				}),
-			),
+		if (!Number.isSafeInteger(minItems) || minItems < 0 || minItems > maxItems)
+			throw new RangeError('min must be an integer between zero and maxItems');
+		return uploadField<File[], O>(
+			{ kind: 'files', maxBytes, maxItems, minItems },
 			options,
 		);
 	},

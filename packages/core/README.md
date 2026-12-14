@@ -193,13 +193,16 @@ remote callers. Check it in the action too if direct calls need that limit.
   Repeat `--file attachments PATH` for a file list. A pipe in a list
   gets the name `stdin`. Paths contribute only their basename. Use `./-`
   for a file named `-`.
-- JSON HTTP callers can still send standard padded base64. The HTTP
-  schema advertises `contentEncoding: "base64"`. A list uses an array
-  of objects like `{"name":"clip.txt","bytes":"YQ=="}`.
-- MCP omits blob inputs. Mark related top-level fields such as an optional
-  MIME hint with `mcp: false` to omit them too. A required field that MCP
-  cannot supply hides the whole action. A tool for saved content can take
-  a record ID as ordinary text.
+- JSON callers and schedules send `{"bytes":"YQ==","type":"audio/webm"}`
+  for a blob or `[{"name":"clip.txt","bytes":"YQ==","type":"text/plain"}]`
+  for files. Use padded base64. The optional media type travels with the
+  bytes and becomes `Blob.type` or `File.type`. Serve still accepts a bare
+  base64 string for a single blob. An empty list is valid unless you set
+  `min: 1` or another positive minimum.
+- MCP omits uploads. A required upload hides the whole tool. To keep other
+  inputs private to HTTP and the CLI, set `mcp: false` on the action.
+  The old field option fails at definition. Move a separate MIME hint into
+  the upload's `type` and update JSON callers before deleting the hint.
 - A file-only multipart request can use the field name directly, for example
   `curl -F audio=@clip.webm http://localhost:4747/actions/voice/transcribe`.
   Repeat a file-list field once per file. The browser client preserves type hints and mixed
@@ -241,7 +244,7 @@ Fields, each taking an options object that may hold `optional: true`:
 | `field.select(['to-read', 'reading', 'finished'])` | one of the values | |
 | `field.list(field.text())` | a list of one field | `min` |
 | `field.blob()` | binary upload (`Blob`) | `maxBytes` |
-| `field.files()` | ordered `File[]` uploads | `maxItems`, `maxBytes` |
+| `field.files()` | ordered `File[]` uploads | `min`, `maxItems`, `maxBytes` |
 
 A handle, such as `books`:
 
@@ -818,6 +821,19 @@ a rule here in the same pull request as the code.
   its own answers. Each write is flushed, so an update still arrives live.
   Refused: compressing inside an action, which hides it from every other app;
   a binary route beside actions, a second way to call one.
+- **Only top-level action inputs accept uploads.** The schema describes
+  JSON. Its one upload annotation, `x-epicenter-upload: { maxBytes }`,
+  tells a caller it can send a file and gives the decoded byte limit for
+  the whole field. The array shape identifies a list. Serve checks the
+  limit after decoding because different sizes can encode to the same
+  length. A base64 string alone promises neither a file picker nor a Blob.
+  Nested inputs and record fields have no decoding step, so reject them.
+  Serve registers the byte limits once and requires the helper's exact
+  schema. Silently rebuilding a different shape could discard a constraint.
+  Treat a change to that shape as a protocol change.
+  Older local commands get the old schema when they ask for the listing
+  with the home header and no schema query. A new command can also read
+  an older listing. Upgrade the home's package and its launcher together.
 - **One action accepts binary uploads and JSON.** The CLI takes one optional
   JSON object and a `--file` per upload so large files avoid argument limits.
   Read stdin once with a byte limit before posting so an endless pipe
@@ -1011,7 +1027,7 @@ a rule here in the same pull request as the code.
 - **Serve declares text as UTF-8.** Browsers may misread accented text and
   punctuation when the media type leaves the encoding implicit.
 - **MCP uses one list of allowed tools and inputs for discovery and calls.**
-  Leave out uploads and fields marked `mcp: false`. If any are required,
+  Leave out uploads and honor exclusions in older schemas. If any are required,
   leave out the tool. This keeps binary data out of model arguments and
   keeps a guessed field from bypassing the listing. HTTP and the CLI
   share the complete definition. Refused: asking a model to copy base64

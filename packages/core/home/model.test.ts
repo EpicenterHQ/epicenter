@@ -32,3 +32,22 @@ test('a list of choices preserves order and repetitions', () => {
 		readInputValue('steps', schema, { enabled: true, text: '["y","x","y"]' }),
 	).toEqual(['y', 'x', 'y']);
 });
+
+test('uploads use the declared file count and leave ordinary base64 alone', () => {
+	const input = { enabled: true, text: '' };
+	const files = field.files({ maxItems: 2, maxBytes: 4 });
+	expect(control(files)).toBe('files');
+	expect(readInputValue('parts', files, input)).toEqual([]);
+	expect(() =>
+		readInputValue(
+			'parts',
+			field.files({ min: 1, maxItems: 2, maxBytes: 4 }),
+			input,
+		),
+	).toThrow('parts');
+	expect(control(field.blob())).toBe('blob');
+	expect(() => readInputValue('clip', field.blob(), input)).toThrow('clip');
+	expect(control(Type.String({ contentEncoding: 'base64' }))).toBe('text');
+	expect(control(Type.Object({ bytes: Type.String() }))).toBe('json');
+	expect(control({ type: 'string', 'x-epicenter-blob': true })).toBe('blob');
+});

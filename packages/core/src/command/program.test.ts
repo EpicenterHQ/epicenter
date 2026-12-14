@@ -2,10 +2,11 @@ import { afterAll, expect, test } from 'bun:test';
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Type } from 'typebox';
+import { type TSchema, Type } from 'typebox';
 import { Ok } from 'wellcrafted/result';
 import { defineAction } from '../action.js';
 import { connect } from '../browser.js';
+import { defineData } from '../data.js';
 import { defineEpicenter, mount, schedule } from '../epicenter.js';
 import { field } from '../field.js';
 import { readInstallation } from '../installation.js';
@@ -343,4 +344,134 @@ test('the schema snapshot retains TypeBox refinements and fields named construct
 		});
 	expect((await call('no')).error?.name).toBe('NotStarted');
 	expect(await call('yes')).toEqual(Ok(true));
+});
+
+test('only top-level, well-formed action fields can request upload decoding', () => {
+	const load = (value: TSchema) => {
+		const send = defineAction({
+			description: 'Test',
+			input: { value },
+			run: () => Ok(null),
+		});
+		return programOf(
+			{ apps: { demo: { description: 'Demo', actions: { send } } } },
+			folder,
+		);
+	};
+	const blob = load(field.blob({ optional: true })).apps.demo?.actions.send
+		?.input.properties.value;
+	// A 0.4 launcher reads the exclusion on the snapshot, never over JSON.
+	expect(
+		Object.getOwnPropertyDescriptor(blob ?? {}, 'x-epicenter-mcp'),
+	).toMatchObject({ value: false, enumerable: false });
+	for (const input of [
+		field.list(field.blob()),
+		Type.Object({ clip: field.blob() }),
+		Type.Union([Type.Null(), field.blob()]),
+	])
+		expect(load(input).problem).toContain('top-level');
+	expect(
+		load(Type.Object({}, { 'x-epicenter-upload': { maxBytes: 2 } })).problem,
+	).toContain('field.blob');
+	expect(
+		load(Type.String({ 'x-epicenter-upload': { maxBytes: -1 } })).problem,
+	).toContain('Invalid upload');
+	expect(
+		load(Type.Object({ 'x-epicenter-upload': field.text() })).problem,
+	).toBeUndefined();
+	expect(() =>
+		defineData(folder, {
+			notes: { description: 'Notes', fields: { clip: field.blob() } },
+		}),
+	).toThrow('top-level');
+	expect(() => field.files({ min: 2, maxItems: 1, maxBytes: 4 })).toThrow(
+		'min',
+	);
+	// @ts-expect-error A removed field option must fail loudly even from JavaScript.
+	expect(() => field.text({ optional: true, mcp: false })).toThrow(
+		'on the action',
+	);
+});
+
+test('a schedule validates JSON and restores typed bytes on every run', async () => {
+	const send = defineAction({
+		description: 'Send',
+		input: {
+			clip: field.blob({ maxBytes: 1 }),
+			parts: field.files({ min: 1, maxBytes: 2, maxItems: 2, optional: true }),
+		},
+		async run({ clip, parts }) {
+			return Ok([
+				await clip.text(),
+				clip.type,
+				parts?.[0]?.name ?? '',
+				parts?.[0]?.type ?? '',
+			]);
+		},
+	});
+	const apps = mount({ demo: { description: 'Demo', actions: { send } } });
+	const tick = schedule('* * * * *', apps.demo.actions.send, {
+		clip: { bytes: 'YQ==', type: 'audio/wav' },
+		parts: [{ name: 'a', bytes: 'YQ==', type: 'audio/mp4' }],
+	});
+	const program = programOf(
+		defineEpicenter({ apps, schedules: { tick } }),
+		folder,
+	);
+	const job = program.schedules?.[0];
+	if (!job) throw Error(program.problem);
+	for (let i = 0; i < 2; i++)
+		expect(
+			await callAction(program, {
+				target: job.target,
+				input: JSON.parse(job.inputJson),
+			}),
+		).toEqual(Ok(['a', 'audio/wav', 'a', 'audio/mp4']));
+	// @ts-expect-error A Blob would stringify to an empty object.
+	schedule('* * * * *', apps.demo.actions.send, { clip: new Blob() });
+	const empty = schedule('* * * * *', apps.demo.actions.send, {
+		clip: 'YQ==',
+		parts: [],
+	});
+	expect(
+		programOf(defineEpicenter({ apps, schedules: { empty } }), folder).problem,
+	).toContain('parts');
+});
+
+test('older upload declarations with explicit MCP exclusions still load and decode', async () => {
+	const markers = {
+		'x-epicenter-blob': true,
+		'x-maxBytes': 2,
+		'x-epicenter-mcp': false,
+	};
+	const bytes = Type.String({ contentEncoding: 'base64', maxLength: 4 });
+	const send = defineAction({
+		description: 'Send',
+		input: {
+			clip: Type.Unsafe<Blob>({ ...bytes, ...markers }),
+			parts: Type.Unsafe<File[]>(
+				Type.Array(
+					Type.Object(
+						{ name: Type.String(), bytes },
+						{ additionalProperties: false },
+					),
+					{ maxItems: 2, ...markers },
+				),
+			),
+		},
+		async run({ clip, parts }) {
+			return Ok([await clip.text(), parts[0]?.name ?? '']);
+		},
+	});
+	const program = programOf(
+		{ apps: { demo: { description: 'Demo', actions: { send } } } },
+		folder,
+	);
+	expect(
+		await callAction(program, {
+			app: 'demo',
+			action: 'send',
+			input: { clip: 'YQ==', parts: [{ name: 'a', bytes: 'YQ==' }] },
+		}),
+	).toEqual(Ok(['a', 'a']));
 });

@@ -2,6 +2,7 @@ import type { TSchema } from 'typebox';
 import type { Listing } from '../src/call.js';
 import type { Collection } from '../src/epicenter.js';
 import { isPlainObject } from '../src/json.js';
+import { uploadOf } from '../src/upload.js';
 
 export type Catalog = Listing & {
 	tiles: { app: string; name: string; icon?: string }[];
@@ -31,8 +32,8 @@ export function filePath(parts: string[]) {
 // the empty string, travels over the wire. The server validates every input.
 export function control(schema: TSchema) {
 	if (!isPlainObject(schema)) return 'json';
-	if (schema['x-epicenter-blob'] === true)
-		return schema.type === 'array' ? 'files' : 'blob';
+	const upload = uploadOf(schema);
+	if (upload) return upload.kind;
 	if (Array.isArray(schema.enum)) return schema.enum as unknown[];
 	if (Object.hasOwn(schema, 'const')) return [schema.const];
 	if (
@@ -64,26 +65,35 @@ export function readInputValue(
 	schema: TSchema,
 	input: InputValue,
 ) {
+	const upload = uploadOf(schema);
+	if (upload) {
+		const files = Array.from(input.files ?? []);
+		if (upload.kind === 'files') {
+			if (files.length < upload.minItems || files.length > upload.maxItems)
+				throw new Error(
+					`Choose between ${upload.minItems} and ${upload.maxItems} files for ${name}`,
+				);
+		} else if (!files.length) throw new Error(`Choose a file for ${name}`);
+		if (files.reduce((sum, file) => sum + file.size, 0) > upload.maxBytes)
+			throw new Error(`${name} exceeds the file size limit`);
+		return upload.kind === 'files' ? files : files[0];
+	}
 	const kind = control(schema);
 	const text = input.text;
 	if (Array.isArray(kind)) {
-		if (!text) throw new Error('Choose a value for ' + name);
+		if (!text) throw new Error(`Choose a value for ${name}`);
 		return kind[Number(text)];
-	}
-	if (kind === 'files' || kind === 'blob') {
-		if (!input.files?.length) throw new Error('Choose a file for ' + name);
-		return kind === 'files' ? Array.from(input.files) : input.files[0];
 	}
 	if (kind === 'number') {
 		if (!text.trim() || !Number.isFinite(Number(text)))
-			throw new Error('Enter a number for ' + name);
+			throw new Error(`Enter a number for ${name}`);
 		return Number(text);
 	}
 	if (kind === 'json') {
 		try {
 			return JSON.parse(text);
 		} catch {
-			throw new Error('Enter valid JSON for ' + name);
+			throw new Error(`Enter valid JSON for ${name}`);
 		}
 	}
 	return text;

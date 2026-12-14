@@ -16,15 +16,18 @@ import {
 	sep,
 } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import type { TSchema } from 'typebox';
 import { Compile, type Validator } from 'typebox/compile';
 import { extractErrorMessage } from 'wellcrafted/error';
 import { Err, tryAsync, trySync } from 'wellcrafted/result';
 import type { Action } from '../action.js';
 import type { App, Collection } from '../epicenter.js';
+import { legacyUploadSchema, uploadSchema } from '../field.js';
 import { localInstallation } from '../installation.js';
 import { isPlainObject } from '../json.js';
 import { isName, NAME_RULE } from '../name.js';
+import { rejectUploads, type Upload, uploadOf } from '../upload.js';
 import type { Home } from './home.js';
 import { compileSchedules, type Schedule } from './schedules.js';
 
@@ -57,13 +60,49 @@ function snapshotInput(input: unknown) {
 	)
 		throw Error('Expected object properties and a required field list');
 
-	return schema;
+	const uploads: Record<string, Upload> = Object.create(null);
+	let fields: Record<string, TSchema> | undefined;
+	for (const [key, field] of Object.entries(properties)) {
+		const upload = uploadOf(field);
+		if (!upload) {
+			rejectUploads(field, key);
+			continue;
+		}
+		uploads[key] = Object.freeze(upload);
+		const description =
+			'description' in field && typeof field.description === 'string'
+				? field.description
+				: undefined;
+		const canonical = uploadSchema(upload, { description });
+		const legacy = 'x-epicenter-blob' in field;
+		const expected = legacy ? legacyUploadSchema(upload, field) : canonical;
+		if (
+			legacy &&
+			'x-epicenter-mcp' in field &&
+			field['x-epicenter-mcp'] === false
+		)
+			Object.assign(expected, { 'x-epicenter-mcp': false });
+		if (!isDeepStrictEqual(field, expected))
+			throw new Error(`${key}: use field.blob or field.files for uploads`);
+		if (legacy) {
+			// A home may still import the 0.4 helpers when a newer command loads it.
+			fields ??= { ...properties };
+			fields[key] = snapshot(canonical) as TSchema;
+		}
+	}
+	return {
+		input: fields
+			? Object.freeze({ ...schema, properties: Object.freeze(fields) })
+			: schema,
+		uploads: Object.freeze(uploads),
+	};
 }
 
 export type RegisteredAction = Pick<Action, 'description' | 'input' | 'mcp'> & {
 	readonly key: readonly [string, string];
 	readonly run: Action;
 	readonly check: Validator;
+	readonly uploads: Readonly<Record<string, Upload>>;
 };
 
 /** Each address binds one callable and its validated schema for this program's lifetime. */
@@ -267,7 +306,7 @@ function register(
 			}
 			const { data: entry, error } = trySync({
 				try: (): RegisteredAction => {
-					const schema = snapshotInput(input);
+					const { input: schema, uploads } = snapshotInput(input);
 					const fn = run as Action;
 					return Object.freeze({
 						key: Object.freeze([name, action] as const),
@@ -275,6 +314,7 @@ function register(
 						description: fn.description,
 						mcp: fn.mcp,
 						input: schema,
+						uploads,
 						check: Compile(schema as TSchema),
 					});
 				},

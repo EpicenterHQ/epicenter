@@ -14,6 +14,19 @@ Import `query` and `mutation` from `@epicenter/core/browser`. Replace
 with `mutation(action)`. Pass the action itself to components that used
 to accept its query method. Direct calls and cache keys stay the same.
 
+Move `mcp: false` from fields to the action to exclude it from MCP.
+Uploads are omitted automatically. For a separate media type, migrate
+JSON callers to `{ "audio": { "bytes": "YQ==", "type": "audio/webm" } }`
+and read `audio.type`. Remove the old hint once callers have moved.
+Declare uploads only at the top level of an action. Use `field.files`
+for a list. Scheduled inputs take encoded bytes, never a live Blob.
+
+Upgrade the CLI and home together. A listing now marks uploads with
+`x-epicenter-upload: { maxBytes }`. Single uploads use an object and
+named lists add an optional `type` to each entry. Multipart requests
+and bare base64 strings still work. To require a nonempty list, pass
+`min: 1` to `field.files`.
+
 ## 0.4.0 (2026-12-13)
 
 **Changes you must make**

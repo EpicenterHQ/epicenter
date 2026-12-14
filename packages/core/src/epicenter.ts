@@ -13,6 +13,7 @@
  * `apps`: the command word (`epicenter flights daily`), the MCP tool prefix
  * (`flights_daily`) and the route (`/actions/flights/daily`).
  */
+
 import type { HTMLBundle } from 'bun';
 import type { Result } from 'wellcrafted/result';
 import type { Action, InputArgs } from './action.js';
@@ -20,6 +21,7 @@ import type { PublicError } from './answer.js';
 import type { DataDef } from './data.js';
 import type { Installation } from './installation.js';
 import { isName } from './name.js';
+import type { EncodedBlob, EncodedFile } from './upload.js';
 
 /** An app as its function returns it: what it is for, and each action under its name. */
 export type App = {
@@ -117,9 +119,15 @@ export function mount(
 	};
 }
 
+type ScheduledValue<T> = T extends Blob
+	? EncodedBlob | string
+	: T extends File[]
+		? readonly EncodedFile[]
+		: T;
+
 type ScheduledInput<TInput> = keyof TInput extends never
 	? Record<string, never>
-	: TInput;
+	: { [K in keyof TInput]: ScheduledValue<TInput[K]> };
 
 /** Schedule exactly this mounted action. The input type comes from the action alone. */
 export function schedule<const TKey extends readonly [string, string], TInput>(
@@ -138,7 +146,9 @@ type Schedule<TApps extends Record<string, App>> = {
 		[ActionName in keyof TApps[AppName]['actions'] & string]: {
 			readonly cron: string;
 			readonly action: readonly [AppName, ActionName];
-			readonly input: Parameters<TApps[AppName]['actions'][ActionName]>[0];
+			readonly input: ScheduledInput<
+				Parameters<TApps[AppName]['actions'][ActionName]>[0]
+			>;
 		};
 	}[keyof TApps[AppName]['actions'] & string];
 }[keyof TApps & string];

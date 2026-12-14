@@ -64,7 +64,9 @@ import {
 	type ScheduleListing,
 } from '../call.js';
 import { builtUi, prepareEpicenter } from '../disk.js';
+import { legacyUploadSchema, type ObjectSchema } from '../field.js';
 import { isName } from '../name.js';
+import { uploadOf } from '../upload.js';
 import { showFile } from './files.js';
 import type { Home } from './home.js';
 import { lockHome } from './home-lock.js';
@@ -171,8 +173,25 @@ function streamCall(
 	return new Response(body, { headers: JSON_LINES });
 }
 
+// The 0.4 CLI recognizes single uploads by type: 'string'. Giving it an
+// object with the old marker would silently discard repeated --file arguments.
+function legacyInput(input: ObjectSchema): ObjectSchema {
+	const properties = Object.fromEntries(
+		Object.entries(input.properties).map(([name, field]) => {
+			const upload = uploadOf(field);
+			if (!upload) return [name, field];
+			return [name, legacyUploadSchema(upload, field)];
+		}),
+	);
+	return { ...input, properties };
+}
+
 /** Every app and action serve offers, as `GET /actions/` answers it. */
-function listingOf({ apps, problem }: Program, startedAt: string): Listing {
+function listingOf(
+	{ apps, problem }: Program,
+	startedAt: string,
+	legacy = false,
+): Listing {
 	return {
 		version: packageJson.version,
 		startedAt,
@@ -183,7 +202,7 @@ function listingOf({ apps, problem }: Program, startedAt: string): Listing {
 			actions: Object.entries(app.actions).map(([action, run]) => ({
 				name: action,
 				description: run.description,
-				input: run.input,
+				input: legacy ? legacyInput(run.input) : run.input,
 			})),
 		})),
 	};
@@ -510,7 +529,7 @@ function createRoute(
 	const mcp = createMcp(program, listing.version);
 	return async (request: Request) => {
 		const { method } = request;
-		const { pathname } = new URL(request.url);
+		const { pathname, searchParams } = new URL(request.url);
 		if (pathname === '/') {
 			if (method === 'POST') return mcp(request);
 			// A GET from an MCP client asks for a stream. We only offer POST.
@@ -541,8 +560,13 @@ function createRoute(
 			if (method !== 'GET' && method !== 'HEAD')
 				return methodNotAllowed('GET, HEAD');
 			const schedules = listSchedules?.();
+			const catalog =
+				request.headers.has(HOME_HEADER) &&
+				searchParams.get('schema') !== 'upload'
+					? listingOf(program, startedAt, true)
+					: listing;
 			return Response.json(
-				schedules?.length ? { ...listing, schedules } : listing,
+				schedules?.length ? { ...catalog, schedules } : catalog,
 				{
 					headers: { 'cache-control': 'no-store' },
 				},
