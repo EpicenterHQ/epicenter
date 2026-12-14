@@ -971,8 +971,8 @@ package under the [release rules](../core/README.md#releases).
   `aria-pressed` also refused a Send that steps between `primary` and
   `default`. A `danger` button is never on, so the on fill does not spare
   it.
-- **Pressing changes depth, never colour** (2026-12-09). Pressed, anything
-  sinks 2 (a shadow along its top edge, and its words ride down) and keeps
+- **Pressing a raised control changes depth** (2026-12-09). In Personal a pressed control
+  sinks 2px (a shadow along its top edge, and its words ride down) and keeps
   its own fill, a shade deeper: the deeper fill its hover shows. A grey
   button goes a darker grey, a `danger` button a stronger red, and an on
   button or a ticked or open row keeps the app's colour. The raised key,
@@ -1008,7 +1008,19 @@ package under the [release rules](../core/README.md#releases).
 - **Personal and Product share one set of state rules.** Components own
   semantics, keyboard handling and state. `controls.css` handles layout,
   focus and hit targets. Each file in `appearances/` supplies the same
-  spacing and appearance variables. Keep the button face and row colours
+  spacing and appearance variables. Toolbar and bar padding default to button
+  and row padding so a narrow bar can still override them independently.
+  Navigation is a quarter rem shorter than controls. The control gap follows
+  the single-line inset, sidebar sides sit an eighth rem inside row padding,
+  and the switcher centers a two-rem option. Small corners are half a rem
+  and medium corners fall halfway between small and container corners.
+
+  Press depth is half the primary button lift. Switchers and unchecked
+  checkboxes, radios and switches use the empty field shadow. The raised rim
+  and vertical press travel vanish at zero depth so Product keeps its outline
+  and the thumb stays in place when pressed.
+
+  Keep the button face and row colours
   local so they can read the nearest primary and grouped card surface.
   Fields combine the appearance's shadow shape with their local edge colour
   for hover and validation. List navigation and Sidebar breakpoints stay

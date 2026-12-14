@@ -85,6 +85,8 @@
 @theme inline {
 	--font-sans: var(--font-sans);
 	--font-mono: var(--font-mono);
+	--radius-sm: 0.5rem;
+	--radius-md: calc((var(--radius) + 0.5rem) / 2);
 	--radius-lg: var(--radius);
 	--radius-xl: var(--radius);
 	--color-background: var(--background);

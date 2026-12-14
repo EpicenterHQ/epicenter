@@ -148,11 +148,21 @@ test('Product field shadows leave the edge colour to the field or reply box', ()
 	}
 });
 
-test('Product small corners retain 8px at the default 16px root size', () => {
+test('ticks and switchers follow the field shadow and press depth', () => {
+	for (const selector of ['.tick', '.groove']) {
+		const rule = controls.split('\n\t' + selector + ' {')[1]?.split('}')[0];
+		expect(rule).toContain('var(--field-shadow-shape)');
+	}
+	const ticks = controls.slice(controls.indexOf('\n\t.tick {'), controls.indexOf('\n\t.groove {'));
+	expect(ticks).toContain('translateY(var(--press-depth))');
+	expect(ticks).not.toMatch(/inset 0 [24]px|translate: 0 2px/);
+});
+
+test('small and medium corners follow one scale in both appearances', () => {
+	const base = readFileSync(new URL('./base.css', import.meta.url), 'utf8');
+	expect(base).toContain('--radius-sm: 0.5rem');
+	expect(base).toContain('--radius-md: calc((var(--radius) + 0.5rem) / 2)');
 	expect(product).toContain('--radius: 0.75rem');
-	expect(product).toMatch(
-		/@theme inline\s*\{[^}]*--radius-sm: calc\(var\(--radius\) - 4px\)/,
-	);
 });
 
 test('Select puts the selection fill on the item that Bits UI marks selected', () => {
