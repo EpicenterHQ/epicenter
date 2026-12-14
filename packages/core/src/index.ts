@@ -23,8 +23,6 @@ export {
 	type Collection,
 	defineEpicenter,
 	type Epicenter,
-	mount,
-	schedule,
 } from './epicenter.js';
 export { field } from './field.js';
 export { type MarkdownFile, readMarkdown } from './markdown.js';

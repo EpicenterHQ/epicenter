@@ -117,7 +117,7 @@ export default defineEpicenter({
 ```
 
 `paths.root` is the absolute path to `.epicenter/`.
-`paths.app(name)` checks the same name rules as `mount` and works before
+`paths.app(name)` checks the same name rules as serve and works before
 the app is registered.
 
 An app reads and changes its files with Node and Bun. The library adds one
@@ -531,28 +531,23 @@ the book or remove the reference.
 
 ## Scheduled actions
 
-Use the app key once. Mount the apps that supply actions first, then
-extend that map when another app needs those actions during construction.
+Pass a function directly to another app. Name a scheduled action by its
+address in this home.
 
 ```ts
-import { defineEpicenter, mount, schedule } from '@epicenter/core';
+import { defineEpicenter } from '@epicenter/core';
 
-const sources = mount({ flights: flights(data) });
-const apps = mount(sources, {
-  trips: trips({ search: sources.flights.actions.search }),
-});
-
+const flights = createFlights(data);
 export default defineEpicenter({
-  apps,
+  apps: { flights, trips: trips({ search: flights.actions.search }) },
   schedules: {
-    'morning-flights': schedule('0 8 * * *', apps.flights.actions.daily, {}),
+    'morning-flights': { cron: '0 8 * * *', action: 'flights.daily' },
   },
 });
 ```
 
-The action determines the input type. The home checks that the scheduled
-function is the same one under that address. Earlier
-`{ cron, action: ['flights', 'daily'], input: {} }` declarations resolve by name.
+The address determines the input type. Omit `input` when the action accepts
+`{}`. Serve checks the address and input again at startup.
 
 Export one program with `export default defineEpicenter({ apps, schedules })`.
 `epicenter serve` runs every declared schedule. Run it on one computer per
@@ -603,18 +598,11 @@ a rule here in the same pull request as the code.
 - The browser reserves `then` on both app and action proxies so awaiting a
   client never invokes an action. Mount and serve reject those names.
 
-- **App keys name mounted actions.** Use `mount({ mail })` even for one app.
-  The map key supplies the name once and gives every action
-  its immutable browser key. Extending that map preserves existing functions
-  and refuses duplicate names. Bots needs names while the home is still
-  being constructed. A lookup after registration would require another
-  initialization step. Each mount wraps its own callables so the same
-  definition can run under two names.
-- **Keep the validated scheduled function.** Two Mail
-  instances can have identical keys and different accounts. The schedule
-  helper keeps the function until validation. The scheduler keeps that
-  registration and serialized input. Inferring input at the helper call also
-  catches mistakes when several actions have similar inputs.
+- **The final app map names each action.** A function can appear under
+  several addresses. A schedule names one explicitly. Serve resolves that
+  address once, then retains the registration and serialized input.
+  Declare each app once in one object literal. Spreading overlapping groups
+  loses the earlier definition before Core can check it.
 
 - **A home is one program: `epicenter.ts` opens the data once and passes it
   to every app, and serve imports that one module.** Records belong to the

@@ -6,7 +6,7 @@ import { Type } from 'typebox';
 import { Ok } from 'wellcrafted/result';
 import { defineAction } from '../action.js';
 import { connect } from '../browser.js';
-import { defineEpicenter, mount, schedule } from '../epicenter.js';
+import { defineEpicenter } from '../epicenter.js';
 import { field } from '../field.js';
 import { programOf } from './program.js';
 import { callAction } from './run.js';
@@ -175,7 +175,7 @@ test('every declared schedule is registered and its input checked', () => {
 			schedules: {
 				tick: {
 					cron: '* * * * *',
-					action: ['counter', 'count'],
+					action: 'counter.count',
 					input: { to },
 				},
 			},
@@ -193,17 +193,21 @@ test('HTTP and schedules keep their registration when the author changes the ori
 			input: { word: field.text() },
 			run: () => Ok(value),
 		});
-	const apps = mount({
+	const apps = {
 		demo: {
 			description: 'Demo',
 			actions: { first: make('first'), other: make('other') },
 		},
-	});
+	};
 	const program = programOf(
 		defineEpicenter({
 			apps,
 			schedules: {
-				tick: schedule('* * * * *', apps.demo.actions.first, { word: 'hi' }),
+				tick: {
+					cron: '* * * * *',
+					action: 'demo.first',
+					input: { word: 'hi' },
+				},
 			},
 		}),
 		folder,
@@ -233,7 +237,7 @@ test('scheduled JSON cannot supply uploads, but may omit optional files', () => 
 			{
 				apps,
 				schedules: {
-					tick: { cron: '* * * * *', action: ['demo', 'upload'], input },
+					tick: { cron: '* * * * *', action: 'demo.upload', input },
 				},
 			},
 			folder,
@@ -247,15 +251,13 @@ test('scheduled JSON cannot supply uploads, but may omit optional files', () => 
 	);
 });
 
-test('mount and serve reserve then at both levels, and the browser freezes action keys', () => {
+test('serve reserves then at both levels, and the browser freezes action keys', () => {
 	const app = { description: 'Demo', actions: { count } };
 	const reserved: string = 'then';
 	const badApp = { [reserved]: app };
 	const badAction = {
 		demo: { description: 'Demo', actions: { [reserved]: count } },
 	};
-	expect(() => mount(badApp)).toThrow(reserved);
-	expect(() => mount(badAction)).toThrow(reserved);
 	for (const apps of [badApp, badAction])
 		expect(programOf({ apps }, folder).problem).toContain(reserved);
 	const home = defineEpicenter({ apps: { demo: app } });

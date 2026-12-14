@@ -18,7 +18,6 @@ import type { Result } from 'wellcrafted/result';
 import type { Action } from './action.js';
 import type { PublicError } from './answer.js';
 import type { DataDef } from './data.js';
-import { appName, isName } from './name.js';
 
 /** An app as its function returns it: what it is for, and each action under its name. */
 export type App = {
@@ -40,92 +39,25 @@ export type App = {
 	readonly ui?: HTMLBundle;
 };
 
-function mountApp<const TName extends string, TApp extends App>(
-	name: TName,
-	app: TApp,
-) {
-	appName(name);
-	const actions = Object.fromEntries(
-		Object.entries(app.actions).map(([key, action]) => {
-			if (key === 'then' || !isName(key))
-				throw new Error(`Invalid action name: ${name}.${key}`);
-			if ('key' in action) throw new Error(`Already mounted: ${name}.${key}`);
-			const callable = Object.assign(action.bind(undefined), action, {
-				key: Object.freeze([name, key]),
-			});
-			return [key, Object.freeze(callable)];
-		}),
-	) as {
-		[K in keyof TApp['actions']]: TApp['actions'][K] & {
-			readonly key: readonly [TName, K];
-		};
-	};
-	return { ...app, actions };
-}
+type Arguments<Input> = keyof Input extends never
+	? { input?: Record<string, never> }
+	: Partial<Input> extends Input
+		? { input?: Input }
+		: { input: Input };
 
-type Apps = Record<string, App>;
-type Mounted<TApps extends Apps> = {
-	[K in keyof TApps & string]: ReturnType<typeof mountApp<K, TApps[K]>>;
-};
-
-/** Mount a group by its keys, optionally extending a previously mounted group.
- * The first group's callables keep their identity. No group can replace a name.
- */
-export function mount<const TApps extends Apps>(apps: TApps): Mounted<TApps>;
-export function mount<
-	const TBase extends Mounted<Apps>,
-	const TMore extends Apps,
->(
-	base: TBase,
-	more: TMore & { [K in keyof TBase]?: never },
-): TBase & Mounted<TMore>;
-export function mount(first: Apps, second?: Apps) {
-	const base = second ? first : {};
-	const group = second ?? first;
-	return {
-		...base,
-		...Object.fromEntries(
-			Object.entries(group).map(([name, app]) => {
-				if (Object.hasOwn(base, name))
-					throw new Error(`Duplicate app: ${name}`);
-				return [name, mountApp(name, app)];
-			}),
-		),
-	};
-}
-
-type ScheduledInput<TInput> = keyof TInput extends never
-	? Record<string, never>
-	: TInput;
-
-/** Schedule exactly this mounted action. The input type comes from the action alone. */
-export function schedule<const TKey extends readonly [string, string], TInput>(
-	cron: string,
-	action: Action<TInput> & { readonly key: TKey },
-	input: ScheduledInput<NoInfer<TInput>>,
-) {
-	return { cron, action: action.key, input, target: action };
-}
-
-/** One scheduled call, with the input of its named action. */
-type Schedule<TApps extends Record<string, App>> = {
-	[AppName in keyof TApps & string]: {
-		[ActionName in keyof TApps[AppName]['actions'] & string]: {
+type Schedule<Apps extends Record<string, App>> = {
+	[A in keyof Apps & string]: {
+		[K in keyof Apps[A]['actions'] & string]: {
 			readonly cron: string;
-			readonly action: readonly [AppName, ActionName];
-			readonly input: Parameters<TApps[AppName]['actions'][ActionName]>[0];
-		};
-	}[keyof TApps[AppName]['actions'] & string];
-}[keyof TApps & string];
+			readonly action: `${A}.${K}`;
+		} & Arguments<Parameters<Apps[A]['actions'][K]>[0]>;
+	}[keyof Apps[A]['actions'] & string];
+}[keyof Apps & string];
 
 type Schedules = Readonly<
 	Record<
 		string,
-		{
-			readonly cron: string;
-			readonly action: readonly [string, string];
-			readonly input: unknown;
-		}
+		{ readonly cron: string; readonly action: string; readonly input?: unknown }
 	>
 >;
 

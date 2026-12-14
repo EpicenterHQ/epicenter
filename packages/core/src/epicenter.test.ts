@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { Ok } from 'wellcrafted/result';
 import { defineAction } from './action.js';
 import { programOf } from './command/program.js';
-import { defineEpicenter, mount, schedule } from './epicenter.js';
+import { defineEpicenter } from './epicenter.js';
 import { field } from './field.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'epicenter-program-'));
@@ -31,7 +31,7 @@ test('a schedule uses the named action’s input, in TypeScript and at startup',
 	};
 	const cron = '0 8 * * *';
 	const schedules = {
-		morning: { cron, action: ['flights', 'daily'], input: {} },
+		morning: { cron, action: 'flights.daily' },
 	} as const;
 	expect(
 		programOf(defineEpicenter({ apps, schedules }), folder).problem,
@@ -42,7 +42,7 @@ test('a schedule uses the named action’s input, in TypeScript and at startup',
 				apps,
 				schedules: {
 					// @ts-expect-error Action names come from apps.
-					morning: { cron, action: ['flights', 'daliy'], input: {} },
+					morning: { cron, action: 'flights.daliy', input: {} },
 				},
 			}),
 			folder,
@@ -55,7 +55,7 @@ test('a schedule uses the named action’s input, in TypeScript and at startup',
 				schedules: {
 					morning: {
 						cron,
-						action: ['flights', 'daily'],
+						action: 'flights.daily',
 						// @ts-expect-error The named action expects a boolean recheck.
 						input: { recheck: 'yes' },
 					},
@@ -70,7 +70,7 @@ test('a schedule uses the named action’s input, in TypeScript and at startup',
 				apps,
 				schedules: {
 					// @ts-expect-error The other action requires an id.
-					morning: { cron, action: ['flights', 'get'], input: {} },
+					morning: { cron, action: 'flights.get', input: {} },
 				},
 			}),
 			folder,
@@ -78,100 +78,35 @@ test('a schedule uses the named action’s input, in TypeScript and at startup',
 	).toContain('id is needed');
 });
 
-test('mount preserves the call and gives a shared definition a key per address', async () => {
-	const shared = defineAction({
-		description: 'Read one',
-		mcp: false,
-		input: { id: field.text() },
-		run({ id }, update: (value: string) => void, signal) {
-			update(id);
-			return Ok({ id, cancelled: signal.aborted });
-		},
+test('an address selects a registration even when two apps share an action', () => {
+	const run = defineAction({
+		description: 'Run',
+		input: {},
+		run: () => Ok(null),
 	});
-	const source = { description: 'Inbox', actions: { 'get-one': shared } };
-	const apps = mount({ mail: source, other: source });
-	const { mail, other } = apps;
-	const read = mail.actions['get-one'];
-	const key: readonly ['mail', 'get-one'] = read.key;
-	expect(key).toEqual(['mail', 'get-one']);
-	expect(Object.isFrozen(key)).toBe(true);
-	expect(Object.isFrozen(read)).toBe(true);
-	expect(other.actions['get-one'].key).toEqual(['other', 'get-one']);
-	expect('key' in shared).toBe(false);
-	expect(read.input).toBe(shared.input);
-	expect(read.description).toBe(shared.description);
-	expect(read.mcp).toBe(false);
-	const seen: string[] = [];
-	const result = await read(
-		{ id: 'abc' },
-		{
-			signal: AbortSignal.abort(),
-			onUpdate: (value) => seen.push(value),
-		},
+	const app = { description: 'Inbox', actions: { run } };
+	const apps = { work: app, personal: app };
+	const tick = { cron: '* * * * *', action: 'work.run' } as const;
+	const program = programOf(
+		defineEpicenter({ apps, schedules: { tick } }),
+		folder,
 	);
-	expect(result.data).toEqual({ id: 'abc', cancelled: true });
-	expect(seen).toEqual(['abc']);
-	expect(() => mount({ other: mail })).toThrow('Already mounted');
-	expect(programOf({ apps: { other: mail } }, folder).problem).toContain(
-		'mounted key',
-	);
-	const cron = '0 8 * * *';
-	const schedules = {
-		morning: { cron, action: read.key, input: { id: 'abc' } },
-	};
-	expect(
-		programOf(defineEpicenter({ apps, schedules }), folder).problem,
-	).toBeUndefined();
+	expect(program.schedules?.[0]?.target.key).toEqual(['work', 'run']);
+	expect(program.schedules?.[0]?.inputJson).toBe('{}');
+	for (const invalid of [
+		{ ...tick, target: run },
+		{ ...tick, action: ['work', 'run'] },
+		{ ...tick, action: 'work.run.extra' },
+	]) {
+		expect(
+			programOf({ apps, schedules: { tick: invalid } }, folder).problem,
+		).toContain('schedules.tick');
+	}
 	defineEpicenter({
 		apps,
 		schedules: {
-			// @ts-expect-error A reference keeps the required id.
-			morning: { cron, action: read.key, input: {} },
+			// @ts-expect-error An empty action accepts no fields.
+			tick: { ...tick, input: { unexpected: true } },
 		},
 	});
-});
-
-test('group keys name apps once and a schedule must refer to this home', () => {
-	const description = 'Inbox';
-	const search = defineAction({
-		description,
-		input: { term: field.text() },
-		run: ({ term }) => Ok(term),
-	});
-	const clear = defineAction({ description, input: {}, run: () => Ok(null) });
-	const inbox = { description, actions: { ...{ search }, 'clear-all': clear } };
-	const sources = mount({ personal: inbox });
-	const apps = mount(sources, { work: inbox });
-	expect(apps.personal.actions.search).toBe(sources.personal.actions.search);
-	expect(apps.work.actions.search).not.toBe(sources.personal.actions.search);
-	expect(() => {
-		// @ts-expect-error A second group cannot replace a previously mounted app.
-		mount(sources, { personal: inbox });
-	}).toThrow('Duplicate app');
-	// @ts-expect-error Only a mounted group may supply existing callables.
-	mount({ personal: inbox }, { work: inbox });
-	const cron = '0 8 * * *';
-	const clearAll = apps.work.actions['clear-all'];
-	const cleanup = schedule(cron, clearAll, {});
-	const key: readonly ['work', 'clear-all'] = cleanup.action;
-	expect(key).toEqual(['work', 'clear-all']);
-	const morning = schedule(cron, apps.personal.actions.search, {
-		term: 'hello',
-	});
-	const home = defineEpicenter({ apps, schedules: { cleanup, morning } });
-	expect(programOf(home, folder).problem).toBeUndefined();
-	// @ts-expect-error The required field cannot come from another action.
-	schedule(cron, apps.personal.actions.search, {});
-	// @ts-expect-error This action accepts no fields.
-	schedule(cron, clearAll, { term: 'hello' });
-	// @ts-expect-error An unmounted callable has no address.
-	schedule(cron, search, { term: 'hello' });
-	const other = mount({ personal: inbox });
-	const wrong = schedule(cron, other.personal.actions.search, {
-		term: 'hello',
-	});
-	const program = defineEpicenter({ apps, schedules: { wrong } });
-	expect(programOf(program, folder).problem).toContain(
-		'not the registered personal.search',
-	);
 });

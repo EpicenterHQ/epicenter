@@ -444,7 +444,7 @@ test('schedules and an explicit port survive validation and restart on a plain p
 		import { defineAction, defineEpicenter, Ok } from '@epicenter/core';
 		const status = defineAction({ description: 'Status', input: {}, run: () => Ok({ ready: true }) });
 		export default defineEpicenter({ apps: { probe: { description: 'Probe', actions: { status } } },
-			schedules: { check: { cron: '0 8 * * *', action: ['probe','status'], input: {} } }
+			schedules: { check: { cron: '0 8 * * *', action: 'probe.status', input: {} } }
 		});
 	`);
 	await writeFile(join(home, 'package.json'), '{"private":true}');
@@ -479,7 +479,7 @@ test('old settings cannot disable declared jobs', async () => {
 		import { defineAction, defineEpicenter, Ok } from '@epicenter/core';
 		const status = defineAction({ description: 'Status', input: {}, run: () => Ok({}) });
 		export default defineEpicenter({ apps: { probe: { description: 'Probe', actions: { status } } },
-			schedules: { check: { cron: '0 8 * * *', action: ['probe','status'], input: {} } }
+			schedules: { check: { cron: '0 8 * * *', action: 'probe.status', input: {} } }
 		});
 	`);
 	const file = join(home, '.epicenter/installation.json');
@@ -497,7 +497,7 @@ test('plain projects run declared schedules and reject invalid calls', async () 
 		import { defineAction, defineEpicenter, Ok } from '@epicenter/core';
 		const status = defineAction({ description: 'Status', input: {}, run: () => Ok({}) });
 		export default defineEpicenter({ apps: { probe: { description: 'Probe', actions: { status } } },
-			schedules: { check: { cron: '0 8 * * *', action: ['probe','status'], input: {} } }
+			schedules: { check: { cron: '0 8 * * *', action: 'probe.status', input: {} } }
 		});
 	`);
 	await writeFile(join(home, 'package.json'), '{}');
@@ -508,10 +508,7 @@ test('plain projects run declared schedules and reject invalid calls', async () 
 	const entry = join(home, 'epicenter.ts');
 	await writeFile(
 		entry,
-		(await Bun.file(entry).text()).replace(
-			"'probe','status'",
-			"'probe','missing'",
-		),
+		(await Bun.file(entry).text()).replace("'probe.status'", "'probe.missing'"),
 	);
 	const result = await epicenter('serve', 'check');
 	expect(result.code).toBe(2);
