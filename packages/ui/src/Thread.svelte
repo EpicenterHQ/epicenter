@@ -9,12 +9,9 @@
 -->
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
-	import Button from './Button.svelte';
+	import Button, { type Load } from './Button.svelte';
 	import { defaultKeyboard } from './keyboard.js';
 	import { createReadingPosition } from './reading-position.js';
-	import Spinner from './Spinner.svelte';
-
-	type Load = { label?: string; busy?: boolean; onclick: () => void };
 
 	onMount(defaultKeyboard.listen);
 
@@ -48,13 +45,12 @@
 		<div class="thread-load">
 			<Button
 				variant="plain"
-				disabled={older.busy}
+				pending={older.busy}
 				onclick={() => {
 					reading.hold();
 					older.onclick();
 				}}
 			>
-				{#if older.busy}<Spinner aria-hidden="true" role="presentation" />{/if}
 				{older.label ?? 'Load older'}
 			</Button>
 		</div>

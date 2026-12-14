@@ -13,11 +13,13 @@ with it.
 | `base.css` | Tailwind, fonts, shared colours, focus rules and `controls.css` |
 | `palette.css` | Seven page colours calculated from the app's `--hue` and `--tint` in light and dark |
 | `controls.css` | Shared rules for how a button, a text box and a tick box look and move in every state, the window an app fills (`app-window`), the mark beside an app's name, the group heading (`group-label`) and a toast's action button |
+| `SegmentedNav` | A short row of equal-width destination links. Supply a navigation `label` and `links` with unique labels, hrefs and a `current` boolean derived from the route. |
 | `Button`, `IconButton`, `ToggleGroup` | Things you press. `Button` holds words and has four variants: `primary` uses `key` (raised in Personal, flat in Product), for the main action of what you're looking at; `default`, left out, is a faint tint (`flat flat-tint`); `plain` is bare (`flat`); `danger` is a pale red pill (`flat flat-danger`). `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, bare or `primary`, and names it in a tooltip. A flat button is filled with the app's colour, thinned, while it is on. A two-way switch, `<ToggleGroup label="Show as" options={…} bind:value />`, is a `groove` whose chosen side is filled with the app's colour; one side is always chosen |
 | `Input`, `Textarea`, `Select` | Things you fill. `field` is hollow while empty and level once it holds something. `Select` is one tag: `<Select label="Model" options={…} bind:value />`, its pill showing the chosen option's label |
 | `index.ts` | The whole of what an app may use, imported as `import { Button, Field, Input } from '@epicenter/ui'`. Each part is one file named for it, such as `Button.svelte`; nothing here is imported by path |
 | `Checkbox`, `RadioGroup`, `Switch` | Things you turn on. `tick` is a hollow with a rim that fills with `--primary`. `<RadioGroup label="Project" options={…} bind:value />` draws each option as the radio and its words, with an optional `description` under them; `row` sets them side by side. `<Checkbox label="…" description="…" bind:checked />` is the box and its words drawn the same way; without `label` it is the bare box a row's `start` holds |
-| `List`, `Row`, `ListLabel` | Things to pick from. `<List label="Notes" variant="default \| grouped \| nav \| table" bind:cursor bind:ticked more={…}>` holds `Row`s and `ListLabel` headings. `variant="grouped"` puts a surface behind each section with a shared action column. `variant="nav"` is the 36px small-text navigation/menu list; `variant="table"` is the 1-line columnar triage list with hairlines (accepting `narrow="under" \| "wrap"`). A `Row` has five places: `start`, title (children), `corner`, `detail`, and `end` (handed `{ tabindex }`). `current`, cursor, ticked, unread and `done` are built in. `ticking.ts` is the rule for x, shift-click and Escape |
+| `ListHeader` | Tools above a List. Put a checkbox in the optional `start` snippet and search or actions in the body. Use it alone or as the contents of `Head`’s `under` snippet. |
+| `List`, `Row`, `ListLabel` | Things to pick from. `<List label="Notes" variant="default \| grouped \| nav \| table" bind:cursor bind:ticked more={…}>` holds `Row`s and `ListLabel` headings. `variant="grouped"` puts a surface behind each section with a shared action column. `variant="nav"` is the small-text navigation/menu list (36px in Personal, 32px in Product); `variant="table"` is the 1-line columnar triage list with hairlines (accepting `narrow="under" \| "wrap"`). A `Row` has five places: `start`, title (children), `corner`, `detail`, and `end` (handed `{ tabindex }`). `current`, cursor, ticked, unread and `done` are built in. `ticking.ts` is the rule for x, shift-click and Escape |
 | `Thread`, `Message`, `Gist` | Conversations read in chronological order (oldest at top, pinned to newest at bottom): `<Thread label="Messages" older={…} top={…}>` holds `<Message variant="received \| sent \| prose" who when images status above below>`. `Gist` is the summary line at the top of a thread |
 | `Feed`, `Post` | Top-down feeds separated by hairlines: `<Feed label="Timeline" more={…} bind:cursor>` holds `<Post value who sub when avatar href images above below>`, sharing the roving keyboard cursor (`cursor.svelte.ts`) with `List` |
 | `Page` | One thing, opened: `<Page title meta back backLabel facts={[['Budget', '$500']]}>` with a `lede` snippet and the body as children |
@@ -28,9 +30,10 @@ with it.
 | `route` | Where a screen is, from the address's hash: `route.hash` (raw reactive hash), `route.params` (`URLSearchParams` after `?`), `route.segments` (decoded path segments, excluding `?query`), `route.path`, `route.under('t')` for the id in `#/t/<id>`, `route.href(...segments)` for a link (`route.href('t', id)`, `route.href('ideas', name, 'edit')`), `route.go(href)` and `route.replace(href)` (typed as `HashHref` and normalized so a missing `#` can never overwrite `location.pathname`). A press on a `#/` link changes the screen inside the press, so an iPhone raises the keyboard for a box that takes focus as it appears |
 | `Command`, `useCommands`, `Shortcut` | Give a button and a keyboard shortcut the same action and availability. `<Shortcut keys="mod+k" />` displays a key without binding it. |
 | `Palette` | Search destinations and available screen commands together. A leading `>` shows commands only. |
-| `createPicker` | Filter items and keep a cursor on one result while focus stays in the search field. |
-| `keyboard.ts`, `keyboard.svelte.ts` | Centralized Vim-inspired keyboard layer stack (active overlay scope, then `transient` > typing > `view` > `screen`) with one flat key-string syntax (`'e'`, `'g n'`, `'⌘K'`, `'Esc'`) and built-in Vim scrolling (`d`, `u`, `g g`, `Shift+G`). `Dialog`, `Popover`, `Select` and mobile `Sidebar` activate overlay scopes; `Button`/`IconButton`/`Input` wire their `shortcut` prop directly; `Head`/`Page` wire `back` to `Esc`; `Reply` owns `1–9` chips and `i`; `List` owns `x`/`Esc` ticking; `Feed` owns `j`/`k`/`Enter`; `offerUndo` owns `z`; `useKeyboard` registers headless screen shortcuts |
+| `createPicker` | Keep keyboard selection on a result while focus stays in the search field. |
+| `keyboard.ts`, `keyboard.svelte.ts` | Centralized Vim-inspired keyboard layer stack (active overlay scope, then `transient` > typing > `view` > `screen` > `collection`) with one flat key-string syntax (`'e'`, `'g n'`, `'⌘K'`, `'Esc'`) and built-in Vim scrolling (`d`, `u`, `g g`, `Shift+G`). `Dialog`, `Popover`, `Select` and mobile `Sidebar` activate overlay scopes; `Button`/`IconButton`/`Input` wire their `shortcut` prop directly; `Head`/`Page` wire `back` to `Esc`; `Reply` owns available chip digits (optionally after `r`) and `i`; `List` owns `x`/`Esc` ticking; `Feed` owns `j`/`k`/`Enter`; `offerUndo` owns `z`; `useKeyboard` registers headless screen shortcuts |
 | `Avatar`, `Tag` | Small pieces. `<Avatar name={…} src={…} />` is a disc with a picture or a letter. `Tag` is a small filled label, and the pill in a row's corner |
+| `ExpandableSection` | A heading that opens a framed section. Give it `title`, optional `detail` (each text or an inline snippet), a separate `end` snippet for an action and the body as children. `bind:open` is optional and defaults to false. |
 | `State`, `Spinner`, `Disclosure` | Screen parts. `State` is loading, empty, warning or failed, as a line or a whole pane; `Disclosure` is a section that opens |
 | `type-title`, `type-heading`, `type-body`, `type-meta` | The four kinds of text, in `controls.css`, with `group-label` as a fifth |
 | `Toaster`, `undo.ts` | The toasts: `Toaster`, which an app mounts once (defaulting to `position="bottom-center"` and `calc(var(--safe-bottom, env(safe-area-inset-bottom)) + 16px)` bottom offset), and `offerUndo`, the message a deletion shows with its Undo |
@@ -152,7 +155,7 @@ so Tailwind scans the shipped components for the parts' classes.
 A workspace consumer uses the same `dist/` exports as an installed package:
 run `bun run --cwd packages/ui build` before starting its dev server or build,
 and rebuild after changing the parts (or run the build with `--watch`).
-Whispering imports `product.css`
+Whispering imports `@epicenter/ui/product.css`
 for compact controls and navy surfaces. It uses `Palette` for commands,
 `List` for navigation and recordings, and keeps the microphone, waveform
 and floating pill in [Whispering](../../apps/whispering/README.md).
@@ -163,6 +166,95 @@ the pin with a fresh build. Only `--publish /path/to/home` uploads the
 package under the [release rules](../core/README.md#releases).
 
 ## Decisions
+
+- Both appearances align toolbar padding with buttons and bar spacing with rows.
+  Row and header columns reserve the icon or checkbox plus its full click area.
+  Keep those dimensions together in `controls.css` so changing an icon cannot
+  put its click area across a row boundary.
+
+- **A control’s hit area stays inside its row.** At a 16px root a checkbox
+  needs 36px and a trailing action needs 40px. The larger minimum wins
+  when both are present. The columns reserve that space even when wrapped
+  text pins them to the first line. Otherwise a click just above the
+  divider can select or copy the next item.
+
+- A palette result carries either a destination or a command. The type excludes mixed results so rendering and selection agree on what Enter will do.
+- **ListHeader shares the row’s leading and content columns.** Its
+  checkbox gets the same hit area as the row checkbox. An empty start
+  leaves the content at the row inset. For a full-width filter or form,
+  let Head or the list’s parent supply the toolbar padding instead.
+  The header sits outside the list so its tools keep their own keyboard focus.
+  The app decides what Select all means, including rows still to load.
+  Inferring a selection column from a checkbox inside Head tied alignment
+  to a particular control and made previews repeat the spacing arithmetic.
+- **Appearances set the dimensions that vary.** Shared gaps live in
+  controls.css. Label insets follow the space left by one line inside
+  the control. Options follow field padding and the select arrow sits
+  a quarter rem closer to the edge. Independent settings for those
+  relationships let the same controls drift apart.
+
+- **Choice labels and standard rows follow control height.** The vertical
+  inset leaves room for one line and a tick in both appearances. A textarea
+  starts at two lines plus those insets. Fixed 40px minima and 8px insets
+  made Product choices taller than their neighbouring fields.
+
+- **Escape follows the screen, even when Panes hides Back.** The mounted
+  Back action runs below selections, editors and overlays. A hidden button
+  shortcut alone made desktop navigation depend on window width.
+- **First and last move the cursor in collections.** `g g` and `Shift+G`
+  visit enabled items so Enter opens what just came into view. A background
+  list leaves document scrolling alone. Read `defaultKeyboard.shortcuts()`
+  before opening help. Each layer describes its own available actions so
+  an inactive overlay or disabled command cannot advertise a lower binding.
+- **Reply uses only the numbers of present suggestions.** Pass
+  `digitPrefix="r "` where a screen already uses digits for navigation.
+  Empty suggestions never capture a prefix.
+
+
+- **A two-key command waits for a choice.** `KeyboardGuide` shows the
+  pending prefix. Escape, a pointer press, leaving the window, moving to a
+  different scope or page, and Tab cancel it. A timer could silently turn
+  the second key into an unrelated action. Reply uses `r` then a digit
+  and appends to the draft so navigation can use digits directly.
+- **List and Feed movement yields to screen commands.** The collection
+  containing focus gets j and k. Without that focus the first visible content
+  collection gets them. Navigation lists wait for focus so a sidebar mounted
+  later cannot steal the inbox's keys. Screen-specific movement wins regardless
+  of which component mounted first.
+
+
+- **Buttons own pending feedback.** List, Feed and Thread pass the loading
+  state of their paging action to Button. A keyboard user can keep focus on
+  a busy button without submitting twice. Disabling it and adding a spinner
+  by hand dropped focus. IconButton reads the same command state as Button
+  for its tooltip, shortcut and pending icon.
+- **A collection decides where Tab lands.** Each mounted Row or linked Post
+  supplies its value to the collection's cursor. A mounted cursor takes
+  precedence over a current row. Keep list selection and feed scrolling
+  with their respective owners. Separate Tab rules in Row and Post made it
+  easy to fix focus recovery in only one.
+- **Field supplies the control's accessible attributes together.** Input,
+  Textarea and RadioGroup inherit the id, hint and validation error. A
+  group also uses the label's id. Previously the group got its name but
+  missed the hint and error.
+
+- **Press the contents and keep the target still.** A flat button, disclosure,
+  section heading, row, toggle option or Select trigger gives up the same
+  space below its text and icons that it adds above. Set `--press-space`
+  inside the control for taller layouts. Direct vertical padding used to
+  override the press on rows and headings. Only the control being pressed
+  moves, so opening a section or a menu never leaves its trigger depressed.
+  Product sets the movement to zero.
+
+- **ExpandableSection mounts its body only while open.** A closed table
+  must release its keyboard shortcuts. Keep selections and drafts in the
+  caller if they must survive closing. The title is a button with its own
+  keyboard focus ring. The action beside it works without toggling the
+  section. If a focused control disappears, focus returns to the title
+  unless it has moved elsewhere. A List would retain a cursor on the
+  heading after a click. Tab moves between headings, arrows within a
+  table. Use native Disclosure for inline details that should stay mounted.
+  Static headings remain Head or ListLabel.
 
 - **Dialog fits the visible window.** An on-screen keyboard can shrink or
   shift the visual viewport while the page keeps its height. At normal zoom
@@ -198,8 +290,8 @@ package under the [release rules](../core/README.md#releases).
   Give commands unique IDs within that scope, including the target if it can
   change independently, such as the task being stopped. The picker looks up
   a chosen ID again on activation. Missing, disabled and pending actions drop
-  out. A query can preselect a destination, or a command marked `navigation`
-  in `>` mode. Other commands require an explicit choice by keyboard or click.
+  out. A query can preselect a matching record. In `>` mode it can
+  preselect a command link, a prompt or an action marked `preselect: true`. Other commands require an explicit choice by keyboard or click.
   Hover cannot select a command for Enter. The palette owns Escape so a
   single press dismisses it even when the browser would clear the search
   text first. The dialog's keyboard scope keeps that press off the page.
@@ -210,25 +302,37 @@ package under the [release rules](../core/README.md#releases).
   `g g` to scroll to the top and the app's own `g i` to return home.
   A queued native close event can only dismiss a dialog that is still closed.
 
-- **A screen owns its commands.** When one action has several ways to run it,
-  define a `Command` with a stable ID, label, optional shortcut and `run`.
-  Keep `pending` and `disabled` on that command. Register the current set once
-  with `useCommands(() => [archive])` and pass the same object to
-  `<Button command={archive} />` or `IconButton`. Both controls and the keyboard
-  call `runCommand`, which checks availability at the time of the press.
-  Omit commands that do not apply to this screen. A disabled command still
-  consumes its key. IDs and equivalent shortcuts must be unique within a set.
-  For a key that belongs to one visible control, `shortcut` still suffices.
-  Buttons show the hint inline, icon buttons in their tooltip. `formatShortcut`
-  and `Shortcut` use the keyboard parser and the device's modifier.
+- **A command has one target.** Give it an `id`, a `label`, an optional
+  `shortcut` and either `href` or `run`. For example,
+  `{ id: 'new', label: 'New note', shortcut: 'n', href: '#/new' } satisfies Command`.
+  A link goes to a hash in this app or a path like `/apps/notes/#/n/123`.
+  Button, IconButton and palette rows keep native link behavior, including
+  opening another tab. Modified clicks leave dialogs and sidebars open.
+  A second callback could send the keyboard somewhere
+  else. Use `run` for work such as replacing history or focusing a field.
+  Opt in to `preselect` only when Enter on the first match in command search
+  is safe. A link's address is part of the selection so a refresh cannot
+  redirect Enter.
 
-- **A search result keeps its identity across refreshes.** Give
-  `createPicker({ items: () => rows, onselect })` items with a unique `id` and
-  `searchText`. Bind the input to `picker.query`, forward `picker.onkeydown`
-  and bind a list of `picker.shown` to `picker.cursor`. By default, setting the query
-  highlights the first match. For grouped results supply `results(query)`
-  instead of `items` and decide which first matches to `preselect`. If the highlighted ID leaves the results, Enter
-  waits for a new selection. The caller owns the dialog, markup and navigation.
+- **The screen binds a command once.** Pass the current commands to
+  `useCommands` and the same objects to `<Button command={archive} />`,
+  IconButton and the palette. Omit commands that do not apply. A disabled
+  command reserves its key. Only an action can be pending. A link can lead
+  to work in progress while remaining usable. Help and search omit blocked
+  commands. IDs and equivalent shortcuts must be unique within a set.
+  For a key local to one visible control, `shortcut` suffices. Buttons show
+  hints inline above the compact breakpoint, icons in their tooltips.
+  `Shortcut` and `formatShortcut` use the same parser as key dispatch.
+
+- **The caller finds results. The picker tracks selection by ID.** Pass
+  `createPicker({ results: query => discover(links, query), onselect })`.
+  Each result needs a stable, unique `id`. To migrate from `items` and
+  `limit`, filter and limit the list inside `results(query)`. This keeps
+  search rules such as grouping and ranking in the screen that knows them.
+  Bind the input to `picker.query`, forward `picker.onkeydown` and bind
+  the list of `picker.shown` to `picker.cursor`. Setting the query selects
+  the first result unless `preselect(first, query)` returns false. If the
+  selected ID disappears, Enter waits for a new selection.
 
 - **Bind lasting state and ask the part to perform a one-time operation.**
   A native control can expose its element through `bind:ref`. Use
@@ -369,10 +473,15 @@ package under the [release rules](../core/README.md#releases).
   A Feed keeps the keyboard cursor on a Post as you move with J, K or the
   arrows. Messages show clock time and posts show how long ago they appeared.
   A Page opens one item. A Bar holds the next actions or a `Reply`.
+  Reply chips wrap onto new rows. A long label ends in an ellipsis so the
+  reply box and Send button stay within the bar.
   `Reply` owns the keys. Enter sends with a real keyboard and
-  adds a line on a phone, ⌘Enter always sends, and 1 to 9 pick a chip only
+  adds a line on a phone, ⌘Enter always sends, and 1 to 9 picks a chip only
   while focus is outside any text box, since "2 pm works" starts with a
-  digit. A chip replaces the text; one marked `check` says "Check first".
+  digit. A chip marked `check` says "Check first". A pick appends by default.
+  Apps that offer complete alternatives handle `onpick(text)` themselves.
+  Comparing the final words cannot distinguish a pick from typing the same
+  thing. Mouse and keyboard picks both leave the caret at the end.
   `sendLabel`, `sendShortcut`, `sendable`, `readonly` and `actions` let an app send
   something other than typed words, as a chat does with a recording,
   without the box changing shape. `sendShortcut` advertises an additional
@@ -556,7 +665,8 @@ package under the [release rules](../core/README.md#releases).
 - **What the apps asked of the blocks once all had moved** (2026-12-09).
   Each was a workaround in one app, and is now the block's, because other
   apps needed the same; a block takes no option that only one screen uses.
-  A sidebar's links use `List variant="nav"` for small navigation rows. `List` handles x and
+  A sidebar's links use `List variant="nav"` for small text. Personal uses 36px rows
+  with 12px on each side. Product keeps navigation compact at 32px with 10px on each side. `List` handles x and
   Escape from anywhere when `ticked` is bound (originally via an exported
   `tickKey` method, retired once `List` joined the keyboard stack directly). A row's
   tick box is named by its title and its detail, so two emails from one
@@ -679,9 +789,10 @@ package under the [release rules](../core/README.md#releases).
 - **Every app names two colours: its own and a second, which is the ink
   unless it names another** (2026-12-06). The second colour is for what
   deserves the eye without being a control or a status: a `Tag` such as a
-  price that dropped, a count, a chart's second line. The mark stays the
-  app's colour and the ink, so an app's sign does not change when it names a
-  second colour. It never fills a button, row or text box, so pressing and choosing
+  price that dropped, a count, a chart's second line. The 24px mark keeps a white front disc on a
+  black squircle in both themes. The upper-left copy uses the app's
+  `--primary-bright` (falling back to `--primary`). Changing the second
+  colour or the text ink leaves the mark alone. It never fills a button, row or text box, so pressing and choosing
   look the same in every app. It is never red, amber or green, which mean
   failed, warning and done everywhere. Refused: a third colour, which would
   have no job of its own.
@@ -770,6 +881,8 @@ package under the [release rules](../core/README.md#releases).
   `danger` Delete or Remove deletes, moves focus somewhere sensible (back
   to the list, or the next row), and calls `offerUndo`: a toast that says
   what went, such as `Deleted 你好`, with an Undo button for eight seconds.
+  The visible toast owns `Z` at view priority so a screen refresh cannot
+  redirect it to another undo. Dismissal returns the key to the screen.
   Undo writes the thing back with the same id, content and place, through
   an action that refuses when something already took its name; it never
   works by holding the deletion back in the browser, so another device or
@@ -875,6 +988,12 @@ package under the [release rules](../core/README.md#releases).
   colour. That broke the rule that a dangerous action looks the same from
   first press to last. Refused: the grey hollow for every press, which
   reads as sinking only on a button that was already grey.
+- **Use links for destinations and ToggleGroup for a choice within a page.**
+  `SegmentedNav` uses the same hollow and selected fill. The current page
+  comes from the caller's route, so a nested page can keep its section lit
+  even when the link goes back to a remembered page. Native anchors preserve
+  Tab, copying a link and opening in another tab. There is no second selection
+  to synchronize with Back.
 - **A two-way switch is a hollow with the chosen side filled in it**
   (2026-12-06). Emails and Senders, Inbox and Archive: the `ToggleGroup` is
   a hollow 40 high, and the chosen side is a knob 32 high with 4 clear all
@@ -902,15 +1021,24 @@ package under the [release rules](../core/README.md#releases).
 
   The switcher fills the height left by its inset. Give the options room
   for their labels as the outer control shrinks. Navigation rows use
-  their own minimum so wrapped text can grow. Table rows keep their
-  column layout. Use `gap-(--control-gap)` between adjacent controls.
+  their own minimum so wrapped text can grow. Table rows share that minimum
+  and cap their vertical padding at 6px. Standard rows and choice labels
+  use the control height and inset so text and ticks line up with fields.
+  A textarea starts at two lines plus those same insets.
+  Use `gap-(--control-gap)` between adjacent controls.
+
+  Product gives buttons and fields 10px corners inside 12px containers.
+  A lighter outline separates controls from the page while the keyboard
+  focus ring keeps its contrast. Navigation stays compact at 32px.
 
   | At a 16px root | Personal | Product |
   | --- | ---: | ---: |
-  | Control height | 40px | 32px |
+  | Control height | 40px | 36px |
   | Button side padding | 16px | 12px |
   | Field and switcher option side padding | 14px | 12px |
   | Switcher inset | 4px | 2px |
-  | Switcher option height | 32px | 28px |
-  | Navigation minimum height | 36px | 32px |
+  | Switcher option height | 32px | 32px |
+  | Navigation and table minimum height | 36px | 32px |
+  | Row side padding | 12px | 10px |
+  | Standard row and choice label vertical inset | 8px | 6px |
   | Gap between controls | 8px | 6px |

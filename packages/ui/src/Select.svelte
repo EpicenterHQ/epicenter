@@ -39,7 +39,7 @@
 	<Select.Trigger
 		aria-label={label}
 		class={cn(
-			'field flex h-(--control-height) w-fit min-w-0 items-center justify-between gap-(--icon-gap) rounded-(--control-radius) py-(--field-padding-y) pr-(--select-end-padding) pl-(--field-padding) whitespace-nowrap disabled:cursor-not-allowed [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
+			'field flex h-(--control-height) w-fit min-w-0 items-center justify-between gap-(--icon-gap) rounded-(--control-radius) pr-[calc(var(--field-padding)-0.25rem)] pl-(--field-padding) whitespace-nowrap disabled:cursor-not-allowed [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
 			className,
 		)}
 		{...restProps}
@@ -59,7 +59,7 @@
 						data-slot="select-item"
 						value={option.value}
 						label={option.label}
-						class="data-highlighted:not-data-selected:bg-foreground/8 data-disabled:text-muted-foreground relative flex h-(--control-height) w-full shrink-0 cursor-default items-center gap-2 rounded-(--control-radius) pr-8 pl-(--field-padding) whitespace-nowrap outline-hidden select-none data-disabled:pointer-events-none"
+						class="data-highlighted:not-data-selected:bg-foreground/8 data-disabled:text-muted-foreground relative flex h-(--control-height) w-full shrink-0 cursor-default items-center gap-(--control-gap) rounded-(--control-radius) pr-8 pl-(--field-padding) whitespace-nowrap outline-hidden select-none data-disabled:pointer-events-none"
 					>
 						{#snippet children({ selected })}
 							{option.label}

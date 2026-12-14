@@ -141,6 +141,12 @@
 			display: none;
 		}
 	}
+	/* Keep the label when a compact window has a keyboard. Guides still show the keys. */
+	@media (width < 30rem) {
+		[data-slot="button"] > kbd {
+			display: none;
+		}
+	}
 	/* Every text box's hint is muted, a plain <textarea> included. */
 	::placeholder {
 		color: var(--muted-foreground);

@@ -5,9 +5,10 @@
 
 	`open` is bindable. `label` names the dialog for screen readers. `top` stays pinned above the scrolling
 	body, for a search box or tabs; `children` scrolls inside the remaining room. When `open` turns true, any
-	`[autofocus]` field inside takes focus once mounted; clicking the backdrop or a link inside closes it.
+	`[autofocus]` field inside takes focus once mounted; clicking the backdrop or following a link in this tab closes it.
 -->
 <script lang="ts">
+	import { isPlainClick } from './route.js';
 	import { type Snippet, tick } from 'svelte';
 	import { defaultKeyboard, type KeyBindingsInput } from './keyboard.js';
 	import { createKeyboardOverlay, useKeyboard } from './keyboard.svelte.js';
@@ -102,7 +103,7 @@
 			event.clientY > box.bottom;
 		if (backdropPress && event.target === event.currentTarget && outside) {
 			event.currentTarget.close();
-		} else if (event.target instanceof Element && event.target.closest('a[href]')) {
+		} else if (isPlainClick(event) && event.target instanceof Element && event.target.closest('a[href]')) {
 			event.currentTarget.close();
 		}
 		backdropPress = false;

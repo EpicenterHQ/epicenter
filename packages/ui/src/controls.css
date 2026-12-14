@@ -1,6 +1,23 @@
 /* Shared layout, interaction states and accessibility. Personal and Product
    supply the values that change how those states look. */
 
+/* Both appearances share these gaps and center one line in each control. */
+:root {
+	--toolbar-padding: var(--button-padding);
+	--bar-padding-y: var(--row-padding);
+	--choice-size: 1.25rem;
+	--choice-extension: 0.5rem;
+	--list-icon-size: 2rem;
+	--list-action-extension: 4px;
+	--list-action-size: calc(var(--list-icon-size) + 2 * var(--list-action-extension));
+	--icon-gap: 0.375rem;
+	--action-gap: 0.25rem;
+	--field-padding-y: 0.25rem;
+	--head-padding-y: 0.5rem;
+	--control-inset: max(0px, (var(--control-height) - 1.5rem) / 2);
+	--nav-padding-y: max(0px, (var(--nav-height) - 1.25rem) / 2);
+}
+
 /* A raised button moves itself; its copy (a shadow) and its hit area (::after) stay put. */
 @property --button-lift {
 	syntax: "<length>";
@@ -17,13 +34,6 @@
 .dark {
 	--well: color-mix(in srgb, var(--background), white 6%);
 }
-:is(:root) {
-	--hollow-edge: color-mix(in oklch, var(--foreground) 26%, var(--background));
-}
-:is(.dark) {
-	--hollow-edge: color-mix(in oklch, var(--foreground) 30%, var(--background));
-}
-
 @layer components {
 	/* The primary button moves by the step chosen by the appearance. */
 	.key {
@@ -90,16 +100,26 @@
 		outline-offset: 2px;
 	}
 
-	.flat {
-		border-radius: var(--control-radius);
-		/* Pressing moves both 2s to the top: contents ride down 2 and a button of any height keeps its size.
-		   A caller's own py-* wins over both, and that button then holds still. */
-		padding-block: 2px;
+	/* Move space from below the contents to above them. The hit target, ring
+	   and neighbours stay put, even for a heading that wraps onto several lines. */
+	.flat,
+	.groove-option,
+	button.field {
+		--press-space: 2px;
+		--dip: 0px;
+		padding-block: calc(var(--press-space) + var(--dip)) calc(var(--press-space) - var(--dip));
 		transition:
 			background-color 0.12s,
-			box-shadow 0.12s,
-			padding 0.06s;
+			color 0.12s,
+			box-shadow 0.06s,
+			padding-block 0.06s;
 		-webkit-tap-highlight-color: transparent;
+	}
+	:is(.flat, .groove-option, button.field):not(:disabled, [aria-disabled="true"]):active {
+		--dip: var(--press-depth);
+	}
+	.flat {
+		border-radius: var(--control-radius);
 	}
 	.flat-tint {
 		background: var(--control-fill);
@@ -139,7 +159,6 @@
 	.flat:not(:disabled, [aria-disabled="true"]):active {
 		background: var(--deeper);
 		box-shadow: inset 0 var(--press-depth) 0 var(--hollow-edge);
-		padding-block: calc(2px + var(--press-depth)) calc(2px - var(--press-depth));
 	}
 	.flat-tint:not(:disabled, [aria-disabled="true"]):active {
 		box-shadow:
@@ -170,6 +189,9 @@
 			background-color 0.12s,
 			box-shadow 0.12s;
 	}
+	button.field {
+		--press-space: var(--field-padding-y);
+	}
 	/* A Select's button is a box too: hollow until something is chosen. A date box is hollow
 	   until it holds a date (`data-empty`, set by Input). */
 	.field:not(:placeholder-shown, [data-placeholder], [data-empty]) {
@@ -180,6 +202,12 @@
 		.field:not(:disabled, :focus):hover {
 			--edge: color-mix(in oklch, var(--hollow-edge), var(--foreground) 35%);
 		}
+	}
+	/* Keep the field's outline when a choice is already present. Opening the
+	   menu alone does not hold the trigger down. */
+	button.field:not(:disabled, [aria-disabled="true"]):active {
+		box-shadow: inset 0 var(--dip) 0 var(--hollow-edge),
+			var(--field-filled-shadow-shape) var(--edge);
 	}
 	/* Disabled, a field keeps its hollow and greys its words. */
 	.field:disabled {
@@ -195,14 +223,16 @@
 		outline-offset: 2px;
 	}
 
+	/* An untickable row reserves the same box as a real checkbox. */
+	.choice-box {
+		width: var(--choice-size);
+		height: var(--choice-size);
+		margin: 0.125rem;
+	}
 	/* A tick box is a hollow with nothing showing in it, so it also has a soft rim; ticked, it fills level with the app's colour. */
 	.tick {
 		--edge: var(--hollow-edge);
-		--rim: color-mix(
-			in oklch,
-			var(--edge),
-			var(--row-surface, var(--background)) 55%
-		);
+		--rim: color-mix(in oklch, var(--edge), var(--row-surface, var(--background)) 55%);
 		border-radius: 9999px;
 		background: var(--well);
 		color: var(--primary-foreground);
@@ -270,14 +300,7 @@
 	.groove-option {
 		height: 100%;
 		border-radius: max(0px, calc(var(--control-radius) - var(--groove-inset)));
-		padding-block: 2px;
 		color: var(--muted-foreground);
-		transition:
-			background-color 0.15s,
-			color 0.15s,
-			box-shadow 0.12s,
-			padding 0.06s;
-		-webkit-tap-highlight-color: transparent;
 	}
 	@media (hover: hover) {
 		.groove-option:not(:disabled, [data-state="on"]):hover {
@@ -292,7 +315,6 @@
 	/* Pressed, a side sinks 2 and its words ride down, as a flat button does. */
 	.groove-option:not(:disabled):active {
 		box-shadow: inset 0 var(--press-depth) 0 var(--hollow-edge);
-		padding-block: calc(2px + var(--press-depth)) calc(2px - var(--press-depth));
 	}
 	.groove-option[data-state="on"]:not(:disabled):active {
 		box-shadow: inset 0 var(--press-depth) 0
@@ -335,12 +357,14 @@
 		overscroll-behavior: none;
 	}
 
-	/* The mark: a disc in front of its copy in the app's colour, the same size in every app. */
+	/* Same fourth-power squircle as the 24px website mark. The discs never invert with the text. */
 	.app-mark {
 		position: relative;
 		flex: none;
 		width: 24px;
 		height: 24px;
+		background: #000;
+		clip-path: path("M24 12C24 13.234 24.016 15.484 23.913 16.935 23.788 18.698 23.456 20.726 22.091 22.091 20.726 23.456 18.698 23.788 16.935 23.913 15.484 24.016 13.234 24 12 24 10.766 24 8.516 24.016 7.065 23.913 5.302 23.788 3.274 23.456 1.909 22.091 0.544 20.726 0.212 18.698 0.087 16.935 -0.016 15.484 0 13.234 0 12 0 10.766 -0.016 8.516 0.087 7.065 0.212 5.302 0.544 3.274 1.909 1.909 3.274 0.544 5.302 0.212 7.065 0.087 8.516 -0.016 10.766 0 12 0 13.234 0 15.484 -0.016 16.935 0.087 18.698 0.212 20.726 0.544 22.091 1.909 23.456 3.274 23.788 5.302 23.913 7.065 24.016 8.516 24 10.766 24 12Z");
 	}
 	.app-mark::before,
 	.app-mark::after {
@@ -349,12 +373,12 @@
 		border-radius: 9999px;
 	}
 	.app-mark::before {
-		inset: 0 8px 8px 0;
-		background: var(--primary);
+		inset: 3px 7px 7px 3px;
+		background: var(--primary-bright, var(--primary));
 	}
 	.app-mark::after {
-		inset: 8px 0 0 8px;
-		background: var(--foreground);
+		inset: 7px 3px 3px 7px;
+		background: #fff;
 	}
 	/* The app's name beside its mark: sized to the mark, the same in every app, and not a page title. */
 	.app-name {
@@ -447,18 +471,27 @@
 		flex-direction: column;
 		gap: 2px;
 	}
-	.row {
-		position: relative;
+	.row,
+	.list-header {
 		display: flex;
 		align-items: center;
 		min-width: 0;
+	}
+	.list-header-start:empty {
+		display: none;
+	}
+	.row {
+		position: relative;
 		border-radius: var(--radius);
 	}
 	/* A row's button holds lines of words, so its corner is the one of things that hold other things. */
 	.row-button {
-		flex: 1;
-		min-width: 0;
+		align-self: stretch;
+		--press-space: var(--control-inset);
 		border-radius: var(--radius);
+	}
+	.list[data-variant="nav"] > .row > .row-button {
+		--press-space: var(--nav-padding-y);
 	}
 	.row > .row-button,
 	.row > .row-button:is(:hover, :active) {
@@ -472,22 +505,14 @@
 		.row:not([data-current], [data-ticked]):hover:has(
 			> .row-button:not(:disabled, [aria-disabled="true"])
 		) {
-			background: color-mix(
-				in oklch,
-				var(--foreground) 8%,
-				var(--row-surface, transparent)
-			);
+			background: color-mix(in oklch, var(--foreground) 8%, var(--row-surface, transparent));
 		}
 	}
 	/* Pressed, a row sinks and keeps its own fill: a plain row its hover grey, a ticked or current row the app's colour. */
 	.row:not([data-current], [data-ticked]):has(
 		> .row-button:not(:disabled, [aria-disabled="true"]):active
 	) {
-		background: color-mix(
-			in oklch,
-			var(--foreground) 8%,
-			var(--row-surface, transparent)
-		);
+		background: color-mix(in oklch, var(--foreground) 8%, var(--row-surface, transparent));
 	}
 	.row:has(> .row-button:not(:disabled, [aria-disabled="true"]):active) {
 		box-shadow: inset 0 var(--press-depth) 0 var(--hollow-edge);
@@ -529,7 +554,8 @@
 		inset: 0;
 		border-radius: inherit;
 	}
-	.row-start {
+	.row-start,
+	.list-header-start {
 		flex: none;
 		display: flex;
 		align-items: center;
@@ -541,30 +567,31 @@
 		position: relative;
 		z-index: 1;
 	}
-	/* The end column: a row's one action, or a heading's, 40 wide at least and 4 from the edge, so every icon
-	   in a list lines up. A bare icon there is 32 across (IconButton sets it), with 40 to press, so a row with
-	   one is no taller than a row without. */
+	/* Reserve the full hit area, even when a narrow table pins the control to the first line. */
+	.row-start:has(.tick),
+	.list-header-start:has(.tick) {
+		min-height: calc(var(--choice-size) + 2 * var(--choice-extension));
+	}
+	.list-end:has(> *) {
+		min-height: var(--list-action-size);
+	}
+	/* Row and heading actions share the same column. */
 	.list-end {
 		flex: none;
 		display: flex;
 		align-items: center;
 		justify-content: flex-end;
-		min-width: 40px;
-		padding-inline-end: 4px;
+		min-width: var(--list-action-size);
+		padding-inline-end: var(--list-action-extension);
 	}
 	.list-end > .icon-button.flat::after {
 		content: "";
 		position: absolute;
-		inset: -4px;
+		inset: calc(-1 * var(--list-action-extension));
 	}
 	/* Once any row in a list has an action, every row keeps the column's room, so corners line up too. */
-	.list:where(:not([data-variant="grouped"])):has(> .row > .row-end)
-		> .row:not(:has(> .row-end)) {
-		padding-inline-end: 44px;
-	}
-	/* A row that cannot be ticked keeps the tick box's room, so titles line up. */
-	.row-tick-gap {
-		width: 24px;
+	.list:where(:not([data-variant="grouped"])):has(> .row > .row-end) > .row:not(:has(> .row-end)) {
+		padding-inline-end: calc(var(--list-action-size) + var(--list-action-extension));
 	}
 	.row-press {
 		grid-template-columns: minmax(0, 1fr) auto;
@@ -658,9 +685,7 @@
 		border-start-end-radius: 0;
 	}
 	/* ::before belongs to the current-row bar in forced colours. */
-	.list[data-variant="grouped"]
-		> .row:not([data-current])
-		+ .row:not([data-current])::after {
+	.list[data-variant="grouped"] > .row:not([data-current]) + .row:not([data-current])::after {
 		content: "";
 		position: absolute;
 		inset: 0 var(--row-padding) auto;
@@ -692,6 +717,7 @@
 		border-radius: 8px;
 	}
 	.list[data-variant="table"] .row-press {
+		--press-space: min(var(--control-inset), var(--nav-padding-y), 0.375rem);
 		grid-template-columns: minmax(0, var(--list-title, 11rem)) minmax(0, 1fr) auto;
 		grid-template-areas: "title detail corner";
 	}
@@ -721,7 +747,7 @@
 		}
 		.list[data-narrow="wrap"] > .row > :is(.row-start, .row-end) {
 			align-self: flex-start;
-			height: 32px;
+			height: var(--list-icon-size);
 		}
 	}
 
@@ -1124,12 +1150,20 @@
 		flex-direction: column;
 		gap: var(--control-gap);
 		min-height: calc(var(--control-height) + 2 * var(--head-padding-y));
-		padding: calc(var(--head-padding-y) + env(safe-area-inset-top)) var(--toolbar-padding) var(--head-padding-y);
+		padding-block: calc(var(--head-padding-y) + env(safe-area-inset-top)) var(--head-padding-y);
 		border-bottom: 1px solid var(--border);
 		background: var(--background);
 	}
 	.app-window .head {
 		padding-top: var(--head-padding-y);
+	}
+	/* A ListHeader supplies its own columns. Ordinary tools use the toolbar inset. */
+	.head-row,
+	.head-under:not(:has(> .list-header)) {
+		padding-inline: var(--toolbar-padding);
+	}
+	.head-under > .list-header {
+		width: 100%;
 	}
 	.head-row {
 		display: flex;
@@ -1229,6 +1263,7 @@
 		flex: 1 1 100%;
 		min-width: 0;
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 8px;
 	}
 	.reply-chips {
@@ -1432,10 +1467,7 @@
 		max-width: none;
 		/* The keyboard can reduce the visible window without changing dvh. */
 		--room: min(100dvh, var(--dialog-viewport, 100dvh));
-		--above: calc(
-			env(safe-area-inset-top) +
-			clamp(12px, (var(--room) - 24rem) * 0.2, 64px)
-		);
+		--above: calc(env(safe-area-inset-top) + clamp(12px, (var(--room) - 24rem) * 0.2, 64px));
 		--below: calc(env(safe-area-inset-bottom) + 12px);
 		height: fit-content;
 		max-height: min(36rem, var(--room) - var(--above) - var(--below));
@@ -1507,6 +1539,34 @@
 		background: var(--selected);
 	}
 
+	.expandable {
+		border: 1px solid transparent;
+		border-radius: var(--radius);
+		min-width: 0;
+	}
+	.expandable[data-open] {
+		border-color: var(--border);
+		overflow: clip;
+	}
+	.expandable-head {
+		display: flex;
+		align-items: center;
+	}
+	.expandable[data-open] > .expandable-head {
+		border-bottom: 1px solid var(--border);
+	}
+	.expandable-end:not(:empty) {
+		padding: 4px 8px 4px 0;
+	}
+	.expandable-toggle {
+		--press-space: var(--control-inset);
+		min-height: var(--control-height);
+		border-radius: calc(var(--radius) - 4px);
+	}
+	.expandable-toggle:focus-visible {
+		outline-offset: -4px;
+	}
+
 	/* A section that opens: a bare 40 button whose arrow turns. */
 	/* The summary's 12 of padding, for its hover fill, hangs outside the column, so the arrow and the body
 	   line up with the text above and below. A Disclosure sits inside 12 or more of padding, so the fill
@@ -1533,6 +1593,7 @@
 		height: 16px;
 		transition: transform 0.15s;
 	}
+	.expandable-toggle[aria-expanded="true"] > .disclosure-arrow,
 	.disclosure[open] > .disclosure-summary .disclosure-arrow {
 		transform: rotate(90deg);
 	}

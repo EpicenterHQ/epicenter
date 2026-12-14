@@ -26,12 +26,8 @@
 	--primary: oklch(0.929 0.013 255);
 	--primary-foreground: var(--card);
 	--muted-foreground: oklch(0.75 0.035 257);
-	--hollow-edge: color-mix(in oklch, var(--foreground) 45%, var(--background));
 }
 
-.dark .tick {
-	--rim: var(--edge);
-}
 
 main .list > .row + .row::before {
 	content: "";

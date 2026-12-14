@@ -8,7 +8,8 @@
 	import type { Snippet } from 'svelte';
 	import { getContext } from 'svelte';
 	import Avatar from './Avatar.svelte';
-	import { feedContextKey, type FeedContext } from './feed-context.js';
+	import type { Cursor } from './cursor.svelte.js';
+	import { feedContextKey } from './feed-context.js';
 	import MediaGrid from './MediaGrid.svelte';
 	import { ago, moment, type When } from './when.js';
 
@@ -41,13 +42,10 @@
 		children?: Snippet;
 	} = $props();
 
-	const feed = getContext<FeedContext | undefined>(feedContextKey);
+	const feed = getContext<Cursor | undefined>(feedContextKey);
 	const id = $props.id();
 	const spot = $derived(value ?? id);
-	const cursor = $derived(href !== undefined && feed?.cursor === spot);
-	$effect(() => {
-		if (cursor) return feed?.claim();
-	});
+	const item = feed?.item(() => href !== undefined ? spot : undefined);
 
 	const at = $derived(when == null ? undefined : moment(when));
 	const whenLabel = $derived(when == null ? '' : at ? ago(at) : String(when));
@@ -61,8 +59,8 @@
 	data-slot="post"
 	class="post"
 	data-value={href !== undefined ? spot : undefined}
-	data-cursor={cursor ? '' : undefined}
-	onfocusin={() => { if (feed && href !== undefined) feed.cursor = spot; }}
+	data-cursor={item?.active ? '' : undefined}
+	onfocusin={() => item?.place()}
 >
 	{#if above}<div class="post-above">{@render above()}</div>{/if}
 	<Avatar name={who ?? ''} src={avatar} />
@@ -76,7 +74,7 @@
 					{href}
 					target="_blank"
 					rel="noreferrer"
-					tabindex={cursor || !feed?.cursorShown ? 0 : -1}
+					tabindex={item?.tabindex ?? 0}
 					aria-label={whenLabel ? undefined : `Open the post${who ? ` by ${who}` : ''}`}
 				>
 					{#if whenLabel}<span aria-hidden="true">·&nbsp;</span>{@render time()}{/if}
