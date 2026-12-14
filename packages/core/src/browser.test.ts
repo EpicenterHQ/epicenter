@@ -169,7 +169,7 @@ test('a UI passes a Blob or omits it alongside ordinary fields', async () => {
 		Ok({ title }),
 	);
 	const audio = new Blob(['abc'], { type: 'audio/webm;codecs=opus' });
-	expect(() => epicenter.flights.inspect.query({ audio, title })).toThrow(
+	expect(() => query(epicenter.flights.inspect, { audio, title })).toThrow(
 		'query keys',
 	);
 	expect(await epicenter.flights.inspect({ audio, title })).toEqual(

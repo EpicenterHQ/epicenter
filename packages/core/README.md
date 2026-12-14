@@ -398,31 +398,29 @@ answers 404 with the command that builds it.
 ## A UI's client
 
 A page imports from `@epicenter/core/browser`, which loads nothing from Bun
-or Node. Each action is a call, plus options for TanStack Query:
+or Node. A connected action is a function with a stable `key`. Call it
+directly for one answer. Use `query` when the screen should keep an
+answer up to date, or `mutation` to track an operation the user starts.
 
 ```ts
-import { connect } from '@epicenter/core/browser';
-import { createMutation } from '@tanstack/svelte-query';
+import { connect, mutation, query } from '@epicenter/core/browser';
+import { createMutation, createQuery } from '@tanstack/svelte-query';
 import type home from '../../../../epicenter.ts';
 
-const { writing } = connect<typeof home>();
-createMutation(() => writing.add.mutation);              // key ['writing', 'add']
-const added = await writing.add({ body: 'Fares drop in late March' });
+const { writing, flights } = connect<typeof home>();
+const pieces = createQuery(() => query(writing.list));
+const add = createMutation(() => mutation(writing.add));
 ```
 
-A read action you define, such as one named `list`, hands `createQuery` its
-options the same way: `createQuery(() => writing.list.query())`, keyed
-`['writing', 'list', [{}]]`. When the last observer leaves a pending
-query, TanStack cancels the request. A second observer keeps it alive.
+The list uses the cache key `['writing', 'list', [{}]]`. When the last
+observer leaves a pending query, TanStack cancels the request. A second
+observer keeps it alive. Only use queries for calls that are safe to
+repeat on refresh.
 
-The standalone helpers take the same actions. Use `query(action, input)`
-for a read and `mutation(action, { onUpdate, signal })` to listen to a
-write. Both options are optional. For example, a page can display each
-fare as it arrives.
+A mutation starts when the page calls `add.mutate(input)`. A page can
+also listen for progress while a search saves fare observations.
 
 ```ts
-import { mutation } from '@epicenter/core/browser';
-
 const search = createMutation(() =>
   mutation(flights['search-fares'], { onUpdate: showProgress }),
 );
@@ -745,12 +743,10 @@ a rule here in the same pull request as the code.
   names, since it posts to them, so a UI never lists its actions again to
   get a cache key, and Go to Definition from `writing.add` lands on the
   action. Whether a call is observed or run belongs to the UI: an action
-  that writes a cache can still be read as a query. A page that asks the
-  home for answers uses TanStack Query, so the options are on every action;
-  a page that keeps its own copy of the data can call the action directly.
-  The shortcuts delegate to `query` and `mutation`. A mutation can bind a
-  progress listener and signal while keeping its variables equal to the
-  action input. A separate streaming mutation would give the same write
+  that writes a cache can still be read as a query. The page passes the
+  function to `query` or `mutation` only where it needs those options.
+  A mutation can take a progress listener and signal while keeping its
+  variables equal to the action input. A separate streaming mutation would give the same write
   two input shapes. The package has two entries,
   one for each place code runs: the home under Bun, and a page.
   A field that requires multipart (`Blob` or a list of files) is refused
