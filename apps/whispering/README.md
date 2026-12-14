@@ -169,6 +169,30 @@ The previous preview's confirmed copies retain their checkmarks.
 Any previously queued passages stay local unless you choose to send
 them again. Check Epicenter if a previous attempt may have arrived.
 
+## Try immutable Saved text in isolation
+
+Run these from the repository root after building the workspace packages.
+
+```sh
+bun apps/whispering/scripts/immutable/trial.ts
+bun test apps/whispering/scripts/immutable
+```
+
+The [demo](scripts/immutable/trial.ts) creates temporary Laptop, Desktop and
+Home folders. It saves one passage before pairing and another while offline,
+reopens the laptop, then starts a loopback server. Only the second passage
+reaches the desktop. Deleting it there retires the same ID everywhere on
+the next sync. The trial stops the server and removes its folders on exit.
+It takes no paths or credentials from the user. The app still uses the
+independent, editable copies described above.
+
+The [tests](scripts/immutable/sync.test.ts) also exercise interrupted writes,
+missing files, device revocation and a backup restored before a deletion.
+A surviving device can replay that deletion. Until it does, the restored
+home can serve old text. Losing all deletion records loses that protection.
+Keep this experiment on disposable data. It assumes one writer per folder,
+external edits only between passes and trusted trial endpoints.
+
 ## Code layout
 
 Each layer imports only from the layers below it.
@@ -308,6 +332,23 @@ another opportunity to release the wrong build.
   must fail preparation so it is fixed before development or a build continues.
   Refused: swallowing sync failures with `|| echo ''`, which reports success
   while leaving generated types missing or stale.
+
+### Immutable sync experiment
+
+- **Only saves made while paired join sync.** A private file can have the
+  same ID and bytes as an old delivered copy. A folder scan cannot establish
+  consent. Disconnect keeps the files. Explicitly rejoining the same home
+  resumes earlier shared passages and excludes saves made while disconnected.
+- **Recompare IDs and whole-file digests after a lost reply.** The
+  [trial store](scripts/immutable/store.ts) stages the exact Markdown before
+  committing membership in SQLite. It can finish publishing those bytes after
+  restart. A missing or modified file needs review. A receipt alone cannot
+  prove that the words are still present. There is no sender queue.
+- **Retire an ID even if its file has never arrived.** Otherwise a delayed
+  upload can undo a deletion. Matching files move to private trial trash
+  until teardown. Keep unexpected bytes in place and report that ID for
+  review. A deletion hides the passage from the shared collection. It does
+  not erase backups or private recovery files.
 
 ### Storage
 
