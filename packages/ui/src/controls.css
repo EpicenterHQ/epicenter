@@ -1,28 +1,5 @@
-/*
- * The control language. Raised means press me, sunken means empty, level
- * means filled. Pressing takes anything one step lower and what sits on it
- * rides down too. One ring, in the app's colour, shows where you are.
- *
- * Only the components in this folder put these classes on, but for the few an app names itself
- * (`app-window`, `app-name`, `app-mark`, `group-label` and the `type-` names): Button and IconButton
- * (`key`, `flat`, `flat-tint`, `flat-danger`), Toggle (`flat`), ToggleGroup (`groove`, `groove-option`), Input, Textarea and the Select's button
- * (`field`), and Checkbox, the radio and Switch (`tick`). A use
- * of a component adds layout only (width, height, margins). Every colour
- * comes from each app's palette in its app.css; the one new colour, the hollow, is
- * derived from the page.
- *
- * A screen's one main button (`primary`) is raised: it stands 4 above a copy of itself in
- * the app's colour, lifts 2 more on hover and presses level with what is beside it. The everyday
- * button is flat with a faint tint; one that recedes, and an icon, is flat and bare; Delete is a
- * pale red pill. All sink 2 while pressed and keep their own colour, a shade deeper: pressing
- * changes depth, never colour. Disabled, every button lies flat with no
- * fill but a raised one's faint face, and its words go faint.
- *
- * Every size is on a grid of 4, with 2 for the steps. A hollow is 2 deep. A
- * control is 40 high on every device; the raised button's face is 40 too, and
- * stands 4 above the line on its copy, so its bottom lines up with what is beside it. A tick box is 20 with 2 clear around it. Anything pressed or
- * filled is fully round; anything that holds other things has a corner of 16.
- */
+/* Shared layout, interaction states and accessibility. Default and Quiet
+   supply the values that change how those states look. */
 
 /* A raised button moves itself; its copy (a shadow) and its hit area (::after) stay put. */
 @property --button-lift {
@@ -48,17 +25,15 @@
 }
 
 @layer components {
-	/* Raised: a screen's one main button. Its face is the text colour, the copy under it the app's colour. */
+	/* The primary button moves by the step chosen by the appearance. */
 	.key {
 		--button-lift: var(--key-step);
-		--face: var(--foreground);
-		--ink: var(--background);
 		--under: var(--primary);
 		position: relative;
 		border-radius: var(--control-radius);
 		background: var(--face);
 		color: var(--ink);
-		/* It stands its step above the line, on its copy: the box it takes up is the plain 40 of its neighbours. */
+		/* Lifting the face leaves the layout box in place. */
 		transform: translateY(calc(0px - var(--button-lift)));
 		box-shadow: 0 var(--button-lift) 0 var(--under);
 		transition:
@@ -86,10 +61,12 @@
 	@media (hover: hover) {
 		.key:not(:disabled, [aria-disabled="true"]):hover {
 			--button-lift: calc(var(--key-step) * 1.5);
+			background: var(--hover-face);
 		}
 	}
 	.key:not(:disabled, [aria-disabled="true"]):active {
 		--button-lift: 0px;
+		background: var(--pressed-face);
 		transition-duration: 0.06s;
 	}
 	/* A button that opens a menu stays still, so the menu does not jump with it. */
@@ -113,12 +90,6 @@
 		outline-offset: 2px;
 	}
 
-	/*
-	 * Flat: nothing underneath it. Tinted, for the everyday button; bare, for one that recedes
-	 * and for icons; red, for Delete and its confirm. Hover deepens its own fill; pressed, it keeps
-	 * that deeper fill, sinks 2 and its contents ride down. Pressing changes depth, never colour:
-	 * a red button stays red and an on button keeps the app's colour.
-	 */
 	.flat {
 		border-radius: var(--control-radius);
 		/* Pressing moves both 2s to the top: contents ride down 2 and a button of any height keeps its size.
@@ -131,10 +102,7 @@
 		-webkit-tap-highlight-color: transparent;
 	}
 	.flat-tint {
-		background: var(
-			--control-fill,
-			color-mix(in oklch, var(--foreground) 8%, transparent)
-		);
+		background: var(--control-fill);
 		box-shadow: inset 0 0 0 1px var(--control-border);
 	}
 	/* Mixed in sRGB, like the raised red: in OKLCH a pale red drifts to beige. */
@@ -189,14 +157,15 @@
 	}
 	.field,
 	[data-slot="select-item"] {
-		@apply text-base;
+		font-size: var(--field-size);
+		line-height: var(--field-leading);
 	}
 	/* Sunken when empty, level when filled: a text box fills as you type. */
 	.field {
 		--edge: var(--hollow-edge);
 		border: 0;
 		background: var(--well);
-		box-shadow: var(--field-shadow-shape, inset 0 2px 0) var(--edge);
+		box-shadow: var(--field-shadow-shape) var(--edge);
 		transition:
 			background-color 0.12s,
 			box-shadow 0.12s;
@@ -205,7 +174,7 @@
 	   until it holds a date (`data-empty`, set by Input). */
 	.field:not(:placeholder-shown, [data-placeholder], [data-empty]) {
 		background: transparent;
-		box-shadow: var(--field-filled-shadow-shape, inset 0 0 0 2px) var(--edge);
+		box-shadow: var(--field-filled-shadow-shape) var(--edge);
 	}
 	@media (hover: hover) {
 		.field:not(:disabled, :focus):hover {
@@ -301,7 +270,7 @@
 		padding: 4px;
 		border-radius: var(--control-radius);
 		background: var(--well);
-		box-shadow: var(--groove-shadow, inset 0 2px 0 var(--hollow-edge));
+		box-shadow: var(--groove-shadow);
 	}
 	.groove-option {
 		height: calc(var(--control-height) - 8px);
@@ -529,17 +498,13 @@
 		box-shadow: inset 0 var(--press-depth) 0 var(--hollow-edge);
 	}
 	.row[data-ticked] {
-		background: color-mix(
-			in oklab,
-			var(--primary) 14%,
-			var(--row-surface, transparent)
-		);
+		background: var(--ticked);
 	}
 	.row[data-current] {
 		background: var(--selected);
 	}
 	.row[data-current][data-ticked] {
-		background: color-mix(in oklab, var(--primary) 32%, var(--background));
+		background: var(--current-ticked);
 	}
 	/* The keyboard's place. In a list it is only ever the list's cursor: bright while focus is in the list, faint
 	   while it is elsewhere, so the list shows where you were, and not drawn at all until you have been in the
@@ -1294,7 +1259,7 @@
 		padding: 5px;
 		border-radius: var(--radius);
 		background: var(--well);
-		box-shadow: var(--field-shadow-shape, inset 0 2px 0) var(--hollow-edge);
+		box-shadow: var(--field-shadow-shape) var(--hollow-edge);
 		transition:
 			background-color 0.12s,
 			box-shadow 0.12s;
@@ -1305,7 +1270,7 @@
 		.reply-files li
 	) {
 		background: transparent;
-		box-shadow: var(--field-filled-shadow-shape, inset 0 0 0 2px)
+		box-shadow: var(--field-filled-shadow-shape)
 			var(--hollow-edge);
 	}
 	.reply-box:has(.reply-input:focus) {
@@ -1511,6 +1476,7 @@
 		border-bottom: 1px solid var(--border);
 	}
 	.dialog-body {
+		/* A zero basis collapses auto-height dialogs in WebKit. */
 		flex: 0 1 auto;
 		scroll-padding-block: 8px;
 		min-height: 0;

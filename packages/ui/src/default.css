@@ -1,0 +1,35 @@
+/* Default. app.css loads these values for every app. */
+:root {
+	--radius: 1rem;
+	--control-height: 2.5rem;
+	--control-radius: 9999px;
+	--control-weight: 600;
+	--control-fill: color-mix(in oklch, var(--foreground) 8%, transparent);
+	--control-border: transparent;
+	--key-step: 4px;
+	--press-depth: 2px;
+	--selected: color-mix(in oklab, var(--primary) 26%, var(--background));
+	--field-size: var(--text-base);
+	--field-leading: var(--text-base--line-height);
+	--field-shadow-shape: inset 0 2px 0;
+	--field-filled-shadow-shape: inset 0 0 0 2px;
+	--groove-shadow: inset 0 2px 0 var(--hollow-edge);
+}
+
+@theme inline {
+	--radius-sm: calc(var(--radius) - 8px);
+	--radius-md: calc(var(--radius) - 4px);
+}
+
+@layer components {
+	.key {
+		--face: var(--foreground);
+		--ink: var(--background);
+		--hover-face: var(--face);
+		--pressed-face: var(--face);
+	}
+	.row {
+		--ticked: color-mix(in oklab, var(--primary) 14%, var(--row-surface, transparent));
+		--current-ticked: color-mix(in oklab, var(--primary) 32%, var(--background));
+	}
+}

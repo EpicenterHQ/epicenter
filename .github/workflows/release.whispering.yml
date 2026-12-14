@@ -1,0 +1,137 @@
+name: Whispering release candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: Sign the installers and create an unpublished draft
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: whispering-release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: apps/whispering
+
+jobs:
+  build:
+    if: inputs.draft == false || github.ref == 'refs/heads/main'
+    # Only main can enter the environment with signing credentials.
+    environment: ${{ inputs.draft && 'whispering-release' || 'whispering-rehearsal' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: ".nvmrc"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: "package.json"
+      - uses: dtolnay/rust-toolchain@stable
+      - run: bun install --frozen-lockfile
+        working-directory: .
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libasound2-dev libxdo-dev libvulkan-dev glslc spirv-headers minisign
+      - name: Test signature verification with a disposable key
+        if: runner.os == 'Linux'
+        run: bun test scripts/release.test.ts
+      - name: Install Windows Vulkan build dependencies
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = "1.4.363.1"
+          $sha = "c02932bd9a968b22d404536108adaacac908c081cd6b0113f5bfefc523dd0a6a"
+          $installer = "$env:RUNNER_TEMP\VulkanSDK.exe"
+          Invoke-WebRequest "https://sdk.lunarg.com/sdk/download/$version/windows/vulkansdk-windows-X64-$version.exe" -OutFile $installer
+          if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne $sha) { throw 'Unexpected SDK checksum' }
+          if ((Get-AuthenticodeSignature $installer).Status -ne 'Valid') { throw 'Invalid Vulkan SDK signature' }
+          $process = Start-Process $installer -ArgumentList "--accept-licenses --default-answer --confirm-command install" -Wait -PassThru
+          if ($process.ExitCode) { throw 'Vulkan SDK setup failed' }
+          # Keep CMake's native transcription object paths below the Windows path limit.
+          "CARGO_TARGET_DIR=D:\t" >> $env:GITHUB_ENV
+          "VULKAN_SDK=C:\VulkanSDK\$version" >> $env:GITHUB_ENV
+          "C:\VulkanSDK\$version\Bin" >> $env:GITHUB_PATH
+          vcpkg install spirv-headers:x64-windows
+          if ($LASTEXITCODE) { throw 'SPIRV-Headers setup failed' }
+          $prefix = "$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows" -replace '\\','/'
+          "CMAKE_PREFIX_PATH=$prefix" >> $env:GITHUB_ENV
+      - name: Rehearse without credentials
+        if: ${{ !inputs.draft }}
+        run: bun run package
+      - name: Package for signing
+        if: inputs.draft && runner.os != 'macOS'
+        run: bun run package --signed
+      - name: Sign and notarize the Apple silicon app and image
+        if: inputs.draft && runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: bun run package --signed
+      - name: Sign the final installer bytes
+        if: inputs.draft
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: bun run sign
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: whispering-${{ runner.os }}
+          path: apps/whispering/installers/
+          if-no-files-found: error
+
+  verify:
+    if: ${{ !inputs.draft }}
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - &source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - &bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: "package.json"
+      - &installers
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: whispering-*
+          merge-multiple: true
+          path: apps/whispering/installers/
+      - run: bun run release
+
+  draft:
+    if: inputs.draft && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - *source
+      - *bun
+      - *installers
+      - run: sudo apt-get update && sudo apt-get install -y minisign
+      - run: bun run release --draft
+        env:
+          GH_TOKEN: ${{ github.token }}

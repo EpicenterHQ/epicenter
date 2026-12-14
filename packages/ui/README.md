@@ -9,10 +9,11 @@ with it.
 
 | Path | What it is |
 | --- | --- |
-| `app.css` | The contract every app's stylesheet ends up importing: Tailwind, the fonts, the nine colour names every control reads (unfilled), the status colours and `controls.css` |
+| `app.css` | The contract every app's stylesheet ends up importing: Tailwind, the fonts, the nine colour names every control reads (unfilled), the status colours, `controls.css` and the Default appearance |
 | `theme.css` | The page's seven colours, calculated from the app's `--hue` and `--tint` in light and dark; imports `app.css` |
-| `controls.css` | The control language: how a button, a text box and a tick box look and move in every state, the window an app fills (`app-window`), the mark beside an app's name, the group heading (`group-label`) and a toast's action button |
-| `Button`, `IconButton`, `ToggleGroup` | Things you press. `Button` holds words and has four variants: `primary` is raised (`key`), for the main action of what you're looking at; `default`, left out, is a faint tint (`flat flat-tint`); `plain` is bare (`flat`); `danger` is a pale red pill (`flat flat-danger`). `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, bare or `primary`, and names it in a tooltip. A flat button is filled with the app's colour, thinned, while it is on. A two-way switch, `<ToggleGroup label="Show as" options={…} bind:value />`, is a `groove` whose chosen side is filled with the app's colour; one side is always chosen |
+| `default.css` and `quiet.css` | Values for the two appearances. Only Quiet needs an explicit import. |
+| `controls.css` | Shared rules for how a button, a text box and a tick box look and move in every state, the window an app fills (`app-window`), the mark beside an app's name, the group heading (`group-label`) and a toast's action button |
+| `Button`, `IconButton`, `ToggleGroup` | Things you press. `Button` holds words and has four variants: `primary` uses `key` (raised in Default, flat in Quiet), for the main action of what you're looking at; `default`, left out, is a faint tint (`flat flat-tint`); `plain` is bare (`flat`); `danger` is a pale red pill (`flat flat-danger`). `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, bare or `primary`, and names it in a tooltip. A flat button is filled with the app's colour, thinned, while it is on. A two-way switch, `<ToggleGroup label="Show as" options={…} bind:value />`, is a `groove` whose chosen side is filled with the app's colour; one side is always chosen |
 | `Input`, `Textarea`, `Select` | Things you fill. `field` is hollow while empty and level once it holds something. `Select` is one tag: `<Select label="Model" options={…} bind:value />`, its pill showing the chosen option's label |
 | `index.ts` | The whole of what an app may use, imported as `import { Button, Field, Input } from '@epicenter/ui'`. Each part is one file named for it, such as `Button.svelte`; nothing here is imported by path |
 | `Checkbox`, `RadioGroup`, `Switch` | Things you turn on. `tick` is a hollow with a rim that fills with `--primary`. `<RadioGroup label="Project" options={…} bind:value />` draws each option as the radio and its words, with an optional `description` under them; `row` sets them side by side. `<Checkbox label="…" description="…" bind:checked />` is the box and its words drawn the same way; without `label` it is the bare box a row's `start` holds |
@@ -133,14 +134,14 @@ anything else the last. Release the packed file a home has already run.
 From the repository root, install dependencies with `bun install`. Then pack:
 
 ```sh
-cd packages/ui
-bun pm pack
+bun run --cwd packages/ui release
 ```
 
+The command prints the verified archive’s temporary path and SHA-256.
 Bun runs `prepack`, which calls `bun run build` (`svelte-package -i src -o dist`).
 It strips TypeScript from modules and component scripts, emits `.js` and
-`.d.ts` files, and copies the components and CSS to `dist/`. Only `dist/`
-ships, with tests excluded. Do not use `--ignore-scripts` when packing.
+`.d.ts` files, and copies the components and CSS to `dist/`. The archive includes `dist/` without tests, the manifest, license, README
+and changelog. Do not use `--ignore-scripts` when packing.
 The theme imports and `@source "."` keep their relative layout in `dist/`,
 so Tailwind scans the shipped components for the parts' classes.
 
@@ -152,9 +153,10 @@ for compact controls and navy surfaces. It uses `Palette` for commands,
 `List` for navigation and recordings, and keeps the microphone, waveform
 and floating pill in [Whispering](../../apps/whispering/README.md).
 
-Install the resulting tarball in the owner's home, build and try its affected
-UIs, then publish that same file under the core release rules. Packing or
-merging a PR does not publish it.
+Pin the resulting tarball in the owner's home and try the affected UIs.
+Run `bun run --cwd packages/ui release --check /path/to/home` to compare
+the pin with a fresh build. Only `--publish /path/to/home` uploads the
+package under the [release rules](../core/README.md#releases).
 
 ## Decisions
 
@@ -885,7 +887,15 @@ merging a PR does not publish it.
   text box's** (2026-12-04). So there are three looks to learn, not seven. A
   date box cannot tell CSS it is empty, so Input marks it `data-empty` while
   it holds no date, and it is hollow like any other empty box.
-- **The same controls support tactile and quiet surfaces.** Home apps use
+- **Default and Quiet share one set of state rules.** Components own
+  semantics, keyboard handling and state. `controls.css` handles layout,
+  focus, hit targets and how each state uses the appearance values.
+  `app.css` loads `default.css`. Change those same values in `quiet.css`
+  without repeating state selectors. Resolve button colours on `.key` and
+  row fills on `.row` so a grouped row can use its own card surface.
+  List navigation and Sidebar breakpoints work the same in both.
+
+  Home apps use
   `theme.css` for 40px pills, a 4px primary step, a 2px press and tinted
   selection. Import `quiet.css` after `theme.css` or `app.css` for flat 32px
   controls, 14px input and select text, 1px borders and neutral selection.

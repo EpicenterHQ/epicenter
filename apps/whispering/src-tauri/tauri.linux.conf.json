@@ -1,0 +1,7 @@
+{
+	"bundle": {
+		"linux": {
+			"deb": { "files": { "/usr/lib": "transcribe-libs" } }
+		}
+	}
+}

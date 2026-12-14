@@ -52,14 +52,25 @@ recording apps. That is one way to test the [promise of ownership](vision.md).
 
 ## The neighborhood
 
-One direction for the personal software homepage is a row of San Francisco
-bay windows. Repeat the architecture. Give one room a piano, another a wall
-of books, another a desk with a lamp. Let the differences tell the story.
+Repeat the architecture and vary what people keep inside. One bay
+window frames a piano, another a wall of books, another a desk with a
+lamp. Give someone who stays a little longer a detail to discover.
 
-Try painted trim, garden greens and blue hills. Leave enough morning mist
-for dark type. If the scene moves, give someone who stays a little longer
-a detail to discover. A second lamp comes on down the street.
+At [epicenter.so](https://epicenter.so/), you arrive outside a house at
+dusk. A desk is lit by the window. As you read, the sky darkens and more
+lights come on down the street. The question is what you would want that
+computer to hold for the next twenty years.
 
-A developer might discover the same idea by opening a recording in a
-second tool. Give the file and the code that reads it the best light on
-that page.
+At [epicenter.md](https://epicenter.md/), you can put something on it.
+Type “Pick up the film prints” into Tasks. Open Files. There are your
+words, in a Markdown file you could read with another program. This is a
+sample you can try in the browser. The app you build writes to your disk.
+
+The two pages share a typeface and a sense of pacing. On the street,
+leave room around the window. In the demonstration, keep the invitation
+close to the five icons. When someone chooses an app, bring it into view.
+When they switch apps, keep their place.
+
+For the next design, follow one detail through the whole experience.
+What first drew someone's eye? What did they do with it? What can they
+take with them when they leave?

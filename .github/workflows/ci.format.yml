@@ -1,21 +1,6 @@
-# The authoritative merge gate. `bun run check` is the same gate locally, so a
-# green local run predicts a green PR; this job exists to run it on hardware
-# nobody can forget to use.
-#
-# The workflow invokes that script directly, so the local and hosted gates
-# cannot drift.
-#
-# One step has no local form. The job checks out a single merge commit, so the
-# commits a pull request adds are visible only through the API. The first step
-# reads their messages there and refuses AI or tool attribution.
-#
-# The `rust` job is the other half of the gate: `bun run test:rust`, which
-# `bun run check` leaves out because it needs a Rust toolchain and a long
-# first compile. It is one root script too, so it runs the same by hand.
-#
-# Deliberately NOT in this gate:
-#   - Formatting. ci.autofix.yml runs `bun run format` and pushes the fix, so
-#     failing here would only tell a contributor what a bot is already doing.
+# Locally, bun run check also builds the website. On GitHub the required
+# website job owns that build so production can use its output.
+# Rust needs a native toolchain. Commit messages need the GitHub API.
 name: Code quality
 
 on:
@@ -68,7 +53,7 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Canonical gate
-        run: bun run check
+        run: bun run check --without-site-build
 
   rust:
     runs-on: blacksmith-8vcpu-ubuntu-2404
@@ -79,7 +64,24 @@ jobs:
         uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Install Linux build dependencies
+          fetch-depth: 2
+      - name: Check native inputs against the PR base or previous push
+        id: inputs
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # The first parent of GitHub's test merge is the PR base. A push
+          # can include several commits. Any unavailable history runs Rust.
+          base="${BEFORE:-HEAD^1}"
+          if git cat-file -e "$base^{commit}" 2>/dev/null && git diff --quiet "$base" HEAD -- \
+              '*Cargo.toml' '*Cargo.lock' .cargo 'rust-toolchain*' '*.rs' \
+              'apps/*/src-tauri/**' 'apps/*/packages/**' \
+              package.json bun.lock .github/workflows/ci.format.yml; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "No native inputs changed." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - if: steps.inputs.outputs.skip != 'true'
+        name: Install Linux build dependencies
         # libwebkit2gtk-4.1-dev, libappindicator3-dev, librsvg2-dev: Tauri
         # libasound2-dev: the recorder's microphone (cpal)
         # libxdo-dev: the paste keys (enigo)
@@ -89,13 +91,17 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev \
             libasound2-dev libxdo-dev libvulkan-dev glslc spirv-headers
-      - name: Setup Bun
+      - if: steps.inputs.outputs.skip != 'true'
+        name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: "package.json"
-      - name: Install Rust stable
+      - if: steps.inputs.outputs.skip != 'true'
+        name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
-      - name: Rust cache
+      - if: steps.inputs.outputs.skip != 'true'
+        name: Rust cache
         uses: swatinem/rust-cache@v2
-      - name: Rust tests
+      - if: steps.inputs.outputs.skip != 'true'
+        name: Rust tests
         run: bun run test:rust

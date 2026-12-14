@@ -197,7 +197,59 @@ The layers answer different questions:
 | `worker.rs` | What happens to a recording once it stops? |
 | `outside.rs` | What does a call from a terminal ask, and what is it answered? |
 
+## Releases
+
+Run `bun install --frozen-lockfile` from the repository root. In
+`apps/whispering`, run `bun run package` on each target at the same commit.
+It builds the packages the UI imports, then prepares an unsigned installer
+and a file recording its commit and SHA-256 in `installers/`. Use Apple
+silicon with Xcode, Linux x64 with the Tauri libraries and Vulkan headers,
+or Windows x64 with the Vulkan SDK and SPIRV-Headers on CMake's search path.
+The [workflow](../../.github/workflows/release.whispering.yml) lists the runner prerequisites.
+
+Collect the three installers, the Mac app archive and their JSON files in one
+`installers/` folder.
+Run `bun run release` from that checkout. It verifies the files and writes
+`SHA256SUMS` without contacting GitHub. Dispatching the workflow with its
+defaults does the same rehearsal.
+
+For a signed candidate use a clean main checkout and `bun run package --signed`.
+The Mac needs the Developer ID certificate, its password, signing identity,
+Apple ID, app password and team ID. Run `bun run sign` with the Tauri signing
+key and password on each host. Collect the signatures alongside the installers.
+Install Minisign on the machine assembling the draft. `bun run release --draft`
+checks the signature, filename and signed version of every file against the
+public key in the app. It targets the checked commit and refuses an existing tag.
+Choosing `draft` on the workflow runs those steps. Windows Authenticode
+publisher identity requires separate signing.
+
+Before publishing manually, install on clean machines, record, transcribe
+locally and paste. Update the download page with the exact tag and platforms.
+Leave GitHub's Latest setting off. Whispering 7.11 checks
+`releases/latest/download/latest.json`, and 8 has a new app identifier.
+Keep `latest.json` off the GitHub release.
+
+After publication, run `bun run feed` at that release commit with Minisign
+installed. It downloads the public update files and signatures, verifies them
+again and writes the website manifest. Review and merge that change to offer
+the update in Settings → General. To withdraw it, revert the website change.
+Clients already upgraded need a higher version containing the fix.
+
 ## Decisions
+
+**Whispering checks for updates only on request.** The app checks
+`https://epicenter.so/whispering/latest.json` and asks before installing.
+It rechecks the chosen version, requires the publisher’s signature to cover
+that version and checks for unfinished recordings after the download.
+Windows and Debian use their installers directly. A Mac needs the stapled
+app in a tarball for updates and the disk image for manual installs.
+
+**Cargo owns the program version.** Change `src-tauri/Cargo.toml` and refresh
+the workspace lockfile. Tauri reads it directly. Packaging derives filenames
+and the `whispering-vX.Y.Z` draft tag from it. A release can take hours,
+so the draft targets the checked commit even when main advances. Maintaining
+a second version in the private frontend or asking for a tag first adds
+another opportunity to release the wrong build.
 
 - **Preparation must finish SvelteKit sync successfully.** A broken Vite config
   must fail preparation so it is fixed before development or a build continues.
