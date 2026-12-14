@@ -2,6 +2,7 @@
 @source ".";
 
 :root {
+	--panes-side: clamp(21rem, 35vw, 29rem);
 	--hue: 162;
 	--tint: 0.11;
 	--primary: oklch(0.46 0.096 var(--hue));
@@ -23,7 +24,7 @@
 	--rim: var(--edge);
 }
 
-.dark .sidebar-nav .row[data-current] {
+.dark .panes-side .row[data-current] {
 	box-shadow: inset 0 0 0 1px var(--primary);
 }
 

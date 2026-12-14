@@ -341,8 +341,9 @@ flags itself; a home with no `.env` loses nothing by forgetting.
 Visit [your home](http://127.0.0.1:4747/) while `epicenter serve` runs.
 Core ships this interface. It works before you build an app's own UI.
 
-- **Apps** opens a built page or the app's actions. An app that declares a
-  page still needs `epicenter build <app>` to open that page.
+- **Home** lists apps and shared collections. Open an app's page or use its
+  terminal button to filter to its actions. An app that declares a page
+  still needs `epicenter build <app>` to open that page.
 - **Data** reads collections you choose to share. Pass `data` from
   `defineData` to `defineEpicenter({ apps, data })`, or a selection such as
   `data: { books: data.books }`. Each collection supplies a description,
@@ -356,10 +357,14 @@ Core ships this interface. It works before you build an app's own UI.
 - **Files** browses the same tree as `/files/`. An export can lag behind
   the live record. Opening a file goes to its read-only address.
 
-**Quick Open** (⌘K or Ctrl+K) finds views, apps and collections, plus records
-in the open collection or items in the current folder. Type `>` to narrow
-the list to actions. Choosing one opens its form. Moving away from a form
-discards unsubmitted input.
+**Quick Open** (⌘K or Ctrl+K) focuses the same list you browse. Search by
+name or description. Matches in the current folder or open collection come
+first. Type `>` for actions or `> tasks.` for one app's actions. Choosing an
+action opens its form. Only **Run** submits it.
+
+On a phone, **Results** brings the list back. Searching, changing the filter
+and reopening the same form preserve your draft. Opening a different page
+discards unsubmitted input. A submitted call stays available above the list.
 
 | Route | What it answers |
 | --- | --- |
@@ -937,9 +942,15 @@ a rule here in the same pull request as the code.
   Refused: requiring `application/json` on calls, which the `Origin` guard
   already makes redundant (a form from another site carries its origin, and
   a sandboxed page carries `null`).
+- **The home browser searches the same links it displays.** One catalog
+  gives each app, collection and action a stable address. The open folder or
+  collection adds its own links. An app's action list is a filter over those
+  links. Separate lists and palette commands disagreed about which descriptions
+  were searchable. Keep the picker mounted when the address changes and key
+  the detail by that address so moving the cursor cannot replace a draft.
 - **In the home browser, dark controls keep a visible edge when empty.**
   An empty field and an unchecked choice can blend into the card behind
-  them. Give them a full outline and mark the selected view in the sidebar.
+  them. Give them a full outline and mark the selected result in the list.
   Brightening the text alone leaves the control boundaries hard to see.
 - **Core ships the default UI under `/apps/home.ui/`.** A dot rules out
   collisions with app names. Only the package supplies its scripts. Its
