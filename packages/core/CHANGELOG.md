@@ -5,6 +5,15 @@ an Epicenter change something to keep working raises the middle number; those
 changes are listed first, under **Changes you must make**. Each version is
 tagged `@epicenter/core@<version>` at the commit it was packed from.
 
+## Unreleased
+
+**Changes you must make**
+
+Import `query` and `mutation` from `@epicenter/core/browser`. Replace
+`action.query(input)` with `query(action, input)` and `action.mutation`
+with `mutation(action)`. Pass the action itself to components that used
+to accept its query method. Direct calls and cache keys stay the same.
+
 ## 0.4.0 (2026-12-13)
 
 **Changes you must make**
