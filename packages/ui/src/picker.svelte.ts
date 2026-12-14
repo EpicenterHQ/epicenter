@@ -8,14 +8,14 @@ export function createPicker<T extends { id: string }>(
 		onselect: (item: T) => void;
 		preselect?: (first: T, query: string) => boolean;
 	} & (
-		| { items: () => readonly (T & { searchText: string })[]; limit?: number }
-		| { results: (query: string) => readonly T[] }
+		| { items: () => readonly (T & { searchText: string })[]; limit?: number; results?: never }
+		| { results: (query: string) => readonly T[]; items?: never; limit?: never }
 	),
 ) {
 	let query = $state('');
 	let selected = $state<string>();
 	const shown: readonly T[] = $derived(
-		'results' in options
+		options.results !== undefined
 			? options.results(query)
 			: matches(options.items(), query, options.limit),
 	);

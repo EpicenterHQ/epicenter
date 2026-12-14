@@ -158,6 +158,8 @@ merging a PR does not publish it.
 
 ## Decisions
 
+- A palette result carries either a destination or a command. The type excludes mixed results so rendering and selection agree on what Enter will do. A picker filters `items` up to its `limit` or accepts ready-made `results`. Supplying both would silently ignore the list.
+
 - **Dialog fits the visible window.** An on-screen keyboard can shrink or
   shift the visual viewport while the page keeps its height. At normal zoom
   Dialog follows that viewport and keeps the search field above the scrolling

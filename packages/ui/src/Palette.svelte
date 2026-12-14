@@ -75,14 +75,14 @@
 		// Look up the live action for this exact target, including on pointer activation.
 		const current = search.shown.find(item => item.id === result.id);
 		if (!current || promptId !== undefined || openedFor !== scope) return;
-		if ('command' in current && 'choices' in current.command) {
+		if (current.command !== undefined && 'choices' in current.command) {
 			promptId = current.command.id;
 			answers.query = '';
 			input?.focus();
 			return;
 		}
 		open = false;
-		if ('destination' in current) onselect(current.destination);
+		if (current.command === undefined) onselect(current.destination);
 		else if ('run' in current.command) runCommand(current.command);
 	}
 
@@ -137,7 +137,7 @@
 		</div>
 		<span class="sr-only" role="status">
 			{#if active && 'label' in active}{active.label}{active.detail ? ', ' + active.detail : ''}
-			{:else if active}{'command' in active ? active.command.label : active.destination.title}
+			{:else if active}{active.command !== undefined ? active.command.label : active.destination.title}
 			{:else if picker.shown.length}Use the arrow keys to choose a result.
 			{:else}{hint}{/if}
 		</span>
@@ -155,9 +155,9 @@
 		<List {@attach keepCursorVisible} {label} variant="nav" bind:cursor={search.cursor}>
 			{#each search.shown as item, index (item.id)}
 				{@const previous = search.shown[index - 1]}
-				{#if 'destination' in item}
+				{#if item.command === undefined}
 					{@const destination = item.destination}
-					{#if !previous || 'command' in previous}
+					{#if !previous || previous.command !== undefined}
 						<ListLabel>{previous ? 'More ' + group.toLowerCase() : group}</ListLabel>
 					{/if}
 					<Row value={item.id} href={destination.href} when={destination.when} current={search.cursor === item.id}
@@ -171,7 +171,7 @@
 						{#snippet corner()}{@render destinationCorner?.(destination)}{/snippet}
 					</Row>
 				{:else}
-					{#if !previous || 'destination' in previous}
+					{#if !previous || previous.destination !== undefined}
 						<ListLabel><span class="line-clamp-2 wrap-anywhere">{context ? `Commands · ${context}` : 'Commands'}</span></ListLabel>
 					{/if}
 					<Row value={item.id} current={search.cursor === item.id} onclick={() => pick(item)}>

@@ -10,8 +10,8 @@ export type Destination = {
 };
 
 export type PaletteResult<T extends Destination> =
-	| { id: string; destination: T }
-	| { id: string; command: Command | Prompt };
+	| { id: string; destination: T; command?: never }
+	| { id: string; command: Command | Prompt; destination?: never };
 
 export function matches<T extends { searchText: string }>(
 	items: readonly T[],
@@ -67,7 +67,7 @@ export function paletteResults<T extends Destination>(
 
 export function mayPreselect(item: PaletteResult<Destination>, query: string) {
 	return (
-		'destination' in item ||
+		item.destination !== undefined ||
 		(query.trimStart().startsWith('>') &&
 			('choices' in item.command || item.command.navigation === true))
 	);
