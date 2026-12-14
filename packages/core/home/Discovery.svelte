@@ -1,26 +1,20 @@
 <script lang="ts">
-	import { Disclosure, Head, IconButton, Input, List, ListLabel, Row, Shortcut, State, createPicker, route, useKeyboard } from '@epicenter/ui';
-	import { Blocks, Database, FileText, Folder, SquareTerminal } from '@lucide/svelte';
-	import { tick, untrack, type Snippet } from 'svelte';
+	import { Dialog, Disclosure, IconButton, Input, List, ListLabel, Row, State, createPicker, route } from '@epicenter/ui';
+	import { Blocks, Database, FileText, Folder, SquareTerminal, X } from '@lucide/svelte';
 	import { discover, type Link, type Match } from './discovery.js';
 
-	let { links, detail = $bindable(), children }: {
-		links: Link[];
-		detail: boolean;
-		children: Snippet;
-	} = $props();
-
+	let { links, open = $bindable() }: { links: Link[]; open: boolean } = $props();
 	let input = $state<HTMLInputElement | null>(null);
-	useKeyboard({ 'mod+k': async () => {
-		detail = false;
-		await tick();
-		input?.focus();
-		input?.select();
-	} });
+	function close() {
+		open = false;
+	}
 
 	const picker: ReturnType<typeof createPicker<Match>> = createPicker({
 		results: () => matches.filter(item => !item.folded),
-		onselect: item => follow(item),
+		onselect: item => {
+			close();
+			location.assign(item.id);
+		},
 		preselect: (_, query) => query.trim() !== '',
 	});
 	const matches = $derived(discover(links, picker.query));
@@ -33,31 +27,13 @@
 		picker.query = query;
 		input?.focus();
 	}
-
-	function follow(item: Link, event?: MouseEvent) {
-		if (event && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return;
-		if (item.id === route.hash) detail = true;
-		if (!event) location.href = item.id;
-	}
-
-	// A bookmarked list initializes the search. Opening a detail keeps
-	// the current results, including the query that found it.
-	$effect(() => {
-		const [view, app, action] = route.segments;
-		untrack(() => {
-			if (view === 'actions' && (!action || !picker.query)) {
-				picker.query = app ? '> ' + app + '.' : '> ';
-				if (action) picker.cursor = route.hash;
-			} else if (!app || (view !== 'actions' && picker.query.trimStart().startsWith('>'))) picker.query = '';
-		});
-	});
 </script>
 
 {#snippet result(item: Match)}
 	{@const Icon = icons[item.group]}
 	{@const caption = item.detail ? item.detail + ' · ' + item.address : item.address}
 	<Row href={item.id} value={item.id} current={item.id === route.hash}
-		detail={caption ?? (item.related ? item.description : undefined)} onclick={event => follow(item, event)}>
+		detail={caption ?? (item.related ? item.description : undefined)}>
 		{#snippet start()}
 			{#if item.icon}<img class="size-7 rounded-lg" alt="" src={item.icon} />
 			{:else}<Icon size={17} />{/if}
@@ -73,21 +49,14 @@
 	</Row>
 {/snippet}
 
-<Head title="Quick Open">
-	{#snippet under()}
-		<div class="grid w-full gap-3 pb-2">
-			<div class="relative">
-				<Input type="search" aria-label="Quick Open" placeholder="Search your Epicenter" autocomplete="off"
-					bind:ref={input} bind:value={picker.query} onkeydown={picker.onkeydown} />
-				{#if !picker.query}
-					<span class="type-meta pointer-events-none absolute right-4 top-1/2 -translate-y-1/2"><Shortcut keys="mod+k" /></span>
-				{/if}
-			</div>
-			{@render children()}
+<Dialog bind:open label="Quick Open" shortcuts={{ 'mod+k': close, Esc: close }}>
+	{#snippet top()}
+		<div class="flex items-center gap-(--control-gap)">
+			<Input type="search" aria-label="Quick Open" placeholder="Search your Epicenter" autocomplete="off"
+				autofocus bind:ref={input} bind:value={picker.query} onkeydown={picker.onkeydown} />
+			<IconButton label="Close Quick Open" onclick={close}><X size={16}/></IconButton>
 		</div>
 	{/snippet}
-</Head>
-<div class="px-3 pb-8">
 	<List label="Quick Open" variant="nav" bind:cursor={picker.cursor}>
 		{#each picker.shown as item, i (item.id)}
 			{@const previous = picker.shown[i-1]}
@@ -108,4 +77,4 @@
 			</Disclosure>
 		{/key}
 	{/if}
-</div>
+</Dialog>

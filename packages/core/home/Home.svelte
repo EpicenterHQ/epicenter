@@ -1,14 +1,29 @@
 <script lang="ts">
-	import { Button, Disclosure, Head, List, Panes, Row, State, route } from '@epicenter/ui';
+	import { Button, Disclosure, IconButton, Input, List, ListLabel, Row, Shortcut, Sidebar, SidebarButton, State, route, useKeyboard } from '@epicenter/ui';
 	import { MutationCache, QueryClient, createQuery, createMutation } from '@tanstack/svelte-query';
-	import { Blocks, Database, Folder, FileText, SquareTerminal } from '@lucide/svelte';
-	import { SvelteSet } from 'svelte/reactivity';
+	import { ArrowLeft, ArrowUpRight, Blocks, ChevronRight, Database, Folder, FileText, LayoutGrid, Search, SquareTerminal, Star, Table2 } from '@lucide/svelte';
+	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { execution, failureTitle, Submission } from './execution.js';
 	import Action from './Action.svelte';
 	import Discovery from './Discovery.svelte';
 	import { catalogLinks, discover, type AppLink, type Link, views } from './discovery.js';
 	import Records from './Records.svelte';
 	import { filePath, read, type Catalog, type Entry, type Rows } from './model.js';
+
+	const favoritesKey = 'epicenter.home.favoriteCollections';
+	function readFavorites(): string[] {
+		try {
+			const names: unknown = JSON.parse(localStorage.getItem(favoritesKey) ?? '[]');
+			if (Array.isArray(names)) return names.filter(name => typeof name === 'string');
+		} catch {
+			// Missing or disabled storage starts with an empty sidebar section.
+		}
+		return [];
+	}
+
+	function displayName(name: string) {
+		return name.charAt(0).toUpperCase() + name.slice(1);
+	}
 
 	const client = new QueryClient({
 		mutationCache: new MutationCache({
@@ -42,8 +57,7 @@
 	}), () => client);
 	const back = $derived(parts.length ? route.href(view, ...parts.slice(0,-1)) : undefined);
 	const section = $derived(views.find(item => item.id === '#/' + view));
-	const title = $derived((view === 'actions' ? parts.join('.') : parts.at(-1)) || section?.title || 'Epicenter');
-	const icons = { Apps: Blocks, Data: Database, Actions: SquareTerminal, Files: Folder };
+	const icons = { Apps: LayoutGrid, Data: Database, Actions: SquareTerminal, Files: Folder };
 	const catalogItems = $derived(home ? catalogLinks(home) : []);
 	const directory = $derived(catalogItems.filter((item): item is AppLink => item.group === 'Apps' || item.group === 'Action lists'));
 	const collections = $derived(catalogItems.filter(item => item.group === 'Collections'));
@@ -57,9 +71,6 @@
 		return [];
 	});
 
-	// Results and the open page share a phone screen. Showing Results
-	// leaves the current page mounted until its address changes.
-	let detail = $derived(!route.segments.length || section !== undefined);
 	function entryHref(entry: Entry) {
 		const path = [...parts,entry.name];
 		return entry.folder ? route.href('files',...path) : '/files/' + filePath(path);
@@ -80,68 +91,157 @@
 		// A successful reply may still describe a held or unconfirmed send.
 		return last?.review === 'send' ? 'Response received' : 'Succeeded';
 	});
+
+	const record = $derived(collection && parts[1] ? records.data?.find(row => row.data?.id === parts[1])?.data : undefined);
+	const entry = $derived(app && action ? catalogItems.find(item => item.address === app.name + '.' + action.name) : undefined);
+	const title = $derived.by(() => {
+		if (record) {
+			return 'title' in record && typeof record.title === 'string' && record.title
+				? record.title : record.id;
+		}
+		if (app && entry) return displayName(app.name) + ' · ' + entry.title;
+		if (view === 'files' && parts.length) return parts.at(-1);
+		return displayName(parts.at(-1) ?? section?.title ?? 'Epicenter');
+	});
+	const subtitle = $derived.by(() => {
+		if (record && collection) return displayName(collection.name) + (title === record.id ? '' : ' / ' + record.id);
+		if (entry) return [entry.address, entry.detail, entry.developer && 'Developer action'].filter(Boolean).join(' · ');
+		if (view === 'files' && parts.length) return '~/' + parts.join('/');
+		if (parts.length) return app?.description ?? collection?.description;
+		switch (view) {
+			case 'apps': return 'Open an app or browse the actions it provides.';
+			case 'data': return 'Browse the collections shared by your apps.';
+			case 'actions': return 'Choose an app to see what it can do.';
+			case 'files': return 'Browse the folders and files in your home.';
+		}
+	});
+
+	let open = $state(false);
+	useKeyboard({ 'mod+k': () => { open = true; } });
+
+	const favorites = new SvelteSet(readFavorites());
+	const pinned = $derived(collections.filter(item => favorites.has(item.title)));
+	function toggle(name: string) {
+		if (favorites.has(name)) favorites.delete(name);
+		else favorites.add(name);
+		try {
+			localStorage.setItem(favoritesKey, JSON.stringify([...favorites]));
+		} catch {
+			// Browsers can disable storage. The star still works in this tab.
+		}
+	}
+
+	// Each directory keeps its filter while a record or action is open.
+	const searches = new SvelteMap<string, string>();
+	const searchKey = $derived(route.hash || '#/apps');
+	const query = $derived(searches.get(searchKey) ?? '');
+	function setQuery(value: string) {
+		if (value) searches.set(searchKey, value);
+		else searches.delete(searchKey);
+	}
+	const term = $derived(query.trim().toLowerCase());
+	function match(...fields: (string | undefined)[]) {
+		return !term || fields.join(' ').toLowerCase().includes(term);
+	}
+	const apps = $derived(directory.filter(item => match(item.title, item.app, item.description)));
+	const groups = $derived(collections.filter(item => match(item.title, item.description)));
+	const shown = $derived(entries.filter(item => match(item.name)));
+	const searchingActions = $derived(view === 'actions' && !app && !!term);
+	const choices = $derived(app || searchingActions
+		? discover(catalogItems, app ? '> ' + app.name + '.' : '> ' + term)
+		: []);
+	const count = $derived(searchingActions ? choices.length : view === 'data' ? groups.length : view === 'files' ? shown.length : apps.length);
+	const unit = $derived(searchingActions ? 'action' : view === 'data' ? 'collection' : view === 'files' ? 'item' : 'app');
 </script>
 
 <svelte:head><title>{title} · Epicenter</title></svelte:head>
 <div class="app-window">
-	<header class="flex items-center gap-4 border-b bg-background px-3 py-2 sm:px-5">
-		<h1 class="app-name hidden items-center gap-2 sm:flex"><span class="app-mark"></span>Epicenter</h1>
-		<nav aria-label="Views" class="grid flex-1 grid-cols-4 gap-1 sm:ml-4 sm:flex sm:gap-2">
-			{#each views as item}
-				{@const Icon = icons[item.title]}
-				<Button href={item.id} variant={section === item ? 'primary' : 'plain'} class="px-1 sm:px-4"
-					aria-current={section === item ? 'page' : undefined} onclick={() => detail = true}>
-					<Icon class="hidden sm:block" />{item.title}
-				</Button>
-			{/each}
-		</nav>
-	</header>
-	<Panes open={detail}>
-		{#snippet side()}
-			{#if catalog.error}
-				<State kind="failed">{catalog.error.message}</State>
-				<Button onclick={() => catalog.refetch()}>Try again</Button>
-				<Button href="#/files" onclick={() => detail = true}>Files</Button>
-			{:else if !home}
-				<State kind="loading">Opening Epicenter…</State>
-			{:else}
-				<Discovery links={[...context, ...catalogItems]} bind:detail>
-					{#if last}
-						<Button class="max-w-full truncate" href={route.href('actions',last.app,last.action)} onclick={() => detail = true}>
-							{status} · {last.name}
-						</Button>
-					{/if}
-				</Discovery>
-				{#if home.problem}<State kind="failed" title="Couldn’t load epicenter.ts">{home.problem}</State>{/if}
+	<Sidebar label="Views" columnFrom={48}>
+		{#snippet nav(close)}
+			<a href="#/apps" class="flex items-center gap-3 px-3 pt-2 pb-6">
+				<span class="app-mark"></span>
+				<span class="text-base font-semibold tracking-tight">Epicenter</span>
+			</a>
+			<List variant="nav" label="Navigate">
+				<Row onclick={() => { close(); open = true; }}>
+					{#snippet start()}<Search size={16}/>{/snippet}
+					Quick Open
+					{#snippet corner()}<Shortcut keys="mod+k"/>{/snippet}
+				</Row>
+			</List>
+			<div class="pt-5">
+				<List variant="nav" label="Views">
+					{#each views as item}
+						{@const Icon = icons[item.title]}
+						<Row href={item.id} current={item === section} value={item.id}>
+							{#snippet start()}<Icon size={16}/>{/snippet}
+							{item.title}
+						</Row>
+					{/each}
+				</List>
+			</div>
+			{#if pinned.length}
+				<div class="pt-5">
+					<List variant="nav" label="Favorites">
+						<ListLabel>Favorites</ListLabel>
+						{#each pinned as item (item.id)}
+							{@const icon = directory.find(app => app.app === item.title)?.icon}
+							<Row href={item.id} current={collection?.name === item.title} value={item.id}>
+								{#snippet start()}
+									{#if icon}<img alt="" src={icon} class="size-4 rounded"/>{:else}<Table2 size={16}/>{/if}
+								{/snippet}
+								{displayName(item.title)}
+							</Row>
+						{/each}
+					</List>
+				</div>
+			{/if}
+		{/snippet}
+		{#snippet foot()}
+			{#if last}
+				<Button class="w-full truncate" href={route.href('actions',last.app,last.action)}>{status} · {last.name}</Button>
 			{/if}
 		{/snippet}
 		{#key route.hash}
-			<main class="h-full overflow-y-auto">
-				<Head {title} back={() => detail = false} backLabel="Quick Open">
-					{#snippet end()}
-						{#if back}<Button href={back}>Up</Button>{/if}
-					{/snippet}
-				</Head>
-				<div class="mx-auto max-w-4xl px-4 pt-5 pb-20 sm:px-8 sm:pt-8">
+			<main class="min-h-0 flex-1 overflow-auto">
+				<header class="border-b px-5 pt-6 pb-5 sm:px-8">
+					<div class="flex items-center gap-3">
+						<SidebarButton/>
+						{#if back}<IconButton href={back} label="Up"><ArrowLeft size={18}/></IconButton>{/if}
+						<h1 class="min-w-0 flex-1 text-2xl font-bold tracking-tight wrap-anywhere sm:text-3xl">{title}</h1>
+						<IconButton class="md:hidden" label="Quick Open" onclick={() => open = true}><Search size={17}/></IconButton>
+					</div>
+					{#if subtitle}<p class="mt-2 text-sm text-muted-foreground wrap-anywhere">{subtitle}</p>{/if}
+				</header>
+				<div class="px-5 pt-5 pb-14 sm:px-8">
+					{#if (view === 'files' || (section && !parts.length && home && !home.problem))}
+						<div class="mb-5 flex items-center justify-between gap-4">
+							<div class="max-w-80 flex-1">
+								<Input type="search" aria-label={'Search ' + view} placeholder={'Search ' + view}
+									bind:value={() => query, setQuery} />
+							</div>
+							<span class="type-meta">{count} {unit}{count === 1 ? '' : 's'}</span>
+						</div>
+					{/if}
 					{#if view === 'files'}
-						<p class="type-meta mb-3 break-all">~/{parts.join('/')}</p>
 						{#if parts[0] === 'data'}
 							<State class="mb-3" kind="warning">Some files are exported copies. Use Data for records shared by this home.</State>
 						{/if}
 						{#if files.error}<State kind="failed">{files.error.message}</State>
 						{:else if !files.data}<State kind="loading">Reading folder…</State>
 						{:else}
-							<List variant="grouped" label="Files">
-								{#each entries as item}
+							<List label="Files">
+								{#each shown as item}
 									<Row href={item.href}>
 										{#snippet start()}{#if item.folder}<Folder size={18} />{:else}<FileText size={18} />{/if}{/snippet}
 										{item.name}
 									</Row>
-								{:else}<State kind="empty">This folder is empty.</State>{/each}
+								{:else}<State kind="empty">{term ? 'No matching files.' : 'This folder is empty.'}</State>{/each}
 							</List>
 						{/if}
 					{:else if catalog.error}
 						<State kind="failed">{catalog.error.message}</State>
+						<Button onclick={() => catalog.refetch()}>Try again</Button>
 					{:else if !home}
 						<State kind="loading">Opening Epicenter…</State>
 					{:else if home.problem}
@@ -150,18 +250,10 @@
 						{#if app && action && parts.length === 2}
 							{@const name = app.name + '.' + action.name}
 							{@const here = last?.name === name}
-							{@const entry = catalogItems.find(item => item.address === name)}
 							{@const options = home.presentation?.[name]}
 							{@const identity = options?.shared ?? name}
 							{@const needsCheck = unchecked.has(identity)}
-							<div class="mx-auto grid max-w-xl grid-cols-1 gap-5">
-								{#if entry}
-									<div>
-										<h1 class="type-heading">{entry.title}</h1>
-										{#if entry.detail}<p class="type-meta">{entry.detail}</p>{/if}
-										{#if entry.developer}<p class="type-meta">Developer action</p>{/if}
-									</div>
-								{/if}
+							<div class="grid max-w-2xl grid-cols-1 gap-5">
 								<Action app={app.name} {action} {options} disabled={call.isPending || needsCheck}
 									run={body => runner.submit(app.name, action.name, body, call.mutate, options)} />
 								{#if call.isPending && last && !here}
@@ -209,78 +301,86 @@
 						{:else}<State kind="empty">Action unavailable.</State>{/if}
 					{:else if view === 'actions' && parts.length && !app}
 						<State kind="empty">App unavailable.</State>
-					{:else if view === 'apps' && !parts.length}
-						<div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
-							{#each directory as item}
-								{@const count = item.actionCount}
-								<article class="grid min-w-0 content-between gap-5 rounded-2xl border bg-card p-5">
-									<div>
-										<a class="flex items-center gap-3 font-semibold [overflow-wrap:anywhere] hover:underline" href={item.id}>
-											{#if item.icon}<img alt="" src={item.icon} class="size-10 rounded-xl" />
-											{:else}<span class="grid size-10 place-items-center rounded-xl bg-secondary"><Blocks size={21}/></span>{/if}
-											{item.title}
-										</a>
-										<p class="mt-3 text-sm [overflow-wrap:anywhere]">{item.description}</p>
-									</div>
-									<div class="flex flex-wrap items-center gap-2">
-										{#if item.group === 'Apps'}<Button href={item.id} aria-label="Open {item.title}">Open</Button>{/if}
-										<Button variant="plain" href={route.href('actions',item.app)} aria-label="Browse actions for {item.title}">
-											<SquareTerminal />{count} {count === 1 ? 'action' : 'actions'}
-										</Button>
-									</div>
-								</article>
-							{:else}
-								<State kind="empty" title="No apps yet">Add an app to epicenter.ts to see it here.</State>
-							{/each}
-						</div>
+					{:else if (view === 'apps' && !parts.length) || (view === 'actions' && !app && !searchingActions)}
+						<List label={view === 'apps' ? 'Applications' : 'Actions by app'}>
+							{#each apps as item (item.app)}
+								{@const actions = route.href('actions',item.app)}
+								{@const launch = view === 'apps' && item.group === 'Apps'}
+								<Row href={launch ? item.id : actions} detail={item.description}>
+									{#snippet start()}
+										{#if item.icon}<img alt="" src={item.icon} class="size-8 rounded-lg"/>
+										{:else}<Blocks size={22}/>{/if}
+									{/snippet}
+									{displayName(item.title)}
+									{#snippet corner()}
+										{#if launch}<span class="hidden items-center gap-1 sm:flex">Open <ArrowUpRight size={14}/></span>
+										{:else}{item.actionCount} {item.actionCount === 1 ? 'action' : 'actions'}{/if}
+									{/snippet}
+									{#snippet end(props)}
+										{#if launch}
+											<IconButton {...props} label={'Browse actions for ' + item.title} href={actions}><SquareTerminal size={17}/></IconButton>
+										{:else}<ChevronRight size={15}/>{/if}
+									{/snippet}
+								</Row>
+							{:else}<State kind="empty">{term ? 'No matching apps.' : 'No apps yet.'}</State>{/each}
+						</List>
 					{:else if view === 'actions'}
-						{#if app}
-							<p class="mb-5 text-sm">{app.description}</p>
-							{@const choices = discover(catalogItems, '> ' + app.name + '.')}
-							{@const developer = choices.filter(item => item.folded)}
-							{#snippet actions(items: Link[], label: string)}
-								<List variant="grouped" {label}>
-									{#each items as item}
-										<Row href={item.id} detail={item.detail ?? item.description}>{item.title}</Row>
-									{/each}
-								</List>
-							{/snippet}
-							{#if !choices.length}
-								<State kind="empty">This app has no actions.</State>
-							{:else if choices.length > developer.length}
-								{@render actions(choices.filter(item => !item.folded), 'Actions in ' + app.name)}
-							{/if}
-							{#if developer.length}
-								<Disclosure summary="Developer actions ({developer.length})">
-									{@render actions(developer, 'Developer actions')}
-								</Disclosure>
-							{/if}
-						{:else}
-							<List variant="grouped" label="Actions by app">
-								{#each home.apps as item}
-									<Row href={route.href('actions',item.name)} detail={item.description} corner={String(item.actions.length)}>{item.name}</Row>
-								{:else}<State kind="empty">No apps yet.</State>{/each}
+						{@const developer = choices.filter(item => item.folded)}
+						{#snippet actionList(items: Link[], label: string)}
+							<List {label}>
+								{#each items as item}
+									<Row href={item.id} detail={item.detail ?? item.description} corner={item.address}>
+										{#snippet start()}<SquareTerminal size={17}/>{/snippet}
+										{item.title}
+									</Row>
+								{/each}
 							</List>
+						{/snippet}
+						{#if !choices.length}
+							<State kind="empty">{term ? 'No matching actions.' : 'This app has no actions.'}</State>
+						{:else if choices.length > developer.length}
+							{@render actionList(choices.filter(item => !item.folded), 'Actions')}
+						{/if}
+						{#if developer.length}
+							<Disclosure summary={'Developer actions (' + developer.length + ')'}>
+								{@render actionList(developer,'Developer actions')}
+							</Disclosure>
 						{/if}
 					{:else if view !== 'data'}
 						<State kind="empty">Page unavailable.</State>
 					{:else if !parts.length}
-						<List label="Collections" variant="grouped">
-							{#each collections as c}
-								<Row href={c.id} detail={c.description}>{c.title}</Row>
+						<List label="Collections">
+							{#each groups as item (item.id)}
+								{@const saved = favorites.has(item.title)}
+								<Row href={item.id} detail={item.description}>
+									{#snippet start()}<Table2 size={18}/>{/snippet}
+									{displayName(item.title)}
+									{#snippet end(props)}
+										<IconButton {...props} label={(saved ? 'Remove from favorites' : 'Add to favorites') + ' · ' + item.title}
+											aria-pressed={saved} onclick={() => toggle(item.title)}>
+											<Star size={16} fill={saved ? 'currentColor' : 'none'}/>
+										</IconButton>
+									{/snippet}
+								</Row>
 							{:else}
-								<State kind="empty" title="No collections shared yet">Pass the collections you want to browse as data in defineEpicenter.</State>
-								<Button href="#/files/data">Browse data files</Button>
+								{#if term}<State kind="empty">No matching collections.</State>
+								{:else}
+									<State kind="empty" title="No collections shared yet">Pass the collections you want to browse as data in defineEpicenter.</State>
+									<Button href="#/files/data">Browse data files</Button>
+								{/if}
 							{/each}
 						</List>
 					{:else if !collection}<State kind="empty">Collection unavailable.</State>
 					{:else if records.error}<State kind="failed">{records.error.message}</State>
 					{:else if !records.data}<State kind="loading">Reading {collection.name}…</State>
 					{:else}
-						<Records rows={records.data} {collection} selected={parts[1]} refresh={() => records.refetch()} />
+						<Records rows={records.data} {collection} selected={parts[1]} bind:search={() => query, setQuery} refresh={() => records.refetch()} />
 					{/if}
 				</div>
 			</main>
 		{/key}
-	</Panes>
+	</Sidebar>
+	{#if open}
+		<Discovery links={[...context, ...catalogItems]} bind:open/>
+	{/if}
 </div>

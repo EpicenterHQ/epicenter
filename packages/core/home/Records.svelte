@@ -2,13 +2,13 @@
 	import { Button, Input, State, route } from '@epicenter/ui';
 	import { filePath, type Catalog, type Rows } from './model.js';
 
-	let { collection, rows, selected, refresh }: {
+	let { collection, rows, selected, search = $bindable(), refresh }: {
 		collection: Catalog['collections'][number];
 		rows: Rows;
 		selected?: string;
+		search: string;
 		refresh: () => void;
 	} = $props();
-	let search = $state('');
 	let limit = $state(100);
 	const errors = $derived(rows.flatMap(row => row.error ? [row.error] : []));
 	const records = $derived(rows.flatMap(row => row.error ? [] : [row.data]));
@@ -22,13 +22,27 @@
 </script>
 {#if selected !== undefined}
 	{#if current}
-		<dl class="grid gap-4 rounded-2xl bg-card p-5">
-			{#each columns as key}
-				<dt class="group-label">{key}</dt>
-				<dd class="whitespace-pre-wrap [overflow-wrap:anywhere]">{#if !Object.hasOwn(current,key)}<span class="type-meta">Not set</span>{:else}{text(current,key) || '""'}{/if}</dd>
-			{/each}
-		</dl>
-		{#if current.path}<Button class="mt-4" href={'/files/' + filePath(current.path.split('/'))}>Open file</Button>{/if}
+		<article class="max-w-3xl">
+			{#if current.body}
+				<p class="leading-relaxed whitespace-pre-wrap wrap-anywhere">{current.body}</p>
+			{/if}
+			{#if current.path}
+				<Button class="mt-4" href={'/files/' + filePath(current.path.split('/'))}>Open file</Button>
+			{/if}
+			<dl class="mt-6">
+				{#each collection.fields as key}
+					{#if key !== 'title' || !text(current,key)}
+						<div class="grid gap-2 border-t py-3 text-sm sm:grid-cols-[10rem_1fr]">
+							<dt class="text-muted-foreground wrap-anywhere">{key}</dt>
+							<dd class="min-w-0 whitespace-pre-wrap wrap-anywhere">
+								{#if !Object.hasOwn(current,key)}<span class="type-meta">Not set</span>
+								{:else}{text(current,key) || '""'}{/if}
+							</dd>
+						</div>
+					{/if}
+				{/each}
+			</dl>
+		</article>
 	{:else}<State kind="empty">This record is unavailable.</State>{/if}
 {:else}
 	<div class="mb-4 flex items-center gap-3">

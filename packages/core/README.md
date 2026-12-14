@@ -343,16 +343,19 @@ flags itself; a home with no `.env` loses nothing by forgetting.
 
 Visit [your home](http://127.0.0.1:4747/) while `epicenter serve` runs.
 Core ships this interface. It works before you build an app's own UI.
+The sidebar holds four views. On a phone, tap the menu to open it.
 
-- **Apps** lists every app with its description and action count. Open a
-  built page or follow the action count to its forms. Until a page is
+- **Apps** lists every app. Open a built page by its name or use the
+  terminal button beside it to browse its actions. Until a page is
   built, or if the app has no page, its name opens the action list.
 - **Data** reads collections you choose to share. Pass `data` from
   `defineData` to `defineEpicenter({ apps, data })`, or a selection such as
   `data: { books: data.books }`. Each collection supplies a description,
   fields and a read-only `list()` returning one Result per record. To show
   live records, supply a reader of the live store. Opening a collection
-  loads its whole list. Use Refresh to see changes.
+  loads its whole list. Use Refresh to see changes. Star a collection to
+  pin it to the sidebar. Favorites stay in this browser. When storage is
+  unavailable they last for the open tab.
 - **Actions** shows what an app can do. Type `>` for all actions or
   `> tasks.` for one app. Expand **Developer actions** for maintenance
   commands, or search for them directly by title or address.
@@ -372,16 +375,15 @@ Core ships this interface. It works before you build an app's own UI.
 - **Files** browses the same tree as `/files/`. An export can lag behind
   the live record. Opening a file goes to its read-only address.
 
-**Quick Open** (⌘K or Ctrl+K) focuses the same list you browse. Search by
+**Quick Open** (⌘K or Ctrl+K) opens a search dialog over the page. Search by
 name or description. Matches in the current folder or open collection come
 first. Type `>` for actions or `> tasks.` for one app's actions. Choosing an
-action opens its form. Only **Run** submits it.
+action opens its form. Submit it from the form or its review dialog.
 
-On a phone, **Quick Open** brings the list back. Searching, changing the filter
-and reopening the same form preserve your draft. Opening a different page
-discards unsubmitted input. The latest submission stays available above
-the list. Its time, progress and answer belong to the input sent when you
-pressed Run. You can keep editing while you wait. The console sends one
+Closing Quick Open or choosing the same form preserves your draft.
+Opening a different page discards unsubmitted input. The latest submission
+stays available at the foot of the sidebar. Its time, progress and answer
+belong to the input you sent. You can keep editing while you wait. The console sends one
 request at a time and never retries it automatically.
 
 | Route | What it answers |
@@ -1006,9 +1008,13 @@ a rule here in the same pull request as the code.
   collection adds its own links. Apps, Data, Actions and Files have permanent
   links, even in a new home with no shared collections. Only built pages
   have launch links in the console. Every app has an action list so it can
-  be used before its first build. Separate lists and palette commands disagreed about which descriptions
-  were searchable. Keep the picker mounted when the address changes and key
-  the detail by that address so moving the cursor cannot replace a draft.
+  be used before its first build. Quick Open and Actions use the same
+  matching rules. Key the page by its address and open the picker in a
+  separate dialog so searching cannot replace a draft.
+- **The home browser uses Product.** The shared sidebar, lists, dialog and
+  form controls get their spacing and states from `@epicenter/ui/product.css`.
+  Only collection names go into browser storage for favorites. Each tab
+  keeps its own directory filters in memory.
 - **In the home browser, dark controls keep a visible edge when empty.**
   An empty field and an unchecked choice can blend into the card behind
   them. Give them a full outline and mark the selected result in the list.
