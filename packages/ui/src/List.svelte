@@ -1,7 +1,7 @@
 <!--
 	A list of rows: a conversation list, a sidebar's navigation, a triage table.
 	Four mutually exclusive `variant`s:
-	- `'default'`: 40px+ rows in body text with optional detail underneath.
+	- `'default'`: Control-height rows in body text with optional detail underneath.
 	- `'grouped'`: stacked rows sharing a surface between list headings.
 	- `'nav'`: small-text navigation/menu rows (sidebars, popovers, command switchers).
 	- `'table'`: 1-line columnar rows with hairlines, dropping to stacked when narrow (or wrapping

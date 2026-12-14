@@ -905,8 +905,11 @@ merging a PR does not publish it.
 
   The switcher fills the height left by its inset. Give the options room
   for their labels as the outer control shrinks. Navigation rows use
-  their own minimum so wrapped text can grow. Table rows keep their
-  column layout. Use `gap-(--control-gap)` between adjacent controls.
+  their own minimum so wrapped text can grow. Table rows share that minimum
+  and cap their vertical padding at 6px. Standard rows and choice labels
+  use the control height and inset so text and ticks line up with fields.
+  A textarea starts at two lines plus those same insets.
+  Use `gap-(--control-gap)` between adjacent controls.
 
   | At a 16px root | Personal | Product |
   | --- | ---: | ---: |
@@ -915,5 +918,7 @@ merging a PR does not publish it.
   | Field and switcher option side padding | 14px | 12px |
   | Switcher inset | 4px | 2px |
   | Switcher option height | 32px | 28px |
-  | Navigation minimum height | 36px | 32px |
+  | Navigation and table minimum height | 36px | 32px |
+  | Row side padding | 12px | 10px |
+  | Standard row and choice label vertical inset | 8px | 4px |
   | Gap between controls | 8px | 6px |

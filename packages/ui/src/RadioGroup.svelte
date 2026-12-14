@@ -35,7 +35,7 @@
 	{...restProps}
 >
 	{#each options as option (option.value)}
-		<label class="type-body flex min-h-10 cursor-pointer items-start gap-2.5 py-2 [overflow-wrap:anywhere]" title={option.title}>
+		<label class="type-body flex min-h-(--control-height) cursor-pointer items-start gap-(--control-gap) py-(--control-inset) [overflow-wrap:anywhere]" title={option.title}>
 			<RadioGroup.Item
 				value={option.value}
 				class="tick relative m-0.5 flex size-5 shrink-0 items-center justify-center"

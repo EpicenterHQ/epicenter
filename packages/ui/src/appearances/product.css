@@ -1,6 +1,7 @@
 :root {
 	--radius: 0.5rem;
 	--control-height: 2rem;
+	--control-inset: 0.25rem;
 	--button-padding: 0.75rem;
 	--icon-gap: 0.375rem;
 	--control-gap: 0.375rem;
