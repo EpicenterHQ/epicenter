@@ -1,7 +1,23 @@
-/* Default. app.css loads these values for every app. */
 :root {
 	--radius: 1rem;
 	--control-height: 2.5rem;
+	--button-padding: 1rem;
+	--icon-gap: 0.375rem;
+	--control-gap: 0.5rem;
+	--action-gap: 0.25rem;
+	--field-padding: 0.875rem;
+	--field-padding-y: 0.25rem;
+	--select-end-padding: 0.625rem;
+	--groove-inset: 0.25rem;
+	--option-padding: 0.875rem;
+	--nav-height: 2.25rem;
+	--nav-padding-y: 0.5rem;
+	--row-padding: 0.75rem;
+	--sidebar-padding: 0.625rem;
+	--sidebar-padding-y: 0.875rem;
+	--toolbar-padding: 1rem;
+	--head-padding-y: 0.5rem;
+	--bar-padding-y: 0.75rem;
 	--control-radius: 9999px;
 	--control-weight: 600;
 	--control-fill: color-mix(in oklch, var(--foreground) 8%, transparent);
