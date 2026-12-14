@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { Button, Head, IconButton, Input, List, ListLabel, Row, Shortcut, State, createPicker, route, useKeyboard } from '@epicenter/ui';
+	import { Button, Disclosure, Head, IconButton, Input, List, ListLabel, Row, Shortcut, State, createPicker, route, useKeyboard } from '@epicenter/ui';
 	import { Blocks, Database, FileText, Folder, SquareTerminal } from '@lucide/svelte';
 	import { tick, untrack, type Snippet } from 'svelte';
-	import { discover, type Link } from './discovery.js';
+	import { discover, type Link, type Match } from './discovery.js';
 
 	let { links, detail = $bindable(), children }: {
 		links: Link[];
@@ -18,11 +18,13 @@
 		input?.select();
 	} });
 
-	const picker = createPicker({
-		results: query => discover(links, query),
+	const picker: ReturnType<typeof createPicker<Match>> = createPicker({
+		results: () => matches.filter(item => !item.folded),
 		onselect: item => follow(item),
 		preselect: (_, query) => query.trim() !== '',
 	});
+	const matches = $derived(discover(links, picker.query));
+	const developer = $derived(matches.filter(item => item.folded));
 	const icons = {
 		Apps: Blocks, 'Action lists': SquareTerminal, Actions: SquareTerminal,
 		Views: Blocks, Collections: Database, Files: Folder, Records: FileText,
@@ -57,6 +59,26 @@
 	});
 </script>
 
+{#snippet result(item: Match)}
+	{@const Icon = icons[item.group]}
+	{@const caption = item.detail ? item.detail + ' · ' + item.address : item.address}
+	<Row href={item.id} value={item.id} current={item.id === route.hash}
+		detail={caption ?? (item.related ? item.description : undefined)} onclick={event => follow(item, event)}>
+		{#snippet start()}
+			{#if item.icon}<img class="size-7 rounded-lg" alt="" src={item.icon} />
+			{:else}<Icon size={17} />{/if}
+		{/snippet}
+		{#if item.address}<span class="whitespace-normal">{item.title}</span>{:else}{item.title}{/if}
+		{#snippet end(props)}
+			{#if item.group === 'Apps'}
+				<IconButton {...props} label="Actions for {item.title}" onclick={() => filter('> ' + item.app + '.')}>
+					<SquareTerminal size={16} />
+				</IconButton>
+			{/if}
+		{/snippet}
+	</Row>
+{/snippet}
+
 <Head>
 	{#snippet title()}
 		<h1 class="app-name flex items-center gap-2"><span class="app-mark"></span>Epicenter</h1>
@@ -83,27 +105,21 @@
 	<List label="Quick Open" variant="nav" bind:cursor={picker.cursor}>
 		{#each picker.shown as item, i (item.id)}
 			{@const previous = picker.shown[i-1]}
-			{@const Icon = icons[item.group]}
 			{#if item.related ? !previous?.related : item.group !== previous?.group}
 				<ListLabel>{item.related ? 'Related matches' : item.group}</ListLabel>
 			{/if}
-			<Row href={item.id} value={item.id} current={item.id === route.hash}
-				detail={item.group === 'Actions' || item.related ? item.description : undefined} onclick={event => follow(item, event)}>
-				{#snippet start()}
-					{#if item.icon}<img class="size-7 rounded-lg" alt="" src={item.icon} />
-					{:else}<Icon size={17} />{/if}
-				{/snippet}
-				{item.title}
-				{#snippet end(props)}
-					{#if item.group === 'Apps'}
-						<IconButton {...props} label="Actions for {item.title}" onclick={() => filter('> ' + item.app + '.')}>
-							<SquareTerminal size={16} />
-						</IconButton>
-					{/if}
-				{/snippet}
-			</Row>
+			{@render result(item)}
 		{:else}
-			<State kind="empty">{picker.query ? 'No matches.' : 'No apps or collections yet.'}</State>
+			{#if !developer.length}<State kind="empty">{picker.query ? 'No matches.' : 'No apps or collections yet.'}</State>{/if}
 		{/each}
 	</List>
+	{#if developer.length}
+		{#key picker.query}
+			<Disclosure summary="Developer actions ({developer.length})" open={developer.some(item => item.id === route.hash)}>
+				<List label="Developer actions" variant="nav">
+					{#each developer as item (item.id)}{@render result(item)}{/each}
+				</List>
+			</Disclosure>
+		{/key}
+	{/if}
 </div>

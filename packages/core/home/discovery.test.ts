@@ -60,3 +60,70 @@ test('the open folder or collection comes before global matches, never in action
 	]);
 	expect(ids('', items)).not.toContain(file.id);
 });
+
+test('a full address scopes only actions, even without the action prefix', () => {
+	expect(ids('tasks.add')).toEqual(['#/actions/tasks/add']);
+});
+test('shared actions collapse after matching and keep the selected app address', () => {
+	const items = catalogLinks({
+		version: '1',
+		startedAt: '',
+		tiles: [],
+		collections: [],
+		apps: ['voice', 'chat', 'language'].map((name) => ({
+			name,
+			description: 'Speech',
+			actions: [{ name: 'transcribe', description: 'Speech', input }],
+		})),
+		presentation: {
+			'voice.transcribe': {
+				title: 'Transcribe locally',
+				detail: 'Parakeet',
+				shared: 'voice.transcribe',
+			},
+			'chat.transcribe': {
+				title: 'Transcribe locally',
+				detail: 'Parakeet',
+				shared: 'voice.transcribe',
+			},
+			'language.transcribe': { title: 'Transcribe Japanese', detail: 'Gemini' },
+		},
+	});
+	expect(ids('> transcribe', items)).toEqual([
+		'#/actions/language/transcribe',
+		'#/actions/voice/transcribe',
+	]);
+	expect(ids('Parakeet', items)).toEqual(['#/actions/voice/transcribe']);
+	expect(ids('chat.transcribe', items)).toEqual(['#/actions/chat/transcribe']);
+	expect(ids('> chat.', items)).toEqual(['#/actions/chat/transcribe']);
+});
+test('developer actions fold only when browsing and stay searchable by title or address', () => {
+	const items = catalogLinks({
+		version: '1',
+		startedAt: '',
+		tiles: [],
+		collections: [],
+		apps: [
+			{
+				name: 'tasks',
+				description: 'Work',
+				actions: [
+					{ name: 'materialize', description: 'Export', input },
+					{ name: 'check-send', description: 'Check', input },
+				],
+			},
+		],
+		presentation: {
+			'tasks.materialize': { title: 'Write files', developer: true },
+		},
+	});
+	for (const query of ['>', '> tasks.', 'tasks'])
+		expect(
+			discover(items, query)
+				.filter((m) => m.folded)
+				.map((m) => m.address),
+		).toEqual(['tasks.materialize']);
+	for (const query of ['write files', 'tasks.materialize', '> materialize'])
+		expect(discover(items, query)[0]?.folded).toBeFalsy();
+	expect(discover(items, 'check-send')[0]?.title).toBe('Check send');
+});

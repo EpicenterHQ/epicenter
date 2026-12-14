@@ -131,10 +131,19 @@
 						{#if app && action && parts.length === 2}
 							{@const name = app.name + '.' + action.name}
 							{@const here = last?.name === name}
-							{@const review = unchecked.has(name)}
+							{@const entry = catalogItems.find(item => item.address === name)}
+							{@const identity = entry?.shared ?? name}
+							{@const review = unchecked.has(identity)}
 							<div class="mx-auto grid max-w-xl grid-cols-1 gap-5">
+								{#if entry}
+									<div>
+										<h1 class="type-heading">{entry.title}</h1>
+										{#if entry.detail}<p class="type-meta">{entry.detail}</p>{/if}
+										{#if entry.developer}<p class="type-meta">Developer action</p>{/if}
+									</div>
+								{/if}
 								<Action app={app.name} {action} disabled={call.isPending || review}
-									run={body => runner.submit(app.name, action.name, body, call.mutate)} />
+									run={body => runner.submit(app.name, action.name, body, call.mutate, identity)} />
 								{#if call.isPending && last && !here}
 									<State kind="loading">Waiting for {last.name} to finish.</State>
 								{/if}
@@ -145,9 +154,9 @@
 										{/if}
 										{#if review}
 											<State kind="warning" title="Outcome unknown">
-												{name} may still finish. Check what changed before running it again.
+												The previous request may still finish. Check what changed before running it again.
 												{#snippet action()}
-													<Button onclick={() => unchecked.delete(name)}>I checked the outcome</Button>
+													<Button onclick={() => unchecked.delete(identity)}>I checked the outcome</Button>
 												{/snippet}
 											</State>
 										{:else if call.isPending && last}

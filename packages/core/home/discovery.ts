@@ -12,6 +12,10 @@ export type Link = {
 		| 'Records'
 		| 'Views';
 	description?: string;
+	address?: string;
+	detail?: string;
+	shared?: string;
+	developer?: boolean;
 	app?: string;
 	icon?: string;
 };
@@ -40,10 +44,17 @@ export function catalogLinks(home: Catalog): Link[] {
 			icon: tile?.icon,
 		});
 		for (const action of app.actions) {
+			const address = `${app.name}.${action.name}`;
+			const hints = home.presentation?.[address];
+			const words = action.name.replaceAll('-', ' ');
 			links.push({
 				id: `${path}/${action.name}`,
 				group: 'Actions',
-				title: `${app.name}.${action.name}`,
+				address,
+				title: hints?.title ?? words.charAt(0).toUpperCase() + words.slice(1),
+				detail: hints?.detail,
+				shared: hints?.shared,
+				developer: hints?.developer,
 				app: app.name,
 				description: action.description,
 			});
@@ -61,27 +72,25 @@ export function catalogLinks(home: Catalog): Link[] {
 	return links.sort(
 		(a, b) =>
 			order.indexOf(a.group) - order.indexOf(b.group) ||
-			a.title.localeCompare(b.title),
+			a.title.localeCompare(b.title) ||
+			a.id.localeCompare(b.id),
 	);
 }
 
-export function discover(
-	links: readonly Link[],
-	query: string,
-): (Link & { related?: boolean })[] {
+export type Match = Link & { related?: boolean; folded?: boolean };
+
+export function discover(links: readonly Link[], query: string): Match[] {
 	const onlyActions = query.trimStart().startsWith('>');
 	const term = query.trim().replace(/^>/, '').trim().toLowerCase();
 	const words = term.split(/\s+/);
 	// The app filter must never return another app whose name ends the same way.
-	const scope = onlyActions
-		? /^([a-z][a-z0-9-]*)\./.exec(term)?.[1]
-		: undefined;
-	const direct: Link[] = [];
-	const related: (Link & { related: true })[] = [];
+	const scope = /^([a-z][a-z0-9-]*)\./.exec(term)?.[1];
+	const direct: Match[] = [];
+	const related: Match[] = [];
 	for (const link of links) {
 		const action = link.group === 'Actions';
 		if (onlyActions && !action) continue;
-		if (scope && scope !== link.app) continue;
+		if (action && scope && scope !== link.app) continue;
 		if (
 			!term &&
 			!onlyActions &&
@@ -91,14 +100,29 @@ export function discover(
 				link.group === 'Files')
 		)
 			continue;
-		const name = `${link.title} ${link.app ?? ''}`.toLowerCase();
+		const name =
+			`${link.title} ${link.address ?? ''} ${link.app ?? ''} ${link.detail ?? ''}`.toLowerCase();
 		if (words.every((word) => name.includes(word))) {
-			direct.push(link);
+			const browsing = !term || term === link.app || term === `${link.app}.`;
+			direct.push(
+				link.developer && browsing ? { ...link, folded: true } : link,
+			);
 		} else if (term.length >= 3 && !term.includes('.') && link.description) {
 			const text = `${name} ${link.description.toLowerCase()}`;
 			if (words.every((word) => text.includes(word)))
 				related.push({ ...link, related: true });
 		}
 	}
-	return [...direct, ...related];
+	// Match first so typing an app name or a full address retains that route.
+	// For an unqualified search prefer the first mount over its aliases.
+	const matches = [...direct, ...related];
+	const present = new Set(matches.map((item) => item.address));
+	const seen = new Set<string>();
+	return matches.filter((item) => {
+		if (!item.shared) return true;
+		if (present.has(item.shared)) return item.shared === item.address;
+		if (seen.has(item.shared)) return false;
+		seen.add(item.shared);
+		return true;
+	});
 }

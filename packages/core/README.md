@@ -353,7 +353,13 @@ Core ships this interface. It works before you build an app's own UI.
   fields and a read-only `list()` returning one Result per record. To show
   live records, supply a reader of the live store. Opening a collection
   loads its whole list. Use Refresh to see changes.
-- **Actions** shows what an app can do. Choose an action, fill in the
+- **Actions** shows what an app can do. Type `>` for all actions or
+  `> tasks.` for one app. Expand **Developer actions** for maintenance
+  commands, or search for them directly by title or address.
+  To label a command, pass `console: { title: 'Add task' }` to `defineAction`.
+  Add `detail` to distinguish providers or `developer: true` for maintenance.
+  When multiple apps share the very same action, set `shared: true` to
+  show it once in global results. Choose an action, fill in the
   required fields and check the optional ones you want to send. Use JSON
   for nested values. Only **Run** sends the request. **Stop waiting** ends
   the connection. The action may still finish. If the outcome is unknown,
@@ -976,10 +982,16 @@ a rule here in the same pull request as the code.
 - **An interrupted request has an unknown outcome.** An HTTP reply can
   contain a refusal, an exception or an action's own error. Keep those
   separate from losing the answer. For a lost answer, remember just the
-  action address until the user acknowledges checking it or reloads the page.
+  action identity until the user acknowledges checking it or reloads the page.
   Checking via another action must leave the reminder in place. The catalog
   cannot tell which actions are safe to repeat. The reminder applies to all
   actions and makes no guarantee about other tabs or clients.
+- **Only the console groups actions.** Its catalog carries optional labels
+  separately from the callable addresses. A shared definition keeps its
+  identity across mounts. Use its first address for global results and the
+  interrupted-request reminder. Match before grouping so an app filter or
+  bookmark opens and calls the requested address. Identical descriptions,
+  schemas or labels can belong to actions with different state or providers.
 - **The home browser searches the same links it displays.** One catalog
   gives each app, collection and action a stable address. The open folder or
   collection adds its own links. An app's action list is a filter over those
