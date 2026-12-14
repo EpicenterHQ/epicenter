@@ -1,10 +1,11 @@
 import type { TSchema } from 'typebox';
-import type { Listing } from '../src/call.js';
+import type { ConsoleEntry, Listing } from '../src/call.js';
 import type { Collection } from '../src/epicenter.js';
 import { isPlainObject } from '../src/json.js';
 import { uploadOf } from '../src/upload.js';
 
 export type Catalog = Listing & {
+	presentation?: Record<string, ConsoleEntry>;
 	tiles: { app: string; name: string; icon?: string }[];
 	collections: { name: string; description: string; fields: string[] }[];
 };

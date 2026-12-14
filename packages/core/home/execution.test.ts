@@ -9,11 +9,21 @@ function consoleTab() {
 	const updates: unknown[] = [];
 	const runner = execution(client, unchecked, (value) => updates.push(value));
 	const observer = new MutationObserver(client, runner.options);
-	function submit(action = 'add', body: string | FormData = '{}') {
+	function submit(
+		action = 'add',
+		body: string | FormData = '{}',
+		identity?: string,
+	) {
 		let result: Promise<unknown> | undefined;
-		runner.submit('tasks', action, body, (request) => {
-			result = observer.mutate(request);
-		});
+		runner.submit(
+			'tasks',
+			action,
+			body,
+			(request) => {
+				result = observer.mutate(request);
+			},
+			identity,
+		);
 		return result;
 	}
 	return { submit, unchecked, updates, observer };
@@ -100,5 +110,16 @@ test('Stop waiting aborts only the submitted upload and never retries it', async
 	expect(send.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
 	await expect(result).rejects.toMatchObject({ name: 'Unreachable' });
 	expect(unchecked.has('tasks.upload')).toBe(true);
+	expect(send).toHaveBeenCalledTimes(1);
+});
+
+test('an interrupted shared action requires review through every alias', async () => {
+	using send = spyOn(globalThis, 'fetch').mockResolvedValue(new Response(''));
+	const { submit, unchecked } = consoleTab();
+	await expect(
+		submit('transcribe', '{}', 'voice.transcribe'),
+	).rejects.toBeDefined();
+	expect([...unchecked]).toEqual(['voice.transcribe']);
+	expect(submit('alias', '{}', 'voice.transcribe')).toBeUndefined();
 	expect(send).toHaveBeenCalledTimes(1);
 });

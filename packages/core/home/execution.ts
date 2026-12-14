@@ -28,7 +28,7 @@ export function execution(
 		retry: false,
 		mutationFn: (request: Submission) => request.send(progress),
 		onError(error, request) {
-			if (error.name === 'Unreachable') unchecked.add(request.name);
+			if (error.name === 'Unreachable') unchecked.add(request.identity);
 		},
 		onSettled() {
 			progress(undefined);
@@ -40,11 +40,12 @@ export function execution(
 		action: string,
 		body: string | FormData,
 		mutate: (request: Submission) => void,
+		identity = `${app}.${action}`,
 	) {
 		// The cache marks a mutation pending synchronously. Svelte receives the
 		// notification later, so a disabled button alone can miss a double click.
-		if (client.isMutating() || unchecked.has(`${app}.${action}`)) return;
-		mutate(new Submission(app, action, body));
+		if (client.isMutating() || unchecked.has(identity)) return;
+		mutate(new Submission(app, action, body, identity));
 	}
 	return { options, submit };
 }
@@ -58,6 +59,7 @@ class Submission {
 		readonly app: string,
 		readonly action: string,
 		body: string | FormData,
+		readonly identity: string,
 	) {
 		this.name = `${app}.${action}`;
 		this.#body = body;

@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { Button, Head, List, Panes, Row, State, route } from '@epicenter/ui';
+	import { Button, Disclosure, Head, List, Panes, Row, State, route } from '@epicenter/ui';
 	import { MutationCache, QueryClient, createQuery, createMutation } from '@tanstack/svelte-query';
 	import { Blocks, Database, Folder, FileText, SquareTerminal } from '@lucide/svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { execution, failureTitle } from './execution.js';
 	import Action from './Action.svelte';
 	import Discovery from './Discovery.svelte';
-	import { catalogLinks, type AppLink, type Link, views } from './discovery.js';
+	import { catalogLinks, discover, type AppLink, type Link, views } from './discovery.js';
 	import Records from './Records.svelte';
 	import { filePath, read, type Catalog, type Entry, type Rows } from './model.js';
 
@@ -141,10 +141,19 @@
 						{#if app && action && parts.length === 2}
 							{@const name = app.name + '.' + action.name}
 							{@const here = last?.name === name}
-							{@const review = unchecked.has(name)}
+							{@const entry = catalogItems.find(item => item.address === name)}
+							{@const identity = entry?.shared ?? name}
+							{@const review = unchecked.has(identity)}
 							<div class="mx-auto grid max-w-xl grid-cols-1 gap-5">
+								{#if entry}
+									<div>
+										<h1 class="type-heading">{entry.title}</h1>
+										{#if entry.detail}<p class="type-meta">{entry.detail}</p>{/if}
+										{#if entry.developer}<p class="type-meta">Developer action</p>{/if}
+									</div>
+								{/if}
 								<Action app={app.name} {action} disabled={call.isPending || review}
-									run={body => runner.submit(app.name, action.name, body, call.mutate)} />
+									run={body => runner.submit(app.name, action.name, body, call.mutate, identity)} />
 								{#if call.isPending && last && !here}
 									<State kind="loading">Waiting for {last.name} to finish.</State>
 								{/if}
@@ -155,9 +164,9 @@
 										{/if}
 										{#if review}
 											<State kind="warning" title="Outcome unknown">
-												{name} may still finish. Check what changed before running it again.
+												The previous request may still finish. Check what changed before running it again.
 												{#snippet action()}
-													<Button onclick={() => unchecked.delete(name)}>I checked the outcome</Button>
+													<Button onclick={() => unchecked.delete(identity)}>I checked the outcome</Button>
 												{/snippet}
 											</State>
 										{:else if call.isPending && last}
@@ -209,11 +218,25 @@
 					{:else if view === 'actions'}
 						{#if app}
 							<p class="mb-5 text-sm">{app.description}</p>
-							<List variant="grouped" label="Actions in {app.name}">
-								{#each app.actions as item}
-									<Row href={route.href('actions',app.name,item.name)} detail={item.description}>{item.name}</Row>
-								{:else}<State kind="empty">This app has no actions.</State>{/each}
-							</List>
+							{@const choices = discover(catalogItems, '> ' + app.name + '.')}
+							{@const developer = choices.filter(item => item.folded)}
+							{#snippet actions(items: Link[], label: string)}
+								<List variant="grouped" {label}>
+									{#each items as item}
+										<Row href={item.id} detail={item.detail ?? item.description}>{item.title}</Row>
+									{/each}
+								</List>
+							{/snippet}
+							{#if !choices.length}
+								<State kind="empty">This app has no actions.</State>
+							{:else if choices.length > developer.length}
+								{@render actions(choices.filter(item => !item.folded), 'Actions in ' + app.name)}
+							{/if}
+							{#if developer.length}
+								<Disclosure summary="Developer actions ({developer.length})">
+									{@render actions(developer, 'Developer actions')}
+								</Disclosure>
+							{/if}
 						{:else}
 							<List variant="grouped" label="Actions by app">
 								{#each home.apps as item}

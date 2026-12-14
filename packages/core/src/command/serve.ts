@@ -58,6 +58,7 @@ import packageJson from '../../package.json' with { type: 'json' };
 import type { Answer } from '../answer.js';
 import { ActionError } from '../answer.js';
 import {
+	type ConsoleEntry,
 	HOME_HEADER,
 	type Listing,
 	type Restart,
@@ -452,6 +453,27 @@ function tilesFor(apps: Program['apps'], home: string) {
 	);
 }
 
+function presentation(apps: Program['apps']) {
+	const entries: Record<string, ConsoleEntry> = Object.create(null);
+	const first = new Map<object, string>();
+	for (const [app, { actions }] of Object.entries(apps)) {
+		for (const [action, { run }] of Object.entries(actions)) {
+			const options = run.console;
+			if (!options) continue;
+			const address = `${app}.${action}`;
+			if (options.shared && !first.has(options)) first.set(options, address);
+			const { title, detail, developer } = options;
+			entries[address] = {
+				title,
+				detail,
+				developer,
+				shared: first.get(options),
+			};
+		}
+	}
+	return entries;
+}
+
 // Both source tests and the installed command read the bundle shipped by core.
 // A dot in home.ui keeps this address outside every app's namespace.
 async function homePage(
@@ -474,7 +496,15 @@ async function homePage(
 		const tiles = (await tilesFor(program.apps, folder)).filter(
 			(tile) => !tile.unbuilt,
 		);
-		return Response.json({ ...listing, tiles, collections }, { headers });
+		return Response.json(
+			{
+				...listing,
+				presentation: presentation(program.apps),
+				tiles,
+				collections,
+			},
+			{ headers },
+		);
 	}
 	if (path.startsWith('folders/') && path.endsWith('/'))
 		return (

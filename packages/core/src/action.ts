@@ -68,6 +68,17 @@ export type CallOptions<U> = {
 	signal?: AbortSignal;
 };
 
+type ConsoleOptions = {
+	/** Short name for a person choosing an action. */
+	title?: string;
+	/** A distinction to show before opening the form, such as the audio provider. */
+	detail?: string;
+	/** Put this action under Developer actions when browsing. */
+	developer?: boolean;
+	/** List repeated mounts of this exact definition once in broad searches. */
+	shared?: boolean;
+};
+
 /**
  * An action: a function of its input that carries its description and its
  * input as one JSON Schema object. `U` is what it reports through `update`,
@@ -79,6 +90,7 @@ export type Action<In = any, Out = unknown, U = any> = ((
 	options?: CallOptions<U>,
 ) => Promise<Awaited<Out>>) & {
 	readonly description: string;
+	readonly console?: ConsoleOptions;
 	/**
 	 * Every field as one JSON Schema object: `required` lists the keys a
 	 * caller must give, `[]` when none is, and other keys are refused.
@@ -139,6 +151,7 @@ type ActionDef<
 > = {
 	/** What the action does, in a sentence a person or an agent reads before calling it. */
 	readonly description: string;
+	readonly console?: ConsoleOptions;
 	/** Each key the action takes, as a field: `{ word: field.text() }`, `{}` for none. */
 	readonly input: I;
 	/**
@@ -188,7 +201,10 @@ export function defineAction(
 			},
 			options?.signal ?? new AbortController().signal,
 		);
+	// Each definition gets a distinct identity even if two factories reuse
+	// the same options. Mounting a definition preserves that identity.
 	return Object.assign(action, {
+		...(def.console && { console: Object.freeze({ ...def.console }) }),
 		description,
 		input: objectSchema(def.input),
 		mcp,

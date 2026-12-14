@@ -19,7 +19,7 @@ import { Err, Ok } from 'wellcrafted/result';
 import { defineAction, type Update } from '../action.js';
 import { postAction } from '../call.js';
 import { defineData } from '../data.js';
-import { defineEpicenter } from '../epicenter.js';
+import { defineEpicenter, mount } from '../epicenter.js';
 import { field } from '../field.js';
 import { programOf } from './program.js';
 import { createHandler, serveHome } from './serve.js';
@@ -1146,4 +1146,43 @@ test('the browser lists folders under the file rules and never serves their byte
 		expect(missing.status).toBe(404);
 		expect(missing.headers.get('content-security-policy')).toBe('sandbox');
 	}
+});
+
+test('only console discovery groups explicit mounts of one definition, never lookalikes', async () => {
+	const folder = await mkdtemp(join(tmpdir(), 'epicenter-browser-'));
+	homes.push(folder);
+	const hints = { title: 'Transcribe', shared: true };
+	const make = () =>
+		defineAction({
+			description: 'Speech',
+			console: hints,
+			input: {},
+			run: () => Ok(null),
+		});
+	const shared = make();
+	const apps = mount({
+		one: (name) => ({ description: name, actions: { transcribe: shared } }),
+		two: (name) => ({ description: name, actions: { transcribe: shared } }),
+		three: (name) => ({ description: name, actions: { transcribe: make() } }),
+	});
+	const program = programOf(defineEpicenter({ apps }), folder);
+	const serve = createHandler({ folder, port: 4747 }, program);
+	const request = (path: string) =>
+		serve(
+			new Request(`http://127.0.0.1:4747/${path}`, {
+				headers: { host: '127.0.0.1:4747' },
+			}),
+		);
+	expect(
+		await (await request('apps/home.ui/catalog.json')).json(),
+	).toMatchObject({
+		presentation: {
+			'one.transcribe': { title: 'Transcribe', shared: 'one.transcribe' },
+			'two.transcribe': { title: 'Transcribe', shared: 'one.transcribe' },
+			'three.transcribe': { title: 'Transcribe', shared: 'three.transcribe' },
+		},
+	});
+	const listing = await (await request('actions/')).json();
+	expect(listing).not.toHaveProperty('presentation');
+	expect(listing).toHaveProperty('apps.length', 3);
 });
