@@ -167,6 +167,12 @@ package under the [release rules](../core/README.md#releases).
 
 ## Decisions
 
+- **Reply keeps progress in the primary button.** A `pendingLabel` names
+  the work and blocks submission without dropping focus. A caller with
+  only explicit actions, such as playing or transcribing a retained clip,
+  passes `sendLabel={null}` so Enter in the editor cannot trigger one of
+  them. A disabled Send beside those actions would invite a second send.
+
 - A list reserves a trailing icon column when a row or heading actually
   shows an action. An empty snippet alone takes no space. A missing action
   between populated ones reserves the same width as the button and hit area.

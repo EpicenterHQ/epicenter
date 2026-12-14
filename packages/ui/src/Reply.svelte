@@ -24,7 +24,7 @@
 	import { useKeyboard } from './keyboard.svelte.js';
 	import Tag from './Tag.svelte';
 
-	let { value = $bindable(''), chips = [], digitPrefix = '', sending = false, disabled = false, readonly = false, label, placeholder, sendLabel = 'Send', sendShortcut, sendable, onpick, onsend, tools, actions, ref = $bindable(null) }: {
+	let { value = $bindable(''), chips = [], digitPrefix = '', sending = false, pendingLabel, disabled = false, readonly = false, label, placeholder, sendLabel = 'Send', sendShortcut, sendable, onpick, onsend, tools, actions, ref = $bindable(null) }: {
 		value?: string;
 		chips?: readonly ReplyChip[];
 		digitPrefix?: '' | 'r ';
@@ -32,14 +32,16 @@
 		onpick?: (text: string) => void;
 		/** A send is on its way: Send waits, and says so. */
 		sending?: boolean;
+		/** Work in the primary button that blocks submission, such as "Transcribing…". */
+		pendingLabel?: string;
 		disabled?: boolean;
 		/** The words stay on show but cannot change, such as while a recording runs. */
 		readonly?: boolean;
 		/** The box's accessible name, and its placeholder unless `placeholder` is given. */
 		label: string;
 		placeholder?: string;
-		/** Send's words, such as "Stop & send" while a recording runs. */
-		sendLabel?: string;
+		/** Send's words, such as "Stop & send" while a recording runs. Pass null for actions without submission. */
+		sendLabel?: string | null;
 		/** An additional key the caller handles, such as `Space` for recording. Shown instead of the platform's modifier+Enter hint. */
 		sendShortcut?: string;
 		/** Whether Send works, when something other than the words decides it, such as a recording or files. */
@@ -57,7 +59,8 @@
 	// Modifier+Enter remains available when the caller advertises an additional page shortcut.
 	const sendKey = formatShortcut('mod+enter');
 	const prepared = $derived(chips.map((chip) => (typeof chip === 'string' ? { text: chip } : chip)));
-	const canSend = $derived(!disabled && !sending && (sendable ?? value.trim() !== ''));
+	const pending = $derived(pendingLabel ?? (sending ? 'Sending…' : undefined));
+	const canSend = $derived(sendLabel !== null && !disabled && pending === undefined && (sendable ?? value.trim() !== ''));
 
 	let primary = $state<HTMLElement | null>(null);
 
@@ -130,16 +133,18 @@
 			{@render tools?.()}
 			<div class="reply-actions">
 				{@render actions?.()}
-				<Button bind:ref={primary} variant="primary" type="submit"
-					onkeydown={(event) => {
-						// Holding Enter through a change from Record to Stop must not press Stop.
-						if (event.key === 'Enter' && event.repeat) event.preventDefault();
-					}}
-					disabled={!canSend} pending={sending} aria-keyshortcuts="Meta+Enter Control+Enter{sendShortcut ? ` ${sendShortcut}` : ''}"
-					title="{sendLabel} ({sendShortcut ? `${sendShortcut}, ` : ''}{desktopTyping.current && !readonly ? 'Enter in the box, ' : ''}{sendKey})">
-					{sending ? 'Sending…' : sendLabel}
-					{#if !sending}<Shortcut keys={sendShortcut ?? 'mod+enter'} />{/if}
-				</Button>
+				{#if sendLabel !== null}
+					<Button bind:ref={primary} variant="primary" type="submit"
+						onkeydown={(event) => {
+							// Holding Enter through a change from Record to Stop must not press Stop.
+							if (event.key === 'Enter' && event.repeat) event.preventDefault();
+						}}
+						disabled={!canSend && pending === undefined} pending={pending !== undefined} aria-keyshortcuts="Meta+Enter Control+Enter{sendShortcut ? ` ${sendShortcut}` : ''}"
+						title={pending ?? `${sendLabel} (${sendShortcut ? `${sendShortcut}, ` : ''}${desktopTyping.current && !readonly ? 'Enter in the box, ' : ''}${sendKey})`}>
+						{pending ?? sendLabel}
+						{#if pending === undefined}<Shortcut keys={sendShortcut ?? 'mod+enter'} />{/if}
+					</Button>
+				{/if}
 			</div>
 		</div>
 	</div>
