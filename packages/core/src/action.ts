@@ -46,6 +46,10 @@ import type { Result } from 'wellcrafted/result';
 import type { PublicError } from './answer.js';
 import { type ObjectSchema, objectSchema } from './field.js';
 
+/** Callers can omit input when every field is optional. */
+export type InputArgs<I> =
+	Record<string, never> extends I ? [input?: I] : [input: I];
+
 /** An action's input as an app writes it: a record of fields. */
 export type Input = Record<string, TSchema>;
 

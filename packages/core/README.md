@@ -498,26 +498,30 @@ the book or remove the reference.
 
 ## Scheduled actions
 
-Use the app key once. Mount the apps that supply actions first, then
-extend that map when another app needs those actions during construction.
+When an app needs its own name, pass a function. `mount` calls it once
+with the map key. Apps that already have everything they need can be
+passed directly. Extend the map when a later app needs a mounted action.
 
 ```ts
 import { defineEpicenter, mount, schedule } from '@epicenter/core';
 
-const sources = mount({ flights: flights(data) });
-const apps = mount(sources, {
-  trips: trips({ search: sources.flights.actions.search }),
+const travel = mount({
+  flights: name => flights(data, state(name)),
+});
+const apps = mount(travel, {
+  trips: trips({ search: travel.flights.actions.search }),
 });
 
 export default defineEpicenter({
   apps,
   schedules: {
-    'morning-flights': schedule('0 8 * * *', apps.flights.actions.daily, {}),
+    'morning-flights': schedule('0 8 * * *', apps.flights.actions.daily),
   },
 });
 ```
 
-The action determines the input type. The home checks that the scheduled
+The action determines the input type. When it has no required fields,
+you can omit the input and Core supplies `{}`. The home checks that the scheduled
 function is the same one under that address, including on copies with jobs
 disabled. Earlier `{ cron, action: ['flights', 'daily'], input: {} }`
 declarations continue to resolve by name.
@@ -601,7 +605,10 @@ a rule here in the same pull request as the code.
 
 - **App keys name mounted actions.** Mounting a map gives every action
   its immutable browser key. Extending that map preserves existing functions
-  and refuses duplicate names. Bots needs names while the home is still
+  and refuses duplicate names. A factory receives the same key so its
+  state folder and address can share a name without repeating it. The home
+  chooses the folder. An app with an independent storage name can keep it
+  when its public address changes. Bots needs names while the home is still
   being constructed. A lookup after registration would require another
   initialization step. Each mount wraps its own callables so the same
   definition can run under two names.

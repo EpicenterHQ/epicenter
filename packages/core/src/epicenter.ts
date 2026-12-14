@@ -14,7 +14,7 @@
  * (`flights_daily`) and the route (`/actions/flights/daily`).
  */
 import type { HTMLBundle } from 'bun';
-import type { Action } from './action.js';
+import type { Action, InputArgs } from './action.js';
 import type { Installation } from './installation.js';
 import { isName } from './name.js';
 
@@ -38,12 +38,15 @@ export type App = {
 	readonly ui?: HTMLBundle;
 };
 
+type Definition<Name extends string, A extends App> = A | ((name: Name) => A);
+
 function mountApp<const TName extends string, TApp extends App>(
 	name: TName,
-	app: TApp,
+	definition: Definition<TName, TApp>,
 ) {
 	if (name === 'then' || !isName(name))
 		throw new Error(`Invalid app name: ${name}`);
+	const app = 'actions' in definition ? definition : definition(name);
 	const actions = Object.fromEntries(
 		Object.entries(app.actions).map(([key, action]) => {
 			if (key === 'then' || !isName(key))
@@ -63,30 +66,42 @@ function mountApp<const TName extends string, TApp extends App>(
 }
 
 type Apps = Record<string, App>;
+type Definitions<T extends Apps, Taken = never> = {
+	[K in keyof T]: K extends Taken ? never : Definition<K & string, T[K]>;
+};
 type Mounted<TApps extends Apps> = {
 	[K in keyof TApps & string]: ReturnType<typeof mountApp<K, TApps[K]>>;
 };
 
 /** Mount a group by its keys, optionally extending a previously mounted group.
+ * A factory receives its own key once, when its app is mounted.
  * The first group's callables keep their identity. No group can replace a name.
  */
 export function mount<const TApps extends Apps>(apps: TApps): Mounted<TApps>;
+export function mount<const TApps extends Apps>(
+	apps: Definitions<TApps>,
+): Mounted<TApps>;
 export function mount<
 	const TBase extends Mounted<Apps>,
 	const TMore extends Apps,
->(
-	base: TBase,
-	more: TMore & { [K in keyof TBase]?: never },
-): TBase & Mounted<TMore>;
+>(base: TBase, more: Definitions<TMore, keyof TBase>): TBase & Mounted<TMore>;
 /** Mount a single app when its address is supplied separately. */
 export function mount<const TName extends string, TApp extends App>(
 	name: TName,
 	app: TApp,
 ): ReturnType<typeof mountApp<TName, TApp>>;
-export function mount(first: string | Apps, second?: App | Apps) {
-	if (typeof first === 'string') return mountApp(first, second as App);
+export function mount<const TName extends string, TApp extends App>(
+	name: TName,
+	create: (name: TName) => TApp,
+): ReturnType<typeof mountApp<TName, TApp>>;
+export function mount(
+	first: string | Definitions<Apps>,
+	second?: Definition<string, App> | Definitions<Apps>,
+) {
+	if (typeof first === 'string')
+		return mountApp(first, second as Definition<string, App>);
 	const base = second ? first : {};
-	const group = (second ?? first) as Apps;
+	const group = (second ?? first) as Definitions<Apps>;
 	return {
 		...base,
 		...Object.fromEntries(
@@ -107,7 +122,9 @@ type ScheduledInput<TInput> = keyof TInput extends never
 export function schedule<const TKey extends readonly [string, string], TInput>(
 	cron: string,
 	action: Action<TInput> & { readonly key: TKey },
-	input: ScheduledInput<NoInfer<TInput>>,
+	...[input = {} as ScheduledInput<TInput>]: InputArgs<
+		ScheduledInput<NoInfer<TInput>>
+	>
 ) {
 	return { cron, action: action.key, input, target: action };
 }
