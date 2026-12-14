@@ -356,7 +356,9 @@ Core ships this interface. It works before you build an app's own UI.
 - **Actions** shows what an app can do. Choose an action, fill in the
   required fields and check the optional ones you want to send. Use JSON
   for nested values. Only **Run** sends the request. **Stop waiting** ends
-  the connection. Check what happened before running the action again.
+  the connection. The action may still finish. If the outcome is unknown,
+  check what happened in the app or with another action. **I checked the
+  outcome** enables Run again without submitting anything.
 - **Files** browses the same tree as `/files/`. An export can lag behind
   the live record. Opening a file goes to its read-only address.
 
@@ -367,7 +369,10 @@ action opens its form. Only **Run** submits it.
 
 On a phone, **Results** brings the list back. Searching, changing the filter
 and reopening the same form preserve your draft. Opening a different page
-discards unsubmitted input. A submitted call stays available above the list.
+discards unsubmitted input. The latest submission stays available above
+the list. Its time, progress and answer belong to the input sent when you
+pressed Run. You can keep editing while you wait. The console sends one
+request at a time and never retries it automatically.
 
 | Route | What it answers |
 | --- | --- |
@@ -961,6 +966,20 @@ a rule here in the same pull request as the code.
   Refused: requiring `application/json` on calls, which the `Origin` guard
   already makes redundant (a form from another site carries its origin, and
   a sandboxed page carries `null`).
+- **One submission belongs to the open console tab.** The form sends its
+  address and encoded body together. The mutation owns the request and its
+  answer across navigation. Check the mutation cache at submission time
+  because the button can receive a second click before it redraws. Release
+  the body on dispatch so retaining the answer does not retain uploads.
+  The console refreshes active folders and records when a call settles.
+  Keep the catalog fixed for the page, since serve loads the program at startup.
+- **An interrupted request has an unknown outcome.** An HTTP reply can
+  contain a refusal, an exception or an action's own error. Keep those
+  separate from losing the answer. For a lost answer, remember just the
+  action address until the user acknowledges checking it or reloads the page.
+  Checking via another action must leave the reminder in place. The catalog
+  cannot tell which actions are safe to repeat. The reminder applies to all
+  actions and makes no guarantee about other tabs or clients.
 - **The home browser searches the same links it displays.** One catalog
   gives each app, collection and action a stable address. The open folder or
   collection adds its own links. An app's action list is a filter over those
