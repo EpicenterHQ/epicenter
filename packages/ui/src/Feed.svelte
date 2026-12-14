@@ -10,7 +10,7 @@
 	import { createCursor } from './cursor.svelte.js';
 	import { feedContextKey } from './feed-context.js';
 	import { useKeyboard } from './keyboard.svelte.js';
-	import { collectionOwnsNavigation } from './list-navigation.js';
+	import { collectionOwnsNavigation, movementLabel } from './list-navigation.js';
 
 	let { label, more, cursor = $bindable(), children }: {
 		/** The feed's name to a screen reader. */
@@ -71,9 +71,7 @@
 			j: (event) => feed && collectionOwnsNavigation(feed, event.target) ? movePost(1) : false,
 			k: (event) => feed && collectionOwnsNavigation(feed, event.target) ? movePost(-1) : false,
 		},
-		{ lane: 'collection', describe: key => feed && collectionOwnsNavigation(feed, document.activeElement)
-			? ({ j: 'Next item', k: 'Previous item', 'g g': 'First item', 'Shift+G': 'Last item' } as Record<string, string>)[key]
-			: undefined },
+		{ lane: 'collection', describe: key => movementLabel(feed, key) },
 	);
 
 	function onPostLink(event: KeyboardEvent) {
