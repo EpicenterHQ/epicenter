@@ -54,12 +54,13 @@ export function filesIn(folder: string) {
  * `.gitignore` says, and with `tmp/` for writes in progress.
  */
 export function prepareEpicenter(home: string) {
-	const paths = epicenterPaths(home);
-	mkdirSync(paths.tmp, { recursive: true });
-	chmodSync(paths.root, 0o700);
-	const ignore = join(paths.root, '.gitignore');
+	const { root } = epicenterPaths(home);
+	const tmp = join(root, 'tmp');
+	mkdirSync(tmp, { recursive: true });
+	chmodSync(root, 0o700);
+	const ignore = join(root, '.gitignore');
 	if (!existsSync(ignore)) writeFileSync(ignore, '*\n');
-	return paths;
+	return { root, tmp };
 }
 
 /**

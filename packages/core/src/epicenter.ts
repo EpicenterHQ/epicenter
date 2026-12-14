@@ -143,7 +143,7 @@ export type Collection = DataDef & {
 };
 
 /** The mode selected by the launcher for serve, check or build. */
-export type Runtime = { hosting: boolean };
+export type Runtime = { readonly hosting: boolean };
 
 /** A home's program: its apps and scheduled calls, by name. */
 export type Epicenter<TApps extends Record<string, App> = Record<string, App>> =

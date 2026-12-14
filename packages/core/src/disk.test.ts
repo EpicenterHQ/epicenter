@@ -22,7 +22,9 @@ test('.epicenter is private and ignored by Git, and repairs an older one', async
 	const home = await tempFolder();
 	mkdirSync(join(home, '.epicenter'));
 	chmodSync(join(home, '.epicenter'), 0o755);
-	prepareEpicenter(home);
+	const { tmp } = prepareEpicenter(home);
+	expect(tmp).toBe(join(home, '.epicenter', 'tmp'));
+	expect(statSync(tmp).isDirectory()).toBe(true);
 	expect(statSync(join(home, '.epicenter')).mode & 0o777).toBe(0o700);
 	expect(await readFile(join(home, '.epicenter/.gitignore'), 'utf8')).toBe(
 		'*\n',
@@ -64,9 +66,8 @@ test('installation paths resolve from the supplied home without creating it', as
 	const paths: EpicenterPaths = epicenterPaths(relative(process.cwd(), home));
 	const root = join(home, '.epicenter');
 	expect(paths.root).toBe(root);
-	expect(paths.tmp).toBe(join(root, 'tmp'));
 	expect(paths.app('mail-2')).toBe(join(root, 'apps', 'mail-2'));
-	expect(Object.keys(paths).sort()).toEqual(['app', 'root', 'tmp']);
+	expect(Object.keys(paths).sort()).toEqual(['app', 'root']);
 	expect(builtUi(home, 'mail-2')).toBe(join(root, 'ui', 'mail-2'));
 	expect(await readdir(parent)).toEqual([]);
 });

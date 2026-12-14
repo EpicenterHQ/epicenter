@@ -116,7 +116,7 @@ export default defineEpicenter({
 });
 ```
 
-`paths.root` is `.epicenter/` and `paths.tmp` is its `tmp/` directory.
+`paths.root` is the absolute path to `.epicenter/`.
 `paths.app(name)` checks the same name rules as `mount` and works before
 the app is registered.
 
@@ -655,7 +655,8 @@ a rule here in the same pull request as the code.
   cannot select different secrets.
 - **The process chooses hosting.** Validate all scheduled calls before
   deciding which ones run. Only `--host` enables them. The entry function
-  receives the same decision as the scheduler, including on checks and builds.
+  receives the same decision as the scheduler through the read-only
+  `hosting` field, including on checks and builds.
   Refused: inferring authority from a package marker, export shape or local
   settings file. These could start jobs on a clone or leave a host idle.
 
@@ -671,10 +672,10 @@ a rule here in the same pull request as the code.
   would orphan.
 - **`epicenter.ts` passes apps plain paths.** `epicenterPaths(home)` keeps
   the entry point, build and serve in agreement about installation paths.
-  The home chooses where to keep live collections because it owns their
-  storage implementation. Each app chooses its own filenames and can use a
-  temporary folder in tests.
-  An app that runs Git can also receive the repository's folder.
+  Core stages record writes in its own temporary directory so a commit
+  cannot pick up an unfinished record. The home chooses where to keep
+  live collections. Each app chooses its filenames and can use a temporary
+  folder in tests. An app that runs Git can receive the repository's folder.
   Refused: a `Folder` object or `defineLocal`, which wrapped paths without
   limiting them; passing `home` for each app to assemble paths; paths relative
   to the working directory, which a test run elsewhere would misplace.

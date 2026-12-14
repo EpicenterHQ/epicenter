@@ -5,6 +5,27 @@ an Epicenter change something to keep working raises the middle number; those
 changes are listed first, under **Changes you must make**. Each version is
 tagged `@epicenter/core@<version>` at the commit it was packed from.
 
+## 0.5.0 (unreleased)
+
+**Changes you must make**
+
+Before upgrading a home that runs shared jobs, add `--host` to its startup
+command and relaunch it. Verify that the running command includes the flag
+and the expected schedules have a next run. `epicenter serve restart` keeps
+the current arguments. Choose only one host per home.
+
+Plain `epicenter serve` now validates schedules and runs none, even with
+a package marker or `.epicenter/installation.json`. Remove `readInstallation`,
+the `Installation` type and the `installation` option from `defineEpicenter`.
+Move any `inactiveSchedules` entries to `schedules`. A home function receives
+a read-only `hosting` flag. Use `epicenter serve check --host` to check the host
+and `epicenter build --host` to include its host-only pages.
+
+**Added**
+
+Use `epicenterPaths(import.meta.dir).root` for the private directory and
+`.app(name)` for an app's local state. Resolving a path creates no files.
+
 ## 0.4.0 (2026-12-13)
 
 **Changes you must make**

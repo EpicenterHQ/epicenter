@@ -10,8 +10,6 @@ export function epicenterPaths(home: string) {
 	return {
 		/** This installation's private directory. */
 		root,
-		/** Writes in progress. */
-		tmp: join(root, 'tmp'),
 		/** Private app state, including sign-ins and pending work. */
 		app(name: string) {
 			return join(root, 'apps', appName(name));

@@ -76,6 +76,29 @@ export default {
 	return { folder, apps, build, reports, read };
 }
 
+test('build --host includes a page that a local build omits', async () => {
+	const { folder, read } = await setup({
+		'epicenter.ts': `import page from './apps/tasks/ui/index.html';
+export default function home({ hosting }) {
+	return { apps: { tasks: { description: 'Tasks', actions: {}, ui: hosting ? page : undefined } } };
+}`,
+	});
+	const build = async (...args: string[]) => {
+		const child = Bun.spawn(
+			[process.execPath, join(import.meta.dir, 'bin.ts'), 'build', ...args],
+			{ cwd: folder, stdout: 'ignore', stderr: 'pipe' },
+		);
+		const error = await new Response(child.stderr).text();
+		expect(await child.exited, error).toBe(0);
+	};
+	await build();
+	expect(
+		await Bun.file(join(folder, '.epicenter/ui/tasks/index.html')).exists(),
+	).toBe(false);
+	await build('--host');
+	expect(await read('tasks/index.html')).toContain('<title>Tasks</title>');
+}, 15000);
+
 test("every app's page builds with relative URLs into .epicenter/ui/<app>/, with public/ as it is", async () => {
 	const { build, reports, read, folder } = await setup({});
 	expect(await build()).toEqual({ data: null, error: null });
