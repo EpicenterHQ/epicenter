@@ -344,9 +344,9 @@ flags itself; a home with no `.env` loses nothing by forgetting.
 Visit [your home](http://127.0.0.1:4747/) while `epicenter serve` runs.
 Core ships this interface. It works before you build an app's own UI.
 
-- **Home** lists apps and shared collections. Open an app's page or use its
-  terminal button to filter to its actions. An app that declares a page
-  still needs `epicenter build <app>` to open that page.
+- **Apps** lists every app with its description and action count. Open a
+  built page or follow the action count to its forms. Until a page is
+  built, or if the app has no page, its name opens the action list.
 - **Data** reads collections you choose to share. Pass `data` from
   `defineData` to `defineEpicenter({ apps, data })`, or a selection such as
   `data: { books: data.books }`. Each collection supplies a description,
@@ -367,7 +367,7 @@ name or description. Matches in the current folder or open collection come
 first. Type `>` for actions or `> tasks.` for one app's actions. Choosing an
 action opens its form. Only **Run** submits it.
 
-On a phone, **Results** brings the list back. Searching, changing the filter
+On a phone, **Quick Open** brings the list back. Searching, changing the filter
 and reopening the same form preserve your draft. Opening a different page
 discards unsubmitted input. The latest submission stays available above
 the list. Its time, progress and answer belong to the input sent when you
@@ -982,8 +982,10 @@ a rule here in the same pull request as the code.
   actions and makes no guarantee about other tabs or clients.
 - **The home browser searches the same links it displays.** One catalog
   gives each app, collection and action a stable address. The open folder or
-  collection adds its own links. An app's action list is a filter over those
-  links. Separate lists and palette commands disagreed about which descriptions
+  collection adds its own links. Apps, Data, Actions and Files have permanent
+  links, even in a new home with no shared collections. Only built pages
+  have launch links in the console. Every app has an action list so it can
+  be used before its first build. Separate lists and palette commands disagreed about which descriptions
   were searchable. Keep the picker mounted when the address changes and key
   the detail by that address so moving the cursor cannot replace a draft.
 - **In the home browser, dark controls keep a visible edge when empty.**

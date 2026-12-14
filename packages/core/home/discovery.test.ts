@@ -60,3 +60,16 @@ test('the open folder or collection comes before global matches, never in action
 	]);
 	expect(ids('', items)).not.toContain(file.id);
 });
+
+test('Quick Open finds all four views even before a home shares records', () => {
+	const empty = catalogLinks({
+		version: '1',
+		startedAt: '',
+		apps: [],
+		tiles: [],
+		collections: [],
+	});
+	for (const view of ['apps', 'data', 'actions', 'files'])
+		expect(ids(view, empty)).toEqual(['#/' + view]);
+	expect(ids('', empty)).toEqual([]);
+});

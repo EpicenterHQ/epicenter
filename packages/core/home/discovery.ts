@@ -1,32 +1,35 @@
 import type { Catalog } from './model.js';
 
-export type Link = {
+type Destination = {
 	id: string;
 	title: string;
-	group:
-		| 'Apps'
-		| 'Action lists'
-		| 'Actions'
-		| 'Collections'
-		| 'Files'
-		| 'Records'
-		| 'Views';
 	description?: string;
 	app?: string;
 	icon?: string;
 };
+export type AppLink = Destination & {
+	group: 'Apps' | 'Action lists';
+	app: string;
+	actionCount: number;
+};
+export type Link =
+	| AppLink
+	| (Destination & {
+			group: 'Actions' | 'Collections' | 'Files' | 'Records' | 'Views';
+	  });
+
+export const views = [
+	{ id: '#/apps', title: 'Apps' },
+	{ id: '#/data', title: 'Data' },
+	{ id: '#/actions', title: 'Actions' },
+	{ id: '#/files', title: 'Files' },
+] as const;
 
 // The address is also the picker's stable identity. App, action and
 // collection names are validated slugs. File paths and record IDs are not.
 export function catalogLinks(home: Catalog): Link[] {
 	const tiles = new Map(home.tiles.map((tile) => [tile.app, tile]));
-	const links: Link[] = [
-		{ id: '#/apps', title: 'Apps', group: 'Views' },
-		{ id: '#/actions', title: 'Actions', group: 'Views' },
-		{ id: '#/files', title: 'Files', group: 'Views' },
-	];
-	if (home.collections.length)
-		links.push({ id: '#/data', title: 'Data', group: 'Views' });
+	const links: Link[] = views.map((view) => ({ ...view, group: 'Views' }));
 
 	for (const app of home.apps) {
 		const tile = tiles.get(app.name);
@@ -37,6 +40,7 @@ export function catalogLinks(home: Catalog): Link[] {
 			title: tile?.name ?? app.name,
 			app: app.name,
 			description: app.description,
+			actionCount: app.actions.length,
 			icon: tile?.icon,
 		});
 		for (const action of app.actions) {

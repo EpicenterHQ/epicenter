@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { Button, Head, List, Panes, Row, State, route } from '@epicenter/ui';
 	import { MutationCache, QueryClient, createQuery, createMutation } from '@tanstack/svelte-query';
-	import { Folder, FileText } from '@lucide/svelte';
+	import { Blocks, Database, Folder, FileText, SquareTerminal } from '@lucide/svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { execution, failureTitle } from './execution.js';
 	import Action from './Action.svelte';
 	import Discovery from './Discovery.svelte';
-	import { catalogLinks, type Link } from './discovery.js';
+	import { catalogLinks, type AppLink, type Link, views } from './discovery.js';
 	import Records from './Records.svelte';
 	import { filePath, read, type Catalog, type Entry, type Rows } from './model.js';
 
@@ -38,10 +38,11 @@
 		queryFn: ({ signal }) => read<Rows>('data/' + collection!.name,signal),
 	}), () => client);
 	const back = $derived(parts.length ? route.href(view, ...parts.slice(0,-1)) : undefined);
-	const title = $derived(view === 'files' ? parts.at(-1) ?? 'Files' :
-		view === 'data' ? parts.at(-1) ?? 'Data' :
-		view === 'actions' ? parts.join('.') || 'Actions' : 'Console');
+	const section = $derived(views.find(item => item.id === '#/' + view));
+	const title = $derived((view === 'actions' ? parts.join('.') : parts.at(-1)) || section?.title || 'Epicenter');
+	const icons = { Apps: Blocks, Data: Database, Actions: SquareTerminal, Files: Folder };
 	const catalogItems = $derived(home ? catalogLinks(home) : []);
+	const directory = $derived(catalogItems.filter((item): item is AppLink => item.group === 'Apps' || item.group === 'Action lists'));
 	const collections = $derived(catalogItems.filter(item => item.group === 'Collections'));
 	const entries = $derived((files.data ?? []).map(entry => ({
 		...entry, href: entryHref(entry),
@@ -55,10 +56,7 @@
 
 	// Results and the open page share a phone screen. Showing Results
 	// leaves the current page mounted until its address changes.
-	let detail = $derived.by(() => {
-		const [section, , item] = route.segments;
-		return section === 'data' || section === 'files' || (section === 'actions' && item !== undefined);
-	});
+	let detail = $derived(!route.segments.length || section !== undefined);
 	function entryHref(entry: Entry) {
 		const path = [...parts,entry.name];
 		return entry.folder ? route.href('files',...path) : '/files/' + filePath(path);
@@ -77,6 +75,18 @@
 
 <svelte:head><title>{title} · Epicenter</title></svelte:head>
 <div class="app-window">
+	<header class="flex items-center gap-4 border-b bg-background px-3 py-2 sm:px-5">
+		<h1 class="app-name hidden items-center gap-2 sm:flex"><span class="app-mark"></span>Epicenter</h1>
+		<nav aria-label="Views" class="grid flex-1 grid-cols-4 gap-1 sm:ml-4 sm:flex sm:gap-2">
+			{#each views as item}
+				{@const Icon = icons[item.title]}
+				<Button href={item.id} variant={section === item ? 'primary' : 'plain'} class="px-1 sm:px-4"
+					aria-current={section === item ? 'page' : undefined} onclick={() => detail = true}>
+					<Icon class="hidden sm:block" />{item.title}
+				</Button>
+			{/each}
+		</nav>
+	</header>
 	<Panes open={detail}>
 		{#snippet side()}
 			{#if catalog.error}
@@ -98,9 +108,9 @@
 		{/snippet}
 		{#key route.hash}
 			<main class="h-full overflow-y-auto">
-				<Head {title} back={() => detail = false} backLabel="Results">
+				<Head {title} back={() => detail = false} backLabel="Quick Open">
 					{#snippet end()}
-						{#if back && view !== 'actions'}<Button href={back}>Up</Button>{/if}
+						{#if back}<Button href={back}>Up</Button>{/if}
 					{/snippet}
 				</Head>
 				<div class="mx-auto max-w-4xl px-4 pt-5 pb-20 sm:px-8 sm:pt-8">
@@ -172,16 +182,47 @@
 						{:else}<State kind="empty">Action unavailable.</State>{/if}
 					{:else if view === 'actions' && parts.length && !app}
 						<State kind="empty">App unavailable.</State>
-					{:else if view !== 'data'}
-						<div class="mx-auto max-w-xl pt-12">
-							<h1 class="type-heading">Find an app or open an action</h1>
-							<p class="type-meta mt-3">Search by name or description. Type &gt; to show only actions. Opening an action lets you review its inputs before you run it.</p>
-							<div class="mt-6 flex flex-wrap gap-2">
-								{#if view !== 'actions'}<Button href="#/actions">Browse actions</Button>{/if}
-								{#if home.collections.length}<Button href="#/data">Browse data</Button>{/if}
-								<Button href="#/files">Browse files</Button>
-							</div>
+					{:else if view === 'apps' && !parts.length}
+						<div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
+							{#each directory as item}
+								{@const count = item.actionCount}
+								<article class="grid min-w-0 content-between gap-5 rounded-2xl border bg-card p-5">
+									<div>
+										<a class="flex items-center gap-3 font-semibold [overflow-wrap:anywhere] hover:underline" href={item.id}>
+											{#if item.icon}<img alt="" src={item.icon} class="size-10 rounded-xl" />
+											{:else}<span class="grid size-10 place-items-center rounded-xl bg-secondary"><Blocks size={21}/></span>{/if}
+											{item.title}
+										</a>
+										<p class="mt-3 text-sm [overflow-wrap:anywhere]">{item.description}</p>
+									</div>
+									<div class="flex flex-wrap items-center gap-2">
+										{#if item.group === 'Apps'}<Button href={item.id} aria-label="Open {item.title}">Open</Button>{/if}
+										<Button variant="plain" href={route.href('actions',item.app)} aria-label="Browse actions for {item.title}">
+											<SquareTerminal />{count} {count === 1 ? 'action' : 'actions'}
+										</Button>
+									</div>
+								</article>
+							{:else}
+								<State kind="empty" title="No apps yet">Add an app to epicenter.ts to see it here.</State>
+							{/each}
 						</div>
+					{:else if view === 'actions'}
+						{#if app}
+							<p class="mb-5 text-sm">{app.description}</p>
+							<List variant="grouped" label="Actions in {app.name}">
+								{#each app.actions as item}
+									<Row href={route.href('actions',app.name,item.name)} detail={item.description}>{item.name}</Row>
+								{:else}<State kind="empty">This app has no actions.</State>{/each}
+							</List>
+						{:else}
+							<List variant="grouped" label="Actions by app">
+								{#each home.apps as item}
+									<Row href={route.href('actions',item.name)} detail={item.description} corner={String(item.actions.length)}>{item.name}</Row>
+								{:else}<State kind="empty">No apps yet.</State>{/each}
+							</List>
+						{/if}
+					{:else if view !== 'data'}
+						<State kind="empty">Page unavailable.</State>
 					{:else if !parts.length}
 						<List label="Collections" variant="grouped">
 							{#each collections as c}

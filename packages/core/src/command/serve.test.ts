@@ -748,6 +748,17 @@ test("the launcher runs no script and reads no manifest outside an app's folder"
 	expect(await page.text()).not.toContain('Stolen');
 });
 
+test('the console opens only built pages and keeps unbuilt apps in the action directory', async () => {
+	const request = await launcherHome({
+		'.epicenter/ui/tasks/index.html': '<main>Tasks</main>',
+	});
+	const catalog = await request('/apps/home.ui/catalog.json');
+	expect(await catalog.json()).toMatchObject({
+		tiles: [{ app: 'tasks', name: 'tasks' }],
+		apps: expect.arrayContaining([expect.objectContaining({ name: 'chat' })]),
+	});
+});
+
 test('the launcher lists an app not built yet by its name', async () => {
 	const request = await launcherHome({});
 	const html = await (await request('/apps/')).text();

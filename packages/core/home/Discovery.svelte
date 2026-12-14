@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Head, IconButton, Input, List, ListLabel, Row, Shortcut, State, createPicker, route, useKeyboard } from '@epicenter/ui';
+	import { Head, IconButton, Input, List, ListLabel, Row, Shortcut, State, createPicker, route, useKeyboard } from '@epicenter/ui';
 	import { Blocks, Database, FileText, Folder, SquareTerminal } from '@lucide/svelte';
 	import { tick, untrack, type Snippet } from 'svelte';
 	import { discover, type Link } from './discovery.js';
@@ -32,14 +32,8 @@
 		input?.focus();
 	}
 
-	// List shortcuts change only the filter. Keep real hrefs for new tabs.
 	function follow(item: Link, event?: MouseEvent) {
 		if (event && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return;
-		if (item.group === 'Action lists' || item.id === '#/actions' || item.id === '#/apps') {
-			event?.preventDefault();
-			filter(item.app ? '> ' + item.app + '.' : item.id === '#/actions' ? '> ' : '');
-			return;
-		}
 		if (item.id === route.hash) detail = true;
 		if (!event) location.href = item.id;
 	}
@@ -52,28 +46,20 @@
 			if (view === 'actions' && (!action || !picker.query)) {
 				picker.query = app ? '> ' + app + '.' : '> ';
 				if (action) picker.cursor = route.hash;
-			} else if (!view || view === 'apps') picker.query = '';
+			} else if (!app || (view !== 'actions' && picker.query.trimStart().startsWith('>'))) picker.query = '';
 		});
 	});
 </script>
 
-<Head>
-	{#snippet title()}
-		<h1 class="app-name flex items-center gap-2"><span class="app-mark"></span>Epicenter</h1>
-	{/snippet}
+<Head title="Quick Open">
 	{#snippet under()}
 		<div class="grid w-full gap-3 pb-2">
 			<div class="relative">
-				<Input type="search" aria-label="Quick Open" placeholder="Find apps and actions" autocomplete="off"
+				<Input type="search" aria-label="Quick Open" placeholder="Search your Epicenter" autocomplete="off"
 					bind:ref={input} bind:value={picker.query} onkeydown={picker.onkeydown} />
 				{#if !picker.query}
 					<span class="type-meta pointer-events-none absolute right-4 top-1/2 -translate-y-1/2"><Shortcut keys="mod+k" /></span>
 				{/if}
-			</div>
-			<div class="flex flex-wrap items-center gap-2">
-				<Button variant={!picker.query ? 'primary' : 'default'} onclick={() => filter('')}>Home</Button>
-				<Button variant={picker.query.trimStart().startsWith('>') ? 'primary' : 'default'} onclick={() => filter('> ')}>Actions</Button>
-				<Button variant="plain" href="#/files" onclick={() => detail = true}><Folder size={16}/> Files</Button>
 			</div>
 			{@render children()}
 		</div>

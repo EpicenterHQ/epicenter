@@ -304,7 +304,7 @@ const LAUNCHER_MANIFEST = JSON.stringify({
 });
 
 /** One app as the launcher shows it. */
-type Tile = { app: string; name: string; icon?: string };
+type Tile = { app: string; name: string; icon?: string; unbuilt?: true };
 
 /** The `href` of the first `<link rel="manifest" href="...">` in `html`. */
 function manifestHref(html: string) {
@@ -335,7 +335,9 @@ async function tileOf(app: string, home: string): Promise<Tile> {
 		return file === undefined ? undefined : Bun.file(file).text();
 	};
 	try {
-		const href = manifestHref((await read(`/apps/${app}/index.html`)) ?? '');
+		const html = await read(`/apps/${app}/index.html`);
+		if (html === undefined) return { app, name: app, unbuilt: true };
+		const href = manifestHref(html);
 		const at =
 			href === undefined ? undefined : inApp(app, `/apps/${app}/`, href);
 		const text = at === undefined ? undefined : await read(at);
@@ -468,10 +470,11 @@ async function homePage(
 				fields: Object.keys(fields),
 			}),
 		);
-		return Response.json(
-			{ ...listing, tiles: await tilesFor(program.apps, folder), collections },
-			{ headers },
+		// An app without a built page opens its action list in the console.
+		const tiles = (await tilesFor(program.apps, folder)).filter(
+			(tile) => !tile.unbuilt,
 		);
+		return Response.json({ ...listing, tiles, collections }, { headers });
 	}
 	if (path.startsWith('folders/') && path.endsWith('/'))
 		return (
