@@ -1,55 +1,56 @@
 ---
 name: learn-from-corrections
-description: Investigate whether a correction in a conversation reveals an avoidable mistake and whether changing a skill would help. Use when explicitly invoked for this review. Ordinary corrections during a task do not select it.
+description: Review a correction to understand what was avoidable and what a future agent should know. Use when explicitly invoked for this review. Ordinary corrections during a task do not select it.
 ---
 
 # Learn from corrections
 
-What could the agent reasonably have understood or done differently
-before the user corrected it? Use the conversation to decide whether
-changing a skill would help a future agent in the same situation.
+A user can discover a lasting preference through a good draft. An agent
+can also overlook a clear instruction that needs no revision. Judge
+the past decision and the value of remembering separately.
 
-## Reconstruct the decision
+## What could the agent reasonably have known then?
 
-Understand what the user wanted to accomplish at that point. If the
-purpose is unclear, use [dialectic](../dialectic/SKILL.md) to make your
-reading easy to recognize and correct. Carry forward what's settled.
+Understand what the user wanted at the time. If the purpose is unclear,
+use [dialectic](../dialectic/SKILL.md) to make your reading easy to
+recognize and correct. Carry forward what's settled.
 
-Read the relevant conversation through the available tools before asking
-the user to reconstruct it. For a Codex thread, use `read_thread` when
-available and follow pagination through the correction and resolution.
-Separate what was knowable at the time from what emerged later.
+Read the relevant conversation before asking the user to reconstruct it.
+For a Codex thread, use `read_thread` when available and follow pagination
+through the correction and resolution. Use later turns to understand what
+happened. Judge the original decision only on what was knowable then.
 
-Verify which skills the agent actually used and what other instructions
-were active. Recover the wording in effect then where possible. A skill
-being available doesn't mean it was used. Using it doesn't establish
-that it caused the mistake.
+Verify which skills the agent used and what other instructions were active.
+Recover the wording in effect then where possible. An available skill may
+never have been used. Using it doesn't establish that it caused the mistake.
 
-## Decide what the correction teaches
+A disagreement is evidence to investigate. Connect the correction to the
+agent's decision and show enough evidence for the user to judge your
+reading. Say where the record leaves you uncertain.
 
-Connect the user's correction to the agent's decision and the evidence
-that might explain it. Show enough of that evidence for the user to
-judge your reading. Say where the record leaves you uncertain.
+## What would be valuable for a future agent to know now?
 
-A user discovering a preference by reacting to a draft can be a good
-outcome. Preserve the opportunity for that discovery. If the agent
-missed an existing preference, check whether it could see it, selected
-the relevant skill, received conflicting guidance, or failed to follow
-clear instructions. Each calls for a different response. A correction
-alone doesn't justify a new rule.
+Consider what the user has since clarified, what still applies, and what
+a future agent can recover. Distinguish a choice for this task from a
+preference the user wants carried forward. If that distinction matters
+and remains unclear, ask before making the choice permanent.
 
-## Follow the evidence
+If the agent missed existing guidance, check whether it could see it,
+selected the relevant skill, received conflicting instructions, or
+failed to follow a clear rule. Check the references, scripts, or
+configuration that govern the behavior where relevant.
 
-Check where the behavior is governed, including references, scripts,
-configuration and surrounding instructions. Explain when the cause lies
-outside the skills or when no change is warranted.
+## Act on the evidence
 
-For justified skill changes, use
+Put a durable lesson where future agents will look for it. A personal
+preference may belong in the user's records. For a skill change, use
 [skills-and-instructions](../skills-and-instructions/SKILL.md) to make
-and check the change at its source. Respect a request for diagnosis or
-a proposal only. Otherwise carry authorized edits through.
+and check the change at its source. Sometimes nothing needs saving.
 
-When comparing responses, keep the inputs the same and use only the
-context available before the correction. Explain what changed and how
-it would affect that decision. Show exact wording when it matters to
-the diagnosis. Say what remains untested.
+Respect a request for diagnosis or a proposal only. Carry authorized
+changes through and explain what they affect.
+
+To test whether the original mistake was avoidable, compare responses
+using the same information available before the correction. To test
+future guidance, use today's context. Show exact wording when it matters
+and say what remains untested.

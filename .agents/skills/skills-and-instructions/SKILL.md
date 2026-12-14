@@ -8,45 +8,60 @@ description: Design, write, and maintain skills and agent instructions. Use when
 What should a future agent be able to do for the user that it would
 struggle to do from the request and available context alone?
 
-For an exact edit or settled wording, make the change directly.
+For an exact edit or settled wording, make the change directly. Still
+check what the edit affects. A few words in a description can change
+which requests select the skill.
 
-When designing behavior, picture a request the skill should handle.
-Understand the outcome and the moment where the agent needs help.
-Read existing guidance in context to see what already works and what
-might lead the agent astray.
+## What belongs in the instruction?
 
-## Decide what belongs in the instruction
-
-A passage earns its place by changing what an agent does. Ask both what
-the agent might get wrong without it and what it might get wrong because
-of it.
+Picture a request the skill should handle and the decision where the
+agent needs help. Read the existing guidance in context. What might
+the agent get wrong without this passage? What might it get wrong
+because of it?
 
 Keep the intent, facts the agent can't recover, and distinctions that
-change a decision. Say when a lesson applies. A choice that worked once
-can illustrate the judgment without becoming the rule. If a particular
-sequence or format matters to the outcome, make that requirement explicit.
+change a decision. A choice that worked once can illustrate a judgment.
+Say when it applies. If a particular sequence or format matters to the
+outcome, make that requirement explicit.
 
-Prefer removing the instruction causing a mistake to adding another
-instruction to counter it. Sometimes the agent already had what it needed.
+When an instruction led the agent astray, see whether removing or
+narrowing it would solve the problem before adding another rule.
 
 ## Work out the change
 
 Use [dialectic](../dialectic/SKILL.md) where the desired behavior is
-unsettled. Show what the agent would do on a realistic request. If the
-choice turns on wording, put the alternatives in context. An outline
-can help when the question is how the parts fit together. Follow the
-user's lead on how closely they want to work through the text.
+unsettled. Show an example or compare wording in context when it helps
+the user decide. Preserve what they've chosen.
 
-Preserve what the user has chosen. Carry authorized changes through and
-read the result as a whole, including what other skills will inherit.
+Carry authorized changes through. Read the result as a whole and check
+the instructions and skills that depend on what changed.
 
 ## Check the lesson
 
-Try the proposed guidance on the request that motivated it. When
-generalizing a lesson, look for a nearby case where a good agent should
-act differently. Can it still tell the difference? Narrow or remove
-wording that forces the same response to both. Distinguish a predicted
-effect from an observed one when reporting what changed.
+Try the guidance on the request that motivated it. When generalizing
+from experience, look for a nearby case where a good agent should act
+differently. Can it still tell the difference?
+
+Respect boundaries the user deliberately set. A rule may apply uniformly
+because a single mistake would be costly. Bring any proposed exception
+to the user before changing that boundary.
+
+## What can we forget?
+
+What would the user lose if a passage or the entire skill disappeared
+today? Consider what an agent can now work out independently or recover
+elsewhere, what the user would have to explain again, and what mistakes
+the instruction prevents. A skill's name can let the user request a
+particular kind of help even when the instructions are short.
+
+Sometimes a single distinction carries the value of an entire procedure.
+Keep the distinction.
+
+When unsure, replay the request without the passage in a setting where
+mistakes have no real consequences. Weigh rare, costly failures even
+when a trial goes well. Distinguish predicted effects from observed ones.
+A concrete request in the commit message can help someone repeat the
+comparison later.
 
 ## When you save
 
