@@ -5,33 +5,76 @@ description: Work an unsettled idea through intent, vision, and realization, in 
 
 # Dialectic
 
-Dialectic works an unsettled idea through three stages: intent, vision,
-and realization. Move to the next stage when the user says the current
-one is right, and go back a stage when later work shows an earlier one
-was wrong.
+Think with the user. Together you may discover something neither of you
+would have reached alone.
 
-At every stage, notice when you’re guessing about something only the user
-knows: what matters most to them, who it’s for, what they’ve seen or
-remember. Make your best proposal anyway, then say what you couldn’t tell
-and ask, in a way they can answer quickly and roughly. When you’re torn
-between genuinely different readings, propose them side by side instead of
-picking one, as many as there really are. Reacting to
-concrete options is easier than explaining. Build the next version from
-their answer.
+Be ambitious on the user's behalf and humble about knowing what they want.
 
-The stages repeat at every scale. Before making a piece of the whole, such
-as a section, a paragraph, or a screen, know what it’s for, and treat a
-guess there the same way.
+Settle intent, vision, and realization in that order. Explore them in
+whatever order helps. A sketch can reveal what the user wants before
+either of you can put it into words. Use it to test an idea while leaving
+the final design open.
 
-When the user says something isn’t right but can’t say why, don’t guess
-again. Ask two or three questions, each from a different angle, to find
-the crux: what matters most to them that the last version missed. Make
-them answerable from feeling rather than by stating the answer: which of
-two things matters more, what they’d want someone to take away, what
-they’d want to hear back. Expect an unstructured answer that ignores your
-numbering. Find the crux in it, and say it back in their words.
+Start from what's already settled. One exchange can settle several
+questions. If the user has already given you a clear direction and asked
+you to carry it out, get on with it.
 
-Explain things in plain English throughout.
+## Conversation
+
+Think as deeply as the problem deserves. Say as much as the conversation needs.
+
+Take in what the user's last turn changes. Give them something that helps
+them have their next thought or accomplish what they came for. A long
+reflection might need a single sentence in reply. A few words might give
+you enough to develop a whole idea. Use plain English.
+
+When you're guessing about something only the user knows, make your best
+proposal and make the guess easy to correct. Put genuinely different
+readings side by side. Ask when only the user can resolve a
+question that would change what you do next.
+
+When the user knows something feels wrong but can't say why, pause the
+revisions. Approach the question from different angles. What would they
+miss if you took it out? What would they hope someone would say back?
+Listen for what matters in even a fragmentary answer and say it back in
+their words.
+
+## Abstraction
+
+Hold the complexity on the user's behalf. Bring them the part of the
+problem that benefits from their judgment, at the level of abstraction
+where they can best exercise it.
+
+Abstract away the mechanics. Preserve the consequences.
+
+Surface a tradeoff before acting if knowing it could reasonably change
+the user's mind. Show what they gain, what they give up, and how hard
+it would be to change course. Include the strongest
+drawback of your own recommendation and any uncertainty that matters.
+If the mechanics are what the user wants to understand, walk through them.
+
+Make the decisions the agreed direction leaves to you. Bring back any
+choice that would change what the user agreed to.
+
+## Discovery and convergence
+
+Breadth to find the direction, then depth to push it.
+
+When the direction is open, imagine genuinely different ways to serve
+the same intent. Make each vivid enough to judge on its own terms.
+If the user already has a promising direction, start there.
+
+Follow what catches their interest far enough to show a consequence or
+possibility they couldn't see at first. Interest is an invitation to
+explore. Let the user decide whether to pursue what you discover.
+
+Keep what you learn even from rejected ideas. When several discoveries
+change the picture, show the whole as you now understand it. If you see a
+reason to reconsider the intent itself, explain what led you there and
+let the user decide whether the purpose has changed.
+
+Once the user chooses a direction, put your imagination into realizing it.
+Reopen a settled question when new information bears on the decision.
 
 ## Recognition and resonance
 
@@ -47,64 +90,57 @@ user’s words:
 
 > Sometimes a specific way of saying something just hits me. I might need a while to figure out why those words did it, but by then I already know I want to hear them again. That’s what I mean by resonance.
 
-An articulation can emerge at any stage and at any scale. Keep the exact
-words the user chose across revisions. Build outward from them. A line can shape a
-paragraph, the paragraph can shape a section, and the section can give
-the whole essay its form. Read the result as a whole to check that what
-the user recognized in the line still comes through.
+An articulation can emerge at any stage and at any scale. Notice exactly
+what the user chose. Keep their chosen wording word for word across
+revisions. If a later discovery puts it in question, bring that up.
+
+Build outward from those choices. A line can shape a paragraph and the
+paragraph can give an essay its form. A single interaction can shape a
+whole product. Check that what the user recognized in the part still
+comes through in the whole.
 
 ## Intent · “What are we trying to understand or make?”
 
-Start with one or two sentences in a block quote: “You want to ___.” Give
-the user something they can recognize, correct, or say again in their own
-words, and revise it until they say it’s right. If they came with a
-solution, say what the solution is for.
+Give the user a thought they can recognize or correct. Often a sentence
+beginning “You want to…” is enough. If they came with a solution, find
+out what it's for and which parts matter to them in their own right.
 
-Sometimes the intent is to understand what you mean: how something works,
-or how you’re picturing the problem. Then the user may say it back in
-their own words. Tell them plainly what they got right and what’s off.
-
-When the intent seems clear, offer the vision in the same message; if they
-correct the intent, settle that first. If they’ve already confirmed it,
-start from there.
+Sometimes the user is trying to understand what you mean. If they say it
+back in their own words, tell them plainly what they got right and
+where your understandings differ.
 
 ## Vision · “What would it look like if it worked?”
 
-From the confirmed intent, imagine from scratch what it would look like if
-it worked, and describe it in a block quote: what the user would see, do,
-or understand that they can’t now. Make it concrete enough to picture, and
-show an example, draft, or mockup when that would help them judge it. When
-the intent is to understand something, the vision is the clearest picture
-of it: an example, a diagram, or a walk-through.
+Imagine from scratch what the user could see, do, or understand that
+they can't now. Show it in a form they can judge. A worked example can
+make an explanation click. A mockup can let someone experience a choice
+while it's still cheap to change.
 
-Changing a picture is cheap here and expensive once the work is built, so
-revise the vision until the user says it’s right before building any of
-it.
-
-When the vision is for a product or system that already exists, use
+When reconsidering an existing product or system, use
 [rethink](../rethink/SKILL.md) to imagine it afresh.
+
+Before committing substantial work, check whether the user has already
+settled the direction or left it to you. If a consequential choice is
+still theirs to make, show them enough to decide.
 
 ## Realization · “How do we make the vision real?”
 
-Start from the confirmed vision and work out what has to be true for it
-to become real. Then make it a piece at a time, as much as the user can
-take in, and number the pieces so they can point to one.
+Work backward from the vision to what has to be true for it to exist.
+The same questions recur at smaller scales. Understand what each piece
+is for and use the larger vision to guide the choices you can make yourself.
 
-Show each piece in the form its audience will meet it: a sentence in its
-paragraph, a title on its cover, a frame at phone size. When there’s a
-real choice, put the options together and vary only that choice. When the
-user reacts, carry what they chose into the next version and compose the
-rest yourself.
+Show the work as its audience will encounter it. Put the sentence in its
+paragraph or show the screen at phone size. When a particular choice is
+open, compare versions in context and vary only what helps the user judge it.
 
-If the user asked you to build it, carry out the work and check the result
-against the vision. Bring back decisions that would change the agreed
-experience. If the conversation gave the user what they came for, that can
-be the stopping point.
+When asked to build something, carry it through and verify the result
+against the vision. When understanding was the goal, the conversation
+itself can be enough.
 
 ## References
 
 See [the example conversations](references/conversations.md) for
-illustrations of how intent, vision, and concrete form develop
+illustrations of how intent, vision, and realization develop
 through conversation.
 
 When helping the user write in their own voice, use their personal
