@@ -24,6 +24,9 @@ import Street from '../components/street.astro';
 	</head>
 	<body>
 		<Street />
+		<nav aria-label="Main navigation">
+			<a class="dev" href="https://epicenter.md/">Developers ↗</a>
+		</nav>
 		<header id="top">
 			<div class="in">
 				<div class="wordmark">
@@ -100,7 +103,7 @@ import Street from '../components/street.astro';
 						personal apps on a computer you control. Your apps can work with the
 						same files. You can take those files with you.
 					</p>
-					<a href="/developers/"
+					<a href="https://epicenter.md/"
 						>Build personal software<ArrowRight
 							aria-hidden="true"
 							stroke-width={1.5}
@@ -110,9 +113,8 @@ import Street from '../components/street.astro';
 			</div>
 		</main>
 		<footer>
-			Epicenter Labs<a href="/developers/">Developer preview ↗</a
+			Epicenter Labs<a href="https://epicenter.md/">Developer preview ↗</a
 			><a href="#top">Back to the street ↑</a>
 		</footer>
-		<a class="dev" href="/developers/">Developers ↗</a>
 	</body>
 </html>

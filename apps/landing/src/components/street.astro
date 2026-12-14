@@ -112,15 +112,10 @@ import night from '../images/night.webp';
 	</div>
 </div>
 <aside hidden id="soundboard" aria-label="Atmosphere">
-	<button
-		type="button"
-		id="audio"
-		aria-label="Ambient sound"
-		aria-pressed="false"
-	>
+	<button type="button" id="audio" aria-pressed="false">
 		<svg class="bars" aria-hidden="true" viewBox="0 0 20 20">
 			<path d="M2 8v4M6 5v10M10 2v16M14 6v8M18 8v4" />
-		</svg><span>Sound off</span>
+		</svg><span>Sound <span aria-hidden="true" data-state>off</span></span>
 	</button>
 	<button
 		type="button"
