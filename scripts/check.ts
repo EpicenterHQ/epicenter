@@ -5,7 +5,7 @@
  *
  * One check is not here: `bun run test:rust`, the Rust tests of Whispering
  * and its plugins. It needs a Rust toolchain and minutes of compiling in a
- * fresh checkout, so CI runs it as its own job on every pull request and you
+ * fresh checkout, so CI runs it as its own job when native inputs change and you
  * run it by name after changing Rust.
  */
 import { $ } from 'bun';
@@ -14,6 +14,8 @@ import { $ } from 'bun';
 const reporter = process.env.GITHUB_ACTIONS ? ['--reporter=github'] : [];
 // Consumers resolve published packages through their built exports.
 await $`bun run --filter './packages/*' build`;
+await $`bun run check:pack`;
+await $`bun run --cwd apps/landing build`;
 await $`bun x biome lint --diagnostic-level=error ${reporter}`;
 await $`bun run typecheck`;
 await $`bun run test`;
