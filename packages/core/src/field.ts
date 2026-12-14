@@ -27,8 +27,8 @@ export type Flat<T> = { -readonly [K in keyof T]: T[K] } & {};
 type Options = {
 	description?: string;
 	optional?: boolean;
-	/** On a top-level action field, false leaves this input out of MCP. */
-	mcp?: false;
+	/** Generic options would otherwise accept an obsolete field restriction silently. */
+	mcp?: never;
 };
 
 /**
@@ -86,12 +86,13 @@ function maybeOptional<T extends TSchema, O extends Options>(
 
 /** Metadata shared by the field helpers. */
 function schemaOptions(options: Options | undefined) {
-	return {
-		...(options?.description === undefined
-			? {}
-			: { description: options.description }),
-		...(options?.mcp === false ? { 'x-epicenter-mcp': false } : {}),
-	};
+	if (options && 'mcp' in options)
+		throw new TypeError(
+			'Field-level mcp is unsupported. Expose a narrower action instead.',
+		);
+	return options?.description === undefined
+		? {}
+		: { description: options.description };
 }
 
 type Bounds = { min?: number; max?: number };

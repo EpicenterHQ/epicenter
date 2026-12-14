@@ -60,7 +60,7 @@ export function writing({ notes }: Data) {
 	});
 	const talk = defineAction({
 		description: 'Answer a line',
-		input: { text: field.text(), clip: field.blob({ optional: true }), files: field.files({maxItems:2, maxBytes:4, optional:true}), hint: field.text({ optional: true, mcp: false }) },
+		input: { text: field.text(), clip: field.blob({ optional: true }), files: field.files({maxItems:2, maxBytes:4, optional:true}) },
 		run: ({ text, clip }) => Ok({text, size:clip?.size}),
 	});
 	const upload = defineAction({
@@ -332,7 +332,7 @@ test('MCP both lists and enforces the text-only view of the same actions', async
 		(
 			await postAction(
 				`${url}actions/writing/talk`,
-				actionBody({ text: 'hey', clip: new Blob(['A']), hint: 'audio/wav' }),
+				actionBody({ text: 'hey', clip: new Blob(['A']) }),
 			)
 		).data,
 	).toEqual({ text: 'hey', size: 1 });

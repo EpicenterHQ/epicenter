@@ -57,6 +57,13 @@ function snapshotInput(input: unknown) {
 	)
 		throw Error('Expected object properties and a required field list');
 
+	// Older app bundles may have already constructed the schema.
+	for (const [key, field] of Object.entries(properties)) {
+		if ('x-epicenter-mcp' in field)
+			throw Error(
+				`Field "${key}" uses obsolete x-epicenter-mcp. Expose a narrower action instead.`,
+			);
+	}
 	return schema;
 }
 
@@ -287,9 +294,7 @@ function register(exported: unknown, home: string): Program {
 		const { input, description } = target;
 		const properties = Object.fromEntries(
 			Object.entries(input.properties).filter(
-				([, field]) =>
-					!isUploadField(field) &&
-					!('x-epicenter-mcp' in field && field['x-epicenter-mcp'] === false),
+				([, field]) => !isUploadField(field),
 			),
 		);
 		const missing = input.required.find(
@@ -297,7 +302,7 @@ function register(exported: unknown, home: string): Program {
 		);
 		if (missing !== undefined)
 			return refused(
-				`Cannot expose ${address} through MCP: required input "${missing}" is an upload or hidden field`,
+				`Cannot expose ${address} through MCP: required input "${missing}" is an upload`,
 			);
 		tools.set(name, {
 			target,

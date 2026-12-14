@@ -201,10 +201,11 @@ remote callers. Check it in the action too if direct calls need that limit.
 - Send files over HTTP as multipart. JSON can omit optional uploads or
   send an empty list. Encoded file contents are rejected before the action
   runs. A scheduled action can take a saved record ID and read it at run time.
-- MCP omits blob inputs. Mark related top-level fields such as an optional
-  MIME hint with `mcp: false` to omit them too. A required field that MCP
-  cannot supply makes a grant invalid. A tool for saved content can take
-  a record ID as ordinary text.
+- MCP omits optional uploads and rejects grants requiring uploads. Every
+  other input is available to the tool. For a smaller input, define a narrower
+  action. For example, pass a saved recording ID. Field-level `mcp: false`
+  and schemas carrying the old `x-epicenter-mcp` marker are rejected to
+  prevent a previously hidden input from becoming available by accident.
 - A file-only multipart request can use the field name directly, for example
   `curl -F audio=@clip.webm http://localhost:4747/actions/voice/transcribe`.
   Repeat a file-list field once per file. The browser client preserves type hints and mixed
@@ -1053,7 +1054,7 @@ a rule here in the same pull request as the code.
 - **Serve declares text as UTF-8.** Browsers may misread accented text and
   punctuation when the media type leaves the encoding implicit.
 - **MCP uses one list of allowed tools and inputs for discovery and calls.**
-  Leave out uploads and fields marked `mcp: false`. If any are required,
+  Leave out uploads. If any are required,
   reject the grant at startup. This keeps binary data out of model arguments and
   keeps a guessed field from bypassing the listing. HTTP and the CLI
   share the complete definition. Refused: asking a model to copy base64
@@ -1063,7 +1064,9 @@ a rule here in the same pull request as the code.
   the home offers no MCP tools. New actions remain available over HTTP
   and the CLI without being offered to agents. Unknown and duplicate addresses stop startup. A shared
   function can be selected under just one address. An action's own
-  `mcp: false` and required inputs that MCP cannot supply make a grant invalid. Resolve each grant once against the registered actions at startup. Discovery and direct calls use that same map.
+  `mcp: false` and required uploads make a grant invalid. Resolve each grant
+  once against the registered actions at startup. Discovery and direct
+  calls use that same map.
   For a list outside the call, use `as const satisfies readonly ActionAddress<typeof apps>[]`.
   When upgrading from per-app limits, copy the complete reviewed tool
   inventory, including tools from apps that had no limits. Compare

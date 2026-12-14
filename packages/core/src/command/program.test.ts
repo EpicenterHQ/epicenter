@@ -363,11 +363,10 @@ test('MCP selection belongs to a registration and cannot widen action policy', (
 	}
 });
 
-test('MCP refuses a grant that cannot supply a required input', () => {
+test('MCP refuses a grant that cannot supply a required upload', () => {
 	for (const file of [
 		field.blob(),
 		field.files({ maxItems: 2, maxBytes: 4 }),
-		field.text({ mcp: false }),
 	]) {
 		const read = defineAction({
 			description: 'Read',
@@ -383,4 +382,27 @@ test('MCP refuses a grant that cannot supply a required input', () => {
 		expect(program.problem).toMatch(/demo.read.*required.*file/i);
 		expect(program.mcp.size).toBe(0);
 	}
+});
+
+test('obsolete field exclusions cannot silently become visible inputs', () => {
+	expect(() => {
+		// @ts-expect-error Old JavaScript callers must fail too, even with other valid options.
+		field.text({ optional: true, mcp: false });
+	}).toThrow(/field-level mcp/i);
+	const read = defineAction({
+		description: 'Old app',
+		input: {
+			privateHint: Type.Optional(Type.String({ 'x-epicenter-mcp': false })),
+		},
+		run: () => Ok(null),
+	});
+	const p = programOf(
+		{
+			apps: { demo: { description: 'Demo', actions: { read } } },
+			mcp: ['demo.read'],
+		},
+		folder,
+	);
+	expect(p.problem).toMatch(/demo.read.*privateHint.*x-epicenter-mcp/);
+	expect(p.mcp.size).toBe(0);
 });
