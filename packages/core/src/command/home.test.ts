@@ -27,7 +27,6 @@ test('the home is the nearest package.json with an epicenter key, walking past o
 	expect(findHome(app).data).toEqual({
 		folder,
 		port: 4747,
-		legacySchedules: true,
 	});
 });
 

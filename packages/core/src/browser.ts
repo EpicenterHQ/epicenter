@@ -50,8 +50,7 @@ export type { ActionUpdate } from './action.js';
 export { mutation, query };
 
 import { actionPath, postAction } from './call.js';
-import type { Epicenter } from './epicenter.js';
-import type { Runtime } from './installation.js';
+import type { Epicenter, Runtime } from './epicenter.js';
 
 export type {
 	ActionError,

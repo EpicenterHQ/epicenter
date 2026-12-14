@@ -18,7 +18,6 @@ import type { Result } from 'wellcrafted/result';
 import type { Action } from './action.js';
 import type { PublicError } from './answer.js';
 import type { DataDef } from './data.js';
-import type { Installation } from './installation.js';
 import { appName, isName } from './name.js';
 
 /** An app as its function returns it: what it is for, and each action under its name. */
@@ -143,14 +142,15 @@ export type Collection = DataDef & {
 	>;
 };
 
+/** The mode selected by the launcher for serve, check or build. */
+export type Runtime = { hosting: boolean };
+
 /** A home's program: its apps and scheduled calls, by name. */
 export type Epicenter<TApps extends Record<string, App> = Record<string, App>> =
 	{
 		readonly apps: TApps;
 		readonly data?: Record<string, Collection>;
 		readonly schedules?: Schedules;
-		/** Validated here, run on another installation. */
-		readonly inactiveSchedules?: Schedules;
 	};
 
 /**
@@ -164,21 +164,13 @@ export const defineEpicenter = <
 	apps,
 	data,
 	schedules,
-	installation,
 }: {
 	apps: TApps;
 	/** Collections the home offers for read-only browsing. */
 	data?: Record<string, Collection>;
-	/** Pass readInstallation(import.meta.dir) to run schedules only on opted-in copies. */
-	installation?: Installation;
 	schedules?: Readonly<Record<string, Schedule<NoInfer<TApps>>>>;
 }): Epicenter<TApps> => {
 	const home = data === undefined ? { apps } : { apps, data };
 	if (schedules === undefined) return home;
-	// Older launchers only see schedules they may run. Current ones also
-	// validate every declaration on copies where the scheduler stays idle.
-	if (installation !== undefined && installation.runSharedJobs !== true) {
-		return { ...home, inactiveSchedules: schedules };
-	}
 	return { ...home, schedules };
 };

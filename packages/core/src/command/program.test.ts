@@ -8,7 +8,6 @@ import { defineAction } from '../action.js';
 import { connect } from '../browser.js';
 import { defineEpicenter, mount, schedule } from '../epicenter.js';
 import { field } from '../field.js';
-import { readInstallation } from '../installation.js';
 import { programOf } from './program.js';
 import { callAction } from './run.js';
 
@@ -169,14 +168,10 @@ test("serve follows links before deciding a page's folder holds the home or its 
 	}
 });
 
-test('a clone validates the same scheduled calls as the publisher but runs none', async () => {
-	const home = mkdtempSync(join(folder, 'installation-'));
-	const file = join(home, '.epicenter/installation.json');
-	const apps = { counter: { description: 'Counter', actions: { count } } };
-	const load = (to = 1) =>
+test('only a host receives jobs, and both modes check their inputs', () => {
+	const load = (to: number) =>
 		defineEpicenter({
-			installation: readInstallation(home),
-			apps,
+			apps: { counter: { description: 'Counter', actions: { count } } },
 			schedules: {
 				tick: {
 					cron: '* * * * *',
@@ -185,34 +180,14 @@ test('a clone validates the same scheduled calls as the publisher but runs none'
 				},
 			},
 		});
-	for (const config of [undefined, {}, { runSharedJobs: false }]) {
-		if (config) await Bun.write(file, JSON.stringify(config));
-		expect(load().schedules).toBeUndefined();
-		expect(programOf(load(), home).apps.counter?.actions.count?.run).toBe(
-			count,
+	expect(programOf(load(1), folder).schedules).toBeUndefined();
+	expect(
+		programOf(load(1), folder, true).schedules?.map((job) => job.name),
+	).toEqual(['tick']);
+	for (const hosting of [false, true])
+		expect(programOf(load(0), folder, hosting).problem).toContain(
+			'schedules.tick',
 		);
-		expect(programOf(load(), home).schedules).toBeUndefined();
-		expect(programOf(load(0), home).problem).toContain('schedules.tick');
-	}
-	await Bun.write(file, '{"runSharedJobs":true}');
-	expect(programOf(load(), home).schedules?.map(({ name }) => name)).toEqual([
-		'tick',
-	]);
-	expect(programOf(load(0), home).problem).toContain('schedules.tick');
-});
-
-test('bad local settings cannot silently turn schedules on or off', async () => {
-	const home = mkdtempSync(join(folder, 'invalid-'));
-	for (const value of [
-		'{',
-		'null',
-		'[]',
-		'{"runSharedJobs":"false"}',
-		'{"runSharedJobs":true,"typo":true}',
-	]) {
-		await Bun.write(join(home, '.epicenter/installation.json'), value);
-		expect(() => readInstallation(home)).toThrow('installation.json');
-	}
 });
 
 test('HTTP and schedules keep their registration when the author changes the original table or schema', async () => {
@@ -236,6 +211,7 @@ test('HTTP and schedules keep their registration when the author changes the ori
 			},
 		}),
 		folder,
+		true,
 	);
 	const first = apps.demo.actions.first;
 	const job = program.schedules?.[0];
@@ -261,7 +237,7 @@ test('schedule validation decodes files and checks aggregate bytes even on an id
 		programOf(
 			{
 				apps,
-				inactiveSchedules: {
+				schedules: {
 					tick: {
 						cron: '* * * * *',
 						action: ['demo', 'upload'],

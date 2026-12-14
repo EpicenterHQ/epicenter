@@ -88,7 +88,6 @@ Visible folders are yours. `.epicenter/` is this computer's:
 
 ```txt
 .epicenter/
-  installation.json  optional local permission to run shared jobs
   apps/<app>/        an app's sign-ins, caches and other local state
   ui/<app>/          an app's built UI, which epicenter build writes
   tmp/               writes in progress
@@ -560,9 +559,9 @@ function is the same one under that address, including on copies with jobs
 disabled. Earlier `{ cron, action: ['flights', 'daily'], input: {} }`
 declarations continue to resolve by name.
 
-New projects validate every schedule on every copy. Run
+Every copy validates every schedule. Run
 `epicenter serve --host` on the one computer responsible for them.
-Plain `serve` on a fresh copy keeps schedules inactive. Only active
+Plain `serve` keeps schedules inactive. Only active
 schedules have a next run. Both modes bind to loopback. A host flag
 does not change network access or prevent a second computer from
 starting jobs. Stop the first host before transferring responsibility.
@@ -588,16 +587,11 @@ and `build --host` to validate and build the host variant. Restart checks
 and resumes the same mode. A page can use `connect<typeof home>()` with
 either export.
 
-**Compatibility.** A legacy `package.json` with `"epicenter": {"port": 4747}`
-still selects the home and port. An existing object export there keeps
-its schedules active by default. A function export always uses the new
-default. An existing `.epicenter/installation.json` with
-`{"runSharedJobs": true}` still opts this checkout into hosting on plain
-`serve`. A file with false or an omitted key disables that fallback.
-Invalid settings stop startup. An explicit `--host` opts in for that run.
-Existing definitions that explicitly pass `installation` to
-`defineEpicenter` can suppress their own schedules too. Remove that argument
-when moving responsibility to the launcher.
+**Upgrading a host.** Start it with `epicenter serve --host` before upgrading.
+Verify the running arguments and the active schedules. Restart preserves
+the original arguments. A package marker can still select a project and
+port. Local settings no longer control jobs. Remove the `installation`
+argument from `defineEpicenter` and declare all jobs under `schedules`.
 
 Use Bun 1.4 or later for the cron parser's local-time behavior. Serve validates
 the target, input and cron when it loads the home. An occurrence must be after
@@ -662,11 +656,11 @@ a rule here in the same pull request as the code.
   CLI calls. The launcher passes `--no-env-file` so starting in a subfolder
   cannot select different secrets.
 - **The process chooses hosting.** Validate all scheduled calls before
-  deciding which ones run. New homes default to local operation. Existing
-  package-marked object exports keep their old default so upgrading the
-  library cannot silently stop their schedules. A function receives the
-  same hosting decision as the scheduler. Reading the command line in each
-  app would make builds, restart checks and direct calls disagree.
+  deciding which ones run. Only `--host` enables them. The entry function
+  receives the same decision as the scheduler, including on checks and builds.
+  Refused: inferring authority from a package marker, export shape or local
+  settings file. These could start jobs on a clone or leave a host idle.
+
 - **`.epicenter/` is the one folder Epicenter owns in a home. It is private
   and carries its own `.gitignore`. Builds of UIs live in `.epicenter/ui/`.**
   The name says whose it is, where `local/` did not, since every folder in a

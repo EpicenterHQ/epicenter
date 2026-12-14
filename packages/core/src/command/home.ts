@@ -9,8 +9,6 @@ import { isPlainObject, parseJson } from '../json.js';
 export type Home = {
 	folder: string;
 	port: number;
-	/** Old package-marked programs ran schedules on plain serve. */
-	legacySchedules?: true;
 };
 
 export function isPort(value: unknown): value is number {
@@ -41,7 +39,7 @@ export function findHome(start = process.cwd()): Result<Home, NotStarted> {
 				return ActionError.NotStarted({
 					message: `${file}: "epicenter" needs a port, a whole number from 1 to 65535, such as "epicenter": { "port": 4747 }`,
 				});
-			return Ok({ folder, port, legacySchedules: true });
+			return Ok({ folder, port });
 		}
 		const entry = join(folder, 'epicenter.ts');
 		const info = statSync(entry, { throwIfNoEntry: false });

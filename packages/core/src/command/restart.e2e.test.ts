@@ -448,6 +448,24 @@ test('the host flag and explicit port survive validation and restart on a plain 
 	expect((await listing())?.schedules?.[0]?.name).toBe('check');
 });
 
+test('a package marker and old settings cannot grant or block hosting', async () => {
+	const { home, start, listing, epicenter } = await makeHome(`
+		import { defineAction, defineEpicenter, Ok } from '@epicenter/core';
+		const status = defineAction({ description: 'Status', input: {}, run: () => Ok({}) });
+		export default defineEpicenter({ apps: { probe: { description: 'Probe', actions: { status } } },
+			schedules: { check: { cron: '0 8 * * *', action: ['probe','status'], input: {} } }
+		});
+	`);
+	const file = join(home, '.epicenter/installation.json');
+	await Bun.write(file, '{"runSharedJobs":true}');
+	await start();
+	const local = await waitFor('the listing', listing);
+	expect(local.problem).toBeUndefined();
+	expect(local.schedules ?? []).toEqual([]);
+	await Bun.write(file, '{');
+	expect((await epicenter('serve', 'check', '--host')).code).toBe(0);
+});
+
 test('plain projects check schedules even when a local server has none active', async () => {
 	const { home, url, epicenter, listing, start } = await makeHome(`
 		import { defineAction, defineEpicenter, Ok } from '@epicenter/core';

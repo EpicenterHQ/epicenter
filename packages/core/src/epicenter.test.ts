@@ -171,13 +171,9 @@ test('group keys name apps once and a schedule must refer to this home even on a
 	const wrong = schedule(cron, other.personal.actions.search, {
 		term: 'hello',
 	});
-	for (const runSharedJobs of [true, false]) {
-		const program = defineEpicenter({
-			apps,
-			schedules: { wrong },
-			installation: { runSharedJobs },
-		});
-		expect(programOf(program, folder).problem).toContain(
+	const program = defineEpicenter({ apps, schedules: { wrong } });
+	for (const hosting of [true, false]) {
+		expect(programOf(program, folder, hosting).problem).toContain(
 			'not the registered personal.search',
 		);
 	}

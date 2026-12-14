@@ -24,14 +24,10 @@ export {
 	defineEpicenter,
 	type Epicenter,
 	mount,
+	type Runtime,
 	schedule,
 } from './epicenter.js';
 export { field } from './field.js';
-export {
-	type Installation,
-	type Runtime,
-	readInstallation,
-} from './installation.js';
 export { type MarkdownFile, readMarkdown } from './markdown.js';
 export { type EpicenterPaths, epicenterPaths } from './paths.js';
 export { localDay, localTime, timeId } from './time.js';

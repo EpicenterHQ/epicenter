@@ -22,7 +22,6 @@ import { extractErrorMessage } from 'wellcrafted/error';
 import { Err, tryAsync, trySync } from 'wellcrafted/result';
 import type { Action } from '../action.js';
 import type { App, Collection } from '../epicenter.js';
-import { localInstallation } from '../installation.js';
 import { isPlainObject } from '../json.js';
 import { isName, NAME_RULE } from '../name.js';
 import type { Home } from './home.js';
@@ -86,32 +85,26 @@ const refused = (problem: string): Program => ({
 
 /** Import `<folder>/epicenter.ts`. Never throws. */
 export async function loadProgram(
-	{ folder, legacySchedules }: Home,
-	host = false,
+	{ folder }: Home,
+	hosting = false,
 ): Promise<Program> {
 	// Paths inside the home read the same on every computer.
 	const fromHome = (message: string) =>
 		message.replaceAll(`${folder}${sep}`, '');
 	const { data: loaded, error } = await tryAsync({
 		try: async () => {
-			const installation = localInstallation(folder);
-			const hosting = host || installation?.runSharedJobs === true;
 			const definition: unknown = (
 				await import(pathToFileURL(join(folder, 'epicenter.ts')).href)
 			).default;
-			if (typeof definition === 'function') {
-				return { exported: await definition({ hosting }), active: hosting };
-			}
-			return {
-				exported: definition,
-				active: hosting || (installation === undefined && legacySchedules),
-			};
+			return typeof definition === 'function'
+				? definition({ hosting })
+				: definition;
 		},
 		catch: (cause) =>
 			Err(`epicenter.ts did not load: ${fromHome(extractErrorMessage(cause))}`),
 	});
 	if (error !== null) return refused(error);
-	return programOf(loaded.exported, folder, loaded.active === true);
+	return programOf(loaded, folder, hosting);
 }
 
 /**
@@ -193,11 +186,11 @@ function uiProblem(name: string, ui: unknown, home: string) {
 export function programOf(
 	exported: unknown,
 	home: string,
-	runSchedules = true,
+	hosting = false,
 ): Program {
 	// User-defined getters can fail while reading any part of a declaration.
 	try {
-		return register(exported, home, runSchedules);
+		return register(exported, home, hosting);
 	} catch (cause) {
 		return refused(
 			`epicenter.ts could not be registered: ${extractErrorMessage(cause)}`,
@@ -205,11 +198,7 @@ export function programOf(
 	}
 }
 
-function register(
-	exported: unknown,
-	home: string,
-	runSchedules: boolean,
-): Program {
+function register(exported: unknown, home: string, hosting: boolean): Program {
 	const apps = isPlainObject(exported) ? exported.apps : undefined;
 	if (!isPlainObject(apps))
 		return refused(
@@ -291,7 +280,7 @@ function register(
 	if (problems.length) return refused(problems.join('\n'));
 	const program: Program = { apps: Object.freeze(registered) };
 	if (!isPlainObject(exported)) return program;
-	const { schedules: active, inactiveSchedules: inactive, data } = exported;
+	const { schedules: declared, data } = exported;
 	if (data !== undefined) {
 		if (!isPlainObject(data))
 			return refused('Expected data to name collections');
@@ -316,15 +305,8 @@ function register(
 		}
 		program.data = Object.freeze(readers);
 	}
-	if (active !== undefined && inactive !== undefined)
-		return refused(
-			'A program cannot have both schedules and inactiveSchedules',
-		);
-	const declared = active === undefined ? inactive : active;
 	if (declared === undefined) return program;
 	const schedules = compileSchedules(program, declared);
 	if (typeof schedules === 'string') return refused(schedules);
-	return !runSchedules || active === undefined
-		? program
-		: { ...program, schedules };
+	return hosting ? { ...program, schedules } : program;
 }

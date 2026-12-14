@@ -52,7 +52,7 @@ epicenter --version
 
 Run inside a project with epicenter.ts. The local port defaults to 4747.
 Put --port <number> before the command to override it, including on clients.
-Existing package.json markers still supply the port and legacy schedules.
+Existing package.json markers still supply the port. Only --host enables shared jobs.
 --host keeps the listener on 127.0.0.1. It does not expose a network port.
 Serve reads no .env. Only serve, serve check and build import your apps.
 epicenter serve restart: serve restarts only if the changed code loads.
