@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /** Verify the files consumers resolve in a packed release, before publishing. */
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { $ } from 'bun';
@@ -41,7 +41,16 @@ async function verify(path: string) {
 	);
 }
 
-if (process.argv.length > 2) {
+if (process.argv[2] === '--candidate') {
+	// Give every candidate its own path so a rebuild cannot replace tested bytes.
+	const dir = await mkdtemp(join(tmpdir(), 'epicenter-release-'));
+	await $`bun pm pack --quiet --destination ${dir}`;
+	const [file] = await readdir(dir);
+	if (!file) throw new Error('Packing produced no archive');
+	const path = join(dir, file);
+	await verify(path);
+	console.log(path);
+} else if (process.argv.length > 2) {
 	for (const path of process.argv.slice(2)) await verify(path);
 } else {
 	// The merge check has already built both packages.

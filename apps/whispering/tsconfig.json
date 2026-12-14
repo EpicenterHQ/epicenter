@@ -4,5 +4,5 @@
 		"checkJs": true,
 		"types": ["bun", "$app/types"]
 	},
-	"include": ["src", "*.ts"]
+	"include": ["scripts", "src", "*.ts"]
 }

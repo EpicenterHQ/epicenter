@@ -972,6 +972,11 @@ a rule here in the same pull request as the code.
 
 ### Releases
 
+Run `bun run --cwd packages/core release` to build, pack and verify a candidate.
+It prints a SHA-256 and a temporary path. Copy those bytes into a home for
+testing. Before publishing, run `bun run check:pack <path>` at the repository
+root to confirm the tested archive still has that hash.
+
 What changed in each version, and what a home must change to take it, is
 in [CHANGELOG.md](CHANGELOG.md).
 

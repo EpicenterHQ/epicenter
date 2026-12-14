@@ -1,0 +1,6 @@
+{
+	"bundle": {
+		"icon": ["icons/icon.ico"],
+		"resources": { "transcribe-libs": "." }
+	}
+}

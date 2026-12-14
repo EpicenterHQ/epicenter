@@ -3,12 +3,6 @@
 	"name": "landing",
 	"main": "worker.js",
 	"compatibility_date": "2025-07-29",
-	// Build the site before publishing. Wrangler runs build.command for both
-	// `deploy` and `versions upload`, so local, CI prod, and CI preview build
-	// through one definition. (This app never uses `wrangler dev`.)
-	"build": {
-		"command": "bun run build"
-	},
 	"assets": {
 		"directory": "dist",
 		"binding": "ASSETS",
@@ -34,5 +28,13 @@
 	"preview_urls": true,
 	"observability": {
 		"enabled": true
+	},
+	"env": {
+		"preview": {
+			"name": "landing-preview",
+			"routes": [],
+			"workers_dev": true,
+			"preview_urls": true
+		}
 	}
 }

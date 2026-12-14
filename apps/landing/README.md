@@ -6,12 +6,19 @@ on localhost and PR previews.
 From the repository root, run `bun install` and `bun dev:landing` to work on it,
 or `bun run --cwd apps/landing build` to generate `apps/landing/dist/`.
 
-Pull requests get a Worker preview. A merge to main deploys the build to the
-`landing` Worker, which serves [epicenter.so](https://epicenter.so/) and
-[epicenter.md](https://epicenter.md/), plus its workers.dev address. There
-is no other way to publish.
+From `apps/landing`, run `bun run check:build` to build once and dry-run
+each Worker. `bun run upload:preview <PR-number>` uploads the prepared
+files and prints the URL. `bun run verify` checks both live domains.
+The normal production path is a merge to main. For an intentional local
+deployment, `bun run deploy` checks a fresh build before uploading.
 
 ## Decisions
+
+**Astro owns the build.** CI uses `bun run upload` on a clean runner
+with the checked `dist/` artifact and the same revision of the Worker.
+Wrangler's top-level target owns the two custom domains. Its preview
+environment has no routes. A Wrangler build hook would rebuild the
+artifact with credentials in scope.
 
 **One Worker serves both domains.** Astro builds the two documents once.
 `worker.js` maps the root, robots file and sitemap on epicenter.md to

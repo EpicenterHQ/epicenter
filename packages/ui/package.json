@@ -29,6 +29,7 @@
 	"scripts": {
 		"build": "svelte-package -i src -o dist",
 		"prepack": "bun run build",
+		"release": "bun run ../../scripts/check-pack.ts --candidate",
 		"typecheck": "svelte-check --tsconfig ./tsconfig.json --threshold error",
 		"test": "bun test src"
 	},
