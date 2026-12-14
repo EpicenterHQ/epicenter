@@ -15,17 +15,18 @@ const { developer } = Astro.props as { developer: boolean };
 		<a href="https://go.epicenter.so/discord">Discord</a>
 		<a href="https://github.com/EpicenterHQ/epicenter#license">AGPL</a>
 	</nav>
+	{developer && (
+		<a class="company" href="https://epicenter.so/">
+			← Epicenter.so · Why personal software?
+		</a>
+	)}
 </footer>
-{developer && (
-	<a class="company" href="https://epicenter.so/">
-		← Epicenter.so · Why personal software?
-	</a>
-)}
 
 <style>
 	.company {
+		flex-basis: 100%;
 		text-align: center;
-		padding: 24px;
+		padding: 8px 0;
 		font-size: 14px;
 		color: var(--muted-foreground);
 	}

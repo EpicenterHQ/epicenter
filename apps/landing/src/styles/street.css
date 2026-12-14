@@ -498,6 +498,7 @@ footer {
 }
 .dev {
 	position: absolute;
+	z-index: 1;
 	top: calc(4svh + 11px);
 	right: calc(max(4vw, (100% - 1580px) / 2) + 180px);
 	font:

@@ -126,8 +126,8 @@ function sound(on: boolean) {
 	if (!ctx && on) build();
 	enabled = on;
 	audio.setAttribute('aria-pressed', String(on));
-	const label = audio.querySelector('span');
-	if (label) label.textContent = on ? 'Sound on' : 'Sound off';
+	const label = audio.querySelector('[data-state]');
+	if (label) label.textContent = on ? 'on' : 'off';
 	if (!ctx) return;
 	if (on) {
 		ctx.resume();
