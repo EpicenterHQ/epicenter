@@ -1,33 +1,23 @@
-import { matches } from './palette.js';
-
-/** Filter a changing list while the keyboard stays in the search field.
- * Each item has a stable ID. A refresh must never redirect Enter to the
- * new occupant of an index, even if the old match falls outside the limit. */
-export function createPicker<T extends { id: string }>(
-	options: {
-		onselect: (item: T) => void;
-		preselect?: (first: T, query: string) => boolean;
-	} & (
-		| { items: () => readonly (T & { searchText: string })[]; limit?: number; results?: never }
-		| { results: (query: string) => readonly T[]; items?: never; limit?: never }
-	),
-) {
+/** Keep keyboard selection on a stable result ID while focus stays in the search field.
+ * A refresh must never redirect Enter to the new occupant of a row. */
+export function createPicker<T extends { id: string }>({
+	results,
+	onselect,
+	preselect,
+}: {
+	results: (query: string) => readonly T[];
+	onselect: (item: T) => void;
+	preselect?: (first: T, query: string) => boolean;
+}) {
 	let query = $state('');
 	let selected = $state<string>();
-	const shown: readonly T[] = $derived(
-		options.results !== undefined
-			? options.results(query)
-			: matches(options.items(), query, options.limit),
-	);
+	const shown = $derived(results(query));
 	const index = $derived(shown.findIndex((item) => item.id === selected));
 
 	function search(text: string) {
 		query = text;
 		const first = shown[0];
-		selected =
-			first && options.preselect?.(first, text) !== false
-				? first.id
-				: undefined;
+		selected = first && preselect?.(first, text) !== false ? first.id : undefined;
 	}
 
 	function step(delta: number) {
@@ -55,7 +45,7 @@ export function createPicker<T extends { id: string }>(
 		} else if (key === 'Enter') {
 			event.preventDefault();
 			const item = shown[index];
-			if (item && !event.repeat) options.onselect(item);
+			if (item && !event.repeat) onselect(item);
 		}
 	}
 

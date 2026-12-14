@@ -13,7 +13,7 @@ export type PaletteResult<T extends Destination> =
 	| { id: string; destination: T; command?: never }
 	| { id: string; command: Command | Prompt; destination?: never };
 
-export function matches<T extends { searchText: string }>(
+function matches<T extends { searchText: string }>(
 	items: readonly T[],
 	query: string,
 	limit = Infinity,

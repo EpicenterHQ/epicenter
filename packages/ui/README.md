@@ -28,7 +28,7 @@ with it.
 | `route` | Where a screen is, from the address's hash: `route.hash` (raw reactive hash), `route.params` (`URLSearchParams` after `?`), `route.segments` (decoded path segments, excluding `?query`), `route.path`, `route.under('t')` for the id in `#/t/<id>`, `route.href(...segments)` for a link (`route.href('t', id)`, `route.href('ideas', name, 'edit')`), `route.go(href)` and `route.replace(href)` (typed as `HashHref` and normalized so a missing `#` can never overwrite `location.pathname`). A press on a `#/` link changes the screen inside the press, so an iPhone raises the keyboard for a box that takes focus as it appears |
 | `Command`, `useCommands`, `Shortcut` | Give a button and a keyboard shortcut the same action and availability. `<Shortcut keys="mod+k" />` displays a key without binding it. |
 | `Palette` | Search destinations and available screen commands together. A leading `>` shows commands only. |
-| `createPicker` | Filter items and keep a cursor on one result while focus stays in the search field. |
+| `createPicker` | Keep keyboard selection on a result while focus stays in the search field. |
 | `keyboard.ts`, `keyboard.svelte.ts` | Centralized Vim-inspired keyboard layer stack (active overlay scope, then `transient` > typing > `view` > `screen`) with one flat key-string syntax (`'e'`, `'g n'`, `'⌘K'`, `'Esc'`) and built-in Vim scrolling (`d`, `u`, `g g`, `Shift+G`). `Dialog`, `Popover`, `Select` and mobile `Sidebar` activate overlay scopes; `Button`/`IconButton`/`Input` wire their `shortcut` prop directly; `Head`/`Page` wire `back` to `Esc`; `Reply` owns `1–9` chips and `i`; `List` owns `x`/`Esc` ticking; `Feed` owns `j`/`k`/`Enter`; `offerUndo` owns `z`; `useKeyboard` registers headless screen shortcuts |
 | `Avatar`, `Tag` | Small pieces. `<Avatar name={…} src={…} />` is a disc with a picture or a letter. `Tag` is a small filled label, and the pill in a row's corner |
 | `State`, `Spinner`, `Disclosure` | Screen parts. `State` is loading, empty, warning or failed, as a line or a whole pane; `Disclosure` is a section that opens |
@@ -163,7 +163,7 @@ merging a PR does not publish it.
 
 ## Decisions
 
-- A palette result carries either a destination or a command. The type excludes mixed results so rendering and selection agree on what Enter will do. A picker filters `items` up to its `limit` or accepts ready-made `results`. Supplying both would silently ignore the list.
+- A palette result carries either a destination or a command. The type excludes mixed results so rendering and selection agree on what Enter will do.
 
 - **Dialog fits the visible window.** An on-screen keyboard can shrink or
   shift the visual viewport while the page keeps its height. At normal zoom
@@ -223,13 +223,15 @@ merging a PR does not publish it.
   Buttons show the hint inline, icon buttons in their tooltip. `formatShortcut`
   and `Shortcut` use the keyboard parser and the device's modifier.
 
-- **A search result keeps its identity across refreshes.** Give
-  `createPicker({ items: () => rows, onselect })` items with a unique `id` and
-  `searchText`. Bind the input to `picker.query`, forward `picker.onkeydown`
-  and bind a list of `picker.shown` to `picker.cursor`. By default, setting the query
-  highlights the first match. For grouped results supply `results(query)`
-  instead of `items` and decide which first matches to `preselect`. If the highlighted ID leaves the results, Enter
-  waits for a new selection. The caller owns the dialog, markup and navigation.
+- **The caller finds results. The picker tracks selection by ID.** Pass
+  `createPicker({ results: query => discover(links, query), onselect })`.
+  Each result needs a stable, unique `id`. To migrate from `items` and
+  `limit`, filter and limit the list inside `results(query)`. This keeps
+  search rules such as grouping and ranking in the screen that knows them.
+  Bind the input to `picker.query`, forward `picker.onkeydown` and bind
+  the list of `picker.shown` to `picker.cursor`. Setting the query selects
+  the first result unless `preselect(first, query)` returns false. If the
+  selected ID disappears, Enter waits for a new selection.
 
 - **Bind lasting state and ask the part to perform a one-time operation.**
   A native control can expose its element through `bind:ref`. Use

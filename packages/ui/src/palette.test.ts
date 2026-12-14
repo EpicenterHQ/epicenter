@@ -1,5 +1,4 @@
 import { expect, expectTypeOf, test } from 'bun:test';
-import type { createPicker } from './picker.svelte.js';
 import { type PaletteResult, mayPreselect, paletteResults } from './palette.js';
 
 const chats = Array.from({ length: 50 }, (_, i) => ({
@@ -11,12 +10,9 @@ const chats = Array.from({ length: 50 }, (_, i) => ({
 const archive = { id: 'archive', label: 'Archive chat', run() {} };
 const next = { id: 'next', label: 'Next chat', navigation: true, run() {} };
 
-test('a picker has one source and each palette result has one action', () => {
+test('a palette result cannot be both a destination and a command', () => {
 	type Chat = (typeof chats)[number];
-	type Options = Parameters<typeof createPicker<Chat>>[0];
-	const sources = { items: () => chats, results: () => chats, onselect() {} };
 	const mixed = { id: 'both', destination: chats[0]!, command: archive };
-	expectTypeOf<typeof sources extends Options ? true : false>().toEqualTypeOf<false>();
 	expectTypeOf<typeof mixed extends PaletteResult<Chat> ? true : false>().toEqualTypeOf<false>();
 });
 
