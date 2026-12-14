@@ -64,3 +64,11 @@ editing records. Confirm the intended mail provider before touching SPF.
   until an intentional update. Refused: named catalogs and a top-level fallback,
   which this repository does not use; a dist-tag blacklist, which misses new
   tags such as `preview` and non-version specs such as `workspace:*`.
+- **Check the archive consumers install.** After the package builds,
+  `bun run check:pack` packs both without repeating their build scripts.
+  Give it a tarball path to check a release candidate or a home's pinned
+  copy and compare the printed SHA-256 before publishing. Workspace tests
+  alone miss excluded files and unresolved local dependencies.
+- **Live website checks run after deployment.** `bun run check:landing`
+  exercises both public domains. The local merge check builds the site and
+  tests routing without relying on the currently deployed version.
