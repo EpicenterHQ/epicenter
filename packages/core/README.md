@@ -120,8 +120,8 @@ export default defineEpicenter({
 `paths.root` is `.epicenter/` and `paths.tmp` is its `tmp/` directory.
 `paths.stores` points to `.epicenter/data/`, where a live collection can
 keep edits newer than its export in the home's visible `data/` directory.
-Both `paths.app(name)` and `paths.ui(name)`
-check the same name rules as `mount`. Neither requires a registered app.
+`paths.app(name)` checks the same name rules as `mount` and works before
+the app is registered.
 
 An app reads and changes its files with Node and Bun. The library adds one
 call, because Node has no safe whole-file write:
@@ -672,7 +672,8 @@ a rule here in the same pull request as the code.
   The name says whose it is, where `local/` did not, since every folder in a
   home is local. Other tools keep their own dot folders, so a leading dot
   alone does not mean Epicenter. A build is made again from the page, so it
-  belongs to this computer, not to Git.
+  belongs to this computer, not to Git. Only build and serve need its path,
+  so Core keeps it out of the public `epicenterPaths` API.
   Refused: `local/`; treating every dot name as Epicenter's; separate state,
   cache and secrets folders; state under `~/Library`, which a renamed home
   would orphan.

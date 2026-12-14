@@ -65,7 +65,7 @@ import {
 } from '../call.js';
 import { prepareEpicenter } from '../disk.js';
 import { isName } from '../name.js';
-import { epicenterPaths } from '../paths.js';
+import { builtUi } from '../paths.js';
 import { showFile } from './files.js';
 import type { Home } from './home.js';
 import { lockHome } from './home-lock.js';
@@ -240,7 +240,7 @@ async function sendUi(
 	encoded: string,
 	policy: string,
 ) {
-	const built = epicenterPaths(home).ui(app);
+	const built = builtUi(home, app);
 	const file = await uiFile(built, home, encoded);
 	if (file !== undefined)
 		return new Response(Bun.file(file), {
@@ -311,7 +311,7 @@ function inApp(app: string, base: string, href: string) {
  * as for an app not built yet.
  */
 async function tileOf(app: string, home: string): Promise<Tile> {
-	const built = epicenterPaths(home).ui(app);
+	const built = builtUi(home, app);
 	const read = async (path: string) => {
 		const file = await uiFile(built, home, path.slice(`/apps/${app}/`.length));
 		return file === undefined ? undefined : Bun.file(file).text();

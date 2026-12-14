@@ -18,11 +18,12 @@ export function epicenterPaths(home: string) {
 		app(name: string) {
 			return join(root, 'apps', appName(name));
 		},
-		/** Compiled interface replaced by epicenter build. */
-		ui(name: string) {
-			return join(root, 'ui', appName(name));
-		},
 	} as const;
 }
 
 export type EpicenterPaths = ReturnType<typeof epicenterPaths>;
+
+/** Where build writes an app's compiled interface and serve reads it. */
+export function builtUi(home: string, app: string) {
+	return join(epicenterPaths(home).root, 'ui', appName(app));
+}
