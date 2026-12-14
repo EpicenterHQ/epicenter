@@ -7,7 +7,6 @@
 	--sidebar-padding-y: 0.875rem;
 	--control-radius: 9999px;
 	--hollow-edge: color-mix(in oklch, var(--foreground) 26%, var(--background));
-	--control-weight: 600;
 	--control-fill: color-mix(in oklch, var(--foreground) 8%, transparent);
 	--control-border: transparent;
 	--key-step: 4px;

@@ -7,7 +7,6 @@
 	--sidebar-padding-y: 0.625rem;
 	--control-radius: 10px;
 	--hollow-edge: color-mix(in oklch, var(--foreground) 16%, var(--background));
-	--control-weight: 500;
 	--control-fill: var(--well);
 	--control-border: var(--hollow-edge);
 	--key-step: 0px;

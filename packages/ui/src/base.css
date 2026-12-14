@@ -52,6 +52,7 @@
 /* The typefaces and status colours, which are the same in every app. */
 :root {
 	color-scheme: light;
+	--control-weight: 500;
 	--font-sans:
 		"Geist Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
 		Roboto, sans-serif;

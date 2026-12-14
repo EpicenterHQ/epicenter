@@ -1008,8 +1008,10 @@ package under the [release rules](../core/README.md#releases).
 - **Personal and Product share one set of state rules.** Components own
   semantics, keyboard handling and state. `controls.css` handles layout,
   focus and hit targets. Each file in `appearances/` supplies the same
-  spacing and appearance variables. Toolbar and bar padding default to button
-  and row padding so a narrow bar can still override them independently.
+  spacing and appearance variables. Both use weight 500 for control labels.
+  The raised face already emphasizes Personal’s primary action.
+  Toolbar and bar padding default to button and row padding
+  so a narrow bar can still override them independently.
   Navigation is a quarter rem shorter than controls. The control gap follows
   the single-line inset, sidebar sides sit an eighth rem inside row padding,
   and the switcher centers a two-rem option. Small corners are half a rem
