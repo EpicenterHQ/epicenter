@@ -1,6 +1,7 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "landing",
+	"main": "worker.js",
 	"compatibility_date": "2025-07-29",
 	// Build the site before publishing. Wrangler runs build.command for both
 	// `deploy` and `versions upload`, so local, CI prod, and CI preview build
@@ -10,11 +11,23 @@
 	},
 	"assets": {
 		"directory": "dist",
+		"binding": "ASSETS",
+		"run_worker_first": [
+			"/",
+			"/developers",
+			"/developers/",
+			"/whispering/*",
+			"/robots.txt",
+			"/sitemap.xml"
+		],
 		"not_found_handling": "404-page"
 	},
 	// The public site. A merge to main publishes it; in CI, Wrangler replaces
 	// any DNS record already on the domain.
-	"routes": [{ "pattern": "epicenter.so", "custom_domain": true }],
+	"routes": [
+		{ "pattern": "epicenter.so", "custom_domain": true },
+		{ "pattern": "epicenter.md", "custom_domain": true }
+	],
 	// Routes turn the workers.dev address off unless this says otherwise.
 	"workers_dev": true,
 	// Enable preview URLs for PR previews via `wrangler versions upload --preview-alias`

@@ -1,14 +1,20 @@
 ---
 import { ArrowUpRight, Moon, Sun } from '@lucide/astro';
 import Brand from './brand.astro';
+
+const { developer } = Astro.props as { developer: boolean };
 ---
 
 <a class="skip" href="#main">Skip to content</a>
 <header class="wrap">
-	<Brand size={28} />
+	<Brand developer={developer} size={28} />
 	<nav aria-label="Main navigation">
-		<a class="wide" href="/#ways">How it works</a>
-		<a class="wide" href="/#tonight">Set it up</a>
+		<a class="wide" href={developer ? '#ways' : '/developers/#ways'}
+			>How it works</a
+		>
+		<a class="wide" href={developer ? '#tonight' : '/developers/#tonight'}
+			>Set it up</a
+		>
 		<a href="https://github.com/EpicenterHQ/epicenter"
 			>GitHub <ArrowUpRight size={14} aria-hidden="true" /></a
 		>
@@ -46,7 +52,7 @@ import Brand from './brand.astro';
 		align-items: center;
 		justify-content: space-between;
 		gap: 8px 12px;
-		min-height: 72px;
+		min-height: var(--header-height);
 	}
 	nav {
 		display: flex;
@@ -94,9 +100,6 @@ import Brand from './brand.astro';
 		display: block;
 	}
 	@media (max-width: 760px) {
-		header {
-			min-height: 60px;
-		}
 		nav {
 			column-gap: 16px;
 		}
