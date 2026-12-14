@@ -9,7 +9,7 @@
 	import type { HTMLAnchorAttributes, HTMLButtonAttributes } from "svelte/elements";
 
 	// Both appearances share the same variants and state rules in controls.css.
-	const BASE = "inline-flex h-(--control-height) shrink-0 items-center justify-center gap-1.5 px-[clamp(0.625rem,calc(var(--control-height)-1.5rem),1rem)] whitespace-nowrap text-sm font-(--control-weight) select-none disabled:pointer-events-none aria-disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
+	const BASE = "inline-flex h-(--control-height) shrink-0 items-center justify-center gap-(--icon-gap) px-(--button-padding) whitespace-nowrap text-sm font-(--control-weight) select-none disabled:pointer-events-none aria-disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
 
 	const VARIANTS = {
 		// The one action that matters most on a screen. Never a destructive one.

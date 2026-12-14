@@ -2,7 +2,6 @@
   One page palette. Apps supply --hue (0 to 360), --tint (0 to 1),
   --primary and --primary-foreground. Tint is shared by light and dark.
 */
-@import "./app.css";
 
 @layer palette {
 	:root {

@@ -9,12 +9,12 @@ with it.
 
 | Path | What it is |
 | --- | --- |
-| `app.css` | The contract every app's stylesheet ends up importing: Tailwind, the fonts, the nine colour names every control reads (unfilled), the status colours, `controls.css` and the Default appearance |
-| `theme.css` | The page's seven colours, calculated from the app's `--hue` and `--tint` in light and dark; imports `app.css` |
-| `default.css` and `quiet.css` | Values for the two appearances. Only Quiet needs an explicit import. |
+| `personal.css` and `product.css` | Import one. Both load `base.css`, `palette.css` and their own values from `appearances/`. |
+| `base.css` | Tailwind, fonts, shared colours, focus rules and `controls.css` |
+| `palette.css` | Seven page colours calculated from the app's `--hue` and `--tint` in light and dark |
 | `controls.css` | Shared rules for how a button, a text box and a tick box look and move in every state, the window an app fills (`app-window`), the mark beside an app's name, the group heading (`group-label`) and a toast's action button |
 | `SegmentedNav` | A short row of equal-width destination links. Supply a navigation `label` and `links` with unique labels, hrefs and a `current` boolean derived from the route. |
-| `Button`, `IconButton`, `ToggleGroup` | Things you press. `Button` holds words and has four variants: `primary` uses `key` (raised in Default, flat in Quiet), for the main action of what you're looking at; `default`, left out, is a faint tint (`flat flat-tint`); `plain` is bare (`flat`); `danger` is a pale red pill (`flat flat-danger`). `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, bare or `primary`, and names it in a tooltip. A flat button is filled with the app's colour, thinned, while it is on. A two-way switch, `<ToggleGroup label="Show as" options={…} bind:value />`, is a `groove` whose chosen side is filled with the app's colour; one side is always chosen |
+| `Button`, `IconButton`, `ToggleGroup` | Things you press. `Button` holds words and has four variants: `primary` uses `key` (raised in Personal, flat in Product), for the main action of what you're looking at; `default`, left out, is a faint tint (`flat flat-tint`); `plain` is bare (`flat`); `danger` is a pale red pill (`flat flat-danger`). `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, bare or `primary`, and names it in a tooltip. A flat button is filled with the app's colour, thinned, while it is on. A two-way switch, `<ToggleGroup label="Show as" options={…} bind:value />`, is a `groove` whose chosen side is filled with the app's colour; one side is always chosen |
 | `Input`, `Textarea`, `Select` | Things you fill. `field` is hollow while empty and level once it holds something. `Select` is one tag: `<Select label="Model" options={…} bind:value />`, its pill showing the chosen option's label |
 | `index.ts` | The whole of what an app may use, imported as `import { Button, Field, Input } from '@epicenter/ui'`. Each part is one file named for it, such as `Button.svelte`; nothing here is imported by path |
 | `Checkbox`, `RadioGroup`, `Switch` | Things you turn on. `tick` is a hollow with a rim that fills with `--primary`. `<RadioGroup label="Project" options={…} bind:value />` draws each option as the radio and its words, with an optional `description` under them; `row` sets them side by side. `<Checkbox label="…" description="…" bind:checked />` is the box and its words drawn the same way; without `label` it is the bare box a row's `start` holds |
@@ -69,7 +69,7 @@ A screen imports every part from one place:
 The app's stylesheet starts with a theme and its own markup:
 
 ```css
-@import "@epicenter/ui/theme.css";
+@import "@epicenter/ui/personal.css";
 @source ".";
 :root {
   --hue: 56;
@@ -86,15 +86,19 @@ The app's stylesheet starts with a theme and its own markup:
 The theme brings Tailwind, the fonts and the control look, and tells
 Tailwind to read the package's own files, so the parts' classes are always
 built. `@source "."` adds the app's. Each Home app supplies
-its hue, tint and primaries. The lower-level `app.css` remains the contract
-that `theme.css` imports.
+its hue, tint and primaries. For a compact tool like Whispering, replace
+the first line with `@import "@epicenter/ui/product.css";`. Both appearances
+accept an app's own palette.
 
 | Export | What it is |
 | --- | --- |
 | `@epicenter/ui` | Every part and helper, from `dist/index.js` with `dist/index.d.ts` |
-| `@epicenter/ui/app.css` | The contract: Tailwind, fonts, the nine colour names (unfilled), controls |
-| `@epicenter/ui/theme.css` | The one palette: seven page colours from hue and tint |
-| `@epicenter/ui/quiet.css` | Optional quiet product surface: 32px controls, 6px/8px corners, 500 weight, hairline-outlined buttons and inputs, neutral selection, deep dark scale |
+| `@epicenter/ui/personal.css` | Raised primary, pill controls and tinted selection |
+| `@epicenter/ui/product.css` | Flat primary, outlined controls, neutral selection and deeper dark surfaces |
+
+Existing imports keep working. `theme.css` resolves to Personal, `app.css`
+loads Personal without the palette, and `quiet.css` applies Product values
+over either one.
 
 Nothing else is exported, so no app depends on a file's place inside the
 package. Svelte, Tailwind, `svelte-sonner` and `mode-watcher` are peers:
@@ -150,7 +154,7 @@ so Tailwind scans the shipped components for the parts' classes.
 A workspace consumer uses the same `dist/` exports as an installed package:
 run `bun run --cwd packages/ui build` before starting its dev server or build,
 and rebuild after changing the parts (or run the build with `--watch`).
-Whispering imports the shared controls and layers `quiet.css` over `app.css`
+Whispering imports `product.css`
 with its own navy palette. Its [local components](../../apps/whispering/src/lib/components/ui/README.md)
 include the command palette and clipboard button.
 
@@ -206,7 +210,7 @@ merging a PR does not publish it.
   inside the control for taller layouts. Direct vertical padding used to
   override the press on rows and headings. Only the control being pressed
   moves, so opening a section or a menu never leaves its trigger depressed.
-  Quiet mode sets the movement to zero.
+  Product sets the movement to zero.
 
 - **ExpandableSection mounts its body only while open.** A closed table
   must release its keyboard shortcuts. Keep selections and drafts in the
@@ -379,7 +383,7 @@ merging a PR does not publish it.
 - **Every page palette comes from hue and tint.** Hue picks the app's colour;
   tint says how much of it the page holds, from neutral at 0 to fully tinted
   at 1. The same tint in light and dark preserves the app's identity when
-  the mode changes. `theme.css` interpolates light lightness and chroma;
+  the mode changes. `palette.css` interpolates light lightness and chroma;
   dark lightness is fixed and only chroma scales. Full-tint light background
   drops to L .92 because near-white cannot hold that chroma at every hue
   inside sRGB. One dark lightness for every app keeps the approved charcoal
@@ -622,7 +626,7 @@ merging a PR does not publish it.
 - **What the apps asked of the blocks once all had moved** (2026-12-09).
   Each was a workaround in one app, and is now the block's, because other
   apps needed the same; a block takes no option that only one screen uses.
-  A sidebar's links use `List variant="nav"` for 36px rows in small text. `List` handles x and
+  A sidebar's links use `List variant="nav"` for small navigation rows. `List` handles x and
   Escape from anywhere when `ticked` is bound (originally via an exported
   `tickKey` method, retired once `List` joined the keyboard stack directly). A row's
   tick box is named by its title and its detail, so two emails from one
@@ -792,13 +796,13 @@ merging a PR does not publish it.
   every app; it is not a page title. An app has no
   coloured bar. Refused: a gradient bar per app, which spent a strip of every
   screen on a name.
-- **One keycap, and a failure is red** (2026-12-06). `app.css` draws every
+- **One keycap, and a failure is red** (2026-12-06). `base.css` draws every
   `<kbd>` once, in the colour of what holds it, so a key inside a raised or
   bare button is never greyed; an app adds only spacing or hides it. A keycap
   hides where nothing can hover (`hover: none`), since it means something
   only where there is a keyboard; words that explain keys, such as Mail's
   shortcut hints, are the app's to hide whole. Every placeholder is muted,
-  once, in `app.css`, a plain `<textarea>` included. Refused: hiding keycaps
+  once, in `base.css`, a plain `<textarea>` included. Refused: hiding keycaps
   by pane width, which hid them on a narrow laptop window and showed them on
   an iPad.
   Before, there were four keycap looks and Messages greyed the E inside its
@@ -966,19 +970,26 @@ merging a PR does not publish it.
   text box's** (2026-12-04). So there are three looks to learn, not seven. A
   date box cannot tell CSS it is empty, so Input marks it `data-empty` while
   it holds no date, and it is hollow like any other empty box.
-- **Default and Quiet share one set of state rules.** Components own
+- **Personal and Product share one set of state rules.** Components own
   semantics, keyboard handling and state. `controls.css` handles layout,
-  focus, hit targets and how each state uses the appearance values.
-  `app.css` loads `default.css`. Change those same values in `quiet.css`
-  without repeating state selectors. Resolve button colours on `.key` and
-  row fills on `.row` so a grouped row can use its own card surface.
-  List navigation and Sidebar breakpoints work the same in both.
+  focus and hit targets. Each file in `appearances/` supplies the same
+  spacing and appearance variables. Keep the button face and row colours
+  local so they can read the nearest primary and grouped card surface.
+  Fields combine the appearance's shadow shape with their local edge colour
+  for hover and validation. List navigation and Sidebar breakpoints stay
+  the same in both appearances.
 
-  Home apps use
-  `theme.css` for 40px pills, a 4px primary step, a 2px press and tinted
-  selection. Import `quiet.css` after `theme.css` or `app.css` for flat 32px
-  controls, 14px input and select text, 1px borders and neutral selection.
-  A flat primary button puts the app colour on its face because there is
-  no visible underside. Fields combine the surface's shadow shape with the
-  local edge colour so hover and validation can change it.
-  Refused: separate component copies for each product.
+  The switcher fills the height left by its inset. Give the options room
+  for their labels as the outer control shrinks. Navigation rows use
+  their own minimum so wrapped text can grow. Table rows keep their
+  column layout. Use `gap-(--control-gap)` between adjacent controls.
+
+  | At a 16px root | Personal | Product |
+  | --- | ---: | ---: |
+  | Control height | 40px | 32px |
+  | Button side padding | 16px | 12px |
+  | Field and switcher option side padding | 14px | 12px |
+  | Switcher inset | 4px | 2px |
+  | Switcher option height | 32px | 28px |
+  | Navigation minimum height | 36px | 32px |
+  | Gap between controls | 8px | 6px |
