@@ -125,38 +125,41 @@ test('an interrupted shared action requires review through every alias', async (
 	expect(send).toHaveBeenCalledTimes(1);
 });
 
-test('only a declared read can be repeated after an interruption without acknowledgement', async () => {
-	for (const effect of [
-		'read',
-		'write',
-		'send',
-		'delete',
-		undefined,
-	] as const) {
+const cases: ConsoleEntry[] = [
+	{},
+	{ review: true },
+	{ review: 'send' },
+	{ review: 'delete' },
+	{ readOnly: true },
+	{ readOnly: true, review: true },
+];
+
+test('only readOnly lets a person repeat an interrupted action, regardless of review', async () => {
+	for (const entry of cases) {
 		using send = spyOn(globalThis, 'fetch')
 			.mockResolvedValueOnce(new Response(''))
 			.mockResolvedValueOnce(
 				new Response('{"answer":{"data":true,"error":null}}\n'),
 			);
 		const { submit, unchecked, observer } = consoleTab();
-		const action = effect === 'read' ? 'delete' : 'list';
-		await expect(submit(action, '{}', { effect })).rejects.toMatchObject({
+		const action = entry.readOnly ? 'delete' : 'list';
+		await expect(submit(action, '{}', entry)).rejects.toMatchObject({
 			name: 'Unreachable',
 		});
-		expect(unchecked.has(`tasks.${action}`)).toBe(effect !== 'read');
+		expect(unchecked.has(`tasks.${action}`)).toBe(!entry.readOnly);
 		expect(send).toHaveBeenCalledTimes(1);
 		const error = observer.getCurrentResult().error;
-		expect(error && failureTitle(error, effect)).toBe(
-			effect === 'read' ? 'Read interrupted' : 'Outcome unknown',
+		expect(error && failureTitle(error, entry.readOnly)).toBe(
+			entry.readOnly ? 'Read interrupted' : 'Outcome unknown',
 		);
-		expect(await submit(action, '{}', { effect })).toBe(
-			effect === 'read' ? true : undefined,
+		expect(await submit(action, '{}', entry)).toBe(
+			entry.readOnly ? true : undefined,
 		);
 	}
 });
 
 test('an exception may leave changes but a server refusal never started the action', async () => {
-	for (const effect of ['read', 'write', 'send', 'delete'] as const) {
+	for (const entry of cases) {
 		for (const name of ['NotStarted', 'Threw'] as const) {
 			using send = spyOn(globalThis, 'fetch').mockResolvedValue(
 				new Response(
@@ -167,11 +170,11 @@ test('an exception may leave changes but a server refusal never started the acti
 			);
 			const { submit, unchecked } = consoleTab();
 			await expect(
-				submit('reply', '{}', { effect, shared: 'chat.reply' }),
+				submit('reply', '{}', { ...entry, shared: 'chat.reply' }),
 			).rejects.toMatchObject({ name });
 			expect(send).toHaveBeenCalledTimes(1);
 			expect(unchecked.has('chat.reply')).toBe(
-				name === 'Threw' && effect !== 'read',
+				name === 'Threw' && !entry.readOnly,
 			);
 		}
 	}

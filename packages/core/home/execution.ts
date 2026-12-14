@@ -3,15 +3,12 @@ import { resultMutationOptions } from 'wellcrafted/query';
 import type { PublicError } from '../src/answer.js';
 import { actionPath, type ConsoleEntry, postAction } from '../src/call.js';
 
-export function failureTitle(
-	error: PublicError,
-	effect?: ConsoleEntry['effect'],
-) {
+export function failureTitle(error: PublicError, readOnly = false) {
 	switch (error.name) {
 		case 'NotStarted':
 			return 'Did not start';
 		case 'Unreachable':
-			return effect === 'read' ? 'Read interrupted' : 'Outcome unknown';
+			return readOnly ? 'Read interrupted' : 'Outcome unknown';
 		case 'Threw':
 			return 'Started, then failed';
 		default:
@@ -32,7 +29,7 @@ export function execution(
 		mutationFn: (request: Submission) => request.send(progress),
 		onError(error, request) {
 			if (
-				request.effect !== 'read' &&
+				!request.readOnly &&
 				(error.name === 'Unreachable' || error.name === 'Threw')
 			)
 				unchecked.add(request.identity);
@@ -62,7 +59,8 @@ export class Submission {
 	readonly controller = new AbortController();
 	readonly name: string;
 	readonly identity: string;
-	readonly effect: ConsoleEntry['effect'];
+	readonly readOnly: boolean;
+	readonly review: ConsoleEntry['review'];
 	#body: string | FormData | undefined;
 
 	constructor(
@@ -73,7 +71,8 @@ export class Submission {
 	) {
 		this.name = `${app}.${action}`;
 		this.identity = entry?.shared ?? this.name;
-		this.effect = entry?.effect;
+		this.readOnly = entry?.readOnly === true;
+		this.review = entry?.review;
 		this.#body = body;
 	}
 

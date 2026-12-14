@@ -361,11 +361,10 @@ Core ships this interface. It works before you build an app's own UI.
   When multiple apps share the very same action, set `shared: true` to
   show it once in global results. Choose an action, fill in the
   required fields and check the optional ones you want to send. Use JSON
-  for nested values. Declare `effect` on `defineAction` alongside `input`.
-  Use `'read'` for a repeatable lookup, `'write'` for an ordinary change,
-  `'delete'` for destructive removal and `'send'` for delivery outside the
-  app. Reads and ordinary changes run on one press. Deletions, sends
-  and actions with no declared effect show the submitted fields first.
+  for nested values. Ordinary edits need no extra options. Set
+  `readOnly: true` on a lookup you can safely repeat. Set `review: 'send'`
+  or `review: 'delete'` to show the exact inputs before sending or deleting.
+  Use `review: true` for a general review, including on a read-only action.
   Cancel returns to the draft. **Stop waiting** closes the connection.
   The action may still finish. If the outcome is unknown, check what
   happened in the app or with another action. **I checked the
@@ -984,17 +983,15 @@ a rule here in the same pull request as the code.
   the body on dispatch so retaining the answer does not retain uploads.
   The console refreshes active folders and records after possible changes.
   Keep the catalog fixed for the page, since serve loads the program at startup.
-- **The action declares the effect.** Titles and addresses cannot tell
-  whether a call is safe to repeat. An undeclared effect needs review
-  before Run and keeps the same interruption guard as a write. Review a deletion
-  or send against the exact input captured for that press. Editing or
-  leaving the form requires a fresh review. A send can return a receipt
-  for a held message, so show the response without claiming delivery.
-  The console guides the person making the call. Authorization and any
-  checks on the target still belong to the action on every surface.
-- **Only a declared read is safe to repeat after interruption.** Never
-  retry automatically. A lost reply or an exception after work began
-  can leave changes behind. Keep the action identity until the person
+- **Review happens before a call.** The console shows the inputs captured
+  for that press. Cancel or leave the form to discard the review. A send
+  can return a receipt for a held message, so show the response without
+  claiming delivery. Other callers can still run the action directly.
+  Authorization and target checks belong to the action on every surface.
+- **Only `readOnly: true` skips the interruption warning.** An ordinary
+  edit has no review step and can still leave a change behind. A lookup
+  with `review: true` still asks before each run. Never retry automatically.
+  After a lost reply or exception, remember the action until the person
   checks the outcome or reloads the page, even if another action runs.
   A refusal before the action starts needs no check. The reminder lives
   in this tab. The app owns recovery for its own errors and receipts.

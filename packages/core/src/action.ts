@@ -68,8 +68,13 @@ export type CallOptions<U> = {
 	signal?: AbortSignal;
 };
 
-// A read must be safe to repeat after a lost answer. Omission makes no promise.
-type Effect = 'read' | 'write' | 'delete' | 'send';
+type ActionOptions = {
+	/** A repeatable lookup that cannot change data or deliver anything. */
+	readonly readOnly?: true;
+	/** Show the exact inputs before running in the console. Use true for a general review. */
+	readonly review?: true | 'send' | 'delete';
+	readonly console?: ConsoleOptions;
+};
 
 type ConsoleOptions = {
 	/** Short name for a person choosing an action. */
@@ -91,20 +96,18 @@ type ConsoleOptions = {
 export type Action<In = any, Out = unknown, U = any> = ((
 	input: In,
 	options?: CallOptions<U>,
-) => Promise<Awaited<Out>>) & {
-	readonly description: string;
-	/** What running this action can do. Reserve read for repeatable lookups. */
-	readonly effect?: Effect;
-	readonly console?: ConsoleOptions;
-	/**
-	 * Every field as one JSON Schema object: `required` lists the keys a
-	 * caller must give, `[]` when none is, and other keys are refused.
-	 * Serve checks a call with it, and MCP and the listing show it.
-	 */
-	readonly input: ObjectSchema;
-	/** `false` when MCP leaves the action out; the command and a UI still call it. */
-	readonly mcp?: false;
-};
+) => Promise<Awaited<Out>>) &
+	ActionOptions & {
+		readonly description: string;
+		/**
+		 * Every field as one JSON Schema object: `required` lists the keys a
+		 * caller must give, `[]` when none is, and other keys are refused.
+		 * Serve checks a call with it, and MCP and the listing show it.
+		 */
+		readonly input: ObjectSchema;
+		/** `false` when MCP leaves the action out; the command and a UI still call it. */
+		readonly mcp?: false;
+	};
 
 /** What the action `A` reports while it runs, `never` when it only returns. */
 export type ActionUpdate<A> =
@@ -153,12 +156,9 @@ type ActionDef<
 	I extends Input,
 	Out extends RunResult | Promise<RunResult>,
 	U extends Returned,
-> = {
+> = ActionOptions & {
 	/** What the action does, in a sentence a person or an agent reads before calling it. */
 	readonly description: string;
-	/** What running this action can do. Reserve read for repeatable lookups. */
-	readonly effect?: Effect;
-	readonly console?: ConsoleOptions;
 	/** Each key the action takes, as a field: `{ word: field.text() }`, `{}` for none. */
 	readonly input: I;
 	/**
@@ -199,7 +199,9 @@ export function defineAction<
 export function defineAction(
 	def: ActionDef<Input, RunResult | Promise<RunResult>, Returned>,
 ): unknown {
-	const { description, mcp, run } = def;
+	const { description, mcp, run, readOnly, review } = def;
+	if (readOnly && typeof review === 'string')
+		throw new TypeError(`A read-only action cannot ${review}`);
 	const action = async (given: unknown, options?: CallOptions<unknown>) =>
 		run(
 			given as never,
@@ -211,7 +213,8 @@ export function defineAction(
 	// Each definition gets a distinct identity even if two factories reuse
 	// the same options. Mounting a definition preserves that identity.
 	return Object.assign(action, {
-		...(def.effect && { effect: def.effect }),
+		...(readOnly && { readOnly }),
+		...(review && { review }),
 		...(def.console && { console: Object.freeze({ ...def.console }) }),
 		description,
 		input: objectSchema(def.input),

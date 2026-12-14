@@ -20,19 +20,16 @@
 	}));
 	let values = $state(fields);
 	let problem = $state('');
-	const effect = $derived(options?.effect);
+	const deleting = $derived(options?.review === 'delete');
 	const address = $derived(app + '.' + action.name);
 	const review = $derived.by(() => {
-		switch (effect) {
-			case 'read':
-			case 'write':
-				return;
+		switch (options?.review) {
 			case 'delete':
 				return { label: 'Review deletion', confirm: 'Delete', warning: 'The console cannot undo this deletion.' };
 			case 'send':
 				return { label: 'Review before sending', confirm: 'Send', warning: 'Check the destination and contents. You may not be able to take this back.' };
-			default:
-				return { label: 'Review action', confirm: 'Run ' + address, warning: 'This action has no declared effect. Check what it does before running it.' };
+			case true:
+				return { label: 'Review action', confirm: 'Run ' + address, warning: 'Check the details before continuing.' };
 		}
 	});
 	let pending = $state.raw<{ body: string | FormData; fields: [string, unknown][] }>();
@@ -105,14 +102,14 @@
 	{/each}
 	{#if problem}<p role="alert">{problem}</p>{/if}
 	<div class="grid gap-2">
-		<p class="type-meta">
-			{#if effect === 'read'}Read only
-			{:else if effect === 'write'}Changes data
-			{:else if effect === 'delete'}Deletes data. Review the target before continuing.
-			{:else if effect === 'send'}Sends outside this app. You’ll review the details first.
-			{:else}Effect unspecified. Check the description before running.{/if}
-		</p>
-		<Button variant={effect === 'delete' ? 'danger' : 'primary'} {disabled} onclick={submit}>
+		{#if options?.readOnly}
+			<p class="type-meta">Read only</p>
+		{:else if deleting}
+			<p class="type-meta">Deletes data. Review the target before continuing.</p>
+		{:else if options?.review === 'send'}
+			<p class="type-meta">Sends outside this app. You’ll review the details first.</p>
+		{/if}
+		<Button variant={deleting ? 'danger' : 'primary'} {disabled} onclick={submit}>
 			{review?.label ?? options?.title ?? 'Run ' + address}
 		</Button>
 	</div>
@@ -126,7 +123,7 @@
 				<p class="type-meta">{address}</p>
 				{#if options?.detail}<p class="type-meta">{options.detail}</p>{/if}
 			</div>
-			{#if !effect || !pending.fields.length}
+			{#if options?.review === true || !pending.fields.length}
 				<p class="text-sm">{action.description}</p>
 			{/if}
 			{#if pending.fields.length}
@@ -142,7 +139,7 @@
 			<p class="type-meta">{review.warning}</p>
 			<div class="flex flex-wrap justify-end gap-2">
 				<Button onclick={() => pending = undefined}>Cancel</Button>
-				<Button variant={effect === 'delete' ? 'danger' : 'primary'} {disabled} onclick={confirm}>
+				<Button variant={deleting ? 'danger' : 'primary'} {disabled} onclick={confirm}>
 					{review.confirm}
 				</Button>
 			</div>

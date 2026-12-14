@@ -13,7 +13,7 @@
 	const client = new QueryClient({
 		mutationCache: new MutationCache({
 			onSettled: (_data, _error, request, _context, _mutation, { client }) => {
-				if (request instanceof Submission && request.effect === 'read') return;
+				if (request instanceof Submission && request.readOnly) return;
 				return client.invalidateQueries();
 			},
 		}),
@@ -75,10 +75,10 @@
 	const last = $derived(call.variables);
 	const status = $derived.by(() => {
 		if (call.isPending) return 'Running';
-		if (call.error) return failureTitle(call.error, last?.effect);
+		if (call.error) return failureTitle(call.error, last?.readOnly);
 		if (!call.isSuccess) return '';
 		// A successful reply may still describe a held or unconfirmed send.
-		return last?.effect === 'send' ? 'Response received' : 'Succeeded';
+		return last?.review === 'send' ? 'Response received' : 'Succeeded';
 	});
 </script>
 
@@ -153,7 +153,7 @@
 							{@const entry = catalogItems.find(item => item.address === name)}
 							{@const options = home.presentation?.[name]}
 							{@const identity = options?.shared ?? name}
-							{@const review = unchecked.has(identity)}
+							{@const needsCheck = unchecked.has(identity)}
 							<div class="mx-auto grid max-w-xl grid-cols-1 gap-5">
 								{#if entry}
 									<div>
@@ -162,23 +162,23 @@
 										{#if entry.developer}<p class="type-meta">Developer action</p>{/if}
 									</div>
 								{/if}
-								<Action app={app.name} {action} {options} disabled={call.isPending || review}
+								<Action app={app.name} {action} {options} disabled={call.isPending || needsCheck}
 									run={body => runner.submit(app.name, action.name, body, call.mutate, options)} />
 								{#if call.isPending && last && !here}
 									<State kind="loading">Waiting for {last.name} to finish.</State>
 								{/if}
-								{#if here || review}
+								{#if here || needsCheck}
 									<div class="grid gap-3" aria-live="polite">
 										{#if here}
 											<p class="group-label">Submitted at {new Date(call.submittedAt).toLocaleTimeString()}</p>
 										{/if}
-										{#if review}
+										{#if needsCheck}
 											<State kind="warning" title={here ? status : 'Check the previous run'}>
 												{#if here && call.error}
 													<p>{call.error.message}</p>
 													{#if call.error.next}<code>{call.error.next}</code>{/if}
 												{/if}
-												{#if options?.effect === 'send'}
+												{#if options?.review === 'send'}
 													Check the destination before sending again. A repeat could send a second copy.
 												{:else}
 													The action may have changed something. Check before running it again.
@@ -191,7 +191,7 @@
 											<State kind="loading">Running {last.name}…</State>
 											<div class="flex flex-wrap items-center gap-3">
 												<Button onclick={() => last.controller.abort()}>Stop waiting</Button>
-												{#if last.effect !== 'read'}<span class="type-meta">The action may still finish.</span>{/if}
+												{#if !last.readOnly}<span class="type-meta">The action may still finish.</span>{/if}
 											</div>
 											{#if update !== undefined}<pre>{JSON.stringify(update,null,2)}</pre>{/if}
 										{:else if call.error}

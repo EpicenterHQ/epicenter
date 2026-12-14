@@ -1155,7 +1155,7 @@ test('only console discovery groups explicit mounts of one definition, never loo
 	const make = () =>
 		defineAction({
 			description: 'Speech',
-			effect: 'send',
+			review: 'send',
 			console: hints,
 			input: {},
 			run: () => Ok(null),
@@ -1168,7 +1168,8 @@ test('only console discovery groups explicit mounts of one definition, never loo
 			actions: {
 				transcribe: shared,
 				list: defineAction({
-					effect: 'read',
+					readOnly: true,
+					review: true,
 					description: 'List',
 					input: {},
 					run: () => Ok([]),
@@ -1193,9 +1194,9 @@ test('only console discovery groups explicit mounts of one definition, never loo
 			'two.transcribe': {
 				title: 'Transcribe',
 				shared: 'one.transcribe',
-				effect: 'send',
+				review: 'send',
 			},
-			'two.list': { effect: 'read' },
+			'two.list': { readOnly: true, review: true },
 			'three.transcribe': { title: 'Transcribe', shared: 'three.transcribe' },
 		},
 	});
