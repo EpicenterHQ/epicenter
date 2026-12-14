@@ -48,7 +48,11 @@ function headersFor(type: string) {
  * link cannot show a hidden file. A link out of the home is the owner's, such
  * as a skill kept in another repository, and is followed under the same rule.
  */
-export async function showFile(folder: string, pathname: string) {
+export async function showFile(
+	folder: string,
+	pathname: string,
+	directoryOnly = false,
+) {
 	try {
 		const asked = decodeURIComponent(pathname.slice('/files/'.length));
 		// A `..` starts with a dot too.
@@ -59,6 +63,7 @@ export async function showFile(folder: string, pathname: string) {
 			return undefined;
 		const found = await stat(path);
 		if (found.isFile()) {
+			if (directoryOnly) return undefined;
 			const file = Bun.file(path);
 			return new Response(file, { headers: headersFor(file.type) });
 		}
@@ -69,13 +74,21 @@ export async function showFile(folder: string, pathname: string) {
 				status: 302,
 				headers: { location: `${pathname}/` },
 			});
-		const links = (await readdir(path, { withFileTypes: true }))
+		const entries = (await readdir(path, { withFileTypes: true }))
 			.filter(({ name }) => isShown(name))
-			.sort((a, b) => a.name.localeCompare(b.name))
-			.map((entry) => {
-				const slash = entry.isDirectory() ? '/' : '';
-				return `<p><a href="./${encodeURIComponent(entry.name)}${slash}">${Bun.escapeHTML(entry.name)}${slash}</a>`;
-			});
+			.sort((a, b) => a.name.localeCompare(b.name));
+		if (directoryOnly)
+			return Response.json(
+				entries.map((entry) => ({
+					name: entry.name,
+					folder: entry.isDirectory(),
+				})),
+				{ headers: { 'cache-control': 'no-store' } },
+			);
+		const links = entries.map((entry) => {
+			const slash = entry.isDirectory() ? '/' : '';
+			return `<p><a href="./${encodeURIComponent(entry.name)}${slash}">${Bun.escapeHTML(entry.name)}${slash}</a>`;
+		});
 		return new Response(
 			`<!doctype html><meta name="viewport" content="width=device-width">${links.join('\n')}`,
 			{ headers: headersFor('text/html') },

@@ -1,0 +1,5 @@
+{
+	"extends": "../../../tsconfig.dom.json",
+	"compilerOptions": { "types": ["vite/client", "bun"] },
+	"include": ["*.ts", "*.svelte"]
+}

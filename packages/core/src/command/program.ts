@@ -21,7 +21,7 @@ import { Compile, type Validator } from 'typebox/compile';
 import { extractErrorMessage } from 'wellcrafted/error';
 import { Err, tryAsync, trySync } from 'wellcrafted/result';
 import type { Action } from '../action.js';
-import type { App } from '../epicenter.js';
+import type { App, Collection } from '../epicenter.js';
 import { localInstallation } from '../installation.js';
 import { isPlainObject } from '../json.js';
 import { isName, NAME_RULE } from '../name.js';
@@ -68,6 +68,7 @@ export type RegisteredAction = Pick<Action, 'description' | 'input' | 'mcp'> & {
 
 /** Each address binds one callable and its validated schema for this program's lifetime. */
 export type Program = {
+	data?: Record<string, Collection>;
 	apps: Record<
 		string,
 		Omit<App, 'actions'> & { actions: Record<string, RegisteredAction> }
@@ -288,9 +289,33 @@ function register(
 		Object.freeze(entries);
 	}
 	if (problems.length) return refused(problems.join('\n'));
-	const program = { apps: Object.freeze(registered) };
+	const program: Program = { apps: Object.freeze(registered) };
 	if (!isPlainObject(exported)) return program;
-	const { schedules: active, inactiveSchedules: inactive } = exported;
+	const { schedules: active, inactiveSchedules: inactive, data } = exported;
+	if (data !== undefined) {
+		if (!isPlainObject(data))
+			return refused('Expected data to name collections');
+		const readers: Record<string, Collection> = Object.create(null);
+		for (const [key, collection] of Object.entries(data)) {
+			if (!isName(key) || !isPlainObject(collection))
+				return refused(`Invalid collection at data.${key}`);
+			const { description, fields, list } = collection;
+			if (
+				typeof description !== 'string' ||
+				!isPlainObject(fields) ||
+				typeof list !== 'function'
+			)
+				return refused(
+					`Expected a collection with description, fields and list at data.${key}`,
+				);
+			readers[key] = {
+				description,
+				fields: snapshot(fields) as Collection['fields'],
+				list: list.bind(collection),
+			};
+		}
+		program.data = Object.freeze(readers);
+	}
 	if (active !== undefined && inactive !== undefined)
 		return refused(
 			'A program cannot have both schedules and inactiveSchedules',

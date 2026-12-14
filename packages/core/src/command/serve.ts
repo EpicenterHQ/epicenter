@@ -2,6 +2,7 @@
  * `epicenter serve`: one address for the command, agents and UIs.
  *
  * ```txt
+ * GET  /                        open the built-in interface at /apps/home.ui/
  * POST /                        MCP, one tool per eligible action
  * GET  /actions/                every app, action, description and input schema
  * POST /actions/<app>/<action>  run one action; the body is JSON or multipart
@@ -376,6 +377,7 @@ ul { list-style: none; margin: 0 auto; padding: 0; max-width: 720px;
   display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 24px 12px; }
 a { display: flex; flex-direction: column; align-items: center; gap: 8px;
   color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+h1 a { display: inline; }
 a:active .icon { transform: scale(.94); }
 .icon { width: 64px; height: 64px; border-radius: 22.5%; object-fit: cover;
   transition: transform .1s; }
@@ -386,7 +388,7 @@ a:active .icon { transform: scale(.94); }
 </style>
 </head>
 <body>
-<h1>Epicenter</h1>
+<h1><a href="/apps/home.ui/">Epicenter</a></h1>
 <ul>
 ${items}
 </ul>
@@ -411,16 +413,84 @@ async function sendLauncher(
 				'cache-control': 'no-cache',
 			},
 		});
-	const tiles = await Promise.all(
-		Object.entries(apps).flatMap(([name, app]) =>
-			app.ui === undefined ? [] : [tileOf(name, home)],
-		),
-	);
+	const tiles = await tilesFor(apps, home);
 	return new Response(launcherPage(tiles), {
 		headers: {
 			'content-type': 'text/html; charset=utf-8',
 			'cache-control': 'no-cache',
 			'content-security-policy': LAUNCHER_POLICY,
+		},
+	});
+}
+
+function tilesFor(apps: Program['apps'], home: string) {
+	return Promise.all(
+		Object.entries(apps).flatMap(([name, app]) =>
+			app.ui === undefined ? [] : [tileOf(name, home)],
+		),
+	);
+}
+
+// Both source tests and the installed command read the bundle shipped by core.
+// A dot in home.ui keeps this address outside every app's namespace.
+async function homePage(
+	request: Request,
+	folder: string,
+	program: Program,
+	listing: Listing,
+	path: string,
+) {
+	const headers = { 'cache-control': 'no-store' };
+	if (path === 'catalog.json') {
+		const collections = Object.entries(program.data ?? {}).map(
+			([name, { description, fields }]) => ({
+				name,
+				description,
+				fields: Object.keys(fields),
+			}),
+		);
+		return Response.json(
+			{ ...listing, tiles: await tilesFor(program.apps, folder), collections },
+			{ headers },
+		);
+	}
+	if (path.startsWith('folders/') && path.endsWith('/'))
+		return (
+			(await showFile(
+				folder,
+				'/files/' + path.slice('folders/'.length),
+				true,
+			)) ?? notFound()
+		);
+	if (path.startsWith('data/')) {
+		// A navigation or embedded resource must not trigger a collection read.
+		if (request.headers.get('x-epicenter-read') !== 'collection')
+			return forbidden();
+		const name = path.slice('data/'.length);
+		const collection =
+			program.data && Object.hasOwn(program.data, name)
+				? program.data[name]
+				: undefined;
+		if (!collection || !isName(name)) return notFound();
+		try {
+			return Response.json(await collection.list(), { headers });
+		} catch (cause) {
+			return new Response(extractErrorMessage(cause), { status: 500, headers });
+		}
+	}
+	if (path !== '' && !/^assets\/[a-zA-Z0-9_.-]+\.(?:js|css|woff2)$/.test(path))
+		return notFound();
+	const file = Bun.file(
+		join(import.meta.dir, '../../dist/home', path || 'index.html'),
+	);
+	if (!(await file.exists())) return notFound();
+	return new Response(file, {
+		headers: {
+			'cache-control': 'no-cache',
+			'x-content-type-options': 'nosniff',
+			'content-security-policy':
+				uiPolicy(request.headers.get('host') ?? '', 'home.ui') +
+				"; default-src 'none'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; manifest-src 'self'; form-action 'none'",
 		},
 	});
 }
@@ -441,8 +511,32 @@ function createRoute(
 	return async (request: Request) => {
 		const { method } = request;
 		const { pathname } = new URL(request.url);
-		if (pathname === '/')
-			return method === 'POST' ? mcp(request) : methodNotAllowed('POST');
+		if (pathname === '/') {
+			if (method === 'POST') return mcp(request);
+			// A GET from an MCP client asks for a stream. We only offer POST.
+			const accept = request.headers.get('accept') ?? '';
+			if (
+				(method === 'GET' || method === 'HEAD') &&
+				accept.includes('text/html') &&
+				!accept.includes('text/event-stream')
+			)
+				return new Response(null, {
+					status: 302,
+					headers: { location: '/apps/home.ui/', vary: 'accept' },
+				});
+			return methodNotAllowed('POST');
+		}
+		if (pathname.startsWith('/apps/home.ui/')) {
+			if (method !== 'GET' && method !== 'HEAD')
+				return methodNotAllowed('GET, HEAD');
+			return homePage(
+				request,
+				folder,
+				program,
+				listing,
+				pathname.slice('/apps/home.ui/'.length),
+			);
+		}
 		if (pathname === '/actions/') {
 			if (method !== 'GET' && method !== 'HEAD')
 				return methodNotAllowed('GET, HEAD');

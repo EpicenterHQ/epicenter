@@ -14,7 +14,10 @@
  * (`flights_daily`) and the route (`/actions/flights/daily`).
  */
 import type { HTMLBundle } from 'bun';
+import type { Result } from 'wellcrafted/result';
 import type { Action } from './action.js';
+import type { PublicError } from './answer.js';
+import type { DataDef } from './data.js';
 import type { Installation } from './installation.js';
 import { isName } from './name.js';
 
@@ -134,10 +137,18 @@ type Schedules = Readonly<
 	>
 >;
 
+/** Opt in with a defineData handle, or supply a reader for a live collection. */
+export type Collection = DataDef & {
+	list(): Promise<
+		readonly Result<{ id: string; body: string; path?: string }, PublicError>[]
+	>;
+};
+
 /** A home's program: its apps and scheduled calls, by name. */
 export type Epicenter<TApps extends Record<string, App> = Record<string, App>> =
 	{
 		readonly apps: TApps;
+		readonly data?: Record<string, Collection>;
 		readonly schedules?: Schedules;
 		/** Validated here, run on another installation. */
 		readonly inactiveSchedules?: Schedules;
@@ -152,19 +163,23 @@ export const defineEpicenter = <
 	const TApps extends Record<string, App> & { serve?: never; build?: never },
 >({
 	apps,
+	data,
 	schedules,
 	installation,
 }: {
 	apps: TApps;
+	/** Collections the home offers for read-only browsing. */
+	data?: Record<string, Collection>;
 	/** Pass readInstallation(import.meta.dir) to run schedules only on opted-in copies. */
 	installation?: Installation;
 	schedules?: Readonly<Record<string, Schedule<NoInfer<TApps>>>>;
 }): Epicenter<TApps> => {
-	if (schedules === undefined) return { apps };
+	const home = data === undefined ? { apps } : { apps, data };
+	if (schedules === undefined) return home;
 	// Older launchers only see schedules they may run. Current ones also
 	// validate every declaration on copies where the scheduler stays idle.
 	if (installation !== undefined && installation.runSharedJobs !== true) {
-		return { apps, inactiveSchedules: schedules };
+		return { ...home, inactiveSchedules: schedules };
 	}
-	return { apps, schedules };
+	return { ...home, schedules };
 };

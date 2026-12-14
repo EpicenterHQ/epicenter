@@ -1,0 +1,13 @@
+@import "@epicenter/ui/theme.css";
+@source ".";
+:root {
+	--hue: 162;
+	--tint: .11;
+	--primary: oklch(.46 .096 var(--hue));
+	--primary-foreground: white;
+}
+.dark {
+	--primary: oklch(.8 .109 var(--hue));
+	--primary-foreground: var(--background);
+}
+pre { white-space: pre-wrap; overflow-wrap: anywhere; }

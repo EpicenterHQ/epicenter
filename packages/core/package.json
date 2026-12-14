@@ -27,10 +27,10 @@
 		"!dist/**/*.test.*"
 	],
 	"scripts": {
-		"build": "tsc -p tsconfig.build.json",
+		"build": "tsc -p tsconfig.build.json && vite build --config home/vite.config.ts",
 		"prepack": "bun run build",
-		"typecheck": "tsc --noEmit -p tsconfig.json",
-		"test": "bun test src"
+		"typecheck": "tsc --noEmit -p tsconfig.json && svelte-check --workspace home --tsconfig ./tsconfig.json --threshold error",
+		"test": "bun test ./src ./home"
 	},
 	"dependencies": {
 		"@modelcontextprotocol/sdk": "catalog:",
@@ -48,8 +48,16 @@
 		}
 	},
 	"devDependencies": {
+		"@epicenter/ui": "workspace:*",
+		"@lucide/svelte": "catalog:",
+		"@sveltejs/vite-plugin-svelte": "catalog:",
+		"@tailwindcss/vite": "catalog:",
 		"@tanstack/query-core": "catalog:",
+		"@tanstack/svelte-query": "catalog:",
 		"@types/bun": "catalog:",
+		"svelte": "catalog:",
+		"svelte-check": "catalog:",
+		"tailwindcss": "catalog:",
 		"typescript": "catalog:",
 		"vite": "catalog:"
 	},

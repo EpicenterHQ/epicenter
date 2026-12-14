@@ -1024,3 +1024,115 @@ test('/files/ gives scripts an origin of their own, which cannot call an action'
 	});
 	expect(call.status).toBe(403);
 });
+
+test('the built-in browser discovers apps without calling actions or reading collections', async () => {
+	const folder = await mkdtemp(join(tmpdir(), 'epicenter-browser-'));
+	homes.push(folder);
+	const { books } = defineData(folder, {
+		books: { description: 'Book', fields: { title: field.text() } },
+	});
+	await books.create('one', { title: 'An old export' });
+	let reads = 0;
+	const program = programOf(
+		defineEpicenter({
+			apps: {
+				sample: {
+					description: 'No UI',
+					actions: {
+						list: defineAction({
+							description: 'An action named list',
+							input: {},
+							run: () => {
+								throw Error('never called');
+							},
+						}),
+					},
+				},
+			},
+			data: {
+				archive: books,
+				books: {
+					description: books.description,
+					fields: books.fields,
+					async list() {
+						reads++;
+						return [
+							Ok({ id: 'one', body: 'live' }),
+							Err({ name: 'Misfit', message: 'Unreadable record' }),
+						];
+					},
+				},
+			},
+		}),
+		folder,
+	);
+	const serve = createHandler({ folder, port: 4747 }, program);
+	const root = 'http://127.0.0.1:4747/';
+	const request = (
+		path: string,
+		headers: Record<string, string> = {},
+		method = 'GET',
+	) =>
+		serve(
+			new Request(root + path, {
+				method,
+				headers: { host: '127.0.0.1:4747', ...headers },
+			}),
+		);
+	expect(
+		(await request('', { accept: 'text/html' })).headers.get('location'),
+	).toBe('/apps/home.ui/');
+	expect((await request('', { accept: 'text/event-stream' })).status).toBe(405);
+	const reader = { 'x-epicenter-read': 'collection' };
+	expect((await request('apps/home.ui/data/books')).status).toBe(403);
+	const catalog = await request('apps/home.ui/catalog.json');
+	expect(catalog.headers.get('content-security-policy')).toBe('sandbox');
+	expect(await catalog.json()).toMatchObject({
+		tiles: [],
+		apps: [{ name: 'sample', actions: [{ name: 'list' }] }],
+		collections: [
+			{ name: 'archive', fields: ['title'] },
+			{ name: 'books', fields: ['title'] },
+		],
+	});
+	expect(
+		(await request('apps/home.ui/data/books', reader, 'POST')).status,
+	).toBe(405);
+	expect((await request('apps/home.ui/data/constructor', reader)).status).toBe(
+		404,
+	);
+	expect(reads).toBe(0);
+	expect(
+		await (await request('apps/home.ui/data/books', reader)).json(),
+	).toEqual([
+		{ data: { id: 'one', body: 'live' }, error: null },
+		{ data: null, error: { name: 'Misfit', message: 'Unreadable record' } },
+	]);
+	expect(reads).toBe(1);
+	expect(
+		await (await request('apps/home.ui/data/archive', reader)).json(),
+	).toMatchObject([{ data: { title: 'An old export' } }]);
+});
+
+test('the browser lists folders under the file rules and never serves their bytes as code', async () => {
+	const request = await launcherHome({
+		'data/books/a #1.md': 'Sun',
+		'data/books/.private': 'Moon',
+		'data/books/node_modules/lib.js': 'Moon',
+		'.epicenter/ui/home.ui/assets/injected.js': 'alert(1)',
+	});
+	expect(
+		await (await request('/apps/home.ui/folders/data/books/')).json(),
+	).toEqual([{ name: 'a #1.md', folder: false }]);
+	for (const path of [
+		'folders/data/books/node_modules/',
+		'folders/.epicenter/',
+		'folders/data/books/a%20%231.md/',
+		'assets/injected.js',
+		'assets/..%2fuser.js',
+	]) {
+		const missing = await request('/apps/home.ui/' + path);
+		expect(missing.status).toBe(404);
+		expect(missing.headers.get('content-security-policy')).toBe('sandbox');
+	}
+});

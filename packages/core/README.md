@@ -38,7 +38,7 @@ export const data = defineData(import.meta.dir, {
 });
 export type Data = typeof data;
 
-export default defineEpicenter({ apps: { writing: writing(data) } });
+export default defineEpicenter({ data, apps: { writing: writing(data) } });
 ```
 
 ```ts
@@ -336,8 +336,34 @@ The command's shebang passes Bun `--no-install --no-env-file`. A service job
 that runs `bun <path to the bin> serve` skips the shebang, so it passes both
 flags itself; a home with no `.env` loses nothing by forgetting.
 
+### Open your Epicenter
+
+Visit [your home](http://127.0.0.1:4747/) while `epicenter serve` runs.
+Core ships this interface. It works before you build an app's own UI.
+
+- **Apps** opens a built page or the app's actions. An app that declares a
+  page still needs `epicenter build <app>` to open that page.
+- **Data** reads collections you choose to share. Pass `data` from
+  `defineData` to `defineEpicenter({ apps, data })`, or a selection such as
+  `data: { books: data.books }`. Each collection supplies a description,
+  fields and a read-only `list()` returning one Result per record. To show
+  live records, supply a reader of the live store. Opening a collection
+  loads its whole list. Use Refresh to see changes.
+- **Actions** shows what an app can do. Choose an action, fill in the
+  required fields and check the optional ones you want to send. Use JSON
+  for nested values. Only **Run** sends the request. **Stop waiting** ends
+  the connection. Check what happened before running the action again.
+- **Files** browses the same tree as `/files/`. An export can lag behind
+  the live record. Opening a file goes to its read-only address.
+
+**Quick Open** (⌘K or Ctrl+K) finds views, apps and collections, plus records
+in the open collection or items in the current folder. Type `>` to narrow
+the list to actions. Choosing one opens its form. Moving away from a form
+discards unsubmitted input.
+
 | Route | What it answers |
 | --- | --- |
+| `GET /` with `Accept: text/html` | opens the built-in interface at `/apps/home.ui/` |
 | `POST /actions/<app>/<action>` | JSON lines: `{"update": ...}` for each update, then `{"answer": {data, error}}` |
 | `GET /apps/` | a launcher: every app with a UI, by its manifest's name and icon |
 | `GET /apps/<app>/<file>` | the app's UI as `epicenter build` last built it, from `.epicenter/ui/<app>/` |
@@ -674,16 +700,23 @@ a rule here in the same pull request as the code.
   read or written.** A sweep reads every record for a question the reads
   already answer.
   Refused: a command that sweeps every record; data problems in the listing.
-- **Fields are the `field` helpers over TypeBox, and they serve agents, not a
-  viewer.** One declaration does three jobs: a read checks a record against
-  it, an action's input is the same JSON Schema, so the command and MCP show
+- **Use the same field declarations for validation and display.**
+  The `field` helpers build TypeBox schemas. A read checks a record against
+  its schema. An action uses JSON Schema too, so the command and MCP show
   each field's description to the agent writing it, and TypeScript takes its
   types from it.
   A page can import `field` from `@epicenter/core/browser` to share a
   declaration with an app without importing server code. The page chooses
   which inputs to present. The server still checks every action call.
-  Refused: a generic record viewer as their reason, such as
-  `/apps/records/`; `/files/` already shows a record as it is.
+  The built-in form uses dates, fixed choices, types and existing upload
+  metadata. Requiring `x-field` would duplicate information. An ordered
+  list stays JSON because a multi-select could lose order or repetitions.
+- **Browse only the readers a home declares.** A collection may be shared
+  between apps. Its read-only list, chosen at registration, can show live
+  records even when the Markdown files are old. Inferring the source from
+  a folder would show stale data. Calling an action that happens to be
+  named `list` could change it. Only the app's actions can change records
+  from this interface.
 
 ### Actions
 
@@ -904,6 +937,15 @@ a rule here in the same pull request as the code.
   Refused: requiring `application/json` on calls, which the `Origin` guard
   already makes redundant (a form from another site carries its origin, and
   a sandboxed page carries `null`).
+- **Core ships the default UI under `/apps/home.ui/`.** A dot rules out
+  collisions with app names. Only the package supplies its scripts. Its
+  catalog, folder and collection responses stay sandboxed. Collection
+  requests require the UI's custom header so a link or image alone cannot
+  run a reader. Stream requests on the MCP address still receive 405. The interface
+  displays data as text and calls actions through the same client as app
+  pages. Putting scripts on the launcher would change its trust policy.
+  Shipping the built bundle lets a home use it without installing Svelte
+  or Vite.
 - **`/apps/` is a launcher serve writes from the program, and installs as
   one web app** (2026-12-07). It links every app that names a `ui`, in the
   order `epicenter.ts` lists them, with the short name and first icon of
