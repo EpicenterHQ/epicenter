@@ -110,8 +110,6 @@ export type Action<In = any, Out = unknown, U = any> = ((
 		 * Serve checks a call with it, and MCP and the listing show it.
 		 */
 		readonly input: ObjectSchema;
-		/** `false` when MCP leaves the action out; the command and a UI still call it. */
-		readonly mcp?: false;
 	};
 
 /** What the action `A` reports while it runs, `never` when it only returns. */
@@ -167,14 +165,6 @@ type ActionDef<
 	/** Each key the action takes, as a field: `{ word: field.text() }`, `{}` for none. */
 	readonly input: I;
 	/**
-	 * `false` to leave the action out of MCP, for one an agent must not
-	 * call, such as sending as the owner. The command and a UI still call
-	 * it. Anything that can send HTTP to serve can still call it, so this
-	 * keeps the action from an agent that reaches your Epicenter only
-	 * through MCP.
-	 */
-	readonly mcp?: false;
-	/**
 	 * Return `Ok(data)` or `Err(error)`; `data` must survive JSON. `signal`
 	 * aborts when the caller is gone; an action may ignore it.
 	 */
@@ -204,7 +194,7 @@ export function defineAction<
 export function defineAction(
 	def: ActionDef<Input, RunResult | Promise<RunResult>, Returned>,
 ): unknown {
-	const { description, mcp, run, readOnly, console: presentation } = def;
+	const { description, run, readOnly, console: presentation } = def;
 	if (readOnly !== undefined && readOnly !== true)
 		throw new TypeError('readOnly must be true or omitted');
 	const confirm = presentation?.confirm;
@@ -228,6 +218,5 @@ export function defineAction(
 		}),
 		description,
 		input: objectSchema(def.input),
-		mcp,
 	});
 }

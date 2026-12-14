@@ -175,8 +175,7 @@ expression; every call runs the check compiled then, so it cannot fail a
 call. An action whose `run` returns something other than a Result, data
 JSON cannot carry, or an error named `NotStarted`, `Threw` or `Unreachable`,
 which only Epicenter answers, answers `Threw`. Select tools with `mcp: ['writing.add']` in the home. Omit `mcp` for no tools.
-Add `mcp: false` to an action an agent
-must not call through MCP, such as one that sends as you.
+Leave actions such as sending as the owner out of the home’s MCP list.
 
 ### Binary input
 
@@ -403,7 +402,7 @@ request at a time and never retries it automatically.
 | `GET /apps/` | a launcher: every app with a UI, by its manifest's name and icon |
 | `GET /apps/<app>/<file>` | the app's UI as `epicenter build` last built it, from `.epicenter/ui/<app>/` |
 | `GET /files/<path>` | a file in the home as it is, with range requests for video and audio, or a folder's list |
-| `POST /` | MCP, one tool per selected eligible action, named `<app>_<action>` |
+| `POST /` | MCP, one tool per selected action, named `<app>_<action>` |
 | `GET /actions/` | every app, action, description and input schema, and `startedAt`, when this serve started |
 | `POST /serve/restart` | `{ "restarting": true }`, then serve restarts; or `{ "restarting": false, "problem" }` and serve keeps running: the check failed, a restart is under way, or this Bun has no `process.execve` |
 
@@ -1063,8 +1062,8 @@ a rule here in the same pull request as the code.
   `mcp: ['mail.search', 'tasks.get']` are eligible. Without this list,
   the home offers no MCP tools. New actions remain available over HTTP
   and the CLI without being offered to agents. Unknown and duplicate addresses stop startup. A shared
-  function can be selected under just one address. An action's own
-  `mcp: false` and required uploads make a grant invalid. Resolve each grant
+  function can be selected under just one address. Required uploads make
+  a grant invalid. Resolve each grant
   once against the registered actions at startup. Discovery and direct
   calls use that same map.
   For a list outside the call, use `as const satisfies readonly ActionAddress<typeof apps>[]`.
@@ -1076,14 +1075,11 @@ a rule here in the same pull request as the code.
   cannot take, such as `bun install`; an agent working there reads it
   itself.
   Refused: sending `AGENTS.md` as MCP instructions.
-- **An action marked `mcp: false` is left out of MCP and refused there by
-  name; the command and a UI still call it.** Some actions act as the
-  owner, such as sending a message or changing Gmail, and an agent that
-  reaches your Epicenter only through MCP, such as one on a phone, must not
-  run them. An agent with a shell on your computer can still run the command, so
-  this limits a channel, not a person.
-  Refused: a description telling agents not to call it; per-caller
-  permissions.
+- **The home alone chooses what MCP exposes.** When adapting an app, review
+  its actions and add only the tools this home needs. Remove legacy action
+  flags and omit their addresses from the list. An old flag cannot override
+  an explicit grant. HTTP, CLI and direct calls remain separate. Enforce
+  requirements that apply to every caller in the operation itself.
 
 ### Releases
 

@@ -287,10 +287,6 @@ function register(exported: unknown, home: string): Program {
 		if (!target) return refused(`Unknown MCP tool: ${address}`);
 		const name = `${app}_${key}`;
 		if (tools.has(name)) return refused(`Duplicate MCP tool: ${address}`);
-		if (target.run.mcp === false)
-			return refused(
-				`Cannot expose ${address} through MCP: action declares mcp: false`,
-			);
 		const { input, description } = target;
 		const properties = Object.fromEntries(
 			Object.entries(input.properties).filter(

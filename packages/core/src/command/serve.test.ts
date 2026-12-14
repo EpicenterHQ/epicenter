@@ -104,14 +104,12 @@ async function setup() {
 	const send = defineAction({
 		description: 'Sends as the owner',
 		input: {},
-		mcp: false,
 		run: () => Ok('sent'),
 	});
 	const held = Promise.withResolvers<void>();
 	const waits = defineAction({
 		description: 'Sends an update, then waits to be released',
 		input: {},
-		mcp: false,
 		async run(_input, update: Update<string>) {
 			update('started');
 			await held.promise;
@@ -123,7 +121,6 @@ async function setup() {
 	const listens = defineAction({
 		description: 'Sends an update, then waits for its caller to leave',
 		input: {},
-		mcp: false,
 		async run(_input, update: Update<string>, signal) {
 			update('listening');
 			await new Promise((gone) =>
@@ -319,7 +316,7 @@ test('the listing has every app, action, description and input schema', async ()
 	});
 });
 
-test('MCP offers one tool per action and runs it', async () => {
+test('MCP offers the selected tools and runs them', async () => {
 	const { request } = await setup();
 	const rpc = async (method: string, params: object): Promise<Json> =>
 		(
@@ -392,7 +389,7 @@ test('MCP offers one tool per action and runs it', async () => {
 	expect(routed.answer.error.name).toBe('Threw');
 });
 
-test('an action marked mcp: false is still called outside MCP', async () => {
+test('an unlisted action is still callable outside MCP', async () => {
 	const { request } = await setup();
 	const [answer] = await lines(
 		await request('/actions/writing/send', post({})),
