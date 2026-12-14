@@ -74,7 +74,7 @@
 		class: className,
 		variant = "default",
 		ref = $bindable(null),
-		href = undefined,
+		href: explicitHref = undefined,
 		type = "button",
 		command: supplied,
 		showShortcut = true,
@@ -89,6 +89,7 @@
 	const { command, disabled, pending, hint } = $derived(buttonState({
 		command: supplied, shortcut, disabled: disabledProp, pending: pendingProp,
 	}));
+	const href = $derived(command?.href ?? explicitHref);
 	const attributes = $derived({
 		"data-slot": "button",
 		class: cn(BASE, VARIANTS[variant], pending && PENDING, className),
@@ -115,7 +116,8 @@
 			event.preventDefault();
 			return;
 		}
-		if (command) {
+		// The router handles ordinary link clicks. The browser owns modified clicks.
+		if (command && !command.href) {
 			event.preventDefault();
 			runCommand(command);
 			return;

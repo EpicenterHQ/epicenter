@@ -250,6 +250,14 @@ merging a PR does not publish it.
   `g g` to scroll to the top and the app's own `g i` to return home.
   A queued native close event can only dismiss a dialog that is still closed.
 
+- **A command that opens a page can carry its hash link.** Give it an
+  `href` matching the destination of `run`. Button and IconButton render
+  a link so people can copy it or open another tab. The palette and keyboard
+  still call `run`. Register the shortcut once on the screen. The button
+  shows it beside the label, the icon shows it in its tooltip, and below
+  30rem the inline key gives the label room. Hiding the hint keeps the key
+  active.
+
 - **A screen owns its commands.** When one action has several ways to run it,
   define a `Command` with a stable ID, label, optional shortcut and `run`.
   Keep `pending` and `disabled` on that command. Register the current set once

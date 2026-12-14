@@ -1,3 +1,4 @@
+import type { HashHref } from './route.js';
 import { type KeyBindings, parseBindingKey } from './keyboard.js';
 
 /** One screen operation. The screen owns its availability and registers its key once. */
@@ -5,6 +6,8 @@ export type Command = {
 	id: string;
 	label: string;
 	shortcut?: string;
+	/** A link to the same destination as run. Preserve browser link actions on the control. */
+	href?: HashHref;
 	/** Only navigation may be preselected by typing in commands-only search. */
 	navigation?: boolean;
 	disabled?: boolean;
