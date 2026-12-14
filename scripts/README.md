@@ -37,7 +37,21 @@ that calls other root scripts in order; add or remove a check in
 4. `scripts/tsconfig.json` covers every `.ts` file here, so the root `typecheck`
    checks it.
 
+## Cloudflare
+
+Run `bun run cf:audit:remote` after a domain change. It reads Cloudflare
+settings and public DNS. A cached DNS response can outlive a change, so
+compare unexpected results with the authoritative nameservers before
+editing records. Confirm the intended mail provider before touching SPF.
+
 ## Decisions
+
+- **Check DNSSEC at both ends.** A signing key in Cloudflare needs a
+  matching DS record in the parent zone and a path back to the root.
+  The audit compares Cloudflare's expected DS against a validating
+  resolver and looks up the parent separately when the chain is incomplete.
+  A single pending status hid the difference between a missing registrar
+  record and a top-level domain without a published DS.
 
 - **The merge check builds published packages before checking their consumers.**
   Their exports point at `dist/` in the workspace as well as in a tarball, so

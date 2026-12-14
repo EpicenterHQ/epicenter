@@ -97,15 +97,24 @@ shows a footprint on hover and sinks 2 while pressed. The command to copy is a
 hollow with its Copy key inside. The launcher's window lies flat with a soft
 shadow, because the controls inside it are the raised things. These are the
 rules the personal apps in a home follow, written here in plain CSS because
-this site has no component package: `styles/home.css` copies the apps'
+this site has no component package: `styles/launcher.css` copies the apps'
 controls for the launcher. Underlined text links lost for actions: nothing said
 they could be pressed. A link to somewhere else on the page or to a place to
 read (`.more`) is underlined.
 
 **Developer pages take their colors from `styles/site.css`.** The launcher's window is
 the exception: each app wears its own colors (`[data-skin]` in
-`styles/home.css`), light and dark, and follows the `.dark` switch with the
+`styles/app-themes.css`), light and dark, and follows the `.dark` switch with the
 rest of the page.
 Muted words on tinted controls and selected rows mix toward the app's
 foreground to keep at least 4.5:1 contrast in both themes. Full foreground
 lost because a smaller adjustment keeps the quieter text distinct.
+
+**Group styles by what changes together.** The company story lives in
+`src/styles/street.css`. The developer page sets the spacing between its
+headline, invitation and apps in `src/styles/developer.css`. The interactive
+window and its small phone example share `src/styles/launcher.css`. Keep
+the common surfaces in `src/styles/app-themes.css` and override only the
+colors an app needs. Check the opening, the selected app and its Markdown
+file on a phone and a laptop, in both themes. A change to the typography
+should leave the colors alone.
