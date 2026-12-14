@@ -8,10 +8,9 @@ description: Hand a bounded piece of work to Codex and bring back a checked resu
 Say the result you want, what must stay true, and what Codex couldn't know.
 Leave the method to it, and check the result itself.
 
-## Four primitives on the shared Codex server
+## Delegating on the shared Codex server
 
-Whenever `epicenter serve` is running, drive Codex directly through its four
-caller-agnostic primitives — the Codex thread *is* the delegated agent, so do
+Whenever `epicenter serve` is running, drive Codex directly through its actions — the Codex thread *is* the delegated agent, so do
 not wrap it in or pair it with a native subagent unless the user asks for an
 additional reviewer. The thread runs on the shared daemon (so it outlives any
 turn), folds under Running → errands in the Codex UI, and surfaces approvals or
@@ -32,7 +31,7 @@ codex ...)`), rather than assuming `epicenter serve` is unavailable.
    - `sandbox`: `read-only` (default, enforced by Codex), `workspace-write` (for
      edits and tests — use an isolated worktree when another session shares the
      checkout), or `danger-full-access` (only when explicitly authorized).
-     `sandbox` is preserved across `steer`.
+     `sandbox` is preserved across `steer` and `follow-up`.
    - `model`, `effort`: run `epicenter codex models` for live IDs; omitted
      fields inherit `~/.codex/config.toml`.
    - `images`: up to four absolute local PNG, JPEG, or HEIC paths (10 MiB total)
@@ -53,21 +52,32 @@ codex ...)`), rather than assuming `epicenter serve` is unavailable.
    again after they respond. If `state` is `running`, call `wait` again or
    `steer` it.
 
-3. **`steer`** — send a follow-up to the open delegated thread (steers a
-   running turn in place, queues a new turn when idle, or pass `interrupt: true`
-   to stop and redirect):
-   ```sh
-   (cd ~/Epicenter && epicenter codex steer "$(jq -n --arg id "$id" --arg text "$followup" '{id: $id, text: $text}')")
-   ```
-   Match the next `wait` call to `steer`'s `mode`:
-   - `steered` — continues the same turn; **omit `afterTurnId`** or `wait` will
-     ignore that turn even after it completes.
-   - `queued` — starts a new turn; pass the previous `turnId` as `afterTurnId`
-     if known.
-   - `interrupted` — starts a new turn; pass `interruptedTurnId` as
-     `afterTurnId`.
+   Before sending more work, check `epicenter codex` in the home. If the
+   running server lacks `follow-up` or its `steer` lacks `turnId`, wait for
+   the update. The old steer can start another turn. Never use it as a fallback.
 
-4. **`finish`** — always close and archive terminal threads once checked,
+3. **`steer`** guides one running turn in place. Use the exact `turnId`
+   from `wait` on this chat. If it is missing, wait again.
+   ```sh
+   (cd ~/Epicenter && epicenter codex steer "$(jq -n --arg id "$id" --arg turnId "$turnId" --arg text "$instruction" '{id: $id, turnId: $turnId, text: $text}')")
+   ```
+   Omit `afterTurnId` on the next `wait` so it can return this turn's answer.
+   A refusal ends the steer. Check the chat before deciding on another turn.
+
+4. **`follow-up`** queues a new instruction, including on an idle chat.
+   Use the CLI or HTTP. General MCP offers in-place steering only.
+   ```sh
+   (cd ~/Epicenter && epicenter codex follow-up "$(jq -n --arg id "$id" --arg text "$followup" '{id: $id, text: $text}')")
+   ```
+   Set `model` or `effort` here if requested. To stop and redirect, pass
+   `interruptTurnId` with the exact running ID. The server must confirm
+   that interruption before queuing. For the next `wait`, pass the previous
+   turn ID as `afterTurnId` when known, or the returned `interruptedTurnId`.
+
+   On an unconfirmed result from either action, check the chat and queue.
+   Never automatically repeat the instruction or switch actions.
+
+5. **`finish`** — always close and archive terminal threads once checked,
    including failed or discarded runs (pass `interrupt: true` to stop and
    discard a running thread; leave `needsYou` threads open while waiting on the
    user):
