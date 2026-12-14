@@ -29,3 +29,17 @@ test('Whispering stays on .so and preserves query parameters', async () => {
 		'https://epicenter.so/whispering/?from=app',
 	);
 });
+
+test('only a missing Whispering feed means no update', async () => {
+	const feed = 'https://epicenter.so/whispering/latest.json';
+	for (const status of [200, 404, 503]) {
+		const asset = new Response('manifest', { status });
+		const env = { ASSETS: { fetch: () => asset } };
+		const result = await worker.fetch(new Request(feed), env);
+		if (status === 404) {
+			expect(result.status).toBe(204);
+			expect(result.headers.get('cache-control')).toBe('no-store');
+		} else expect(result).toBe(asset);
+		expect(await worker.fetch(new Request(feed + '.other'), env)).toBe(asset);
+	}
+});

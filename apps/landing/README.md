@@ -7,12 +7,18 @@ From the repository root, run `bun install` and `bun dev:landing` to work on it,
 or `bun run --cwd apps/landing build` to generate `apps/landing/dist/`.
 
 From `apps/landing`, run `bun run check:build` to build once and dry-run
-each Worker. `bun run upload:preview <PR-number>` uploads the prepared
-files and prints the URL. `bun run verify` checks both live domains.
+each Worker. When someone needs a shareable preview, review the code first,
+then run `bun run upload:preview <PR-number>` with Wrangler signed in.
+It uploads the prepared files to `landing-preview` and prints the URL. `bun run verify` checks both live domains.
 The normal production path is a merge to main. For an intentional local
 deployment, `bun run deploy` checks a fresh build before uploading.
 
 ## Decisions
+
+**The Whispering update feed is a static file.** The [release command](../whispering/README.md#releases)
+prepares it for review. A missing `/whispering/latest.json` returns a
+non-cacheable 204 so installed clients can check before the first release
+or after a withdrawal. Other errors reach the client.
 
 **Astro owns the build.** CI uses `bun run upload` on a clean runner
 with the checked `dist/` artifact and the same revision of the Worker.

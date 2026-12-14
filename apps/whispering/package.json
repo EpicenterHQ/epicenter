@@ -14,6 +14,7 @@
 		"build:desktop": "tauri build --bundles app",
 		"package": "bun run scripts/package.ts",
 		"sign": "bun run scripts/sign.ts",
+		"feed": "bun run scripts/feed.ts",
 		"release": "bun run scripts/release.ts",
 		"prepare": "svelte-kit sync",
 		"test": "bun test src scripts",

@@ -41,6 +41,17 @@ async function verify() {
 		'https://epicenter.so/whispering/?from=smoke',
 	);
 	await read('https://epicenter.so/whispering/');
+	const feed = await fetch('https://epicenter.so/whispering/latest.json', {
+		redirect: 'manual',
+		signal: AbortSignal.timeout(10000),
+	});
+	const manifest = Bun.file(
+		new URL('../public/whispering/latest.json', import.meta.url),
+	);
+	if (await manifest.exists()) {
+		assert.equal(feed.status, 200);
+		assert.deepEqual(await feed.json(), await manifest.json());
+	} else assert.equal(feed.status, 204);
 }
 
 for (let attempt = 1; ; attempt++) {

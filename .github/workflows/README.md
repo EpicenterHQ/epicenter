@@ -19,29 +19,29 @@ except for the site build. `deploy.cloudflare.yml` owns that required job.
 
 ## Website
 
-`deploy.cloudflare.yml` owns the input paths shared by previews and production.
-Same-repository PRs upload a version to `landing-preview` without custom domains.
-An upload failure fails the preview job. Forks build in `website` without uploading.
-The production job deploys from main, including on manual dispatch, then runs
-`bun run check:landing`. A failed smoke test can mean that the new site is live.
+Every PR reports `website`. Changes to website inputs build and dry-run both
+targets without Cloudflare credentials. For a shareable link, follow the
+[manual preview instructions](../../apps/landing/README.md) on a trusted checkout.
+On main, the production job deploys the checked build and runs `bun run check:landing`.
+A failed smoke test can mean the new site is live.
 
 Use `bunx --no-install wrangler deployments list --name landing` to identify
 the last good version. Run `bunx --no-install wrangler rollback <version-id> --name landing`
 to restore both domains together. Check both again, then revert or fix the source.
 
-Keep `CLOUDFLARE_ACCOUNT_ID` available to both jobs. Give the preview token
-(`CLOUDFLARE_PREVIEW_API_TOKEN`) Editor access only to `landing-preview`.
-Keep `CLOUDFLARE_API_TOKEN` in the main-only production environment with
-access to `landing` and its two zones. Verify the resource scopes in Cloudflare
-and remove repository copies after migration. A separate Worker alone cannot
-constrain an account-wide credential. `DISCORD_WEBHOOK_URL` is optional.
+Keep `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in the main-only
+`production` environment. Restrict the token to the resources needed by
+`landing` and its two zones in Cloudflare. A GitHub environment controls
+which revisions can use a token. Cloudflare controls what it can change.
 
 ## Whispering
 
 Dispatch `release.whispering.yml` on main to rehearse all three platforms.
 Select `draft` only for a signed candidate. The [release commands](../../apps/whispering/README.md#releases)
 own versioning, packaging and verification. The workflow supplies machines
-and credentials. No job publishes or updates installed clients.
+and credentials. Only main can use the `whispering-release` environment.
+It holds the Apple and Tauri secrets. Keep `whispering-rehearsal` empty so
+branches can test packages without signing. No job publishes a release.
 
 ## Decisions
 
@@ -51,8 +51,8 @@ and credentials. No job publishes or updates installed clients.
   required check pending.
 - **Build the site once per affected revision.** The required job tests routing,
   builds Astro and dry-runs both Wrangler targets. A separate job receives
-  the static files from that run and the appropriate credential. This keeps
-  preview outages out of the merge gate and the compiler away from tokens.
+  the static files from a main build and the production credential. PRs need
+  neither an upload nor permission to comment.
 - **Each installable program owns its tags.** A second program can release
   independently. Keep its signing, update and rollback decisions local until
   two programs actually need the same procedure. Repository-wide version tags

@@ -19,3 +19,9 @@ export const installers = {
 	linux: `Whispering_${version}_amd64.deb`,
 	win32: `Whispering_${version}_x64-setup.exe`,
 };
+
+// macOS installs the app inside the image. The updater needs that app as a tarball.
+export const macUpdate = `Whispering_${version}_aarch64.app.tar.gz`;
+export const assets = [...Object.values(installers), macUpdate];
+export const tag = `whispering-v${version}`;
+export const repo = 'EpicenterHQ/epicenter';

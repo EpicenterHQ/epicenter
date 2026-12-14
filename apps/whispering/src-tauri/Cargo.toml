@@ -16,6 +16,7 @@ tauri-build = { version = "2.8", features = [] }
 keyring = "4.2"
 # Has the system open Whispering at login (`autostart.rs`).
 tauri-plugin-autostart = "2"
+tauri-plugin-updater = "2.14.1"
 # Presses the paste keys in the app in front (`paste.rs`).
 enigo = "0.6.1"
 # Plays the start and stop sounds through the default output (`sounds.rs`); the recorder's version.

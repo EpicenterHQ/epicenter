@@ -1,5 +1,5 @@
 # Locally, bun run check also builds the website. On GitHub the required
-# website job owns that build so preview or production can use its output.
+# website job owns that build so production can use its output.
 # Rust needs a native toolchain. Commit messages need the GitHub API.
 name: Code quality
 

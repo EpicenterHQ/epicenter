@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { copyFile, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { $ } from 'bun';
-import { installers, version } from './version';
+import { installers, macUpdate, version } from './version';
 
 const signed = process.argv[2] === '--signed';
 assert(
@@ -82,15 +82,19 @@ if (mac && signed) {
 }
 await mkdir(output, { recursive: true });
 await copyFile(file, join(output, name));
-const sha256 = new Bun.CryptoHasher('sha256')
-	.update(await Bun.file(file).arrayBuffer())
-	.digest('hex');
-await Bun.write(
-	join(output, `${name}.json`),
-	JSON.stringify({
-		commit,
-		sha256,
-		signedBuild: signed,
-	}),
-);
-console.log(`Prepared ${name}`);
+const names = [name];
+if (mac) {
+	await $`COPYFILE_DISABLE=1 tar -czf ${join(output, macUpdate)} -C ${join(target, 'macos')} Whispering.app`;
+	names.push(macUpdate);
+}
+for (const asset of names) {
+	const path = join(output, asset);
+	const sha256 = new Bun.CryptoHasher('sha256')
+		.update(await Bun.file(path).arrayBuffer())
+		.digest('hex');
+	await Bun.write(
+		`${path}.json`,
+		JSON.stringify({ commit, sha256, signedBuild: signed }),
+	);
+	console.log(`Prepared ${asset}`);
+}

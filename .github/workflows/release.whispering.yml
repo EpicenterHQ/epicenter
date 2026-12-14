@@ -23,6 +23,8 @@ defaults:
 jobs:
   build:
     if: inputs.draft == false || github.ref == 'refs/heads/main'
+    # Only main can enter the environment with signing credentials.
+    environment: ${{ inputs.draft && 'whispering-release' || 'whispering-rehearsal' }}
     strategy:
       fail-fast: false
       matrix:
@@ -46,7 +48,10 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libasound2-dev libxdo-dev libvulkan-dev glslc spirv-headers
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libasound2-dev libxdo-dev libvulkan-dev glslc spirv-headers minisign
+      - name: Test signature verification with a disposable key
+        if: runner.os == 'Linux'
+        run: bun test scripts/release.test.ts
       - name: Install Windows Vulkan build dependencies
         if: runner.os == 'Windows'
         shell: pwsh
@@ -89,7 +94,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: bun run sign
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: whispering-${{ runner.os }}
           path: apps/whispering/installers/
@@ -107,13 +112,15 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: "package.json"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: whispering-*
           merge-multiple: true
           path: apps/whispering/installers/
       - if: ${{ !inputs.draft }}
         run: bun run release
+      - if: inputs.draft
+        run: sudo apt-get update && sudo apt-get install -y minisign
       - if: inputs.draft
         env:
           GH_TOKEN: ${{ github.token }}
