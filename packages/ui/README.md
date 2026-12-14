@@ -29,7 +29,7 @@ with it.
 | `Command`, `useCommands`, `Shortcut` | Give a button and a keyboard shortcut the same action and availability. `<Shortcut keys="mod+k" />` displays a key without binding it. |
 | `Palette` | Search destinations and available screen commands together. A leading `>` shows commands only. |
 | `createPicker` | Filter items and keep a cursor on one result while focus stays in the search field. |
-| `keyboard.ts`, `keyboard.svelte.ts` | Centralized Vim-inspired keyboard layer stack (active overlay scope, then `transient` > typing > `view` > `screen`) with one flat key-string syntax (`'e'`, `'g n'`, `'⌘K'`, `'Esc'`) and built-in Vim scrolling (`d`, `u`, `g g`, `Shift+G`). `Dialog`, `Popover`, `Select` and mobile `Sidebar` activate overlay scopes; `Button`/`IconButton`/`Input` wire their `shortcut` prop directly; `Head`/`Page` wire `back` to `Esc`; `Reply` owns `1–9` chips and `i`; `List` owns `x`/`Esc` ticking; `Feed` owns `j`/`k`/`Enter`; `offerUndo` owns `z`; `useKeyboard` registers headless screen shortcuts |
+| `keyboard.ts`, `keyboard.svelte.ts` | Centralized Vim-inspired keyboard layer stack (active overlay scope, then `transient` > typing > `view` > `screen` > `collection`) with one flat key-string syntax (`'e'`, `'g n'`, `'⌘K'`, `'Esc'`) and built-in Vim scrolling (`d`, `u`, `g g`, `Shift+G`). `Dialog`, `Popover`, `Select` and mobile `Sidebar` activate overlay scopes; `Button`/`IconButton`/`Input` wire their `shortcut` prop directly; `Head`/`Page` wire `back` to `Esc`; `Reply` owns `r 1` through `r 9` chips and `i`; `List` owns `x`/`Esc` ticking; `Feed` owns `j`/`k`/`Enter`; `offerUndo` owns `z`; `useKeyboard` registers headless screen shortcuts |
 | `Avatar`, `Tag` | Small pieces. `<Avatar name={…} src={…} />` is a disc with a picture or a letter. `Tag` is a small filled label, and the pill in a row's corner |
 | `ExpandableSection` | A heading that opens a framed section. Give it `title`, optional `detail` (each text or an inline snippet), a separate `end` snippet for an action and the body as children. `bind:open` is optional and defaults to false. |
 | `State`, `Spinner`, `Disclosure` | Screen parts. `State` is loading, empty, warning or failed, as a line or a whole pane; `Disclosure` is a section that opens |
@@ -158,6 +158,18 @@ UIs, then publish that same file under the core release rules. Packing or
 merging a PR does not publish it.
 
 ## Decisions
+
+- **A two-key command waits for a choice.** `KeyboardGuide` shows the
+  pending prefix. Escape, a pointer press, leaving the window, moving to a
+  different scope or page, and Tab cancel it. A timer could silently turn
+  the second key into an unrelated action. Reply uses `r` then a digit
+  and appends to the draft so navigation can use digits directly.
+- **List and Feed movement yields to screen commands.** The collection
+  containing focus gets j and k. Without that focus the first visible content
+  collection gets them. Navigation lists wait for focus so a sidebar mounted
+  later cannot steal the inbox's keys. Screen-specific movement wins regardless
+  of which component mounted first.
+
 
 - **Buttons own pending feedback.** List, Feed and Thread pass the loading
   state of their paging action to Button. A keyboard user can keep focus on
@@ -400,9 +412,9 @@ merging a PR does not publish it.
   Reply chips wrap onto new rows. A long label ends in an ellipsis so the
   reply box and Send button stay within the bar.
   `Reply` owns the keys. Enter sends with a real keyboard and
-  adds a line on a phone, ⌘Enter always sends, and 1 to 9 pick a chip only
+  adds a line on a phone, ⌘Enter always sends, and r followed by 1 to 9 picks a chip only
   while focus is outside any text box, since "2 pm works" starts with a
-  digit. A chip replaces the text; one marked `check` says "Check first".
+  digit. A chip appends to the draft; one marked `check` says "Check first".
   `sendLabel`, `sendShortcut`, `sendable`, `readonly` and `actions` let an app send
   something other than typed words, as a chat does with a recording,
   without the box changing shape. `sendShortcut` advertises an additional

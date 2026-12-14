@@ -682,6 +682,26 @@ describe('keyboard', () => {
 		expect(kb.pendingChord()).toBeNull();
 	});
 
+	test('a screen action wins over the collection fallback and pending hints follow cancellation', () => {
+		const kb = createKeyboard({ getDocument: () => null });
+		const calls: string[] = [];
+		const prefixes: (string | null)[] = [];
+		cleanups.push(
+			kb.subscribeChord((key) => prefixes.push(key)),
+			kb.register(
+				{ j: () => calls.push('screen'), 'g i': () => calls.push('inbox') },
+				{ lane: 'screen' },
+			),
+			kb.register({ j: () => calls.push('list') }, { lane: 'collection' }),
+		);
+		dispatch(kb, makeEvent({ key: 'j' }));
+		dispatch(kb, makeEvent({ key: 'g' }));
+		kb.cancelChord();
+		dispatch(kb, makeEvent({ key: 'i' }));
+		expect(calls).toEqual(['screen']);
+		expect(prefixes).toEqual([null, 'g', null]);
+	});
+
 	test('chords resolve cleanly and unmatched second key cancels without firing bare actions', () => {
 		const kb = createKeyboard({ getDocument: () => null });
 		const calls: string[] = [];

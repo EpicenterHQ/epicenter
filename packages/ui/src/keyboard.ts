@@ -17,6 +17,7 @@
  *                    `Head`/`Page` `back` (`Esc`)
  *   4. `screen`    — Headless navigation (`G` chords, `⌘K`, `K`), `List`/`Feed`,
  *                    `offerUndo` (`z`)
+ *   5. `collection` — List and Feed j/k after screen overrides
  *
  * One flat key-string syntax works everywhere:
  *   - `'e'`, `'j'`, `'/'`, `'#'`, `'Space'` — bare single key
@@ -25,7 +26,7 @@
  *   - `'Esc'`, `'Escape'`                   — Escape handler for this layer
  */
 
-export type KeyboardLane = 'screen' | 'view' | 'transient';
+export type KeyboardLane = 'collection' | 'screen' | 'view' | 'transient';
 
 /** Return `false` to decline handling and let the key fall through to lower layers. */
 export type KeyHandler = (event: KeyboardEvent) => unknown;
@@ -48,9 +49,8 @@ export type ParsedKey =
 	| { kind: 'chord'; prefix: string; key: string }
 	| { kind: 'bare'; key: string };
 
-const CHORD_TIMEOUT_MS = 1200;
-
 const LANE_RANK: Record<KeyboardLane, number> = {
+	collection: 0,
 	screen: 1,
 	view: 2,
 	transient: 3,
@@ -383,6 +383,8 @@ export interface Keyboard {
 	};
 	/** Currently armed chord prefix (e.g. `'g'`), or `null` when idle. */
 	pendingChord(): string | null;
+	subscribeChord(listener: (prefix: string | null) => void): () => void;
+	cancelChord(): void;
 	/** Capture-phase keydown handler (snapshots overlay scope and resolves armed chords). */
 	handleCapture(event: KeyboardEvent): void;
 	/** Bubble-phase keydown handler (runs the layer stack). */
@@ -544,12 +546,8 @@ function scrollPage(
 }
 
 export function createKeyboard(
-	options: {
-		chordTimeoutMs?: number;
-		getDocument?: () => Document | null;
-	} = {},
+	options: { getDocument?: () => Document | null } = {},
 ): Keyboard & { listen(): () => void } {
-	const timeoutMs = options.chordTimeoutMs ?? CHORD_TIMEOUT_MS;
 	const getDoc =
 		options.getDocument ??
 		(() => (typeof document !== 'undefined' ? document : null));
@@ -561,21 +559,20 @@ export function createKeyboard(
 	let nextId = 1;
 	let chord: string | null = null;
 	let chordOwner: RegisteredEntry | null = null;
-	let chordTimer: ReturnType<typeof setTimeout> | null = null;
+	const listeners = new Set<(prefix: string | null) => void>();
 	let owners = 0;
 	let attachedWindow: Window | null = null;
 	let detachListeners: (() => void) | null = null;
 
 	function setChord(next: string | null, owner: RegisteredEntry | null = null) {
 		chordOwner = owner;
-		if (chordTimer !== null) {
-			clearTimeout(chordTimer);
-			chordTimer = null;
-		}
+		if (next === chord) return;
 		chord = next;
-		if (next !== null) {
-			chordTimer = setTimeout(() => setChord(null), timeoutMs);
-		}
+		for (const listener of listeners) listener(next);
+	}
+
+	function cancelChord() {
+		setChord(null);
 	}
 
 	function activeEntries(): RegisteredEntry[] {
@@ -844,11 +841,15 @@ export function createKeyboard(
 		win.addEventListener('keydown', handleCapture, true);
 		win.addEventListener('keydown', handleBubble, false);
 		win.addEventListener('click', onClick, false);
+		win.addEventListener('pointerdown', cancelChord, true);
+		win.addEventListener('blur', cancelChord);
 		attachedWindow = win;
 		detachListeners = () => {
 			win.removeEventListener('keydown', handleCapture, true);
 			win.removeEventListener('keydown', handleBubble, false);
 			win.removeEventListener('click', onClick, false);
+			win.removeEventListener('pointerdown', cancelChord, true);
+			win.removeEventListener('blur', cancelChord);
 			attachedWindow = null;
 			detachListeners = null;
 			setChord(null);
@@ -924,6 +925,12 @@ export function createKeyboard(
 		register: (bindings, opts = {}) => registerEntry(bindings, opts, null),
 		createOverlayScope,
 		pendingChord: () => chord,
+		cancelChord,
+		subscribeChord(listener) {
+			listeners.add(listener);
+			listener(chord);
+			return () => listeners.delete(listener);
+		},
 		handleCapture,
 		handleBubble,
 		attach,

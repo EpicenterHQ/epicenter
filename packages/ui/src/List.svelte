@@ -20,6 +20,7 @@
 	import { createCursor } from './cursor.svelte.js';
 	import { defaultKeyboard } from './keyboard.js';
 	import { useKeyboard } from './keyboard.svelte.js';
+	import { collectionOwnsNavigation } from './list-navigation.js';
 	import { listContextKey, type ListContext, type ListVariant } from './list-context.js';
 	import { tick, tickKey as keyTicks } from './ticking.js';
 
@@ -167,6 +168,28 @@
 			case 'previous': return here < 0 ? seek(buttons.length - 1, -1) : seek(here - 1, -1) ?? seek(here, 1);
 			case 'replacement': return here < 0 ? undefined : seek(here + 1, 1) ?? seek(here - 1, -1);
 		}
+	}
+
+	// Collection shortcuts yield to screen/view actions, typing and the active overlay scope.
+	useKeyboard(
+		{
+			j: (event) => moveCursor('next', event),
+			k: (event) => moveCursor('previous', event),
+		},
+		{ lane: 'collection' },
+	);
+
+	function moveCursor(step: 'next' | 'previous', event: KeyboardEvent) {
+		if (!ul || !collectionOwnsNavigation(ul, event.target)) return false;
+		const target = event.target;
+		if (target instanceof Element && ul.contains(target) && !target.matches('.row-button')) return false;
+		const next = rowAt(step);
+		if (next === undefined) return false;
+		cursor = next;
+		// Also visit an already-current boundary row and make Enter work immediately
+		// when navigation began with focus outside the list.
+		focusRow(next);
+		return true;
 	}
 
 	function move(event: KeyboardEvent & { currentTarget: HTMLUListElement }) {

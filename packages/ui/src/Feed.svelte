@@ -10,6 +10,7 @@
 	import { createCursor } from './cursor.svelte.js';
 	import { feedContextKey } from './feed-context.js';
 	import { useKeyboard } from './keyboard.svelte.js';
+	import { collectionOwnsNavigation } from './list-navigation.js';
 
 	let { label, more, cursor = $bindable(), children }: {
 		/** The feed's name to a screen reader. */
@@ -63,6 +64,14 @@
 		return true;
 	}
 
+	useKeyboard(
+		{
+			j: (event) => feed && collectionOwnsNavigation(feed, event.target) ? movePost(1) : false,
+			k: (event) => feed && collectionOwnsNavigation(feed, event.target) ? movePost(-1) : false,
+		},
+		{ lane: 'collection' },
+	);
+
 	function onPostLink(event: KeyboardEvent) {
 		const target = event.target;
 		return !event.shiftKey && target instanceof Element && target.matches('.post-link') && !!feed?.contains(target);
@@ -70,9 +79,7 @@
 
 	useKeyboard(
 		{
-			j: () => movePost(1),
 			ArrowDown: (event) => (event.shiftKey ? false : movePost(1)),
-			k: () => movePost(-1),
 			ArrowUp: (event) => (event.shiftKey ? false : movePost(-1)),
 			Home: (event) => (onPostLink(event) ? movePost('first') : false),
 			End: (event) => (onPostLink(event) ? movePost('last') : false),
