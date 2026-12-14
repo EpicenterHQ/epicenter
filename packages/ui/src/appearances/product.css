@@ -1,11 +1,23 @@
-/*
-  Quiet product surface: 32px controls, 6px/8px corners, 500 weight, flat hairline buttons,
-  1px bordered inputs, neutral grey selection, and a deep 0.129 dark scale.
-  Import after @epicenter/ui/theme.css or @epicenter/ui/app.css.
-*/
 :root {
 	--radius: 0.5rem;
 	--control-height: 2rem;
+	--button-padding: 0.75rem;
+	--icon-gap: 0.375rem;
+	--control-gap: 0.375rem;
+	--action-gap: 0.25rem;
+	--field-padding: 0.75rem;
+	--field-padding-y: 0.25rem;
+	--select-end-padding: 0.5rem;
+	--groove-inset: 0.125rem;
+	--option-padding: 0.75rem;
+	--nav-height: 2rem;
+	--nav-padding-y: 0.375rem;
+	--row-padding: 0.625rem;
+	--sidebar-padding: 0.5rem;
+	--sidebar-padding-y: 0.625rem;
+	--toolbar-padding: 0.75rem;
+	--head-padding-y: 0.5rem;
+	--bar-padding-y: 0.625rem;
 	--control-radius: 6px;
 	--control-weight: 500;
 	--control-fill: var(--well);

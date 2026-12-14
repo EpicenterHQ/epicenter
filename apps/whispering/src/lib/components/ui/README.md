@@ -13,7 +13,7 @@ add one back from shadcn-svelte when a screen needs it.
 
 Since 2026-12-09 the name `@epicenter/ui` belongs to the shared primitives
 package in [`packages/ui`](../../../../../../packages/ui/README.md). Whispering
-imports `@epicenter/ui/app.css` and `@epicenter/ui/quiet.css`, uses
+imports `@epicenter/ui/product.css`, uses
 `@epicenter/ui` for shared controls (`Button`, `IconButton`, `Input`,
 `Textarea`, `Select`, `Switch`, `Checkbox`, `Dialog`, `ConfirmDialog`,
 `confirm`, `Sidebar`, `SidebarButton`, `Spinner`, `State`, `Tag`, `Toaster`,
