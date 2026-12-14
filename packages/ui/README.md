@@ -414,7 +414,10 @@ merging a PR does not publish it.
   `Reply` owns the keys. Enter sends with a real keyboard and
   adds a line on a phone, ⌘Enter always sends, and r followed by 1 to 9 picks a chip only
   while focus is outside any text box, since "2 pm works" starts with a
-  digit. A chip appends to the draft; one marked `check` says "Check first".
+  digit. A chip marked `check` says "Check first". A pick appends by default.
+  Apps that offer complete alternatives handle `onpick(text)` themselves.
+  Comparing the final words cannot distinguish a pick from typing the same
+  thing. Mouse and keyboard picks both leave the caret at the end.
   `sendLabel`, `sendShortcut`, `sendable`, `readonly` and `actions` let an app send
   something other than typed words, as a chat does with a recording,
   without the box changing shape. `sendShortcut` advertises an additional

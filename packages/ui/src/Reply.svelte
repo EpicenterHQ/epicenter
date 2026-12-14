@@ -2,7 +2,7 @@
 	The reply box in a Bar: the text box, prepared replies as chips above it, tools and Send inside it.
 	It owns the keys. Enter sends with a real keyboard and adds a line on a phone, where Return belongs to
 	the on-screen keyboard; ⌘Enter or Ctrl+Enter always sends; Shift+Enter always adds a line. While focus is
-	outside any text box, r then 1 to 9 pick a chip, which appends to the draft and puts the caret in the box. A chip
+	outside any text box, r then 1 to 9 pick a chip, which appends by default and puts the caret in the box. A chip
 	marked `check` says "Check first": a reply that guesses, which the app never pre-fills.
 
 	The app owns the text: `onsend` gets it, and the app empties `value` when it has taken it. When a send
@@ -24,9 +24,11 @@
 	import { useKeyboard } from './keyboard.svelte.js';
 	import Tag from './Tag.svelte';
 
-	let { value = $bindable(''), chips = [], sending = false, disabled = false, readonly = false, label, placeholder, sendLabel = 'Send', sendShortcut, sendable, onsend, tools, actions, ref = $bindable(null) }: {
+	let { value = $bindable(''), chips = [], sending = false, disabled = false, readonly = false, label, placeholder, sendLabel = 'Send', sendShortcut, sendable, onpick, onsend, tools, actions, ref = $bindable(null) }: {
 		value?: string;
 		chips?: readonly ReplyChip[];
+		/** Handle choosing a complete reply instead of appending its words to the draft. */
+		onpick?: (text: string) => void;
 		/** A send is on its way: Send waits, and says so. */
 		sending?: boolean;
 		disabled?: boolean;
@@ -73,10 +75,11 @@
 
 	function pick(text: string) {
 		if (disabled || readonly) return;
-		value = value ? value + (/\s$/.test(value) ? '' : ' ') + text : text;
+		if (onpick) onpick(text);
+		else value = value ? value + (/\s$/.test(value) ? '' : ' ') + text : text;
 		ref?.focus();
 		// After the new text is in the box, so the caret lands at its end.
-		queueMicrotask(() => ref?.setSelectionRange(text.length, text.length));
+		queueMicrotask(() => ref?.setSelectionRange(ref.value.length, ref.value.length));
 	}
 
 	useKeyboard(() => {
