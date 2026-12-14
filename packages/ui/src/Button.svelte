@@ -104,7 +104,15 @@
 					ref?.click();
 				},
 			},
-		{ describe: () => !isVisibleControl(ref) ? undefined : disabled || pending || ref?.matches('[aria-disabled="true"]') ? false : ref?.getAttribute("aria-label") || ref?.textContent?.trim() },
+		{ describe: () => {
+			if (!ref || !isVisibleControl(ref)) return;
+			if (disabled || pending || ref.matches('[aria-disabled="true"]')) return false;
+			const label = ref.getAttribute('aria-label') || ref.querySelector('.row-title')?.textContent;
+			if (label) return label.trim();
+			const copy = ref.cloneNode(true) as HTMLElement;
+			for (const hint of copy.querySelectorAll('[aria-hidden="true"]')) hint.remove();
+			return copy.textContent?.trim();
+		} },
 	);
 
 	/** While disabled or pending, a press (a click, shortcut, or Enter/Space) does nothing, a form's submit included. */

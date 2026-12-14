@@ -20,7 +20,7 @@
 	import { createCursor } from './cursor.svelte.js';
 	import { defaultKeyboard } from './keyboard.js';
 	import { useKeyboard } from './keyboard.svelte.js';
-	import { collectionOwnsNavigation } from './list-navigation.js';
+	import { collectionOwnsNavigation, movementLabel, ownsBoundary } from './list-navigation.js';
 	import { listContextKey, type ListContext, type ListVariant } from './list-context.js';
 	import { tick, tickKey as keyTicks } from './ticking.js';
 
@@ -180,16 +180,13 @@
 			j: (event) => moveCursor('next', event),
 			k: (event) => moveCursor('previous', event),
 		},
-		{ lane: 'collection', describe: key => ul && collectionOwnsNavigation(ul, document.activeElement)
-			? ({ j: 'Next item', k: 'Previous item', 'g g': 'First item', 'Shift+G': 'Last item' } as Record<string, string>)[key]
-			: undefined },
+		{ lane: 'collection', describe: key => movementLabel(ul, key) },
 	);
 
 	function moveCursor(step: 'first' | 'last' | 'next' | 'previous', event: KeyboardEvent) {
 		if (!ul || !collectionOwnsNavigation(ul, event.target)) return false;
 		const target = event.target;
-		if ((step === 'first' || step === 'last') && ul.closest('[data-open] > .panes-side') &&
-			!(target instanceof Element && ul.contains(target))) return false;
+		if ((step === 'first' || step === 'last') && !ownsBoundary(ul, target)) return false;
 		if (target instanceof Element && ul.contains(target) && !target.matches('.row-button')) return false;
 		const next = rowAt(step);
 		if (next === undefined) return false;

@@ -35,7 +35,7 @@
 					ref?.focus();
 				},
 			},
-		{ describe: () => !isVisibleControl(ref) ? undefined : ref?.disabled ? false : restProps["aria-label"] || "Search" },
+		{ describe: () => !isVisibleControl(ref) ? undefined : ref?.disabled ? false : restProps["aria-label"] || (shortcut === "i" ? "Edit" : "Search") },
 	);
 
 	const field = getField();
