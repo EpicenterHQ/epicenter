@@ -128,6 +128,8 @@ test('Personal and Product define the same control variables without repeating s
 	// Product also supplies a dark palette.
 	expect(names(product)).toEqual(names(personal));
 	for (const sheet of [personal, product]) {
+		// Preset constants would mask changes to the root height, gutter or lift.
+		expect(sheet).not.toMatch(/--(?:nav-height|field-padding|press-depth):/);
 		expect(sheet).not.toMatch(/:(hover|active|disabled|focus)|\[data-|\[aria-/);
 	}
 });

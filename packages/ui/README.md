@@ -1012,6 +1012,8 @@ package under the [release rules](../core/README.md#releases).
   The raised face already emphasizes Personal’s primary action.
   Toolbar and bar padding default to button and row padding
   so a narrow bar can still override them independently.
+  Field padding exceeds row padding by an eighth rem so changing the root
+  gutter preserves their inset difference without another appearance value.
   Navigation is a quarter rem shorter than controls. The control gap follows
   the single-line inset, sidebar sides sit an eighth rem inside row padding,
   and the switcher centers a two-rem option. Small corners are half a rem

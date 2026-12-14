@@ -5,6 +5,7 @@
 :root {
 	--toolbar-padding: var(--button-padding);
 	--bar-padding-y: var(--row-padding);
+	--field-padding: calc(var(--row-padding) + 0.125rem);
 	--sidebar-padding: calc(var(--row-padding) - 0.125rem);
 	--nav-height: calc(var(--control-height) - 0.25rem);
 	/* Keep the switcher's options two rem tall in either appearance. */
