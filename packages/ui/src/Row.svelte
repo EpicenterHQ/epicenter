@@ -128,9 +128,9 @@
 		bind:ref
 		variant="plain"
 		class={cn(
-			'row-button row-press grid h-auto min-h-10 justify-start gap-x-2.5 gap-y-0 px-(--row-padding) text-left text-base font-normal whitespace-normal',
+			'row-button row-press grid h-auto min-h-(--control-height) justify-start gap-x-(--control-gap) gap-y-0 px-(--row-padding) text-left text-base font-normal whitespace-normal',
 			list?.variant === 'nav' && 'min-h-(--nav-height) text-sm',
-			list?.variant === 'table' && 'min-h-9 text-sm',
+			list?.variant === 'table' && 'min-h-(--nav-height) text-sm',
 			unread && 'font-semibold',
 		)}
 		aria-current={current ? (rest.href ? 'page' : 'true') : undefined}

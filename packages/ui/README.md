@@ -164,6 +164,11 @@ merging a PR does not publish it.
 
 ## Decisions
 
+- **Choice labels and standard rows follow control height.** The vertical
+  inset leaves room for one line and a tick in both appearances. A textarea
+  starts at two lines plus those insets. Fixed 40px minima and 8px insets
+  made Product choices taller than their neighbouring fields.
+
 - **Escape follows the screen, even when Panes hides Back.** The mounted
   Back action runs below selections, editors and overlays. A hidden button
   shortcut alone made desktop navigation depend on window width.

@@ -55,7 +55,7 @@
 {#if label === undefined}
 	{@render box(className)}
 {:else}
-	<label class={cn('type-body flex min-h-10 cursor-pointer items-start gap-2.5 py-2 [overflow-wrap:anywhere]', className)}>
+	<label class={cn('type-body flex min-h-(--control-height) cursor-pointer items-start gap-(--control-gap) py-(--control-inset) [overflow-wrap:anywhere]', className)}>
 		{@render box()}
 		<span>
 			{label}

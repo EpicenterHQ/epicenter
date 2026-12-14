@@ -20,7 +20,7 @@
 	bind:this={ref}
 	data-slot={dataSlot}
 	class={cn(
-		"field disabled:pointer-events-none disabled:cursor-not-allowed w-full min-w-0 flex field-sizing-content min-h-16 rounded-lg px-(--field-padding) py-[calc(2*var(--field-padding-y))]",
+		"field disabled:pointer-events-none disabled:cursor-not-allowed w-full min-w-0 flex field-sizing-content min-h-[calc(2lh+2*var(--control-inset))] rounded-lg px-(--field-padding) py-(--control-inset)",
 		className
 	)}
 	{...field?.control}

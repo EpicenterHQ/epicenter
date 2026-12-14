@@ -59,7 +59,7 @@
 						data-slot="select-item"
 						value={option.value}
 						label={option.label}
-						class="data-highlighted:not-data-selected:bg-foreground/8 data-disabled:text-muted-foreground relative flex h-(--control-height) w-full shrink-0 cursor-default items-center gap-2 rounded-(--control-radius) pr-8 pl-(--field-padding) whitespace-nowrap outline-hidden select-none data-disabled:pointer-events-none"
+						class="data-highlighted:not-data-selected:bg-foreground/8 data-disabled:text-muted-foreground relative flex h-(--control-height) w-full shrink-0 cursor-default items-center gap-(--control-gap) rounded-(--control-radius) pr-8 pl-(--field-padding) whitespace-nowrap outline-hidden select-none data-disabled:pointer-events-none"
 					>
 						{#snippet children({ selected })}
 							{option.label}
