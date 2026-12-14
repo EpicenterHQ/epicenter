@@ -12,6 +12,7 @@
 	--toolbar-padding: 1rem;
 	--bar-padding-y: 0.75rem;
 	--control-radius: 9999px;
+	--hollow-edge: color-mix(in oklch, var(--foreground) 26%, var(--background));
 	--control-weight: 600;
 	--control-fill: color-mix(in oklch, var(--foreground) 8%, transparent);
 	--control-border: transparent;
@@ -23,6 +24,10 @@
 	--field-shadow-shape: inset 0 2px 0;
 	--field-filled-shadow-shape: inset 0 0 0 2px;
 	--groove-shadow: inset 0 2px 0 var(--hollow-edge);
+}
+
+.dark {
+	--hollow-edge: color-mix(in oklch, var(--foreground) 30%, var(--background));
 }
 
 @theme inline {

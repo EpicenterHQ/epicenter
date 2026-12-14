@@ -124,9 +124,9 @@ const product = readFileSync(new URL('./appearances/product.css', import.meta.ur
 test('Personal and Product define the same control variables without repeating state rules', () => {
 	const personal = readFileSync(new URL('./appearances/personal.css', import.meta.url), 'utf8');
 	const names = (sheet: string) =>
-		Array.from(sheet.matchAll(/^\s*(--[\w-]+):/gm), ([, name]) => name).sort();
+		Array.from(sheet.replace(/\.dark\s*\{[^}]*\}/, '').matchAll(/^\s*(--[\w-]+):/gm), ([, name]) => name).sort();
 	// Product also supplies a dark palette.
-	expect(names(product.replace(/\.dark\s*\{[^}]*\}/, ''))).toEqual(names(personal));
+	expect(names(product)).toEqual(names(personal));
 	for (const sheet of [personal, product]) {
 		expect(sheet).not.toMatch(/:(hover|active|disabled|focus)|\[data-|\[aria-/);
 	}

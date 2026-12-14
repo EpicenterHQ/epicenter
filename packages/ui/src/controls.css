@@ -27,13 +27,6 @@
 .dark {
 	--well: color-mix(in srgb, var(--background), white 6%);
 }
-:is(:root) {
-	--hollow-edge: color-mix(in oklch, var(--foreground) 26%, var(--background));
-}
-:is(.dark) {
-	--hollow-edge: color-mix(in oklch, var(--foreground) 30%, var(--background));
-}
-
 @layer components {
 	/* The primary button moves by the step chosen by the appearance. */
 	.key {
