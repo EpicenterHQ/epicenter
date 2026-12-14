@@ -1,6 +1,8 @@
 <script lang="ts" generics="T extends Destination">
+	import { isPlainClick } from './route.js';
 	import { untrack, type Snippet } from 'svelte';
-	import { type Command, runCommand } from './commands.js';
+	import { type Command, isCommandAvailable } from './commands.js';
+	import { runCommand } from './route.svelte.js';
 	import { createPicker } from './picker.svelte.js';
 	import { type Choice, type Destination, type PaletteResult, type Prompt, mayPreselect, paletteResults } from './palette.js';
 	import Button from './Button.svelte';
@@ -34,7 +36,7 @@
 	let input = $state<HTMLInputElement | null>(null);
 	let promptId = $state<string>();
 	const prompt = $derived(commands.find((item): item is Prompt =>
-		'choices' in item && item.id === promptId && !item.disabled && !item.pending));
+		'choices' in item && item.id === promptId && isCommandAvailable(item)));
 	const search = createPicker<PaletteResult<T>>({
 		results: query => open ? paletteResults(query, destinations, commands, scope) : [],
 		preselect: mayPreselect,
@@ -75,15 +77,25 @@
 		// Look up the live action for this exact target, including on pointer activation.
 		const current = search.shown.find(item => item.id === result.id);
 		if (!current || promptId !== undefined || openedFor !== scope) return;
-		if (current.command !== undefined && 'choices' in current.command) {
+		if (current.command === undefined) {
+			open = false;
+			onselect(current.destination);
+			return;
+		}
+		if ('choices' in current.command) {
 			promptId = current.command.id;
 			answers.query = '';
 			input?.focus();
 			return;
 		}
 		open = false;
-		if (current.command === undefined) onselect(current.destination);
-		else if ('run' in current.command) runCommand(current.command);
+		runCommand(current.command);
+	}
+
+	function follow(event: MouseEvent, item: PaletteResult<T>) {
+		if (!isPlainClick(event)) return;
+		event.preventDefault();
+		pick(item);
 	}
 
 	function submit(choice: { id: string }) {
@@ -162,11 +174,7 @@
 					{/if}
 					<Row value={item.id} href={destination.href} when={destination.when} current={search.cursor === item.id}
 						onfocus={() => onpreload?.(destination)} onpointerdown={() => onpreload?.(destination)}
-						onclick={event => {
-							if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-							event.preventDefault();
-							pick(item);
-						}}>
+						onclick={event => follow(event, item)}>
 						{destination.title}
 						{#snippet corner()}{@render destinationCorner?.(destination)}{/snippet}
 					</Row>
@@ -174,7 +182,9 @@
 					{#if !previous || previous.destination !== undefined}
 						<ListLabel><span class="line-clamp-2 wrap-anywhere">{context ? `Commands · ${context}` : 'Commands'}</span></ListLabel>
 					{/if}
-					<Row value={item.id} current={search.cursor === item.id} onclick={() => pick(item)}>
+					{@const href = 'href' in item.command ? item.command.href : undefined}
+					<Row value={item.id} {href} current={search.cursor === item.id}
+						onclick={event => href ? follow(event, item) : pick(item)}>
 						{item.command.label}
 						{#snippet corner()}
 							{#if !active && !index}<span class="type-meta hidden [@media(hover:hover)]:inline">↓ to select</span>{/if}

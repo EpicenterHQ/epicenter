@@ -1,5 +1,6 @@
+import { type Command, commandBindings, isCommandAvailable } from './commands.js';
+import { followCommandLink } from './route.svelte.js';
 import { getContext, setContext } from 'svelte';
-import { type Command, commandBindings } from './commands.js';
 import {
 	defaultKeyboard,
 	type KeyBindingsInput,
@@ -59,10 +60,13 @@ export function useKeyboard(
 }
 
 /** Register a screen's current command set in its existing keyboard scope. */
-export function useCommands(
-	commands: () => readonly Command[],
-	options: KeyboardOptions = {},
-) {
-	const bindings = $derived(commandBindings(commands()));
-	useKeyboard(() => bindings, options);
+export function useCommands(commands: () => readonly Command[], options: KeyboardOptions = {}) {
+	const bindings = $derived(commandBindings(commands(), followCommandLink));
+	useKeyboard(() => bindings, {
+		describe(key) {
+			const item = commands().find(command => command.shortcut === key);
+			return item && isCommandAvailable(item) ? item.label : false;
+		},
+		...options,
+	});
 }

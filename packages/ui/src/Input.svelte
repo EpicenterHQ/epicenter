@@ -35,6 +35,7 @@
 					ref?.focus();
 				},
 			},
+		{ describe: () => !isVisibleControl(ref) ? undefined : ref?.disabled ? false : restProps["aria-label"] || (shortcut === "i" ? "Edit" : "Search") },
 	);
 
 	const field = getField();
@@ -55,9 +56,7 @@
 	{type}
 	{placeholder}
 	data-empty={empty ? "" : undefined}
-	id={field?.id}
-	aria-invalid={field?.invalid || undefined}
-	aria-describedby={field?.describedBy}
+	{...field?.control}
 	aria-keyshortcuts={restProps["aria-keyshortcuts"] ?? (shortcut ? ariaKeyShortcut(shortcut) : undefined)}
 	bind:value
 	{...restProps}

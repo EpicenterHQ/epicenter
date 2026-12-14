@@ -14,9 +14,9 @@
  *   2. (typing)    — Built-in check: focused text/select fields pass typing
  *                    through, blur on `Esc`, and allow `mod+...` global combos
  *   3. `view`      — Buttons/Inputs with `shortcut`, `Reply` (`1–9`, `i`),
- *                    `Head`/`Page` `back` (`Esc`)
- *   4. `screen`    — Headless navigation (`G` chords, `⌘K`, `K`), `List`/`Feed`,
- *                    `offerUndo` (`z`)
+ *                    `Head`/`Page` `back` (`Esc`), `offerUndo` (`z`)
+ *   4. `screen`    — Headless navigation (`G` chords, `⌘K`, `K`)
+ *   5. `collection` — List and Feed j/k after screen overrides
  *
  * One flat key-string syntax works everywhere:
  *   - `'e'`, `'j'`, `'/'`, `'#'`, `'Space'` — bare single key
@@ -25,7 +25,7 @@
  *   - `'Esc'`, `'Escape'`                   — Escape handler for this layer
  */
 
-export type KeyboardLane = 'screen' | 'view' | 'transient';
+export type KeyboardLane = 'collection' | 'screen' | 'view' | 'transient';
 
 /** Return `false` to decline handling and let the key fall through to lower layers. */
 export type KeyHandler = (event: KeyboardEvent) => unknown;
@@ -34,6 +34,8 @@ export type KeyBindings = Record<string, KeyHandler | undefined>;
 export type KeyBindingsInput = KeyBindings | false | '' | null | undefined;
 
 export interface KeyboardOptions {
+	/** Label a current binding for help. False reserves an unavailable key, undefined yields it. */
+	describe?: (key: string) => string | false | undefined;
 	/** Stack lane: `'transient'` > (typing) > `'view'` > `'screen'`. Defaults to `'view'`. */
 	lane?: KeyboardLane;
 	/** Layer is active only while this returns true (defaults to always active). */
@@ -48,9 +50,8 @@ export type ParsedKey =
 	| { kind: 'chord'; prefix: string; key: string }
 	| { kind: 'bare'; key: string };
 
-const CHORD_TIMEOUT_MS = 1200;
-
 const LANE_RANK: Record<KeyboardLane, number> = {
+	collection: 0,
 	screen: 1,
 	view: 2,
 	transient: 3,
@@ -219,7 +220,7 @@ export function digitBindings(
 	return map;
 }
 
-/** True when `el` is rendered and visible so its `shortcut` can fire (skips CSS-hidden controls such as Back in wide `Panes`). */
+/** True when `el` is rendered and visible so its `shortcut` can fire. */
 export function isVisibleControl(el: HTMLElement | null | undefined): boolean {
 	if (!el) return false;
 	if (
@@ -370,6 +371,7 @@ interface RegisteredEntry {
 	lane: KeyboardLane;
 	opaque: boolean;
 	when?: () => boolean;
+	describe?: KeyboardOptions['describe'];
 	getBindings: () => KeyBindingsInput;
 }
 
@@ -388,7 +390,10 @@ export interface Keyboard {
 		isTop(): boolean;
 	};
 	/** Currently armed chord prefix (e.g. `'g'`), or `null` when idle. */
+	shortcuts(): { keys: string; label: string }[];
 	pendingChord(): string | null;
+	subscribeChord(listener: (prefix: string | null) => void): () => void;
+	cancelChord(): void;
 	/** Capture-phase keydown handler (snapshots overlay scope and resolves armed chords). */
 	handleCapture(event: KeyboardEvent): void;
 	/** Bubble-phase keydown handler (runs the layer stack). */
@@ -550,12 +555,8 @@ function scrollPage(
 }
 
 export function createKeyboard(
-	options: {
-		chordTimeoutMs?: number;
-		getDocument?: () => Document | null;
-	} = {},
+	options: { getDocument?: () => Document | null } = {},
 ): Keyboard & { listen(): () => void } {
-	const timeoutMs = options.chordTimeoutMs ?? CHORD_TIMEOUT_MS;
 	const getDoc =
 		options.getDocument ??
 		(() => (typeof document !== 'undefined' ? document : null));
@@ -567,21 +568,20 @@ export function createKeyboard(
 	let nextId = 1;
 	let chord: string | null = null;
 	let chordOwner: RegisteredEntry | null = null;
-	let chordTimer: ReturnType<typeof setTimeout> | null = null;
+	const listeners = new Set<(prefix: string | null) => void>();
 	let owners = 0;
 	let attachedWindow: Window | null = null;
 	let detachListeners: (() => void) | null = null;
 
 	function setChord(next: string | null, owner: RegisteredEntry | null = null) {
 		chordOwner = owner;
-		if (chordTimer !== null) {
-			clearTimeout(chordTimer);
-			chordTimer = null;
-		}
+		if (next === chord) return;
 		chord = next;
-		if (next !== null) {
-			chordTimer = setTimeout(() => setChord(null), timeoutMs);
-		}
+		for (const listener of listeners) listener(next);
+	}
+
+	function cancelChord() {
+		setChord(null);
 	}
 
 	function activeEntries(): RegisteredEntry[] {
@@ -853,11 +853,15 @@ export function createKeyboard(
 		win.addEventListener('keydown', handleCapture, true);
 		win.addEventListener('keydown', handleBubble, false);
 		win.addEventListener('click', onClick, false);
+		win.addEventListener('pointerdown', cancelChord, true);
+		win.addEventListener('blur', cancelChord);
 		attachedWindow = win;
 		detachListeners = () => {
 			win.removeEventListener('keydown', handleCapture, true);
 			win.removeEventListener('keydown', handleBubble, false);
 			win.removeEventListener('click', onClick, false);
+			win.removeEventListener('pointerdown', cancelChord, true);
+			win.removeEventListener('blur', cancelChord);
 			attachedWindow = null;
 			detachListeners = null;
 			setChord(null);
@@ -890,6 +894,7 @@ export function createKeyboard(
 			lane: opts.lane ?? 'view',
 			opaque: opts.opaque ?? false,
 			when: opts.when,
+			describe: opts.describe,
 			getBindings: typeof bindings === 'function' ? bindings : () => bindings,
 		};
 		entries.push(entry);
@@ -932,7 +937,40 @@ export function createKeyboard(
 	return {
 		register: (bindings, opts = {}) => registerEntry(bindings, opts, null),
 		createOverlayScope,
+		shortcuts() {
+			const scope = topOverlayScope();
+			const result: { keys: string; label: string }[] = [];
+			const seen = new Set<string>();
+			function add(keys: string, label: string | false | undefined) {
+				const id = JSON.stringify(parseBindingKey(keys));
+				if (label === undefined || seen.has(id)) return;
+				seen.add(id);
+				if (label) result.push({ keys, label });
+			}
+			for (const entry of activeEntries()) {
+				if (entry.scope !== scope) continue;
+				for (const [key, action] of Object.entries(entry.getBindings() || {})) {
+					if (action) add(key, entry.describe?.(key));
+				}
+				if (entry.opaque) return result;
+			}
+			const doc = getDoc();
+			if (doc?.activeElement?.matches('.row-button, .post-link')) add('Enter', 'Open current item');
+			if (!scope && doc && findScrollContainer(doc.activeElement, doc)) {
+				add('d', 'Down half a page');
+				add('u', 'Up half a page');
+				add('g g', 'Top');
+				add('Shift+G', 'Bottom');
+			}
+			return result;
+		},
 		pendingChord: () => chord,
+		cancelChord,
+		subscribeChord(listener) {
+			listeners.add(listener);
+			listener(chord);
+			return () => listeners.delete(listener);
+		},
 		handleCapture,
 		handleBubble,
 		attach,

@@ -39,7 +39,7 @@
 	<Select.Trigger
 		aria-label={label}
 		class={cn(
-			'field flex h-(--control-height) w-fit min-w-0 items-center justify-between gap-(--icon-gap) rounded-(--control-radius) py-(--field-padding-y) pr-(--select-end-padding) pl-(--field-padding) whitespace-nowrap disabled:cursor-not-allowed [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
+			'field flex h-(--control-height) w-fit min-w-0 items-center justify-between gap-(--icon-gap) rounded-(--control-radius) pr-[calc(var(--field-padding)-0.25rem)] pl-(--field-padding) whitespace-nowrap disabled:cursor-not-allowed [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
 			className,
 		)}
 		{...restProps}

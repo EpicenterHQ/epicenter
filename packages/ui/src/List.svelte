@@ -16,12 +16,12 @@
 <script lang="ts">
 	import { onMount, setContext, type Snippet } from 'svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
-	import Button from './Button.svelte';
+	import Button, { type Load } from './Button.svelte';
 	import { createCursor } from './cursor.svelte.js';
 	import { defaultKeyboard } from './keyboard.js';
 	import { useKeyboard } from './keyboard.svelte.js';
+	import { collectionOwnsNavigation, movementLabel, ownsBoundary } from './list-navigation.js';
 	import { listContextKey, type ListContext, type ListVariant } from './list-context.js';
-	import Spinner from './Spinner.svelte';
 	import { tick, tickKey as keyTicks } from './ticking.js';
 
 	onMount(defaultKeyboard.listen);
@@ -40,7 +40,7 @@
 		...rest
 	}: Omit<HTMLAttributes<HTMLUListElement>, 'class'> & (
 		| {
-				/** Row layout: stacked (`'default'`), sectioned (`'grouped'`), small-text navigation/menu (`'nav'`), or 1-line columnar (`'table'`). */
+				/** Row layout: stacked (`'default'`), sectioned (`'grouped'`), navigation/menu (`'nav'`), or 1-line columnar (`'table'`). */
 				variant?: 'default' | 'grouped' | 'nav';
 				narrow?: never;
 		  }
@@ -60,15 +60,11 @@
 		/** The list's name to a screen reader. */
 		label?: string;
 		/** The foot that loads more rows. */
-		more?: { label?: string; busy?: boolean; onclick: () => void };
+		more?: Load;
 		children?: Snippet;
 	} = $props();
 
 	let ul = $state<HTMLUListElement | null>(null);
-	// Plain, not state: a row uncounts itself in an effect's teardown, where Svelte reads state as it was.
-	let currents = 0;
-	let currentShown = $state(false);
-
 	/** Focus a mounted row by value. A hidden pane or missing row leaves focus alone. */
 	export function focusRow(value: string): boolean {
 		const button = ul?.querySelector<HTMLElement>(
@@ -81,7 +77,8 @@
 
 	const roving = createCursor({
 		getContainer: () => ul,
-		getCursor: () => cursor,
+		get cursor() { return cursor; },
+		set cursor(value) { cursor = value; },
 		scrollTarget(container) {
 			const button = container.querySelector<HTMLElement>(':scope > [data-cursor] > .row-button');
 			return button ? { focusEl: button } : null;
@@ -96,9 +93,7 @@
 
 	setContext<ListContext>(listContextKey, {
 		get variant(): ListVariant { return variant; },
-		get cursor() { return cursor; },
-		set cursor(value) { if (value !== cursor) cursor = value; },
-		get cursorShown() { return roving.cursorShown; },
+		roving,
 		get ticking() { return ticked !== undefined; },
 		isTicked(value) { return ticked?.has(value) ?? false; },
 		tick(value, shift) {
@@ -106,16 +101,6 @@
 			const next = tick({ ticked, anchor }, value, tickable(), shift);
 			ticked = next.ticked;
 			anchor = next.anchor;
-		},
-		claim: () => roving.claim(),
-		get currentShown() { return currentShown; },
-		claimCurrent() {
-			currents++;
-			currentShown = true;
-			return () => {
-				currents--;
-				currentShown = currents > 0;
-			};
 		},
 	});
 
@@ -156,7 +141,9 @@
 					return tickKey('Escape');
 				},
 			},
-		{ lane: 'screen' },
+		{ lane: 'screen', describe: key => ul && collectionOwnsNavigation(ul, document.activeElement)
+			? key === 'x' ? 'Toggle selection' : ticked?.size ? 'Clear selection' : undefined
+			: undefined },
 	);
 
 	/**
@@ -183,6 +170,31 @@
 			case 'previous': return here < 0 ? seek(buttons.length - 1, -1) : seek(here - 1, -1) ?? seek(here, 1);
 			case 'replacement': return here < 0 ? undefined : seek(here + 1, 1) ?? seek(here - 1, -1);
 		}
+	}
+
+	// Collection shortcuts yield to screen/view actions, typing and the active overlay scope.
+	useKeyboard(
+		{
+			'g g': (event) => moveCursor('first', event),
+			'Shift+G': (event) => moveCursor('last', event),
+			j: (event) => moveCursor('next', event),
+			k: (event) => moveCursor('previous', event),
+		},
+		{ lane: 'collection', describe: key => movementLabel(ul, key) },
+	);
+
+	function moveCursor(step: 'first' | 'last' | 'next' | 'previous', event: KeyboardEvent) {
+		if (!ul || !collectionOwnsNavigation(ul, event.target)) return false;
+		const target = event.target;
+		if ((step === 'first' || step === 'last') && !ownsBoundary(ul, target)) return false;
+		if (target instanceof Element && ul.contains(target) && !target.matches('.row-button')) return false;
+		const next = rowAt(step);
+		if (next === undefined) return false;
+		cursor = next;
+		// Also visit an already-current boundary row and make Enter work immediately
+		// when navigation began with focus outside the list.
+		focusRow(next);
+		return true;
 	}
 
 	function move(event: KeyboardEvent & { currentTarget: HTMLUListElement }) {
@@ -213,8 +225,7 @@
 	{@render children?.()}
 	{#if more}
 		<li class="list-more">
-			<Button variant="plain" disabled={more.busy} onclick={more.onclick}>
-				{#if more.busy}<Spinner aria-hidden="true" role="presentation" />{/if}
+			<Button variant="plain" pending={more.busy} onclick={more.onclick}>
 				{more.label ?? 'Show more'}
 			</Button>
 		</li>

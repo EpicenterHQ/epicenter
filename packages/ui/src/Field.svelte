@@ -26,20 +26,22 @@
 	} = $props();
 
 	const id = $props.id();
+	const labelId = `${id}-label`;
+	const controlId = `${id}-control`;
 	setField({
-		id: `${id}-control`,
-		labelId: `${id}-label`,
-		get describedBy() {
-			return [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined;
-		},
-		get invalid() {
-			return !!error;
+		labelId,
+		get control() {
+			return {
+				id: controlId,
+				'aria-describedby': [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined,
+				'aria-invalid': error ? true : undefined,
+			};
 		},
 	});
 </script>
 
 <div class={cn('grid min-w-0 gap-2', className)}>
-	<label id="{id}-label" for="{id}-control" class="w-fit text-sm leading-snug font-medium">
+	<label id={labelId} for={controlId} class="w-fit text-sm leading-snug font-medium">
 		{#if typeof label === 'string'}{label}{:else}{@render label()}{/if}
 	</label>
 	{#if hint}<p id="{id}-hint" class="type-meta">{hint}</p>{/if}
