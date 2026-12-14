@@ -1,0 +1,104 @@
+import { expect, spyOn, test } from 'bun:test';
+import { MutationObserver, QueryClient } from '@tanstack/query-core';
+import { actionBody } from '../src/blob.js';
+import { execution, failureTitle } from './execution.js';
+
+function consoleTab() {
+	const client = new QueryClient();
+	const unchecked = new Set<string>();
+	const updates: unknown[] = [];
+	const runner = execution(client, unchecked, (value) => updates.push(value));
+	const observer = new MutationObserver(client, runner.options);
+	function submit(action = 'add', body: string | FormData = '{}') {
+		let result: Promise<unknown> | undefined;
+		runner.submit('tasks', action, body, (request) => {
+			result = observer.mutate(request);
+		});
+		return result;
+	}
+	return { submit, unchecked, updates, observer };
+}
+
+test('Run captures the input and address, accepts false and drops same-turn repeats', async () => {
+	using send = spyOn(globalThis, 'fetch').mockResolvedValue(
+		new Response('{"update":0}\n{"answer":{"data":false,"error":null}}\n'),
+	);
+	const { submit, observer, updates } = consoleTab();
+	const draft = { title: 'Original' };
+	const first = submit('add', actionBody(draft));
+	draft.title = 'Changed';
+	expect(submit()).toBeUndefined();
+	expect(submit('list')).toBeUndefined();
+	expect(await first).toBe(false);
+	expect(observer.getCurrentResult().isSuccess).toBe(true);
+	expect(send).toHaveBeenCalledTimes(1);
+	expect(send.mock.calls[0]?.[0]).toBe('/actions/tasks/add');
+	expect(send.mock.calls[0]?.[1]?.body).toBe('{"title":"Original"}');
+	expect(updates).toEqual([0, undefined]);
+});
+
+test('a successful HTTP response can still report refusal, an exception or an app error', async () => {
+	for (const [name, title] of [
+		['NotStarted', 'Did not start'],
+		['Threw', 'Started, then failed'],
+		['Missing', 'Failed · Missing'],
+	] as const) {
+		const error = { name, message: 'Could not save' };
+		using send = spyOn(globalThis, 'fetch').mockResolvedValue(
+			new Response(`${JSON.stringify({ answer: { data: null, error } })}\n`),
+		);
+		const { submit, observer, unchecked } = consoleTab();
+		await expect(submit()).rejects.toEqual(error);
+		const answer = observer.getCurrentResult();
+		expect(answer.isError).toBe(true);
+		expect(answer.error && failureTitle(answer.error)).toBe(title);
+		expect(unchecked.size).toBe(0);
+		expect(send).toHaveBeenCalledTimes(1);
+	}
+});
+
+test('a cut stream requires review even after another action finishes', async () => {
+	using send = spyOn(globalThis, 'fetch')
+		.mockResolvedValueOnce(new Response('{"update":"started"}\n'))
+		.mockResolvedValueOnce(
+			new Response('{"answer":{"data":[],"error":null}}\n'),
+		)
+		.mockResolvedValueOnce(
+			new Response('{"answer":{"data":null,"error":null}}\n'),
+		);
+	const { submit, unchecked, observer } = consoleTab();
+	await expect(submit()).rejects.toMatchObject({ name: 'Unreachable' });
+	const failed = observer.getCurrentResult().error;
+	expect(failed && failureTitle(failed)).toBe('Outcome unknown');
+	expect(submit()).toBeUndefined();
+	expect(await submit('list')).toEqual([]);
+	expect(submit()).toBeUndefined();
+	unchecked.delete('tasks.add');
+	expect(await submit()).toBeNull();
+	expect(send).toHaveBeenCalledTimes(3);
+});
+
+test('Stop waiting aborts only the submitted upload and never retries it', async () => {
+	const sent = Promise.withResolvers<void>();
+	const upload = Object.assign(
+		(_url: unknown, init?: RequestInit) =>
+			new Promise<Response>((_resolve, reject) => {
+				init?.signal?.addEventListener('abort', () =>
+					reject(new Error('Stopped')),
+				);
+				sent.resolve();
+			}),
+		{ preconnect: fetch.preconnect },
+	);
+	using send = spyOn(globalThis, 'fetch').mockImplementation(upload);
+	const { submit, observer, unchecked } = consoleTab();
+	const body = actionBody({ audio: new Blob(['a']) });
+	const result = submit('upload', body);
+	await sent.promise;
+	expect(send.mock.calls[0]?.[1]?.body).toBe(body);
+	observer.getCurrentResult().variables?.controller.abort();
+	expect(send.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+	await expect(result).rejects.toMatchObject({ name: 'Unreachable' });
+	expect(unchecked.has('tasks.upload')).toBe(true);
+	expect(send).toHaveBeenCalledTimes(1);
+});

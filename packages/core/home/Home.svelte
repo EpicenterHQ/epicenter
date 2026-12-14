@@ -1,20 +1,26 @@
 <script lang="ts">
 	import { Button, Head, List, Panes, Row, State, route } from '@epicenter/ui';
-	import { QueryClient, createQuery, createMutation } from '@tanstack/svelte-query';
+	import { MutationCache, QueryClient, createQuery, createMutation } from '@tanstack/svelte-query';
 	import { Folder, FileText } from '@lucide/svelte';
-	import { actionPath, postAction } from '../src/call.js';
+	import { SvelteSet } from 'svelte/reactivity';
+	import { execution, failureTitle } from './execution.js';
 	import Action from './Action.svelte';
 	import Discovery from './Discovery.svelte';
 	import { catalogLinks, type Link } from './discovery.js';
 	import Records from './Records.svelte';
 	import { filePath, read, type Catalog, type Entry, type Rows } from './model.js';
 
-	const client = new QueryClient({ defaultOptions: {
-		queries: { retry: false, networkMode: 'always', refetchOnWindowFocus: false, gcTime: 0 },
-		mutations: { retry: false, networkMode: 'always', gcTime: 0 },
-	} });
+	const client = new QueryClient({
+		mutationCache: new MutationCache({
+			onSettled: (_data, _error, _variables, _context, _mutation, { client }) => client.invalidateQueries(),
+		}),
+		defaultOptions: {
+			queries: { retry: false, networkMode: 'always', refetchOnWindowFocus: false, gcTime: 0 },
+			mutations: { networkMode: 'always', gcTime: 0 },
+		},
+	});
 	const catalog = createQuery(() => ({
-		queryKey: ['home'], queryFn: ({ signal }) => read<Catalog>('catalog.json', signal),
+		queryKey: ['home'], staleTime: 'static', queryFn: ({ signal }) => read<Catalog>('catalog.json', signal),
 	}), () => client);
 	const home = $derived(catalog.data);
 	const view = $derived(route.segments[0] ?? 'apps');
@@ -61,19 +67,12 @@
 		return ('title' in row && typeof row.title === 'string' && row.title) || row.body.slice(0,80).split('\n')[0] || row.id;
 	}
 
+	const unchecked = new SvelteSet<string>();
 	let update = $state.raw<unknown>();
-	const call = createMutation(() => ({
-		mutationFn: ({app,action,body,controller}: {app: string; action: string; body: string | FormData; controller: AbortController}) =>
-			postAction(actionPath(app,action), body, { signal: controller.signal, onUpdate: value => { update = value; } }),
-		onSettled: () => { void client.invalidateQueries({ queryKey: ['data'] }); },
-	}), () => client);
-	function run(body: string | FormData) {
-		if (!app || !action || call.isPending) return;
-		update = undefined;
-		call.mutate({app:app.name,action:action.name,body,controller:new AbortController()});
-	}
+	const runner = execution(client, unchecked, value => { update = value; });
+	const call = createMutation(() => runner.options, () => client);
 	const last = $derived(call.variables);
-	const here = $derived(view === 'actions' && last && last.app === app?.name && last.action === action?.name);
+	const status = $derived(call.isPending ? 'Running' : call.error ? failureTitle(call.error) : call.isSuccess ? 'Succeeded' : '');
 </script>
 
 <svelte:head><title>{title} · Epicenter</title></svelte:head>
@@ -90,7 +89,7 @@
 				<Discovery links={[...context, ...catalogItems]} bind:detail>
 					{#if last}
 						<Button class="max-w-full truncate" href={route.href('actions',last.app,last.action)} onclick={() => detail = true}>
-							{call.isPending ? 'Running' : 'Last call'} · {last.app}.{last.action}
+							{status} · {last.name}
 						</Button>
 					{/if}
 				</Discovery>
@@ -105,12 +104,6 @@
 					{/snippet}
 				</Head>
 				<div class="mx-auto max-w-4xl px-4 pt-5 pb-20 sm:px-8 sm:pt-8">
-					{#if call.isPending && last}
-						<div class="mb-4 flex flex-wrap items-center gap-3">
-							<Button onclick={() => last?.controller.abort()}>Stop waiting</Button>
-							<span class="type-meta">The action may still finish.</span>
-						</div>
-					{/if}
 					{#if view === 'files'}
 						<p class="type-meta mb-3 break-all">~/{parts.join('/')}</p>
 						{#if parts[0] === 'data'}
@@ -136,18 +129,42 @@
 						<State kind="failed">{home.problem}</State>
 					{:else if view === 'actions' && parts.length >= 2}
 						{#if app && action && parts.length === 2}
-							<div class="mx-auto max-w-xl">
-								<Action app={app.name} {action} pending={call.isPending} {run} />
-								{#if here}
-									<div class="mt-5 grid gap-3" aria-live="polite">
-										{#if call.isPending}
-											<State kind="loading">Running {action.name}…</State>
+							{@const name = app.name + '.' + action.name}
+							{@const here = last?.name === name}
+							{@const review = unchecked.has(name)}
+							<div class="mx-auto grid max-w-xl grid-cols-1 gap-5">
+								<Action app={app.name} {action} disabled={call.isPending || review}
+									run={body => runner.submit(app.name, action.name, body, call.mutate)} />
+								{#if call.isPending && last && !here}
+									<State kind="loading">Waiting for {last.name} to finish.</State>
+								{/if}
+								{#if here || review}
+									<div class="grid gap-3" aria-live="polite">
+										{#if here}
+											<p class="group-label">Submitted at {new Date(call.submittedAt).toLocaleTimeString()}</p>
+										{/if}
+										{#if review}
+											<State kind="warning" title="Outcome unknown">
+												{name} may still finish. Check what changed before running it again.
+												{#snippet action()}
+													<Button onclick={() => unchecked.delete(name)}>I checked the outcome</Button>
+												{/snippet}
+											</State>
+										{:else if call.isPending && last}
+											<State kind="loading">Running {last.name}…</State>
+											<div class="flex flex-wrap items-center gap-3">
+												<Button onclick={() => last.controller.abort()}>Stop waiting</Button>
+												<span class="type-meta">The action may still finish.</span>
+											</div>
 											{#if update !== undefined}<pre>{JSON.stringify(update,null,2)}</pre>{/if}
-										{:else if call.error}<State kind="failed">{call.error.message}</State>
-										{:else if call.data?.error}
-											<State kind="failed" title={call.data.error.name}>{call.data.error.message}</State>
-										{:else if call.data}
-											<p class="group-label">Last result</p><pre class="rounded-xl bg-card p-4 text-sm">{JSON.stringify(call.data.data,null,2)}</pre>
+										{:else if call.error}
+											<State kind={call.error.name === 'Unreachable' ? 'warning' : 'failed'} title={status}>
+												{call.error.message}
+											</State>
+											{#if call.error.next}<code>{call.error.next}</code>{/if}
+										{:else if call.isSuccess}
+											<p class="font-medium">{status}</p>
+											<pre class="rounded-xl bg-card p-4 text-sm">{JSON.stringify(call.data,null,2)}</pre>
 										{/if}
 									</div>
 								{/if}

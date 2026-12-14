@@ -5,10 +5,10 @@
 	import type { ActionListing } from '../src/call.js';
 	import { control, type InputValue, readInputValue } from './model.js';
 
-	let { app, action, pending, run }: {
+	let { app, action, disabled, run }: {
 		app: string;
 		action: ActionListing;
-		pending: boolean;
+		disabled: boolean;
 		run: (body: string | FormData) => void;
 	} = $props();
 
@@ -20,6 +20,7 @@
 	let values = $state(fields);
 	let problem = $state('');
 	function submit() {
+		if (disabled) return;
 		problem = '';
 		try {
 			const input = Object.fromEntries(values.filter(f => f.input.enabled).map(f =>
@@ -69,5 +70,5 @@
 		<p class="type-meta">This action takes no input.</p>
 	{/each}
 	{#if problem}<p role="alert">{problem}</p>{/if}
-	<Button variant="primary" disabled={pending} onclick={submit}>Run {app}.{action.name}</Button>
+	<Button variant="primary" {disabled} onclick={submit}>Run {app}.{action.name}</Button>
 </div>
