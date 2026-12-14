@@ -33,13 +33,15 @@
 	const minimum = $derived(resize?.minSide ?? 0);
 	let available = $state(0);
 	let preferred = $derived(resize?.initialWidth);
-	let drag = $state<{ id: number; x: number; start: number; current: number }>();
+	let drag = $state<{ id: number; x: number; start: number; current: number; direction: number }>();
 	// Shrinking a window must not overwrite the user's wider layout.
 	const maximum = $derived(Math.max(minimum, available - (resize?.minMain ?? 0)));
 	const clamp = (value: number) => Math.min(maximum, Math.max(minimum, Math.round(value)));
 	const width = $derived(clamp(drag?.current ?? preferred ?? resize?.defaultWidth(available) ?? 0));
 
 	function measure(node: HTMLElement) {
+		// The first keystroke can arrive before ResizeObserver's first delivery.
+		available = node.clientWidth;
 		const observer = new ResizeObserver(() => { available = node.clientWidth; });
 		observer.observe(node);
 		return () => observer.disconnect();
@@ -50,9 +52,10 @@
 		resize?.onChange?.(value);
 	}
 
-	function handleKey(event: KeyboardEvent) {
+	function handleKey(event: KeyboardEvent & { currentTarget: HTMLElement }) {
 		if (event.altKey || event.ctrlKey || event.metaKey) return;
-		const step = event.shiftKey ? 64 : 16;
+		const direction = getComputedStyle(event.currentTarget).direction === 'rtl' ? -1 : 1;
+		const step = direction * (event.shiftKey ? 64 : 16);
 		switch (event.key) {
 			case 'ArrowLeft': save(clamp(width - step)); break;
 			case 'ArrowRight': save(clamp(width + step)); break;
@@ -87,10 +90,11 @@
 			onpointerdown={event => {
 				if (!event.isPrimary || event.button !== 0) return;
 				event.currentTarget.setPointerCapture(event.pointerId);
-				drag = { id: event.pointerId, x: event.clientX, start: width, current: width };
+				const direction = getComputedStyle(event.currentTarget).direction === 'rtl' ? -1 : 1;
+				drag = { direction, id: event.pointerId, x: event.clientX, start: width, current: width };
 			}}
 			onpointermove={event => {
-				if (drag?.id === event.pointerId) drag.current = drag.start + event.clientX - drag.x;
+				if (drag?.id === event.pointerId) drag.current = drag.start + drag.direction * (event.clientX - drag.x);
 			}}
 			onpointerup={event => {
 				if (drag?.id !== event.pointerId) return;
