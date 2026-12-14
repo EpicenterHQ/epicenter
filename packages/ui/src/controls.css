@@ -452,15 +452,18 @@
 		padding-block: 4px;
 		padding-inline: 16px 10px;
 	}
+	.state[data-kind="warning"] .state-text {
+		position: relative;
+	}
 	.state[data-kind="warning"] .state-text::before {
 		content: "";
-		display: inline-block;
+		position: absolute;
+		inset-inline-start: -14px;
+		top: calc(0.5lh - 4px);
 		width: 8px;
 		height: 8px;
 		border-radius: 50%;
 		background: var(--warning);
-		vertical-align: middle;
-		margin-inline: -14px 6px;
 	}
 	/* A pane fills the space it is given, so its words sit in the middle whatever holds it. */
 	.state[data-pane] {
@@ -476,6 +479,7 @@
 		text-wrap: balance;
 	}
 	.state[data-pane][data-kind="warning"] .state-text::before {
+		position: static;
 		display: block;
 		margin: 0 auto 8px;
 	}
