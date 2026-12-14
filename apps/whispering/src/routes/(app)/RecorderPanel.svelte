@@ -11,6 +11,7 @@
 	import { Button, Spinner } from '@epicenter/ui';
 	import SquareIcon from '@lucide/svelte/icons/square';
 	import studioMicrophone from '#lib/assets/studio-microphone.png';
+	import { commands } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { loudness } from '#lib/loudness.ts';
 	import Elapsed from '../Elapsed.svelte';
@@ -19,7 +20,6 @@
 	import VoiceWave from './VoiceWave.svelte';
 
 	const dictation = getDictation();
-	const { perform } = dictation;
 	const microphone = $derived(dictation.microphone());
 	const shortcut = $derived(dictation.shortcut());
 	const busy = $derived(microphone.kind === 'opening' || microphone.kind === 'closing');
@@ -47,15 +47,19 @@
 			active={live}
 			class={live ? 'text-destructive' : 'text-foreground/20'}
 		>
-			<button
-				type="button"
-				class="flex size-28 shrink-0 items-center justify-center rounded-full transition-transform hover:brightness-110 active:scale-95 disabled:opacity-60 motion-reduce:transition-none"
-				aria-label={live ? 'Stop recording' : 'Start recording'}
-				disabled={busy}
-				onclick={() => perform('toggle-recording')}
-			>
-				<img src={studioMicrophone} alt="" class="size-24 drop-shadow-lg" />
-			</button>
+			{#key microphone.kind === 'listening' ? microphone.id : microphone.kind}
+				<button
+					type="button"
+					class="flex size-28 shrink-0 items-center justify-center rounded-full transition-transform hover:brightness-110 active:scale-95 disabled:opacity-60 motion-reduce:transition-none"
+					aria-label={live ? 'Stop recording' : 'Start recording'}
+					disabled={busy}
+					onclick={() => commands.microphonePress(microphone.kind === 'listening'
+						? { kind: 'stop', id: microphone.id }
+						: { kind: 'start' })}
+				>
+					<img src={studioMicrophone} alt="" class="size-24 drop-shadow-lg" />
+				</button>
+			{/key}
 		</VoiceWave>
 
 		<div class="flex min-h-16 flex-col items-center gap-1.5" role="status">
@@ -95,7 +99,7 @@
 		{#if microphone.kind === 'listening'}
 			<Button
 				class="rounded-full"
-				onclick={() => perform('toggle-recording')}
+				onclick={() => commands.microphonePress({ kind: 'stop', id: microphone.id })}
 			>
 				<SquareIcon class="fill-destructive text-destructive" />
 				Stop

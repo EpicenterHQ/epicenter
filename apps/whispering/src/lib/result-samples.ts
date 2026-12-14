@@ -137,8 +137,8 @@ const MICROPHONE_SAMPLES: {
 } = {
 	opening: { starting: {} },
 	listening: {
-		recording: {},
-		'recording, no sound': { silent: true },
+		recording: { id: 'sample' },
+		'recording, no sound': { id: 'silent', silent: true },
 	},
 	closing: { saving: {} },
 };

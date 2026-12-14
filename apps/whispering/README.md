@@ -139,7 +139,6 @@ src/
       PageHeader.svelte      a page's name and the line under it
       settings/              Settings: one page (`+page.svelte`) with its list of sections, and one file per section, built of SettingsSection and SettingsRow
   lib/
-    actions.ts               the window actions a screen or the palette runs by name
     dictation-view.ts        what a screen may know about dictation (`DictationView`)
     dictation.svelte.ts      the microphone as Rust last said it, for both windows, and what the pill says once a recording stops
     result.ts                pure rules: the words for what became of a recording (`Recording`), or of a press that made none (`NotRecorded`)
@@ -996,26 +995,19 @@ another opportunity to release the wrong build.
   says why. The view's `microphone()` is the microphone as
   Rust last said it is, with its level and whether it hears only silence
   while it listens; the shortcuts never pass through the page.
-  `actions.ts` holds the window actions: each takes no input, and a screen
-  or the palette runs it by name through `perform`, which answers nothing.
-  Two of them press the microphone, the same press the pill, the shortcuts
-  and the `whispering` command make in Rust. The third asks Rust to copy
-  the newest recording's text through `recording_copy_latest`. If the list
-  is empty or that recording has no text (or none yet, while it is
-  transcribed), the palette says so. Rust uses
-  the clipboard plugin for this and for dictation delivery. The command
-  palette lists every window action and links to Home, Recordings,
-  Clean up, Settings and the settings sections. The shared `Palette`
-  searches those places and the commands. Type `>` for commands alone.
-  Adding a window action requires a label in `CommandPalette.svelte`.
-  Rust owns the global shortcut. The palette displays the keys as
-  Whispering spells them so a modifier on punctuation stays visible. Refused: screens importing the live `dictation.svelte.ts` module,
-  which couples their display to a real microphone; a runner in the page
-  that found an action by name and checked its input against a schema,
-  which existed to answer the `whispering` command and checked nothing for
-  actions that take no input; and forms the palette built from an
-  action's input schema, which showed setting keys to a person, repeated
-  the settings screens, and asked for a file's path typed out.
+- **A window acts on what it shows.** Start is safe to repeat. Stop and
+  Cancel name the recording on screen. Rust checks its ID in the same
+  queue that handles shortcut and CLI presses, so a late click cannot
+  affect the next recording. Only the CLI and shortcut can toggle.
+  The shared `Palette` lists pages and available commands. Type `>` for
+  commands alone. Rust owns the recording shortcut and copying the
+  latest transcript. The palette reports the result of that copy.
+  Recordings adds commands for the open recording or the checked rows,
+  using the page's playback, copy, transcription and deletion handlers.
+  Empty selection has no target. Changing pages, sessions or selected
+  IDs ends the choice. Closing the page removes its commands.
+  A separate dispatch table used to repeat names already present on
+  the native commands. The page now calls those commands directly.
 - **Results show with the recording, where they can be read again.**
   Home's Latest card and rows, and the rows with no text and the opened recording in Recordings, show the result
   from `recordings_list`. Every change to the folders emits

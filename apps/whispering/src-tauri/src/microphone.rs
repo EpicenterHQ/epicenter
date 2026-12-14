@@ -82,6 +82,8 @@ pub enum Microphone {
     Opening,
     /// Recording.
     Listening {
+        /// The recording this window can stop or discard.
+        id: String,
         /// When the microphone opened, in milliseconds since 1970. It is
         /// typed as a whole number for the page, as is `level`: specta
         /// writes a float as `number | null`, for a NaN these never are.
@@ -126,9 +128,17 @@ pub enum Sound {
     Stop,
 }
 
-/// What a window or the `whispering` command asks of the microphone.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
+/// A window acts on the recording it displays. Only the CLI and global
+/// shortcuts can address whatever happens to be recording when a press lands.
+#[derive(Deserialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum WindowPress {
+    Start,
+    Stop { id: String },
+    Cancel { id: String },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Press {
     /// Start recording; one under way goes on.
     Start,
@@ -201,7 +211,7 @@ pub trait Hands: Send + Sync + 'static {
 /// What the microphone's task takes from its channel.
 enum Input {
     /// A press; `answer` hears what it came to once the microphone settles.
-    Press(Press, Option<oneshot::Sender<Answer>>),
+    Press(Press, Option<String>, Option<oneshot::Sender<Answer>>),
     /// The person was asked for access for the recording `id`, and allowed
     /// it or did not; with what media pause paused before asking, to play
     /// again after.
@@ -295,7 +305,16 @@ impl<H: Hands> Machine<H> {
     fn handle(&mut self, input: Input) {
         let state = self.state.borrow().clone();
         match (input, state) {
-            (Input::Press(press, answer), state) => {
+            (Input::Press(press, target, answer), state) => {
+                // Check here, after earlier presses in the same queue have taken effect.
+                if let Some(target) = target {
+                    if !matches!(&state, Microphone::Listening { id, .. } if *id == target) {
+                        if let Some(answer) = answer {
+                            let _ = answer.send(Ok(NOTHING));
+                        }
+                        return;
+                    }
+                }
                 // Answered later: a press that opens or closes the
                 // microphone. Every other press changes nothing and is
                 // answered now, with what records now.
@@ -472,16 +491,17 @@ impl<H: Hands> Machine<H> {
         // silence count what could be recorded.
         under_way.heard_at = Instant::now();
         let (sounds, ended) = (under_way.sounds, under_way.ended.is_some());
-        let id = Some(under_way.id.clone());
+        let id = under_way.id.clone();
         self.settle(
             Microphone::Listening {
+                id: id.clone(),
                 started_at: now_ms() as f64,
                 level: 0.0,
                 silent: false,
             },
             Ok(Pressed {
                 recording: true,
-                id,
+                id: Some(id),
             }),
         );
         if sounds {
@@ -542,16 +562,14 @@ impl<H: Hands> Machine<H> {
             return;
         };
         match (signal, state) {
-            (
-                RecordingSignal::Level { level },
-                Microphone::Listening { started_at, .. },
-            ) => {
+            (RecordingSignal::Level { level }, Microphone::Listening { id, started_at, .. }) => {
                 let now = Instant::now();
                 if f64::from(level) > HEARD {
                     under_way.heard_at = now;
                 }
                 let silent = now.duration_since(under_way.heard_at) > QUIET;
                 self.set(Microphone::Listening {
+                    id,
                     started_at,
                     level,
                     silent,
@@ -675,7 +693,7 @@ impl Engine {
             ShortcutName::Toggle => Press::Toggle,
             ShortcutName::Cancel => Press::Cancel,
         };
-        let _ = self.inputs.send(Input::Press(press, None));
+        let _ = self.inputs.send(Input::Press(press, None, None));
     }
 
     /// Press, and answer what it came to: once the microphone is listening
@@ -683,8 +701,12 @@ impl Engine {
     /// for a press that opens or closes it; at once, with nothing started
     /// or stopped, for a press while it opens or closes, which is ignored.
     pub async fn press(&self, press: Press) -> Answer {
+        self.press_for(press, None).await
+    }
+
+    async fn press_for(&self, press: Press, target: Option<String>) -> Answer {
         let (answer, pressed) = oneshot::channel();
-        let _ = self.inputs.send(Input::Press(press, Some(answer)));
+        let _ = self.inputs.send(Input::Press(press, target, Some(answer)));
         pressed.await.unwrap_or(Ok(NOTHING))
     }
 }
@@ -783,7 +805,7 @@ pub fn microphone_allow<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     }
 }
 
-/// Press the microphone (`Engine::press`): start, stop, toggle or cancel.
+/// Start recording, or stop or cancel the recording shown in the window.
 /// Answers with the recording's id once it is listening or idle, or at once
 /// for a press ignored while it opens or closes. An error is a press that
 /// left no recording handed over.
@@ -791,9 +813,13 @@ pub fn microphone_allow<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
 #[specta::specta]
 pub async fn microphone_press(
     engine: State<'_, Engine>,
-    press: Press,
+    press: WindowPress,
 ) -> Result<Pressed, NotRecorded> {
-    engine.press(press).await
+    match press {
+        WindowPress::Start => engine.press(Press::Start).await,
+        WindowPress::Stop { id } => engine.press_for(Press::Stop, Some(id)).await,
+        WindowPress::Cancel { id } => engine.press_for(Press::Cancel, Some(id)).await,
+    }
 }
 
 #[cfg(test)]
@@ -1182,6 +1208,28 @@ pub(crate) mod tests {
                 "resume music",
                 "sound Stop"
             ]
+        );
+    }
+
+    #[test]
+    fn late_window_controls_leave_the_next_recording_alone() {
+        let world = world();
+        let first = world.press(Press::Start).unwrap();
+        world.press(Press::Cancel).unwrap();
+        let second = world.press(Press::Start).unwrap();
+        assert_ne!(first.id, second.id);
+        for press in [Press::Stop, Press::Cancel] {
+            assert_eq!(
+                wait(world.engine.press_for(press, first.id.clone())),
+                Ok(NOTHING)
+            );
+            assert_eq!(world.press(Press::Start), Ok(second.clone()));
+        }
+        assert_eq!(
+            wait(world.engine.press_for(Press::Stop, second.id.clone()))
+                .unwrap()
+                .id,
+            second.id
         );
     }
 

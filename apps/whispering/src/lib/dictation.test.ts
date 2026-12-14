@@ -61,6 +61,7 @@ const FAILED: Recording = {
 
 const LISTENING: Microphone = {
 	kind: 'listening',
+	id: 'recording-a',
 	startedAt: 0,
 	level: 0,
 	silent: false,

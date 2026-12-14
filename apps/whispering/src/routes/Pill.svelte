@@ -15,7 +15,7 @@
 	import { Spinner, cn } from '@epicenter/ui';
 	import SquareIcon from '@lucide/svelte/icons/square';
 	import XIcon from '@lucide/svelte/icons/x';
-	import type { Microphone } from '#lib/bindings.gen.ts';
+	import type { Microphone, WindowPress } from '#lib/bindings.gen.ts';
 	import type { Shown } from '#lib/result.ts';
 	import Elapsed from './Elapsed.svelte';
 	import LevelMeter from './LevelMeter.svelte';
@@ -33,7 +33,7 @@
 		/** The pill was clicked. */
 		onopen?: () => void;
 		/** Cancel or Stop was pressed. Stop never starts recording, so a late click does nothing. */
-		onpress?: (press: 'cancel' | 'stop') => void;
+		onpress?: (press: WindowPress) => void;
 	} = $props();
 
 	const BUTTON =
@@ -88,7 +88,7 @@
 			type="button"
 			class={cn(BUTTON, 'bg-white/10 hover:bg-white/20 hover:text-white')}
 			aria-label="Cancel"
-			onclick={() => onpress?.('cancel')}
+			onclick={() => onpress?.({ kind: 'cancel', id: microphone.id })}
 		>
 			<XIcon class="size-4" />
 		</button>
@@ -96,7 +96,7 @@
 			type="button"
 			class={cn(BUTTON, 'bg-red-500/60 text-white hover:bg-red-500/80')}
 			aria-label="Stop"
-			onclick={() => onpress?.('stop')}
+			onclick={() => onpress?.({ kind: 'stop', id: microphone.id })}
 		>
 			<SquareIcon class="size-3.5" />
 		</button>

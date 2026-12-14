@@ -16,7 +16,7 @@
 
 	let {
 		open = $bindable(false), label, shortcut, destinations, group, commands, scope,
-		context, corner: destinationCorner, onpreload, onselect,
+		context, corner: destinationCorner, commandCorner, onpreload, onselect,
 	}: {
 		open?: boolean;
 		label: string;
@@ -28,6 +28,7 @@
 		scope: string;
 		context?: string;
 		corner?: Snippet<[T]>;
+		commandCorner?: Snippet<[Command | Prompt]>;
 		onpreload?: (item: T) => void;
 		onselect: (item: T) => void;
 	} = $props();
@@ -188,7 +189,11 @@
 						{item.command.label}
 						{#snippet corner()}
 							{#if !active && !index}<span class="type-meta hidden [@media(hover:hover)]:inline">↓ to select</span>{/if}
-							{#if 'shortcut' in item.command && item.command.shortcut}<Shortcut keys={item.command.shortcut} />{/if}
+							{#if 'shortcut' in item.command && item.command.shortcut}
+								<Shortcut keys={item.command.shortcut} />
+							{:else}
+								{@render commandCorner?.(item.command)}
+							{/if}
 						{/snippet}
 					</Row>
 				{/if}

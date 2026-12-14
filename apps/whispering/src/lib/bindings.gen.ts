@@ -78,12 +78,12 @@ export const commands = {
 	/**  The microphone now. Every change after is the event `microphone`. */
 	microphoneRead: (options?: InvokeOptions) => __TAURI_INVOKE<Microphone_Serialize>("microphone_read", undefined, options),
 	/**
-	 *  Press the microphone (`Engine::press`): start, stop, toggle or cancel.
+	 *  Start recording, or stop or cancel the recording shown in the window.
 	 *  Answers with the recording's id once it is listening or idle, or at once
 	 *  for a press ignored while it opens or closes. An error is a press that
 	 *  left no recording handed over.
 	 */
-	microphonePress: (press: Press, options?: InvokeOptions) => typedError<Pressed_Serialize, NotRecorded_Serialize>(__TAURI_INVOKE("microphone_press", { press }, options)),
+	microphonePress: (press: WindowPress, options?: InvokeOptions) => typedError<Pressed_Serialize, NotRecorded_Serialize>(__TAURI_INVOKE("microphone_press", { press }, options)),
 	/**
 	 *  Open the place a person allows the microphone once it was refused:
 	 *  macOS asks only once, so after a no the switch in System Settings is
@@ -182,6 +182,8 @@ failure?: NotRecorded_Deserialize | null } |
 { kind: "opening" } |
 /**  Recording. */
 { kind: "listening";
+/**  The recording this window can stop or discard. */
+id: string;
 /**
  *  When the microphone opened, in milliseconds since 1970. It is
  *  typed as a whole number for the page, as is `level`: specta
@@ -211,6 +213,8 @@ failure: NotRecorded_Serialize | null } |
 { kind: "opening" } |
 /**  Recording. */
 { kind: "listening";
+/**  The recording this window can stop or discard. */
+id: string;
 /**
  *  When the microphone opened, in milliseconds since 1970. It is
  *  typed as a whole number for the page, as is `level`: specta
@@ -280,20 +284,6 @@ export type NotRecorded_Serialize = {
 	/**  Why the microphone ended the recording on its own, when it did. */
 	ended: Ended | null,
 };
-
-/**  What a window or the `whispering` command asks of the microphone. */
-export type Press =
-/**  Start recording; one under way goes on. */
-"start" |
-/**
- *  Stop and keep the recording under way. It never starts one, so a
- *  Stop that lands just after a recording ended does nothing.
- */
-"stop" |
-/**  Start recording, or stop and keep it. */
-"toggle" |
-/**  Stop and throw away what was recorded. */
-"cancel";
 
 /**
  *  What a press is answered: whether it records now, and the id of the
@@ -547,6 +537,12 @@ export type TextFile =
 
 /**  What transcribes a recording: a model on this computer, or a server. */
 export type Transcriber = { kind: "local"; model: string } | { kind: "server"; baseUrl: string; model: string };
+
+/**
+ *  A window acts on the recording it displays. Only the CLI and global
+ *  shortcuts can address whatever happens to be recording when a press lands.
+ */
+export type WindowPress = { kind: "start" } | { kind: "stop"; id: string } | { kind: "cancel"; id: string };
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ data: T; error: null } | { data: null; error: E }> {

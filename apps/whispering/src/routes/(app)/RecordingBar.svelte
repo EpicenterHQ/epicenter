@@ -7,12 +7,12 @@
 <script lang="ts">
 	import { Button, Spinner } from '@epicenter/ui';
 	import SquareIcon from '@lucide/svelte/icons/square';
+	import { commands } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import Elapsed from '../Elapsed.svelte';
 	import LevelMeter from '../LevelMeter.svelte';
 
 	const dictation = getDictation();
-	const { perform } = dictation;
 	const microphone = $derived(dictation.microphone());
 </script>
 
@@ -25,7 +25,7 @@
 		{:else}
 			<LevelMeter level={microphone.level} class="flex-1 text-destructive" />
 		{/if}
-		<Button variant="danger" onclick={() => perform('toggle-recording')}>
+		<Button variant="danger" onclick={() => commands.microphonePress({ kind: 'stop', id: microphone.id })}>
 			<SquareIcon class="fill-current" />
 			Stop
 			<kbd class="font-sans text-xs opacity-70">{dictation.shortcut()}</kbd>

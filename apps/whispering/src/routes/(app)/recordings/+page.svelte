@@ -18,7 +18,7 @@
 	opens, Space plays, ⌘C copies, Escape closes.
 -->
 <script lang="ts">
-	import { Button, IconButton, Input, List, ListLabel, Spinner, State, confirm, useKeyboard } from '@epicenter/ui';
+	import { type Command, Button, IconButton, Input, List, ListLabel, Spinner, State, confirm, useKeyboard } from '@epicenter/ui';
 	import { copyText, toastOnError } from '#lib/feedback.ts';
 	import ClipboardIcon from '@lucide/svelte/icons/clipboard';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
@@ -35,7 +35,8 @@
 	import { commands } from '#lib/bindings.gen.ts';
 	import { groupByDay, matches } from '#lib/feed.ts';
 	import { queryClient, recordingsMutations, recordingsQueries } from '#lib/queries.ts';
-	import type { Listed } from '#lib/result.ts';
+	import { isBusy, type Listed } from '#lib/result.ts';
+	import CommandPalette from '../CommandPalette.svelte';
 	import PageHeader from '../PageHeader.svelte';
 	import ListRow from './ListRow.svelte';
 	import RecordingDetail from './RecordingDetail.svelte';
@@ -78,6 +79,10 @@
 	});
 	const ticked = $derived(selected?.size ? found.filter((r) => selected?.has(r.id)) : []);
 	const transcripts = $derived(ticked.map(r => r.text).filter(Boolean));
+	const selectedAudio = $derived(ticked.filter(r => r.audio && !(r.note && isBusy(r.note))));
+	function copySelected() {
+		return copyText(transcripts.join('\n\n'), transcripts.length === 1 ? 'Transcript' : `${transcripts.length} transcripts`);
+	}
 	/** The recordings Home shows, whose rows move there and back on a change of page. */
 	const newest = $derived(new Set(all.slice(-3).map((r) => r.id)));
 	/** Looked up in the whole list, so a narrower search leaves it open. */
@@ -282,7 +287,38 @@
 		const { error } = await commands.filesReveal();
 		if (error !== null) toast.error('Could not open the folder', { description: error });
 	}
+
+	// On a narrow screen the reader can cover the checked rows. Keep the
+	// selection for when the list returns, but never act on it while hidden.
+	const targets = $derived.by(() => {
+		if (selecting) return covered ? [] : ticked;
+		return opened ? [opened] : [];
+	});
+	const scope = $derived(JSON.stringify([selecting, ...targets.map(r => r.id)]));
+	const local = $derived.by(() => {
+		const items: Command[] = [];
+		const chosen = targets;
+		if (!chosen.length) return items;
+		const target = selecting ? undefined : opened;
+		const busy = target?.note && isBusy(target.note);
+		const label = (count: number) => target ? 'open recording' : `${count} selected recording${count === 1 ? '' : 's'}`;
+		if (target?.audio) {
+			const playing = playingId === target.id && !paused;
+			items.push({ id: 'play', label: playing ? 'Pause open recording' : 'Play open recording', run: () => play(target.id) });
+		}
+		if (target ? target.text && !busy : transcripts.length) {
+			items.push({ id: 'copy', label: target ? 'Copy open transcript' : 'Copy selected transcripts', run: target ? () => copyText(target.text) : copySelected });
+		}
+		const audio = selecting ? selectedAudio : chosen.filter(r => r.audio);
+		if (audio.length && !busy) {
+			items.push({ id: 'transcribe', label: `Transcribe ${label(audio.length)}${audio.some(r => r.text) ? ' again' : ''}`, run: () => transcribe(audio) });
+		}
+		items.push({ id: 'delete', label: `Delete ${label(chosen.length)}`, run: () => remove(chosen) });
+		return items;
+	});
 </script>
+
+<CommandPalette {local} {scope} />
 
 <svelte:head><title>Recordings · Whispering</title></svelte:head>
 <svelte:window onkeydown={keydown} />
@@ -306,13 +342,10 @@
 		<div class="flex flex-wrap items-center gap-(--control-gap) px-6 py-3" inert={covered}>
 			{#if selecting}
 				<span class="text-sm font-medium tabular-nums">{ticked.length.toLocaleString()} selected</span>
-				<Button
-					disabled={!transcripts.length}
-					onclick={() => copyText(transcripts.join('\n\n'), transcripts.length === 1 ? 'Transcript' : `${transcripts.length} transcripts`)}
-				>
+				<Button disabled={!transcripts.length} onclick={copySelected}>
 					<ClipboardIcon /> Copy
 				</Button>
-				<Button disabled={!ticked.some((r) => r.audio)} onclick={() => transcribe(ticked.filter((r) => r.audio))}>
+				<Button disabled={!selectedAudio.length} onclick={() => transcribe(selectedAudio)}>
 					<RotateCwIcon /> Transcribe again
 				</Button>
 				<Button disabled={ticked.length === 0} onclick={() => remove(ticked)}><Trash2Icon /> Delete</Button>
