@@ -16,7 +16,7 @@ with it.
 | `Input`, `Textarea`, `Select` | Things you fill. `field` is hollow while empty and level once it holds something. `Select` is one tag: `<Select label="Model" options={…} bind:value />`, its pill showing the chosen option's label |
 | `index.ts` | The whole of what an app may use, imported as `import { Button, Field, Input } from '@epicenter/ui'`. Each part is one file named for it, such as `Button.svelte`; nothing here is imported by path |
 | `Checkbox`, `RadioGroup`, `Switch` | Things you turn on. `tick` is a hollow with a rim that fills with `--primary`. `<RadioGroup label="Project" options={…} bind:value />` draws each option as the radio and its words, with an optional `description` under them; `row` sets them side by side. `<Checkbox label="…" description="…" bind:checked />` is the box and its words drawn the same way; without `label` it is the bare box a row's `start` holds |
-| `List`, `Row`, `ListLabel` | Things to pick from. `<List label="Notes" variant="default \| grouped \| nav \| table" bind:cursor bind:ticked more={…}>` holds `Row`s and `ListLabel` headings. `variant="grouped"` puts a surface behind each section with a shared action column. `variant="nav"` is the 36px small-text navigation/menu list; `variant="table"` is the 1-line columnar triage list with hairlines (accepting `narrow="under" \| "wrap"`). A `Row` has five places: `start`, title (children), `corner`, `detail`, and `end` (handed `{ tabindex }`). `current`, cursor, ticked, unread and `done` are built in. `ticking.ts` is the rule for x, shift-click and Escape |
+| `List`, `Row`, `ListLabel` | Things to pick from. `<List label="Notes" variant="default \| grouped \| nav \| table" bind:cursor bind:ticked more={…}>` holds `Row`s and `ListLabel` headings. `variant="grouped"` puts a surface behind each section with a shared action column. `variant="nav"` is the small-text navigation/menu list (36px in Default, 32px in Quiet); `variant="table"` is the 1-line columnar triage list with hairlines (accepting `narrow="under" \| "wrap"`). A `Row` has five places: `start`, title (children), `corner`, `detail`, and `end` (handed `{ tabindex }`). `current`, cursor, ticked, unread and `done` are built in. `ticking.ts` is the rule for x, shift-click and Escape |
 | `Thread`, `Message`, `Gist` | Conversations read in chronological order (oldest at top, pinned to newest at bottom): `<Thread label="Messages" older={…} top={…}>` holds `<Message variant="received \| sent \| prose" who when images status above below>`. `Gist` is the summary line at the top of a thread |
 | `Feed`, `Post` | Top-down feeds separated by hairlines: `<Feed label="Timeline" more={…} bind:cursor>` holds `<Post value who sub when avatar href images above below>`, sharing the roving keyboard cursor (`cursor.svelte.ts`) with `List` |
 | `Page` | One thing, opened: `<Page title meta back backLabel facts={[['Budget', '$500']]}>` with a `lede` snippet and the body as children |
@@ -552,7 +552,9 @@ merging a PR does not publish it.
 - **What the apps asked of the blocks once all had moved** (2026-12-09).
   Each was a workaround in one app, and is now the block's, because other
   apps needed the same; a block takes no option that only one screen uses.
-  A sidebar's links use `List variant="nav"` for 36px rows in small text. `List` handles x and
+  A sidebar's links use `List variant="nav"` for small text. Default uses 36px rows
+  with 12px on each side. Quiet uses 32px rows with 10px on each side to match
+  its controls while keeping reading and table rows unchanged. `List` handles x and
   Escape from anywhere when `ticked` is bound (originally via an exported
   `tickKey` method, retired once `List` joined the keyboard stack directly). A row's
   tick box is named by its title and its detail, so two emails from one

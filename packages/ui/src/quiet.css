@@ -68,3 +68,13 @@
 		background: color-mix(in oklab, var(--selected), var(--foreground) 6%);
 	}
 }
+
+/* Override Row's sizing utilities only for navigation and menus. */
+@layer utilities {
+	.list[data-variant="nav"] > .row > .row-button {
+		@apply min-h-8 px-2.5 py-1.5;
+	}
+	.list[data-variant="nav"] > .row > .row-start {
+		@apply ps-2.5;
+	}
+}
