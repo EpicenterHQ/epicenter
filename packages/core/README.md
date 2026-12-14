@@ -972,10 +972,25 @@ a rule here in the same pull request as the code.
 
 ### Releases
 
-Run `bun run --cwd packages/core release` to build, pack and verify a candidate.
-It prints a SHA-256 and a temporary path. Copy those bytes into a home for
-testing. Before publishing, run `bun run check:pack <path>` at the repository
-root to confirm the tested archive still has that hash.
+Run these commands from the library root. Substitute `packages/ui` to
+release UI independently.
+
+1. Update the version and changelog together. Run `bun run --cwd packages/core release`.
+   It prints a verified tarball path and SHA-256. To try local changes,
+   this step also works before a merge.
+2. Copy the file to a home's `vendor/` folder under a fresh name. Pin
+   `@epicenter/core` to `./vendor/<filename>.tgz` in that home's dependencies.
+   Install it there and exercise the affected apps.
+3. From a clean checkout of the reviewed commit, run
+   `bun run --cwd packages/core release --check /path/to/home`. It rebuilds
+   that commit in a temporary directory and compares the bytes with the
+   home's pin. This checks the file. The person trying it judges the result.
+4. To publish, run `bun run --cwd packages/core release --publish /path/to/home`
+   at the current upstream main commit. This repeats the comparison, publishes
+   the matching archive to npm and checks npm’s SHA-512 before pushing the tag.
+   If tagging fails, retry at the same commit while it is still current.
+   An existing npm version with identical bytes skips the upload. If main
+   moved, verify the published bytes and tag the original commit manually.
 
 What changed in each version, and what a home must change to take it, is
 in [CHANGELOG.md](CHANGELOG.md).
@@ -1013,9 +1028,9 @@ in [CHANGELOG.md](CHANGELOG.md).
   Refused: generating notes from commit messages, which describe the code
   rather than what a reader must do; GitHub releases as the only record,
   which a reader of the repository or npm does not see.
-- **A release publishes the file `bun pm pack` made, after a home has run
-  that same file.** Packing resolves `catalog:` versions, which `npm
-  publish` run in this folder would send unresolved. The owner's home keeps
+- **A release must reproduce the exact bytes a home ran.** Packing resolves
+  `catalog:` versions. A fresh build from the reviewed commit excludes local
+  edits and stale build output. The owner's home keeps
   the packed file in its `vendor/` folder to try a change before it is
   released, so the bytes on npm are the bytes that home already ran. npm
   never reuses a version: a broken release is fixed by the next one.

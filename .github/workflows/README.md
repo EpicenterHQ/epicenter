@@ -15,7 +15,15 @@ Main requires `quality`, `rust` and `website` on an up-to-date PR. Run
 `bun run check` locally plus `bun run test:rust` after native changes.
 `ci.format.yml` checks PR commit messages and runs the local commands
 except for the site build. `deploy.cloudflare.yml` owns that required job.
-`ci.autofix.yml` applies formatting.
+`ci.autofix.yml` applies formatting on PRs only.
+
+## Core and UI
+
+The required quality check packs both packages, checks their contents and
+verifies that the other workspaces and native crates are private. A merge
+leaves npm alone. The [package release command](../../packages/core/README.md#releases)
+runs locally after a home has tried the candidate. Only the person publishing
+needs npm access and permission to push the package tag.
 
 ## Website
 
@@ -41,7 +49,8 @@ Select `draft` only for a signed candidate. The [release commands](../../apps/wh
 own versioning, packaging and verification. The workflow supplies machines
 and credentials. Only main can use the `whispering-release` environment.
 It holds the Apple and Tauri secrets. Keep `whispering-rehearsal` empty so
-branches can test packages without signing. No job publishes a release.
+branches can test packages without signing. Rehearsals use read-only access.
+Only the draft job can write to GitHub. Publication stays manual.
 
 ## Decisions
 
