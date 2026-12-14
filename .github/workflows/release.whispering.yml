@@ -51,16 +51,22 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $version = "1.3.290.0"
+          $version = "1.4.363.1"
+          $sha = "c02932bd9a968b22d404536108adaacac908c081cd6b0113f5bfefc523dd0a6a"
           $installer = "$env:RUNNER_TEMP\VulkanSDK.exe"
-          Invoke-WebRequest "https://sdk.lunarg.com/sdk/download/$version/windows/VulkanSDK-$version-Installer.exe" -OutFile $installer
+          Invoke-WebRequest "https://sdk.lunarg.com/sdk/download/$version/windows/vulkansdk-windows-X64-$version.exe" -OutFile $installer
+          if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne $sha) { throw 'Unexpected SDK checksum' }
           if ((Get-AuthenticodeSignature $installer).Status -ne 'Valid') { throw 'Invalid Vulkan SDK signature' }
           $process = Start-Process $installer -ArgumentList "--accept-licenses --default-answer --confirm-command install" -Wait -PassThru
           if ($process.ExitCode) { throw 'Vulkan SDK setup failed' }
+          # Keep CMake's native transcription object paths below the Windows path limit.
+          "CARGO_TARGET_DIR=D:\t" >> $env:GITHUB_ENV
           "VULKAN_SDK=C:\VulkanSDK\$version" >> $env:GITHUB_ENV
           "C:\VulkanSDK\$version\Bin" >> $env:GITHUB_PATH
           vcpkg install spirv-headers:x64-windows
-          "CMAKE_PREFIX_PATH=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows" >> $env:GITHUB_ENV
+          if ($LASTEXITCODE) { throw 'SPIRV-Headers setup failed' }
+          $prefix = "$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows" -replace '\\','/'
+          "CMAKE_PREFIX_PATH=$prefix" >> $env:GITHUB_ENV
       - name: Rehearse without credentials
         if: ${{ !inputs.draft }}
         run: bun run package
