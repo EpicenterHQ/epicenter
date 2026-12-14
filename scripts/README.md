@@ -22,9 +22,9 @@ here. Run everything from the repository root.
 | `:remote` | wraps Infisical's `prod` environment; a production admin operation |
 
 `check` builds the published packages before checking their consumers.
-It is the local merge gate and the one step CI runs. It is a script here
-that calls other root scripts in order; add or remove a check in
-`scripts/check.ts`.
+`scripts/check.ts` runs the local merge checks in order. GitHub runs the
+website build in its own required job and passes `--without-site-build`
+to the remaining checks.
 
 ## Adding a script
 
@@ -66,7 +66,7 @@ editing records. Confirm the intended mail provider before touching SPF.
   tags such as `preview` and non-version specs such as `workspace:*`.
 - **Check the archive consumers install.** After the package builds,
   `bun run check:pack` packs both without repeating their build scripts.
-  Give it a tarball path to check a release candidate or a home's pinned
+  The two package release commands retain a fresh candidate in a unique temporary folder. Give the root command a tarball path to check a release candidate or a home's pinned
   copy and compare the printed SHA-256 before publishing. Workspace tests
   alone miss excluded files and unresolved local dependencies.
 - **Live website checks run after deployment.** `bun run check:landing`

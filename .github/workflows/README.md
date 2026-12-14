@@ -7,20 +7,21 @@ when a customer should receive it.
 | --- | --- | --- |
 | [Website](../../apps/landing/README.md) | One Worker for both domains | Automatically on a change to its inputs on main |
 | [Core](../../packages/core/README.md#releases) and [UI](../../packages/ui/README.md#releases) | Individual npm tarballs | Publish the exact file a home ran, then tag `@epicenter/<package>@<version>` |
-| [Whispering](../../apps/whispering/README.md) | Native installers | Create a draft from a reviewed `whispering-vX.Y.Z` tag, then verify on devices |
+| [Whispering](../../apps/whispering/README.md) | Native installers | Rehearse a reviewed main commit, then request a signed draft |
 
 ## Merging
 
-`ci.format.yml` always reports the two required checks. Run `bun run check`
-for `quality` and `bun run test:rust` for the native workspace. Only GitHub
-checks PR commit messages. Keep both check names stable in the main branch
-ruleset. A PR must be current with main. `ci.autofix.yml` applies formatting.
+Main requires `quality`, `rust` and `website` on an up-to-date PR. Run
+`bun run check` locally plus `bun run test:rust` after native changes.
+`ci.format.yml` checks PR commit messages and runs the local commands
+except for the site build. `deploy.cloudflare.yml` owns that required job.
+`ci.autofix.yml` applies formatting.
 
 ## Website
 
 `deploy.cloudflare.yml` owns the input paths shared by previews and production.
 Same-repository PRs upload a version to `landing-preview` without custom domains.
-An upload failure fails the preview job. Forks still build in `quality`.
+An upload failure fails the preview job. Forks build in `website` without uploading.
 The production job deploys from main, including on manual dispatch, then runs
 `bun run check:landing`. A failed smoke test can mean that the new site is live.
 
@@ -37,23 +38,10 @@ constrain an account-wide credential. `DISCORD_WEBHOOK_URL` is optional.
 
 ## Whispering
 
-At the reviewed main commit, match the versions in package.json, Cargo.toml
-and tauri.conf.json. Push the tag, then dispatch `release.whispering.yml`
-on main with that exact tag. The workflow verifies the tag before building
-and again before creating a draft. It never moves a tag or publishes a release.
-
-Apple silicon builds require the Developer ID certificate and password,
-signing identity, Apple ID, app password and team ID. All three installers
-get detached Tauri signatures. A Windows installer still needs Authenticode
-for Windows publisher identity. Test the stapled disk image, Debian package
-and Windows installer on clean machines. Record, transcribe locally and paste
-before publishing. Update the download page to the precise tag and supported
-platforms with the release.
-
-Keep the draft out of GitHub's Latest slot even when publishing. Whispering
-7.11 reads `releases/latest/download/latest.json`. Version 8 uses a different
-application identifier. A compatible updater and data migration need separate
-testing before offering that transition. Give future updaters a URL per product.
+Dispatch `release.whispering.yml` on main to rehearse all three platforms.
+Select `draft` only for a signed candidate. The [release commands](../../apps/whispering/README.md#releases)
+own versioning, packaging and verification. The workflow supplies machines
+and credentials. No job publishes or updates installed clients.
 
 ## Decisions
 
@@ -61,11 +49,10 @@ testing before offering that transition. Give future updaters a URL per product.
   the test merge with its first parent or the push with its previous tip.
   Missing history runs the tests. Filtering the whole workflow could leave a
   required check pending.
-- **The website builds before upload.** Both jobs test routing, build Astro and
-  dry-run Wrangler. Only the upload step receives a Cloudflare token. Keep the
-  local build hook for direct Wrangler commands and omit it from the generated
-  CI config so it cannot rebuild with credentials. Waiting for the desktop
-  compiler would add no evidence about either domain.
+- **Build the site once per affected revision.** The required job tests routing,
+  builds Astro and dry-runs both Wrangler targets. A separate job receives
+  the static files from that run and the appropriate credential. This keeps
+  preview outages out of the merge gate and the compiler away from tokens.
 - **Each installable program owns its tags.** A second program can release
   independently. Keep its signing, update and rollback decisions local until
   two programs actually need the same procedure. Repository-wide version tags

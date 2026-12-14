@@ -29,6 +29,7 @@
 	"scripts": {
 		"build": "tsc -p tsconfig.build.json",
 		"prepack": "bun run build",
+		"release": "bun run ../../scripts/check-pack.ts --candidate",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"test": "bun test src"
 	},

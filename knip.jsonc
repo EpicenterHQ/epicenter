@@ -19,6 +19,8 @@
 			]
 		},
 		"apps/whispering": {
+			// Debian ships dpkg-deb. The packaging check inspects the installer with it.
+			"ignoreBinaries": ["dpkg-deb"],
 			// Generated from Rust (`src-tauri/src/recordings.rs`): Specta exports a
 			// type as read, as written, and as both, and the app uses the first.
 			"ignore": [

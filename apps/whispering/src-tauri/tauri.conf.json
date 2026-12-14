@@ -1,7 +1,6 @@
 {
 	"$schema": "https://schema.tauri.app/config/2",
 	"productName": "Whispering",
-	"version": "8.0.0",
 	"identifier": "so.epicenter.whispering",
 	"build": {
 		"frontendDist": "../build",

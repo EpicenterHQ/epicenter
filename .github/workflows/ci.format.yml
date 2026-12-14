@@ -1,21 +1,6 @@
-# The authoritative merge gate. `bun run check` is the same gate locally, so a
-# green local run predicts a green PR; this job exists to run it on hardware
-# nobody can forget to use.
-#
-# The workflow invokes that script directly, so the local and hosted gates
-# cannot drift.
-#
-# One step has no local form. The job checks out a single merge commit, so the
-# commits a pull request adds are visible only through the API. The first step
-# reads their messages there and refuses AI or tool attribution.
-#
-# The `rust` job is the other half of the gate: `bun run test:rust`, which
-# `bun run check` leaves out because it needs a Rust toolchain and a long
-# first compile. It is one root script too, so it runs the same by hand.
-#
-# Deliberately NOT in this gate:
-#   - Formatting. ci.autofix.yml runs `bun run format` and pushes the fix, so
-#     failing here would only tell a contributor what a bot is already doing.
+# Locally, bun run check also builds the website. On GitHub the required
+# website job owns that build so preview or production can use its output.
+# Rust needs a native toolchain. Commit messages need the GitHub API.
 name: Code quality
 
 on:
@@ -68,7 +53,7 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Canonical gate
-        run: bun run check
+        run: bun run check --without-site-build
 
   rust:
     runs-on: blacksmith-8vcpu-ubuntu-2404

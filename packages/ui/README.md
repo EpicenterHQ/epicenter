@@ -133,10 +133,10 @@ anything else the last. Release the packed file a home has already run.
 From the repository root, install dependencies with `bun install`. Then pack:
 
 ```sh
-cd packages/ui
-bun pm pack
+bun run --cwd packages/ui release
 ```
 
+The command prints the verified archive’s temporary path and SHA-256.
 Bun runs `prepack`, which calls `bun run build` (`svelte-package -i src -o dist`).
 It strips TypeScript from modules and component scripts, emits `.js` and
 `.d.ts` files, and copies the components and CSS to `dist/`. Only `dist/`

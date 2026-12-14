@@ -3,37 +3,37 @@ name: Website
 on:
   push:
     branches: [main]
-    paths: &website
-      - "apps/landing/**"
-      - "package.json"
-      - "bun.lock"
-      - ".nvmrc"
-      - "tsconfig.base.json"
-      - "scripts/check-landing.ts"
-      - ".github/workflows/deploy.cloudflare.yml"
   pull_request:
-    paths: *website
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: website-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+defaults:
+  run:
+    working-directory: apps/landing
 
 jobs:
-  preview:
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+  # Always report this required check, including on forks and unrelated PRs.
+  website:
     runs-on: blacksmith-4vcpu-ubuntu-2404
-    permissions:
-      contents: read
-      pull-requests: write
+    outputs:
+      changed: ${{ steps.inputs.outputs.changed }}
     steps:
-      - &checkout
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
         with:
+          fetch-depth: 2
           persist-credentials: false
+      - name: Select the website inputs
+        id: inputs
+        working-directory: .
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] ||
+             ! git diff --quiet "${BEFORE:-HEAD^1}" HEAD -- apps/landing package.json bun.lock .nvmrc tsconfig.base.json .github/workflows/deploy.cloudflare.yml; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
       - &node
         uses: actions/setup-node@v6
         with:
@@ -42,37 +42,51 @@ jobs:
         uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: "package.json"
-      - &install
-        run: bun install --frozen-lockfile
-      - &build
-        name: Test and build without Cloudflare credentials
-        working-directory: apps/landing
+      - if: steps.inputs.outputs.changed
         run: |
+          bun install --frozen-lockfile --ignore-scripts
           bun run test
-          bun run build
-          # Keep the local build hook, but upload the build just tested in CI.
-          bun -e '
-            const config = Bun.JSONC.parse(await Bun.file("wrangler.jsonc").text());
-            delete config.build;
-            if (process.env.GITHUB_EVENT_NAME === "pull_request") {
-              config.name = "landing-preview";
-              delete config.routes;
-            }
-            await Bun.write("wrangler.ci.json", JSON.stringify(config));
-          '
-          bunx --no-install wrangler deploy --dry-run --config wrangler.ci.json
+          bun run check:build
+      - if: steps.inputs.outputs.changed && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/upload-artifact@v4
+        with:
+          name: website
+          path: apps/landing/dist/
+          if-no-files-found: error
+          retention-days: 3
+
+  preview:
+    needs: website
+    if: needs.website.outputs.changed && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    concurrency:
+      group: preview-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - &checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - *node
+      - *bun
+      - &install
+        run: bun install --frozen-lockfile --ignore-scripts
+      - &download
+        uses: actions/download-artifact@v4
+        with:
+          name: website
+          path: apps/landing/dist/
       - name: Upload preview
         id: upload
-        working-directory: apps/landing
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PREVIEW_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          export WRANGLER_OUTPUT_FILE_DIRECTORY="$(mktemp -d)"
-          bunx --no-install wrangler versions upload --config wrangler.ci.json \
-            --preview-alias "pr-$PR" --tag "pr-$PR" --message "$GITHUB_SHA"
-          url=$(jq -ers 'map(select(.type=="version-upload")) | last | .preview_alias_url | select(length>0)' "$WRANGLER_OUTPUT_FILE_DIRECTORY"/*.json)
+          url=$(bun run upload:preview "$PR")
           echo "url=$url" >> "$GITHUB_OUTPUT"
       - name: Report preview
         if: success() || failure()
@@ -85,8 +99,10 @@ jobs:
           gh pr comment "$PR" --body "$body" --edit-last --create-if-none
 
   production:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: website
+    if: needs.website.outputs.changed && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: blacksmith-4vcpu-ubuntu-2404
+    concurrency: website-production
     environment:
       name: production
       url: https://epicenter.so
@@ -95,20 +111,14 @@ jobs:
       - *node
       - *bun
       - *install
-      - *build
+      - *download
       - name: Deploy validated files
-        working-directory: apps/landing
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: bunx --no-install wrangler deploy --config wrangler.ci.json --message "$GITHUB_SHA"
+        run: bun run upload --message "$GITHUB_SHA"
       - name: Verify both public domains
-        run: |
-          for attempt in 1 2 3; do
-            if bun run check:landing; then exit 0; fi
-            sleep 5
-          done
-          exit 1
+        run: bun run verify
       - name: Notify Discord
         if: always()
         env:

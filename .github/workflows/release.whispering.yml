@@ -3,10 +3,11 @@ name: Whispering release candidate
 on:
   workflow_dispatch:
     inputs:
-      tag:
-        description: Existing Whispering tag on main (whispering-vX.Y.Z)
+      draft:
+        description: Sign the installers and create an unpublished draft
         required: true
-        type: string
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -15,47 +16,19 @@ concurrency:
   group: whispering-release
   cancel-in-progress: false
 
-env:
-  TAG: ${{ inputs.tag }}
+defaults:
+  run:
+    working-directory: apps/whispering
 
 jobs:
-  verify:
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: "package.json"
-      - name: Require the tag, main and all version declarations to agree
-        working-directory: apps/whispering
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          bun -e '
-            import assert from "node:assert/strict";
-            const {version} = await Bun.file("package.json").json();
-            assert.match(version, /^\d+\.\d+\.\d+$/);
-            assert.equal(process.env.TAG, "whispering-v" + version);
-            assert.equal((await Bun.file("src-tauri/tauri.conf.json").json()).version, version);
-            assert.equal(Bun.TOML.parse(await Bun.file("src-tauri/Cargo.toml").text()).package.version, version);
-          '
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha)" = "$GITHUB_SHA"
-
   build:
-    needs: verify
+    if: inputs.draft == false || github.ref == 'refs/heads/main'
     strategy:
       fail-fast: false
       matrix:
         os: [macos-15, ubuntu-24.04, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
-    defaults:
-      run:
-        working-directory: apps/whispering
-        shell: bash
     steps:
       - uses: actions/checkout@v6
         with:
@@ -69,14 +42,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: bun install --frozen-lockfile
         working-directory: .
-      - name: Build Debian package with the native transcription libraries
+      - name: Install Linux build dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libasound2-dev libxdo-dev libvulkan-dev glslc spirv-headers
-          bunx --no-install tauri build --bundles deb --config '{"bundle":{"linux":{"deb":{"files":{"/usr/lib":"transcribe-libs"}}}}}'
-          dpkg-deb -c ../../target/release/bundle/deb/*.deb > "$RUNNER_TEMP/files"
-          grep 'usr/lib/libtranscribe.*\.so' "$RUNNER_TEMP/files"
       - name: Install Windows Vulkan build dependencies
         if: runner.os == 'Windows'
         shell: pwsh
@@ -91,14 +61,14 @@ jobs:
           "C:\VulkanSDK\$version\Bin" >> $env:GITHUB_PATH
           vcpkg install spirv-headers:x64-windows
           "CMAKE_PREFIX_PATH=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows" >> $env:GITHUB_ENV
-      - name: Build Windows installer with the native transcription libraries
-        if: runner.os == 'Windows'
-        run: |
-          bunx --no-install tauri icon src-tauri/icons/icon.png --output src-tauri/generated-icons
-          cp src-tauri/generated-icons/icon.ico src-tauri/icons/icon.ico
-          bunx --no-install tauri build --bundles nsis --config '{"bundle":{"icon":["icons/icon.ico"],"resources":{"transcribe-libs":"."}}}'
-      - name: Sign and notarize the Apple silicon app and disk image
-        if: runner.os == 'macOS'
+      - name: Rehearse without credentials
+        if: ${{ !inputs.draft }}
+        run: bun run package
+      - name: Package for signing
+        if: inputs.draft && runner.os != 'macOS'
+        run: bun run package --signed
+      - name: Sign and notarize the Apple silicon app and image
+        if: inputs.draft && runner.os == 'macOS'
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -106,51 +76,39 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          : "${APPLE_SIGNING_IDENTITY:?}" "${APPLE_ID:?}" "${APPLE_TEAM_ID:?}" "${APPLE_PASSWORD:?}" "${APPLE_CERTIFICATE:?}"
-          bunx --no-install tauri build --bundles dmg
-          cd ../../target/release/bundle
-          codesign --verify --deep --strict macos/Whispering.app
-          xcrun stapler validate macos/Whispering.app
-          xcrun notarytool submit dmg/*.dmg --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
-          xcrun stapler staple dmg/*.dmg
-          xcrun stapler validate dmg/*.dmg
+        run: bun run package --signed
       - name: Sign the final installer bytes
+        if: inputs.draft
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: |
-          : "${TAURI_SIGNING_PRIVATE_KEY:?}"
-          shopt -s nullglob
-          files=(../../target/release/bundle/{dmg/*.dmg,deb/*.deb,nsis/*.exe})
-          test "${#files[@]}" = 1
-          bunx --no-install tauri signer sign --app-version "${TAG#whispering-v}" "${files[0]}"
-          mkdir ../../installers
-          cp "${files[0]}" "${files[0]}.sig" ../../installers/
+        run: bun run sign
       - uses: actions/upload-artifact@v4
         with:
           name: whispering-${{ runner.os }}
-          path: installers/
+          path: apps/whispering/installers/
           if-no-files-found: error
 
-  draft:
+  verify:
     needs: build
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: "package.json"
       - uses: actions/download-artifact@v4
         with:
           pattern: whispering-*
           merge-multiple: true
-          path: installers
-      - name: Prepare a draft without changing the legacy updater feed
+          path: apps/whispering/installers/
+      - if: ${{ !inputs.draft }}
+        run: bun run release
+      - if: inputs.draft
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha)" = "$GITHUB_SHA"
-          cd installers
-          sha256sum *.deb *.dmg *.exe > SHA256SUMS
-          gh release create "$TAG" --verify-tag --draft --latest=false \
-            --title "Whispering ${TAG#whispering-}" --notes "Manual install. Built from $GITHUB_SHA." ./*
+        run: bun run release --draft

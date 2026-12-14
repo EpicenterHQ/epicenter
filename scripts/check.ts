@@ -15,7 +15,9 @@ const reporter = process.env.GITHUB_ACTIONS ? ['--reporter=github'] : [];
 // Consumers resolve published packages through their built exports.
 await $`bun run --filter './packages/*' build`;
 await $`bun run check:pack`;
-await $`bun run --cwd apps/landing build`;
+// GitHub checks the website in its own required job so it can ship that build.
+if (!process.argv.includes('--without-site-build'))
+	await $`bun run --cwd apps/landing check:build`;
 await $`bun x biome lint --diagnostic-level=error ${reporter}`;
 await $`bun run typecheck`;
 await $`bun run test`;
