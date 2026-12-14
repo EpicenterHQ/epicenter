@@ -1001,8 +1001,11 @@ a rule here in the same pull request as the code.
   A refusal before the action starts needs no check. The reminder lives
   in this tab. The app owns recovery for its own errors and receipts.
 - **Only the console groups actions.** Its catalog carries optional labels
-  separately from the callable addresses. A shared definition keeps its
-  identity across mounts. Use its first address for global results and the
+  separately from the callable addresses. Resolve each address once when
+  building the catalog links. Quick Open, the form, and the submission use
+  that same action so a generated title or a shared identity cannot drift.
+  Keep the draft and uploaded files out of the catalog.
+  Use a shared definition’s first address for global results and the
   interrupted-request reminder. Match before grouping so an app filter or
   bookmark opens and calls the requested address. Identical descriptions,
   schemas or labels can belong to actions with different state or providers.

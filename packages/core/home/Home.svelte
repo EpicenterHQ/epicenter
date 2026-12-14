@@ -6,7 +6,7 @@
 	import { execution, failureTitle, Submission } from './execution.js';
 	import Action from './Action.svelte';
 	import Discovery from './Discovery.svelte';
-	import { catalogLinks, discover, type AppLink, type Link, views } from './discovery.js';
+	import { catalogLinks, discover, type AppLink, type ConsoleAction, type Link, views } from './discovery.js';
 	import Records from './Records.svelte';
 	import { filePath, read, type Catalog, type Entry, type Rows } from './model.js';
 
@@ -28,7 +28,7 @@
 	const client = new QueryClient({
 		mutationCache: new MutationCache({
 			onSettled: (_data, _error, request, _context, _mutation, { client }) => {
-				if (request instanceof Submission && request.readOnly) return;
+				if (request instanceof Submission && request.action.readOnly) return;
 				return client.invalidateQueries();
 			},
 		}),
@@ -43,8 +43,6 @@
 	const home = $derived(catalog.data);
 	const view = $derived(route.segments[0] ?? 'apps');
 	const parts = $derived(route.segments.slice(1));
-	const app = $derived(view === 'actions' ? home?.apps.find(a => a.name === parts[0]) : undefined);
-	const action = $derived(app?.actions.find(a => a.name === parts[1]));
 	const collection = $derived(view === 'data' ? home?.collections.find(c => c.name === parts[0]) : undefined);
 	const folder = $derived(view === 'files' ? filePath(parts) : '');
 	const files = createQuery(() => ({
@@ -60,6 +58,10 @@
 	const icons = { Apps: LayoutGrid, Data: Database, Actions: SquareTerminal, Files: Folder };
 	const catalogItems = $derived(home ? catalogLinks(home) : []);
 	const directory = $derived(catalogItems.filter((item): item is AppLink => item.group === 'Apps' || item.group === 'Action lists'));
+	const scope = $derived(view === 'actions' && parts.length === 1 ? directory.find(item => item.app === parts[0]) : undefined);
+	const action = $derived(view === 'actions' && parts.length === 2
+		? catalogItems.find((item): item is ConsoleAction => item.group === 'Actions' && item.app === parts[0] && item.name === parts[1])
+		: undefined);
 	const collections = $derived(catalogItems.filter(item => item.group === 'Collections'));
 	const entries = $derived((files.data ?? []).map(entry => ({
 		...entry, href: entryHref(entry),
@@ -86,28 +88,27 @@
 	const last = $derived(call.variables);
 	const status = $derived.by(() => {
 		if (call.isPending) return 'Running';
-		if (call.error) return failureTitle(call.error, last?.readOnly);
+		if (call.error) return failureTitle(call.error, last?.action.readOnly);
 		if (!call.isSuccess) return '';
 		// A successful reply may still describe a held or unconfirmed send.
 		return 'Response received';
 	});
 
 	const record = $derived(collection && parts[1] ? records.data?.find(row => row.data?.id === parts[1])?.data : undefined);
-	const entry = $derived(app && action ? catalogItems.find(item => item.address === app.name + '.' + action.name) : undefined);
 	const title = $derived.by(() => {
 		if (record) {
 			return 'title' in record && typeof record.title === 'string' && record.title
 				? record.title : record.id;
 		}
-		if (app && entry) return displayName(app.name) + ' · ' + entry.title;
+		if (action) return displayName(action.app) + ' · ' + action.title;
 		if (view === 'files' && parts.length) return parts.at(-1);
 		return displayName(parts.at(-1) ?? section?.title ?? 'Epicenter');
 	});
 	const subtitle = $derived.by(() => {
 		if (record && collection) return displayName(collection.name) + (title === record.id ? '' : ' / ' + record.id);
-		if (entry) return [entry.address, entry.detail, entry.developer && 'Developer action'].filter(Boolean).join(' · ');
+		if (action) return [action.address, action.detail, action.developer && 'Developer action'].filter(Boolean).join(' · ');
 		if (view === 'files' && parts.length) return '~/' + parts.join('/');
-		if (parts.length) return app?.description ?? collection?.description;
+		if (parts.length) return scope?.description ?? collection?.description;
 		switch (view) {
 			case 'apps': return 'Open an app or browse the actions it provides.';
 			case 'data': return 'Browse the collections shared by your apps.';
@@ -146,9 +147,9 @@
 	const apps = $derived(directory.filter(item => match(item.title, item.app, item.description)));
 	const groups = $derived(collections.filter(item => match(item.title, item.description)));
 	const shown = $derived(entries.filter(item => match(item.name)));
-	const searchingActions = $derived(view === 'actions' && !app && !!term);
-	const choices = $derived(app || searchingActions
-		? discover(catalogItems, app ? '> ' + app.name + '.' : '> ' + term)
+	const searchingActions = $derived(view === 'actions' && !parts.length && !!term);
+	const choices = $derived(scope || searchingActions
+		? discover(catalogItems, scope ? '> ' + scope.app + '.' : '> ' + term)
 		: []);
 	const count = $derived(searchingActions ? choices.length : view === 'data' ? groups.length : view === 'files' ? shown.length : apps.length);
 	const unit = $derived(searchingActions ? 'action' : view === 'data' ? 'collection' : view === 'files' ? 'item' : 'app');
@@ -199,7 +200,7 @@
 		{/snippet}
 		{#snippet foot()}
 			{#if last}
-				<Button class="w-full truncate" href={route.href('actions',last.app,last.action)}>{status} · {last.name}</Button>
+				<Button class="w-full truncate" href={last.action.id}>{status} · {last.action.address}</Button>
 			{/if}
 		{/snippet}
 		{#key route.hash}
@@ -247,17 +248,15 @@
 					{:else if home.problem}
 						<State kind="failed">{home.problem}</State>
 					{:else if view === 'actions' && parts.length >= 2}
-						{#if app && action && parts.length === 2}
-							{@const name = app.name + '.' + action.name}
-							{@const here = last?.name === name}
-							{@const options = home.presentation?.[name]}
-							{@const identity = options?.shared ?? name}
+						{#if action}
+							{@const here = last?.action.address === action.address}
+							{@const identity = action.identity}
 							{@const needsCheck = unchecked.has(identity)}
 							<div class="grid max-w-2xl grid-cols-1 gap-5">
-								<Action app={app.name} {action} {options} disabled={call.isPending || needsCheck}
-									run={body => runner.submit(app.name, action.name, body, call.mutate, options)} />
+								<Action {action} disabled={call.isPending || needsCheck}
+									run={body => runner.submit(action, body, call.mutate)} />
 								{#if call.isPending && last && !here}
-									<State kind="loading">Waiting for {last.name} to finish.</State>
+									<State kind="loading">Waiting for {last.action.address} to finish.</State>
 								{/if}
 								{#if here || needsCheck}
 									<div class="grid gap-3" aria-live="polite">
@@ -276,10 +275,10 @@
 												{/snippet}
 											</State>
 										{:else if call.isPending && last}
-											<State kind="loading">Running {last.name}…</State>
+											<State kind="loading">Running {last.action.address}…</State>
 											<div class="flex flex-wrap items-center gap-3">
 												<Button onclick={() => last.controller.abort()}>Stop waiting</Button>
-												{#if !last.readOnly}<span class="type-meta">The action may still finish.</span>{/if}
+												{#if !last.action.readOnly}<span class="type-meta">The action may still finish.</span>{/if}
 											</div>
 											{#if update !== undefined}<pre>{JSON.stringify(update,null,2)}</pre>{/if}
 										{:else if call.error}
@@ -295,9 +294,9 @@
 								{/if}
 							</div>
 						{:else}<State kind="empty">Action unavailable.</State>{/if}
-					{:else if view === 'actions' && parts.length && !app}
+					{:else if view === 'actions' && parts.length && !scope}
 						<State kind="empty">App unavailable.</State>
-					{:else if (view === 'apps' && !parts.length) || (view === 'actions' && !app && !searchingActions)}
+					{:else if (view === 'apps' && !parts.length) || (view === 'actions' && !scope && !searchingActions)}
 						<List label={view === 'apps' ? 'Applications' : 'Actions by app'}>
 							{#each apps as item (item.app)}
 								{@const actions = route.href('actions',item.app)}

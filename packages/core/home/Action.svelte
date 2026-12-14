@@ -2,13 +2,11 @@
 	import { Button, Checkbox, Dialog, Field, Input, RadioGroup, Textarea } from '@epicenter/ui';
 	import { untrack } from 'svelte';
 	import { actionBody } from '../src/blob.js';
-	import type { ActionListing, ConsoleEntry } from '../src/call.js';
+	import type { ConsoleAction } from './discovery.js';
 	import { control, type InputValue, readInputValue } from './model.js';
 
-	let { app, action, options, disabled, run }: {
-		app: string;
-		action: ActionListing;
-		options?: ConsoleEntry;
+	let { action, disabled, run }: {
+		action: ConsoleAction;
 		disabled: boolean;
 		run: (body: string | FormData) => void;
 	} = $props();
@@ -20,8 +18,7 @@
 	}));
 	let values = $state(fields);
 	let problem = $state('');
-	const confirmation = $derived(options?.confirm);
-	const address = $derived(app + '.' + action.name);
+	const confirmation = $derived(action.confirm);
 	let pending = $state.raw<{ body: string | FormData; fields: [string, unknown][] }>();
 
 	function submit() {
@@ -92,20 +89,20 @@
 	{/each}
 	{#if problem}<p role="alert">{problem}</p>{/if}
 	<div class="grid gap-2">
-		{#if options?.readOnly}<p class="type-meta">Read only</p>{/if}
+		{#if action.readOnly}<p class="type-meta">Read only</p>{/if}
 		<Button variant={confirmation?.danger ? 'danger' : 'primary'} {disabled} onclick={submit}>
-			{confirmation ? 'Review' : options?.title ?? 'Run ' + address}
+			{confirmation ? 'Review' : action.title}
 		</Button>
 	</div>
 </div>
 
-<Dialog label="Review {options?.title ?? address}" bind:open={() => !!pending, open => { if (!open) pending = undefined; }}>
+<Dialog label="Review {action.title}" bind:open={() => !!pending, open => { if (!open) pending = undefined; }}>
 	{#if pending && confirmation}
 		<div class="grid min-w-0 gap-5 p-5">
 			<div>
-				<h2 class="type-heading">{options?.title ?? confirmation.label}</h2>
-				<p class="type-meta">{address}</p>
-				{#if options?.detail}<p class="type-meta">{options.detail}</p>{/if}
+				<h2 class="type-heading">{action.title}</h2>
+				<p class="type-meta">{action.address}</p>
+				{#if action.detail}<p class="type-meta">{action.detail}</p>{/if}
 			</div>
 			{#if !pending.fields.length && !confirmation.warning}
 				<p class="text-sm">{action.description}</p>

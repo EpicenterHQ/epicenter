@@ -35,7 +35,7 @@
 	<Row href={item.id} value={item.id} current={item.id === route.hash}
 		detail={caption ?? (item.related ? item.description : undefined)}>
 		{#snippet start()}
-			{#if item.icon}<img class="size-7 rounded-lg" alt="" src={item.icon} />
+			{#if item.group === 'Apps' && item.icon}<img class="size-7 rounded-lg" alt="" src={item.icon} />
 			{:else}<Icon size={17} />{/if}
 		{/snippet}
 		{#if item.address}<span class="whitespace-normal">{item.title}</span>{:else}{item.title}{/if}

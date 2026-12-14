@@ -1,7 +1,8 @@
 import type { QueryClient } from '@tanstack/query-core';
 import { resultMutationOptions } from 'wellcrafted/query';
 import type { PublicError } from '../src/answer.js';
-import { actionPath, type ConsoleEntry, postAction } from '../src/call.js';
+import { actionPath, postAction } from '../src/call.js';
+import type { ConsoleAction } from './discovery.js';
 
 export function failureTitle(error: PublicError, readOnly = false) {
 	switch (error.name) {
@@ -29,10 +30,10 @@ export function execution(
 		mutationFn: (request: Submission) => request.send(progress),
 		onError(error, request) {
 			if (
-				!request.readOnly &&
+				!request.action.readOnly &&
 				(error.name === 'Unreachable' || error.name === 'Threw')
 			)
-				unchecked.add(request.identity);
+				unchecked.add(request.action.identity);
 		},
 		onSettled() {
 			progress(undefined);
@@ -40,37 +41,26 @@ export function execution(
 	});
 
 	function submit(
-		app: string,
-		action: string,
+		action: ConsoleAction,
 		body: string | FormData,
 		mutate: (request: Submission) => void,
-		entry?: ConsoleEntry,
 	) {
 		// The cache marks a mutation pending synchronously. Svelte receives the
 		// notification later, so a disabled button alone can miss a double click.
-		const request = new Submission(app, action, body, entry);
-		if (client.isMutating() || unchecked.has(request.identity)) return;
-		mutate(request);
+		if (client.isMutating() || unchecked.has(action.identity)) return;
+		mutate(new Submission(action, body));
 	}
 	return { options, submit };
 }
 
 export class Submission {
 	readonly controller = new AbortController();
-	readonly name: string;
-	readonly identity: string;
-	readonly readOnly: boolean;
 	#body: string | FormData | undefined;
 
 	constructor(
-		readonly app: string,
-		readonly action: string,
+		readonly action: ConsoleAction,
 		body: string | FormData,
-		entry?: ConsoleEntry,
 	) {
-		this.name = `${app}.${action}`;
-		this.identity = entry?.shared ?? this.name;
-		this.readOnly = entry?.readOnly === true;
 		this.#body = body;
 	}
 
@@ -79,7 +69,7 @@ export class Submission {
 		if (body === undefined) throw new Error('Already submitted');
 		// The last result must not retain form values or uploaded files.
 		this.#body = undefined;
-		return postAction(actionPath(this.app, this.action), body, {
+		return postAction(actionPath(this.action.app, this.action.name), body, {
 			signal: this.controller.signal,
 			onUpdate,
 		});

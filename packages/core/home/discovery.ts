@@ -1,3 +1,4 @@
+import type { ActionListing } from '../src/call.js';
 import type { Catalog } from './model.js';
 
 type Destination = {
@@ -6,21 +7,44 @@ type Destination = {
 	description?: string;
 	address?: string;
 	detail?: string;
-	shared?: string;
 	developer?: boolean;
 	app?: string;
-	icon?: string;
 };
 export type AppLink = Destination & {
 	group: 'Apps' | 'Action lists';
 	app: string;
+	icon?: string;
 	actionCount: number;
 };
 export type Link =
 	| AppLink
+	| ConsoleAction
 	| (Destination & {
-			group: 'Actions' | 'Collections' | 'Files' | 'Records' | 'Views';
+			group: 'Collections' | 'Files' | 'Records' | 'Views';
 	  });
+
+// Always call the chosen address. Only discovery and interrupted runs
+// group aliases under the first mount's identity.
+export function resolveAction(
+	app: string,
+	action: ActionListing,
+	presentation?: Catalog['presentation'],
+) {
+	const address = `${app}.${action.name}`;
+	const { shared, title, ...options } = presentation?.[address] ?? {};
+	const words = action.name.replaceAll('-', ' ');
+	return {
+		...action,
+		...options,
+		group: 'Actions' as const,
+		id: `#/actions/${app}/${action.name}`,
+		app,
+		address,
+		identity: shared ?? address,
+		title: title ?? words.charAt(0).toUpperCase() + words.slice(1),
+	};
+}
+export type ConsoleAction = ReturnType<typeof resolveAction>;
 
 export const views = [
 	{ id: '#/apps', title: 'Apps' },
@@ -47,22 +71,8 @@ export function catalogLinks(home: Catalog): Link[] {
 			actionCount: app.actions.length,
 			icon: tile?.icon,
 		});
-		for (const action of app.actions) {
-			const address = `${app.name}.${action.name}`;
-			const hints = home.presentation?.[address];
-			const words = action.name.replaceAll('-', ' ');
-			links.push({
-				id: `${path}/${action.name}`,
-				group: 'Actions',
-				address,
-				title: hints?.title ?? words.charAt(0).toUpperCase() + words.slice(1),
-				detail: hints?.detail,
-				shared: hints?.shared,
-				developer: hints?.developer,
-				app: app.name,
-				description: action.description,
-			});
-		}
+		for (const action of app.actions)
+			links.push(resolveAction(app.name, action, home.presentation));
 	}
 	for (const collection of home.collections) {
 		links.push({
@@ -123,10 +133,9 @@ export function discover(links: readonly Link[], query: string): Match[] {
 	const present = new Set(matches.map((item) => item.address));
 	const seen = new Set<string>();
 	return matches.filter((item) => {
-		if (!item.shared) return true;
-		if (present.has(item.shared)) return item.shared === item.address;
-		if (seen.has(item.shared)) return false;
-		seen.add(item.shared);
+		if (item.group !== 'Actions' || item.identity === item.address) return true;
+		if (present.has(item.identity) || seen.has(item.identity)) return false;
+		seen.add(item.identity);
 		return true;
 	});
 }

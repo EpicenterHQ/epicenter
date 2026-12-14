@@ -2,6 +2,8 @@ import { expect, spyOn, test } from 'bun:test';
 import { MutationObserver, QueryClient } from '@tanstack/query-core';
 import { actionBody } from '../src/blob.js';
 import type { ConsoleEntry } from '../src/call.js';
+import { objectSchema } from '../src/field.js';
+import { resolveAction } from './discovery.js';
 import { execution, failureTitle } from './execution.js';
 
 function consoleTab() {
@@ -16,15 +18,14 @@ function consoleTab() {
 		entry?: ConsoleEntry,
 	) {
 		let result: Promise<unknown> | undefined;
-		runner.submit(
+		const resolved = resolveAction(
 			'tasks',
-			action,
-			body,
-			(request) => {
-				result = observer.mutate(request);
-			},
-			entry,
+			{ name: action, description: action, input: objectSchema({}) },
+			entry && { [`tasks.${action}`]: entry },
 		);
+		runner.submit(resolved, body, (request) => {
+			result = observer.mutate(request);
+		});
 		return result;
 	}
 	return { submit, unchecked, updates, observer };
@@ -120,6 +121,7 @@ test('an interrupted shared action requires review through every alias', async (
 	await expect(
 		submit('transcribe', '{}', { shared: 'voice.transcribe' }),
 	).rejects.toBeDefined();
+	expect(send.mock.calls[0]?.[0]).toBe('/actions/tasks/transcribe');
 	expect([...unchecked]).toEqual(['voice.transcribe']);
 	expect(submit('alias', '{}', { shared: 'voice.transcribe' })).toBeUndefined();
 	expect(send).toHaveBeenCalledTimes(1);

@@ -99,7 +99,11 @@ test('shared actions collapse after matching and keep the selected app address',
 				detail: 'Parakeet',
 				shared: 'voice.transcribe',
 			},
-			'language.transcribe': { title: 'Transcribe Japanese', detail: 'Gemini' },
+			'language.transcribe': {
+				title: 'Transcribe Japanese',
+				detail: 'Gemini',
+				confirm: { label: 'Send to Gemini' },
+			},
 		},
 	});
 	expect(ids('> transcribe', items)).toEqual([
@@ -109,6 +113,25 @@ test('shared actions collapse after matching and keep the selected app address',
 	expect(ids('Parakeet', items)).toEqual(['#/actions/voice/transcribe']);
 	expect(ids('chat.transcribe', items)).toEqual(['#/actions/chat/transcribe']);
 	expect(ids('> chat.', items)).toEqual(['#/actions/chat/transcribe']);
+	expect(
+		ids(
+			'> transcribe',
+			items.filter((item) => item.app !== 'voice'),
+		),
+	).toEqual(['#/actions/language/transcribe', '#/actions/chat/transcribe']);
+	expect(discover(items, 'chat.transcribe')[0]).toMatchObject({
+		id: '#/actions/chat/transcribe',
+		app: 'chat',
+		name: 'transcribe',
+		address: 'chat.transcribe',
+		identity: 'voice.transcribe',
+		title: 'Transcribe locally',
+		input,
+	});
+	expect(discover(items, 'Gemini')[0]).toMatchObject({
+		identity: 'language.transcribe',
+		confirm: { label: 'Send to Gemini' },
+	});
 });
 test('developer actions fold only when browsing and stay searchable by title or address', () => {
 	const items = catalogLinks({
