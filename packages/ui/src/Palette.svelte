@@ -1,4 +1,5 @@
 <script lang="ts" generics="T extends Destination">
+	import { isPlainClick } from './route.js';
 	import { untrack, type Snippet } from 'svelte';
 	import { type Command, isCommandAvailable } from './commands.js';
 	import { runCommand } from './route.svelte.js';
@@ -92,7 +93,7 @@
 	}
 
 	function follow(event: MouseEvent, item: PaletteResult<T>) {
-		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+		if (!isPlainClick(event)) return;
 		event.preventDefault();
 		pick(item);
 	}

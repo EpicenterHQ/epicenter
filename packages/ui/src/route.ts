@@ -51,3 +51,8 @@ export function parseHashParams(hash: string): URLSearchParams {
 		queryIndex === -1 ? '' : hash.slice(queryIndex + 1),
 	);
 }
+
+/** Leave modified clicks to the browser, including inside a palette or sheet. */
+export function isPlainClick(event: MouseEvent) {
+	return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+}

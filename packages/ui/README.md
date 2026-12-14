@@ -255,7 +255,8 @@ merging a PR does not publish it.
   `{ id: 'new', label: 'New note', shortcut: 'n', href: '#/new' } satisfies Command`.
   A link goes to a hash in this app or a path like `/apps/notes/#/n/123`.
   Button, IconButton and palette rows keep native link behavior, including
-  opening another tab. A second callback could send the keyboard somewhere
+  opening another tab. Modified clicks leave dialogs and sidebars open.
+  A second callback could send the keyboard somewhere
   else. Use `run` for work such as replacing history or focusing a field.
   Opt in to `preselect` only when Enter on the first match in command search
   is safe. A link's address is part of the selection so a refresh cannot

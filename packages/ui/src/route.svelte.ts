@@ -13,6 +13,7 @@ import {
 	type AppHref,
 	type HashHref,
 	hashHref,
+	isPlainClick,
 	normalizeHashHref,
 	parseHashParams,
 	parseHashSegments,
@@ -23,15 +24,7 @@ let hash = $state(location.hash);
 window.addEventListener('hashchange', () => (hash = location.hash));
 window.addEventListener('popstate', () => (hash = location.hash));
 window.addEventListener('click', (event) => {
-	if (
-		event.defaultPrevented ||
-		event.button !== 0 ||
-		event.metaKey ||
-		event.ctrlKey ||
-		event.shiftKey ||
-		event.altKey
-	)
-		return;
+	if (event.defaultPrevented || !isPlainClick(event)) return;
 	const link = (event.target as Element | null)?.closest?.('a[href^="#"]');
 	if (!link || link.getAttribute('target')) return;
 	event.preventDefault();
