@@ -22,6 +22,7 @@ import { extractErrorMessage } from 'wellcrafted/error';
 import { Err, tryAsync, trySync } from 'wellcrafted/result';
 import type { Action } from '../action.js';
 import type { App, Collection } from '../epicenter.js';
+import { isUploadField, type ObjectSchema } from '../field.js';
 import { isPlainObject } from '../json.js';
 import { isName, NAME_RULE } from '../name.js';
 import type { Home } from './home.js';
@@ -59,14 +60,20 @@ function snapshotInput(input: unknown) {
 	return schema;
 }
 
-export type RegisteredAction = Pick<Action, 'description' | 'input' | 'mcp'> & {
+export type RegisteredAction = Pick<Action, 'description' | 'input'> & {
 	readonly key: readonly [string, string];
 	readonly run: Action;
 	readonly check: Validator;
 };
 
+type McpTool = {
+	target: RegisteredAction;
+	listing: { name: string; description: string; inputSchema: ObjectSchema };
+};
+
 /** Each address binds one callable and its validated schema for this program's lifetime. */
 export type Program = {
+	mcp: ReadonlyMap<string, McpTool>;
 	data?: Record<string, Collection>;
 	apps: Record<
 		string,
@@ -80,6 +87,7 @@ export type Program = {
 /** A program that did not load: no apps, and why. */
 const refused = (problem: string): Program => ({
 	apps: {},
+	mcp: new Map(),
 	problem,
 });
 
@@ -200,14 +208,6 @@ function register(exported: unknown, home: string): Program {
 		);
 	if (!Array.isArray(mcp))
 		return refused('Expected mcp to be an array of app.action names');
-	// Consume each grant once as its action is registered. No second lookup of app getters.
-	const unassigned = new Set<string>();
-	for (const name of mcp) {
-		if (typeof name !== 'string')
-			return refused('Expected an app.action name in mcp');
-		if (unassigned.has(name)) return refused(`Duplicate MCP tool: ${name}`);
-		unassigned.add(name);
-	}
 	const problems: string[] = [];
 	const registered: Program['apps'] = Object.create(null);
 	for (const [name, app] of Object.entries(apps)) {
@@ -254,7 +254,6 @@ function register(exported: unknown, home: string): Program {
 						key: Object.freeze([name, action] as const),
 						run: fn,
 						description: fn.description,
-						mcp: unassigned.delete(`${name}.${action}`) ? fn.mcp : false,
 						input: schema,
 						check: Compile(schema as TSchema),
 					});
@@ -269,9 +268,43 @@ function register(exported: unknown, home: string): Program {
 		}
 		Object.freeze(entries);
 	}
-	for (const name of unassigned) problems.push(`Unknown MCP tool: ${name}`);
 	if (problems.length) return refused(problems.join('\n'));
-	const program: Program = { apps: Object.freeze(registered) };
+	// Resolve grants against the captured actions, never the app's getters.
+	const tools = new Map<string, McpTool>();
+	for (const address of mcp) {
+		if (typeof address !== 'string')
+			return refused('Expected an app.action name in mcp');
+		const [app, key, extra] = address.split('.');
+		const target =
+			app && key && extra === undefined && registered[app]?.actions[key];
+		if (!target) return refused(`Unknown MCP tool: ${address}`);
+		const name = `${app}_${key}`;
+		if (tools.has(name)) return refused(`Duplicate MCP tool: ${address}`);
+		if (target.run.mcp === false)
+			return refused(
+				`Cannot expose ${address} through MCP: action declares mcp: false`,
+			);
+		const { input, description } = target;
+		const properties = Object.fromEntries(
+			Object.entries(input.properties).filter(
+				([, field]) =>
+					!isUploadField(field) &&
+					!('x-epicenter-mcp' in field && field['x-epicenter-mcp'] === false),
+			),
+		);
+		const missing = input.required.find(
+			(key) => !Object.hasOwn(properties, key),
+		);
+		if (missing !== undefined)
+			return refused(
+				`Cannot expose ${address} through MCP: required input "${missing}" is an upload or hidden field`,
+			);
+		tools.set(name, {
+			target,
+			listing: { name, description, inputSchema: { ...input, properties } },
+		});
+	}
+	const program: Program = { apps: Object.freeze(registered), mcp: tools };
 	if (data !== undefined) {
 		if (!isPlainObject(data))
 			return refused('Expected data to name collections');

@@ -203,7 +203,7 @@ remote callers. Check it in the action too if direct calls need that limit.
   runs. A scheduled action can take a saved record ID and read it at run time.
 - MCP omits blob inputs. Mark related top-level fields such as an optional
   MIME hint with `mcp: false` to omit them too. A required field that MCP
-  cannot supply hides the whole action. A tool for saved content can take
+  cannot supply makes a grant invalid. A tool for saved content can take
   a record ID as ordinary text.
 - A file-only multipart request can use the field name directly, for example
   `curl -F audio=@clip.webm http://localhost:4747/actions/voice/transcribe`.
@@ -1054,7 +1054,7 @@ a rule here in the same pull request as the code.
   punctuation when the media type leaves the encoding implicit.
 - **MCP uses one list of allowed tools and inputs for discovery and calls.**
   Leave out uploads and fields marked `mcp: false`. If any are required,
-  leave out the tool. This keeps binary data out of model arguments and
+  reject the grant at startup. This keeps binary data out of model arguments and
   keeps a guessed field from bypassing the listing. HTTP and the CLI
   share the complete definition. Refused: asking a model to copy base64
   or allowing an arbitrary host path in place of a file.
@@ -1063,7 +1063,7 @@ a rule here in the same pull request as the code.
   the home offers no MCP tools. New actions remain available over HTTP
   and the CLI without being offered to agents. Unknown and duplicate addresses stop startup. A shared
   function can be selected under just one address. An action's own
-  `mcp: false` and required inputs that MCP cannot supply still take precedence.
+  `mcp: false` and required inputs that MCP cannot supply make a grant invalid. Resolve each grant once against the registered actions at startup. Discovery and direct calls use that same map.
   For a list outside the call, use `as const satisfies readonly ActionAddress<typeof apps>[]`.
   When upgrading from per-app limits, copy the complete reviewed tool
   inventory, including tools from apps that had no limits. Compare

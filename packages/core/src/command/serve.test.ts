@@ -145,7 +145,6 @@ async function setup() {
 				'writing.sly',
 				'writing.hostile',
 				'writing.bare',
-				'writing.send',
 			],
 			apps: {
 				writing: {
@@ -420,7 +419,7 @@ test('a home whose program did not load answers that one problem', async () => {
 		{ folder: '/home', port: 4747 },
 		{
 			apps: {},
-
+			mcp: new Map(),
 			problem: 'epicenter.ts did not load: boom',
 		},
 	);

@@ -326,16 +326,19 @@ test('MCP selection belongs to a registration and cannot widen action policy', (
 	const apps = { personal: app, work: app, private: app };
 	const home = defineEpicenter({
 		apps,
-		mcp: ['personal.count', 'work.hidden'],
+		mcp: ['personal.count'],
 	});
 	const p = programOf(home, folder);
 	expect(p.problem).toBeUndefined();
 	expect(p.apps.personal?.actions.count?.run).toBe(count);
 	expect(p.apps.work?.actions.count?.run).toBe(count);
-	expect(p.apps.personal?.actions.count?.mcp).toBeUndefined();
-	expect(p.apps.work?.actions.count?.mcp).toBe(false);
-	expect(p.apps.work?.actions.hidden?.mcp).toBe(false);
-	expect(p.apps.private?.actions.count?.mcp).toBe(false);
+	expect([...p.mcp.keys()]).toEqual(['personal_count']);
+	expect(p.mcp.get('personal_count')?.target).toBe(
+		p.apps.personal?.actions.count,
+	);
+	expect(
+		programOf({ apps, mcp: ['personal.count', 'work.hidden'] }, folder).problem,
+	).toMatch(/work.hidden.*mcp: false/i);
 	expect(count.mcp).toBeUndefined();
 	// @ts-expect-error Names come from this app.
 	defineEpicenter({ apps, mcp: ['personal.misspelled'] });
@@ -344,7 +347,7 @@ test('MCP selection belongs to a registration and cannot widen action policy', (
 	for (const mcp of [undefined, []]) {
 		const unlisted = programOf({ apps, mcp }, folder);
 		expect(unlisted.problem).toBeUndefined();
-		expect(unlisted.apps.personal?.actions.count?.mcp).toBe(false);
+		expect(unlisted.mcp.size).toBe(0);
 	}
 	for (const mcp of [
 		['work.missing'],
@@ -357,5 +360,27 @@ test('MCP selection belongs to a registration and cannot widen action policy', (
 		null,
 	]) {
 		expect(programOf({ apps, mcp }, folder).problem).toMatch(/mcp/i);
+	}
+});
+
+test('MCP refuses a grant that cannot supply a required input', () => {
+	for (const file of [
+		field.blob(),
+		field.files({ maxItems: 2, maxBytes: 4 }),
+		field.text({ mcp: false }),
+	]) {
+		const read = defineAction({
+			description: 'Read',
+			input: { file },
+			run: () => Ok(null),
+		});
+		const apps = { demo: { description: 'Demo', actions: { read, count } } };
+		expect(programOf({ apps }, folder).problem).toBeUndefined();
+		const program = programOf(
+			{ apps, mcp: ['demo.count', 'demo.read'] },
+			folder,
+		);
+		expect(program.problem).toMatch(/demo.read.*required.*file/i);
+		expect(program.mcp.size).toBe(0);
 	}
 });

@@ -35,7 +35,7 @@ export const data = defineData(import.meta.dir, {
 });
 export type Data = typeof data;
 
-export default defineEpicenter({ apps: { writing: writing(data) }, mcp: ['writing.add','writing.talk','writing.read','writing.upload'] });
+export default defineEpicenter({ apps: { writing: writing(data) }, mcp: ['writing.add','writing.talk'] });
 `;
 
 const WRITING_TS = `import { defineAction, field, timeId, type Update, Ok } from '@epicenter/core';
