@@ -35,6 +35,7 @@
 					ref?.focus();
 				},
 			},
+		{ describe: () => !isVisibleControl(ref) ? undefined : ref?.disabled ? false : restProps["aria-label"] || "Search" },
 	);
 
 	const field = getField();

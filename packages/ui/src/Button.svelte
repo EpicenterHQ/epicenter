@@ -104,6 +104,7 @@
 					ref?.click();
 				},
 			},
+		{ describe: () => !isVisibleControl(ref) ? undefined : disabled || pending || ref?.matches('[aria-disabled="true"]') ? false : ref?.getAttribute("aria-label") || ref?.textContent?.trim() },
 	);
 
 	/** While disabled or pending, a press (a click, shortcut, or Enter/Space) does nothing, a form's submit included. */

@@ -34,6 +34,8 @@ export type KeyBindings = Record<string, KeyHandler | undefined>;
 export type KeyBindingsInput = KeyBindings | false | '' | null | undefined;
 
 export interface KeyboardOptions {
+	/** Label a current binding for help. False reserves an unavailable key, undefined yields it. */
+	describe?: (key: string) => string | false | undefined;
 	/** Stack lane: `'transient'` > (typing) > `'view'` > `'screen'`. Defaults to `'view'`. */
 	lane?: KeyboardLane;
 	/** Layer is active only while this returns true (defaults to always active). */
@@ -212,7 +214,7 @@ export function digitBindings(
 	return map;
 }
 
-/** True when `el` is rendered and visible so its `shortcut` can fire (skips CSS-hidden controls such as Back in wide `Panes`). */
+/** True when `el` is rendered and visible so its `shortcut` can fire. */
 export function isVisibleControl(el: HTMLElement | null | undefined): boolean {
 	if (!el) return false;
 	if (
@@ -363,6 +365,7 @@ interface RegisteredEntry {
 	lane: KeyboardLane;
 	opaque: boolean;
 	when?: () => boolean;
+	describe?: KeyboardOptions['describe'];
 	getBindings: () => KeyBindingsInput;
 }
 
@@ -381,6 +384,7 @@ export interface Keyboard {
 		isTop(): boolean;
 	};
 	/** Currently armed chord prefix (e.g. `'g'`), or `null` when idle. */
+	shortcuts(): { keys: string; label: string }[];
 	pendingChord(): string | null;
 	subscribeChord(listener: (prefix: string | null) => void): () => void;
 	cancelChord(): void;
@@ -881,6 +885,7 @@ export function createKeyboard(
 			lane: opts.lane ?? 'view',
 			opaque: opts.opaque ?? false,
 			when: opts.when,
+			describe: opts.describe,
 			getBindings: typeof bindings === 'function' ? bindings : () => bindings,
 		};
 		entries.push(entry);
@@ -923,6 +928,33 @@ export function createKeyboard(
 	return {
 		register: (bindings, opts = {}) => registerEntry(bindings, opts, null),
 		createOverlayScope,
+		shortcuts() {
+			const scope = topOverlayScope();
+			const result: { keys: string; label: string }[] = [];
+			const seen = new Set<string>();
+			function add(keys: string, label: string | false | undefined) {
+				const id = JSON.stringify(parseBindingKey(keys));
+				if (label === undefined || seen.has(id)) return;
+				seen.add(id);
+				if (label) result.push({ keys, label });
+			}
+			for (const entry of activeEntries()) {
+				if (entry.scope !== scope) continue;
+				for (const [key, action] of Object.entries(entry.getBindings() || {})) {
+					if (action) add(key, entry.describe?.(key));
+				}
+				if (entry.opaque) return result;
+			}
+			const doc = getDoc();
+			if (doc?.activeElement?.matches('.row-button, .post-link')) add('Enter', 'Open current item');
+			if (!scope && doc && findScrollContainer(doc.activeElement, doc)) {
+				add('d', 'Down half a page');
+				add('u', 'Up half a page');
+				add('g g', 'Top');
+				add('Shift+G', 'Bottom');
+			}
+			return result;
+		},
 		pendingChord: () => chord,
 		cancelChord,
 		subscribeChord(listener) {

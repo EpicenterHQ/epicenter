@@ -160,6 +160,19 @@ merging a PR does not publish it.
 
 ## Decisions
 
+- **Escape follows the screen, even when Panes hides Back.** The mounted
+  Back action runs below selections, editors and overlays. A hidden button
+  shortcut alone made desktop navigation depend on window width.
+- **First and last move the cursor in collections.** `g g` and `Shift+G`
+  visit enabled items so Enter opens what just came into view. A background
+  list leaves document scrolling alone. Read `defaultKeyboard.shortcuts()`
+  before opening help. Each layer describes its own available actions so
+  an inactive overlay or disabled command cannot advertise a lower binding.
+- **Reply uses only the numbers of present suggestions.** Pass
+  `digitPrefix="r "` where a screen already uses digits for navigation.
+  Empty suggestions never capture a prefix.
+
+
 - **A two-key command waits for a choice.** `KeyboardGuide` shows the
   pending prefix. Escape, a pointer press, leaving the window, moving to a
   different scope or page, and Tab cancel it. A timer could silently turn
@@ -423,7 +436,7 @@ merging a PR does not publish it.
   Reply chips wrap onto new rows. A long label ends in an ellipsis so the
   reply box and Send button stay within the bar.
   `Reply` owns the keys. Enter sends with a real keyboard and
-  adds a line on a phone, ⌘Enter always sends, and r followed by 1 to 9 picks a chip only
+  adds a line on a phone, ⌘Enter always sends, and 1 to 9 picks a chip only
   while focus is outside any text box, since "2 pm works" starts with a
   digit. A chip marked `check` says "Check first". A pick appends by default.
   Apps that offer complete alternatives handle `onpick(text)` themselves.

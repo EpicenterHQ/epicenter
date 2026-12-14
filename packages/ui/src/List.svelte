@@ -141,7 +141,9 @@
 					return tickKey('Escape');
 				},
 			},
-		{ lane: 'screen' },
+		{ lane: 'screen', describe: key => ul && collectionOwnsNavigation(ul, document.activeElement)
+			? key === 'x' ? 'Toggle selection' : ticked?.size ? 'Clear selection' : undefined
+			: undefined },
 	);
 
 	/**
@@ -173,15 +175,21 @@
 	// Collection shortcuts yield to screen/view actions, typing and the active overlay scope.
 	useKeyboard(
 		{
+			'g g': (event) => moveCursor('first', event),
+			'Shift+G': (event) => moveCursor('last', event),
 			j: (event) => moveCursor('next', event),
 			k: (event) => moveCursor('previous', event),
 		},
-		{ lane: 'collection' },
+		{ lane: 'collection', describe: key => ul && collectionOwnsNavigation(ul, document.activeElement)
+			? ({ j: 'Next item', k: 'Previous item', 'g g': 'First item', 'Shift+G': 'Last item' } as Record<string, string>)[key]
+			: undefined },
 	);
 
-	function moveCursor(step: 'next' | 'previous', event: KeyboardEvent) {
+	function moveCursor(step: 'first' | 'last' | 'next' | 'previous', event: KeyboardEvent) {
 		if (!ul || !collectionOwnsNavigation(ul, event.target)) return false;
 		const target = event.target;
+		if ((step === 'first' || step === 'last') && ul.closest('[data-open] > .panes-side') &&
+			!(target instanceof Element && ul.contains(target))) return false;
 		if (target instanceof Element && ul.contains(target) && !target.matches('.row-button')) return false;
 		const next = rowAt(step);
 		if (next === undefined) return false;

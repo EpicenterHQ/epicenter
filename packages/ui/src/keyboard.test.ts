@@ -980,3 +980,20 @@ describe('keyboard', () => {
 		({ ...link, preselect: true }) satisfies Command;
 	});
 });
+
+test('shortcut help follows priority, availability, opaque layers and overlay lifetime', () => {
+	const keyboard = createKeyboard({ getDocument: () => null });
+	const run = () => {};
+	keyboard.register({ e: run, j: run }, { lane: 'collection', describe: () => 'List' });
+	const remove = keyboard.register({ e: run, k: run }, { describe: key => key === 'e' ? false : 'Previous' });
+	expect(keyboard.shortcuts()).toEqual([{ keys: 'k', label: 'Previous' }, { keys: 'j', label: 'List' }]);
+	const dialog = keyboard.createOverlayScope();
+	dialog.register({ i: run }, { describe: () => 'Edit' });
+	const close = dialog.activate();
+	expect(keyboard.shortcuts()).toEqual([{ keys: 'i', label: 'Edit' }]);
+	close();
+	remove();
+	expect(keyboard.shortcuts()).toHaveLength(2);
+	keyboard.register({}, { opaque: true, lane: 'transient' });
+	expect(keyboard.shortcuts()).toEqual([]);
+});

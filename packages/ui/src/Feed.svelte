@@ -66,10 +66,14 @@
 
 	useKeyboard(
 		{
+			'g g': (event) => feed && collectionOwnsNavigation(feed, event.target) ? movePost('first') : false,
+			'Shift+G': (event) => feed && collectionOwnsNavigation(feed, event.target) ? movePost('last') : false,
 			j: (event) => feed && collectionOwnsNavigation(feed, event.target) ? movePost(1) : false,
 			k: (event) => feed && collectionOwnsNavigation(feed, event.target) ? movePost(-1) : false,
 		},
-		{ lane: 'collection' },
+		{ lane: 'collection', describe: key => feed && collectionOwnsNavigation(feed, document.activeElement)
+			? ({ j: 'Next item', k: 'Previous item', 'g g': 'First item', 'Shift+G': 'Last item' } as Record<string, string>)[key]
+			: undefined },
 	);
 
 	function onPostLink(event: KeyboardEvent) {

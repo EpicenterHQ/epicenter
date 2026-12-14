@@ -26,6 +26,7 @@ export {
 export { default as Input } from './Input.svelte';
 export { default as KeyboardGuide } from './KeyboardGuide.svelte';
 export {
+	defaultKeyboard,
 	digitBindings,
 	formatShortcut,
 	parseBindingKey,
