@@ -5,7 +5,7 @@ const chats = Array.from({ length: 50 }, (_, i) => ({
 	id: String(i), title: 'Plan ' + i, searchText: 'Project Plan ' + i, href: '#/' + i,
 }));
 const archive = { id: 'archive', label: 'Archive chat', run() {} };
-const next = { id: 'next', label: 'Next chat', navigation: true, run() {} };
+const next = { id: 'next', label: 'Next chat', preselect: true as const, run() {} };
 
 test('commands cannot be crowded out by a long list, and later chats remain searchable', () => {
 	const rows = paletteResults('', chats, [next, archive], 'chat-1');
@@ -40,4 +40,13 @@ test('a prompt is safe to open from commands-only search and shares the command 
 	expect(mayPreselect(row!, 'look')).toBe(false);
 	expect(paletteResults('>', [], [{ ...prompt, pending: true }], 'task')).toEqual([]);
 	expect(() => paletteResults('', [], [prompt, { ...archive, id: 'day' }], 'task')).toThrow('Duplicate');
+});
+
+test('a command link is preselected only in > search and a new address needs a fresh choice', () => {
+	const link = { id: 'note', label: 'Open note', href: '#/one' } as const;
+	const [row] = paletteResults('> open', [], [link], 'task');
+	expect(mayPreselect(row!, '> open')).toBe(true);
+	expect(mayPreselect(row!, 'open')).toBe(false);
+	expect(paletteResults('>', [], [{ ...link, href: '#/two' }], 'task')[0]?.id).not.toBe(row?.id);
+	expect(paletteResults('>', [], [{ ...link, disabled: true }], 'task')).toEqual([]);
 });

@@ -238,8 +238,8 @@ merging a PR does not publish it.
   Give commands unique IDs within that scope, including the target if it can
   change independently, such as the task being stopped. The picker looks up
   a chosen ID again on activation. Missing, disabled and pending actions drop
-  out. A query can preselect a destination, or a command marked `navigation`
-  in `>` mode. Other commands require an explicit choice by keyboard or click.
+  out. A query can preselect a matching record. In `>` mode it can
+  preselect a command link, a prompt or an action marked `preselect: true`. Other commands require an explicit choice by keyboard or click.
   Hover cannot select a command for Enter. The palette owns Escape so a
   single press dismisses it even when the browser would clear the search
   text first. The dialog's keyboard scope keeps that press off the page.
@@ -250,25 +250,26 @@ merging a PR does not publish it.
   `g g` to scroll to the top and the app's own `g i` to return home.
   A queued native close event can only dismiss a dialog that is still closed.
 
-- **A command that opens a page can carry its hash link.** Give it an
-  `href` matching the destination of `run`. Button and IconButton render
-  a link so people can copy it or open another tab. The palette and keyboard
-  still call `run`. Register the shortcut once on the screen. The button
-  shows it beside the label, the icon shows it in its tooltip, and below
-  30rem the inline key gives the label room. Hiding the hint keeps the key
-  active.
+- **A command has one target.** Give it an `id`, a `label`, an optional
+  `shortcut` and either `href` or `run`. For example,
+  `{ id: 'new', label: 'New note', shortcut: 'n', href: '#/new' } satisfies Command`.
+  A link goes to a hash in this app or a path like `/apps/notes/#/n/123`.
+  Button, IconButton and palette rows keep native link behavior, including
+  opening another tab. A second callback could send the keyboard somewhere
+  else. Use `run` for work such as replacing history or focusing a field.
+  Opt in to `preselect` only when Enter on the first match in command search
+  is safe. A link's address is part of the selection so a refresh cannot
+  redirect Enter.
 
-- **A screen owns its commands.** When one action has several ways to run it,
-  define a `Command` with a stable ID, label, optional shortcut and `run`.
-  Keep `pending` and `disabled` on that command. Register the current set once
-  with `useCommands(() => [archive])` and pass the same object to
-  `<Button command={archive} />` or `IconButton`. Both controls and the keyboard
-  call `runCommand`, which checks availability at the time of the press.
-  Omit commands that do not apply to this screen. A disabled command still
-  consumes its key. IDs and equivalent shortcuts must be unique within a set.
-  For a key that belongs to one visible control, `shortcut` still suffices.
-  Buttons show the hint inline, icon buttons in their tooltip. `formatShortcut`
-  and `Shortcut` use the keyboard parser and the device's modifier.
+- **The screen binds a command once.** Pass the current commands to
+  `useCommands` and the same objects to `<Button command={archive} />`,
+  IconButton and the palette. Omit commands that do not apply. A disabled
+  command reserves its key. Only an action can be pending. A link can lead
+  to work in progress while remaining usable. Help and search omit blocked
+  commands. IDs and equivalent shortcuts must be unique within a set.
+  For a key local to one visible control, `shortcut` suffices. Buttons show
+  hints inline above the compact breakpoint, icons in their tooltips.
+  `Shortcut` and `formatShortcut` use the same parser as key dispatch.
 
 - **A search result keeps its identity across refreshes.** Give
   `createPicker({ items: () => rows, onselect })` items with a unique `id` and

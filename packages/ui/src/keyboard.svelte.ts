@@ -1,4 +1,5 @@
 import { type Command, commandBindings } from './commands.js';
+import { followCommandLink } from './route.svelte.js';
 import { getContext, setContext } from 'svelte';
 import {
 	defaultKeyboard,
@@ -60,6 +61,6 @@ export function useKeyboard(
 
 /** Register a screen's current command set in its existing keyboard scope. */
 export function useCommands(commands: () => readonly Command[], options: KeyboardOptions = {}) {
-	const bindings = $derived(commandBindings(commands()));
+	const bindings = $derived(commandBindings(commands(), followCommandLink));
 	useKeyboard(() => bindings, options);
 }

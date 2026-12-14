@@ -1,7 +1,9 @@
 <script lang="ts" module>
 	import { cn } from "./utils.js";
 	import { ariaKeyShortcut, isVisibleControl } from "./keyboard.js";
-	import { type Command, runCommand } from "./commands.js";
+	import type { Command } from "./commands.js";
+	import { isAppHref } from "./route.js";
+	import { runCommand } from "./route.svelte.js";
 	import Shortcut from "./Shortcut.svelte";
 	import Spinner from "./Spinner.svelte";
 	import type { HTMLAnchorAttributes, HTMLButtonAttributes } from "svelte/elements";
@@ -60,7 +62,7 @@
 		const command = supplied && typeof supplied === "object" ? supplied : undefined;
 		return {
 			command,
-			disabled: disabled || command?.disabled,
+			disabled: disabled || command?.disabled || (command?.href !== undefined && !isAppHref(command.href)),
 			pending: pending || command?.pending,
 			hint: command ? command.shortcut : shortcut,
 		};
@@ -117,7 +119,7 @@
 			return;
 		}
 		// The router handles ordinary link clicks. The browser owns modified clicks.
-		if (command && !command.href) {
+		if (command && command.href === undefined) {
 			event.preventDefault();
 			runCommand(command);
 			return;

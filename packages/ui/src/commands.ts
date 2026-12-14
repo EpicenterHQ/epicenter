@@ -1,26 +1,36 @@
-import type { HashHref } from './route.js';
 import { type KeyBindings, parseBindingKey } from './keyboard.js';
+import { type AppHref, isAppHref } from './route.js';
 
-/** One screen operation. The screen owns its availability and registers its key once. */
+/** Register once on the screen. A link keeps native browser behavior, an action owns its work. */
 export type Command = {
 	id: string;
 	label: string;
 	shortcut?: string;
-	/** A link to the same destination as run. Preserve browser link actions on the control. */
-	href?: HashHref;
-	/** Only navigation may be preselected by typing in commands-only search. */
-	navigation?: boolean;
 	disabled?: boolean;
-	pending?: boolean;
-	run: () => void;
-};
+} & (
+	| { href: AppHref; run?: never; pending?: never; preselect?: never }
+	| {
+			run: () => void;
+			href?: never;
+			pending?: boolean;
+			/** Safe to highlight automatically in commands-only search, such as opening a picker. */
+			preselect?: true;
+	  }
+);
 
-export function runCommand(command: Command) {
-	if (!command.disabled && !command.pending) command.run();
+/** Prompts share the same availability rules. An unavailable shortcut still owns its key. */
+export function isCommandAvailable(item: { disabled?: boolean; pending?: boolean; href?: string }) {
+	return !item.disabled && !item.pending && (item.href === undefined || isAppHref(item.href));
+}
+
+export function activate(command: Command, follow: (href: AppHref) => void) {
+	if (!isCommandAvailable(command)) return;
+	if (command.href !== undefined) follow(command.href);
+	else command.run();
 }
 
 /** Build one keyboard layer. Reject aliases that would silently replace another command. */
-export function commandBindings(commands: readonly Command[]): KeyBindings {
+export function commandBindings(commands: readonly Command[], follow: (href: AppHref) => void): KeyBindings {
 	const keys = new Set<string>();
 	const ids = new Set<string>();
 	const bare = new Set<string>();
@@ -38,7 +48,7 @@ export function commandBindings(commands: readonly Command[]): KeyBindings {
 		if (keys.has(key)) throw new Error(`Duplicate shortcut: ${command.shortcut}`);
 		keys.add(key);
 		// A disabled command still owns the key. Never fall through to another action.
-		bindings[command.shortcut] = () => runCommand(command);
+		bindings[command.shortcut] = () => activate(command, follow);
 	}
 	for (const prefix of prefixes) {
 		if (bare.has(prefix)) throw new Error(`Shortcut is also a prefix: ${prefix}`);

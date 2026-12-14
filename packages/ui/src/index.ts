@@ -28,6 +28,7 @@ export { default as KeyboardGuide } from './KeyboardGuide.svelte';
 export {
 	digitBindings,
 	formatShortcut,
+	parseBindingKey,
 	isSelectTarget,
 	isTypingTarget,
 	type KeyBindings,
@@ -37,7 +38,7 @@ export {
 	type KeyboardOptions,
 	type KeyHandler,
 } from './keyboard.js';
-export { type Command, runCommand } from './commands.js';
+export { type Command, isCommandAvailable } from './commands.js';
 export { default as Shortcut } from './Shortcut.svelte';
 export { useCommands, useKeyboard } from './keyboard.svelte.js';
 export { default as List } from './List.svelte';
@@ -53,8 +54,8 @@ export { default as Post } from './Post.svelte';
 export { default as RadioGroup } from './RadioGroup.svelte';
 export { default as Reply, type ReplyChip } from './Reply.svelte';
 export { default as Row } from './Row.svelte';
-export type { HashHref } from './route.js';
-export { route } from './route.svelte.js';
+export type { AppHref, HashHref } from './route.js';
+export { route, runCommand } from './route.svelte.js';
 export { default as SegmentedNav } from './SegmentedNav.svelte';
 export { default as Select } from './Select.svelte';
 export { default as Sidebar } from './Sidebar.svelte';

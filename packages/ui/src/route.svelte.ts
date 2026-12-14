@@ -7,8 +7,10 @@
  * A press on such a link changes the screen inside the press itself, because an iPhone raises its
  * keyboard only for a focus made during a tap: a new note's box can then take focus as it appears.
  */
+import { activate, type Command } from './commands.js';
 import { flushSync } from 'svelte';
 import {
+	type AppHref,
 	type HashHref,
 	hashHref,
 	normalizeHashHref,
@@ -73,3 +75,13 @@ export const route = {
 	/** Build a hash URL from path segments, encoding each one: `route.href('c', id)` → `'#/c/...'`, `route.href()` → `'#/'`. */
 	href: hashHref,
 };
+
+/** Keep hash navigation in the press so the new screen can focus its input on iOS. */
+export function followCommandLink(href: AppHref) {
+	if (href.startsWith('#')) route.go(normalizeHashHref(href));
+	else location.assign(href);
+}
+
+export function runCommand(command: Command) {
+	activate(command, followCommandLink);
+}
