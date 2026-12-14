@@ -23,6 +23,8 @@ defaults:
 jobs:
   build:
     if: inputs.draft == false || github.ref == 'refs/heads/main'
+    # Only main can enter the environment with signing credentials.
+    environment: ${{ inputs.draft && 'whispering-release' || 'whispering-rehearsal' }}
     strategy:
       fail-fast: false
       matrix:
@@ -46,7 +48,10 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libasound2-dev libxdo-dev libvulkan-dev glslc spirv-headers
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libasound2-dev libxdo-dev libvulkan-dev glslc spirv-headers minisign
+      - name: Test signature verification with a disposable key
+        if: runner.os == 'Linux'
+        run: bun test scripts/release.test.ts
       - name: Install Windows Vulkan build dependencies
         if: runner.os == 'Windows'
         shell: pwsh
