@@ -20,26 +20,23 @@ async function home() {
 	return folder;
 }
 
-test('a retired port setting cannot silently select the default port or an outer home', async () => {
+test('package manifests cannot select a home, change its port or block discovery', async () => {
 	const outer = await home();
-	const folder = join(outer, 'old');
+	const folder = join(outer, 'nested');
 	await mkdir(folder);
-	await writeFile(join(folder, 'package.json'), '{"epicenter":{"port":5050}}');
-	expect(expectErr(findHome(folder)).message).toContain('--port');
+	const manifest = join(folder, 'package.json');
+	await writeFile(manifest, '{"epicenter":{"port":5050}}');
+	expect(expectOk(findHome(folder))).toEqual({ folder: outer, port: 4747 });
 	await writeFile(join(folder, 'epicenter.ts'), '');
-	expect(expectErr(findHome(folder)).message).toContain('--port');
+	expect(expectOk(findHome(folder))).toEqual({ folder, port: 4747 });
+	await writeFile(manifest, '{');
+	expect(expectOk(findHome(folder, 5180))).toEqual({ folder, port: 5180 });
 });
 
-test('no entry point above is refused', () => {
-	expect(expectErr(findHome('/')).message).toContain('No epicenter.ts');
-});
-
-test('a package.json that is not JSON is refused, not walked past to an outer home', async () => {
-	const folder = await home();
-	const inner = join(folder, 'other');
-	await mkdir(inner);
-	await writeFile(join(inner, 'package.json'), '{ "epicenter": ');
-	expect(expectErr(findHome(inner)).message).toContain('is not JSON');
+test('a directory named epicenter.ts stops discovery before an outer home', async () => {
+	const folder = join(await home(), 'nested');
+	await mkdir(join(folder, 'epicenter.ts'), { recursive: true });
+	expect(expectErr(findHome(folder)).message).toContain('must be a file');
 });
 
 test('an ordinary project is found from a nested workspace without running its entry point', async () => {

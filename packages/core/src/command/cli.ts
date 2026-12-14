@@ -37,7 +37,7 @@ import {
 import { DEFAULT_UPLOAD_BYTES, isUploadField, type Upload } from '../field.js';
 import { isPlainObject, parseJson } from '../json.js';
 import { isName } from '../name.js';
-import { findHome, type Home, isPort } from './home.js';
+import { findHome, type Home } from './home.js';
 import { printAnswer, writeErr } from './output.js';
 
 const HELP = `epicenter                          every app in this home
@@ -328,9 +328,9 @@ async function withFiles(
 async function runCommand(words: string[]): Promise<Answer> {
 	let port: number | undefined;
 	if (words[0] === '--port') {
-		if (!/^\d+$/.test(words[1] ?? '') || !isPort(Number(words[1])))
-			return usage('--port needs a whole number from 1 to 65535');
 		port = Number(words[1]);
+		if (!/^\d+$/.test(words[1] ?? '') || port < 1 || port > 65535)
+			return usage('--port needs a whole number from 1 to 65535');
 		words = words.slice(2);
 	}
 	const [app, action, input, ...extra] = words;

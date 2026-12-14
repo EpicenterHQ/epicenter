@@ -89,8 +89,8 @@ test('mount preserves the call and gives a shared definition a key per address',
 		},
 	});
 	const source = { description: 'Inbox', actions: { 'get-one': shared } };
-	const mail = mount('mail', source);
-	const other = mount('other', source);
+	const apps = mount({ mail: source, other: source });
+	const { mail, other } = apps;
 	const read = mail.actions['get-one'];
 	const key: readonly ['mail', 'get-one'] = read.key;
 	expect(key).toEqual(['mail', 'get-one']);
@@ -111,11 +111,10 @@ test('mount preserves the call and gives a shared definition a key per address',
 	);
 	expect(result.data).toEqual({ id: 'abc', cancelled: true });
 	expect(seen).toEqual(['abc']);
-	expect(() => mount('other', mail)).toThrow('Already mounted');
+	expect(() => mount({ other: mail })).toThrow('Already mounted');
 	expect(programOf({ apps: { other: mail } }, folder).problem).toContain(
 		'mounted key',
 	);
-	const apps = { mail, other };
 	const cron = '0 8 * * *';
 	const schedules = {
 		morning: { cron, action: read.key, input: { id: 'abc' } },

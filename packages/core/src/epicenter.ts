@@ -79,15 +79,9 @@ export function mount<
 	base: TBase,
 	more: TMore & { [K in keyof TBase]?: never },
 ): TBase & Mounted<TMore>;
-/** Mount a single app when its address is supplied separately. */
-export function mount<const TName extends string, TApp extends App>(
-	name: TName,
-	app: TApp,
-): ReturnType<typeof mountApp<TName, TApp>>;
-export function mount(first: string | Apps, second?: App | Apps) {
-	if (typeof first === 'string') return mountApp(first, second as App);
+export function mount(first: Apps, second?: Apps) {
 	const base = second ? first : {};
-	const group = (second ?? first) as Apps;
+	const group = second ?? first;
 	return {
 		...base,
 		...Object.fromEntries(

@@ -603,7 +603,8 @@ a rule here in the same pull request as the code.
 - The browser reserves `then` on both app and action proxies so awaiting a
   client never invokes an action. Mount and serve reject those names.
 
-- **App keys name mounted actions.** Mounting a map gives every action
+- **App keys name mounted actions.** Use `mount({ mail })` even for one app.
+  The map key supplies the name once and gives every action
   its immutable browser key. Extending that map preserves existing functions
   and refuses duplicate names. Bots needs names while the home is still
   being constructed. A lookup after registration would require another
@@ -621,11 +622,11 @@ a rule here in the same pull request as the code.
   Refused: records under each app; apps discovered from `apps/`; each app
   declaring the keys it writes and serve refusing two writers.
 - **Only `epicenter.ts` identifies a home.** Search up through the Git root
-  without importing the program. Stop at a broken manifest or a retired
-  `package.json` key named `epicenter` so a command cannot silently choose
-  an outer home or the default port. Remove that key and pass `--port`
-  on both sides for a custom port. The launcher passes `--no-env-file`
-  so starting in a subfolder cannot select different secrets.
+  without importing the program or reading package manifests. A nested
+  package is often just part of the home. Give a separate project its own
+  Git root or entry point. Use `--port` on the server and clients to override
+  4747. The launcher passes `--no-env-file` so starting in a subfolder
+  cannot select different secrets.
 - **One program declares all work.** Serve runs every validated schedule.
   Check and build only inspect the declaration. A home with a machine-specific
   requirement checks it before exporting its program.
