@@ -1,12 +1,12 @@
 ---
 name: dialectic
-description: Work an unsettled idea through intent, vision, and articulation, in either direction: what the user means, or what the agent means. Use when the user asks for dialectic, a clean slate, or any of those three stages, or another skill invokes it.
+description: Work an unsettled idea through intent, vision, and realization, in either direction: what the user means, or what the agent means. Use when the user asks for dialectic, a clean slate, help articulating an idea, or any of those three stages, or another skill invokes it.
 ---
 
 # Dialectic
 
 Dialectic works an unsettled idea through three stages: intent, vision,
-and articulation. Move to the next stage when the user says the current
+and realization. Move to the next stage when the user says the current
 one is right, and go back a stage when later work shows an earlier one
 was wrong.
 
@@ -47,8 +47,11 @@ user’s words:
 
 > Sometimes a specific way of saying something just hits me. I might need a while to figure out why those words did it, but by then I already know I want to hear them again. That’s what I mean by resonance.
 
-Keep an articulation word for word from then on, and carry it into every
-stage and version that follows.
+An articulation can emerge at any stage and at any scale. Keep the exact
+words the user chose across revisions. Build outward from them. A line can shape a
+paragraph, the paragraph can shape a section, and the section can give
+the whole essay its form. Read the result as a whole to check that what
+the user recognized in the line still comes through.
 
 ## Intent · “What are we trying to understand or make?”
 
@@ -81,7 +84,7 @@ it.
 When the vision is for a product or system that already exists, use
 [rethink](../rethink/SKILL.md) to imagine it afresh.
 
-## Articulation · “What form actually makes it real?”
+## Realization · “How do we make the vision real?”
 
 Start from the confirmed vision and work out what has to be true for it
 to become real. Then make it a piece at a time, as much as the user can
