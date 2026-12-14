@@ -1,132 +1,48 @@
 <script lang="ts">
-	import { Dialog } from '@epicenter/ui';
-	import * as Command from '#lib/components/ui/command/index.ts';
-	import CopyIcon from '@lucide/svelte/icons/copy';
-	import MicIcon from '@lucide/svelte/icons/mic';
-	import XIcon from '@lucide/svelte/icons/x';
+	import { Palette, useKeyboard, type Command } from '@epicenter/ui';
 	import { goto } from '$app/navigation';
 	import type { WindowActionName } from '#lib/actions.ts';
-	import type { Settings_Serialize } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
-	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
 	import { sectionHref, SETTINGS_SECTIONS } from '#lib/settings-sections.ts';
 	import { DEV_PAGES, MAIN_PAGES, SETTINGS_PAGE } from './navigation';
 
-	const ACTION_GROUPS = ['Recording', 'Transcripts'] as const;
-	type PaletteItem = {
-		group: (typeof ACTION_GROUPS)[number];
-		title: string;
-		icon: typeof MicIcon;
-		shortcut?: string;
-		keywords?: string[];
-	};
-
-	let { settings }: { settings: Settings_Serialize | undefined } = $props();
+	const destinations = [
+		...MAIN_PAGES, SETTINGS_PAGE, ...DEV_PAGES,
+		...SETTINGS_SECTIONS.map(({ id, label }) => ({
+			label, href: sectionHref(id),
+		})),
+	].map(({ label, href }) => ({
+		id: href, href, title: label,
+		searchText: href.includes('#') ? `Settings ${label}` : label,
+	}));
 
 	const dictation = getDictation();
-	const { perform } = dictation;
 	const recording = $derived(dictation.microphone().kind === 'listening');
-	/** Every window action as the palette shows it; a new one does not compile until it has a row. */
-	const palette: Record<WindowActionName, PaletteItem> = $derived({
-		'toggle-recording': {
-			group: 'Recording',
-			title: recording ? 'Stop recording' : 'Start recording',
-			icon: MicIcon,
-			shortcut: settings?.['shortcut.toggle'],
-		},
-		'cancel-recording': {
-			group: 'Recording',
-			title: 'Cancel recording',
-			icon: XIcon,
-			shortcut: 'Escape',
-		},
-		'copy-latest': {
-			group: 'Transcripts',
-			title: 'Copy latest transcript',
-			icon: CopyIcon,
-			keywords: ['clipboard'],
-		},
+	// Rust owns the global shortcut. Show its exact spelling (including ⇧;),
+	// since parsing it as a screen binding would discard some modifiers.
+	const shortcut = $derived(dictation.shortcut());
+	const labels: Record<WindowActionName, string> = $derived({
+		'toggle-recording': `${recording ? 'Stop' : 'Start'} recording${shortcut ? ' · ' + shortcut : ''}`,
+		'cancel-recording': 'Cancel recording',
+		'copy-latest': 'Copy latest transcript to clipboard',
 	});
-	const names = $derived(Object.keys(palette) as WindowActionName[]);
-	/** The places a person goes, under the heading each is listed by. */
-	const DESTINATIONS = [
-		{
-			heading: SETTINGS_PAGE.label,
-			pages: SETTINGS_SECTIONS.map((section) => ({
-				label: section.label,
-				href: sectionHref(section.id),
-				icon: SETTINGS_PAGE.icon,
-			})),
-		},
-		{ heading: 'Go to', pages: [...MAIN_PAGES, SETTINGS_PAGE, ...DEV_PAGES] },
-	];
+	const commands: Command[] = $derived((Object.keys(labels) as WindowActionName[]).map(id => ({
+		id, label: labels[id],
+		shortcut: id === 'cancel-recording' ? 'Esc' : undefined,
+		run: () => dictation.perform(id),
+	})));
 
 	let open = $state(false);
-
-	function togglePalette(event: KeyboardEvent) {
-		// The shortcut recorder handles keydown during capture.
-		if (event.defaultPrevented || event.altKey || event.shiftKey) return;
-		const hasModifier = isMac() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-		if (!hasModifier || event.key.toLowerCase() !== 'k') return;
-		event.preventDefault();
-		if (!event.repeat) open = !open;
-	}
+	useKeyboard({ 'mod+k': () => { open = true; } });
 </script>
 
-<svelte:window onkeydown={togglePalette} />
-
-<Dialog bind:open label="Command palette">
-	<!-- Bits UI's Ctrl+K navigation would consume the palette toggle. -->
-	<Command.Root
-		vimBindings={false}
-		filter={(title, query, keywords = []) => {
-			const term = query.trim().toLowerCase();
-			return Number([title, ...keywords].some((text) => text.toLowerCase().includes(term)));
-		}}
-	>
-		<Command.Input autofocus aria-label="Search actions" placeholder="Search actions…" />
-				<Command.List class="max-h-[calc(100dvh-6rem)]">
-					<Command.Empty>No matching actions or pages.</Command.Empty>
-					{#each ACTION_GROUPS as group (group)}
-						<Command.Group heading={group}>
-							{#each names.filter((name) => palette[name].group === group) as name (name)}
-								{@const item = palette[name]}
-								<Command.Item
-									value={item.title}
-									keywords={[name, ...(item.keywords ?? [])]}
-									onSelect={() => {
-										open = false;
-										perform(name);
-									}}
-								>
-									<item.icon />
-									{item.title}
-									{#if item.shortcut}
-										<Command.Shortcut>{shortcutLabel(item.shortcut, isMac())}</Command.Shortcut>
-									{/if}
-								</Command.Item>
-							{/each}
-						</Command.Group>
-						<Command.Separator />
-					{/each}
-					{#each DESTINATIONS as { heading, pages }, index (heading)}
-						{#if index > 0}<Command.Separator />{/if}
-						<Command.Group {heading}>
-							{#each pages as item (item.href)}
-								<Command.Item
-									value={item.label}
-									keywords={[heading]}
-									onSelect={() => {
-										open = false;
-										void goto(item.href);
-									}}
-								>
-									<item.icon />
-									{item.label}
-								</Command.Item>
-							{/each}
-						</Command.Group>
-					{/each}
-		</Command.List>
-	</Command.Root>
-</Dialog>
+<Palette
+	bind:open
+	label="Search pages and commands"
+	shortcut="mod+k"
+	group="Pages"
+	{destinations}
+	{commands}
+	scope={recording ? 'recording' : 'idle'}
+	onselect={({ href }) => void goto(href)}
+/>

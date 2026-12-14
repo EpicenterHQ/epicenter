@@ -148,8 +148,9 @@ A workspace consumer uses the same `dist/` exports as an installed package:
 run `bun run --cwd packages/ui build` before starting its dev server or build,
 and rebuild after changing the parts (or run the build with `--watch`).
 Whispering imports the shared controls and layers `quiet.css` over `app.css`
-with its own navy palette. Its [local components](../../apps/whispering/src/lib/components/ui/README.md)
-include the command palette and clipboard button.
+for compact controls and navy surfaces. It uses `Palette` for commands,
+`List` for navigation and recordings, and keeps the microphone, waveform
+and floating pill in [Whispering](../../apps/whispering/README.md).
 
 Install the resulting tarball in the owner's home, build and try its affected
 UIs, then publish that same file under the core release rules. Packing or

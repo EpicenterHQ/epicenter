@@ -10,7 +10,7 @@
 -->
 <script lang="ts">
 	import { ConfirmDialog, Sidebar, Toaster } from '@epicenter/ui';
-	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
+	import { toastOnError } from '#lib/feedback.ts';
 	import { createQuery, QueryClientProvider } from '@tanstack/svelte-query';
 	import { listen } from '@tauri-apps/api/event';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -184,5 +184,5 @@
 </QueryClientProvider>
 
 <ConfirmDialog />
-<CommandPalette settings={settings.data} />
+<CommandPalette />
 <Toaster offset={16} closeButton />

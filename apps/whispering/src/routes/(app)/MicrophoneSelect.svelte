@@ -13,7 +13,7 @@
 -->
 <script lang="ts">
 	import { Select, cn } from '@epicenter/ui';
-	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
+	import { toastOnError } from '#lib/feedback.ts';
 	import MicIcon from '@lucide/svelte/icons/mic';
 	import type { Input } from '@epicenter/recorder/native';
 	import { createQuery } from '@tanstack/svelte-query';

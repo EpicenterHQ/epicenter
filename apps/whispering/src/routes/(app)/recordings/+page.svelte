@@ -18,8 +18,8 @@
 	opens, Space plays, ⌘C copies, Escape closes.
 -->
 <script lang="ts">
-	import { Button, IconButton, Input, Spinner, State, confirm } from '@epicenter/ui';
-	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
+	import { Button, IconButton, Input, List, ListLabel, Spinner, State, confirm, useKeyboard } from '@epicenter/ui';
+	import { copyText, toastOnError } from '#lib/feedback.ts';
 	import ClipboardIcon from '@lucide/svelte/icons/clipboard';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
@@ -28,7 +28,6 @@
 	import { convertFileSrc } from '@tauri-apps/api/core';
 	import { appLocalDataDir, join } from '@tauri-apps/api/path';
 	import { tick, untrack } from 'svelte';
-	import { SvelteSet } from 'svelte/reactivity';
 	import { toast } from 'svelte-sonner';
 	import { runMutation } from 'wellcrafted/query';
 	import { goto } from '$app/navigation';
@@ -50,8 +49,10 @@
 	const all = $derived(list.data ?? []);
 
 	let search = $state('');
-	let selecting = $state(false);
-	const selected = new SvelteSet<string>();
+	let rows = $state<List>();
+	// No set outside Select mode. Inside it the list replaces the set after each tick.
+	let selected = $state.raw<ReadonlySet<string>>();
+	const selecting = $derived(selected !== undefined);
 	/** The row the keys act on; clicking a row makes it this one. */
 	let activeId = $state<string>();
 	/** The recording that is open. */
@@ -75,7 +76,8 @@
 		}
 		return out;
 	});
-	const ticked = $derived(found.filter((r) => selected.has(r.id)));
+	const ticked = $derived(selected?.size ? found.filter((r) => selected?.has(r.id)) : []);
+	const transcripts = $derived(ticked.map(r => r.text).filter(Boolean));
 	/** The recordings Home shows, whose rows move there and back on a change of page. */
 	const newest = $derived(new Set(all.slice(-3).map((r) => r.id)));
 	/** Looked up in the whole list, so a narrower search leaves it open. */
@@ -83,15 +85,24 @@
 	const wide = $derived(width >= PANEL_FROM);
 	/** Whether the open recording covers the page, which then takes no keys or clicks. */
 	const covered = $derived(opened !== undefined && !wide);
-	/** The row in the tab order: the active one, else the first. */
-	const focusId = $derived(activeId ?? found[0]?.id);
-
-	function rowButton(id: string) {
-		return document.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`);
+	// Follow the keyboard cursor in the reader, except when picking rows for a bulk action.
+	function move(id: string | undefined) {
+		activeId = id;
+		if (id && openId && !selecting) openId = id;
 	}
 
-	/** Draw the recording `id`, put the keys on it and scroll to it, opening it if asked. */
-	async function reveal(id: string, open = false) {
+	function press(id: string) {
+		if (!selected) {
+			openId = id;
+			return;
+		}
+		const next = new Set(selected);
+		if (!next.delete(id)) next.add(id);
+		selected = next;
+	}
+
+	/** Draw the recording `id`, put the keys on it and open it. */
+	async function reveal(id: string) {
 		let index = found.findIndex((r) => r.id === id);
 		if (index === -1 && all.some((r) => r.id === id)) {
 			search = '';
@@ -100,25 +111,23 @@
 		if (index === -1) return;
 		if (index >= limit) limit = Math.ceil((index + 1) / STEP) * STEP;
 		activeId = id;
-		if (open) openId = id;
+		openId = id;
 		await tick();
-		const row = rowButton(id);
-		row?.scrollIntoView({ block: 'nearest' });
-		row?.focus({ preventScroll: true });
+		rows?.focusRow(id);
 	}
 
 	/** Close the open recording, and give the keys back to its row. */
 	async function close() {
 		openId = undefined;
 		await tick();
-		if (activeId) rowButton(activeId)?.focus({ preventScroll: true });
+		if (activeId) rows?.focusRow(activeId);
 	}
 
 	// `?id=` from the pill or Home opens that recording once the list is here, then leaves the address.
 	$effect(() => {
 		const id = page.url.searchParams.get('id');
 		if (!id || !list.data) return;
-		untrack(() => reveal(id, true));
+		untrack(() => reveal(id));
 		void goto('/recordings', { replace: true, reset: false });
 	});
 
@@ -199,17 +208,10 @@
 		});
 	}
 
-	async function copy(text: string, what: string) {
-		await navigator.clipboard.writeText(text).then(
-			() => toast.success(`${what} copied`),
-			(error: Error) => toast.error('Could not copy', { description: error.message }),
-		);
-	}
-
 	/** Transcribe `targets` again, asking first when it would replace text a person may have edited. */
 	async function transcribe(targets: Listed[]) {
 		const go = async () => {
-			selected.clear();
+			if (selected) selected = new Set();
 			for (const r of targets) {
 				const asked = await runMutation(queryClient, recordingsMutations.transcribe, { id: r.id });
 				if (asked.error) toastOnError(asked, 'Could not transcribe the recording again');
@@ -238,40 +240,41 @@
 		});
 		if (!yes) return;
 		// Rust refuses one being transcribed (`worker.rs`), and its answer is the toast.
-		selected.clear();
+		if (selected) selected = new Set();
 		for (const r of targets) {
 			const deleted = await runMutation(queryClient, recordingsMutations.delete, { id: r.id });
 			if (deleted.error) toastOnError(deleted, 'Could not delete the recording');
 		}
 	}
 
+	useKeyboard({ Esc: () => void close() }, { lane: 'view', when: () => openId !== undefined });
+
 	function keydown(event: KeyboardEvent) {
+		if (event.defaultPrevented || covered) return;
 		const target = event.target instanceof Element ? event.target : undefined;
-		// Keys typed into a field, or meant for a menu or a dialog, are theirs.
-		if (target?.closest('input, textarea, [role=menu], [role=dialog], [role=alertdialog]')) return;
-		if (event.key === 'Escape' && openId !== undefined) {
-			event.preventDefault();
-			void close();
+		if (target?.closest('input, textarea, dialog, [role=menu], [role=dialog], [role=alertdialog], a, button:not([data-recording])')) return;
+		// The list handles movement and Enter on a focused row. A mouse click
+		// can leave focus on the window, especially in the native webview.
+		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+			const id = rows?.rowAt(!activeId ? 'first' : event.key === 'ArrowDown' ? 'next' : 'previous');
+			if (id) {
+				event.preventDefault();
+				rows?.focusRow(id);
+			}
 			return;
 		}
-		// A button or link other than a row's keeps its own keys, and so does a covered list.
-		if (covered || target?.closest('button:not([data-row]), a')) return;
-		const index = found.findIndex((r) => r.id === activeId);
-		const active = found[index];
-		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+		if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'c') return;
+		const active = found.find(r => r.id === activeId);
+		if (!active) return;
+		if (event.key === 'Enter' && !target?.closest('button')) {
 			event.preventDefault();
-			const next = index === -1 ? found[0] : found[index + (event.key === 'ArrowDown' ? 1 : -1)];
-			if (next) void reveal(next.id, openId !== undefined);
-		} else if (event.key === 'Enter' && active && !selecting) {
-			event.preventDefault();
-			openId = active.id;
-		} else if (event.key === ' ' && active) {
-			// Space plays, where the focused row's button would open it.
+			press(active.id);
+		} else if (event.key === ' ') {
 			event.preventDefault();
 			if (active.audio) void play(active.id);
-		} else if (event.key === 'c' && (event.metaKey || event.ctrlKey) && active?.text && !window.getSelection()?.toString()) {
+		} else if (event.key === 'c' && (event.metaKey || event.ctrlKey) && active.text && !window.getSelection()?.toString()) {
 			event.preventDefault();
-			void copy(active.text, 'Transcript');
+			void copyText(active.text);
 		}
 	}
 
@@ -304,8 +307,8 @@
 			{#if selecting}
 				<span class="text-sm font-medium tabular-nums">{ticked.length.toLocaleString()} selected</span>
 				<Button
-					disabled={!ticked.some((r) => r.text)}
-					onclick={() => copy(ticked.filter((r) => r.text).map((r) => r.text).join('\n\n'), `${ticked.length} transcripts`)}
+					disabled={!transcripts.length}
+					onclick={() => copyText(transcripts.join('\n\n'), transcripts.length === 1 ? 'Transcript' : `${transcripts.length} transcripts`)}
 				>
 					<ClipboardIcon /> Copy
 				</Button>
@@ -313,16 +316,7 @@
 					<RotateCwIcon /> Transcribe again
 				</Button>
 				<Button disabled={ticked.length === 0} onclick={() => remove(ticked)}><Trash2Icon /> Delete</Button>
-				<Button
-					variant="plain"
-					class="ms-auto"
-					onclick={() => {
-						selecting = false;
-						selected.clear();
-					}}
-				>
-					Done
-				</Button>
+				<Button variant="plain" class="ms-auto" onclick={() => (selected = undefined)}>Done</Button>
 			{:else}
 				<Input
 					type="search"
@@ -338,53 +332,52 @@
 				<IconButton label="Show in Finder" class="ms-auto hidden @2xl/page:inline-flex" onclick={showInFinder}>
 					<FolderOpenIcon />
 				</IconButton>
-				<Button onclick={() => (selecting = true)}>Select</Button>
+				<Button onclick={() => (selected = new Set())}>Select</Button>
 			{/if}
 		</div>
 
 		<div class="flex min-h-0 flex-1">
-			<!-- The list is its rows' container: in a narrow one the time is smaller and the words take two lines. -->
-			<div class="@container min-h-0 flex-1 overflow-y-auto px-6 pb-6" bind:this={scroller} inert={covered}>
-				{#each drawn as day (day.label)}
-					{@const count = `${day.items.length.toLocaleString()} ${day.items.length === 1 ? 'recording' : 'recordings'}`}
-					<section aria-label={day.label}>
-						<div class="sticky top-0 z-10 flex h-10 items-center gap-2 border-b bg-background ps-2 text-sm">
-							<h2 class="font-medium">{day.label}</h2>
-							<span class="text-muted-foreground tabular-nums">{day.items.length.toLocaleString()}</span>
-							<div class="ms-auto flex w-8 shrink-0 justify-center">
+			<div
+				class="min-h-0 min-w-0 flex-1 overflow-y-auto scroll-pt-10 px-6 pb-6 [--list-title:4.5rem]
+					[&_.list-label]:sticky [&_.list-label]:top-0 [&_.list-label]:z-10 [&_.list-label]:bg-background"
+				bind:this={scroller}
+				inert={covered}
+			>
+				<List
+					bind:this={rows}
+					label="Recordings"
+					variant="table"
+					narrow="wrap"
+					bind:cursor={() => activeId, move}
+					bind:ticked={selected}
+				>
+					{#each drawn as day (day.label)}
+						{@const count = day.items.length}
+						<ListLabel {count}>
+							{day.label}
+							{#snippet action()}
 								<IconButton
-									label="Delete {count} from {day.label}"
-									class="relative size-7 text-muted-foreground/60 after:absolute after:-inset-2 after:content-[''] hover:text-destructive"
+									label="Delete {count.toLocaleString()} {count === 1 ? 'recording' : 'recordings'} from {day.label}"
+									class="text-muted-foreground hover:text-destructive"
 									onclick={() => remove(day.items, day.label)}
 								>
 									<Trash2Icon />
 								</IconButton>
-							</div>
-						</div>
+							{/snippet}
+						</ListLabel>
 						{#each day.rows as r (r.id)}
 							<ListRow
 								recording={r}
 								{search}
-								tabbable={r.id === focusId}
-								active={r.id === activeId && openId === undefined}
 								opened={r.id === openId}
 								{selecting}
-								selected={selected.has(r.id)}
 								travel={newest.has(r.id)}
-								onopen={() => {
-									activeId = r.id;
-									openId = r.id;
-								}}
-								ontoggle={() => {
-									activeId = r.id;
-									if (selected.has(r.id)) selected.delete(r.id);
-									else selected.add(r.id);
-								}}
+								onopen={() => press(r.id)}
 								ontranscribe={() => transcribe([r])}
 							/>
 						{/each}
-					</section>
-				{/each}
+					{/each}
+				</List>
 				{#if found.length > limit}
 					{#key limit}<div class="h-px" {@attach more}></div>{/key}
 				{/if}

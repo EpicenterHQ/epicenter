@@ -8,7 +8,7 @@
 -->
 <script lang="ts">
 	import { Button, Input } from '@epicenter/ui';
-	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
+	import { toastOnError } from '#lib/feedback.ts';
 	import { toast } from 'svelte-sonner';
 	import { originOf, PRESETS } from '#lib/transcription-server.ts';
 	import { createQuery } from '@tanstack/svelte-query';
