@@ -81,6 +81,8 @@
 		"typecheck": "bun run scripts/typecheck.ts",
 		"test": "bun run scripts/test.ts",
 		"test:rust": "mkdir -p apps/whispering/build && cargo test --workspace",
+		"check:pack": "bun run scripts/check-pack.ts",
+		"check:landing": "bun run scripts/check-landing.ts",
 		"check:doc-paths": "bun run scripts/check-doc-paths.ts",
 		"check:boot-purity": "bun run scripts/check-boot-purity.ts",
 		"check:catalog-pins": "bun run scripts/check-catalog-pins.ts",
