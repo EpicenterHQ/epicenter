@@ -58,7 +58,7 @@ recordings/<id>.md      the note: the transcribed text as the body; front matter
 recordings/<id>.webm    the recording's audio
 Kept/epicenter.ts       the local Dictations collection
 Kept/data/dictations/<id>.md    one passage you saved
-Kept/.epicenter/dictations.sqlite    write lock, deleted IDs, connection and delivery state
+Kept/.epicenter/dictations.sqlite    write lock, deleted IDs, connection and receipts
 working/                audio that is not finished yet: <id>.recording.webm while
                         the microphone records it, then <id>.webm while the worker
                         has it; a note is never here
@@ -140,8 +140,8 @@ In **Settings → Epicenter**, connect one existing home. In **History →
 Saved text**, open a passage, choose **Send a copy…**, check the full text
 and address, then confirm. The home receives the saved ID, words and
 optional recording time. To send fewer words, save a selection first.
-Each side keeps its own edits. Removing a local passage cancels further
-retries and leaves any delivered copy alone.
+Each side keeps its own edits. Deleting a local passage leaves any
+delivered copy alone.
 
 The preview requires the [Dictations receiver](scripts/dictations-outbox.ts).
 For a trial, use a separate disposable folder with sample data. Import
@@ -153,16 +153,21 @@ Debug builds also accept `http://127.0.0.1:PORT` for testing. Use only
 your own private network. Access relies on that network. Anyone who can
 reach the home can read its copies.
 
-**Queued** means Whispering saved the approval locally. **Delivery
-unconfirmed** means a request may already have reached the home. Choose
-**Retry… → Check and retry** to check for a receipt first. Retry is
-manual, including after a restart. The outbox stores the approved version
-as a digest. If you change the local text, Whispering refuses to send
-the new words under the earlier approval. **Earlier version sent** refers
-to an older copy. Use **Save as new copy…** for another submission.
-Disconnecting keeps the outbox. Once a delivery exists, a new link
-must identify the same home. Keep the home's receipt database with its
-records when moving it.
+**Send a copy** makes one attempt. If Epicenter is offline, the passage
+stays saved here. Reconnecting or reopening Whispering sends nothing.
+Choose **Send a copy…** again when you want to try.
+
+A lost reply can leave delivery uncertain. Each send verifies the home
+and checks for a receipt under the original passage ID before sending
+the words. A matching receipt confirms the earlier send, even if someone
+has since edited or deleted the copy at home. **Earlier version sent**
+means the local passage has changed since that send. Save a new copy
+to send the revised words separately.
+
+Keep the home's receipt database with its records when moving it.
+The previous preview's confirmed copies retain their checkmarks.
+Any previously queued passages stay local unless you choose to send
+them again. Check Epicenter if a previous attempt may have arrived.
 
 ## Code layout
 
@@ -311,15 +316,12 @@ another opportunity to release the wrong build.
   have independent IDs so retention can delete audio and transcripts
   without touching saved text. Rust and Core serialize edits with the
   same SQLite write lock and retain deleted IDs to prevent recreation.
-- **Only explicit approval starts delivery.** Using Save to send would
-  disclose words the person chose to keep locally. A submission uses the
-  passage ID and a digest of its words and recording time. Verify the
-  configured home before sharing the ID, check its receipt, then reread
-  the approved version before sending. Record an attempted delivery
-  before posting so a crash leaves an honest status. A receipt survives
-  later edits and deletion at home. Retrying must never restore a copy
-  the person removed or overwrite their corrections.
-
+- **Send a copy makes one attempt.** Save already protects the words
+  offline. Sending them later without another press would make a failed
+  send misleading. Verify the destination before sharing the ID, check
+  the receipt, then reread the approved version before posting. Preserve
+  confirmed receipts so a lost reply cannot cause a later send to
+  overwrite an edit or restore a deleted copy.
 - **A recording is a note and its audio, joined by id, with its time in the
   id.** The audio is made with the recording and deleted with it. Refused: a
   `recordedAt` field in the note, which a crash before the note is written

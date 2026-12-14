@@ -91,8 +91,6 @@ export const dictationsMutations = resultMutations(['dictations'], {
 		version: string;
 		link: string;
 	}) => said(commands.dictationSend(id, version, link)),
-	cancel: ({ id, version }: { id: string; version: string }) =>
-		said(commands.dictationCancel(id, version)),
 	keep: ({ body, at }: { body: string; at: number | null }) =>
 		said(
 			commands.dictationKeep(

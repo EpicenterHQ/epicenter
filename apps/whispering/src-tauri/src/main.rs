@@ -222,7 +222,6 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             files::recordings_size::<tauri::Wry>,
             files::files_reveal::<tauri::Wry>,
             kept::delivery::dictation_connect::<tauri::Wry>,
-            kept::delivery::dictation_cancel::<tauri::Wry>,
             kept::delivery::dictation_send::<tauri::Wry>,
             kept::delivery::dictation_destination::<tauri::Wry>,
             kept::dictations_list::<tauri::Wry>,

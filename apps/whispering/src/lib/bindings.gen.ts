@@ -17,7 +17,6 @@ export const commands = {
 	filesReveal: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("files_reveal", undefined, options)),
 	/**  Settings verifies a home without disclosing anything about the local collection. */
 	dictationConnect: (link: string | null, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("dictation_connect", { link }, options)),
-	dictationCancel: (id: string, version: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("dictation_cancel", { id, version }, options)),
 	dictationSend: (id: string, version: string, link: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("dictation_send", { id, version, link }, options)),
 	dictationDestination: (options?: InvokeOptions) => typedError<string | null, string>(__TAURI_INVOKE("dictation_destination", undefined, options)),
 	dictationsList: (options?: InvokeOptions) => typedError<Dictation_Serialize[], string>(__TAURI_INVOKE("dictations_list", undefined, options)),
@@ -128,11 +127,7 @@ export const RECORDINGS_CHANGED = "recordings-changed" as const;
  */
 export type Change = { [key in string]: unknown };
 
-export type Delivery = Delivery_Serialize | Delivery_Deserialize;
-
-export type Delivery_Deserialize = { kind: "unavailable" } | { kind: "pending"; version: string; attempted: boolean; problem?: string | null } | { kind: "sent"; version: string; confirmed: number; deleted: boolean };
-
-export type Delivery_Serialize = { kind: "unavailable" } | { kind: "pending"; version: string; attempted: boolean; problem: string | null } | { kind: "sent"; version: string; confirmed: number; deleted: boolean };
+export type Delivery = { kind: "unavailable" } | { kind: "sent"; version: string; confirmed: number; deleted: boolean };
 
 export type Dictation = Dictation_Serialize | Dictation_Deserialize;
 
@@ -144,7 +139,7 @@ export type Dictation_Deserialize = {
 	recordedAt?: number | null,
 	body: string,
 	version: string,
-	delivery?: Delivery_Deserialize | null,
+	delivery?: Delivery | null,
 };
 
 export type Dictation_Serialize = {
@@ -155,7 +150,7 @@ export type Dictation_Serialize = {
 	recordedAt: number | null,
 	body: string,
 	version: string,
-	delivery: Delivery_Serialize | null,
+	delivery: Delivery | null,
 };
 
 /**

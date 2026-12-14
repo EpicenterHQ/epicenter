@@ -2,7 +2,6 @@
      or the reason it is missing, and one action that works without opening it. -->
 <script lang="ts">
 	import { IconButton, Row, Spinner } from '@epicenter/ui';
-	import ClockIcon from '@lucide/svelte/icons/clock';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import { copies } from '#lib/feedback.ts';
@@ -58,13 +57,8 @@
 		{/if}
 	{/snippet}
 	{#snippet end({ tabindex })}
-		{#if 'kept' in item && item.kept.delivery}
-			{@const state = item.kept.delivery}
-			{#if state.kind === 'sent'}
-				<span class="text-muted-foreground" role="img" aria-label={state.version === item.kept.version ? 'Sent to Epicenter' : 'Earlier version sent'}><CheckIcon class="size-4" /></span>
-			{:else}
-				<span class="text-muted-foreground" role="img" aria-label={state.kind === 'unavailable' ? 'Status unavailable' : state.attempted ? 'Delivery unconfirmed' : 'Queued'}><ClockIcon class="size-4" /></span>
-			{/if}
+		{#if 'kept' in item && item.kept.delivery?.kind === 'sent'}
+			<span class="text-muted-foreground" role="img" aria-label={item.kept.delivery.version === item.kept.version ? 'Sent to Epicenter' : 'Earlier version sent'}><CheckIcon class="size-4" /></span>
 		{/if}
 		{#if !selecting && !busy}
 			{#if item.text}

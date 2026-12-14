@@ -248,7 +248,6 @@ fn change(data: &Path, id: &str, expected: &str, body: Option<&str>) -> Result<(
     let Some(body) = body else {
         // Commit the marker first. A crash can leave a file to recover by
         // hand, but no retry can create this id a second time.
-        delivery::cancel(&db, id, None)?;
         db.execute("INSERT INTO retired(id) VALUES (?)", [id])
             .map_err(|e| e.to_string())?;
         db.execute_batch("COMMIT").map_err(|e| e.to_string())?;

@@ -7,18 +7,17 @@
 	import { toast } from 'svelte-sonner';
 	import type { Dictation } from '#lib/bindings.gen.ts';
 	import { dictationsMutations, dictationsQueries, queryClient } from '#lib/queries.ts';
-	import { sectionHref } from '#lib/settings-sections.ts';
+	import { onDestroy } from 'svelte';
 	import type { Draft } from '../DictationEditor.svelte';
 
 	let { item, onedit }: { item: Dictation; onedit: (draft: Draft) => void } = $props();
 	const status = $derived(item.delivery);
 	const home = createQuery(() => dictationsQueries.destination());
-	const changed = $derived(status && status.kind !== 'unavailable' && status.version !== item.version);
+	const changed = $derived(status?.kind === 'sent' && status.version !== item.version);
 	let open = $state(false);
 	let busy = $state(false);
 	let failure = $state('');
 	let link = $state('');
-	const queued = $derived(status?.kind === 'pending' && !status.attempted);
 	const address = $derived(link.trim().split('/#')[0]);
 	const canSend = $derived(/^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z-[a-z0-9]{8}$/.test(item.id));
 
@@ -38,7 +37,7 @@
 				id: item.id, version: item.version, link: link.trim(),
 			});
 			if (error) {
-				failure = error.message;
+				failure = error.message + ' Your saved text stays on this device.';
 				if (!open) toast.error(failure);
 				return;
 			}
@@ -48,16 +47,8 @@
 		}
 	}
 
-	async function cancel() {
-		if (busy || status?.kind !== 'pending') return;
-		busy = true;
-		try {
-			const { error } = await runMutation(queryClient, dictationsMutations.cancel, { id: item.id, version: status.version });
-			if (error) toast.error(error.message);
-		} finally {
-			busy = false;
-		}
-	}
+	// A send can finish after the reader has closed. Surface any failure in a toast.
+	onDestroy(() => { open = false; });
 </script>
 
 {#if open}
@@ -79,11 +70,11 @@
 		{#if item.recordedAt != null}<p class="text-muted-foreground">Recorded {new Date(item.recordedAt).toLocaleString()}</p>{/if}
 		{#if link !== home.data}<p role="alert">The destination changed. Close this preview and review the new address.</p>{/if}
 		{#if failure}
-			<p role="alert" class="text-destructive">{#if status?.kind === 'pending'}{queued ? 'Queued.' : 'Delivery unconfirmed.'} This passage is in your outbox. {/if}{failure}</p>
+			<p role="alert" class="text-destructive">{failure}</p>
 		{/if}
 		<div class="flex flex-wrap justify-end gap-2">
-			<Button type="button" variant="plain" disabled={busy} onclick={() => (open = false)}>{status?.kind === 'pending' ? 'Close' : 'Cancel'}</Button>
-			<Button type="submit" variant="primary" pending={busy} disabled={link !== home.data || busy || changed}>{status?.kind === 'pending' ? 'Check and retry' : 'Send a copy'}</Button>
+			<Button type="button" variant="plain" disabled={busy} onclick={() => (open = false)}>{failure ? 'Close' : 'Cancel'}</Button>
+			<Button type="submit" variant="primary" pending={busy} disabled={link !== home.data || busy || changed}>Send a copy</Button>
 		</div>
 	</form>
 {:else}
@@ -96,18 +87,6 @@
 			{#if changed}<p>Your edits are local. Save a new copy to send them separately.</p>{/if}
 		{:else if status?.kind === 'unavailable'}
 			<p role="alert">Couldn’t read delivery status. Reopen History before sending.</p>
-		{:else if status?.kind === 'pending'}
-			<p class="font-medium text-foreground">{changed ? 'Text changed since approval' : queued ? 'Queued' : 'Delivery unconfirmed'}</p>
-			<p>{changed ? (queued ? 'The queued words changed. Remove this entry before sending the edited text.' : 'The earlier version may have arrived. Check Epicenter before sending a new copy.') : status.problem ?? 'Check the receipt or retry this passage.'}</p>
-			<div class="flex flex-wrap gap-2">
-				{#if !home.data}
-					<Button href={sectionHref('epicenter')}>Reconnect in Settings</Button>
-				{:else if !changed}
-					<Button disabled={busy} onclick={review}>Retry…</Button>
-				{/if}
-				<Button variant="plain" disabled={busy} onclick={cancel}>Remove from outbox</Button>
-			</div>
-			<p class="text-xs">Removing it won’t recall a copy already sent.</p>
 		{:else if home.data && canSend && item.body.trim()}
 			<Button variant="plain" class="-ms-2.5 text-foreground" disabled={busy || home.isPending} onclick={review}><SendIcon /> Send a copy…</Button>
 		{/if}

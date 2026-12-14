@@ -56,7 +56,7 @@
 			<p class="text-sm text-muted-foreground">
 				{#if deleting}
 					This deletes the local copy. The recording stays unchanged.
-					{#if saved?.delivery}Any pending retry is removed. A copy already sent to Epicenter stays there.{/if}
+					{#if saved?.delivery}A copy already sent to Epicenter stays there.{/if}
 				{:else if saved}
 					Editing this text leaves the recording unchanged.
 					{#if saved?.delivery}Changes stay on this device.{/if}

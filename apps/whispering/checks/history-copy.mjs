@@ -20,7 +20,10 @@ try {
 				{ id: 'b', at: 1000, audio: true, note, text: 'Checked transcript' },
 				{ id: 'a', at: 2000, audio: true, note, text: 'Open transcript' },
 			],
-			dictations_list: [],
+			dictations_list: [{
+				id: '2026-12-14T09-12-00-001Z-12345678', at: 3000,
+				body: 'Only these words.', version: 'approved', delivery: null,
+			}],
 			dictation_destination: 'https://studio.example.ts.net/#e22d015a-cf87-49a3-ae38-76012e0fd750',
 			settings_read: {}, needs_list: [], microphone_read: { kind: 'idle' },
 			'plugin:event|listen': 1,
@@ -33,7 +36,10 @@ try {
 					window.saved.push(args);
 					return 'saved-1';
 				}
-				if (name === 'dictation_send') window.sent.push(args);
+				if (name === 'dictation_send') {
+					window.sent.push(args);
+					throw 'Couldn’t reach Epicenter. Check your connection and your Epicenter link.';
+				}
 				return answers[name] ?? null;
 			},
 			transformCallback: () => 1, convertFileSrc: () => '',
@@ -84,6 +90,21 @@ try {
 	await page.keyboard.press('ControlOrMeta+k');
 	await page.getByRole('dialog').getByRole('button', { name: copy }).click();
 	assert.deepEqual(await page.evaluate(() => window.writes), Array(3).fill('Checked transcript'));
+
+	await page.goto('https://app.test/recordings?kept');
+	await page.getByText('Only these words.', { exact: true }).click();
+	const review = page.getByRole('button', { name: 'Send a copy…', exact: true });
+	await review.click();
+	assert.deepEqual(await page.evaluate(() => window.sent), []);
+	await page.getByRole('button', { name: 'Send a copy', exact: true }).click();
+	await page.getByRole('alert').filter({ hasText: 'Couldn’t reach Epicenter' }).waitFor();
+	await page.getByRole('button', { name: 'Close', exact: true }).click();
+	await review.waitFor();
+	assert.equal(await page.getByText(/Queued|Retry|outbox/i).count(), 0);
+	assert.deepEqual(await page.evaluate(() => window.sent), [{
+		id: '2026-12-14T09-12-00-001Z-12345678', version: 'approved',
+		link: 'https://studio.example.ts.net/#e22d015a-cf87-49a3-ae38-76012e0fd750',
+	}]);
 } finally {
 	await browser.close();
 }

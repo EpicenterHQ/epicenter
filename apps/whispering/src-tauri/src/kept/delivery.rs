@@ -1,4 +1,4 @@
-//! One explicit delivery per Saved text ID. No retry loop scans other approvals.
+//! Send once on confirmation. Only a verified receipt is saved locally.
 //! The page supplies a version, never the bytes that go on the wire.
 use super::{init, parse, retired, writer, COLLECTION};
 use crate::{files, recordings, servers, worker};
@@ -12,11 +12,6 @@ use tauri::{AppHandle, Runtime};
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Delivery {
     Unavailable,
-    Pending {
-        version: String,
-        attempted: bool,
-        problem: Option<String>,
-    },
     Sent {
         version: String,
         confirmed: i64,
@@ -32,32 +27,42 @@ pub fn digest(body: &str, at: Option<&str>) -> String {
         .collect()
 }
 
+// Preserve confirmed copies from the earlier preview. Never treat an old
+// approval as a request to send, or let it bind this device to a home.
+fn ensure_receipts(db: &Connection) -> rusqlite::Result<()> {
+    if db.table_exists(None, "sent_copies")? {
+        return Ok(());
+    }
+    db.execute_batch(
+        "CREATE TABLE sent_copies(
+        id TEXT PRIMARY KEY, homeId TEXT NOT NULL, digest TEXT NOT NULL,
+        confirmed INTEGER NOT NULL, deleted INTEGER NOT NULL)",
+    )?;
+    if db.table_exists(None, "outbox")? {
+        db.execute_batch(
+            "INSERT INTO sent_copies
+            SELECT id,homeId,digest,confirmed,problem IS NOT NULL
+            FROM outbox WHERE confirmed IS NOT NULL",
+        )?;
+    }
+    Ok(())
+}
+
 pub fn list(db: &Connection) -> rusqlite::Result<HashMap<String, Delivery>> {
-    if !db.table_exists(None, "outbox")? {
+    if !db.table_exists(None, "sent_copies")? && !db.table_exists(None, "outbox")? {
         return Ok(HashMap::new());
     }
-    // Older previews did not track whether the request left the device.
-    let mut query = db.prepare(if db.column_exists(None, "outbox", "attempted")? {
-        "SELECT id,digest,confirmed,problem,attempted FROM outbox"
-    } else {
-        "SELECT id,digest,confirmed,problem,1 FROM outbox"
-    })?;
+    ensure_receipts(db)?;
+    let mut query = db.prepare("SELECT id,digest,confirmed,deleted FROM sent_copies")?;
     let entries = query.query_map([], |row| {
-        let version = row.get(1)?;
-        let problem: Option<String> = row.get(3)?;
-        let state = match row.get(2)? {
-            Some(confirmed) => Delivery::Sent {
-                version,
-                confirmed,
-                deleted: problem.is_some(),
+        Ok((
+            row.get(0)?,
+            Delivery::Sent {
+                version: row.get(1)?,
+                confirmed: row.get(2)?,
+                deleted: row.get(3)?,
             },
-            None => Delivery::Pending {
-                version,
-                problem,
-                attempted: row.get(4)?,
-            },
-        };
-        Ok((row.get(0)?, state))
+        ))
     })?;
     entries.collect()
 }
@@ -86,32 +91,7 @@ pub async fn dictation_destination<R: Runtime>(
     files::in_data(app, |data| destination(&writer(&init(data)?)?)).await
 }
 
-pub fn cancel(db: &Connection, id: &str, version: Option<&str>) -> Result<(), String> {
-    if db.table_exists(None, "outbox").map_err(|e| e.to_string())? {
-        db.execute(
-            "DELETE FROM outbox WHERE id=?1 AND (?2 IS NULL OR digest=?2) AND confirmed IS NULL",
-            params![id, version],
-        )
-        .map_err(|e| e.to_string())?;
-    }
-    Ok(())
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn dictation_cancel<R: Runtime>(
-    app: AppHandle<R>,
-    id: String,
-    version: String,
-) -> Result<(), String> {
-    files::in_data(app, move |data| {
-        let db = writer(&init(data)?)?;
-        cancel(&db, &id, Some(&version))?;
-        db.execute_batch("COMMIT").map_err(|e| e.to_string())
-    })
-    .await
-}
-
+#[derive(Clone)]
 struct Request {
     id: String,
     version: String,
@@ -123,7 +103,8 @@ const INVALID: &str = "Paste the complete link from your home’s Dictations act
 const CHANGED: &str = "Saved text changed or disappeared. Reopen it to review the current copy.";
 const CONFLICT: &str =
     "This ID is already in use or was deleted at home. Check Epicenter before saving a new copy.";
-const UNKNOWN: &str = "Check your connection and your home’s link, then retry.";
+const UNKNOWN: &str = "Couldn’t reach Epicenter. Check your connection and your Epicenter link.";
+const UNCERTAIN: &str = "Couldn’t confirm delivery. The copy may have arrived. Sending again will check for a receipt first.";
 
 fn parse_link(link: &str) -> Result<(String, String), String> {
     let url = reqwest::Url::parse(link.trim()).map_err(|_| INVALID)?;
@@ -202,14 +183,14 @@ fn configure(data: &Path, link: Option<(String, String)>) -> Result<(), String> 
     )
     .map_err(|e| e.to_string())?;
     if let Some((origin, home)) = link {
-        if db.table_exists(None, "outbox").map_err(|e| e.to_string())?
-            && db
-                .query_row(
-                    "SELECT EXISTS(SELECT 1 FROM outbox WHERE homeId<>?1)",
-                    [&home],
-                    |r| r.get::<_, bool>(0),
-                )
-                .map_err(|e| e.to_string())?
+        ensure_receipts(&db).map_err(|e| e.to_string())?;
+        if db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sent_copies WHERE homeId<>?1)",
+                [&home],
+                |r| r.get::<_, bool>(0),
+            )
+            .map_err(|e| e.to_string())?
         {
             return Err(
                 "Your deliveries belong to another Epicenter. Reconnect the same home.".into(),
@@ -276,15 +257,6 @@ impl Request {
         })
     }
 
-    fn pending(&self, db: &Connection) -> Result<(), String> {
-        db.query_row(
-            "SELECT 1 FROM outbox WHERE id=? AND homeId=? AND digest=? AND confirmed IS NULL",
-            params![self.id, self.home, self.version],
-            |_| Ok(()),
-        )
-        .map_err(|_| "This delivery is no longer pending.".into())
-    }
-
     fn passage(&self, home: &Path, db: &Connection) -> Result<Value, String> {
         let path = home.join(COLLECTION).join(format!("{}.md", self.id));
         if retired(db, &self.id)? || !fs::symlink_metadata(&path).is_ok_and(|m| m.is_file()) {
@@ -310,54 +282,17 @@ impl Request {
         Ok(())
     }
 
-    fn queue(&self, data: &Path) -> Result<(), String> {
-        let home = init(data)?;
-        let db = writer(&home)?;
-        self.check_destination(&db)?;
-        self.passage(&home, &db)?;
-        db.execute_batch(
-            "CREATE TABLE IF NOT EXISTS outbox(
-            id TEXT PRIMARY KEY, homeId TEXT NOT NULL, digest TEXT NOT NULL,
-            queued INTEGER NOT NULL, confirmed INTEGER, problem TEXT, attempted INTEGER NOT NULL);",
-        )
-        .map_err(|e| e.to_string())?;
-        if !db
-            .column_exists(None, "outbox", "attempted")
-            .map_err(|e| e.to_string())?
-        {
-            db.execute_batch("ALTER TABLE outbox ADD COLUMN attempted INTEGER NOT NULL DEFAULT 1")
-                .map_err(|e| e.to_string())?;
-        }
-        let changed = db
-            .execute(
-                "INSERT INTO outbox(id,homeId,digest,queued,attempted) VALUES (?1,?2,?3,?4,0)
-            ON CONFLICT(id) DO UPDATE SET problem=NULL WHERE homeId=?2 AND digest=?3 AND confirmed IS NULL",
-                params![self.id, self.home, self.version, worker::now_ms()],
-            )
-            .map_err(|e| e.to_string())?;
-        if changed != 1 {
-            return Err("A version of this passage was already queued. Save a new copy to send different text.".into());
-        }
-        db.execute_batch("COMMIT").map_err(|e| e.to_string())
-    }
-
-    fn finish(&self, data: &Path, result: Result<bool, String>) -> Result<(), String> {
+    fn remember(&self, data: &Path, deleted: bool) -> Result<(), String> {
         let db = writer(&init(data)?)?;
-        let (confirmed, problem) = match &result {
-            Ok(deleted) => (
-                Some(worker::now_ms()),
-                deleted.then(|| "Deleted at home".to_string()),
-            ),
-            Err(reason) => (None, Some(reason.clone())),
-        };
+        self.check_destination(&db)?;
+        ensure_receipts(&db).map_err(|e| e.to_string())?;
         db.execute(
-            "UPDATE outbox SET confirmed=?,problem=?
-             WHERE id=? AND homeId=? AND digest=? AND confirmed IS NULL",
-            params![confirmed, problem, self.id, self.home, self.version],
+            "INSERT INTO sent_copies(id,homeId,digest,confirmed,deleted) VALUES (?,?,?,?,?)
+             ON CONFLICT(id) DO NOTHING",
+            params![self.id, self.home, self.version, worker::now_ms(), deleted],
         )
         .map_err(|e| e.to_string())?;
-        db.execute_batch("COMMIT").map_err(|e| e.to_string())?;
-        result.map(|_| ())
+        db.execute_batch("COMMIT").map_err(|e| e.to_string())
     }
 
     async fn call(&self, action: &str, input: Value) -> Result<Value, String> {
@@ -370,8 +305,11 @@ impl Request {
         Ok(answer)
     }
 
-    async fn deliver(self: &std::sync::Arc<Self>, data: &Path) -> Result<bool, String> {
-        // Verify the destination before sending even the timestamp in the ID.
+    async fn send(&self, data: &Path) -> Result<bool, String> {
+        let root = data.to_owned();
+        let request = self.clone();
+        files::blocking(move || request.check_destination(&writer(&init(&root)?)?)).await?;
+        // Verify the home before revealing even the timestamp in the saved ID.
         verify(&self.origin, &self.home).await?;
         let mut receipt = self
             .call("check", json!({"homeId":self.home,"id":self.id}))
@@ -380,27 +318,21 @@ impl Request {
             && receipt["deleted"] == false
             && receipt["available"] == true
         {
-            let data = data.to_owned();
+            let root = data.to_owned();
             let request = self.clone();
             let payload = files::blocking(move || {
-                let home = init(&data)?;
+                let home = init(&root)?;
                 let db = writer(&home)?;
-                request.pending(&db)?;
                 request.check_destination(&db)?;
-                let payload = request.passage(&home, &db)?;
-                // Commit before the POST. A crash after this point requires a receipt check.
-                db.execute("UPDATE outbox SET attempted=1 WHERE id=?", [&request.id])
-                    .map_err(|e| e.to_string())?;
-                db.execute_batch("COMMIT").map_err(|e| e.to_string())?;
-                Ok(payload)
+                request.passage(&home, &db)
             })
             .await?;
-            receipt = self.call("receive", payload).await?;
+            receipt = self.call("receive", payload).await.map_err(|_| UNCERTAIN)?;
         }
         if receipt["digest"] != self.version {
             return Err(CONFLICT.into());
         }
-        receipt["deleted"].as_bool().ok_or_else(|| UNKNOWN.into())
+        receipt["deleted"].as_bool().ok_or_else(|| UNCERTAIN.into())
     }
 }
 
@@ -412,11 +344,14 @@ pub async fn dictation_send<R: Runtime>(
     version: String,
     link: String,
 ) -> Result<(), String> {
-    let request = std::sync::Arc::new(Request::new(id, version, &link)?);
-    let approval = request.clone();
-    files::in_data(app.clone(), move |data| approval.queue(data)).await?;
-    let result = request.deliver(&files::data_dir(&app)?).await;
-    files::in_data(app, move |data| request.finish(data, result)).await
+    let request = Request::new(id, version, &link)?;
+    let deleted = request.send(&files::data_dir(&app)?).await?;
+    files::in_data(app, move |data| request.remember(data, deleted))
+        .await
+        .map_err(|_| {
+            "Epicenter received the copy, but Whispering couldn’t save the receipt on this device."
+                .into()
+        })
 }
 
 #[cfg(test)]
@@ -440,73 +375,53 @@ mod tests {
     }
 
     #[test]
-    fn editing_a_pending_copy_never_substitutes_new_words_and_delete_clears_it() {
+    fn editing_or_deleting_a_passage_invalidates_an_open_preview() {
         let tmp = tempdir().unwrap();
         let data = tmp.path();
         let request = approve(data, "Public.", None, "https://studio.example.ts.net");
-        request.queue(data).unwrap();
-        assert!(request.finish(data, Err(UNKNOWN.into())).is_err());
-        change(data, &request.id, "Public.", Some("Private.")).unwrap();
-        let item = saved(data).unwrap().pop().unwrap();
-        assert!(
-            matches!(item.delivery,Some(Delivery::Pending {version,problem:Some(_),attempted:false}) if version!=item.version)
-        );
-        assert!(request.queue(data).is_err());
         let home = init(data).unwrap();
+        change(data, &request.id, "Public.", Some("Private.")).unwrap();
         assert!(request.passage(&home, &writer(&home).unwrap()).is_err());
         change(data, &request.id, "Private.", None).unwrap();
-        assert!(list(&writer(&home).unwrap()).unwrap().is_empty());
+        assert!(request.passage(&home, &writer(&home).unwrap()).is_err());
     }
 
     #[test]
-    fn cancelled_and_confirmed_entries_ignore_late_failures() {
+    fn disconnect_invalidates_the_preview_and_confirmed_copies_remember_their_home() {
         let tmp = tempdir().unwrap();
         let data = tmp.path();
-        let home = init(data).unwrap();
-        let request = approve(data, "Cancel", None, "https://studio.example.ts.net");
-        request.queue(data).unwrap();
-        {
-            let db = writer(&home).unwrap();
-            cancel(&db, &request.id, Some(&request.version)).unwrap();
-            db.execute_batch("COMMIT").unwrap();
-        }
-        assert!(request.pending(&writer(&home).unwrap()).is_err());
-        assert!(request.finish(data, Err(UNKNOWN.into())).is_err());
-        assert!(list(&writer(&home).unwrap()).unwrap().is_empty());
-        request.queue(data).unwrap();
-        request.finish(data, Ok(false)).unwrap();
-        assert!(request.finish(data, Err(UNKNOWN.into())).is_err());
-        assert!(matches!(
-            saved(data).unwrap()[0].delivery,
-            Some(Delivery::Sent { .. })
-        ));
-        let mut other = approve(data, "Another", None, "https://other.example.ts.net");
-        other.home = "a0000000-0000-0000-0000-000000000000".into();
-        assert!(other.queue(data).is_err());
-    }
-
-    #[test]
-    fn a_local_save_never_queues_and_disconnect_invalidates_an_open_confirmation() {
-        let tmp = tempdir().unwrap();
-        let data = tmp.path();
-        let link = format!("https://studio.example.ts.net/#{IDENTITY}");
-        configure(data, Some(parse_link(&link).unwrap())).unwrap();
-        let id = keep(data, "Just local.", None).unwrap();
-        let item = saved(data).unwrap().pop().unwrap();
-        assert!(item.delivery.is_none());
-        let request = Request::new(id, item.version, &link).unwrap();
-        configure(data, None).unwrap();
-        assert!(request.queue(data).is_err());
+        let origin = "https://studio.example.ts.net";
+        let request = approve(data, "Just local.", None, origin);
         assert!(saved(data).unwrap()[0].delivery.is_none());
-        configure(data, Some(parse_link(&link).unwrap())).unwrap();
-        request.queue(data).unwrap();
         configure(data, None).unwrap();
-        let other = link.replace(IDENTITY, "a0000000-0000-0000-0000-000000000000");
-        assert!(configure(data, Some(parse_link(&other).unwrap())).is_err());
+        assert!(tauri::async_runtime::block_on(request.send(data))
+            .unwrap_err()
+            .contains("connection changed"));
+        configure(data, Some((origin.into(), IDENTITY.into()))).unwrap();
+        request.remember(data, false).unwrap();
+        change(data, &request.id, "Just local.", Some("Edited.")).unwrap();
+        let item = saved(data).unwrap().pop().unwrap();
+        assert!(
+            matches!(item.delivery, Some(Delivery::Sent {version,..}) if version!=item.version)
+        );
+        assert!(configure(data, Some((origin.into(), "another".into()))).is_err());
+    }
+
+    #[test]
+    fn previous_preview_only_imports_confirmed_copies() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE outbox(id,homeId,digest,confirmed,problem);
+            INSERT INTO outbox VALUES ('a','old','a',NULL,'Offline'),('b','home','b',123,NULL)",
+        )
+        .unwrap();
+        let copies = list(&db).unwrap();
+        assert_eq!(copies.len(), 1);
         assert!(matches!(
-            saved(data).unwrap()[0].delivery,
-            Some(Delivery::Pending {
-                attempted: false,
+            copies.get("b"),
+            Some(Delivery::Sent {
+                confirmed: 123,
+                deleted: false,
                 ..
             })
         ));
@@ -532,11 +447,10 @@ mod tests {
     #[cfg(all(unix, debug_assertions))]
     #[test]
     #[ignore = "requires Bun and a built @epicenter/core"]
-    fn native_outbox_and_core_agree_on_the_approved_bytes() {
+    fn offline_send_leaves_no_work_and_an_explicit_send_checks_the_receipt() {
         use std::{
             net::TcpListener,
             process::{Child, Command, Stdio},
-            sync::Arc,
         };
         struct Server(Child);
         impl Drop for Server {
@@ -570,14 +484,20 @@ mod tests {
             .port();
         let origin = format!("http://127.0.0.1:{port}");
         let words = "---\r\n姓名 👋\t\u{1}\n\n";
-        let req = Arc::new(approve(
+        let req = approve(
             data,
             words,
             Some("2026-12-14T09:12:00.123456+01:00"),
             &origin,
-        ));
-        req.queue(data).unwrap();
-        assert!(tauri::async_runtime::block_on(req.deliver(data)).is_err());
+        );
+        assert!(tauri::async_runtime::block_on(req.send(data)).is_err());
+        let item = saved(data).unwrap().pop().unwrap();
+        assert_eq!(item.body, words);
+        assert!(item.delivery.is_none());
+        assert!(!writer(&init(data).unwrap())
+            .unwrap()
+            .table_exists(None, "outbox")
+            .unwrap());
         let mut server = Server(
             Command::new("bun")
                 .current_dir(&home)
@@ -595,26 +515,17 @@ mod tests {
             assert!(server.0.try_wait().unwrap().is_none());
             std::thread::sleep(Duration::from_millis(30));
         }
-        assert_eq!(tauri::async_runtime::block_on(req.deliver(data)), Ok(false));
-        assert!(matches!(
-            saved(data).unwrap()[0].delivery,
-            Some(Delivery::Pending {
-                attempted: true,
-                ..
-            })
-        ));
+        assert_eq!(tauri::async_runtime::block_on(req.send(data)), Ok(false));
         let file = home.join(COLLECTION).join(format!("{}.md", req.id));
         assert!(fs::read_to_string(&file).unwrap().ends_with(words));
         // The first reply never reached local storage. A retry must consult the receipt.
         fs::write(&file, "Corrected at home.").unwrap();
-        let result = tauri::async_runtime::block_on(req.deliver(data));
-        req.finish(data, result).unwrap();
+        let deleted = tauri::async_runtime::block_on(req.send(data)).unwrap();
+        req.remember(data, deleted).unwrap();
         assert_eq!(fs::read_to_string(file).unwrap(), "Corrected at home.");
-        let next = Arc::new(approve(data, words, None, &origin));
-        next.queue(data).unwrap();
-        assert_eq!(
-            tauri::async_runtime::block_on(next.deliver(data)),
-            Ok(false)
-        );
+        assert!(matches!(
+            saved(data).unwrap()[0].delivery,
+            Some(Delivery::Sent { .. })
+        ));
     }
 }

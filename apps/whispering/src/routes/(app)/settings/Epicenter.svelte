@@ -37,7 +37,7 @@
 			<p>Checking settings…</p>
 		{:else if home.data && !changing}
 			<p class="font-medium wrap-anywhere">{home.data.split('/#')[0]}</p>
-			<p class="text-muted-foreground">Disconnecting keeps saved text, pending deliveries and copies already sent.</p>
+			<p class="text-muted-foreground">Disconnecting keeps saved text and copies already sent.</p>
 			<div class="flex flex-wrap gap-(--control-gap)">
 				<Button disabled={pending} onclick={() => { changing = true; problem = ''; }}>Change link</Button>
 				<Button variant="plain" disabled={pending} onclick={() => connect(null)}>Disconnect</Button>
