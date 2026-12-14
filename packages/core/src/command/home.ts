@@ -20,8 +20,11 @@ export function isPort(value: unknown): value is number {
 	);
 }
 
-/** Walk to the nearest entry point or legacy marker, stopping at this Git root. */
-export function findHome(start = process.cwd()): Result<Home, NotStarted> {
+/** Walk to the nearest epicenter.ts, stopping at this Git root. */
+export function findHome(
+	start = process.cwd(),
+	port = 4747,
+): Result<Home, NotStarted> {
 	let folder = realpathSync(start);
 	for (;;) {
 		const file = join(folder, 'package.json');
@@ -30,29 +33,24 @@ export function findHome(start = process.cwd()): Result<Home, NotStarted> {
 		// Walking past a broken one could reach an outer home and act on it.
 		if (bytes && found === undefined)
 			return ActionError.NotStarted({
-				message: `${file} is not JSON, so it cannot say whether this is a home; fix it`,
+				message: `${file} is not JSON, so discovery stopped before reaching a parent home`,
 			});
-		if (isPlainObject(found) && Object.hasOwn(found, 'epicenter')) {
-			const settings = found.epicenter;
-			const port = isPlainObject(settings) ? settings.port : undefined;
-			if (!isPort(port))
-				return ActionError.NotStarted({
-					message: `${file}: "epicenter" needs a port, a whole number from 1 to 65535, such as "epicenter": { "port": 4747 }`,
-				});
-			return Ok({ folder, port });
-		}
+		if (isPlainObject(found) && Object.hasOwn(found, 'epicenter'))
+			return ActionError.NotStarted({
+				message: `${file}: remove the "epicenter" key. Use epicenter.ts and pass --port <number> before each command to keep a custom port.`,
+			});
 		const entry = join(folder, 'epicenter.ts');
 		const info = statSync(entry, { throwIfNoEntry: false });
 		if (info) {
 			if (!info.isFile())
 				return ActionError.NotStarted({ message: `${entry} must be a file` });
-			return Ok({ folder, port: 4747 });
+			return Ok({ folder, port });
 		}
 		const parent = dirname(folder);
 		if (parent === folder || existsSync(join(folder, '.git')))
 			return ActionError.NotStarted({
 				message:
-					'No epicenter.ts or package.json with an "epicenter" key in this project. Run the command from your Epicenter folder.',
+					'No epicenter.ts in this project. Run the command from your Epicenter folder.',
 			});
 		folder = parent;
 	}

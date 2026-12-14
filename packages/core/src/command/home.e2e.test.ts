@@ -1,5 +1,5 @@
 /**
- * One home, end to end: a `package.json` marker, an `epicenter.ts` that
+ * One home, end to end: an `epicenter.ts` that
  * composes one app, `epicenter serve` running in it, and the command
  * calling an action that writes a Markdown record.
  */
@@ -93,7 +93,7 @@ function epicenter(...args: string[]) {
 	return command(args);
 }
 async function command(args: string[], stdin?: Uint8Array<ArrayBuffer>) {
-	const run = Bun.spawn(['bun', bin, ...args], {
+	const run = Bun.spawn(['bun', bin, '--port', new URL(url).port, ...args], {
 		cwd: home,
 		stdin,
 		stdout: 'pipe',
@@ -111,17 +111,13 @@ beforeAll(async () => {
 	home = await realpath(await mkdtemp(join(tmpdir(), 'epicenter-e2e-')));
 	const port = freePort();
 	url = `http://127.0.0.1:${port}/`;
-	await writeFile(
-		join(home, 'package.json'),
-		JSON.stringify({ private: true, epicenter: { port } }),
-	);
 	await writeFile(join(home, 'epicenter.ts'), EPICENTER_TS);
 	await mkdir(join(home, 'apps', 'writing'), { recursive: true });
 	await writeFile(join(home, 'apps', 'writing', 'index.ts'), WRITING_TS);
 	// What `bun install` gives a home, without the network.
 	await mkdir(join(home, 'node_modules', '@epicenter'), { recursive: true });
 	await symlink(library, join(home, 'node_modules', '@epicenter', 'core'));
-	const server = Bun.spawn(['bun', bin, 'serve'], {
+	const server = Bun.spawn(['bun', bin, '--port', String(port), 'serve'], {
 		cwd: home,
 		stdout: 'ignore',
 		stderr: 'pipe',

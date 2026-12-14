@@ -1,6 +1,6 @@
 /**
  * The `epicenter` command. It runs no app code: it finds its home by walking
- * up to the marker, and asks that home's serve, reading the listing at
+ * up to epicenter.ts, and asks that home's serve, reading the listing at
  * `GET /actions/` and calling an action as a UI does, with `postAction`.
  * It never starts serve and never runs an action in its place.
  * `epicenter serve` is the process that imports the home's `epicenter.ts`;
@@ -52,7 +52,6 @@ epicenter --version
 
 Run inside a project with epicenter.ts. The local port defaults to 4747.
 Put --port <number> before the command to override it, including on clients.
-Existing package.json markers still supply the port.
 Serve reads no .env. Only serve, serve check and build import your apps.
 epicenter serve restart: serve restarts only if the changed code loads.
 After changing a UI, run epicenter build <app>; serve shows the new build
@@ -354,9 +353,8 @@ async function runCommand(words: string[]): Promise<Answer> {
 		) {
 			return usage('Usage: epicenter build [<app>]');
 		}
-		const { data: home, error } = findHome();
+		const { data: home, error } = findHome(process.cwd(), port);
 		if (error) return Err(error);
-		if (port !== undefined) home.port = port;
 		if (app === 'build') {
 			const { buildHome } = await import('./build.js');
 			return buildHome(home, subcommand);
@@ -386,9 +384,8 @@ async function runCommand(words: string[]): Promise<Answer> {
 			'The input is one argument, a JSON object; quote it whole',
 			`epicenter ${app}`,
 		);
-	const { data: home, error } = findHome();
+	const { data: home, error } = findHome(process.cwd(), port);
 	if (error) return Err(error);
-	if (port !== undefined) home.port = port;
 	if (app !== undefined && action !== undefined) {
 		const { url, headers } = serveOf(home);
 		// Serve reads and checks the input, as typed. Each update is one line

@@ -1,15 +1,15 @@
 /**
  * What a page imports: the client that calls a home's actions through serve,
- * with TanStack Query options on every action, and the helpers a page shares
+ * the TanStack Query helpers, and the code a page shares
  * with the home. Nothing here loads Bun or Node.
  *
  * ```ts
- * import { connect } from '@epicenter/core/browser';
+ * import { connect, mutation, query } from '@epicenter/core/browser';
  * import type home from '../../../../epicenter.ts';
  *
  * const { flights } = connect<typeof home>();
- * createQuery(() => flights.idea.query({ id: 'tokyo-spring' })); // key ['flights', 'idea', [{ id }]]
- * createMutation(() => flights['set-pinned'].mutation);           // key ['flights', 'set-pinned']
+ * createQuery(() => query(flights.idea, { id: 'tokyo-spring' })); // key ['flights', 'idea', [{ id }]]
+ * createMutation(() => mutation(flights['set-pinned']));           // key ['flights', 'set-pinned']
  * await flights.daily({}, { onUpdate: (update) => show(update) }); // a plain call
  * ```
  *
@@ -44,10 +44,10 @@ import {
 	type Unreachable,
 } from './answer.js';
 import { actionBody } from './blob.js';
-import { type InputArgs, mutation, query } from './browser-query.js';
+import type { InputArgs } from './browser-query.js';
 
 export type { ActionUpdate } from './action.js';
-export { mutation, query };
+export { mutation, query } from './browser-query.js';
 
 import { actionPath, postAction } from './call.js';
 import type { Epicenter } from './epicenter.js';
@@ -104,7 +104,7 @@ export type ActionCall<A> = [ActionUpdate<A>] extends [never]
 			...args: [...InputArg<A>, options?: CallOptions<ActionUpdate<A>>]
 		) => AnswerOf<A>;
 
-/** One action of app `TApp`, named `TName`: its call, and its query and mutation options. */
+/** One action of app `TApp`, named `TName`: its call and cache key. */
 export type ClientAction<
 	A,
 	TApp extends string,
@@ -112,29 +112,6 @@ export type ClientAction<
 > = ActionCall<A> & {
 	/** The start of every cached answer of this action, for invalidating them all. */
 	key: readonly [TApp, TName];
-	/**
-	 * Options that observe this action's answer to `input`, keyed
-	 * `[app, action, [input]]`. A left-out input is keyed `{}`, as it is sent.
-	 */
-	query(
-		...input: InputArg<A>
-	): ReturnType<
-		typeof query<
-			ActionInput<A>,
-			ActionOutput<A>,
-			Failure<A>,
-			readonly [TApp, TName]
-		>
-	>;
-	/** Run this action with the mutation's variables as its input. */
-	mutation: ReturnType<
-		typeof mutation<
-			ActionInput<A>,
-			ActionOutput<A>,
-			Failure<A>,
-			readonly [TApp, TName]
-		>
-	>;
 };
 
 /** The apps of the home `H`, by name. */
@@ -190,13 +167,7 @@ export function connect<H extends Epicenter>({
 				});
 			};
 			const key = Object.freeze([app, action] as const);
-			const addressed = Object.assign(call, { key });
-			return Object.freeze(
-				Object.assign(addressed, {
-					query: (input: unknown = {}) => query(addressed, input),
-					mutation: mutation(addressed),
-				}),
-			);
+			return Object.freeze(Object.assign(call, { key }));
 		}),
 	) as unknown as Client<H>;
 }

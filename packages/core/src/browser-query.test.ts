@@ -96,7 +96,7 @@ test('only the last observer leaving cancels a shared read on serve', async () =
 	const first = new QueryObserver(client, query(trips.wait)).subscribe(
 		() => {},
 	);
-	const second = new QueryObserver(client, trips.wait.query()).subscribe(
+	const second = new QueryObserver(client, query(trips.wait)).subscribe(
 		() => {},
 	);
 	const signal = await listening.promise;
@@ -105,7 +105,7 @@ test('only the last observer leaving cancels a shared read on serve', async () =
 	second();
 	await stopped.promise;
 	expect(signal.aborted).toBe(true);
-	expect(client.getQueryData(trips.wait.query().queryKey)).toBeUndefined();
+	expect(client.getQueryData(query(trips.wait).queryKey)).toBeUndefined();
 });
 
 test('a custom page read can pass its signal without a second query cache', async () => {
@@ -114,35 +114,36 @@ test('a custom page read can pass its signal without a second query cache', asyn
 });
 
 test('keys are the app and action names as defined, then the input', () => {
+	expect(Object.keys(trips.idea)).toEqual(['key']);
 	expect(trips.idea.key).toEqual(['flights', 'idea']);
-	expect([...trips.idea.query({ id: 'tokyo' }).queryKey]).toEqual([
+	expect([...query(trips.idea, { id: 'tokyo' }).queryKey]).toEqual([
 		'flights',
 		'idea',
 		[{ id: 'tokyo' }],
 	]);
-	expect(trips['add-idea'].mutation.mutationKey).toEqual([
+	expect(mutation(trips['add-idea']).mutationKey).toEqual([
 		'flights',
 		'add-idea',
 	]);
 	// A left-out input is sent as {}, so it is cached as {} too.
-	expect(trips.count.query().queryKey).toEqual(trips.count.query({}).queryKey);
+	expect(query(trips.count).queryKey).toEqual(query(trips.count, {}).queryKey);
 	expect(trips.idea).toBe(trips.idea);
 });
 
 test('a mutation runs the action, a query reads it, and an action error reaches the error channel', async () => {
 	const client = new QueryClient();
-	const added = await runMutation(client, trips['add-idea'].mutation, {
+	const added = await runMutation(client, mutation(trips['add-idea']), {
 		id: 'tokyo',
 		to: 'Tokyo',
 	});
 	expect(added.error).toBeNull();
-	const idea = await runQuery(client, trips.idea.query({ id: 'tokyo' }));
+	const idea = await runQuery(client, query(trips.idea, { id: 'tokyo' }));
 	expect(idea.data).toEqual({ to: 'Tokyo', nights: undefined });
 	expect(
-		client.getQueryData(trips.idea.query({ id: 'tokyo' }).queryKey)?.to,
+		client.getQueryData(query(trips.idea, { id: 'tokyo' }).queryKey)?.to,
 	).toBe('Tokyo');
 	const missing = await runQuery(client, {
-		...trips.idea.query({ id: 'osaka' }),
+		...query(trips.idea, { id: 'osaka' }),
 		retry: false,
 	});
 	expect(missing.error?.name).toBe('Missing');
@@ -178,8 +179,7 @@ test('independent mutation listeners share a key and receive only their own upda
 	client.clear();
 });
 
-test('standalone adapters agree with the shortcuts', async () => {
-	expect(query(trips.count).queryKey).toEqual(trips.count.query({}).queryKey);
+test('mutations report action failures and aborted requests', async () => {
 	expect(mutation(trips.idea).mutationKey).toBe(trips.idea.key);
 	const client = new QueryClient();
 	const missing = await runMutation(client, mutation(trips.idea), {
@@ -213,9 +213,6 @@ export function typed() {
 			return name;
 		},
 	);
-	const countMutation: typeof trips.count.mutation = mutation(trips.count);
-	const countQuery: ReturnType<typeof trips.count.query> = query(trips.count);
-	void [countMutation, countQuery];
 	const options = { signal: new AbortController().signal, onUpdate: () => {} };
 	// @ts-expect-error a signal does not make count report progress
 	mutation(trips.count, options);
@@ -233,17 +230,10 @@ export function typed() {
 	// @ts-expect-error: count sends no updates.
 	void trips.count({}, { onUpdate: () => {} });
 	// @ts-expect-error: idea needs an id.
-	trips.idea.query({});
+	query(trips.idea, {});
 	// @ts-expect-error: the name is the action's own, not a camelCase alias.
 	trips.addIdea;
 	const client = new QueryClient();
 	// @ts-expect-error: to is text.
-	void runMutation(client, trips['add-idea'].mutation, { id: 'x', to: 3 });
-	void runQuery(client, trips.idea.query({ id: 'x' })).then(({ error }) => {
-		if (!error || error instanceof CancelledError) return;
-		// The action's own errors and the platform's, by name, as a plain call types them.
-		const name: 'Misfit' | 'Missing' | 'NotStarted' | 'Threw' | 'Unreachable' =
-			error.name;
-		return name;
-	});
+	void runMutation(client, mutation(trips['add-idea']), { id: 'x', to: 3 });
 }

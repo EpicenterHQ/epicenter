@@ -433,26 +433,24 @@ answers 404 with the command that builds it.
 ## A UI's client
 
 A page imports from `@epicenter/core/browser`, which loads nothing from Bun
-or Node. Each action is a call, plus options for TanStack Query:
+or Node. Call an action directly or pass it to a TanStack Query helper.
 
 ```ts
-import { connect } from '@epicenter/core/browser';
+import { connect, mutation } from '@epicenter/core/browser';
 import { createMutation } from '@tanstack/svelte-query';
 import type home from '../../../../epicenter.ts';
 
 const { writing } = connect<typeof home>();
-createMutation(() => writing.add.mutation);              // key ['writing', 'add']
+createMutation(() => mutation(writing.add));              // key ['writing', 'add']
 const added = await writing.add({ body: 'Fares drop in late March' });
 ```
 
-A read action you define, such as one named `list`, hands `createQuery` its
-options the same way: `createQuery(() => writing.list.query())`, keyed
+For a read action named `list`, use `createQuery(() => query(writing.list))`, keyed
 `['writing', 'list', [{}]]`. When the last observer leaves a pending
 query, TanStack cancels the request. A second observer keeps it alive.
 
-The standalone helpers take the same actions. Use `query(action, input)`
-for a read and `mutation(action, { onUpdate, signal })` to listen to a
-write. Both options are optional. For example, a page can display each
+Use `query(action, input)` for a read. A write can take an optional
+listener and signal through `mutation(action, { onUpdate, signal })`. For example, a page can display each
 fare as it arrives.
 
 ```ts
@@ -622,13 +620,12 @@ a rule here in the same pull request as the code.
   home, not to an app, so a file with no app or with two still has a place.
   Refused: records under each app; apps discovered from `apps/`; each app
   declaring the keys it writes and serve refusing two writers.
-- **The entry point identifies the project.** A second declaration in
-  `package.json` used to repeat the same fact. Check each directory for a
-  legacy marker or an entry file, including the Git root. Stop at a nested
-  repository, a malformed marker or a broken manifest so a command cannot
-  fall through to another project's server. Read no app code for ordinary
-  CLI calls. The launcher passes `--no-env-file` so starting in a subfolder
-  cannot select different secrets.
+- **Only `epicenter.ts` identifies a home.** Search up through the Git root
+  without importing the program. Stop at a broken manifest or a retired
+  `package.json` key named `epicenter` so a command cannot silently choose
+  an outer home or the default port. Remove that key and pass `--port`
+  on both sides for a custom port. The launcher passes `--no-env-file`
+  so starting in a subfolder cannot select different secrets.
 - **One program declares all work.** Serve runs every validated schedule.
   Check and build only inspect the declaration. A home with a machine-specific
   requirement checks it before exporting its program.
@@ -750,10 +747,10 @@ a rule here in the same pull request as the code.
   names, since it posts to them, so a UI never lists its actions again to
   get a cache key, and Go to Definition from `writing.add` lands on the
   action. Whether a call is observed or run belongs to the UI: an action
-  that writes a cache can still be read as a query. A page that asks the
-  home for answers uses TanStack Query, so the options are on every action;
-  a page that keeps its own copy of the data can call the action directly.
-  The shortcuts delegate to `query` and `mutation`. A mutation can bind a
+  that writes a cache can still be read as a query. Use `query(action, input)`
+  and `mutation(action)` in place of `action.query(input)` and
+  `action.mutation`. Building options only when requested keeps a direct
+  call from allocating unused mutation options. A mutation can bind a
   progress listener and signal while keeping its variables equal to the
   action input. A separate streaming mutation would give the same write
   two input shapes. The package has two entries,
