@@ -364,11 +364,11 @@ Core ships this interface. It works before you build an app's own UI.
   for nested values. Declare `effect` on `defineAction` alongside `input`.
   Use `'read'` for a repeatable lookup, `'write'` for an ordinary change,
   `'delete'` for destructive removal and `'send'` for delivery outside the
-  app. Reads and ordinary changes run on one press. Deletions and sends
-  show the submitted fields first. Cancel returns to the draft.
-  **Stop waiting** closes the connection. The action may still finish.
-  If the outcome is unknown,
-  check what happened in the app or with another action. **I checked the
+  app. Reads and ordinary changes run on one press. Deletions, sends
+  and actions with no declared effect show the submitted fields first.
+  Cancel returns to the draft. **Stop waiting** closes the connection.
+  The action may still finish. If the outcome is unknown, check what
+  happened in the app or with another action. **I checked the
   outcome** enables Run again without submitting anything.
 - **Files** browses the same tree as `/files/`. An export can lag behind
   the live record. Opening a file goes to its read-only address.
@@ -985,8 +985,8 @@ a rule here in the same pull request as the code.
   The console refreshes active folders and records after possible changes.
   Keep the catalog fixed for the page, since serve loads the program at startup.
 - **The action declares the effect.** Titles and addresses cannot tell
-  whether a call is safe to repeat. An undeclared effect keeps the generic
-  Run button and the same interruption guard as a write. Review a deletion
+  whether a call is safe to repeat. An undeclared effect needs review
+  before Run and keeps the same interruption guard as a write. Review a deletion
   or send against the exact input captured for that press. Editing or
   leaving the form requires a fresh review. A send can return a receipt
   for a held message, so show the response without claiming delivery.

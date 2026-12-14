@@ -21,8 +21,20 @@
 	let values = $state(fields);
 	let problem = $state('');
 	const effect = $derived(options?.effect);
-	const review = $derived(effect === 'delete' ? 'Review deletion' : effect === 'send' ? 'Review before sending' : undefined);
 	const address = $derived(app + '.' + action.name);
+	const review = $derived.by(() => {
+		switch (effect) {
+			case 'read':
+			case 'write':
+				return;
+			case 'delete':
+				return { label: 'Review deletion', confirm: 'Delete', warning: 'The console cannot undo this deletion.' };
+			case 'send':
+				return { label: 'Review before sending', confirm: 'Send', warning: 'Check the destination and contents. You may not be able to take this back.' };
+			default:
+				return { label: 'Review action', confirm: 'Run ' + address, warning: 'This action has no declared effect. Check what it does before running it.' };
+		}
+	});
 	let pending = $state.raw<{ body: string | FormData; fields: [string, unknown][] }>();
 
 	function submit() {
@@ -101,18 +113,22 @@
 			{:else}Effect unspecified. Check the description before running.{/if}
 		</p>
 		<Button variant={effect === 'delete' ? 'danger' : 'primary'} {disabled} onclick={submit}>
-			{review ?? (effect && options?.title ? options.title : 'Run ' + address)}
+			{review?.label ?? options?.title ?? 'Run ' + address}
 		</Button>
 	</div>
 </div>
 
-<Dialog label={review ?? 'Review action'} bind:open={() => !!pending, open => { if (!open) pending = undefined; }}>
-	{#if pending}
+<Dialog label={review?.label ?? 'Review action'} bind:open={() => !!pending, open => { if (!open) pending = undefined; }}>
+	{#if pending && review}
 		<div class="grid min-w-0 gap-5 p-5">
 			<div>
-				<h2 class="type-heading">{options?.title ?? review}</h2>
+				<h2 class="type-heading">{options?.title ?? review.label}</h2>
 				<p class="type-meta">{address}</p>
+				{#if options?.detail}<p class="type-meta">{options.detail}</p>{/if}
 			</div>
+			{#if !effect || !pending.fields.length}
+				<p class="text-sm">{action.description}</p>
+			{/if}
 			{#if pending.fields.length}
 				<dl class="grid min-w-0 gap-3">
 					{#each pending.fields as [name, value]}
@@ -122,14 +138,12 @@
 						</div>
 					{/each}
 				</dl>
-			{:else}
-				<p class="text-sm">{action.description}</p>
 			{/if}
-			<p class="type-meta">{effect === 'delete' ? 'The console cannot undo this deletion.' : 'Check the destination and contents. You may not be able to take this back.'}</p>
+			<p class="type-meta">{review.warning}</p>
 			<div class="flex flex-wrap justify-end gap-2">
 				<Button onclick={() => pending = undefined}>Cancel</Button>
 				<Button variant={effect === 'delete' ? 'danger' : 'primary'} {disabled} onclick={confirm}>
-					{effect === 'delete' ? 'Delete' : 'Send'}
+					{review.confirm}
 				</Button>
 			</div>
 		</div>
