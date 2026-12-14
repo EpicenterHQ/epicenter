@@ -31,7 +31,7 @@
 </script>
 
 <section
-	class="flex flex-col gap-5 rounded-xl bg-card p-6 text-card-foreground shadow-xs ring-1 ring-foreground/10"
+	class="card flex flex-col gap-5 p-6"
 	aria-label="Set up transcription"
 >
 	<div class="flex items-start gap-4">

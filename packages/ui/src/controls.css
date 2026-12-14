@@ -173,6 +173,11 @@
 		line-height: var(--field-leading);
 	}
 	/* Sunken when empty, level when filled: a text box fills as you type. */
+	textarea.field,
+	.reply-box {
+		border-radius: min(var(--control-radius), var(--radius));
+	}
+
 	.field {
 		--edge: var(--hollow-edge);
 		border: 0;
@@ -1274,7 +1279,6 @@
 		display: grid;
 		container-type: inline-size;
 		padding: 5px;
-		border-radius: var(--radius);
 		background: var(--well);
 		box-shadow: var(--field-shadow-shape) var(--hollow-edge);
 		transition:

@@ -1,6 +1,12 @@
 @import "@epicenter/ui/product.css";
 @source ".";
 
+@layer components {
+	.card {
+		@apply rounded-xl bg-card text-card-foreground shadow-xs ring-1 ring-foreground/10;
+	}
+}
+
 :root:not(.dark) {
 	--background: oklch(0.9925 0.001 70);
 	--foreground: oklch(0.129 0.042 264.695);

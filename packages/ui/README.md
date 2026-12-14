@@ -1023,6 +1023,9 @@ package under the [release rules](../core/README.md#releases).
   Use `gap-(--control-gap)` between adjacent controls.
 
   Product gives buttons and fields 10px corners inside 12px containers.
+  Textareas and reply boxes cap the control radius at the container radius.
+  This keeps Product's 10px field corners and gives Personal 16px corners
+  so a tall field never grows into a pill.
   A lighter outline separates controls from the page while the keyboard
   focus ring keeps its contrast. Navigation stays compact at 32px.
 

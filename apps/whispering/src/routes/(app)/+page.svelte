@@ -98,7 +98,7 @@
 
 	{#if latest}
 		<section
-			class="flex flex-col gap-2 rounded-xl bg-card py-3 text-card-foreground shadow-xs ring-1 ring-foreground/10"
+			class="card flex flex-col gap-2 py-3"
 			aria-labelledby="latest"
 		>
 			<div class="flex flex-wrap items-center gap-x-2 px-4">

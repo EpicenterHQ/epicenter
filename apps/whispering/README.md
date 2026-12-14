@@ -1091,7 +1091,9 @@ another opportunity to release the wrong build.
   palette link to `/settings#microphone` through `sectionHref`, which does
   not compile for a section that is not there. The list beside the
   sections (a row above them on a narrow window) stays in view and is
-  plain links. No script scrolls the page: a click is the browser's own
+  made of plain `Button` links. Each stays reachable by Tab in either
+  layout. A navigation `List` would require Up and Down in a horizontal
+  strip. No script scrolls the page: a click is the browser's own
   jump to an anchor, a smooth scroll because `Page` asks for one unless
   motion is reduced, and SvelteKit scrolls to the element an address names
   after every navigation, so a link from Home, the palette, or the pill
@@ -1150,6 +1152,10 @@ another opportunity to release the wrong build.
   names for the three that can match; and taking the name off whatever is
   scrolled out of sight before each change, more code than that edge is
   worth.
+- **Cards share their finish and keep their own layout.** Whispering's
+  `.card` sets the corners, colours, edge and shadow once. Each caller
+  controls spacing and clipping so a recorder can fill its card and a
+  settings group can separate its rows without extra wrappers.
 - **Every page opens with its name and one line about it, and a setting
   is a row in a card.** `SettingsSection` is a heading over one card (a
   smaller one, or none, under a section's own heading in Settings);

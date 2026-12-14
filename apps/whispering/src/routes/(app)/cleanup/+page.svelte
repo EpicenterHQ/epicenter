@@ -149,7 +149,7 @@
 >
 	{#if settings.data}
 		{#if saved}
-			<div class="overflow-hidden rounded-xl bg-card text-card-foreground shadow-xs ring-1 ring-foreground/10">
+			<div class="card overflow-hidden">
 				<SettingsRow
 					label="Clean up each recording"
 					description="{saved}{host ? ` at ${host}` : ', with no server to ask: give it one below'}"

@@ -74,7 +74,7 @@
 	<section class="flex flex-col gap-3" aria-label="Main window">
 		{@render heading('The main window: the alert, the banner over every screen, and the line in a list with its note')}
 		{#each shownSamples as { label, shown, sample } (label)}
-			<div class="flex flex-col gap-2 rounded-xl bg-card px-4 py-3 shadow-xs ring-1 ring-foreground/10">
+			<div class="card flex flex-col gap-2 px-4 py-3">
 				<div class="flex items-center gap-2 text-xs text-muted-foreground">
 					<span class="font-mono">{label}</span>
 					<Tag>{shown.tone}</Tag>

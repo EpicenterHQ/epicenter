@@ -39,7 +39,7 @@
 		</div>
 	{/if}
 	<div
-		class="flex flex-col divide-y divide-border overflow-hidden rounded-xl bg-card text-card-foreground shadow-xs ring-1 ring-foreground/10"
+		class="card flex flex-col divide-y divide-border overflow-hidden"
 	>
 		{@render children()}
 	</div>

@@ -28,7 +28,7 @@
 </script>
 
 <section
-	class="relative overflow-hidden rounded-xl bg-card text-card-foreground shadow-xs ring-1 ring-foreground/10"
+	class="card relative overflow-hidden"
 	aria-label="Recorder"
 >
 	<!-- The light behind the microphone: blue at rest, red and as bright as the voice while recording. -->
