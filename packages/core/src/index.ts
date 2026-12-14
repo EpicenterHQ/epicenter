@@ -19,6 +19,7 @@ export {
 } from './data.js';
 export { replaceFile } from './disk.js';
 export {
+	type ActionAddress,
 	type App,
 	type Collection,
 	defineEpicenter,

@@ -45,7 +45,13 @@ type Arguments<Input> = keyof Input extends never
 		? { input?: Input }
 		: { input: Input };
 
-type Schedule<Apps extends Record<string, App>> = {
+type ActionSources = Record<string, Pick<App, 'actions'>>;
+
+/** The app.action names available in this specific set of apps. */
+export type ActionAddress<Apps extends ActionSources> =
+	Schedule<Apps>['action'];
+
+type Schedule<Apps extends ActionSources> = {
 	[A in keyof Apps & string]: {
 		[K in keyof Apps[A]['actions'] & string]: {
 			readonly cron: string;
@@ -74,11 +80,8 @@ export type Epicenter<TApps extends Record<string, App> = Record<string, App>> =
 		readonly apps: TApps;
 		readonly data?: Record<string, Collection>;
 		readonly schedules?: Schedules;
-		/** Restrict the MCP tools of an app without changing its actions. */
-		readonly mcp?: {
-			readonly [A in keyof TApps]?: readonly (keyof TApps[A]['actions'] &
-				string)[];
-		};
+		/** Only these addresses are candidates for MCP. Omit for no tools. */
+		readonly mcp?: readonly ActionAddress<TApps>[];
 	};
 
 /**
@@ -91,6 +94,6 @@ export const defineEpicenter = <
 >(home: {
 	apps: TApps;
 	data?: Record<string, Collection>;
-	mcp?: Epicenter<NoInfer<TApps>>['mcp'];
+	mcp?: readonly ActionAddress<NoInfer<TApps>>[];
 	schedules?: Readonly<Record<string, Schedule<NoInfer<TApps>>>>;
 }): Epicenter<TApps> => home;

@@ -38,7 +38,7 @@ export const data = defineData(import.meta.dir, {
 });
 export type Data = typeof data;
 
-export default defineEpicenter({ data, apps: { writing: writing(data) } });
+export default defineEpicenter({ data, apps: { writing: writing(data) }, mcp: ['writing.add'] });
 ```
 
 ```ts
@@ -174,7 +174,8 @@ schema that does not compile, such as a raw `pattern` that is not a regular
 expression; every call runs the check compiled then, so it cannot fail a
 call. An action whose `run` returns something other than a Result, data
 JSON cannot carry, or an error named `NotStarted`, `Threw` or `Unreachable`,
-which only Epicenter answers, answers `Threw`. Add `mcp: false` to an action an agent
+which only Epicenter answers, answers `Threw`. Select tools with `mcp: ['writing.add']` in the home. Omit `mcp` for no tools.
+Add `mcp: false` to an action an agent
 must not call through MCP, such as one that sends as you.
 
 ### Binary input
@@ -401,7 +402,7 @@ request at a time and never retries it automatically.
 | `GET /apps/` | a launcher: every app with a UI, by its manifest's name and icon |
 | `GET /apps/<app>/<file>` | the app's UI as `epicenter build` last built it, from `.epicenter/ui/<app>/` |
 | `GET /files/<path>` | a file in the home as it is, with range requests for video and audio, or a folder's list |
-| `POST /` | MCP, one tool per eligible action, named `<app>_<action>` |
+| `POST /` | MCP, one tool per selected eligible action, named `<app>_<action>` |
 | `GET /actions/` | every app, action, description and input schema, and `startedAt`, when this serve started |
 | `POST /serve/restart` | `{ "restarting": true }`, then serve restarts; or `{ "restarting": false, "problem" }` and serve keeps running: the check failed, a restart is under way, or this Bun has no `process.execve` |
 
@@ -1057,13 +1058,16 @@ a rule here in the same pull request as the code.
   keeps a guessed field from bypassing the listing. HTTP and the CLI
   share the complete definition. Refused: asking a model to copy base64
   or allowing an arbitrary host path in place of a file.
-- **A home can narrow MCP by app.** In `defineEpicenter`, pass
-  `mcp: { mail: ['search'], private: [] }` to restrict Mail to search and
-  omit all Private tools. Unlisted apps retain their defaults. The home
-  cannot re-enable an action's `mcp: false` or a required upload.
-  The list limits eligibility. The effective tools are in MCP's `tools/list`.
-  Capture the policy at registration so two apps can share a function
-  with different exposure. HTTP and direct calls keep the same behavior.
+- **The home selects MCP tools by address.** Only actions named in
+  `mcp: ['mail.search', 'tasks.get']` are eligible. Without this list,
+  the home offers no MCP tools. New actions remain available over HTTP
+  and the CLI without being offered to agents. Unknown and duplicate addresses stop startup. A shared
+  function can be selected under just one address. An action's own
+  `mcp: false` and required inputs that MCP cannot supply still take precedence.
+  For a list outside the call, use `as const satisfies readonly ActionAddress<typeof apps>[]`.
+  When upgrading from per-app limits, copy the complete reviewed tool
+  inventory, including tools from apps that had no limits. Compare
+  `tools/list` before and after. The old object shape is rejected.
 - **MCP sends no instructions.** An agent learns each tool from its action's description. A home's `AGENTS.md`
   guides an agent working in the home's files, with steps an MCP client
   cannot take, such as `bun install`; an agent working there reads it

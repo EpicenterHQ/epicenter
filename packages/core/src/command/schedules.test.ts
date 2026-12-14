@@ -90,6 +90,7 @@ async function fixture() {
 		});
 		export default defineEpicenter({
 			apps: { flights: { description: 'Flights', actions: { daily } } },
+			mcp: ['flights.daily'],
 			schedules: { 'morning-flights': { cron: '0 8 * * *', action: 'flights.daily', input: {} } },
 		});
 	`,

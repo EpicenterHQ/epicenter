@@ -136,6 +136,17 @@ async function setup() {
 	let loaded = false;
 	const program = programOf(
 		defineEpicenter({
+			mcp: [
+				'writing.add',
+				'writing.fail',
+				'writing.fake',
+				'writing.tag',
+				'writing.big',
+				'writing.sly',
+				'writing.hostile',
+				'writing.bare',
+				'writing.send',
+			],
 			apps: {
 				writing: {
 					description: 'Notes for later',
@@ -152,6 +163,7 @@ async function setup() {
 						sly,
 						hostile,
 						bare,
+						unlisted: add,
 						send,
 						waits,
 						listens,
@@ -357,6 +369,12 @@ test('MCP offers one tool per action and runs it', async () => {
 	});
 	expect(refused.result.isError).toBe(true);
 	expect(refused.result.content[0].text).toContain('body is needed');
+	const unlisted = await rpc('tools/call', {
+		name: 'writing_unlisted',
+		arguments: {},
+	});
+	expect(unlisted.result.isError).toBe(true);
+	expect(unlisted.result.content[0].text).toContain('has no action "unlisted"');
 	const hidden = await rpc('tools/call', {
 		name: 'writing_send',
 		arguments: {},

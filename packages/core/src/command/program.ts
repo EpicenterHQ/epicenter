@@ -190,7 +190,7 @@ export function programOf(exported: unknown, home: string): Program {
 function register(exported: unknown, home: string): Program {
 	const {
 		apps,
-		mcp,
+		mcp = [],
 		schedules: declared,
 		data,
 	} = isPlainObject(exported) ? exported : {};
@@ -198,10 +198,15 @@ function register(exported: unknown, home: string): Program {
 		return refused(
 			'epicenter.ts must default-export defineEpicenter({ apps })',
 		);
-	if (mcp !== undefined && !isPlainObject(mcp))
-		return refused('Expected mcp to list actions by app');
-	for (const name of Object.keys(mcp ?? {})) {
-		if (!Object.hasOwn(apps, name)) return refused(`mcp.${name}: unknown app`);
+	if (!Array.isArray(mcp))
+		return refused('Expected mcp to be an array of app.action names');
+	// Consume each grant once as its action is registered. No second lookup of app getters.
+	const unassigned = new Set<string>();
+	for (const name of mcp) {
+		if (typeof name !== 'string')
+			return refused('Expected an app.action name in mcp');
+		if (unassigned.has(name)) return refused(`Duplicate MCP tool: ${name}`);
+		unassigned.add(name);
 	}
 	const problems: string[] = [];
 	const registered: Program['apps'] = Object.create(null);
@@ -218,18 +223,6 @@ function register(exported: unknown, home: string): Program {
 				`apps.${name} must be what its app returns: { description, actions }`,
 			);
 			continue;
-		}
-		let allowed: Set<string> | undefined;
-		if (mcp && Object.hasOwn(mcp, name)) {
-			const names = mcp[name];
-			if (!Array.isArray(names))
-				return refused(`mcp.${name}: expected an array of action names`);
-			allowed = new Set();
-			for (const key of names) {
-				if (typeof key !== 'string' || !Object.hasOwn(actions, key))
-					return refused(`mcp.${name}: unknown action ${JSON.stringify(key)}`);
-				allowed.add(key);
-			}
 		}
 		const { description, ui } = app as App;
 		if (ui !== undefined) {
@@ -261,7 +254,7 @@ function register(exported: unknown, home: string): Program {
 						key: Object.freeze([name, action] as const),
 						run: fn,
 						description: fn.description,
-						mcp: allowed && !allowed.has(action) ? false : fn.mcp,
+						mcp: unassigned.delete(`${name}.${action}`) ? fn.mcp : false,
 						input: schema,
 						check: Compile(schema as TSchema),
 					});
@@ -276,6 +269,7 @@ function register(exported: unknown, home: string): Program {
 		}
 		Object.freeze(entries);
 	}
+	for (const name of unassigned) problems.push(`Unknown MCP tool: ${name}`);
 	if (problems.length) return refused(problems.join('\n'));
 	const program: Program = { apps: Object.freeze(registered) };
 	if (data !== undefined) {

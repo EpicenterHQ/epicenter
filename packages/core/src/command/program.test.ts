@@ -326,7 +326,7 @@ test('MCP selection belongs to a registration and cannot widen action policy', (
 	const apps = { personal: app, work: app, private: app };
 	const home = defineEpicenter({
 		apps,
-		mcp: { work: ['hidden'], private: [] },
+		mcp: ['personal.count', 'work.hidden'],
 	});
 	const p = programOf(home, folder);
 	expect(p.problem).toBeUndefined();
@@ -338,17 +338,24 @@ test('MCP selection belongs to a registration and cannot widen action policy', (
 	expect(p.apps.private?.actions.count?.mcp).toBe(false);
 	expect(count.mcp).toBeUndefined();
 	// @ts-expect-error Names come from this app.
-	defineEpicenter({ apps, mcp: { personal: ['misspelled'] } });
+	defineEpicenter({ apps, mcp: ['personal.misspelled'] });
 	// @ts-expect-error Unknown apps cannot select tools.
-	defineEpicenter({ apps, mcp: { wrong: ['count'] } });
+	defineEpicenter({ apps, mcp: ['wrong.count'] });
+	for (const mcp of [undefined, []]) {
+		const unlisted = programOf({ apps, mcp }, folder);
+		expect(unlisted.problem).toBeUndefined();
+		expect(unlisted.apps.personal?.actions.count?.mcp).toBe(false);
+	}
 	for (const mcp of [
-		{ work: ['missing'] },
-		{ wrong: [] },
-		{ work: 'count' },
-		{ work: [null] },
-		{ work: undefined },
+		['work.missing'],
+		['unknown.count'],
+		['work.count.extra'],
+		['work.count', 'work.count'],
+		{ work: ['count'] },
+		'work.count',
+		[null],
 		null,
 	]) {
-		expect(programOf({ apps, mcp }, folder).problem).toContain('mcp');
+		expect(programOf({ apps, mcp }, folder).problem).toMatch(/mcp/i);
 	}
 });
