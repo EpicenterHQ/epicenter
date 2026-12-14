@@ -1,6 +1,6 @@
 :root {
-	--radius: 0.5rem;
-	--control-height: 2rem;
+	--radius: 0.75rem;
+	--control-height: 2.25rem;
 	--button-padding: 0.75rem;
 	--control-gap: 0.375rem;
 	--field-padding: 0.75rem;
@@ -11,7 +11,8 @@
 	--sidebar-padding-y: 0.625rem;
 	--toolbar-padding: 0.75rem;
 	--bar-padding-y: 0.625rem;
-	--control-radius: 6px;
+	--control-radius: 10px;
+	--hollow-edge: color-mix(in oklch, var(--foreground) 16%, var(--background));
 	--control-weight: 500;
 	--control-fill: var(--well);
 	--control-border: var(--hollow-edge);
@@ -34,7 +35,7 @@
 	--muted-foreground: oklch(0.704 calc(0.04 * var(--tint, 1)) var(--hue, 257));
 	--border: oklch(1 0 0 / 10%);
 	--ring: oklch(0.551 calc(0.027 * var(--tint, 1)) var(--hue, 264));
-	--hollow-edge: oklch(1 0 0 / 15%);
+	--hollow-edge: oklch(1 0 0 / 10%);
 	--well: oklch(1 0 0 / 4.5%);
 }
 

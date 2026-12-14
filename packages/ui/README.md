@@ -661,8 +661,7 @@ package under the [release rules](../core/README.md#releases).
   Each was a workaround in one app, and is now the block's, because other
   apps needed the same; a block takes no option that only one screen uses.
   A sidebar's links use `List variant="nav"` for small text. Personal uses 36px rows
-  with 12px on each side. Product uses 32px rows with 10px on each side to match
-  its controls. `List` handles x and
+  with 12px on each side. Product keeps navigation compact at 32px with 10px on each side. `List` handles x and
   Escape from anywhere when `ticked` is bound (originally via an exported
   `tickKey` method, retired once `List` joined the keyboard stack directly). A row's
   tick box is named by its title and its detail, so two emails from one
@@ -1023,14 +1022,18 @@ package under the [release rules](../core/README.md#releases).
   A textarea starts at two lines plus those same insets.
   Use `gap-(--control-gap)` between adjacent controls.
 
+  Product gives buttons and fields 10px corners inside 12px containers.
+  A lighter outline separates controls from the page while the keyboard
+  focus ring keeps its contrast. Navigation stays compact at 32px.
+
   | At a 16px root | Personal | Product |
   | --- | ---: | ---: |
-  | Control height | 40px | 32px |
+  | Control height | 40px | 36px |
   | Button side padding | 16px | 12px |
   | Field and switcher option side padding | 14px | 12px |
   | Switcher inset | 4px | 2px |
-  | Switcher option height | 32px | 28px |
+  | Switcher option height | 32px | 32px |
   | Navigation and table minimum height | 36px | 32px |
   | Row side padding | 12px | 10px |
-  | Standard row and choice label vertical inset | 8px | 4px |
+  | Standard row and choice label vertical inset | 8px | 6px |
   | Gap between controls | 8px | 6px |

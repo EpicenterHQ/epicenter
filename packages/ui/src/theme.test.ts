@@ -148,8 +148,8 @@ test('Product field shadows leave the edge colour to the field or reply box', ()
 	}
 });
 
-test('Product small corners retain 4px at the default 16px root size', () => {
-	expect(product).toContain('--radius: 0.5rem');
+test('Product small corners retain 8px at the default 16px root size', () => {
+	expect(product).toContain('--radius: 0.75rem');
 	expect(product).toMatch(
 		/@theme inline\s*\{[^}]*--radius-sm: calc\(var\(--radius\) - 4px\)/,
 	);
