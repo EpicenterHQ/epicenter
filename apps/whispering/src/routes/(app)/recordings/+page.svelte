@@ -303,7 +303,7 @@
 		</State>
 	{:else}
 		<!-- While selecting, what to do with the ticked rows; otherwise search. -->
-		<div class="flex min-h-14 flex-wrap items-center gap-2 px-6 py-3" inert={covered}>
+		<div class="flex flex-wrap items-center gap-(--control-gap) px-6 py-3" inert={covered}>
 			{#if selecting}
 				<span class="text-sm font-medium tabular-nums">{ticked.length.toLocaleString()} selected</span>
 				<Button

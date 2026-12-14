@@ -1062,8 +1062,9 @@ The layers answer different questions:
   whenever Settings is; and running it while the section is in view, which
   in a tall window is the same thing.
 - **Whispering builds its screens from the same controls as Home.**
-  The quiet stylesheet in `@epicenter/ui` gives Whispering its compact
-  flat buttons and deep navy surfaces. The microphone light, waveform,
+  Import `@epicenter/ui/product.css` once in `src/app.css`. Product supplies
+  the compact spacing, flat buttons and deep navy surfaces. Whispering
+  supplies its light palette and primary colours. The microphone light, waveform,
   floating pill and audio player belong to the recorder. The sidebar and
   Recordings use the same `List` and `Row` as Home, so keyboard and focus
   fixes reach both. A second component library used to live in the app.

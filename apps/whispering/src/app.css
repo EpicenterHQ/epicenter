@@ -1,5 +1,4 @@
-@import "@epicenter/ui/app.css";
-@import "@epicenter/ui/quiet.css";
+@import "@epicenter/ui/product.css";
 @source ".";
 
 :root:not(.dark) {
@@ -17,7 +16,7 @@
 	--sidebar-primary: oklch(0.205 0 0);
 }
 
-/* quiet.css supplies the deep navy surfaces. Keep the microphone light and primary ink local. */
+/* Product supplies the deep navy surfaces. Keep the microphone light and primary ink local. */
 .dark {
 	--primary: oklch(0.929 0.013 255.508);
 	--primary-foreground: var(--card);

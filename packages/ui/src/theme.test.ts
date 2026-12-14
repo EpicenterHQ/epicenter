@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
-const css = readFileSync(new URL('./theme.css', import.meta.url), 'utf8');
+const css = readFileSync(new URL('./palette.css', import.meta.url), 'utf8');
 const roles = [
 	'background',
 	'card',
@@ -119,27 +119,38 @@ const controls = readFileSync(
 	new URL('./controls.css', import.meta.url),
 	'utf8',
 );
-const quiet = readFileSync(new URL('./quiet.css', import.meta.url), 'utf8');
+const product = readFileSync(new URL('./appearances/product.css', import.meta.url), 'utf8');
 
-test('quiet field shadows leave the edge colour to the field or reply box', () => {
-	expect(quiet).not.toContain('var(--edge)');
-	expect(quiet).toContain('--field-shadow-shape: inset 0 0 0 1px');
-	expect(quiet).toContain(
+test('Personal and Product define the same control variables without repeating state rules', () => {
+	const personal = readFileSync(new URL('./appearances/personal.css', import.meta.url), 'utf8');
+	const names = (sheet: string) =>
+		Array.from(sheet.matchAll(/^\s*(--[\w-]+):/gm), ([, name]) => name).sort();
+	// Product also supplies a dark palette.
+	expect(names(product.replace(/\.dark\s*\{[^}]*\}/, ''))).toEqual(names(personal));
+	for (const sheet of [personal, product]) {
+		expect(sheet).not.toMatch(/:(hover|active|disabled|focus)|\[data-|\[aria-/);
+	}
+});
+
+test('Product field shadows leave the edge colour to the field or reply box', () => {
+	expect(product).not.toContain('var(--edge)');
+	expect(product).toContain('--field-shadow-shape: inset 0 0 0 1px');
+	expect(product).toContain(
 		'--field-filled-shadow-shape: var(--field-shadow-shape)',
 	);
 	for (const shape of ['--field-shadow-shape', '--field-filled-shadow-shape']) {
 		expect(controls).toMatch(
-			new RegExp(`var\\(${shape},[^)]+\\)\\s+var\\(--edge\\)`),
+			new RegExp(`var\\(${shape}\\)\\s+var\\(--edge\\)`),
 		);
 		expect(controls).toMatch(
-			new RegExp(`var\\(${shape},[^)]+\\)\\s+var\\(--hollow-edge\\)`),
+			new RegExp(`var\\(${shape}\\)\\s+var\\(--hollow-edge\\)`),
 		);
 	}
 });
 
-test('quiet small corners retain 4px at the default 16px root size', () => {
-	expect(quiet).toContain('--radius: 0.5rem');
-	expect(quiet).toMatch(
+test('Product small corners retain 4px at the default 16px root size', () => {
+	expect(product).toContain('--radius: 0.5rem');
+	expect(product).toMatch(
 		/@theme inline\s*\{[^}]*--radius-sm: calc\(var\(--radius\) - 4px\)/,
 	);
 });

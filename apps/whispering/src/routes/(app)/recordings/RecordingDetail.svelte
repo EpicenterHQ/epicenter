@@ -73,7 +73,7 @@
 		</div>
 	{/if}
 	<div class={cn('flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4', !full && 'pt-1 pe-6')}>
-		<div class="flex min-h-8 items-center gap-2">
+		<div class="flex min-h-(--control-height) items-center gap-(--control-gap)">
 			<p class="text-sm text-muted-foreground tabular-nums">{when}</p>
 			{#if !full}
 				<IconButton label="Close" class="ms-auto -me-2" onclick={onclose}><XIcon /></IconButton>
@@ -119,7 +119,7 @@
 			<div class="flex flex-col gap-1 border-s-2 ps-3 text-sm text-muted-foreground">
 				<p class="text-xs font-medium tracking-wide uppercase">Before cleanup</p>
 				<p class="whitespace-pre-wrap select-text">{original}</p>
-				<Button variant="plain" class="-ms-2.5 w-fit" onclick={() => copyText(original, 'Original')}><CopyIcon /> Copy original</Button>
+				<Button variant="plain" class="-ms-(--button-padding) w-fit" onclick={() => copyText(original, 'Original')}><CopyIcon /> Copy original</Button>
 			</div>
 		{/if}
 
@@ -129,7 +129,7 @@
 </aside>
 
 {#snippet actions(className: string)}
-	<div class={cn('flex gap-2', className)}>
+	<div class={cn('flex gap-(--control-gap)', className)}>
 		{#if recording.text && !busy}
 			<Button onclick={() => copyText(recording.text)}><CopyIcon /> Copy</Button>
 		{/if}

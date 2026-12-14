@@ -1,28 +1,5 @@
-/*
- * The control language. Raised means press me, sunken means empty, level
- * means filled. Pressing takes anything one step lower and what sits on it
- * rides down too. One ring, in the app's colour, shows where you are.
- *
- * Only the components in this folder put these classes on, but for the few an app names itself
- * (`app-window`, `app-name`, `app-mark`, `group-label` and the `type-` names): Button and IconButton
- * (`key`, `flat`, `flat-tint`, `flat-danger`), Toggle (`flat`), ToggleGroup (`groove`, `groove-option`), Input, Textarea and the Select's button
- * (`field`), and Checkbox, the radio and Switch (`tick`). A use
- * of a component adds layout only (width, height, margins). Every colour
- * comes from each app's palette in its app.css; the one new colour, the hollow, is
- * derived from the page.
- *
- * A screen's one main button (`primary`) is raised: it stands 4 above a copy of itself in
- * the app's colour, lifts 2 more on hover and presses level with what is beside it. The everyday
- * button is flat with a faint tint; one that recedes, and an icon, is flat and bare; Delete is a
- * pale red pill. All sink 2 while pressed and keep their own colour, a shade deeper: pressing
- * changes depth, never colour. Disabled, every button lies flat with no
- * fill but a raised one's faint face, and its words go faint.
- *
- * Every size is on a grid of 4, with 2 for the steps. A hollow is 2 deep. A
- * control is 40 high on every device; the raised button's face is 40 too, and
- * stands 4 above the line on its copy, so its bottom lines up with what is beside it. A tick box is 20 with 2 clear around it. Anything pressed or
- * filled is fully round; anything that holds other things has a corner of 16.
- */
+/* Shared layout, interaction states and accessibility. Personal and Product
+   supply the values that change how those states look. */
 
 /* A raised button moves itself; its copy (a shadow) and its hit area (::after) stay put. */
 @property --button-lift {
@@ -48,17 +25,15 @@
 }
 
 @layer components {
-	/* Raised: a screen's one main button. Its face is the text colour, the copy under it the app's colour. */
+	/* The primary button moves by the step chosen by the appearance. */
 	.key {
 		--button-lift: var(--key-step);
-		--face: var(--foreground);
-		--ink: var(--background);
 		--under: var(--primary);
 		position: relative;
 		border-radius: var(--control-radius);
 		background: var(--face);
 		color: var(--ink);
-		/* It stands its step above the line, on its copy: the box it takes up is the plain 40 of its neighbours. */
+		/* Lifting the face leaves the layout box in place. */
 		transform: translateY(calc(0px - var(--button-lift)));
 		box-shadow: 0 var(--button-lift) 0 var(--under);
 		transition:
@@ -86,10 +61,12 @@
 	@media (hover: hover) {
 		.key:not(:disabled, [aria-disabled="true"]):hover {
 			--button-lift: calc(var(--key-step) * 1.5);
+			background: var(--hover-face);
 		}
 	}
 	.key:not(:disabled, [aria-disabled="true"]):active {
 		--button-lift: 0px;
+		background: var(--pressed-face);
 		transition-duration: 0.06s;
 	}
 	/* A button that opens a menu stays still, so the menu does not jump with it. */
@@ -113,12 +90,6 @@
 		outline-offset: 2px;
 	}
 
-	/*
-	 * Flat: nothing underneath it. Tinted, for the everyday button; bare, for one that recedes
-	 * and for icons; red, for Delete and its confirm. Hover deepens its own fill; pressed, it keeps
-	 * that deeper fill, sinks 2 and its contents ride down. Pressing changes depth, never colour:
-	 * a red button stays red and an on button keeps the app's colour.
-	 */
 	.flat {
 		border-radius: var(--control-radius);
 		/* Pressing moves both 2s to the top: contents ride down 2 and a button of any height keeps its size.
@@ -131,10 +102,7 @@
 		-webkit-tap-highlight-color: transparent;
 	}
 	.flat-tint {
-		background: var(
-			--control-fill,
-			color-mix(in oklch, var(--foreground) 8%, transparent)
-		);
+		background: var(--control-fill);
 		box-shadow: inset 0 0 0 1px var(--control-border);
 	}
 	/* Mixed in sRGB, like the raised red: in OKLCH a pale red drifts to beige. */
@@ -189,14 +157,15 @@
 	}
 	.field,
 	[data-slot="select-item"] {
-		@apply text-base;
+		font-size: var(--field-size);
+		line-height: var(--field-leading);
 	}
 	/* Sunken when empty, level when filled: a text box fills as you type. */
 	.field {
 		--edge: var(--hollow-edge);
 		border: 0;
 		background: var(--well);
-		box-shadow: var(--field-shadow-shape, inset 0 2px 0) var(--edge);
+		box-shadow: var(--field-shadow-shape) var(--edge);
 		transition:
 			background-color 0.12s,
 			box-shadow 0.12s;
@@ -205,7 +174,7 @@
 	   until it holds a date (`data-empty`, set by Input). */
 	.field:not(:placeholder-shown, [data-placeholder], [data-empty]) {
 		background: transparent;
-		box-shadow: var(--field-filled-shadow-shape, inset 0 0 0 2px) var(--edge);
+		box-shadow: var(--field-filled-shadow-shape) var(--edge);
 	}
 	@media (hover: hover) {
 		.field:not(:disabled, :focus):hover {
@@ -290,22 +259,17 @@
 		background: var(--muted-foreground);
 	}
 
-	/*
-	 * A two-way switch (ToggleGroup) is a hollow 40 high, and the chosen side is a knob in it, 32 high
-	 * with 4 clear all round, filled level with the app's colour: sunken is empty, level is filled.
-	 * The arrow keys move the ring between the sides without choosing, so the ring marks one side: round
-	 * the knob, in its 4 of clear, or, on the side not chosen, exactly where the knob would land.
-	 */
+	/* The option fills the space inside the switcher's inset. */
 	.groove {
 		height: var(--control-height);
-		padding: 4px;
+		padding: var(--groove-inset);
 		border-radius: var(--control-radius);
 		background: var(--well);
-		box-shadow: var(--groove-shadow, inset 0 2px 0 var(--hollow-edge));
+		box-shadow: var(--groove-shadow);
 	}
 	.groove-option {
-		height: calc(var(--control-height) - 8px);
-		border-radius: max(0px, calc(var(--control-radius) - 2px));
+		height: 100%;
+		border-radius: max(0px, calc(var(--control-radius) - var(--groove-inset)));
 		padding-block: 2px;
 		color: var(--muted-foreground);
 		transition:
@@ -529,17 +493,13 @@
 		box-shadow: inset 0 var(--press-depth) 0 var(--hollow-edge);
 	}
 	.row[data-ticked] {
-		background: color-mix(
-			in oklab,
-			var(--primary) 14%,
-			var(--row-surface, transparent)
-		);
+		background: var(--ticked);
 	}
 	.row[data-current] {
 		background: var(--selected);
 	}
 	.row[data-current][data-ticked] {
-		background: color-mix(in oklab, var(--primary) 32%, var(--background));
+		background: var(--current-ticked);
 	}
 	/* The keyboard's place. In a list it is only ever the list's cursor: bright while focus is in the list, faint
 	   while it is elsewhere, so the list shows where you were, and not drawn at all until you have been in the
@@ -573,8 +533,8 @@
 		flex: none;
 		display: flex;
 		align-items: center;
-		gap: 8px;
-		padding-inline-start: 12px;
+		gap: var(--control-gap);
+		padding-inline-start: var(--row-padding);
 	}
 	.row-start :is(button, a, input, select),
 	.list-end :is(button, a, input, select) {
@@ -703,7 +663,7 @@
 		+ .row:not([data-current])::after {
 		content: "";
 		position: absolute;
-		inset: 0 12px auto;
+		inset: 0 var(--row-padding) auto;
 		height: 1px;
 		background: color-mix(in oklab, var(--border) 66%, transparent);
 		pointer-events: none;
@@ -772,7 +732,7 @@
 		justify-content: space-between;
 		gap: 8px;
 		min-height: 32px;
-		padding: 8px 4px 0 12px;
+		padding: 8px 4px 0 var(--row-padding);
 	}
 	.list-label:has(> .list-end) {
 		padding-inline-end: 0;
@@ -1154,12 +1114,7 @@
 		min-width: 0;
 	}
 
-	/*
-	 * A Head: the strip across the top of a pane. At least 56 high, a line under it, the page's colour behind
-	 * it, and stuck to the top of whatever scrolls it. A one-line title and a one-line meta under it, both
-	 * ending in an ellipsis; buttons at the end 4 apart; a second row that wraps, 8 apart. Outside a window
-	 * (`app-window`), as on a feed that scrolls the whole page, it keeps clear of the notch itself.
-	 */
+	/* Outside an app window the header keeps clear of the notch itself. */
 	.head {
 		position: sticky;
 		top: 0;
@@ -1167,29 +1122,29 @@
 		flex: none;
 		display: flex;
 		flex-direction: column;
-		gap: 8px;
-		min-height: 56px;
-		padding: calc(8px + env(safe-area-inset-top)) 16px 8px;
+		gap: var(--control-gap);
+		min-height: calc(var(--control-height) + 2 * var(--head-padding-y));
+		padding: calc(var(--head-padding-y) + env(safe-area-inset-top)) var(--toolbar-padding) var(--head-padding-y);
 		border-bottom: 1px solid var(--border);
 		background: var(--background);
 	}
 	.app-window .head {
-		padding-top: 8px;
+		padding-top: var(--head-padding-y);
 	}
 	.head-row {
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: var(--control-gap);
 		min-width: 0;
-		min-height: 40px;
+		min-height: var(--control-height);
 	}
 	/* Back or the menu button hangs its padding outside the strip's edge, so its icon lines up with the text below. */
 	.head-row > [data-slot="button"]:first-child {
-		margin-inline-start: -12px;
+		margin-inline-start: calc((1rem - var(--control-height)) / 2);
 	}
 	.head-back {
 		flex: none;
-		margin-inline-start: -12px;
+		margin-inline-start: calc((1rem - var(--control-height)) / 2);
 	}
 	.head-heading {
 		flex: 1;
@@ -1241,33 +1196,33 @@
 		flex: none;
 		display: flex;
 		align-items: center;
-		gap: 4px;
+		gap: var(--action-gap);
 		margin-inline-start: auto;
 	}
 	.head-under {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 8px;
+		gap: var(--control-gap);
 	}
 
-	/* A Bar: what you do next, at the bottom of a pane. A raised button stands 4 above its row. */
+	/* Actions at the bottom of a pane. */
 	.bar {
 		flex: none;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 8px;
-		padding: 12px max(16px, calc((100% - 720px) / 2));
+		gap: var(--control-gap);
+		padding: var(--bar-padding-y) max(var(--toolbar-padding), calc((100% - 720px) / 2));
 		/* What sits under the bar and already keeps clear of the home indicator, such as a phone's tab bar,
 		   sets --safe-bottom to 0px for what it holds, so the room is not kept twice. */
-		padding-bottom: max(12px, var(--safe-bottom, env(safe-area-inset-bottom)));
+		padding-bottom: max(var(--bar-padding-y), var(--safe-bottom, env(safe-area-inset-bottom)));
 		border-top: 1px solid var(--border);
 	}
 	.bar-end {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 8px;
+		gap: var(--control-gap);
 		margin-inline-start: auto;
 	}
 	.reply {
@@ -1294,7 +1249,7 @@
 		padding: 5px;
 		border-radius: var(--radius);
 		background: var(--well);
-		box-shadow: var(--field-shadow-shape, inset 0 2px 0) var(--hollow-edge);
+		box-shadow: var(--field-shadow-shape) var(--hollow-edge);
 		transition:
 			background-color 0.12s,
 			box-shadow 0.12s;
@@ -1305,7 +1260,7 @@
 		.reply-files li
 	) {
 		background: transparent;
-		box-shadow: var(--field-filled-shadow-shape, inset 0 0 0 2px)
+		box-shadow: var(--field-filled-shadow-shape)
 			var(--hollow-edge);
 	}
 	.reply-box:has(.reply-input:focus) {
@@ -1409,7 +1364,7 @@
 		flex-direction: column;
 		width: var(--sidebar-width, 13.5rem);
 		min-height: 0;
-		padding: 14px 10px;
+		padding: var(--sidebar-padding-y) var(--sidebar-padding);
 		border-inline-end: 1px solid var(--border);
 	}
 	.sidebar-scroll {
@@ -1417,14 +1372,14 @@
 		display: flex;
 		flex-direction: column;
 		min-height: 0;
-		margin-inline: -10px;
-		padding-inline: 10px;
+		margin-inline: calc(-1 * var(--sidebar-padding));
+		padding-inline: var(--sidebar-padding);
 		overflow-y: auto;
 		overscroll-behavior: contain;
 	}
 	.sidebar-foot {
 		flex: none;
-		padding-top: 12px;
+		padding-top: var(--bar-padding-y);
 	}
 	/* The sheet slides in from the left over the whole window. It is the dialog's whole box, and keeps clear
 	   of the notch, the home indicator and, with the phone sideways, the left inset. */
@@ -1454,9 +1409,9 @@
 		width: 100%;
 		height: 100%;
 		border-inline-end: 0;
-		padding: calc(14px + env(safe-area-inset-top)) 10px
-			max(14px, env(safe-area-inset-bottom))
-			calc(10px + env(safe-area-inset-left));
+		padding: calc(var(--sidebar-padding-y) + env(safe-area-inset-top)) var(--sidebar-padding)
+			max(var(--sidebar-padding-y), env(safe-area-inset-bottom))
+			calc(var(--sidebar-padding) + env(safe-area-inset-left));
 	}
 	@media (prefers-reduced-motion: no-preference) {
 		.sidebar-sheet {
@@ -1511,6 +1466,7 @@
 		border-bottom: 1px solid var(--border);
 	}
 	.dialog-body {
+		/* A zero basis collapses auto-height dialogs in WebKit. */
 		flex: 0 1 auto;
 		scroll-padding-block: 8px;
 		min-height: 0;
