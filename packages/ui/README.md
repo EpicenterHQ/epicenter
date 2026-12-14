@@ -553,8 +553,10 @@ package under the [release rules](../core/README.md#releases).
 - **A problem's weight follows its place** (2026-12-10, replacing "a warning
   is a line, not a tinted box" of 2026-12-09). Beside content, such as a
   list's warning over its rows, a problem is a line: `State kind="warning"`
-  is a muted line with a 2px `--warning` line down its start, announced
-  politely, and a failure is red words. In place of the content of
+  pairs muted text with one 8px amber dot beside the first line and
+  announces it politely. A pane centres the dot above the text. Adjacent
+  warnings used to share what looked like one long border, and wrapping
+  the text made that border more prominent. A failure uses red words. In place of the content of
   something opened, such as a recording with no words, it is a box at the
   top of it, the same box for a warning and a failure, since it is the
   thing's whole content and a line would read as a footnote. An empty

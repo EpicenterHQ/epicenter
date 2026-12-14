@@ -447,11 +447,20 @@
 	.state[data-kind="failed"] .state-title {
 		color: var(--destructive);
 	}
-	/* Needs a look: an amber line down its start, with the words in the line's usual colours, not amber, and
-	   no fill, so it stays lighter than a failure and readable in both modes. */
-	.state[data-kind="warning"] {
-		padding: 4px 10px;
-		border-inline-start: 2px solid var(--warning);
+	/* One marker per warning. Keep it beside the first line when the action wraps. */
+	.state[data-kind="warning"]:not([data-pane]) {
+		padding-block: 4px;
+		padding-inline: 16px 10px;
+	}
+	.state[data-kind="warning"] .state-text::before {
+		content: "";
+		display: inline-block;
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: var(--warning);
+		vertical-align: middle;
+		margin-inline: -14px 6px;
 	}
 	/* A pane fills the space it is given, so its words sit in the middle whatever holds it. */
 	.state[data-pane] {
@@ -465,6 +474,10 @@
 		padding: 48px 16px;
 		text-align: center;
 		text-wrap: balance;
+	}
+	.state[data-pane][data-kind="warning"] .state-text::before {
+		display: block;
+		margin: 0 auto 8px;
 	}
 	.state[data-pane] .state-title {
 		display: block;
