@@ -121,6 +121,17 @@ const controls = readFileSync(
 );
 const quiet = readFileSync(new URL('./quiet.css', import.meta.url), 'utf8');
 
+test('Default and Quiet supply the same control values without repeating state rules', () => {
+	const defaults = readFileSync(new URL('./default.css', import.meta.url), 'utf8');
+	const names = (sheet: string) =>
+		Array.from(sheet.matchAll(/^\s*(--[\w-]+):/gm), ([, name]) => name).sort();
+	// Quiet also supplies a dark palette.
+	expect(names(quiet.replace(/\.dark\s*\{[^}]*\}/, ''))).toEqual(names(defaults));
+	for (const sheet of [defaults, quiet]) {
+		expect(sheet).not.toMatch(/:(hover|active|disabled|focus)|\[data-|\[aria-/);
+	}
+});
+
 test('quiet field shadows leave the edge colour to the field or reply box', () => {
 	expect(quiet).not.toContain('var(--edge)');
 	expect(quiet).toContain('--field-shadow-shape: inset 0 0 0 1px');
@@ -129,10 +140,10 @@ test('quiet field shadows leave the edge colour to the field or reply box', () =
 	);
 	for (const shape of ['--field-shadow-shape', '--field-filled-shadow-shape']) {
 		expect(controls).toMatch(
-			new RegExp(`var\\(${shape},[^)]+\\)\\s+var\\(--edge\\)`),
+			new RegExp(`var\\(${shape}\\)\\s+var\\(--edge\\)`),
 		);
 		expect(controls).toMatch(
-			new RegExp(`var\\(${shape},[^)]+\\)\\s+var\\(--hollow-edge\\)`),
+			new RegExp(`var\\(${shape}\\)\\s+var\\(--hollow-edge\\)`),
 		);
 	}
 });

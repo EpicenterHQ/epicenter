@@ -8,22 +8,17 @@
 	import Spinner from "./Spinner.svelte";
 	import type { HTMLAnchorAttributes, HTMLButtonAttributes } from "svelte/elements";
 
-	/**
-	 * Only classes for layout live here. The look (raised, flat, the press,
-	 * disabled and the focus ring) comes from `key` and `flat` in `../controls.css`.
-	 * One size: every button is 40 high. A button that shows only an icon is
-	 * `IconButton`.
-	 */
+	// Both appearances share the same variants and state rules in controls.css.
 	const BASE = "inline-flex h-(--control-height) shrink-0 items-center justify-center gap-1.5 px-[clamp(0.625rem,calc(var(--control-height)-1.5rem),1rem)] whitespace-nowrap text-sm font-(--control-weight) select-none disabled:pointer-events-none aria-disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
 
 	const VARIANTS = {
-		// Raised: the one action that matters most on a screen. Never a destructive one.
+		// The one action that matters most on a screen. Never a destructive one.
 		primary: "key",
 		// Tinted: the everyday button.
 		default: "flat flat-tint",
 		// Bare: recedes, such as Cancel, Back or Clear selection.
 		plain: "flat",
-		// A pale red pill with red words: Delete and Remove, and the confirm in their dialog.
+		// Pale red with red words: Delete and Remove, and the confirm in their dialog.
 		danger: "flat flat-danger",
 	};
 

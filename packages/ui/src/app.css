@@ -1,23 +1,14 @@
 /*
-  The uniform every personal app wears: Tailwind, the fonts, the names
-  Tailwind gives the colours, the status colours, and the controls. It is
-  the contract: the nine shadcn colours every control reads (background,
-  foreground, card, secondary, muted, muted-foreground, border, primary,
-  primary-foreground). It fills none of them.
-
-  theme.css fills the seven page colours from the app's --hue and --tint.
-  An app imports that entry point and supplies its primaries:
-
-    @import "@epicenter/ui/theme.css";
-    @source ".";
-    :root { --hue: 56; --tint: 0.12; --primary: …; --primary-foreground: …; }
-    .dark { --primary: …; --primary-foreground: …; }
+  Shared setup and Default controls. Import theme.css for the palette
+  calculated from --hue and --tint, or import app.css and supply all nine
+  colours. Either entry accepts quiet.css after it.
 */
 @import "tailwindcss" source(none);
 @import "@fontsource-variable/geist/wght.css";
 @import "@fontsource-variable/geist-mono/wght.css";
 @import "tw-animate-css";
 @import "./controls.css";
+@import "./default.css";
 /* The parts' own classes: Tailwind reads this package's files, so an app adds only its own. */
 @source ".";
 
@@ -63,16 +54,9 @@
 @custom-variant data-horizontal (&:where([data-orientation="horizontal"]));
 @custom-variant data-vertical (&:where([data-orientation="vertical"]));
 
-/* The type, the corners, and the status colours, which are the same in every app. */
+/* The typefaces and status colours, which are the same in every app. */
 :root {
 	color-scheme: light;
-	--radius: 1rem;
-	--control-height: 2.5rem;
-	--control-radius: 9999px;
-	--control-weight: 600;
-	--control-border: transparent;
-	--key-step: 4px;
-	--press-depth: 2px;
 	--font-sans:
 		"Geist Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
 		Roboto, sans-serif;
@@ -97,7 +81,6 @@
 	--popover-foreground: var(--foreground);
 	--secondary-foreground: var(--foreground);
 	--ring: var(--primary);
-	--selected: color-mix(in oklab, var(--primary) 26%, var(--background));
 	/* An app's second colour. It is the ink unless the app names another; it marks highlights,
 	   counts and a chart's second line, never a control. */
 	--second: var(--foreground);
@@ -107,8 +90,6 @@
 @theme inline {
 	--font-sans: var(--font-sans);
 	--font-mono: var(--font-mono);
-	--radius-sm: calc(var(--radius) - 8px);
-	--radius-md: calc(var(--radius) - 4px);
 	--radius-lg: var(--radius);
 	--radius-xl: var(--radius);
 	--color-background: var(--background);
