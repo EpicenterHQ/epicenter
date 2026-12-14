@@ -1345,6 +1345,33 @@
 		min-width: 0;
 		min-height: 0;
 	}
+	.panes:has(> .panes-divider) { position: relative; }
+	.panes-divider {
+		position: absolute;
+		inset-block: 0;
+		inset-inline-start: calc(var(--panes-side) - 6px);
+		width: 12px;
+		z-index: 2;
+		cursor: col-resize;
+		touch-action: none;
+		user-select: none;
+	}
+	.panes-divider::after {
+		content: '';
+		position: absolute;
+		top: 50%;
+		inset-inline-start: 4px;
+		transform: translateY(-50%);
+		width: 4px;
+		height: 36px;
+		border-radius: 4px;
+		background: color-mix(in oklab, var(--foreground) 32%, transparent);
+	}
+	.panes-divider:is(:hover, :focus-visible, .dragging) {
+		outline: none;
+		background: linear-gradient(var(--primary), var(--primary)) center / 2px 100% no-repeat;
+	}
+	.panes-divider:is(:hover, :focus-visible, .dragging)::after { background: var(--primary); }
 	.panes-side {
 		flex: none;
 		display: flex;
@@ -1366,6 +1393,7 @@
 			width: 100%;
 			border-inline-end: 0;
 		}
+		.panes-divider,
 		.panes[data-open] > .panes-side,
 		.panes:not([data-open]) > .panes-main {
 			display: none;

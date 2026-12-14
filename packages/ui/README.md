@@ -167,6 +167,14 @@ package under the [release rules](../core/README.md#releases).
 
 ## Decisions
 
+- **Only a resizable pair of panes gets a splitter.** Pass `resize` with a
+  separator label, `minSide`, `minMain` and a `defaultWidth(available)` in
+  pixels. The app can restore `initialWidth` and save changes in `onChange`.
+  Shrinking the window clamps the visible width without saving it. Arrow
+  keys and dragging adjust it, Home and End reach the limits, and Enter
+  or double-click resets it. The splitter disappears with the second pane.
+  Fixed lists keep their CSS width and need no measurement.
+
 - **Reply keeps progress in the primary button.** A `pendingLabel` names
   the work and blocks submission without dropping focus. A caller with
   only explicit actions, such as playing or transcribing a retained clip,
