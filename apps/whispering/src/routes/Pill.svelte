@@ -12,6 +12,7 @@
 	pill's small window could not hold.
 -->
 <script lang="ts">
+	import { recordingCommands } from '#lib/actions.ts';
 	import { Spinner, cn } from '@epicenter/ui';
 	import SquareIcon from '@lucide/svelte/icons/square';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -36,6 +37,7 @@
 		onpress?: (press: WindowPress) => void;
 	} = $props();
 
+	const recorder = $derived(recordingCommands(microphone, press => onpress?.(press)));
 	const BUTTON =
 		'flex size-6 shrink-0 items-center justify-center rounded-full transition duration-150 hover:scale-110 active:scale-95 motion-reduce:transition-none';
 
@@ -84,21 +86,23 @@
 	</button>
 
 	{#if microphone.kind === 'listening'}
-		<button
-			type="button"
-			class={cn(BUTTON, 'bg-white/10 hover:bg-white/20 hover:text-white')}
-			aria-label="Cancel"
-			onclick={() => onpress?.({ kind: 'cancel', id: microphone.id })}
-		>
-			<XIcon class="size-4" />
-		</button>
-		<button
-			type="button"
-			class={cn(BUTTON, 'bg-red-500/60 text-white hover:bg-red-500/80')}
-			aria-label="Stop"
-			onclick={() => onpress?.({ kind: 'stop', id: microphone.id })}
-		>
-			<SquareIcon class="size-3.5" />
-		</button>
+		{#key microphone.id}
+			<button
+				type="button"
+				class={cn(BUTTON, 'bg-white/10 hover:bg-white/20 hover:text-white')}
+				aria-label="Cancel"
+				onclick={recorder.cancel?.run}
+			>
+				<XIcon class="size-4" />
+			</button>
+			<button
+				type="button"
+				class={cn(BUTTON, 'bg-red-500/60 text-white hover:bg-red-500/80')}
+				aria-label="Stop"
+				onclick={recorder.stop?.run}
+			>
+				<SquareIcon class="size-3.5" />
+			</button>
+		{/key}
 	{/if}
 </div>

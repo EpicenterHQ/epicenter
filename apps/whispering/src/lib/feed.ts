@@ -4,6 +4,35 @@
  */
 
 import { localDay } from '@epicenter/core/browser';
+import type { Dictation } from './bindings.gen.ts';
+import type { Listed } from './result.ts';
+
+export type HistoryItem = Listed | ReturnType<typeof savedTextRow>;
+
+export function isRecording(item: HistoryItem): item is Listed {
+	return !('kept' in item);
+}
+
+/** Preserve the native ordering in each tab. Prefix only the UI key so an
+ * open recording cannot be mistaken for a saved copy with the same ID. */
+export function savedTextRow(kept: Dictation) {
+	return {
+		id: `kept:${kept.id}`,
+		at: kept.at ?? null,
+		text: kept.body,
+		kept,
+	};
+}
+
+/** Each tab reports its own matches even when the other tab is visible. */
+export function searchHistory<T extends { text: string }>(
+	items: T[],
+	query: string,
+) {
+	return query.trim()
+		? items.filter((item) => matches(item.text, query))
+		: items;
+}
 
 /** Whether `text` holds every word of `query`, ignoring case. */
 export function matches(text: string, query: string): boolean {

@@ -56,6 +56,9 @@ cleanup.md              your own cleanup instruction; without it, the built-in o
 recordings/<id>.md      the note: the transcribed text as the body; front matter
                         says what became of the recording
 recordings/<id>.webm    the recording's audio
+Kept/epicenter.ts       the local Dictations collection
+Kept/data/dictations/<id>.md    one passage you saved
+Kept/.epicenter/dictations.sqlite    write lock, deleted IDs, connection and delivery state
 working/                audio that is not finished yet: <id>.recording.webm while
                         the microphone records it, then <id>.webm while the worker
                         has it; a note is never here
@@ -115,6 +118,52 @@ A model's file is not here either: it is in the Hugging Face cache
 
 Rust keeps server API keys in the macOS Keychain.
 
+## History and Saved text
+
+Search once in **History**. **Recordings** and **Saved text** show their
+own match counts. Open a recording and choose **Save text…** or highlight
+a passage in the transcript or **Before cleanup** and choose **Save
+selection…**. Review the words and press **Save**. Edit the saved copy
+whenever you want. Deleting or expiring the recording leaves that copy
+intact.
+
+**Saved text → Open folder** opens the local `Kept` folder. Each Markdown
+file holds the words you approved and, when available, the recording time
+in `recordedAt`. Back up the whole folder, including its hidden database.
+Whispering needs no account, server or Bun installation. You can use a
+text editor between operations. The app rereads the files on focus.
+Concurrent writers must use the collection's shared lock.
+
+## Send a copy (preview)
+
+In **Settings → Epicenter**, connect one existing home. In **History →
+Saved text**, open a passage, choose **Send a copy…**, check the full text
+and address, then confirm. The home receives the saved ID, words and
+optional recording time. To send fewer words, save a selection first.
+Each side keeps its own edits. Removing a local passage cancels further
+retries and leaves any delivered copy alone.
+
+The preview requires the [Dictations receiver](scripts/dictations-outbox.ts).
+For a trial, use a separate disposable folder with sample data. Import
+`archiveTrial` from that module in the folder's `epicenter.ts` and export
+`archiveTrial(import.meta.dir)` as the default. Run it with the workspace
+build of Core. In Actions run **dictations → link** with the home's
+Tailscale HTTPS origin including the port. Paste that result in Settings.
+Debug builds also accept `http://127.0.0.1:PORT` for testing. Use only
+your own private network. Access relies on that network. Anyone who can
+reach the home can read its copies.
+
+**Queued** means Whispering saved the approval locally. **Delivery
+unconfirmed** means a request may already have reached the home. Choose
+**Retry… → Check and retry** to check for a receipt first. Retry is
+manual, including after a restart. The outbox stores the approved version
+as a digest. If you change the local text, Whispering refuses to send
+the new words under the earlier approval. **Earlier version sent** refers
+to an older copy. Use **Save as new copy…** for another submission.
+Disconnecting keeps the outbox. Once a delivery exists, a new link
+must identify the same home. Keep the home's receipt database with its
+records when moving it.
+
 ## Code layout
 
 Each layer imports only from the layers below it.
@@ -134,7 +183,7 @@ src/
       CommandPalette.svelte  searches grouped actions and pages with ⌘K or Ctrl+K
       navigation.ts          names and routes shared by the sidebar and the palette
       States.svelte          development only: every state dictation can show, at `/?states`
-      recordings/            the list of recordings by day (`ListRow`), and one opened beside it or over it (`RecordingDetail`)
+      recordings/            History, its two lists and their shared reader (`HistoryDetail`)
       Page.svelte            a page that scrolls as one column, under its name
       PageHeader.svelte      a page's name and the line under it
       settings/              Settings: one page (`+page.svelte`) with its list of sections, and one file per section, built of SettingsSection and SettingsRow
@@ -256,6 +305,20 @@ another opportunity to release the wrong build.
   while leaving generated types missing or stale.
 
 ### Storage
+
+- **Save always creates a local passage.** Whispering creates the
+  Dictations collection at first launch. The recording and each passage
+  have independent IDs so retention can delete audio and transcripts
+  without touching saved text. Rust and Core serialize edits with the
+  same SQLite write lock and retain deleted IDs to prevent recreation.
+- **Only explicit approval starts delivery.** Using Save to send would
+  disclose words the person chose to keep locally. A submission uses the
+  passage ID and a digest of its words and recording time. Verify the
+  configured home before sharing the ID, check its receipt, then reread
+  the approved version before sending. Record an attempted delivery
+  before posting so a crash leaves an honest status. A receipt survives
+  later edits and deletion at home. Retrying must never restore a copy
+  the person removed or overwrite their corrections.
 
 - **A recording is a note and its audio, joined by id, with its time in the
   id.** The audio is made with the recording and deleted with it. Refused: a
@@ -1002,7 +1065,8 @@ another opportunity to release the wrong build.
   The shared `Palette` lists pages and available commands. Type `>` for
   commands alone. Rust owns the recording shortcut and copying the
   latest transcript. The palette reports the result of that copy.
-  Recordings adds commands for the open recording or the checked rows,
+  History takes a snapshot of the selected passage before palette search
+  takes focus. It adds commands for the open item or the checked rows,
   using the page's playback, copy, transcription and deletion handlers.
   Empty selection has no target. Changing pages, sessions or selected
   IDs ends the choice. Closing the page removes its commands.
@@ -1068,17 +1132,14 @@ another opportunity to release the wrong build.
   import and holds none of it. Refused: a route, which a release would
   still list and build; and a second `DictationView` to feed the screens,
   which had to be kept in step with the real one.
-- **The sidebar holds four places; Settings lists its own sections.** Home,
-  Recordings, Clean up and Settings, with a mark on Settings while dictation needs
+- **The sidebar holds four places. Settings lists its own sections.** Home,
+  History, Clean up and Settings, with a mark on Settings while dictation needs
   something set there. A narrow window folds the sidebar to icons.
   Refused: every section in the sidebar, which made it read as a control
   panel.
 - **Settings is one page, and each section is an anchor on it**
-  (2026-12-07). Transcription, Microphone, Shortcuts, Output, Storage and
-  General follow one another under their own headings: transcription
-  first, as what most often needs setting up, and the app's own switch
-  last. A section is a few rows, so one page shows all of them without a
-  click.
+  (2026-12-07). Transcription comes first. The optional Epicenter
+  connection comes last so standalone users can ignore it.
   `settings-sections.ts` names the sections; a fix, the pill and the
   palette link to `/settings#microphone` through `sectionHref`, which does
   not compile for a section that is not there. The list beside the
@@ -1237,52 +1298,13 @@ another opportunity to release the wrong build.
   sends. Refused: an always-on-top window that activates on every click,
   a second copy of dictation, and focus steps in the page that needed
   window permissions.
-- **Recordings is one list by day, each row one action, and a recording
-  opens beside it** (2026-12-10). A person comes to clear out a week and
-  to find something by what they said, so the list is grouped by day,
-  newest first, and each row is the time, the words (search hits marked)
-  and one icon in a column every row and day heading shares: Copy when
-  there are words, the result's fix when there is one, Transcribe when
-  there is only audio, nothing while it is transcribed. So a resting
-  pointer meets only Copy or a harmless fix. The time is a column at the
-  left at every width; a narrow list gives the words two lines, and a row
-  is only as tall as what it holds, so a one-line status row is shorter
-  than two lines of words. The shared list gives the icon a
-  40px target on the first line. A problem's mark is a
-  muted outline: its words already say what is wrong. The open recording is filled, and a ring
-  shows the row the keys act on. Each day heading ends in that
-  column with Delete for the day, always shown, which asks first ("Delete
-  4 recordings from Today?"); every confirmation opens with the keys on
-  its answer, so Enter confirms, where Bits UI put them on the dialog
-  itself and Enter did nothing. A row with words shows no result at all: whether it was pasted or cleaned up
-  belongs to the moment, which the pill reports, and the note keeps it. A
-  row with no words shows what became of it where the words would be.
-  Clicking a row, or Enter on it, opens it in a panel beside the list
-  (`RecordingDetail`), or over the whole page in a narrow window, with
-  Back: when and how long, the whole transcript, the audio, the original
-  before cleanup with Copy original, and Copy, Transcribe again and
-  Delete. With no text a bordered notice stands where the transcript
-  would be, so it cannot be read as one. ↑ and ↓ move the row the keys act
-  on, and an open recording follows outside Select mode. In Select
-  mode, click a row or press X to tick it. Shift-click a checkbox to
-  extend a range from the last checkbox. The toolbar acts on the ticks. The list is one scroll, drawn 100 rows at
-  a time as its end comes near; `reveal` draws a row before scrolling to
-  it. `?id=` (the pill, Home) opens that recording and then leaves the
-  address: nothing else is routed. One `Audio` element plays one
-  recording at a time. This reverses the 2026-12-08 refusal of a side
-  panel, which took the person away from the list to read a few lines:
-  the list now shows the words, so the panel is for what a row cannot
-  hold, the audio, the original before cleanup and the actions. Refused: the table it replaced, with Status and Length
-  columns and pages of 50; the Status filter, since the problems that
-  matter are the rows with no words, which say so themselves; showing
-  delivery results (not pasted, not cleaned up, a "Cleaned up" badge) on
-  rows; an Undo toast instead of asking first, when asking costs one
-  Enter and a toast is gone before a slip is noticed; actions that appear only
-  on hover, which a phone never shows and a pointer has to hunt for; and
-  editing a transcript in the app. The words were pasted before the page
-  is opened, so a fix belongs where they landed; a wrong transcript is
-  better redone with Transcribe again; and the note is a file to open by
-  hand in the rare case that is not enough.
+- **History searches both tabs with the same words.** A person can
+  remember the sentence without remembering whether they saved it.
+  Each tab lists its matches by day, newest first. Only Recordings has
+  audio, bulk actions and retention. Open either kind in `HistoryDetail`
+  beside the list or over it in a narrow window. The list draws 100
+  rows at a time. Home and the pill link to `/recordings?id=…`.
+  `/recordings?kept` opens Saved text.
 
 ### Cache
 

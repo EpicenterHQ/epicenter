@@ -103,6 +103,15 @@ fn unreachable(endpoint: &str) -> impl Fn(reqwest::Error) -> ServerError + '_ {
 }
 
 fn client(endpoint: &str, timeout: Duration) -> Result<reqwest::Client, ServerError> {
+    client_builder(endpoint, timeout)?
+        .build()
+        .map_err(unreachable(endpoint))
+}
+
+pub fn client_builder(
+    endpoint: &str,
+    timeout: Duration,
+) -> Result<reqwest::ClientBuilder, ServerError> {
     // Keep the WebPKI roots and ring provider used by reqwest 0.12.
     let tls = rustls::ClientConfig::builder_with_provider(
         rustls::crypto::ring::default_provider().into(),
@@ -115,12 +124,10 @@ fn client(endpoint: &str, timeout: Duration) -> Result<reqwest::Client, ServerEr
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
     })
     .with_no_client_auth();
-    reqwest::Client::builder()
+    Ok(reqwest::Client::builder()
         .tls_backend_preconfigured(tls)
         .timeout(timeout)
-        .connect_timeout(timeout.min(CONNECT_TIMEOUT))
-        .build()
-        .map_err(unreachable(endpoint))
+        .connect_timeout(timeout.min(CONNECT_TIMEOUT)))
 }
 
 /// Send `request` with `key`, when there is one, and read the answer's

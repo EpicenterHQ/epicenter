@@ -1,8 +1,11 @@
 <script lang="ts">
+	import { recordingCommands } from '#lib/actions.ts';
 	import { Palette, useKeyboard, type Command } from '@epicenter/ui';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { toast } from 'svelte-sonner';
+	import { copies } from '#lib/feedback.ts';
+	import { createQuery } from '@tanstack/svelte-query';
+	import { recordingsQueries } from '#lib/queries.ts';
 	import { commands as native } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { sectionHref, SETTINGS_SECTIONS } from '#lib/settings-sections.ts';
@@ -18,35 +21,25 @@
 		searchText: href.includes('#') ? `Settings ${label}` : label,
 	}));
 
-	let { local = [], scope = '' }: { local?: Command[]; scope?: string } = $props();
+	let { local = [], scope = '', onopening }: {
+		local?: Command[];
+		scope?: string;
+		onopening?: () => void;
+	} = $props();
 
-	async function copyLatest() {
-		const { error } = await native.recordingCopyLatest();
-		if (error) toast.error('Could not copy the latest transcript', { description: error });
-		else toast.success('Copied');
-	}
-
+	const list = createQuery(() => recordingsQueries.list());
 	const dictation = getDictation();
 	const microphone = $derived(dictation.microphone());
 	const kind = $derived(microphone.kind);
 	const id = $derived(microphone.kind === 'listening' ? microphone.id : undefined);
-	const commands = $derived.by(() => {
-		const items: Command[] = [...local];
-		if (kind === 'idle') {
-			items.push({ id: 'start', label: 'Start recording', run: () => native.microphonePress({ kind: 'start' }) });
-		} else if (id) {
-			const target = id;
-			items.push(
-				{ id: 'stop', label: 'Stop recording', run: () => native.microphonePress({ kind: 'stop', id: target }) },
-				{ id: 'cancel', label: 'Cancel recording', shortcut: 'Esc', run: () => native.microphonePress({ kind: 'cancel', id: target }) },
-			);
-		}
-		items.push({ id: 'copy-latest', label: 'Copy latest transcript to clipboard', run: copyLatest });
-		return items;
-	});
+	const recorder = $derived(recordingCommands(microphone, native.microphonePress));
+	const commands = $derived([...local, ...Object.values(recorder), copies.latest(list.data?.at(-1))]);
 
 	let open = $state(false);
-	useKeyboard({ 'mod+k': () => { open = true; } });
+	useKeyboard({ 'mod+k': () => {
+		if (!open) onopening?.();
+		open = true;
+	} });
 </script>
 
 <Palette

@@ -12,6 +12,12 @@ publish = false
 tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
+sha2 = "0.11"
+# Kept and the bundled Bun data handle serialize writes on the same local file.
+rusqlite = { version = "0.40.2", features = ["bundled"] }
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+# Publish a new kept dictation without replacing an existing file.
+tempfile = "3.8"
 # The transcription server's API key, as a Keychain item per server (`keys.rs`).
 keyring = "4.2"
 # Has the system open Whispering at login (`autostart.rs`).
@@ -75,6 +81,5 @@ core-foundation-sys = "0.8.7"
 tauri-nspanel = "2.1.1"
 
 [dev-dependencies]
-tempfile = "3.8"
 # An app with no windows or system behind it, for what needs an `AppHandle`.
 tauri = { version = "2.13", features = ["test"] }

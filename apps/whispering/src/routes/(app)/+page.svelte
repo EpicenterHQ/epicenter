@@ -8,7 +8,7 @@
 <script lang="ts">
 	import { Button } from '@epicenter/ui';
 	import CopyIcon from '@lucide/svelte/icons/copy';
-	import { copyText } from '#lib/feedback.ts';
+	import { copies } from '#lib/feedback.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { formatDuration, usage } from '#lib/feed.ts';
@@ -30,6 +30,7 @@
 	/** Newest first; the list arrives oldest first. */
 	const recent = $derived((list.data ?? []).slice(-3).reverse());
 	const latest = $derived(recent[0]);
+	const original = $derived(latest && copies.original(latest));
 	const latestShown = $derived(latest?.note && showResult(latest.note));
 	const stats = $derived(usage(list.data ?? []));
 	const chosen = $derived(transcriber.data);
@@ -118,11 +119,10 @@
 							{#if latest.note?.durationMs}· {formatDuration(latest.note.durationMs)}{/if}
 						</a>
 						<span class="ml-auto"></span>
-						{#if latest.note?.original}
-							{@const original = latest.note.original}
-							<Button variant="plain" onclick={() => copyText(original, 'Original')}><CopyIcon /> Use original</Button>
+						{#if original}
+							<Button variant="plain" command={original}><CopyIcon /> Copy original</Button>
 						{/if}
-						<Button variant="plain" onclick={() => copyText(latest.text)}><CopyIcon /> Copy</Button>
+						<Button variant="plain" command={copies.text(latest)}><CopyIcon /> Copy</Button>
 					</div>
 				</div>
 			{:else}
