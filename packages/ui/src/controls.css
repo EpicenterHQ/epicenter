@@ -1,4 +1,4 @@
-/* Shared layout, interaction states and accessibility. Default and Quiet
+/* Shared layout, interaction states and accessibility. Personal and Product
    supply the values that change how those states look. */
 
 /* A raised button moves itself; its copy (a shadow) and its hit area (::after) stay put. */
@@ -259,22 +259,17 @@
 		background: var(--muted-foreground);
 	}
 
-	/*
-	 * A two-way switch (ToggleGroup) is a hollow 40 high, and the chosen side is a knob in it, 32 high
-	 * with 4 clear all round, filled level with the app's colour: sunken is empty, level is filled.
-	 * The arrow keys move the ring between the sides without choosing, so the ring marks one side: round
-	 * the knob, in its 4 of clear, or, on the side not chosen, exactly where the knob would land.
-	 */
+	/* The option fills the space inside the switcher's inset. */
 	.groove {
 		height: var(--control-height);
-		padding: 4px;
+		padding: var(--groove-inset);
 		border-radius: var(--control-radius);
 		background: var(--well);
 		box-shadow: var(--groove-shadow);
 	}
 	.groove-option {
-		height: calc(var(--control-height) - 8px);
-		border-radius: max(0px, calc(var(--control-radius) - 2px));
+		height: 100%;
+		border-radius: max(0px, calc(var(--control-radius) - var(--groove-inset)));
 		padding-block: 2px;
 		color: var(--muted-foreground);
 		transition:
@@ -538,8 +533,8 @@
 		flex: none;
 		display: flex;
 		align-items: center;
-		gap: 8px;
-		padding-inline-start: 12px;
+		gap: var(--control-gap);
+		padding-inline-start: var(--row-padding);
 	}
 	.row-start :is(button, a, input, select),
 	.list-end :is(button, a, input, select) {
@@ -1119,12 +1114,7 @@
 		min-width: 0;
 	}
 
-	/*
-	 * A Head: the strip across the top of a pane. At least 56 high, a line under it, the page's colour behind
-	 * it, and stuck to the top of whatever scrolls it. A one-line title and a one-line meta under it, both
-	 * ending in an ellipsis; buttons at the end 4 apart; a second row that wraps, 8 apart. Outside a window
-	 * (`app-window`), as on a feed that scrolls the whole page, it keeps clear of the notch itself.
-	 */
+	/* Outside an app window the header keeps clear of the notch itself. */
 	.head {
 		position: sticky;
 		top: 0;
@@ -1132,29 +1122,29 @@
 		flex: none;
 		display: flex;
 		flex-direction: column;
-		gap: 8px;
-		min-height: 56px;
-		padding: calc(8px + env(safe-area-inset-top)) 16px 8px;
+		gap: var(--control-gap);
+		min-height: calc(var(--control-height) + 2 * var(--head-padding-y));
+		padding: calc(var(--head-padding-y) + env(safe-area-inset-top)) var(--toolbar-padding) var(--head-padding-y);
 		border-bottom: 1px solid var(--border);
 		background: var(--background);
 	}
 	.app-window .head {
-		padding-top: 8px;
+		padding-top: var(--head-padding-y);
 	}
 	.head-row {
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: var(--control-gap);
 		min-width: 0;
-		min-height: 40px;
+		min-height: var(--control-height);
 	}
 	/* Back or the menu button hangs its padding outside the strip's edge, so its icon lines up with the text below. */
 	.head-row > [data-slot="button"]:first-child {
-		margin-inline-start: -12px;
+		margin-inline-start: calc((1rem - var(--control-height)) / 2);
 	}
 	.head-back {
 		flex: none;
-		margin-inline-start: -12px;
+		margin-inline-start: calc((1rem - var(--control-height)) / 2);
 	}
 	.head-heading {
 		flex: 1;
@@ -1206,33 +1196,33 @@
 		flex: none;
 		display: flex;
 		align-items: center;
-		gap: 4px;
+		gap: var(--action-gap);
 		margin-inline-start: auto;
 	}
 	.head-under {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 8px;
+		gap: var(--control-gap);
 	}
 
-	/* A Bar: what you do next, at the bottom of a pane. A raised button stands 4 above its row. */
+	/* Actions at the bottom of a pane. */
 	.bar {
 		flex: none;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 8px;
-		padding: 12px max(16px, calc((100% - 720px) / 2));
+		gap: var(--control-gap);
+		padding: var(--bar-padding-y) max(var(--toolbar-padding), calc((100% - 720px) / 2));
 		/* What sits under the bar and already keeps clear of the home indicator, such as a phone's tab bar,
 		   sets --safe-bottom to 0px for what it holds, so the room is not kept twice. */
-		padding-bottom: max(12px, var(--safe-bottom, env(safe-area-inset-bottom)));
+		padding-bottom: max(var(--bar-padding-y), var(--safe-bottom, env(safe-area-inset-bottom)));
 		border-top: 1px solid var(--border);
 	}
 	.bar-end {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 8px;
+		gap: var(--control-gap);
 		margin-inline-start: auto;
 	}
 	.reply {
@@ -1374,7 +1364,7 @@
 		flex-direction: column;
 		width: var(--sidebar-width, 13.5rem);
 		min-height: 0;
-		padding: 14px 10px;
+		padding: var(--sidebar-padding-y) var(--sidebar-padding);
 		border-inline-end: 1px solid var(--border);
 	}
 	.sidebar-scroll {
@@ -1382,14 +1372,14 @@
 		display: flex;
 		flex-direction: column;
 		min-height: 0;
-		margin-inline: -10px;
-		padding-inline: 10px;
+		margin-inline: calc(-1 * var(--sidebar-padding));
+		padding-inline: var(--sidebar-padding);
 		overflow-y: auto;
 		overscroll-behavior: contain;
 	}
 	.sidebar-foot {
 		flex: none;
-		padding-top: 12px;
+		padding-top: var(--bar-padding-y);
 	}
 	/* The sheet slides in from the left over the whole window. It is the dialog's whole box, and keeps clear
 	   of the notch, the home indicator and, with the phone sideways, the left inset. */
@@ -1419,9 +1409,9 @@
 		width: 100%;
 		height: 100%;
 		border-inline-end: 0;
-		padding: calc(14px + env(safe-area-inset-top)) 10px
-			max(14px, env(safe-area-inset-bottom))
-			calc(10px + env(safe-area-inset-left));
+		padding: calc(var(--sidebar-padding-y) + env(safe-area-inset-top)) var(--sidebar-padding)
+			max(var(--sidebar-padding-y), env(safe-area-inset-bottom))
+			calc(var(--sidebar-padding) + env(safe-area-inset-left));
 	}
 	@media (prefers-reduced-motion: no-preference) {
 		.sidebar-sheet {

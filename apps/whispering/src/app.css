@@ -1,6 +1,5 @@
 /* Whispering supplies its own navy palette and the command palette's input colour. */
-@import "@epicenter/ui/app.css";
-@import "@epicenter/ui/quiet.css";
+@import "@epicenter/ui/product.css";
 @source ".";
 
 @theme inline {
