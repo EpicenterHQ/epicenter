@@ -70,6 +70,7 @@ export const commands = {
 	mainShow: (href: string | null, options?: InvokeOptions) => __TAURI_INVOKE<void>("main_show", { href }, options),
 	/**  What dictation still needs now; empty when everything is set. */
 	needsList: (options?: InvokeOptions) => typedError<Need[], string>(__TAURI_INVOKE("needs_list", undefined, options)),
+	update: (install: string | null, options?: InvokeOptions) => typedError<string | null, string>(__TAURI_INVOKE("update", { install }, options)),
 	/**  Whether the system opens Whispering at login. */
 	autostartEnabled: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("autostart_enabled", undefined, options),
 	/**  Have the system open Whispering at login, or stop it. */

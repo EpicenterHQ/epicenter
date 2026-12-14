@@ -47,56 +47,13 @@ jobs:
           bun install --frozen-lockfile --ignore-scripts
           bun run test
           bun run check:build
-      - if: steps.inputs.outputs.changed && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-        uses: actions/upload-artifact@v4
+      - if: steps.inputs.outputs.changed && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: website
           path: apps/landing/dist/
           if-no-files-found: error
           retention-days: 3
-
-  preview:
-    needs: website
-    if: needs.website.outputs.changed && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: blacksmith-4vcpu-ubuntu-2404
-    concurrency:
-      group: preview-${{ github.event.pull_request.number }}
-      cancel-in-progress: true
-    permissions:
-      contents: read
-      pull-requests: write
-    steps:
-      - &checkout
-        uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - *node
-      - *bun
-      - &install
-        run: bun install --frozen-lockfile --ignore-scripts
-      - &download
-        uses: actions/download-artifact@v4
-        with:
-          name: website
-          path: apps/landing/dist/
-      - name: Upload preview
-        id: upload
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PREVIEW_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          PR: ${{ github.event.pull_request.number }}
-        run: |
-          url=$(bun run upload:preview "$PR")
-          echo "url=$url" >> "$GITHUB_OUTPUT"
-      - name: Report preview
-        if: success() || failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-          URL: ${{ steps.upload.outputs.url }}
-        run: |
-          body="Website preview for ${GITHUB_SHA}: ${URL:-Failed. See $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID}"
-          gh pr comment "$PR" --body "$body" --edit-last --create-if-none
 
   production:
     needs: website
@@ -107,11 +64,16 @@ jobs:
       name: production
       url: https://epicenter.so
     steps:
-      - *checkout
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - *node
       - *bun
-      - *install
-      - *download
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: website
+          path: apps/landing/dist/
       - name: Deploy validated files
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -119,13 +81,3 @@ jobs:
         run: bun run upload --message "$GITHUB_SHA"
       - name: Verify both public domains
         run: bun run verify
-      - name: Notify Discord
-        if: always()
-        env:
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          STATUS: ${{ job.status }}
-        run: |
-          if [ -z "$DISCORD_WEBHOOK" ]; then exit 0; fi
-          curl -fsS -H 'Content-Type: application/json' --data \
-            "{\"content\":\"Website $STATUS at $GITHUB_SHA. $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID\"}" \
-            "$DISCORD_WEBHOOK" || echo "::warning::Discord notification failed"

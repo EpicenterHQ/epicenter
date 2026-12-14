@@ -45,6 +45,7 @@ mod servers;
 mod settings;
 mod shortcuts;
 mod sounds;
+mod updates;
 mod worker;
 
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
@@ -82,6 +83,7 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             main_show(app.clone(), None)
         }))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(
@@ -229,6 +231,7 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             pill::pill_show,
             main_show::<tauri::Wry>,
             needs::needs_list::<tauri::Wry>,
+            updates::update::<tauri::Wry>,
             autostart::autostart_enabled::<tauri::Wry>,
             autostart::autostart_set::<tauri::Wry>,
             microphone::microphone_read,

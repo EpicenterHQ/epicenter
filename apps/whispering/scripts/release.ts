@@ -2,18 +2,17 @@
 /** Check one commit's installer set. Only --draft writes to GitHub. */
 import assert from 'node:assert/strict';
 import { $ } from 'bun';
-import { installers, version } from './version';
+import { verifySignature } from './signatures';
+import { assets, repo, tag, version } from './version';
 
 const draft = process.argv[2] === '--draft';
 assert(
 	process.argv.length === (draft ? 3 : 2),
 	'Expected release or release --draft',
 );
-const tag = `whispering-v${version}`;
 const sha = (await $`git rev-parse HEAD`.text()).trim();
-const files = Object.values(installers);
 const lines: string[] = [];
-for (const name of files) {
+for (const name of assets) {
 	const path = `installers/${name}`;
 	const receipt = await Bun.file(`${path}.json`).json();
 	assert.equal(receipt.commit, sha, `Wrong source for ${name}`);
@@ -22,10 +21,8 @@ for (const name of files) {
 		.digest('hex');
 	assert.equal(receipt.sha256, hash, `Changed after packaging: ${name}`);
 	if (draft) {
-		assert(
-			receipt.signedBuild && Bun.file(`${path}.sig`).size > 0,
-			`Unsigned: ${name}`,
-		);
+		assert.equal(receipt.signedBuild, true, `Unsigned: ${name}`);
+		await verifySignature('installers', name);
 	}
 	lines.push(`${hash}  ${name}\n`);
 }
@@ -38,7 +35,6 @@ if (draft) {
 		'',
 		'Use a clean checkout',
 	);
-	const repo = 'EpicenterHQ/epicenter';
 	const comparison = await $`gh api repos/${repo}/compare/${sha}...main`.json();
 	assert.equal(
 		comparison.merge_base_commit.sha,
@@ -53,8 +49,8 @@ if (draft) {
 	);
 	const title = `Whispering v${version}`;
 	const notes = `Manual install. Built from ${sha}.`;
-	const assets = files.flatMap((name) => [name, `${name}.sig`]);
-	await $`gh release create ${tag} --repo ${repo} --target ${sha} --draft --latest=false --title ${title} --notes ${notes} SHA256SUMS ${assets}`.cwd(
+	const uploads = assets.flatMap((name) => [name, `${name}.sig`]);
+	await $`gh release create ${tag} --repo ${repo} --target ${sha} --draft --latest=false --title ${title} --notes ${notes} SHA256SUMS ${uploads}`.cwd(
 		'installers',
 	);
 }

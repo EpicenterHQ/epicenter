@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { $ } from 'bun';
-import { installers, version } from './version';
+import { assets, installers, version } from './version';
 
 test('the release accepts one complete build and rejects mixed or modified installers', async () => {
 	const dir = await mkdtemp(join(import.meta.dir, 'candidate-'));
@@ -11,7 +11,7 @@ test('the release accepts one complete build and rejects mixed or modified insta
 	try {
 		const commit = (await $`git rev-parse HEAD`.text()).trim();
 		await mkdir(join(dir, 'installers'));
-		for (const name of Object.values(installers)) {
+		for (const name of assets) {
 			const path = join(dir, 'installers', name);
 			await Bun.write(path, name);
 			const sha256 = new Bun.CryptoHasher('sha256').update(name).digest('hex');
