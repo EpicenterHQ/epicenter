@@ -119,7 +119,7 @@
 				<h2 id="latest" class="flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
 					Latest
 				</h2>
-				<Button variant="plain" class="h-auto px-1 text-xs underline-offset-4 hover:underline" href="/recordings">All recordings</Button>
+				<Button variant="plain" href="/recordings">All recordings</Button>
 			</div>
 
 			{#if latest.text && latestShown?.tone !== 'busy'}

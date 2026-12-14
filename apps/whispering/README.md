@@ -1065,6 +1065,9 @@ The layers answer different questions:
   this app's flat pages read as grey and unfinished.
 - **Whispering shares controls with Home through `@epicenter/ui`.**
   The quiet stylesheet keeps the controls flat and the palette stays local.
+  Actions in help text use the same plain buttons as the rest of the page.
+  Removing their padding shrank the clickable area. Cleanup uses the shared
+  choices so its labels and keyboard controls follow the same rules.
   The [local components](src/lib/components/ui/README.md) handle the command
   palette, clipboard, progress and error toasts. Keeping a second copy of
   the standard controls would duplicate keyboard and accessibility fixes.

@@ -70,7 +70,7 @@
 		recording.at === null ? '' : new Date(recording.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }),
 	);
 	/** The column's icon: small, with a tap area 44px across that adds nothing to the row's height. */
-	const action = "relative size-7 after:absolute after:-inset-2 after:content-['']";
+	const action = "relative after:absolute after:inset-[calc((var(--control-height)-2.75rem)/2)] after:content-['']";
 </script>
 
 <div
@@ -110,7 +110,7 @@
 		line high and level with the first line of words, outside the row's
 		button so it is its own press.
 	-->
-	<div class="mt-2 flex h-5 w-8 shrink-0 items-center justify-center @md:mt-2.5">
+	<div class="mt-2 flex h-5 w-(--control-height) shrink-0 items-center justify-center @md:mt-2.5">
 		{#if selecting || busy}
 			<!-- Nothing to act on one at a time. -->
 		{:else if recording.text}

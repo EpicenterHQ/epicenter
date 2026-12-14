@@ -50,7 +50,7 @@
 				<Button href={shown.fix.href}>{shown.fix.label}</Button>
 			{/if}
 			{#if ondismiss}
-				<IconButton label="Dismiss" class="size-6 text-muted-foreground" onclick={ondismiss}>
+				<IconButton label="Dismiss" class="text-muted-foreground" onclick={ondismiss}>
 					<XIcon />
 				</IconButton>
 			{/if}

@@ -14,7 +14,7 @@
 	every transcript, with or without cleanup.
 -->
 <script lang="ts">
-	import { Button, Input, Switch } from '@epicenter/ui';
+	import { Button, Checkbox, Input, RadioGroup, Switch } from '@epicenter/ui';
 	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
@@ -173,38 +173,26 @@
 				its sentence is a line of the text: ticking adds that line, unticking removes it, and your
 				own lines stay.
 				{#snippet controls(text, replace)}
-					<fieldset class="flex flex-col gap-2">
+					<fieldset>
 						<legend class="sr-only">What cleanup does</legend>
 						{#each SWITCHES as item (item.sentence)}
-							<label class="flex items-center gap-2 text-sm">
-								<input
-									type="checkbox"
-									class="size-4 accent-primary"
-									checked={hasLine(text, item.sentence)}
-									onchange={(event) => replace(setLine(text, item.sentence, event.currentTarget.checked))}
-								/>
-								{item.label}
-							</label>
+							<Checkbox
+								label={item.label}
+								checked={hasLine(text, item.sentence)}
+								onCheckedChange={(checked) => replace(setLine(text, item.sentence, checked))}
+							/>
 						{/each}
 					</fieldset>
-					<div
-						role="radiogroup"
-						aria-labelledby="cleanup-style"
-						class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm"
-					>
+					<div class="flex flex-wrap items-center gap-x-4">
 						<span id="cleanup-style" class="font-medium">Style</span>
-						{#each STYLES as style (style.sentence)}
-							<label class="flex items-center gap-2">
-								<input
-									type="radio"
-									name="cleanup-style"
-									class="size-4 accent-primary"
-									checked={hasLine(text, style.sentence)}
-									onchange={() => replace(chooseStyle(text, style.sentence))}
-								/>
-								{style.label}
-							</label>
-						{/each}
+						<RadioGroup
+							row
+							aria-labelledby="cleanup-style"
+							name="cleanup-style"
+							options={STYLES.map(({ label, sentence }) => ({ label, value: sentence }))}
+							value={STYLES.find((style) => hasLine(text, style.sentence))?.sentence ?? ''}
+							onValueChange={(sentence) => replace(chooseStyle(text, sentence))}
+						/>
 					</div>
 				{/snippet}
 			</TextFileEditor>

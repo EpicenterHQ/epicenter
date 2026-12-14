@@ -101,7 +101,7 @@
 			{/if}
 			{noted.detail}
 			{#if noted.fix}
-				<Button variant="plain" class="ml-1 h-auto p-0 text-xs underline underline-offset-4" href={noted.fix.href}>{noted.fix.label}</Button>
+				<Button variant="plain" href={noted.fix.href}>{noted.fix.label}</Button>
 			{/if}
 		</p>
 	{/if}

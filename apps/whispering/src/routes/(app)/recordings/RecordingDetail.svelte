@@ -72,10 +72,10 @@
 		</div>
 	{/if}
 	<div class={cn('flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4', !full && 'pt-1 pe-6')}>
-		<div class="flex min-h-8 items-center gap-2">
+		<div class="flex min-h-(--control-height) items-center gap-2">
 			<p class="text-sm text-muted-foreground tabular-nums">{when}</p>
 			{#if !full}
-				<IconButton label="Close" class="ms-auto -me-2" onclick={onclose}><XIcon /></IconButton>
+				<IconButton label="Close" class="ms-auto" onclick={onclose}><XIcon /></IconButton>
 			{/if}
 		</div>
 
@@ -91,7 +91,7 @@
 						<p class="text-muted-foreground">Nothing was transcribed. Play it to check.</p>
 					{/if}
 					{#if instead.fix}
-						<Button variant="plain" class="h-auto w-fit p-0 underline underline-offset-4" href={instead.fix.href}>{instead.fix.label}</Button>
+						<Button variant="plain" class="w-fit" href={instead.fix.href}>{instead.fix.label}</Button>
 					{/if}
 				</div>
 			</div>
@@ -117,7 +117,7 @@
 			<div class="flex flex-col gap-1 border-s-2 ps-3 text-sm text-muted-foreground">
 				<p class="text-xs font-medium tracking-wide uppercase">Before cleanup</p>
 				<p class="whitespace-pre-wrap select-text">{recording.note.original}</p>
-				<CopyButton text={recording.note.original} variant="plain" class="-ms-2.5 w-fit">Copy original</CopyButton>
+				<CopyButton text={recording.note.original} variant="plain" class="w-fit">Copy original</CopyButton>
 			</div>
 		{/if}
 

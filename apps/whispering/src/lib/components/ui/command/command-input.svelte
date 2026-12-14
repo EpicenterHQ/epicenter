@@ -12,7 +12,7 @@
 </script>
 
 <div data-slot="command-input-wrapper" class="p-1 pb-0">
-	<div class="flex h-8 items-center gap-2 rounded-lg border border-input/30 bg-input/30 px-2.5">
+	<div class="flex h-(--control-height) items-center gap-2 rounded-lg border border-input/30 bg-input/30 px-(--field-padding)">
 		<SearchIcon class="size-4 shrink-0 opacity-50" />
 		<CommandPrimitive.Input
 			bind:ref

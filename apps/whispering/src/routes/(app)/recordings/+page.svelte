@@ -351,10 +351,10 @@
 						<div class="sticky top-0 z-10 flex h-10 items-center gap-2 border-b bg-background ps-2 text-sm">
 							<h2 class="font-medium">{day.label}</h2>
 							<span class="text-muted-foreground tabular-nums">{day.items.length.toLocaleString()}</span>
-							<div class="ms-auto flex w-8 shrink-0 justify-center">
+							<div class="ms-auto flex w-(--control-height) shrink-0 justify-center">
 								<IconButton
 									label="Delete {count} from {day.label}"
-									class="relative size-7 text-muted-foreground/60 after:absolute after:-inset-2 after:content-[''] hover:text-destructive"
+									class="relative text-muted-foreground/60 after:absolute after:inset-[calc((var(--control-height)-2.75rem)/2)] after:content-[''] hover:text-destructive"
 									onclick={() => remove(day.items, day.label)}
 								>
 									<Trash2Icon />
