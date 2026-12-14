@@ -104,17 +104,23 @@ there. Check what the app stores and how to recover it first. Git can restore
 anything already committed, and `epicenter build` makes the UIs again.
 [Where edits count](../../docs/vision.md#where-edits-count)
 
-`epicenter.ts` is the only file that knows where the home is. It builds each
-path and hands an app exactly what it touches, so one file shows everything
-each app can reach on disk:
+Use `epicenterPaths(import.meta.dir)` in `epicenter.ts` to resolve absolute
+paths without reading or creating files. Pass each app the strings it uses.
 
 ```ts
-const home = import.meta.dir;
+import { defineEpicenter, epicenterPaths } from '@epicenter/core';
+
+const paths = epicenterPaths(import.meta.dir);
 
 export default defineEpicenter({
-  apps: { mail: mail(data, join(home, '.epicenter/apps/mail')) },
+  apps: { mail: mail(data, paths.app('mail')) },
 });
 ```
+
+`paths.root` is `.epicenter/`. Under it, `paths.data` holds local stores in
+`data/`, `paths.tmp` points to `tmp/`, and `paths.installation` names the
+optional `installation.json` file. Both `paths.app(name)` and `paths.ui(name)`
+check the same name rules as `mount`. Neither requires a registered app.
 
 An app reads and changes its files with Node and Bun. The library adds one
 call, because Node has no safe whole-file write:
@@ -669,12 +675,10 @@ a rule here in the same pull request as the code.
   Refused: `local/`; treating every dot name as Epicenter's; separate state,
   cache and secrets folders; state under `~/Library`, which a renamed home
   would orphan.
-- **`epicenter.ts` builds every path and passes an app plain strings. The
-  library hands an app nothing.** One file then shows what each app can
-  reach, and a test passes a temporary folder. An app that runs Git is passed
-  the repository's folder, which is the home: a path like any other, named in
-  that one file. The library exports only `replaceFile`, the one file
-  operation Node lacks.
+- **`epicenter.ts` passes apps plain paths.** `epicenterPaths(home)` keeps
+  the entry point, build and serve in agreement about installation paths.
+  Each app chooses its own filenames and can use a temporary folder in tests.
+  An app that runs Git can also receive the repository's folder.
   Refused: a `Folder` object or `defineLocal`, which wrapped paths without
   limiting them; passing `home` for each app to assemble paths; paths relative
   to the working directory, which a test run elsewhere would misplace.

@@ -63,8 +63,9 @@ import {
 	type Restart,
 	type ScheduleListing,
 } from '../call.js';
-import { builtUi, prepareEpicenter } from '../disk.js';
+import { prepareEpicenter } from '../disk.js';
 import { isName } from '../name.js';
+import { epicenterPaths } from '../paths.js';
 import { showFile } from './files.js';
 import type { Home } from './home.js';
 import { lockHome } from './home-lock.js';
@@ -239,7 +240,7 @@ async function sendUi(
 	encoded: string,
 	policy: string,
 ) {
-	const built = builtUi(home, app);
+	const built = epicenterPaths(home).ui(app);
 	const file = await uiFile(built, home, encoded);
 	if (file !== undefined)
 		return new Response(Bun.file(file), {
@@ -310,7 +311,7 @@ function inApp(app: string, base: string, href: string) {
  * as for an app not built yet.
  */
 async function tileOf(app: string, home: string): Promise<Tile> {
-	const built = builtUi(home, app);
+	const built = epicenterPaths(home).ui(app);
 	const read = async (path: string) => {
 		const file = await uiFile(built, home, path.slice(`/apps/${app}/`.length));
 		return file === undefined ? undefined : Bun.file(file).text();
@@ -762,7 +763,7 @@ export async function serveHome(home: Home, host = false): Promise<Answer> {
 	});
 	if (unmoved !== null) return Err(unmoved);
 	// Before any app runs, so its private files land in a private folder.
-	const { data: state, error: unprepared } = trySync({
+	const { data: paths, error: unprepared } = trySync({
 		try: () => prepareEpicenter(home.folder),
 		catch: (cause) =>
 			ActionError.NotStarted({
@@ -770,7 +771,7 @@ export async function serveHome(home: Home, host = false): Promise<Answer> {
 			}),
 	});
 	if (unprepared !== null) return Err(unprepared);
-	const { data: lock, error: locked } = lockHome(state);
+	const { data: lock, error: locked } = lockHome(paths.root);
 	if (locked !== null) return Err(locked);
 	const loading = Promise.withResolvers<Program>();
 	let schedules: ReturnType<typeof startSchedules>;

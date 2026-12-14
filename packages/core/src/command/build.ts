@@ -21,8 +21,9 @@ import { dirname, join } from 'node:path';
 import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
 import { Err, Ok, type Result } from 'wellcrafted/result';
 import { ActionError, type Answer } from '../answer.js';
-import { builtUi, prepareEpicenter } from '../disk.js';
+import { prepareEpicenter } from '../disk.js';
 import { isName } from '../name.js';
+import { epicenterPaths } from '../paths.js';
 import type { Home } from './home.js';
 import { printAnswer, writeErr } from './output.js';
 import { loadProgram, type Program } from './program.js';
@@ -85,7 +86,7 @@ async function buildApp(
 	app: string,
 	index: string,
 ): Promise<Result<void, string>> {
-	const live = builtUi(home, app);
+	const live = epicenterPaths(home).ui(app);
 	// An app name holds no dot, so neither folder can be another app's build.
 	const id = randomUUID().slice(0, 8);
 	const fresh = `${live}.new-${id}`;

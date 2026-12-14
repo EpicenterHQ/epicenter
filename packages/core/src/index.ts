@@ -33,4 +33,5 @@ export {
 	readInstallation,
 } from './installation.js';
 export { type MarkdownFile, readMarkdown } from './markdown.js';
+export { type EpicenterPaths, epicenterPaths } from './paths.js';
 export { localDay, localTime, timeId } from './time.js';

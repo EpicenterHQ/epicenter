@@ -241,11 +241,7 @@ export function createHandle(home: string, key: string, def: DataDef) {
 		if (text !== undefined)
 			// The bytes wait outside data/, so a commit made meanwhile finds nothing
 			// unfinished there.
-			replaceFile(
-				join(home, pathOf(id)),
-				text,
-				join(prepareEpicenter(home), 'tmp'),
-			);
+			replaceFile(join(home, pathOf(id)), text, prepareEpicenter(home).tmp);
 		return Ok(value);
 	}
 

@@ -19,7 +19,7 @@ import type { Action } from './action.js';
 import type { PublicError } from './answer.js';
 import type { DataDef } from './data.js';
 import type { Installation } from './installation.js';
-import { isName } from './name.js';
+import { appName, isName } from './name.js';
 
 /** An app as its function returns it: what it is for, and each action under its name. */
 export type App = {
@@ -45,8 +45,7 @@ function mountApp<const TName extends string, TApp extends App>(
 	name: TName,
 	app: TApp,
 ) {
-	if (name === 'then' || !isName(name))
-		throw new Error(`Invalid app name: ${name}`);
+	appName(name);
 	const actions = Object.fromEntries(
 		Object.entries(app.actions).map(([key, action]) => {
 			if (key === 'then' || !isName(key))

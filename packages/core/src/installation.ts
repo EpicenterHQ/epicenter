@@ -1,8 +1,8 @@
-import { join } from 'node:path';
 import { Type } from 'typebox';
 import { Value } from 'typebox/value';
 import { readBytes } from './disk.js';
 import { parseJson } from './json.js';
+import { epicenterPaths } from './paths.js';
 
 /** A checkout opts into running the home's shared jobs on this computer. */
 export type Installation = { runSharedJobs: boolean };
@@ -23,7 +23,7 @@ export function readInstallation(home: string): Installation {
 }
 
 export function localInstallation(home: string): Installation | undefined {
-	const path = join(home, '.epicenter/installation.json');
+	const path = epicenterPaths(home).installation;
 	const bytes = readBytes(path);
 	if (bytes === undefined) return undefined;
 	const value = parseJson(new TextDecoder().decode(bytes));
