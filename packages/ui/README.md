@@ -167,6 +167,16 @@ package under the [release rules](../core/README.md#releases).
 
 ## Decisions
 
+- A list reserves a trailing icon column when a row or heading actually
+  shows an action. An empty snippet alone takes no space. A missing action
+  between populated ones reserves the same width as the button and hit area.
+- Use `list.toggleTick(value, shift)` when a whole row selects. The checkbox,
+  row and keyboard share one range anchor. Clearing selection resets it.
+- `onListReturn` restores the previous row, a surviving neighbor or the app’s
+  fallback after detail closes. `keepRowPosition` preserves a focused row’s
+  offset across refreshes. Both yield to focus claimed elsewhere. The app
+  decides which row matters and when a new search starts at the top.
+
 - Both appearances align toolbar padding with buttons and bar spacing with rows.
   Row and header columns reserve the icon or checkbox plus its full click area.
   Keep those dimensions together in `controls.css` so changing an icon cannot

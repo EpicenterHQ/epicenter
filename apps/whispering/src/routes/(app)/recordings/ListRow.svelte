@@ -19,7 +19,7 @@
 		opened: boolean;
 		selecting: boolean;
 		travel: boolean;
-		onopen: () => void;
+		onopen: (shift: boolean) => void;
 		ontranscribe: () => void;
 	} = $props();
 
@@ -35,7 +35,7 @@
 	value={recording.id}
 	data-recording=""
 	current={opened}
-	onclick={onopen}
+	onclick={(event) => onopen(event.shiftKey)}
 	style={travel ? `view-transition-name: ${CSS.escape(travelName(recording.id))}` : undefined}
 >
 	<span class="text-muted-foreground tabular-nums">{time}</span>

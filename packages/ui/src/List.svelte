@@ -22,7 +22,7 @@
 	import { useKeyboard } from './keyboard.svelte.js';
 	import { collectionOwnsNavigation, movementLabel, ownsBoundary } from './list-navigation.js';
 	import { listContextKey, type ListContext, type ListVariant } from './list-context.js';
-	import { tick, tickKey as keyTicks } from './ticking.js';
+	import { tick, tickKey as keyTicks, type Ticks } from './ticking.js';
 
 	onMount(defaultKeyboard.listen);
 
@@ -91,17 +91,32 @@
 	const tickable = () =>
 		[...(ul?.querySelectorAll<HTMLElement>(':scope > [data-tickable]') ?? [])].map((row) => row.dataset.value ?? '');
 
+	// A new selection session must not inherit the previous range.
+	$effect.pre(() => {
+		if (!ticked?.size) anchor = undefined;
+	});
+
+	function applyTicks(next: Ticks | undefined) {
+		if (!next) return false;
+		ticked = next.ticked;
+		anchor = next.anchor;
+		return true;
+	}
+
+	/** Activate a row as if its checkbox were pressed, including Shift ranges. */
+	export function toggleTick(value: string, shift = false) {
+		if (!ticked) return false;
+		const order = tickable();
+		if (!order.includes(value)) return false;
+		return applyTicks(tick({ ticked, anchor }, value, order, shift));
+	}
+
 	setContext<ListContext>(listContextKey, {
 		get variant(): ListVariant { return variant; },
 		roving,
 		get ticking() { return ticked !== undefined; },
 		isTicked(value) { return ticked?.has(value) ?? false; },
-		tick(value, shift) {
-			if (!ticked) return;
-			const next = tick({ ticked, anchor }, value, tickable(), shift);
-			ticked = next.ticked;
-			anchor = next.anchor;
-		},
+		tick: toggleTick,
 	});
 
 	/**
@@ -110,11 +125,7 @@
 	 */
 	function tickKey(key: string) {
 		if (!ticked) return false;
-		const next = keyTicks({ ticked, anchor }, key, cursor, tickable());
-		if (!next) return false;
-		ticked = next.ticked;
-		anchor = next.anchor;
-		return true;
+		return applyTicks(keyTicks({ ticked, anchor }, key, cursor, tickable()));
 	}
 
 	// When ticking is enabled, x and Escape live on the centralized keyboard stack (screen lane,

@@ -45,6 +45,7 @@ export { useCommands, useKeyboard } from './keyboard.svelte.js';
 export { default as List } from './List.svelte';
 export { default as ListHeader } from './ListHeader.svelte';
 export { default as ListLabel } from './ListLabel.svelte';
+export { focusLost, keepRowPosition, onListReturn } from './list-return.svelte.js';
 export type { ListVariant } from './list-context.js';
 export { default as Message, type MessageVariant } from './Message.svelte';
 export { default as Page } from './Page.svelte';

@@ -18,7 +18,7 @@
 	opens, Space plays, ⌘C copies, Escape closes.
 -->
 <script lang="ts">
-	import { Button, IconButton, Input, List, ListLabel, Spinner, State, confirm, useKeyboard } from '@epicenter/ui';
+	import { Button, IconButton, Input, List, ListLabel, Spinner, State, confirm, keepRowPosition, onListReturn, useKeyboard } from '@epicenter/ui';
 	import { copyText, toastOnError } from '#lib/feedback.ts';
 	import ClipboardIcon from '@lucide/svelte/icons/clipboard';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
@@ -49,6 +49,7 @@
 	const all = $derived(list.data ?? []);
 
 	let search = $state('');
+	let searchBox = $state<HTMLInputElement | null>(null);
 	let rows = $state<List>();
 	// No set outside Select mode. Inside it the list replaces the set after each tick.
 	let selected = $state.raw<ReadonlySet<string>>();
@@ -91,15 +92,16 @@
 		if (id && openId && !selecting) openId = id;
 	}
 
-	function press(id: string) {
-		if (!selected) {
-			openId = id;
-			return;
-		}
-		const next = new Set(selected);
-		if (!next.delete(id)) next.add(id);
-		selected = next;
+	function press(id: string, shift = false) {
+		if (selecting) rows?.toggleTick(id, shift);
+		else openId = id;
 	}
+
+	// A refresh can insert newer recordings above the one under the keyboard.
+	$effect.pre(() => {
+		all;
+		untrack(() => keepRowPosition(rows, scroller, activeId));
+	});
 
 	/** Draw the recording `id`, put the keys on it and open it. */
 	async function reveal(id: string) {
@@ -116,11 +118,15 @@
 		rows?.focusRow(id);
 	}
 
-	/** Close the open recording, and give the keys back to its row. */
-	async function close() {
+	// During bulk selection the cursor can move independently of the reader.
+	onListReturn(
+		() => opened ? activeId ?? opened.id : undefined,
+		() => rows,
+		() => searchBox?.focus(),
+	);
+
+	function close() {
 		openId = undefined;
-		await tick();
-		if (activeId) rows?.focusRow(activeId);
 	}
 
 	// `?id=` from the pill or Home opens that recording once the list is here, then leaves the address.
@@ -268,7 +274,7 @@
 		if (!active) return;
 		if (event.key === 'Enter' && !target?.closest('button')) {
 			event.preventDefault();
-			press(active.id);
+			press(active.id, event.shiftKey);
 		} else if (event.key === ' ') {
 			event.preventDefault();
 			if (active.audio) void play(active.id);
@@ -319,6 +325,7 @@
 				<Button variant="plain" class="ms-auto" onclick={() => (selected = undefined)}>Done</Button>
 			{:else}
 				<Input
+					bind:ref={searchBox}
 					type="search"
 					placeholder="Search transcripts"
 					aria-label="Search transcripts"
@@ -372,7 +379,7 @@
 								opened={r.id === openId}
 								{selecting}
 								travel={newest.has(r.id)}
-								onopen={() => press(r.id)}
+								onopen={(shift) => press(r.id, shift)}
 								ontranscribe={() => transcribe([r])}
 							/>
 						{/each}

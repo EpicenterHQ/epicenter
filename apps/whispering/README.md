@@ -237,6 +237,11 @@ Clients already upgraded need a higher version containing the fix.
 
 ## Decisions
 
+- In Select mode, pressing a recording ticks it through the same list as
+  the checkbox and keyboard. Shift extends from the last toggle. The reader
+  stays on its own recording while the cursor moves. Closing returns to the
+  cursor, and a refresh keeps the focused recording at its previous height.
+
 **Whispering checks for updates only on request.** The app checks
 `https://epicenter.so/whispering/latest.json` and asks before installing.
 It rechecks the chosen version, requires the publisher’s signature to cover

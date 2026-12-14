@@ -589,9 +589,13 @@
 		position: absolute;
 		inset: calc(-1 * var(--list-action-extension));
 	}
-	/* Once any row in a list has an action, every row keeps the column's room, so corners line up too. */
-	.list:where(:not([data-variant="grouped"])):has(> .row > .row-end) > .row:not(:has(> .row-end)) {
-		padding-inline-end: calc(var(--list-action-size) + var(--list-action-extension));
+	/* A conditional action can render nothing. Only actual row or heading actions
+	   reserve a column. Its width already includes the extra click area. */
+	.list:not([data-variant="grouped"]) > .row > .row-end:empty {
+		display: none;
+	}
+	.list:not([data-variant="grouped"]):has(> li > .list-end > *) > .row:not(:has(> .row-end > *)) {
+		padding-inline-end: var(--list-action-size);
 	}
 	.row-press {
 		grid-template-columns: minmax(0, 1fr) auto;
