@@ -57,7 +57,7 @@ skill: [testing](../testing/SKILL.md).
 
 - Avoid `as any`. Use `unknown`, validation, brands, or narrower helpers instead.
 - Make required values required, and keep values optional when their absence is meaningful. Put defaults where they belong, usually in the function that defines the behavior, rather than repeating them across callers. Use optional chaining and `??` when they express an intentional choice.
-- When different cases require different data, model them as a discriminated union. Checking the discriminator should make the corresponding data available.
+- Prefer mutually exclusive properties (`?: never`) when the presence of a required payload uniquely identifies the case. Use an explicit discriminator when the case carries meaning independently of its payload. Combine them when callers benefit from direct access to variant-specific properties or when contradictory combinations must be rejected.
 - For Wellcrafted Results, check `error !== null` for failure.
 - Prefer `switch` over `if/else` for repeated equality comparisons against the same value. Use `default: value satisfies never` for exhaustiveness when needed.
 - Prefer a `satisfies Record` lookup over nested ternaries for finite value mappings; see [record lookups](references/type-safety-and-control-flow.md#record-lookup-over-nested-ternaries).
