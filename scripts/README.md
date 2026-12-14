@@ -64,11 +64,15 @@ editing records. Confirm the intended mail provider before touching SPF.
   until an intentional update. Refused: named catalogs and a top-level fallback,
   which this repository does not use; a dist-tag blacklist, which misses new
   tags such as `preview` and non-version specs such as `workspace:*`.
-- **Check the archive consumers install.** After the package builds,
-  `bun run check:pack` packs both without repeating their build scripts.
-  The two package release commands retain a fresh candidate in a unique temporary folder. Give the root command a tarball path to check a release candidate or a home's pinned
-  copy and compare the printed SHA-256 before publishing. Workspace tests
-  alone miss excluded files and unresolved local dependencies.
+- **Only Core and UI can ship to npm.** `bun run check:pack` checks
+  workspace visibility and requires `publish = false` in native crates.
+  It packs both public packages from the existing build and checks their
+  entry points, release notes and dependency versions. Pass a tarball path
+  to inspect a previously packed file, including older home copies.
+- **A home can try a change before a merge.** The [release command](../packages/core/README.md#releases)
+  packs local edits for that purpose. Publication requires a clean build
+  byte-for-byte identical to the home's pin. A version alone cannot tell
+  a local experiment from a published package.
 - **Live website checks run after deployment.** `bun run check:landing`
   exercises both public domains. The local merge check builds the site and
   tests routing without relying on the currently deployed version.

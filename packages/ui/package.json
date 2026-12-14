@@ -20,6 +20,7 @@
 		"./quiet.css": "./dist/quiet.css"
 	},
 	"files": [
+		"CHANGELOG.md",
 		"dist",
 		"!dist/**/*.test.*"
 	],
@@ -29,7 +30,7 @@
 	"scripts": {
 		"build": "svelte-package -i src -o dist",
 		"prepack": "bun run build",
-		"release": "bun run ../../scripts/check-pack.ts --candidate",
+		"release": "bun run ../../scripts/release-package.ts",
 		"typecheck": "svelte-check --tsconfig ./tsconfig.json --threshold error",
 		"test": "bun test src"
 	},
