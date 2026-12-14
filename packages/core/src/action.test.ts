@@ -88,3 +88,25 @@ export function typed() {
 			Err({ name: 'Broke' as const, message: 'x', cause: new Error('e') }),
 	});
 }
+
+test('console confirmation is captured per definition and never gates a direct call', async () => {
+	const confirm = { label: 'Look up' };
+	const lookup = {
+		description: 'Find a match',
+		input: {},
+		run: () => Ok(42),
+		readOnly: true,
+	} as const;
+	// @ts-expect-error Bun loads untyped declarations too. A string must not bypass the retry warning.
+	expect(() => defineAction({ ...lookup, readOnly: 'false' })).toThrow(
+		'readOnly',
+	);
+	const action = defineAction({ ...lookup, console: { confirm } });
+	confirm.label = 'Changed';
+	expect(action.console?.confirm).toEqual({ label: 'Look up' });
+	expect(action.readOnly).toBe(true);
+	expect(await action({})).toEqual(Ok(42));
+	expect(() =>
+		defineAction({ ...lookup, console: { confirm: { label: '  ' } } }),
+	).toThrow('button label');
+});

@@ -1,6 +1,6 @@
 /**
  * What a page imports: the client that calls a home's actions through serve,
- * the TanStack Query helpers, and the code a page shares
+ * with helpers for TanStack Query, and the helpers a page shares
  * with the home. Nothing here loads Bun or Node.
  *
  * ```ts
@@ -36,7 +36,7 @@
  */
 import { extractErrorMessage } from 'wellcrafted/error';
 import { Err, type Ok, type Result, trySync } from 'wellcrafted/result';
-import type { ActionUpdate, CallOptions } from './action.js';
+import type { ActionUpdate, CallOptions, InputArgs } from './action.js';
 import {
 	ActionError,
 	type NotStarted,
@@ -44,7 +44,6 @@ import {
 	type Unreachable,
 } from './answer.js';
 import { actionBody } from './blob.js';
-import type { InputArgs } from './browser-query.js';
 
 export type { ActionUpdate } from './action.js';
 export { mutation, query } from './browser-query.js';
@@ -104,15 +103,12 @@ export type ActionCall<A> = [ActionUpdate<A>] extends [never]
 			...args: [...InputArg<A>, options?: CallOptions<ActionUpdate<A>>]
 		) => AnswerOf<A>;
 
-/** One action of app `TApp`, named `TName`: its call and cache key. */
+/** A callable with the address used for requests and cache keys. */
 export type ClientAction<
 	A,
 	TApp extends string,
 	TName extends string,
-> = ActionCall<A> & {
-	/** The start of every cached answer of this action, for invalidating them all. */
-	key: readonly [TApp, TName];
-};
+> = ActionCall<A> & { readonly key: readonly [TApp, TName] };
 
 /** The apps of the home `H`, by name. */
 export type AppsOf<H> = H extends Epicenter<infer TApps> ? TApps : never;

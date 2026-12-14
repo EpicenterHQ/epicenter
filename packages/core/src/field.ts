@@ -109,7 +109,10 @@ export const DEFAULT_UPLOAD_BYTES = 16 * 1024 * 1024;
 export type Upload = TSchema & {
 	'x-epicenter-blob': true;
 	'x-maxBytes'?: number;
-} & ({ type: 'object' } | { type: 'array'; maxItems: number });
+} & (
+		| { type: 'object' }
+		| { type: 'array'; maxItems: number; minItems?: number }
+	);
 
 export function isUploadField(value: unknown): value is Upload {
 	return (
@@ -143,16 +146,20 @@ export const field = {
 		),
 
 	/** Ordered named uploads. maxBytes is shared by the whole selection. */
-	files: <const O extends Options & { maxItems: number; maxBytes: number }>(
+	files: <const O extends ListOptions & { maxItems: number; maxBytes: number }>(
 		options: O,
 	) => {
 		if (!Number.isSafeInteger(options.maxItems) || options.maxItems < 1)
 			throw new RangeError('maxItems must be a positive integer');
+		const min = options.min ?? 0;
+		if (!Number.isSafeInteger(min) || min < 0 || min > options.maxItems)
+			throw new RangeError('min must be an integer between zero and maxItems');
 		return maybeOptional(
 			Type.Unsafe<File[]>(
 				Type.Array(Type.Object({}), {
 					...uploadOptions(options),
 					maxItems: options.maxItems,
+					...(min > 0 ? { minItems: min } : {}),
 				}),
 			),
 			options,

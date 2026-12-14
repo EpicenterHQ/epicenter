@@ -245,7 +245,7 @@ Fields, each taking an options object that may hold `optional: true`:
 | `field.select(['to-read', 'reading', 'finished'])` | one of the values | |
 | `field.list(field.text())` | a list of one field | `min` |
 | `field.blob()` | binary upload (`Blob`) | `maxBytes` |
-| `field.files()` | ordered `File[]` uploads | `maxItems`, `maxBytes` |
+| `field.files()` | ordered `File[]` uploads | `min`, `maxItems`, `maxBytes` |
 
 A handle, such as `books`:
 
@@ -344,31 +344,55 @@ flags itself; a home with no `.env` loses nothing by forgetting.
 
 Visit [your home](http://127.0.0.1:4747/) while `epicenter serve` runs.
 Core ships this interface. It works before you build an app's own UI.
+The sidebar holds three views. On a phone, tap the menu to open it.
 
-- **Home** lists apps and shared collections. Open an app's page or use its
-  terminal button to filter to its actions. An app that declares a page
-  still needs `epicenter build <app>` to open that page.
+- **Apps** lists every app. Open a built page by its name or use the
+  terminal button beside it to browse its actions. Until a page is
+  built, or if the app has no page, its name opens the action list.
 - **Data** reads collections you choose to share. Pass `data` from
   `defineData` to `defineEpicenter({ apps, data })`, or a selection such as
   `data: { books: data.books }`. Each collection supplies a description,
   fields and a read-only `list()` returning one Result per record. To show
   live records, supply a reader of the live store. Opening a collection
-  loads its whole list. Use Refresh to see changes.
-- **Actions** shows what an app can do. Choose an action, fill in the
-  required fields and check the optional ones you want to send. Use JSON
-  for nested values. Only **Run** sends the request. **Stop waiting** ends
-  the connection. Check what happened before running the action again.
+  loads its whole list. Use Refresh to see changes. Star a collection to
+  pin it to the sidebar. Favorites stay in this browser. When storage is
+  unavailable they last for the open tab.
+  Relative Markdown file links in a record open under `/files/` from
+  the record’s folder. The rest of the body stays plain text.
 - **Files** browses the same tree as `/files/`. An export can lag behind
   the live record. Opening a file goes to its read-only address.
 
-**Quick Open** (⌘K or Ctrl+K) focuses the same list you browse. Search by
+To label a command, pass `console: { title: 'Add task' }` to `defineAction`.
+Add `detail` to distinguish providers. Use `console: { addressOnly: true }`
+for a protocol such as `notes.sync`. Its full address and direct link still
+work. This affects discovery only. Multiple registrations of the same action
+appear once in global results. Choose an action, fill in the
+required fields and check the optional ones you want to send. Use JSON
+for nested values. Ordinary edits need no extra options. Set
+`readOnly: true` only on a lookup you can safely repeat. The console trusts
+that declaration when deciding whether to warn after an interruption.
+To show the inputs
+before running, set `console: { confirm: { label: 'Publish' } }` on the
+action. Include a `warning` when the fields alone cannot show what will
+happen. Add `danger: true` for destructive buttons.
+Cancel returns to the draft. **Stop waiting** closes the connection.
+The action may still finish. If the outcome is unknown, check what
+happened in the app or with another action. **I checked the
+outcome** enables Run again without submitting anything.
+
+Text answers keep their line breaks. When a response has a string
+`text` field, expand **Full response** to see all its fields as JSON.
+
+**Quick Open** (⌘K or Ctrl+K) opens a search dialog over the page. Search by
 name or description. Matches in the current folder or open collection come
 first. Type `>` for actions or `> tasks.` for one app's actions. Choosing an
-action opens its form. Only **Run** submits it.
+action opens its form. Submit it from the form or its review dialog.
 
-On a phone, **Results** brings the list back. Searching, changing the filter
-and reopening the same form preserve your draft. Opening a different page
-discards unsubmitted input. A submitted call stays available above the list.
+Closing Quick Open or choosing the same form preserves your draft.
+Opening a different page discards unsubmitted input. The latest submission
+stays available at the foot of the sidebar. Its time, progress and answer
+belong to the input you sent. You can keep editing while you wait. The console sends one
+request at a time and never retries it automatically.
 
 | Route | What it answers |
 | --- | --- |
@@ -904,16 +928,74 @@ a rule here in the same pull request as the code.
   Refused: requiring `application/json` on calls, which the `Origin` guard
   already makes redundant (a form from another site carries its origin, and
   a sandboxed page carries `null`).
+- **Resolve each console field once when opening an action.** The control
+  and the submitted value use the same choices and upload limits. When
+  every possible value can be listed, show one choice group. Required
+  choices start unanswered. Optional choices start on Omit, which leaves
+  the key out so the app decides what absence means. Clear sends `null`,
+  No sends `false`, and an empty string stays an empty string. Keep the
+  editor when any branch accepts freeform input.
+- **One submission belongs to the open console tab.** The form sends its
+  address and encoded body together. The mutation owns the request and its
+  answer across navigation. Derive the sidebar status and the result panel
+  from that mutation so they agree. Show progress and the answer only at
+  the submitted address. A shared retry reminder can appear at any alias,
+  even after another action replaces the last answer.
+  Check the mutation cache at submission time
+  because the button can receive a second click before it redraws. Release
+  the body on dispatch so retaining the answer does not retain uploads.
+  The console refreshes active folders and records after possible changes.
+  Keep the catalog fixed for the page, since serve loads the program at startup.
+- **The app supplies confirmation text.** The console shows the inputs
+  captured when the person presses Review. Cancel or leave the form to
+  discard them. Use a short verb for the final button. A warning can
+  explain what an ID references, but only the app can check the saved
+  content, permission or version. CLI, MCP and direct calls keep their own
+  behavior. Report a received response without inferring delivery from a
+  button label. A reply can still be held in an outbox.
+- **Only `readOnly: true` skips the interruption warning.** An ordinary
+  edit has no review step and can still leave a change behind. A lookup
+  with `console.confirm` still asks before each run. Never retry automatically.
+  After a lost reply or exception, remember the action until the person
+  checks the outcome or reloads the page, even if another action runs.
+  A refusal before the action starts needs no check. The reminder lives
+  in this tab. The app owns recovery for its own errors and receipts.
+- **Only the console groups actions.** Its catalog carries optional labels
+  separately from the callable addresses. Resolve each address once when
+  building the catalog links. Quick Open, the form, and the submission use
+  that same action so a generated title or a shared identity cannot drift.
+  Keep the draft and uploaded files out of the catalog.
+  Registrations sharing a function keep the same callable.
+  Use a shared definition’s first address for the interrupted-request
+  reminder and to break ties between equally good search matches. Match
+  before grouping so an app filter or bookmark opens and calls the
+  requested address. Identical descriptions, schemas or labels can
+  belong to actions with different state or providers.
 - **The home browser searches the same links it displays.** One catalog
   gives each app, collection and action a stable address. The open folder or
-  collection adds its own links. An app's action list is a filter over those
-  links. Separate lists and palette commands disagreed about which descriptions
-  were searchable. Keep the picker mounted when the address changes and key
-  the detail by that address so moving the cursor cannot replace a draft.
-- **In the home browser, dark controls keep a visible edge when empty.**
-  An empty field and an unchecked choice can blend into the card behind
-  them. Give them a full outline and mark the selected result in the list.
-  Brightening the text alone leaves the control boundaries hard to see.
+  collection adds its own links. Apps, Data and Files have permanent
+  links, even in a new home with no shared collections. Only built pages
+  have launch links in the console. Every app has an action list so it can
+  be used before its first build. Quick Open and app directories use the same
+  matching rules. An app directory limits matches to that app before
+  grouping shared actions. Only a complete address opens an action or
+  record. An encoded slash in a record ID stays part of that ID.
+  Key the page by its address and open the picker in a separate dialog
+  so searching cannot replace a draft.
+- **Apps owns the action directories.** A second directory listed the same
+  apps. Keep existing action and app links and send the old `#/actions`
+  bookmark to Apps. Quick Open searches commands across apps.
+- **Render record links and answers as text.** Only turn relative file links
+  into anchors. Resolve them against the record path and let Files check
+  access. A record or result can contain arbitrary HTML. Display its words
+  without interpreting that HTML, and keep the complete structured answer
+  available beside any text excerpt.
+- **The home browser uses Product.** The shared sidebar, lists, dialog and
+  form controls get their spacing and states from `@epicenter/ui/product.css`.
+  Only collection names go into browser storage for favorites. Each tab
+  keeps its own directory filters in memory.
+  Rebuild the bundled browser with the same UI as the home. Product owns
+  empty field outlines and checkbox rims in both light and dark mode.
 - **Core ships the default UI under `/apps/home.ui/`.** A dot rules out
   collisions with app names. Only the package supplies its scripts. Its
   catalog, folder and collection responses stay sandboxed. Collection
@@ -975,6 +1057,13 @@ a rule here in the same pull request as the code.
   keeps a guessed field from bypassing the listing. HTTP and the CLI
   share the complete definition. Refused: asking a model to copy base64
   or allowing an arbitrary host path in place of a file.
+- **A home can narrow MCP by app.** In `defineEpicenter`, pass
+  `mcp: { mail: ['search'], private: [] }` to restrict Mail to search and
+  omit all Private tools. Unlisted apps retain their defaults. The home
+  cannot re-enable an action's `mcp: false` or a required upload.
+  The list limits eligibility. The effective tools are in MCP's `tools/list`.
+  Capture the policy at registration so two apps can share a function
+  with different exposure. HTTP and direct calls keep the same behavior.
 - **MCP sends no instructions.** An agent learns each tool from its action's description. A home's `AGENTS.md`
   guides an agent working in the home's files, with steps an MCP client
   cannot take, such as `bun install`; an agent working there reads it

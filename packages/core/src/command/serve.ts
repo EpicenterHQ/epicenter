@@ -58,6 +58,7 @@ import packageJson from '../../package.json' with { type: 'json' };
 import type { Answer } from '../answer.js';
 import { ActionError } from '../answer.js';
 import {
+	type ConsoleEntry,
 	HOME_HEADER,
 	type Listing,
 	type Restart,
@@ -286,7 +287,7 @@ const LAUNCHER_MANIFEST = JSON.stringify({
 });
 
 /** One app as the launcher shows it. */
-type Tile = { app: string; name: string; icon?: string };
+type Tile = { app: string; name: string; icon?: string; unbuilt?: true };
 
 /** The `href` of the first `<link rel="manifest" href="...">` in `html`. */
 function manifestHref(html: string) {
@@ -317,7 +318,9 @@ async function tileOf(app: string, home: string): Promise<Tile> {
 		return file === undefined ? undefined : Bun.file(file).text();
 	};
 	try {
-		const href = manifestHref((await read(`/apps/${app}/index.html`)) ?? '');
+		const html = await read(`/apps/${app}/index.html`);
+		if (html === undefined) return { app, name: app, unbuilt: true };
+		const href = manifestHref(html);
 		const at =
 			href === undefined ? undefined : inApp(app, `/apps/${app}/`, href);
 		const text = at === undefined ? undefined : await read(at);
@@ -346,9 +349,16 @@ const escapeHtml = (text: string) =>
 			] ?? char,
 	);
 
-/** The launcher page: a link to every UI, in the order the program names them. */
-function launcherPage(tiles: Tile[]) {
+/** The launcher page: a link to every UI, alphabetically by display name. */
+function launcherPage(tiles: Tile[], agent: string) {
+	// iPad may send the Mac user agent. The media query checks for touch
+	// and hides the instructions when launched from the Home Screen.
+	const safari =
+		/iPhone|iPad|Macintosh/.test(agent) &&
+		/Version\/\S+ .*Safari\//.test(agent) &&
+		!/CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo/.test(agent);
 	const items = tiles
+		.sort((a, b) => a.name.localeCompare(b.name) || a.app.localeCompare(b.app))
 		.map(({ app, name, icon }) => {
 			const picture =
 				icon === undefined
@@ -373,12 +383,17 @@ body { margin: 0; min-height: 100dvh; background: var(--bg); color: var(--fg);
   font: 15px/1.3 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   padding: max(24px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
     max(24px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
-h1 { font-size: 28px; margin: 8px 4px 24px; }
+header { display: flex; align-items: center; justify-content: space-between; max-width: 720px; margin: 0 auto 20px; }
+h1 { font-size: 28px; margin: 0; }
+details { display: none; margin: 0 auto 24px; max-width: 720px; line-height: 1.5; }
+@media (display-mode: browser) and (any-pointer: coarse) { details { display: block; } }
+summary { cursor: pointer; font-weight: 600; padding: 10px 0; }
+details p { margin: 8px 0; }
 ul { list-style: none; margin: 0 auto; padding: 0; max-width: 720px;
   display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 24px 12px; }
 a { display: flex; flex-direction: column; align-items: center; gap: 8px;
   color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
-h1 a { display: inline; }
+header a { padding: 12px; border-radius: 12px; background: var(--tile); font-weight: 600; }
 a:active .icon { transform: scale(.94); }
 .icon { width: 64px; height: 64px; border-radius: 22.5%; object-fit: cover;
   transition: transform .1s; }
@@ -389,7 +404,16 @@ a:active .icon { transform: scale(.94); }
 </style>
 </head>
 <body>
-<h1><a href="/apps/home.ui/">Epicenter</a></h1>
+<header><h1>Launcher</h1><a href="/apps/home.ui/">Home</a></header>
+${
+	safari
+		? `<details>
+<summary>Add to Home Screen</summary>
+<p>For one icon that opens all your apps, stay on this page. For a single app, open it first.</p>
+<p>Tap <strong>Share</strong> in Safari (under <strong>•••</strong> if hidden), then <strong>Add to Home Screen</strong>. Turn on <strong>Open as Web App</strong> if shown and tap <strong>Add</strong>.</p>
+</details>`
+		: ''
+}
 <ul>
 ${items}
 </ul>
@@ -406,6 +430,7 @@ async function sendLauncher(
 	apps: Program['apps'],
 	home: string,
 	file: 'page' | 'manifest',
+	agent: string,
 ) {
 	if (file === 'manifest')
 		return new Response(LAUNCHER_MANIFEST, {
@@ -415,11 +440,12 @@ async function sendLauncher(
 			},
 		});
 	const tiles = await tilesFor(apps, home);
-	return new Response(launcherPage(tiles), {
+	return new Response(launcherPage(tiles, agent), {
 		headers: {
 			'content-type': 'text/html; charset=utf-8',
 			'cache-control': 'no-cache',
 			'content-security-policy': LAUNCHER_POLICY,
+			vary: 'user-agent',
 		},
 	});
 }
@@ -430,6 +456,29 @@ function tilesFor(apps: Program['apps'], home: string) {
 			app.ui === undefined ? [] : [tileOf(name, home)],
 		),
 	);
+}
+
+function presentation(apps: Program['apps']) {
+	const entries: Record<string, ConsoleEntry> = Object.create(null);
+	const first = new Map<object, string>();
+	for (const [app, { actions }] of Object.entries(apps)) {
+		for (const [action, { run }] of Object.entries(actions)) {
+			const address = `${app}.${action}`;
+			const shared = first.get(run);
+			if (!shared) first.set(run, address);
+			if (!shared && !run.console && !run.readOnly) continue;
+			const { title, detail, addressOnly, confirm } = run.console ?? {};
+			entries[address] = {
+				title,
+				detail,
+				addressOnly,
+				readOnly: run.readOnly,
+				confirm,
+				shared,
+			};
+		}
+	}
+	return entries;
 }
 
 // Both source tests and the installed command read the bundle shipped by core.
@@ -450,8 +499,17 @@ async function homePage(
 				fields: Object.keys(fields),
 			}),
 		);
+		// An app without a built page opens its action list in the console.
+		const tiles = (await tilesFor(program.apps, folder)).filter(
+			(tile) => !tile.unbuilt,
+		);
 		return Response.json(
-			{ ...listing, tiles: await tilesFor(program.apps, folder), collections },
+			{
+				...listing,
+				presentation: presentation(program.apps),
+				tiles,
+				collections,
+			},
 			{ headers },
 		);
 	}
@@ -570,6 +628,7 @@ function createRoute(
 					program.apps,
 					folder,
 					app === '' ? 'page' : 'manifest',
+					request.headers.get('user-agent') ?? '',
 				);
 			const ui =
 				isName(app) && Object.hasOwn(program.apps, app)

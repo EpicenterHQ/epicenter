@@ -114,7 +114,6 @@ test('a custom page read can pass its signal without a second query cache', asyn
 });
 
 test('keys are the app and action names as defined, then the input', () => {
-	expect(Object.keys(trips.idea)).toEqual(['key']);
 	expect(trips.idea.key).toEqual(['flights', 'idea']);
 	expect([...query(trips.idea, { id: 'tokyo' }).queryKey]).toEqual([
 		'flights',
@@ -128,6 +127,8 @@ test('keys are the app and action names as defined, then the input', () => {
 	// A left-out input is sent as {}, so it is cached as {} too.
 	expect(query(trips.count).queryKey).toEqual(query(trips.count, {}).queryKey);
 	expect(trips.idea).toBe(trips.idea);
+	expect(Object.keys(trips.idea)).toEqual(['key']);
+	expect(Object.isFrozen(trips.idea)).toBe(true);
 });
 
 test('a mutation runs the action, a query reads it, and an action error reaches the error channel', async () => {
@@ -179,7 +180,7 @@ test('independent mutation listeners share a key and receive only their own upda
 	client.clear();
 });
 
-test('mutations report action failures and aborted requests', async () => {
+test('mutation preserves action errors and cancellation', async () => {
 	expect(mutation(trips.idea).mutationKey).toBe(trips.idea.key);
 	const client = new QueryClient();
 	const missing = await runMutation(client, mutation(trips.idea), {
@@ -193,6 +194,18 @@ test('mutations report action failures and aborted requests', async () => {
 	);
 	expect(stopped.error?.name).toBe('Unreachable');
 	client.clear();
+});
+
+test('choosing between actions with one signature preserves the selected key', () => {
+	const { other } = connect<{ apps: { other: typeof home.apps.flights } }>();
+	const choose = (which: boolean) => (which ? trips.count : other.count);
+	for (const which of [true, false]) {
+		const action = choose(which);
+		const key: readonly ['flights', 'count'] | readonly ['other', 'count'] =
+			mutation(action).mutationKey;
+		expect(key).toBe(action.key);
+		expect([...query(action).queryKey]).toEqual([...action.key, [{}]]);
+	}
 });
 
 /** Types only: these are checked, never run. */

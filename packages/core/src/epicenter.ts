@@ -74,6 +74,11 @@ export type Epicenter<TApps extends Record<string, App> = Record<string, App>> =
 		readonly apps: TApps;
 		readonly data?: Record<string, Collection>;
 		readonly schedules?: Schedules;
+		/** Restrict the MCP tools of an app without changing its actions. */
+		readonly mcp?: {
+			readonly [A in keyof TApps]?: readonly (keyof TApps[A]['actions'] &
+				string)[];
+		};
 	};
 
 /**
@@ -83,17 +88,9 @@ export type Epicenter<TApps extends Record<string, App> = Record<string, App>> =
  */
 export const defineEpicenter = <
 	const TApps extends Record<string, App> & { serve?: never; build?: never },
->({
-	apps,
-	data,
-	schedules,
-}: {
+>(home: {
 	apps: TApps;
-	/** Collections the home offers for read-only browsing. */
 	data?: Record<string, Collection>;
+	mcp?: Epicenter<NoInfer<TApps>>['mcp'];
 	schedules?: Readonly<Record<string, Schedule<NoInfer<TApps>>>>;
-}): Epicenter<TApps> => {
-	const home = data === undefined ? { apps } : { apps, data };
-	if (schedules === undefined) return home;
-	return { ...home, schedules };
-};
+}): Epicenter<TApps> => home;

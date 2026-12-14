@@ -314,3 +314,41 @@ test('the schema snapshot retains TypeBox refinements and fields named construct
 	expect((await call('no')).error?.name).toBe('NotStarted');
 	expect(await call('yes')).toEqual(Ok(true));
 });
+
+test('MCP selection belongs to a registration and cannot widen action policy', () => {
+	const hidden = defineAction({
+		description: 'Private',
+		mcp: false,
+		input: {},
+		run: () => Ok(null),
+	});
+	const app = { description: 'Shared', actions: { count, hidden } };
+	const apps = { personal: app, work: app, private: app };
+	const home = defineEpicenter({
+		apps,
+		mcp: { work: ['hidden'], private: [] },
+	});
+	const p = programOf(home, folder);
+	expect(p.problem).toBeUndefined();
+	expect(p.apps.personal?.actions.count?.run).toBe(count);
+	expect(p.apps.work?.actions.count?.run).toBe(count);
+	expect(p.apps.personal?.actions.count?.mcp).toBeUndefined();
+	expect(p.apps.work?.actions.count?.mcp).toBe(false);
+	expect(p.apps.work?.actions.hidden?.mcp).toBe(false);
+	expect(p.apps.private?.actions.count?.mcp).toBe(false);
+	expect(count.mcp).toBeUndefined();
+	// @ts-expect-error Names come from this app.
+	defineEpicenter({ apps, mcp: { personal: ['misspelled'] } });
+	// @ts-expect-error Unknown apps cannot select tools.
+	defineEpicenter({ apps, mcp: { wrong: ['count'] } });
+	for (const mcp of [
+		{ work: ['missing'] },
+		{ wrong: [] },
+		{ work: 'count' },
+		{ work: [null] },
+		{ work: undefined },
+		null,
+	]) {
+		expect(programOf({ apps, mcp }, folder).problem).toContain('mcp');
+	}
+});

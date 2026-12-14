@@ -46,6 +46,10 @@ import type { Result } from 'wellcrafted/result';
 import type { PublicError } from './answer.js';
 import { type ObjectSchema, objectSchema } from './field.js';
 
+/** Callers can omit input when every field is optional. */
+export type InputArgs<I> =
+	Record<string, never> extends I ? [input?: I] : [input: I];
+
 /** An action's input as an app writes it: a record of fields. */
 export type Input = Record<string, TSchema>;
 
@@ -64,6 +68,30 @@ export type CallOptions<U> = {
 	signal?: AbortSignal;
 };
 
+type ActionOptions = {
+	/** A repeatable lookup that cannot change data or deliver anything. */
+	readonly readOnly?: true;
+	readonly console?: ConsoleOptions;
+};
+
+type ConsoleOptions = {
+	/** Pause on the captured inputs before running this action in the console. */
+	confirm?: {
+		/** Final button text, such as 'Publish' or 'Discard reply'. */
+		label: string;
+		/** Explain consequences that the inputs alone cannot show. */
+		warning?: string;
+		/** Use the destructive button style. */
+		danger?: true;
+	};
+	/** Short name for a person choosing an action. */
+	title?: string;
+	/** A distinction to show before opening the form, such as the audio provider. */
+	detail?: string;
+	/** Only a full app.action search or a direct link should surface this protocol. */
+	addressOnly?: true;
+};
+
 /**
  * An action: a function of its input that carries its description and its
  * input as one JSON Schema object. `U` is what it reports through `update`,
@@ -73,17 +101,18 @@ export type CallOptions<U> = {
 export type Action<In = any, Out = unknown, U = any> = ((
 	input: In,
 	options?: CallOptions<U>,
-) => Promise<Awaited<Out>>) & {
-	readonly description: string;
-	/**
-	 * Every field as one JSON Schema object: `required` lists the keys a
-	 * caller must give, `[]` when none is, and other keys are refused.
-	 * Serve checks a call with it, and MCP and the listing show it.
-	 */
-	readonly input: ObjectSchema;
-	/** `false` when MCP leaves the action out; the command and a UI still call it. */
-	readonly mcp?: false;
-};
+) => Promise<Awaited<Out>>) &
+	ActionOptions & {
+		readonly description: string;
+		/**
+		 * Every field as one JSON Schema object: `required` lists the keys a
+		 * caller must give, `[]` when none is, and other keys are refused.
+		 * Serve checks a call with it, and MCP and the listing show it.
+		 */
+		readonly input: ObjectSchema;
+		/** `false` when MCP leaves the action out; the command and a UI still call it. */
+		readonly mcp?: false;
+	};
 
 /** What the action `A` reports while it runs, `never` when it only returns. */
 export type ActionUpdate<A> =
@@ -132,7 +161,7 @@ type ActionDef<
 	I extends Input,
 	Out extends RunResult | Promise<RunResult>,
 	U extends Returned,
-> = {
+> = ActionOptions & {
 	/** What the action does, in a sentence a person or an agent reads before calling it. */
 	readonly description: string;
 	/** Each key the action takes, as a field: `{ word: field.text() }`, `{}` for none. */
@@ -175,7 +204,12 @@ export function defineAction<
 export function defineAction(
 	def: ActionDef<Input, RunResult | Promise<RunResult>, Returned>,
 ): unknown {
-	const { description, mcp, run } = def;
+	const { description, mcp, run, readOnly, console: presentation } = def;
+	if (readOnly !== undefined && readOnly !== true)
+		throw new TypeError('readOnly must be true or omitted');
+	const confirm = presentation?.confirm;
+	if (confirm && !confirm.label.trim())
+		throw new TypeError('A console confirmation needs a button label');
 	const action = async (given: unknown, options?: CallOptions<unknown>) =>
 		run(
 			given as never,
@@ -185,6 +219,13 @@ export function defineAction(
 			options?.signal ?? new AbortController().signal,
 		);
 	return Object.assign(action, {
+		...(readOnly && { readOnly }),
+		...(presentation && {
+			console: Object.freeze({
+				...presentation,
+				...(confirm && { confirm: Object.freeze({ ...confirm }) }),
+			}),
+		}),
 		description,
 		input: objectSchema(def.input),
 		mcp,

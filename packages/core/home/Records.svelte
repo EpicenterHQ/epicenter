@@ -1,18 +1,17 @@
 <script lang="ts">
 	import { Button, Input, State, route } from '@epicenter/ui';
-	import { filePath, type Catalog, type Rows } from './model.js';
+	import { filePath, recordBody, type Catalog, type Rows } from './model.js';
 
-	let { collection, rows, selected, refresh }: {
+	let { collection, rows, current, search = $bindable(), refresh }: {
 		collection: Catalog['collections'][number];
 		rows: Rows;
-		selected?: string;
+		current?: Rows[number]['data'];
+		search: string;
 		refresh: () => void;
 	} = $props();
-	let search = $state('');
 	let limit = $state(100);
 	const errors = $derived(rows.flatMap(row => row.error ? [row.error] : []));
 	const records = $derived(rows.flatMap(row => row.error ? [] : [row.data]));
-	const current = $derived(records.find(row => row.id === selected));
 	const matches = $derived(records.filter(item => !search || JSON.stringify(item).toLowerCase().includes(search.toLowerCase())));
 	const columns = $derived(collection.fields.includes('title') ? ['title',...collection.fields.filter(key => key !== 'title'),'id','body'] : ['id',...collection.fields,'body']);
 	function text(record: object, key: string) {
@@ -20,16 +19,32 @@
 		return typeof value === 'string' ? value : JSON.stringify(value) ?? '';
 	}
 </script>
-{#if selected !== undefined}
-	{#if current}
-		<dl class="grid gap-4 rounded-2xl bg-card p-5">
-			{#each columns as key}
-				<dt class="group-label">{key}</dt>
-				<dd class="whitespace-pre-wrap [overflow-wrap:anywhere]">{#if !Object.hasOwn(current,key)}<span class="type-meta">Not set</span>{:else}{text(current,key) || '""'}{/if}</dd>
+{#if current}
+	<article class="max-w-3xl">
+		{#if current.body}
+			<p class="leading-relaxed whitespace-pre-wrap wrap-anywhere">
+				{#each recordBody(current.body, current.path) as part}
+					{#if part.href}<a class="underline underline-offset-2" href={part.href}>{part.text}</a>{:else}{part.text}{/if}
+				{/each}
+			</p>
+		{/if}
+		{#if current.path}
+			<Button class="mt-4" href={'/files/' + filePath(current.path.split('/'))}>Open file</Button>
+		{/if}
+		<dl class="mt-6">
+			{#each collection.fields as key}
+				{#if key !== 'title' || !text(current,key)}
+					<div class="grid gap-2 border-t py-3 text-sm sm:grid-cols-[10rem_1fr]">
+						<dt class="text-muted-foreground wrap-anywhere">{key}</dt>
+						<dd class="min-w-0 whitespace-pre-wrap wrap-anywhere">
+							{#if !Object.hasOwn(current,key)}<span class="type-meta">Not set</span>
+							{:else}{text(current,key) || '""'}{/if}
+						</dd>
+					</div>
+				{/if}
 			{/each}
 		</dl>
-		{#if current.path}<Button class="mt-4" href={'/files/' + filePath(current.path.split('/'))}>Open file</Button>{/if}
-	{:else}<State kind="empty">This record is unavailable.</State>{/if}
+	</article>
 {:else}
 	<div class="mb-4 flex items-center gap-3">
 		<Input type="search" aria-label="Filter records" placeholder="Filter records" bind:value={search} />
@@ -38,7 +53,7 @@
 	{#each errors as error}
 		<State kind="failed">{error.message}</State>
 	{/each}
-	<p class="type-meta mb-2">{matches.length} records · Read only</p>
+	<p class="type-meta mb-2">{matches.length} record{matches.length === 1 ? '' : 's'} · Read only</p>
 	<div class="overflow-auto rounded-xl bg-card">
 		<table class="w-full text-left text-sm">
 			<thead><tr>{#each columns as key}<th class="p-3 font-medium">{key}</th>{/each}</tr></thead>

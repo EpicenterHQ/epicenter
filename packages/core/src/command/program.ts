@@ -188,11 +188,21 @@ export function programOf(exported: unknown, home: string): Program {
 }
 
 function register(exported: unknown, home: string): Program {
-	const apps = isPlainObject(exported) ? exported.apps : undefined;
+	const {
+		apps,
+		mcp,
+		schedules: declared,
+		data,
+	} = isPlainObject(exported) ? exported : {};
 	if (!isPlainObject(apps))
 		return refused(
 			'epicenter.ts must default-export defineEpicenter({ apps })',
 		);
+	if (mcp !== undefined && !isPlainObject(mcp))
+		return refused('Expected mcp to list actions by app');
+	for (const name of Object.keys(mcp ?? {})) {
+		if (!Object.hasOwn(apps, name)) return refused(`mcp.${name}: unknown app`);
+	}
 	const problems: string[] = [];
 	const registered: Program['apps'] = Object.create(null);
 	for (const [name, app] of Object.entries(apps)) {
@@ -208,6 +218,18 @@ function register(exported: unknown, home: string): Program {
 				`apps.${name} must be what its app returns: { description, actions }`,
 			);
 			continue;
+		}
+		let allowed: Set<string> | undefined;
+		if (mcp && Object.hasOwn(mcp, name)) {
+			const names = mcp[name];
+			if (!Array.isArray(names))
+				return refused(`mcp.${name}: expected an array of action names`);
+			allowed = new Set();
+			for (const key of names) {
+				if (typeof key !== 'string' || !Object.hasOwn(actions, key))
+					return refused(`mcp.${name}: unknown action ${JSON.stringify(key)}`);
+				allowed.add(key);
+			}
 		}
 		const { description, ui } = app as App;
 		if (ui !== undefined) {
@@ -239,7 +261,7 @@ function register(exported: unknown, home: string): Program {
 						key: Object.freeze([name, action] as const),
 						run: fn,
 						description: fn.description,
-						mcp: fn.mcp,
+						mcp: allowed && !allowed.has(action) ? false : fn.mcp,
 						input: schema,
 						check: Compile(schema as TSchema),
 					});
@@ -256,8 +278,6 @@ function register(exported: unknown, home: string): Program {
 	}
 	if (problems.length) return refused(problems.join('\n'));
 	const program: Program = { apps: Object.freeze(registered) };
-	if (!isPlainObject(exported)) return program;
-	const { schedules: declared, data } = exported;
 	if (data !== undefined) {
 		if (!isPlainObject(data))
 			return refused('Expected data to name collections');

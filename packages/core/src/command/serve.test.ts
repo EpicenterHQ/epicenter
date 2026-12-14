@@ -712,7 +712,7 @@ async function launcherHome(files: Record<string, string>) {
 		);
 }
 
-test('/apps/ links every UI in program order, named and pictured by its manifest', async () => {
+test('/apps/ links every UI by display name, using the app name when the manifest is invalid', async () => {
 	const request = await launcherHome({
 		'.epicenter/ui/tasks/index.html':
 			'<link rel="manifest" href="./static/manifest.webmanifest">',
@@ -727,11 +727,36 @@ test('/apps/ links every UI in program order, named and pictured by its manifest
 	const html = await (await request('/apps/')).text();
 	expect(
 		[...html.matchAll(/href="(\/apps\/[a-z]+\/)"/g)].map((m) => m[1]),
-	).toEqual(['/apps/tasks/', '/apps/chat/']);
+	).toEqual(['/apps/chat/', '/apps/tasks/']);
+	expect(html).toContain('<a href="/apps/home.ui/">Home</a>');
 	expect(html).toContain('src="/apps/tasks/static/icon.png"');
 	expect(html).toContain('<span class="name">Tasks</span>');
 	expect(html).toContain('<span class="name">chat</span>');
 	expect(html).not.toContain('quiet');
+});
+
+test('launcher sorts by the visible short name even when the app key sorts last', async () => {
+	const request = await launcherHome({
+		'.epicenter/ui/tasks/index.html': '<link rel="manifest" href="m.json">',
+		'.epicenter/ui/tasks/m.json': JSON.stringify({ short_name: 'Agenda' }),
+	});
+	const html = await (await request('/apps/')).text();
+	expect(html).toMatch(/>Agenda<.*>chat</s);
+});
+
+test('the launcher explains both Home Screen choices in Safari without scripts', async () => {
+	const request = await launcherHome({});
+	const agent = 'Mozilla/5.0 (iPhone) Version/18.0 Mobile/15E148 Safari/604.1';
+	const page = await request('/apps/', { headers: { 'user-agent': agent } });
+	expect(page.headers.get('vary')).toContain('user-agent');
+	const html = await page.text();
+	expect(html).toContain('<summary>Add to Home Screen</summary>');
+	expect(html).toContain('For a single app, open it first');
+	expect(html).not.toContain('<script');
+	const chrome = await request('/apps/', {
+		headers: { 'user-agent': agent.replace('Version', 'CriOS') },
+	});
+	expect(await chrome.text()).not.toContain('<details>');
 });
 
 test("the launcher runs no script and reads no manifest outside an app's folder", async () => {
@@ -748,12 +773,23 @@ test("the launcher runs no script and reads no manifest outside an app's folder"
 	expect(await page.text()).not.toContain('Stolen');
 });
 
+test('the console opens only built pages and keeps unbuilt apps in the action directory', async () => {
+	const request = await launcherHome({
+		'.epicenter/ui/tasks/index.html': '<main>Tasks</main>',
+	});
+	const catalog = await request('/apps/home.ui/catalog.json');
+	expect(await catalog.json()).toMatchObject({
+		tiles: [{ app: 'tasks', name: 'tasks' }],
+		apps: expect.arrayContaining([expect.objectContaining({ name: 'chat' })]),
+	});
+});
+
 test('the launcher lists an app not built yet by its name', async () => {
 	const request = await launcherHome({});
 	const html = await (await request('/apps/')).text();
 	expect(
 		[...html.matchAll(/<span class="name">([a-z]+)<\/span>/g)].map((m) => m[1]),
-	).toEqual(['tasks', 'chat']);
+	).toEqual(['chat', 'tasks']);
 });
 
 test('/apps redirects to the launcher, whose manifest installs every UI as one app', async () => {
@@ -1135,4 +1171,74 @@ test('the browser lists folders under the file rules and never serves their byte
 		expect(missing.status).toBe(404);
 		expect(missing.headers.get('content-security-policy')).toBe('sandbox');
 	}
+});
+
+test('the console recognizes aliases without hints and keeps independent definitions separate', async () => {
+	const folder = await mkdtemp(join(tmpdir(), 'epicenter-browser-'));
+	homes.push(folder);
+	const hints = {
+		title: 'Transcribe',
+		confirm: { label: 'Transcribe', warning: 'Audio goes to a provider.' },
+	};
+	const make = () =>
+		defineAction({
+			description: 'Speech',
+			console: hints,
+			input: {},
+			run: () => Ok(null),
+		});
+	const shared = make();
+	const save = defineAction({
+		description: 'Save',
+		input: {},
+		run: () => Ok(null),
+	});
+	const apps = {
+		one: { description: 'one', actions: { transcribe: shared, save } },
+		two: {
+			description: 'two',
+			actions: {
+				transcribe: shared,
+				write: save,
+				list: defineAction({
+					readOnly: true,
+					console: { confirm: { label: 'List' } },
+					description: 'List',
+					input: {},
+					run: () => Ok([]),
+				}),
+			},
+		},
+		three: { description: 'three', actions: { transcribe: make() } },
+	};
+	const program = programOf(defineEpicenter({ apps }), folder);
+	const serve = createHandler({ folder, port: 4747 }, program);
+	const request = (path: string) =>
+		serve(
+			new Request(`http://127.0.0.1:4747/${path}`, {
+				headers: { host: '127.0.0.1:4747' },
+			}),
+		);
+	const catalog = await (await request('apps/home.ui/catalog.json')).json();
+	expect(catalog).not.toHaveProperty([
+		'presentation',
+		'three.transcribe',
+		'shared',
+	]);
+	expect(catalog).toMatchObject({
+		presentation: {
+			'one.transcribe': { title: 'Transcribe' },
+			'two.write': { shared: 'one.save' },
+			'two.transcribe': {
+				title: 'Transcribe',
+				shared: 'one.transcribe',
+				confirm: hints.confirm,
+			},
+			'two.list': { readOnly: true, confirm: { label: 'List' } },
+			'three.transcribe': { title: 'Transcribe' },
+		},
+	});
+	const listing = await (await request('actions/')).json();
+	expect(listing).not.toHaveProperty('presentation');
+	expect(listing).toHaveProperty('apps.length', 3);
 });
