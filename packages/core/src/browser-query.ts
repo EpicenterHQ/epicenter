@@ -1,14 +1,12 @@
 import type { MutationObserverOptions } from '@tanstack/query-core';
 import { resultMutationOptions, resultQueryOptions } from 'wellcrafted/query';
 import type { Result } from 'wellcrafted/result';
-import type { CallOptions } from './action.js';
+import type { CallOptions, InputArgs } from './action.js';
 import { isUpload } from './blob.js';
 
 // An optional argument can be omitted, but its stored input is always an object.
 type Input<I> = Exclude<I, undefined>;
 type Key = readonly [string, string];
-export type InputArgs<I> =
-	Record<string, never> extends I ? [input?: I] : [input: I];
 
 /** Observe an action by its address and input. TanStack owns the read's signal. */
 export function query<I, D, E, K extends Key>(

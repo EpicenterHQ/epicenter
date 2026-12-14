@@ -36,7 +36,7 @@
  */
 import { extractErrorMessage } from 'wellcrafted/error';
 import { Err, type Ok, type Result, trySync } from 'wellcrafted/result';
-import type { ActionUpdate, CallOptions } from './action.js';
+import type { ActionUpdate, CallOptions, InputArgs } from './action.js';
 import {
 	ActionError,
 	type NotStarted,
@@ -44,7 +44,7 @@ import {
 	type Unreachable,
 } from './answer.js';
 import { actionBody } from './blob.js';
-import { type InputArgs, mutation, query } from './browser-query.js';
+import { mutation, query } from './browser-query.js';
 
 export type { ActionUpdate } from './action.js';
 export { mutation, query };

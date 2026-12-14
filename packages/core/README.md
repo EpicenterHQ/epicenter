@@ -515,12 +515,13 @@ const apps = mount(travel, {
 export default defineEpicenter({
   apps,
   schedules: {
-    'morning-flights': schedule('0 8 * * *', apps.flights.actions.daily, {}),
+    'morning-flights': schedule('0 8 * * *', apps.flights.actions.daily),
   },
 });
 ```
 
-The action determines the input type. The home checks that the scheduled
+The action determines the input type. When it has no required fields,
+you can omit the input and Core supplies `{}`. The home checks that the scheduled
 function is the same one under that address, including on copies with jobs
 disabled. Earlier `{ cron, action: ['flights', 'daily'], input: {} }`
 declarations continue to resolve by name.

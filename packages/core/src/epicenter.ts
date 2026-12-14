@@ -14,7 +14,7 @@
  * (`flights_daily`) and the route (`/actions/flights/daily`).
  */
 import type { HTMLBundle } from 'bun';
-import type { Action } from './action.js';
+import type { Action, InputArgs } from './action.js';
 import type { Installation } from './installation.js';
 import { isName } from './name.js';
 
@@ -122,7 +122,9 @@ type ScheduledInput<TInput> = keyof TInput extends never
 export function schedule<const TKey extends readonly [string, string], TInput>(
 	cron: string,
 	action: Action<TInput> & { readonly key: TKey },
-	input: ScheduledInput<NoInfer<TInput>>,
+	...[input = {} as ScheduledInput<TInput>]: InputArgs<
+		ScheduledInput<NoInfer<TInput>>
+	>
 ) {
 	return { cron, action: action.key, input, target: action };
 }

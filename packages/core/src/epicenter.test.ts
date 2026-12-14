@@ -153,7 +153,11 @@ test('group keys name apps once and a schedule must refer to this home even on a
 	mount({ personal: inbox }, { work: inbox });
 	const cron = '0 8 * * *';
 	const clearAll = apps.work.actions['clear-all'];
-	const cleanup = schedule(cron, clearAll, {});
+	const cleanup = schedule(cron, clearAll);
+	expect(cleanup).toEqual(schedule(cron, clearAll, {}));
+	expect(cleanup.input).toEqual({});
+	// @ts-expect-error A required search term cannot be omitted.
+	schedule(cron, apps.personal.actions.search);
 	const key: readonly ['work', 'clear-all'] = cleanup.action;
 	expect(key).toEqual(['work', 'clear-all']);
 	const morning = schedule(cron, apps.personal.actions.search, {
@@ -181,6 +185,24 @@ test('group keys name apps once and a schedule must refer to this home even on a
 			'not the registered personal.search',
 		);
 	}
+});
+
+test('an optional schedule input defaults to an empty object and accepts overrides', () => {
+	const daily = defineAction({
+		description: 'Daily report',
+		input: { city: field.text({ optional: true }) },
+		run: ({ city }) => Ok(city ?? null),
+	});
+	const { flights } = mount({
+		flights: { description: 'Flights', actions: { daily } },
+	});
+	const cron = '0 8 * * *';
+	expect(schedule(cron, flights.actions.daily).input).toEqual({});
+	expect(
+		schedule(cron, flights.actions.daily, { city: 'Tokyo' }).input,
+	).toEqual({ city: 'Tokyo' });
+	// @ts-expect-error An optional field still has its declared type.
+	schedule(cron, flights.actions.daily, { city: 42 });
 });
 
 test('one key names both the constructed app and its scheduled action', async () => {
