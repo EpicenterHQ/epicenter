@@ -167,6 +167,12 @@ package under the [release rules](../core/README.md#releases).
 
 ## Decisions
 
+- **A control’s hit area stays inside its row.** At a 16px root a checkbox
+  needs 36px and a trailing action needs 40px. The larger minimum wins
+  when both are present. The columns reserve that space even when wrapped
+  text pins them to the first line. Otherwise a click just above the
+  divider can select or copy the next item.
+
 - A palette result carries either a destination or a command. The type excludes mixed results so rendering and selection agree on what Enter will do.
 - **ListHeader and Row share their leading and content columns.** The
   header sits outside the list so its tools keep their own keyboard focus.

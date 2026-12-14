@@ -486,6 +486,7 @@
 	}
 	/* A row's button holds lines of words, so its corner is the one of things that hold other things. */
 	.row-button {
+		align-self: stretch;
 		--press-space: var(--control-inset);
 		border-radius: var(--radius);
 	}
@@ -566,9 +567,14 @@
 		position: relative;
 		z-index: 1;
 	}
-	/* The end column: a row's one action, or a heading's, 40 wide at least and 4 from the edge, so every icon
-	   in a list lines up. A bare icon there is 32 across (IconButton sets it), with 40 to press, so a row with
-	   one is no taller than a row without. */
+	/* Reserve the full hit area, even when a narrow table pins the control to the first line. */
+	.row-start:has(.tick) {
+		min-height: 2.25rem; /* 1.25rem box plus 0.5rem above and below */
+	}
+	.list-end:has(> *) {
+		min-height: calc(2rem + 8px); /* IconButton plus the two 4px extensions below */
+	}
+	/* Row and heading actions share the same column. */
 	.list-end {
 		flex: none;
 		display: flex;
