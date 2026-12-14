@@ -174,8 +174,11 @@ package under the [release rules](../core/README.md#releases).
   divider can select or copy the next item.
 
 - A palette result carries either a destination or a command. The type excludes mixed results so rendering and selection agree on what Enter will do.
-- **ListHeader and Row share their leading and content columns.** The
-  header sits outside the list so its tools keep their own keyboard focus.
+- **ListHeader aligns tools with the list.** With a `start` snippet,
+  it shares the row’s leading and content columns. Without one, a full-width
+  form or filter uses the toolbar inset so its edges match the list below.
+  Always adding row padding would indent those controls a second time.
+  The header sits outside the list so its tools keep their own keyboard focus.
   The app decides what Select all means, including rows still to load.
   Inferring a selection column from a checkbox inside Head tied alignment
   to a particular control and made previews repeat the spacing arithmetic.
