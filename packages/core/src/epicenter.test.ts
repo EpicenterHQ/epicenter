@@ -182,3 +182,84 @@ test('group keys name apps once and a schedule must refer to this home even on a
 		);
 	}
 });
+
+test('one key names both the constructed app and its scheduled action', async () => {
+	const seen: string[] = [];
+	const make = (name: string) => {
+		seen.push(name);
+		return {
+			description: name,
+			actions: {
+				read: defineAction({
+					description: 'Read one',
+					input: { id: field.text() },
+					run: ({ id }) => Ok({ name, id }),
+				}),
+			},
+		};
+	};
+	const base = mount({
+		mail: (name) => {
+			const literal: 'mail' = name;
+			return make(literal);
+		},
+		plain: { description: 'Plain', actions: {} },
+	});
+	const apps = mount(base, {
+		work: (name) => {
+			const literal: 'work' = name;
+			return make(literal);
+		},
+	});
+	expect(seen).toEqual(['mail', 'work']);
+	expect(apps.mail.actions.read).toBe(base.mail.actions.read);
+	const key: readonly ['work', 'read'] = apps.work.actions.read.key;
+	expect(key).toEqual(['work', 'read']);
+	expect(await apps.work.actions.read({ id: '1' })).toEqual(
+		Ok({ name: 'work', id: '1' }),
+	);
+	// @ts-expect-error work requires an id as well
+	schedule('0 8 * * *', apps.work.actions.read, {});
+	const daily = schedule('0 8 * * *', apps.mail.actions.read, { id: '1' });
+	expect(
+		programOf(defineEpicenter({ apps, schedules: { daily } }), folder).problem,
+	).toBeUndefined();
+	// @ts-expect-error The factory preserves the required input.
+	schedule('0 8 * * *', apps.mail.actions.read, {});
+	expect(() => mount('invalid name', make)).toThrow('Invalid app name');
+	expect(() => mount('then', make)).toThrow('Invalid app name');
+	expect(() => {
+		// @ts-expect-error A duplicate fails before its constructor runs.
+		mount(base, { mail: make });
+	}).toThrow('Duplicate app');
+	expect(seen).toEqual(['mail', 'work']);
+	const single = mount('personal', (name) => {
+		const literal: 'personal' = name;
+		return make(literal);
+	});
+	expect(single.actions.read.key).toEqual(['personal', 'read']);
+	expect(seen).toEqual(['mail', 'work', 'personal']);
+});
+
+test('a callable app with actions is still an app', () => {
+	const app = Object.assign(
+		() => {
+			throw new Error('not a factory');
+		},
+		{
+			description: 'Demo',
+			actions: {
+				check: defineAction({
+					description: 'Check',
+					input: {},
+					run: () => Ok(null),
+				}),
+			},
+		},
+	);
+	expect(mount({ demo: app }).demo.actions.check.key).toEqual([
+		'demo',
+		'check',
+	]);
+	expect(mount('demo', app).actions.check.key).toEqual(['demo', 'check']);
+});
