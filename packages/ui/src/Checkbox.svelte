@@ -30,7 +30,7 @@
 		bind:ref
 		data-slot="checkbox"
 		class={cn(
-			'tick peer relative m-0.5 flex size-5 shrink-0 items-center justify-center after:absolute after:-inset-x-3 after:-inset-y-2',
+			'tick peer relative choice-box flex shrink-0 items-center justify-center after:absolute after:-inset-x-3 after:-inset-y-2',
 			boxClass,
 		)}
 		bind:checked

@@ -18,6 +18,7 @@ with it.
 | `Input`, `Textarea`, `Select` | Things you fill. `field` is hollow while empty and level once it holds something. `Select` is one tag: `<Select label="Model" options={…} bind:value />`, its pill showing the chosen option's label |
 | `index.ts` | The whole of what an app may use, imported as `import { Button, Field, Input } from '@epicenter/ui'`. Each part is one file named for it, such as `Button.svelte`; nothing here is imported by path |
 | `Checkbox`, `RadioGroup`, `Switch` | Things you turn on. `tick` is a hollow with a rim that fills with `--primary`. `<RadioGroup label="Project" options={…} bind:value />` draws each option as the radio and its words, with an optional `description` under them; `row` sets them side by side. `<Checkbox label="…" description="…" bind:checked />` is the box and its words drawn the same way; without `label` it is the bare box a row's `start` holds |
+| `ListHeader` | Tools above a List. Put a checkbox in the optional `start` snippet and search or actions in the body. Use it alone or as the contents of `Head`’s `under` snippet. |
 | `List`, `Row`, `ListLabel` | Things to pick from. `<List label="Notes" variant="default \| grouped \| nav \| table" bind:cursor bind:ticked more={…}>` holds `Row`s and `ListLabel` headings. `variant="grouped"` puts a surface behind each section with a shared action column. `variant="nav"` is the 36px small-text navigation/menu list; `variant="table"` is the 1-line columnar triage list with hairlines (accepting `narrow="under" \| "wrap"`). A `Row` has five places: `start`, title (children), `corner`, `detail`, and `end` (handed `{ tabindex }`). `current`, cursor, ticked, unread and `done` are built in. `ticking.ts` is the rule for x, shift-click and Escape |
 | `Thread`, `Message`, `Gist` | Conversations read in chronological order (oldest at top, pinned to newest at bottom): `<Thread label="Messages" older={…} top={…}>` holds `<Message variant="received \| sent \| prose" who when images status above below>`. `Gist` is the summary line at the top of a thread |
 | `Feed`, `Post` | Top-down feeds separated by hairlines: `<Feed label="Timeline" more={…} bind:cursor>` holds `<Post value who sub when avatar href images above below>`, sharing the roving keyboard cursor (`cursor.svelte.ts`) with `List` |
@@ -163,6 +164,17 @@ UIs, then publish that same file under the core release rules. Packing or
 merging a PR does not publish it.
 
 ## Decisions
+
+- **ListHeader and Row share their leading and content columns.** The
+  header sits outside the list so its tools keep their own keyboard focus.
+  The app decides what Select all means, including rows still to load.
+  Inferring a selection column from a checkbox inside Head tied alignment
+  to a particular control and made previews repeat the spacing arithmetic.
+- **Appearances set the dimensions that vary.** Shared gaps live in
+  controls.css. Label insets follow the space left by one line inside
+  the control. Options follow field padding and the select arrow sits
+  a quarter rem closer to the edge. Independent settings for those
+  relationships let the same controls drift apart.
 
 - **Choice labels and standard rows follow control height.** The vertical
   inset leaves room for one line and a tick in both appearances. A textarea

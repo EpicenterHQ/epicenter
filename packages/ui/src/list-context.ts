@@ -1,5 +1,8 @@
 import type { Cursor } from './cursor.svelte.js';
 
+/** The title in a row and the tools above it occupy the same column. */
+export const rowContent = 'min-w-0 flex-1 px-(--row-padding)';
+
 export const listContextKey = Symbol('list');
 
 export type ListVariant = 'default' | 'grouped' | 'nav' | 'table';

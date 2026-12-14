@@ -1,6 +1,16 @@
 /* Shared layout, interaction states and accessibility. Personal and Product
    supply the values that change how those states look. */
 
+/* Both appearances share these gaps and center one line in each control. */
+:root {
+	--icon-gap: 0.375rem;
+	--action-gap: 0.25rem;
+	--field-padding-y: 0.25rem;
+	--head-padding-y: 0.5rem;
+	--control-inset: max(0px, (var(--control-height) - 1.5rem) / 2);
+	--nav-padding-y: max(0px, (var(--nav-height) - 1.25rem) / 2);
+}
+
 /* A raised button moves itself; its copy (a shadow) and its hit area (::after) stay put. */
 @property --button-lift {
 	syntax: "<length>";
@@ -213,6 +223,12 @@
 		outline-offset: 2px;
 	}
 
+	/* An untickable row reserves the same box as a real checkbox. */
+	.choice-box {
+		width: 1.25rem;
+		height: 1.25rem;
+		margin: 0.125rem;
+	}
 	/* A tick box is a hollow with nothing showing in it, so it also has a soft rim; ticked, it fills level with the app's colour. */
 	.tick {
 		--edge: var(--hollow-edge);
@@ -455,18 +471,22 @@
 		flex-direction: column;
 		gap: 2px;
 	}
-	.row {
-		position: relative;
+	.row,
+	.list-header {
 		display: flex;
 		align-items: center;
 		min-width: 0;
+	}
+	.list-header-start:empty {
+		display: none;
+	}
+	.row {
+		position: relative;
 		border-radius: var(--radius);
 	}
 	/* A row's button holds lines of words, so its corner is the one of things that hold other things. */
 	.row-button {
 		--press-space: var(--control-inset);
-		flex: 1;
-		min-width: 0;
 		border-radius: var(--radius);
 	}
 	.list[data-variant="nav"] > .row > .row-button {
@@ -533,7 +553,8 @@
 		inset: 0;
 		border-radius: inherit;
 	}
-	.row-start {
+	.row-start,
+	.list-header-start {
 		flex: none;
 		display: flex;
 		align-items: center;
@@ -564,10 +585,6 @@
 	/* Once any row in a list has an action, every row keeps the column's room, so corners line up too. */
 	.list:where(:not([data-variant="grouped"])):has(> .row > .row-end) > .row:not(:has(> .row-end)) {
 		padding-inline-end: 44px;
-	}
-	/* A row that cannot be ticked keeps the tick box's room, so titles line up. */
-	.row-tick-gap {
-		width: 24px;
 	}
 	.row-press {
 		grid-template-columns: minmax(0, 1fr) auto;
@@ -1126,12 +1143,20 @@
 		flex-direction: column;
 		gap: var(--control-gap);
 		min-height: calc(var(--control-height) + 2 * var(--head-padding-y));
-		padding: calc(var(--head-padding-y) + env(safe-area-inset-top)) var(--toolbar-padding) var(--head-padding-y);
+		padding-block: calc(var(--head-padding-y) + env(safe-area-inset-top)) var(--head-padding-y);
 		border-bottom: 1px solid var(--border);
 		background: var(--background);
 	}
 	.app-window .head {
 		padding-top: var(--head-padding-y);
+	}
+	/* A ListHeader supplies its own columns. Ordinary tools use the toolbar inset. */
+	.head-row,
+	.head-under:not(:has(> .list-header)) {
+		padding-inline: var(--toolbar-padding);
+	}
+	.head-under > .list-header {
+		width: 100%;
 	}
 	.head-row {
 		display: flex;
