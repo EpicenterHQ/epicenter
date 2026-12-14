@@ -664,7 +664,7 @@
 	.list[data-variant="grouped"] > .row:not([data-current]) + .row:not([data-current])::after {
 		content: "";
 		position: absolute;
-		inset: 0 12px auto;
+		inset: 0 var(--row-padding) auto;
 		height: 1px;
 		background: color-mix(in oklab, var(--border) 66%, transparent);
 		pointer-events: none;
@@ -734,7 +734,7 @@
 		justify-content: space-between;
 		gap: 8px;
 		min-height: 32px;
-		padding: 8px 4px 0 12px;
+		padding: 8px 4px 0 var(--row-padding);
 	}
 	.list-label:has(> .list-end) {
 		padding-inline-end: 0;
