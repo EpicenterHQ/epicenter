@@ -36,8 +36,11 @@ export const HOME_HEADER = 'x-epicenter-home';
 
 // Only the home catalog needs presentation hints. A shared action's first
 // address identifies it in this program without changing any call address.
-export type ConsoleEntry = Pick<Action, 'readOnly' | 'review'> &
-	Pick<NonNullable<Action['console']>, 'title' | 'detail' | 'developer'> & {
+export type ConsoleEntry = Pick<Action, 'readOnly'> &
+	Pick<
+		NonNullable<Action['console']>,
+		'title' | 'detail' | 'developer' | 'confirm'
+	> & {
 		shared?: string;
 	};
 

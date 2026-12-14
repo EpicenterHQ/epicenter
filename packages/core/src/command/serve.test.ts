@@ -1151,11 +1151,14 @@ test('the browser lists folders under the file rules and never serves their byte
 test('only console discovery groups explicit mounts of one definition, never lookalikes', async () => {
 	const folder = await mkdtemp(join(tmpdir(), 'epicenter-browser-'));
 	homes.push(folder);
-	const hints = { title: 'Transcribe', shared: true };
+	const hints = {
+		title: 'Transcribe',
+		shared: true,
+		confirm: { label: 'Transcribe', warning: 'Audio goes to a provider.' },
+	};
 	const make = () =>
 		defineAction({
 			description: 'Speech',
-			review: 'send',
 			console: hints,
 			input: {},
 			run: () => Ok(null),
@@ -1169,7 +1172,7 @@ test('only console discovery groups explicit mounts of one definition, never loo
 				transcribe: shared,
 				list: defineAction({
 					readOnly: true,
-					review: true,
+					console: { confirm: { label: 'List' } },
 					description: 'List',
 					input: {},
 					run: () => Ok([]),
@@ -1194,9 +1197,9 @@ test('only console discovery groups explicit mounts of one definition, never loo
 			'two.transcribe': {
 				title: 'Transcribe',
 				shared: 'one.transcribe',
-				review: 'send',
+				confirm: hints.confirm,
 			},
-			'two.list': { readOnly: true, review: true },
+			'two.list': { readOnly: true, confirm: { label: 'List' } },
 			'three.transcribe': { title: 'Transcribe', shared: 'three.transcribe' },
 		},
 	});

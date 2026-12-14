@@ -89,7 +89,7 @@
 		if (call.error) return failureTitle(call.error, last?.readOnly);
 		if (!call.isSuccess) return '';
 		// A successful reply may still describe a held or unconfirmed send.
-		return last?.review === 'send' ? 'Response received' : 'Succeeded';
+		return 'Response received';
 	});
 
 	const record = $derived(collection && parts[1] ? records.data?.find(row => row.data?.id === parts[1])?.data : undefined);
@@ -270,11 +270,7 @@
 													<p>{call.error.message}</p>
 													{#if call.error.next}<code>{call.error.next}</code>{/if}
 												{/if}
-												{#if options?.review === 'send'}
-													Check the destination before sending again. A repeat could send a second copy.
-												{:else}
-													The action may have changed something. Check before running it again.
-												{/if}
+												The action may have changed something. Check the outcome before running it again.
 												{#snippet action()}
 													<Button onclick={() => unchecked.delete(identity)}>I checked the outcome</Button>
 												{/snippet}

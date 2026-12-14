@@ -89,17 +89,20 @@ export function typed() {
 	});
 }
 
-test('a lookup may ask for review but cannot declare a send or deletion', () => {
+test('console confirmation is captured per definition and never gates a direct call', async () => {
+	const confirm = { label: 'Look up' };
 	const lookup = {
 		description: 'Find a match',
 		input: {},
-		run: () => Ok(null),
+		run: () => Ok(42),
 		readOnly: true,
 	} as const;
-	const action = defineAction({ ...lookup, review: true });
+	const action = defineAction({ ...lookup, console: { confirm } });
+	confirm.label = 'Changed';
+	expect(action.console?.confirm).toEqual({ label: 'Look up' });
 	expect(action.readOnly).toBe(true);
-	expect(action.review).toBe(true);
-	for (const review of ['send', 'delete'] as const) {
-		expect(() => defineAction({ ...lookup, review })).toThrow('read-only');
-	}
+	expect(await action({})).toEqual(Ok(42));
+	expect(() =>
+		defineAction({ ...lookup, console: { confirm: { label: '  ' } } }),
+	).toThrow('button label');
 });

@@ -459,16 +459,16 @@ function presentation(apps: Program['apps']) {
 	for (const [app, { actions }] of Object.entries(apps)) {
 		for (const [action, { run }] of Object.entries(actions)) {
 			const options = run.console;
-			if (!options && !run.readOnly && !run.review) continue;
+			if (!options && !run.readOnly) continue;
 			const address = `${app}.${action}`;
 			if (options?.shared && !first.has(options)) first.set(options, address);
-			const { title, detail, developer } = options ?? {};
+			const { title, detail, developer, confirm } = options ?? {};
 			entries[address] = {
 				title,
 				detail,
 				developer,
 				readOnly: run.readOnly,
-				review: run.review,
+				confirm,
 				shared: options && first.get(options),
 			};
 		}

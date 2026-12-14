@@ -365,9 +365,10 @@ The sidebar holds four views. On a phone, tap the menu to open it.
   show it once in global results. Choose an action, fill in the
   required fields and check the optional ones you want to send. Use JSON
   for nested values. Ordinary edits need no extra options. Set
-  `readOnly: true` on a lookup you can safely repeat. Set `review: 'send'`
-  or `review: 'delete'` to show the exact inputs before sending or deleting.
-  Use `review: true` for a general review, including on a read-only action.
+  `readOnly: true` on a lookup you can safely repeat. To show the inputs
+  before running, set `console: { confirm: { label: 'Publish' } }` on the
+  action. Include a `warning` when the fields alone cannot show what will
+  happen. Add `danger: true` for destructive buttons.
   Cancel returns to the draft. **Stop waiting** closes the connection.
   The action may still finish. If the outcome is unknown, check what
   happened in the app or with another action. **I checked the
@@ -985,14 +986,16 @@ a rule here in the same pull request as the code.
   the body on dispatch so retaining the answer does not retain uploads.
   The console refreshes active folders and records after possible changes.
   Keep the catalog fixed for the page, since serve loads the program at startup.
-- **Review happens before a call.** The console shows the inputs captured
-  for that press. Cancel or leave the form to discard the review. A send
-  can return a receipt for a held message, so show the response without
-  claiming delivery. Other callers can still run the action directly.
-  Authorization and target checks belong to the action on every surface.
+- **The app supplies confirmation text.** The console shows the inputs
+  captured when the person presses Review. Cancel or leave the form to
+  discard them. Use a short verb for the final button. A warning can
+  explain what an ID references, but only the app can check the saved
+  content, permission or version. CLI, MCP and direct calls keep their own
+  behavior. Report a received response without inferring delivery from a
+  button label. A reply can still be held in an outbox.
 - **Only `readOnly: true` skips the interruption warning.** An ordinary
   edit has no review step and can still leave a change behind. A lookup
-  with `review: true` still asks before each run. Never retry automatically.
+  with `console.confirm` still asks before each run. Never retry automatically.
   After a lost reply or exception, remember the action until the person
   checks the outcome or reloads the page, even if another action runs.
   A refusal before the action starts needs no check. The reminder lives

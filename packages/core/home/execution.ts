@@ -60,7 +60,6 @@ export class Submission {
 	readonly name: string;
 	readonly identity: string;
 	readonly readOnly: boolean;
-	readonly review: ConsoleEntry['review'];
 	#body: string | FormData | undefined;
 
 	constructor(
@@ -72,7 +71,6 @@ export class Submission {
 		this.name = `${app}.${action}`;
 		this.identity = entry?.shared ?? this.name;
 		this.readOnly = entry?.readOnly === true;
-		this.review = entry?.review;
 		this.#body = body;
 	}
 

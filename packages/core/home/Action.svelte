@@ -20,18 +20,8 @@
 	}));
 	let values = $state(fields);
 	let problem = $state('');
-	const deleting = $derived(options?.review === 'delete');
+	const confirmation = $derived(options?.confirm);
 	const address = $derived(app + '.' + action.name);
-	const review = $derived.by(() => {
-		switch (options?.review) {
-			case 'delete':
-				return { label: 'Review deletion', confirm: 'Delete', warning: 'The console cannot undo this deletion.' };
-			case 'send':
-				return { label: 'Review before sending', confirm: 'Send', warning: 'Check the destination and contents. You may not be able to take this back.' };
-			case true:
-				return { label: 'Review action', confirm: 'Run ' + address, warning: 'Check the details before continuing.' };
-		}
-	});
 	let pending = $state.raw<{ body: string | FormData; fields: [string, unknown][] }>();
 
 	function submit() {
@@ -41,7 +31,7 @@
 			const input = Object.fromEntries(values.filter(f => f.input.enabled).map(f =>
 				[f.name, readInputValue(f.name, f.schema, f.input)]));
 			const body = actionBody(input);
-			if (review) pending = { body, fields: Object.entries(input) };
+			if (confirmation) pending = { body, fields: Object.entries(input) };
 			else run(body);
 		} catch (error) {
 			problem = error instanceof Error ? error.message : String(error);
@@ -102,28 +92,22 @@
 	{/each}
 	{#if problem}<p role="alert">{problem}</p>{/if}
 	<div class="grid gap-2">
-		{#if options?.readOnly}
-			<p class="type-meta">Read only</p>
-		{:else if deleting}
-			<p class="type-meta">Deletes data. Review the target before continuing.</p>
-		{:else if options?.review === 'send'}
-			<p class="type-meta">Sends outside this app. You’ll review the details first.</p>
-		{/if}
-		<Button variant={deleting ? 'danger' : 'primary'} {disabled} onclick={submit}>
-			{review?.label ?? options?.title ?? 'Run ' + address}
+		{#if options?.readOnly}<p class="type-meta">Read only</p>{/if}
+		<Button variant={confirmation?.danger ? 'danger' : 'primary'} {disabled} onclick={submit}>
+			{confirmation ? 'Review' : options?.title ?? 'Run ' + address}
 		</Button>
 	</div>
 </div>
 
-<Dialog label={review?.label ?? 'Review action'} bind:open={() => !!pending, open => { if (!open) pending = undefined; }}>
-	{#if pending && review}
+<Dialog label="Review {options?.title ?? address}" bind:open={() => !!pending, open => { if (!open) pending = undefined; }}>
+	{#if pending && confirmation}
 		<div class="grid min-w-0 gap-5 p-5">
 			<div>
-				<h2 class="type-heading">{options?.title ?? review.label}</h2>
+				<h2 class="type-heading">{options?.title ?? confirmation.label}</h2>
 				<p class="type-meta">{address}</p>
 				{#if options?.detail}<p class="type-meta">{options.detail}</p>{/if}
 			</div>
-			{#if options?.review === true || !pending.fields.length}
+			{#if !pending.fields.length && !confirmation.warning}
 				<p class="text-sm">{action.description}</p>
 			{/if}
 			{#if pending.fields.length}
@@ -136,11 +120,11 @@
 					{/each}
 				</dl>
 			{/if}
-			<p class="type-meta">{review.warning}</p>
+			{#if confirmation.warning}<p class="text-sm">{confirmation.warning}</p>{/if}
 			<div class="flex flex-wrap justify-end gap-2">
 				<Button onclick={() => pending = undefined}>Cancel</Button>
-				<Button variant={deleting ? 'danger' : 'primary'} {disabled} onclick={confirm}>
-					{review.confirm}
+				<Button variant={confirmation.danger ? 'danger' : 'primary'} {disabled} onclick={confirm}>
+					{confirmation.label}
 				</Button>
 			</div>
 		</div>

@@ -71,12 +71,19 @@ export type CallOptions<U> = {
 type ActionOptions = {
 	/** A repeatable lookup that cannot change data or deliver anything. */
 	readonly readOnly?: true;
-	/** Show the exact inputs before running in the console. Use true for a general review. */
-	readonly review?: true | 'send' | 'delete';
 	readonly console?: ConsoleOptions;
 };
 
 type ConsoleOptions = {
+	/** Pause on the captured inputs before running this action in the console. */
+	confirm?: {
+		/** Final button text, such as 'Publish' or 'Discard reply'. */
+		label: string;
+		/** Explain consequences that the inputs alone cannot show. */
+		warning?: string;
+		/** Use the destructive button style. */
+		danger?: true;
+	};
 	/** Short name for a person choosing an action. */
 	title?: string;
 	/** A distinction to show before opening the form, such as the audio provider. */
@@ -199,9 +206,10 @@ export function defineAction<
 export function defineAction(
 	def: ActionDef<Input, RunResult | Promise<RunResult>, Returned>,
 ): unknown {
-	const { description, mcp, run, readOnly, review } = def;
-	if (readOnly && typeof review === 'string')
-		throw new TypeError(`A read-only action cannot ${review}`);
+	const { description, mcp, run, readOnly, console: options } = def;
+	const confirm = options?.confirm;
+	if (confirm && !confirm.label.trim())
+		throw new TypeError('A console confirmation needs a button label');
 	const action = async (given: unknown, options?: CallOptions<unknown>) =>
 		run(
 			given as never,
@@ -214,8 +222,12 @@ export function defineAction(
 	// the same options. Mounting a definition preserves that identity.
 	return Object.assign(action, {
 		...(readOnly && { readOnly }),
-		...(review && { review }),
-		...(def.console && { console: Object.freeze({ ...def.console }) }),
+		...(options && {
+			console: Object.freeze({
+				...options,
+				...(confirm && { confirm: Object.freeze({ ...confirm }) }),
+			}),
+		}),
 		description,
 		input: objectSchema(def.input),
 		mcp,

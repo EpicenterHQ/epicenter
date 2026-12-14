@@ -127,11 +127,10 @@ test('an interrupted shared action requires review through every alias', async (
 
 const cases: ConsoleEntry[] = [
 	{},
-	{ review: true },
-	{ review: 'send' },
-	{ review: 'delete' },
+	{ confirm: { label: 'Publish' } },
+	{ confirm: { label: 'Discard', danger: true } },
 	{ readOnly: true },
-	{ readOnly: true, review: true },
+	{ readOnly: true, confirm: { label: 'Look up' } },
 ];
 
 test('only readOnly lets a person repeat an interrupted action, regardless of review', async () => {

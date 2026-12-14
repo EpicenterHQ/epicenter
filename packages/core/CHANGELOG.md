@@ -5,9 +5,17 @@ an Epicenter change something to keep working raises the middle number; those
 changes are listed first, under **Changes you must make**. Each version is
 tagged `@epicenter/core@<version>` at the commit it was packed from.
 
-## Unreleased
+## 0.5.0 (unreleased)
 
 **Changes you must make**
+
+If you used the development console, replace the top-level `review` option
+on `defineAction` with `console.confirm`. Supply a final button `label`,
+a `warning` when the inputs alone do not show the consequences, and
+`danger: true` for a destructive button. For example, use
+`console: { confirm: { label: 'Discard reply', danger: true } }`.
+The console reports a received response without inferring delivery.
+Keep `readOnly: true` on repeatable lookups.
 
 Import `query` and `mutation` from `@epicenter/core/browser`. Replace
 `action.query(input)` with `query(action, input)` and `action.mutation`
