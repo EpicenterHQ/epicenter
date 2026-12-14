@@ -1042,7 +1042,9 @@ a rule here in the same pull request as the code.
   name. A manifest or icon is used only inside that app's own build, by the
   same check as its pages. Its manifest's scope is
   `/apps/`, so moving between apps stays in one standalone window, and a
-  phone shell needs only the home's address. The page has no script: its
+  phone shell needs only the home's address. In touch Safari a native
+  disclosure explains how to add the launcher or a single app. The browser
+  display mode hides it in an installed window. The page has no script: its
   policy is `default-src 'none'` with images, inline styles and its
   manifest, so it is not sandboxed and still cannot call an action.
   Refused: a launcher app in each home, a second list of apps to keep in

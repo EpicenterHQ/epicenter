@@ -368,7 +368,13 @@ const escapeHtml = (text: string) =>
 	);
 
 /** The launcher page: a link to every UI, in the order the program names them. */
-function launcherPage(tiles: Tile[]) {
+function launcherPage(tiles: Tile[], agent: string) {
+	// iPad may send the Mac user agent. The media query checks for touch
+	// and hides the instructions when launched from the Home Screen.
+	const safari =
+		/iPhone|iPad|Macintosh/.test(agent) &&
+		/Version\/\S+ .*Safari\//.test(agent) &&
+		!/CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo/.test(agent);
 	const items = tiles
 		.map(({ app, name, icon }) => {
 			const picture =
@@ -395,6 +401,10 @@ body { margin: 0; min-height: 100dvh; background: var(--bg); color: var(--fg);
   padding: max(24px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
     max(24px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
 h1 { font-size: 28px; margin: 8px 4px 24px; }
+details { display: none; margin: 0 4px 24px; max-width: 32rem; line-height: 1.5; }
+@media (display-mode: browser) and (any-pointer: coarse) { details { display: block; } }
+summary { cursor: pointer; font-weight: 600; padding: 10px 0; }
+details p { margin: 8px 0; }
 ul { list-style: none; margin: 0 auto; padding: 0; max-width: 720px;
   display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 24px 12px; }
 a { display: flex; flex-direction: column; align-items: center; gap: 8px;
@@ -411,6 +421,15 @@ a:active .icon { transform: scale(.94); }
 </head>
 <body>
 <h1><a href="/apps/home.ui/">Epicenter</a></h1>
+${
+	safari
+		? `<details>
+<summary>Add to Home Screen</summary>
+<p>For one icon that opens all your apps, stay on this page. For a single app, open it first.</p>
+<p>Tap <strong>Share</strong> in Safari (under <strong>•••</strong> if hidden), then <strong>Add to Home Screen</strong>. Turn on <strong>Open as Web App</strong> if shown and tap <strong>Add</strong>.</p>
+</details>`
+		: ''
+}
 <ul>
 ${items}
 </ul>
@@ -427,6 +446,7 @@ async function sendLauncher(
 	apps: Program['apps'],
 	home: string,
 	file: 'page' | 'manifest',
+	agent: string,
 ) {
 	if (file === 'manifest')
 		return new Response(LAUNCHER_MANIFEST, {
@@ -436,11 +456,12 @@ async function sendLauncher(
 			},
 		});
 	const tiles = await tilesFor(apps, home);
-	return new Response(launcherPage(tiles), {
+	return new Response(launcherPage(tiles, agent), {
 		headers: {
 			'content-type': 'text/html; charset=utf-8',
 			'cache-control': 'no-cache',
 			'content-security-policy': LAUNCHER_POLICY,
+			vary: 'user-agent',
 		},
 	});
 }
@@ -625,6 +646,7 @@ function createRoute(
 					program.apps,
 					folder,
 					app === '' ? 'page' : 'manifest',
+					request.headers.get('user-agent') ?? '',
 				);
 			const ui =
 				isName(app) && Object.hasOwn(program.apps, app)

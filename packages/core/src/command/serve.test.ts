@@ -734,6 +734,21 @@ test('/apps/ links every UI in program order, named and pictured by its manifest
 	expect(html).not.toContain('quiet');
 });
 
+test('the launcher explains both Home Screen choices in Safari without scripts', async () => {
+	const request = await launcherHome({});
+	const agent = 'Mozilla/5.0 (iPhone) Version/18.0 Mobile/15E148 Safari/604.1';
+	const page = await request('/apps/', { headers: { 'user-agent': agent } });
+	expect(page.headers.get('vary')).toContain('user-agent');
+	const html = await page.text();
+	expect(html).toContain('<summary>Add to Home Screen</summary>');
+	expect(html).toContain('For a single app, open it first');
+	expect(html).not.toContain('<script');
+	const chrome = await request('/apps/', {
+		headers: { 'user-agent': agent.replace('Version', 'CriOS') },
+	});
+	expect(await chrome.text()).not.toContain('<details>');
+});
+
 test("the launcher runs no script and reads no manifest outside an app's folder", async () => {
 	const request = await launcherHome({
 		'.epicenter/ui/tasks/index.html':
