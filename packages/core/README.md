@@ -117,8 +117,6 @@ export default defineEpicenter({
 ```
 
 `paths.root` is `.epicenter/` and `paths.tmp` is its `tmp/` directory.
-`paths.stores` points to `.epicenter/data/`, where a live collection can
-keep edits newer than its export in the home's visible `data/` directory.
 `paths.app(name)` checks the same name rules as `mount` and works before
 the app is registered.
 
@@ -673,7 +671,9 @@ a rule here in the same pull request as the code.
   would orphan.
 - **`epicenter.ts` passes apps plain paths.** `epicenterPaths(home)` keeps
   the entry point, build and serve in agreement about installation paths.
-  Each app chooses its own filenames and can use a temporary folder in tests.
+  The home chooses where to keep live collections because it owns their
+  storage implementation. Each app chooses its own filenames and can use a
+  temporary folder in tests.
   An app that runs Git can also receive the repository's folder.
   Refused: a `Folder` object or `defineLocal`, which wrapped paths without
   limiting them; passing `home` for each app to assemble paths; paths relative
