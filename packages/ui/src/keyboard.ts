@@ -14,9 +14,8 @@
  *   2. (typing)    — Built-in check: focused text/select fields pass typing
  *                    through, blur on `Esc`, and allow `mod+...` global combos
  *   3. `view`      — Buttons/Inputs with `shortcut`, `Reply` (`1–9`, `i`),
- *                    `Head`/`Page` `back` (`Esc`)
- *   4. `screen`    — Headless navigation (`G` chords, `⌘K`, `K`), `List`/`Feed`,
- *                    `offerUndo` (`z`)
+ *                    `Head`/`Page` `back` (`Esc`), `offerUndo` (`z`)
+ *   4. `screen`    — Headless navigation (`G` chords, `⌘K`, `K`)
  *   5. `collection` — List and Feed j/k after screen overrides
  *
  * One flat key-string syntax works everywhere:

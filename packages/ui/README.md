@@ -823,6 +823,8 @@ merging a PR does not publish it.
   `danger` Delete or Remove deletes, moves focus somewhere sensible (back
   to the list, or the next row), and calls `offerUndo`: a toast that says
   what went, such as `Deleted 你好`, with an Undo button for eight seconds.
+  The visible toast owns `Z` at view priority so a screen refresh cannot
+  redirect it to another undo. Dismissal returns the key to the screen.
   Undo writes the thing back with the same id, content and place, through
   an action that refuses when something already took its name; it never
   works by holding the deletion back in the browser, so another device or
