@@ -195,6 +195,18 @@ test('standalone adapters agree with the shortcuts', async () => {
 	client.clear();
 });
 
+test('choosing between actions with one signature preserves the selected key', () => {
+	const { other } = connect<{ apps: { other: typeof home.apps.flights } }>();
+	const choose = (which: boolean) => (which ? trips.count : other.count);
+	for (const which of [true, false]) {
+		const action = choose(which);
+		const key: readonly ['flights', 'count'] | readonly ['other', 'count'] =
+			mutation(action).mutationKey;
+		expect(key).toBe(action.key);
+		expect([...query(action).queryKey]).toEqual([...action.key, [{}]]);
+	}
+});
+
 /** Types only: these are checked, never run. */
 export function typed() {
 	const key: readonly ['flights', 'search'] = mutation(

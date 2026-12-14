@@ -124,7 +124,7 @@ export type ClientAction<
 			ActionInput<A>,
 			ActionOutput<A>,
 			Failure<A>,
-			readonly [TApp, TName]
+			{ readonly key: readonly [TApp, TName] }
 		>
 	>;
 	/** Run this action with the mutation's variables as its input. */
@@ -133,7 +133,7 @@ export type ClientAction<
 			ActionInput<A>,
 			ActionOutput<A>,
 			Failure<A>,
-			readonly [TApp, TName]
+			{ readonly key: readonly [TApp, TName] }
 		>
 	>;
 };
