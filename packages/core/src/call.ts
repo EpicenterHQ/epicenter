@@ -41,6 +41,7 @@ export type ConsoleEntry = Pick<
 	'title' | 'detail' | 'developer'
 > & {
 	shared?: string;
+	effect?: Action['effect'];
 };
 
 /** An action as the listing shows it. */

@@ -1,13 +1,14 @@
 <script lang="ts">
-	import { Button, Checkbox, Field, Input, RadioGroup, Textarea } from '@epicenter/ui';
+	import { Button, Checkbox, Dialog, Field, Input, RadioGroup, Textarea } from '@epicenter/ui';
 	import { untrack } from 'svelte';
 	import { actionBody } from '../src/blob.js';
-	import type { ActionListing } from '../src/call.js';
+	import type { ActionListing, ConsoleEntry } from '../src/call.js';
 	import { control, type InputValue, readInputValue } from './model.js';
 
-	let { app, action, disabled, run }: {
+	let { app, action, options, disabled, run }: {
 		app: string;
 		action: ActionListing;
+		options?: ConsoleEntry;
 		disabled: boolean;
 		run: (body: string | FormData) => void;
 	} = $props();
@@ -19,16 +20,37 @@
 	}));
 	let values = $state(fields);
 	let problem = $state('');
+	const effect = $derived(options?.effect);
+	const review = $derived(effect === 'delete' ? 'Review deletion' : effect === 'send' ? 'Review before sending' : undefined);
+	const address = $derived(app + '.' + action.name);
+	let pending = $state.raw<{ body: string | FormData; fields: [string, unknown][] }>();
+
 	function submit() {
-		if (disabled) return;
+		if (disabled || pending) return;
 		problem = '';
 		try {
 			const input = Object.fromEntries(values.filter(f => f.input.enabled).map(f =>
 				[f.name, readInputValue(f.name, f.schema, f.input)]));
-			run(actionBody(input));
+			const body = actionBody(input);
+			if (review) pending = { body, fields: Object.entries(input) };
+			else run(body);
 		} catch (error) {
 			problem = error instanceof Error ? error.message : String(error);
 		}
+	}
+
+	function confirm() {
+		if (!pending || disabled) return;
+		const { body } = pending;
+		pending = undefined;
+		run(body);
+	}
+
+	function preview(value: unknown) {
+		if (typeof value === 'string') return value || '""';
+		return JSON.stringify(value, (_, item) => item instanceof File
+			? { file: item.name, bytes: item.size, type: item.type }
+			: item, 2);
 	}
 </script>
 
@@ -70,5 +92,46 @@
 		<p class="type-meta">This action takes no input.</p>
 	{/each}
 	{#if problem}<p role="alert">{problem}</p>{/if}
-	<Button variant="primary" {disabled} onclick={submit}>Run {app}.{action.name}</Button>
+	<div class="grid gap-2">
+		<p class="type-meta">
+			{#if effect === 'read'}Read only
+			{:else if effect === 'write'}Changes data
+			{:else if effect === 'delete'}Deletes data. Review the target before continuing.
+			{:else if effect === 'send'}Sends outside this app. You’ll review the details first.
+			{:else}Effect unspecified. Check the description before running.{/if}
+		</p>
+		<Button variant={effect === 'delete' ? 'danger' : 'primary'} {disabled} onclick={submit}>
+			{review ?? (effect && options?.title ? options.title : 'Run ' + address)}
+		</Button>
+	</div>
 </div>
+
+<Dialog label={review ?? 'Review action'} bind:open={() => !!pending, open => { if (!open) pending = undefined; }}>
+	{#if pending}
+		<div class="grid min-w-0 gap-5 p-5">
+			<div>
+				<h2 class="type-heading">{options?.title ?? review}</h2>
+				<p class="type-meta">{address}</p>
+			</div>
+			{#if pending.fields.length}
+				<dl class="grid min-w-0 gap-3">
+					{#each pending.fields as [name, value]}
+						<div class="min-w-0">
+							<dt class="type-meta">{name}</dt>
+							<dd class="whitespace-pre-wrap [overflow-wrap:anywhere]">{preview(value)}</dd>
+						</div>
+					{/each}
+				</dl>
+			{:else}
+				<p class="text-sm">{action.description}</p>
+			{/if}
+			<p class="type-meta">{effect === 'delete' ? 'The console cannot undo this deletion.' : 'Check the destination and contents. You may not be able to take this back.'}</p>
+			<div class="flex flex-wrap justify-end gap-2">
+				<Button onclick={() => pending = undefined}>Cancel</Button>
+				<Button variant={effect === 'delete' ? 'danger' : 'primary'} {disabled} onclick={confirm}>
+					{effect === 'delete' ? 'Delete' : 'Send'}
+				</Button>
+			</div>
+		</div>
+	{/if}
+</Dialog>

@@ -1155,6 +1155,7 @@ test('only console discovery groups explicit mounts of one definition, never loo
 	const make = () =>
 		defineAction({
 			description: 'Speech',
+			effect: 'send',
 			console: hints,
 			input: {},
 			run: () => Ok(null),
@@ -1162,7 +1163,18 @@ test('only console discovery groups explicit mounts of one definition, never loo
 	const shared = make();
 	const apps = mount({
 		one: (name) => ({ description: name, actions: { transcribe: shared } }),
-		two: (name) => ({ description: name, actions: { transcribe: shared } }),
+		two: (name) => ({
+			description: name,
+			actions: {
+				transcribe: shared,
+				list: defineAction({
+					effect: 'read',
+					description: 'List',
+					input: {},
+					run: () => Ok([]),
+				}),
+			},
+		}),
 		three: (name) => ({ description: name, actions: { transcribe: make() } }),
 	});
 	const program = programOf(defineEpicenter({ apps }), folder);
@@ -1178,7 +1190,12 @@ test('only console discovery groups explicit mounts of one definition, never loo
 	).toMatchObject({
 		presentation: {
 			'one.transcribe': { title: 'Transcribe', shared: 'one.transcribe' },
-			'two.transcribe': { title: 'Transcribe', shared: 'one.transcribe' },
+			'two.transcribe': {
+				title: 'Transcribe',
+				shared: 'one.transcribe',
+				effect: 'send',
+			},
+			'two.list': { effect: 'read' },
 			'three.transcribe': { title: 'Transcribe', shared: 'three.transcribe' },
 		},
 	});

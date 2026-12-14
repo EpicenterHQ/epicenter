@@ -1,14 +1,17 @@
 import type { QueryClient } from '@tanstack/query-core';
 import { resultMutationOptions } from 'wellcrafted/query';
 import type { PublicError } from '../src/answer.js';
-import { actionPath, postAction } from '../src/call.js';
+import { actionPath, type ConsoleEntry, postAction } from '../src/call.js';
 
-export function failureTitle(error: PublicError) {
+export function failureTitle(
+	error: PublicError,
+	effect?: ConsoleEntry['effect'],
+) {
 	switch (error.name) {
 		case 'NotStarted':
 			return 'Did not start';
 		case 'Unreachable':
-			return 'Outcome unknown';
+			return effect === 'read' ? 'Read interrupted' : 'Outcome unknown';
 		case 'Threw':
 			return 'Started, then failed';
 		default:
@@ -28,7 +31,11 @@ export function execution(
 		retry: false,
 		mutationFn: (request: Submission) => request.send(progress),
 		onError(error, request) {
-			if (error.name === 'Unreachable') unchecked.add(request.identity);
+			if (
+				request.effect !== 'read' &&
+				(error.name === 'Unreachable' || error.name === 'Threw')
+			)
+				unchecked.add(request.identity);
 		},
 		onSettled() {
 			progress(undefined);
@@ -40,28 +47,33 @@ export function execution(
 		action: string,
 		body: string | FormData,
 		mutate: (request: Submission) => void,
-		identity = `${app}.${action}`,
+		entry?: ConsoleEntry,
 	) {
 		// The cache marks a mutation pending synchronously. Svelte receives the
 		// notification later, so a disabled button alone can miss a double click.
-		if (client.isMutating() || unchecked.has(identity)) return;
-		mutate(new Submission(app, action, body, identity));
+		const request = new Submission(app, action, body, entry);
+		if (client.isMutating() || unchecked.has(request.identity)) return;
+		mutate(request);
 	}
 	return { options, submit };
 }
 
-class Submission {
+export class Submission {
 	readonly controller = new AbortController();
 	readonly name: string;
+	readonly identity: string;
+	readonly effect: ConsoleEntry['effect'];
 	#body: string | FormData | undefined;
 
 	constructor(
 		readonly app: string,
 		readonly action: string,
 		body: string | FormData,
-		readonly identity: string,
+		entry?: ConsoleEntry,
 	) {
 		this.name = `${app}.${action}`;
+		this.identity = entry?.shared ?? this.name;
+		this.effect = entry?.effect;
 		this.#body = body;
 	}
 

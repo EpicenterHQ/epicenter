@@ -1,6 +1,7 @@
 import { expect, spyOn, test } from 'bun:test';
 import { MutationObserver, QueryClient } from '@tanstack/query-core';
 import { actionBody } from '../src/blob.js';
+import type { ConsoleEntry } from '../src/call.js';
 import { execution, failureTitle } from './execution.js';
 
 function consoleTab() {
@@ -12,7 +13,7 @@ function consoleTab() {
 	function submit(
 		action = 'add',
 		body: string | FormData = '{}',
-		identity?: string,
+		entry?: ConsoleEntry,
 	) {
 		let result: Promise<unknown> | undefined;
 		runner.submit(
@@ -22,7 +23,7 @@ function consoleTab() {
 			(request) => {
 				result = observer.mutate(request);
 			},
-			identity,
+			entry,
 		);
 		return result;
 	}
@@ -62,7 +63,7 @@ test('a successful HTTP response can still report refusal, an exception or an ap
 		const answer = observer.getCurrentResult();
 		expect(answer.isError).toBe(true);
 		expect(answer.error && failureTitle(answer.error)).toBe(title);
-		expect(unchecked.size).toBe(0);
+		expect(unchecked.has('tasks.add')).toBe(name === 'Threw');
 		expect(send).toHaveBeenCalledTimes(1);
 	}
 });
@@ -117,9 +118,61 @@ test('an interrupted shared action requires review through every alias', async (
 	using send = spyOn(globalThis, 'fetch').mockResolvedValue(new Response(''));
 	const { submit, unchecked } = consoleTab();
 	await expect(
-		submit('transcribe', '{}', 'voice.transcribe'),
+		submit('transcribe', '{}', { shared: 'voice.transcribe' }),
 	).rejects.toBeDefined();
 	expect([...unchecked]).toEqual(['voice.transcribe']);
-	expect(submit('alias', '{}', 'voice.transcribe')).toBeUndefined();
+	expect(submit('alias', '{}', { shared: 'voice.transcribe' })).toBeUndefined();
 	expect(send).toHaveBeenCalledTimes(1);
+});
+
+test('only a declared read can be repeated after an interruption without acknowledgement', async () => {
+	for (const effect of [
+		'read',
+		'write',
+		'send',
+		'delete',
+		undefined,
+	] as const) {
+		using send = spyOn(globalThis, 'fetch')
+			.mockResolvedValueOnce(new Response(''))
+			.mockResolvedValueOnce(
+				new Response('{"answer":{"data":true,"error":null}}\n'),
+			);
+		const { submit, unchecked, observer } = consoleTab();
+		const action = effect === 'read' ? 'delete' : 'list';
+		await expect(submit(action, '{}', { effect })).rejects.toMatchObject({
+			name: 'Unreachable',
+		});
+		expect(unchecked.has(`tasks.${action}`)).toBe(effect !== 'read');
+		expect(send).toHaveBeenCalledTimes(1);
+		const error = observer.getCurrentResult().error;
+		expect(error && failureTitle(error, effect)).toBe(
+			effect === 'read' ? 'Read interrupted' : 'Outcome unknown',
+		);
+		expect(await submit(action, '{}', { effect })).toBe(
+			effect === 'read' ? true : undefined,
+		);
+	}
+});
+
+test('an exception may leave changes but a server refusal never started the action', async () => {
+	for (const effect of ['read', 'write', 'send', 'delete'] as const) {
+		for (const name of ['NotStarted', 'Threw'] as const) {
+			using send = spyOn(globalThis, 'fetch').mockResolvedValue(
+				new Response(
+					`${JSON.stringify({
+						answer: { data: null, error: { name, message: 'Stopped' } },
+					})}\n`,
+				),
+			);
+			const { submit, unchecked } = consoleTab();
+			await expect(
+				submit('reply', '{}', { effect, shared: 'chat.reply' }),
+			).rejects.toMatchObject({ name });
+			expect(send).toHaveBeenCalledTimes(1);
+			expect(unchecked.has('chat.reply')).toBe(
+				name === 'Threw' && effect !== 'read',
+			);
+		}
+	}
 });

@@ -68,6 +68,9 @@ export type CallOptions<U> = {
 	signal?: AbortSignal;
 };
 
+// A read must be safe to repeat after a lost answer. Omission makes no promise.
+type Effect = 'read' | 'write' | 'delete' | 'send';
+
 type ConsoleOptions = {
 	/** Short name for a person choosing an action. */
 	title?: string;
@@ -90,6 +93,8 @@ export type Action<In = any, Out = unknown, U = any> = ((
 	options?: CallOptions<U>,
 ) => Promise<Awaited<Out>>) & {
 	readonly description: string;
+	/** What running this action can do. Reserve read for repeatable lookups. */
+	readonly effect?: Effect;
 	readonly console?: ConsoleOptions;
 	/**
 	 * Every field as one JSON Schema object: `required` lists the keys a
@@ -151,6 +156,8 @@ type ActionDef<
 > = {
 	/** What the action does, in a sentence a person or an agent reads before calling it. */
 	readonly description: string;
+	/** What running this action can do. Reserve read for repeatable lookups. */
+	readonly effect?: Effect;
 	readonly console?: ConsoleOptions;
 	/** Each key the action takes, as a field: `{ word: field.text() }`, `{}` for none. */
 	readonly input: I;
@@ -204,6 +211,7 @@ export function defineAction(
 	// Each definition gets a distinct identity even if two factories reuse
 	// the same options. Mounting a definition preserves that identity.
 	return Object.assign(action, {
+		...(def.effect && { effect: def.effect }),
 		...(def.console && { console: Object.freeze({ ...def.console }) }),
 		description,
 		input: objectSchema(def.input),

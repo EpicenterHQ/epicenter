@@ -3,7 +3,7 @@
 	import { MutationCache, QueryClient, createQuery, createMutation } from '@tanstack/svelte-query';
 	import { Blocks, Database, Folder, FileText, SquareTerminal } from '@lucide/svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { execution, failureTitle } from './execution.js';
+	import { execution, failureTitle, Submission } from './execution.js';
 	import Action from './Action.svelte';
 	import Discovery from './Discovery.svelte';
 	import { catalogLinks, discover, type AppLink, type Link, views } from './discovery.js';
@@ -12,7 +12,10 @@
 
 	const client = new QueryClient({
 		mutationCache: new MutationCache({
-			onSettled: (_data, _error, _variables, _context, _mutation, { client }) => client.invalidateQueries(),
+			onSettled: (_data, _error, request, _context, _mutation, { client }) => {
+				if (request instanceof Submission && request.effect === 'read') return;
+				return client.invalidateQueries();
+			},
 		}),
 		defaultOptions: {
 			queries: { retry: false, networkMode: 'always', refetchOnWindowFocus: false, gcTime: 0 },
@@ -70,7 +73,13 @@
 	const runner = execution(client, unchecked, value => { update = value; });
 	const call = createMutation(() => runner.options, () => client);
 	const last = $derived(call.variables);
-	const status = $derived(call.isPending ? 'Running' : call.error ? failureTitle(call.error) : call.isSuccess ? 'Succeeded' : '');
+	const status = $derived.by(() => {
+		if (call.isPending) return 'Running';
+		if (call.error) return failureTitle(call.error, last?.effect);
+		if (!call.isSuccess) return '';
+		// A successful reply may still describe a held or unconfirmed send.
+		return last?.effect === 'send' ? 'Response received' : 'Succeeded';
+	});
 </script>
 
 <svelte:head><title>{title} · Epicenter</title></svelte:head>
@@ -142,7 +151,8 @@
 							{@const name = app.name + '.' + action.name}
 							{@const here = last?.name === name}
 							{@const entry = catalogItems.find(item => item.address === name)}
-							{@const identity = entry?.shared ?? name}
+							{@const options = home.presentation?.[name]}
+							{@const identity = options?.shared ?? name}
 							{@const review = unchecked.has(identity)}
 							<div class="mx-auto grid max-w-xl grid-cols-1 gap-5">
 								{#if entry}
@@ -152,8 +162,8 @@
 										{#if entry.developer}<p class="type-meta">Developer action</p>{/if}
 									</div>
 								{/if}
-								<Action app={app.name} {action} disabled={call.isPending || review}
-									run={body => runner.submit(app.name, action.name, body, call.mutate, identity)} />
+								<Action app={app.name} {action} {options} disabled={call.isPending || review}
+									run={body => runner.submit(app.name, action.name, body, call.mutate, options)} />
 								{#if call.isPending && last && !here}
 									<State kind="loading">Waiting for {last.name} to finish.</State>
 								{/if}
@@ -163,8 +173,16 @@
 											<p class="group-label">Submitted at {new Date(call.submittedAt).toLocaleTimeString()}</p>
 										{/if}
 										{#if review}
-											<State kind="warning" title="Outcome unknown">
-												The previous request may still finish. Check what changed before running it again.
+											<State kind="warning" title={here ? status : 'Check the previous run'}>
+												{#if here && call.error}
+													<p>{call.error.message}</p>
+													{#if call.error.next}<code>{call.error.next}</code>{/if}
+												{/if}
+												{#if options?.effect === 'send'}
+													Check the destination before sending again. A repeat could send a second copy.
+												{:else}
+													The action may have changed something. Check before running it again.
+												{/if}
 												{#snippet action()}
 													<Button onclick={() => unchecked.delete(identity)}>I checked the outcome</Button>
 												{/snippet}
@@ -173,7 +191,7 @@
 											<State kind="loading">Running {last.name}…</State>
 											<div class="flex flex-wrap items-center gap-3">
 												<Button onclick={() => last.controller.abort()}>Stop waiting</Button>
-												<span class="type-meta">The action may still finish.</span>
+												{#if last.effect !== 'read'}<span class="type-meta">The action may still finish.</span>{/if}
 											</div>
 											{#if update !== undefined}<pre>{JSON.stringify(update,null,2)}</pre>{/if}
 										{:else if call.error}

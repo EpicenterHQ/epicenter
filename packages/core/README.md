@@ -361,8 +361,13 @@ Core ships this interface. It works before you build an app's own UI.
   When multiple apps share the very same action, set `shared: true` to
   show it once in global results. Choose an action, fill in the
   required fields and check the optional ones you want to send. Use JSON
-  for nested values. Only **Run** sends the request. **Stop waiting** ends
-  the connection. The action may still finish. If the outcome is unknown,
+  for nested values. Declare `effect` on `defineAction` alongside `input`.
+  Use `'read'` for a repeatable lookup, `'write'` for an ordinary change,
+  `'delete'` for destructive removal and `'send'` for delivery outside the
+  app. Reads and ordinary changes run on one press. Deletions and sends
+  show the submitted fields first. Cancel returns to the draft.
+  **Stop waiting** closes the connection. The action may still finish.
+  If the outcome is unknown,
   check what happened in the app or with another action. **I checked the
   outcome** enables Run again without submitting anything.
 - **Files** browses the same tree as `/files/`. An export can lag behind
@@ -977,15 +982,22 @@ a rule here in the same pull request as the code.
   answer across navigation. Check the mutation cache at submission time
   because the button can receive a second click before it redraws. Release
   the body on dispatch so retaining the answer does not retain uploads.
-  The console refreshes active folders and records when a call settles.
+  The console refreshes active folders and records after possible changes.
   Keep the catalog fixed for the page, since serve loads the program at startup.
-- **An interrupted request has an unknown outcome.** An HTTP reply can
-  contain a refusal, an exception or an action's own error. Keep those
-  separate from losing the answer. For a lost answer, remember just the
-  action identity until the user acknowledges checking it or reloads the page.
-  Checking via another action must leave the reminder in place. The catalog
-  cannot tell which actions are safe to repeat. The reminder applies to all
-  actions and makes no guarantee about other tabs or clients.
+- **The action declares the effect.** Titles and addresses cannot tell
+  whether a call is safe to repeat. An undeclared effect keeps the generic
+  Run button and the same interruption guard as a write. Review a deletion
+  or send against the exact input captured for that press. Editing or
+  leaving the form requires a fresh review. A send can return a receipt
+  for a held message, so show the response without claiming delivery.
+  The console guides the person making the call. Authorization and any
+  checks on the target still belong to the action on every surface.
+- **Only a declared read is safe to repeat after interruption.** Never
+  retry automatically. A lost reply or an exception after work began
+  can leave changes behind. Keep the action identity until the person
+  checks the outcome or reloads the page, even if another action runs.
+  A refusal before the action starts needs no check. The reminder lives
+  in this tab. The app owns recovery for its own errors and receipts.
 - **Only the console groups actions.** Its catalog carries optional labels
   separately from the callable addresses. A shared definition keeps its
   identity across mounts. Use its first address for global results and the
