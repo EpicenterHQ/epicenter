@@ -1,13 +1,37 @@
 @import "@epicenter/ui/theme.css";
 @source ".";
+
 :root {
 	--hue: 162;
-	--tint: .11;
-	--primary: oklch(.46 .096 var(--hue));
+	--tint: 0.11;
+	--primary: oklch(0.46 0.096 var(--hue));
 	--primary-foreground: white;
 }
+
 .dark {
-	--primary: oklch(.8 .109 var(--hue));
+	--primary: oklch(0.8 0.109 var(--hue));
 	--primary-foreground: var(--background);
+	--hollow-edge: color-mix(in oklch, var(--foreground) 51%, var(--background));
+	--field-shadow-shape: inset 0 0 0 1px;
+	--field-filled-shadow-shape: var(--field-shadow-shape);
+	--control-border: var(--hollow-edge);
+	--selected: color-mix(in oklch, var(--primary) 36%, var(--background));
 }
-pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* The empty circle sits on a card, almost the same colour as its fill. */
+.dark .tick {
+	--rim: var(--edge);
+}
+
+.dark .sidebar-nav .row[data-current] {
+	box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.dark .app-window main {
+	background: color-mix(in oklch, var(--background) 80%, black);
+}
+
+pre {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}

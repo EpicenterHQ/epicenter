@@ -937,6 +937,10 @@ a rule here in the same pull request as the code.
   Refused: requiring `application/json` on calls, which the `Origin` guard
   already makes redundant (a form from another site carries its origin, and
   a sandboxed page carries `null`).
+- **In the home browser, dark controls keep a visible edge when empty.**
+  An empty field and an unchecked choice can blend into the card behind
+  them. Give them a full outline and mark the selected view in the sidebar.
+  Brightening the text alone leaves the control boundaries hard to see.
 - **Core ships the default UI under `/apps/home.ui/`.** A dot rules out
   collisions with app names. Only the package supplies its scripts. Its
   catalog, folder and collection responses stay sandboxed. Collection
