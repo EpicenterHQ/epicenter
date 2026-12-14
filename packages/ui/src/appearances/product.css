@@ -3,9 +3,7 @@
 	--control-height: 2.25rem;
 	--button-padding: 0.75rem;
 	--control-gap: 0.375rem;
-	--field-padding: 0.75rem;
 	--groove-inset: 0.125rem;
-	--nav-height: 2rem;
 	--row-padding: 0.625rem;
 	--sidebar-padding: 0.5rem;
 	--sidebar-padding-y: 0.625rem;
@@ -15,7 +13,6 @@
 	--control-fill: var(--well);
 	--control-border: var(--hollow-edge);
 	--key-step: 0px;
-	--press-depth: 0px;
 	--selected: var(--secondary);
 	--field-size: var(--text-sm);
 	--field-leading: var(--text-sm--line-height);

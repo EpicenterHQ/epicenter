@@ -1037,7 +1037,13 @@ package under the [release rules](../core/README.md#releases).
 - **Personal and Product share one set of state rules.** Components own
   semantics, keyboard handling and state. `controls.css` handles layout,
   focus and hit targets. Each file in `appearances/` supplies the same
-  spacing and appearance variables. Keep the button face and row colours
+  spacing and appearance variables. Navigation starts a quarter rem below
+  control height. Press depth is half the primary key lift so a flat key
+  also removes press travel. Field padding exceeds row padding by an eighth
+  rem so changing the root gutter preserves their inset difference.
+  Deriving these defaults keeps the two appearances from drifting while
+  allowing an explicit override of any one measurement.
+  Keep the button face and row colours
   local so they can read the nearest primary and grouped card surface.
   Fields combine the appearance's shadow shape with their local edge colour
   for hover and validation. List navigation and Sidebar breakpoints stay
