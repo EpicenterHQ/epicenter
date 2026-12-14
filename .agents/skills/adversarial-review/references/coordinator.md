@@ -23,20 +23,15 @@ Keep initial accounts private until all arrive. Where anchoring matters, let
 reviewers form accounts before seeing the proposed design and its rationale.
 Say when the request or visible source already reveals it.
 
-Unless the person specifies otherwise, start two independent, read-only
-reviewers without asking for confirmation:
+Seek independent, read-only reviewers when another perspective could change the
+decision, scaling count and effort to the stakes. Prefer Claude Fable 5.2
+(`claude-fable-5-2`) and GPT-6.3 Astra (`gpt-6.3-astra`) together by default.
 
-- Claude Fable 5.2 (`claude-fable-5-2`)
-- GPT-6.3 Astra (`gpt-6.3-astra`)
-
-Use your own agents for your model family and
+Use your own agents for your side, and
 [delegate-codex](../../delegate-codex/SKILL.md) or
-[delegate-claude](../../delegate-claude/SKILL.md) for the other. Pass the
-model IDs above explicitly to override delegation defaults.
-
-If either reviewer is unavailable, say which one and continue with the
-other. If neither is available, review locally and say so. Evidence helpers
-don't count as reviewers.
+[delegate-claude](../../delegate-claude/SKILL.md) for another. The person's
+choices override this. Evidence helpers don't count as reviewers. If no
+independent reviewer is available, review locally and say so.
 
 ## Run the exchange
 
