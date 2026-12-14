@@ -117,9 +117,10 @@ export default defineEpicenter({
 });
 ```
 
-`paths.root` is `.epicenter/`. Under it, `paths.data` holds local stores in
-`data/`, `paths.tmp` points to `tmp/`, and `paths.installation` names the
-optional `installation.json` file. Both `paths.app(name)` and `paths.ui(name)`
+`paths.root` is `.epicenter/` and `paths.tmp` is its `tmp/` directory.
+`paths.stores` points to `.epicenter/data/`, where a live collection can
+keep edits newer than its export in the home's visible `data/` directory.
+Both `paths.app(name)` and `paths.ui(name)`
 check the same name rules as `mount`. Neither requires a registered app.
 
 An app reads and changes its files with Node and Bun. The library adds one

@@ -63,8 +63,7 @@ test('installation paths resolve from the supplied home without creating it', as
 	const paths: EpicenterPaths = epicenterPaths(relative(process.cwd(), home));
 	const root = join(home, '.epicenter');
 	expect(paths.root).toBe(root);
-	expect(paths.installation).toBe(join(root, 'installation.json'));
-	expect(paths.data).toBe(join(root, 'data'));
+	expect(paths.stores).toBe(join(root, 'data'));
 	expect(paths.tmp).toBe(join(root, 'tmp'));
 	expect(paths.app('mail-2')).toBe(join(root, 'apps', 'mail-2'));
 	expect(paths.ui('mail-2')).toBe(join(root, 'ui', 'mail-2'));

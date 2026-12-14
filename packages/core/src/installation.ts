@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { Type } from 'typebox';
 import { Value } from 'typebox/value';
 import { readBytes } from './disk.js';
@@ -23,7 +24,7 @@ export function readInstallation(home: string): Installation {
 }
 
 export function localInstallation(home: string): Installation | undefined {
-	const path = epicenterPaths(home).installation;
+	const path = join(epicenterPaths(home).root, 'installation.json');
 	const bytes = readBytes(path);
 	if (bytes === undefined) return undefined;
 	const value = parseJson(new TextDecoder().decode(bytes));
