@@ -403,6 +403,21 @@ impl Folder {
         removed.map(|()| old)
     }
 
+    fn latest_text(&self) -> Result<String, String> {
+        let latest = self
+            .list()?
+            .pop()
+            .ok_or_else(|| "There is no recording yet.".to_string())?;
+        // A retry retains the old note while its audio is in working/.
+        if matches!(latest.note, Some(Step::Working(_))) {
+            return Err("The latest recording is still being transcribed.".into());
+        }
+        if latest.text.is_empty() {
+            return Err("The latest recording has no text.".into());
+        }
+        Ok(latest.text)
+    }
+
     /// Every recording, oldest first: each in `recordings/` with its
     /// current status, and each the worker has (its audio in `working/`)
     /// as transcribing, with the text its note had, if it has one.
@@ -1007,19 +1022,9 @@ pub async fn recording_copy_latest<R: Runtime>(
     app: AppHandle<R>,
     worker: State<'_, Worker>,
 ) -> Result<(), String> {
-    let latest = on_folder(&worker, |folder| Ok(folder.list()?.pop()))
-        .await?
-        .ok_or_else(|| "There is no recording yet.".to_string())?;
-    if latest.text.is_empty() {
-        let busy = matches!(latest.note, Some(Step::Working(_)));
-        return Err(match busy {
-            true => "The latest recording is still being transcribed.",
-            false => "The latest recording has no text.",
-        }
-        .to_string());
-    }
+    let text = on_folder(&worker, Folder::latest_text).await?;
     app.clipboard()
-        .write_text(latest.text)
+        .write_text(text)
         .map_err(|error| error.to_string())
 }
 
@@ -1812,6 +1817,8 @@ pub(crate) mod tests {
                 ..transcribing(ANCIENT, 4200, "the old text")
             }]
         );
+        // The old text stays on disk, but Copy latest must wait for the retry.
+        assert!(world.folder.latest_text().is_err());
         assert_eq!(world.folder.delete(ANCIENT), Err(BUSY.into()));
         assert_eq!(world.folder.delete_older(1, 10 * DAY), Ok(vec![]));
         let both = [
@@ -1821,6 +1828,7 @@ pub(crate) mod tests {
         assert_eq!(world.files(), both);
 
         world.run(vec![]);
+        assert_eq!(world.folder.latest_text(), Ok(SAID.into()));
         let listed = world.folder.list().unwrap();
         assert_eq!(
             (listed[0].note.clone(), listed[0].text.as_str()),
