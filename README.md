@@ -304,9 +304,9 @@ packages/core/src/command       epicenter: serve, MCP, and calls to serve
 
 ## Development
 
-Use Bun, and start every app from the repo root with `bun dev:<app>`. Setup,
-the dev servers, and the `bun run check` gate are in
-[CONTRIBUTING.md](CONTRIBUTING.md).
+See [Contributing](CONTRIBUTING.md) for setup, dev servers and local checks.
+[CI and releases](.github/workflows/README.md) explains what runs on a PR,
+what deploys from `main` and how to publish each product.
 
 ## Design notes
 

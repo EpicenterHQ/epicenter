@@ -1,37 +1,44 @@
 # Integration and releases
 
-A pull request answers whether a change can join `main`. Each product decides
-when a customer should receive it.
+PRs check changes without deployment or signing credentials. The website
+is the only product that ships automatically from `main`.
 
-| Product | What ships | How it leaves the repository |
-| --- | --- | --- |
-| [Website](../../apps/landing/README.md) | One Worker for both domains | Automatically on a change to its inputs on main |
-| [Core](../../packages/core/README.md#releases) and [UI](../../packages/ui/README.md#releases) | Individual npm tarballs | Publish the exact file a home ran, then tag `@epicenter/<package>@<version>` |
-| [Whispering](../../apps/whispering/README.md) | Native installers | Rehearse a reviewed main commit, then request a signed draft |
+| Product | What makes a change public |
+| --- | --- |
+| [Website](../../apps/landing/README.md) | A change to website inputs on `main` deploys both domains. A manual run on `main` also deploys. |
+| [Core](../../packages/core/README.md#releases) and [UI](../../packages/ui/README.md#releases) | A maintainer publishes one package from the current tip of `main` after a home has tried the archive. |
+| [Whispering](../../apps/whispering/README.md#releases) | A maintainer publishes the signed draft. A separate website change offers the update to installed clients. |
 
 ## Merging
 
-Main requires `quality`, `rust` and `website` on an up-to-date PR. Run
-`bun run check` locally plus `bun run test:rust` after native changes.
-`ci.format.yml` checks PR commit messages and runs the local commands
-except for the site build. `deploy.cloudflare.yml` owns that required job.
-`ci.autofix.yml` applies formatting on PRs only.
+Keep the PR up to date with `main`. All three required checks report on
+every PR, even when there is nothing to build for a particular target.
+
+| Check | What runs in CI | Local command |
+| --- | --- | --- |
+| [`quality`](ci.format.yml) | The [local checks](../../scripts/check.ts) except the website build. CI also checks PR commit messages. | `bun run check --without-site-build` |
+| [`rust`](ci.format.yml) | Native tests when their inputs change | `bun run test:rust` |
+| [`website`](deploy.cloudflare.yml) | Routing tests, an Astro build and dry runs of both Wrangler targets when website inputs change | `bun run --cwd apps/landing test` and `bun run --cwd apps/landing check:build` |
+
+Run `bun run check` for the combined local checks including the website.
+Rust runs separately. [Autofix](ci.autofix.yml) formats PRs only.
 
 ## Core and UI
 
 The required quality check packs both packages, checks their contents and
-verifies that the other workspaces and native crates are private. A merge
-leaves npm alone. The [package release command](../../packages/core/README.md#releases)
-runs locally after a home has tried the candidate. Only the person publishing
-needs npm access and permission to push the package tag.
+verifies that the other workspaces and native crates are private.
+
+The local [release command](../../packages/core/README.md#releases) with
+`--check` compares a clean build byte for byte with the archive pinned in the
+home. With `--publish`, it repeats that check, uploads to npm and verifies
+npm’s checksum before pushing `@epicenter/<package>@<version>` to GitHub.
 
 ## Website
 
-Every PR reports `website`. Changes to website inputs build and dry-run both
-targets without Cloudflare credentials. For a shareable link, follow the
-[manual preview instructions](../../apps/landing/README.md) on a trusted checkout.
-On main, the production job deploys the checked build and runs `bun run check:landing`.
-A failed smoke test can mean the new site is live.
+For a shareable PR link, follow the [manual preview instructions](../../apps/landing/README.md)
+on a trusted checkout. The production job deploys the checked build, then
+verifies both public domains. If verification fails, the new site may already
+be live. Run `bun run check:landing` from the repository root to check again.
 
 Use `bunx --no-install wrangler deployments list --name landing` to identify
 the last good version. Run `bunx --no-install wrangler rollback <version-id> --name landing`
@@ -44,8 +51,9 @@ which revisions can use a token. Cloudflare controls what it can change.
 
 ## Whispering
 
-Dispatch `release.whispering.yml` on main to rehearse all three platforms.
-Select `draft` only for a signed candidate. The [release commands](../../apps/whispering/README.md#releases)
+Run the [Whispering workflow](release.whispering.yml) on any branch to
+rehearse all three platforms. Select `draft` on `main` for a signed candidate.
+The [release commands](../../apps/whispering/README.md#releases)
 own versioning, packaging and verification. The workflow supplies machines
 and credentials. Only main can use the `whispering-release` environment.
 It holds the Apple and Tauri secrets. Keep `whispering-rehearsal` empty so
