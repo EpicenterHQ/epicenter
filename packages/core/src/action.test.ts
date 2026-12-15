@@ -7,7 +7,7 @@ import { field } from './field.js';
 const count = defineAction({
 	description: 'Count to a number, saying each one',
 	input: {
-		to: field.integer({ min: 1 }),
+		to: field.integer({ minimum: 1 }),
 		label: field.text({ optional: true }),
 	},
 	async run({ to, label = 'n' }, update: Update<{ at: number }>) {

@@ -238,15 +238,21 @@ Fields, each taking an options object that may hold `optional: true`:
 
 | Field | Holds | Options |
 | --- | --- | --- |
-| `field.text()` | a string | `pattern`, a regular expression |
-| `field.integer()`, `field.number()` | a number | `min`, `max` |
+| `field.text()` | a string | `pattern`, `minLength`, `maxLength` |
+| `field.integer()`, `field.number()` | a number | `minimum`, `maximum` |
 | `field.date()` | a day, `2026-12-10` | |
 | `field.datetime()` | a moment, as ISO text | |
 | `field.boolean()` | `true` or `false` | |
 | `field.select(['to-read', 'reading', 'finished'])` | one of the values | |
-| `field.list(field.text())` | a list of one field | `min` |
+| `field.list(field.text())` | a list of one field | `minItems`, `maxItems` |
 | `field.blob()` | binary upload (`Blob`) | `maxBytes` |
-| `field.files()` | ordered `File[]` uploads | `min`, `maxItems`, `maxBytes` |
+| `field.files()` | ordered `File[]` uploads | `minItems`, `maxItems`, `maxBytes` |
+
+The helpers return TypeBox schemas. Use `optional: true` when defining an
+optional field or `Type.Optional(existingField)` to reuse a required field.
+Use TypeBox directly for other constraints and nested structures.
+Replace legacy `min` and `max` with the keywords for the field's type above.
+An unsupported option stops the declaration from loading.
 
 A handle, such as `books`:
 
@@ -608,6 +614,11 @@ design taught each one must keep:
   `epicenter.ts` passing it.
 
 ## Decisions
+
+- **Field constraints use JSON Schema names.** Infer only optionality from
+  the options and check the keys at runtime too. This catches typos even in
+  variables and JavaScript, where an unknown keyword could silently leave a
+  limit unenforced. Keep file byte limits in `maxBytes` for the transport.
 
 These are the rules an agent or a contributor would most likely undo by
 mistake. Each says why, and names a tempting alternative that lost. Change

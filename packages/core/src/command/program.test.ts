@@ -20,7 +20,7 @@ const problemsOf = (exported: unknown) =>
 
 const count = defineAction({
 	description: 'Count to a number',
-	input: { to: field.integer({ min: 1 }) },
+	input: { to: field.integer({ minimum: 1 }) },
 	run: ({ to }) => Ok(to),
 });
 
@@ -381,7 +381,7 @@ test('obsolete field exclusions cannot silently become visible inputs', () => {
 	expect(() => {
 		// @ts-expect-error Old JavaScript callers must fail too, even with other valid options.
 		field.text({ optional: true, mcp: false });
-	}).toThrow(/field-level mcp/i);
+	}).toThrow(/unsupported field option "mcp"/i);
 	const read = defineAction({
 		description: 'Old app',
 		input: {

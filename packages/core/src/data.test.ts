@@ -33,7 +33,7 @@ const data = defineData('/nowhere/epicenter', {
 		description: 'trip idea',
 		fields: {
 			to: field.text(),
-			nights: field.integer({ min: 1, optional: true }),
+			nights: field.integer({ minimum: 1, optional: true }),
 		},
 	},
 	checks: {

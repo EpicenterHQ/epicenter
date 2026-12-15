@@ -159,7 +159,7 @@ test('uploads keep declared limits and leave ordinary base64 alone', () => {
 	clip.include = true;
 	expect(() => readFields([clip])).toThrow('clip');
 	const required = createFields(
-		objectSchema({ parts: field.files({ min: 1, maxItems: 2, maxBytes: 4 }) }),
+		objectSchema({ parts: field.files({ minItems: 1, maxItems: 2, maxBytes: 4 }) }),
 	);
 	expect(() => readFields(required)).toThrow('parts');
 	expect(draft(Type.String({ contentEncoding: 'base64' })).kind).toBe('text');
