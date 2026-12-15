@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { Type } from 'typebox';
 import { Err, Ok } from 'wellcrafted/result';
 import { defineAction, type Update } from './action.js';
 import { defineEpicenter } from './epicenter.js';
@@ -8,7 +9,7 @@ const count = defineAction({
 	description: 'Count to a number, saying each one',
 	input: {
 		to: field.integer({ minimum: 1 }),
-		label: field.text({ optional: true }),
+		label: Type.Optional(field.text()),
 	},
 	async run({ to, label = 'n' }, update: Update<{ at: number }>) {
 		for (let at = 1; at <= to; at++) update({ at });

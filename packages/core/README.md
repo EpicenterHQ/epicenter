@@ -43,6 +43,7 @@ export default defineEpicenter({ data, apps: { writing: writing(data) }, mcp: ['
 
 ```ts
 // apps/writing/index.ts
+import { Type } from 'typebox';
 import { defineAction, field, timeId } from '@epicenter/core';
 import type { Data } from '../../epicenter';
 
@@ -51,7 +52,7 @@ export function writing({ notes }: Data) {
     description: 'Save a thought, quote or link, named by the time',
     input: {
       body: field.text({ pattern: '\\S' }),
-      kind: field.select(['thought', 'quote', 'link'], { optional: true }),
+      kind: Type.Optional(field.select(['thought', 'quote', 'link'])),
     },
     run: ({ body, kind = 'thought' }) => notes.create(timeId(), { body, kind }),
   });
@@ -181,7 +182,7 @@ Leave actions such as sending as the owner out of the home’s MCP list.
 
 Declare a top-level action field such as `audio: field.blob({ maxBytes: 15 * 1024 * 1024 })`.
 The action receives a web `Blob` without a filename. For ordered files,
-declare `attachments: field.files({ maxItems: 4, maxBytes: 10 * 1024 * 1024, optional: true })`.
+declare `attachments: Type.Optional(field.files({ maxItems: 4, maxBytes: 10 * 1024 * 1024 }))`.
 Direct callers and pages pass a `File[]`. The action receives the names and
 contents in order, including duplicate names. Validate names before using
 them as paths. The byte budget covers the entire list. Use a direct call or mutation for uploads. Query keys cannot
@@ -234,7 +235,7 @@ in the repository README.
    that the program loads, so a misspelled field passes it and fails the
    first call; the typecheck catches it first.
 
-Fields, each taking an options object that may hold `optional: true`:
+Fields are required unless wrapped in `Type.Optional()`.
 
 | Field | Holds | Options |
 | --- | --- | --- |
@@ -248,8 +249,9 @@ Fields, each taking an options object that may hold `optional: true`:
 | `field.blob()` | binary upload (`Blob`) | `maxBytes` |
 | `field.files()` | ordered `File[]` uploads | `minItems`, `maxItems`, `maxBytes` |
 
-The helpers return TypeBox schemas. Use `optional: true` when defining an
-optional field or `Type.Optional(existingField)` to reuse a required field.
+The helpers return TypeBox schemas. Import `{ Type }` from `typebox`.
+Use `Type.Optional(field.date())` or `Type.Optional(existingField)` for a
+property the caller may omit.
 Use TypeBox directly for other constraints and nested structures.
 Replace legacy `min` and `max` with the keywords for the field's type above.
 An unsupported option stops the declaration from loading.
@@ -701,6 +703,10 @@ a rule here in the same pull request as the code.
   read or written.** A sweep reads every record for a question the reads
   already answer.
   Refused: a command that sweeps every record; data problems in the listing.
+- **Use `Type.Optional` for both new and reused fields.** A task title
+  can be required on creation and optional on update. A second flag on
+  each helper duplicated TypeBox's logic and could disagree with runtime
+  validation when TypeScript widened the flag to a boolean.
 - **Use the same field declarations for validation and display.**
   The `field` helpers build TypeBox schemas. A read checks a record against
   its schema. An action uses JSON Schema too, so the command and MCP show

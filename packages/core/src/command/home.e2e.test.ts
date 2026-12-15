@@ -39,6 +39,7 @@ export default defineEpicenter({ apps: { writing: writing(data) }, mcp: ['writin
 `;
 
 const WRITING_TS = `import { defineAction, field, timeId, type Update, Ok } from '@epicenter/core';
+import { Type } from ${JSON.stringify(import.meta.resolve('typebox'))};
 import type { Data } from '../../epicenter';
 
 export function writing({ notes }: Data) {
@@ -46,7 +47,7 @@ export function writing({ notes }: Data) {
 		description: 'Save a thought, quote or link, named by the time',
 		input: {
 			body: field.text({ pattern: '\\\\S' }),
-			kind: field.select(['thought', 'quote', 'link'], { optional: true }),
+			kind: Type.Optional(field.select(['thought', 'quote', 'link'])),
 		},
 		run: async ({ body, kind = 'thought' }, update: Update<string>) => {
 			update('saving');
@@ -55,12 +56,12 @@ export function writing({ notes }: Data) {
 	});
 	const read = defineAction({
 		description: 'Count bytes',
-		input: { clip: field.blob({maxBytes: 4}), n: field.integer({optional: true}) },
+		input: { clip: field.blob({maxBytes: 4}), n: Type.Optional(field.integer()) },
 		run: async ({clip, n}) => Ok({bytes:[...await clip.bytes()],type:clip.type,n}),
 	});
 	const talk = defineAction({
 		description: 'Answer a line',
-		input: { text: field.text(), clip: field.blob({ optional: true }), files: field.files({maxItems:2, maxBytes:4, optional:true}) },
+		input: { text: field.text(), clip: Type.Optional(field.blob()), files: Type.Optional(field.files({maxItems:2, maxBytes:4})) },
 		run: ({ text, clip }) => Ok({text, size:clip?.size}),
 	});
 	const upload = defineAction({

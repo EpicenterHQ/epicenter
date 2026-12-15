@@ -228,7 +228,7 @@ test('HTTP and schedules keep their registration when the author changes the ori
 test('scheduled JSON cannot supply uploads, but may omit optional files', () => {
 	const upload = defineAction({
 		description: 'Upload',
-		input: { files: field.files({ maxItems: 2, maxBytes: 1, optional: true }) },
+		input: { files: Type.Optional(field.files({ maxItems: 2, maxBytes: 1 })) },
 		run: () => Ok(null),
 	});
 	const apps = { demo: { description: 'Demo', actions: { upload } } };
@@ -380,7 +380,7 @@ test('MCP refuses a grant that cannot supply a required upload', () => {
 test('obsolete field exclusions cannot silently become visible inputs', () => {
 	expect(() => {
 		// @ts-expect-error Old JavaScript callers must fail too, even with other valid options.
-		field.text({ optional: true, mcp: false });
+		field.text({ description: 'Text', mcp: false });
 	}).toThrow(/unsupported field option "mcp"/i);
 	const read = defineAction({
 		description: 'Old app',

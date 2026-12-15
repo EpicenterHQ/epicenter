@@ -3,7 +3,7 @@
  * a TypeBox schema, which is JSON Schema, so raw TypeBox sits beside them.
  * MCP shows the action fields available to tools. Uploads travel via HTTP.
  *
- * Every field is required unless it says `optional`, and an absent optional
+ * Every field is required unless wrapped in `Type.Optional`, and an absent optional
  * field stays absent: nothing is filled in. The code that reads a value
  * writes its default, as `({ done = false, tags = [] })`. No helper takes a
  * JSON Schema `default`, and nothing applies one given in raw TypeBox.
@@ -23,11 +23,7 @@ export type Fields = Record<string, TSchema>;
 /** `T` written out as one object type, without `readonly`, so an editor shows its keys. */
 export type Flat<T> = { -readonly [K in keyof T]: T[K] } & {};
 
-/** What every field helper takes: a description, and whether it may be absent. */
-type Options<O extends boolean = boolean> = {
-	description?: string;
-	optional?: O;
-};
+type Options = { description?: string };
 
 /**
  * One object whose keys are fields, as plain JSON Schema: each field under
@@ -54,28 +50,15 @@ export function objectSchema(fields: Record<string, TSchema>): ObjectSchema {
 	return schema as unknown as ObjectSchema;
 }
 
-/** Whether a field may be absent from a record. */
-export const isOptional = (schema: TSchema) =>
-	(schema as { '~optional'?: boolean })['~optional'] === true;
-
 /** The keys of `F` whose field may be absent. */
 export type OptionalKeys<F> = {
-	[K in keyof F]: F[K] extends { '~optional': true } ? K : never;
+	[K in keyof F]: F[K] extends TOptional ? K : never;
 }[keyof F];
-
-function maybeOptional<T extends TSchema, O extends boolean>(
-	schema: T,
-	options?: Options<O>,
-): O extends true ? TOptional<T> : T {
-	return (options?.optional ? Type.Optional(schema) : schema) as O extends true
-		? TOptional<T>
-		: T;
-}
 
 // Check variables and JavaScript callers too. TypeBox preserves arbitrary
 // metadata, so a misspelled limit would otherwise look like a real constraint.
 function schemaOptions(
-	{ optional: _optional, ...keywords }: Options = {},
+	keywords: Options = {},
 	allowed: readonly string[] = [],
 ) {
 	for (const key of Object.keys(keywords)) {
@@ -127,20 +110,15 @@ function uploadOptions(
 
 export const field = {
 	/** Top-level anonymous upload. Serve checks the actual Blob after parsing. */
-	blob: <O extends boolean = false>(
-		options?: Options<O> & { maxBytes?: number },
-	) =>
-		maybeOptional(
-			Type.Unsafe<Blob>({
-				type: 'object',
-				...uploadOptions(options ?? {}),
-			}),
-			options,
-		),
+	blob: (options?: Options & { maxBytes?: number }) =>
+		Type.Unsafe<Blob>({
+			type: 'object',
+			...uploadOptions(options ?? {}),
+		}),
 
 	/** Ordered named uploads. maxBytes is shared by the whole selection. */
-	files: <O extends boolean = false>(
-		options: Options<O> & {
+	files: (
+		options: Options & {
 			minItems?: number;
 			maxItems: number;
 			maxBytes: number;
@@ -153,11 +131,8 @@ export const field = {
 			throw new RangeError(
 				'minItems must be an integer between zero and maxItems',
 			);
-		return maybeOptional(
-			Type.Unsafe<File[]>(
-				Type.Array(Type.Object({}), uploadOptions(options, true)),
-			),
-			options,
+		return Type.Unsafe<File[]>(
+			Type.Array(Type.Object({}), uploadOptions(options, true)),
 		);
 	},
 
@@ -166,59 +141,39 @@ export const field = {
 	 * of, as JSON Schema reads it: `'\\S'` is not blank, and `'^[A-Z]{3}$'`
 	 * anchors it to the whole value.
 	 */
-	text: <O extends boolean = false>(
-		options?: Options<O> & {
+	text: (
+		options?: Options & {
 			pattern?: string;
 			minLength?: number;
 			maxLength?: number;
 		},
 	) =>
-		maybeOptional(
-			Type.String(
-				schemaOptions(options, ['pattern', 'minLength', 'maxLength']),
-			),
-			options,
-		),
-	number: <O extends boolean = false>(options?: Options<O> & Bounds) =>
-		maybeOptional(Type.Number(schemaOptions(options, numeric)), options),
-	integer: <O extends boolean = false>(options?: Options<O> & Bounds) =>
-		maybeOptional(Type.Integer(schemaOptions(options, numeric)), options),
+		Type.String(schemaOptions(options, ['pattern', 'minLength', 'maxLength'])),
+	number: (options?: Options & Bounds) =>
+		Type.Number(schemaOptions(options, numeric)),
+	integer: (options?: Options & Bounds) =>
+		Type.Integer(schemaOptions(options, numeric)),
 	/** A moment with an offset, in RFC 3339 format. */
-	datetime: <O extends boolean = false>(options?: Options<O>) =>
-		maybeOptional(
-			Type.String({ ...schemaOptions(options), format: 'date-time' }),
-			options,
-		),
+	datetime: (options?: Options) =>
+		Type.String({ ...schemaOptions(options), format: 'date-time' }),
 	/** A calendar day, such as 2026-11-08. */
-	date: <O extends boolean = false>(options?: Options<O>) =>
-		maybeOptional(
-			Type.String({ ...schemaOptions(options), format: 'date' }),
-			options,
-		),
+	date: (options?: Options) =>
+		Type.String({ ...schemaOptions(options), format: 'date' }),
 
 	/** One of `values`, as `field.select(['archive', 'trash'])`. */
-	select: <
-		const V extends readonly [string, ...string[]],
-		O extends boolean = false,
-	>(
+	select: <const V extends readonly [string, ...string[]]>(
 		values: V,
-		options?: Options<O>,
+		options?: Options,
 	) => {
-		return maybeOptional(
-			Type.Union(
-				values.map((value) => Type.Literal(value)),
-				schemaOptions(options),
-			) as unknown as TUnion<{ -readonly [K in keyof V]: TLiteral<V[K]> }>,
-			options,
-		);
+		return Type.Union(
+			values.map((value) => Type.Literal(value)),
+			schemaOptions(options),
+		) as unknown as TUnion<{ -readonly [K in keyof V]: TLiteral<V[K]> }>;
 	},
 
-	boolean: <O extends boolean = false>(options?: Options<O>) =>
-		maybeOptional(Type.Boolean(schemaOptions(options)), options),
-	list: <const T extends TSchema, O extends boolean = false>(
-		item: T,
-		options?: Options<O> & Size,
-	) => maybeOptional(Type.Array(item, schemaOptions(options, counts)), options),
+	boolean: (options?: Options) => Type.Boolean(schemaOptions(options)),
+	list: <const T extends TSchema>(item: T, options?: Options & Size) =>
+		Type.Array(item, schemaOptions(options, counts)),
 };
 
 /**

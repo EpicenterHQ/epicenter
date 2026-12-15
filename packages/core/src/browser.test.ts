@@ -2,6 +2,7 @@ import { afterAll, expect, test } from 'bun:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Type } from 'typebox';
 import { Err, Ok } from 'wellcrafted/result';
 import { defineAction, type Update } from './action.js';
 import { ActionError } from './answer.js';
@@ -17,7 +18,7 @@ const folder = await mkdtemp(join(tmpdir(), 'epicenter-client-'));
 const data = defineData(folder, {
 	watches: {
 		description: 'trip idea',
-		fields: { to: field.text(), nights: field.integer({ optional: true }) },
+		fields: { to: field.text(), nights: Type.Optional(field.integer()) },
 	},
 });
 
@@ -47,8 +48,8 @@ function flights({ watches }: Data) {
 	const inspect = defineAction({
 		description: 'Inspect a recording',
 		input: {
-			audio: field.blob({ optional: true }),
-			files: field.files({ maxItems: 2, maxBytes: 8, optional: true }),
+			audio: Type.Optional(field.blob()),
+			files: Type.Optional(field.files({ maxItems: 2, maxBytes: 8 })),
 			title: field.text(),
 		},
 		async run({ audio, title, files }) {

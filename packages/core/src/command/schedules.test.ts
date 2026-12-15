@@ -72,6 +72,7 @@ async function fixture() {
 		join(folder, 'epicenter.ts'),
 		`
 		import { appendFileSync, existsSync } from 'node:fs';
+		import { Type } from ${JSON.stringify(import.meta.resolve('typebox'))};
 		import { defineAction, defineData, defineEpicenter, field, Ok } from ${JSON.stringify(app)};
 		appendFileSync(${JSON.stringify(marker)}, 'imported\\n');
 		const data = defineData(import.meta.dir, {
@@ -79,7 +80,7 @@ async function fixture() {
 		});
 		const daily = defineAction({
 			description: 'Write a flight check',
-			input: { recheck: field.boolean({ optional: true }) },
+			input: { recheck: Type.Optional(field.boolean()) },
 			async run({ recheck = false }) {
 				appendFileSync(${JSON.stringify(invocations)}, JSON.stringify({ recheck }) + '\\n');
 				if (process.env.DAILY_THROWS) throw Error('fixture action failure');

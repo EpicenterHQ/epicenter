@@ -7,7 +7,7 @@ test('field helpers compose with TypeBox and keep optional literal choices', () 
 	const levels = ['low', 'high'] as const;
 	const limit = field.integer({ minimum: 0, maximum: 2 });
 	const schema = Type.Object({
-		priority: field.select(levels, { optional: true }),
+		priority: Type.Optional(field.select(levels)),
 		items: field.list(
 			Type.Object({ label: field.text({ minLength: 1, maxLength: 3 }), limit }),
 			{ minItems: 1, maxItems: 2 },
@@ -41,9 +41,11 @@ test('unsupported constraints fail even alongside valid options', () => {
 		field.text({ pattern: 'x', max: 2 });
 	}).toThrow(/"max"/);
 	expect(() => {
-		// @ts-expect-error Optionality must not mask an unsupported constraint
-		field.list(field.text(), { optional: true, max: 3 });
+		// @ts-expect-error Unsupported list constraint
+		Type.Optional(field.list(field.text(), { max: 3 }));
 	}).toThrow(/"max"/);
+	const stale = { description: 'Day', optional: true };
+	expect(() => field.date(stale)).toThrow(/"optional"/);
 	const typo = { description: 'Days', minimun: 1 };
 	expect(() => field.number(typo)).toThrow(/"minimun"/);
 	expect(() => field.files({ maxBytes: 2, maxItems: 1, minItems: 2 })).toThrow(

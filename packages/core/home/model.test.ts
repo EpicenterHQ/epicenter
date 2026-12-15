@@ -25,7 +25,7 @@ function select(item: ReturnType<typeof choice>, label: string) {
 }
 
 test('optional booleans start omitted and can return to omitted after either answer', () => {
-	const item = choice(field.boolean({ optional: true }));
+	const item = choice(Type.Optional(field.boolean()));
 	expect(item.options.map((option) => option.label)).toEqual([
 		'Omit',
 		'Yes',
@@ -50,7 +50,7 @@ test('required choices start unanswered and never offer omission', () => {
 
 test('Omit leaves out the key even when a choice matches the app default', () => {
 	const item = choice(
-		field.select(['all', 'outflow', 'inflow'], { optional: true }),
+		Type.Optional(field.select(['all', 'outflow', 'inflow'])),
 	);
 	expect(readFields([item])).toStrictEqual({});
 	expect(select(item, 'All')).toStrictEqual({ value: 'all' });
@@ -112,7 +112,7 @@ test('literal choices send their original values, including empty text and null'
 });
 
 test('only included inputs are parsed, and zero is a value', () => {
-	const item = draft(field.number({ optional: true }));
+	const item = draft(Type.Optional(field.number()));
 	expect(readFields([item])).toStrictEqual({});
 	item.include = true;
 	expect(() => readFields([item])).toThrow('number');
@@ -148,7 +148,7 @@ test('uploads keep declared limits and leave ordinary base64 alone', () => {
 	const fields = createFields(
 		objectSchema({
 			parts: field.files({ maxItems: 2, maxBytes: 4 }),
-			clip: field.blob({ optional: true }),
+			clip: Type.Optional(field.blob()),
 		}),
 	);
 	expect(fields.map((item) => item.kind)).toEqual(['files', 'blob']);
@@ -159,7 +159,9 @@ test('uploads keep declared limits and leave ordinary base64 alone', () => {
 	clip.include = true;
 	expect(() => readFields([clip])).toThrow('clip');
 	const required = createFields(
-		objectSchema({ parts: field.files({ minItems: 1, maxItems: 2, maxBytes: 4 }) }),
+		objectSchema({
+			parts: field.files({ minItems: 1, maxItems: 2, maxBytes: 4 }),
+		}),
 	);
 	expect(() => readFields(required)).toThrow('parts');
 	expect(draft(Type.String({ contentEncoding: 'base64' })).kind).toBe('text');
