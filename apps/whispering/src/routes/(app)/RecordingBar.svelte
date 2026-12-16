@@ -5,6 +5,7 @@
 	microphone shows up while recording rather than in an empty transcript.
 -->
 <script lang="ts">
+	import { recordingCommands } from '#lib/actions.ts';
 	import { Button, Spinner } from '@epicenter/ui';
 	import SquareIcon from '@lucide/svelte/icons/square';
 	import { commands } from '#lib/bindings.gen.ts';
@@ -14,6 +15,7 @@
 
 	const dictation = getDictation();
 	const microphone = $derived(dictation.microphone());
+	const recorder = $derived(recordingCommands(microphone, commands.microphonePress));
 </script>
 
 <div class="flex items-center gap-3 border-b bg-destructive/10 px-4 py-2 text-sm" role="status">
@@ -25,11 +27,13 @@
 		{:else}
 			<LevelMeter level={microphone.level} class="flex-1 text-destructive" />
 		{/if}
-		<Button variant="danger" onclick={() => commands.microphonePress({ kind: 'stop', id: microphone.id })}>
-			<SquareIcon class="fill-current" />
-			Stop
-			<kbd class="font-sans text-xs opacity-70">{dictation.shortcut()}</kbd>
-		</Button>
+		{#key microphone.id}
+			<Button variant="danger" command={recorder.stop}>
+				<SquareIcon class="fill-current" />
+				Stop
+				<kbd class="font-sans text-xs opacity-70">{dictation.shortcut()}</kbd>
+			</Button>
+		{/key}
 	{:else}
 		<Spinner class="text-muted-foreground" />
 		<span class="text-muted-foreground">

@@ -1,11 +1,16 @@
 # Whispering
 
-Press a shortcut, speak, and get the text on your clipboard, or pasted
-where you are typing. Whispering
-records on your device, transcribes there too with a model it downloads
-once, or with a transcription server you choose, can have a chat model
-clean up the text, and keeps every recording and transcript as files you
-can open.
+Press a shortcut in any app, speak, then press it again. Whispering
+copies the text to your clipboard or pastes it where you’re typing.
+You can dictate offline after downloading a local model. You can also
+choose a transcription server and optionally have a chat model clean up
+the text.
+
+Whispering works without an Epicenter or an account. **History** keeps
+your audio and transcripts on this device. Choose **Open folder** to
+read the Markdown files or back up your recordings.
+
+## Run the desktop app
 
 Run the desktop app from the repository root:
 
@@ -19,6 +24,8 @@ Opening that URL in a browser tab shows “Open Whispering in the desktop app.�
 Run this way the app is no signed bundle, so macOS counts microphone access
 against the terminal that started it: allow that terminal in System Settings >
 Privacy & Security > Microphone.
+
+## Control the microphone from a terminal
 
 Open Whispering before you run an action from a terminal. The `whispering`
 command sends the action to the open app and prints its answer. Rust
@@ -41,12 +48,35 @@ No action changes a setting: edit `settings.json`, or use the window.
 
 The answer's data goes to stdout and an error's message to stderr. The exit
 code is 0 when the action answered, 2 when it never began, and 1 otherwise.
-Ctrl-C stops nothing: the action runs to its end. It works on macOS; Linux is untested and Windows
-is not built.
+Ctrl-C closes the client while the action finishes in Whispering.
+These terminal commands work on macOS. The Linux client is untested.
+On Windows the client exits with code 2 because the app has no listener.
+
+## Choosing a local model
+
+On first run, download the selected model from Home to start dictating.
+In **Settings → Transcription → This computer**, choose **Download** to
+install another model and **Use** to switch to it. Parakeet TDT v3
+is the multilingual default. [Parakeet Unified 0.6B](https://huggingface.co/handy-computer/parakeet-unified-en-0.6b-gguf)
+is an optional English-only model (731 MB).
+
+With Unified, **Live transcription** shows the last few lines above the
+recording controls. Lighter words can change as you speak. Turn it off in
+**Settings → Transcription** to keep words off screen. The choice applies
+to the next recording.
+
+A short recording may end before words appear. If the computer is busy,
+the preview can stop while recording continues. When you stop, Whispering
+transcribes the whole recording, applies your cleanup settings and copies
+the result once.
 
 ## What it stores
 
-Whispering keeps its files in the app's local data directory.
+Whispering keeps its files in the app's local data directory. The Markdown
+note and WebM audio share a recording ID. Back up both to keep the text and the option to
+transcribe the audio again. By default, recordings stay until you delete them.
+Choosing a time limit in **Settings → Storage** deletes older recordings
+when you set the limit and each time Whispering starts.
 
 ```txt
 settings.json           one key per setting: what transcribes, the microphone, shortcuts, output, cleanup
@@ -65,8 +95,9 @@ A recording's id starts with the time it began, so a list of files sorts by
 time and a recording whose note never got written still has a time. A
 recording is listed from the moment it is handed over: as transcribing while its
 audio is in `working/`, and as its note says once the audio is in
-`recordings/`. Whispering changes it after that only when you edit, delete
-or transcribe it again.
+`recordings/`. You can edit the Markdown body in a text editor. Wait until
+transcription finishes, since a successful retry replaces the body and
+the words saved before cleanup.
 Audio a session was still recording when it ended is moved into
 `recordings/` at the next launch, untranscribed.
 
@@ -88,18 +119,18 @@ Remind me to send the invoice before Friday.
 | --- | --- | --- |
 | `pasted` | was pasted where you were typing | `NotCleaned`, or the microphone's |
 | `copied` | reached the clipboard | `NotPasted`, `NotCleaned`, or the microphone's |
-| `kept` | was never made; the audio is kept | always one: `NoSpeech`, `NoTranscriber`, or the microphone's |
+| `kept` | no new text was made | always one: `NoSpeech`, `NoTranscriber`, or the microphone's |
 | `failed` | did not reach you | always one: `NotTranscribed`, `NoKey`, `NoModel`, `NotCopied` |
 
 The microphone's problems say it ended the recording on its own:
 `MicrophoneDisconnected`, `MicrophoneAccessOff`, `MicrophoneStopped` and
 `DiskFull`.
 
-`durationMs` is how long the audio plays. `original` is what the
-transcription server wrote, on a `pasted` or `copied` note whose text is no
-longer those words. `problem` is Whispering's name for the first thing that
-went wrong, and `reason` is the cause's own message, from a server or the
-system, when it gave one. A note from before there was a `status` has none
+`durationMs` is how long the audio plays. `original` holds the words
+the transcriber returned when cleanup or dictionary rules changed them.
+A retry that produces no new text keeps both the body and `original`.
+`problem` names the first thing that went wrong. `reason` holds the
+server or system message, when available. A note from before there was a `status` has none
 and reads as `copied`, as does one an older Whispering left `transcribing`
 or `cleaning`. A line you add to the front matter under any other
 key stays there.
@@ -113,7 +144,40 @@ does not know stays in the file.
 A model's file is not here either: it is in the Hugging Face cache
 (`~/.cache/huggingface/hub`), which other apps on the computer share.
 
-Rust keeps server API keys in the macOS Keychain.
+Whispering keeps server API keys in the system credential store
+(Keychain on macOS).
+
+### Dictation in an Epicenter app
+
+When you use the microphone inside an Epicenter chat, the chat can send
+the audio to a transcription action on your home computer. The action
+returns text and the chat decides what to keep. This works while
+Whispering is closed.
+
+Both programs can reuse the same downloaded model. Whispering keeps
+its own recordings, dictionary, cleanup instructions and settings.
+Using the chat’s microphone creates no entry in Whispering’s History.
+Using Whispering’s shortcut to type into the chat does.
+
+## History
+
+Search your transcripts in **History**. Open a recording to play it,
+transcribe it again or copy its words. Select a passage in the transcript
+or **Before cleanup** to copy just that part. In the command palette
+(⌘K or Ctrl+K), **Copy latest** always checks the newest recording,
+even when an older transcript is open. If the newest recording is still
+being transcribed, the command tells you it is still in progress.
+
+### Finding text saved in earlier builds
+
+Choose **History → Open folder**, then open `Kept/data/dictations/`.
+Each saved passage is a Markdown file you can open with a text editor.
+Back up the whole `Kept/` folder, including its hidden `.epicenter/`
+directory with connection details and delivery receipts.
+
+Whispering leaves those files in place. It no longer sends copies or
+retries deliveries. If you were waiting for a delivery, check the
+destination directly. Copies already sent to Epicenter stay there.
 
 ## Code layout
 
@@ -134,11 +198,13 @@ src/
       CommandPalette.svelte  searches grouped actions and pages with ⌘K or Ctrl+K
       navigation.ts          names and routes shared by the sidebar and the palette
       States.svelte          development only: every state dictation can show, at `/?states`
-      recordings/            the list of recordings by day (`ListRow`), and one opened beside it or over it (`RecordingDetail`)
+      recordings/            History and the recording reader (`HistoryDetail`)
       Page.svelte            a page that scrolls as one column, under its name
       PageHeader.svelte      a page's name and the line under it
       settings/              Settings: one page (`+page.svelte`) with its list of sections, and one file per section, built of SettingsSection and SettingsRow
   lib/
+    actions.ts               recording commands and the words each Copy action targets
+    selection.ts             clips a selection to the transcript and original paragraphs
     dictation-view.ts        what a screen may know about dictation (`DictationView`)
     dictation.svelte.ts      the microphone as Rust last said it, for both windows, and what the pill says once a recording stops
     result.ts                pure rules: the words for what became of a recording (`Recording`), or of a press that made none (`NotRecorded`)
@@ -174,7 +240,7 @@ src-tauri/src/
   dictionary.rs              pure rules: what dictionary.txt says, its hints, and how its replacements apply
   cleanup.rs                 cleanup for the worker: when it runs, what the model is told, when its answer is thrown away
   servers.rs                 transcription and cleanup requests, with the key
-  local.rs                   transcribes a recording with a model on this computer
+  local.rs                   runs local transcription and sends live words to the pill
   pill.rs                    the pill's window: a panel over every app that never takes focus
   needs.rs                   what dictation still needs now, from the settings and the system; shows the window at a hidden start with something missing
   shortcuts.rs               works out which global keys to hold, holds them, and sends each press to the microphone
@@ -195,6 +261,13 @@ The layers answer different questions:
 | `microphone.rs` | Is the microphone recording, and what does this press do? |
 | `worker.rs` | What happens to a recording once it stops? |
 | `outside.rs` | What does a call from a terminal ask, and what is it answered? |
+
+## Check the desktop interface
+
+From `apps/whispering`, run `bun run build` and then
+`bun --install=force checks/history-copy.mjs`. The check uses Chromium,
+sample recordings and a simulated native bridge. Set `CHROME_EXECUTABLE`
+to your browser executable if Playwright has no Chromium installed.
 
 ## Releases
 
@@ -257,6 +330,10 @@ another opportunity to release the wrong build.
 
 ### Storage
 
+- **Leave any existing `Kept/` directory alone.** Passages saved in an
+  earlier build may contain edits or be the only surviving copy of a
+  transcript. Importing them into History would subject them to recording
+  retention. A fresh install creates no collection.
 - **A recording is a note and its audio, joined by id, with its time in the
   id.** The audio is made with the recording and deleted with it. Refused: a
   `recordedAt` field in the note, which a crash before the note is written
@@ -318,8 +395,9 @@ another opportunity to release the wrong build.
   is written back as it was, after them. Refused: writing only what the
   type knows, which drops a tag someone added by hand.
 - **A note's front matter is one union on `status`, of outcomes only.**
-  `pasted` and `copied` say where the text went; `kept` is audio with no
-  text and no step broken; `failed` is a step that broke. What a recording
+  `pasted` and `copied` say where the text went. `kept` means the latest
+  attempt produced no new text. `failed` identifies a broken step.
+  Both can still carry text from a previous attempt. What a recording
   is doing while the worker has it, `transcribing` or `cleaning`
   (`Progress` in `worker.rs`), is said to the windows and never written. The tone a screen shows comes from the status and whether there
   is a problem: failed is bad, kept or a problem is worth reading, and
@@ -385,15 +463,15 @@ another opportunity to release the wrong build.
   settings read when Transcribe was pressed riding with it
   (`Worker::again`). Two things differ. The new text is copied and never pasted: the person may be in
   another app by then. And the note has text already: a retry that cannot
-  transcribe (the server failed, heard nothing, or the step panicked) keeps
-  the old text, and once the new text comes back it replaces the old,
-  whatever comes after (cleanup, a copy the clipboard refuses). Either way
+  transcribe keeps both the body and the original words, even when the
+  person cleared the body. A new transcript replaces both together, even
+  if the clipboard refuses the new text. Either way
   the note's status becomes what the try came to, `failed` with its
   `problem` and `reason` when a step failed, so the failure is on the
   recording whether or not it is still the newest. While the worker has
   it, the recording is listed as transcribing, and cannot be deleted. Quitting during a retry leaves the audio in `working/`, and the
   next launch finishes it. A refused try (no audio) is the command's
-  error, which Recordings toasts: a person clicked there. A second
+  error, which History toasts: a person clicked there. A second
   press finds the audio in `working/` already, and changes nothing. Refused: a note that says `transcribing` meanwhile,
   which a quit left behind; and keeping the old status when a try fails
   and saying the failure on the pill alone, which said nothing at all once
@@ -494,8 +572,8 @@ another opportunity to release the wrong build.
 - **The desktop app transcribes on this computer unless a server is
   chosen.** A fresh install needs one model download and no account, key or
   network after it. The engine is transcribe.cpp, in the transcription
-  plugin, which also lists, downloads and removes models. Both Parakeet
-  TDT and Whisper accept dictionary terms through the runtime's vocabulary
+  plugin, which also lists, downloads and removes models. Parakeet TDT,
+  Parakeet Unified and Whisper accept dictionary terms through the runtime's vocabulary
   option. A hint can improve spelling without guaranteeing it. Refused: a server as
   the only way, which left a new install doing nothing until an address
   and a key were typed in.
@@ -837,8 +915,10 @@ another opportunity to release the wrong build.
   switch for a key that is only taken while there is a recording to
   cancel, which every reader of the shortcuts then had to ask about.
 - **The language dictated in is one setting, sent to whatever takes it.**
-  `transcription.language` is a two-letter code or empty to detect; it
-  reaches a Whisper model and a server, and Parakeet ignores it.
+  Settings shows the language picker for Whisper models and servers.
+  Parakeet TDT detects the language and Unified accepts only English.
+  Switching to either hides the picker and leaves `transcription.language`
+  intact so switching back restores the previous choice.
 - **One shortcut starts a recording and stops it, and a key coming up
   means nothing.** `settings.json` names its chord (`shortcut.toggle`).
   Rust holds it and sends each press straight to the microphone
@@ -946,7 +1026,7 @@ another opportunity to release the wrong build.
   text.
 - **A saved cleanup model can be off.** `cleanup.enabled` is apart from
   `cleanup.model`, so a slow day does not mean retyping the model. Refused: cleanup on whenever a model is saved, and a second
-  shortcut for a raw transcript; "Use original" after the fact covers that.
+  shortcut for a raw transcript; "Copy original" after the fact covers that.
 - **The person gets the text without cleanup rather than a wrong rewrite.**
   Cleanup is skipped for fewer than four words, after its timeout, and when
   its answer is empty, padded, chatty, or repeats a line the app added to its
@@ -1001,21 +1081,25 @@ another opportunity to release the wrong build.
   affect the next recording. Only the CLI and shortcut can toggle.
   The shared `Palette` lists pages and available commands. Type `>` for
   commands alone. Rust owns the recording shortcut and copying the
-  latest transcript. The palette reports the result of that copy.
-  Recordings adds commands for the open recording or the checked rows,
-  using the page's playback, copy, transcription and deletion handlers.
+  latest transcript. The palette asks Rust when pressed. Subscribing to
+  the whole list made each dictionary save reread every recording.
+  The Copy button and keyboard shortcut copy only the selected words,
+  skipping the player time and headings. History takes a snapshot of
+  the selected passage before palette search takes focus. It adds commands
+  for the open item or the checked rows using the page's playback, copy,
+  transcription and deletion handlers.
   Empty selection has no target. Changing pages, sessions or selected
   IDs ends the choice. Closing the page removes its commands.
   A separate dispatch table used to repeat names already present on
   the native commands. The page now calls those commands directly.
 - **Results show with the recording, where they can be read again.**
-  Home's Latest card and rows, and the rows with no text and the opened recording in Recordings, show the result
+  Home's Latest card and rows, and the rows with no text and the opened recording in History, show the result
   from `recordings_list`. Every change to the folders emits
   `recordings-changed`, and the screens fetch the list again; the step the
   event may carry is the pill's alone. Refused: an id on every change,
   which no window read. A row with
   no text leads with the result's words and icon. Results survive a
-  restart in the note. Audio with no note says "No transcript". "Use
+  restart in the note. Audio with no note says "No transcript". "Copy
   original" is offered where cleanup changed the text. The pill shows the
   newest recording's last step. A failure with no note shows on the pill
   and in a banner until dismissed or the next press. That failure carries
@@ -1046,7 +1130,7 @@ another opportunity to release the wrong build.
   note. Text Whispering does not word
   (a server's or the system's error) can run longer: the banner cuts it
   to its one line, whole on hover, and Home's row and an opened recording
-  in Recordings wrap it.
+  in History wrap it.
   Refused: joining every reason into a paragraph, which made a three-line
   banner that read choppily.
 - **Whispering's words are the microphone, the press and the recording**
@@ -1068,17 +1152,13 @@ another opportunity to release the wrong build.
   import and holds none of it. Refused: a route, which a release would
   still list and build; and a second `DictationView` to feed the screens,
   which had to be kept in step with the real one.
-- **The sidebar holds four places; Settings lists its own sections.** Home,
-  Recordings, Clean up and Settings, with a mark on Settings while dictation needs
+- **The sidebar holds four places. Settings lists its own sections.** Home,
+  History, Clean up and Settings, with a mark on Settings while dictation needs
   something set there. A narrow window folds the sidebar to icons.
   Refused: every section in the sidebar, which made it read as a control
   panel.
-- **Settings is one page, and each section is an anchor on it**
-  (2026-12-07). Transcription, Microphone, Shortcuts, Output, Storage and
-  General follow one another under their own headings: transcription
-  first, as what most often needs setting up, and the app's own switch
-  last. A section is a few rows, so one page shows all of them without a
-  click.
+- **Settings is one page, and each section is an anchor on it.**
+  Transcription comes first so a new user can choose a model immediately.
   `settings-sections.ts` names the sections; a fix, the pill and the
   palette link to `/settings#microphone` through `sectionHref`, which does
   not compile for a section that is not there. The list beside the
@@ -1112,13 +1192,13 @@ another opportunity to release the wrong build.
   the compact spacing, flat buttons and deep navy surfaces. Whispering
   supplies its light palette and primary colours. The microphone light, waveform,
   floating pill and audio player belong to the recorder. The sidebar and
-  Recordings use the same `List` and `Row` as Home, so keyboard and focus
+  History use the same `List` and `Row` as Home, so keyboard and focus
   fixes reach both. A second component library used to live in the app.
   Its Copy buttons now use `Button` or `IconButton` and the same clipboard
   feedback as the keyboard. Downloads use native progress bars.
 - **The frame is the window, and a page scrolls inside it.** The sidebar
   frame is pinned to the window's edges and is its one `<main>`; `Page`
-  is the one element that scrolls on Home and Settings, and Recordings
+  is the one element that scrolls on Home and Settings, and History
   scrolls its list between its toolbar and the window's bottom. Refused: sizing the frame with a
   viewport unit and giving each page its own `<main>` and scroll classes,
   which let the document scroll under the page and showed two scrollbars.
@@ -1126,10 +1206,10 @@ another opportunity to release the wrong build.
   pages show moves** (2026-12-07). `onNavigate` in the main window's
   layout runs each navigation inside `document.startViewTransition`. A
   page's name (`page-title`, in `PageHeader`) and the newest three recordings,
-  which Home's Latest card and the top of Recordings both list, move to
+  which Home's Latest card and the top of History both list, move to
   their new place; the rest of the window cross-fades, in 200 ms because
   the window takes no clicks while it runs. A row carries its recording's name
-  only when told to `travel`, so Recordings names three rows however long
+  only when told to `travel`, so History names three rows however long
   its list is, and no name is on a page twice. A new hash or `?id=` on the
   same page does not animate: a section in Settings is the page's own
   smooth scroll, and opening a recording, or stepping through the list
@@ -1140,7 +1220,7 @@ another opportunity to release the wrong build.
   without its scroll area's edge, so a newest row scrolled out of the
   list, or a title scrolled off the top, slides in from beyond it.
   Refused: a transition library, a component wrapping each page, or
-  timing set per page; a name on every row in Recordings, thousands of
+  timing set per page; a name on every row in History, thousands of
   names for the three that can match; and taking the name off whatever is
   scrolled out of sight before each change, more code than that edge is
   worth.
@@ -1183,7 +1263,7 @@ another opportunity to release the wrong build.
   recording to a server that is not there. Refused: a Save button under
   each text box, which left a ticked box unsaved until a second click;
   and a toast for each write, which is noise at every pause.
-- **Clean up is one page of its own, beside Home and Recordings.** From
+- **Clean up is one page of its own, beside Home and History.** From
   the top: the on and off switch with the model and its server's host, the
   instruction with its switches and style, the dictionary, and last the
   chat model, server URL and API key, which are set once. With no model
@@ -1210,7 +1290,10 @@ another opportunity to release the wrong build.
   button downloads it, with its progress, and the recorder returns when
   the file is there. Home reads this from what Rust says dictation needs,
   worked out from the settings and the disk each time, so removing the
-  model brings the panel back. Refused: a
+  model brings the panel back. The default in Rust settings also marks
+  the recommended model in the picker. In Settings, only Use changes
+  the selection. Switching on download completion could override a newer
+  choice and show live text unexpectedly. Refused: a
   wizard of steps, and a "set up" flag in `settings.json`, which can
   disagree with what is on disk.
 - **Every window can call every app command, and one list names them.**
@@ -1226,6 +1309,14 @@ another opportunity to release the wrong build.
   pill, which named each command in four places (`main.rs`, `build.rs`, a
   capability and a generated file) with a test to keep them equal, to
   fence off a window that loads the app's own page.
+- **A live transcript is a local preview for one recording.** Only the
+  pill gets the tail of the current hypothesis, tagged with the recording
+  ID. Closing the microphone clears it. The controls stay at the same
+  height as the window grows upward. The worker still transcribes the
+  finished WebM because the stream can miss opening words. Only the
+  worker applies replacements and cleanup, writes History and delivers
+  text. Using a preview as the final would also make a slow preview or
+  a dropped chunk affect what a person pastes.
 - **The pill is always on and runs in its own window.** It shows failures
   while the person works in another app. It shares the main window's
   `dictation.svelte.ts` view of the microphone and result. Stop and Cancel
@@ -1237,56 +1328,14 @@ another opportunity to release the wrong build.
   sends. Refused: an always-on-top window that activates on every click,
   a second copy of dictation, and focus steps in the page that needed
   window permissions.
-- **Recordings is one list by day, each row one action, and a recording
-  opens beside it** (2026-12-10). A person comes to clear out a week and
-  to find something by what they said, so the list is grouped by day,
-  newest first, and each row is the time, the words (search hits marked)
-  and one icon in a column every row and day heading shares: Copy when
-  there are words, the result's fix when there is one, Transcribe when
-  there is only audio, nothing while it is transcribed. So a resting
-  pointer meets only Copy or a harmless fix. The time is a column at the
-  left at every width; a narrow list gives the words two lines, and a row
-  is only as tall as what it holds, so a one-line status row is shorter
-  than two lines of words. The shared list gives the icon a
-  40px target on the first line. A problem's mark is a
-  muted outline: its words already say what is wrong. The open recording is filled, and a ring
-  shows the row the keys act on. Each day heading ends in that
-  column with Delete for the day, always shown, which asks first ("Delete
-  4 recordings from Today?"); every confirmation opens with the keys on
-  its answer, so Enter confirms, where Bits UI put them on the dialog
-  itself and Enter did nothing. A row with words shows no result at all: whether it was pasted or cleaned up
-  belongs to the moment, which the pill reports, and the note keeps it. A
-  row with no words shows what became of it where the words would be.
-  Clicking a row, or Enter on it, opens it in a panel beside the list
-  (`RecordingDetail`), or over the whole page in a narrow window, with
-  Back: when and how long, the whole transcript, the audio, the original
-  before cleanup with Copy original, and Copy, Transcribe again and
-  Delete. With no text a bordered notice stands where the transcript
-  would be, so it cannot be read as one. ↑ and ↓ move the row the keys act
-  on, and an open recording follows outside Select mode. In Select
-  mode, click a row or press X to tick it. Shift-click a checkbox to
-  extend a range from the last checkbox. The toolbar acts on the ticks. The list is one scroll, drawn 100 rows at
-  a time as its end comes near; `reveal` draws a row before scrolling to
-  it. `?id=` (the pill, Home) opens that recording and then leaves the
-  address: nothing else is routed. One `Audio` element plays one
-  recording at a time. This reverses the 2026-12-08 refusal of a side
-  panel, which took the person away from the list to read a few lines:
-  the list now shows the words, so the panel is for what a row cannot
-  hold, the audio, the original before cleanup and the actions. Refused: the table it replaced, with Status and Length
-  columns and pages of 50; the Status filter, since the problems that
-  matter are the rows with no words, which say so themselves; showing
-  delivery results (not pasted, not cleaned up, a "Cleaned up" badge) on
-  rows; an Undo toast instead of asking first, when asking costs one
-  Enter and a toast is gone before a slip is noticed; actions that appear only
-  on hover, which a phone never shows and a pointer has to hunt for; and
-  editing a transcript in the app. The words were pasted before the page
-  is opened, so a fix belongs where they landed; a wrong transcript is
-  better redone with Transcribe again; and the note is a file to open by
-  hand in the rare case that is not enough.
+- **History lists recordings by day, newest first.** Search filters the
+  list while the open transcript stays readable. The list draws 100 rows
+  at a time. Home and the pill link to `/recordings?id=…`.
 
 ### Cache
 
 - **`queries.ts` is the only cache, and every write refreshes every query.**
-  The files are local, so a full refresh is cheap and never misses a screen.
+  Only screens that use the recording list subscribe to it. That keeps
+  dictionary edits from rereading History on the Clean up page.
   Refused: a list of queries to refresh on each mutation, which goes stale as
   screens are added.

@@ -47,6 +47,9 @@ pub struct Settings {
     /// The model ID from the on-device model catalog.
     #[serde(rename = "transcription.local.model")]
     pub transcription_local_model: String,
+    /// Show words in the overlay while a compatible local model is recording.
+    #[serde(rename = "transcription.livePreview")]
+    pub live_preview: bool,
     /// A two-letter language code. Leave blank to detect the language.
     #[serde(rename = "transcription.language")]
     pub transcription_language: String,
@@ -94,6 +97,7 @@ impl Default for Settings {
                 "handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf"
                     .to_string(),
             transcription_language: String::new(),
+            live_preview: true,
             transcription_server_base_url: String::new(),
             transcription_server_model: String::new(),
             microphone: None,

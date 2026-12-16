@@ -28,7 +28,7 @@
 <script lang="ts">
 	import { Button, Spinner, cn } from '@epicenter/ui';
 	import CopyIcon from '@lucide/svelte/icons/copy';
-	import { copyText } from '#lib/feedback.ts';
+	import { copies } from '#lib/feedback.ts';
 	import { formatDuration } from '#lib/feed.ts';
 	import { type Listed, showResult } from '#lib/result.ts';
 	import ToneIcon from '../ToneIcon.svelte';
@@ -87,10 +87,9 @@
 		</a>
 		{#if copy && recording.text && shown?.tone !== 'busy'}
 			{#if recording.note?.original}
-				{@const original = recording.note.original}
-				<Button variant="plain" onclick={() => copyText(original, 'Original')}><CopyIcon /> Use original</Button>
+				<Button variant="plain" command={copies.original(recording)}><CopyIcon /> Copy original</Button>
 			{/if}
-			<Button variant="plain" onclick={() => copyText(recording.text)}><CopyIcon /> Copy</Button>
+			<Button variant="plain" command={copies.text(recording)}><CopyIcon /> Copy</Button>
 		{/if}
 	</div>
 	<!-- Outside the link, so the fix is its own press; under the text, past the time. -->

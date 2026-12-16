@@ -19,8 +19,8 @@ current code and dirty work: several chats share this checkout.
   Whispering 7 install does not update into it, and 8 needs its own update
   feed from its first release.
 - Must still hold, each checked by hand: a failed key save leaves one
-  recoverable row; unsaved transcript edits survive a failed save; an
-  interrupted native recording releases the microphone and is finished when
+  recoverable row; a failed retry preserves edits and the original
+  transcript; an interrupted native recording releases the microphone and is finished when
   the app opens again; a recording shows where its audio and transcript live.
 - Owed, each its own pull request:
   - Rehearse a signed upgrade from one build to a newer one on clean machines.
@@ -62,13 +62,6 @@ current code and dirty work: several chats share this checkout.
 - If it returns, it runs the Rust core compiled to WebAssembly with browser
   ports (MediaRecorder, fetch, browser storage, clipboard), with no paste,
   pill, global shortcuts or command.
-
-### Text while speaking
-
-- Desired result: Words appear as they are said, in the way Handy does it,
-  designed before it is built: where partial text shows, what the dictionary
-  and cleanup do with text that arrives in pieces, and what a server that
-  does not stream does.
 
 ### Whispering recording commands
 

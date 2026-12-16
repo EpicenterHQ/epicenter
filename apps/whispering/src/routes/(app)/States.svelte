@@ -48,10 +48,17 @@
 
 <Page title="Every state" description="Development only. Made-up recordings, drawn by the real components." class="max-w-5xl">
 	<section class="flex flex-col gap-3" aria-label="Pill">
-		{@render heading("The pill. Each dashed box is the pill's whole window, 256 by 40.")}
+		{@render heading("The pill. The window grows upward for a live transcript.")}
 		<div
 			class="grid grid-cols-[repeat(auto-fill,16rem)] justify-center gap-x-8 gap-y-4 rounded-lg bg-linear-to-br from-sky-200 via-neutral-300 to-neutral-600 p-6"
 		>
+			<div class="flex flex-col gap-1">
+				<span class="text-xs text-neutral-800">Live transcription</span>
+				<Pill
+					microphone={{ kind: 'listening', id: 'sample', level, silent: false, startedAt: now - 17_000 }}
+					preview={{ id: 'sample', committed: 'We can meet on Friday ', tentative: 'after lunch.' }}
+				/>
+			</div>
 			{#each microphones as { label, microphone } (label)}
 				<div class="flex flex-col gap-1">
 					<span class="text-xs text-neutral-800">{label}</span>

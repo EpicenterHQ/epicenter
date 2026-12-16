@@ -70,17 +70,15 @@ struct CatalogEntry {
     size_bytes: u64,
     /// Whether the picker should offer a spoken-language selection for this model.
     supports_language: bool,
-    /// The single model the picker builds its first-run default around.
-    recommended: bool,
+    /// Offer a preview before loading. The loaded model must confirm this.
+    streaming: bool,
 }
 
 /// The curated GGUF catalog. Hand-seeded from the `handy-computer` Hugging Face
 /// org (quantizations tested against transcribe.cpp). A build-time generator
 /// from the org is deferred until this list is large enough to need it.
 ///
-/// Filenames, sizes, commits, and hashes are the real repo contents (verified
-/// against HF on 2026-10-16; each commit was `main` then). The `whisper-small`
-/// entry keeps the exact anchor the spike and preview CI proved.
+/// Commits and hashes pin the downloaded bytes independently of the stable id.
 static CATALOG: &[CatalogEntry] = &[
     CatalogEntry {
         id: "handy-computer/whisper-tiny-gguf@main/whisper-tiny-Q8_0.gguf",
@@ -94,7 +92,7 @@ static CATALOG: &[CatalogEntry] = &[
         description: "Fastest, multilingual, basic accuracy",
         size_bytes: 46_000_000,
         supports_language: true,
-        recommended: false,
+        streaming: false,
     },
     CatalogEntry {
         id: "handy-computer/whisper-small-gguf@main/whisper-small-Q4_K_M.gguf",
@@ -108,7 +106,7 @@ static CATALOG: &[CatalogEntry] = &[
         description: "Fast, multilingual, good accuracy",
         size_bytes: 172_000_000,
         supports_language: true,
-        recommended: true,
+        streaming: false,
     },
     CatalogEntry {
         id: "handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf",
@@ -122,7 +120,21 @@ static CATALOG: &[CatalogEntry] = &[
         description: "Fast multilingual model with automatic language detection",
         size_bytes: 485_000_000,
         supports_language: false,
-        recommended: false,
+        streaming: false,
+    },
+    CatalogEntry {
+        id: "parakeet-unified-en-0.6b-q8_0",
+        coord: ModelCoord {
+            repo_id: "handy-computer/parakeet-unified-en-0.6b-gguf",
+            commit: "7e948f21b7bdbac698d3318db9d350f1096f3b6c",
+            filename: "parakeet-unified-en-0.6b-Q8_0.gguf",
+            sha256: "4b50b6dd862bf6e346929aaf4f5eaacec003bfa3f56462d6c874b41ef2f38795",
+        },
+        name: "Parakeet Unified 0.6B",
+        description: "English only",
+        size_bytes: 731_357_568,
+        supports_language: false,
+        streaming: true,
     },
 ];
 
@@ -231,6 +243,11 @@ pub(crate) fn supports_language(model_id: &str) -> Option<bool> {
     find(model_id).map(|entry| entry.supports_language)
 }
 
+/// Whether to offer live previews for this model before it is loaded.
+pub fn supports_streaming(model_id: &str) -> bool {
+    find(model_id).is_some_and(|entry| entry.streaming)
+}
+
 /// Every catalog id. Exists for tests that need a real, resolvable identity
 /// without hard-coding one that the catalog could later drop.
 #[cfg(test)]
@@ -252,7 +269,7 @@ pub struct ModelInfo {
     #[specta(type = f64)]
     pub size_bytes: u64,
     pub supports_language: bool,
-    pub recommended: bool,
+    pub streaming: bool,
     pub downloaded: bool,
 }
 
@@ -291,7 +308,7 @@ pub fn list_models() -> Vec<ModelInfo> {
             description: entry.description.to_string(),
             size_bytes: entry.size_bytes,
             supports_language: entry.supports_language,
-            recommended: entry.recommended,
+            streaming: entry.streaming,
             downloaded: entry.cached_path().is_some(),
         })
         .collect()
@@ -468,6 +485,7 @@ mod id_tests {
                 "handy-computer/whisper-tiny-gguf@main/whisper-tiny-Q8_0.gguf",
                 "handy-computer/whisper-small-gguf@main/whisper-small-Q4_K_M.gguf",
                 "handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf",
+                "parakeet-unified-en-0.6b-q8_0",
             ]
         );
     }

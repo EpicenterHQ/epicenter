@@ -3,8 +3,8 @@ mod error;
 mod model_cache;
 
 pub use catalog::{
-    download_model, installed_model_path, list_models, remove_model, reveal_model, CatalogError,
-    ModelInfo,
+    download_model, installed_model_path, list_models, remove_model, reveal_model,
+    supports_streaming, CatalogError, ModelInfo,
 };
 pub use error::TranscriptionError;
 pub use model_cache::ModelCache;
@@ -21,9 +21,8 @@ pub struct TranscriptionHints {
 /// Hints passed to the runtime. A recognizer may still skip individual terms.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct AppliedHints {
-    /// The language hint the runtime received. `None` means it autodetected:
-    /// the caller asked for autodetect, sent nothing, or asked for a language
-    /// the model does not take.
+    /// The language hint the runtime received. Without one the model detects
+    /// the language or uses its only supported language.
     pub language: Option<String>,
     /// Whether any dictionary terms reached the recognizer.
     pub vocabulary: bool,

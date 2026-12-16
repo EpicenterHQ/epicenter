@@ -296,8 +296,13 @@ impl Folder {
     /// gives it one. How it ended is said even when the audio cannot move,
     /// so the pill shows the outcome while the list says transcribing. An
     /// error is why the audio could not move.
-    fn file_away(&self, id: &str, recording: &Recording, text: Option<&str>) -> Result<(), String> {
-        if let Err(message) = recordings::update(&self.recordings, id, recording, text) {
+    fn file_away(
+        &self,
+        id: &str,
+        mut recording: Recording,
+        text: Option<&str>,
+    ) -> Result<(), String> {
+        if let Err(message) = recordings::update(&self.recordings, id, &mut recording, text) {
             log::warn!("{message}");
         }
         let moved = std::fs::create_dir_all(&self.recordings)
@@ -310,7 +315,7 @@ impl Folder {
             .map_err(|error| {
                 format!("The audio of {id} could not be moved into the list: {error}")
             });
-        self.said(id, Step::Ended(recording.clone()));
+        self.said(id, Step::Ended(recording));
         moved
     }
 
@@ -401,6 +406,21 @@ impl Folder {
             self.changed();
         }
         removed.map(|()| old)
+    }
+
+    fn latest_text(&self) -> Result<String, String> {
+        let latest = self
+            .list()?
+            .pop()
+            .ok_or_else(|| "There is no recording yet.".to_string())?;
+        // A retry retains the old note while its audio is in working/.
+        if matches!(latest.note, Some(Step::Working(_))) {
+            return Err("The latest recording is still being transcribed.".into());
+        }
+        if latest.text.is_empty() {
+            return Err("The latest recording has no text.".into());
+        }
+        Ok(latest.text)
     }
 
     /// Every recording, oldest first: each in `recordings/` with its
@@ -579,12 +599,13 @@ async fn settle<H: Hands>(folder: &Arc<Folder>, hands: &Arc<H>, job: Job) -> Res
     let (recording, text) = finishing.await.unwrap_or_else(|error| {
         let failed = Recording::Failed {
             duration_ms,
+            original: None,
             problem: Problem::NotTranscribed,
             reason: format!("Transcription stopped: {error}"),
         };
         (failed, None)
     });
-    folder.file_away(&id, &recording, text.as_deref())
+    folder.file_away(&id, recording, text.as_deref())
 }
 
 /// Only the worker reads audio for inference. A retry and crash recovery
@@ -623,6 +644,7 @@ async fn finish<H: Hands>(
         Err(reason) => {
             let failed = Recording::Failed {
                 duration_ms,
+                original: None,
                 problem: Problem::NotTranscribed,
                 reason,
             };
@@ -632,6 +654,7 @@ async fn finish<H: Hands>(
     let Some(transcriber) = settings.transcriber() else {
         let kept = Recording::Kept {
             duration_ms,
+            original: None,
             problem: ended.map_or(Problem::NoTranscriber, Problem::from),
             reason: None,
         };
@@ -648,6 +671,7 @@ async fn finish<H: Hands>(
             return (
                 Recording::Failed {
                     duration_ms,
+                    original: None,
                     problem: Problem::NotTranscribed,
                     reason,
                 },
@@ -664,6 +688,7 @@ async fn finish<H: Hands>(
         Err(Unheard { problem, message }) => {
             let failed = Recording::Failed {
                 duration_ms,
+                original: None,
                 problem,
                 reason: message,
             };
@@ -673,6 +698,7 @@ async fn finish<H: Hands>(
     if original.is_empty() {
         let kept = Recording::Kept {
             duration_ms,
+            original: None,
             problem: ended.map_or(Problem::NoSpeech, Problem::from),
             reason: None,
         };
@@ -693,18 +719,12 @@ async fn finish<H: Hands>(
     };
     let text = dictionary.replace(chosen);
     // Once the new text comes back it replaces the old, whatever comes after.
-    let recording = match hands.deliver(&text, may_paste).await {
-        Ok(went) => delivered(duration_ms, ended, &original, &text, not_cleaned, went),
-        Err(reason) => Recording::Failed {
-            duration_ms,
-            problem: Problem::NotCopied,
-            reason,
-        },
-    };
+    let delivery = hands.deliver(&text, may_paste).await;
+    let recording = delivered(duration_ms, ended, &original, &text, not_cleaned, delivery);
     (recording, Some(text))
 }
 
-/// What became of text that reached the clipboard. It carries one problem,
+/// What became of the new text, even if the clipboard refused it. It carries one problem,
 /// the first that happened: the microphone ending the recording, then
 /// cleanup, then the paste. `original` is kept when the text is no longer
 /// the transcriber's own words.
@@ -714,9 +734,20 @@ fn delivered(
     original: &str,
     text: &str,
     not_cleaned: Option<String>,
-    went: Delivered,
+    delivery: Result<Delivered, String>,
 ) -> Recording {
     let original = (original != text).then(|| original.to_string());
+    let went = match delivery {
+        Ok(went) => went,
+        Err(reason) => {
+            return Recording::Failed {
+                duration_ms,
+                original,
+                problem: Problem::NotCopied,
+                reason,
+            }
+        }
+    };
     let pasted = went == Delivered::Pasted;
     let (problem, reason) = match (ended, not_cleaned, went) {
         (Some(ended), _, _) => (Some(ended.into()), None),
@@ -1007,19 +1038,9 @@ pub async fn recording_copy_latest<R: Runtime>(
     app: AppHandle<R>,
     worker: State<'_, Worker>,
 ) -> Result<(), String> {
-    let latest = on_folder(&worker, |folder| Ok(folder.list()?.pop()))
-        .await?
-        .ok_or_else(|| "There is no recording yet.".to_string())?;
-    if latest.text.is_empty() {
-        let busy = matches!(latest.note, Some(Step::Working(_)));
-        return Err(match busy {
-            true => "The latest recording is still being transcribed.",
-            false => "The latest recording has no text.",
-        }
-        .to_string());
-    }
+    let text = on_folder(&worker, Folder::latest_text).await?;
     app.clipboard()
-        .write_text(latest.text)
+        .write_text(text)
         .map_err(|error| error.to_string())
 }
 
@@ -1575,7 +1596,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_first_problem_wins_the_microphone_then_cleanup_then_the_paste() {
-        let refused = || Delivered::NotPasted("No Accessibility.".to_string());
+        let refused = || Ok(Delivered::NotPasted("No Accessibility.".to_string()));
         assert_eq!(
             delivered(
                 1,
@@ -1611,7 +1632,14 @@ pub(crate) mod tests {
             }
         );
         assert_eq!(
-            delivered(1, None, "a", "a", Some("slow".into()), Delivered::Pasted),
+            delivered(
+                1,
+                None,
+                "a",
+                "a",
+                Some("slow".into()),
+                Ok(Delivered::Pasted)
+            ),
             Recording::Pasted {
                 duration_ms: 1,
                 original: None,
@@ -1660,6 +1688,7 @@ pub(crate) mod tests {
                 Some(Err("The clipboard is busy".into())),
                 Recording::Failed {
                     duration_ms: 4200,
+                    original: None,
                     problem: Problem::NotCopied,
                     reason: "The clipboard is busy".into(),
                 },
@@ -1712,6 +1741,7 @@ pub(crate) mod tests {
                 world.note("a").unwrap().0,
                 Recording::Kept {
                     duration_ms: 4200,
+                    original: None,
                     problem,
                     reason: None
                 },
@@ -1732,6 +1762,7 @@ pub(crate) mod tests {
             world.note("a").unwrap().0,
             Recording::Failed {
                 duration_ms: 4200,
+                original: None,
                 problem: Problem::NotTranscribed,
                 reason: unreadable.into()
             }
@@ -1812,6 +1843,8 @@ pub(crate) mod tests {
                 ..transcribing(ANCIENT, 4200, "the old text")
             }]
         );
+        // The old text stays on disk, but Copy latest must wait for the retry.
+        assert!(world.folder.latest_text().is_err());
         assert_eq!(world.folder.delete(ANCIENT), Err(BUSY.into()));
         assert_eq!(world.folder.delete_older(1, 10 * DAY), Ok(vec![]));
         let both = [
@@ -1821,6 +1854,7 @@ pub(crate) mod tests {
         assert_eq!(world.files(), both);
 
         world.run(vec![]);
+        assert_eq!(world.folder.latest_text(), Ok(SAID.into()));
         let listed = world.folder.list().unwrap();
         assert_eq!(
             (listed[0].note.clone(), listed[0].text.as_str()),
@@ -1865,6 +1899,7 @@ pub(crate) mod tests {
         again(&world, "a", &old, "hello");
         let failed = Recording::Failed {
             duration_ms: 4200,
+            original: Some("helo".into()),
             problem: Problem::NotTranscribed,
             reason: "The server answered 500: overloaded".into(),
         };
@@ -1885,12 +1920,49 @@ pub(crate) mod tests {
         assert!(world.hands.delivered_nothing());
     }
 
+    #[test]
+    fn an_original_without_a_body_survives_retries_until_there_is_new_text() {
+        let world = world();
+        world.hands.hear("a", || said(""));
+        again(&world, "a", &copied(Some("only words"), None, None), "");
+        world.run(vec![]);
+        assert!(matches!(
+            world.note("a"),
+            Some((Recording::Kept { original: Some(raw), .. }, text))
+                if raw == "only words" && text.is_empty()
+        ));
+
+        world.worker.again("a", Err("bad settings".into())).unwrap();
+        world.run(vec![]);
+        assert!(matches!(
+            world.note("a"),
+            Some((Recording::Failed { original: Some(raw), .. }, text))
+                if raw == "only words" && text.is_empty()
+        ));
+
+        world.hands.hear("a", || said(SAID));
+        world.worker.again("a", Ok(Settings::default())).unwrap();
+        world.run(vec![]);
+        assert_eq!(
+            world.note("a"),
+            Some((copied(None, None, None), SAID.into()))
+        );
+    }
+
     /// Once the new text comes back it replaces the old, whatever comes
     /// after: here the clipboard refuses it, and the note holds it.
     #[test]
     fn a_retry_whose_copy_fails_is_failed_with_the_new_text() {
         let world = world();
-        again(&world, "a", &copied(None, None, None), "the old text");
+        again(
+            &world,
+            "a",
+            &copied(Some("old raw"), None, None),
+            "the old text",
+        );
+        *world.hands.cleaned.lock().unwrap() = Some(Box::new(|| Cleanup::Cleaned {
+            text: "New text.".into(),
+        }));
         *world.hands.delivers.lock().unwrap() = Some(Err("The clipboard is busy".into()));
         world.run(vec![]);
         assert_eq!(
@@ -1898,10 +1970,11 @@ pub(crate) mod tests {
             Some((
                 Recording::Failed {
                     duration_ms: 4200,
+                    original: Some(SAID.into()),
                     problem: Problem::NotCopied,
                     reason: "The clipboard is busy".into()
                 },
-                SAID.into()
+                "New text.".into()
             ))
         );
     }
@@ -1911,12 +1984,13 @@ pub(crate) mod tests {
         let world = world();
         let old = Recording::Pasted {
             duration_ms: 4200,
-            original: None,
+            original: Some("helo".into()),
             problem: None,
             reason: None,
         };
         let kept = |problem| Recording::Kept {
             duration_ms: 4200,
+            original: Some("helo".into()),
             problem,
             reason: None,
         };
@@ -1940,6 +2014,7 @@ pub(crate) mod tests {
         world.run(vec![]);
         ended(Recording::Failed {
             duration_ms: 4200,
+            original: Some("helo".into()),
             problem: Problem::NotTranscribed,
             reason: "settings.json could not be read".into(),
         });
@@ -2097,6 +2172,37 @@ pub(crate) mod tests {
         // Not a step of a recording: the pill shows nothing of it.
         assert_eq!(world.hands.log(), ["changed"]);
         assert!(world.files().is_empty());
+    }
+
+    #[test]
+    fn recovery_and_retention_leave_legacy_saved_text_alone() {
+        let world = world();
+        let kept = world._dir.path().join("Kept");
+        let passage = kept.join(format!("data/dictations/{ANCIENT}.md"));
+        let receipts = kept.join(".epicenter/dictations.sqlite");
+        for file in [&passage, &receipts] {
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        }
+        std::fs::write(&passage, "Edited outside Whispering").unwrap();
+        std::fs::write(&receipts, b"opaque receipt data").unwrap();
+        recordings::write(
+            world.recordings(),
+            ANCIENT,
+            &copied(None, None, None),
+            "old",
+        )
+        .unwrap();
+        *world.hands.settings.lock().unwrap() = Some(Ok(keeping_a_week()));
+
+        world.folder.recover().unwrap();
+        world.run(vec![]);
+
+        assert!(world.files().is_empty());
+        assert_eq!(
+            std::fs::read(&passage).unwrap(),
+            b"Edited outside Whispering"
+        );
+        assert_eq!(std::fs::read(&receipts).unwrap(), b"opaque receipt data");
     }
 
     #[test]

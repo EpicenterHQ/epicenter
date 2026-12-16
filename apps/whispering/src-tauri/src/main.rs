@@ -239,6 +239,8 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             microphone::microphone_allow::<tauri::Wry>,
             paste::paste_ask::<tauri::Wry>,
         ])
+        .typ::<local::LivePreview>()
+        .constant("LIVE_PREVIEW", local::LIVE_PREVIEW)
         .typ::<worker::RecordingChanged>()
         .constant("RECORDINGS_CHANGED", worker::RECORDINGS_CHANGED)
         .constant("MICROPHONE", microphone::MICROPHONE)

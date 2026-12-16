@@ -199,7 +199,12 @@ pub trait Hands: Send + Sync + 'static {
     /// for arrive on `signals`. It blocks until it records or is refused,
     /// which a device may never let it do; while one open has not
     /// answered, another is refused at once.
-    fn open(&self, id: &str, device: Option<&str>, signals: Signals) -> Result<(), RecorderError>;
+    fn open(
+        &self,
+        id: &str,
+        settings: Option<&Settings>,
+        signals: Signals,
+    ) -> Result<(), RecorderError>;
     /// Stop recording and finish the file in place. It blocks.
     fn close(&self) -> Result<StoppedRecording, RecorderError>;
     /// Play `sound`.
@@ -443,11 +448,7 @@ impl<H: Hands> Machine<H> {
             return;
         };
         let (id, hands, inputs) = (under_way.id.clone(), self.hands.clone(), self.inputs.clone());
-        let device = under_way
-            .settings
-            .as_ref()
-            .ok()
-            .and_then(|settings| settings.microphone.clone());
+        let settings = under_way.settings.as_ref().ok().cloned();
         let limit = hands.opening_limit();
         let overdue = (inputs.clone(), id.clone());
         tauri::async_runtime::spawn(async move {
@@ -462,7 +463,7 @@ impl<H: Hands> Machine<H> {
         };
         let opening = id.clone();
         self.off_task(
-            move || hands.open(&opening, device.as_deref(), signals),
+            move || hands.open(&opening, settings.as_ref(), signals),
             move |opened| {
                 Input::Opened(
                     id,
@@ -743,8 +744,32 @@ impl<R: Runtime> Hands for Desktop<R> {
         tokio::time::sleep(OPENING)
     }
 
-    fn open(&self, id: &str, device: Option<&str>, signals: Signals) -> Result<(), RecorderError> {
-        tauri_plugin_epicenter_recorder::record(&self.app, &self.data, id, device, signals)
+    fn open(
+        &self,
+        id: &str,
+        settings: Option<&Settings>,
+        signals: Signals,
+    ) -> Result<(), RecorderError> {
+        let device = settings.and_then(|s| s.microphone.as_deref());
+        let record = |preview| {
+            tauri_plugin_epicenter_recorder::record(
+                &self.app, &self.data, id, device, signals, preview,
+            )
+        };
+        let Some(model) = settings.and_then(crate::local::preview_model) else {
+            return record(None);
+        };
+        // About two seconds of microphone callbacks, independent of the file queue.
+        let (send, receive) = std::sync::mpsc::sync_channel(200);
+        record(Some(send))?;
+        crate::local::preview(
+            self.app.clone(),
+            self.data.clone(),
+            id.to_owned(),
+            model,
+            receive,
+        );
+        Ok(())
     }
 
     fn close(&self) -> Result<StoppedRecording, RecorderError> {
@@ -950,9 +975,10 @@ pub(crate) mod tests {
         fn open(
             &self,
             id: &str,
-            device: Option<&str>,
+            settings: Option<&Settings>,
             signals: Signals,
         ) -> Result<(), RecorderError> {
+            let device = settings.and_then(|s| s.microphone.as_deref());
             if std::mem::replace(&mut *self.unanswered.lock().unwrap(), true) {
                 return Err(RecorderError::Busy {
                     message: STILL.to_string(),

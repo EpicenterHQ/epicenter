@@ -8,6 +8,7 @@
 	its row, below the card.
 -->
 <script lang="ts">
+	import { recordingCommands } from '#lib/actions.ts';
 	import { Button, Spinner } from '@epicenter/ui';
 	import SquareIcon from '@lucide/svelte/icons/square';
 	import studioMicrophone from '#lib/assets/studio-microphone.png';
@@ -21,6 +22,7 @@
 
 	const dictation = getDictation();
 	const microphone = $derived(dictation.microphone());
+	const recorder = $derived(recordingCommands(microphone, commands.microphonePress));
 	const shortcut = $derived(dictation.shortcut());
 	const busy = $derived(microphone.kind === 'opening' || microphone.kind === 'closing');
 	const live = $derived(microphone.kind === 'listening');
@@ -53,9 +55,7 @@
 					class="flex size-28 shrink-0 items-center justify-center rounded-full transition-transform hover:brightness-110 active:scale-95 disabled:opacity-60 motion-reduce:transition-none"
 					aria-label={live ? 'Stop recording' : 'Start recording'}
 					disabled={busy}
-					onclick={() => commands.microphonePress(microphone.kind === 'listening'
-						? { kind: 'stop', id: microphone.id }
-						: { kind: 'start' })}
+					onclick={recorder.stop?.run ?? recorder.start?.run}
 				>
 					<img src={studioMicrophone} alt="" class="size-24 drop-shadow-lg" />
 				</button>
@@ -97,13 +97,15 @@
 		</div>
 
 		{#if microphone.kind === 'listening'}
-			<Button
-				class="rounded-full"
-				onclick={() => commands.microphonePress({ kind: 'stop', id: microphone.id })}
-			>
-				<SquareIcon class="fill-destructive text-destructive" />
-				Stop
-			</Button>
+			{#key microphone.id}
+				<Button
+					class="rounded-full"
+					command={recorder.stop}
+				>
+					<SquareIcon class="fill-destructive text-destructive" />
+					Stop
+				</Button>
+			{/key}
 		{/if}
 	</div>
 

@@ -3,7 +3,7 @@
 `tauri-plugin-epicenter-transcription` gives a standalone desktop app local
 transcription: a curated model catalog, downloads into the shared Hugging Face
 cache, audio decoding, and a resident inference cache over
-transcribe.cpp (whisper.cpp). Whispering installs it. The recorder plugin's
+transcribe.cpp. Whispering installs it. The recorder plugin's
 tests use its decoder (`audio::decode_to_pcm16k_mono`).
 
 The page gets four commands, all model administration. Transcription has no
@@ -38,21 +38,21 @@ directly bypasses this path. Other platforms run the ordinary event loop.
 The plugin keeps no settings. The app names its model on every transcription
 and keeps that choice in its own settings.
 
-Model files live in the shared Hugging Face cache (`~/.cache/huggingface/hub`,
-or under `HF_HOME`), so every app and Hugging Face tool on the machine reuses
-one download. That cache is a cache: `remove_model` deletes a
-model's file from it when the person asks, unloading the model first, and any
-app or tool that used the file downloads it again. It removes every snapshot
-pointer that resolves to the model's bytes and the blob, and keeps a file of
-the same name with other bytes. A model still downloading is refused `Busy`.
+The plugin resolves model files in the Hugging Face cache
+(`~/.cache/huggingface/hub`, or under `HF_HOME`). Tools that read the same
+cache can reuse a download. Removing a model unloads it and removes the
+cache entries that point to its bytes. Other tools relying on those paths
+will need to download it again. A separate hard link or copy survives.
+The plugin keeps files with the same name and different contents.
+Removing a model during its download returns `Busy`.
 `reveal_model` shows a model's folder.
 
 ## Transcribing
 
 Whispering's worker reads the recording and dictionary. It passes the audio
 and individual vocabulary terms to `transcribe_local` in `src-tauri/src/local.rs`.
-The page never carries audio. Both Whisper and Parakeet TDT accept terms
-through `Feature::Vocabulary`. The worker handles exact replacements.
+The page never carries audio. Whisper, Parakeet TDT and Parakeet Unified
+accept terms through `Feature::Vocabulary`. The worker handles exact replacements.
 
 ```rust
 let cache = tauri_plugin_epicenter_transcription::model_cache(&app)?;
@@ -71,6 +71,22 @@ order, and every refusal is a `TranscriptionError`:
 The caller names the model on every call. Audio with no samples answers
 `EmptyAudio` without loading a model. Otherwise the answer is `Transcribed`,
 naming the model that ran and which hints it applied.
+
+## Live previews
+
+The catalog flag `streaming` lets Settings offer a preview before a model
+loads. `ModelCache::preview` also checks the loaded model. It receives
+16 kHz mono PCM16 over a bounded channel on a separate thread. The
+callback replaces the displayed committed and tentative words together.
+Dropping the sender ends the session without finalizing a transcript.
+
+## Decisions
+
+- **Final transcripts and model removal take priority over previews.**
+  A live session borrows the resident model exclusively. It skips a busy
+  model and yields between feeds when a foreground operation is waiting.
+  Otherwise a long dictation could block a previous recording's delivery
+  until the microphone closed.
 
 ## Memory
 
@@ -129,4 +145,11 @@ The commands are listed twice, in `src/command_names.rs` and in
 `specta_builder` in `src/lib.rs`. The build script reads the first list and
 rewrites `permissions/`; delete the permission file of a command you remove.
 Real inference is an ignored test that needs `EPICENTER_NATIVE_AUDIO` and an
-already cached Whisper Tiny or Parakeet TDT v3 model; it never downloads.
+already cached model. It never downloads weights. To check Parakeet Unified
+with several seconds of English speech, run the following from the repository
+root. It exercises both the regular recording path and a native streaming
+session on the same loaded model. The test prints both transcripts.
+
+```sh
+EPICENTER_NATIVE_AUDIO=/path/to/sample.webm cargo test -p tauri-plugin-epicenter-transcription parakeet_unified -- --ignored --nocapture
+```
