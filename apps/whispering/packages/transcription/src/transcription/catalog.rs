@@ -78,9 +78,7 @@ struct CatalogEntry {
 /// org (quantizations tested against transcribe.cpp). A build-time generator
 /// from the org is deferred until this list is large enough to need it.
 ///
-/// Filenames, sizes, commits, and hashes are the real repo contents (verified
-/// against HF on 2026-10-16; each commit was `main` then). The `whisper-small`
-/// entry keeps the exact anchor the spike and preview CI proved.
+/// Commits and hashes pin the downloaded bytes independently of the stable id.
 static CATALOG: &[CatalogEntry] = &[
     CatalogEntry {
         id: "handy-computer/whisper-tiny-gguf@main/whisper-tiny-Q8_0.gguf",
@@ -121,6 +119,20 @@ static CATALOG: &[CatalogEntry] = &[
         name: "Parakeet TDT 0.6B v3",
         description: "Fast multilingual model with automatic language detection",
         size_bytes: 485_000_000,
+        supports_language: false,
+        recommended: false,
+    },
+    CatalogEntry {
+        id: "parakeet-unified-en-0.6b-q8_0",
+        coord: ModelCoord {
+            repo_id: "handy-computer/parakeet-unified-en-0.6b-gguf",
+            commit: "7e948f21b7bdbac698d3318db9d350f1096f3b6c",
+            filename: "parakeet-unified-en-0.6b-Q8_0.gguf",
+            sha256: "4b50b6dd862bf6e346929aaf4f5eaacec003bfa3f56462d6c874b41ef2f38795",
+        },
+        name: "Parakeet Unified 0.6B",
+        description: "English only",
+        size_bytes: 731_357_568,
         supports_language: false,
         recommended: false,
     },
@@ -468,6 +480,7 @@ mod id_tests {
                 "handy-computer/whisper-tiny-gguf@main/whisper-tiny-Q8_0.gguf",
                 "handy-computer/whisper-small-gguf@main/whisper-small-Q4_K_M.gguf",
                 "handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf",
+                "parakeet-unified-en-0.6b-q8_0",
             ]
         );
     }

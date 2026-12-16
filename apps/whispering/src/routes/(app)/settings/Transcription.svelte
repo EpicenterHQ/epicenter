@@ -1,7 +1,7 @@
 <!--
 	Settings' Transcription section. What turns a recording into text: a model on
 	this computer, or a server. Both stay set up; the choice here says which
-	one transcribes. The language dictated in applies to either.
+	one transcribes. Only models that accept a language hint show the language picker.
 -->
 <script lang="ts">
 	import { Select } from '@epicenter/ui';
@@ -9,7 +9,7 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { runMutation } from 'wellcrafted/query';
 	import { LANGUAGES } from '#lib/languages.ts';
-	import { queryClient, settingsMutations, settingsQueries } from '#lib/queries.ts';
+	import { modelsQueries, queryClient, settingsMutations, settingsQueries } from '#lib/queries.ts';
 	import SettingsRow from './SettingsRow.svelte';
 	import SettingsSection from './SettingsSection.svelte';
 	import LocalModels from './LocalModels.svelte';
@@ -21,6 +21,8 @@
 	] as const;
 	const LANGUAGE_OPTIONS = LANGUAGES.map((known) => ({ value: known.code, label: known.name }));
 	const settings = createQuery(() => settingsQueries.read());
+	const models = createQuery(() => modelsQueries.list());
+	const chosen = $derived(models.data?.find((model) => model.id === settings.data?.['transcription.local.model']));
 	const provider = $derived(settings.data?.['transcription.provider'] ?? 'local');
 
 	const language = $derived(settings.data?.['transcription.language'] ?? '');
@@ -59,24 +61,28 @@
 	</SettingsRow>
 </SettingsSection>
 
-<SettingsSection title="Language" level={3}>
-	<SettingsRow
-		label="I dictate in"
-		description="Detecting it suits switching between languages, and can guess wrong on a recording of a few words. Parakeet always detects it."
-		for="language"
-	>
-		<Select
-			id="language"
-			label="I dictate in"
-			options={LANGUAGE_OPTIONS}
-			class="w-44 text-sm"
-			bind:value={() => language, (code) => void chooseLanguage(code)}
-		/>
-	</SettingsRow>
-</SettingsSection>
-
 {#if provider === 'local'}
 	<LocalModels />
-{:else}
+{/if}
+
+{#if provider === 'server' || chosen?.supportsLanguage}
+	<SettingsSection title="Language" level={3}>
+		<SettingsRow
+			label="I dictate in"
+			description="Choose a language for short recordings, or let the model detect it if you switch languages."
+			for="language"
+		>
+			<Select
+				id="language"
+				label="I dictate in"
+				options={LANGUAGE_OPTIONS}
+				class="w-44 text-sm"
+				bind:value={() => language, (code) => void chooseLanguage(code)}
+			/>
+		</SettingsRow>
+	</SettingsSection>
+{/if}
+
+{#if provider === 'server'}
 	<ServerForm />
 {/if}

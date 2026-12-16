@@ -44,6 +44,14 @@ code is 0 when the action answered, 2 when it never began, and 1 otherwise.
 Ctrl-C stops nothing: the action runs to its end. It works on macOS; Linux is untested and Windows
 is not built.
 
+## Choosing a local model
+
+In **Settings → Transcription → This computer**, choose **Download** to
+install and use a model, or **Use** if it is already on disk. Parakeet TDT v3
+is the multilingual default. [Parakeet Unified 0.6B](https://huggingface.co/handy-computer/parakeet-unified-en-0.6b-gguf)
+is an optional English-only model (731 MB). Its engine supports streaming.
+Whispering transcribes the complete recording after you stop.
+
 ## What it stores
 
 Whispering keeps its files in the app's local data directory.
@@ -515,8 +523,8 @@ another opportunity to release the wrong build.
 - **The desktop app transcribes on this computer unless a server is
   chosen.** A fresh install needs one model download and no account, key or
   network after it. The engine is transcribe.cpp, in the transcription
-  plugin, which also lists, downloads and removes models. Both Parakeet
-  TDT and Whisper accept dictionary terms through the runtime's vocabulary
+  plugin, which also lists, downloads and removes models. Parakeet TDT,
+  Parakeet Unified and Whisper accept dictionary terms through the runtime's vocabulary
   option. A hint can improve spelling without guaranteeing it. Refused: a server as
   the only way, which left a new install doing nothing until an address
   and a key were typed in.
@@ -858,8 +866,10 @@ another opportunity to release the wrong build.
   switch for a key that is only taken while there is a recording to
   cancel, which every reader of the shortcuts then had to ask about.
 - **The language dictated in is one setting, sent to whatever takes it.**
-  `transcription.language` is a two-letter code or empty to detect; it
-  reaches a Whisper model and a server, and Parakeet ignores it.
+  Settings shows the language picker for Whisper models and servers.
+  Parakeet TDT detects the language and Unified accepts only English.
+  Switching to either hides the picker and leaves `transcription.language`
+  intact so switching back restores the previous choice.
 - **One shortcut starts a recording and stops it, and a key coming up
   means nothing.** `settings.json` names its chord (`shortcut.toggle`).
   Rust holds it and sends each press straight to the microphone

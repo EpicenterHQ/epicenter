@@ -612,4 +612,51 @@ mod explicit_inference_evidence {
         assert!(applied.vocabulary);
         assert_eq!(applied.language, None);
     }
+
+    #[test]
+    #[ignore = "requires several seconds of English speech in EPICENTER_NATIVE_AUDIO and cached Parakeet Unified"]
+    fn parakeet_unified_transcribes_and_streams_english() {
+        let audio = std::fs::read(std::env::var("EPICENTER_NATIVE_AUDIO").unwrap()).unwrap();
+        let cache = ModelCache::new();
+        let hints = TranscriptionHints {
+            language: Some("fr".into()),
+            vocabulary: vec!["brown fox".into()],
+        };
+        let TranscriptionOutcome::Transcribed { text, applied, .. } = cache
+            .transcribe_bytes(
+                "parakeet-unified-en-0.6b-q8_0".into(),
+                &audio,
+                hints.clone(),
+            )
+            .unwrap()
+        else {
+            panic!("expected speech")
+        };
+        assert!(!text.is_empty());
+        assert!(applied.vocabulary);
+        assert_eq!(applied.language, None);
+        let samples = crate::audio::decode_to_pcm16k_mono(&audio).unwrap();
+        let cached = cache.cached.lock().unwrap();
+        let model = &cached.as_ref().unwrap().model;
+        assert!(model.capabilities().unwrap().supports_streaming);
+        let mut session = model.session().unwrap();
+        let options = run_options(&hints, applied.vocabulary, false);
+        let mut stream = session.stream(&options, &Default::default()).unwrap();
+        let mut preview = false;
+        // Feed 160 ms at a time, as a microphone would.
+        for chunk in samples.chunks(2_560) {
+            let update = stream.feed(chunk).unwrap();
+            if update.result_changed && !stream.text().display().trim().is_empty() {
+                preview = true;
+            }
+        }
+        assert!(preview);
+        assert!(stream.finalize().unwrap().is_final);
+        assert!(!stream.text().full.trim().is_empty());
+        eprintln!(
+            "batch: {text}; stream: {}; vocabulary: {}",
+            stream.text().full,
+            applied.vocabulary
+        );
+    }
 }

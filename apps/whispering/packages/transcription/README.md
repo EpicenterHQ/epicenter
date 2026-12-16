@@ -51,8 +51,8 @@ the same name with other bytes. A model still downloading is refused `Busy`.
 
 Whispering's worker reads the recording and dictionary. It passes the audio
 and individual vocabulary terms to `transcribe_local` in `src-tauri/src/local.rs`.
-The page never carries audio. Both Whisper and Parakeet TDT accept terms
-through `Feature::Vocabulary`. The worker handles exact replacements.
+The page never carries audio. Whisper, Parakeet TDT and Parakeet Unified
+accept terms through `Feature::Vocabulary`. The worker handles exact replacements.
 
 ```rust
 let cache = tauri_plugin_epicenter_transcription::model_cache(&app)?;
@@ -129,4 +129,11 @@ The commands are listed twice, in `src/command_names.rs` and in
 `specta_builder` in `src/lib.rs`. The build script reads the first list and
 rewrites `permissions/`; delete the permission file of a command you remove.
 Real inference is an ignored test that needs `EPICENTER_NATIVE_AUDIO` and an
-already cached Whisper Tiny or Parakeet TDT v3 model; it never downloads.
+already cached model. It never downloads weights. To check Parakeet Unified
+with several seconds of English speech, run the following from the repository
+root. It exercises both the regular recording path and a native streaming
+session on the same loaded model. The test prints both transcripts.
+
+```sh
+EPICENTER_NATIVE_AUDIO=/path/to/sample.webm cargo test -p tauri-plugin-epicenter-transcription parakeet_unified -- --ignored --nocapture
+```
