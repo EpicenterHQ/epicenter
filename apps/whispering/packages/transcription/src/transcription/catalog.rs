@@ -70,6 +70,8 @@ struct CatalogEntry {
     size_bytes: u64,
     /// Whether the picker should offer a spoken-language selection for this model.
     supports_language: bool,
+    /// Offer a preview before loading. The loaded model must confirm this.
+    streaming: bool,
     /// The single model the picker builds its first-run default around.
     recommended: bool,
 }
@@ -92,6 +94,7 @@ static CATALOG: &[CatalogEntry] = &[
         description: "Fastest, multilingual, basic accuracy",
         size_bytes: 46_000_000,
         supports_language: true,
+        streaming: false,
         recommended: false,
     },
     CatalogEntry {
@@ -106,6 +109,7 @@ static CATALOG: &[CatalogEntry] = &[
         description: "Fast, multilingual, good accuracy",
         size_bytes: 172_000_000,
         supports_language: true,
+        streaming: false,
         recommended: true,
     },
     CatalogEntry {
@@ -120,6 +124,7 @@ static CATALOG: &[CatalogEntry] = &[
         description: "Fast multilingual model with automatic language detection",
         size_bytes: 485_000_000,
         supports_language: false,
+        streaming: false,
         recommended: false,
     },
     CatalogEntry {
@@ -134,6 +139,7 @@ static CATALOG: &[CatalogEntry] = &[
         description: "English only",
         size_bytes: 731_357_568,
         supports_language: false,
+        streaming: true,
         recommended: false,
     },
 ];
@@ -243,6 +249,11 @@ pub(crate) fn supports_language(model_id: &str) -> Option<bool> {
     find(model_id).map(|entry| entry.supports_language)
 }
 
+/// Whether to offer live previews for this model before it is loaded.
+pub fn supports_streaming(model_id: &str) -> bool {
+    find(model_id).is_some_and(|entry| entry.streaming)
+}
+
 /// Every catalog id. Exists for tests that need a real, resolvable identity
 /// without hard-coding one that the catalog could later drop.
 #[cfg(test)]
@@ -264,6 +275,7 @@ pub struct ModelInfo {
     #[specta(type = f64)]
     pub size_bytes: u64,
     pub supports_language: bool,
+    pub streaming: bool,
     pub recommended: bool,
     pub downloaded: bool,
 }
@@ -303,6 +315,7 @@ pub fn list_models() -> Vec<ModelInfo> {
             description: entry.description.to_string(),
             size_bytes: entry.size_bytes,
             supports_language: entry.supports_language,
+            streaming: entry.streaming,
             recommended: entry.recommended,
             downloaded: entry.cached_path().is_some(),
         })

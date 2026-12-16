@@ -160,6 +160,7 @@ fn record(fixture: &Fixture, id: &str, device: Option<&str>) -> crate::RecorderE
         id,
         device,
         Arc::new(|_| {}),
+        None,
     )
     .expect_err("no test opens a microphone")
 }
@@ -358,7 +359,7 @@ fn permission_granted_after_exit_finalization_resolves_no_device() {
                 let args = json!({ "device": "not an id", "levels": "__CHANNEL__:1" });
                 name(&invoke(&main, command, args).unwrap_err()).to_owned()
             }
-            _ => match crate::record(&app, &root, "a", Some("not an id"), Arc::new(|_| {})) {
+            _ => match crate::record(&app, &root, "a", Some("not an id"), Arc::new(|_| {}), None) {
                 Err(crate::RecorderError::NotRecording { .. }) => "NotRecording".to_owned(),
                 other => format!("{other:?}"),
             },

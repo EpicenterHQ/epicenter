@@ -4,7 +4,7 @@
 	one transcribes. Only models that accept a language hint show the language picker.
 -->
 <script lang="ts">
-	import { Select } from '@epicenter/ui';
+	import { Select, Switch } from '@epicenter/ui';
 	import { toastOnError } from '#lib/feedback.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { runMutation } from 'wellcrafted/query';
@@ -26,6 +26,13 @@
 	const provider = $derived(settings.data?.['transcription.provider'] ?? 'local');
 
 	const language = $derived(settings.data?.['transcription.language'] ?? '');
+
+	async function preview(enabled: boolean) {
+		const saved = await runMutation(queryClient, settingsMutations.update, {
+			'transcription.livePreview': enabled,
+		});
+		toastOnError(saved, 'Could not save the live preview setting');
+	}
 
 	async function chooseLanguage(code: string) {
 		const saved = await runMutation(queryClient, settingsMutations.update, {
@@ -63,6 +70,21 @@
 
 {#if provider === 'local'}
 	<LocalModels />
+	{#if chosen?.streaming}
+		<SettingsSection>
+			<SettingsRow
+				label="Live transcription"
+				description="Show words above the recording controls as you speak. Whispering transcribes the full recording when you stop."
+				for="live-preview"
+			>
+				<Switch
+					id="live-preview"
+					checked={settings.data?.['transcription.livePreview'] === true}
+					onCheckedChange={preview}
+				/>
+			</SettingsRow>
+		</SettingsSection>
+	{/if}
 {/if}
 
 {#if provider === 'server' || chosen?.supportsLanguage}

@@ -62,7 +62,7 @@ export const commands = {
 	 *  Show the pill's window at the bottom centre of the screen with the
 	 *  pointer, or hide it. It never takes focus from the app in front.
 	 */
-	pillShow: (shown: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("pill_show", { shown }, options)),
+	pillShow: (shown: boolean, expanded: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("pill_show", { shown, expanded }, options)),
 	/**
 	 *  Bring the main window forward and pass it the pill's route when given.
 	 *  The window follows the route, so one that is no path here is dropped.
@@ -101,9 +101,11 @@ export const commands = {
 /* Constants */
 export const DEFAULT_CLEANUP_PROMPT = "Clean up this dictated text so it reads the way the speaker meant it. Do not add to it, summarize it or answer it.\n\n- Fix punctuation, capitals and words the speech model got wrong.\n- Remove filler words (um, uh, you know) and false starts.\n- When the speaker corrects themselves (\"actually\", \"no wait\", \"scratch that\", \"I mean\"), keep only the correction.\n- Write numbers, times and dates the way they are usually written (\"2:30\", \"the 12th\").\n- Keep the speaker's own words and tone.\n" as const;
 
-export const DEFAULT_SETTINGS = {"cleanup.baseUrl":"","cleanup.enabled":false,"cleanup.model":"","microphone":null,"output.paste":false,"output.pauseMedia":false,"output.sounds":false,"recordings.keepDays":null,"shortcut.toggle":"CommandOrControl+Shift+Semicolon","transcription.language":"","transcription.local.model":"handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf","transcription.provider":"local","transcription.server.baseUrl":"","transcription.server.model":""} as const;
+export const DEFAULT_SETTINGS = {"cleanup.baseUrl":"","cleanup.enabled":false,"cleanup.model":"","microphone":null,"output.paste":false,"output.pauseMedia":false,"output.sounds":false,"recordings.keepDays":null,"shortcut.toggle":"CommandOrControl+Shift+Semicolon","transcription.language":"","transcription.livePreview":true,"transcription.local.model":"handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf","transcription.provider":"local","transcription.server.baseUrl":"","transcription.server.model":""} as const;
 
 export const HEARD = 0.0005 as const;
+
+export const LIVE_PREVIEW = "live-preview" as const;
 
 export const MAIN_NAVIGATE = "main-navigate" as const;
 
@@ -161,6 +163,12 @@ export type Listed_Serialize = {
 	text: string,
 	/**  Whether its audio, `<id>.webm`, is in `recordings/` to play. */
 	audio: boolean,
+};
+
+export type LivePreview = {
+	id: string,
+	committed: string,
+	tentative: string,
 };
 
 /**  The microphone. */
@@ -443,6 +451,8 @@ export type Settings_Deserialize = {
 	"transcription.provider": Provider,
 	/**  The model ID from the on-device model catalog. */
 	"transcription.local.model": string,
+	/**  Show words in the overlay while a compatible local model is recording. */
+	"transcription.livePreview": boolean,
 	/**  A two-letter language code. Leave blank to detect the language. */
 	"transcription.language": string,
 	/**  The address of the OpenAI-compatible transcription server. */
@@ -475,6 +485,8 @@ export type Settings_Serialize = {
 	"transcription.provider": Provider,
 	/**  The model ID from the on-device model catalog. */
 	"transcription.local.model": string,
+	/**  Show words in the overlay while a compatible local model is recording. */
+	"transcription.livePreview": boolean,
 	/**  A two-letter language code. Leave blank to detect the language. */
 	"transcription.language": string,
 	/**  The address of the OpenAI-compatible transcription server. */

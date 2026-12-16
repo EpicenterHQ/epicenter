@@ -49,8 +49,17 @@ is not built.
 In **Settings → Transcription → This computer**, choose **Download** to
 install and use a model, or **Use** if it is already on disk. Parakeet TDT v3
 is the multilingual default. [Parakeet Unified 0.6B](https://huggingface.co/handy-computer/parakeet-unified-en-0.6b-gguf)
-is an optional English-only model (731 MB). Its engine supports streaming.
-Whispering transcribes the complete recording after you stop.
+is an optional English-only model (731 MB).
+
+With Unified, **Live transcription** shows the last few lines above the
+recording controls. Lighter words can change as you speak. Turn it off in
+**Settings → Transcription** to keep words off screen. The choice applies
+to the next recording.
+
+A short recording may end before words appear. If the computer is busy,
+the preview can stop while recording continues. When you stop, Whispering
+transcribes the whole recording, applies your cleanup settings and copies
+the result once.
 
 ## What it stores
 
@@ -1255,6 +1264,14 @@ another opportunity to release the wrong build.
   pill, which named each command in four places (`main.rs`, `build.rs`, a
   capability and a generated file) with a test to keep them equal, to
   fence off a window that loads the app's own page.
+- **A live transcript is a local preview for one recording.** Only the
+  pill gets the tail of the current hypothesis, tagged with the recording
+  ID. Closing the microphone clears it. The controls stay at the same
+  height as the window grows upward. The worker still transcribes the
+  finished WebM because the stream can miss opening words. Only the
+  worker applies replacements and cleanup, writes History and delivers
+  text. Using a preview as the final would also make a slow preview or
+  a dropped chunk affect what a person pastes.
 - **The pill is always on and runs in its own window.** It shows failures
   while the person works in another app. It shares the main window's
   `dictation.svelte.ts` view of the microphone and result. Stop and Cancel

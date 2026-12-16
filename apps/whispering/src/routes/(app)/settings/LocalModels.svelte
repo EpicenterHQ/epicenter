@@ -78,7 +78,7 @@
 					{/if}
 				</p>
 				<p class="text-sm text-muted-foreground">
-					{model.description} · {megabytes(model.sizeBytes)}
+					{model.description}{model.streaming ? ' · Live transcription' : ''} · {megabytes(model.sizeBytes)}
 				</p>
 				{#if share !== undefined}
 					<progress value={share} class="mt-2 h-1.5 w-full accent-primary" aria-label="Downloading {model.name}"></progress>

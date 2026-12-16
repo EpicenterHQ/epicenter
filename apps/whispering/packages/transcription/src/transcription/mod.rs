@@ -3,8 +3,8 @@ mod error;
 mod model_cache;
 
 pub use catalog::{
-    download_model, installed_model_path, list_models, remove_model, reveal_model, CatalogError,
-    ModelInfo,
+    download_model, installed_model_path, list_models, remove_model, reveal_model,
+    supports_streaming, CatalogError, ModelInfo,
 };
 pub use error::TranscriptionError;
 pub use model_cache::ModelCache;

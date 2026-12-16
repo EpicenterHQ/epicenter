@@ -72,6 +72,22 @@ The caller names the model on every call. Audio with no samples answers
 `EmptyAudio` without loading a model. Otherwise the answer is `Transcribed`,
 naming the model that ran and which hints it applied.
 
+## Live previews
+
+The catalog flag `streaming` lets Settings offer a preview before a model
+loads. `ModelCache::preview` also checks the loaded model. It receives
+16 kHz mono PCM16 over a bounded channel on a separate thread. The
+callback replaces the displayed committed and tentative words together.
+Dropping the sender ends the session without finalizing a transcript.
+
+## Decisions
+
+- **Final transcripts and model removal take priority over previews.**
+  A live session borrows the resident model exclusively. It skips a busy
+  model and yields between feeds when a foreground operation is waiting.
+  Otherwise a long dictation could block a previous recording's delivery
+  until the microphone closed.
+
 ## Memory
 
 A transcription loads its model on first use, replacing any other resident

@@ -1,5 +1,5 @@
 <!--
-	The floating pill: a recording seen from any app, in one line. Its small,
+	The floating pill: a recording seen from any app. Its small,
 	transparent window never takes focus (`pill.rs`). It hears the
 	microphone and each step of a recording from Rust
 	(`dictation.svelte.ts`), and presses the microphone itself, so it works
@@ -52,7 +52,9 @@
 	});
 
 	const hidden = $derived(microphone.kind === 'idle' && !shown);
-	$effect(() => void commands.pillShow(!hidden));
+	const preview = $derived(pill.preview());
+	const expanded = $derived(!!preview);
+	$effect(() => void commands.pillShow(!hidden, expanded));
 
 	const silent = $derived(microphone.kind === 'listening' && microphone.silent);
 
@@ -79,8 +81,8 @@
 	</style>
 </svelte:head>
 
-<main class="flex h-dvh items-center justify-center">
+<main class="flex h-dvh items-end justify-center overflow-hidden">
 	{#if !hidden}
-		<Pill {microphone} {shown} onopen={open} onpress={(press) => void commands.microphonePress(press)} />
+		<Pill {microphone} {preview} {shown} onopen={open} onpress={(press) => void commands.microphonePress(press)} />
 	{/if}
 </main>
