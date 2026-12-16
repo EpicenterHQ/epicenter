@@ -31,7 +31,6 @@ mod cleanup;
 mod cli;
 mod dictionary;
 mod files;
-mod kept;
 mod keys;
 mod local;
 mod logs;
@@ -164,9 +163,6 @@ fn start<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let data = folder.parent().unwrap_or(&folder).to_path_buf();
     // From here on, what is only logged is in `whispering.log` there.
     logs::start(&data);
-    if let Err(error) = kept::init(&data) {
-        log::warn!("Could not open Kept: {error}");
-    }
     app.asset_protocol_scope()
         .allow_directory(&folder, false)
         .map_err(|error| format!("{} could not be opened: {error}", folder.display()))?;
@@ -221,13 +217,6 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             files::text_file_delete::<tauri::Wry>,
             files::recordings_size::<tauri::Wry>,
             files::files_reveal::<tauri::Wry>,
-            kept::delivery::dictation_connect::<tauri::Wry>,
-            kept::delivery::dictation_send::<tauri::Wry>,
-            kept::delivery::dictation_destination::<tauri::Wry>,
-            kept::dictations_list::<tauri::Wry>,
-            kept::dictation_keep::<tauri::Wry>,
-            kept::dictation_change::<tauri::Wry>,
-            kept::dictations_reveal::<tauri::Wry>,
             worker::recordings_list,
             worker::recording_copy_latest::<tauri::Wry>,
             worker::recording_transcribe::<tauri::Wry>,

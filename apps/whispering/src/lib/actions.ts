@@ -1,5 +1,4 @@
 import type { Microphone, WindowPress } from './bindings.gen.ts';
-import type { HistoryItem } from './feed.ts';
 import { isBusy, type Listed } from './result.ts';
 
 // A window command keeps its displayed ID. Only the native shortcut and CLI toggle.
@@ -34,8 +33,8 @@ export function recordingCommands(
 	return {};
 }
 
-function ready(item: HistoryItem) {
-	return !!item.text && !('note' in item && item.note && isBusy(item.note));
+function ready(item: Listed) {
+	return !!item.text && !(item.note && isBusy(item.note));
 }
 
 /** A row copies its own words. Only Copy latest asks Rust which recording is newest. */
@@ -52,19 +51,13 @@ export function copyCommands(
 				run: latest,
 			};
 		},
-		text(item: HistoryItem, selection = '') {
-			const saved = 'kept' in item;
+		text(item: Listed, selection = '') {
 			const words = selection || item.text;
 			return {
 				id: (selection ? 'copy-selection:' : 'copy:') + item.id,
-				label: selection
-					? 'Copy selection'
-					: saved
-						? 'Copy saved text'
-						: 'Copy transcript',
+				label: selection ? 'Copy selection' : 'Copy transcript',
 				disabled: !ready(item),
-				run: () =>
-					write(words, selection ? 'Selection' : saved ? 'Text' : 'Transcript'),
+				run: () => write(words, selection ? 'Selection' : 'Transcript'),
 			};
 		},
 		original(recording: Listed) {

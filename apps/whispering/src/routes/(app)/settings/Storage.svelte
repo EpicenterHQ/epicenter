@@ -69,7 +69,7 @@
 		if (old === 0) return void keep(days);
 		const yes = await confirm({
 			title: `Delete ${old.toLocaleString()} ${old === 1 ? 'recording' : 'recordings'}?`,
-			description: `Keeping ${days} days deletes every recording older than that now, audio and text, and each one that has reached that age when Whispering opens. Saved text stays on this device. This cannot be undone.`,
+			description: `Keeping ${days} days deletes every recording older than that now, audio and text, and each one that has reached that age when Whispering opens. This cannot be undone.`,
 			confirm: 'Delete them',
 		});
 		if (yes) await keep(days);
@@ -90,7 +90,7 @@
 	</SettingsRow>
 	<SettingsRow
 		label="Keep recordings"
-		description="Whispering deletes older audio and transcripts now and on launch. Saved text stays until you delete it."
+		description="Whispering deletes older audio and transcripts now and on launch."
 		for="keep"
 	>
 		<Select

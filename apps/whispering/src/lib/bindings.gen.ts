@@ -15,14 +15,6 @@ export const commands = {
 	recordingsSize: (options?: InvokeOptions) => typedError<number, string>(__TAURI_INVOKE("recordings_size", undefined, options)),
 	/**  Show Whispering's folder in the system's file manager. */
 	filesReveal: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("files_reveal", undefined, options)),
-	/**  Settings verifies a home without disclosing anything about the local collection. */
-	dictationConnect: (link: string | null, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("dictation_connect", { link }, options)),
-	dictationSend: (id: string, version: string, link: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("dictation_send", { id, version, link }, options)),
-	dictationDestination: (options?: InvokeOptions) => typedError<string | null, string>(__TAURI_INVOKE("dictation_destination", undefined, options)),
-	dictationsList: (options?: InvokeOptions) => typedError<Dictation_Serialize[], string>(__TAURI_INVOKE("dictations_list", undefined, options)),
-	dictationKeep: (body: string, recordedAt: string | null, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("dictation_keep", { body, recordedAt }, options)),
-	dictationChange: (id: string, expected: string, body: string | null, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("dictation_change", { id, expected, body }, options)),
-	dictationsReveal: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("dictations_reveal", undefined, options)),
 	/**
 	 *  Every recording, oldest first, with its time, current status, text and
 	 *  whether its audio is there; one the worker has is listed as
@@ -126,32 +118,6 @@ export const RECORDINGS_CHANGED = "recordings-changed" as const;
  *  refused; the page's own type says which keys and values it sends.
  */
 export type Change = { [key in string]: unknown };
-
-export type Delivery = { kind: "unavailable" } | { kind: "sent"; version: string; confirmed: number; deleted: boolean };
-
-export type Dictation = Dictation_Serialize | Dictation_Deserialize;
-
-export type Dictation_Deserialize = {
-	id: string,
-	/**  When the text was kept, from its id. */
-	at?: number | null,
-	/**  The original recording time, if present in the Markdown. */
-	recordedAt?: number | null,
-	body: string,
-	version: string,
-	delivery?: Delivery | null,
-};
-
-export type Dictation_Serialize = {
-	id: string,
-	/**  When the text was kept, from its id. */
-	at: number | null,
-	/**  The original recording time, if present in the Markdown. */
-	recordedAt: number | null,
-	body: string,
-	version: string,
-	delivery: Delivery | null,
-};
 
 /**
  *  Why the microphone ended a recording on its own, as the recorder said

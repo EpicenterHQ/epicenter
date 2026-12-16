@@ -16,12 +16,7 @@ import { MutationCache, QueryClient } from '@tanstack/svelte-query';
 import { defineErrors } from 'wellcrafted/error';
 import { resultMutations, resultQueries } from 'wellcrafted/query';
 import { Ok, type Result } from 'wellcrafted/result';
-import {
-	commands,
-	type Dictation,
-	type Settings,
-	type TextFile,
-} from './bindings.gen.ts';
+import { commands, type Settings, type TextFile } from './bindings.gen.ts';
 import { local } from './local.ts';
 import type { Listed } from './result.ts';
 
@@ -73,34 +68,6 @@ export const recordingsMutations = resultMutations(['recordings'], {
 	/** Delete every recording older than `keepDays` days, but one being transcribed. Answers how many went. */
 	deleteOlderThan: ({ keepDays }: { keepDays: number }) =>
 		said(commands.recordingsDeleteOlder(keepDays)),
-});
-
-export const dictationsQueries = resultQueries(['dictations'], {
-	list: () => said(commands.dictationsList()),
-	destination: () => said(commands.dictationDestination()),
-});
-
-export const dictationsMutations = resultMutations(['dictations'], {
-	connect: (link: string | null) => said(commands.dictationConnect(link)),
-	send: ({
-		id,
-		version,
-		link,
-	}: {
-		id: string;
-		version: string;
-		link: string;
-	}) => said(commands.dictationSend(id, version, link)),
-	keep: ({ body, at }: { body: string; at: number | null }) =>
-		said(
-			commands.dictationKeep(
-				body,
-				at === null ? null : new Date(at).toISOString(),
-			),
-		),
-	/** A null body deletes the item. Both operations check the text the editor opened. */
-	change: ({ item, body }: { item: Dictation; body: string | null }) =>
-		said(commands.dictationChange(item.id, item.body, body)),
 });
 
 export const settingsQueries = resultQueries(['settings'], {

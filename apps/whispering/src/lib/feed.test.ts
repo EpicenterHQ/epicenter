@@ -4,10 +4,7 @@ import {
 	excerpt,
 	formatDuration,
 	groupByDay,
-	isRecording,
 	matches,
-	savedTextRow,
-	searchHistory,
 	usage,
 } from './feed';
 
@@ -115,22 +112,4 @@ describe('usage', () => {
 	test('has no pace before any recording has text and a length', () => {
 		expect(usage([])).toEqual({ days: 0, words: 0, wordsPerMinute: undefined });
 	});
-});
-
-test('a saved passage has its own row, time and matches after its recording is removed', () => {
-	const original = { id: 'one', text: 'A note. The first draft.' };
-	const copy = savedTextRow({
-		id: 'one',
-		version: 'original',
-		body: 'The first draft.',
-		at: 3,
-		recordedAt: 1,
-	});
-	expect(copy.id).not.toBe(original.id);
-	expect(copy.at).toBe(3);
-	expect(isRecording(copy)).toBe(false);
-	expect(searchHistory([original], 'draft')).toEqual([original]);
-	expect(searchHistory([copy], 'draft')).toEqual([copy]);
-	expect(searchHistory([copy], 'note')).toEqual([]);
-	expect(searchHistory([copy], '  ')).toEqual([copy]);
 });

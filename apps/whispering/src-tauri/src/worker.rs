@@ -2108,6 +2108,37 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn recovery_and_retention_leave_legacy_saved_text_alone() {
+        let world = world();
+        let kept = world._dir.path().join("Kept");
+        let passage = kept.join(format!("data/dictations/{ANCIENT}.md"));
+        let receipts = kept.join(".epicenter/dictations.sqlite");
+        for file in [&passage, &receipts] {
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        }
+        std::fs::write(&passage, "Edited outside Whispering").unwrap();
+        std::fs::write(&receipts, b"opaque receipt data").unwrap();
+        recordings::write(
+            world.recordings(),
+            ANCIENT,
+            &copied(None, None, None),
+            "old",
+        )
+        .unwrap();
+        *world.hands.settings.lock().unwrap() = Some(Ok(keeping_a_week()));
+
+        world.folder.recover().unwrap();
+        world.run(vec![]);
+
+        assert!(world.files().is_empty());
+        assert_eq!(
+            std::fs::read(&passage).unwrap(),
+            b"Edited outside Whispering"
+        );
+        assert_eq!(std::fs::read(&receipts).unwrap(), b"opaque receipt data");
+    }
+
+    #[test]
     fn retention_deletes_only_finished_recordings_older_than_it_keeps() {
         let world = world();
         let queued = format!("{ANCIENT}-queued");

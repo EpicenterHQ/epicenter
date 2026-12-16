@@ -56,9 +56,6 @@ cleanup.md              your own cleanup instruction; without it, the built-in o
 recordings/<id>.md      the note: the transcribed text as the body; front matter
                         says what became of the recording
 recordings/<id>.webm    the recording's audio
-Kept/epicenter.ts       the local Dictations collection
-Kept/data/dictations/<id>.md    one passage you saved
-Kept/.epicenter/dictations.sqlite    write lock, deleted IDs, connection and receipts
 working/                audio that is not finished yet: <id>.recording.webm while
                         the microphone records it, then <id>.webm while the worker
                         has it; a note is never here
@@ -118,80 +115,22 @@ A model's file is not here either: it is in the Hugging Face cache
 
 Rust keeps server API keys in the macOS Keychain.
 
-## History and Saved text
+## History
 
-Search once in **History**. **Recordings** and **Saved text** show their
-own match counts. Open a recording and choose **Save text…** or highlight
-a passage in the transcript or **Before cleanup** and choose **Save
-selection…**. Review the words and press **Save**. Edit the saved copy
-whenever you want. Deleting or expiring the recording leaves that copy
-intact.
+Search your transcripts in **History**. Open a recording to play it,
+transcribe it again or copy its words. Select a passage in the transcript
+or **Before cleanup** to copy just that part.
 
-**Saved text → Open folder** opens the local `Kept` folder. Each Markdown
-file holds the words you approved and, when available, the recording time
-in `recordedAt`. Back up the whole folder, including its hidden database.
-Whispering needs no account, server or Bun installation. You can use a
-text editor between operations. The app rereads the files on focus.
-Concurrent writers must use the collection's shared lock.
+### Finding text saved in earlier builds
 
-## Send a copy (preview)
+Choose **History → Open folder**, then open `Kept/data/dictations/`.
+Each saved passage is a Markdown file you can open with a text editor.
+Back up the whole `Kept/` folder, including its hidden `.epicenter/`
+directory with connection details and delivery receipts.
 
-In **Settings → Epicenter**, connect one existing home. In **History →
-Saved text**, open a passage, choose **Send a copy…**, check the full text
-and address, then confirm. The home receives the saved ID, words and
-optional recording time. To send fewer words, save a selection first.
-Each side keeps its own edits. Deleting a local passage leaves any
-delivered copy alone.
-
-The preview requires the [Dictations receiver](scripts/dictations-outbox.ts).
-For a trial, use a separate disposable folder with sample data. Import
-`archiveTrial` from that module in the folder's `epicenter.ts` and export
-`archiveTrial(import.meta.dir)` as the default. Run it with the workspace
-build of Core. In Actions run **dictations → link** with the home's
-Tailscale HTTPS origin including the port. Paste that result in Settings.
-Debug builds also accept `http://127.0.0.1:PORT` for testing. Use only
-your own private network. Access relies on that network. Anyone who can
-reach the home can read its copies.
-
-**Send a copy** makes one attempt. If Epicenter is offline, the passage
-stays saved here. Reconnecting or reopening Whispering sends nothing.
-Choose **Send a copy…** again when you want to try.
-
-A lost reply can leave delivery uncertain. Each send verifies the home
-and checks for a receipt under the original passage ID before sending
-the words. A matching receipt confirms the earlier send, even if someone
-has since edited or deleted the copy at home. **Earlier version sent**
-means the local passage has changed since that send. Save a new copy
-to send the revised words separately.
-
-Keep the home's receipt database with its records when moving it.
-The previous preview's confirmed copies retain their checkmarks.
-Any previously queued passages stay local unless you choose to send
-them again. Check Epicenter if a previous attempt may have arrived.
-
-## Try immutable Saved text in isolation
-
-Run these from the repository root after building the workspace packages.
-
-```sh
-bun apps/whispering/scripts/immutable/trial.ts
-bun test apps/whispering/scripts/immutable
-```
-
-The [demo](scripts/immutable/trial.ts) creates temporary Laptop, Desktop and
-Home folders. It saves one passage before pairing and another while offline,
-reopens the laptop, then starts a loopback server. Only the second passage
-reaches the desktop. Deleting it there retires the same ID everywhere on
-the next sync. The trial stops the server and removes its folders on exit.
-It takes no paths or credentials from the user. The app still uses the
-independent, editable copies described above.
-
-The [tests](scripts/immutable/sync.test.ts) also exercise interrupted writes,
-missing files, device revocation and a backup restored before a deletion.
-A surviving device can replay that deletion. Until it does, the restored
-home can serve old text. Losing all deletion records loses that protection.
-Keep this experiment on disposable data. It assumes one writer per folder,
-external edits only between passes and trusted trial endpoints.
+Whispering leaves those files in place. It no longer sends copies or
+retries deliveries. If you were waiting for a delivery, check the
+destination directly. Copies already sent to Epicenter stay there.
 
 ## Code layout
 
@@ -212,7 +151,7 @@ src/
       CommandPalette.svelte  searches grouped actions and pages with ⌘K or Ctrl+K
       navigation.ts          names and routes shared by the sidebar and the palette
       States.svelte          development only: every state dictation can show, at `/?states`
-      recordings/            History, its two lists and their shared reader (`HistoryDetail`)
+      recordings/            History and the recording reader (`HistoryDetail`)
       Page.svelte            a page that scrolls as one column, under its name
       PageHeader.svelte      a page's name and the line under it
       settings/              Settings: one page (`+page.svelte`) with its list of sections, and one file per section, built of SettingsSection and SettingsRow
@@ -333,36 +272,12 @@ another opportunity to release the wrong build.
   Refused: swallowing sync failures with `|| echo ''`, which reports success
   while leaving generated types missing or stale.
 
-### Immutable sync experiment
-
-- **Only saves made while paired join sync.** A private file can have the
-  same ID and bytes as an old delivered copy. A folder scan cannot establish
-  consent. Disconnect keeps the files. Explicitly rejoining the same home
-  resumes earlier shared passages and excludes saves made while disconnected.
-- **Recompare IDs and whole-file digests after a lost reply.** The
-  [trial store](scripts/immutable/store.ts) stages the exact Markdown before
-  committing membership in SQLite. It can finish publishing those bytes after
-  restart. A missing or modified file needs review. A receipt alone cannot
-  prove that the words are still present. There is no sender queue.
-- **Retire an ID even if its file has never arrived.** Otherwise a delayed
-  upload can undo a deletion. Matching files move to private trial trash
-  until teardown. Keep unexpected bytes in place and report that ID for
-  review. A deletion hides the passage from the shared collection. It does
-  not erase backups or private recovery files.
-
 ### Storage
 
-- **Save always creates a local passage.** Whispering creates the
-  Dictations collection at first launch. The recording and each passage
-  have independent IDs so retention can delete audio and transcripts
-  without touching saved text. Rust and Core serialize edits with the
-  same SQLite write lock and retain deleted IDs to prevent recreation.
-- **Send a copy makes one attempt.** Save already protects the words
-  offline. Sending them later without another press would make a failed
-  send misleading. Verify the destination before sharing the ID, check
-  the receipt, then reread the approved version before posting. Preserve
-  confirmed receipts so a lost reply cannot cause a later send to
-  overwrite an edit or restore a deleted copy.
+- **Leave any existing `Kept/` directory alone.** Passages saved in an
+  earlier build may contain edits or be the only surviving copy of a
+  transcript. Importing them into History would subject them to recording
+  retention. A fresh install creates no collection.
 - **A recording is a note and its audio, joined by id, with its time in the
   id.** The audio is made with the recording and deleted with it. Refused: a
   `recordedAt` field in the note, which a crash before the note is written
@@ -499,7 +414,7 @@ another opportunity to release the wrong build.
   recording whether or not it is still the newest. While the worker has
   it, the recording is listed as transcribing, and cannot be deleted. Quitting during a retry leaves the audio in `working/`, and the
   next launch finishes it. A refused try (no audio) is the command's
-  error, which Recordings toasts: a person clicked there. A second
+  error, which History toasts: a person clicked there. A second
   press finds the audio in `working/` already, and changes nothing. Refused: a note that says `transcribing` meanwhile,
   which a quit left behind; and keeping the old status when a try fails
   and saying the failure on the pill alone, which said nothing at all once
@@ -1052,7 +967,7 @@ another opportunity to release the wrong build.
   text.
 - **A saved cleanup model can be off.** `cleanup.enabled` is apart from
   `cleanup.model`, so a slow day does not mean retyping the model. Refused: cleanup on whenever a model is saved, and a second
-  shortcut for a raw transcript; "Use original" after the fact covers that.
+  shortcut for a raw transcript; "Copy original" after the fact covers that.
 - **The person gets the text without cleanup rather than a wrong rewrite.**
   Cleanup is skipped for fewer than four words, after its timeout, and when
   its answer is empty, padded, chatty, or repeats a line the app added to its
@@ -1116,7 +1031,7 @@ another opportunity to release the wrong build.
   A separate dispatch table used to repeat names already present on
   the native commands. The page now calls those commands directly.
 - **Results show with the recording, where they can be read again.**
-  Home's Latest card and rows, and the rows with no text and the opened recording in Recordings, show the result
+  Home's Latest card and rows, and the rows with no text and the opened recording in History, show the result
   from `recordings_list`. Every change to the folders emits
   `recordings-changed`, and the screens fetch the list again; the step the
   event may carry is the pill's alone. Refused: an id on every change,
@@ -1153,7 +1068,7 @@ another opportunity to release the wrong build.
   note. Text Whispering does not word
   (a server's or the system's error) can run longer: the banner cuts it
   to its one line, whole on hover, and Home's row and an opened recording
-  in Recordings wrap it.
+  in History wrap it.
   Refused: joining every reason into a paragraph, which made a three-line
   banner that read choppily.
 - **Whispering's words are the microphone, the press and the recording**
@@ -1216,13 +1131,13 @@ another opportunity to release the wrong build.
   the compact spacing, flat buttons and deep navy surfaces. Whispering
   supplies its light palette and primary colours. The microphone light, waveform,
   floating pill and audio player belong to the recorder. The sidebar and
-  Recordings use the same `List` and `Row` as Home, so keyboard and focus
+  History use the same `List` and `Row` as Home, so keyboard and focus
   fixes reach both. A second component library used to live in the app.
   Its Copy buttons now use `Button` or `IconButton` and the same clipboard
   feedback as the keyboard. Downloads use native progress bars.
 - **The frame is the window, and a page scrolls inside it.** The sidebar
   frame is pinned to the window's edges and is its one `<main>`; `Page`
-  is the one element that scrolls on Home and Settings, and Recordings
+  is the one element that scrolls on Home and Settings, and History
   scrolls its list between its toolbar and the window's bottom. Refused: sizing the frame with a
   viewport unit and giving each page its own `<main>` and scroll classes,
   which let the document scroll under the page and showed two scrollbars.
@@ -1230,10 +1145,10 @@ another opportunity to release the wrong build.
   pages show moves** (2026-12-07). `onNavigate` in the main window's
   layout runs each navigation inside `document.startViewTransition`. A
   page's name (`page-title`, in `PageHeader`) and the newest three recordings,
-  which Home's Latest card and the top of Recordings both list, move to
+  which Home's Latest card and the top of History both list, move to
   their new place; the rest of the window cross-fades, in 200 ms because
   the window takes no clicks while it runs. A row carries its recording's name
-  only when told to `travel`, so Recordings names three rows however long
+  only when told to `travel`, so History names three rows however long
   its list is, and no name is on a page twice. A new hash or `?id=` on the
   same page does not animate: a section in Settings is the page's own
   smooth scroll, and opening a recording, or stepping through the list
@@ -1244,7 +1159,7 @@ another opportunity to release the wrong build.
   without its scroll area's edge, so a newest row scrolled out of the
   list, or a title scrolled off the top, slides in from beyond it.
   Refused: a transition library, a component wrapping each page, or
-  timing set per page; a name on every row in Recordings, thousands of
+  timing set per page; a name on every row in History, thousands of
   names for the three that can match; and taking the name off whatever is
   scrolled out of sight before each change, more code than that edge is
   worth.
@@ -1287,7 +1202,7 @@ another opportunity to release the wrong build.
   recording to a server that is not there. Refused: a Save button under
   each text box, which left a ticked box unsaved until a second click;
   and a toast for each write, which is noise at every pause.
-- **Clean up is one page of its own, beside Home and Recordings.** From
+- **Clean up is one page of its own, beside Home and History.** From
   the top: the on and off switch with the model and its server's host, the
   instruction with its switches and style, the dictionary, and last the
   chat model, server URL and API key, which are set once. With no model
@@ -1341,13 +1256,9 @@ another opportunity to release the wrong build.
   sends. Refused: an always-on-top window that activates on every click,
   a second copy of dictation, and focus steps in the page that needed
   window permissions.
-- **History searches both tabs with the same words.** A person can
-  remember the sentence without remembering whether they saved it.
-  Each tab lists its matches by day, newest first. Only Recordings has
-  audio, bulk actions and retention. Open either kind in `HistoryDetail`
-  beside the list or over it in a narrow window. The list draws 100
-  rows at a time. Home and the pill link to `/recordings?id=…`.
-  `/recordings?kept` opens Saved text.
+- **History lists recordings by day, newest first.** Search filters the
+  list while the open transcript stays readable. The list draws 100 rows
+  at a time. Home and the pill link to `/recordings?id=…`.
 
 ### Cache
 

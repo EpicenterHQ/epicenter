@@ -2,32 +2,30 @@
      or the reason it is missing, and one action that works without opening it. -->
 <script lang="ts">
 	import { IconButton, Row, Spinner } from '@epicenter/ui';
-	import CheckIcon from '@lucide/svelte/icons/check';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import { copies } from '#lib/feedback.ts';
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
-	import { excerpt, type HistoryItem } from '#lib/feed.ts';
-	import { showResult, showUntranscribed } from '#lib/result.ts';
+	import { excerpt } from '#lib/feed.ts';
+	import { type Listed, isBusy, showUntranscribed } from '#lib/result.ts';
 	import ToneIcon from '../../ToneIcon.svelte';
 	import { travelName } from '../RecordingRow.svelte';
 
 	let {
 		item, search, opened, selecting, travel, onopen, ontranscribe,
 	}: {
-		item: HistoryItem;
+		item: Listed;
 		search: string;
 		opened: boolean;
 		selecting: boolean;
 		travel: boolean;
 		onopen: () => void;
-		ontranscribe?: (() => void) | undefined;
+		ontranscribe: () => void;
 	} = $props();
 
-	const recording = $derived('kept' in item ? undefined : item);
-	const busy = $derived(recording?.note ? showResult(recording.note).tone === 'busy' : false);
+	const busy = $derived(item.note && isBusy(item.note));
 	/** What stands in for the words: while it is transcribed, or when it has none. */
-	const instead = $derived(recording && (busy || !item.text) ? showUntranscribed(recording) : undefined);
+	const instead = $derived(busy || !item.text ? showUntranscribed(item) : undefined);
 	const time = $derived(
 		item.at === null ? '' : new Date(item.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }),
 	);
@@ -36,7 +34,7 @@
 <Row
 	value={item.id}
 	data-recording=""
-	tickable={!!recording}
+	tickable
 	current={opened}
 	onclick={onopen}
 	style={travel ? `view-transition-name: ${CSS.escape(travelName(item.id))}` : undefined}
@@ -50,22 +48,19 @@
 			</span>
 		{:else}
 			<span class="text-foreground">
-				{#each excerpt(item.text || 'Empty saved text', search, 160) as part}
+				{#each excerpt(item.text, search, 160) as part}
 					{#if part.hit}<mark class="rounded-sm bg-yellow-500/30 text-inherit">{part.text}</mark>{:else}{part.text}{/if}
 				{/each}
 			</span>
 		{/if}
 	{/snippet}
 	{#snippet end({ tabindex })}
-		{#if 'kept' in item && item.kept.delivery?.kind === 'sent'}
-			<span class="text-muted-foreground" role="img" aria-label={item.kept.delivery.version === item.kept.version ? 'Sent to Epicenter' : 'Earlier version sent'}><CheckIcon class="size-4" /></span>
-		{/if}
 		{#if !selecting && !busy}
 			{#if item.text}
 				<IconButton {tabindex} command={copies.text(item)}><CopyIcon /></IconButton>
 			{:else if instead?.fix}
 				<IconButton {tabindex} label={instead.fix.label} href={instead.fix.href}><SettingsIcon /></IconButton>
-			{:else if recording?.audio}
+			{:else if item.audio}
 				<IconButton {tabindex} label="Transcribe" onclick={ontranscribe}><RotateCwIcon /></IconButton>
 			{/if}
 		{/if}

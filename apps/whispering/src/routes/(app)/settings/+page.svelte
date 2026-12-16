@@ -18,7 +18,6 @@
 	import { showNeed } from '#lib/needs.ts';
 	import { type SectionId, sectionHref, SETTINGS_SECTIONS } from '#lib/settings-sections.ts';
 	import Page from '../Page.svelte';
-	import Epicenter from './Epicenter.svelte';
 	import General from './General.svelte';
 	import Microphone from './Microphone.svelte';
 	import Output from './Output.svelte';
@@ -34,7 +33,6 @@
 		output: Output,
 		storage: Storage,
 		general: General,
-		epicenter: Epicenter,
 	};
 
 	const dictation = getDictation();

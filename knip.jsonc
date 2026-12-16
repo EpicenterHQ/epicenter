@@ -19,17 +19,15 @@
 			]
 		},
 		"apps/whispering": {
-			// Epicenter loads the bundled collection. Bun runs the browser check directly.
-			"entry": ["collection/epicenter.ts", "checks/history-copy.mjs"],
+			// Bun runs the browser check directly.
+			"entry": ["checks/history-copy.mjs"],
 			// The standalone check pins playwright-core in its import.
 			"ignoreIssues": { "checks/history-copy.mjs": ["unlisted"] },
 			// Native tools for inspecting Debian packages and verifying Tauri signatures.
 			"ignoreBinaries": ["dpkg-deb", "minisign"],
 			// Generated from Rust (`src-tauri/src/recordings.rs`): Specta exports a
 			// type as read, as written, and as both, and the app uses the first.
-			"ignore": [
-				"src/lib/bindings.gen.ts"
-			]
+			"ignore": ["src/lib/bindings.gen.ts"]
 		}
 	}
 }

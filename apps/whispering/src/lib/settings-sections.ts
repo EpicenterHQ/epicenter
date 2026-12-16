@@ -11,7 +11,6 @@ export const SETTINGS_SECTIONS = [
 	{ id: 'output', label: 'Output' },
 	{ id: 'storage', label: 'Storage' },
 	{ id: 'general', label: 'General' },
-	{ id: 'epicenter', label: 'Epicenter' },
 ] as const;
 
 export type SectionId = (typeof SETTINGS_SECTIONS)[number]['id'];
