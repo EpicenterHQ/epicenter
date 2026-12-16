@@ -73,7 +73,7 @@
 					{:else if model.downloaded}
 						<Tag>Downloaded</Tag>
 					{:else if model.id === DEFAULT_SETTINGS['transcription.local.model']}
-						<Tag>Recommended</Tag>
+						<Tag>Recommended for English</Tag>
 					{/if}
 				</p>
 				<p class="text-sm text-muted-foreground">

@@ -68,6 +68,7 @@
 	{#if missing}
 		<FirstRun
 			name={missing.name}
+			description={missing.description}
 			sizeBytes={missing.sizeBytes}
 			share={modelDownloads.share(missing.id)}
 			error={downloadError}

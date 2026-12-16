@@ -37,6 +37,8 @@ use crate::shortcuts::Shortcuts;
 
 /// The settings' file in the app's data directory.
 const FILE: &str = "settings.json";
+pub const MULTILINGUAL_MODEL: &str =
+    "handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf";
 
 /// What `settings.json` holds, every key at its value or its default.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
@@ -92,10 +94,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             transcription_provider: Provider::Local,
-            // Parakeet, until another is chosen.
-            transcription_local_model:
-                "handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf"
-                    .to_string(),
+            transcription_local_model: "parakeet-unified-en-0.6b-q8_0".into(),
             transcription_language: String::new(),
             live_preview: true,
             transcription_server_base_url: String::new(),
@@ -164,6 +163,16 @@ impl Settings {
     fn of(held: &Map<String, Value>) -> Self {
         let defaults = defaults();
         let mut read = defaults.clone();
+        // A hand-written file can name a language without choosing a model.
+        // An explicit model always wins, even with a saved server language.
+        if let Some(language) = held.get("transcription.language").and_then(Value::as_str) {
+            if !language.is_empty() && !language.eq_ignore_ascii_case("en") {
+                read.insert(
+                    "transcription.local.model".into(),
+                    MULTILINGUAL_MODEL.into(),
+                );
+            }
+        }
         for (key, value) in held {
             if fits(&defaults, key, value) {
                 read.insert(key.clone(), value.clone());
@@ -189,10 +198,18 @@ impl Settings {
         }
         // Every setting at what the file holds for it, whether or not this
         // version can read that, beside the keys that are no setting.
-        let mut written = defaults;
-        written.extend(held.clone());
+        let settings = Self::of(&held);
+        let mut written = settings.values();
+        written.extend(held);
         write(data, &written)?;
-        Ok(Self::of(&held))
+        Ok(settings)
+    }
+
+    fn values(&self) -> Map<String, Value> {
+        match serde_json::to_value(self) {
+            Ok(Value::Object(values)) => values,
+            _ => Map::new(),
+        }
     }
 
     /// What transcribes a recording, or None when the provider in use is not
@@ -214,10 +231,7 @@ impl Settings {
 
 /// Every key at its default, as the file would hold it.
 fn defaults() -> Map<String, Value> {
-    match serde_json::to_value(Settings::default()) {
-        Ok(Value::Object(defaults)) => defaults,
-        _ => Map::new(),
-    }
+    Settings::default().values()
 }
 
 /// Whether `key` is a setting that can hold `value`: the defaults still
@@ -361,6 +375,24 @@ mod tests {
     fn a_missing_file_reads_as_the_defaults() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(Settings::read(dir.path()).unwrap(), Settings::default());
+    }
+
+    #[test]
+    fn a_language_only_guides_the_first_model_choice() {
+        let english = Settings::parse(r#"{"transcription.language":"en"}"#).unwrap();
+        assert_eq!(
+            english.transcription_local_model,
+            "parakeet-unified-en-0.6b-q8_0"
+        );
+
+        let dir = folder(r#"{"transcription.language":"fr"}"#);
+        let first = Settings::read(dir.path()).unwrap();
+        assert_eq!(first.transcription_local_model, MULTILINGUAL_MODEL);
+        Settings::update(dir.path(), change(json!({"output.sounds":true}))).unwrap();
+        let saved =
+            Settings::update(dir.path(), change(json!({"transcription.language":"en"}))).unwrap();
+        assert_eq!(saved.transcription_local_model, MULTILINGUAL_MODEL);
+        assert_eq!(Settings::read(dir.path()).unwrap(), saved);
     }
 
     #[test]

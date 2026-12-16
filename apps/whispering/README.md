@@ -54,17 +54,17 @@ On Windows the client exits with code 2 because the app has no listener.
 
 ## Choosing a local model
 
-On first run, download the selected model from Home to start dictating.
-In **Settings → Transcription → This computer**, choose **Download** to
-install another model and **Use** to switch to it. Parakeet TDT v3
-is the multilingual default. Two models can show words while you speak.
+Home offers [Parakeet Unified](https://huggingface.co/handy-computer/parakeet-unified-en-0.6b-gguf)
+for English dictation (731 MB). It shows words while you speak. If you
+already chose a model, Whispering keeps using it.
 
-- [Nemotron Unified](https://huggingface.co/handy-computer/nemotron-labs-unified-asr-0.6b-gguf)
-  detects the language automatically across 25 languages (740 MB).
-- [Parakeet Unified](https://huggingface.co/handy-computer/parakeet-unified-en-0.6b-gguf)
-  supports English (731 MB).
+For other languages, open **Settings → Transcription → This computer**
+before downloading. Choose **Download**, then **Use** for the model you want.
+Parakeet TDT v3 (485 MB) detects the language and transcribes when you stop.
+[Nemotron Unified](https://huggingface.co/handy-computer/nemotron-labs-unified-asr-0.6b-gguf)
+detects 25 languages and offers a live preview (740 MB).
 
-With either model, **Live transcription** shows the last few lines above the
+With either Unified model, **Live transcription** shows the last few lines above the
 recording controls. Lighter words can change as you speak. Turn it off in
 **Settings → Transcription** to keep words off screen. The choice applies
 to the next recording.
@@ -591,6 +591,11 @@ another opportunity to release the wrong build.
   option. A hint can improve spelling without guaranteeing it. Refused: a server as
   the only way, which left a new install doing nothing until an address
   and a key were typed in.
+- **Start with Parakeet Unified for English.** It shows words while the
+  person speaks and finishes short recordings about as quickly as TDT.
+  TDT is smaller and multilingual but has no live preview. When the file
+  names a non-English language without a model, start with TDT. A saved
+  model always wins, even if the person later changes a server's language.
 - **The first on-device recording after installing or updating Whispering
   lands seconds late on macOS.** macOS compiles the Metal shaders that
   transcribe.cpp ships as source. Later recordings are fast because macOS
@@ -930,8 +935,8 @@ another opportunity to release the wrong build.
   cancel, which every reader of the shortcuts then had to ask about.
 - **The language dictated in is one setting, sent to whatever takes it.**
   Settings shows the language picker for Whisper models and servers.
-  Parakeet TDT detects the language and Unified accepts only English.
-  Switching to either hides the picker and leaves `transcription.language`
+  Parakeet TDT and Nemotron Unified detect the language. Parakeet Unified
+  accepts only English. All three hide the picker and leave `transcription.language`
   intact so switching back restores the previous choice.
 - **One shortcut starts a recording and stops it, and a key coming up
   means nothing.** `settings.json` names its chord (`shortcut.toggle`).
