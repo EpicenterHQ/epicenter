@@ -52,6 +52,7 @@ try {
 		window.__TAURI_INTERNALS__ = {
 			invoke: async (name, args) => {
 				window.calls.push(name);
+				if (name === 'recording_reveal') window.revealed = args;
 				if (name === 'settings_update') {
 					answers.settings_read = { ...answers.settings_read, ...args.change };
 					return answers.settings_read;
@@ -82,6 +83,16 @@ try {
 	const reader = page.getByRole('complementary', { name: 'Recording' });
 	await page.goto('https://app.test/recordings?id=a');
 	await reader.getByText('Open transcript').waitFor();
+	await reader.getByRole('button', { name: 'Recording actions' }).click();
+	const reveal = page
+		.getByRole('list', { name: 'Recording actions' })
+		.getByText(/^Show in (Finder|folder)$/);
+	await reveal.click();
+	await reveal.waitFor({ state: 'hidden' });
+	assert.deepEqual(await page.evaluate(() => window.revealed), {
+		id: 'a',
+		hasTranscript: true,
+	});
 	const original = reader.getByText('Um, save this part only.');
 	const selectOriginal = () =>
 		original.evaluate((node) => {
@@ -96,6 +107,7 @@ try {
 	for (const name of [
 		/Play open recording/,
 		/Transcribe open recording again/,
+		/Show in (Finder|folder)/,
 		/Delete open recording/,
 		/Copy selection/,
 		/Copy latest/,

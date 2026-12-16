@@ -3,7 +3,7 @@
 	import MoreActions from './MoreActions.svelte';
 	import { selectedPassage } from '#lib/selection.ts';
 	import CopyIcon from '@lucide/svelte/icons/copy';
-	import { copies } from '#lib/feedback.ts';
+	import { copies, revealRecording } from '#lib/feedback.ts';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import PauseIcon from '@lucide/svelte/icons/pause';
 	import PlayIcon from '@lucide/svelte/icons/play';
@@ -69,8 +69,9 @@
 	const more = $derived.by(() => {
 		const source = item;
 		const remove = { label: 'Delete recording…', run: () => ondelete(source), danger: true };
-		if (!source.audio || !hasTranscript(source)) return [remove];
-		return [{ label: 'Transcribe again…', run: () => ontranscribe(source), disabled: busy }, remove];
+		const reveal = { ...revealRecording(source), disabled: busy };
+		if (!source.audio || !hasTranscript(source)) return [reveal, remove];
+		return [{ label: 'Transcribe again…', run: () => ontranscribe(source), disabled: busy }, reveal, remove];
 	});
 </script>
 

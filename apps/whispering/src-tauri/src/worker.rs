@@ -248,6 +248,33 @@ impl Folder {
         dir.join(format!("{id}.webm"))
     }
 
+    /// Only reveal settled files. A retry can move audio into working/
+    /// or the user can remove a file after History last saw the pair.
+    fn reveal_path(&self, id: &str, has_transcript: bool) -> Result<PathBuf, String> {
+        if !recordings::is_id(id) {
+            return Err(format!("{id:?} is not a recording"));
+        }
+        if self.busy(id) {
+            return Err(BUSY.to_string());
+        }
+        let note = self.recordings.join(format!("{id}.md"));
+        let audio = Self::audio(&self.recordings, id);
+        let paths = if has_transcript {
+            [note, audio]
+        } else {
+            [audio, note]
+        };
+        for path in paths {
+            match path.symlink_metadata() {
+                Ok(meta) if meta.is_file() => return Ok(path),
+                Ok(_) => continue,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) => return Err(format!("Could not locate the recording: {error}")),
+            }
+        }
+        Err("The recording’s files could not be found.".into())
+    }
+
     /// Whether the worker has the recording `id`: its audio is in
     /// `working/`, handed over or taken back.
     fn busy(&self, id: &str) -> bool {
@@ -1042,6 +1069,21 @@ pub async fn recording_copy_latest<R: Runtime>(
     app.clipboard()
         .write_text(text)
         .map_err(|error| error.to_string())
+}
+
+/// Select the recording's transcript or audio in the system file manager.
+#[tauri::command]
+#[specta::specta]
+pub async fn recording_reveal(
+    worker: State<'_, Worker>,
+    id: String,
+    has_transcript: bool,
+) -> Result<(), String> {
+    on_folder(&worker, move |folder| {
+        let path = folder.reveal_path(&id, has_transcript)?;
+        tauri_plugin_opener::reveal_item_in_dir(path).map_err(|error| error.to_string())
+    })
+    .await
 }
 
 /// Delete the recording `id`, note and audio.
@@ -2291,6 +2333,25 @@ pub(crate) mod tests {
                 matches!(note, Recording::Copied { original: Some(raw), .. } if raw == "alpha original")
             );
         }
+    }
+
+    #[test]
+    fn reveal_prefers_words_then_audio_and_stays_in_recordings() {
+        let world = world();
+        let reveal = |id, words| world.folder.reveal_path(id, words);
+        let audio = world.recordings().join("a.webm");
+        let note = world.recordings().join("a.md");
+        assert!(reveal("../settings", true).is_err());
+        assert!(reveal("a", true).is_err());
+        std::fs::write(&audio, "audio").unwrap();
+        assert_eq!(reveal("a", true).unwrap(), audio);
+        std::fs::write(&note, "words").unwrap();
+        assert_eq!(reveal("a", true).unwrap(), note);
+        assert_eq!(reveal("a", false).unwrap(), audio);
+        std::fs::rename(&audio, world.working().join("a.webm")).unwrap();
+        assert_eq!(reveal("a", true).unwrap_err(), BUSY);
+        std::fs::remove_file(world.working().join("a.webm")).unwrap();
+        assert_eq!(reveal("a", false).unwrap(), note);
     }
 
     #[test]

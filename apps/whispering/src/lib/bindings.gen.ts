@@ -29,6 +29,8 @@ export const commands = {
 	 *  was.
 	 */
 	recordingTranscribe: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_transcribe", { id }, options)),
+	/**  Select the recording's transcript or audio in the system file manager. */
+	recordingReveal: (id: string, hasTranscript: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_reveal", { id, hasTranscript }, options)),
 	/**  Delete the recording `id`, note and audio. */
 	recordingDelete: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_delete", { id }, options)),
 	/**

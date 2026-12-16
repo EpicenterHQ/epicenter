@@ -160,7 +160,12 @@ Whispering keeps server API keys in the system credential store
 ## History
 
 Search your transcripts in **History**. Open a recording to play it,
-transcribe it again or copy its words. Select a passage in the transcript
+transcribe it again or copy its words. In the **…** menu, choose
+**Show in Finder** on Mac or **Show in folder** on Windows and Linux.
+This selects the Markdown transcript, or the audio if there are no words.
+You can also find this command in the palette while the recording is open.
+
+Select a passage in the transcript
 or **Before cleanup** to copy just that part. In the command palette
 (⌘K or Ctrl+K), **Copy latest** always checks the newest recording,
 even when an older transcript is open. If the newest recording is still
@@ -1056,7 +1061,10 @@ another opportunity to release the wrong build.
   files through `text_file_read`, `text_file_write` and
   `text_file_delete`, which take one of the two names and no path. No
   command takes a path in the folder, so there is none to check: the size
-  on the Storage page is `recordings_size`, which takes nothing. A save
+  on the Storage page is `recordings_size`, which takes nothing.
+  `recording_reveal` takes an ID and whether the row has words. Rust
+  chooses the matching file in `recordings/`, falling back to the other
+  file if one has gone. The worker keeps `working/` private. A save
   goes to a temporary file, is flushed to the disk and renamed over the
   old one, as a note's and the settings' are (`files::replace`). The file
   system plugin is not installed. Refused: the page writing files through

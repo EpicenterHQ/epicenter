@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { type Command, Button, runCommand, Input, List, ListLabel, Spinner, State, confirm, useKeyboard } from '@epicenter/ui';
-	import { copies, toastOnError } from '#lib/feedback.ts';
+	import { copies, revealRecording, toastOnError } from '#lib/feedback.ts';
 	import ClipboardIcon from '@lucide/svelte/icons/clipboard';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
@@ -106,7 +106,7 @@
 			items.push({ id: 'play', label: playing ? 'Pause open recording' : 'Play open recording', run: () => play(item.id) },
 				{ id: 'transcribe', label: hasTranscript(item) ? 'Transcribe open recording again' : 'Transcribe open recording', run: () => transcribe([item]) });
 		}
-		items.push({ id: 'delete', label: 'Delete open recording', run: () => remove([item]) });
+		items.push(revealRecording(item), { id: 'delete', label: 'Delete open recording', run: () => remove([item]) });
 		return items;
 	});
 	const wide = $derived(width >= PANEL_FROM);
@@ -313,7 +313,7 @@
 		}
 	}
 
-	async function showInFinder() {
+	async function openFolder() {
 		const { error } = await commands.filesReveal();
 		if (error !== null) toast.error('Could not open the folder', { description: error });
 	}
@@ -359,7 +359,7 @@
 						scroller?.scrollTo({ top: 0 });
 					}}
 				/>
-				<Button aria-label="Open Whispering folder" class="ms-auto" onclick={showInFinder}><FolderOpenIcon /> Open folder</Button>
+				<Button aria-label="Open Whispering folder" class="ms-auto" onclick={openFolder}><FolderOpenIcon /> Open folder</Button>
 				{#if found.length}
 					<Button aria-label="Select recordings" onclick={startSelecting}>Select</Button>
 				{/if}
