@@ -20,7 +20,7 @@ with it.
 | `Checkbox`, `RadioGroup`, `Switch` | Things you turn on. `tick` is a hollow with a rim that fills with `--primary`. `<RadioGroup label="Project" options={…} bind:value />` draws each option as the radio and its words, with an optional `description` under them; `row` sets them side by side. `<Checkbox label="…" description="…" bind:checked />` is the box and its words drawn the same way; without `label` it is the bare box a row's `start` holds |
 | `ListHeader` | Tools above a List. Put a checkbox in the optional `start` snippet and search or actions in the body. Use it alone or as the contents of `Head`’s `under` snippet. |
 | `List`, `Row`, `ListLabel` | Things to pick from. `<List label="Notes" variant="default \| grouped \| nav \| table" bind:cursor bind:ticked more={…}>` holds `Row`s and `ListLabel` headings. `variant="grouped"` puts a surface behind each section with a shared action column. `variant="nav"` is the small-text navigation/menu list (36px in Personal, 32px in Product); `variant="table"` is the 1-line columnar triage list with hairlines (accepting `narrow="under" \| "wrap"`). A `Row` has five places: `start`, title (children), `corner`, `detail`, and `end` (handed `{ tabindex }`). `current`, cursor, ticked, unread and `done` are built in. `ticking.ts` is the rule for x, shift-click and Escape |
-| `Thread`, `Message`, `Gist` | Conversations read in chronological order (oldest at top, pinned to newest at bottom): `<Thread label="Messages" older={…} top={…}>` holds `<Message variant="received \| sent \| prose" who when images status above below>`. `Gist` is the summary line at the top of a thread |
+| `Thread`, `Message`, `Gist` | Conversations read in chronological order (oldest at top, long prose opens at its start): `<Thread label="Messages" older={…} top={…}>` holds `<Message variant="received \| sent \| prose" who when images status above below>`. `Gist` is the summary line at the top of a thread |
 | `Feed`, `Post` | Top-down feeds separated by hairlines: `<Feed label="Timeline" more={…} bind:cursor>` holds `<Post value who sub when avatar href images above below>`, sharing the roving keyboard cursor (`cursor.svelte.ts`) with `List` |
 | `Page` | One thing, opened: `<Page title meta back backLabel facts={[['Budget', '$500']]}>` with a `lede` snippet and the body as children |
 | `Head` | The strip across the top of a pane: `<Head back backLabel title meta about>` with `start`, `end` and `under` snippets. Back in words (`backLabel`, defaulting to `"Back"`) or the menu button, a title with its line under it, buttons at the end, then an optional full-width row such as a search box. A pane has a Head or a Page title, never both |
@@ -368,7 +368,11 @@ package under the [release rules](../core/README.md#releases).
   tool disappears. The primary button ignores held Enter so changing
   its job from Record to Stop cannot immediately press Stop.
 
-- **Thread owns the reader's place.** `thread.reveal(element)` scrolls
+- **Thread owns the reader's place.** Automatic scrolling stops at the
+  start of the newest prose message so the reader can start reading while
+  it grows. Following the last line would push the opening offscreen.
+  Bubbles and pending requests still follow the bottom. An explicit
+  `followLatest()` follows the end of the current message. `thread.reveal(element)` scrolls
   only that thread. Pass `{ fromTop: true }` to include the introduction
   or `{ ifLast: true }` to follow the end when another item comes after
   the target. `thread.followLatest()` resumes following. The private

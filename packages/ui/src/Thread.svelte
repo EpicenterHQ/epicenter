@@ -3,9 +3,10 @@
 	Each message is a `Message`; other things, such as an approval request or status line,
 	may sit between messages.
 
-	The thread is its own scroll area and stays pinned to the newest message unless you have
-	scrolled up. `older` is the button at the top that loads earlier messages, holding your
-	scroll position while they arrive. `top` is a line above everything, such as a `Gist`.
+	Thread follows new messages until you scroll up. For prose it stops at the first line
+	so a long reply can grow below the viewport. `older` is the button at the top that loads
+	earlier messages, holding your scroll position while they arrive.
+	`top` is a line above everything, such as a `Gist`.
 -->
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
