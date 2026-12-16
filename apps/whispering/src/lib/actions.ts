@@ -33,8 +33,8 @@ export function recordingCommands(
 	return {};
 }
 
-function ready(item: Listed) {
-	return !!item.text && !(item.note && isBusy(item.note));
+function ready(item: Listed, words = item.text) {
+	return !!words && !(item.note && isBusy(item.note));
 }
 
 /** A row copies its own words. Only Copy latest asks Rust which recording is newest. */
@@ -43,20 +43,17 @@ export function copyCommands(
 	latest: () => void,
 ) {
 	return {
-		latest(recording: Listed | undefined) {
-			return {
-				id: 'copy-latest',
-				label: 'Copy latest transcript to clipboard',
-				disabled: !recording || !ready(recording),
-				run: latest,
-			};
+		latest: {
+			id: 'copy-latest',
+			label: 'Copy latest transcript to clipboard',
+			run: latest,
 		},
 		text(item: Listed, selection = '') {
 			const words = selection || item.text;
 			return {
 				id: (selection ? 'copy-selection:' : 'copy:') + item.id,
 				label: selection ? 'Copy selection' : 'Copy transcript',
-				disabled: !ready(item),
+				disabled: !ready(item, words),
 				run: () => write(words, selection ? 'Selection' : 'Transcript'),
 			};
 		},
@@ -71,7 +68,7 @@ export function copyCommands(
 			};
 		},
 		selected(recordings: Listed[]) {
-			const targets = recordings.filter(ready);
+			const targets = recordings.filter((item) => ready(item));
 			const count = targets.length;
 			const total = recordings.length;
 			const amount = count === total ? count : `${count} of ${total}`;

@@ -417,9 +417,9 @@ original?: string | null; problem?: Problem | null; reason?: string | null } |
 /**  The transcriber's own words, when the text is no longer those. */
 original?: string | null; problem?: Problem | null; reason?: string | null } |
 /**  The audio is kept and there was nothing to deliver, with no step broken. */
-{ status: "kept"; durationMs: number; problem: Problem; reason?: string | null } |
+{ status: "kept"; durationMs: number; original?: string | null; problem: Problem; reason?: string | null } |
 /**  A step failed, and the text did not reach the person. */
-{ status: "failed"; durationMs: number; problem: Problem; reason: string };
+{ status: "failed"; durationMs: number; original?: string | null; problem: Problem; reason: string };
 
 /**
  *  A note's front matter: what became of the recording, by `status`.
@@ -438,9 +438,9 @@ original?: string; problem?: Problem; reason?: string } |
 /**  The transcriber's own words, when the text is no longer those. */
 original?: string; problem?: Problem; reason?: string } |
 /**  The audio is kept and there was nothing to deliver, with no step broken. */
-{ status: "kept"; durationMs: number; problem: Problem; reason?: string } |
+{ status: "kept"; durationMs: number; original?: string; problem: Problem; reason?: string } |
 /**  A step failed, and the text did not reach the person. */
-{ status: "failed"; durationMs: number; problem: Problem; reason: string };
+{ status: "failed"; durationMs: number; original?: string; problem: Problem; reason: string };
 
 /**  What `settings.json` holds, every key at its value or its default. */
 export type Settings = Settings_Serialize | Settings_Deserialize;

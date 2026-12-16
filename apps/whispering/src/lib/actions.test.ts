@@ -39,7 +39,7 @@ test('only Copy latest resolves the newest recording when pressed', () => {
 		(text) => written.push(text),
 		() => written.push(newest.text),
 	);
-	const latest = copy.latest(first);
+	const latest = copy.latest;
 	const row = copy.text(first);
 	const original = copy.original(first);
 	newest = second;
@@ -64,9 +64,8 @@ test('copy excludes unavailable words and keeps checked transcripts in displayed
 		note: { status: 'transcribing', durationMs: 123 },
 	};
 	const empty = { ...second, id: 'd', text: '' };
-	expect(copy.latest(undefined).disabled).toBe(true);
-	expect(copy.latest(waiting).disabled).toBe(true);
-	expect(copy.latest(empty).disabled).toBe(true);
+	expect(copy.text(waiting, 'stale').disabled).toBe(true);
+	expect(copy.text(empty).disabled).toBe(true);
 	expect(copy.selected([empty, waiting]).disabled).toBe(true);
 	const selected = copy.selected([second, empty, waiting, first]);
 	expect(copy.selected([first]).label).toBe('Copy 1 transcript');
@@ -84,6 +83,9 @@ test('an empty edited transcript still has its own copyable original', () => {
 	);
 	const edited = { ...first, text: '' };
 	expect(copy.text(edited).disabled).toBe(true);
+	const selection = copy.text(edited, 'ell');
+	expect(selection.disabled).toBe(false);
+	selection.run();
 	copy.original(edited)?.run();
-	expect(written).toEqual(['hello']);
+	expect(written).toEqual(['ell', 'hello']);
 });

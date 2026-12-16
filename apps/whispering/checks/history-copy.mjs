@@ -26,21 +26,43 @@ try {
 			durationMs: 1000,
 			original: 'Um, save this part only.',
 		};
+		const models = ['TDT', 'Whisper', 'Unified'].map((id) => ({
+			id,
+			name: id,
+			sizeBytes: 730_000_000,
+			streaming: id === 'Unified',
+			downloaded: id !== 'Unified',
+		}));
 		const answers = {
+			'plugin:epicenter-transcription|list_models': models,
 			recordings_list: [
+				{ id: 'c', at: 500, audio: true, note, text: '' },
 				{ id: 'b', at: 1000, audio: true, note, text: 'Checked transcript' },
 				{ id: 'a', at: 2000, audio: true, note, text: 'Open transcript' },
 			],
-			settings_read: {},
+			settings_read: {
+				'transcription.local.model': 'TDT',
+				'transcription.livePreview': true,
+			},
 			needs_list: [],
 			microphone_read: { kind: 'idle' },
 			'plugin:event|listen': 1,
 		};
 		window.isTauri = true;
 		window.__TAURI_INTERNALS__ = {
-			invoke: async (name) => {
+			invoke: async (name, args) => {
 				window.calls.push(name);
-				return answers[name] ?? null;
+				if (name === 'settings_update') {
+					answers.settings_read = { ...answers.settings_read, ...args.change };
+					return answers.settings_read;
+				}
+				if (name === 'plugin:epicenter-transcription|download_model') {
+					await new Promise((resolve) => {
+						window.finishDownload = resolve;
+					});
+					models.find((model) => model.id === args.modelId).downloaded = true;
+				}
+				return structuredClone(answers[name] ?? null);
 			},
 			transformCallback: () => 1,
 			convertFileSrc: () => '',
@@ -60,13 +82,14 @@ try {
 	const reader = page.getByRole('complementary', { name: 'Recording' });
 	await page.goto('https://app.test/recordings?id=a');
 	await reader.getByText('Open transcript').waitFor();
-	await reader.getByText('Um, save this part only.').evaluate((node) => {
-		const range = document.createRange();
-		range.setStart(node.firstChild, 4);
-		range.setEnd(node.firstChild, 18);
-		window.getSelection().removeAllRanges();
-		window.getSelection().addRange(range);
-	});
+	const original = reader.getByText('Um, save this part only.');
+	const selectOriginal = () =>
+		original.evaluate((node) => {
+			window
+				.getSelection()
+				.setBaseAndExtent(node.firstChild, 4, node.firstChild, 18);
+		});
+	await selectOriginal();
 	await reader.getByRole('button', { name: 'Copy selection' }).waitFor();
 	await page.keyboard.press('ControlOrMeta+k');
 	const palette = page.getByRole('dialog');
@@ -108,6 +131,50 @@ try {
 		);
 	assert.deepEqual(await legacyCalls(), []);
 
+	// A selection across the player copies only words, even with native Copy.
+	await page.goto('https://app.test/recordings?id=a');
+	await original.waitFor();
+	await reader.evaluate((node) => {
+		const [text, raw] = node.querySelectorAll('p.select-text');
+		window
+			.getSelection()
+			.setBaseAndExtent(text.firstChild, 5, raw.firstChild, 7);
+		window.addEventListener(
+			'copy',
+			(event) => {
+				window.copied = event.clipboardData.getData('text/plain');
+				event.preventDefault();
+			},
+			{ once: true },
+		);
+	});
+	await page.keyboard.press('ControlOrMeta+c');
+	assert.equal(
+		await page.evaluate(() => window.copied),
+		'transcript\n\nUm, sav',
+	);
+
+	// An edited note may have only its original left.
+	await page.goto('https://app.test/recordings?id=c');
+	await selectOriginal();
+	await reader.getByRole('button', { name: 'Copy selection' }).click();
+	assert.deepEqual(await page.evaluate(() => window.writes), [
+		'save this part',
+	]);
+	await selectOriginal();
+	await page.keyboard.press('ControlOrMeta+k');
+	await palette.getByRole('button', { name: /Copy selection/ }).click();
+	assert.deepEqual(await page.evaluate(() => window.writes), [
+		'save this part',
+		'save this part',
+	]);
+	await reader.getByRole('button', { name: 'Recording actions' }).click();
+	await page.getByText('Transcribe again…', { exact: true }).click();
+	await page.getByText('Transcribe this recording again?').waitFor();
+	assert.ok(
+		await page.evaluate(() => !window.calls.includes('recording_transcribe')),
+	);
+
 	await page.goto('https://app.test/recordings?kept');
 	await page.getByText('Checked transcript', { exact: true }).waitFor();
 	assert.equal(await page.getByText(/Saved text|Send a copy/i).count(), 0);
@@ -125,6 +192,42 @@ try {
 	await nav.getByRole('link', { name: 'Storage' }).waitFor();
 	assert.equal(await nav.getByRole('link', { name: 'Epicenter' }).count(), 0);
 	assert.deepEqual(await legacyCalls(), []);
+	await page
+		.getByText('Whispering keeps audio and transcripts until you delete them.')
+		.waitFor();
+
+	// While Unified downloads, choose a different installed model.
+	await page.setViewportSize({ width: 1160, height: 820 });
+	await page.goto('https://app.test/settings#transcription');
+	await page.getByRole('button', { name: /Download ·/ }).click();
+	await page.waitForFunction(() => !!window.finishDownload);
+	const use = page.getByRole('button', { name: 'Use', exact: true });
+	await use.click();
+	await page.waitForFunction(() => window.calls.includes('settings_update'));
+	await page.evaluate(() => window.finishDownload());
+	await use.nth(1).waitFor();
+	assert.equal(
+		await page.evaluate(
+			() => window.calls.filter((n) => n === 'settings_update').length,
+		),
+		1,
+	);
+	assert.equal(await page.locator('#live-preview').count(), 0);
+	await use.nth(1).click();
+	await page.locator('#live-preview').waitFor();
+
+	// The palette must not subscribe to History to offer Copy latest.
+	await page.goto('https://app.test/cleanup');
+	await page.getByRole('textbox', { name: 'Dictionary' }).fill('Epicenter');
+	await page.waitForFunction(() => window.calls.includes('text_file_write'));
+	await page.keyboard.press('ControlOrMeta+k');
+	await palette.getByRole('button', { name: /Copy latest/ }).click();
+	await page.waitForFunction(() =>
+		window.calls.includes('recording_copy_latest'),
+	);
+	assert.ok(
+		await page.evaluate(() => !window.calls.includes('recordings_list')),
+	);
 } finally {
 	await browser.close();
 }

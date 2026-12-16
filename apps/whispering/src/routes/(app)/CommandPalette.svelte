@@ -4,8 +4,6 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { copies } from '#lib/feedback.ts';
-	import { createQuery } from '@tanstack/svelte-query';
-	import { recordingsQueries } from '#lib/queries.ts';
 	import { commands as native } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { sectionHref, SETTINGS_SECTIONS } from '#lib/settings-sections.ts';
@@ -27,13 +25,12 @@
 		onopening?: () => void;
 	} = $props();
 
-	const list = createQuery(() => recordingsQueries.list());
 	const dictation = getDictation();
 	const microphone = $derived(dictation.microphone());
 	const kind = $derived(microphone.kind);
 	const id = $derived(microphone.kind === 'listening' ? microphone.id : undefined);
 	const recorder = $derived(recordingCommands(microphone, native.microphonePress));
-	const commands = $derived([...local, ...Object.values(recorder), copies.latest(list.data?.at(-1))]);
+	const commands = $derived([...local, ...Object.values(recorder), copies.latest]);
 
 	let open = $state(false);
 	useKeyboard({ 'mod+k': () => {

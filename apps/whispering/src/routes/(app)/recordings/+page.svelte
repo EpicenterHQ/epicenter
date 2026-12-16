@@ -16,7 +16,7 @@
 	import { commands } from '#lib/bindings.gen.ts';
 	import { groupByDay, matches } from '#lib/feed.ts';
 	import { queryClient, recordingsMutations, recordingsQueries } from '#lib/queries.ts';
-	import { isBusy, type Listed } from '#lib/result.ts';
+	import { hasTranscript, isBusy, type Listed } from '#lib/result.ts';
 	import CommandPalette from '../CommandPalette.svelte';
 	import PageHeader from '../PageHeader.svelte';
 	import ListRow from './ListRow.svelte';
@@ -84,7 +84,7 @@
 			const playable = audio;
 			items.push(checkedCopy);
 			if (playable.length) items.push({
-				id: 'transcribe', label: 'Transcribe ' + label(playable.length) + (playable.some(r => r.text) ? ' again' : ''),
+				id: 'transcribe', label: 'Transcribe ' + label(playable.length) + (playable.some(hasTranscript) ? ' again' : ''),
 				run: () => transcribe(playable),
 			});
 			items.push({ id: 'delete', label: 'Delete ' + label(selected.length), run: () => remove(selected) });
@@ -104,7 +104,7 @@
 		if (item.audio) {
 			const playing = playingId === item.id && !paused;
 			items.push({ id: 'play', label: playing ? 'Pause open recording' : 'Play open recording', run: () => play(item.id) },
-				{ id: 'transcribe', label: item.text ? 'Transcribe open recording again' : 'Transcribe open recording', run: () => transcribe([item]) });
+				{ id: 'transcribe', label: hasTranscript(item) ? 'Transcribe open recording again' : 'Transcribe open recording', run: () => transcribe([item]) });
 		}
 		items.push({ id: 'delete', label: 'Delete open recording', run: () => remove([item]) });
 		return items;
@@ -251,11 +251,11 @@
 				if (asked.error) toastOnError(asked, 'Could not transcribe the recording again');
 			}
 		};
-		if (!targets.some((r) => r.text)) return void go();
+		if (!targets.some(hasTranscript)) return void go();
 		const one = targets.length === 1;
 		const yes = await confirm({
 			title: one ? 'Transcribe this recording again?' : `Transcribe ${targets.length} recordings again?`,
-			description: `The new transcript replaces the text ${one ? 'here' : 'of each'}, including any edits.`,
+			description: 'A new transcript replaces the existing text, including any edits and the original before cleanup.',
 			confirm: 'Transcribe again',
 		});
 		if (yes) await go();

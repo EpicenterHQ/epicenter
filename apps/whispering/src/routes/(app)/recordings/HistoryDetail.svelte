@@ -9,7 +9,7 @@
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { dayLabel, formatDuration } from '#lib/feed.ts';
-	import { type Listed, isBusy, showUntranscribed } from '#lib/result.ts';
+	import { type Listed, hasTranscript, isBusy, showUntranscribed } from '#lib/result.ts';
 	import ToneIcon from '../../ToneIcon.svelte';
 
 	let {
@@ -55,15 +55,26 @@
 		return selection;
 	}
 
+	// Native Copy (including the Edit menu) otherwise includes player times
+	// and the Before cleanup heading when a selection spans both paragraphs.
+	function copyPassage(event: ClipboardEvent) {
+		if (event.defaultPrevented || !event.clipboardData) return;
+		if (event.target instanceof Element && event.target.closest('input, textarea, [contenteditable]')) return;
+		const words = readSelection();
+		if (!words) return;
+		event.clipboardData.setData('text/plain', words);
+		event.preventDefault();
+	}
+
 	const more = $derived.by(() => {
 		const source = item;
 		const remove = { label: 'Delete recording…', run: () => ondelete(source), danger: true };
-		if (!source.audio || !source.text) return [remove];
+		if (!source.audio || !hasTranscript(source)) return [remove];
 		return [{ label: 'Transcribe again…', run: () => ontranscribe(source), disabled: busy }, remove];
 	});
 </script>
 
-<svelte:document onselectionchange={readSelection} />
+<svelte:document onselectionchange={readSelection} oncopy={copyPassage} />
 
 <aside aria-label="Recording" class={cn('flex min-h-0 flex-col bg-background', className)}>
 	{#if full}
@@ -89,7 +100,7 @@
 					<!-- A result with no reason of its own (no speech, no note) still says what to do. -->
 					{#if instead.detail}
 						<p class="text-muted-foreground">{instead.detail}</p>
-					{:else if item.audio && instead.tone !== 'busy'}
+					{:else if item.audio && !item.note?.original && instead.tone !== 'busy'}
 						<p class="text-muted-foreground">Nothing was transcribed. Play it to check.</p>
 					{/if}
 					{#if instead.fix}
@@ -131,12 +142,12 @@
 
 {#snippet actions(className: string)}
 	<div class={cn('flex flex-wrap gap-2', className)}>
-		{#if item.text && !busy}
+		{#if (selection || item.text) && !busy}
 			<Button onmousedown={(event) => event.preventDefault()} command={copies.text(item, selection)}>
 				<CopyIcon /> {selection ? 'Copy selection' : 'Copy'}
 			</Button>
 		{/if}
-		{#if item.audio && !item.text}
+		{#if item.audio && !hasTranscript(item)}
 			<Button disabled={busy} onclick={() => ontranscribe(item)}>Transcribe</Button>
 		{/if}
 		<MoreActions label="Recording actions" actions={more} />

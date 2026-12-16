@@ -72,8 +72,6 @@ struct CatalogEntry {
     supports_language: bool,
     /// Offer a preview before loading. The loaded model must confirm this.
     streaming: bool,
-    /// The single model the picker builds its first-run default around.
-    recommended: bool,
 }
 
 /// The curated GGUF catalog. Hand-seeded from the `handy-computer` Hugging Face
@@ -95,7 +93,6 @@ static CATALOG: &[CatalogEntry] = &[
         size_bytes: 46_000_000,
         supports_language: true,
         streaming: false,
-        recommended: false,
     },
     CatalogEntry {
         id: "handy-computer/whisper-small-gguf@main/whisper-small-Q4_K_M.gguf",
@@ -110,7 +107,6 @@ static CATALOG: &[CatalogEntry] = &[
         size_bytes: 172_000_000,
         supports_language: true,
         streaming: false,
-        recommended: true,
     },
     CatalogEntry {
         id: "handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf",
@@ -125,7 +121,6 @@ static CATALOG: &[CatalogEntry] = &[
         size_bytes: 485_000_000,
         supports_language: false,
         streaming: false,
-        recommended: false,
     },
     CatalogEntry {
         id: "parakeet-unified-en-0.6b-q8_0",
@@ -140,7 +135,6 @@ static CATALOG: &[CatalogEntry] = &[
         size_bytes: 731_357_568,
         supports_language: false,
         streaming: true,
-        recommended: false,
     },
 ];
 
@@ -276,7 +270,6 @@ pub struct ModelInfo {
     pub size_bytes: u64,
     pub supports_language: bool,
     pub streaming: bool,
-    pub recommended: bool,
     pub downloaded: bool,
 }
 
@@ -316,7 +309,6 @@ pub fn list_models() -> Vec<ModelInfo> {
             size_bytes: entry.size_bytes,
             supports_language: entry.supports_language,
             streaming: entry.streaming,
-            recommended: entry.recommended,
             downloaded: entry.cached_path().is_some(),
         })
         .collect()

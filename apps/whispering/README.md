@@ -46,8 +46,9 @@ is not built.
 
 ## Choosing a local model
 
+On first run, download the selected model from Home to start dictating.
 In **Settings → Transcription → This computer**, choose **Download** to
-install and use a model, or **Use** if it is already on disk. Parakeet TDT v3
+install another model and **Use** to switch to it. Parakeet TDT v3
 is the multilingual default. [Parakeet Unified 0.6B](https://huggingface.co/handy-computer/parakeet-unified-en-0.6b-gguf)
 is an optional English-only model (731 MB).
 
@@ -105,18 +106,18 @@ Remind me to send the invoice before Friday.
 | --- | --- | --- |
 | `pasted` | was pasted where you were typing | `NotCleaned`, or the microphone's |
 | `copied` | reached the clipboard | `NotPasted`, `NotCleaned`, or the microphone's |
-| `kept` | was never made; the audio is kept | always one: `NoSpeech`, `NoTranscriber`, or the microphone's |
+| `kept` | no new text was made | always one: `NoSpeech`, `NoTranscriber`, or the microphone's |
 | `failed` | did not reach you | always one: `NotTranscribed`, `NoKey`, `NoModel`, `NotCopied` |
 
 The microphone's problems say it ended the recording on its own:
 `MicrophoneDisconnected`, `MicrophoneAccessOff`, `MicrophoneStopped` and
 `DiskFull`.
 
-`durationMs` is how long the audio plays. `original` is what the
-transcription server wrote, on a `pasted` or `copied` note whose text is no
-longer those words. `problem` is Whispering's name for the first thing that
-went wrong, and `reason` is the cause's own message, from a server or the
-system, when it gave one. A note from before there was a `status` has none
+`durationMs` is how long the audio plays. `original` holds the words
+the transcriber returned when cleanup or dictionary rules changed them.
+A retry that produces no new text keeps both the body and `original`.
+`problem` names the first thing that went wrong. `reason` holds the
+server or system message, when available. A note from before there was a `status` has none
 and reads as `copied`, as does one an older Whispering left `transcribing`
 or `cleaning`. A line you add to the front matter under any other
 key stays there.
@@ -423,9 +424,9 @@ another opportunity to release the wrong build.
   settings read when Transcribe was pressed riding with it
   (`Worker::again`). Two things differ. The new text is copied and never pasted: the person may be in
   another app by then. And the note has text already: a retry that cannot
-  transcribe (the server failed, heard nothing, or the step panicked) keeps
-  the old text, and once the new text comes back it replaces the old,
-  whatever comes after (cleanup, a copy the clipboard refuses). Either way
+  transcribe keeps both the body and the original words, even when the
+  person cleared the body. A new transcript replaces both together, even
+  if the clipboard refuses the new text. Either way
   the note's status becomes what the try came to, `failed` with its
   `problem` and `reason` when a step failed, so the failure is on the
   recording whether or not it is still the newest. While the worker has
@@ -1041,10 +1042,13 @@ another opportunity to release the wrong build.
   affect the next recording. Only the CLI and shortcut can toggle.
   The shared `Palette` lists pages and available commands. Type `>` for
   commands alone. Rust owns the recording shortcut and copying the
-  latest transcript. The palette reports the result of that copy.
-  History takes a snapshot of the selected passage before palette search
-  takes focus. It adds commands for the open item or the checked rows,
-  using the page's playback, copy, transcription and deletion handlers.
+  latest transcript. The palette asks Rust when pressed. Subscribing to
+  the whole list made each dictionary save reread every recording.
+  The Copy button and keyboard shortcut copy only the selected words,
+  skipping the player time and headings. History takes a snapshot of
+  the selected passage before palette search takes focus. It adds commands
+  for the open item or the checked rows using the page's playback, copy,
+  transcription and deletion handlers.
   Empty selection has no target. Changing pages, sessions or selected
   IDs ends the choice. Closing the page removes its commands.
   A separate dispatch table used to repeat names already present on
@@ -1056,7 +1060,7 @@ another opportunity to release the wrong build.
   event may carry is the pill's alone. Refused: an id on every change,
   which no window read. A row with
   no text leads with the result's words and icon. Results survive a
-  restart in the note. Audio with no note says "No transcript". "Use
+  restart in the note. Audio with no note says "No transcript". "Copy
   original" is offered where cleanup changed the text. The pill shows the
   newest recording's last step. A failure with no note shows on the pill
   and in a banner until dismissed or the next press. That failure carries
@@ -1248,7 +1252,10 @@ another opportunity to release the wrong build.
   button downloads it, with its progress, and the recorder returns when
   the file is there. Home reads this from what Rust says dictation needs,
   worked out from the settings and the disk each time, so removing the
-  model brings the panel back. Refused: a
+  model brings the panel back. The default in Rust settings also marks
+  the recommended model in the picker. In Settings, only Use changes
+  the selection. Switching on download completion could override a newer
+  choice and show live text unexpectedly. Refused: a
   wizard of steps, and a "set up" flag in `settings.json`, which can
   disagree with what is on disk.
 - **Every window can call every app command, and one list names them.**
