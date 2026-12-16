@@ -6,9 +6,9 @@ You can dictate offline after downloading a local model. You can also
 choose a transcription server and optionally have a chat model clean up
 the text.
 
-Whispering works without an Epicenter or an account. **History** keeps
-your audio and transcripts on this device. Choose **Open folder** to
-read the Markdown files or back up your recordings.
+Whispering needs no account. Search your recordings in **History**.
+To see the files on this computer, choose **Open folder** and open
+`recordings/`. Each transcript is a Markdown file next to its audio.
 
 ## Run the desktop app
 
@@ -72,9 +72,19 @@ the result once.
 
 ## What it stores
 
-Whispering keeps its files in the app's local data directory. The Markdown
-note and WebM audio share a recording ID. Back up both to keep the text and the option to
-transcribe the audio again. By default, recordings stay until you delete them.
+**History → Open folder** opens Whispering’s local data directory.
+For a release build, look here on each system.
+
+| System | Folder |
+| --- | --- |
+| macOS | `~/Library/Application Support/so.epicenter.whispering/` |
+| Windows | `%LOCALAPPDATA%\so.epicenter.whispering\` |
+| Linux | `$XDG_DATA_HOME/so.epicenter.whispering/` (usually `~/.local/share/so.epicenter.whispering/`) |
+
+In `recordings/`, look for a matching pair such as `<id>.md` and
+`<id>.webm`. Copy the Markdown file elsewhere to keep the
+words after deleting a recording. Copy both files to keep the audio too.
+By default, recordings stay until you delete them.
 Choosing a time limit in **Settings → Storage** deletes older recordings
 when you set the limit and each time Whispering starts.
 
@@ -147,18 +157,6 @@ A model's file is not here either: it is in the Hugging Face cache
 Whispering keeps server API keys in the system credential store
 (Keychain on macOS).
 
-### Dictation in an Epicenter app
-
-When you use the microphone inside an Epicenter chat, the chat can send
-the audio to a transcription action on your home computer. The action
-returns text and the chat decides what to keep. This works while
-Whispering is closed.
-
-Both programs can reuse the same downloaded model. Whispering keeps
-its own recordings, dictionary, cleanup instructions and settings.
-Using the chat’s microphone creates no entry in Whispering’s History.
-Using Whispering’s shortcut to type into the chat does.
-
 ## History
 
 Search your transcripts in **History**. Open a recording to play it,
@@ -177,7 +175,7 @@ directory with connection details and delivery receipts.
 
 Whispering leaves those files in place. It no longer sends copies or
 retries deliveries. If you were waiting for a delivery, check the
-destination directly. Copies already sent to Epicenter stay there.
+destination directly. Any copies already delivered stay there.
 
 ## Code layout
 
