@@ -51,7 +51,7 @@ Removing a model during its download returns `Busy`.
 
 Whispering's worker reads the recording and dictionary. It passes the audio
 and individual vocabulary terms to `transcribe_local` in `src-tauri/src/local.rs`.
-The page never carries audio. Whisper, Parakeet TDT and Parakeet Unified
+The page never carries audio. Whisper, Parakeet TDT and both Unified models
 accept terms through `Feature::Vocabulary`. The worker handles exact replacements.
 
 ```rust
@@ -82,6 +82,10 @@ Dropping the sender ends the session without finalizing a transcript.
 
 ## Decisions
 
+- **Both Unified models preview 560 ms at a time.** They use 5.6 seconds
+  of prior audio and 320 ms of lookahead. This shows words earlier than
+  the engine defaults. Shorter chunks repeatedly process the same context
+  at a higher cost. The final pass still uses the complete recording.
 - **Final transcripts and model removal take priority over previews.**
   A live session borrows the resident model exclusively. It skips a busy
   model and yields between feeds when a foreground operation is waiting.
@@ -145,11 +149,12 @@ The commands are listed twice, in `src/command_names.rs` and in
 `specta_builder` in `src/lib.rs`. The build script reads the first list and
 rewrites `permissions/`; delete the permission file of a command you remove.
 Real inference is an ignored test that needs `EPICENTER_NATIVE_AUDIO` and an
-already cached model. It never downloads weights. To check Parakeet Unified
-with several seconds of English speech, run the following from the repository
-root. It exercises both the regular recording path and a native streaming
-session on the same loaded model. The test prints both transcripts.
+already cached model. It never downloads weights. From the repository root,
+run the command for your model with several seconds of speech. Use English
+for Parakeet Unified. Each test prints the complete recording's transcript
+and the live stream's result from the same loaded model.
 
 ```sh
 EPICENTER_NATIVE_AUDIO=/path/to/sample.webm cargo test -p tauri-plugin-epicenter-transcription parakeet_unified -- --ignored --nocapture
+EPICENTER_NATIVE_AUDIO=/path/to/sample.webm cargo test -p tauri-plugin-epicenter-transcription nemotron_unified -- --ignored --nocapture
 ```

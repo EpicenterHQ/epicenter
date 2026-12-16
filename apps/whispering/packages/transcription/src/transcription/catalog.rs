@@ -136,6 +136,20 @@ static CATALOG: &[CatalogEntry] = &[
         supports_language: false,
         streaming: true,
     },
+    CatalogEntry {
+        id: "nemotron-labs-unified-asr-0.6b-q8_0",
+        coord: ModelCoord {
+            repo_id: "handy-computer/nemotron-labs-unified-asr-0.6b-gguf",
+            commit: "b4e9896606dea32ab54d35ad8751e54864fb1af2",
+            filename: "nemotron-labs-unified-asr-0.6b-Q8_0.gguf",
+            sha256: "53af479a0b724cf53a4c60931bac1808f5cee6d3c0fe52bbd29a310ad8fd662c",
+        },
+        name: "Nemotron Unified 0.6B",
+        description: "Automatic language detection across 25 languages",
+        size_bytes: 740_361_088,
+        supports_language: false,
+        streaming: true,
+    },
 ];
 
 impl CatalogEntry {
@@ -486,6 +500,7 @@ mod id_tests {
                 "handy-computer/whisper-small-gguf@main/whisper-small-Q4_K_M.gguf",
                 "handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf",
                 "parakeet-unified-en-0.6b-q8_0",
+                "nemotron-labs-unified-asr-0.6b-q8_0",
             ]
         );
     }

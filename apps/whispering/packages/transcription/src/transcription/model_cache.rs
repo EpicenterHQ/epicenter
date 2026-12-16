@@ -18,7 +18,25 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError};
 use std::sync::{Arc, Mutex, MutexGuard, Once};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use transcribe_cpp::{Backend, Feature, Model, ModelOptions, RunOptions};
+use transcribe_cpp::{
+    Backend, Feature, Model, ModelOptions, ParakeetBufferedStreamOptions, RunOptions,
+    StreamExtension, StreamOptions,
+};
+
+/// Both Unified models use Parakeet buffered attention. Shorter chunks
+/// show words sooner but re-encode the left context more often.
+fn preview_options() -> StreamOptions {
+    StreamOptions {
+        family: Some(StreamExtension::ParakeetBuffered(
+            ParakeetBufferedStreamOptions {
+                left_ms: Some(5600),
+                chunk_ms: Some(560),
+                right_ms: Some(320),
+            },
+        )),
+        ..Default::default()
+    }
+}
 
 /// Resident model metadata. The identity fingerprints the bytes at load time so
 /// the cache can notice the file changed underneath a stable path (a delete then
@@ -188,7 +206,7 @@ impl ModelCache {
         );
         let mut session = model.session().map_err(|e| e.to_string())?;
         let mut stream = session
-            .stream(&options, &Default::default())
+            .stream(&options, &preview_options())
             .map_err(|e| e.to_string())?;
         while self.waiting.load(Ordering::SeqCst) == 0 {
             self.touch_activity();
@@ -721,6 +739,16 @@ mod explicit_inference_evidence {
     #[test]
     #[ignore = "requires several seconds of English speech in EPICENTER_NATIVE_AUDIO and cached Parakeet Unified"]
     fn parakeet_unified_transcribes_and_streams_english() {
+        check_unified("parakeet-unified-en-0.6b-q8_0");
+    }
+
+    #[test]
+    #[ignore = "requires several seconds of speech in EPICENTER_NATIVE_AUDIO and cached Nemotron Unified"]
+    fn nemotron_unified_transcribes_and_streams() {
+        check_unified("nemotron-labs-unified-asr-0.6b-q8_0");
+    }
+
+    fn check_unified(id: &str) {
         let audio = std::fs::read(std::env::var("EPICENTER_NATIVE_AUDIO").unwrap()).unwrap();
         let cache = ModelCache::new();
         let hints = TranscriptionHints {
@@ -728,11 +756,7 @@ mod explicit_inference_evidence {
             vocabulary: vec!["brown fox".into()],
         };
         let TranscriptionOutcome::Transcribed { text, applied, .. } = cache
-            .transcribe_bytes(
-                "parakeet-unified-en-0.6b-q8_0".into(),
-                &audio,
-                hints.clone(),
-            )
+            .transcribe_bytes(id.into(), &audio, hints.clone())
             .unwrap()
         else {
             panic!("expected speech")
@@ -746,7 +770,7 @@ mod explicit_inference_evidence {
         assert!(model.capabilities().unwrap().supports_streaming);
         let mut session = model.session().unwrap();
         let options = run_options(&hints, applied.vocabulary, false);
-        let mut stream = session.stream(&options, &Default::default()).unwrap();
+        let mut stream = session.stream(&options, &preview_options()).unwrap();
         let mut preview = false;
         // Feed 160 ms at a time, as a microphone would.
         for chunk in samples.chunks(2_560) {

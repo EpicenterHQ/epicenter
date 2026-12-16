@@ -102,11 +102,13 @@ mod tests {
     fn only_enabled_local_streaming_models_get_microphone_samples() {
         let mut settings = Settings::default();
         assert_eq!(preview_model(&settings), None);
-        settings.transcription_local_model = "parakeet-unified-en-0.6b-q8_0".into();
-        assert_eq!(
-            preview_model(&settings),
-            Some(settings.transcription_local_model.clone())
-        );
+        for id in [
+            "parakeet-unified-en-0.6b-q8_0",
+            "nemotron-labs-unified-asr-0.6b-q8_0",
+        ] {
+            settings.transcription_local_model = id.into();
+            assert_eq!(preview_model(&settings).as_deref(), Some(id));
+        }
         settings.live_preview = false;
         assert_eq!(preview_model(&settings), None);
         settings.live_preview = true;

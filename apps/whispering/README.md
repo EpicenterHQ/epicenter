@@ -57,10 +57,14 @@ On Windows the client exits with code 2 because the app has no listener.
 On first run, download the selected model from Home to start dictating.
 In **Settings → Transcription → This computer**, choose **Download** to
 install another model and **Use** to switch to it. Parakeet TDT v3
-is the multilingual default. [Parakeet Unified 0.6B](https://huggingface.co/handy-computer/parakeet-unified-en-0.6b-gguf)
-is an optional English-only model (731 MB).
+is the multilingual default. Two models can show words while you speak.
 
-With Unified, **Live transcription** shows the last few lines above the
+- [Nemotron Unified](https://huggingface.co/handy-computer/nemotron-labs-unified-asr-0.6b-gguf)
+  detects the language automatically across 25 languages (740 MB).
+- [Parakeet Unified](https://huggingface.co/handy-computer/parakeet-unified-en-0.6b-gguf)
+  supports English (731 MB).
+
+With either model, **Live transcription** shows the last few lines above the
 recording controls. Lighter words can change as you speak. Turn it off in
 **Settings → Transcription** to keep words off screen. The choice applies
 to the next recording.
@@ -279,7 +283,8 @@ Run `bun install --frozen-lockfile` from the repository root. In
 It builds the packages the UI imports, then prepares an unsigned installer
 and a file recording its commit and SHA-256 in `installers/`. Use Apple
 silicon with Xcode, Linux x64 with the Tauri libraries and Vulkan headers,
-or Windows x64 with the Vulkan SDK and SPIRV-Headers on CMake's search path.
+or Windows x64 with the Vulkan SDK, SPIRV-Headers on CMake's search path
+and 7-Zip (`7z`) on PATH.
 The [workflow](../../.github/workflows/release.whispering.yml) lists the runner prerequisites.
 
 Collect the three installers, the Mac app archive and their JSON files in one
@@ -311,6 +316,12 @@ the update in Settings → General. To withdraw it, revert the website change.
 Clients already upgraded need a higher version containing the fix.
 
 ## Decisions
+
+**Verify local transcription libraries inside each Windows and Debian installer.**
+The CPU and Vulkan backends load at runtime, so a build can succeed with
+either missing. Packaging requires both in staging, then extracts the
+installer and compares every staged library byte for byte in its installed
+location. The Mac links the engine statically.
 
 **Whispering checks for updates only on request.** The app checks
 `https://epicenter.so/whispering/latest.json` and asks before installing.
@@ -576,7 +587,7 @@ another opportunity to release the wrong build.
   chosen.** A fresh install needs one model download and no account, key or
   network after it. The engine is transcribe.cpp, in the transcription
   plugin, which also lists, downloads and removes models. Parakeet TDT,
-  Parakeet Unified and Whisper accept dictionary terms through the runtime's vocabulary
+  both Unified models and Whisper accept dictionary terms through the runtime's vocabulary
   option. A hint can improve spelling without guaranteeing it. Refused: a server as
   the only way, which left a new install doing nothing until an address
   and a key were typed in.
