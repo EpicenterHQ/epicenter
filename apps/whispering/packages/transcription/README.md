@@ -3,7 +3,7 @@
 `tauri-plugin-epicenter-transcription` gives a standalone desktop app local
 transcription: a curated model catalog, downloads into the shared Hugging Face
 cache, audio decoding, and a resident inference cache over
-transcribe.cpp (whisper.cpp). Whispering installs it. The recorder plugin's
+transcribe.cpp. Whispering installs it. The recorder plugin's
 tests use its decoder (`audio::decode_to_pcm16k_mono`).
 
 The page gets four commands, all model administration. Transcription has no
@@ -38,13 +38,13 @@ directly bypasses this path. Other platforms run the ordinary event loop.
 The plugin keeps no settings. The app names its model on every transcription
 and keeps that choice in its own settings.
 
-Model files live in the shared Hugging Face cache (`~/.cache/huggingface/hub`,
-or under `HF_HOME`), so every app and Hugging Face tool on the machine reuses
-one download. That cache is a cache: `remove_model` deletes a
-model's file from it when the person asks, unloading the model first, and any
-app or tool that used the file downloads it again. It removes every snapshot
-pointer that resolves to the model's bytes and the blob, and keeps a file of
-the same name with other bytes. A model still downloading is refused `Busy`.
+The plugin resolves model files in the Hugging Face cache
+(`~/.cache/huggingface/hub`, or under `HF_HOME`). Tools that read the same
+cache can reuse a download. Removing a model unloads it and removes the
+cache entries that point to its bytes. Other tools relying on those paths
+will need to download it again. A separate hard link or copy survives.
+The plugin keeps files with the same name and different contents.
+Removing a model during its download returns `Busy`.
 `reveal_model` shows a model's folder.
 
 ## Transcribing

@@ -1,11 +1,16 @@
 # Whispering
 
-Press a shortcut, speak, and get the text on your clipboard, or pasted
-where you are typing. Whispering
-records on your device, transcribes there too with a model it downloads
-once, or with a transcription server you choose, can have a chat model
-clean up the text, and keeps every recording and transcript as files you
-can open.
+Press a shortcut in any app, speak, then press it again. Whispering
+copies the text to your clipboard or pastes it where you’re typing.
+You can dictate offline after downloading a local model. You can also
+choose a transcription server and optionally have a chat model clean up
+the text.
+
+Whispering works without an Epicenter or an account. **History** keeps
+your audio and transcripts on this device. Choose **Open folder** to
+read the Markdown files or back up your recordings.
+
+## Run the desktop app
 
 Run the desktop app from the repository root:
 
@@ -19,6 +24,8 @@ Opening that URL in a browser tab shows “Open Whispering in the desktop app.�
 Run this way the app is no signed bundle, so macOS counts microphone access
 against the terminal that started it: allow that terminal in System Settings >
 Privacy & Security > Microphone.
+
+## Control the microphone from a terminal
 
 Open Whispering before you run an action from a terminal. The `whispering`
 command sends the action to the open app and prints its answer. Rust
@@ -41,8 +48,9 @@ No action changes a setting: edit `settings.json`, or use the window.
 
 The answer's data goes to stdout and an error's message to stderr. The exit
 code is 0 when the action answered, 2 when it never began, and 1 otherwise.
-Ctrl-C stops nothing: the action runs to its end. It works on macOS; Linux is untested and Windows
-is not built.
+Ctrl-C closes the client while the action finishes in Whispering.
+These terminal commands work on macOS. The Linux client is untested.
+On Windows the client exits with code 2 because the app has no listener.
 
 ## Choosing a local model
 
@@ -64,7 +72,11 @@ the result once.
 
 ## What it stores
 
-Whispering keeps its files in the app's local data directory.
+Whispering keeps its files in the app's local data directory. The Markdown
+note and WebM audio share a recording ID. Back up both to keep the text and the option to
+transcribe the audio again. By default, recordings stay until you delete them.
+Choosing a time limit in **Settings → Storage** deletes older recordings
+when you set the limit and each time Whispering starts.
 
 ```txt
 settings.json           one key per setting: what transcribes, the microphone, shortcuts, output, cleanup
@@ -83,8 +95,9 @@ A recording's id starts with the time it began, so a list of files sorts by
 time and a recording whose note never got written still has a time. A
 recording is listed from the moment it is handed over: as transcribing while its
 audio is in `working/`, and as its note says once the audio is in
-`recordings/`. Whispering changes it after that only when you edit, delete
-or transcribe it again.
+`recordings/`. You can edit the Markdown body in a text editor. Wait until
+transcription finishes, since a successful retry replaces the body and
+the words saved before cleanup.
 Audio a session was still recording when it ended is moved into
 `recordings/` at the next launch, untranscribed.
 
@@ -131,13 +144,29 @@ does not know stays in the file.
 A model's file is not here either: it is in the Hugging Face cache
 (`~/.cache/huggingface/hub`), which other apps on the computer share.
 
-Rust keeps server API keys in the macOS Keychain.
+Whispering keeps server API keys in the system credential store
+(Keychain on macOS).
+
+### Dictation in an Epicenter app
+
+When you use the microphone inside an Epicenter chat, the chat can send
+the audio to a transcription action on your home computer. The action
+returns text and the chat decides what to keep. This works while
+Whispering is closed.
+
+Both programs can reuse the same downloaded model. Whispering keeps
+its own recordings, dictionary, cleanup instructions and settings.
+Using the chat’s microphone creates no entry in Whispering’s History.
+Using Whispering’s shortcut to type into the chat does.
 
 ## History
 
 Search your transcripts in **History**. Open a recording to play it,
 transcribe it again or copy its words. Select a passage in the transcript
-or **Before cleanup** to copy just that part.
+or **Before cleanup** to copy just that part. In the command palette
+(⌘K or Ctrl+K), **Copy latest** always checks the newest recording,
+even when an older transcript is open. If the newest recording is still
+being transcribed, the command tells you it is still in progress.
 
 ### Finding text saved in earlier builds
 
@@ -174,6 +203,8 @@ src/
       PageHeader.svelte      a page's name and the line under it
       settings/              Settings: one page (`+page.svelte`) with its list of sections, and one file per section, built of SettingsSection and SettingsRow
   lib/
+    actions.ts               recording commands and the words each Copy action targets
+    selection.ts             clips a selection to the transcript and original paragraphs
     dictation-view.ts        what a screen may know about dictation (`DictationView`)
     dictation.svelte.ts      the microphone as Rust last said it, for both windows, and what the pill says once a recording stops
     result.ts                pure rules: the words for what became of a recording (`Recording`), or of a press that made none (`NotRecorded`)
@@ -209,7 +240,7 @@ src-tauri/src/
   dictionary.rs              pure rules: what dictionary.txt says, its hints, and how its replacements apply
   cleanup.rs                 cleanup for the worker: when it runs, what the model is told, when its answer is thrown away
   servers.rs                 transcription and cleanup requests, with the key
-  local.rs                   transcribes a recording with a model on this computer
+  local.rs                   runs local transcription and sends live words to the pill
   pill.rs                    the pill's window: a panel over every app that never takes focus
   needs.rs                   what dictation still needs now, from the settings and the system; shows the window at a hidden start with something missing
   shortcuts.rs               works out which global keys to hold, holds them, and sends each press to the microphone
@@ -230,6 +261,13 @@ The layers answer different questions:
 | `microphone.rs` | Is the microphone recording, and what does this press do? |
 | `worker.rs` | What happens to a recording once it stops? |
 | `outside.rs` | What does a call from a terminal ask, and what is it answered? |
+
+## Check the desktop interface
+
+From `apps/whispering`, run `bun run build` and then
+`bun --install=force checks/history-copy.mjs`. The check uses Chromium,
+sample recordings and a simulated native bridge. Set `CHROME_EXECUTABLE`
+to your browser executable if Playwright has no Chromium installed.
 
 ## Releases
 
@@ -357,8 +395,9 @@ another opportunity to release the wrong build.
   is written back as it was, after them. Refused: writing only what the
   type knows, which drops a tag someone added by hand.
 - **A note's front matter is one union on `status`, of outcomes only.**
-  `pasted` and `copied` say where the text went; `kept` is audio with no
-  text and no step broken; `failed` is a step that broke. What a recording
+  `pasted` and `copied` say where the text went. `kept` means the latest
+  attempt produced no new text. `failed` identifies a broken step.
+  Both can still carry text from a previous attempt. What a recording
   is doing while the worker has it, `transcribing` or `cleaning`
   (`Progress` in `worker.rs`), is said to the windows and never written. The tone a screen shows comes from the status and whether there
   is a problem: failed is bad, kept or a problem is worth reading, and
@@ -1118,9 +1157,8 @@ another opportunity to release the wrong build.
   something set there. A narrow window folds the sidebar to icons.
   Refused: every section in the sidebar, which made it read as a control
   panel.
-- **Settings is one page, and each section is an anchor on it**
-  (2026-12-07). Transcription comes first. The optional Epicenter
-  connection comes last so standalone users can ignore it.
+- **Settings is one page, and each section is an anchor on it.**
+  Transcription comes first so a new user can choose a model immediately.
   `settings-sections.ts` names the sections; a fix, the pill and the
   palette link to `/settings#microphone` through `sectionHref`, which does
   not compile for a section that is not there. The list beside the
@@ -1297,6 +1335,7 @@ another opportunity to release the wrong build.
 ### Cache
 
 - **`queries.ts` is the only cache, and every write refreshes every query.**
-  The files are local, so a full refresh is cheap and never misses a screen.
+  Only screens that use the recording list subscribe to it. That keeps
+  dictionary edits from rereading History on the Clean up page.
   Refused: a list of queries to refresh on each mutation, which goes stale as
   screens are added.
