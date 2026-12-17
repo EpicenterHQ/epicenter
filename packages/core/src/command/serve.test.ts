@@ -1256,3 +1256,46 @@ test('the console recognizes aliases without hints and keeps independent definit
 	expect(listing).not.toHaveProperty('presentation');
 	expect(listing).toHaveProperty('apps.length', 3);
 });
+
+test('private files revalidate across encodings and ranges keep native bytes', async () => {
+	const { folder, request } = await setup();
+	const path = '/files/example.md';
+	await writeFile(join(folder, 'example.md'), 'example '.repeat(500));
+	const res = await request(path, { headers: GZIP });
+	expect(res.headers.get('content-encoding')).toBe('gzip');
+	expect(res.headers.get('cache-control')).toBe('private, no-cache');
+	expect(Bun.gunzipSync(await res.arrayBuffer()).length).toBe(4000);
+	const headers = { 'if-none-match': res.headers.get('etag')! };
+	const same = await request(path, { headers });
+	expect(same.status).toBe(304);
+	expect(same.headers.get('vary')).toContain('accept-encoding');
+	expect(same.headers.get('content-security-policy')).toContain('sandbox');
+	expect(await same.text()).toBe('');
+	const plain = await request(path, {
+		headers: { ...GZIP, range: 'bytes=0-5' },
+	});
+	expect(plain.headers.get('content-encoding')).toBeNull();
+	await writeFile(join(folder, 'example.md'), 'updated');
+	expect(await (await request(path, { headers })).text()).toBe('updated');
+});
+
+test('Bun serves a real byte range even when gzip is accepted', async () => {
+	const { folder, request } = await setup();
+	await writeFile(join(folder, 'large.txt'), 'abcdef'.repeat(1000));
+	const server = Bun.serve({
+		hostname: '127.0.0.1',
+		port: 0,
+		fetch: (req) =>
+			request('/files/large.txt', { headers: Object.fromEntries(req.headers) }),
+	});
+	try {
+		const res = await fetch(server.url, {
+			headers: { range: 'bytes=1-3', ...GZIP },
+		});
+		expect(res.status).toBe(206);
+		expect(res.headers.get('content-range')).toBe('bytes 1-3/6000');
+		expect(await res.text()).toBe('bcd');
+	} finally {
+		server.stop(true);
+	}
+});

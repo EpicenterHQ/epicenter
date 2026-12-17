@@ -20,8 +20,7 @@
  * is a 200 with that one line, a `NotStarted`; any other status means serve
  * did not take the call. An action runs to its end whether or not its
  * caller stays, and serve writes one line to stderr when it ends. Answers and
- * UIs are gzipped for a caller that accepts it; a file is sent byte
- * for byte.
+ * UIs and larger text files can be gzipped. Ranges stay byte exact.
  *
  * Serve has no sign-in: it listens only on 127.0.0.1, and another device
  * reaches it only through a proxy the owner runs on this computer, such as
@@ -67,7 +66,7 @@ import {
 import { prepareEpicenter } from '../disk.js';
 import { isName } from '../name.js';
 import { builtUi } from '../paths.js';
-import { showFile } from './files.js';
+import { fileCache, showFile } from './files.js';
 import type { Home } from './home.js';
 import { lockHome } from './home-lock.js';
 import { createMcp } from './mcp.js';
@@ -245,7 +244,10 @@ async function sendUi(
 	const file = await uiFile(built, home, encoded);
 	if (file !== undefined)
 		return new Response(Bun.file(file), {
-			headers: { 'content-security-policy': policy },
+			headers: {
+				'content-security-policy': policy,
+				...fileCache(await Bun.file(file).stat()),
+			},
 		});
 	const unbuilt = await lstat(built).then(
 		() => false,
@@ -682,17 +684,36 @@ const COMPRESSIBLE =
 /**
  * `response` gzipped when the caller accepts it. Each write is flushed, so an
  * action's update reaches its caller as it is sent rather than with the answer.
- * Files stay exact, since a media player asks for byte ranges.
+ * Revalidate before streaming. Ranges always use the original bytes.
  */
 function gzipped(request: Request, response: Response) {
+	const headersIn = response.headers;
+	const tag = headersIn.get('etag');
+	const compress =
+		/^\/(?:actions|apps|files)\//.test(new URL(request.url).pathname) &&
+		response.ok &&
+		response.body !== null &&
+		(tag === null || Number(headersIn.get('content-length')) >= 1024) &&
+		COMPRESSIBLE.test(headersIn.get('content-type') ?? '');
+	if (compress) headersIn.append('vary', 'accept-encoding');
 	if (
-		!/^\/(?:actions|apps)\//.test(new URL(request.url).pathname) ||
-		!response.ok ||
-		response.body === null ||
-		!COMPRESSIBLE.test(response.headers.get('content-type') ?? '')
-	)
-		return response;
-	response.headers.append('vary', 'accept-encoding');
+		tag &&
+		response.status === 200 &&
+		(request.method === 'GET' || request.method === 'HEAD') &&
+		request.headers
+			.get('if-none-match')
+			?.split(',')
+			.some(
+				(value) =>
+					value.trim() === '*' ||
+					value.trim().replace(/^W\//, '') === tag.slice(2),
+			)
+	) {
+		const headers = new Headers(headersIn);
+		headers.delete('content-length');
+		return new Response(null, { status: 304, headers });
+	}
+	if (!compress || !response.body) return response;
 	if (
 		request.method === 'HEAD' ||
 		request.headers.has('range') ||

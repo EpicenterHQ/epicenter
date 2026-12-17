@@ -65,7 +65,9 @@ export async function showFile(
 		if (found.isFile()) {
 			if (directoryOnly) return undefined;
 			const file = Bun.file(path);
-			return new Response(file, { headers: headersFor(file.type) });
+			return new Response(file, {
+				headers: { ...headersFor(file.type), ...fileCache(found) },
+			});
 		}
 		if (!found.isDirectory()) return undefined;
 		// Relative links resolve only under the slash.
@@ -97,4 +99,19 @@ export async function showFile(
 		// Malformed, or not there.
 		return undefined;
 	}
+}
+
+// A weak validator for private revalidation across identity and gzip.
+// Never usable as proof of approval or as a strong If-Range validator.
+export function fileCache(file: {
+	size: number;
+	mtimeMs: number;
+	ctimeMs: number;
+	ino: number;
+}) {
+	return {
+		'cache-control': 'private, no-cache',
+		'content-length': String(file.size),
+		etag: `W/"${file.ino}-${file.size}-${file.mtimeMs}-${file.ctimeMs}"`,
+	};
 }

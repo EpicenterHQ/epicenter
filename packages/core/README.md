@@ -867,7 +867,10 @@ a rule here in the same pull request as the code.
 
 ### Running the home
 
-- **Serve gzips action answers and UIs, and sends `/files/` byte for byte.**
+- **Serve revalidates private files and built app files on each use.**
+  A weak file metadata ETag works across encodings. A name alone cannot
+  guarantee immutability. Gzip eligible files from 1 KiB up, keeping range
+  responses byte exact. The owning route keeps sensitive responses no-store.
   One action can answer with a whole document, and an app should not compress
   its own answers. Each write is flushed, so an update still arrives live.
   Refused: compressing inside an action, which hides it from every other app;
