@@ -19,10 +19,13 @@ child agents.
 
 ## Think independently
 
-Read the person's request, actual or intended use, and source evidence before
-seeing other reviewers' conclusions. Understand why the existing system works
-as it does, including relevant callers and earlier implementation work. Treat
-the current system as evidence about the problem, not the boundary of the solution.
+Start with the person's request, intended use and the sources in the brief.
+Verify the claims that matter against the originals before seeing anyone
+else's conclusions. For code, trace a representative caller.
+Read further when a dependency, conflicting example or missing assumption
+could change your answer. Look outside the brief for evidence that could
+overturn it. The existing system helps explain the problem without limiting
+what you can propose.
 
 Show the design through an interaction, caller code, or data flow. Follow what
 happens as information is created, changed, saved, lost, or cleaned up. Separate
@@ -53,12 +56,12 @@ revisit the intent.
 
 Show how the proposed design would work and check the facts it depends on.
 Test it as a whole, including the situations behind reviewers' concerns.
-Return meaningful revisions to the reviewers they affect and use their
-responses to develop it further.
 
-Work toward a design every reviewer can support. If investigation cannot
-advance an important disagreement, bring it to the person. Explain what
-was tried, what you learned, and what evidence or judgment would decide it.
+Continue the review only while another round could materially change the
+decision. Before asking again, name the open question and how the answer
+would affect the recommendation. Stop when only a request for agreement
+remains. If an important disagreement needs the person's judgment, explain
+what you tried and which tradeoff they need to decide.
 
 ## Explain what the review supports
 
@@ -70,10 +73,7 @@ the right recommendation.
 Explain important objections, how the evidence answers them, and what remains
 open. Separate verified results from sketches and checks still to run.
 
-Seek a design every reviewer can support. Call it agreed only when each reviewer
-has examined and explicitly supported the same concrete proposal. Say what
-they support and any conditions that remain.
-
-A review can end with an unresolved disagreement. Agreement does not prove
-correctness; check the claims the recommendation depends on. An unresolved
-correctness or safety blocker still prevents accepting the design.
+Call a proposal agreed only if every reviewer explicitly supported that
+version. Report conditions and unresolved objections. A review can end
+with disagreement. An unresolved correctness or safety blocker still
+prevents accepting the design.
