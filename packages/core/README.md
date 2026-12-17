@@ -294,7 +294,9 @@ name a record ("finish Dune"), take the name and look it up, as above.
 ```txt
 epicenter                            every app in this home
 epicenter <app>                      what an app can do
-epicenter <app> <action> [<input>] [--file <field> <path>]   run an action
+epicenter <app> <action> [<input>]   run an action with an optional JSON object
+  [--stdin <field>]                  read a string from stdin
+  [--file <field> <path>]            add a file, or use - for stdin
 epicenter serve                      run all apps and schedules on loopback
 epicenter serve restart              ask the running serve to check its code and restart
 epicenter serve check                validate the program without running jobs
@@ -332,6 +334,33 @@ address before sending data. If a reply is lost, check the home before
 repeating a write.
 
 `--port`, `serve` (including `check` and `restart`) and `build` stay local.
+
+### Pass text to an action
+
+If your home has a `capture add` action with a string field named `text`,
+you can send it a thought without putting the words in a process argument.
+
+```bash
+printf '%s' 'Ask Sam about the essay' | epicenter capture add --stdin text
+epicenter --url "$STUDIO" capture add '{"at":"2026-12-17"}' --stdin text < thought.md
+```
+
+Put the optional JSON object first. Use `--stdin` once for a declared
+string field. You can also pass named files with `--file`. Only one field
+can read stdin. The CLI preserves whitespace and line breaks. It exits 2
+before calling the action on empty or blank input, invalid UTF-8, a read
+error or more than 16 MiB. The action’s own limits still apply.
+
+A pipe ends the same way whether the producer succeeded or failed after
+writing some bytes. Even `set -o pipefail` can only report that failure
+after the pipeline runs. For writes, wait for the producer to succeed first.
+This shell example drops trailing newlines. The
+[Whispering example](../../apps/whispering/README.md#send-one-dictation-to-capture-on-another-computer)
+preserves them with Bun.
+
+```bash
+text=$(whispering dictate) && printf '%s' "$text" | epicenter --url "$STUDIO" capture add --stdin text
+```
 
 ### Restart it after changing code
 
@@ -843,6 +872,10 @@ a rule here in the same pull request as the code.
   its own answers. Each write is flushed, so an update still arrives live.
   Refused: compressing inside an action, which hides it from every other app;
   a binary route beside actions, a second way to call one.
+- **Only an explicit field reads text from stdin.** A missing pipe or
+  cancelled producer must never become an empty write. Use a JSON argument
+  when an empty string is intentional. The calling script owns the
+  producer’s exit status because the reader sees only the bytes.
 - **Only multipart carries file bytes over HTTP.** The CLI takes one optional
   JSON object and a `--file` per upload so large files avoid argument limits.
   Read stdin once with a byte limit before posting so an endless pipe

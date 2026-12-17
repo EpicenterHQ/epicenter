@@ -22,6 +22,9 @@ refusing file and UI requests.
 
 **Added**
 
+Use `--stdin <field>` to supply one string field from standard input.
+The CLI rejects blank or invalid UTF-8 before calling the action.
+
 Put `--url <origin>` before a command to list apps, inspect actions or
 call a running home from another computer without a local `epicenter.ts`.
 

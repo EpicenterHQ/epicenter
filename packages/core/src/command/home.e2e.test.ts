@@ -351,7 +351,59 @@ test('one blob field accepts CLI files and multipart HTTP, rejecting encoded JSO
 	).toBe(2);
 });
 
-test('stdin is binary, bounded and only consumed once', async () => {
+test('--stdin preserves UTF-8 text, including whitespace, alongside JSON or named files', async () => {
+	const text = '  "café" $HOME\r\n\n東京 ☕️\n';
+	const bytes = new TextEncoder().encode(text);
+	const sent = await invoke(
+		tmpdir(),
+		['--url', url, 'writing', 'add', '{"kind":"quote"}', '--stdin', 'body'],
+		bytes,
+	);
+	expect(sent.code).toBe(0);
+	expect(sent.stderr).toBe('"saving"\n');
+	expect(JSON.parse(sent.stdout)).toMatchObject({ kind: 'quote', body: text });
+	const clip = join(home, 'named');
+	await writeFile(clip, 'abc');
+	for (const options of [
+		['--file', 'clip', clip, '--stdin', 'text'],
+		['--stdin', 'text', '--file', 'clip', clip],
+	]) {
+		const result = await command(['writing', 'talk', ...options], bytes);
+		expect(result.code).toBe(0);
+		expect(JSON.parse(result.stdout)).toEqual({ text, size: 3 });
+	}
+});
+
+test('--stdin refuses empty, blank and broken UTF-8 before calling even a permissive action', async () => {
+	const args = ['writing', 'talk', '--stdin', 'text'];
+	for (const input of [
+		new Uint8Array(0),
+		Uint8Array.of(32, 10),
+		Uint8Array.of(65, 0xc3),
+	]) {
+		const result = await command(args, input);
+		expect(result.code).toBe(2);
+		expect(result.stdout).toBe('');
+		expect(result.stderr).toContain('stdin');
+	}
+});
+
+test('--stdin checks the field and reserves the only pipe', async () => {
+	for (const args of [
+		['writing', 'talk', '--stdin'],
+		['writing', 'talk', '--stdin', 'unknown'],
+		['writing', 'talk', '--stdin', 'clip'],
+		['writing', 'read', '--stdin', 'n'],
+		['writing', 'talk', '{"text":"first"}', '--stdin', 'text'],
+		['writing', 'talk', '--stdin', 'text', '--stdin', 'text'],
+		['writing', 'talk', '--file', 'clip', '-', '--stdin', 'text'],
+		['writing', 'talk', '--stdin', 'text', '--file', 'clip', '-'],
+	]) {
+		expect((await command(args, Uint8Array.of(65))).code).toBe(2);
+	}
+});
+
+test('--file stdin is binary, bounded and only consumed once', async () => {
 	const args = ['writing', 'read', '--file', 'clip', '-'];
 	const bytes = Uint8Array.of(0, 255, 13, 10);
 	const read = await command(args, bytes);

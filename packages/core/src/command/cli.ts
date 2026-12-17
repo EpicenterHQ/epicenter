@@ -43,6 +43,7 @@ import { printAnswer, writeErr } from './output.js';
 const HELP = `epicenter                          every app in this home
 epicenter <app>                    what an app can do
 epicenter <app> <action> [<input>] run an action; the input is one JSON object
+  [--stdin <field>]                read nonblank UTF-8 text into one string field
   [--file <field> <path>]          repeat for a file list, or - for stdin once
 epicenter serve                    run all apps and declared schedules on loopback
 epicenter serve restart            ask the running serve to check its code and restart
@@ -269,8 +270,26 @@ export async function restartServe(
 	});
 }
 
+/** EOF does not reveal the producer's exit status. Never send a partial read on error. */
+async function readStdin(key: string, limit: number) {
+	if (process.stdin.isTTY) return usage('Pipe or redirect input into stdin');
+	const chunks: Uint8Array<ArrayBuffer>[] = [];
+	let size = 0;
+	try {
+		for await (const chunk of Bun.stdin.stream()) {
+			size += chunk.byteLength;
+			if (size > limit)
+				return usage(`${key} exceeds the stdin limit of ${limit} bytes`);
+			chunks.push(chunk);
+		}
+	} catch {
+		return usage('Could not read stdin');
+	}
+	return Ok(chunks);
+}
+
 // Check all arguments and file sizes before consuming the one possible pipe.
-async function withFiles(
+async function withInputs(
 	target: Target,
 	app: string,
 	action: string,
@@ -286,13 +305,23 @@ async function withFiles(
 		string,
 		{ field: Upload; files: File[]; remaining: number }
 	>();
-	let pipe: { key: string; index: number } | undefined;
-	for (let i = 0; i < args.length; i += 3) {
-		const key = args[i + 1],
-			path = args[i + 2];
-		if (args[i] !== '--file' || !key || !path)
-			return usage('Expected --file <field> <path>');
+	let pipe: { key: string; index?: number } | undefined;
+	for (let i = 0; i < args.length; ) {
+		const flag = args[i++];
+		const key = args[i++];
+		if (!key || (flag !== '--file' && flag !== '--stdin'))
+			return usage('Expected --stdin <field> or --file <field> <path>');
 		const field = schema?.properties[key];
+		if (Object.hasOwn(values, key)) return usage(`Repeated input field ${key}`);
+		if (flag === '--stdin') {
+			if (pipe) return usage('Use stdin for only one field');
+			if (!isPlainObject(field) || field.type !== 'string')
+				return usage(`${app} ${action} does not accept text for ${key}`);
+			pipe = { key };
+			continue;
+		}
+		const path = args[i++];
+		if (!path) return usage('Expected --file <field> <path>');
 		if (!isUploadField(field))
 			return usage(`${app} ${action} does not accept a file for ${key}`);
 		const group = inputs.get(key) ?? {
@@ -302,7 +331,7 @@ async function withFiles(
 		};
 		const files = group.files;
 		const count = files.length + Number(pipe?.key === key);
-		if (Object.hasOwn(values, key) || (field.type !== 'array' && count))
+		if (field.type !== 'array' && count)
 			return usage(`Repeated input field ${key}`);
 		if (field.type === 'array' && count >= field.maxItems)
 			return usage(`Too many files for ${key}`);
@@ -319,25 +348,25 @@ async function withFiles(
 		}
 		inputs.set(key, group);
 	}
+	if (pipe && pipe.index === undefined) {
+		const { data, error } = await readStdin(pipe.key, DEFAULT_UPLOAD_BYTES);
+		if (error) return Err(error);
+		let text: string;
+		try {
+			text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
+				Buffer.concat(data),
+			);
+		} catch {
+			return usage('Expected UTF-8 text on stdin');
+		}
+		if (!text.trim()) return usage('Expected nonblank text on stdin');
+		Object.defineProperty(values, pipe.key, { value: text, enumerable: true });
+	}
 	for (const [key, { files, field, remaining }] of inputs) {
-		if (pipe?.key === key) {
-			if (process.stdin.isTTY)
-				return usage('Pipe or redirect a file into stdin');
-			const chunks: Uint8Array<ArrayBuffer>[] = [];
-			let size = 0;
-			try {
-				for await (const chunk of Bun.stdin.stream()) {
-					size += chunk.byteLength;
-					if (size > remaining)
-						return usage(
-							`${key} exceeds the stdin limit of ${remaining} bytes`,
-						);
-					chunks.push(chunk);
-				}
-			} catch {
-				return usage('Could not read stdin');
-			}
-			files.splice(pipe.index, 0, new File(chunks, 'stdin'));
+		if (pipe?.key === key && pipe.index !== undefined) {
+			const { data, error } = await readStdin(key, remaining);
+			if (error) return Err(error);
+			files.splice(pipe.index, 0, new File(data, 'stdin'));
 		}
 		Object.defineProperty(values, key, {
 			value: field.type === 'array' ? files : files[0],
@@ -392,9 +421,11 @@ async function runCommand(words: string[], remote?: string): Promise<Answer> {
 		const { serveHome } = await import('./serve.js');
 		return serveHome(home);
 	}
-	const fileIndex = words.indexOf('--file', 2);
+	const optionIndex = words.findIndex(
+		(word, i) => i >= 2 && (word === '--stdin' || word === '--file'),
+	);
 	const flag = words
-		.slice(0, fileIndex < 0 ? words.length : fileIndex)
+		.slice(0, optionIndex < 0 ? words.length : optionIndex)
 		.find((word) => word.startsWith('-'));
 	if (flag) return usage(`${flag} is not an option here`);
 	if (app !== undefined && !isName(app))
@@ -404,7 +435,7 @@ async function runCommand(words: string[], remote?: string): Promise<Answer> {
 			`Name an action of ${app} before its input`,
 			`epicenter ${app}`,
 		);
-	if (extra.length && fileIndex < 0)
+	if (extra.length && optionIndex < 0)
 		return usage(
 			'The input is one argument, a JSON object; quote it whole',
 			`epicenter ${app}`,
@@ -421,18 +452,18 @@ async function runCommand(words: string[], remote?: string): Promise<Answer> {
 		// Serve reads and checks the input, as typed. Each update is one line
 		// of JSON on stderr, as it arrives.
 		let body: string | FormData = input ?? '{}';
-		if (fileIndex >= 0) {
-			if (fileIndex > 3)
-				return usage('Put --file after the optional JSON object');
-			const values = fileIndex === 2 ? {} : parseJson(body);
+		if (optionIndex >= 0) {
+			if (optionIndex > 3)
+				return usage('Put --stdin or --file after the optional JSON object');
+			const values = optionIndex === 2 ? {} : parseJson(body);
 			if (!isPlainObject(values))
-				return usage('Expected a JSON object before --file');
-			const result = await withFiles(
+				return usage('Expected a JSON object before --stdin or --file');
+			const result = await withInputs(
 				target,
 				app,
 				action,
 				values,
-				words.slice(fileIndex),
+				words.slice(optionIndex),
 			);
 			if (result.error !== null) return result;
 			body = result.data;
