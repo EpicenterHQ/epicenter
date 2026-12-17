@@ -22,6 +22,9 @@ refusing file and UI requests.
 
 **Added**
 
+Put `--url <origin>` before a command to list apps, inspect actions or
+call a running home from another computer without a local `epicenter.ts`.
+
 Use `epicenterPaths(import.meta.dir).root` for the private directory and
 `.app(name)` for an app's local state. Resolving a path creates no files.
 

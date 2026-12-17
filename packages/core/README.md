@@ -301,8 +301,8 @@ epicenter serve check                validate the program without running jobs
 epicenter build [<app>]              build every app's UI, or one app's, with Vite
 ```
 
-`epicenter serve` works from any folder in the home, like every other
-command: it moves to the home's folder, imports `epicenter.ts` once, and
+Run local commands from any folder in the home. `epicenter serve`
+moves to the home's folder, imports `epicenter.ts` once, and
 listens on 127.0.0.1, port 4747 by default. To use another port, put
 `--port 5180` before the command on both the server and the client. The
 folder check still prevents a command from acting on a different home. It reads no `.env`. A variable
@@ -310,6 +310,28 @@ from the shell or a service job still arrives in `process.env`; a home keeps
 its secrets where it chooses, such as a file under `.epicenter/` that its
 own code reads. Every other command asks serve and runs no app code, except
 `serve check` and `build`.
+
+### Call a home from another computer
+
+Install the CLI on the client and use the same trusted HTTPS origin you
+open in your browser. The client needs no copy of the home or its apps.
+
+```sh
+STUDIO=https://studio.example.ts.net:4747
+epicenter --url "$STUDIO"
+epicenter --url "$STUDIO" reading
+epicenter --url "$STUDIO" reading list
+```
+
+Put `--url` first on each call. The address selects the destination even
+inside another home. Use an origin with an optional port and no credentials,
+path, query or fragment. The CLI refuses redirects and permits plain HTTP
+only for loopback testing. Files passed with `--file` come from the client.
+The private network still controls access to the entire home. Check the
+address before sending data. If a reply is lost, check the home before
+repeating a write.
+
+`--port`, `serve` (including `check` and `restart`) and `build` stay local.
 
 ### Restart it after changing code
 
@@ -647,12 +669,16 @@ a rule here in the same pull request as the code.
   home, not to an app, so a file with no app or with two still has a place.
   Refused: records under each app; apps discovered from `apps/`; each app
   declaring the keys it writes and serve refusing two writers.
-- **Only `epicenter.ts` identifies a home.** Search up through the Git root
+- **Only `epicenter.ts` identifies a local home.** Search up through the Git root
   without importing the program or reading package manifests. A nested
   package is often just part of the home. Give a separate project its own
   Git root or entry point. Use `--port` on the server and clients to override
   4747. The launcher passes `--no-env-file` so starting in a subfolder
   cannot select different secrets.
+- **An explicit `--url` selects one running home for one command.** Listings,
+  action calls and file checks use that origin and omit the local folder
+  header. A client on another computer has no matching folder to verify.
+  A saved default could silently direct a later local write elsewhere.
 - **One program declares all work.** Serve runs every validated schedule.
   Check and build only inspect the declaration. A home with a machine-specific
   requirement checks it before exporting its program.

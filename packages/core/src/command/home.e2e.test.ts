@@ -17,7 +17,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { actionBody } from '../blob.js';
-import { postAction } from '../call.js';
+import { HOME_HEADER, postAction } from '../call.js';
 
 setDefaultTimeout(30_000);
 
@@ -94,8 +94,16 @@ function epicenter(...args: string[]) {
 	return command(args);
 }
 async function command(args: string[], stdin?: Uint8Array<ArrayBuffer>) {
-	const run = Bun.spawn(['bun', bin, '--port', new URL(url).port, ...args], {
-		cwd: home,
+	return invoke(home, ['--port', new URL(url).port, ...args], stdin);
+}
+
+async function invoke(
+	cwd: string,
+	args: string[],
+	stdin?: Uint8Array<ArrayBuffer>,
+) {
+	const run = Bun.spawn(['bun', bin, ...args], {
+		cwd,
 		stdin,
 		stdout: 'pipe',
 		stderr: 'pipe',
@@ -173,6 +181,92 @@ test('epicenter writing add runs the action in serve and writes the Markdown rec
 	expect(
 		await readFile(join(home, 'data', 'notes', files[0] ?? ''), 'utf8'),
 	).toBe('---\nkind: "thought"\n---\nFares to Tokyo drop in late March');
+});
+
+test('--url lists and calls a home from outside its folder, including files and updates', async () => {
+	const origin = new URL(url).origin;
+	const outside = tmpdir();
+	const args = ['--url', url];
+	const listing = await invoke(outside, args);
+	expect(listing.code).toBe(0);
+	expect(listing.stdout).toContain(`Home: ${origin} (epicenter `);
+	expect(listing.stdout).toContain(`Run: epicenter --url ${origin} <app>`);
+	const app = await invoke(outside, [...args, 'writing']);
+	expect(app.stdout).toContain(
+		`Run: epicenter --url ${origin} writing <action>`,
+	);
+	const saved = await invoke(outside, [
+		...args,
+		'writing',
+		'add',
+		'{"body":"From my laptop"}',
+	]);
+	expect(saved.code).toBe(0);
+	expect(saved.stderr).toBe('"saving"\n');
+	expect(JSON.parse(saved.stdout).body).toBe('From my laptop');
+	const upload = await invoke(
+		outside,
+		[...args, 'writing', 'read', '--file', 'clip', '-'],
+		Uint8Array.of(0, 255),
+	);
+	expect(upload.code).toBe(0);
+	expect(JSON.parse(upload.stdout).bytes).toEqual([0, 255]);
+	const missing = await invoke(outside, [...args, 'writing', 'unknown']);
+	expect(missing.code).toBe(2);
+	expect(missing.stderr).toContain(`${origin}: `);
+	expect(missing.stderr).toContain(`Run: epicenter --url ${origin} writing`);
+});
+
+test('--url refuses ambiguous targets and local commands before contacting serve', async () => {
+	for (const args of [
+		['--url'],
+		['--url', 'http://studio.example'],
+		['--url', 'https://user:secret@studio.example'],
+		['--url', `${url}actions/`],
+		['--url', `${url}?secret`],
+		['--url', `${url}#fragment`],
+		['--url', url, '--port', '4747'],
+		['--port', '4747', '--url', url],
+		['--url', url, '--url', url],
+		['--url', url, 'build'],
+		['--url', url, 'serve'],
+		['--url', url, 'serve', 'restart'],
+		['--url', url, 'serve', 'check'],
+	]) {
+		const result = await invoke(tmpdir(), args);
+		expect(result.code).toBe(2);
+		expect(result.stderr).toContain('--url');
+		expect(result.stderr).not.toContain('secret');
+	}
+});
+
+test('--url sends no local path and follows no redirects, even inside a home', async () => {
+	const requests: [string, string | null][] = [];
+	const proxy = Bun.serve({
+		hostname: '127.0.0.1',
+		port: 0,
+		fetch(request) {
+			const path = new URL(request.url).pathname;
+			requests.push([path, request.headers.get(HOME_HEADER)]);
+			return path === '/elsewhere'
+				? new Response('unexpected')
+				: Response.redirect(new URL('/elsewhere', request.url).href, 307);
+		},
+	});
+	try {
+		const args = ['--url', proxy.url.href];
+		for (const words of [[], ['writing', 'talk', '{"text":"hello"}']]) {
+			const result = await invoke(home, [...args, ...words]);
+			expect(result.code).toBe(1);
+			expect(result.stderr).toContain('307');
+		}
+		expect(requests).toEqual([
+			['/actions/', null],
+			['/actions/writing/talk', null],
+		]);
+	} finally {
+		await proxy.stop(true);
+	}
 });
 
 test('an input serve refuses exits 2 and writes nothing', async () => {
