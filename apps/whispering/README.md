@@ -94,6 +94,55 @@ if text=$(whispering dictate); then
 fi
 ```
 
+### Send one dictation to Capture on another computer
+
+Run this script on the laptop where Whispering is open. The script sends
+the finished text to Capture on your other computer. Your usual dictation
+shortcut keeps working as before.
+
+You’ll need Bun and both commands on the laptop. Check that
+`epicenter --help` lists `--url`. Use your home’s trusted HTTPS address
+in place of the example below. First, check that your home has a
+`capture` app with an `add` action that takes `text`.
+
+```bash
+epicenter --url https://studio.example.ts.net:4747 capture
+```
+
+A direct pipe such as `whispering dictate | epicenter capture add`
+fails with `text is needed`. Capture expects a string in a JSON argument.
+The CLI can read a file from stdin with `--file`, but `text` is a string
+field. The script waits for dictation to finish and puts the words in
+`{"text":"…"}`.
+
+Save this as `capture.ts` on the laptop.
+
+```ts
+const studio = Bun.argv[2];
+if (!studio) throw new Error("Pass your Epicenter URL");
+
+const text = await Bun.$`whispering dictate`.text();
+const input = JSON.stringify({ text });
+const saved = await Bun.$`epicenter --url ${studio} capture add ${input}`.json();
+console.log("Saved capture", saved.id);
+```
+
+```bash
+bun capture.ts https://studio.example.ts.net:4747
+```
+
+Speak, then stop as usual. If you cancel, Bun stops before it calls
+Epicenter. Capture trims surrounding whitespace and preserves quotes and
+internal line breaks. Bun passes the JSON as one argument, so the
+transcript can appear in local process listings.
+
+Each successful call creates an independent capture. If the connection
+drops before you see the ID, check Capture before running the script again.
+There’s no automatic retry or ongoing sync with Whispering History.
+
+See [Calling a home from another computer](../../packages/core/README.md#call-a-home-from-another-computer)
+for the CLI’s connection rules.
+
 ### What scripts can rely on
 
 - `start`, `stop`, `toggle` and `cancel` print one JSON line with `recording`
