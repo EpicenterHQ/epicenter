@@ -65,7 +65,7 @@ launches and reconnections.
 | `record(app, folder, id, device, signals, preview)` | Records `working/<id>.recording.webm` in `folder`, the host's own, from the microphone with id `device` when it is connected, else the system default, and calls `signals` with its level while it captures. It makes `working/` when it first records there. It blocks while a person not yet asked answers the system's microphone prompt, so it is called off the main thread. |
 | `allow(app)` | Asks macOS for microphone access, as `record` does, and blocks while a person not yet asked answers the prompt. A host that limits how long a device may take to open calls it first, so the limit never counts the time a person spends reading the prompt. |
 | `access_denied()` | Whether macOS has refused the microphone, read without asking. False for a person not yet asked, and always false off macOS. |
-| `finish(app)` | Finishes the recording at its path and answers `{ id, duration_ms }`. It takes the same few milliseconds for a recording of any length. When what was captured cannot be finished, it says so, and what reached the disk stays at its path as it is. |
+| `finish(app)` | Finishes the recording at its path and answers `{ id, duration_ms, ended_reason }`. The reason travels with the file because Stop can return before the host receives the end signal. It takes the same few milliseconds for a recording of any length. When what was captured cannot be finished, it says so, and what reached the disk stays at its path as it is. |
 
 Pass `None` for `preview` or a bounded `SyncSender<Vec<i16>>`. After
 each successful write, the writer offers the same mono 16 kHz samples

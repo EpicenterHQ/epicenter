@@ -414,6 +414,10 @@ export type Recording_Deserialize =
 { status: "pasted"; durationMs: number;
 /**  The transcriber's own words, when the text is no longer those. */
 original?: string | null; problem?: Problem | null; reason?: string | null } |
+/**  A command requested this transcript without clipboard delivery. */
+{ status: "transcribed"; durationMs: number;
+/**  The transcriber's own words, when the text is no longer those. */
+original?: string | null; problem?: Problem | null; reason?: string | null } |
 /**  The text reached the clipboard. */
 { status: "copied"; durationMs: number;
 /**  The transcriber's own words, when the text is no longer those. */
@@ -433,6 +437,10 @@ original?: string | null; problem?: Problem | null; reason?: string | null } |
 export type Recording_Serialize =
 /**  The text was pasted where the person was typing. */
 { status: "pasted"; durationMs: number;
+/**  The transcriber's own words, when the text is no longer those. */
+original?: string; problem?: Problem; reason?: string } |
+/**  A command requested this transcript without clipboard delivery. */
+{ status: "transcribed"; durationMs: number;
 /**  The transcriber's own words, when the text is no longer those. */
 original?: string; problem?: Problem; reason?: string } |
 /**  The text reached the clipboard. */

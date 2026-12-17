@@ -102,6 +102,7 @@ const STATUS: Record<Status, string> = {
 	cleaning: 'Cleaning up',
 	pasted: 'Pasted',
 	copied: 'Copied',
+	transcribed: 'Transcribed',
 	kept: 'Recording kept, no text',
 	failed: 'Could not transcribe',
 };

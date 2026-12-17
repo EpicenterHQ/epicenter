@@ -38,6 +38,11 @@ const RECORDINGS: Record<Status, Partial<Record<Problem | 'none', Rest>>> = {
 		...ended({ text: TEXT }),
 		NotCleaned: { text: TEXT, reason: 'The cleanup server took too long' },
 	},
+	transcribed: {
+		none: { text: TEXT },
+		...ended({ text: TEXT }),
+		NotCleaned: { text: TEXT, reason: 'The cleanup server took too long' },
+	},
 	copied: {
 		none: { text: TEXT },
 		...ended({ text: TEXT }),

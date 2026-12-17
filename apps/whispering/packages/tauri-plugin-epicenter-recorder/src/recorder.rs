@@ -320,6 +320,9 @@ pub struct StoppedRecording {
     /// The id the host started it with.
     pub id: String,
     pub duration_ms: u32,
+    /// Capture may have ended before the owner receives the asynchronous signal.
+    #[serde(default)]
+    pub ended_reason: Option<EndedReason>,
 }
 
 /// What the recorder calls when capture ends on its own, with the recording's
@@ -793,6 +796,7 @@ fn finish(active: HeldRecording) -> Result<StoppedRecording> {
     Ok(StoppedRecording {
         id: active.id,
         duration_ms: finished?,
+        ended_reason: active.ended_reason,
     })
 }
 
@@ -1534,7 +1538,8 @@ pub(crate) mod tests {
             stopped,
             StoppedRecording {
                 id: "1".to_string(),
-                duration_ms: 1_000
+                duration_ms: 1_000,
+                ended_reason: None,
             }
         );
         assert_eq!(
@@ -1599,6 +1604,7 @@ pub(crate) mod tests {
         let stopped = recorder
             .stop()
             .expect("an ended recording is still there to stop");
+        assert_eq!(stopped.ended_reason, Some(EndedReason::DeviceDisconnected));
         assert_eq!(stopped.duration_ms, 1_000, "the captured second survived");
         assert_eq!(
             samples_in(&root.path().join("recordings/1.webm")),

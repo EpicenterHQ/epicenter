@@ -61,6 +61,10 @@ fn main() {
     let identifier = &context.config().identifier;
     match cli::parse(std::env::args().skip(1)) {
         Ok(cli::Asked::App) => {}
+        Ok(cli::Asked::Help) => {
+            println!("{}", cli::HELP);
+            return;
+        }
         Ok(cli::Asked::Call(action)) => std::process::exit(cli::call(identifier, &action)),
         Err(message) => {
             eprintln!("{message}");

@@ -27,30 +27,92 @@ Privacy & Security > Microphone.
 
 ## Control the microphone from a terminal
 
-Open Whispering before you run an action from a terminal. The `whispering`
-command sends the action to the open app and prints its answer. Rust
-answers it, so it works with the main window closed or loading.
+Use `whispering dictate` when your script needs words. Use the other four
+commands when a shortcut or script just needs to control the microphone.
 
 ```bash
-whispering toggle-recording                           # start a recording, or stop it
-whispering start-recording                            # start one; one under way goes on
-whispering stop-recording                             # stop and keep it; never starts one
-whispering cancel-recording                           # stop, or give up on starting, and keep nothing
+whispering start    # Start recording. A recording in progress continues.
+whispering stop     # Stop and keep the recording.
+whispering toggle   # Start when idle, or stop and keep the recording.
+whispering cancel   # Stop and discard the recording.
+whispering dictate  # Start a fresh recording and print its text.
 ```
 
-Each command takes no arguments and prints
-`{"recording": true, "id": "2026-10-30T22-41-05-123Z-k3x9a2f8"}`: whether
-it records now, and the id of the recording the call started, or stopped
-and kept. The id is null when the call kept nothing or found nothing to
-stop.
+All five commands use the running desktop app. Its window can be closed.
+Run `whispering --help` without the app. With no arguments, `whispering`
+opens the app. These examples use the binary built from this source tree.
+The 7.11.0 download predates these commands.
 
-No action changes a setting: edit `settings.json`, or use the window.
+For development, leave `bun dev:whispering:desktop` running. In a second
+terminal at the repository root, put the same build on your path for
+this shell and any scripts you launch from it.
 
-The answer's data goes to stdout and an error's message to stderr. The exit
-code is 0 when the action answered, 2 when it never began, and 1 otherwise.
-Ctrl-C closes the client while the action finishes in Whispering.
-These terminal commands work on macOS. The Linux client is untested.
-On Windows the client exits with code 2 because the app has no listener.
+```bash
+export PATH="$PWD/target/debug:$PATH"
+whispering --help
+```
+
+### Dictate into a program
+
+Run this command, speak when the overlay shows the microphone is listening,
+then stop with your recording shortcut, the overlay, or `whispering stop`
+in another terminal. Each line becomes a Markdown bullet.
+
+```bash
+whispering dictate | sed 's/^/- /'
+```
+
+`dictate` waits for its own recording. It applies your usual transcription,
+cleanup and dictionary settings. It prints just the final UTF-8 text to
+stdout, with no added newline. It leaves the clipboard alone. Whispering
+keeps the recording in History under the usual retention settings. A
+successful command means you received the text, even if saving a History
+file failed.
+
+### Append a journal entry with Bun
+
+Save this as `journal.ts` and run `bun journal.ts` from your journal folder.
+
+```ts
+import { appendFile } from "node:fs/promises";
+
+const text = await Bun.$`whispering dictate`.text();
+await appendFile("journal.md", text + "\n\n");
+```
+
+Say “Send the invoice by Friday” and stop. The script appends your words
+and a blank line to `journal.md` in the current directory. Quotes, dollar
+signs and line breaks go straight to the file. Cancel with Escape and Bun
+throws on the nonzero exit before it opens the journal.
+
+A pipe starts both programs even if dictation fails. For a script that
+writes a file or sends a message, wait for success first. A shell script can check the exit status this way.
+
+```bash
+if text=$(whispering dictate); then
+    printf '%s\n\n' "$text" >> journal.md
+fi
+```
+
+### What scripts can rely on
+
+- `start`, `stop`, `toggle` and `cancel` print one JSON line with `recording`
+  and `id`. The ID identifies the active or just-kept recording. Stopping
+  while idle or cancelling returns `{"id":null,"recording":false}`.
+  `stop` returns after handing off the audio. The original `dictate` process
+  receives the words when transcription finishes.
+- Each control acts on the microphone at the time the app handles it.
+  Wait for `start` to answer before sending `stop`. A delayed `toggle` can
+  start a new take. To cancel only your own dictation, interrupt its
+  process while listening. After stop, closing the caller leaves History
+  processing in place.
+- Exit 0 means success. Exit 2 means the action never began, including
+  when the app is closed, the microphone is starting or stopping, or
+  `dictate` finds another recording in progress. Other failures exit 1.
+  Cancellation, silence, a reported microphone interruption, transcription
+  failure or cleanup failure produce no transcript. Errors go to stderr.
+- The CLI is tested on macOS. Linux is untested. Windows has no listener
+  and returns 2 for recording commands.
 
 ## Choosing a local model
 
@@ -131,6 +193,7 @@ Remind me to send the invoice before Friday.
 
 | `status` | The text | `problem`, when there is one |
 | --- | --- | --- |
+| `transcribed` | made for a command, without copying | `NotCleaned`, or the microphone's |
 | `pasted` | was pasted where you were typing | `NotCleaned`, or the microphone's |
 | `copied` | reached the clipboard | `NotPasted`, `NotCleaned`, or the microphone's |
 | `kept` | no new text was made | always one: `NoSpeech`, `NoTranscriber`, or the microphone's |
@@ -409,7 +472,8 @@ another opportunity to release the wrong build.
   is written back as it was, after them. Refused: writing only what the
   type knows, which drops a tag someone added by hand.
 - **A note's front matter is one union on `status`, of outcomes only.**
-  `pasted` and `copied` say where the text went. `kept` means the latest
+  `pasted` and `copied` say where the text went. `transcribed` means text
+  was made for a command, even if its caller left. `kept` means the latest
   attempt produced no new text. `failed` identifies a broken step.
   Both can still carry text from a previous attempt. What a recording
   is doing while the worker has it, `transcribing` or `cleaning`
@@ -456,7 +520,7 @@ another opportunity to release the wrong build.
   Nothing on disk is rewritten to bring it up to date. A file in
   `recordings/` whose name is no recording's id is not listed.
 - **What a session that ended was recording is kept and listed at the
-  next launch; what it had handed over is finished, copied and never
+  next launch. Work already handed over is finished and never
   pasted.** Nothing can be recording at launch, so before the microphone
   exists (`worker::start`, so a move never takes a recording under way)
   every `working/<id>.recording.webm` moves to `recordings/<id>.webm`. It
@@ -466,8 +530,9 @@ another opportunity to release the wrong build.
   which, so none is sent anywhere unasked. It is listed as audio with no
   note, and Transcribe or Delete settles it. Everything handed over
   (`working/<id>.webm`) the worker then finishes with nothing riding: with
-  the settings read then, and the text copied, since the person is
-  somewhere else by now. Refused: handing what was being recorded over
+  the settings read then. Recovery copies ordinary transcripts. A
+  `-cli` suffix on an ID marks a command recording so recovery keeps
+  the text in History without copying it. Refused: handing what was being recorded over
   at launch, which transcribed and copied audio the person had cancelled;
   and marking it `Interrupted`, which needed a note written at stop and a
   pass over every note at launch.
@@ -603,7 +668,7 @@ another opportunity to release the wrong build.
   transcribe.cpp, which can ship precompiled shaders. Refused: warming up
   the GPU at launch. It adds a command and a trigger and spends CPU time
   compiling shaders for people who never transcribe on this computer.
-- **The command only controls the microphone.** The worker reads each
+- **The CLI takes live speech only.** The worker reads each
   recording from `working/<id>.webm`, including retries and crash recovery.
   Accepting paths from other programs let long file jobs delay dictation
   and applied personal settings to unrelated audio. Programs with their
@@ -618,28 +683,32 @@ another opportunity to release the wrong build.
   Refused: relaying calls through the page, which dropped them on reload;
   HTTP on localhost, which websites can reach; and an MCP server, since
   an agent can use the command with its shell's approval for microphone
-  access. An unknown action gets the four names in its error, so there is
-  no separate schema listing. Quitting turns the command off. A caller
-  leaving lets the action finish, including when piped through `nc`.
+  access. The socket uses the same five verbs as the CLI and lists them
+  when an action is unknown. Quitting turns the command off. A caller
+  leaving lets an ordinary microphone press finish.
   Copy stays in the palette because other callers can read the note.
   Settings stay editable as a file.
-- **An action command never starts Whispering.** It tries to connect once
+- **`dictate` can receive only a recording it started.** The microphone
+  accepts the request only when idle. The reply travels with the job.
+  Reading the latest note could return another recording. A caller must
+  keep both sides of the socket open. Disconnecting before stop cancels
+  that caller's microphone. A failed folder scan releases the waiting
+  caller with an error and leaves the audio recoverable. The caller
+  chooses what runs next. Whispering needs no command runner or executable settings.
+- **Recording commands never start Whispering.** The CLI connects once
   and exits 2 if the socket is missing or refuses the connection. A hidden
   start from the terminal could make macOS attribute microphone and paste
   permissions to the terminal.
 - **Rust holds the microphone, in one state kept in memory only: idle,
   opening, listening or closing.** `microphone.rs` is the one place it
   changes. One task owns the state and takes one input at a time from one
-  channel: a shortcut's press, a window's or the command's
-  (`Engine::press`: start, stop, toggle or cancel), the recorder's level
-  and endings, and the answers of its own slow steps. Opening (the
+  channel. It handles shortcut, window and CLI requests, the recorder's
+  level and endings, and the answers of its own slow steps. Opening (the
   system's permission prompt, the device) and closing (finishing the
   file, handing it over, deleting a cancelled recording's audio) run off
-  that task, so the task never waits. A press while the microphone opens
-  or closes is ignored and answered at once: the pill says it is starting
-  or saving, and a person who meant it presses again once it listens or
-  is idle. Start never stops a
-  recording, and stop never starts one: the pill's Stop is a stop, so a
+  that task, so the task never waits. While opening or closing, the pill
+  shows progress and the CLI reports a busy microphone. Start never stops
+  a recording and stop never starts one: the pill's Stop is a stop, so a
   click that lands just after a recording ended does nothing. Every change
   is the event `microphone`, to every window, the pill's too, and
   `microphone_read` answers the state to a window that just loaded; the
@@ -661,9 +730,10 @@ another opportunity to release the wrong build.
   four presses answers whether it records now and the id of the recording it
   started, or stopped and handed to the worker; the id is null when
   nothing was kept. A toggle that starts a recording says its id then, not
-  only when it stops. A press ignored while the microphone opens or closes
-  is answered at once, `{recording: false, id: null}`: it started and
-  stopped nothing. Refused: an answer per verb (`Toggled`,
+  only when it stops. While opening or closing, the window ignores a
+  press and the CLI returns `NotStarted`. A script cannot see the overlay
+  and could otherwise mistake an ignored stop for an idle microphone.
+  Refused: an answer per verb (`Toggled`,
   `Cancelled`), two shapes for one question; and the microphone's whole
   state as the answer, which has no id to give once it is idle.
 - **What the last press came to rides on the two events there already
@@ -816,7 +886,7 @@ another opportunity to release the wrong build.
   transcript arrives, which left the clipboard holding whichever finished
   last.
 - **One test follows a recording from the press to the paste through the
-  real pieces.** In `outside.rs` it sends `toggle-recording` twice over
+  real pieces.** In `outside.rs` it sends `toggle` twice over
   the socket, to the microphone (`Engine`), the worker (`worker::run`) and
   the folder as the app runs them, and reads the note and when Escape is
   held. Only the two `Hands` are stood in for:

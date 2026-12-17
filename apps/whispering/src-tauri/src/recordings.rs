@@ -58,6 +58,17 @@ pub enum Recording {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
     },
+    /// A command requested this transcript without clipboard delivery.
+    Transcribed {
+        duration_ms: u32,
+        /// The transcriber's own words, when the text is no longer those.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        original: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        problem: Option<Problem>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
+    },
     /// The text reached the clipboard.
     Copied {
         duration_ms: u32,
@@ -94,6 +105,7 @@ impl Recording {
         match self {
             Self::Pasted { duration_ms, .. }
             | Self::Copied { duration_ms, .. }
+            | Self::Transcribed { duration_ms, .. }
             | Self::Kept { duration_ms, .. }
             | Self::Failed { duration_ms, .. } => *duration_ms,
         }

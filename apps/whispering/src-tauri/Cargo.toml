@@ -56,7 +56,7 @@ transcribe-cpp = { version = "0.6.0", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
 # The socket file the `whispering` command calls through (`outside.rs`).
-tokio = { version = "1", features = ["net", "io-util", "sync", "time"] }
+tokio = { version = "1", features = ["net", "io-util", "sync", "time", "macros"] }
 
 [target.'cfg(windows)'.dependencies]
 # Pauses and resumes system media through GSMTC (`media/windows.rs`).

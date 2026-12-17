@@ -1,28 +1,46 @@
 //! The desktop program from a terminal, with no window of its own.
 //!
 //! ```text
-//! whispering toggle-recording
+//! whispering toggle
 //! ```
 //!
 //! A first word that is not a flag is a call: this process sends it to the
 //! Whispering that is open, where Rust answers it (`outside.rs`) whatever
 //! the windows are doing, and prints the answer. The answer's data
-//! goes to stdout as JSON; an error's
+//! goes to stdout as JSON for presses or plain text for dictate. An error's
 //! message goes to stderr. The exit code is 0 when the action answered, 2
-//! when it never began (`NotStarted`), and 1 otherwise, which includes a
-//! connection that closed with no answer. Ctrl-C stops nothing: the action
-//! runs to its end in the app, and its answer is dropped.
+//! when it never began, and 1 otherwise, which includes a
+//! connection that closed with no answer. Ctrl-C cancels an open dictation.
+//! Ordinary presses run to completion even when their caller leaves.
 //!
 //! The app knows the action names. This client sends one name, reads one
 //! answer and exits. Whispering must already be open.
 //!
 //! A command line it cannot read exits 2.
 
+pub const HELP: &str = "Usage: whispering [command]
+
+Run whispering without a command to open the app. Commands require the app
+to be running. Its window can be closed.
+
+  start     Start recording or leave the current recording running.
+  stop      Stop and keep the current recording.
+  toggle    Start if idle, otherwise stop and keep the recording.
+  cancel    Stop and discard the current recording.
+  dictate   Start a new recording and print its transcript without copying.
+
+The first four commands print JSON with recording and id. To finish dictate,
+use the recording shortcut, the overlay, or whispering stop in another terminal.
+Escape cancels. Errors go to stderr and return a nonzero exit code.
+
+  -h, --help    Show this help without opening Whispering.";
+
 /// What a command line asks for.
 #[derive(Debug, PartialEq)]
 pub enum Asked {
     /// Nothing here: the app opens as usual.
     App,
+    Help,
     /// Run one microphone action in the open app.
     Call(String),
 }
@@ -30,15 +48,21 @@ pub enum Asked {
 /// Read `args` (without the program's name).
 pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Asked, String> {
     let mut args = args.into_iter();
-    match args.next() {
-        Some(action) if !action.starts_with('-') => {
-            if args.next().is_some() {
-                return Err("Whispering takes one recording action with no arguments".into());
-            }
-            Ok(Asked::Call(action))
+    let asked = match args.next() {
+        Some(flag) if matches!(flag.as_str(), "-h" | "--help") => Asked::Help,
+        Some(action) if !action.starts_with('-') => Asked::Call(action),
+        Some(flag) if flag == crate::autostart::HIDDEN || flag.starts_with("-psn_") => Asked::App,
+        Some(flag) => {
+            return Err(format!(
+                "Unknown option {flag:?}. Run whispering --help for usage."
+            ))
         }
-        _ => Ok(Asked::App),
+        None => Asked::App,
+    };
+    if args.next().is_some() {
+        return Err("Use one command without arguments. Run whispering --help for usage.".into());
     }
+    Ok(asked)
 }
 
 #[cfg(unix)]
@@ -67,9 +91,12 @@ mod client {
                 return 2;
             }
         };
-        // A line that did not arrive shows below as a connection that closed.
-        let _ = writeln!(stream, "{request}");
+        if let Err(error) = writeln!(stream, "{request}") {
+            eprintln!("Could not send the command: {error}");
+            return 1;
+        }
         answer(
+            action,
             std::io::BufReader::new(stream),
             &mut std::io::stdout().lock(),
             &mut std::io::stderr().lock(),
@@ -93,6 +120,7 @@ mod client {
     /// Read the app's one line, the answer, from `lines`: its data to `out`
     /// or its error to `err`. Answers the exit code.
     fn answer(
+        action: &str,
         mut lines: impl std::io::BufRead,
         out: &mut impl std::io::Write,
         err: &mut impl std::io::Write,
@@ -100,7 +128,7 @@ mod client {
         use serde_json::Value;
 
         let mut line = String::new();
-        if !matches!(lines.read_line(&mut line), Ok(read) if read > 0) {
+        if lines.read_line(&mut line).is_err() || !line.ends_with('\n') {
             let _ = writeln!(
                 err,
                 "Whispering closed the connection before the answer; the action may still be running, or may have finished"
@@ -116,10 +144,29 @@ mod client {
             return 1;
         };
         if error.is_null() {
-            if !data.is_null() {
-                let _ = writeln!(out, "{data:#}");
+            let written = match (action, data) {
+                ("dictate", Value::String(text)) if !text.trim().is_empty() => {
+                    out.write_all(text.as_bytes())
+                }
+                ("dictate", _) => {
+                    let _ = writeln!(err, "Whispering did not return a transcript");
+                    return 1;
+                }
+                (_, Value::Object(press))
+                    if data["recording"].is_boolean()
+                        && matches!(press.get("id"), Some(Value::Null | Value::String(_))) =>
+                {
+                    writeln!(out, "{data}")
+                }
+                _ => {
+                    let _ = writeln!(err, "Whispering did not return the microphone state");
+                    return 1;
+                }
+            };
+            if let Err(error) = written.and_then(|_| out.flush()) {
+                let _ = writeln!(err, "Could not write the answer: {error}");
+                return 1;
             }
-            let _ = out.flush();
             return 0;
         }
         let _ = writeln!(
@@ -129,7 +176,7 @@ mod client {
                 .as_str()
                 .unwrap_or("Whispering could not run this action")
         );
-        if error["name"] == "NotStarted" {
+        if matches!(error["name"].as_str(), Some("NotStarted" | "NoMicrophone")) {
             2
         } else {
             1
@@ -141,9 +188,9 @@ mod client {
         use super::*;
 
         /// What `answer` printed to stdout and stderr, and exited with, for the app's `lines`.
-        fn answered(lines: &str) -> (String, String, i32) {
+        fn answered(action: &str, lines: &str) -> (String, String, i32) {
             let (mut out, mut err) = (Vec::new(), Vec::new());
-            let code = answer(lines.as_bytes(), &mut out, &mut err);
+            let code = answer(action, lines.as_bytes(), &mut out, &mut err);
             (
                 String::from_utf8(out).unwrap(),
                 String::from_utf8(err).unwrap(),
@@ -151,16 +198,40 @@ mod client {
             )
         }
 
-        /// A press prints JSON and null prints nothing; an
-        /// error exits 2 only when the action never began, and a connection
-        /// that closes with no answer exits 1. `None` leaves stderr unchecked.
+        #[test]
+        fn dictate_prints_exact_text_for_a_pipe() {
+            let text = "Here's a quote: \"café\".\nNext line.";
+            let frame = serde_json::json!({"answer":{"data":text, "error":null}});
+            assert_eq!(
+                answered("dictate", &format!("{frame}\n")),
+                (text.into(), String::new(), 0)
+            );
+        }
+
+        #[test]
+        fn only_a_complete_text_reply_can_reach_a_dictation_pipe() {
+            for data in [
+                serde_json::json!({"recording":false,"id":null}),
+                serde_json::json!("  "),
+                serde_json::Value::Null,
+            ] {
+                let frame = serde_json::json!({"answer":{"data":data,"error":null}});
+                let (out, _, code) = answered("dictate", &format!("{frame}\n"));
+                assert!(out.is_empty() && code == 1);
+            }
+            let frame = r#"{"answer":{"data":"truncated","error":null}}"#;
+            assert_eq!(answered("dictate", frame).2, 1);
+        }
+
+        /// Only a complete microphone reply succeeds. A refusal exits 2.
+        /// A lost connection exits 1. `None` leaves stderr unchecked.
         #[test]
         fn an_answer_prints_its_data_or_its_error_and_exits_with_what_happened() {
             for (row, lines, out, err, code) in [
                 (
                     "microphone state",
                     r#"{"answer":{"data":{"recording":false,"id":null},"error":null}}"#,
-                    "{\n  \"id\": null,\n  \"recording\": false\n}\n",
+                    "{\"id\":null,\"recording\":false}\n",
                     Some(""),
                     0,
                 ),
@@ -168,8 +239,15 @@ mod client {
                     "null",
                     r#"{"answer":{"data":null,"error":null}}"#,
                     "",
-                    Some(""),
-                    0,
+                    None,
+                    1,
+                ),
+                (
+                    "no microphone",
+                    r#"{"answer":{"data":null,"error":{"name":"NoMicrophone","message":"No microphone"}}}"#,
+                    "",
+                    Some("No microphone\n"),
+                    2,
                 ),
                 (
                     "an action that never began",
@@ -195,7 +273,12 @@ mod client {
                     1,
                 ),
             ] {
-                let (printed, said, exited) = answered(lines);
+                let input = if lines.is_empty() {
+                    String::new()
+                } else {
+                    format!("{lines}\n")
+                };
+                let (printed, said, exited) = answered("start", &input);
                 assert_eq!((printed.as_str(), exited), (out, code), "{row}");
                 if let Some(err) = err {
                     assert_eq!(said, err, "{row}");
@@ -214,26 +297,22 @@ mod tests {
     }
 
     #[test]
-    fn without_a_bare_first_word_the_app_opens_and_with_one_it_is_a_call() {
+    fn separate_app_launches_from_help_and_commands() {
         for (row, given, expected) in [
             ("nothing", args(""), Some(Asked::App)),
+            ("help", args("--help"), Some(Asked::Help)),
+            ("short help", args("-h"), Some(Asked::Help)),
+            ("help with extra input", args("--help start"), None),
             (
                 "a macOS launch flag",
                 args("-psn_0_12345"),
                 Some(Asked::App),
             ),
             ("a flag", args("--hidden"), Some(Asked::App)),
-            (
-                "an unknown flag and a file",
-                args("--unknown some-file"),
-                Some(Asked::App),
-            ),
-            (
-                "an action",
-                args("stop-recording"),
-                Some(Asked::Call("stop-recording".into())),
-            ),
-            ("extra input", args("start-recording {}"), None),
+            ("an unknown flag", args("--dictate"), None),
+            ("a flag and a file", args("--unknown some-file"), None),
+            ("an action", args("stop"), Some(Asked::Call("stop".into()))),
+            ("extra input", args("start {}"), None),
             ("removed file command", args("transcribe-file {}"), None),
         ] {
             assert_eq!(parse(given).ok(), expected, "{row}");
