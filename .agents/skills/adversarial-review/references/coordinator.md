@@ -8,14 +8,18 @@ with the person.
 Carry forward the shared intent. If it is unsettled, develop it with the person
 through [dialectic](../../dialectic/SKILL.md) before briefing reviewers.
 
+Honor named reviewers and versions. “Adversarial review with Fable” asks
+for Fable alone. “Fable and Gemini” asks for both.
+
 Unless the person specifies otherwise, choose the number of independent
 reviewers and depth of investigation based on the stakes, uncertainty and
 value of another perspective. Prefer Claude Fable 5.2 (`claude-fable-5-2`)
 and GPT-6.3 Astra (`gpt-6.3-astra`) together when their independent judgments
 could materially improve the decision.
 
-Use your own agents for your side and [delegate-claude](../../delegate-claude/SKILL.md)
-or [delegate-codex](../../delegate-codex/SKILL.md) for another. Evidence helpers
+Use your own agents for your side and [delegate-claude](../../delegate-claude/SKILL.md),
+[delegate-codex](../../delegate-codex/SKILL.md) or
+[delegate-antigravity](../../delegate-antigravity/SKILL.md) for another. Evidence helpers
 don't count as reviewers. If no independent reviewer is available, review
 locally and say so.
 

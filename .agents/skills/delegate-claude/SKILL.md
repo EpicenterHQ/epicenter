@@ -1,11 +1,15 @@
 ---
 name: delegate-claude
-description: Ask Claude Code a question or hand it a bounded piece of work, and bring back a checked result, from Codex, Antigravity, or any shell. Use when asked to consult Claude, for a Claude review, or to delegate to Claude, or when a decision turns on reasoning or taste.
+description: Ask Claude Code a question or hand it bounded work and check the result. Use when asked to consult Claude, Claude Code, Fable, Fable 5.2 or Opus, including requests like “get Fable’s take” or “have Opus review this”. Also use when a decision turns on reasoning or taste.
 ---
 
 # Delegate to Claude
 
-Run `claude -p --model claude-opus-5-5 --effort high --output-format json` from
+Honor the requested model. Use `claude-fable-5-2` for Fable or Fable 5.2 and
+`claude-opus-5-5` for Opus or an unspecified Claude model. If a requested
+version is unavailable, report that before substituting another.
+
+Run `claude -p --model "$model" --effort high --output-format json` from
 the folder Claude should work in, with the prompt on stdin. Say the question or
 result, what must stay true, and what Claude couldn't know. Leave the method to
 it, and check the result itself.

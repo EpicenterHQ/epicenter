@@ -1,6 +1,6 @@
 ---
 name: delegate-codex
-description: Hand a bounded piece of work to Codex and bring back a checked result, from Antigravity, Claude Code, or any shell. Use when asked to ask, use, get a review from, delegate to, or check on Codex, or when work benefits from independent specialist judgment.
+description: Hand bounded work to Codex and check the result. Use when asked to consult Codex or GPT, get a GPT review, delegate to a named GPT model, or check on a Codex task. Also use when work benefits from independent specialist judgment.
 ---
 
 # Delegate to Codex
