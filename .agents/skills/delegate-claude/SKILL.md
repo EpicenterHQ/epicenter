@@ -5,14 +5,11 @@ description: Consult Claude Code and check the result. Use when asked to have Cl
 
 # Delegate to Claude
 
-Honor the requested model. Use `claude-fable-5-2` for Fable or Fable 5.2 and
-`claude-opus-5-5` for Opus or an unspecified Claude model. If a requested
-version is unavailable, report that before substituting another.
+Use `claude-fable-5-2` for Fable and `claude-opus-5-5` for Opus or
+Claude by default. An explicit version takes precedence.
 
 Run `claude -p --model "$model" --effort high --output-format json` from
-the folder Claude should work in, with the prompt on stdin. Say the question or
-result, what must stay true, and what Claude couldn't know. Leave the method to
-it, and check the result itself.
+the folder Claude should work in, with the prompt on stdin. Check the result.
 
 - Prefix it with `env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_BASE_URL`
   so it uses the subscription login, and add `--setting-sources project

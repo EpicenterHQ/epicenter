@@ -44,18 +44,8 @@ design judgments. Check the baseline before saying a failure predates the work.
 
 ## Carry the design forward
 
-The coordinator works with the person to pursue the strongest greenfield
-design. Use the reviewers' independent thinking to deepen and challenge your
-understanding of what we should build and why. Carry that understanding into
-the design and take responsibility for how its parts work together.
-
-Let what you learn change the design. Use [rethink](../rethink/SKILL.md)'s
-reasoning to reconsider the whole. When findings reopen what we are trying
-to make possible, use [dialectic](../dialectic/SKILL.md) with the person to
-revisit the intent.
-
-Show how the proposed design would work and check the facts it depends on.
-Test it as a whole, including the situations behind reviewers' concerns.
+Use the independent findings to revise and test the design as a whole.
+If they call the goal into question, revisit it with the person.
 
 Continue the review only while another round could materially change the
 decision. Before asking again, name the open question and how the answer
@@ -65,13 +55,9 @@ what you tried and which tradeoff they need to decide.
 
 ## Explain what the review supports
 
-Show the design you arrived at, how the independent findings shaped it, and
-what you learned. Then give the person a recommendation, including its reasoning,
-evidence, costs, and remaining uncertainty. Keeping the current design can be
-the right recommendation.
-
-Explain important objections, how the evidence answers them, and what remains
-open. Separate verified results from sketches and checks still to run.
+Recommend what to do, including keeping the current design if warranted.
+Explain which findings changed your judgment, the costs, unresolved
+objections and what remains unverified.
 
 Call a proposal agreed only if every reviewer explicitly supported that
 version. Report conditions and unresolved objections. A review can end

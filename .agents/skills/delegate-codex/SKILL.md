@@ -5,21 +5,9 @@ description: Consult Codex and check the result. Use when asked to have Codex or
 
 # Delegate to Codex
 
-Say the result you want, what must stay true, and what Codex couldn't know.
-Leave the method to it, and check the result itself.
-
-## Delegating on the shared Codex server
-
-Whenever `epicenter serve` is running, drive Codex directly through its actions — the Codex thread *is* the delegated agent, so do
-not wrap it in or pair it with a native subagent unless the user asks for an
-additional reviewer. The thread runs on the shared daemon (so it outlives any
-turn), folds under Running → errands in the Codex UI, and surfaces approvals or
-questions to the user.
-
-`epicenter` finds the home from the current working directory. When working in
-another repo or worktree, capture `project="$PWD"` first and run `epicenter
-codex ...` from the Epicenter home (for example `(cd ~/Epicenter && epicenter
-codex ...)`), rather than assuming `epicenter serve` is unavailable.
+When Epicenter is running, use its shared Codex thread as the delegated
+agent. Capture the project path before running actions from the Epicenter
+home. Check the result against the brief.
 
 1. **`delegate`** — start a thread and get its `id`:
    ```sh
@@ -51,10 +39,6 @@ codex ...)`), rather than assuming `epicenter serve` is unavailable.
    `needsYou`, tell the user the thread is waiting in the Codex app and wait
    again after they respond. If `state` is `running`, call `wait` again or
    `steer` it.
-
-   Before sending more work, check `epicenter codex` in the home. If the
-   running server lacks `follow-up` or its `steer` lacks `turnId`, wait for
-   the update. The old steer can start another turn. Never use it as a fallback.
 
 3. **`steer`** guides one running turn in place. Use the exact `turnId`
    from `wait` on this chat. If it is missing, wait again.
