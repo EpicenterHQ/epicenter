@@ -8,12 +8,11 @@ with the person.
 Carry forward the shared intent. If it is unsettled, develop it with the person
 through [dialectic](../../dialectic/SKILL.md) before briefing reviewers.
 
-Choose the depth unless the person specifies it. Start with one independent
-reviewer for a local, reversible decision such as grouping rows in one view.
-For a change that many callers must adopt or that would be costly to undo,
-such as changing how records are stored, start with both Claude Fable 5.2
-(`claude-fable-5-2`) and GPT-6.3 Astra (`gpt-6.3-astra`). If a local review
-uncovers a wider risk, add a second perspective when it could change the call.
+Unless the person specifies otherwise, choose the number of independent
+reviewers and depth of investigation based on the stakes, uncertainty and
+value of another perspective. Prefer Claude Fable 5.2 (`claude-fable-5-2`)
+and GPT-6.3 Astra (`gpt-6.3-astra`) together when their independent judgments
+could materially improve the decision.
 
 Use your own agents for your side and [delegate-claude](../../delegate-claude/SKILL.md)
 or [delegate-codex](../../delegate-codex/SKILL.md) for another. Evidence helpers
