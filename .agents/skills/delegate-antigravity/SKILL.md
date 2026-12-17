@@ -1,6 +1,6 @@
 ---
 name: delegate-antigravity
-description: Ask Antigravity for a second opinion or hand it bounded work and check the result. Use when asked to consult Antigravity or Gemini, including “get Gemini’s take” and “have Antigravity review this”.
+description: Consult Antigravity and check the result. Use when asked to have Antigravity or Gemini answer a question, review something or do work.
 ---
 
 # Delegate to Antigravity

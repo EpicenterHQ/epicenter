@@ -1,6 +1,6 @@
 ---
 name: delegate-claude
-description: Ask Claude Code a question or hand it bounded work and check the result. Use when asked to consult Claude, Claude Code, Fable, Fable 5.2 or Opus, including requests like “get Fable’s take” or “have Opus review this”. Also use when a decision turns on reasoning or taste.
+description: Consult Claude Code and check the result. Use when asked to have Claude, Claude Code, Fable, Fable 5.2 or Opus answer a question, review something or do work.
 ---
 
 # Delegate to Claude
