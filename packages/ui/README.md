@@ -13,8 +13,8 @@ with it.
 | `base.css` | Tailwind, fonts, shared colours, focus rules and `controls.css` |
 | `palette.css` | Seven page colours calculated from the app's `--hue` and `--tint` in light and dark |
 | `controls.css` | Shared rules for how a button, a text box and a tick box look and move in every state, the window an app fills (`app-window`), the mark beside an app's name, the group heading (`group-label`) and a toast's action button |
-| `SegmentedNav` | A short row of equal-width destination links. Supply a navigation `label` and `links` with unique labels, hrefs and a `current` boolean derived from the route. |
-| `Button`, `IconButton`, `ToggleGroup` | Things you press. `Button` holds words and has four variants: `primary` uses `key` (raised in Personal, flat in Product), for the main action of what you're looking at; `default`, left out, is a faint tint (`flat flat-tint`); `plain` is bare (`flat`); `danger` is a pale red pill (`flat flat-danger`). `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, bare or `primary`, and names it in a tooltip. A flat button is filled with the app's colour, thinned, while it is on. A two-way switch, `<ToggleGroup label="Show as" options={…} bind:value />`, uses a shared background with a distinct selected segment in Unified; one side is always chosen |
+| `Nav` | A short row of equal-width destination links. Supply a navigation `label` and `links` with unique labels, hrefs and a `current` boolean derived from the route. |
+| `Button`, `IconButton`, `SegmentedControl` | Things you press. `Button` holds words and has four variants: `primary` uses `key` (raised in Personal, flat in Product), for the main action of what you're looking at; `default`, left out, is a faint tint (`flat flat-tint`); `plain` is bare (`flat`); `danger` is a pale red pill (`flat flat-danger`). `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, bare or `primary`, and names it in a tooltip. A flat button is filled with the app's colour, thinned, while it is on. A two-way switch, `<SegmentedControl label="Show as" options={…} bind:value />`, uses a shared background with a distinct selected segment in Unified; one side is always chosen |
 | `Input`, `Textarea`, `Select` | Things you fill. `field` is hollow while empty and level once it holds something. `Select` is one tag: `<Select label="Model" options={…} bind:value />`, its pill showing the chosen option's label |
 | `index.ts` | The whole of what an app may use, imported as `import { Button, Field, Input } from '@epicenter/ui'`. Each part is one file named for it, such as `Button.svelte`; nothing here is imported by path |
 | `Checkbox`, `RadioGroup`, `Switch` | Things you turn on. `tick` is a hollow with a rim that fills with `--primary`. `<RadioGroup label="Project" options={…} bind:value />` draws each option as the radio and its words, with an optional `description` under them; `row` sets them side by side. `<Checkbox label="…" description="…" bind:checked />` is the box and its words drawn the same way; without `label` it is the bare box a row's `start` holds |
@@ -100,7 +100,10 @@ accept an app's own palette.
 The default `theme.css` uses Unified. It keeps Personal spacing with flat
 buttons, steady one-pixel input edges and neutral local selection.
 `app.css` omits the palette. Use `product.css` for the complete Product theme.
-Use SegmentedNav for linked destinations and ToggleGroup for one local choice.
+Use Nav for linked destinations and SegmentedControl for one local choice.
+When upgrading from 0.7.0, change imports and component tags from
+`SegmentedNav` to `Nav` and `ToggleGroup` to `SegmentedControl`. Props,
+selection behavior and keyboard shortcuts stay the same.
 Use tabs with associated panels when each tab reveals a separate section.
 
 Nothing else is exported, so no app depends on a file's place inside the
@@ -731,7 +734,7 @@ package under the [release rules](../core/README.md#releases).
   app's colour, thinned, while it is the one chosen: the prepared replies
   above a reply box. `Filters`, the chips above a list that narrowed it,
   went once Mail's views moved into the `Sidebar` and nothing else used
-  them; a switch between two or three is the `ToggleGroup`.
+  them; a switch between two or three is the `SegmentedControl`.
 - **A part is one tag that takes what it shows as props; it is split into
   pieces only where callers arrange the pieces differently** (2026-12-09).
   Every Select in every app was the same four tags, with the trigger's text
@@ -740,7 +743,7 @@ package under the [release rules](../core/README.md#releases).
   files, four of which no app used, became one. `Popover` likewise: five
   of its eight triggers were a plain Button built by hand from
   `buttonVariants`, so its button is a Button by default and `buttonVariants`
-  is no longer exported. `RadioGroup` and `ToggleGroup` take `options` too:
+  is no longer exported. `RadioGroup` and `SegmentedControl` take `options` too:
   every app drew each radio's row by hand, and every switch guarded
   against bits-ui leaving nothing chosen, so the row and the guard live
   here, and choosing a switch's chosen side again sets it again, which Mail
@@ -983,7 +986,7 @@ package under the [release rules](../core/README.md#releases).
   36 `sm` size, which was a second height to reason about beside a 40
   text box, and keeping `size="row"` on Button, which was the only size
   that changed alignment, wrapping and corner rather than height. Toggle,
-  ToggleGroup, Select and Switch lost their unused `sm` too (2026-12-09).
+  SegmentedControl, Select and Switch lost their unused `sm` too (2026-12-09).
   svelte-check refuses an old variant name or a `size` on a Button, so no
   test repeats it.
 - **A tooltip never carries meaning** (2026-12-09). A phone has no hover,
@@ -1031,8 +1034,8 @@ package under the [release rules](../core/README.md#releases).
   colour. That broke the rule that a dangerous action looks the same from
   first press to last. Refused: the grey hollow for every press, which
   reads as sinking only on a button that was already grey.
-- **Use links for destinations and ToggleGroup for a choice within a page.**
-  `SegmentedNav` underlines the current link. A filled segment still means a local choice. The current page
+- **Use links for destinations and SegmentedControl for a choice within a page.**
+  `Nav` underlines the current link. A filled segment still means a local choice. The current page
   comes from the caller's route, so a nested page can keep its section lit
   even when the link goes back to a remembered page. Native anchors preserve
   Tab, copying a link and opening in another tab. There is no second selection
