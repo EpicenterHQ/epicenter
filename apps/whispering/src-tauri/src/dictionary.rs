@@ -1,6 +1,6 @@
 //! The dictionary, `dictionary.txt`: words to spell as written, and
 //! `heard -> written` replacements. The worker reads one dictionary per recording.
-//! Its words guide recognition and cleanup. Its rules run once before delivery.
+//! Its words guide recognition only. Its rules run once before delivery.
 //!
 //! ```txt
 //! Epicenter
@@ -12,6 +12,7 @@
 //! `heard` wherever it stands as whole words, in any case; an empty
 //! `written` deletes it, which covers filler words. Blank lines are skipped.
 
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 use std::sync::LazyLock;
 
@@ -30,8 +31,7 @@ struct Replacement {
 /// What `dictionary.txt` says.
 #[derive(Debug, Default, PartialEq)]
 pub struct Dictionary {
-    /// Words to spell as written: the bare lines and each replacement's
-    /// `written`, each once, in the order first met.
+    /// Words to spell as written: bare lines, once each in file order.
     hints: Vec<String>,
     replacements: Vec<Replacement>,
 }
@@ -49,40 +49,48 @@ fn is_word(c: char) -> bool {
 }
 
 impl Dictionary {
-    /// The dictionary in `data`, the app's data directory. A file that is
-    /// not there, or cannot be read, is an empty dictionary.
+    /// Append local entries so they win ties without editing either file.
     pub fn read(data: &Path) -> Self {
-        match TextFile::Dictionary.read(data) {
-            Ok(Some(text)) => Self::parse(&text),
-            _ => Self::default(),
+        let local = TextFile::Dictionary
+            .read(data)
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        match crate::home_dictionary::load(data) {
+            Ok(Some(shared)) => Self::parse(&format!("{}\n{local}", shared.text)),
+            _ => Self::parse(&local),
         }
     }
 
-    /// The dictionary `text` holds, one entry per line.
+    /// > Read left to right. At each position, use the longest matching
+    /// > phrase. If the same phrase is defined twice, the last line wins.
+    ///
+    /// Only bare lines go to the recognition model. A replacement is
+    /// local, even when its output happens to be a useful spelling.
     pub fn parse(text: &str) -> Self {
-        let mut dictionary = Self::default();
-        let hint = |word: &str, hints: &mut Vec<String>| {
-            if !word.is_empty() && !hints.iter().any(|hint| hint == word) {
-                hints.push(word.to_string());
+        let mut seen = HashSet::new();
+        let mut hints = Vec::new();
+        let mut rules = BTreeMap::new();
+        for line in text.lines() {
+            let line = line.trim_matches(is_space);
+            if let Some((heard, written)) = line.split_once("->") {
+                let heard = heard.trim_matches(is_space).to_lowercase();
+                if !heard.is_empty() {
+                    rules.insert(heard, written.trim_matches(is_space).to_owned());
+                }
+            } else if !line.is_empty() && seen.insert(line) {
+                hints.push(line.to_owned());
             }
-        };
-        for line in text.split('\n') {
-            let Some((heard, written)) = line.split_once("->") else {
-                hint(line.trim_matches(is_space), &mut dictionary.hints);
-                continue;
-            };
-            let heard = heard.trim_matches(is_space);
-            let written = written.trim_matches(is_space);
-            if heard.is_empty() {
-                continue;
-            }
-            dictionary.replacements.push(Replacement {
-                heard: heard.to_string(),
-                written: written.to_string(),
-            });
-            hint(written, &mut dictionary.hints);
         }
-        dictionary
+        let mut replacements: Vec<_> = rules
+            .into_iter()
+            .map(|(heard, written)| Replacement { heard, written })
+            .collect();
+        replacements.sort_by_key(|rule| std::cmp::Reverse(rule.heard.encode_utf16().count()));
+        Self {
+            hints,
+            replacements,
+        }
     }
 
     /// What goes to a transcription model as its prompt, or None when the
@@ -96,29 +104,18 @@ impl Dictionary {
     }
 
     /// `text` with every replacement applied in one pass, so a written word
-    /// is never replaced again. The longest `heard` wins where two overlap.
-    /// A deletion takes a comma after it, and the spacing is tidied.
+    /// is never replaced again. Only compare phrases at the current position.
+    /// A deletion takes an immediate comma and at most one separator.
     pub fn replace(&self, text: &str) -> String {
         if self.replacements.is_empty() {
             return text.to_string();
         }
-        // Each `heard` once, in lower case; a later line for the same words
-        // replaces what an earlier one wrote.
-        let mut by_heard: Vec<(String, &str)> = Vec::new();
-        for Replacement { heard, written } in &self.replacements {
-            let heard = heard.to_lowercase();
-            match by_heard.iter_mut().find(|(known, _)| *known == heard) {
-                Some(known) => known.1 = written,
-                None => by_heard.push((heard, written)),
-            }
-        }
-        // Length as UTF-16 counts it, the measure this order has always used.
-        by_heard.sort_by_key(|(heard, _)| std::cmp::Reverse(heard.encode_utf16().count()));
-        let heard_at_start: Vec<(Regex, &str, &str)> = by_heard
+        let heard_at_start: Vec<(Regex, &str, &str)> = self
+            .replacements
             .iter()
-            .filter_map(|(heard, written)| {
+            .filter_map(|Replacement { heard, written }| {
                 let pattern = Regex::new(&format!(r"\A(?i:{})", regex::escape(heard))).ok()?;
-                Some((pattern, heard.as_str(), *written))
+                Some((pattern, heard.as_str(), written.as_str()))
             })
             .collect();
 
@@ -149,30 +146,27 @@ impl Dictionary {
             } else {
                 said
             };
+            at += said.len() + usize::from(comma);
             if !written.is_empty() {
                 replaced.push_str(written);
                 if comma {
                     replaced.push(',');
                 }
+            } else {
+                // A deletion owns one separator. Leave all other formatting alone.
+                let rest = &text[at..];
+                if rest.starts_with([' ', '\t']) {
+                    at += 1;
+                } else if (rest.is_empty()
+                    || rest.starts_with(['\r', '\n', ',', '.', '!', '?', ';', ':']))
+                    && replaced.ends_with([' ', '\t'])
+                {
+                    replaced.pop();
+                }
             }
-            at += said.len() + usize::from(comma);
         }
-        tidy(&replaced)
+        replaced
     }
-}
-
-/// `text` with the spacing a deletion leaves behind put right: one space
-/// between words, none before punctuation, and no line that starts with a
-/// space or a comma.
-fn tidy(text: &str) -> String {
-    static SPACES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[ \t]{2,}").unwrap());
-    static BEFORE_A_MARK: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"[ \t]+([,.!?;:])").unwrap());
-    static LINE_START: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?mR)^[ \t,]+").unwrap());
-    let text = SPACES.replace_all(text, " ");
-    let text = BEFORE_A_MARK.replace_all(&text, "$1");
-    let text = LINE_START.replace_all(&text, "");
-    text.trim_matches(is_space).to_string()
 }
 
 #[cfg(test)]
@@ -193,11 +187,11 @@ mod tests {
                 "skipping blank lines",
                 "Epicenter\n\nwhisper ring -> Whispering\num ->\n  Tauri  \nepic center -> Epicenter\n",
                 Dictionary {
-                    hints: ["Epicenter", "Whispering", "Tauri"].map(String::from).to_vec(),
+                    hints: ["Epicenter", "Tauri"].map(String::from).to_vec(),
                     replacements: vec![
                         replacement("whisper ring", "Whispering"),
-                        replacement("um", ""),
                         replacement("epic center", "Epicenter"),
+                        replacement("um", ""),
                     ],
                 },
             ),
@@ -220,12 +214,53 @@ mod tests {
     }
 
     #[test]
+    fn only_bare_entries_reach_recognition() {
+        let dictionary = Dictionary::parse(
+            "First\nTory -> Tauri\num -> Noise\nSecond\ntory -> Torii\nUM ->\nFirst",
+        );
+        assert_eq!(dictionary.terms(), ["First", "Second"]);
+        assert_eq!(dictionary.replace("Um, Tory"), "Torii");
+        assert_eq!(
+            Dictionary::parse("Tauri\ntory -> Tauri\ntory ->").terms(),
+            ["Tauri"]
+        );
+    }
+
+    #[test]
+    fn a_spelling_and_a_correction_can_be_requested_independently() {
+        let spelling = Dictionary::parse("Claude Code");
+        assert_eq!(spelling.replace("cloud code"), "cloud code");
+        let rule = Dictionary::parse("cloud code -> Claude Code");
+        assert!(rule.terms().is_empty());
+        assert_eq!(rule.replace("cloud code"), "Claude Code");
+        let both = Dictionary::parse("cloud code -> Claude Code\nClaude Code");
+        assert_eq!(both.terms(), spelling.terms());
+        assert_eq!(both.replace("cloud code"), "Claude Code");
+    }
+
+    #[test]
+    fn longest_at_the_first_position_beats_a_later_start() {
+        for rules in [
+            "new -> Old\nnew york -> NY\nyork city hall -> YCH",
+            "york city hall -> YCH\nnew york -> NY\nnew -> Old",
+        ] {
+            assert_eq!(
+                Dictionary::parse(rules).replace("New York City Hall"),
+                "NY City Hall"
+            );
+        }
+    }
+
+    #[test]
     fn the_hints_go_as_one_sentence_or_not_at_all() {
         assert_eq!(
             Dictionary::parse("Epicenter\nwhisper ring -> Whispering").hint_prompt(),
-            Some("Epicenter, Whispering.".to_string())
+            Some("Epicenter.".to_string())
         );
-        assert_eq!(Dictionary::parse("um ->").hint_prompt(), None);
+        assert_eq!(
+            Dictionary::parse("um ->\nmy shortcut -> private expansion").hint_prompt(),
+            None
+        );
     }
 
     #[test]
@@ -275,6 +310,18 @@ mod tests {
                 WORDS,
                 "one\num, two",
                 "one\ntwo",
+            ),
+            (
+                "an unmatched rule leaves formatting alone",
+                WORDS,
+                "  a  b  \n\t,c ! ",
+                "  a  b  \n\t,c ! ",
+            ),
+            (
+                "only the deleted word loses a separator",
+                "um ->\nx -> a  b",
+                "\tum, x  world um.\r\n  keep  this",
+                "\ta  b  world.\r\n  keep  this",
             ),
             (
                 "never replacing what it wrote",
