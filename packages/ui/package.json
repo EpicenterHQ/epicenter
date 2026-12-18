@@ -1,7 +1,7 @@
 {
 	"name": "@epicenter/ui",
 	"version": "0.7.0",
-	"description": "Svelte 5 blocks (List, Thread, Feed, Page, Bar) and controls built with Bits UI and Tailwind CSS 4, with Unified, Personal and Product appearances.",
+	"description": "Svelte 5 blocks (List, Thread, Feed, Page, Bar) and controls built with Bits UI and Tailwind CSS 4, with default and compact Product styles.",
 	"repository": {
 		"type": "git",
 		"url": "https://github.com/EpicenterHQ/epicenter.git",
