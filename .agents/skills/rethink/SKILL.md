@@ -71,6 +71,9 @@ For systems and APIs, set existing applications aside. Ask what primitives
 we would choose if we were building from scratch and how they would compose.
 When two things overlap, ask whether they can be built from the same pieces.
 
+For web features, read [what the browser can already do](references/web-standards.md)
+before choosing which capabilities belong in the product.
+
 Use [radical options](references/radical-options.md) when the current framing
 makes alternatives hard to see.
 

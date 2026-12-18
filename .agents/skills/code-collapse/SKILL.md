@@ -33,6 +33,9 @@ When something has to stay in sync, consider whether startup can build it
 again. Restart only where shutdown can finish pending work and startup can
 recover what must survive.
 
+When simplifying web code, check [what the browser can already do](../rethink/references/web-standards.md)
+before adding a shared abstraction or another mode.
+
 For a larger design, use the [concept inventory](references/concept-inventory.md)
 to track what responsibilities disappear or move. Use
 [rethink](../rethink/SKILL.md) when the question is the whole design or when
