@@ -172,6 +172,12 @@ package under the [release rules](../core/README.md#releases).
 
 ## Decisions
 
+- Unified uses an 8% neutral fill and a semibold title for the current
+  row. Keyboard focus and checked rows keep their own indicators.
+  Reply uses the card color on the page and the page color on a card.
+  Keep that fill while typing. Remove the disabled submit background
+  and keep the focus ring and enabled action visible.
+
 - **Keep section names aligned.** ExpandableSection places the arrow
   after the title and before any independent action. Leave the frame
   around batch actions. Use `framed={false}` for history in the page

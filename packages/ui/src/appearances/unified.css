@@ -48,3 +48,23 @@
 :root .tick[data-state="unchecked"] {
 	box-shadow: var(--field-shadow-shape) var(--edge);
 }
+
+/* Keep keyboard focus and multi-selection independent of the current row. */
+.row[data-current]:not([data-ticked]) {
+	background: color-mix(in oklab, var(--foreground) 8%, var(--background));
+}
+.row[data-current] .row-title {
+	font-weight: 600;
+}
+
+.reply-box {
+	background: var(--card);
+	box-shadow: none;
+}
+:is(.surface, .bg-card) .reply-box {
+	background: var(--background);
+}
+.reply-actions .key[type="submit"]:disabled {
+	background: transparent;
+	box-shadow: none;
+}
