@@ -145,7 +145,7 @@ test('Product field shadows leave the edge colour to the field or reply box', ()
 			new RegExp(`var\\(${shape}\\)\\s+var\\(--edge\\)`),
 		);
 		expect(controls).toMatch(
-			new RegExp(`var\\(${shape}\\)\\s+var\\(--hollow-edge\\)`),
+			new RegExp(`var\\(${shape}\\)\\s+var\\(--input\\)`),
 		);
 	}
 });
@@ -166,4 +166,15 @@ test('Select puts the selection fill on the item that Bits UI marks selected', (
 	expect(controls).toMatch(
 		/\[data-slot="select-item"\]\[data-selected\]\s*\{\s*background: var\(--selected\)/,
 	);
+});
+
+test('default theme uses flat Unified controls and one input edge', () => {
+	const entry = readFileSync(new URL('./theme.css', import.meta.url), 'utf8');
+	const unified = readFileSync(new URL('./appearances/unified.css', import.meta.url), 'utf8');
+	expect(entry).toContain('appearances/unified.css');
+	expect(unified).toContain('--key-step: 0px');
+	expect(unified).toContain('--hover-face: color-mix');
+	expect(unified).toContain('--pressed-face: color-mix');
+	expect(unified).toContain('--field-filled-shadow-shape: var(--field-shadow-shape)');
+	expect(controls).not.toMatch(/--(?:groove-shadow|hollow-edge|control-edge)/);
 });

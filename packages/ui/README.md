@@ -70,7 +70,7 @@ A screen imports every part from one place:
 The app's stylesheet starts with a theme and its own markup:
 
 ```css
-@import "@epicenter/ui/personal.css";
+@import "@epicenter/ui/theme.css";
 @source ".";
 :root {
   --hue: 56;
@@ -88,7 +88,7 @@ The theme brings Tailwind, the fonts and the control look, and tells
 Tailwind to read the package's own files, so the parts' classes are always
 built. `@source "."` adds the app's. Each Home app supplies
 its hue, tint and primaries. For a compact tool like Whispering, replace
-the first line with `@import "@epicenter/ui/product.css";`. Both appearances
+the first line with `@import "@epicenter/ui/product.css";`. All appearances
 accept an app's own palette.
 
 | Export | What it is |
@@ -97,9 +97,11 @@ accept an app's own palette.
 | `@epicenter/ui/personal.css` | Raised primary, pill controls and tinted selection |
 | `@epicenter/ui/product.css` | Flat primary, outlined controls, neutral selection and deeper dark surfaces |
 
-Existing imports keep working. `theme.css` resolves to Personal, `app.css`
-loads Personal without the palette, and `quiet.css` applies Product values
-over either one.
+The default `theme.css` uses Unified. It keeps Personal spacing with flat
+buttons, steady one-pixel input edges and neutral local selection.
+`app.css` omits the palette. Use `product.css` for the complete Product theme.
+Use SegmentedNav for linked destinations and ToggleGroup variant="underline"
+for switching views of one document. Other local choices use the default fill.
 
 Nothing else is exported, so no app depends on a file's place inside the
 package. Svelte, Tailwind, `svelte-sonner` and `mode-watcher` are peers:
@@ -205,7 +207,7 @@ package under the [release rules](../core/README.md#releases).
   offset across refreshes. Both yield to focus claimed elsewhere. The app
   decides which row matters and when a new search starts at the top.
 
-- Both appearances align toolbar padding with buttons and bar spacing with rows.
+- All appearances align toolbar padding with buttons and bar spacing with rows.
   Row and header columns reserve the icon or checkbox plus its full click area.
   Keep those dimensions together in `controls.css` so changing an icon cannot
   put its click area across a row boundary.

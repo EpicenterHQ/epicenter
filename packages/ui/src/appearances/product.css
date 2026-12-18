@@ -8,17 +8,16 @@
 	--sidebar-padding: 0.5rem;
 	--sidebar-padding-y: 0.625rem;
 	--control-radius: 10px;
-	--hollow-edge: color-mix(in oklch, var(--foreground) 16%, var(--background));
+	--input: color-mix(in oklch, var(--foreground) 16%, var(--background));
 	--control-weight: 500;
 	--control-fill: var(--well);
-	--control-border: var(--hollow-edge);
+	--control-border: var(--input);
 	--key-step: 0px;
 	--selected: var(--secondary);
 	--field-size: var(--text-sm);
 	--field-leading: var(--text-sm--line-height);
 	--field-shadow-shape: inset 0 0 0 1px;
 	--field-filled-shadow-shape: var(--field-shadow-shape);
-	--groove-shadow: inset 0 0 0 1px var(--control-border);
 }
 
 .dark {
@@ -30,7 +29,7 @@
 	--muted-foreground: oklch(0.704 calc(0.04 * var(--tint, 1)) var(--hue, 257));
 	--border: oklch(1 0 0 / 10%);
 	--ring: oklch(0.551 calc(0.027 * var(--tint, 1)) var(--hue, 264));
-	--hollow-edge: oklch(1 0 0 / 10%);
+	--input: oklch(1 0 0 / 10%);
 	--well: oklch(1 0 0 / 4.5%);
 }
 

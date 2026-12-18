@@ -1,0 +1,32 @@
+:root {
+	--input: color-mix(in oklab, var(--foreground) 44%, var(--background));
+	--control-radius: 12px;
+	--control-weight: 550;
+	--key-step: 0px;
+	--selected: color-mix(in oklab, var(--foreground) 15%, var(--background));
+	--groove-inset: 0px;
+	--field-shadow-shape: inset 0 0 0 1px;
+	--field-filled-shadow-shape: var(--field-shadow-shape);
+}
+:root .key {
+	--hover-face: color-mix(in oklab, var(--face), var(--ink) 8%);
+	--pressed-face: color-mix(in oklab, var(--face), var(--ink) 16%);
+}
+:root .field {
+	background: var(--card);
+}
+:root .field:not(:disabled, :focus, [aria-invalid="true"]):hover {
+	--edge: var(--muted-foreground);
+}
+:root .groove {
+	background: transparent;
+	box-shadow: none;
+	gap: 4px;
+}
+:root .groove-option[data-state="on"] {
+	background: var(--selected);
+	color: var(--foreground);
+}
+:root .tick[data-state="unchecked"] {
+	box-shadow: var(--field-shadow-shape) var(--edge);
+}
