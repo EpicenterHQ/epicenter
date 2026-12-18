@@ -19,7 +19,7 @@ import { Err, Ok } from 'wellcrafted/result';
 import { defineAction, type Update } from '../action.js';
 import { postAction } from '../call.js';
 import { defineData } from '../data.js';
-import { defineEpicenter } from '../epicenter.js';
+import { defineEpicenter, views } from '../epicenter.js';
 import { field } from '../field.js';
 import { programOf } from './program.js';
 import { createHandler, serveHome } from './serve.js';
@@ -38,7 +38,7 @@ afterEach(async () => {
 });
 
 /** A home whose program is made here rather than imported, with its data in a temporary folder. */
-async function setup() {
+async function setup({ withViews = true } = {}) {
 	const folder = await mkdtemp(join(tmpdir(), 'epicenter-serve-'));
 	homes.push(folder);
 	const { notes } = defineData(folder, {
@@ -133,8 +133,31 @@ async function setup() {
 	let loaded = false;
 	const program = programOf(
 		defineEpicenter({
-			markdownView: ({ path, view, text }) =>
-				view === 'source' ? path + ':' + Bun.escapeHTML(text) : undefined,
+			view: withViews
+				? views({
+						source: async ({ path, file }) =>
+							new Response(`${path}:${Bun.escapeHTML(await file.text())}`),
+						info: ({ request, name }) =>
+							Response.json(
+								{ name, query: new URL(request.url).searchParams.get('q') },
+								{
+									status: 201,
+									headers: {
+										'set-cookie': 'bad=1',
+										'content-security-policy': 'unsafe',
+										'cache-control': 'public',
+									},
+								},
+							),
+						size: ({ file }) => Response.json(file.size),
+						partial: () => new Response('partial', { status: 206 }),
+						skip: () => undefined,
+						broken: () => {
+							throw new Error('private');
+						},
+						redirect: () => Response.redirect('https://example.com'),
+					})
+				: undefined,
 			mcp: [
 				'writing.add',
 				'writing.fail',
@@ -1318,7 +1341,7 @@ test('Bun serves a real byte range even when gzip is accepted', async () => {
 	}
 });
 
-test('Markdown views keep file checks and leave the original bytes alone', async () => {
+test('File views keep file checks and leave the original bytes alone', async () => {
 	const { folder, request } = await setup();
 	await writeFile(join(folder, 'a b.md'), '<a>');
 	await writeFile(join(folder, '.hidden.md'), 'hidden');
@@ -1333,6 +1356,35 @@ test('Markdown views keep file checks and leave the original bytes alone', async
 	expect(await rendered.text()).toBe('a b.md:&lt;a&gt;');
 	expect((await request(file + '?view=unknown')).status).toBe(400);
 	expect((await request('/files/link.md?view=source')).status).toBe(404);
-	await writeFile(join(folder, 'large.md'), 'a'.repeat(512001));
-	expect((await request('/files/large.md?view=source')).status).toBe(413);
+	await writeFile(join(folder, 'large.csv'), 'a'.repeat(512001));
+	expect(await (await request('/files/large.csv?view=size')).json()).toBe(
+		512001,
+	);
+	expect((await request('/files/large.csv?view=unknown')).status).toBe(400);
+});
+
+test('homes without views leave query parameters to the file', async () => {
+	const { folder, request } = await setup({ withViews: false });
+	await writeFile(join(folder, 'a.html'), 'raw');
+	expect(await (await request('/files/a.html?view=list')).text()).toBe('raw');
+});
+
+test('named views compose across file types without taking over response policy', async () => {
+	const { folder, request } = await setup();
+	await writeFile(join(folder, 'notes.csv'), 'original');
+	const url = '/files/notes.csv?view=';
+	const info = await request(url + 'info&q=yes');
+	expect(info.status).toBe(201);
+	expect(await info.json()).toEqual({ name: 'info', query: 'yes' });
+	expect(info.headers.get('content-type')).toContain('application/json');
+	expect(info.headers.get('set-cookie')).toBeNull();
+	expect(info.headers.get('cache-control')).toContain('no-store');
+	expect(info.headers.get('content-security-policy')).toStartWith('sandbox;');
+	for (const name of ['', 'constructor', '__proto__', 'skip'])
+		expect((await request(url + name)).status).toBe(400);
+	for (const name of ['broken', 'redirect', 'partial']) {
+		const response = await request(url + name);
+		expect(response.status).toBe(500);
+		expect(await response.text()).not.toContain('private');
+	}
 });

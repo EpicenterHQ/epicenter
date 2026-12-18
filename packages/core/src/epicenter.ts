@@ -75,20 +75,32 @@ export type Collection = DataDef & {
 	>;
 };
 
-/** Render a checked .md file as a complete, script-free HTML document.
- * The path is relative to the home. Return undefined for an unknown view.
- */
-export type MarkdownView = (file: {
-	path: string;
-	text: string;
-	view: string;
-}) => string | undefined | Promise<string | undefined>;
+/** A checked file, its decoded home-relative path and the requested ?view= name. */
+export type ViewInput = {
+	readonly name: string;
+	readonly path: string;
+	readonly file: Blob;
+	readonly request: Request;
+};
+
+/** Return undefined to decline a view. Serve keeps control of the sandbox. */
+export type View = (
+	input: ViewInput,
+) => Response | undefined | Promise<Response | undefined>;
+
+/** Dispatch an explicit file view by name. A home may supply its own View instead. */
+export function views(renderers: Readonly<Record<string, View>>): View {
+	return (input) =>
+		Object.hasOwn(renderers, input.name)
+			? renderers[input.name]?.(input)
+			: undefined;
+}
 
 /** A home's program: its apps and scheduled calls, by name. */
 export type Epicenter<TApps extends Record<string, App> = Record<string, App>> =
 	{
 		readonly registrations: TApps;
-		readonly markdownView?: MarkdownView;
+		readonly view?: View;
 		readonly data?: Record<string, Collection>;
 		readonly schedules?: Schedules;
 		/** Only these addresses are candidates for MCP. Omit for no tools. */
@@ -122,7 +134,7 @@ type Registrations<
 };
 
 type Options<TApps extends ActionSources> = {
-	markdownView?: MarkdownView;
+	view?: View;
 	data?: Record<string, Collection>;
 	mcp?: readonly ActionAddress<NoInfer<TApps>>[];
 	schedules?: Readonly<Record<string, Schedule<NoInfer<TApps>>>>;
@@ -145,21 +157,10 @@ export function defineEpicenter(
 	home: Home<Names<Group>, Names<HTMLBundle>>,
 ): Epicenter {
 	for (const key of Object.keys(home)) {
-		if (
-			!['actions', 'apps', 'markdownView', 'data', 'mcp', 'schedules'].includes(
-				key,
-			)
-		)
+		if (!['actions', 'apps', 'view', 'data', 'mcp', 'schedules'].includes(key))
 			throw new TypeError(`Unknown defineEpicenter option: ${key}`);
 	}
-	const {
-		actions,
-		apps: pages = {},
-		markdownView,
-		data,
-		mcp,
-		schedules,
-	} = home;
+	const { actions, apps: pages = {}, view, data, mcp, schedules } = home;
 	if (!isPlainObject(actions))
 		throw new TypeError('Expected actions to name action groups');
 	if (!isPlainObject(pages)) throw new TypeError('Expected apps to name pages');
@@ -180,5 +181,5 @@ export function defineEpicenter(
 			throw new TypeError(`Expected apps.${name} to be a page`);
 		apps[name] = { ...(apps[name] ?? { description: name, actions: {} }), ui };
 	}
-	return { registrations: apps, markdownView, data, mcp, schedules };
+	return { registrations: apps, view, data, mcp, schedules };
 }

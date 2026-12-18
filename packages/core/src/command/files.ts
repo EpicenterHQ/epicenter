@@ -5,8 +5,12 @@
 
 import { readdir, realpath, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
-import type { MarkdownView } from '../epicenter.js';
+import { createLogger } from 'wellcrafted/logger';
+import type { View } from '../epicenter.js';
+import { stderrJsonLines } from './output.js';
 import { within } from './program.js';
+
+const fileLog = createLogger('epicenter/files', stderrJsonLines);
 
 /**
  * Whether a path may be shown. No name in it starts with a dot, which hides
@@ -54,8 +58,8 @@ export async function showFile(
 	pathname: string,
 	options: {
 		directoryOnly?: boolean;
-		view?: string | null;
-		render?: MarkdownView | undefined;
+		view?: { name: string; request: Request } | undefined;
+		render?: View | undefined;
 	} = {},
 ) {
 	try {
@@ -71,33 +75,37 @@ export async function showFile(
 		if (found.isFile()) {
 			if (directoryOnly) return undefined;
 			const file = Bun.file(path);
-			if (render && view != null && /\.md$/i.test(asked)) {
-				if (found.size > 512_000)
-					return new Response('Open the original file. Too large to render.', {
-						status: 413,
-					});
-				let html: string | undefined;
+			if (view && render) {
+				if (!view.name)
+					return new Response('Unknown file view', { status: 400 });
 				try {
-					html = await render({
-						path: asked,
-						view,
-						text: await file.text(),
+					const result = await render({ ...view, path: asked, file });
+					if (result === undefined)
+						return new Response('Unknown file view', { status: 400 });
+					// Forward only the representation. A view cannot set cookies, redirect or relax the sandbox.
+					if (
+						!(result instanceof Response) ||
+						result.status === 206 ||
+						(result.status >= 300 && result.status < 400)
+					)
+						return new Response('Invalid file view response', { status: 500 });
+					return new Response(result.body, {
+						status: result.status,
+						headers: {
+							'content-type':
+								result.headers.get('content-type') ??
+								'application/octet-stream',
+							'cache-control': 'private, no-store',
+							'referrer-policy': 'no-referrer',
+							'x-content-type-options': 'nosniff',
+							'content-security-policy':
+								"sandbox; frame-ancestors 'self'; default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src 'self'; base-uri 'none'",
+						},
 					});
-				} catch {
-					return new Response('Could not render Markdown', { status: 500 });
+				} catch (cause) {
+					fileLog.error(new Error('Could not render file', { cause }));
+					return new Response('Could not render file', { status: 500 });
 				}
-				if (html === undefined)
-					return new Response('Unknown Markdown view', { status: 400 });
-				return new Response(html, {
-					headers: {
-						'content-type': 'text/html; charset=utf-8',
-						'cache-control': 'private, no-store',
-						'referrer-policy': 'no-referrer',
-						'x-content-type-options': 'nosniff',
-						'content-security-policy':
-							"sandbox; frame-ancestors 'self'; default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src 'self'; base-uri 'none'",
-					},
-				});
 			}
 			return new Response(file, {
 				headers: { ...headersFor(file.type), ...fileCache(found) },

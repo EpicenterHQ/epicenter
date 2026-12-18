@@ -663,14 +663,15 @@ function serveFiles({
 	render,
 }: {
 	folder: string;
-	render: Program['markdownView'];
+	render: Program['view'];
 }) {
 	return async (request: Request, { pathname, searchParams }: URL) => {
 		if (request.method !== 'GET' && request.method !== 'HEAD')
 			return methodNotAllowed('GET, HEAD');
+		const name = searchParams.get('view');
 		return (
 			(await showFile(folder, pathname, {
-				view: searchParams.get('view'),
+				view: name === null ? undefined : { name, request },
 				render,
 			})) ?? notFound()
 		);
@@ -688,7 +689,7 @@ function createRoute(
 	const mcp = createMcp(program, listing.version);
 	const actions = serveActions({ program, listing, listSchedules });
 	const apps = serveApps({ program, folder, listing });
-	const files = serveFiles({ folder, render: program.markdownView });
+	const files = serveFiles({ folder, render: program.view });
 
 	return (request: Request, url: URL) => {
 		const { pathname } = url;

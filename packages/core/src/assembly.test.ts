@@ -36,7 +36,7 @@ test('pages and action groups register independently under the same or different
 			morning: { cron, action: 'archive.get', input: { id: 'a' } },
 			evening: { cron, action: 'tasks.list' },
 		},
-		markdownView: ({ text }) => text,
+		view: ({ file }) => new Response(file),
 		data: {},
 	});
 	expectTypeOf<ActionAddress<typeof home.registrations>>().toEqualTypeOf<
@@ -60,7 +60,7 @@ test('pages and action groups register independently under the same or different
 	expect([...program.mcp.keys()]).toEqual(['tasks_get']);
 	expect(program.schedules?.[0]?.target.key).toEqual(['archive', 'get']);
 	expect(program.data).toEqual({});
-	expect(program.markdownView).toBe(home.markdownView);
+	expect(program.view).toBe(home.view);
 });
 
 test('actions alone give browser clients their exact calls and grant no tools by default', () => {
