@@ -5,6 +5,14 @@ description: "Assign work to another agent and follow it through completion. Use
 
 # Delegate
 
+If the user asks how you would consult an agent or wants a prompt, show
+the question you would ask. “What would Fable think?” invites your own
+clearly labeled estimate. Neither request authorizes contacting the agent.
+
+When asked to get another agent’s opinion on a proposal, design or
+implementation, use [independent-review](../independent-review/SKILL.md)
+to shape the consultation. “Ask Fable what it thinks of this plan” counts.
+
 Keep the requested harness, model and effort. If unavailable, tell the user before
 substituting. Use a native subagent when explicitly requested. For a visible
 project review on Studio, prefer Epicenter. For edits or capabilities the action
