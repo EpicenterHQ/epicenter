@@ -18,16 +18,13 @@
 	--key-step: 4px;
 	--control-radius: 9999px;
 }
-/* The fine perimeter separates surfaces. One stronger edge identifies the field. */
-:root .field:not(:disabled) {
-	background: var(--background);
-	box-shadow: inset 0 -1px 0 var(--edge), inset 0 0 0 1px var(--border);
+:root .field {
+	border: 1px solid var(--edge);
+	background: transparent;
+	box-shadow: none;
 }
-:root.dark .field:not(:disabled) {
+:root.dark .field {
 	background: rgb(255 255 255 / 4.5%);
-}
-:root .field[aria-invalid="true"] {
-	box-shadow: inset 0 0 0 1px var(--destructive);
 }
 .groove[data-variant="fill"] {
 	background: var(--secondary);

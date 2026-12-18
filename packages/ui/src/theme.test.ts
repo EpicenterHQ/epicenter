@@ -158,3 +158,10 @@ test('default theme reserves lift for explicit raised controls', () => {
 	expect(unified).toContain('--field-filled-shadow-shape: var(--field-shadow-shape)');
 	expect(controls).not.toMatch(/--(?:groove-shadow|hollow-edge|control-edge)/);
 });
+
+test('Unified fields keep one even edge across surfaces and states', () => {
+	const unified = readFileSync(new URL('./appearances/unified.css', import.meta.url), 'utf8');
+	expect(unified).toMatch(/:root \.field\s*\{[^}]*border: 1px solid var\(--edge\);[^}]*background: transparent;[^}]*box-shadow: none;/);
+	expect(unified).toMatch(/:root\.dark \.field\s*\{[^}]*background: rgb\(255 255 255 \/ 4.5%\)/);
+	expect(unified).not.toContain('inset 0 -1px');
+});

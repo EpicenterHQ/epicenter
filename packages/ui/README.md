@@ -179,7 +179,9 @@ package under the [release rules](../core/README.md#releases).
 - **Pages are open by default.** Use `.ui-card` with layout padding for
   independent groups. Light pages and cards share white. Dark cards sit
   one shade above the page. Hue and tint still color the grays.
-  A hairline defines the field, with a stronger lower edge for contrast.
+  Fields keep an even 1px border when empty, filled or focused. Light fields
+  show the surface underneath. Dark fields add a faint white tint. Focus
+  adds a separate 2px ring so the text stays in place.
   Reply keeps a muted fill on either surface.
 
 - **Selection and focus are independent.** A soft fill and semibold title
