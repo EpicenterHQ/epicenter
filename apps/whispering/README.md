@@ -237,6 +237,11 @@ Clients already upgraded need a higher version containing the fix.
 
 ## Decisions
 
+- **Whispering owns its navy palette.** The compact UI entry supplies
+  36px controls, 14px fields and 10px corners. Keep the shared keyboard
+  focus ring. When a recording disappears, restoring the list cursor
+  must not reopen the reader on its neighbor.
+
 - In Select mode, pressing a recording ticks it through the same list as
   the checkbox and keyboard. Shift extends from the last toggle. The reader
   stays on its own recording while the cursor moves. Closing returns to the

@@ -1021,8 +1021,8 @@ a rule here in the same pull request as the code.
   form controls get their spacing and states from `@epicenter/ui/product.css`.
   Only collection names go into browser storage for favorites. Each tab
   keeps its own directory filters in memory.
-  Rebuild the bundled browser with the same UI as the home. Product owns
-  empty field outlines and checkbox rims in both light and dark mode.
+  Rebuild the bundled browser with the same UI as the home. The home stylesheet
+  owns the navy palette. Product adds compact density to shared controls.
 - **Core ships the default UI under `/apps/home.ui/`.** A dot rules out
   collisions with app names. Only the package supplies its scripts. Its
   catalog, folder and collection responses stay sandboxed. Collection

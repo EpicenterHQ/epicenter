@@ -89,7 +89,7 @@
 	// Follow the keyboard cursor in the reader, except when picking rows for a bulk action.
 	function move(id: string | undefined) {
 		activeId = id;
-		if (id && openId && !selecting) openId = id;
+		if (id && opened && !selecting) openId = id;
 	}
 
 	function press(id: string, shift = false) {
@@ -250,6 +250,7 @@
 		for (const r of targets) {
 			const deleted = await runMutation(queryClient, recordingsMutations.delete, { id: r.id });
 			if (deleted.error) toastOnError(deleted, 'Could not delete the recording');
+			else if (openId === r.id) close();
 		}
 	}
 

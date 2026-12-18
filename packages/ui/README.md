@@ -96,11 +96,11 @@ accept an app's own palette.
 | `@epicenter/ui` | Every part and helper, from `dist/index.js` with `dist/index.d.ts` |
 | `@epicenter/ui/theme.css` | Unified, the default appearance |
 | `@epicenter/ui/app.css` | Unified with the app supplying all palette colours |
-| `@epicenter/ui/product.css` | Flat primary, outlined controls, neutral selection and deeper dark surfaces |
+| `@epicenter/ui/product.css` | Default styling with compact spacing, type and corners |
 
 The default `theme.css` uses Unified. Primary and secondary controls share 12px corners.
-Use `raised` for a tactile action such as Send. Product keeps actions flat.
-`app.css` omits the palette. Use `product.css` for the complete Product theme.
+Use `raised` for a tactile action such as Send. Compact density uses the same action styles.
+`app.css` omits the palette. Use `product.css` for compact spacing and typography. The app supplies its own palette overrides.
 The old `quiet.css` overlay is removed. Replace both old imports with
 `product.css` and remove any `--input: var(--hollow-edge)` override.
 Use Nav for linked destinations and SegmentedControl for one local choice.
@@ -271,11 +271,15 @@ package under the [release rules](../core/README.md#releases).
   Empty suggestions never capture a prefix.
 
 
-- **A two-key command waits for a choice.** `KeyboardGuide` shows the
-  pending prefix. Escape, a pointer press, leaving the window, moving to a
-  different scope or page, and Tab cancel it. A timer could silently turn
-  the second key into an unrelated action. Reply uses `r` then a digit
-  and appends to the draft so navigation can use digits directly.
+- **A two-key sequence remembers eligible registrations and command IDs.**
+  Resolve live availability on the second key. A new binding cannot take
+  over halfway through. Without a prefix subscriber, clear an invisible
+  prefix after 1.2 seconds. A mounted KeyboardGuide keeps it visible until
+  cancellation. Escape, pointer, blur, navigation, overlay changes and Tab
+  still cancel it.
+- **Removal away from the list preserves a gap.** While a toolbar has
+  focus, leave it there. On the next j or k follow the last known order
+  to the nearest surviving enabled row in that direction.
 - **List and Feed movement yields to screen commands.** The collection
   containing focus gets j and k. Without that focus the first visible content
   collection gets them. Navigation lists wait for focus so a sidebar mounted
@@ -304,7 +308,7 @@ package under the [release rules](../core/README.md#releases).
   inside the control for taller layouts. Direct vertical padding used to
   override the press on rows and headings. Only the control being pressed
   moves, so opening a section or a menu never leaves its trigger depressed.
-  Product sets the movement to zero.
+  Compact density retains the same press behavior.
 
 - **ExpandableSection mounts its body only while open.** A closed table
   must release its keyboard shortcuts. Keep selections and drafts in the
@@ -1063,16 +1067,15 @@ package under the [release rules](../core/README.md#releases).
   selected value a distinct surface within a 3px inset. Keep label weight
   steady when selection moves. Arrows move focus, Space or Enter chooses.
   Choosing an active segment again can return to a parent list. Reserve
-  links for destinations with their own address. Personal and Product
-  retain their original appearance.
+  links for destinations with their own address. Compact density uses the same selected state.
 - **A radio and a switch are the tick box's hollow; a Select's button is the
   text box's** (2026-12-04). So there are three looks to learn, not seven. A
   date box cannot tell CSS it is empty, so Input marks it `data-empty` while
   it holds no date, and it is hollow like any other empty box.
-- **Personal and Product share one set of state rules.** Components own
+- **Regular and compact density share one set of state rules.** Components own
   semantics, keyboard handling and state. `controls.css` handles layout,
-  focus and hit targets. Each file in `appearances/` supplies the same
-  spacing and appearance variables. Navigation starts a quarter rem below
+  focus and hit targets. The compact entry imports the default theme and overrides
+  spacing, type and corner sizes. Navigation starts a quarter rem below
   control height. Press depth is half the primary key lift so a flat key
   also removes press travel. Field padding exceeds row padding by an eighth
   rem so changing the root gutter preserves their inset difference.

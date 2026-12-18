@@ -64,6 +64,25 @@
 		return button.ownerDocument.activeElement === button;
 	}
 
+	// A toolbar can remove the cursor while it owns focus. Remember the
+	// last order containing that ID so j/k can resume without moving focus.
+	let order: string[] = [];
+	$effect(() => {
+		const list = ul;
+		const value = cursor;
+		order = [];
+		if (!list || value === undefined) return;
+		const remember = () => {
+			const ids = Array.from(list.querySelectorAll<HTMLElement>(':scope > [data-value]'),
+				row => row.dataset.value!);
+			if (ids.includes(value)) order = ids;
+		};
+		remember();
+		const observer = new MutationObserver(remember);
+		observer.observe(list, { childList: true });
+		return () => observer.disconnect();
+	});
+
 	// Browsers disagree on whether a disappearing button sends focusout.
 	// Watch only the focused row, and defer to any focus chosen by the app.
 	let watcher: MutationObserver | undefined;
@@ -202,6 +221,16 @@
 			for (let i = start; i >= 0 && i < buttons.length; i += by) {
 				const button = buttons[i];
 				if (button && !button.matches(':disabled, [aria-disabled="true"]')) return button.parentElement?.dataset.value;
+			}
+		}
+		if (here < 0 && from !== undefined && from === cursor && step !== 'first' && step !== 'last') {
+			const gap = order.indexOf(from);
+			if (gap >= 0) {
+				const enabled = new Set(buttons.filter(button => !button.matches(':disabled, [aria-disabled="true"]'))
+					.map(button => button.parentElement?.dataset.value));
+				const after = order.slice(gap + 1).find(id => enabled.has(id));
+				const before = order.slice(0, gap).reverse().find(id => enabled.has(id));
+				if (before !== undefined || after !== undefined) return step === 'previous' ? before ?? after : after ?? before;
 			}
 		}
 		switch (step) {

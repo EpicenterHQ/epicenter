@@ -121,33 +121,14 @@ const controls = readFileSync(
 );
 const product = readFileSync(new URL('./appearances/product.css', import.meta.url), 'utf8');
 
-test('Personal and Product define the same control variables without repeating state rules', () => {
-	const personal = readFileSync(new URL('./appearances/personal.css', import.meta.url), 'utf8');
-	const names = (sheet: string) =>
-		Array.from(sheet.replace(/\.dark\s*\{[^}]*\}/, '').matchAll(/^\s*(--[\w-]+):/gm), ([, name]) => name).sort();
-	// Product also supplies a dark palette.
-	expect(names(product)).toEqual(names(personal));
-	for (const sheet of [personal, product]) {
-		// Preset constants would mask changes to the root height, gutter or lift.
-		expect(sheet).not.toMatch(/--(?:nav-height|field-padding|press-depth):/);
-		expect(sheet).not.toMatch(/:(hover|active|disabled|focus)|\[data-|\[aria-/);
-	}
-});
-
-test('Product field shadows leave the edge colour to the field or reply box', () => {
-	expect(product).not.toContain('var(--edge)');
-	expect(product).toContain('--field-shadow-shape: inset 0 0 0 1px');
-	expect(product).toContain(
-		'--field-filled-shadow-shape: var(--field-shadow-shape)',
-	);
-	for (const shape of ['--field-shadow-shape', '--field-filled-shadow-shape']) {
-		expect(controls).toMatch(
-			new RegExp(`var\\(${shape}\\)\\s+var\\(--edge\\)`),
-		);
-		expect(controls).toMatch(
-			new RegExp(`var\\(${shape}\\)\\s+var\\(--input\\)`),
-		);
-	}
+test('compact density inherits shared interaction and palette rules', () => {
+	const entry = readFileSync(new URL('./product.css', import.meta.url), 'utf8');
+	expect(entry).toContain('@import "./theme.css"');
+	expect(product).not.toMatch(/--(?:background|input|border|selected|key-step|primary|card|ring):/);
+	expect(product).not.toMatch(/\.dark|\.key|\.row/);
+	expect(product).toContain('--control-height: 2.25rem');
+	expect(product).toContain('--field-size: var(--text-sm)');
+	expect(product).toContain('--control-radius: 10px');
 });
 
 test('Product small corners retain 8px at the default 16px root size', () => {

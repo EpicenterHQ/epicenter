@@ -1,3 +1,3 @@
-@import "./base.css";
-@import "./palette.css";
+/* Compact entry for desktop tools. The application owns its palette. */
+@import "./theme.css";
 @import "./appearances/product.css";

@@ -676,6 +676,27 @@ describe('keyboard', () => {
 		expect(calls).toEqual(['reply', 'reply']);
 	});
 
+	test('new owners and replacement commands cannot inherit a sequence', () => {
+		const kb = createKeyboard({ getDocument: () => null });
+		const calls: string[] = [];
+		let id = 'first';
+		const press = (key: string) => dispatch(kb, makeEvent({ key }));
+		cleanups.push(kb.register(() => commandBindings([
+			{ id, label: id, shortcut: 'r i', run: () => calls.push(id) },
+		], () => {})));
+		press('r');
+		const leave = kb.register({ 'r i': () => calls.push('new') });
+		press('i');
+		leave();
+		press('r');
+		id = 'second';
+		press('i');
+		expect(calls).toEqual(['first']);
+		press('r');
+		press('i');
+		expect(calls).toEqual(['first', 'second']);
+	});
+
 	test('Tab cancels a prefix and still moves focus', () => {
 		const kb = createKeyboard({ getDocument: () => null });
 		cleanups.push(kb.register({ 'g i': () => {} }));

@@ -12,12 +12,18 @@
 	--muted: oklch(0.945 0.007 247.896);
 	--muted-foreground: oklch(0.554 0.046 257.417);
 	--border: oklch(0.929 0.013 255.508);
-	--ring: oklch(0.704 0.04 256.788);
 	--sidebar-primary: oklch(0.205 0 0);
 }
 
-/* Product supplies the deep navy surfaces. Keep the microphone light and primary ink local. */
+/* Keep the navy surfaces and microphone light local to Whispering. */
 .dark {
+	--background: oklch(0.129 0.042 265);
+	--card: oklch(0.208 0.042 265);
+	--secondary: oklch(0.279 0.041 260);
+	--muted: var(--secondary);
+	--foreground: oklch(0.984 0.003 248);
+	--border: oklch(1 0 0 / 10%);
+	--muted-foreground: oklch(0.704 0.04 257);
 	--primary: oklch(0.929 0.013 255.508);
 	--primary-foreground: var(--card);
 	--secondary-foreground: var(--foreground);
