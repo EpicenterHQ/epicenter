@@ -40,7 +40,7 @@
 		{#snippet children({ checked, indeterminate })}
 			<div
 				data-slot="checkbox-indicator"
-				class="grid place-content-center text-current transition-[translate] duration-75 [&>svg]:size-3.5 [&>svg]:stroke-3"
+				class="grid place-content-center text-current [&>svg]:size-3.5 [&>svg]:stroke-3"
 			>
 				{#if checked}
 					<CheckIcon />
