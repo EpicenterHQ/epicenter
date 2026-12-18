@@ -1,6 +1,6 @@
 ---
 name: post-implementation-review
-description: Review the combined result of an implementation and act on what building it taught you. Use when finishing substantial implementation or refactoring, reviewing changes across callers or public APIs, or when asked for a second pass or final sweep. Independent review belongs to adversarial-review.
+description: "Inspect the cumulative result of work already performed and act on what implementation taught you. Use when finishing substantial changes, checking integration across callers, or doing your own final sweep for correctness and missed work."
 metadata:
   author: epicenter
   version: '2.0'

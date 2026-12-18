@@ -1,6 +1,6 @@
 ---
 name: delegate
-description: Delegate work and verify the result. Use when asked to consult Codex, GPT, Claude Code, Fable, Opus, Antigravity, Gemini Neon or Pi, or to follow up on an existing agent assignment.
+description: "Launch, supervise and verify work by another agent. Use when asked to consult Codex, GPT, Claude Code, Fable, Opus, Antigravity, Gemini Neon or Pi, assign work to another agent or follow up on a live assignment. For a prompt the user will launch themselves, use handoff."
 ---
 
 # Delegate

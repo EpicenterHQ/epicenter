@@ -1,6 +1,6 @@
 ---
 name: dialectic
-description: "Work an unsettled idea through intent, vision, and realization, in either direction: what the user means, or what the agent means. Use when the user asks for dialectic, a clean slate, help articulating an idea, or any of those three stages, or another skill invokes it."
+description: "Help the user articulate an unsettled idea. Use when asked for dialectic or when intent, vision or a way to realize it is unclear, especially when the user recognizes what feels wrong but cannot yet explain why."
 ---
 
 # Dialectic

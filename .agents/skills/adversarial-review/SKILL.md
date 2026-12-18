@@ -1,6 +1,6 @@
 ---
 name: adversarial-review
-description: Independently pursue the strongest greenfield design, then use the findings to develop and test it further. Use when asking for an adversarial review (also dictated as “adversary review”), an independent architecture review, or an adversarial checkpoint on a vision, plan, or cumulative implementation. Routine final code inspection belongs to post-implementation-review.
+description: "Get independent judgments and use disagreement to improve a decision. Use for a requested second opinion, adversarial or adversary review, independent review of a design or implementation, or an independent challenge to a proposal."
 ---
 
 # Adversarial review
