@@ -14,7 +14,7 @@ with it.
 | `palette.css` | Seven page colours calculated from the app's `--hue` and `--tint` in light and dark |
 | `controls.css` | Shared rules for how a button, a text box and a tick box look and move in every state, the window an app fills (`app-window`), the mark beside an app's name, the group heading (`group-label`) and a toast's action button |
 | `SegmentedNav` | A short row of equal-width destination links. Supply a navigation `label` and `links` with unique labels, hrefs and a `current` boolean derived from the route. |
-| `Button`, `IconButton`, `ToggleGroup` | Things you press. `Button` holds words and has four variants: `primary` uses `key` (raised in Personal, flat in Product), for the main action of what you're looking at; `default`, left out, is a faint tint (`flat flat-tint`); `plain` is bare (`flat`); `danger` is a pale red pill (`flat flat-danger`). `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, bare or `primary`, and names it in a tooltip. A flat button is filled with the app's colour, thinned, while it is on. A two-way switch, `<ToggleGroup label="Show as" options={…} bind:value />`, is a `groove` whose chosen side is filled with the app's colour; one side is always chosen |
+| `Button`, `IconButton`, `ToggleGroup` | Things you press. `Button` holds words and has four variants: `primary` uses `key` (raised in Personal, flat in Product), for the main action of what you're looking at; `default`, left out, is a faint tint (`flat flat-tint`); `plain` is bare (`flat`); `danger` is a pale red pill (`flat flat-danger`). `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, bare or `primary`, and names it in a tooltip. A flat button is filled with the app's colour, thinned, while it is on. A two-way switch, `<ToggleGroup label="Show as" options={…} bind:value />`, uses a shared background with a distinct selected segment in Unified; one side is always chosen |
 | `Input`, `Textarea`, `Select` | Things you fill. `field` is hollow while empty and level once it holds something. `Select` is one tag: `<Select label="Model" options={…} bind:value />`, its pill showing the chosen option's label |
 | `index.ts` | The whole of what an app may use, imported as `import { Button, Field, Input } from '@epicenter/ui'`. Each part is one file named for it, such as `Button.svelte`; nothing here is imported by path |
 | `Checkbox`, `RadioGroup`, `Switch` | Things you turn on. `tick` is a hollow with a rim that fills with `--primary`. `<RadioGroup label="Project" options={…} bind:value />` draws each option as the radio and its words, with an optional `description` under them; `row` sets them side by side. `<Checkbox label="…" description="…" bind:checked />` is the box and its words drawn the same way; without `label` it is the bare box a row's `start` holds |
@@ -100,8 +100,8 @@ accept an app's own palette.
 The default `theme.css` uses Unified. It keeps Personal spacing with flat
 buttons, steady one-pixel input edges and neutral local selection.
 `app.css` omits the palette. Use `product.css` for the complete Product theme.
-Use SegmentedNav for linked destinations and ToggleGroup variant="underline"
-for switching views of one document. Other local choices use the default fill.
+Use SegmentedNav for linked destinations and ToggleGroup for one local choice.
+Use tabs with associated panels when each tab reveals a separate section.
 
 Nothing else is exported, so no app depends on a file's place inside the
 package. Svelte, Tailwind, `svelte-sonner` and `mode-watcher` are peers:
@@ -1037,18 +1037,12 @@ package under the [release rules](../core/README.md#releases).
   even when the link goes back to a remembered page. Native anchors preserve
   Tab, copying a link and opening in another tab. There is no second selection
   to synchronize with Back.
-- **A two-way switch is a hollow with the chosen side filled in it**
-  (2026-12-06). Emails and Senders, Inbox and Archive: the `ToggleGroup` is
-  a hollow 40 high, and the chosen side is a knob 32 high with 4 clear all
-  round, filled level with `--primary` (full, not thinned: it is the only
-  fill in the hollow). The arrow keys move focus between the sides without
-  choosing, so the ring marks one side: round the knob, where it fills the
-  4 of clear exactly, or, on the side not chosen, exactly where the knob
-  would land, so it never touches the knob or leaves the switch. Refused:
-  the indigo flush to the switch's edge, whose ring stuck out 4 past the
-  switch or had to be a line of page colour cut into the indigo; a ring
-  round the whole switch, which cannot say which side the arrow keys are
-  on; and two flat buttons, which did not read as one control.
+- **Group related options on a shared background.** Unified gives one
+  selected value a distinct surface within a 3px inset. Keep label weight
+  steady when selection moves. Arrows move focus, Space or Enter chooses.
+  Choosing an active segment again can return to a parent list. Reserve
+  links for destinations with their own address. Personal and Product
+  retain their original appearance.
 - **A radio and a switch are the tick box's hollow; a Select's button is the
   text box's** (2026-12-04). So there are three looks to learn, not seven. A
   date box cannot tell CSS it is empty, so Input marks it `data-empty` while

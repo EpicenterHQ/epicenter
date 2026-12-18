@@ -1,5 +1,5 @@
 <!--
-	A switch between a few views, such as Emails and Senders: use underline for views of one document. One side is always chosen; choosing the chosen side again
+	A single choice such as Emails or Senders. Choosing the selected side again
 	sets it again, so a binding can take that as "back to the top of this view". `label` names the switch
 	for a screen reader; `item` draws an option's contents, such as a label and a count, instead of its
 	label. `class` lays the switch out.
