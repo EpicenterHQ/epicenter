@@ -57,7 +57,7 @@
 			<IconButton label="Close Quick Open" onclick={close}><X size={16}/></IconButton>
 		</div>
 	{/snippet}
-	<List label="Quick Open" variant="nav" bind:cursor={picker.cursor}>
+	<List label="Quick Open" variant="menu" bind:cursor={picker.cursor}>
 		{#each picker.shown as item, i (item.id)}
 			{@const previous = picker.shown[i-1]}
 			{#if item.related ? !previous?.related : item.group !== previous?.group}
@@ -71,7 +71,7 @@
 	{#if developer.length}
 		{#key picker.query}
 			<Disclosure summary="Developer actions ({developer.length})" open={developer.some(item => item.id === route.hash)}>
-				<List label="Developer actions" variant="nav">
+				<List label="Developer actions" variant="menu">
 					{#each developer as item (item.id)}{@render result(item)}{/each}
 				</List>
 			</Disclosure>

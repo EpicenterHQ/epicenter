@@ -18,7 +18,7 @@ export function collectionOwnsNavigation(
 		...collection.ownerDocument.querySelectorAll<HTMLElement>(COLLECTION),
 	].find(
 		(collection) =>
-			collection.dataset.variant !== 'nav' &&
+			collection.dataset.variant !== 'menu' &&
 			!collection.closest(SECONDARY) &&
 			!collection.closest(HIDDEN) &&
 			isVisibleControl(collection),

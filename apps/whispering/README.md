@@ -1251,10 +1251,11 @@ another opportunity to release the wrong build.
   there are words, the result's fix when there is one, Transcribe when
   there is only audio, nothing while it is transcribed. So a resting
   pointer meets only Copy or a harmless fix. The time is a column at the
-  left at every width; a narrow list gives the words two lines, and a row
+  left on wide screens. In a narrow list the transcript sits below the time
+  and its snippet allows two lines. A row
   is only as tall as what it holds, so a one-line status row is shorter
   than two lines of words. The shared list gives the icon a
-  40px target on the first line. A problem's mark is a
+  40px target. A problem's mark is a
   muted outline: its words already say what is wrong. The open recording is filled, and a ring
   shows the row the keys act on. Each day heading ends in that
   column with Delete for the day, always shown, which asks first ("Delete

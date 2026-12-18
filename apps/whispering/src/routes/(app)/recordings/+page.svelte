@@ -354,7 +354,6 @@
 					bind:this={rows}
 					label="Recordings"
 					variant="table"
-					narrow="wrap"
 					bind:cursor={() => activeId, move}
 					bind:ticked={selected}
 				>

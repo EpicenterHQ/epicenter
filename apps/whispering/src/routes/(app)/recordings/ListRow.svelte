@@ -46,7 +46,7 @@
 				<span class="truncate">{instead.label}</span>
 			</span>
 		{:else}
-			<span class="text-foreground">
+			<span class="text-foreground @max-lg:line-clamp-2 @max-lg:whitespace-normal">
 				{#each excerpt(recording.text, search, 160) as part}
 					{#if part.hit}<mark class="rounded-sm bg-yellow-500/30 text-inherit">{part.text}</mark>{:else}{part.text}{/if}
 				{/each}

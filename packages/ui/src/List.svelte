@@ -3,9 +3,8 @@
 	Four mutually exclusive `variant`s:
 	- `'default'`: Control-height rows in body text with optional detail underneath.
 	- `'grouped'`: stacked rows sharing a surface between list headings.
-	- `'nav'`: small-text navigation/menu rows (sidebars, popovers, command switchers).
-	- `'table'`: 1-line columnar rows with hairlines, dropping to stacked when narrow (or wrapping
-	  to two lines with `narrow="wrap"`).
+	- `'menu'`: small-text navigation/menu rows (sidebars, popovers, command switchers).
+	- `'table'`: 1-line columnar rows with hairlines, dropping to stacked when narrow.
 
 	Every list keeps the keyboard's place, its `cursor`: the value of one row, which a row without a `value`
 	makes up for itself. Focus says which pane you are in; the cursor says which row of this list. The list is
@@ -28,7 +27,6 @@
 
 	let {
 		variant = 'default',
-		narrow = 'under',
 		cursor = $bindable(),
 		ticked = $bindable(),
 		label,
@@ -38,21 +36,8 @@
 		onfocusin,
 		onfocusout,
 		...rest
-	}: Omit<HTMLAttributes<HTMLUListElement>, 'class'> & (
-		| {
-				/** Row layout: stacked (`'default'`), sectioned (`'grouped'`), navigation/menu (`'nav'`), or 1-line columnar (`'table'`). */
-				variant?: 'default' | 'grouped' | 'nav';
-				narrow?: never;
-		  }
-		| {
-				variant: 'table';
-				/**
-				 * In a narrow pane, the detail drops `under` the title (the default), or the columns stay and the
-				 * detail `wrap`s onto a second line.
-				 */
-				narrow?: 'under' | 'wrap';
-		  }
-	) & {
+	}: Omit<HTMLAttributes<HTMLUListElement>, 'class'> & {
+		variant?: ListVariant;
 		/** The `value` of the row the keyboard is on. */
 		cursor?: string;
 		/** The values of the ticked rows. Binding it turns ticking on; the set is replaced, never changed in place. */
@@ -223,7 +208,6 @@
 	bind:this={ul}
 	data-slot="list"
 	data-variant={variant === 'default' ? undefined : variant}
-	data-narrow={variant === 'table' && narrow === 'wrap' ? 'wrap' : undefined}
 	data-ticking={ticked !== undefined ? '' : undefined}
 	data-visited={roving.visited ? '' : undefined}
 	aria-label={label}

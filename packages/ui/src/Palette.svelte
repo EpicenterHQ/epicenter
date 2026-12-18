@@ -155,7 +155,7 @@
 		</span>
 	{/snippet}
 	{#if prompt}
-		<List {@attach keepCursorVisible} label={prompt.label} variant="nav" bind:cursor={answers.cursor}>
+		<List {@attach keepCursorVisible} label={prompt.label} variant="menu" bind:cursor={answers.cursor}>
 			<ListLabel><span class="line-clamp-2 wrap-anywhere">{prompt.label.replace(/…$/, '')}{context ? ' · ' + context : ''}</span></ListLabel>
 			{#each answers.shown as choice (choice.id)}
 				<Row value={choice.id} current={answers.cursor === choice.id} corner={choice.detail}
@@ -164,7 +164,7 @@
 		</List>
 		{#if !answers.shown.length}<State kind="empty">{hint}</State>{/if}
 	{:else if search.shown.length}
-		<List {@attach keepCursorVisible} {label} variant="nav" bind:cursor={search.cursor}>
+		<List {@attach keepCursorVisible} {label} variant="menu" bind:cursor={search.cursor}>
 			{#each search.shown as item, index (item.id)}
 				{@const previous = search.shown[index - 1]}
 				{#if item.command === undefined}

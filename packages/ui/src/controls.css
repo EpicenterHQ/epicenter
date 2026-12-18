@@ -516,7 +516,7 @@
 		--press-space: var(--control-inset);
 		border-radius: var(--radius);
 	}
-	.list[data-variant="nav"] > .row > .row-button {
+	.list[data-variant="menu"] > .row > .row-button {
 		--press-space: var(--nav-padding-y);
 	}
 	.row > .row-button,
@@ -569,8 +569,7 @@
 	 * A row's five places: start, title, corner, detail, end. The app fills them and the list arranges them.
 	 * Under (the default): the title and the corner on one line, the detail on the next. Beside: one dense
 	 * line of title, detail, corner with a hairline between rows, for mail and word lists; it drops to
-	 * under when the pane, not the window, is narrow, or with `narrow="wrap"` keeps its columns and lets the
-	 * detail take two lines. The whole row is the press target, stretched over the row from its button, and
+	 * under when the pane is narrow. The whole row is the press target, stretched over the row from its button, and
 	 * a box in `start` and the action in `end` sit above it, beside the button: a button cannot live inside
 	 * another, or inside a link.
 	 */
@@ -758,26 +757,11 @@
 		font-variant-numeric: tabular-nums;
 	}
 	@container (width < 32rem) {
-		.list[data-variant="table"]:not([data-narrow="wrap"]) .row-press {
+		.list[data-variant="table"] .row-press {
 			grid-template-columns: minmax(0, 1fr) auto;
 			grid-template-areas:
 				"title corner"
 				"detail detail";
-		}
-		/* Wrap: the columns stay, and the detail takes up to two lines. Everything sits on the first line. */
-		.list[data-narrow="wrap"] :is(.row-title, .row-corner) {
-			align-self: start;
-		}
-		.list[data-narrow="wrap"] .row-detail {
-			display: -webkit-box;
-			-webkit-box-orient: vertical;
-			-webkit-line-clamp: 2;
-			line-clamp: 2;
-			white-space: normal;
-		}
-		.list[data-narrow="wrap"] > .row > :is(.row-start, .row-end) {
-			align-self: flex-start;
-			height: var(--list-icon-size);
 		}
 	}
 

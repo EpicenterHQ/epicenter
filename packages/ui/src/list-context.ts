@@ -5,11 +5,11 @@ export const rowContent = 'min-w-0 flex-1 px-(--row-padding)';
 
 export const listContextKey = Symbol('list');
 
-export type ListVariant = 'default' | 'grouped' | 'nav' | 'table';
+export type ListVariant = 'default' | 'grouped' | 'menu' | 'table';
 
 /** What a `Row` reads from its `List`. */
 export type ListContext = {
-	/** Row layout: stacked (`'default'`), sectioned (`'grouped'`), small-text navigation/menu (`'nav'`), or 1-line columnar (`'table'`). */
+	/** Row layout: stacked (`'default'`), sectioned (`'grouped'`), small-text navigation/menu (`'menu'`), or 1-line columnar (`'table'`). */
 	readonly variant: ListVariant;
 	/** The list ticks its rows: each row with a value draws a tick box in its start. */
 	readonly ticking: boolean;

@@ -130,7 +130,7 @@
 		class={cn(
 			rowContent,
 			'row-button row-press grid h-auto min-h-(--control-height) justify-start gap-x-(--control-gap) gap-y-0 text-left text-base font-normal whitespace-normal',
-			(list?.variant === 'nav' || list?.variant === 'table') && 'min-h-(--nav-height) text-sm',
+			(list?.variant === 'menu' || list?.variant === 'table') && 'min-h-(--nav-height) text-sm',
 			unread && 'font-semibold',
 		)}
 		aria-current={current ? (rest.href ? 'page' : 'true') : undefined}

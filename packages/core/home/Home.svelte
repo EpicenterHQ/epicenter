@@ -163,7 +163,7 @@
 				<span class="app-mark"></span>
 				<span class="text-base font-semibold tracking-tight">Epicenter</span>
 			</a>
-			<List variant="nav" label="Navigate">
+			<List variant="menu" label="Navigate">
 				<Row onclick={() => { close(); open = true; }}>
 					{#snippet start()}<Search size={16}/>{/snippet}
 					Quick Open
@@ -171,7 +171,7 @@
 				</Row>
 			</List>
 			<div class="pt-5">
-				<List variant="nav" label="Views">
+				<List variant="menu" label="Views">
 					{#each views as item}
 						{@const Icon = icons[item.title]}
 						<Row href={item.id} current={item === section} value={item.id}>
@@ -183,7 +183,7 @@
 			</div>
 			{#if pinned.length}
 				<div class="pt-5">
-					<List variant="nav" label="Favorites">
+					<List variant="menu" label="Favorites">
 						<ListLabel>Favorites</ListLabel>
 						{#each pinned as item (item.id)}
 							{@const icon = directory.find(app => app.app === item.title)?.icon}
