@@ -442,6 +442,11 @@ package under the [release rules](../core/README.md#releases).
   Attaching on import took focus from Whispering's shortcut recorder and
   claimed scroll keys in apps that only used the controls.
 
+- **Shortcut ownership lasts while a registration is active.** Read the
+  current bindings when a key arrives. Re-registering whenever a command
+  becomes busy changes priority and can send the second key of a chord
+  to an unrelated command.
+
 - **An open overlay owns its descendants' keyboard registrations by scope.**
   Dialog, Popover, Select and the mobile Sidebar drawer provide a stable scope
   through one Svelte context (`KEYBOARD_SCOPE_CONTEXT`). Opening activates it
