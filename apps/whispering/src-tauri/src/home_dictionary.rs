@@ -213,7 +213,7 @@ mod tests {
         });
         let mut draft = update(path, Some(&home), None).await.unwrap().unwrap();
         let dict = Dictionary::read(path);
-        assert_eq!(dict.terms(), ["Shared", "Editor", "Local"]);
+        assert_eq!(dict.terms(), ["Shared"]);
         assert_eq!(dict.replace("Cloud code app cloud code um"), "Editor Local");
         draft.text = "New".into();
         assert!(update(path, Some("https://other.example"), Some(&draft))
@@ -225,7 +225,7 @@ mod tests {
         server.await.unwrap();
         assert!(update(path, Some(&home), None).await.is_err());
         assert_eq!(load(path).unwrap().unwrap().revision, "two");
-        assert_eq!(Dictionary::read(path).terms(), ["New", "Shared", "Local"]);
+        assert_eq!(Dictionary::read(path).terms(), ["New", "Shared"]);
         update(path, None, None).await.unwrap();
         assert_eq!(Dictionary::read(path), Dictionary::parse(local));
         assert_eq!(

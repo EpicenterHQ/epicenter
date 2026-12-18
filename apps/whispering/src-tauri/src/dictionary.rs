@@ -1,6 +1,6 @@
 //! The dictionary, `dictionary.txt`: words to spell as written, and
 //! `heard -> written` replacements. The worker reads one dictionary per recording.
-//! Its words guide recognition and cleanup. Its rules run once before delivery.
+//! Its words guide recognition only. Its rules run once before delivery.
 //!
 //! ```txt
 //! Epicenter
@@ -12,7 +12,7 @@
 //! `heard` wherever it stands as whole words, in any case; an empty
 //! `written` deletes it, which covers filler words. Blank lines are skipped.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 use std::sync::LazyLock;
 
@@ -31,8 +31,7 @@ struct Replacement {
 /// What `dictionary.txt` says.
 #[derive(Debug, Default, PartialEq)]
 pub struct Dictionary {
-    /// Words to spell as written: the bare lines and each replacement's
-    /// `written`, each once, in the order first met.
+    /// Words to spell as written: bare lines, once each in file order.
     hints: Vec<String>,
     replacements: Vec<Replacement>,
 }
@@ -66,38 +65,26 @@ impl Dictionary {
     /// > Read left to right. At each position, use the longest matching
     /// > phrase. If the same phrase is defined twice, the last line wins.
     ///
-    /// Read the rules backwards so only the winning spelling reaches the
-    /// model. Restore file order for hints before sorting the replacements.
+    /// Only bare lines go to the recognition model. A replacement is
+    /// local, even when its output happens to be a useful spelling.
     pub fn parse(text: &str) -> Self {
         let mut seen = HashSet::new();
         let mut hints = Vec::new();
-        let mut replacements = Vec::new();
-        for line in text.lines().rev() {
-            let spelling = match line.split_once("->") {
-                None => line.trim_matches(is_space),
-                Some((heard, written)) => {
-                    let heard = heard.trim_matches(is_space).to_lowercase();
-                    if heard.is_empty() || !seen.insert(heard.clone()) {
-                        continue;
-                    }
-                    let written = written.trim_matches(is_space);
-                    replacements.push(Replacement {
-                        heard,
-                        written: written.into(),
-                    });
-                    written
+        let mut rules = BTreeMap::new();
+        for line in text.lines() {
+            let line = line.trim_matches(is_space);
+            if let Some((heard, written)) = line.split_once("->") {
+                let heard = heard.trim_matches(is_space).to_lowercase();
+                if !heard.is_empty() {
+                    rules.insert(heard, written.trim_matches(is_space).to_owned());
                 }
-            };
-            if !spelling.is_empty() {
-                hints.push(spelling);
+            } else if !line.is_empty() && seen.insert(line) {
+                hints.push(line.to_owned());
             }
         }
-        let mut unique = HashSet::new();
-        let hints = hints
+        let mut replacements: Vec<_> = rules
             .into_iter()
-            .rev()
-            .filter(|s| unique.insert(*s))
-            .map(String::from)
+            .map(|(heard, written)| Replacement { heard, written })
             .collect();
         replacements.sort_by_key(|rule| std::cmp::Reverse(rule.heard.encode_utf16().count()));
         Self {
@@ -203,7 +190,7 @@ mod tests {
                 "skipping blank lines",
                 "Epicenter\n\nwhisper ring -> Whispering\num ->\n  Tauri  \nepic center -> Epicenter\n",
                 Dictionary {
-                    hints: ["Epicenter", "Whispering", "Tauri"].map(String::from).to_vec(),
+                    hints: ["Epicenter", "Tauri"].map(String::from).to_vec(),
                     replacements: vec![
                         replacement("whisper ring", "Whispering"),
                         replacement("epic center", "Epicenter"),
@@ -230,16 +217,28 @@ mod tests {
     }
 
     #[test]
-    fn only_final_rules_suggest_spellings_and_bare_entries_stay_independent() {
+    fn only_bare_entries_reach_recognition() {
         let dictionary = Dictionary::parse(
             "First\nTory -> Tauri\num -> Noise\nSecond\ntory -> Torii\nUM ->\nFirst",
         );
-        assert_eq!(dictionary.terms(), ["First", "Second", "Torii"]);
+        assert_eq!(dictionary.terms(), ["First", "Second"]);
         assert_eq!(dictionary.replace("Um, Tory"), "Torii");
         assert_eq!(
             Dictionary::parse("Tauri\ntory -> Tauri\ntory ->").terms(),
             ["Tauri"]
         );
+    }
+
+    #[test]
+    fn a_spelling_and_a_correction_can_be_requested_independently() {
+        let spelling = Dictionary::parse("Claude Code");
+        assert_eq!(spelling.replace("cloud code"), "cloud code");
+        let rule = Dictionary::parse("cloud code -> Claude Code");
+        assert!(rule.terms().is_empty());
+        assert_eq!(rule.replace("cloud code"), "Claude Code");
+        let both = Dictionary::parse("cloud code -> Claude Code\nClaude Code");
+        assert_eq!(both.terms(), spelling.terms());
+        assert_eq!(both.replace("cloud code"), "Claude Code");
     }
 
     #[test]
@@ -259,9 +258,12 @@ mod tests {
     fn the_hints_go_as_one_sentence_or_not_at_all() {
         assert_eq!(
             Dictionary::parse("Epicenter\nwhisper ring -> Whispering").hint_prompt(),
-            Some("Epicenter, Whispering.".to_string())
+            Some("Epicenter.".to_string())
         );
-        assert_eq!(Dictionary::parse("um ->").hint_prompt(), None);
+        assert_eq!(
+            Dictionary::parse("um ->\nmy shortcut -> private expansion").hint_prompt(),
+            None
+        );
     }
 
     #[test]
