@@ -168,13 +168,12 @@ test('Select puts the selection fill on the item that Bits UI marks selected', (
 	);
 });
 
-test('default theme uses flat Unified controls and one input edge', () => {
+test('default theme raises only Unified primary controls and one input edge', () => {
 	const entry = readFileSync(new URL('./theme.css', import.meta.url), 'utf8');
 	const unified = readFileSync(new URL('./appearances/unified.css', import.meta.url), 'utf8');
 	expect(entry).toContain('appearances/unified.css');
-	expect(unified).toContain('--key-step: 0px');
-	expect(unified).toContain('--hover-face: color-mix');
-	expect(unified).toContain('--pressed-face: color-mix');
+	expect(unified).toMatch(/:root\s*\{[^}]*--key-step: 0px/);
+	expect(unified).toMatch(/\.key\s*\{[^}]*--key-step: 4px[^}]*--control-radius: 9999px/);
 	expect(unified).toContain('--field-filled-shadow-shape: var(--field-shadow-shape)');
 	expect(controls).not.toMatch(/--(?:groove-shadow|hollow-edge|control-edge)/);
 });
