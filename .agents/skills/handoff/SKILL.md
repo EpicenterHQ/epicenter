@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: Draft a self-contained prompt for a fresh ChatGPT, Claude Code, or other agent session. Use when the user asks for a handoff, continuation prompt, or something to copy and paste into another session. Do not use for a progress summary or for asking another agent to review or implement work within the active session.
+description: "Draft a prompt for the user to give another agent. Use when asked how you would ask an agent, what to send, or for a handoff, continuation prompt or paste-ready instructions. For an explicit request to contact the agent, use delegate."
 argument-hint: "What should the next agent accomplish?"
 metadata:
   author: epicenter
@@ -9,11 +9,15 @@ metadata:
 
 # Handoff
 
-Write one prompt the user can paste into a fresh session. Use the destination
-the user names; otherwise keep it agent-neutral. This skill prepares the
-handoff and does not launch or supervise the recipient. Return only the prompt.
-If the user is designing or reviewing the handoff itself, a short note before
-it is fine.
+The user is the sender. “How would you ask Fable to review this?” is
+complete when the user has the wording. Return the prompt and stop.
+Leave out offers, approval requests and plans to send it. Any next steps
+inside the prompt are instructions for the recipient.
+
+Use the destination the user names or keep the prompt agent-neutral.
+For a wording question, work from the scenario given. Keep unknowns as
+questions for the recipient. Skip the repository search unless the user
+wants a handoff grounded in existing work.
 
 Give the next session enough context to make the next useful judgment. The
 recipient cannot see this conversation: preserve the intent, evidence, and
@@ -23,7 +27,7 @@ recipient's name.
 
 ## Ground it first
 
-Look before writing. For coding work that usually means:
+For a handoff of existing work, look before writing. For code that usually means:
 
 ```bash
 git status --short --branch
@@ -54,7 +58,7 @@ explains the current direction (what the user reacted to, what was tried and
 dropped), and what the user will recognize as right beyond a passing test run.
 
 For implementation handoffs, direct the recipient to implement and verify the
-accepted outcome through completion, with independent
+accepted outcome through completion, with
 [independent-review](../independent-review/SKILL.md) checkpoints suited to the
 work. Preserve agreed checkpoints and choose useful ones from the task context;
 where the evidence is still missing, have the recipient choose and revise their
