@@ -12,6 +12,7 @@
 //! `heard` wherever it stands as whole words, in any case; an empty
 //! `written` deletes it, which covers filler words. Blank lines are skipped.
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::LazyLock;
 
@@ -49,65 +50,60 @@ fn is_word(c: char) -> bool {
 }
 
 impl Dictionary {
-    /// The dictionary in `data`, the app's data directory. A file that is
-    /// not there, or cannot be read, is an empty dictionary.
+    /// Append local entries so they win ties without editing either file.
     pub fn read(data: &Path) -> Self {
         let local = TextFile::Dictionary
             .read(data)
             .ok()
             .flatten()
             .unwrap_or_default();
-        let home = crate::home_dictionary::load(data).ok().flatten();
-        Self::compose(home.as_ref().map_or("", |s| s.text.as_str()), &local)
+        match crate::home_dictionary::load(data) {
+            Ok(Some(shared)) => Self::parse(&format!("{}\n{local}", shared.text)),
+            _ => Self::parse(&local),
+        }
     }
 
-    /// Filter shadowed rules before parsing so their discarded spellings
-    /// cannot steer recognition or cleanup. Run the combined rules once.
-    fn compose(home: &str, local: &str) -> Self {
-        if home.is_empty() {
-            return Self::parse(local);
-        }
-        let phrase = |line: &str| {
-            line.split_once("->")
-                .map(|(heard, _)| heard.trim_matches(is_space).to_lowercase())
-        };
-        let overrides: std::collections::HashSet<_> = local.lines().filter_map(phrase).collect();
-        let mut combined = String::new();
-        for line in home.lines() {
-            if !phrase(line).is_some_and(|key| overrides.contains(&key)) {
-                combined.push_str(line);
-                combined.push('\n');
-            }
-        }
-        combined.push_str(local);
-        Self::parse(&combined)
-    }
-
-    /// The dictionary `text` holds, one entry per line.
+    /// > Read left to right. At each position, use the longest matching
+    /// > phrase. If the same phrase is defined twice, the last line wins.
+    ///
+    /// Read the rules backwards so only the winning spelling reaches the
+    /// model. Restore file order for hints before sorting the replacements.
     pub fn parse(text: &str) -> Self {
-        let mut dictionary = Self::default();
-        let hint = |word: &str, hints: &mut Vec<String>| {
-            if !word.is_empty() && !hints.iter().any(|hint| hint == word) {
-                hints.push(word.to_string());
-            }
-        };
-        for line in text.split('\n') {
-            let Some((heard, written)) = line.split_once("->") else {
-                hint(line.trim_matches(is_space), &mut dictionary.hints);
-                continue;
+        let mut seen = HashSet::new();
+        let mut hints = Vec::new();
+        let mut replacements = Vec::new();
+        for line in text.lines().rev() {
+            let spelling = match line.split_once("->") {
+                None => line.trim_matches(is_space),
+                Some((heard, written)) => {
+                    let heard = heard.trim_matches(is_space).to_lowercase();
+                    if heard.is_empty() || !seen.insert(heard.clone()) {
+                        continue;
+                    }
+                    let written = written.trim_matches(is_space);
+                    replacements.push(Replacement {
+                        heard,
+                        written: written.into(),
+                    });
+                    written
+                }
             };
-            let heard = heard.trim_matches(is_space);
-            let written = written.trim_matches(is_space);
-            if heard.is_empty() {
-                continue;
+            if !spelling.is_empty() {
+                hints.push(spelling);
             }
-            dictionary.replacements.push(Replacement {
-                heard: heard.to_string(),
-                written: written.to_string(),
-            });
-            hint(written, &mut dictionary.hints);
         }
-        dictionary
+        let mut unique = HashSet::new();
+        let hints = hints
+            .into_iter()
+            .rev()
+            .filter(|s| unique.insert(*s))
+            .map(String::from)
+            .collect();
+        replacements.sort_by_key(|rule| std::cmp::Reverse(rule.heard.encode_utf16().count()));
+        Self {
+            hints,
+            replacements,
+        }
     }
 
     /// What goes to a transcription model as its prompt, or None when the
@@ -121,29 +117,18 @@ impl Dictionary {
     }
 
     /// `text` with every replacement applied in one pass, so a written word
-    /// is never replaced again. The longest `heard` wins where two overlap.
+    /// is never replaced again. Only compare phrases at the current position.
     /// A deletion takes a comma after it, and the spacing is tidied.
     pub fn replace(&self, text: &str) -> String {
         if self.replacements.is_empty() {
             return text.to_string();
         }
-        // Each `heard` once, in lower case; a later line for the same words
-        // replaces what an earlier one wrote.
-        let mut by_heard: Vec<(String, &str)> = Vec::new();
-        for Replacement { heard, written } in &self.replacements {
-            let heard = heard.to_lowercase();
-            match by_heard.iter_mut().find(|(known, _)| *known == heard) {
-                Some(known) => known.1 = written,
-                None => by_heard.push((heard, written)),
-            }
-        }
-        // Length as UTF-16 counts it, the measure this order has always used.
-        by_heard.sort_by_key(|(heard, _)| std::cmp::Reverse(heard.encode_utf16().count()));
-        let heard_at_start: Vec<(Regex, &str, &str)> = by_heard
+        let heard_at_start: Vec<(Regex, &str, &str)> = self
+            .replacements
             .iter()
-            .filter_map(|(heard, written)| {
+            .filter_map(|Replacement { heard, written }| {
                 let pattern = Regex::new(&format!(r"\A(?i:{})", regex::escape(heard))).ok()?;
-                Some((pattern, heard.as_str(), *written))
+                Some((pattern, heard.as_str(), written.as_str()))
             })
             .collect();
 
@@ -221,8 +206,8 @@ mod tests {
                     hints: ["Epicenter", "Whispering", "Tauri"].map(String::from).to_vec(),
                     replacements: vec![
                         replacement("whisper ring", "Whispering"),
-                        replacement("um", ""),
                         replacement("epic center", "Epicenter"),
+                        replacement("um", ""),
                     ],
                 },
             ),
@@ -241,6 +226,32 @@ mod tests {
             ),
         ] {
             assert_eq!(Dictionary::parse(text), expected, "{row}");
+        }
+    }
+
+    #[test]
+    fn only_final_rules_suggest_spellings_and_bare_entries_stay_independent() {
+        let dictionary = Dictionary::parse(
+            "First\nTory -> Tauri\num -> Noise\nSecond\ntory -> Torii\nUM ->\nFirst",
+        );
+        assert_eq!(dictionary.terms(), ["First", "Second", "Torii"]);
+        assert_eq!(dictionary.replace("Um, Tory"), "Torii");
+        assert_eq!(
+            Dictionary::parse("Tauri\ntory -> Tauri\ntory ->").terms(),
+            ["Tauri"]
+        );
+    }
+
+    #[test]
+    fn longest_at_the_first_position_beats_a_later_start() {
+        for rules in [
+            "new -> Old\nnew york -> NY\nyork city hall -> YCH",
+            "york city hall -> YCH\nnew york -> NY\nnew -> Old",
+        ] {
+            assert_eq!(
+                Dictionary::parse(rules).replace("New York City Hall"),
+                "NY City Hall"
+            );
         }
     }
 

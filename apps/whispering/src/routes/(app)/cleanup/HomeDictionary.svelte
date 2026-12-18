@@ -67,9 +67,9 @@
 			}
 			address = '';
 			message = save
-				? 'Saved to home.'
+				? 'Saved to Epicenter.'
 				: confirmed
-					? 'Updated from home.'
+					? 'Updated from Epicenter.'
 					: 'Disconnected.';
 		} finally {
 			busy = '';
@@ -77,7 +77,7 @@
 	}
 </script>
 
-<SettingsSection title="Epicenter dictionary" description="Optional. Use your home’s spellings offline too. For the same phrase, this device’s replacement wins.">
+<SettingsSection title="Epicenter dictionary" description="Optional. Use your Epicenter spellings offline too. For the same phrase, this device’s replacement wins.">
 	<div class="flex flex-col gap-3 px-4 py-3.5">
 		{#if current}
 			{@const copy = current}
@@ -87,12 +87,12 @@
 				<Button disabled={!!busy || !!warning} onclick={() => update(null)}>Disconnect</Button>
 			</div>
 			{#if conflict && draft}
-				<p class="text-sm">The home copy changed. Review both versions and edit your draft before saving.</p>
+				<p class="text-sm">The dictionary on your Epicenter changed. Review both versions and edit your draft before saving.</p>
 				<details><summary>Original version</summary><pre class="whitespace-pre-wrap">{draft.original.text}</pre></details>
-				<label>Latest home version<Textarea readonly rows={5} value={copy.text} /></label>
+				<label>Latest version on Epicenter<Textarea readonly rows={5} value={copy.text} /></label>
 			{/if}
-			<label>{draft ? 'Your draft' : 'Home dictionary'}
-				<Textarea rows={6} spellcheck="false" aria-label="Home dictionary" value={draft?.text ?? copy.text}
+			<label>{draft ? 'Your draft' : 'Epicenter dictionary'}
+				<Textarea rows={6} spellcheck="false" aria-label="Epicenter dictionary" value={draft?.text ?? copy.text}
 					oninput={event => {
 						message = '';
 						keep(copy.home, {original:draft?.original ?? copy,text:event.currentTarget.value});
@@ -106,14 +106,14 @@
 					{#if conflict}
 						<Button disabled={!!busy} onclick={() => keep(copy.home,{original:copy,text:pending.text})}>Use reviewed draft</Button>
 					{:else}
-						<Button variant="primary" pending={busy === 'Saving'} disabled={!!busy} onclick={() => update(copy.home,{...copy,text:pending.text})}>Save to home</Button>
+						<Button variant="primary" pending={busy === 'Saving'} disabled={!!busy} onclick={() => update(copy.home,{...copy,text:pending.text})}>Save to Epicenter</Button>
 					{/if}
 				</div>
 			{/if}
 		{:else if snapshot.error}
 			<p>{snapshot.error.message}</p>
 		{:else if snapshot.isSuccess}
-			<label>Trusted home address<Input type="url" placeholder="https://home.example.com" bind:value={address} /></label>
+			<label>Epicenter address<Input type="url" placeholder="https://home.example.com" bind:value={address} /></label>
 			<Button disabled={!!busy || !address.trim()} onclick={() => update(address.trim())}>Connect</Button>
 		{/if}
 		<span role="status" class="text-sm">{busy ? busy + '…' : message} {warning}</span>

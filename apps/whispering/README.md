@@ -181,18 +181,35 @@ the preview can stop while recording continues. When you stop, Whispering
 transcribes the whole recording, applies your cleanup settings and copies
 the result once.
 
+## Dictionary
+
+In **Clean up**, enter one spelling per line in **Dictionary on this device**.
+
+```text
+Epicenter
+whisper ring -> Whispering
+um ->
+```
+
+The model gets “Epicenter” and “Whispering” as suggested spellings.
+If “whisper ring” still appears after transcription and optional cleanup,
+Whispering replaces it with “Whispering” on your device. An empty right
+side removes the phrase. Keep sensitive expansions out of the dictionary.
+When you use a server, it can receive suggested spellings even when
+you never say the phrase.
+
 ## Connect a dictionary
 
 In **Clean up**, enter your trusted Epicenter address under **Epicenter
-dictionary** and choose **Connect**. Your home needs Whispering’s read
-and save actions. Use HTTPS, or HTTP on loopback for a local home.
+dictionary** and choose **Connect**. Your Epicenter needs Whispering’s read
+and save actions. Use HTTPS, or HTTP on loopback for a local server.
 Only connect to a server you control. Its replacements can change what
 you paste, and its spellings can reach your chosen transcription and
 cleanup providers.
 
 **Refresh** gets new spellings. You can keep dictating offline. Local
 rules win for the same phrase. Edits to the home copy stay in this
-device’s webview storage until you choose **Save to home** or discard
+device’s webview storage until you choose **Save to Epicenter** or discard
 them. If someone changed the home copy, review the two versions and
 save again. After an uncertain save, refresh before trying again.
 
@@ -446,8 +463,11 @@ Clients already upgraded need a higher version containing the fix.
 
 **Compose dictionaries when reading them.** The worker reads local
 `dictionary.txt` and the last confirmed `home-dictionary.json` for
-preview and transcription. Exclude shadowed home replacements from
-the hints as well as the final pass. Writing a merged dictionary back
+preview and transcription. Append local lines after shared ones.
+The last rule for the same phrase wins, even within one file. Only
+winning rules contribute spellings. Bare spellings stay independent.
+At each position the longest whole phrase wins. Read left to right
+once so a correction cannot trigger another correction. Writing a merged dictionary back
 would make a removed home spelling look like a permanent local entry.
 The editor stores drafts by HTTPS origin (loopback also accepts HTTP).
 The origin identifies the home, so review it before reusing an address.

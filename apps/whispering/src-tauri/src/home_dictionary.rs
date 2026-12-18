@@ -21,14 +21,14 @@ pub fn load(data: &Path) -> Result<Option<HomeSnapshot>, String> {
     match std::fs::read(data.join(FILE)) {
         Ok(bytes) => serde_json::from_slice(&bytes)
             .map(Some)
-            .map_err(|_| "Cannot read the saved home dictionary.".into()),
+            .map_err(|_| "Cannot read the saved Epicenter dictionary.".into()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e.to_string()),
     }
 }
 
 fn origin(address: &str) -> Result<String, String> {
-    let invalid = "Enter your trusted HTTPS home address without a path or credentials.";
+    let invalid = "Enter your trusted HTTPS Epicenter address without a path or credentials.";
     let url = reqwest::Url::parse(address.trim()).map_err(|_| invalid)?;
     let local = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
     if !(url.scheme() == "https" || (local && url.scheme() == "http"))
@@ -48,8 +48,8 @@ async fn request(home: &str, save: Option<&HomeSnapshot>) -> Result<HomeSnapshot
         Some(s) => ("save", json!({"text":s.text,"revision":s.revision})),
         None => ("read", json!({})),
     };
-    let offline = "Could not confirm with your home. Refresh before trying again.";
-    let invalid = "Unexpected reply. Check your home address and refresh.";
+    let offline = "Could not confirm with your Epicenter. Refresh before trying again.";
+    let invalid = "Unexpected reply. Check your Epicenter address and refresh.";
     let client = servers::client_builder(home, Duration::from_secs(15))
         .map_err(|_| offline)?
         .redirect(reqwest::redirect::Policy::none())
@@ -75,7 +75,7 @@ async fn request(home: &str, save: Option<&HomeSnapshot>) -> Result<HomeSnapshot
     let reply: Value = serde_json::from_slice(&buf).map_err(|_| invalid)?;
     let answer = &reply["answer"];
     if !answer["error"].is_null() {
-        return Err("Home declined the request. Refresh to check for changes.".into());
+        return Err("Epicenter declined the request. Refresh to check for changes.".into());
     }
     let data = &answer["data"];
     let revision = data["revision"]
@@ -87,7 +87,7 @@ async fn request(home: &str, save: Option<&HomeSnapshot>) -> Result<HomeSnapshot
         None => data["text"].as_str().ok_or(invalid)?,
     };
     if text.len() > LIMIT {
-        return Err("The home dictionary exceeds 64 KiB.".into());
+        return Err("The Epicenter dictionary exceeds 64 KiB.".into());
     }
     Ok(HomeSnapshot {
         home: home.into(),
@@ -121,7 +121,7 @@ async fn update(
 ) -> Result<Option<HomeSnapshot>, String> {
     let Some(address) = address else {
         if save.is_some() {
-            return Err("Select your home first.".into());
+            return Err("Connect to your Epicenter first.".into());
         }
         match std::fs::remove_file(data.join(FILE)) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.to_string()),
@@ -136,7 +136,7 @@ async fn update(
         if s.home != home
             || !load(data)?.is_some_and(|old| old.home == home && old.revision == s.revision)
         {
-            return Err("Home or dictionary changed. Refresh before saving.".into());
+            return Err("Your Epicenter or dictionary changed. Refresh before saving.".into());
         }
     }
     let snapshot = request(&home, save).await?;

@@ -261,10 +261,10 @@ try {
 	// A reload restores unsent text. Refresh may change the confirmed copy
 	// underneath it, and typing while saving must survive the acknowledgment.
 	await page.goto('https://app.test/cleanup');
-	await page.getByLabel('Trusted home address').fill('https://home.example');
+	await page.getByLabel('Epicenter address').fill('https://home.example');
 	await page.getByRole('button', { name: 'Connect', exact: true }).click();
 	const dictionary = page.getByRole('textbox', {
-		name: 'Home dictionary',
+		name: 'Epicenter dictionary',
 		exact: true,
 	});
 	await dictionary.fill('Unsent');
@@ -276,11 +276,11 @@ try {
 	assert.equal(await dictionary.inputValue(), 'Unsent');
 	await dictionary.fill('Reviewed');
 	await page.getByText('Use reviewed draft').click();
-	await page.getByText('Save to home').click();
+	await page.getByText('Save to Epicenter').click();
 	await page.waitForFunction(() => !!window.finishSave);
 	await dictionary.fill('Later words');
 	await page.evaluate(() => window.finishSave());
-	await page.getByText('Saved to home.').waitFor();
+	await page.getByText('Saved to Epicenter.').waitFor();
 	await page.reload();
 	assert.equal(await dictionary.inputValue(), 'Later words');
 	await page.getByText('Discard draft').click();

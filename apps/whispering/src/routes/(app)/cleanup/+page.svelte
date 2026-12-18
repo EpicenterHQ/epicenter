@@ -207,9 +207,10 @@
 			rows={6}
 			placeholder={'Epicenter\nwhisper ring -> Whispering\num ->'}
 		>
-			One entry per line. A word on its own suggests a spelling.
-			<code>heard -> written</code> replaces words and <code>um -></code> deletes them.
-			Rules run once after optional cleanup. If enabled, cleanup receives the original transcript.
+			One spelling per line. Write <code>whisper ring -> Whispering</code> to suggest
+			“Whispering” and correct “whisper ring” if it still appears. <code>um -></code> removes “um”.
+			Spelling suggestions go to your chosen transcription and cleanup models.
+			Whispering applies corrections once on this device after cleanup.
 		</TextFileEditor>
 
 		<HomeDictionary />
