@@ -150,8 +150,8 @@ test('Select puts the selection fill on the item that Bits UI marks selected', (
 });
 
 test('default theme reserves lift for explicit raised controls', () => {
-	expect(controls).toMatch(/:root\s*\{[^}]*--key-step: 0px/);
-	expect(controls).toMatch(/\.key\.raised\s*\{[^}]*--key-step: 4px[^}]*--control-radius: 9999px/);
+	expect(controls).not.toMatch(/--(?:key-step|press-depth|press-space|dip)\b/);
+	expect(controls).toMatch(/\.key\.raised\s*\{[^}]*--button-lift: 4px/);
 	expect(controls).not.toMatch(/--(?:groove-shadow|hollow-edge|control-edge|control-border|field-filled-shadow-shape)/);
 });
 

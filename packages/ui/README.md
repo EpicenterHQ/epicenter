@@ -305,13 +305,10 @@ package under the [release rules](../core/README.md#releases).
   group also uses the label's id. Previously the group got its name but
   missed the hint and error.
 
-- **Press the contents and keep the target still.** A flat button, disclosure,
-  section heading, row, toggle option or Select trigger gives up the same
-  space below its text and icons that it adds above. Set `--press-space`
-  inside the control for taller layouts. Direct vertical padding used to
-  override the press on rows and headings. Only the control being pressed
-  moves, so opening a section or a menu never leaves its trigger depressed.
-  Compact density retains the same press behavior.
+- **Only an explicit raised action moves on press.** Use `variant="raised"`
+  for a signature action. Keep primary buttons, secondary actions, rows,
+  headings and form controls stationary. Use ordinary padding for layout.
+  Both densities share this behavior.
 
 - **ExpandableSection mounts its body only while open.** A closed table
   must release its keyboard shortcuts. Keep selections and drafts in the
@@ -1042,18 +1039,6 @@ package under the [release rules](../core/README.md#releases).
   `aria-pressed` also refused a Send that steps between `primary` and
   `default`. A `danger` button is never on, so the on fill does not spare
   it.
-- **Pressing changes depth, never colour** (2026-12-09). Pressed, anything
-  sinks 2 (a shadow along its top edge, and its words ride down) and keeps
-  its own fill, a shade deeper: the deeper fill its hover shows. A grey
-  button goes a darker grey, a `danger` button a stronger red, and an on
-  button or a ticked or open row keeps the app's colour. The raised key,
-  the tick box and the two-way switch already worked this way; flat buttons
-  and rows were the odd ones out. Before, every flat button and row swapped
-  its fill for the grey hollow of an empty text box while held, so Delete
-  went grey at the moment you pressed it, and an on button lost the app's
-  colour. That broke the rule that a dangerous action looks the same from
-  first press to last. Refused: the grey hollow for every press, which
-  reads as sinking only on a button that was already grey.
 - **Use links for destinations and SegmentedControl for a choice within a page.**
   `Nav` underlines the current link. A filled segment still means a local choice. The current page
   comes from the caller's route, so a nested page can keep its section lit
@@ -1072,8 +1057,7 @@ package under the [release rules](../core/README.md#releases).
   semantics, keyboard handling and state. `controls.css` handles layout,
   focus and hit targets. The compact entry imports the default theme and overrides
   spacing, type and corner sizes. Navigation starts a quarter rem below
-  control height. Press depth is half the primary key lift so a flat key
-  also removes press travel. Field padding exceeds row padding by an eighth
+  control height. Field padding exceeds row padding by an eighth
   rem so changing the root gutter preserves their inset difference.
   Deriving these defaults keeps the two appearances from drifting while
   allowing an explicit override of any one measurement.
