@@ -1,9 +1,14 @@
 ---
 name: independent-review
-description: "Obtain an independent judgment on a proposal, design or implementation. Use when asked for a second opinion, independent assessment, adversarial review, or to have someone challenge, critique or evaluate an approach."
+description: "Obtain an independent judgment on a proposal, design or implementation. Use when asked for a second opinion, independent assessment, adversarial review, or to have someone challenge, critique or evaluate an approach. For how to ask a reviewer or what to send, use handoff."
 ---
 
 # Independent review
+
+First decide who will ask the reviewer. “How would you ask Fable to
+review this?” requests wording only. In that case switch to
+[handoff](../handoff/SKILL.md) now and return the draft to the user.
+Skip the coordinator protocol and all plans to send the brief.
 
 Pursue the strongest greenfield design for the subject we’re reviewing. Work out
 what we would build from scratch and why, then let the recommendation follow

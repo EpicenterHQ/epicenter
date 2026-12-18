@@ -5,9 +5,10 @@ description: "Assign work to another agent and follow it through completion. Use
 
 # Delegate
 
-If the user asks how you would consult an agent or wants a prompt, show
-the question you would ask. “What would Fable think?” invites your own
-clearly labeled estimate. Neither request authorizes contacting the agent.
+“How would you ask Fable?” and requests for a prompt end with a draft
+for the user. Show the wording and stop there, even if you have enough
+context to send it. For “What would Fable think?” give your own clearly
+labeled estimate. Neither request authorizes contacting the agent.
 
 When asked to get another agent’s opinion on a proposal, design or
 implementation, use [independent-review](../independent-review/SKILL.md)
