@@ -7,7 +7,7 @@
 	one is kept for the address's server, the field says so instead.
 -->
 <script lang="ts">
-	import { Button, Input } from '@epicenter/ui';
+	import { Button, Field, Input } from '@epicenter/ui';
 	import { toastOnError } from '#lib/feedback.ts';
 	import { toast } from 'svelte-sonner';
 	import { originOf, PRESETS } from '#lib/transcription-server.ts';
@@ -97,29 +97,25 @@
 				</Button>
 			{/each}
 		</SettingsRow>
-		<SettingsRow label="Server URL" for="base-url" error={urlError}>
+		<Field label="Server URL" layout="inline" class="px-4 py-3.5" error={urlError}>
 			<Input
-				id="base-url"
 				type="url"
 				class="w-72 max-w-full"
 				placeholder="https://api.openai.com/v1"
 				autocomplete="off"
 				spellcheck="false"
-				aria-invalid={urlError ? true : undefined}
 				bind:value={baseUrl}
 			/>
-		</SettingsRow>
-		<SettingsRow label="Model" for="model" error={modelError}>
+		</Field>
+		<Field label="Model" layout="inline" class="px-4 py-3.5" error={modelError}>
 			<Input
-				id="model"
 				class="w-72 max-w-full"
 				placeholder="whisper-1"
 				autocomplete="off"
 				spellcheck="false"
-				aria-invalid={modelError ? true : undefined}
 				bind:value={model}
 			/>
-		</SettingsRow>
+		</Field>
 		<SettingsRow label="API key" for="api-key">
 			{#snippet description()}
 				Kept in the macOS Keychain for this server.

@@ -1163,7 +1163,9 @@ another opportunity to release the wrong build.
   is a row in a card.** `SettingsSection` is a heading over one card (a
   smaller one, or none, under a section's own heading in Settings);
   `SettingsRow` puts what a setting is on the left and its control on the
-  right, with a switch for on or off. Refused: forms of stacked fields
+  right, with a switch for on or off. Use inline `Field` for a single
+  validated text input so the label and error stay linked to it. Keep
+  groups of preset buttons in `SettingsRow`. Refused: forms of stacked fields
   straight on the page, which gave each settings page its own shape.
 - **Home opens with the recorder and the latest words.** Once there is
   text, a line below Latest counts words, days and pace from the recordings.
