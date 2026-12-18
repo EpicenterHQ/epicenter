@@ -105,7 +105,7 @@ impl Dictionary {
 
     /// `text` with every replacement applied in one pass, so a written word
     /// is never replaced again. Only compare phrases at the current position.
-    /// A deletion takes a comma after it, and the spacing is tidied.
+    /// A deletion takes an immediate comma and at most one separator.
     pub fn replace(&self, text: &str) -> String {
         if self.replacements.is_empty() {
             return text.to_string();
@@ -146,30 +146,27 @@ impl Dictionary {
             } else {
                 said
             };
+            at += said.len() + usize::from(comma);
             if !written.is_empty() {
                 replaced.push_str(written);
                 if comma {
                     replaced.push(',');
                 }
+            } else {
+                // A deletion owns one separator. Leave all other formatting alone.
+                let rest = &text[at..];
+                if rest.starts_with([' ', '\t']) {
+                    at += 1;
+                } else if (rest.is_empty()
+                    || rest.starts_with(['\r', '\n', ',', '.', '!', '?', ';', ':']))
+                    && replaced.ends_with([' ', '\t'])
+                {
+                    replaced.pop();
+                }
             }
-            at += said.len() + usize::from(comma);
         }
-        tidy(&replaced)
+        replaced
     }
-}
-
-/// `text` with the spacing a deletion leaves behind put right: one space
-/// between words, none before punctuation, and no line that starts with a
-/// space or a comma.
-fn tidy(text: &str) -> String {
-    static SPACES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[ \t]{2,}").unwrap());
-    static BEFORE_A_MARK: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"[ \t]+([,.!?;:])").unwrap());
-    static LINE_START: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?mR)^[ \t,]+").unwrap());
-    let text = SPACES.replace_all(text, " ");
-    let text = BEFORE_A_MARK.replace_all(&text, "$1");
-    let text = LINE_START.replace_all(&text, "");
-    text.trim_matches(is_space).to_string()
 }
 
 #[cfg(test)]
@@ -313,6 +310,18 @@ mod tests {
                 WORDS,
                 "one\num, two",
                 "one\ntwo",
+            ),
+            (
+                "an unmatched rule leaves formatting alone",
+                WORDS,
+                "  a  b  \n\t,c ! ",
+                "  a  b  \n\t,c ! ",
+            ),
+            (
+                "only the deleted word loses a separator",
+                "um ->\nx -> a  b",
+                "\tum, x  world um.\r\n  keep  this",
+                "\ta  b  world.\r\n  keep  this",
             ),
             (
                 "never replacing what it wrote",

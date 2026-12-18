@@ -470,7 +470,9 @@ preview and transcription. Append local lines after shared ones.
 The last rule for the same phrase wins, even within one file. Bare
 spellings stay independent of all replacements.
 At each position the longest whole phrase wins. Read left to right
-once so a correction cannot trigger another correction. Writing a merged dictionary back
+once so a correction cannot trigger another correction. Preserve formatting.
+A deletion consumes an immediate comma and one following space or tab,
+or one preceding separator before punctuation or a line ending. Writing a merged dictionary back
 would make a removed home spelling look like a permanent local entry.
 The editor stores drafts by HTTPS origin (loopback also accepts HTTP).
 The origin identifies the home, so review it before reusing an address.
