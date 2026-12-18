@@ -14,7 +14,7 @@ with it.
 | `palette.css` | Seven page colours calculated from the app's `--hue` and `--tint` in light and dark |
 | `controls.css` | Shared rules for how a button, a text box and a tick box look and move in every state, the window an app fills (`app-window`), the mark beside an app's name, the group heading (`group-label`) and a toast's action button |
 | `Nav` | A short row of equal-width destination links. Supply a navigation `label` and `links` with unique labels, hrefs and a `current` boolean derived from the route. |
-| `Button`, `IconButton`, `SegmentedControl` | Things you press. `Button` holds words and has four variants: `primary` uses `key` (raised in Personal, flat in Product), for the main action of what you're looking at; `default`, left out, is a faint tint (`flat flat-tint`); `plain` is bare (`flat`); `danger` is a pale red pill (`flat flat-danger`). `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, bare or `primary`, and names it in a tooltip. A flat button is filled with the app's colour, thinned, while it is on. A two-way switch, `<SegmentedControl label="Show as" options={…} bind:value />`, uses a shared background with a distinct selected segment in Unified; one side is always chosen |
+| `Button`, `IconButton`, `SegmentedControl` | Things you press. `Button` holds words and has four variants: `primary` uses `key` (raised in Unified and Personal, flat in Product), for the main action of what you're looking at; `default`, left out, is a faint tint (`flat flat-tint`); `plain` is bare (`flat`); `danger` is a pale red pill (`flat flat-danger`). `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, bare or `primary`, and names it in a tooltip. A flat button is filled with the app's colour, thinned, while it is on. A two-way switch, `<SegmentedControl label="Show as" options={…} bind:value />`, uses a shared background with a distinct selected segment in Unified; one side is always chosen |
 | `Input`, `Textarea`, `Select` | Things you fill. `field` is hollow while empty and level once it holds something. `Select` is one tag: `<Select label="Model" options={…} bind:value />`, its pill showing the chosen option's label |
 | `index.ts` | The whole of what an app may use, imported as `import { Button, Field, Input } from '@epicenter/ui'`. Each part is one file named for it, such as `Button.svelte`; nothing here is imported by path |
 | `Checkbox`, `RadioGroup`, `Switch` | Things you turn on. `tick` is a hollow with a rim that fills with `--primary`. `<RadioGroup label="Project" options={…} bind:value />` draws each option as the radio and its words, with an optional `description` under them; `row` sets them side by side. `<Checkbox label="…" description="…" bind:checked />` is the box and its words drawn the same way; without `label` it is the bare box a row's `start` holds |
@@ -97,8 +97,8 @@ accept an app's own palette.
 | `@epicenter/ui/personal.css` | Raised primary, pill controls and tinted selection |
 | `@epicenter/ui/product.css` | Flat primary, outlined controls, neutral selection and deeper dark surfaces |
 
-The default `theme.css` uses Unified. It keeps Personal spacing with flat
-buttons, steady one-pixel input edges and neutral local selection.
+The default `theme.css` uses Unified. It pairs one raised primary pill with flat
+secondary controls, steady one-pixel input edges and neutral local selection.
 `app.css` omits the palette. Use `product.css` for the complete Product theme.
 Use Nav for linked destinations and SegmentedControl for one local choice.
 When upgrading from 0.7.0, change imports and component tags from
@@ -171,6 +171,10 @@ the pin with a fresh build. Only `--publish /path/to/home` uploads the
 package under the [release rules](../core/README.md#releases).
 
 ## Decisions
+
+- In Unified only the primary button gets the Personal pill, 4px resting
+  lift, 6px hover and spring return. Its disabled state sits flush.
+  Keep the step local to the key so flat controls retain their geometry.
 
 - Unified uses an 8% neutral fill and a semibold title for the current
   row. Keyboard focus and checked rows keep their own indicators.

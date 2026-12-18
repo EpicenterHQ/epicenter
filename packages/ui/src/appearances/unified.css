@@ -8,9 +8,11 @@
 	--field-shadow-shape: inset 0 0 0 1px;
 	--field-filled-shadow-shape: var(--field-shadow-shape);
 }
-:root .key {
-	--hover-face: color-mix(in oklab, var(--face), var(--ink) 8%);
-	--pressed-face: color-mix(in oklab, var(--face), var(--ink) 16%);
+/* Only primary actions inherit Personal's travel, shape and weight. */
+.key {
+	--key-step: 4px;
+	--control-radius: 9999px;
+	--control-weight: 600;
 }
 :root .field {
 	background: var(--card);
