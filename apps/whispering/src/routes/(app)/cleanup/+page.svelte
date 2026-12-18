@@ -26,6 +26,7 @@
 	import Page from '../Page.svelte';
 	import SettingsRow from '../settings/SettingsRow.svelte';
 	import SettingsSection from '../settings/SettingsSection.svelte';
+	import HomeDictionary from './HomeDictionary.svelte';
 	import TextFileEditor from './TextFileEditor.svelte';
 
 	const settings = createQuery(() => settingsQueries.read());
@@ -214,15 +215,16 @@
 
 		<TextFileEditor
 			path="dictionary.txt"
-			legend="Dictionary"
+			legend="Dictionary on this device"
 			rows={6}
 			placeholder={'Epicenter\nwhisper ring -> Whispering\num ->'}
 		>
-			One entry per line. A word on its own suggests a spelling.
-			<code>heard -> written</code> replaces words and <code>um -></code> deletes them.
-			Rules run once after optional cleanup. If enabled, cleanup receives the original transcript.
+			One entry per line. A spelling like <code>Epicenter</code> helps speech recognition.
+			Use <code>whisper ring -> Whispering</code> to correct text or <code>um -></code> to remove a phrase.
+			Arrow rules run on this device after optional cleanup.
 		</TextFileEditor>
 
+		<HomeDictionary />
 		{#if saved}{@render modelForm()}{/if}
 	{/if}
 </Page>

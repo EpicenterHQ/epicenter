@@ -457,12 +457,7 @@ pub trait Hands: Send + Sync + 'static {
         language: Option<String>,
     ) -> impl Future<Output = Result<String, Unheard>> + Send;
     /// `text` cleaned up as `settings` say.
-    fn clean(
-        &self,
-        settings: Settings,
-        text: String,
-        hints: Option<String>,
-    ) -> impl Future<Output = Cleanup> + Send;
+    fn clean(&self, settings: Settings, text: String) -> impl Future<Output = Cleanup> + Send;
     /// Put `text` on the clipboard, or say why it could not; then, when
     /// `may_paste` and Whispering's own window is not in front, press the
     /// paste keys.
@@ -683,9 +678,7 @@ async fn finish<H: Hands>(
         folder.step(&id, Progress::Cleaning { duration_ms });
     }
     let may_paste = settings.output_paste;
-    let cleaned = hands
-        .clean(settings, original.clone(), dictionary.hint_prompt())
-        .await;
+    let cleaned = hands.clean(settings, original.clone()).await;
     let (chosen, not_cleaned) = match &cleaned {
         Cleanup::Cleaned { text } => (text, None),
         Cleanup::Skipped => (&original, None),
@@ -889,14 +882,9 @@ impl<R: Runtime> Hands for Desktop<R> {
         }
     }
 
-    fn clean(
-        &self,
-        settings: Settings,
-        text: String,
-        hints: Option<String>,
-    ) -> impl Future<Output = Cleanup> + Send {
+    fn clean(&self, settings: Settings, text: String) -> impl Future<Output = Cleanup> + Send {
         let app = self.app.clone();
-        cleanup::clean_with(self.data.clone(), settings, text, hints, move |base_url| {
+        cleanup::clean_with(self.data.clone(), settings, text, move |base_url| {
             keys::read(&app, base_url)
         })
     }
@@ -1155,7 +1143,6 @@ pub(crate) mod tests {
             &self,
             _settings: Settings,
             _text: String,
-            _hints: Option<String>,
         ) -> impl Future<Output = Cleanup> + Send {
             let cleaned = self
                 .cleaned
