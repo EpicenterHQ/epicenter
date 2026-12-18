@@ -52,6 +52,23 @@ try {
 		window.__TAURI_INTERNALS__ = {
 			invoke: async (name, args) => {
 				window.calls.push(name);
+				if (name === 'home_snapshot')
+					return JSON.parse(localStorage.getItem('snapshot'));
+				if (name === 'home_update') {
+					if (args.save)
+						await new Promise((resolve) => {
+							window.finishSave = resolve;
+						});
+					const updated = args.address && {
+						home: args.address,
+						revision: args.save ? 'three' : window.changed ? 'two' : 'one',
+						text:
+							args.save?.text ??
+							(window.changed ? 'New spelling' : 'First spelling'),
+					};
+					localStorage.setItem('snapshot', JSON.stringify(updated));
+					return updated;
+				}
 				if (name === 'recording_reveal') window.revealed = args;
 				if (name === 'settings_update') {
 					answers.settings_read = { ...answers.settings_read, ...args.change };
@@ -240,6 +257,34 @@ try {
 	assert.ok(
 		await page.evaluate(() => !window.calls.includes('recordings_list')),
 	);
+
+	// A reload restores unsent text. Refresh may change the confirmed copy
+	// underneath it, and typing while saving must survive the acknowledgment.
+	await page.goto('https://app.test/cleanup');
+	await page.getByLabel('Trusted home address').fill('https://home.example');
+	await page.getByRole('button', { name: 'Connect', exact: true }).click();
+	const dictionary = page.getByRole('textbox', {
+		name: 'Home dictionary',
+		exact: true,
+	});
+	await dictionary.fill('Unsent');
+	await page.reload();
+	assert.equal(await dictionary.inputValue(), 'Unsent');
+	await page.evaluate(() => (window.changed = true));
+	await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+	await page.getByText('Use reviewed draft').waitFor();
+	assert.equal(await dictionary.inputValue(), 'Unsent');
+	await dictionary.fill('Reviewed');
+	await page.getByText('Use reviewed draft').click();
+	await page.getByText('Save to home').click();
+	await page.waitForFunction(() => !!window.finishSave);
+	await dictionary.fill('Later words');
+	await page.evaluate(() => window.finishSave());
+	await page.getByText('Saved to home.').waitFor();
+	await page.reload();
+	assert.equal(await dictionary.inputValue(), 'Later words');
+	await page.getByText('Discard draft').click();
+	assert.equal(await dictionary.inputValue(), 'Reviewed');
 } finally {
 	await browser.close();
 }

@@ -31,6 +31,7 @@ mod cleanup;
 mod cli;
 mod dictionary;
 mod files;
+mod home_dictionary;
 mod keys;
 mod local;
 mod logs;
@@ -216,6 +217,8 @@ fn main_show<R: Runtime>(app: AppHandle<R>, href: Option<String>) {
 fn commands() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::<tauri::Wry>::new()
         .commands(tauri_specta::collect_commands![
+            home_dictionary::home_snapshot::<tauri::Wry>,
+            home_dictionary::home_update::<tauri::Wry>,
             files::text_file_read::<tauri::Wry>,
             files::text_file_write::<tauri::Wry>,
             files::text_file_delete::<tauri::Wry>,

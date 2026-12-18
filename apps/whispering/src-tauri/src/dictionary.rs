@@ -52,10 +52,35 @@ impl Dictionary {
     /// The dictionary in `data`, the app's data directory. A file that is
     /// not there, or cannot be read, is an empty dictionary.
     pub fn read(data: &Path) -> Self {
-        match TextFile::Dictionary.read(data) {
-            Ok(Some(text)) => Self::parse(&text),
-            _ => Self::default(),
+        let local = TextFile::Dictionary
+            .read(data)
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        let home = crate::home_dictionary::load(data).ok().flatten();
+        Self::compose(home.as_ref().map_or("", |s| s.text.as_str()), &local)
+    }
+
+    /// Filter shadowed rules before parsing so their discarded spellings
+    /// cannot steer recognition or cleanup. Run the combined rules once.
+    fn compose(home: &str, local: &str) -> Self {
+        if home.is_empty() {
+            return Self::parse(local);
         }
+        let phrase = |line: &str| {
+            line.split_once("->")
+                .map(|(heard, _)| heard.trim_matches(is_space).to_lowercase())
+        };
+        let overrides: std::collections::HashSet<_> = local.lines().filter_map(phrase).collect();
+        let mut combined = String::new();
+        for line in home.lines() {
+            if !phrase(line).is_some_and(|key| overrides.contains(&key)) {
+                combined.push_str(line);
+                combined.push('\n');
+            }
+        }
+        combined.push_str(local);
+        Self::parse(&combined)
     }
 
     /// The dictionary `text` holds, one entry per line.

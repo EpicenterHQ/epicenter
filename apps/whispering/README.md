@@ -181,6 +181,25 @@ the preview can stop while recording continues. When you stop, Whispering
 transcribes the whole recording, applies your cleanup settings and copies
 the result once.
 
+## Connect a dictionary
+
+In **Clean up**, enter your trusted Epicenter address under **Epicenter
+dictionary** and choose **Connect**. Your home needs Whispering’s read
+and save actions. Use HTTPS, or HTTP on loopback for a local home.
+Only connect to a server you control. Its replacements can change what
+you paste, and its spellings can reach your chosen transcription and
+cleanup providers.
+
+**Refresh** gets new spellings. You can keep dictating offline. Local
+rules win for the same phrase. Edits to the home copy stay in this
+device’s webview storage until you choose **Save to home** or discard
+them. If someone changed the home copy, review the two versions and
+save again. After an uncertain save, refresh before trying again.
+
+**Disconnect** removes the confirmed home copy. It leaves the local
+dictionary and unsent draft intact. Reconnect to the same address to
+resume. Clear the draft before disconnecting if you want it removed.
+
 ## What it stores
 
 **History → Open folder** opens Whispering’s local data directory.
@@ -424,6 +443,18 @@ the update in Settings → General. To withdraw it, revert the website change.
 Clients already upgraded need a higher version containing the fix.
 
 ## Decisions
+
+**Compose dictionaries when reading them.** The worker reads local
+`dictionary.txt` and the last confirmed `home-dictionary.json` for
+preview and transcription. Exclude shadowed home replacements from
+the hints as well as the final pass. Writing a merged dictionary back
+would make a removed home spelling look like a permanent local entry.
+The editor stores drafts by HTTPS origin (loopback also accepts HTTP).
+The origin identifies the home, so review it before reusing an address.
+Requests never follow redirects. Refresh is explicit. An ordinary query
+invalidation reads the disk copy. A save sends only the home draft and
+its starting revision. Refresh preserves the draft and its original text
+for comparison. Never publish or retry on reconnect.
 
 **Verify local transcription libraries inside each Windows and Debian installer.**
 The CPU and Vulkan backends load at runtime, so a build can succeed with

@@ -26,6 +26,7 @@
 	import Page from '../Page.svelte';
 	import SettingsRow from '../settings/SettingsRow.svelte';
 	import SettingsSection from '../settings/SettingsSection.svelte';
+	import HomeDictionary from './HomeDictionary.svelte';
 	import TextFileEditor from './TextFileEditor.svelte';
 
 	const settings = createQuery(() => settingsQueries.read());
@@ -202,7 +203,7 @@
 
 		<TextFileEditor
 			path="dictionary.txt"
-			legend="Dictionary"
+			legend="Dictionary on this device"
 			rows={6}
 			placeholder={'Epicenter\nwhisper ring -> Whispering\num ->'}
 		>
@@ -211,6 +212,7 @@
 			Rules run once after optional cleanup. If enabled, cleanup receives the original transcript.
 		</TextFileEditor>
 
+		<HomeDictionary />
 		{#if saved}{@render modelForm()}{/if}
 	{/if}
 </Page>
