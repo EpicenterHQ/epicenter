@@ -7,6 +7,8 @@
 		title,
 		detail,
 		end,
+		framed = true,
+		level = 2,
 		open = $bindable(false),
 		children,
 	}: {
@@ -15,6 +17,10 @@
 		detail?: string | Snippet;
 		/** An independent action beside the button, available even when closed. */
 		end?: Snippet;
+		/** Keep a boundary around bulk actions. Pass false for an in-flow list. */
+		framed?: boolean;
+		/** Heading depth within the containing page. */
+		level?: 1 | 2 | 3 | 4 | 5 | 6;
 		open?: boolean;
 		/** Mounted only while open. Keep any lasting state in the caller. */
 		children: Snippet;
@@ -52,20 +58,20 @@
 	}
 </script>
 
-<div data-slot="expandable-section" class="expandable" data-open={open ? '' : undefined} {@attach rememberFocus}>
+<div data-slot="expandable-section" class="expandable" class:unframed={!framed} data-open={open ? '' : undefined} {@attach rememberFocus}>
 	<div class="expandable-head">
-		<h2 class="min-w-0 flex-1">
-			<Button variant="plain" class="expandable-toggle h-auto w-full justify-start gap-3 px-3 text-left whitespace-normal"
+		<svelte:element this={`h${level}`} class="min-w-0 flex-1">
+			<Button variant="plain" class={['expandable-toggle h-auto w-full justify-start gap-3 text-left whitespace-normal', framed ? 'px-4' : 'px-0']}
 				bind:ref={trigger} aria-expanded={open} aria-controls={id} onclick={() => open = !open}>
-				<ChevronRight aria-hidden="true" class="disclosure-arrow" />
-				<span class="min-w-0 [overflow-wrap:anywhere]">
+				<span class="section-title min-w-0 flex-1 [overflow-wrap:anywhere]">
 					<span class="block">{#if typeof title === 'string'}{title}{:else}{@render title()}{/if}</span>
 					{#if detail !== undefined}
 						<span class="type-meta block font-normal">{#if typeof detail === 'string'}{detail}{:else}{@render detail()}{/if}</span>
 					{/if}
 				</span>
+				<ChevronRight aria-hidden="true" class="disclosure-arrow" />
 			</Button>
-		</h2>
+		</svelte:element>
 		{#if end}<div class="expandable-end">{@render end()}</div>{/if}
 	</div>
 	<div {id} hidden={!open}>

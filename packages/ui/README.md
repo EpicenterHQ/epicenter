@@ -167,6 +167,20 @@ package under the [release rules](../core/README.md#releases).
 
 ## Decisions
 
+- **Keep section names aligned.** ExpandableSection places the arrow
+  after the title and before any independent action. Leave the frame
+  around batch actions. Use `framed={false}` for history in the page
+  column. A leading arrow pushed the heading away from the row titles.
+  Disclosure keeps a leading arrow beside inline explanations, where
+  another menu often occupies the trailing edge.
+- **Use one Field for one control.** With `layout="inline"` the caption
+  and hint stay together and a wide control can wrap onto the next line.
+  A fixed two-column split clipped short selected values on phones.
+  Field owns the control id and visible name. Additional description
+  and label references follow its own. Pass `level` to nested ExpandableSection
+  headings to keep the document outline intact. A standalone Select still needs a name.
+  Example: `<Field label="Schedule" layout="inline"><Select options={times} bind:value /></Field>`.
+
 - **Only a resizable pair of panes gets a splitter.** Pass `resize` with a
   separator label, `minSide`, `minMain` and a `defaultWidth(available)` in
   pixels. The app can restore `initialWidth` and save changes in `onChange`.
@@ -258,7 +272,7 @@ package under the [release rules](../core/README.md#releases).
   with their respective owners. Separate Tab rules in Row and Post made it
   easy to fix focus recovery in only one.
 - **Field supplies the control's accessible attributes together.** Input,
-  Textarea and RadioGroup inherit the id, hint and validation error. A
+  Textarea, Select, Switch and RadioGroup inherit the id, hint and validation error. A
   group also uses the label's id. Previously the group got its name but
   missed the hint and error.
 
@@ -1016,7 +1030,7 @@ package under the [release rules](../core/README.md#releases).
   first press to last. Refused: the grey hollow for every press, which
   reads as sinking only on a button that was already grey.
 - **Use links for destinations and ToggleGroup for a choice within a page.**
-  `SegmentedNav` uses the same hollow and selected fill. The current page
+  `SegmentedNav` underlines the current link. A filled segment still means a local choice. The current page
   comes from the caller's route, so a nested page can keep its section lit
   even when the link goes back to a remembered page. Native anchors preserve
   Tab, copying a link and opening in another tab. There is no second selection

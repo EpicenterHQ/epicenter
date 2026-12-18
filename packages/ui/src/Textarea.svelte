@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getField } from "./field-context.js";
+	import { fieldAttributes, getField } from "./field-context.js";
 	import { cn } from "./utils.js";
 	import type { HTMLTextareaAttributes } from "svelte/elements";
 
@@ -23,7 +23,8 @@
 		"field disabled:pointer-events-none disabled:cursor-not-allowed w-full min-w-0 flex field-sizing-content min-h-[calc(2lh+2*var(--control-inset))] rounded-[min(var(--control-radius),var(--radius))] px-(--field-padding) py-(--control-inset)",
 		className
 	)}
-	{...field?.control}
+
 	bind:value
 	{placeholder}
-	{...restProps}></textarea>
+	{...restProps}
+	{...fieldAttributes(field, restProps)}></textarea>

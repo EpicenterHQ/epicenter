@@ -1597,12 +1597,80 @@
 		background: var(--selected);
 	}
 
+	/* Page links keep their native navigation and a persistent current-page mark. */
+	.destinations {
+		border-bottom: 1px solid var(--border);
+	}
+	.destinations a {
+		position: relative;
+		min-height: max(2.75rem, var(--control-height));
+		color: var(--muted-foreground);
+		font-weight: 450;
+	}
+	@media (hover: hover) {
+		.destinations a:hover {
+			color: var(--foreground);
+		}
+	}
+	.destinations a[aria-current] {
+		color: var(--foreground);
+		font-weight: 650;
+	}
+	.destinations a[aria-current]::after {
+		content: "";
+		position: absolute;
+		inset-inline: 0;
+		bottom: 0;
+		border-bottom: 3px solid var(--primary);
+	}
+	.destinations a:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: -2px;
+	}
+	@media (forced-colors: active) {
+		.destinations a[aria-current]::after {
+			border-color: Highlight;
+		}
+	}
+	.head:has(.head-under > .destinations:last-child) {
+		border-bottom: 0;
+		padding-bottom: 0;
+	}
+
+	.inline-field {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 0.5rem 1rem;
+		min-height: 2.75rem;
+	}
+	.inline-caption {
+		flex: 1 1 9rem;
+		min-width: 0;
+		display: grid;
+		gap: 0.25rem;
+		overflow-wrap: anywhere;
+	}
+	.inline-control {
+		max-width: 100%;
+		min-width: 0;
+	}
+	.inline-control > .field {
+		max-width: 100%;
+	}
+	.inline-field > :last-child:not(.inline-control) {
+		flex-basis: 100%;
+	}
+
 	.expandable {
 		border: 1px solid transparent;
 		border-radius: var(--radius);
 		min-width: 0;
 	}
-	.expandable[data-open] {
+	.expandable.unframed {
+		border: 0;
+	}
+	.expandable[data-open]:not(.unframed) {
 		border-color: var(--border);
 		overflow: clip;
 	}
@@ -1610,15 +1678,20 @@
 		display: flex;
 		align-items: center;
 	}
-	.expandable[data-open] > .expandable-head {
+	.expandable[data-open]:not(.unframed) > .expandable-head {
 		border-bottom: 1px solid var(--border);
 	}
 	.expandable-end:not(:empty) {
 		padding: 4px 8px 4px 0;
 	}
-	.expandable-toggle {
+	.section-title {
+		font-size: 1rem;
+		font-weight: 620;
+		line-height: 1.375rem;
+	}
+	.expandable .expandable-toggle {
 		--press-space: var(--control-inset);
-		min-height: var(--control-height);
+		min-height: max(2.75rem, var(--control-height));
 		border-radius: calc(var(--radius) - 4px);
 	}
 	.expandable-toggle:focus-visible {

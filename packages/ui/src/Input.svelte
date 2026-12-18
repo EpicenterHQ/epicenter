@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getField } from "./field-context.js";
+	import { fieldAttributes, getField } from "./field-context.js";
 	import { ariaKeyShortcut, isVisibleControl } from "./keyboard.js";
 	import { useKeyboard } from "./keyboard.svelte.js";
 	import { cn } from "./utils.js";
@@ -56,8 +56,9 @@
 	{type}
 	{placeholder}
 	data-empty={empty ? "" : undefined}
-	{...field?.control}
+
 	aria-keyshortcuts={restProps["aria-keyshortcuts"] ?? (shortcut ? ariaKeyShortcut(shortcut) : undefined)}
 	bind:value
 	{...restProps}
+	{...fieldAttributes(field, restProps)}
 />
