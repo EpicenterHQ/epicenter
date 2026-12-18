@@ -517,11 +517,9 @@ async function homePage(
 	}
 	if (path.startsWith('folders/') && path.endsWith('/'))
 		return (
-			(await showFile(
-				folder,
-				'/files/' + path.slice('folders/'.length),
-				true,
-			)) ?? notFound()
+			(await showFile(folder, '/files/' + path.slice('folders/'.length), {
+				directoryOnly: true,
+			})) ?? notFound()
 		);
 	if (path.startsWith('data/')) {
 		// A navigation or embedded resource must not trigger a collection read.
@@ -571,7 +569,7 @@ function createRoute(
 	const mcp = createMcp(program, listing.version);
 	return async (request: Request) => {
 		const { method } = request;
-		const { pathname } = new URL(request.url);
+		const { pathname, searchParams } = new URL(request.url);
 		// Keep diagnostics and the separate restart route available for recovery.
 		if (program.problem !== undefined && /^\/(apps|files)(\/|$)/.test(pathname))
 			return notFound();
@@ -655,7 +653,12 @@ function createRoute(
 		if (first === 'files') {
 			if (method !== 'GET' && method !== 'HEAD')
 				return methodNotAllowed('GET, HEAD');
-			return (await showFile(folder, pathname)) ?? notFound();
+			return (
+				(await showFile(folder, pathname, {
+					view: searchParams.get('view'),
+					render: program.markdownView,
+				})) ?? notFound()
+			);
 		}
 		if (first !== 'actions' || app === undefined) return notFound();
 		if (method !== 'POST') return methodNotAllowed('POST');

@@ -31,6 +31,9 @@ call a running home from another computer without a local `epicenter.ts`.
 Use `epicenterPaths(import.meta.dir).root` for the private directory and
 `.app(name)` for an app's local state. Resolving a path creates no files.
 
+Homes can supply `markdownView` to render links such as
+`/files/notes.md?view=article`. Plain links still serve the original file.
+
 ## 0.4.0 (2026-12-13)
 
 **Changes you must make**

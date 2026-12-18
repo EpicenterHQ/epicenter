@@ -74,10 +74,20 @@ export type Collection = DataDef & {
 	>;
 };
 
+/** Render a checked .md file as a complete, script-free HTML document.
+ * The path is relative to the home. Return undefined for an unknown view.
+ */
+export type MarkdownView = (file: {
+	path: string;
+	text: string;
+	view: string;
+}) => string | undefined | Promise<string | undefined>;
+
 /** A home's program: its apps and scheduled calls, by name. */
 export type Epicenter<TApps extends Record<string, App> = Record<string, App>> =
 	{
 		readonly apps: TApps;
+		readonly markdownView?: MarkdownView;
 		readonly data?: Record<string, Collection>;
 		readonly schedules?: Schedules;
 		/** Only these addresses are candidates for MCP. Omit for no tools. */
@@ -93,6 +103,7 @@ export const defineEpicenter = <
 	const TApps extends Record<string, App> & { serve?: never; build?: never },
 >(home: {
 	apps: TApps;
+	markdownView?: MarkdownView;
 	data?: Record<string, Collection>;
 	mcp?: readonly ActionAddress<NoInfer<TApps>>[];
 	schedules?: Readonly<Record<string, Schedule<NoInfer<TApps>>>>;

@@ -460,6 +460,7 @@ request at a time and never retries it automatically.
 | `POST /actions/<app>/<action>` | JSON lines: `{"update": ...}` for each update, then `{"answer": {data, error}}` |
 | `GET /apps/` | a launcher: every app with a UI, by its manifest's name and icon |
 | `GET /apps/<app>/<file>` | the app's UI as `epicenter build` last built it, from `.epicenter/ui/<app>/` |
+| `GET /files/<path>.md?view=<name>` | optional home Markdown view |
 | `GET /files/<path>` | a file in the home as it is, with range requests for video and audio, or a folder's list |
 | `POST /` | MCP, one tool per selected action, named `<app>_<action>` |
 | `GET /actions/` | every app, action, description and input schema, and `startedAt`, when this serve started |
@@ -1105,12 +1106,17 @@ a rule here in the same pull request as the code.
   compute, build or start. A name starting with a dot is hidden, which covers
   `.env`, `.git`, `.epicenter/` and `.tmp/`, and so is `node_modules`;
   `.agents` is shown. The rule holds for the path asked for and for where
-  links lead. Everything else is sent as it is. A page's scripts run in a
+  links lead. An optional `markdownView` in `defineEpicenter` receives
+  `{ path, text, view }` for a checked Markdown file when the URL has
+  `?view=`. Return a complete HTML document or undefined for an unknown
+  view (400). The path is home-relative. Escape untrusted text. Serve
+  disables scripts and limits rendering to 512,000 bytes (413 for larger
+  inputs). Relative images stay beside the file. A view is private and
+  uncached. Without a view the file keeps its bytes and range support. A page's scripts run in a
   sandbox that gives them no origin, so they cannot read a file, use browser
   storage or call an action. Another site that knows a file's address can load
   a script or style from it, so those hold nothing private.
-  Refused: formatted Markdown and numbered lines, until someone wants a
-  viewer; scripts only in one folder; a second port, whose pages could read
+  Refused: scripts only in one folder; a second port, whose pages could read
   every file; files at `/` itself, where `apps/` is both code and UIs; a
   list of hidden files to keep up to date.
 - **Direct audio and video links block scripts and objects without a sandbox.**

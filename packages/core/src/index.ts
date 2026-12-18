@@ -24,6 +24,7 @@ export {
 	type Collection,
 	defineEpicenter,
 	type Epicenter,
+	type MarkdownView,
 } from './epicenter.js';
 export { field } from './field.js';
 export { type MarkdownFile, readMarkdown } from './markdown.js';

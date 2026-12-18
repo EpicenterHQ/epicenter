@@ -133,6 +133,8 @@ async function setup() {
 	let loaded = false;
 	const program = programOf(
 		defineEpicenter({
+			markdownView: ({ path, view, text }) =>
+				view === 'source' ? path + ':' + Bun.escapeHTML(text) : undefined,
 			mcp: [
 				'writing.add',
 				'writing.fail',
@@ -1298,4 +1300,23 @@ test('Bun serves a real byte range even when gzip is accepted', async () => {
 	} finally {
 		server.stop(true);
 	}
+});
+
+test('Markdown views keep file checks and leave the original bytes alone', async () => {
+	const { folder, request } = await setup();
+	await writeFile(join(folder, 'a b.md'), '<a>');
+	await writeFile(join(folder, '.hidden.md'), 'hidden');
+	await symlink('.hidden.md', join(folder, 'link.md'));
+	const file = '/files/a%20b.md';
+	expect(await (await request(file)).text()).toBe('<a>');
+	const rendered = await request(file + '?view=source');
+	expect(rendered.headers.get('content-security-policy')).toStartWith(
+		'sandbox;',
+	);
+	expect(rendered.headers.get('etag')).toBeNull();
+	expect(await rendered.text()).toBe('a b.md:&lt;a&gt;');
+	expect((await request(file + '?view=unknown')).status).toBe(400);
+	expect((await request('/files/link.md?view=source')).status).toBe(404);
+	await writeFile(join(folder, 'large.md'), 'a'.repeat(512001));
+	expect((await request('/files/large.md?view=source')).status).toBe(413);
 });

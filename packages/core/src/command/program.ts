@@ -21,7 +21,7 @@ import { Compile, type Validator } from 'typebox/compile';
 import { extractErrorMessage } from 'wellcrafted/error';
 import { Err, tryAsync, trySync } from 'wellcrafted/result';
 import type { Action } from '../action.js';
-import type { App, Collection } from '../epicenter.js';
+import type { App, Collection, MarkdownView } from '../epicenter.js';
 import { isUploadField, type ObjectSchema } from '../field.js';
 import { isPlainObject } from '../json.js';
 import { isName, NAME_RULE } from '../name.js';
@@ -80,6 +80,7 @@ type McpTool = {
 
 /** Each address binds one callable and its validated schema for this program's lifetime. */
 export type Program = {
+	markdownView?: MarkdownView;
 	mcp: ReadonlyMap<string, McpTool>;
 	data?: Record<string, Collection>;
 	apps: Record<
@@ -207,6 +208,7 @@ function register(exported: unknown, home: string): Program {
 		apps,
 		mcp = [],
 		schedules: declared,
+		markdownView,
 		data,
 	} = isPlainObject(exported) ? exported : {};
 	if (!isPlainObject(apps))
@@ -306,6 +308,11 @@ function register(exported: unknown, home: string): Program {
 		});
 	}
 	const program: Program = { apps: Object.freeze(registered), mcp: tools };
+	if (markdownView !== undefined) {
+		if (typeof markdownView !== 'function')
+			return refused('Expected markdownView to be a function');
+		program.markdownView = markdownView as MarkdownView;
+	}
 	if (data !== undefined) {
 		if (!isPlainObject(data))
 			return refused('Expected data to name collections');

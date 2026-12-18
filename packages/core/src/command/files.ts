@@ -5,6 +5,7 @@
 
 import { readdir, realpath, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
+import type { MarkdownView } from '../epicenter.js';
 import { within } from './program.js';
 
 /**
@@ -51,9 +52,14 @@ function headersFor(type: string) {
 export async function showFile(
 	folder: string,
 	pathname: string,
-	directoryOnly = false,
+	options: {
+		directoryOnly?: boolean;
+		view?: string | null;
+		render?: MarkdownView | undefined;
+	} = {},
 ) {
 	try {
+		const { directoryOnly, view, render } = options;
 		const asked = decodeURIComponent(pathname.slice('/files/'.length));
 		// A `..` starts with a dot too.
 		if (!isShown(asked)) return undefined;
@@ -65,6 +71,34 @@ export async function showFile(
 		if (found.isFile()) {
 			if (directoryOnly) return undefined;
 			const file = Bun.file(path);
+			if (render && view != null && /\.md$/i.test(asked)) {
+				if (found.size > 512_000)
+					return new Response('Open the original file. Too large to render.', {
+						status: 413,
+					});
+				let html: string | undefined;
+				try {
+					html = await render({
+						path: asked,
+						view,
+						text: await file.text(),
+					});
+				} catch {
+					return new Response('Could not render Markdown', { status: 500 });
+				}
+				if (html === undefined)
+					return new Response('Unknown Markdown view', { status: 400 });
+				return new Response(html, {
+					headers: {
+						'content-type': 'text/html; charset=utf-8',
+						'cache-control': 'private, no-store',
+						'referrer-policy': 'no-referrer',
+						'x-content-type-options': 'nosniff',
+						'content-security-policy':
+							"sandbox; frame-ancestors 'self'; default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src 'self'; base-uri 'none'",
+					},
+				});
+			}
 			return new Response(file, {
 				headers: { ...headersFor(file.type), ...fileCache(found) },
 			});
