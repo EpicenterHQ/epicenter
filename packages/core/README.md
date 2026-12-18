@@ -38,7 +38,12 @@ export const data = defineData(import.meta.dir, {
 });
 export type Data = typeof data;
 
-export default defineEpicenter({ data, apps: { writing: writing(data) }, mcp: ['writing.add'] });
+const notes = writing(data);
+export default defineEpicenter({
+  data,
+  actions: { writing: notes },
+  mcp: ['writing.add'],
+});
 ```
 
 ```ts
@@ -154,14 +159,25 @@ or abandoned the call, the command stopped, or the connection dropped. An
 action that ignores it runs to the end. One that only streams, such as a
 feed of changes, returns when it aborts.
 
-An app is a function of what it uses, returning `{ description, actions }`
-and, when it has a UI, `ui`: its page, imported.
+Group functions under `actions` and register trusted HTML entry points
+under `apps`. A group can serve the CLI, MCP and schedules without a UI.
+A dashboard can call several groups without defining any actions of its own.
 
 ```ts
-import page from './ui/index.html';
+import dashboard from './dashboard/index.html';
 
-return { description: 'Notes for later writing', actions: { add }, ui: page };
+export default defineEpicenter({
+  actions: { writing: { add } },
+  apps: { today: dashboard },
+  mcp: ['writing.add'],
+});
 ```
+
+A name in both maps gives the action group a screen. A group can be a map of
+functions or `{ description, actions }` to give it a listing description. Use `actions: {}` for
+a home with only screens. Existing homes that omit the top-level
+`actions` key still pass `apps: { writing: { description, actions, ui } }`.
+Both forms return the same registered shape for typed browser clients.
 
 Under Bun the import is an `HTMLBundle`, whose `index` is the page's path.
 The page is named `index.html`, and its folder is what
@@ -228,8 +244,8 @@ in the repository README.
    optional free-text `body`; keep anything an action looks records up by,
    or sets, in a field.
 2. **Write `apps/<app>/index.ts`**: a function that takes the handles it
-   uses and returns `{ description, actions }`. Add it to
-   `defineEpicenter({ apps })` in `epicenter.ts`.
+   uses. Register its actions under `actions` in `epicenter.ts`. When it
+   has a screen, import its HTML entry point and name it in `apps`.
 3. **Check it**: `tsc --noEmit`, then `epicenter serve restart` (or
    `epicenter serve check` before serve is running). The restart checks only
    that the program loads, so a misspelled field passes it and fails the
@@ -462,7 +478,7 @@ request at a time and never retries it automatically.
 | `GET /apps/<app>/<file>` | the app's UI as `epicenter build` last built it, from `.epicenter/ui/<app>/` |
 | `GET /files/<path>.md?view=<name>` | optional home Markdown view |
 | `GET /files/<path>` | a file in the home as it is, with range requests for video and audio, or a folder's list |
-| `POST /` | MCP, one tool per selected action, named `<app>_<action>` |
+| `POST /mcp` or `POST /` | MCP, one tool per selected action, named `<app>_<action>` |
 | `GET /actions/` | every app, action, description and input schema, and `startedAt`, when this serve started |
 | `POST /serve/restart` | `{ "restarting": true }`, then serve restarts; or `{ "restarting": false, "problem" }` and serve keeps running: the check failed, a restart is under way, or this Bun has no `process.execve` |
 
@@ -680,6 +696,12 @@ a rule here in the same pull request as the code.
 
 ### The home
 
+- **Compose actions and screens independently.** Normalize both maps in
+  `defineEpicenter` so each consumer sees one registration per name.
+  A matching key associates a screen with a group in the launcher. Only
+  the explicit MCP list grants tools. Check schedule inputs against the
+  inferred groups. Reject unknown options to catch misspelled policy keys.
+
 - Serve binds each address to its callable and a copy of its schema at load.
   HTTP resolves addresses in that snapshot. MCP keeps the registered action
   behind each permitted tool, and schedules keep it with the original JSON.
@@ -867,6 +889,11 @@ a rule here in the same pull request as the code.
   #2702); a `models` app or LiteLLM beside serve.
 
 ### Running the home
+
+- **Compose handlers inside one listener.** `serveApps`, `serveActions`,
+  `serveFiles` and MCP share one loaded program. Keep request checks and
+  response policies around the composition. The internal handlers assume
+  those checks have run. Retain POST on the root for existing MCP clients.
 
 - **Serve revalidates private files and built app files on each use.**
   A weak file metadata ETag works across encodings. A name alone cannot

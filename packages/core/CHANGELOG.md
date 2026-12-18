@@ -22,6 +22,11 @@ refusing file and UI requests.
 
 **Added**
 
+Register action groups with `actions` and browser entry points with `apps`
+independently in `defineEpicenter`. The combined form remains supported.
+Unknown top-level options now fail at load. MCP clients can post to
+`/mcp` or keep using `/`.
+
 Use `--stdin <field>` to supply one string field from standard input.
 The CLI rejects blank or invalid UTF-8 before calling the action.
 

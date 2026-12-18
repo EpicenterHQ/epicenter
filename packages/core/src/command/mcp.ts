@@ -1,5 +1,5 @@
 /**
- * MCP for `epicenter serve`, at `POST /`: one tool per eligible action, named
+ * MCP for `epicenter serve`, at `POST /mcp` and `POST /`: one tool per eligible action, named
  * `<app>_<action>`, and nothing else. Listing and calling use the same set of tools and fields.
  * `tools/call` runs the action in serve as the command's call does, and
  * answers `{ data, error }` as `structuredContent`, with `isError` for any

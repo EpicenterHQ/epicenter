@@ -4,22 +4,23 @@
  *
  * ```ts
  * export default defineEpicenter({
- *   apps: { flights: flights(data), writing: writing(data) },
+ *   actions: { flights: flights(data) },
+ *   apps: { flights: page },
  * });
  * ```
  *
- * An app is a function of what it uses that returns its description, its
- * actions and, when it has a UI, its `ui` page. Its name is its key in
- * `apps`: the command word (`epicenter flights daily`), the MCP tool prefix
- * (`flights_daily`) and the route (`/actions/flights/daily`).
+ * An action group's key names the command (`epicenter flights daily`),
+ * MCP tool prefix (`flights_daily`) and route (`/actions/flights/daily`).
+ * Each page has its own key, used in `/apps/flights/`.
  */
 import type { HTMLBundle } from 'bun';
 import type { Result } from 'wellcrafted/result';
 import type { Action } from './action.js';
 import type { PublicError } from './answer.js';
 import type { DataDef } from './data.js';
+import { isPlainObject } from './json.js';
 
-/** An app as its function returns it: what it is for, and each action under its name. */
+/** The registration serve and browser clients use for each name in the home. */
 export type App = {
 	readonly description: string;
 	readonly actions: { readonly [name: string]: Action };
@@ -33,7 +34,7 @@ export type App = {
 	 * ```ts
 	 * import page from './ui/index.html';
 	 *
-	 * return { description, actions, ui: page };
+	 * defineEpicenter({ actions, apps: { flights: page } });
 	 * ```
 	 */
 	readonly ui?: HTMLBundle;
@@ -94,17 +95,118 @@ export type Epicenter<TApps extends Record<string, App> = Record<string, App>> =
 		readonly mcp?: readonly ActionAddress<TApps>[];
 	};
 
-/**
- * Define a home's program from its apps. Serve checks the names when it
- * loads the program; an app named `serve` or `build`, the command's own
- * words, is refused by the type.
- */
-export const defineEpicenter = <
-	const TApps extends Record<string, App> & { serve?: never; build?: never },
->(home: {
-	apps: TApps;
+type Names<T> = Record<string, T> & { serve?: never; build?: never };
+
+type DescribedGroup = Pick<App, 'description' | 'actions'> & { ui?: never };
+type Group = App['actions'] | DescribedGroup;
+type Functions<G> = G extends DescribedGroup
+	? G['actions']
+	: G extends App['actions']
+		? G
+		: never;
+
+function isDescribed(group: Group): group is DescribedGroup {
+	return typeof group.description === 'string';
+}
+
+// Without a top-level actions map the caller already supplied complete apps.
+type Registrations<
+	TApps,
+	TActions extends Names<Group>,
+	TPages extends Names<HTMLBundle>,
+> = [TActions] extends [never]
+	? TApps
+	: {
+			readonly [K in (keyof TActions | keyof TPages) & string]: {
+				readonly description: string;
+				readonly actions: K extends keyof TActions
+					? Functions<TActions[K]>
+					: Record<never, never>;
+			} & (K extends keyof TPages ? { readonly ui: TPages[K] } : unknown);
+		};
+
+type Options<TApps extends ActionSources> = {
 	markdownView?: MarkdownView;
 	data?: Record<string, Collection>;
 	mcp?: readonly ActionAddress<NoInfer<TApps>>[];
 	schedules?: Readonly<Record<string, Schedule<NoInfer<TApps>>>>;
-}): Epicenter<TApps> => home;
+};
+
+/**
+ * Register actions by group and pages by name. Pages can call any group.
+ * An action group may have no page and a page may have no action group.
+ */
+export function defineEpicenter<
+	const TApps extends Names<App>,
+	const TActions extends Names<Group> = never,
+	const TPages extends Names<HTMLBundle> = Record<never, never>,
+>(
+	home: (
+		| { apps: TApps; actions?: never }
+		| {
+				/** Each group names the commands, MCP tools and HTTP routes for its actions. */
+				actions: TActions;
+				/** Import each page's index.html to serve it under /apps/<name>/. */
+				apps?: TPages;
+		  }
+	) &
+		Options<Registrations<TApps, TActions, TPages>>,
+): Epicenter<Registrations<TApps, TActions, TPages>>;
+export function defineEpicenter(
+	home:
+		| Epicenter
+		| ({
+				actions: Record<string, Group>;
+				apps?: Record<string, HTMLBundle>;
+		  } & Pick<Epicenter, 'data' | 'mcp' | 'markdownView' | 'schedules'>),
+): Epicenter {
+	for (const key of Object.keys(home)) {
+		if (
+			![
+				'actions',
+				'apps',
+
+				'markdownView',
+				'data',
+				'mcp',
+				'schedules',
+			].includes(key)
+		)
+			throw new TypeError(`Unknown defineEpicenter option: ${key}`);
+	}
+	if (!('actions' in home)) {
+		return home;
+	}
+	const {
+		actions,
+		apps: pages = {},
+
+		markdownView,
+		data,
+		mcp,
+		schedules,
+	} = home;
+	if (!isPlainObject(actions))
+		throw new TypeError('Expected actions to name action groups');
+	if (!isPlainObject(pages)) throw new TypeError('Expected apps to name pages');
+	const apps: Record<string, App> = Object.create(null);
+	for (const [name, group] of Object.entries(actions)) {
+		if (!isPlainObject(group))
+			throw new TypeError(`Expected actions.${name} to be an action group`);
+		if (isDescribed(group)) {
+			if (!isPlainObject(group.actions) || 'ui' in group)
+				throw new TypeError(
+					`Expected actions.${name} to contain a description and actions only`,
+				);
+			apps[name] = { description: group.description, actions: group.actions };
+		} else apps[name] = { description: name, actions: group };
+	}
+	for (const [name, ui] of Object.entries(pages)) {
+		if (ui === undefined)
+			throw new TypeError(`Expected apps.${name} to be a page`);
+		apps[name] = { ...(apps[name] ?? { description: name, actions: {} }), ui };
+	}
+	if (Object.hasOwn(apps, 'serve') || Object.hasOwn(apps, 'build'))
+		throw new TypeError('The command reserves the names serve and build');
+	return { apps, markdownView, data, mcp, schedules };
+}

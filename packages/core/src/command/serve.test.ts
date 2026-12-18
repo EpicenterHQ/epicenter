@@ -320,9 +320,13 @@ test('the listing has every app, action, description and input schema', async ()
 
 test('MCP offers the selected tools and runs them', async () => {
 	const { request } = await setup();
-	const rpc = async (method: string, params: object): Promise<Json> =>
+	const rpc = async (
+		method: string,
+		params: object,
+		path = '/mcp',
+	): Promise<Json> =>
 		(
-			await request('/', {
+			await request(path, {
 				method: 'POST',
 				headers: {
 					'content-type': 'application/json',
@@ -339,6 +343,10 @@ test('MCP offers the selected tools and runs them', async () => {
 	expect(initialized.result.serverInfo.name).toBe('epicenter');
 	expect(initialized.result.instructions).toBeUndefined();
 	const listed = await rpc('tools/list', {});
+	expect(await rpc('tools/list', {}, '/')).toEqual(listed);
+	const browser = await request('/mcp', { headers: { accept: 'text/html' } });
+	expect(browser.status).toBe(405);
+	expect(browser.headers.get('allow')).toBe('POST');
 	expect(Object.keys(listed.result.tools[0]).sort()).toEqual([
 		'description',
 		'inputSchema',
@@ -414,8 +422,10 @@ test('the guards refuse tunnels, foreign hosts and origins, and another home', a
 });
 
 test('a home whose program did not load answers that one problem', async () => {
+	const folder = await mkdtemp(join(tmpdir(), 'epicenter-failed-'));
+	homes.push(folder);
 	const answer = createHandler(
-		{ folder: '/home', port: 4747 },
+		{ folder, port: 4747 },
 		{
 			apps: {},
 			mcp: new Map(),
@@ -435,6 +445,8 @@ test('a home whose program did not load answers that one problem', async () => {
 		apps: [],
 		problem: 'epicenter.ts did not load: boom',
 	});
+	expect((await request('/apps/home.ui/catalog.json')).status).toBe(404);
+	expect((await request('/files/')).status).toBe(404);
 	const [line] = await lines(await request('/actions/a/b', post({})));
 	expect(line.answer.error.message).toContain('boom');
 	const listed = (await (
