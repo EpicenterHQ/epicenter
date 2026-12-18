@@ -178,7 +178,8 @@ package under the [release rules](../core/README.md#releases).
 
 - Unified uses an 8% neutral fill and a semibold title for the current
   row. Keyboard focus and checked rows keep their own indicators.
-  Reply uses the card color on the page and the page color on a card.
+  Reply uses the card color on the page and the page color inside `.bg-card`.
+  A layout wrapper named `.surface` can be transparent.
   Keep that fill while typing. Remove the disabled submit background
   and keep the focus ring and enabled action visible.
 

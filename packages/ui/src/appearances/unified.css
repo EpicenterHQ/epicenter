@@ -63,7 +63,7 @@
 	background: var(--card);
 	box-shadow: none;
 }
-:is(.surface, .bg-card) .reply-box {
+.bg-card .reply-box {
 	background: var(--background);
 }
 .reply-actions .key[type="submit"]:disabled {
