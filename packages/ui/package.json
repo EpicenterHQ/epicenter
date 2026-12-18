@@ -18,8 +18,7 @@
 		"./app.css": "./dist/app.css",
 		"./personal.css": "./dist/personal.css",
 		"./product.css": "./dist/product.css",
-		"./theme.css": "./dist/theme.css",
-		"./quiet.css": "./dist/appearances/product.css"
+		"./theme.css": "./dist/theme.css"
 	},
 	"files": [
 		"CHANGELOG.md",

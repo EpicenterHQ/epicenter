@@ -13,7 +13,7 @@
 	Mail's j and k do. `bind:ticked` turns ticking on (x, shift-click, Escape). `more` loads more rows.
 -->
 <script lang="ts">
-	import { onMount, setContext, type Snippet } from 'svelte';
+	import { onDestroy, onMount, setContext, type Snippet } from 'svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
 	import Button, { type Load } from './Button.svelte';
 	import { createCursor } from './cursor.svelte.js';
@@ -55,9 +55,54 @@
 		const button = ul?.querySelector<HTMLElement>(
 			`:scope > [data-value="${CSS.escape(value)}"] > .row-button`,
 		);
+		return focusButton(button);
+	}
+
+	function focusButton(button: HTMLElement | null | undefined) {
 		if (!button || button.matches(':disabled, [aria-disabled="true"]')) return false;
 		button.focus();
 		return button.ownerDocument.activeElement === button;
+	}
+
+	// Browsers disagree on whether a disappearing button sends focusout.
+	// Watch only the focused row, and defer to any focus chosen by the app.
+	let watcher: MutationObserver | undefined;
+	onDestroy(() => watcher?.disconnect());
+
+	function leaveRow(event: FocusEvent) {
+		// Native blur can fire before the button has actually been detached.
+		const target = event.target;
+		const previous = watcher;
+		if (event.relatedTarget) previous?.disconnect();
+		else queueMicrotask(() => {
+			if (target instanceof HTMLElement && target.isConnected &&
+				!target.matches(':disabled, [aria-disabled="true"]')) previous?.disconnect();
+		});
+	}
+
+	function watchFocus(target: EventTarget | null) {
+		watcher?.disconnect();
+		if (!ul || !(target instanceof HTMLElement) || !target.matches('.row-button')) return;
+		const row = target.parentElement;
+		if (row?.parentElement !== ul) return;
+		const list = ul;
+		let position = Array.from(list.children).indexOf(row);
+		watcher = new MutationObserver(() => {
+			if (list.contains(target) && !target.matches(':disabled, a[aria-disabled="true"]:not([aria-busy="true"])')) {
+				position = Array.from(list.children).indexOf(row);
+				return;
+			}
+			watcher?.disconnect();
+			if (!list.isConnected || (document.activeElement !== document.body && document.activeElement !== target)) return;
+			if (cursor !== undefined && focusRow(cursor)) return;
+			// Prefer the row that took this slot, then work backwards at the end.
+			const rows = Array.from(list.children);
+			for (const child of [...rows.slice(position), ...rows.slice(0, position).reverse()]) {
+				if (focusButton(child.querySelector<HTMLElement>(':scope > .row-button'))) return;
+			}
+		});
+		watcher.observe(list, { childList: true });
+		watcher.observe(target, { attributes: true, attributeFilter: ['disabled', 'aria-disabled', 'aria-busy'] });
 	}
 
 	const roving = createCursor({
@@ -213,8 +258,8 @@
 	aria-label={label}
 	class="list"
 	onkeydown={move}
-	onfocusin={(event) => { roving.onfocusin(); onfocusin?.(event); }}
-	onfocusout={(event) => { roving.onfocusout(event); onfocusout?.(event); }}
+	onfocusin={(event) => { watchFocus(event.target); roving.onfocusin(); onfocusin?.(event); }}
+	onfocusout={(event) => { leaveRow(event); roving.onfocusout(event); onfocusout?.(event); }}
 	{...rest}
 >
 	{@render children?.()}

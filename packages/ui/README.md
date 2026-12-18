@@ -9,7 +9,7 @@ with it.
 
 | Path | What it is |
 | --- | --- |
-| `personal.css` and `product.css` | Import one. Both load `base.css`, `palette.css` and their own values from `appearances/`. |
+| `theme.css`, `personal.css` and `product.css` | Import one. All load `base.css`, `palette.css` and their own values from `appearances/`. |
 | `base.css` | Tailwind, fonts, shared colours, focus rules and `controls.css` |
 | `palette.css` | Seven page colours calculated from the app's `--hue` and `--tint` in light and dark |
 | `controls.css` | Shared rules for how a button, a text box and a tick box look and move in every state, the window an app fills (`app-window`), the mark beside an app's name, the group heading (`group-label`) and a toast's action button |
@@ -94,12 +94,16 @@ accept an app's own palette.
 | Export | What it is |
 | --- | --- |
 | `@epicenter/ui` | Every part and helper, from `dist/index.js` with `dist/index.d.ts` |
+| `@epicenter/ui/theme.css` | Unified, the default appearance |
+| `@epicenter/ui/app.css` | Unified with the app supplying all palette colours |
 | `@epicenter/ui/personal.css` | Raised primary, pill controls and tinted selection |
 | `@epicenter/ui/product.css` | Flat primary, outlined controls, neutral selection and deeper dark surfaces |
 
 The default `theme.css` uses Unified. It pairs one raised primary pill with flat
 secondary controls, steady one-pixel input edges and neutral local selection.
 `app.css` omits the palette. Use `product.css` for the complete Product theme.
+The old `quiet.css` overlay is removed. Replace both old imports with
+`product.css` and remove any `--input: var(--hollow-edge)` override.
 Use Nav for linked destinations and SegmentedControl for one local choice.
 When upgrading from 0.7.0, change imports and component tags from
 `SegmentedNav` to `Nav` and `ToggleGroup` to `SegmentedControl`. Props,
@@ -441,6 +445,14 @@ package under the [release rules](../core/README.md#releases).
   blocks both behaviours behind it. The last owner removes the listeners.
   Attaching on import took focus from Whispering's shortcut recorder and
   claimed scroll keys in apps that only used the controls.
+
+- **Route changes end a keyboard sequence.** The router clears the prefix
+  when the hash changes, even on a page without a keyboard guide.
+
+- **A list owns focus recovery only while a row has focus.** Pending rows
+  keep focus. When the focused row disappears or becomes disabled, prefer
+  the app's replacement cursor, then the next eligible row or the previous
+  one at the end. Respect focus that already moved elsewhere.
 
 - **Shortcut ownership lasts while a registration is active.** Read the
   current bindings when a key arrives. Re-registering whenever a command
