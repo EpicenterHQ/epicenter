@@ -36,7 +36,7 @@ with it.
 | `ExpandableSection` | A heading that opens a framed section. Give it `title`, optional `detail` (each text or an inline snippet), a separate `end` snippet for an action and the body as children. `bind:open` is optional and defaults to false. |
 | `State`, `Spinner`, `Disclosure` | Screen parts. `State` is loading, empty, warning or failed, as a line or a whole pane; `Disclosure` is a section that opens |
 | `type-title`, `type-heading`, `type-body`, `type-meta` | The four kinds of text, in `controls.css`, with `group-label` as a fifth |
-| `Toaster`, `undo.ts` | The toasts: `Toaster`, which an app mounts once (defaulting to `position="bottom-center"` and `calc(var(--safe-bottom, env(safe-area-inset-bottom)) + 16px)` bottom offset), and `offerUndo`, the message a deletion shows with its Undo |
+| `Toaster`, `undo.ts` | The toasts: `Toaster`, which an app mounts once, and `offerUndo`, the message a deletion shows with its Undo |
 | `ConfirmDialog`, `confirm` | Asking first, only where there is no Undo, such as files deleted from disk: `ConfirmDialog`, which an app mounts once, and `await confirm({ title, description, confirm: 'Delete' })`, true once the focused confirm button is pressed |
 | `Popover` | A panel beside the button that opens it: `<Popover label="…" panelClass="…">{#snippet trigger()}Details{/snippet}…</Popover>`. The button is a plain `Button` unless `variant` names another; `button` opens it from your own element instead, such as an `IconButton` or a `Row`. The panel is 24rem wide and scrolls inside the room the screen leaves; holding only a `List`, it is a menu that hugs its rows |
 | `Dialog` | A modal panel centered near the top of the window: `<Dialog bind:open label="Switch chat" {top}>…</Dialog>`. Native `<dialog>` traps focus and closes on Escape (without leaking Escape to the screen behind) or a backdrop click; `top` stays pinned above the scrolling body, and any `[autofocus]` field takes focus on open |
@@ -941,13 +941,10 @@ package under the [release rules](../core/README.md#releases).
   works, which the app's own failure message already reports; and bits-ui's
   default focus on the dialog itself, where Enter did nothing, as it did in
   Whispering until 2026-12-10.
-- **Toasts sit at the bottom centre in every app** (2026-12-08). `Toaster`
-  defaults to `position="bottom-center"` with a bottom offset of
-  `calc(var(--safe-bottom, env(safe-area-inset-bottom)) + 16px)` (matching
-  `Bar`'s `--safe-bottom`), lifted further above a phone tab bar where an app
-  overrides `offset`, so Undo is in the same place and in reach of a thumb
-  everywhere. Refused: each app choosing, which put Undo at the top in Zhongwen
-  and at the bottom in Tasks.
+- **Keep feedback clear of the reply box.** Mount one `<Toaster />`. Show one
+  toast for four seconds with a close button. Centre it above the bottom safe
+  area, or below the visible header when a Reply, Bar or keyboard occupies the
+  bottom. Keep recovery actions available in the conversation after it fades.
 - **A button is 40 high, and an icon is `IconButton`** (2026-12-08). Every
   Button is 40 high with 16 either side; there is no size prop. A button
   that shows one icon is `IconButton`: 40 square, fully round, bare unless
