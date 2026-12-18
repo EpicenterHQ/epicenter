@@ -22,8 +22,6 @@
 		shortcut,
 		class: className,
 		"data-slot": dataSlot = "input",
-		// A box with no hint still needs one, so `:placeholder-shown` can tell empty from filled.
-		placeholder = " ",
 		...restProps
 	}: Props = $props();
 
@@ -39,11 +37,6 @@
 	);
 
 	const field = getField();
-
-	// A date or time box shows its format, not a placeholder, so `:placeholder-shown` never
-	// matches it; this marks it empty while it holds no value.
-	const DATED = new Set(["date", "time", "datetime-local", "month", "week"]);
-	const empty = $derived(DATED.has(type ?? "") && (value === undefined || value === null || value === ""));
 </script>
 
 <input
@@ -54,8 +47,6 @@
 		className
 	)}
 	{type}
-	{placeholder}
-	data-empty={empty ? "" : undefined}
 
 	aria-keyshortcuts={restProps["aria-keyshortcuts"] ?? (shortcut ? ariaKeyShortcut(shortcut) : undefined)}
 	bind:value

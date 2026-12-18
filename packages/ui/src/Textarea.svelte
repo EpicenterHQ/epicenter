@@ -8,8 +8,6 @@
 		value = $bindable(),
 		class: className,
 		"data-slot": dataSlot = "textarea",
-		// A box with no hint still needs one, so `:placeholder-shown` can tell empty from filled.
-		placeholder = " ",
 		...restProps
 	}: Omit<HTMLTextareaAttributes, "children"> & { ref?: HTMLTextAreaElement | null } = $props();
 
@@ -25,6 +23,5 @@
 	)}
 
 	bind:value
-	{placeholder}
 	{...restProps}
 	{...fieldAttributes(field, restProps)}></textarea>

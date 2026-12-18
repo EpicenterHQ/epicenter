@@ -899,15 +899,9 @@ package under the [release rules](../core/README.md#releases).
   the lift; using the stationary click target for the focus ring, which
   leaves unequal gaps as the face moves; an inner element for the face, which every caller's markup
   would then depend on.
-- **Sizes are on a grid of 4, and the hollow is soft** (2026-12-05). Steps
-  are 2 and 4. A control is 40 high; the raised button's face is 40 too, standing 4 above the line on its copy, so beside a text box or a flat button
-  the two end on the same line and the raised one is plainly higher. A tick box is 20 with 2 clear
-  around it. The hollow is the page 4% darker in light and 6% lighter in
-  dark, and its edge is the text colour at about a quarter strength. That
-  edge is fainter than the 3 to 1 usually asked of a control's outline; the
-  hollow's fill and the placeholder words carry it. Refused: the 5% and 22%
-  hollows with a 3 to 1 edge, which shipped first and read as heavy grey
-  boxes, most of all a column of tick boxes in Mail.
+- **Control heights follow density.** Default controls are 40px high and
+  compact controls are 36px. A raised button keeps the same target while
+  its face sits 4px above the baseline.
 - **`.app-mark` is the app's sign beside its name** (2026-12-05): a disc in the
   text colour in front of its copy in `--primary`, 24 across. Beside it, the
   app's name is `app-name`, 20 and bold, sized to the mark and the same in
@@ -928,7 +922,7 @@ package under the [release rules](../core/README.md#releases).
   `app.css`, and a button offered inside it keeps its own colour; a wait or
   an empty result stays muted, so a failure never reads as help. The
   Filled labels (badges, chips) are fully round, like everything filled.
-  A disabled text box or picker keeps its hollow and greys its words
+  A disabled text box or picker keeps its border and greys its words
   instead of fading whole. Popovers, menus, tooltips
   and the multi-line box hold things, so their corner is 16; a menu option
   is a 40 control and fully round, and the one under the pointer takes the
@@ -1071,10 +1065,9 @@ package under the [release rules](../core/README.md#releases).
   steady when selection moves. Arrows move focus, Space or Enter chooses.
   Choosing an active segment again can return to a parent list. Reserve
   links for destinations with their own address. Compact density uses the same selected state.
-- **A radio and a switch are the tick box's hollow; a Select's button is the
-  text box's** (2026-12-04). So there are three looks to learn, not seven. A
-  date box cannot tell CSS it is empty, so Input marks it `data-empty` while
-  it holds no date, and it is hollow like any other empty box.
+- **Text fields keep the same edge throughout editing.** Input, Textarea
+  and Select use one border. Empty dates and filled fields need no special
+  attributes or placeholder text for styling.
 - **Regular and compact density share one set of state rules.** Components own
   semantics, keyboard handling and state. `controls.css` handles layout,
   focus and hit targets. The compact entry imports the default theme and overrides
@@ -1086,7 +1079,7 @@ package under the [release rules](../core/README.md#releases).
   allowing an explicit override of any one measurement.
   Keep the button face and row colours
   local so they can read the nearest primary and grouped card surface.
-  Fields combine the appearance's shadow shape with their local edge colour
+  Fields use a local border colour
   for hover and validation. List navigation and Sidebar breakpoints stay
   the same in both appearances.
 

@@ -119,7 +119,7 @@ const controls = readFileSync(
 	new URL('./controls.css', import.meta.url),
 	'utf8',
 );
-const product = readFileSync(new URL('./appearances/product.css', import.meta.url), 'utf8');
+const product = readFileSync(new URL('./product.css', import.meta.url), 'utf8');
 
 test('compact density inherits shared interaction and palette rules', () => {
 	const entry = readFileSync(new URL('./product.css', import.meta.url), 'utf8');
@@ -150,18 +150,12 @@ test('Select puts the selection fill on the item that Bits UI marks selected', (
 });
 
 test('default theme reserves lift for explicit raised controls', () => {
-	const entry = readFileSync(new URL('./theme.css', import.meta.url), 'utf8');
-	const unified = readFileSync(new URL('./appearances/unified.css', import.meta.url), 'utf8');
-	expect(entry).toContain('appearances/unified.css');
-	expect(unified).toMatch(/:root\s*\{[^}]*--key-step: 0px/);
-	expect(unified).toMatch(/\.key\.raised\s*\{[^}]*--key-step: 4px[^}]*--control-radius: 9999px/);
-	expect(unified).toContain('--field-filled-shadow-shape: var(--field-shadow-shape)');
-	expect(controls).not.toMatch(/--(?:groove-shadow|hollow-edge|control-edge)/);
+	expect(controls).toMatch(/:root\s*\{[^}]*--key-step: 0px/);
+	expect(controls).toMatch(/\.key\.raised\s*\{[^}]*--key-step: 4px[^}]*--control-radius: 9999px/);
+	expect(controls).not.toMatch(/--(?:groove-shadow|hollow-edge|control-edge|control-border|field-filled-shadow-shape)/);
 });
 
-test('Unified fields keep one even edge across surfaces and states', () => {
-	const unified = readFileSync(new URL('./appearances/unified.css', import.meta.url), 'utf8');
-	expect(unified).toMatch(/:root \.field\s*\{[^}]*border: 1px solid var\(--edge\);[^}]*background: transparent;[^}]*box-shadow: none;/);
-	expect(unified).toMatch(/:root\.dark \.field\s*\{[^}]*background: rgb\(255 255 255 \/ 4.5%\)/);
-	expect(unified).not.toContain('inset 0 -1px');
+test('fields keep one even edge across surfaces and states', () => {
+	expect(controls).toMatch(/\.field\s*\{[^}]*border: 1px solid var\(--edge\);[^}]*background: transparent;/);
+	expect(controls).toMatch(/\.dark \.field\s*\{[^}]*background: rgb\(255 255 255 \/ 4.5%\)/);
 });
