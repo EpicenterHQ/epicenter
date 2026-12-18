@@ -42,7 +42,7 @@ behavior it must preserve. Then continue this review on the combined result.
 Use [rethink](../rethink/SKILL.md) when the review reopens an ownership,
 lifecycle, API, or package-boundary decision. Bring choices that would change
 the agreed outcome or guarantees back to the user. Run the final sweep
-yourself. Use [adversarial-review](../adversarial-review/SKILL.md) for requested
+yourself. Use [independent-review](../independent-review/SKILL.md) for requested
 independent judgment.
 
 ## Verify and report

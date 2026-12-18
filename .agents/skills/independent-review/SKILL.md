@@ -1,9 +1,9 @@
 ---
-name: adversarial-review
-description: "Get independent judgments and use disagreement to improve a decision. Use for a requested second opinion, adversarial or adversary review, independent review of a design or implementation, or an independent challenge to a proposal."
+name: independent-review
+description: "Obtain an independent judgment on a proposal, design or implementation. Use when asked for a second opinion, independent assessment, adversarial review, or to have someone challenge, critique or evaluate an approach."
 ---
 
-# Adversarial review
+# Independent review
 
 Pursue the strongest greenfield design for the subject we’re reviewing. Work out
 what we would build from scratch and why, then let the recommendation follow
