@@ -6,9 +6,7 @@ value of another perspective. Prefer Claude Fable 5.2 (`claude-fable-5-2`)
 and GPT-6.3 Astra (`gpt-6.3-astra`) together when their independent judgments
 could materially improve the decision.
 
-Use your own agents for your side and [delegate-claude](../../delegate-claude/SKILL.md),
-[delegate-codex](../../delegate-codex/SKILL.md) or
-[delegate-antigravity](../../delegate-antigravity/SKILL.md) for another. Evidence helpers
+Use your own agents for your side and [delegate](../../delegate/SKILL.md) for another. Evidence helpers
 don't count as reviewers. If no independent reviewer is available, review
 locally and say so.
 

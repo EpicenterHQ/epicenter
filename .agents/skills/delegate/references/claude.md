@@ -1,7 +1,3 @@
----
-name: delegate-claude
-description: Consult Claude Code and check the result. Use when asked to have Claude, Claude Code, Fable, Fable 5.2 or Opus answer a question, review something or do work.
----
 
 # Delegate to Claude
 

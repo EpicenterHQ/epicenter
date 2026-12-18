@@ -1,7 +1,3 @@
----
-name: delegate-codex
-description: Consult Codex and check the result. Use when asked to have Codex or GPT answer a question, review something or do work, or to check on a Codex task.
----
 
 # Delegate to Codex
 

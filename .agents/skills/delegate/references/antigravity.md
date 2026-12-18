@@ -1,7 +1,3 @@
----
-name: delegate-antigravity
-description: Consult Antigravity and check the result. Use when asked to have Antigravity or Gemini answer a question, review something or do work.
----
 
 # Delegate to Antigravity
 
