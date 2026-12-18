@@ -552,17 +552,10 @@
 	.row[data-current][data-ticked] {
 		background: var(--current-ticked);
 	}
-	/* The keyboard's place. In a list it is only ever the list's cursor: bright while focus is in the list, faint
-	   while it is elsewhere, so the list shows where you were, and not drawn at all until you have been in the
-	   list. A row outside any list rings when it is focused. */
-	.list:focus-within > .row[data-cursor],
-	.list[data-visited] > .row[data-cursor],
-	.row:not([data-value]):has(> .row-button:focus-visible) {
+	/* Only the actual keyboard target gets the ring, including a row's own action. */
+	.row:has(> .row-button:focus-visible) {
 		outline: 2px solid var(--ring);
 		outline-offset: -2px;
-	}
-	.list:not(:focus-within) > .row[data-cursor] {
-		outline-color: color-mix(in oklab, var(--ring) 50%, transparent);
 	}
 
 	/*
@@ -1042,15 +1035,10 @@
 			background: color-mix(in oklch, var(--foreground) 4%, transparent);
 		}
 	}
-	/* The keyboard's place among the posts, as in a list: bright here, faint elsewhere, none until visited. */
-	.feed:focus-within .post[data-cursor],
-	.feed[data-visited] .post[data-cursor] {
+	.feed .post:has(.post-link:focus-visible) {
 		border-radius: 8px;
 		outline: 2px solid var(--ring);
 		outline-offset: -2px;
-	}
-	.feed:not(:focus-within) .post[data-cursor] {
-		outline-color: color-mix(in oklab, var(--ring) 50%, transparent);
 	}
 	/* A quoted post, under the words. */
 	.post-below blockquote {
@@ -1771,12 +1759,6 @@
 			width: 4px;
 			background: Highlight;
 			forced-color-adjust: none;
-		}
-		.row[data-cursor] {
-			outline-color: CanvasText;
-		}
-		.list:not(:focus-within) > .row[data-cursor] {
-			outline-style: dotted;
 		}
 		/* Fills vanish here, so what is on carries an outline instead. */
 		.flat:is([aria-pressed="true"], [data-state="on"]),

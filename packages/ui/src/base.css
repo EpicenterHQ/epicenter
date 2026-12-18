@@ -75,7 +75,7 @@
 	--popover: var(--card);
 	--popover-foreground: var(--foreground);
 	--secondary-foreground: var(--foreground);
-	--ring: var(--primary);
+	--ring: color-mix(in oklab, var(--foreground) 62%, var(--background));
 	/* An app's second colour. It is the ink unless the app names another; it marks highlights,
 	   counts and a chart's second line, never a control. */
 	--second: var(--foreground);
@@ -106,6 +106,16 @@
 	--color-ring: var(--ring);
 }
 
+@layer components {
+	/* Optional containment. Pages and sections stay unframed. */
+	.ui-card {
+		background: var(--card);
+		color: var(--card-foreground);
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		box-shadow: 0 1px 3px #0000000d, 0 1px 2px -1px #0000000d;
+	}
+}
 @layer base {
 	* {
 		@apply border-border;

@@ -9,17 +9,17 @@ with it.
 
 | Path | What it is |
 | --- | --- |
-| `theme.css`, `personal.css` and `product.css` | Import one. All load `base.css`, `palette.css` and their own values from `appearances/`. |
+| `theme.css` and `product.css` | Import one. Both load `base.css`, `palette.css` and their own values from `appearances/`. |
 | `base.css` | Tailwind, fonts, shared colours, focus rules and `controls.css` |
 | `palette.css` | Seven page colours calculated from the app's `--hue` and `--tint` in light and dark |
 | `controls.css` | Shared rules for how a button, a text box and a tick box look and move in every state, the window an app fills (`app-window`), the mark beside an app's name, the group heading (`group-label`) and a toast's action button |
 | `Nav` | A short row of equal-width destination links. Supply a navigation `label` and `links` with unique labels, hrefs and a `current` boolean derived from the route. |
-| `Button`, `IconButton`, `SegmentedControl` | Things you press. `Button` holds words and has four variants: `primary` uses `key` (raised in Unified and Personal, flat in Product), for the main action of what you're looking at; `default`, left out, is a faint tint (`flat flat-tint`); `plain` is bare (`flat`); `danger` is a pale red pill (`flat flat-danger`). `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, bare or `primary`, and names it in a tooltip. A flat button is filled with the app's colour, thinned, while it is on. A two-way switch, `<SegmentedControl label="Show as" options={…} bind:value />`, uses a shared background with a distinct selected segment in Unified; one side is always chosen |
+| `Button`, `IconButton`, `SegmentedControl` | Things you press. `Button` holds words and has five variants. Use `raised` for a tactile action in the default theme and `primary`, for the main action of what you're looking at; `default`, left out, is a faint tint (`flat flat-tint`); `plain` is bare (`flat`); `danger` is a pale red pill (`flat flat-danger`). `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, bare or `primary`, and names it in a tooltip. A flat button is filled with the app's colour, thinned, while it is on. A two-way switch, `<SegmentedControl label="Show as" options={…} bind:value />`, uses a shared background with a distinct selected segment in Unified; one side is always chosen |
 | `Input`, `Textarea`, `Select` | Things you fill. `field` is hollow while empty and level once it holds something. `Select` is one tag: `<Select label="Model" options={…} bind:value />`, its pill showing the chosen option's label |
 | `index.ts` | The whole of what an app may use, imported as `import { Button, Field, Input } from '@epicenter/ui'`. Each part is one file named for it, such as `Button.svelte`; nothing here is imported by path |
 | `Checkbox`, `RadioGroup`, `Switch` | Things you turn on. `tick` is a hollow with a rim that fills with `--primary`. `<RadioGroup label="Project" options={…} bind:value />` draws each option as the radio and its words, with an optional `description` under them; `row` sets them side by side. `<Checkbox label="…" description="…" bind:checked />` is the box and its words drawn the same way; without `label` it is the bare box a row's `start` holds |
 | `ListHeader` | Tools above a List. Put a checkbox in the optional `start` snippet and search or actions in the body. Use it alone or as the contents of `Head`’s `under` snippet. |
-| `List`, `Row`, `ListLabel` | Things to pick from. `<List label="Notes" variant="default \| grouped \| menu \| table" bind:cursor bind:ticked more={…}>` holds `Row`s and `ListLabel` headings. `variant="grouped"` puts a surface behind each section with a shared action column. `variant="menu"` is a compact secondary list with normal list semantics and lower keyboard priority than the main list (36px in Personal, 32px in Product); `variant="table"` is the 1-line columnar triage list with hairlines. A `Row` has five places: `start`, title (children), `corner`, `detail`, and `end` (handed `{ tabindex }`). `current`, cursor, ticked, unread and `done` are built in. `ticking.ts` is the rule for x, shift-click and Escape |
+| `List`, `Row`, `ListLabel` | Things to pick from. `<List label="Notes" variant="default \| grouped \| menu \| table" bind:cursor bind:ticked more={…}>` holds `Row`s and `ListLabel` headings. `variant="grouped"` puts a surface behind each section with a shared action column. `variant="menu"` is a compact secondary list with normal list semantics and lower keyboard priority than the main list (36px in Unified, 32px in Product); `variant="table"` is the 1-line columnar triage list with hairlines. A `Row` has five places: `start`, title (children), `corner`, `detail`, and `end` (handed `{ tabindex }`). `current`, cursor, ticked, unread and `done` are built in. `ticking.ts` is the rule for x, shift-click and Escape |
 | `Thread`, `Message`, `Gist` | Conversations read in chronological order (oldest at top, long prose opens at its start): `<Thread label="Messages" older={…} top={…}>` holds `<Message variant="received \| sent \| prose" who when images status above below>`. `Gist` is the summary line at the top of a thread |
 | `Feed`, `Post` | Top-down feeds separated by hairlines: `<Feed label="Timeline" more={…} bind:cursor>` holds `<Post value who sub when avatar href images above below>`, sharing the roving keyboard cursor (`cursor.svelte.ts`) with `List` |
 | `Page` | One thing, opened: `<Page title meta back backLabel facts={[['Budget', '$500']]}>` with a `lede` snippet and the body as children |
@@ -96,11 +96,10 @@ accept an app's own palette.
 | `@epicenter/ui` | Every part and helper, from `dist/index.js` with `dist/index.d.ts` |
 | `@epicenter/ui/theme.css` | Unified, the default appearance |
 | `@epicenter/ui/app.css` | Unified with the app supplying all palette colours |
-| `@epicenter/ui/personal.css` | Raised primary, pill controls and tinted selection |
 | `@epicenter/ui/product.css` | Flat primary, outlined controls, neutral selection and deeper dark surfaces |
 
-The default `theme.css` uses Unified. It pairs one raised primary pill with flat
-secondary controls, steady one-pixel input edges and neutral local selection.
+The default `theme.css` uses Unified. Primary and secondary controls share 12px corners.
+Use `raised` for a tactile action such as Send. Product keeps actions flat.
 `app.css` omits the palette. Use `product.css` for the complete Product theme.
 The old `quiet.css` overlay is removed. Replace both old imports with
 `product.css` and remove any `--input: var(--hollow-edge)` override.
@@ -176,16 +175,19 @@ package under the [release rules](../core/README.md#releases).
 
 ## Decisions
 
-- In Unified only the primary button gets the Personal pill, 4px resting
-  lift, 6px hover and spring return. Its disabled state sits flush.
-  Keep the step local to the key so flat controls retain their geometry.
+- **Pages are open by default.** Use `.ui-card` with layout padding for
+  independent groups. Light pages and cards share white. Dark cards sit
+  one shade above the page. Hue and tint still color the grays.
+  A hairline defines the field, with a stronger lower edge for contrast.
+  Reply keeps a muted fill on either surface.
 
-- Unified uses an 8% neutral fill and a semibold title for the current
-  row. Keyboard focus and checked rows keep their own indicators.
-  Reply uses the card color on the page and the page color inside `.bg-card`.
-  A layout wrapper named `.surface` can be transparent.
-  Keep that fill while typing. Remove the disabled submit background
-  and keep the focus ring and enabled action visible.
+- **Selection and focus are independent.** A soft fill and semibold title
+  mark the current row. A two-pixel ring follows keyboard focus, including
+  a row action. The app can override `--ring` independently of `--primary`.
+
+- **Reserve lift for explicit actions.** In the default theme `raised`
+  uses a pill with 4px of travel at rest and 6px on hover. The face
+  sits flush while pressed or disabled. Ordinary primary actions stay flat.
 
 - **Keep section names aligned.** ExpandableSection places the arrow
   after the title and before any independent action. Leave the frame
@@ -736,7 +738,7 @@ package under the [release rules](../core/README.md#releases).
 - **What the apps asked of the blocks once all had moved** (2026-12-09).
   Each was a workaround in one app, and is now the block's, because other
   apps needed the same; a block takes no option that only one screen uses.
-  A sidebar's links use `List variant="menu"` for small text. Personal uses 36px rows
+  A sidebar's links use `List variant="menu"` for small text. Unified uses 36px rows
   with 12px on each side. Product keeps navigation compact at 32px with 10px on each side. `List` handles x and
   Escape from anywhere when `ticked` is bound (originally via an exported
   `tickKey` method, retired once `List` joined the keyboard stack directly). A row's
@@ -835,11 +837,9 @@ package under the [release rules](../core/README.md#releases).
   list opts out: every list is one Tab stop, landing on the cursor, or on the
   open row before there is one. Focusing or clicking a row's button makes it
   the cursor; the arrow keys, Home and End move it, passing over a row that
-  is switched off, and focus follows only if it was already in the list. Only
-  the cursor is ringed: bright while focus is in the list, faint while it is
-  elsewhere, such as the reader beside Mail's list, so the list shows where
-  you were. A list nobody has been in, and whose cursor the app has not
-  moved, draws no ring, so a sidebar does not open with one. An app's own
+  is switched off, and focus follows only if it was already in the list. The
+  cursor remembers the position even when focus leaves the list.
+  Only a visible focus target gets a ring. An app's own
   letter keys, such as Mail's j and k, set the bound `cursor` and the list
   does the rest. A tick box is the List's, in every row's `start` and out of
   the Tab order, Mail's included (2026-12-09): x ticks the row the keyboard
@@ -929,17 +929,14 @@ package under the [release rules](../core/README.md#releases).
   `--ring`, controls or not. In high contrast, what is on carries an
   outline because fills vanish there; with reduced motion, menus and
   dialogs appear without zooming.
-- **A Button names its job in one of four variants** (2026-12-08). The
-  everyday button is `default`, a faint tint, so the common case writes no
-  variant at all. `primary` is raised, for the main action of what you
-  are looking at, such as Send or Save; many screens have none. A pop-up
-  or dialog in front of the page may raise its own, since it sits on its
-  own layer. `plain` is bare and recedes: Cancel, Back with words, Clear
+- **A Button names its job in one of five variants.** The everyday
+  button is `default`, a faint tint. Use `primary` for Save and
+  `raised` for the tactile Send action. `plain` is bare and recedes: Cancel, Back with words, Clear
   selection. `danger` is a pale red pill with red words, used on Delete or
   Remove, and on the confirm of any dialog that still asks first, so a
   dangerous action looks the same from first press to last. It matches the destructive
   wash of shadcn's new-york-v4 style. A destructive action is never
-  `primary`: the raised look invites a press, and the dangerous choice
+  `primary` or `raised`: the raised look invites a press, and the dangerous choice
   should not be the most inviting one. Before, the variants were shadcn's names (`default` raised,
   `outline` and `secondary` one tinted look, `ghost`, `destructive`), so
   the everyday button had to name a look and two names meant one thing.
@@ -1099,13 +1096,13 @@ package under the [release rules](../core/README.md#releases).
   A lighter outline separates controls from the page while the keyboard
   focus ring keeps its contrast. Navigation stays compact at 32px.
 
-  | At a 16px root | Personal | Product |
+  | At a 16px root | Unified | Product |
   | --- | ---: | ---: |
   | Control height | 40px | 36px |
   | Button side padding | 16px | 12px |
   | Field and switcher option side padding | 14px | 12px |
-  | Switcher inset | 4px | 2px |
-  | Switcher option height | 32px | 32px |
+  | Switcher inset | 3px | 2px |
+  | Switcher option height | 34px | 32px |
   | Navigation and table minimum height | 36px | 32px |
   | Row side padding | 12px | 10px |
   | Standard row and choice label vertical inset | 8px | 6px |

@@ -15,8 +15,8 @@
 		| { label: string }
 		| { command: Command; label?: never }
 	) & {
-		/** Bare by default; `primary` raises it, for the one action that matters most on a screen. */
-		variant?: "plain" | "primary";
+		/** Use raised for a tactile action such as recording. */
+		variant?: "plain" | "primary" | "raised";
 		/** The icon. */
 		children: Snippet;
 	};

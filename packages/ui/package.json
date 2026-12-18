@@ -16,7 +16,6 @@
 			"default": "./dist/index.js"
 		},
 		"./app.css": "./dist/app.css",
-		"./personal.css": "./dist/personal.css",
 		"./product.css": "./dist/product.css",
 		"./theme.css": "./dist/theme.css"
 	},

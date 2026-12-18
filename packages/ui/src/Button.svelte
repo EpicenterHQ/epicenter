@@ -14,6 +14,7 @@
 	const VARIANTS = {
 		// The one action that matters most on a screen. Never a destructive one.
 		primary: "key",
+		raised: "key raised",
 		// Tinted: the everyday button.
 		default: "flat flat-tint",
 		// Bare: recedes, such as Cancel, Back or Clear selection.

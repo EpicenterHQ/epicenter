@@ -134,7 +134,7 @@
 			<div class="reply-actions">
 				{@render actions?.()}
 				{#if sendLabel !== null}
-					<Button bind:ref={primary} variant="primary" type="submit"
+					<Button bind:ref={primary} variant="raised" type="submit"
 						onkeydown={(event) => {
 							// Holding Enter through a change from Record to Stop must not press Stop.
 							if (event.key === 'Enter' && event.repeat) event.preventDefault();
