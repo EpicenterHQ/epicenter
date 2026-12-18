@@ -15,7 +15,7 @@ afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
 const program = programOf(
 	defineEpicenter({
-		apps: {
+		actions: {
 			words: {
 				description: 'Words',
 				actions: {

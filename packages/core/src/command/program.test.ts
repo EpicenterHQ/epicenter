@@ -26,13 +26,15 @@ const count = defineAction({
 
 test('serve refuses an apps object missing, and names that are not names', () => {
 	const app = { description: 'Counts', actions: { count } };
-	expect(problemsOf(defineEpicenter({ apps: { counter: app } }))).toEqual([]);
+	expect(problemsOf(defineEpicenter({ actions: { counter: app } }))).toEqual(
+		[],
+	);
 	expect(problemsOf({ counter: app })).toEqual([
-		'epicenter.ts must default-export defineEpicenter({ apps })',
+		'epicenter.ts must default-export defineEpicenter({ actions, apps })',
 	]);
 	expect(
 		problemsOf({
-			apps: {
+			registrations: {
 				Counter: app,
 				counter: { description: 'Counts', actions: { do_it: count } },
 			},
@@ -50,16 +52,14 @@ test('serve refuses an app that is not one, an action not made by defineAction, 
 		run: () => Ok(null),
 	});
 	const problems = problemsOf({
-		apps: {
+		registrations: {
 			// The app function, not what it returns: a common slip.
 			flights: () => ({ description: 'Flights', actions: {} }),
 			counter: { description: 'Counts', actions: { count, odd, plain: {} } },
 		},
 	});
 	expect(problems).toHaveLength(3);
-	expect(problems[0]).toBe(
-		'apps.flights must be what its app returns: { description, actions }',
-	);
+	expect(problems[0]).toBe('apps.flights must be a registered action group');
 	expect(problems[1]).toStartWith(
 		'apps.counter.odd has an input schema that does not compile: Invalid regular expression',
 	);
@@ -73,7 +73,11 @@ test('serve refuses a ui that is not an imported index.html, or whose folder is 
 	const home = join(root, 'owner');
 	const withUi = (ui: unknown) =>
 		programOf(
-			{ apps: { notes: { description: 'Notes', actions: { count }, ui } } },
+			{
+				registrations: {
+					notes: { description: 'Notes', actions: { count }, ui },
+				},
+			},
 			home,
 		).problem?.split('\n') ?? [];
 	/** What `import page from` gives for the page in `folder`. */
@@ -81,7 +85,7 @@ test('serve refuses a ui that is not an imported index.html, or whose folder is 
 	expect(withUi(pageIn(`${home}/apps/notes/ui`))).toEqual([]);
 	expect(withUi(undefined)).toEqual([]);
 	const notPage = [
-		"apps.notes.ui must be a page: import page from './ui/index.html', then ui: page",
+		"apps.notes.ui must be a page: import page from './ui/index.html', then apps: { notes: page }",
 	];
 	// The built-folder path an app used to name, and a page path not made absolute by Bun.
 	expect(withUi(`${home}/apps/notes/ui/dist`)).toEqual(notPage);
@@ -110,7 +114,7 @@ test('serve refuses a ui that is not an imported index.html, or whose folder is 
 	expect(
 		programOf(
 			{
-				apps: {
+				registrations: {
 					a: { description: 'A', actions: { count }, ui: pageIn('/srv') },
 				},
 			},
@@ -134,7 +138,7 @@ test("serve follows links before deciding a page's folder holds the home or its 
 		const problemOf = (folder: string, at = home) =>
 			programOf(
 				{
-					apps: {
+					registrations: {
 						a: {
 							description: 'A',
 							actions: { count },
@@ -171,7 +175,7 @@ test("serve follows links before deciding a page's folder holds the home or its 
 test('every declared schedule is registered and its input checked', () => {
 	const load = (to: number) =>
 		defineEpicenter({
-			apps: { counter: { description: 'Counter', actions: { count } } },
+			actions: { counter: { description: 'Counter', actions: { count } } },
 			schedules: {
 				tick: {
 					cron: '* * * * *',
@@ -201,7 +205,7 @@ test('HTTP and schedules keep their registration when the author changes the ori
 	};
 	const program = programOf(
 		defineEpicenter({
-			apps,
+			actions: apps,
 			schedules: {
 				tick: {
 					cron: '* * * * *',
@@ -235,7 +239,7 @@ test('scheduled JSON cannot supply uploads, but may omit optional files', () => 
 	const load = (input: object) =>
 		programOf(
 			{
-				apps,
+				registrations: apps,
 				schedules: {
 					tick: { cron: '* * * * *', action: 'demo.upload', input },
 				},
@@ -259,8 +263,10 @@ test('serve reserves then at both levels, and the browser freezes action keys', 
 		demo: { description: 'Demo', actions: { [reserved]: count } },
 	};
 	for (const apps of [badApp, badAction])
-		expect(programOf({ apps }, folder).problem).toContain(reserved);
-	const home = defineEpicenter({ apps: { demo: app } });
+		expect(programOf({ registrations: apps }, folder).problem).toContain(
+			reserved,
+		);
+	const home = defineEpicenter({ actions: { demo: app } });
 	const browser = connect<typeof home>();
 	expect(Object.isFrozen(browser.demo.count.key)).toBe(true);
 	expect(Reflect.set(browser.demo.count, 'key', ['demo', 'other'])).toBe(false);
@@ -277,18 +283,18 @@ test('registration reads metadata once and refuses broken declarations before se
 		},
 	});
 	const app = { description: 'Demo', actions: { run } };
-	const program = programOf({ apps: { demo: app } }, folder);
+	const program = programOf({ registrations: { demo: app } }, folder);
 	expect(
 		await callAction(program, { app: 'demo', action: 'run', input: {} }),
 	).toEqual(Ok(1));
 	expect(reads).toBe(1);
-	expect(programOf({ apps: { demo: app } }, folder).problem).toContain(
+	expect(programOf({ registrations: { demo: app } }, folder).problem).toContain(
 		'read again',
 	);
 	const broken = Object.assign(() => {}, { input: { type: 'string' } });
 	expect(
 		problemsOf({
-			apps: { demo: { description: 'Demo', actions: { broken } } },
+			registrations: { demo: { description: 'Demo', actions: { broken } } },
 		})[0],
 	).toContain('properties');
 });
@@ -302,7 +308,7 @@ test('the schema snapshot retains TypeBox refinements and fields named construct
 		run: () => Ok(true),
 	});
 	const program = programOf(
-		{ apps: { demo: { description: 'Demo', actions: { check } } } },
+		{ registrations: { demo: { description: 'Demo', actions: { check } } } },
 		folder,
 	);
 	const call = (word: string) =>
@@ -319,7 +325,7 @@ test('MCP selection belongs to the home and distinguishes aliases', () => {
 	const app = { description: 'Shared', actions: { count } };
 	const apps = { personal: app, work: app, private: app };
 	const home = defineEpicenter({
-		apps,
+		actions: apps,
 		mcp: ['personal.count'],
 	});
 	const p = programOf(home, folder);
@@ -330,15 +336,15 @@ test('MCP selection belongs to the home and distinguishes aliases', () => {
 	expect(p.mcp.get('personal_count')?.target).toBe(
 		p.apps.personal?.actions.count,
 	);
-	const other = programOf({ apps, mcp: ['work.count'] }, folder);
+	const other = programOf({ registrations: apps, mcp: ['work.count'] }, folder);
 	expect([...other.mcp.keys()]).toEqual(['work_count']);
 	expect([...p.mcp.keys()]).toEqual(['personal_count']);
 	// @ts-expect-error Names come from this app.
-	defineEpicenter({ apps, mcp: ['personal.misspelled'] });
+	defineEpicenter({ actions: apps, mcp: ['personal.misspelled'] });
 	// @ts-expect-error Unknown apps cannot select tools.
-	defineEpicenter({ apps, mcp: ['wrong.count'] });
+	defineEpicenter({ actions: apps, mcp: ['wrong.count'] });
 	for (const mcp of [undefined, []]) {
-		const unlisted = programOf({ apps, mcp }, folder);
+		const unlisted = programOf({ registrations: apps, mcp }, folder);
 		expect(unlisted.problem).toBeUndefined();
 		expect(unlisted.mcp.size).toBe(0);
 	}
@@ -352,7 +358,9 @@ test('MCP selection belongs to the home and distinguishes aliases', () => {
 		[null],
 		null,
 	]) {
-		expect(programOf({ apps, mcp }, folder).problem).toMatch(/mcp/i);
+		expect(programOf({ registrations: apps, mcp }, folder).problem).toMatch(
+			/mcp/i,
+		);
 	}
 });
 
@@ -367,9 +375,9 @@ test('MCP refuses a grant that cannot supply a required upload', () => {
 			run: () => Ok(null),
 		});
 		const apps = { demo: { description: 'Demo', actions: { read, count } } };
-		expect(programOf({ apps }, folder).problem).toBeUndefined();
+		expect(programOf({ registrations: apps }, folder).problem).toBeUndefined();
 		const program = programOf(
-			{ apps, mcp: ['demo.count', 'demo.read'] },
+			{ registrations: apps, mcp: ['demo.count', 'demo.read'] },
 			folder,
 		);
 		expect(program.problem).toMatch(/demo.read.*required.*file/i);
@@ -391,7 +399,7 @@ test('obsolete field exclusions cannot silently become visible inputs', () => {
 	});
 	const p = programOf(
 		{
-			apps: { demo: { description: 'Demo', actions: { read } } },
+			registrations: { demo: { description: 'Demo', actions: { read } } },
 			mcp: ['demo.read'],
 		},
 		folder,

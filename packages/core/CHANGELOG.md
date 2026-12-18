@@ -23,7 +23,9 @@ refusing file and UI requests.
 **Added**
 
 Register action groups with `actions` and browser entry points with `apps`
-independently in `defineEpicenter`. The combined form remains supported.
+independently in `defineEpicenter`. This is a breaking change.
+The `actions` map is required. Reserve `apps` for HTML entry points.
+The returned home names its assembled entries `registrations`.
 Unknown top-level options now fail at load. MCP clients can post to
 `/mcp` or keep using `/`.
 

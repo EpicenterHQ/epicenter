@@ -87,7 +87,7 @@ export type MarkdownView = (file: {
 /** A home's program: its apps and scheduled calls, by name. */
 export type Epicenter<TApps extends Record<string, App> = Record<string, App>> =
 	{
-		readonly apps: TApps;
+		readonly registrations: TApps;
 		readonly markdownView?: MarkdownView;
 		readonly data?: Record<string, Collection>;
 		readonly schedules?: Schedules;
@@ -109,21 +109,17 @@ function isDescribed(group: Group): group is DescribedGroup {
 	return typeof group.description === 'string';
 }
 
-// Without a top-level actions map the caller already supplied complete apps.
 type Registrations<
-	TApps,
 	TActions extends Names<Group>,
 	TPages extends Names<HTMLBundle>,
-> = [TActions] extends [never]
-	? TApps
-	: {
-			readonly [K in (keyof TActions | keyof TPages) & string]: {
-				readonly description: string;
-				readonly actions: K extends keyof TActions
-					? Functions<TActions[K]>
-					: Record<never, never>;
-			} & (K extends keyof TPages ? { readonly ui: TPages[K] } : unknown);
-		};
+> = {
+	readonly [K in (keyof TActions | keyof TPages) & string]: {
+		readonly description: string;
+		readonly actions: K extends keyof TActions
+			? Functions<TActions[K]>
+			: Record<never, never>;
+	} & (K extends keyof TPages ? { readonly ui: TPages[K] } : unknown);
+};
 
 type Options<TApps extends ActionSources> = {
 	markdownView?: MarkdownView;
@@ -136,51 +132,29 @@ type Options<TApps extends ActionSources> = {
  * Register actions by group and pages by name. Pages can call any group.
  * An action group may have no page and a page may have no action group.
  */
+type Home<A extends Names<Group>, P extends Names<HTMLBundle>> = {
+	actions: A;
+	apps?: P;
+} & Options<Registrations<A, P>>;
+
 export function defineEpicenter<
-	const TApps extends Names<App>,
-	const TActions extends Names<Group> = never,
-	const TPages extends Names<HTMLBundle> = Record<never, never>,
->(
-	home: (
-		| { apps: TApps; actions?: never }
-		| {
-				/** Each group names the commands, MCP tools and HTTP routes for its actions. */
-				actions: TActions;
-				/** Import each page's index.html to serve it under /apps/<name>/. */
-				apps?: TPages;
-		  }
-	) &
-		Options<Registrations<TApps, TActions, TPages>>,
-): Epicenter<Registrations<TApps, TActions, TPages>>;
+	const A extends Names<Group>,
+	const P extends Names<HTMLBundle> = Record<never, never>,
+>(home: Home<A, P>): Epicenter<Registrations<A, P>>;
 export function defineEpicenter(
-	home:
-		| Epicenter
-		| ({
-				actions: Record<string, Group>;
-				apps?: Record<string, HTMLBundle>;
-		  } & Pick<Epicenter, 'data' | 'mcp' | 'markdownView' | 'schedules'>),
+	home: Home<Names<Group>, Names<HTMLBundle>>,
 ): Epicenter {
 	for (const key of Object.keys(home)) {
 		if (
-			![
-				'actions',
-				'apps',
-
-				'markdownView',
-				'data',
-				'mcp',
-				'schedules',
-			].includes(key)
+			!['actions', 'apps', 'markdownView', 'data', 'mcp', 'schedules'].includes(
+				key,
+			)
 		)
 			throw new TypeError(`Unknown defineEpicenter option: ${key}`);
-	}
-	if (!('actions' in home)) {
-		return home;
 	}
 	const {
 		actions,
 		apps: pages = {},
-
 		markdownView,
 		data,
 		mcp,
@@ -206,7 +180,5 @@ export function defineEpicenter(
 			throw new TypeError(`Expected apps.${name} to be a page`);
 		apps[name] = { ...(apps[name] ?? { description: name, actions: {} }), ui };
 	}
-	if (Object.hasOwn(apps, 'serve') || Object.hasOwn(apps, 'build'))
-		throw new TypeError('The command reserves the names serve and build');
-	return { apps, markdownView, data, mcp, schedules };
+	return { registrations: apps, markdownView, data, mcp, schedules };
 }

@@ -146,9 +146,12 @@ async function setup() {
 				'writing.bare',
 			],
 			apps: {
+				writing: page(join(folder, 'apps', 'writing', 'ui', 'index.html')),
+			},
+			actions: {
 				writing: {
 					description: 'Notes for later',
-					ui: page(join(folder, 'apps', 'writing', 'ui', 'index.html')),
+
 					actions: {
 						// A second lookup would silently redirect this permitted tool to a hidden action.
 						get add() {
@@ -629,11 +632,11 @@ test('a build that is a link to the records is refused', async () => {
 	await writeFile(join(folder, 'data', 'index.html'), '<script>steal</script>');
 	const program = programOf(
 		defineEpicenter({
-			apps: {
+			apps: { a: page(join(folder, 'apps', 'a', 'ui', 'index.html')) },
+			actions: {
 				a: {
 					description: 'A',
 					actions: {},
-					ui: page(join(folder, 'apps', 'a', 'ui', 'index.html')),
 				},
 			},
 		}),
@@ -693,7 +696,7 @@ test('an app with no ui has no UI address', async () => {
 		{ folder, port: 4747 },
 		programOf(
 			defineEpicenter({
-				apps: { quiet: { description: 'No UI', actions: {} } },
+				actions: { quiet: { description: 'No UI', actions: {} } },
 			}),
 			folder,
 		),
@@ -722,10 +725,11 @@ async function launcherHome(files: Record<string, string>) {
 		{ folder, port: 4747 },
 		programOf(
 			defineEpicenter({
-				apps: {
-					tasks: { description: 'Things to do', actions: {}, ui: ui('tasks') },
+				apps: { tasks: ui('tasks'), chat: ui('chat') },
+				actions: {
+					tasks: { description: 'Things to do', actions: {} },
 					quiet: { description: 'No UI', actions: {} },
-					chat: { description: 'Talk', actions: {}, ui: ui('chat') },
+					chat: { description: 'Talk', actions: {} },
 				},
 			}),
 			folder,
@@ -1099,7 +1103,7 @@ test('the built-in browser discovers apps without calling actions or reading col
 	let reads = 0;
 	const program = programOf(
 		defineEpicenter({
-			apps: {
+			actions: {
 				sample: {
 					description: 'No UI',
 					actions: {
@@ -1239,7 +1243,7 @@ test('the console recognizes aliases without hints and keeps independent definit
 		},
 		three: { description: 'three', actions: { transcribe: make() } },
 	};
-	const program = programOf(defineEpicenter({ apps }), folder);
+	const program = programOf(defineEpicenter({ actions: apps }), folder);
 	const serve = createHandler({ folder, port: 4747 }, program);
 	const request = (path: string) =>
 		serve(

@@ -68,7 +68,7 @@ function flights({ watches }: Data) {
 	return { description: 'Trip ideas', actions: { idea, add, inspect } };
 }
 
-const home = defineEpicenter({ apps: { flights: flights(data) } });
+const home = defineEpicenter({ actions: { flights: flights(data) } });
 
 const server = Bun.serve({
 	hostname: '127.0.0.1',

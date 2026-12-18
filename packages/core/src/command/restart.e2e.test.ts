@@ -66,7 +66,7 @@ const wait = defineAction({
 });
 
 export default defineEpicenter({
-	apps: { probe: { description: 'Shows the serve process', actions: { about, spawn, wait } } },
+	actions: { probe: { description: 'Shows the serve process', actions: { about, spawn, wait } } },
 });
 `;
 
@@ -443,7 +443,7 @@ test('schedules and an explicit port survive validation and restart on a plain p
 	const { home, epicenter, listing, start } = await makeHome(`
 		import { defineAction, defineEpicenter, Ok } from '@epicenter/core';
 		const status = defineAction({ description: 'Status', input: {}, run: () => Ok({ ready: true }) });
-		export default defineEpicenter({ apps: { probe: { description: 'Probe', actions: { status } } },
+		export default defineEpicenter({ actions: { probe: { description: 'Probe', actions: { status } } },
 			schedules: { check: { cron: '0 8 * * *', action: 'probe.status', input: {} } }
 		});
 	`);
@@ -478,7 +478,7 @@ test('old settings cannot disable declared jobs', async () => {
 	const { home, start, listing, epicenter } = await makeHome(`
 		import { defineAction, defineEpicenter, Ok } from '@epicenter/core';
 		const status = defineAction({ description: 'Status', input: {}, run: () => Ok({}) });
-		export default defineEpicenter({ apps: { probe: { description: 'Probe', actions: { status } } },
+		export default defineEpicenter({ actions: { probe: { description: 'Probe', actions: { status } } },
 			schedules: { check: { cron: '0 8 * * *', action: 'probe.status', input: {} } }
 		});
 	`);
@@ -496,7 +496,7 @@ test('plain projects run declared schedules and reject invalid calls', async () 
 	const { home, epicenter, listing, start } = await makeHome(`
 		import { defineAction, defineEpicenter, Ok } from '@epicenter/core';
 		const status = defineAction({ description: 'Status', input: {}, run: () => Ok({}) });
-		export default defineEpicenter({ apps: { probe: { description: 'Probe', actions: { status } } },
+		export default defineEpicenter({ actions: { probe: { description: 'Probe', actions: { status } } },
 			schedules: { check: { cron: '0 8 * * *', action: 'probe.status', input: {} } }
 		});
 	`);

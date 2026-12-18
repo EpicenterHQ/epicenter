@@ -172,7 +172,7 @@ const isPage = (ui: unknown): ui is { index: string } =>
 /** What serve refuses in an app's `ui`, or undefined. */
 function uiProblem(name: string, ui: unknown, home: string) {
 	if (!isPage(ui) || !isAbsolute(ui.index))
-		return `apps.${name}.ui must be a page: import page from './ui/index.html', then ui: page`;
+		return `apps.${name}.ui must be a page: import page from './ui/index.html', then apps: { ${name}: page }`;
 	// Vite builds the folder's index.html, and serve answers /apps/<app>/ with it.
 	if (basename(ui.index) !== 'index.html')
 		return `apps.${name}.ui must be a page named index.html, such as import page from './ui/index.html'`;
@@ -185,7 +185,7 @@ function uiProblem(name: string, ui: unknown, home: string) {
 /**
  * The program in what `epicenter.ts` default-exported, with each action's
  * input schema compiled, or what serve refuses in it, one sentence each: no
- * `apps` object, an app or action name that is not a name, an app that is
+ * registrations, an app or action name that is not a name, an app that is
  * not `{ description, actions }`, an action that is not a function, an
  * input schema TypeBox cannot compile, such as a raw `pattern` that is not
  * a regular expression, or a `ui` that is not an imported `index.html` or
@@ -205,7 +205,7 @@ export function programOf(exported: unknown, home: string): Program {
 
 function register(exported: unknown, home: string): Program {
 	const {
-		apps,
+		registrations: apps,
 		mcp = [],
 		schedules: declared,
 		markdownView,
@@ -213,14 +213,16 @@ function register(exported: unknown, home: string): Program {
 	} = isPlainObject(exported) ? exported : {};
 	if (!isPlainObject(apps))
 		return refused(
-			'epicenter.ts must default-export defineEpicenter({ apps })',
+			'epicenter.ts must default-export defineEpicenter({ actions, apps })',
 		);
 	if (!Array.isArray(mcp))
 		return refused('Expected mcp to be an array of app.action names');
 	const problems: string[] = [];
 	const registered: Program['apps'] = Object.create(null);
 	for (const [name, app] of Object.entries(apps)) {
-		if (name === 'then')
+		if (name === 'serve' || name === 'build')
+			problems.push(`The command reserves the name ${name}`);
+		else if (name === 'then')
 			problems.push('The browser reserves the app name then');
 		else if (!isName(name))
 			problems.push(
@@ -228,9 +230,7 @@ function register(exported: unknown, home: string): Program {
 			);
 		const actions = isPlainObject(app) ? app.actions : undefined;
 		if (!isPlainObject(actions)) {
-			problems.push(
-				`apps.${name} must be what its app returns: { description, actions }`,
-			);
+			problems.push(`apps.${name} must be a registered action group`);
 			continue;
 		}
 		const { description, ui } = app as App;

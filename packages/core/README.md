@@ -118,7 +118,7 @@ import { defineEpicenter, epicenterPaths } from '@epicenter/core';
 const paths = epicenterPaths(import.meta.dir);
 
 export default defineEpicenter({
-  apps: { mail: mail(data, paths.app('mail')) },
+  actions: { mail: mail(data, paths.app('mail')) },
 });
 ```
 
@@ -175,14 +175,12 @@ export default defineEpicenter({
 
 A name in both maps gives the action group a screen. A group can be a map of
 functions or `{ description, actions }` to give it a listing description. Use `actions: {}` for
-a home with only screens. Existing homes that omit the top-level
-`actions` key still pass `apps: { writing: { description, actions, ui } }`.
-Both forms return the same registered shape for typed browser clients.
+a home with only screens. The normalized `registrations` supply the typed browser client and server.
 
 Under Bun the import is an `HTMLBundle`, whose `index` is the page's path.
 The page is named `index.html`, and its folder is what
 [`epicenter build`](#build-a-ui) builds. Its name is its key in
-`defineEpicenter({ apps })`. Serve refuses an app or
+`defineEpicenter({ actions, apps })`. Serve refuses an app or
 action name that is not lowercase letters, digits and dashes, starting
 with a letter, since an MCP tool is `<app>_<action>`; the type refuses an
 app named `serve` or `build`, the command's own words. The browser reserves
@@ -426,7 +424,7 @@ The sidebar holds three views. On a phone, tap the menu to open it.
   terminal button beside it to browse its actions. Until a page is
   built, or if the app has no page, its name opens the action list.
 - **Data** reads collections you choose to share. Pass `data` from
-  `defineData` to `defineEpicenter({ apps, data })`, or a selection such as
+  `defineData` to `defineEpicenter({ actions, apps, data })`, or a selection such as
   `data: { books: data.books }`. Each collection supplies a description,
   fields and a read-only `list()` returning one Result per record. To show
   live records, supply a reader of the live store. Opening a collection
@@ -640,7 +638,7 @@ import { defineEpicenter } from '@epicenter/core';
 
 const flights = createFlights(data);
 export default defineEpicenter({
-  apps: { flights, trips: trips({ search: flights.actions.search }) },
+  actions: { flights, trips: trips({ search: flights.actions.search }) },
   schedules: {
     'morning-flights': { cron: '0 8 * * *', action: 'flights.daily' },
   },
@@ -650,7 +648,7 @@ export default defineEpicenter({
 The address determines the input type. Omit `input` when the action accepts
 `{}`. Serve checks the address and input again at startup.
 
-Export one program with `export default defineEpicenter({ apps, schedules })`.
+Export one program with `export default defineEpicenter({ actions, apps, schedules })`.
 `epicenter serve` runs every declared schedule. Run it on one computer per
 home. The listener binds to loopback. A local lock cannot prevent a second
 computer from running a second copy. Stop the first before moving the home.

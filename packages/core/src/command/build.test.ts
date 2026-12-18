@@ -38,13 +38,11 @@ async function setup(files: Record<string, string>, { vite = true } = {}) {
 	const all: Record<string, string> = {
 		'epicenter.ts': `import tasks from './apps/tasks/ui/index.html';
 import chat from './apps/chat/ui/index.html';
-export default {
-	apps: {
-		tasks: { description: 'Things to do', actions: {}, ui: tasks },
-		quiet: { description: 'No UI', actions: {} },
-		chat: { description: 'Talk', actions: {}, ui: chat },
-	},
-};
+import { defineEpicenter } from '${import.meta.resolve('../epicenter.js')}';
+export default defineEpicenter({
+	actions: { quiet: {} },
+	apps: { tasks, chat },
+});
 `,
 		'apps/tasks/ui/index.html':
 			'<!doctype html><title>Tasks</title><link rel="manifest" href="./manifest.webmanifest"><script type="module" src="./main.js"></script>',

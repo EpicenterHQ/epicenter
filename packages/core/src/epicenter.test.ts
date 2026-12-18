@@ -35,12 +35,12 @@ test('a schedule uses the named action’s input, in TypeScript and at startup',
 		morning: { cron, action: 'flights.daily' },
 	} as const;
 	expect(
-		programOf(defineEpicenter({ apps, schedules }), folder).problem,
+		programOf(defineEpicenter({ actions: apps, schedules }), folder).problem,
 	).toBeUndefined();
 	expect(
 		programOf(
 			defineEpicenter({
-				apps,
+				actions: apps,
 				schedules: {
 					// @ts-expect-error Action names come from apps.
 					morning: { cron, action: 'flights.daliy', input: {} },
@@ -52,7 +52,7 @@ test('a schedule uses the named action’s input, in TypeScript and at startup',
 	expect(
 		programOf(
 			defineEpicenter({
-				apps,
+				actions: apps,
 				schedules: {
 					morning: {
 						cron,
@@ -68,7 +68,7 @@ test('a schedule uses the named action’s input, in TypeScript and at startup',
 	expect(
 		programOf(
 			defineEpicenter({
-				apps,
+				actions: apps,
 				schedules: {
 					// @ts-expect-error The other action requires an id.
 					morning: { cron, action: 'flights.get', input: {} },
@@ -89,7 +89,7 @@ test('an address selects a registration even when two apps share an action', () 
 	const apps = { work: app, personal: app };
 	const tick = { cron: '* * * * *', action: 'work.run' } as const;
 	const program = programOf(
-		defineEpicenter({ apps, schedules: { tick } }),
+		defineEpicenter({ actions: apps, schedules: { tick } }),
 		folder,
 	);
 	expect(program.schedules?.[0]?.target.key).toEqual(['work', 'run']);
@@ -100,11 +100,12 @@ test('an address selects a registration even when two apps share an action', () 
 		{ ...tick, action: 'work.run.extra' },
 	]) {
 		expect(
-			programOf({ apps, schedules: { tick: invalid } }, folder).problem,
+			programOf({ registrations: apps, schedules: { tick: invalid } }, folder)
+				.problem,
 		).toContain('schedules.tick');
 	}
 	defineEpicenter({
-		apps,
+		actions: apps,
 		schedules: {
 			// @ts-expect-error An empty action accepts no fields.
 			tick: { ...tick, input: { unexpected: true } },

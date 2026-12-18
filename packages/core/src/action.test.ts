@@ -59,7 +59,7 @@ test("a direct call's signal reaches run, and one without a signal never aborts"
 export function typed() {
 	const app = { description: 'Counts', actions: { count } };
 	// @ts-expect-error: serve is the command's own word.
-	defineEpicenter({ apps: { serve: app } });
+	defineEpicenter({ actions: { serve: app } });
 
 	const fixed = defineAction({
 		description: 'Names its refusal',
@@ -68,7 +68,7 @@ export function typed() {
 			n > 0 ? Ok(n) : Err({ name: 'NotPositive' as const, message: 'n <= 0' }),
 	});
 	defineEpicenter({
-		apps: { counter: { description: 'Counts', actions: { fixed } } },
+		actions: { counter: { description: 'Counts', actions: { fixed } } },
 	});
 
 	const loose = defineAction({
@@ -78,7 +78,7 @@ export function typed() {
 	});
 	defineEpicenter({
 		// @ts-expect-error: a loose name would make every name a UI sees a string.
-		apps: { counter: { description: 'Counts', actions: { loose } } },
+		actions: { counter: { description: 'Counts', actions: { loose } } },
 	});
 
 	defineAction({

@@ -39,11 +39,13 @@ test('pages and action groups register independently under the same or different
 		markdownView: ({ text }) => text,
 		data: {},
 	});
-	expectTypeOf<ActionAddress<typeof home.apps>>().toEqualTypeOf<
+	expectTypeOf<ActionAddress<typeof home.registrations>>().toEqualTypeOf<
 		'tasks.get' | 'tasks.list' | 'archive.get'
 	>();
 	expectTypeOf<keyof Client<typeof home>['dashboard']>().toEqualTypeOf<never>();
-	expectTypeOf(home.apps.tasks.actions.get).toEqualTypeOf<typeof get>();
+	expectTypeOf(home.registrations.tasks.actions.get).toEqualTypeOf<
+		typeof get
+	>();
 	const program = programOf(home, import.meta.dir);
 	expect(program.problem).toBeUndefined();
 	expect(program.apps.tasks?.description).toBe('Current tasks');
@@ -74,7 +76,9 @@ test('actions alone give browser clients their exact calls and grant no tools by
 
 test('a page can be the only entry in a home', () => {
 	const home = defineEpicenter({ actions: {}, apps: { dashboard: page } });
-	expectTypeOf<ActionAddress<typeof home.apps>>().toEqualTypeOf<never>();
+	expectTypeOf<
+		ActionAddress<typeof home.registrations>
+	>().toEqualTypeOf<never>();
 	expect(programOf(home, import.meta.dir).apps.dashboard?.ui).toBe(page);
 });
 
@@ -89,10 +93,20 @@ test('misspelled options and invalid declarations cannot disappear during regist
 		// @ts-expect-error A declared page must not disappear if the import is missing.
 		defineEpicenter({ actions, apps: { tasks: undefined } }),
 	).toThrow('apps.tasks');
-	// @ts-expect-error The CLI reserves this command.
-	expect(() => defineEpicenter({ actions: { serve: { list } } })).toThrow(
-		'serve',
+	const combined = {
+		apps: { tasks: { description: 'Tasks', actions: { list }, ui: page } },
+	};
+	// @ts-expect-error The actions map is required even for screen-only homes.
+	expect(() => defineEpicenter(combined)).toThrow('actions');
+	expect(programOf(combined, import.meta.dir).problem).toContain(
+		'defineEpicenter',
 	);
+	const reserved = { serve: { list }, build: { list } };
+	// @ts-expect-error The CLI reserves both commands.
+	const bad = defineEpicenter({ actions: reserved });
+	const problem = programOf(bad, import.meta.dir).problem;
+	expect(problem).toContain('name serve');
+	expect(problem).toContain('name build');
 });
 
 test('serve validates MCP grants against the named groups', () => {

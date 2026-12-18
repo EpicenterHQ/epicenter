@@ -79,7 +79,7 @@ function flights({ watches }: typeof data) {
 	};
 }
 
-const home = defineEpicenter({ apps: { flights: flights(data) } });
+const home = defineEpicenter({ actions: { flights: flights(data) } });
 const server = Bun.serve({
 	hostname: '127.0.0.1',
 	port: 0,
@@ -198,7 +198,9 @@ test('mutation preserves action errors and cancellation', async () => {
 });
 
 test('choosing between actions with one signature preserves the selected key', () => {
-	const { other } = connect<{ apps: { other: typeof home.apps.flights } }>();
+	const { other } = connect<{
+		registrations: { other: typeof home.registrations.flights };
+	}>();
 	const choose = (which: boolean) => (which ? trips.count : other.count);
 	for (const which of [true, false]) {
 		const action = choose(which);
