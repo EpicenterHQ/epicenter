@@ -29,6 +29,8 @@ the upgrade steps from 0.5.0.
 
 **Added**
 
+- `Resizer`: the edge of a pane you drag, or move with the arrow keys, to
+  change its width, bound as pixels, with an optional `remember` name.
 - `Page` accepts `backLabel` (default `'Back'`), matching `Head`.
 - Control surface tokens in `app.css` (`--control-height`, `--control-radius`,
   `--control-weight`, `--control-border`, `--key-step`, `--selected`) with

@@ -26,6 +26,7 @@ with it.
 | `Head` | The strip across the top of a pane: `<Head back backLabel title meta about>` with `start`, `end` and `under` snippets. Back in words (`backLabel`, defaulting to `"Back"`) or the menu button, a title with its line under it, buttons at the end, then an optional full-width row such as a search box. A pane has a Head or a Page title, never both |
 | `Bar`, `Reply` | What you do next, under a `Thread` or a `Page`. `<Bar>` holds Buttons, the main one first and the rest in its `end` snippet, or a `<Reply bind:value chips sending onsend label>` with a `tools` snippet |
 | `Panes` | Layout only: `<Panes open={id !== undefined} class="[--panes-side:13.5rem]">` with a `side` snippet for the list and the open thing as children. Side by side when the panes are wide (`>= 48rem`), one at a time when narrow |
+| `Resizer` | A pane's edge you drag: `<Resizer label="Preview width" edge="start" bind:size min max remember="name" />` inside the pane it resizes, which must be positioned and must not scroll itself. `size` is pixels, or undefined for the pane's own default. Arrows move the edge, Home and End go to the limits, Enter or a double click returns to the default, and `remember` keeps the width on this device |
 | `Sidebar`, `SidebarButton` | The level above a screen: `<Sidebar label="Views and accounts">` with a `nav` snippet for what it holds (`variant="menu"` `List`s), an optional `foot` pinned under it, and whatever is beside it as children: a `Panes`, or an app's own layout. A column when the Sidebar is 64rem wide, `--sidebar-width` across (13.5rem); narrower, a modal sheet that `<SidebarButton />`, put in a `Head`'s `start`, slides over the window |
 | `route` | Where a screen is, from the address's hash: `route.hash` (raw reactive hash), `route.params` (`URLSearchParams` after `?`), `route.segments` (decoded path segments, excluding `?query`), `route.path`, `route.under('t')` for the id in `#/t/<id>`, `route.href(...segments)` for a link (`route.href('t', id)`, `route.href('ideas', name, 'edit')`), `route.go(href)` and `route.replace(href)` (typed as `HashHref` and normalized so a missing `#` can never overwrite `location.pathname`). A press on a `#/` link changes the screen inside the press, so an iPhone raises the keyboard for a box that takes focus as it appears |
 | `Command`, `useCommands`, `Shortcut` | Give a button and a keyboard shortcut the same action and availability. `<Shortcut keys="mod+k" />` displays a key without binding it. |
@@ -1110,3 +1111,17 @@ package under the [release rules](../core/README.md#releases).
   | Row side padding | 12px | 10px |
   | Standard row and choice label vertical inset | 8px | 6px |
   | Gap between controls | 8px | 6px |
+
+- **A pane's width is one number the caller owns; the handle only changes
+  it** (2026-12-18). `Resizer` binds `size` in pixels and draws nothing but a
+  hit area on the pane's edge. The layout reads the number, so a pane keeps
+  its own default (a reading measure, a clamp, a breakpoint that stacks it)
+  until someone drags, and Enter or a double click hands the width back. It
+  is ARIA's window splitter, a focusable `separator` with its value, and it
+  turns frames off during a drag so an iframe cannot take the pointer.
+  `remember` stores the width per name in `localStorage` and falls back to a
+  width for the visit when storage fails. Refused: PaneForge, which
+  shadcn's Resizable wraps, because it owns the whole layout in percentages
+  and fights panes that stack on a phone; CSS `resize`, which iOS lacks and
+  which puts the grip in a corner; and a handle between the panes, which
+  needs a column of its own in every layout that uses it.

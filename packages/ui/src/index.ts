@@ -52,6 +52,7 @@ export { default as Page } from './Page.svelte';
 export { default as Palette } from './Palette.svelte';
 export type { Destination, Prompt } from './palette.js';
 export { default as Panes } from './Panes.svelte';
+export { default as Resizer } from './Resizer.svelte';
 export { default as Popover } from './Popover.svelte';
 export { default as Post } from './Post.svelte';
 export { default as RadioGroup } from './RadioGroup.svelte';

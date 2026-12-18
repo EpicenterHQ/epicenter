@@ -1404,6 +1404,54 @@
 		}
 	}
 
+	/* Resizer: a pane's edge, 12px to press (24px to a finger), drawn as a line only while hovered, focused or
+	   dragged; the pane's own border is the line the rest of the time. */
+	.resizer {
+		--resizer-hit: 12px;
+		position: absolute;
+		inset-block: 0;
+		z-index: 2;
+		width: var(--resizer-hit);
+		cursor: col-resize;
+		touch-action: none;
+	}
+	@media (pointer: coarse) {
+		.resizer {
+			--resizer-hit: 24px;
+		}
+	}
+	.resizer[data-edge="start"] {
+		inset-inline-start: calc(var(--resizer-hit) / -2);
+	}
+	.resizer[data-edge="end"] {
+		inset-inline-end: calc(var(--resizer-hit) / -2);
+	}
+	.resizer::after {
+		content: "";
+		position: absolute;
+		inset-block: 0;
+		inset-inline-start: calc(50% - 1px);
+		width: 2px;
+		transition: background-color 0.15s;
+	}
+	.resizer:hover::after,
+	.resizer[data-dragging]::after {
+		background: color-mix(in oklab, var(--ring) 60%, transparent);
+	}
+	.resizer:focus-visible {
+		outline: none;
+	}
+	.resizer:focus-visible::after {
+		background: var(--ring);
+	}
+	:root[data-resizing] {
+		cursor: col-resize;
+		user-select: none;
+	}
+	:root[data-resizing] iframe {
+		pointer-events: none;
+	}
+
 	/* A Sidebar: the level above a screen, beside whatever the screen is. A column when the Sidebar itself is
 	   wide, and a sheet over the window when not. */
 	.sidebar {
