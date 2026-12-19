@@ -5,74 +5,53 @@ description: Design, write, and maintain skills and agent instructions. Use when
 
 # Skills and instructions
 
-What should a future agent be able to do for the user that it would
-struggle to do from the request and available context alone?
+Give agents knowledge, judgment and capabilities they would otherwise lack. Trust them to make decisions they can reliably make from the request and available context.
 
-For an exact edit or settled wording, make the change directly. Still
-check what the edit affects. A few words in a description can change
-which requests select the skill.
+Preserve Braden's personal taste and ways of working. An intelligent agent can reasonably prefer a different approach. Help it understand what Braden values and why.
 
-## What belongs in the instruction?
+## Design from the work
 
-Picture a request the skill should handle and the decision where the
-agent needs help. Read the existing guidance in context. What might
-the agent get wrong without this passage? What might it get wrong
-because of it?
+Start with what a future agent would benefit from knowing. [Consider the existing skills together](references/composition-audit.md) and imagine how you'd organize the knowledge afresh.
 
-Keep the intent, facts the agent can't recover, and distinctions that
-change a decision. A choice that worked once can illustrate a judgment.
-Say when it applies. If a particular sequence or format matters to the
-outcome, make that requirement explicit.
+Give independently useful expertise a discoverable entry point. Keep related guidance together when it serves the same purpose.
 
-When an instruction led the agent astray, see whether removing or
-narrowing it would solve the problem before adding another rule.
+Ask what the agent would lose without a skill, a reference or a passage. Let the answer determine what deserves to exist.
 
-## Work out the change
+## Make expertise discoverable
 
-Use [dialectic](../dialectic/SKILL.md) where the desired behavior is
-unsettled. Show an example or compare wording in context when it helps
-the user decide. Preserve what they've chosen.
+Choose names that communicate recognizable capabilities and preserve useful shared vocabulary.
 
-Carry authorized changes through. Read the result as a whole and check
-the instructions and skills that depend on what changed.
+Write [descriptions](references/saving.md) together. Describe the expertise each skill contributes, then the situations in which it becomes useful. Define each positively, using the language of the work.
 
-## Check the lesson
+Let people invoke skills deliberately and agents discover them naturally. A request may benefit from several skills or none at all.
 
-Try the guidance on the request that motivated it. When generalizing
-from experience, look for a nearby case where a good agent should act
-differently. Can it still tell the difference?
+## Disclose knowledge progressively
 
-Respect boundaries the user deliberately set. A rule may apply uniformly
-because a single mistake would be costly. Bring any proposed exception
-to the user before changing that boundary.
+Organize knowledge around the decisions it improves.
 
-## What can we forget?
+- **Standing instructions** carry guidance that matters across tasks.
+- **Skill entry points** teach the essential judgment and knowledge of an independently useful capability.
+- **References** supply specialized knowledge as the work calls for it.
+- **Links between skills** introduce complementary expertise at the decisions where it becomes useful.
 
-What would the user lose if a passage or the entire skill disappeared
-today? Consider what an agent can now work out independently or recover
-elsewhere, what the user would have to explain again, and what mistakes
-the instruction prevents. A skill's name can let the user request a
-particular kind of help even when the instructions are short.
+An agent should gain something meaningful from reading the entry point alone.
 
-Sometimes a single distinction carries the value of an entire procedure.
-Keep the distinction.
+## Practice leaf-like composition
 
-When unsure, replay the request without the passage in a setting where
-mistakes have no real consequences. Weigh rare, costly failures even
-when a trial goes well. Distinguish predicted effects from observed ones.
-A concrete request in the commit message can help someone repeat the
-comparison later.
+Build small, well-designed, composable primitives of knowledge, judgment and technique.
 
-## When you save
+The more capable the composer becomes, the more valuable good primitives become.
 
-Save a skill at `.agents/skills/<name>/SKILL.md`, with `name` and
-`description` in its frontmatter. Start the description with what the skill
-does, then a sentence beginning “Use when” that names the requests that
-should select it. Personal guidance goes in the tracked dotfiles
-repository.
+Explain what a good outcome looks like. Preserve reasoning that helps an agent exercise the same judgment in unfamiliar circumstances. Supply concrete methods where they improve reliability and examples where they make a distinction easier to recognize.
 
-A `CLAUDE.md` only imports its sibling with `@AGENTS.md`. Never create one
-without that sibling.
+Let the expertise determine the form. A philosophy, a worked example and a precise sequence of commands each have their place.
 
-When instructions conflict, repeat each other, or skills overlap, read
-[composition diagnostics](references/composition-audit.md).
+Trust the agent to compose what it needs in service of the work.
+
+## Learn collaboratively
+
+Learn from experience, including what worked exceptionally well. Bring meaningful discoveries to Braden and propose the smallest useful change.
+
+Reconsider existing guidance as agents improve, circumstances change and Braden's preferences evolve.
+
+Always obtain Braden's approval before changing a skill.
