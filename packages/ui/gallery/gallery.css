@@ -1,0 +1,10 @@
+@import "@epicenter/ui/product.css";
+@source "./*.svelte";
+@source "./examples";
+
+body {
+	margin: 0;
+	background: var(--background);
+	color: var(--foreground);
+	font-family: var(--font-sans);
+}

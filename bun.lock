@@ -123,6 +123,7 @@
       "devDependencies": {
         "@sveltejs/package": "^3.0.3",
         "@sveltejs/vite-plugin-svelte": "catalog:",
+        "@tailwindcss/vite": "catalog:",
         "@types/bun": "catalog:",
         "mode-watcher": "catalog:",
         "svelte": "catalog:",
@@ -130,6 +131,7 @@
         "svelte-sonner": "catalog:",
         "tailwindcss": "catalog:",
         "typescript": "catalog:",
+        "vite": "catalog:",
       },
       "peerDependencies": {
         "mode-watcher": "^1.1.0",

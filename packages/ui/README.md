@@ -8,15 +8,20 @@ that resize. A small part that [shadcn-svelte](https://shadcn-svelte.com)
 has follows its names, props, slots and appearance. Epicenter owns screen
 patterns such as Field, List, Reply, Panes and Palette.
 
+Run `bun run gallery` in `packages/ui` and open `gallery/dist/index.html`.
+Search for a component, try the example, then choose **Svelte** to copy the
+file that runs it. The gallery builds from the public package and
+`product.css`. It works offline and stays outside the npm package.
+
 | Path | What it is |
 | --- | --- |
-| `theme.css` and `product.css` | Import one. Both load `base.css`, `palette.css` and their own values from `appearances/`. |
+| `theme.css` and `product.css` | Import one. `theme.css` loads `base.css` and `palette.css`. `product.css` imports that theme and tightens spacing. |
 | `base.css` | Tailwind, fonts, shared colours, focus rules and `controls.css` |
 | `palette.css` | Seven page colours calculated from the app's `--hue` and `--tint` in light and dark |
 | `controls.css` | Screen patterns, raised actions and shared state rules, the window an app fills (`app-window`), the mark beside an app's name, the group heading (`group-label`) and a toast's action button |
 | `Nav` | A short row of equal-width destination links. Supply a navigation `label` and `links` with unique labels, hrefs and a `current` boolean derived from the route. |
-| `Button`, `IconButton`, `SegmentedControl` | Things you press. `Button` holds words and has six stock variants plus raised. Omit the variant for the flat main action (`default`). Use `outline` for bordered actions, `secondary` for filled supporting actions, `link` for text actions, `ghost` for bare actions, `destructive` for removal and `raised` for a tactile action such as Send. `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, ghost by default, with the same variant choices, and names it in a tooltip. A flat button is filled with the app's colour, thinned, while it is on. A two-way switch, `<SegmentedControl label="Show as" options={…} bind:value />`, uses a shared background with a distinct selected segment in Unified; one side is always chosen |
-| `Input`, `Textarea`, `Select` | Things you fill. Input uses the stock field classes and accepts file binding. `Select` is one tag: `<Select label="Model" options={…} bind:value />`, its pill showing the chosen option's label |
+| `Button`, `IconButton`, `SegmentedControl` | Things you press. `Button` holds words and has six stock variants plus raised. Omit the variant for the flat main action (`default`). Use `outline` for bordered actions, `secondary` for filled supporting actions, `link` for text actions, `ghost` for bare actions, `destructive` for removal and `raised` for a tactile action such as Send. `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, ghost by default, with the same variant choices, and names it in a tooltip. A flat button is filled with the app's colour, thinned, while it is on. A two-way switch, `<SegmentedControl label="Show as" options={…} bind:value />`, uses the joined outline with one selected segment |
+| `Input`, `Textarea`, `Select` | Things you fill. Input uses the stock field classes and accepts file binding. `Select` is one tag: `<Select label="Model" options={…} bind:value />`, its trigger showing the chosen option's label |
 | `index.ts` | The whole of what an app may use, imported as `import { Button, Field, Input } from '@epicenter/ui'`. Each part is one file named for it, such as `Button.svelte`; nothing here is imported by path |
 | `Checkbox`, `RadioGroup`, `Switch` | Things you turn on. `<RadioGroup label="Project" options={…} bind:value />` draws each option as the radio and its words, with an optional `description` under them; `row` sets them side by side. Wrap a Checkbox in Field for a label and hint |
 | `ListHeader` | Tools above a List. Put a checkbox in the optional `start` snippet and search or actions in the body. Use it alone or as the contents of `Head`’s `under` snippet. |
@@ -176,6 +181,13 @@ the pin with a fresh build. Only `--publish /path/to/home` uploads the
 package under the [release rules](../core/README.md#releases).
 
 ## Decisions
+
+- **The kit owns its examples.** A new component needs a working use in
+  [the gallery](gallery/examples) and an entry for its screen in
+  [the guide](gallery/build.ts). Build against the public exports and
+  `product.css` so the picture and the code change together. Use a real
+  screen for the final check of app colours, density and behaviour.
+  Keep local experiments and app styles outside the reference.
 
 - **An app picks among a part’s options and never restyles its insides.**
   If the kit cannot produce a look an app needs, change the kit. Keep
