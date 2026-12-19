@@ -130,41 +130,6 @@
 		height: var(--choice-size);
 		margin: 0.125rem;
 	}
-	.tick {
-		--edge: var(--input);
-		border-radius: 9999px;
-		background: var(--well);
-		color: var(--primary-foreground);
-		box-shadow: inset 0 0 0 1px var(--edge);
-		transition:
-			background-color 0.15s,
-			box-shadow 0.12s;
-	}
-	@media (hover: hover) {
-		.tick:not(:disabled):hover {
-			--edge: color-mix(in oklch, var(--input), var(--foreground) 35%);
-		}
-	}
-	.tick[data-state="checked"],
-	.tick[data-state="indeterminate"] {
-		background: var(--primary);
-		box-shadow: none;
-	}
-	.tick[data-state="checked"]:not(:disabled):active {
-		background: color-mix(in oklch, var(--primary), black 15%);
-	}
-	/* A switch is the same hollow, longer, with a knob lying in it; on, it fills and the knob crosses. */
-	/* Disabled, a tick box greys what fills it instead of fading whole, as a disabled button does. */
-	.tick:is(:disabled, [data-disabled]) {
-		color: var(--muted-foreground);
-		cursor: not-allowed;
-	}
-	.tick:is(:disabled, [data-disabled]):is(
-		[data-state="checked"],
-		[data-state="indeterminate"]
-	) {
-		background: color-mix(in oklch, var(--secondary), var(--foreground) 22%);
-	}
 	/* The option fills the space inside the switcher's inset. */
 	.groove {
 		height: var(--control-height);
@@ -1644,7 +1609,8 @@
 		[data-slot="button"],
 		[data-slot="select-trigger"],
 		[data-slot="textarea"],
-		.tick,
+		[data-slot="radio-group-item"],
+		[data-slot="switch"],
 		.groove {
 			border: 2px solid ButtonText;
 		}
@@ -1665,7 +1631,7 @@
 			outline: 2px solid Highlight;
 			outline-offset: -2px;
 		}
-		.tick[data-state="checked"] {
+		:is([data-slot="switch"], [data-slot="radio-group-item"])[data-state="checked"] {
 			background: Highlight;
 			color: HighlightText;
 			forced-color-adjust: none;
@@ -1677,7 +1643,8 @@
 		[data-slot="button"],
 		[data-slot="select-trigger"],
 		[data-slot="textarea"],
-		.tick,
+		[data-slot="radio-group-item"],
+		[data-slot="switch"],
 		[data-slot="switch-thumb"],
 		.groove-option,
 		.reply-box,
