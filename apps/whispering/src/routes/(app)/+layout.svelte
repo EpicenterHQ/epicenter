@@ -22,7 +22,7 @@
 	import { type DictationView, setDictation } from '#lib/dictation-view.ts';
 	import { MAIN_NAVIGATE, RECORDINGS_CHANGED, type RecordingChanged } from '#lib/bindings.gen.ts';
 	import { showFailure } from '#lib/result.ts';
-	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
+	import { isMac, shortcutKeys, shortcutLabel } from '#lib/shortcut.ts';
 	import { runQuery } from 'wellcrafted/query';
 	import {
 		needsQueries,
@@ -77,17 +77,18 @@
 	 * answered, so no screen flashes a need that is met.
 	 */
 	const needs = createQuery(() => needsQueries.list(), () => queryClient);
-	/** The shortcut as a person reads it; empty when it is off or not held. */
+	/** The configured shortcut; empty when it is off or not held. */
 	const shortcut = $derived(
 		needs.data?.some((need) => need.need === 'shortcut')
 			? ''
-			: shortcutLabel(settings.data?.['shortcut.toggle'] ?? '', isMac()),
+			: settings.data?.['shortcut.toggle'] ?? '',
 	);
 	const view: DictationView = {
 		microphone: dictation.microphone,
 		perform: (name) => void perform(name),
 		needs: () => needs.data ?? [],
-		shortcut: () => shortcut,
+		shortcut: () => shortcutLabel(shortcut, isMac()),
+		shortcutKeys: () => shortcutKeys(shortcut, isMac()),
 	};
 	setDictation(view);
 

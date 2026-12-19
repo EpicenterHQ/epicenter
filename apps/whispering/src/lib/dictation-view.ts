@@ -28,6 +28,7 @@ export type DictationView = {
 	 * reads it (`⌘⇧;`); empty when it is off or could not be held.
 	 */
 	shortcut(): string;
+	shortcutKeys(): string[];
 	/**
 	 * What dictation still needs, as Rust last listed it; empty when
 	 * everything is set. `showNeed` in `needs.ts` words each one.

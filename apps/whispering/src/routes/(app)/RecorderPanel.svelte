@@ -1,7 +1,7 @@
 <!--
 	Home's recorder, as one card. The microphone is the button, centred
 	under a soft light, and the voice ripples out from both sides of it
-	(`VoiceWave`). Under it, one sentence says what to do now; recording,
+	(`VoiceWave`). Under it, the ready state shows the keys and clipboard hint. While recording,
 	the light turns red and brightens with the voice, the clock takes the
 	sentence's place, and a Stop button appears. A strip under that holds
 	the microphone it records from. What became of a recording is on
@@ -78,7 +78,15 @@
 				</p>
 			{:else}
 				{#if shortcut}
-					<p class="text-2xl font-semibold">Press <Shortcut label={shortcut} /> and start talking</p>
+					<p class="text-2xl font-semibold">Ready to record</p>
+					<p class="flex flex-wrap items-center justify-center gap-2 text-sm">
+						<kbd data-slot="kbd-group" class="inline-flex items-center gap-1">
+							{#each dictation.shortcutKeys() as key}
+								<Shortcut label={key} />
+							{/each}
+						</kbd>
+						Start or stop recording
+					</p>
 					<p class="text-sm text-muted-foreground">
 						Works from any app. Press again, and the text is on your clipboard.
 					</p>

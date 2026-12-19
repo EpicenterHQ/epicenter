@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { shortcutLabel, shortcutOf } from './shortcut';
+import { shortcutKeys, shortcutLabel, shortcutOf } from './shortcut';
 
 const press = (
 	code: string,
@@ -44,4 +44,10 @@ test('a Mac reads symbols with a word standing apart, and elsewhere the keys are
 	];
 	for (const [keys, mac, label] of rows)
 		expect(shortcutLabel(keys, mac)).toBe(label);
+});
+
+test('the recorder groups the configured keys without splitting key names', () => {
+	expect(shortcutKeys('CommandOrControl+Shift+Space', true)).toEqual(['⌘', '⇧', 'Space']);
+	expect(shortcutKeys('Control+KeyA', false)).toEqual(['Ctrl', 'A']);
+	expect(shortcutKeys('', false)).toEqual([]);
 });
