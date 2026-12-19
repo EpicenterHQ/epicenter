@@ -180,6 +180,11 @@ package under the [release rules](../core/README.md#releases).
 
 ## Decisions
 
+- **An app picks among a part’s options and never restyles its insides.**
+  If the kit cannot produce a look an app needs, change the kit. Keep
+  layout around the part in the app. The app styles test checks Tailwind
+  arbitrary variants against the classes in `controls.css`.
+
 - **Pages are open by default.** Use `.ui-card` with layout padding for
   independent groups. Light pages and cards share white. Dark cards sit
   one shade above the page. Hue and tint still color the grays.
