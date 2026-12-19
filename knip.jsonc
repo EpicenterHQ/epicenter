@@ -9,6 +9,15 @@
 		".": {
 			"entry": ["scripts/*.ts", ".agents/skills/*/scripts/*.ts"]
 		},
+		"packages/ui": {
+			// The gallery build gives main.ts to Vite, loads examples by glob,
+			// and embeds storage.js directly in the HTML.
+			"entry": [
+				"gallery/main.ts",
+				"gallery/storage.js",
+				"gallery/examples/*.svelte"
+			]
+		},
 		"packages/core": {
 			// Published exports point at dist/; audit the source entry points.
 			"entry": [
@@ -26,8 +35,8 @@
 				"checks/history-copy.mjs": ["unlisted"],
 				"checks/dictionary.mjs": ["unlisted"]
 			},
-			// Native tools for inspecting Debian packages and verifying Tauri signatures.
-			"ignoreBinaries": ["dpkg-deb", "minisign"],
+			// Native tools for extracting runtime packages and verifying Tauri signatures.
+			"ignoreBinaries": ["dpkg-deb", "7z", "minisign"],
 			// Generated from Rust (`src-tauri/src/recordings.rs`): Specta exports a
 			// type as read, as written, and as both, and the app uses the first.
 			"ignore": ["src/lib/bindings.gen.ts"]
