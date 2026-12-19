@@ -1198,7 +1198,7 @@
 			width: 100%;
 			border-inline-end: 0;
 		}
-		.panes > .resizable-handle,
+		.panes > [data-slot="resizable-handle"],
 		.panes[data-open] > .panes-side,
 		.panes:not([data-open]) > .panes-main {
 			display: none;
@@ -1209,64 +1209,6 @@
 		.panes-main :is(.page-back, .head-back) {
 			display: none;
 		}
-	}
-
-	/* Resizable: shadcn-svelte's parts on PaneForge. The handle is the 1px line between two panes, 12px wide to
-	   press (24px to a finger), in the app's colour while hovered, focused or dragged. */
-	.resizable-handle {
-		--resizable-hit: 12px;
-		position: relative;
-		z-index: 2;
-		flex: none;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 1px;
-		background: var(--border);
-		outline: none;
-	}
-	.resizable-handle::after {
-		content: '';
-		position: absolute;
-		inset-block: 0;
-		inset-inline: calc(var(--resizable-hit) / -2);
-	}
-	@media (pointer: coarse) {
-		.resizable-handle {
-			--resizable-hit: 24px;
-		}
-	}
-	.resizable-handle-grip {
-		z-index: 1;
-		flex: none;
-		width: 4px;
-		height: 36px;
-		border-radius: 4px;
-		background: color-mix(in oklab, var(--foreground) 32%, var(--background));
-	}
-	.resizable-handle:is(:focus-visible, [data-active]) {
-		background: var(--primary);
-		box-shadow: 0 0 0 0.5px var(--primary);
-	}
-	.resizable-handle:is(:focus-visible, [data-active]) > .resizable-handle-grip { background: var(--primary); }
-	@media (hover: hover) {
-		.resizable-handle:hover {
-			background: var(--primary);
-			box-shadow: 0 0 0 0.5px var(--primary);
-		}
-		.resizable-handle:hover > .resizable-handle-grip { background: var(--primary); }
-	}
-	.resizable-handle[data-direction="vertical"] {
-		width: auto;
-		height: 1px;
-	}
-	.resizable-handle[data-direction="vertical"]::after {
-		inset-inline: 0;
-		inset-block: calc(var(--resizable-hit) / -2);
-	}
-	.resizable-handle[data-direction="vertical"] > .resizable-handle-grip {
-		width: 36px;
-		height: 4px;
 	}
 
 	/* A Sidebar: the level above a screen, beside whatever the screen is. A column when the Sidebar itself is
