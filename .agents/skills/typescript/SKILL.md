@@ -1,6 +1,6 @@
 ---
 name: typescript
-description: Write idiomatic TypeScript that preserves useful inference, makes APIs clear to callers, and keeps editor navigation close to the source of truth. Use when editing TypeScript, designing function and factory APIs or shared contracts across implementations, documenting returned methods, or reviewing types, inference, and editor behavior, including constraints that need to identify an invalid literal in a compiler error.
+description: Write idiomatic TypeScript that preserves useful inference, makes APIs clear to callers, and keeps editor navigation close to the source of truth. Use when editing TypeScript, designing function and factory APIs or shared contracts across implementations, documenting returned methods, or reviewing types, inference, and editor behavior, including constraints that need to identify an invalid literal in a compiler error. Covers factory functions, factory function composition, and the satisfies pattern (“satisfies at composition” or “satisfies at the composition boundary”).
 metadata:
   author: epicenter
   version: '2.0'
