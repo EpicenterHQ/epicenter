@@ -330,7 +330,7 @@
 					type="search"
 					placeholder="Search transcripts"
 					aria-label="Search transcripts"
-					class="min-w-0 flex-1 text-sm @2xl/page:max-w-72"
+					class="min-w-0 flex-1 @2xl/page:max-w-72"
 					bind:value={search}
 					oninput={() => {
 						limit = STEP;
