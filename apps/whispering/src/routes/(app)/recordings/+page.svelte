@@ -346,10 +346,7 @@
 
 		<div class="flex min-h-0 flex-1">
 			<div
-				class="min-h-0 min-w-0 flex-1 overflow-y-auto scroll-pt-10 px-6 pb-6 [--list-title:4.5rem]
-					[&_.list-label]:sticky [&_.list-label]:top-0 [&_.list-label]:z-10 [&_.list-label]:bg-background
-					[&_.list-label]:border-b [&_.list-label]:pt-0 [&_.list-label_h3]:text-sm [&_.list-label_h3]:text-foreground
-					[&_.list-label-count]:text-muted-foreground [&_.row]:border-border [&_.row]:rounded-none"
+				class="min-h-0 min-w-0 flex-1 overflow-y-auto scroll-pt-10 px-6 pb-6 [--list-title:4.5rem]"
 				bind:this={scroller}
 				inert={covered}
 			>

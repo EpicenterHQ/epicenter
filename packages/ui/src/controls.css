@@ -706,13 +706,25 @@
 		container-type: inline-size;
 		gap: 0;
 	}
-	/* Square, so the hairline between rows runs straight. */
+	.list[data-variant="table"] > .list-label {
+		position: sticky;
+		top: 0;
+		z-index: 10;
+		background: var(--background);
+		padding-top: 0;
+		border-bottom: 1px solid var(--border);
+	}
+	.list[data-variant="table"] > .list-label > .group-label {
+		font-size: var(--text-sm);
+		line-height: var(--text-sm--line-height);
+		color: var(--foreground);
+	}
+	.list[data-variant="table"] > .list-label .list-label-count {
+		color: var(--muted-foreground);
+	}
 	.list[data-variant="table"] > .row {
 		border-radius: 0;
-		border-bottom: 1px solid color-mix(in oklch, var(--border) 55%, transparent);
-	}
-	.list[data-variant="table"] > .row[data-cursor] {
-		border-radius: 8px;
+		border-bottom: 1px solid var(--border);
 	}
 	.list[data-variant="table"] .row-press {
 		padding-block: min(var(--control-inset), var(--nav-padding-y), 0.375rem);
