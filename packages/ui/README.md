@@ -34,7 +34,7 @@ patterns such as Field, List, Reply, Panes and Palette.
 | `Palette` | Search destinations and available screen commands together. A leading `>` shows commands only. |
 | `createPicker` | Keep keyboard selection on a result while focus stays in the search field. |
 | `keyboard.ts`, `keyboard.svelte.ts` | Centralized Vim-inspired keyboard layer stack (active overlay scope, then `transient` > typing > `view` > `screen` > `collection`) with one flat key-string syntax (`'e'`, `'g n'`, `'⌘K'`, `'Esc'`) and built-in Vim scrolling (`d`, `u`, `g g`, `Shift+G`). `Dialog`, `Popover`, `Select` and mobile `Sidebar` activate overlay scopes; `Button`/`IconButton`/`Input` wire their `shortcut` prop directly; `Head`/`Page` wire `back` to `Esc`; `Reply` owns available chip digits (optionally after `r`) and `i`; `List` owns `x`/`Esc` ticking; `Feed` owns `j`/`k`/`Enter`; `offerUndo` owns `z`; `useKeyboard` registers headless screen shortcuts |
-| `Avatar`, `Tag` | Small pieces. `<Avatar name={…} src={…} />` is a disc with a picture or a letter. `Tag` is a small filled label, and the pill in a row's corner |
+| `Avatar`, `Badge` | Small pieces. `<Avatar name={…} src={…} />` is a disc with a picture or a letter. `Badge` is a small filled label, and the pill in a row's corner |
 | `ExpandableSection` | A heading that opens a framed section. Give it `title`, optional `detail` (each text or an inline snippet), a separate `end` snippet for an action and the body as children. `bind:open` is optional and defaults to false. |
 | `State`, `Spinner`, `Disclosure` | Screen parts. `State` is loading, empty, warning or failed, as a line or a whole pane; `Disclosure` is a section that opens |
 | `type-title`, `type-heading`, `type-body`, `type-meta` | The four kinds of text, in `controls.css`, with `group-label` as a fifth |
@@ -758,8 +758,8 @@ package under the [release rules](../core/README.md#releases).
   has shows its top. In a conversation, what sits between messages and is not
   one (a State line, a panel, a heading) keeps 8 above and below, as a Message with
   `variant="prose"` does.
-- **A pill is a Tag in a row's corner; a chip is a larger pill you press**
-  (2026-12-09). The tinted pill is the `second` tone Tag already had; there
+- **A pill is a Badge in a row's corner; a chip is a larger pill you press**
+  (2026-12-09). The tinted pill is the `second` tone Badge already had; there
   is no new tone. A chip is 32 high, a flat tinted button, filled with the
   app's colour, thinned, while it is the one chosen: the prepared replies
   above a reply box. `Filters`, the chips above a list that narrowed it,
@@ -815,7 +815,7 @@ package under the [release rules](../core/README.md#releases).
   - Only `raised` adds 4px of travel so Send retains tactile feedback.
   - Select uses opaque `bg-popover`. Chromium at 2× left page text readable
     behind options even with the registry blur applied to the surface.
-  - Tag's second, success and warning tones preserve colour cues in status
+  - Badge's second, success and warning tones preserve colour cues in status
     labels where Badge has no equivalent. Other tones use stock variants.
 
   **Added on top of stock**
@@ -841,7 +841,7 @@ package under the [release rules](../core/README.md#releases).
   inconsistency the audits found sat one level up, in lists, loading and
   empty lines, headings and text sizes that each app built from Tailwind
   classes. So those are shared pieces too: `List` and `Row`, `State`,
-  `Disclosure`, `Tag`, and four kinds of text. Body text is 16, the size of
+  `Disclosure`, `Badge`, and four kinds of text. Body text is 16, the size of
   what you type into a text box and of a list row, so reading and typing
   match. Small print is 13, navigation and table rows 14, and a page title 24.
   A Row's current, cursor, ticked and unread looks are
@@ -895,7 +895,7 @@ package under the [release rules](../core/README.md#releases).
   the keyboard had been near it.
 - **Every app names two colours: its own and a second, which is the ink
   unless it names another** (2026-12-06). The second colour is for what
-  deserves the eye without being a control or a status: a `Tag` such as a
+  deserves the eye without being a control or a status: a `Badge` such as a
   price that dropped, a count, a chart's second line. The 24px mark keeps a white front disc on a
   black squircle in both themes. The upper-left copy uses the app's
   `--primary-bright` (falling back to `--primary`). Changing the second

@@ -15,7 +15,7 @@ are listed first, under **Changes you must make**. Each version is tagged
 
 - Adopt Vega Textarea, Select, Switch, RadioGroup and Popover styling.
   Keep default sizes in apps. Stock Input has a known resting contrast cost.
-- Tag takes Badge variants and defaults to primary. Avatar initials are
+- Rename `Tag` to `Badge` in imports and markup. Badge takes stock variants and defaults to primary. Avatar initials are
   neutral. Shortcut uses Kbd and accepts a preformatted label. Toaster uses
   neutral Sonner surfaces. Disclosure keeps native details with Collapsible slots.
 - Sidebar uses stock surfaces, a 16rem column, an 18rem mobile sheet and

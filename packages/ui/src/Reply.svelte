@@ -22,7 +22,7 @@
 	import Shortcut from './Shortcut.svelte';
 	import { formatShortcut } from './keyboard.js';
 	import { useKeyboard } from './keyboard.svelte.js';
-	import Tag from './Tag.svelte';
+	import Badge from './Badge.svelte';
 
 	let { value = $bindable(''), chips = [], digitPrefix = '', sending = false, pendingLabel, disabled = false, readonly = false, label, placeholder, sendLabel = 'Send', sendShortcut, sendable, onpick, onsend, tools, actions, ref = $bindable(null) }: {
 		value?: string;
@@ -104,7 +104,7 @@
 					aria-keyshortcuts={index < 9 ? digit(index) : undefined} onclick={() => pick(chip.text)}>
 					{#if index < 9}<Shortcut keys={digit(index)} />{/if}
 					<span class="chip-text">{chip.label ?? chip.text}</span>
-					{#if chip.check}<Tag tone="warning">Check first</Tag>{/if}
+					{#if chip.check}<Badge tone="warning">Check first</Badge>{/if}
 				</Button>
 			{/each}
 		</div>

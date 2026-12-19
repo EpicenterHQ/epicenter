@@ -70,7 +70,7 @@ export { default as SidebarButton } from './SidebarButton.svelte';
 export { default as Spinner } from './Spinner.svelte';
 export { default as State } from './State.svelte';
 export { default as Switch } from './Switch.svelte';
-export { default as Tag } from './Tag.svelte';
+export { default as Badge } from './Badge.svelte';
 export { default as Textarea } from './Textarea.svelte';
 export { default as Thread } from './Thread.svelte';
 export { default as Toaster } from './Toaster.svelte';
