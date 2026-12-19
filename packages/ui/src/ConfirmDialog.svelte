@@ -53,12 +53,12 @@
 			<div class="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
 				<AlertDialog.Cancel>
 					{#snippet child({ props })}
-						<Button {...props} variant="ghost" class="rounded-md border border-input bg-transparent px-2.5 dark:border-white/15 dark:bg-white/5 hover:bg-secondary" onclick={() => confirmation.current?.answer(false)}>Cancel</Button>
+						<Button {...props} variant="secondary" onclick={() => confirmation.current?.answer(false)}>Cancel</Button>
 					{/snippet}
 				</AlertDialog.Cancel>
 				<AlertDialog.Action>
 					{#snippet child({ props })}
-						<Button {...props} bind:ref={yes} variant="destructive" class="rounded-md bg-red-600 px-2.5 text-white hover:bg-red-700 active:bg-red-800" onclick={() => confirmation.current?.answer(true)}>
+						<Button {...props} bind:ref={yes} variant="destructive" onclick={() => confirmation.current?.answer(true)}>
 							{shown?.confirm}
 						</Button>
 					{/snippet}

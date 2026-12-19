@@ -141,6 +141,17 @@
 	.flat.flat-danger {
 		color: color-mix(in srgb, var(--destructive) 72%, var(--foreground));
 	}
+	/* Only the last step of an irreversible action gets a solid face. */
+	[data-slot="confirm-content"] [data-variant="destructive"] {
+		--confirm-face: var(--destructive);
+		--deeper: color-mix(in srgb, var(--confirm-face), black 8%);
+		background: var(--confirm-face);
+		color: white;
+	}
+	.dark [data-slot="confirm-content"] [data-variant="destructive"] {
+		/* The dark palette's brighter red needs shading for white text. */
+		--confirm-face: color-mix(in srgb, var(--destructive), black 22%);
+	}
 	/* Disabled, a flat button loses its tint, red or grey, and its words go faint, so it plainly does nothing. */
 	.flat:is(:disabled, [aria-disabled="true"]),
 	.flat.flat-danger:is(:disabled, [aria-disabled="true"]) {
@@ -166,6 +177,9 @@
 	}
 	.flat:not(:disabled, [aria-disabled="true"]):active {
 		background: var(--deeper);
+	}
+	[data-slot="confirm-content"] [data-variant="destructive"]:active {
+		--deeper: color-mix(in srgb, var(--confirm-face), black 16%);
 	}
 	/* On, or the one chosen of a few: level, and filled with the app's colour thinned into the page, so it
 	   is plainly stronger than a tint in every app's palette. */
