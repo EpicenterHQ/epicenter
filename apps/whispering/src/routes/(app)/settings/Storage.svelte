@@ -97,7 +97,7 @@
 			id="keep"
 			label="Keep recordings"
 			options={keepOptions}
-			class="w-32 text-sm"
+			class="w-32"
 			bind:value={() => keepValue, (value) => void choose(value)}
 		/>
 	</SettingsRow>

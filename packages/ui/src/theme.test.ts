@@ -138,15 +138,11 @@ test('both densities inherit Vega corners and slate token fallbacks', () => {
 	expect(css).toContain('--primary: oklch(0.208 0.042 265.755)');
 });
 
-test('Select puts the selection fill on the item that Bits UI marks selected', () => {
-	const select = readFileSync(
-		new URL('./Select.svelte', import.meta.url),
-		'utf8',
-	);
-	expect(select).toMatch(/<Select\.Item\s[^>]*data-slot="select-item"/);
-	expect(controls).toMatch(
-		/\[data-slot="select-item"\]\[data-selected\]\s*\{\s*background: var\(--selected\)/,
-	);
+test('Select distinguishes keyboard highlight from the checked option', () => {
+	const select = readFileSync(new URL('./Select.svelte', import.meta.url), 'utf8');
+	expect(select).toContain('data-highlighted:bg-accent');
+	expect(select).toContain('{#if selected}<CheckIcon');
+	expect(controls).not.toContain('[data-slot="select-item"][data-selected]');
 });
 
 test('default theme reserves lift for explicit raised controls', () => {
@@ -155,7 +151,10 @@ test('default theme reserves lift for explicit raised controls', () => {
 	expect(controls).not.toMatch(/--(?:groove-shadow|hollow-edge|control-edge|control-border|field-filled-shadow-shape)/);
 });
 
-test('fields keep one even edge across surfaces and states', () => {
-	expect(controls).toMatch(/\.field\s*\{[^}]*border: 1px solid var\(--edge\);[^}]*background: transparent;/);
-	expect(controls).toMatch(/\.dark \.field\s*\{[^}]*background: rgb\(255 255 255 \/ 4.5%\)/);
+test('stock fields share input edges and visible focus rings', () => {
+	for (const name of ['Input', 'Textarea', 'Select']) {
+		const source = readFileSync(new URL(`./${name}.svelte`, import.meta.url), 'utf8');
+		expect(source).toContain('border-input');
+		expect(source).toContain('focus-visible:ring-3');
+	}
 });

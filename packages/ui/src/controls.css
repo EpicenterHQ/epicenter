@@ -118,46 +118,10 @@
 		outline-offset: 2px;
 	}
 
-	.groove-option,
-	button.field {
+	.groove-option {
 		padding-block: 2px;
 		transition: background-color 0.12s, color 0.12s;
 		-webkit-tap-highlight-color: transparent;
-	}
-
-	.field,
-	[data-slot="select-item"] {
-		font-size: var(--field-size);
-		line-height: var(--field-leading);
-	}
-	.field {
-		--edge: var(--input);
-		border: 1px solid var(--edge);
-		background: transparent;
-		transition: border-color 0.12s;
-	}
-	.dark .field {
-		background: rgb(255 255 255 / 4.5%);
-	}
-	button.field {
-		padding-block: var(--field-padding-y);
-	}
-	@media (hover: hover) {
-		.field:not(:disabled, :focus, [aria-invalid="true"]):hover {
-			--edge: color-mix(in oklch, var(--input), var(--foreground) 35%);
-		}
-	}
-	.field:disabled {
-		color: var(--muted-foreground);
-		cursor: not-allowed;
-	}
-	.field[aria-invalid="true"] {
-		--edge: var(--destructive);
-	}
-	.field:focus,
-	.field:focus-visible {
-		outline: 2px solid var(--ring);
-		outline-offset: 2px;
 	}
 
 	/* An untickable row reserves the same box as a real checkbox. */
@@ -1517,11 +1481,6 @@
 
 
 
-	/* A menu's chosen option is filled like an open row, so a Select and a list of Rows look alike. */
-	[data-slot="select-item"][data-selected] {
-		background: var(--selected);
-	}
-
 	/* Page links keep their native navigation and a persistent current-page mark. */
 	.destinations {
 		border-bottom: 1px solid var(--border);
@@ -1580,7 +1539,7 @@
 		max-width: 100%;
 		min-width: 0;
 	}
-	.inline-control > .field {
+	.inline-control > :is([data-slot="select-trigger"], [data-slot="textarea"], [data-slot="input"]) {
 		max-width: 100%;
 	}
 	.inline-field > :last-child:not(.inline-control) {
@@ -1696,7 +1655,8 @@
 	@media (forced-colors: active) {
 		.key,
 		[data-slot="button"],
-		.field,
+		[data-slot="select-trigger"],
+		[data-slot="textarea"],
 		.tick,
 		.groove {
 			border: 2px solid ButtonText;
@@ -1728,7 +1688,8 @@
 		.key,
 		.key.raised,
 		[data-slot="button"],
-		.field,
+		[data-slot="select-trigger"],
+		[data-slot="textarea"],
 		.tick,
 		.tick > [data-slot="switch-thumb"],
 		.groove-option,

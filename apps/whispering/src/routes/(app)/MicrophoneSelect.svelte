@@ -12,7 +12,7 @@
 	microphone, so switching takes one click and never a trip to Settings.
 -->
 <script lang="ts">
-	import { Select, cn } from '@epicenter/ui';
+	import { Select } from '@epicenter/ui';
 	import { toastOnError } from '#lib/feedback.ts';
 	import MicIcon from '@lucide/svelte/icons/mic';
 	import type { Input } from '@epicenter/recorder/native';
@@ -69,10 +69,5 @@
 	onOpenChange={(open) => {
 		if (open) void connected.refetch();
 	}}
-	class={cn(
-		'text-sm',
-		compact
-			? 'max-w-72 border-none bg-transparent text-muted-foreground shadow-none! hover:text-foreground'
-			: 'w-full',
-	)}
+	class={compact ? "max-w-72" : "w-full"}
 />

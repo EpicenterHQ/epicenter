@@ -53,7 +53,7 @@
 			id="provider"
 			label="Transcribe with"
 			options={PROVIDERS}
-			class="w-44 text-sm"
+			class="w-44"
 			bind:value={() => provider, (value) => void choose(value)}
 		/>
 	</SettingsRow>
@@ -69,7 +69,7 @@
 			id="language"
 			label="I dictate in"
 			options={LANGUAGE_OPTIONS}
-			class="w-44 text-sm"
+			class="w-44"
 			bind:value={() => language, (code) => void chooseLanguage(code)}
 		/>
 	</SettingsRow>
