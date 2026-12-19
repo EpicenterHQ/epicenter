@@ -220,6 +220,45 @@ save again. After an uncertain save, refresh before trying again.
 dictionary and unsent draft intact. Reconnect to the same address to
 resume. Clear the draft before disconnecting if you want it removed.
 
+## Dictionary
+
+In **Clean up**, enter one entry per line in **Dictionary on this device**.
+
+```text
+Epicenter
+whisper ring -> Whispering
+um ->
+```
+
+Only “Epicenter” goes to speech recognition as a suggested spelling.
+Whispering replaces “whisper ring” with “Whispering” and removes “um”
+on the device after optional cleanup. To suggest “Whispering” as well,
+add it on its own line anywhere in the file.
+
+This changes how existing dictionaries work. Arrow rules used to suggest
+their right side to the models. Existing files stay untouched. Add the
+spellings you want the recognizer to see. Cleanup receives the original
+transcript and its instructions, with no dictionary attached.
+
+## Connect a dictionary
+
+In **Clean up**, enter your trusted Epicenter address under **Epicenter
+dictionary** and choose **Connect**. Your Epicenter needs Whispering’s read
+and save actions. Use HTTPS, or HTTP on loopback for a local server.
+Only connect to a server you control. Its replacements can change what
+you paste, and its bare spellings can reach your chosen transcription
+provider.
+
+**Refresh** gets new spellings. You can keep dictating offline. Local
+rules win for the same phrase. Edits to the home copy stay in this
+device’s webview storage until you choose **Save to Epicenter** or discard
+them. If someone changed the home copy, review the two versions and
+save again. After an uncertain save, refresh before trying again.
+
+**Disconnect** removes the confirmed home copy. It leaves the local
+dictionary and unsent draft intact. Reconnect to the same address to
+resume. Clear the draft before disconnecting if you want it removed.
+
 ## What it stores
 
 **History → Open folder** opens Whispering’s local data directory.

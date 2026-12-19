@@ -19,10 +19,13 @@
 			]
 		},
 		"apps/whispering": {
-			// Bun runs the browser check directly.
-			"entry": ["checks/history-copy.mjs"],
-			// The standalone check pins playwright-core in its import.
-			"ignoreIssues": { "checks/history-copy.mjs": ["unlisted"] },
+			// Bun runs the browser checks directly.
+			"entry": ["checks/history-copy.mjs", "checks/dictionary.mjs"],
+			// The standalone checks pin playwright-core in their imports.
+			"ignoreIssues": {
+				"checks/history-copy.mjs": ["unlisted"],
+				"checks/dictionary.mjs": ["unlisted"]
+			},
 			// Native tools for inspecting Debian packages and verifying Tauri signatures.
 			"ignoreBinaries": ["dpkg-deb", "minisign"],
 			// Generated from Rust (`src-tauri/src/recordings.rs`): Specta exports a
