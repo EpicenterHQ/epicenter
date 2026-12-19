@@ -264,6 +264,7 @@ package under the [release rules](../core/README.md#releases).
 - **Rows and buttons have separate measurements.** Use `--row-height` for
   list rows and choice labels. Stock buttons and inputs measure 2.25rem.
   Align a header icon by its button's padding and border.
+  Centre the radio dot on the first line even when a description follows.
 
 - **Escape follows the screen, even when Panes hides Back.** The mounted
   Back action runs below selections, editors and overlays. A hidden button
