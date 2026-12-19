@@ -100,12 +100,12 @@
 	{#if prepared.length}
 		<div class="reply-chips" role="group" aria-label="Prepared replies">
 			{#each prepared as chip, index (chip.text)}
-				<button type="button" class="flat flat-tint chip" disabled={disabled || readonly}
+				<Button type="button" variant="outline" size="sm" class="chip" disabled={disabled || readonly}
 					aria-keyshortcuts={index < 9 ? digit(index) : undefined} onclick={() => pick(chip.text)}>
 					{#if index < 9}<Shortcut keys={digit(index)} />{/if}
 					<span class="chip-text">{chip.label ?? chip.text}</span>
 					{#if chip.check}<Tag tone="warning">Check first</Tag>{/if}
-				</button>
+				</Button>
 			{/each}
 		</div>
 	{/if}

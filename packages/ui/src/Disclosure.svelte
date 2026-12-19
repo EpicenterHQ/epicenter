@@ -24,7 +24,7 @@
 </script>
 
 <details data-slot="disclosure" class={cn('disclosure', className)} bind:open {ontoggle}>
-	<summary class="flat disclosure-summary">
+	<summary class="disclosure-summary">
 		<ChevronRight aria-hidden="true" class="disclosure-arrow" />
 		{#if typeof summary === 'string'}{summary}{:else}{@render summary()}{/if}
 	</summary>

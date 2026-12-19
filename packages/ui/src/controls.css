@@ -1,10 +1,10 @@
 @theme inline {
-	--radius-sm: calc(var(--radius) - 8px);
-	--radius-md: calc(var(--radius) - 4px);
+	--radius-sm: calc(var(--radius) - 4px);
+	--radius-md: calc(var(--radius) - 2px);
 }
 
 :root {
-	--radius: 1rem;
+	--radius: 0.625rem;
 	--control-height: 2.5rem;
 	--button-padding: 1rem;
 	--control-gap: 0.5rem;
@@ -13,7 +13,6 @@
 	--sidebar-padding-y: 0.875rem;
 	--field-size: var(--text-base);
 	--field-leading: var(--text-base--line-height);
-	--input: color-mix(in oklab, var(--foreground) 48%, var(--background));
 	--control-radius: 12px;
 	--control-weight: 550;
 	--selected: color-mix(in oklab, var(--foreground) 15%, var(--background));
@@ -119,77 +118,13 @@
 		outline-offset: 2px;
 	}
 
-	.flat,
 	.groove-option,
 	button.field {
 		padding-block: 2px;
 		transition: background-color 0.12s, color 0.12s;
 		-webkit-tap-highlight-color: transparent;
 	}
-	.flat {
-		border-radius: var(--control-radius);
-	}
-	.flat-tint {
-		background: var(--well);
-		box-shadow: inset 0 0 0 1px var(--border);
-	}
-	/* Mixed in sRGB, like the raised red: in OKLCH a pale red drifts to beige. */
-	.flat-danger {
-		background: color-mix(in srgb, var(--destructive) 14%, transparent);
-	}
-	/* A rule of its own: the build keeps only one derived colour per rule. */
-	.flat.flat-danger {
-		color: color-mix(in srgb, var(--destructive) 72%, var(--foreground));
-	}
-	/* Only the last step of an irreversible action gets a solid face. */
-	[data-slot="confirm-content"] [data-variant="destructive"] {
-		--confirm-face: var(--destructive);
-		--deeper: color-mix(in srgb, var(--confirm-face), black 8%);
-		background: var(--confirm-face);
-		color: white;
-	}
-	.dark [data-slot="confirm-content"] [data-variant="destructive"] {
-		/* The dark palette's brighter red needs shading for white text. */
-		--confirm-face: color-mix(in srgb, var(--destructive), black 22%);
-	}
-	/* Disabled, a flat button loses its tint, red or grey, and its words go faint, so it plainly does nothing. */
-	.flat:is(:disabled, [aria-disabled="true"]),
-	.flat.flat-danger:is(:disabled, [aria-disabled="true"]) {
-		background: transparent;
-		color: var(--muted-foreground);
-		box-shadow: none;
-	}
-	/* Each flat button's own fill, deeper: what hover and the press show. Bare deepens to a faint grey,
-	   tinted to a stronger grey, red to a stronger red. Each in a rule of its own, for the build. */
-	.flat {
-		--deeper: color-mix(in oklch, var(--foreground) 8%, transparent);
-	}
-	.flat-tint {
-		--deeper: color-mix(in oklch, var(--foreground) 13%, transparent);
-	}
-	.flat-danger {
-		--deeper: color-mix(in srgb, var(--destructive) 22%, transparent);
-	}
-	@media (hover: hover) {
-		.flat:not(:disabled, [aria-disabled="true"]):hover {
-			background: var(--deeper);
-		}
-	}
-	.flat:not(:disabled, [aria-disabled="true"]):active {
-		background: var(--deeper);
-	}
-	[data-slot="confirm-content"] [data-variant="destructive"]:active {
-		--deeper: color-mix(in srgb, var(--confirm-face), black 16%);
-	}
-	/* On, or the one chosen of a few: level, and filled with the app's colour thinned into the page, so it
-	   is plainly stronger than a tint in every app's palette. */
-	.flat:is([aria-pressed="true"], [data-state="on"]):not(
-		:disabled,
-		[aria-disabled="true"]
-	) {
-		background: var(--selected);
-		color: var(--foreground);
-	}
+
 	.field,
 	[data-slot="select-item"] {
 		font-size: var(--field-size);
@@ -592,7 +527,7 @@
 		min-width: var(--list-action-size);
 		padding-inline-end: var(--list-action-extension);
 	}
-	.list-end > .icon-button.flat::after {
+	.list-end > .icon-button::after {
 		content: "";
 		position: absolute;
 		inset: calc(-1 * var(--list-action-extension));
@@ -1780,8 +1715,7 @@
 	/* High contrast drops shadows, so every control gets a real edge there. */
 	@media (forced-colors: active) {
 		.key,
-		.flat-tint,
-		.flat-danger,
+		[data-slot="button"],
 		.field,
 		.tick,
 		.groove {
@@ -1799,7 +1733,7 @@
 			forced-color-adjust: none;
 		}
 		/* Fills vanish here, so what is on carries an outline instead. */
-		.flat:is([aria-pressed="true"], [data-state="on"]),
+		[data-slot="button"]:is([aria-pressed="true"], [data-state="on"]),
 		.groove-option[data-state="on"] {
 			outline: 2px solid Highlight;
 			outline-offset: -2px;
@@ -1813,7 +1747,7 @@
 	@media (prefers-reduced-motion: reduce) {
 		.key,
 		.key.raised,
-		.flat,
+		[data-slot="button"],
 		.field,
 		.tick,
 		.tick > [data-slot="switch-thumb"],
@@ -1860,4 +1794,37 @@
 .reply-actions .key[type="submit"]:disabled {
 	background: transparent;
 	box-shadow: none;
+}
+
+/* Rows own hover, press and focus across the whole row. */
+.row > .row-button:is(:hover, :active, :focus-visible) {
+	background: none;
+	box-shadow: none;
+	translate: none;
+}
+[data-slot="button"][aria-pressed="true"]:not(:disabled, [aria-disabled="true"]) {
+	background: var(--selected);
+	color: var(--foreground);
+}
+
+/* Only irreversible confirmations replace the destructive wash. */
+[data-slot="confirm-content"] [data-variant="destructive"] {
+	--confirm-face: var(--destructive);
+	background: var(--confirm-face);
+	color: white;
+}
+.dark [data-slot="confirm-content"] [data-variant="destructive"] {
+	--confirm-face: color-mix(in srgb, var(--destructive), black 22%);
+}
+[data-slot="confirm-content"] [data-variant="destructive"]:hover {
+	background: color-mix(in srgb, var(--confirm-face), black 8%);
+}
+[data-slot="confirm-content"] [data-variant="destructive"]:active {
+	background: color-mix(in srgb, var(--confirm-face), black 16%);
+}
+@media (prefers-reduced-motion: reduce) {
+	:is([data-slot="button"], [data-slot="input"], [data-slot="checkbox"], .icon-button) {
+		transition: none;
+		translate: none;
+	}
 }

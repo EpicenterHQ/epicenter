@@ -7,6 +7,7 @@ export { default as Bar } from './Bar.svelte';
 export {
 	type ButtonProps,
 	type ButtonVariant,
+	type ButtonSize,
 	default as Button,
 } from './Button.svelte';
 export { default as Checkbox } from './Checkbox.svelte';

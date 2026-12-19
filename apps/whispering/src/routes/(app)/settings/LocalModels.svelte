@@ -88,12 +88,12 @@
 				{#if share !== undefined}
 					<span class="text-sm text-muted-foreground tabular-nums">{Math.round(share * 100)}%</span>
 				{:else if !model.downloaded}
-					<Button variant="secondary" onclick={() => download(model.id)}>
+					<Button variant="outline" onclick={() => download(model.id)}>
 						Download · {megabytes(model.sizeBytes)}
 					</Button>
 				{:else}
 					{#if model.id !== inUse}
-						<Button variant="secondary" onclick={() => use(model.id)}>Use</Button>
+						<Button variant="outline" onclick={() => use(model.id)}>Use</Button>
 					{/if}
 					<Button variant="ghost" onclick={() => local.reveal(model.id)}>Show in Finder</Button>
 					<Button variant="ghost" onclick={() => remove(model.id)}>Remove</Button>

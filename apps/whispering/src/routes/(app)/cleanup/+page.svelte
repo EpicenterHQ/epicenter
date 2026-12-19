@@ -137,7 +137,7 @@
 				</SettingsRow>
 			{/if}
 		</SettingsSection>
-		<Button variant="secondary" type="submit" class="self-start">
+		<Button variant="outline" type="submit" class="self-start">
 			{saved ? 'Save model' : 'Turn on cleanup'}
 		</Button>
 	</form>

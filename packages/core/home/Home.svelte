@@ -200,7 +200,7 @@
 		{/snippet}
 		{#snippet foot()}
 			{#if last}
-				<Button variant="secondary" class="w-full truncate" href={last.action.id}>{status} · {last.action.address}</Button>
+				<Button variant="outline" class="w-full truncate" href={last.action.id}>{status} · {last.action.address}</Button>
 			{/if}
 		{/snippet}
 		{#key route.hash}
@@ -242,7 +242,7 @@
 						{/if}
 					{:else if catalog.error}
 						<State kind="failed">{catalog.error.message}</State>
-						<Button variant="secondary" onclick={() => catalog.refetch()}>Try again</Button>
+						<Button variant="outline" onclick={() => catalog.refetch()}>Try again</Button>
 					{:else if !home}
 						<State kind="loading">Opening Epicenter…</State>
 					{:else if home.problem}
@@ -271,13 +271,13 @@
 												{/if}
 												The action may have changed something. Check the outcome before running it again.
 												{#snippet action()}
-													<Button variant="secondary" onclick={() => unchecked.delete(identity)}>I checked the outcome</Button>
+													<Button variant="outline" onclick={() => unchecked.delete(identity)}>I checked the outcome</Button>
 												{/snippet}
 											</State>
 										{:else if call.isPending && last}
 											<State kind="loading">Running {last.action.address}…</State>
 											<div class="flex flex-wrap items-center gap-3">
-												<Button variant="secondary" onclick={() => last.controller.abort()}>Stop waiting</Button>
+												<Button variant="outline" onclick={() => last.controller.abort()}>Stop waiting</Button>
 												{#if !last.action.readOnly}<span class="type-meta">The action may still finish.</span>{/if}
 											</div>
 											{#if update !== undefined}<pre>{JSON.stringify(update,null,2)}</pre>{/if}
@@ -361,7 +361,7 @@
 								{#if term}<State kind="empty">No matching collections.</State>
 								{:else}
 									<State kind="empty" title="No collections shared yet">Pass the collections you want to browse as data in defineEpicenter.</State>
-									<Button variant="secondary" href="#/files/data">Browse data files</Button>
+									<Button variant="outline" href="#/files/data">Browse data files</Button>
 								{/if}
 							{/each}
 						</List>

@@ -119,7 +119,7 @@
 			{/if}
 			{#if confirmation.warning}<p class="text-sm">{confirmation.warning}</p>{/if}
 			<div class="flex flex-wrap justify-end gap-2">
-				<Button variant="secondary" onclick={() => pending = undefined}>Cancel</Button>
+				<Button variant="outline" onclick={() => pending = undefined}>Cancel</Button>
 				<Button variant={confirmation.danger ? 'destructive' : 'default'} {disabled} onclick={confirm}>
 					{confirmation.label}
 				</Button>
