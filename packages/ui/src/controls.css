@@ -1508,44 +1508,15 @@
 		outline-offset: -4px;
 	}
 
-	/* A section that opens: a bare 40 button whose arrow turns. */
-	/* The summary's 12 of padding, for its hover fill, hangs outside the column, so the arrow and the body
-	   line up with the text above and below. A Disclosure sits inside 12 or more of padding, so the fill
-	   is not clipped there. */
-	.disclosure-summary {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		min-height: var(--control-height);
-		margin-inline: -12px;
-		padding-inline: 12px;
-		font-size: 0.875rem;
-		font-weight: var(--control-weight);
-		list-style: none;
-		cursor: pointer;
-		user-select: none;
-	}
-	.disclosure-summary::-webkit-details-marker {
-		display: none;
-	}
 	.disclosure-arrow {
 		flex: none;
 		width: 16px;
 		height: 16px;
 		transition: transform 0.15s;
 	}
-	.expandable-toggle[aria-expanded="true"] > .disclosure-arrow,
-	.disclosure[open] > .disclosure-summary .disclosure-arrow {
+	.expandable-toggle[aria-expanded="true"] > .disclosure-arrow {
 		transform: rotate(90deg);
 	}
-	.disclosure-body {
-		padding: 4px 0 8px;
-	}
-	/* What it holds stacks 4 apart, without changing how each piece lays itself out. */
-	.disclosure-body > * + * {
-		margin-block-start: 4px;
-	}
-
 	/* High contrast drops shadows, so every control gets a real edge there. */
 	@media (forced-colors: active) {
 		.key,

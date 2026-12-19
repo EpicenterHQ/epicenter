@@ -1,6 +1,3 @@
-<!--
-	A section that opens and closes: a 40-high bare button with an arrow that turns, then what it holds.
--->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -23,10 +20,10 @@
 	} = $props();
 </script>
 
-<details data-slot="disclosure" class={cn('disclosure', className)} bind:open {ontoggle}>
-	<summary class="disclosure-summary">
-		<ChevronRight aria-hidden="true" class="disclosure-arrow" />
+<details data-slot="collapsible" class={cn("group/disclosure", className)} bind:open {ontoggle}>
+	<summary data-slot="collapsible-trigger" class="-mx-3 flex min-h-9 cursor-pointer list-none items-center gap-2 px-3 text-sm font-medium select-none [&::-webkit-details-marker]:hidden">
+		<ChevronRight aria-hidden="true" class="size-4 shrink-0 motion-safe:transition-transform group-open/disclosure:rotate-90" />
 		{#if typeof summary === 'string'}{summary}{:else}{@render summary()}{/if}
 	</summary>
-	<div class="disclosure-body">{@render children?.()}</div>
+	<div data-slot="collapsible-content" class="space-y-1 pt-1 pb-2">{@render children?.()}</div>
 </details>
