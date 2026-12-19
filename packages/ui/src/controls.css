@@ -9,8 +9,6 @@
 	--button-padding: 1rem;
 	--control-gap: 0.5rem;
 	--row-padding: 0.75rem;
-	--field-size: var(--text-base);
-	--field-leading: var(--text-base--line-height);
 	--control-radius: 12px;
 	--control-weight: 550;
 	--selected: color-mix(in oklab, var(--foreground) 15%, var(--background));
@@ -24,9 +22,7 @@
 	--list-icon-size: 2rem;
 	--list-action-extension: 4px;
 	--list-action-size: calc(var(--list-icon-size) + 2 * var(--list-action-extension));
-	--icon-gap: 0.375rem;
 	--action-gap: 0.25rem;
-	--field-padding-y: 0.25rem;
 	--head-padding-y: 0.5rem;
 	--control-inset: max(0px, (var(--control-height) - 1.5rem) / 2);
 	--nav-padding-y: max(0px, (var(--nav-height) - 1.25rem) / 2);
@@ -39,15 +35,6 @@
 	initial-value: 0px;
 }
 
-/* The hollow is the page a little darker in light, a little lighter in dark; its edge is the
-   text colour thinned into the page. Each in a rule of its own: the build keeps one derived
-   colour per rule. */
-:root {
-	--well: color-mix(in srgb, var(--background), black 4%);
-}
-.dark {
-	--well: color-mix(in srgb, var(--background), white 6%);
-}
 @layer components {
 	.key {
 		--face: var(--foreground);
@@ -533,10 +520,6 @@
 		background: var(--row-surface);
 		display: grid;
 		grid-template-columns: subgrid;
-	}
-	/* Empty checkboxes need a visible well against the raised section in dark mode. */
-	.dark .list[data-variant="grouped"] > .row {
-		--well: color-mix(in srgb, var(--card), white 8%);
 	}
 	.list[data-variant="grouped"] > .row > .row-button {
 		grid-column: 2;

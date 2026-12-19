@@ -127,7 +127,7 @@ test('compact density inherits shared interaction and palette rules', () => {
 	expect(product).not.toMatch(/--(?:background|input|border|selected|key-step|primary|card|ring):/);
 	expect(product).not.toMatch(/\.dark|\.key|\.row/);
 	expect(product).toContain('--control-height: 2.25rem');
-	expect(product).toContain('--field-size: var(--text-sm)');
+	expect(product).not.toMatch(/--(?:field-size|field-leading|sidebar-padding):/);
 	expect(product).toContain('--control-radius: 10px');
 });
 
