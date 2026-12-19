@@ -653,32 +653,6 @@
 		padding-block: 8px;
 	}
 
-	/* Who it is from: a disc with a picture, or a letter on a colour that is always the same for that name. */
-	.avatar {
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: 40px;
-		height: 40px;
-		overflow: hidden;
-		border-radius: 9999px;
-		font-size: 1rem;
-		font-weight: 700;
-		line-height: 1;
-		background: oklch(0.84 0.09 var(--avatar-hue, 260));
-		color: oklch(0.28 0.06 var(--avatar-hue, 260));
-	}
-	.avatar[data-small] {
-		width: 24px;
-		height: 24px;
-		font-size: 0.75rem;
-	}
-	.avatar > img {
-		width: 100%;
-		height: 100%;
-		object-fit: cover;
-	}
-
 	/* A chip: a pill you press, 32 high: a prepared reply above a reply box. It is a flat tinted button, so
 	   hover, press and on are the flat button's. */
 	.chip {
