@@ -7,6 +7,9 @@ are listed first, under **Changes you must make**. Each version is tagged
 
 ## 0.8.0 (unreleased)
 
+- Keep lift local to `Button variant="raised"`. Remove the internal `.key`
+  and `.raised` classes and the unused `--control-weight` variable.
+
 - Remove the SegmentedControl `variant` prop. All choices use the stock joined outline.
 
 - Replace Checkbox `label` and `description` with an enclosing Field's

@@ -155,8 +155,12 @@ test('Select distinguishes keyboard highlight from the checked option', () => {
 });
 
 test('default theme reserves lift for explicit raised controls', () => {
-	expect(controls).not.toMatch(/--(?:key-step|press-depth|press-space|dip)\b/);
-	expect(controls).toMatch(/\.key\.raised\s*\{[^}]*--button-lift: 4px/);
+	expect(controls + product).not.toMatch(
+		/--(?:key-step|press-depth|press-space|dip|control-weight)\b/,
+	);
+	expect(controls).toMatch(
+		/\[data-variant="raised"\]\s*\{[^}]*--button-lift: 4px/,
+	);
 	expect(controls).not.toMatch(
 		/--(?:groove-shadow|hollow-edge|control-edge|control-border|field-filled-shadow-shape)/,
 	);

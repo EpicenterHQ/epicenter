@@ -208,6 +208,8 @@ package under the [release rules](../core/README.md#releases).
 - **Reserve lift for explicit actions.** In the default theme `raised`
   uses a pill with 4px of travel at rest and 6px on hover. The face
   sits flush while pressed or disabled. Ordinary primary actions stay flat.
+  Keep this movement on the button’s `data-variant="raised"` attribute so
+  the rest of the kit needs no second button style or motion tokens.
 
 - **Keep section names aligned.** ExpandableSection places the arrow
   after the title and before any independent action. Leave the frame

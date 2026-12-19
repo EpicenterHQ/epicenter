@@ -10,7 +10,6 @@
 	--control-gap: 0.5rem;
 	--row-padding: 0.75rem;
 	--control-radius: 12px;
-	--control-weight: 550;
 	--selected: color-mix(in oklab, var(--foreground) 15%, var(--background));
 	--toolbar-padding: var(--button-padding);
 	--bar-padding-y: var(--row-padding);
@@ -38,72 +37,66 @@
 }
 
 @layer components {
-	.key {
-		--face: var(--foreground);
-		--ink: var(--background);
-		border-radius: var(--control-radius);
-		background: var(--face);
-		color: var(--ink);
-		transition:
-			background-color 0.12s,
-			color 0.12s;
-		-webkit-tap-highlight-color: transparent;
-		touch-action: manipulation;
-	}
-	.key:is(:disabled, [aria-disabled="true"]) {
-		--face: color-mix(in oklch, var(--foreground) 8%, transparent);
-		--ink: var(--muted-foreground);
-	}
-	@media (hover: hover) {
-		.key:not(:disabled, [aria-disabled="true"]):hover {
-			background: var(--hover-face);
-		}
-	}
-	.key:not(:disabled, [aria-disabled="true"]):active {
-		background: var(--pressed-face);
-		transition-duration: 0.06s;
-	}
-
-	.key.raised {
-		--control-radius: 9999px;
+	:is(button, a)[data-variant="raised"] {
 		--button-lift: 4px;
 		position: relative;
+		border-radius: 9999px;
+		background: var(--foreground);
+		color: var(--background);
 		transform: translateY(calc(0px - var(--button-lift)));
 		box-shadow: 0 var(--button-lift) 0 var(--primary);
 		transition:
 			--button-lift 0.26s cubic-bezier(0.3, 1.6, 0.5, 1),
 			background-color 0.12s,
 			color 0.12s;
-	}
-	/* Keep menu anchors stationary while their popup is open. */
-	@media (hover: hover) {
-		.key.raised:not([aria-haspopup], :disabled, [aria-disabled="true"]):hover {
-			--button-lift: 6px;
+		-webkit-tap-highlight-color: transparent;
+		touch-action: manipulation;
+
+		&:is(:disabled, [aria-disabled="true"]) {
+			--button-lift: 0px;
+			background: color-mix(in oklch, var(--foreground) 8%, transparent);
+			color: var(--muted-foreground);
 		}
-	}
-	.key.raised:not([aria-haspopup]):active,
-	.key.raised:is(:disabled, [aria-disabled="true"]) {
-		--button-lift: 0px;
-	}
-	/* Reserve the full hover height so moving the face never moves its click target. */
-	.key.raised::after {
-		content: "";
-		position: absolute;
-		inset: calc(var(--button-lift) - 6px) 0 calc(0px - var(--button-lift));
-		border-radius: inherit;
-	}
-	.key.raised:focus-visible {
-		outline: none;
-	}
-	/* The visible outline follows the face and its shadow; the click target above stays still. */
-	.key.raised:focus-visible::before {
-		content: "";
-		position: absolute;
-		inset: 0 0 calc(0px - var(--button-lift));
-		border-radius: calc(var(--control-radius) + 2px);
-		pointer-events: none;
-		outline: 2px solid var(--ring);
-		outline-offset: 2px;
+		/* Keep anchors stationary while their popup is open. */
+		@media (hover: hover) {
+			&:not(:disabled, [aria-disabled="true"]):hover {
+				background: color-mix(
+					in oklab,
+					var(--foreground),
+					var(--background) 10%
+				);
+				&:not([aria-haspopup]) {
+					--button-lift: 6px;
+				}
+			}
+		}
+		&:not(:disabled, [aria-disabled="true"]):active {
+			background: color-mix(in oklab, var(--foreground), var(--background) 20%);
+			transition-duration: 0.06s;
+			&:not([aria-haspopup]) {
+				--button-lift: 0px;
+			}
+		}
+		/* Reserve the full hover height so moving the face never moves its click target. */
+		&::after {
+			content: "";
+			position: absolute;
+			inset: calc(var(--button-lift) - 6px) 0 calc(0px - var(--button-lift));
+			border-radius: inherit;
+		}
+		&:focus-visible {
+			outline: none;
+		}
+		/* The outline follows the face and shadow. The click target stays still. */
+		&:focus-visible::before {
+			content: "";
+			position: absolute;
+			inset: 0 0 calc(0px - var(--button-lift));
+			border-radius: inherit;
+			pointer-events: none;
+			outline: 2px solid var(--ring);
+			outline-offset: 2px;
+		}
 	}
 
 	/* An untickable row reserves the same box as a real checkbox. */
@@ -1412,7 +1405,6 @@
 	/* Accessibility preferences must win over the registry utilities layer. */
 	/* High contrast drops shadows, so every control gets a real edge there. */
 	@media (forced-colors: active) {
-		.key,
 		[data-slot="button"],
 		[data-slot="select-trigger"],
 		[data-slot="textarea"],
@@ -1448,8 +1440,6 @@
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.key,
-		.key.raised,
 		[data-slot="button"],
 		[data-slot="select-trigger"],
 		[data-slot="textarea"],
@@ -1470,16 +1460,11 @@
 	}
 }
 
-.key {
-	--control-weight: 600;
-	--hover-face: color-mix(in oklab, var(--face), var(--ink) 10%);
-	--pressed-face: color-mix(in oklab, var(--face), var(--ink) 20%);
-}
 .row[data-current] .row-title {
 	font-weight: 600;
 }
 
-.reply-actions .key[type="submit"]:disabled {
+.reply-actions [data-variant="raised"][type="submit"]:disabled {
 	background: transparent;
 	box-shadow: none;
 }
