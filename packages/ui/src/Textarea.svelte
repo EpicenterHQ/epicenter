@@ -18,10 +18,9 @@
 	bind:this={ref}
 	data-slot={dataSlot}
 	class={cn(
-		"field disabled:pointer-events-none disabled:cursor-not-allowed w-full min-w-0 flex field-sizing-content min-h-[calc(2lh+2*var(--control-inset))] rounded-[min(var(--control-radius),var(--radius))] px-(--field-padding) py-(--control-inset)",
+		"border-input dark:bg-input/30 focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 rounded-md border bg-transparent px-2.5 py-2 text-base shadow-xs transition-[color,box-shadow] focus-visible:ring-3 aria-invalid:ring-3 md:text-sm flex field-sizing-content min-h-16 w-full outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
 		className
 	)}
-
 	bind:value
 	{...restProps}
 	{...fieldAttributes(field, restProps)}></textarea>
