@@ -44,6 +44,45 @@ code is 0 when the action answered, 2 when it never began, and 1 otherwise.
 Ctrl-C stops nothing: the action runs to its end. It works on macOS; Linux is untested and Windows
 is not built.
 
+## Dictionary
+
+In **Clean up**, enter one entry per line in **Dictionary on this device**.
+
+```text
+Epicenter
+whisper ring -> Whispering
+um ->
+```
+
+Only “Epicenter” goes to speech recognition as a suggested spelling.
+Whispering replaces “whisper ring” with “Whispering” and removes “um”
+on the device after optional cleanup. To suggest “Whispering” as well,
+add it on its own line anywhere in the file.
+
+This changes how existing dictionaries work. Arrow rules used to suggest
+their right side to the models. Existing files stay untouched. Add the
+spellings you want the recognizer to see. Cleanup receives the original
+transcript and its instructions, with no dictionary attached.
+
+## Connect a dictionary
+
+In **Clean up**, enter your trusted Epicenter address under **Epicenter
+dictionary** and choose **Connect**. Your Epicenter needs Whispering’s read
+and save actions. Use HTTPS, or HTTP on loopback for a local server.
+Only connect to a server you control. Its replacements can change what
+you paste, and its bare spellings can reach your chosen transcription
+provider.
+
+**Refresh** gets new spellings. You can keep dictating offline. Local
+rules win for the same phrase. Edits to the home copy stay in this
+device’s webview storage until you choose **Save to Epicenter** or discard
+them. If someone changed the home copy, review the two versions and
+save again. After an uncertain save, refresh before trying again.
+
+**Disconnect** removes the confirmed home copy. It leaves the local
+dictionary and unsent draft intact. Reconnect to the same address to
+resume. Clear the draft before disconnecting if you want it removed.
+
 ## What it stores
 
 Whispering keeps its files in the app's local data directory.
@@ -246,6 +285,23 @@ Clients already upgraded need a higher version containing the fix.
   the checkbox and keyboard. Shift extends from the last toggle. The reader
   stays on its own recording while the cursor moves. Closing returns to the
   cursor, and a refresh keeps the focused recording at its previous height.
+
+**Compose dictionaries when reading them.** The worker reads local
+`dictionary.txt` and the last confirmed `home-dictionary.json` for
+preview and transcription. Append local lines after shared ones.
+The last rule for the same phrase wins, even within one file. Bare
+spellings stay independent of all replacements.
+At each position the longest whole phrase wins. Read left to right
+once so a correction cannot trigger another correction. Preserve formatting.
+A deletion consumes an immediate comma and one following space or tab,
+or one preceding separator before punctuation or a line ending. Writing a merged dictionary back
+would make a removed home spelling look like a permanent local entry.
+The editor stores drafts by HTTPS origin (loopback also accepts HTTP).
+The origin identifies the home, so review it before reusing an address.
+Requests never follow redirects. Refresh is explicit. An ordinary query
+invalidation reads the disk copy. A save sends only the home draft and
+its starting revision. Refresh preserves the draft and its original text
+for comparison. Never publish or retry on reconnect.
 
 **Whispering checks for updates only on request.** The app checks
 `https://epicenter.so/whispering/latest.json` and asks before installing.
@@ -905,8 +961,9 @@ another opportunity to release the wrong build.
 ### Cleanup
 
 - **One dictionary per transcription, one replacement pass before delivery.**
-  The worker reads `dictionary.txt` alongside the audio. Bare entries and
-  the written side of each rule guide recognition and optional cleanup.
+  The worker reads `dictionary.txt` alongside the audio. Only bare lines
+  guide recognition. Keeping replacements local means a text expansion
+  never becomes a model suggestion just because it appears in a rule.
   A cleanup server receives the original transcript, including words a
   rule might later delete. The worker applies rules once to the accepted
   answer, or to the original when cleanup is off, skipped or fails. With
@@ -930,7 +987,7 @@ another opportunity to release the wrong build.
 - **The person's prompt is `cleanup.md`; without it, the built-in prompt.**
   Nothing points at a file, so nothing can point at a missing one, and the
   built-in prompt improves with each release. The rules every prompt needs
-  (spell these words, treat the text as dictation, answer only the text)
+  (treat the text as dictation, answer only the text)
   are added by the app, so an edited prompt cannot drop them. Refused: a
   `prompts/` folder with one marked active, which needs a picker and a state
   for an active prompt that was deleted.

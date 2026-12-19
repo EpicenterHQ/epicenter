@@ -16,7 +16,12 @@ import { MutationCache, QueryClient } from '@tanstack/svelte-query';
 import { defineErrors } from 'wellcrafted/error';
 import { resultMutations, resultQueries } from 'wellcrafted/query';
 import { Ok, type Result } from 'wellcrafted/result';
-import { commands, type Settings, type TextFile } from './bindings.gen.ts';
+import {
+	commands,
+	type HomeSnapshot,
+	type Settings,
+	type TextFile,
+} from './bindings.gen.ts';
 import { local } from './local.ts';
 import type { Listed } from './result.ts';
 
@@ -179,3 +184,18 @@ queryClient.setMutationDefaults(['textFiles'], {
 // A mutation keeps its input for `gcTime` after it settles; a key write keeps
 // the typed API key, so it is dropped the moment nothing observes it.
 queryClient.setMutationDefaults(['keys'], { scope: { id: 'keys' }, gcTime: 0 });
+
+// Query the local snapshot only. Automatic invalidation after unrelated writes
+// must never contact the home or send an unfinished draft.
+export const homeQueries = resultQueries(['homeDictionary'], {
+	snapshot: () => said(commands.homeSnapshot()),
+});
+export const homeMutations = resultMutations(['homeDictionary'], {
+	update: ({
+		address,
+		save,
+	}: {
+		address: string | null;
+		save: HomeSnapshot | null;
+	}) => said(commands.homeUpdate(address, save)),
+});

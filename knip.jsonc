@@ -19,6 +19,9 @@
 			]
 		},
 		"apps/whispering": {
+			// Bun runs this standalone browser check with playwright-core pinned in its import.
+			"entry": ["checks/dictionary.mjs"],
+			"ignoreIssues": { "checks/dictionary.mjs": ["unlisted"] },
 			// Native tools for inspecting Debian packages and verifying Tauri signatures.
 			"ignoreBinaries": ["dpkg-deb", "minisign"],
 			// Generated from Rust (`src-tauri/src/recordings.rs`): Specta exports a
