@@ -5,7 +5,12 @@
 
 import { readdir, realpath, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
+import { createLogger } from 'wellcrafted/logger';
+import type { View } from '../epicenter.js';
+import { stderrJsonLines } from './output.js';
 import { within } from './program.js';
+
+const fileLog = createLogger('epicenter/files', stderrJsonLines);
 
 /**
  * Whether a path may be shown. No name in it starts with a dot, which hides
@@ -51,9 +56,14 @@ function headersFor(type: string) {
 export async function showFile(
 	folder: string,
 	pathname: string,
-	directoryOnly = false,
+	options: {
+		directoryOnly?: boolean;
+		view?: { name: string; request: Request } | undefined;
+		render?: View | undefined;
+	} = {},
 ) {
 	try {
+		const { directoryOnly, view, render } = options;
 		const asked = decodeURIComponent(pathname.slice('/files/'.length));
 		// A `..` starts with a dot too.
 		if (!isShown(asked)) return undefined;
@@ -65,7 +75,41 @@ export async function showFile(
 		if (found.isFile()) {
 			if (directoryOnly) return undefined;
 			const file = Bun.file(path);
-			return new Response(file, { headers: headersFor(file.type) });
+			if (view && render) {
+				if (!view.name)
+					return new Response('Unknown file view', { status: 400 });
+				try {
+					const result = await render({ ...view, path: asked, file });
+					if (result === undefined)
+						return new Response('Unknown file view', { status: 400 });
+					// Forward only the representation. A view cannot set cookies, redirect or relax the sandbox.
+					if (
+						!(result instanceof Response) ||
+						result.status === 206 ||
+						(result.status >= 300 && result.status < 400)
+					)
+						return new Response('Invalid file view response', { status: 500 });
+					return new Response(result.body, {
+						status: result.status,
+						headers: {
+							'content-type':
+								result.headers.get('content-type') ??
+								'application/octet-stream',
+							'cache-control': 'private, no-store',
+							'referrer-policy': 'no-referrer',
+							'x-content-type-options': 'nosniff',
+							'content-security-policy':
+								"sandbox; frame-ancestors 'self'; default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src 'self'; base-uri 'none'",
+						},
+					});
+				} catch (cause) {
+					fileLog.error(new Error('Could not render file', { cause }));
+					return new Response('Could not render file', { status: 500 });
+				}
+			}
+			return new Response(file, {
+				headers: { ...headersFor(file.type), ...fileCache(found) },
+			});
 		}
 		if (!found.isDirectory()) return undefined;
 		// Relative links resolve only under the slash.
@@ -97,4 +141,19 @@ export async function showFile(
 		// Malformed, or not there.
 		return undefined;
 	}
+}
+
+// A weak validator for private revalidation across identity and gzip.
+// Never usable as proof of approval or as a strong If-Range validator.
+export function fileCache(file: {
+	size: number;
+	mtimeMs: number;
+	ctimeMs: number;
+	ino: number;
+}) {
+	return {
+		'cache-control': 'private, no-cache',
+		'content-length': String(file.size),
+		etag: `W/"${file.ino}-${file.size}-${file.mtimeMs}-${file.ctimeMs}"`,
+	};
 }

@@ -5,58 +5,59 @@ description: Design, write, and maintain skills and agent instructions. Use when
 
 # Skills and instructions
 
-Develop a skill or instruction through [dialectic](../dialectic/SKILL.md).
+Give agents knowledge, judgment and capabilities they would otherwise lack. Trust them to make decisions they can reliably make from the request and available context.
 
-## Intent · “What should the agent do for me?”
+Preserve the user's personal taste and ways of working. Explain the reasoning behind their preferences so agents can exercise similar judgment in unfamiliar situations.
 
-Start with one or two sentences in a block quote: “You want an agent to ___
-when ___.” Name the work, the moment it comes up, and the outcome the user
-wants, not the steps to get there. That purpose is what the skill most
-needs to carry, because a fresh agent can’t guess it.
+## Developing a skill
 
-When revising an existing skill or instruction, also say what isn’t
-working: what agents do now that the user doesn’t want.
+Use [dialectic](../dialectic/SKILL.md) to work through unsettled decisions. Start from what's already established.
 
-## Vision · “How would a good agent handle a real request?”
+**Intent.** Identify what the user wants a future agent to accomplish, when the need arises, and what the agent would struggle to do independently. For an existing skill, understand the behavior the user wants to change.
 
-Show a realistic request and how you’d want an agent to handle it: what it
-would notice, what it would decide, and what the user would receive. Let
-the user judge the example before writing any guidance.
+**Vision.** Show a realistic request and how a good agent would handle it. Make the important decisions visible. Let the user recognize, correct or develop the behavior they want.
 
-Then propose the outline: the sections in order, one line each for what
-that section helps the agent do, and which existing wording goes there.
-Ask whether each existing section needs to be there at all. Reordering,
-cutting, or merging is cheap here and expensive once sections are written,
-so settle the outline before writing any.
+**Articulation.** Find the words that would lead a future agent to exercise that judgment. For substantial changes, settle the shape of the guidance before refining individual passages. Show wording in context and preserve expressions the user has chosen.
 
-## Articulation · “What words lead an agent there?”
+A single exchange can settle all three. Apply exact edits and approved wording directly.
 
-Write the skill section by section, at the user’s pace. For each section,
-show the current wording beside the proposal, and say in a line what it
-would help an agent do. Before replacing a substantial passage, ask which
-phrases the user wants to keep. When a change affects how the skill fits
-together, read the whole skill and show enough of it to judge the fit. Save
-each section once the user says it’s right.
+## Composition
 
-A passage earns its place by changing what an agent does. Keep what an
-agent would get wrong or never find alone: the user’s rules, facts it
-can’t see, traps, and the intent behind the work. Leave out what a capable
-agent already does. If you can’t tell what a passage would lead an agent to
-do, try it on a realistic request.
+Build small, well-designed pieces of expertise that agents can combine independently. Keep guidance together when it serves the same purpose.
 
-For an exact edit, or wording that’s already settled, make the change
-directly and say what you saved.
+For example, delegation and independent review are separate capabilities. An agent can consult Claude without requesting a review, and obtain an independent review from any available agent. Claude-specific commands belong in a reference within delegation.
 
-## When you save
+This is leaf-like composition. The more capable the composer becomes, the more valuable good primitives become.
 
-Save a skill at `.agents/skills/<name>/SKILL.md`, with `name` and
-`description` in its frontmatter. Start the description with what the skill
-does, then a sentence beginning “Use when” that names the requests that
-should select it. Personal guidance goes in the tracked dotfiles
-repository.
+## Discovery
 
-A `CLAUDE.md` only imports its sibling with `@AGENTS.md`. Never create one
-without that sibling.
+Choose recognizable names and preserve useful shared vocabulary. Read neighboring skill descriptions side by side. Describe what each skill contributes and when it becomes useful.
 
-When instructions conflict, repeat each other, or skills overlap, read
-[composition diagnostics](references/composition-audit.md).
+A request may benefit from several skills or none at all.
+
+## Progressive disclosure
+
+Organize knowledge around the decisions it improves.
+
+- **Standing instructions** apply across tasks.
+- **Skills** teach independently useful expertise.
+- **References** provide specialized knowledge as needed.
+- **Links between skills** introduce complementary expertise when it becomes relevant.
+
+Let the expertise determine the form. A philosophy, a worked example and a precise sequence of commands each have their place.
+
+Follow the [file and naming conventions](references/saving.md) when saving a skill.
+
+## Evaluation and maintenance
+
+Consider what an agent would lose without a passage and what its presence might lead the agent to misunderstand.
+
+When guidance leads an agent astray, see whether removing or narrowing it would solve the problem before adding another rule.
+
+Test changes against the motivating request and a nearby case that warrants a different response. Distinguish predicted improvements from observed ones. [Inspect how the skills fit together](references/composition-audit.md) when their guidance overlaps or conflicts.
+
+Skills change often. When the user loves how something is said, or hesitates to let a passage go, offer to keep it as a page of their own writing. The skill can then be rewritten freely.
+
+Learn from excellent outcomes as well as mistakes. Reconsider existing guidance as agents improve, circumstances change and personal preferences evolve.
+
+Bring meaningful discoveries to the user and propose the smallest useful change. Always obtain their approval before changing a skill.

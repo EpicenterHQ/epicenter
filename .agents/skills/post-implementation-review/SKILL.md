@@ -1,6 +1,6 @@
 ---
 name: post-implementation-review
-description: Review the combined result of an implementation and act on what building it taught you. Use when finishing substantial implementation or refactoring, reviewing changes across callers or public APIs, or when asked for a second pass or final sweep. Independent review belongs to adversarial-review.
+description: "Inspect the cumulative result of work already performed and act on what implementation taught you. Use when finishing substantial changes, checking integration across callers, or doing your own final sweep for correctness and missed work."
 metadata:
   author: epicenter
   version: '2.0'
@@ -42,7 +42,7 @@ behavior it must preserve. Then continue this review on the combined result.
 Use [rethink](../rethink/SKILL.md) when the review reopens an ownership,
 lifecycle, API, or package-boundary decision. Bring choices that would change
 the agreed outcome or guarantees back to the user. Run the final sweep
-yourself. Use [adversarial-review](../adversarial-review/SKILL.md) for requested
+yourself. Use [independent-review](../independent-review/SKILL.md) for requested
 independent judgment.
 
 ## Verify and report

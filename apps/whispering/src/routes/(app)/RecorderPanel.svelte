@@ -8,9 +8,11 @@
 	its row, below the card.
 -->
 <script lang="ts">
+	import { recordingCommands } from '#lib/actions.ts';
 	import { Shortcut, Button, Spinner } from '@epicenter/ui';
 	import SquareIcon from '@lucide/svelte/icons/square';
 	import studioMicrophone from '#lib/assets/studio-microphone.png';
+	import { commands } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { loudness } from '#lib/loudness.ts';
 	import Elapsed from '../Elapsed.svelte';
@@ -18,8 +20,8 @@
 	import VoiceWave from './VoiceWave.svelte';
 
 	const dictation = getDictation();
-	const { perform } = dictation;
 	const microphone = $derived(dictation.microphone());
+	const recorder = $derived(recordingCommands(microphone, commands.microphonePress));
 	const shortcut = $derived(dictation.shortcut());
 	const busy = $derived(microphone.kind === 'opening' || microphone.kind === 'closing');
 	const live = $derived(microphone.kind === 'listening');
@@ -27,7 +29,7 @@
 </script>
 
 <section
-	class="relative overflow-hidden rounded-xl bg-card text-card-foreground shadow-xs ring-1 ring-foreground/10"
+	class="card relative overflow-hidden"
 	aria-label="Recorder"
 >
 	<!-- The light behind the microphone: blue at rest, red and as bright as the voice while recording. -->
@@ -46,15 +48,17 @@
 			active={live}
 			class={live ? 'text-destructive' : 'text-foreground/20'}
 		>
-			<button
-				type="button"
-				class="flex size-28 shrink-0 items-center justify-center rounded-full transition-transform hover:brightness-110 active:scale-95 disabled:opacity-60 motion-reduce:transition-none"
-				aria-label={live ? 'Stop recording' : 'Start recording'}
-				disabled={busy}
-				onclick={() => perform('toggle-recording')}
-			>
-				<img src={studioMicrophone} alt="" class="size-24 drop-shadow-lg" />
-			</button>
+			{#key microphone.kind === 'listening' ? microphone.id : microphone.kind}
+				<button
+					type="button"
+					class="flex size-28 shrink-0 items-center justify-center rounded-full transition-transform hover:brightness-110 active:scale-95 disabled:opacity-60 motion-reduce:transition-none"
+					aria-label={live ? 'Stop recording' : 'Start recording'}
+					disabled={busy}
+					onclick={recorder.stop?.run ?? recorder.start?.run}
+				>
+					<img src={studioMicrophone} alt="" class="size-24 drop-shadow-lg" />
+				</button>
+			{/key}
 		</VoiceWave>
 
 		<div class="flex min-h-16 flex-col items-center gap-1.5" role="status">
@@ -100,12 +104,14 @@
 		</div>
 
 		{#if microphone.kind === 'listening'}
-			<Button variant="outline"
-				onclick={() => perform('toggle-recording')}
-			>
-				<SquareIcon class="fill-destructive text-destructive" />
-				Stop
-			</Button>
+			{#key microphone.id}
+				<Button variant="outline"
+					command={recorder.stop}
+				>
+					<SquareIcon class="fill-destructive text-destructive" />
+					Stop
+				</Button>
+			{/key}
 		{/if}
 	</div>
 

@@ -7,12 +7,12 @@
 //! answers with one line, and the connection closes:
 //!
 //! ```txt
-//! in    {"action":"stop-recording"}
+//! in    {"action":"stop"}
 //! out   {"answer":{"data":{"recording":false,"id":null},"error":null}}
 //! ```
 //!
-//! A caller that leaves early changes nothing: what it asked for runs to
-//! its end, and the answer goes nowhere. One that sends no line within a
+//! A disconnected dictate caller cancels its open microphone. Ordinary
+//! presses run to completion even on disconnect. A caller sending no line within a
 //! few seconds is closed unanswered.
 //!
 //! The socket is `run/a.sock` in the app's data directory, bound when the
@@ -60,10 +60,10 @@ fn data_dir(identifier: &str) -> Option<PathBuf> {
 
 /// The actions that press the microphone, by the name a caller gives.
 const PRESSES: [(&str, Press); 4] = [
-    ("start-recording", Press::Start),
-    ("stop-recording", Press::Stop),
-    ("toggle-recording", Press::Toggle),
-    ("cancel-recording", Press::Cancel),
+    ("start", Press::Start),
+    ("stop", Press::Stop),
+    ("toggle", Press::Toggle),
+    ("cancel", Press::Cancel),
 ];
 
 /// The error of a call that never began: the command exits 2 on its name.
@@ -71,8 +71,7 @@ fn not_started(message: String) -> Value {
     json!({ "name": "NotStarted", "message": message })
 }
 
-async fn answer_call(engine: &Engine, line: &str) -> String {
-    let answered = run(engine, line).await;
+fn answer_call(answered: Result<Value, Value>) -> String {
     let (data, error) = match answered {
         Ok(data) => (data, Value::Null),
         Err(error) => (Value::Null, error),
@@ -80,7 +79,12 @@ async fn answer_call(engine: &Engine, line: &str) -> String {
     json!({ "answer": { "data": data, "error": error } }).to_string()
 }
 
-async fn run(engine: &Engine, line: &str) -> Result<Value, Value> {
+#[cfg(unix)]
+async fn run(
+    engine: &Engine,
+    line: &str,
+    stream: &mut (impl tokio::io::AsyncRead + Unpin),
+) -> Result<Value, Value> {
     #[derive(serde::Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Call {
@@ -95,19 +99,49 @@ async fn run(engine: &Engine, line: &str) -> Result<Value, Value> {
         .flatten()
     else {
         return Err(not_started(
-            r#"A call is one line of JSON like {"action":"toggle-recording"}"#.to_string(),
+            r#"A call is one line of JSON like {"action":"toggle"}"#.to_string(),
         ));
     };
+    if action == "dictate" {
+        use tokio::io::AsyncReadExt;
+        // Keep the connection open in both directions until the answer.
+        let mut byte = [0u8; 1];
+        let result = tokio::select! {
+            answer = dictate(engine) => Some(answer),
+            _ = stream.read(&mut byte) => None,
+        };
+        // The receiver has dropped before the microphone checks for cancellation.
+        return result.unwrap_or_else(|| {
+            engine.caller_left();
+            Err(not_started("Dictation caller left.".into()))
+        });
+    }
     if let Some((_, press)) = PRESSES.iter().find(|(name, _)| *name == action) {
-        let pressed = engine.press(*press).await;
+        let pressed = engine.command(*press).await;
         return pressed
             .map(|pressed| json!(pressed))
             .map_err(|failure| json!(failure));
     }
     let names = PRESSES.map(|(name, _)| name).join(", ");
     Err(not_started(format!(
-        "Whispering has no action {action:?}. Choose from {names}."
+        "Whispering has no action {action:?}. Choose from {names}, dictate."
     )))
+}
+
+#[cfg(unix)]
+async fn dictate(engine: &Engine) -> Result<Value, Value> {
+    let (reply, text) = tokio::sync::oneshot::channel();
+    let started = engine
+        .dictate(reply)
+        .await
+        .map_err(|failure| json!(failure))?;
+    if !started.recording {
+        return Err(not_started("The microphone is busy.".into()));
+    }
+    text.await
+        .unwrap_or_else(|_| Err("Dictation ended without a transcript.".into()))
+        .map(Value::String)
+        .map_err(|message| json!({"name": "NoTranscript", "message": message}))
 }
 
 /// Take calls for the microphone on the app's socket for as long as the app runs.
@@ -169,7 +203,7 @@ fn listen(path: PathBuf, engine: Engine) -> Result<(), String> {
 }
 
 /// One call: read the caller's line, and write the line that answers it.
-/// A caller that left is found out only at the end, as a write that fails.
+/// A dictate connection also owns the lifetime of its microphone.
 #[cfg(unix)]
 async fn serve(stream: tokio::net::UnixStream, engine: Engine) {
     use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
@@ -183,7 +217,7 @@ async fn serve(stream: tokio::net::UnixStream, engine: Engine) {
     if !matches!(whole, Ok(Ok(_))) || line.pop() != Some('\n') {
         return;
     }
-    let answer = answer_call(&engine, &line).await;
+    let answer = answer_call(run(&engine, &line, &mut stream).await);
     let _ = stream.write_all(format!("{answer}\n").as_bytes()).await;
     let _ = stream.shutdown().await;
 }
@@ -280,6 +314,164 @@ mod tests {
         json!({ "data": { "recording": recording, "id": id }, "error": null })
     }
 
+    #[test]
+    fn dictate_returns_its_own_final_text_without_clipboard_delivery() {
+        let mut app = app();
+        let hands = app.working();
+        std::fs::write(
+            app.world.dir.path().join("dictionary.txt"),
+            "b4 -> before\n",
+        )
+        .unwrap();
+        let caller = app.calling("{\"action\":\"dictate\"}\n");
+        let Microphone::Listening { id, .. } = app
+            .world
+            .until(|state| matches!(state, Microphone::Listening { .. }))
+        else {
+            unreachable!()
+        };
+        assert_eq!(app.call("dictate")["error"]["name"], "NotStarted");
+        assert_eq!(app.call("stop"), data(false, &json!(id)));
+        let response = answer(caller);
+        let expected = "remind me to send the invoice before friday";
+        assert_eq!(response, json!({"data":expected,"error":null}));
+        assert_eq!(hands.steps(), [format!("transcribe {id}")]);
+        let (note, text) = app.note(&id).unwrap();
+        assert_eq!(text, expected);
+        assert!(matches!(note,Recording::Transcribed { original: Some(raw), .. } if raw == SAID));
+    }
+
+    #[test]
+    fn stop_before_the_end_signal_keeps_partial_text_out_of_the_pipe() {
+        let mut app = app();
+        let hands = app.working();
+        let caller = app.calling("{\"action\":\"dictate\"}\n");
+        app.world
+            .until(|state| matches!(state, Microphone::Listening { .. }));
+        *app.world.hands.ended_on_stop.lock().unwrap() =
+            Some(tauri_plugin_epicenter_recorder::EndedReason::DeviceDisconnected);
+        let stopped = app.call("stop");
+        let id = stopped["data"]["id"].as_str().unwrap();
+        let result = answer(caller);
+        assert!(result["data"].is_null());
+        assert_eq!(result["error"]["name"], "NoTranscript");
+        assert_eq!(app.note(id).unwrap().1, SAID);
+        assert_eq!(hands.steps(), [format!("transcribe {id}")]);
+    }
+
+    #[test]
+    fn dictate_cancel_and_silence_have_no_output() {
+        let mut app = app();
+        let hands = app.working();
+        let caller = app.calling("{\"action\":\"dictate\"}\n");
+        app.world
+            .until(|state| matches!(state, Microphone::Listening { .. }));
+        app.call("cancel");
+        let cancelled = answer(caller);
+        assert!(cancelled["data"].is_null() && cancelled["error"].is_object());
+        assert!(app.world.files().is_empty());
+
+        let caller = app.calling("{\"action\":\"dictate\"}\n");
+        let Microphone::Listening { id, .. } = app
+            .world
+            .until(|state| matches!(state, Microphone::Listening { .. }))
+        else {
+            unreachable!()
+        };
+        hands.hear(&id, || Ok(String::new()));
+        app.call("stop");
+        let silent = answer(caller);
+        assert!(silent["data"].is_null());
+        assert_eq!(silent["error"]["message"], "No speech detected.");
+        assert_eq!(hands.steps(), [format!("transcribe {id}")]);
+    }
+
+    #[test]
+    fn a_disconnected_dictate_caller_cancels_only_its_own_microphone() {
+        let app = app();
+        let caller = app.calling("{\"action\":\"dictate\"}\n");
+        app.world
+            .until(|state| matches!(state, Microphone::Listening { .. }));
+        drop(caller);
+        app.world.until(|state| *state == IDLE);
+        assert!(app.world.files().is_empty());
+        let next = app.call("start")["data"]["id"].clone();
+        assert_eq!(app.call("dictate")["error"]["name"], "NotStarted");
+        app.world.engine.caller_left();
+        assert_eq!(app.call("stop"), data(false, &next));
+    }
+
+    #[test]
+    fn a_command_cannot_claim_to_stop_a_microphone_still_opening() {
+        let app = app();
+        let open = app.world.hands.opening.shut();
+        let caller = app.calling("{\"action\":\"dictate\"}\n");
+        app.world.until(|s| *s == Microphone::Opening);
+        for (command, _) in PRESSES {
+            assert_eq!(app.call(command)["error"]["name"], "NotStarted");
+        }
+        drop(open);
+        app.world
+            .until(|s| matches!(s, Microphone::Listening { .. }));
+        assert_eq!(app.call("cancel"), data(false, &Value::Null));
+        assert!(answer(caller)["data"].is_null());
+    }
+
+    #[test]
+    fn disconnect_while_opening_leaves_no_live_recording() {
+        let app = app();
+        let open = app.world.hands.opening.shut();
+        let caller = app.calling("{\"action\":\"dictate\"}\n");
+        // Wait until the fake device holds the recording, before it answers open.
+        eventually(|| {
+            app.world
+                .files()
+                .iter()
+                .any(|f| f.ends_with(".recording.webm"))
+        });
+        drop(caller);
+        app.world
+            .until(|state| matches!(state, Microphone::Idle { .. }));
+        drop(open);
+        eventually(|| app.world.hands.log().iter().any(|entry| entry == "close"));
+        eventually(|| app.world.files().is_empty());
+    }
+
+    #[test]
+    fn two_waiting_commands_cannot_swap_transcripts() {
+        let mut app = app();
+        let hands = app.working();
+        let record = || {
+            let caller = app.calling("{\"action\":\"dictate\"}\n");
+            let Microphone::Listening { id, .. } = app
+                .world
+                .until(|state| matches!(state, Microphone::Listening { .. }))
+            else {
+                unreachable!()
+            };
+            (caller, id)
+        };
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let held = std::sync::Mutex::new(held);
+        let (first, id) = record();
+        hands.hear(&id, move || {
+            let _ = held.lock().unwrap().recv_timeout(SOON);
+            Ok("first".into())
+        });
+        app.call("stop");
+        eventually(|| hands.steps() == [format!("transcribe {id}")]);
+        let (second, next) = record();
+        hands.hear(&next, || Ok("second".into()));
+        app.call("stop");
+        drop(release);
+        assert_eq!(answer(second)["data"], "second");
+        assert_eq!(answer(first)["data"], "first");
+        assert_eq!(
+            hands.steps(),
+            [format!("transcribe {id}"), format!("transcribe {next}")]
+        );
+    }
+
     /// Every press from idle, and again while it records: whether it
     /// records now, and the id of the recording the call started or kept.
     #[test]
@@ -292,7 +484,7 @@ mod tests {
             assert_eq!(idle, data(starts, &id), "{action} when idle");
             assert_eq!(id.is_string(), starts, "{action} when idle");
             if !starts {
-                id = app.call("start-recording")["data"]["id"].clone();
+                id = app.call("start")["data"]["id"].clone();
             }
 
             let expected = match press {
@@ -325,7 +517,7 @@ mod tests {
             "ended": null
         });
         assert_eq!(
-            app.call("toggle-recording"),
+            app.call("toggle"),
             json!({ "data": null, "error": failure })
         );
         // The windows read it on the microphone, idle again.
@@ -353,8 +545,8 @@ mod tests {
             .output_paste = true;
         *hands.delivers.lock().unwrap() = Some(Ok(Delivered::Pasted));
 
-        let id = app.call("toggle-recording")["data"]["id"].clone();
-        assert_eq!(app.call("toggle-recording"), data(false, &id));
+        let id = app.call("toggle")["data"]["id"].clone();
+        assert_eq!(app.call("toggle"), data(false, &id));
 
         let id = id.as_str().unwrap().to_string();
         let pasted = Recording::Pasted {
@@ -381,11 +573,11 @@ mod tests {
         let (release, held) = std::sync::mpsc::channel::<()>();
         let held = std::sync::Mutex::new(held);
         let record = |text: &'static str| {
-            let id = app.call("toggle-recording")["data"]["id"].clone();
+            let id = app.call("toggle")["data"]["id"].clone();
             let id = id.as_str().unwrap().to_string();
             (id, move || Ok(text.to_string()))
         };
-        let stop = |id: &str| assert_eq!(app.call("toggle-recording"), data(false, &json!(id)));
+        let stop = |id: &str| assert_eq!(app.call("toggle"), data(false, &json!(id)));
         let (first, long) = record("the long one");
         hands.hear(&first, move || {
             let _ = held.lock().unwrap().recv();
@@ -423,10 +615,10 @@ mod tests {
             "",
             "copy-latest",
             r#"{"action":"transcribe-file","input":{"path":"/tmp/a.webm"}}"#,
-            r#"{"action":"start-recording","input":{}}"#,
+            r#"{"action":"start","input":{}}"#,
             "[]",
-            r#"["start-recording"]"#,
-            r#"{"action":"stop-recording","action":"start-recording"}"#,
+            r#"["start"]"#,
+            r#"{"action":"stop","action":"start"}"#,
             r#"{"action":"transcribe-file"}"#,
             "null",
             "{\"input\":{}}",
@@ -441,8 +633,24 @@ mod tests {
         let message = unknown["error"]["message"].as_str().unwrap();
         for (name, _) in PRESSES {
             assert!(message.contains(name), "{message}");
+            let removed = app.call(&format!("{name}-recording"));
+            assert_eq!(removed["error"]["name"], "NotStarted");
         }
+        assert!(message.contains("dictate"));
         assert_eq!(app.world.engine.read(), IDLE);
+    }
+
+    #[test]
+    fn help_lists_the_five_commands_the_socket_accepts() {
+        let names = crate::cli::HELP
+            .lines()
+            .filter_map(|line| line.strip_prefix("  ")?.split_whitespace().next())
+            .filter(|name| !name.starts_with('-'))
+            .collect::<Vec<_>>();
+        assert_eq!(names, ["start", "stop", "toggle", "cancel", "dictate"]);
+        for (name, _) in PRESSES {
+            assert!(names.contains(&name));
+        }
     }
 
     #[test]
@@ -466,9 +674,7 @@ mod tests {
         listen(stale.clone(), app.world.engine.clone()).unwrap();
         let mut caller = Caller::connect(&stale).unwrap();
         caller.set_read_timeout(Some(SOON)).unwrap();
-        caller
-            .write_all(b"{\"action\":\"stop-recording\"}\n")
-            .unwrap();
+        caller.write_all(b"{\"action\":\"stop\"}\n").unwrap();
         assert_eq!(answer(caller), data(false, &Value::Null));
     }
 
@@ -480,7 +686,7 @@ mod tests {
         let second = listen(app.path.clone(), app.world.engine.clone());
         assert!(second.is_err_and(|why| why.contains("another Whispering")));
         assert!(app.path.exists());
-        assert_eq!(app.call("stop-recording"), data(false, &Value::Null));
+        assert_eq!(app.call("stop"), data(false, &Value::Null));
     }
 
     #[test]
@@ -499,7 +705,7 @@ mod tests {
     #[test]
     fn a_caller_that_closes_its_writing_side_is_still_answered() {
         let app = app();
-        let caller = app.calling("{\"action\":\"stop-recording\"}\n");
+        let caller = app.calling("{\"action\":\"stop\"}\n");
         caller.shutdown(std::net::Shutdown::Write).unwrap();
         assert_eq!(answer(caller), data(false, &Value::Null));
     }
@@ -508,7 +714,7 @@ mod tests {
     fn a_caller_that_leaves_changes_nothing() {
         let app = app();
         let open = app.world.hands.opening.shut();
-        let caller = app.calling("{\"action\":\"start-recording\"}\n");
+        let caller = app.calling("{\"action\":\"start\"}\n");
         app.world
             .until(|microphone| *microphone == Microphone::Opening);
         drop(caller);
@@ -516,7 +722,7 @@ mod tests {
         // The recording it asked for starts all the same.
         app.world
             .until(|microphone| matches!(microphone, Microphone::Listening { .. }));
-        assert!(app.call("stop-recording")["data"]["id"].is_string());
+        assert!(app.call("stop")["data"]["id"].is_string());
     }
 
     #[test]

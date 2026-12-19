@@ -39,7 +39,7 @@ export const HOME_HEADER = 'x-epicenter-home';
 export type ConsoleEntry = Pick<Action, 'readOnly'> &
 	Pick<
 		NonNullable<Action['console']>,
-		'title' | 'detail' | 'developer' | 'confirm'
+		'title' | 'detail' | 'addressOnly' | 'confirm'
 	> & {
 		shared?: string;
 	};
@@ -183,10 +183,12 @@ export async function postAction(
 	body: string | FormData,
 	{
 		headers,
+		redirect,
 		onUpdate,
 		signal,
 	}: {
 		headers?: Record<string, string>;
+		redirect?: RequestInit['redirect'];
 		onUpdate?: (value: unknown) => unknown;
 		/** Abandons the call: serve's `signal` for it aborts, and the call answers Unreachable. */
 		signal?: AbortSignal;
@@ -197,6 +199,7 @@ export async function postAction(
 		url,
 		{
 			method: 'POST',
+			redirect,
 			headers:
 				typeof body === 'string'
 					? { 'content-type': 'application/json', ...headers }

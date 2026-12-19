@@ -19,6 +19,7 @@ import {
 	writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { epicenterPaths } from './paths.js';
 
 /** What `run` returns, or `undefined` when it finds no file there. */
 function unlessMissing<T>(run: () => T) {
@@ -50,23 +51,17 @@ export function filesIn(folder: string) {
 /**
  * Make `home`'s `.epicenter/` ready: there, readable by its owner alone
  * (0700), with a `.gitignore` that keeps it out of Git whatever the root
- * `.gitignore` says, and with `tmp/` for writes in progress. Answers its path.
+ * `.gitignore` says, and with `tmp/` for writes in progress.
  */
 export function prepareEpicenter(home: string) {
-	const folder = join(home, '.epicenter');
-	mkdirSync(join(folder, 'tmp'), { recursive: true });
-	chmodSync(folder, 0o700);
-	const ignore = join(folder, '.gitignore');
+	const { root } = epicenterPaths(home);
+	const tmp = join(root, 'tmp');
+	mkdirSync(tmp, { recursive: true });
+	chmodSync(root, 0o700);
+	const ignore = join(root, '.gitignore');
 	if (!existsSync(ignore)) writeFileSync(ignore, '*\n');
-	return folder;
+	return { root, tmp };
 }
-
-/**
- * Where `epicenter build` puts `app`'s UI in `home`, and serve answers
- * `/apps/<app>/` from: `.epicenter/ui/<app>/`.
- */
-export const builtUi = (home: string, app: string) =>
-	join(home, '.epicenter', 'ui', app);
 
 /**
  * Replace the file at `path` all at once, making its folder, so a reader or a

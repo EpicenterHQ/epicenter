@@ -267,10 +267,11 @@ author's apps and do not ship here.
   and copies the text with no network, and keeps each recording as files in its own
   data directory ([what Whispering stores](../apps/whispering/README.md#what-it-stores)). It
   needs no Epicenter and no account.
-- **A voice reply from the phone.** You record a reply in an app's UI. Its
-  action hands the audio to a speech program installed on your computer, run
-  as a command with the file's path, and reads the text it prints. Handy does
-  this today. Whispering handles its own dictation independently.
+- **A voice reply from the phone.** You record in a chat on your phone.
+  The chat sends the clip to a transcription action on your home computer.
+  A Bun worker there can keep Parakeet loaded between replies and return
+  text to the chat. The chat decides what to save. Whispering can be
+  closed the whole time.
 
 ## The pieces
 

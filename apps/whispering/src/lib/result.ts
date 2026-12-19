@@ -57,6 +57,11 @@ export type Listed = Omit<Listed_Serialize, 'note'> & {
 	note: Recording | null;
 };
 
+/** A retry replaces both the edited text and any words saved before cleanup. */
+export function hasTranscript(item: Listed) {
+	return !!(item.text || item.note?.original);
+}
+
 export type Status = Recording['status'];
 
 /**
@@ -97,6 +102,7 @@ const STATUS: Record<Status, string> = {
 	cleaning: 'Cleaning up',
 	pasted: 'Pasted',
 	copied: 'Copied',
+	transcribed: 'Transcribed',
 	kept: 'Recording kept, no text',
 	failed: 'Could not transcribe',
 };

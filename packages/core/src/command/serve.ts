@@ -3,7 +3,7 @@
  *
  * ```txt
  * GET  /                        open the built-in interface at /apps/home.ui/
- * POST /                        MCP, one tool per eligible action
+ * POST /mcp or /                MCP, one tool per eligible action
  * GET  /actions/                every app, action, description and input schema
  * POST /actions/<app>/<action>  run one action; the body is JSON or multipart
  * GET  /apps/                  a launcher: a link to every app's UI, with its icon
@@ -20,8 +20,7 @@
  * is a 200 with that one line, a `NotStarted`; any other status means serve
  * did not take the call. An action runs to its end whether or not its
  * caller stays, and serve writes one line to stderr when it ends. Answers and
- * UIs are gzipped for a caller that accepts it; a file is sent byte
- * for byte.
+ * UIs and larger text files can be gzipped. Ranges stay byte exact.
  *
  * Serve has no sign-in: it listens only on 127.0.0.1, and another device
  * reaches it only through a proxy the owner runs on this computer, such as
@@ -64,11 +63,10 @@ import {
 	type Restart,
 	type ScheduleListing,
 } from '../call.js';
-import { builtUi, prepareEpicenter } from '../disk.js';
-import { legacyUploadSchema, type ObjectSchema } from '../field.js';
+import { prepareEpicenter } from '../disk.js';
 import { isName } from '../name.js';
-import { uploadOf } from '../upload.js';
-import { showFile } from './files.js';
+import { builtUi } from '../paths.js';
+import { fileCache, showFile } from './files.js';
 import type { Home } from './home.js';
 import { lockHome } from './home-lock.js';
 import { createMcp } from './mcp.js';
@@ -174,25 +172,8 @@ function streamCall(
 	return new Response(body, { headers: JSON_LINES });
 }
 
-// The 0.4 CLI recognizes single uploads by type: 'string'. Giving it an
-// object with the old marker would silently discard repeated --file arguments.
-function legacyInput(input: ObjectSchema): ObjectSchema {
-	const properties = Object.fromEntries(
-		Object.entries(input.properties).map(([name, field]) => {
-			const upload = uploadOf(field);
-			if (!upload) return [name, field];
-			return [name, legacyUploadSchema(upload, field)];
-		}),
-	);
-	return { ...input, properties };
-}
-
 /** Every app and action serve offers, as `GET /actions/` answers it. */
-function listingOf(
-	{ apps, problem }: Program,
-	startedAt: string,
-	legacy = false,
-): Listing {
+function listingOf({ apps, problem }: Program, startedAt: string): Listing {
 	return {
 		version: packageJson.version,
 		startedAt,
@@ -203,7 +184,7 @@ function listingOf(
 			actions: Object.entries(app.actions).map(([action, run]) => ({
 				name: action,
 				description: run.description,
-				input: legacy ? legacyInput(run.input) : run.input,
+				input: run.input,
 			})),
 		})),
 	};
@@ -263,7 +244,10 @@ async function sendUi(
 	const file = await uiFile(built, home, encoded);
 	if (file !== undefined)
 		return new Response(Bun.file(file), {
-			headers: { 'content-security-policy': policy },
+			headers: {
+				'content-security-policy': policy,
+				...fileCache(await Bun.file(file).stat()),
+			},
 		});
 	const unbuilt = await lstat(built).then(
 		() => false,
@@ -367,7 +351,7 @@ const escapeHtml = (text: string) =>
 			] ?? char,
 	);
 
-/** The launcher page: a link to every UI, in the order the program names them. */
+/** The launcher page: a link to every UI, alphabetically by display name. */
 function launcherPage(tiles: Tile[], agent: string) {
 	// iPad may send the Mac user agent. The media query checks for touch
 	// and hides the instructions when launched from the Home Screen.
@@ -376,6 +360,7 @@ function launcherPage(tiles: Tile[], agent: string) {
 		/Version\/\S+ .*Safari\//.test(agent) &&
 		!/CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo/.test(agent);
 	const items = tiles
+		.sort((a, b) => a.name.localeCompare(b.name) || a.app.localeCompare(b.app))
 		.map(({ app, name, icon }) => {
 			const picture =
 				icon === undefined
@@ -400,8 +385,9 @@ body { margin: 0; min-height: 100dvh; background: var(--bg); color: var(--fg);
   font: 15px/1.3 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   padding: max(24px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
     max(24px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
-h1 { font-size: 28px; margin: 8px 4px 24px; }
-details { display: none; margin: 0 4px 24px; max-width: 32rem; line-height: 1.5; }
+header { display: flex; align-items: center; justify-content: space-between; max-width: 720px; margin: 0 auto 20px; }
+h1 { font-size: 28px; margin: 0; }
+details { display: none; margin: 0 auto 24px; max-width: 720px; line-height: 1.5; }
 @media (display-mode: browser) and (any-pointer: coarse) { details { display: block; } }
 summary { cursor: pointer; font-weight: 600; padding: 10px 0; }
 details p { margin: 8px 0; }
@@ -409,7 +395,7 @@ ul { list-style: none; margin: 0 auto; padding: 0; max-width: 720px;
   display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 24px 12px; }
 a { display: flex; flex-direction: column; align-items: center; gap: 8px;
   color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
-h1 a { display: inline; }
+header a { padding: 12px; border-radius: 12px; background: var(--tile); font-weight: 600; }
 a:active .icon { transform: scale(.94); }
 .icon { width: 64px; height: 64px; border-radius: 22.5%; object-fit: cover;
   transition: transform .1s; }
@@ -420,7 +406,7 @@ a:active .icon { transform: scale(.94); }
 </style>
 </head>
 <body>
-<h1><a href="/apps/home.ui/">Epicenter</a></h1>
+<header><h1>Launcher</h1><a href="/apps/home.ui/">Home</a></header>
 ${
 	safari
 		? `<details>
@@ -479,18 +465,18 @@ function presentation(apps: Program['apps']) {
 	const first = new Map<object, string>();
 	for (const [app, { actions }] of Object.entries(apps)) {
 		for (const [action, { run }] of Object.entries(actions)) {
-			const options = run.console;
-			if (!options && !run.readOnly) continue;
 			const address = `${app}.${action}`;
-			if (options?.shared && !first.has(options)) first.set(options, address);
-			const { title, detail, developer, confirm } = options ?? {};
+			const shared = first.get(run);
+			if (!shared) first.set(run, address);
+			if (!shared && !run.console && !run.readOnly) continue;
+			const { title, detail, addressOnly, confirm } = run.console ?? {};
 			entries[address] = {
 				title,
 				detail,
-				developer,
+				addressOnly,
 				readOnly: run.readOnly,
 				confirm,
-				shared: options && first.get(options),
+				shared,
 			};
 		}
 	}
@@ -531,11 +517,9 @@ async function homePage(
 	}
 	if (path.startsWith('folders/') && path.endsWith('/'))
 		return (
-			(await showFile(
-				folder,
-				'/files/' + path.slice('folders/'.length),
-				true,
-			)) ?? notFound()
+			(await showFile(folder, '/files/' + path.slice('folders/'.length), {
+				directoryOnly: true,
+			})) ?? notFound()
 		);
 	if (path.startsWith('data/')) {
 		// A navigation or embedded resource must not trigger a collection read.
@@ -570,112 +554,34 @@ async function homePage(
 	});
 }
 
-/**
- * Every route for `program`, read from the path, with the listing and the
- * MCP tools made once. An app or action name is `[a-z0-9-]`, which no
- * percent-encoding spells, so only a file's path is decoded.
- */
-function createRoute(
-	program: Program,
-	folder: string,
-	startedAt: string,
-	listSchedules?: () => ScheduleListing[] | undefined,
-) {
-	const listing = listingOf(program, startedAt);
-	const mcp = createMcp(program, listing.version);
-	return async (request: Request) => {
-		const { method } = request;
-		const { pathname, searchParams } = new URL(request.url);
-		if (pathname === '/') {
-			if (method === 'POST') return mcp(request);
-			// A GET from an MCP client asks for a stream. We only offer POST.
-			const accept = request.headers.get('accept') ?? '';
-			if (
-				(method === 'GET' || method === 'HEAD') &&
-				accept.includes('text/html') &&
-				!accept.includes('text/event-stream')
-			)
-				return new Response(null, {
-					status: 302,
-					headers: { location: '/apps/home.ui/', vary: 'accept' },
-				});
-			return methodNotAllowed('POST');
-		}
-		if (pathname.startsWith('/apps/home.ui/')) {
-			if (method !== 'GET' && method !== 'HEAD')
-				return methodNotAllowed('GET, HEAD');
-			return homePage(
-				request,
-				folder,
-				program,
-				listing,
-				pathname.slice('/apps/home.ui/'.length),
-			);
-		}
+type ListSchedules = () => ScheduleListing[] | undefined;
+
+/** The listing and action calls share the same registered actions. */
+function serveActions({
+	program,
+	listing,
+	listSchedules,
+}: {
+	program: Program;
+	listing: Listing;
+	listSchedules?: ListSchedules;
+}) {
+	return (request: Request, { pathname }: URL) => {
 		if (pathname === '/actions/') {
-			if (method !== 'GET' && method !== 'HEAD')
+			if (request.method !== 'GET' && request.method !== 'HEAD')
 				return methodNotAllowed('GET, HEAD');
 			const schedules = listSchedules?.();
-			const catalog =
-				request.headers.has(HOME_HEADER) &&
-				searchParams.get('schema') !== 'upload'
-					? listingOf(program, startedAt, true)
-					: listing;
 			return Response.json(
-				schedules?.length ? { ...catalog, schedules } : catalog,
-				{
-					headers: { 'cache-control': 'no-store' },
-				},
+				schedules?.length ? { ...listing, schedules } : listing,
+				{ headers: { 'cache-control': 'no-store' } },
 			);
 		}
-		const [first, app, action, ...rest] = pathname.slice(1).split('/');
-		if (pathname === '/apps')
-			return new Response(null, {
-				status: 308,
-				headers: { location: '/apps/' },
-			});
-		if (first === 'apps' && app !== undefined) {
-			if (method !== 'GET' && method !== 'HEAD')
-				return methodNotAllowed('GET, HEAD');
-			// No app's name holds a dot, so the launcher's manifest meets none.
-			if (
-				action === undefined &&
-				(app === '' || app === 'manifest.webmanifest')
-			)
-				return sendLauncher(
-					program.apps,
-					folder,
-					app === '' ? 'page' : 'manifest',
-					request.headers.get('user-agent') ?? '',
-				);
-			const ui =
-				isName(app) && Object.hasOwn(program.apps, app)
-					? program.apps[app]?.ui
-					: undefined;
-			// Only an app that names a page is trusted with one, built or not.
-			if (ui === undefined) return notFound();
-			// A UI's URLs are relative, so they resolve only under the slash.
-			if (action === undefined)
-				return new Response(null, {
-					status: 308,
-					headers: { location: `/apps/${app}/` },
-				});
-			const file = pathname.slice(`/apps/${app}/`.length) || 'index.html';
-			return sendUi(
-				app,
-				folder,
-				file,
-				uiPolicy(request.headers.get('host') ?? '', app),
-			);
-		}
-		if (first === 'files') {
-			if (method !== 'GET' && method !== 'HEAD')
-				return methodNotAllowed('GET, HEAD');
-			return (await showFile(folder, pathname)) ?? notFound();
-		}
-		if (first !== 'actions' || app === undefined) return notFound();
-		if (method !== 'POST') return methodNotAllowed('POST');
-		if (rest.length || !isName(app) || !isName(action))
+		if (request.method !== 'POST') return methodNotAllowed('POST');
+		// A name cannot contain a percent escape. Only file paths are decoded.
+		const [app, action, extra] = pathname
+			.slice('/actions/'.length)
+			.split('/', 3);
+		if (extra !== undefined || !isName(app) || !isName(action))
 			return streamCall(async () =>
 				ActionError.NotStarted({
 					message: `${pathname} is not an action's address: /actions/<app>/<action>`,
@@ -694,23 +600,162 @@ function createRoute(
 	};
 }
 
+/** The built-in home, the launcher and each app's own build. */
+function serveApps({
+	program,
+	folder,
+	listing,
+}: {
+	program: Program;
+	folder: string;
+	listing: Listing;
+}) {
+	return (request: Request, { pathname }: URL) => {
+		if (pathname === '/apps')
+			return new Response(null, {
+				status: 308,
+				headers: { location: '/apps/' },
+			});
+		if (request.method !== 'GET' && request.method !== 'HEAD')
+			return methodNotAllowed('GET, HEAD');
+		if (pathname.startsWith('/apps/home.ui/'))
+			return homePage(
+				request,
+				folder,
+				program,
+				listing,
+				pathname.slice('/apps/home.ui/'.length),
+			);
+		if (pathname === '/apps/' || pathname === '/apps/manifest.webmanifest')
+			return sendLauncher(
+				program.apps,
+				folder,
+				pathname === '/apps/' ? 'page' : 'manifest',
+				request.headers.get('user-agent') ?? '',
+			);
+
+		const [app, path] = pathname.slice('/apps/'.length).split('/', 2);
+		// Only an app that names a page is trusted with one, built or not.
+		if (
+			!isName(app) ||
+			!Object.hasOwn(program.apps, app) ||
+			program.apps[app]?.ui === undefined
+		)
+			return notFound();
+		// A UI's URLs are relative, so they resolve only under the slash.
+		if (path === undefined)
+			return new Response(null, {
+				status: 308,
+				headers: { location: `/apps/${app}/` },
+			});
+		const file = pathname.slice(`/apps/${app}/`.length) || 'index.html';
+		return sendUi(
+			app,
+			folder,
+			file,
+			uiPolicy(request.headers.get('host') ?? '', app),
+		);
+	};
+}
+
+function serveFiles({
+	folder,
+	render,
+}: {
+	folder: string;
+	render: Program['view'];
+}) {
+	return async (request: Request, { pathname, searchParams }: URL) => {
+		if (request.method !== 'GET' && request.method !== 'HEAD')
+			return methodNotAllowed('GET, HEAD');
+		const name = searchParams.get('view');
+		return (
+			(await showFile(folder, pathname, {
+				view: name === null ? undefined : { name, request },
+				render,
+			})) ?? notFound()
+		);
+	};
+}
+
+/** Build the handlers once per program, sharing one listing with the home UI. */
+function createRoute(
+	program: Program,
+	folder: string,
+	startedAt: string,
+	listSchedules?: ListSchedules,
+) {
+	const listing = listingOf(program, startedAt);
+	const mcp = createMcp(program, listing.version);
+	const actions = serveActions({ program, listing, listSchedules });
+	const apps = serveApps({ program, folder, listing });
+	const files = serveFiles({ folder, render: program.view });
+
+	return (request: Request, url: URL) => {
+		const { pathname } = url;
+		if (pathname === '/' || pathname === '/mcp') {
+			if (request.method === 'POST') return mcp(request);
+			// A GET from an MCP client asks for a stream. We only offer POST.
+			const accept = request.headers.get('accept') ?? '';
+			if (
+				pathname === '/' &&
+				(request.method === 'GET' || request.method === 'HEAD') &&
+				accept.includes('text/html') &&
+				!accept.includes('text/event-stream')
+			)
+				return new Response(null, {
+					status: 302,
+					headers: { location: '/apps/home.ui/', vary: 'accept' },
+				});
+			return methodNotAllowed('POST');
+		}
+		if (pathname.startsWith('/actions/')) return actions(request, url);
+		// Keep diagnostics and the separate restart route available for recovery.
+		if (program.problem !== undefined) return notFound();
+		if (pathname === '/apps' || pathname.startsWith('/apps/'))
+			return apps(request, url);
+		if (pathname === '/files' || pathname.startsWith('/files/'))
+			return files(request, url);
+		return notFound();
+	};
+}
+
 const COMPRESSIBLE =
 	/^(?:text\/|image\/svg|application\/(?:json|javascript|manifest\+json|x-ndjson))/;
 
 /**
  * `response` gzipped when the caller accepts it. Each write is flushed, so an
  * action's update reaches its caller as it is sent rather than with the answer.
- * Files stay exact, since a media player asks for byte ranges.
+ * Revalidate before streaming. Ranges always use the original bytes.
  */
-function gzipped(request: Request, response: Response) {
+function gzipped(request: Request, { pathname }: URL, response: Response) {
+	const headersIn = response.headers;
+	const tag = headersIn.get('etag');
+	const compress =
+		/^\/(?:actions|apps|files)\//.test(pathname) &&
+		response.ok &&
+		response.body !== null &&
+		(tag === null || Number(headersIn.get('content-length')) >= 1024) &&
+		COMPRESSIBLE.test(headersIn.get('content-type') ?? '');
+	if (compress) headersIn.append('vary', 'accept-encoding');
 	if (
-		!/^\/(?:actions|apps)\//.test(new URL(request.url).pathname) ||
-		!response.ok ||
-		response.body === null ||
-		!COMPRESSIBLE.test(response.headers.get('content-type') ?? '')
-	)
-		return response;
-	response.headers.append('vary', 'accept-encoding');
+		tag &&
+		response.status === 200 &&
+		(request.method === 'GET' || request.method === 'HEAD') &&
+		request.headers
+			.get('if-none-match')
+			?.split(',')
+			.some(
+				(value) =>
+					value.trim() === '*' ||
+					value.trim().replace(/^W\//, '') === tag.slice(2),
+			)
+	) {
+		const headers = new Headers(headersIn);
+		headers.delete('content-length');
+		return new Response(null, { status: 304, headers });
+	}
+	if (!compress || !response.body) return response;
 	if (
 		request.method === 'HEAD' ||
 		request.headers.has('range') ||
@@ -775,7 +820,7 @@ export function createHandler(
 		listSchedules,
 		restart,
 	}: {
-		listSchedules?: () => ScheduleListing[] | undefined;
+		listSchedules?: ListSchedules;
 		/** Answers `POST /serve/restart`; without it there is no such route. */
 		restart?: (request: Request) => Promise<Restart>;
 	} = {},
@@ -787,7 +832,8 @@ export function createHandler(
 	return async (request: Request) => {
 		const refused = guard(request, home);
 		if (refused) return sandboxed(refused);
-		if (restart && new URL(request.url).pathname === '/serve/restart')
+		const url = new URL(request.url);
+		if (restart && url.pathname === '/serve/restart')
 			return sandboxed(
 				request.method === 'POST'
 					? Response.json(await restart(request), {
@@ -795,7 +841,8 @@ export function createHandler(
 						})
 					: methodNotAllowed('POST'),
 			);
-		return sandboxed(gzipped(request, await (await route)(request)));
+		const respond = await route;
+		return sandboxed(gzipped(request, url, await respond(request, url)));
 	};
 }
 
@@ -833,7 +880,7 @@ function sandboxed(response: Response) {
  * app down at once. It asks nothing of running work, which a power cut
  * would stop the same way.
  */
-export async function serveHome(home: Home, host = false): Promise<Answer> {
+export async function serveHome(home: Home): Promise<Answer> {
 	const { error: unmoved } = trySync({
 		try: () => process.chdir(home.folder),
 		catch: (cause) =>
@@ -843,7 +890,7 @@ export async function serveHome(home: Home, host = false): Promise<Answer> {
 	});
 	if (unmoved !== null) return Err(unmoved);
 	// Before any app runs, so its private files land in a private folder.
-	const { data: state, error: unprepared } = trySync({
+	const { data: paths, error: unprepared } = trySync({
 		try: () => prepareEpicenter(home.folder),
 		catch: (cause) =>
 			ActionError.NotStarted({
@@ -851,7 +898,7 @@ export async function serveHome(home: Home, host = false): Promise<Answer> {
 			}),
 	});
 	if (unprepared !== null) return Err(unprepared);
-	const { data: lock, error: locked } = lockHome(state);
+	const { data: lock, error: locked } = lockHome(paths.root);
 	if (locked !== null) return Err(locked);
 	const loading = Promise.withResolvers<Program>();
 	let schedules: ReturnType<typeof startSchedules>;
@@ -957,10 +1004,7 @@ export async function serveHome(home: Home, host = false): Promise<Answer> {
 	process.once('SIGINT', stop);
 	process.once('SIGTERM', stop);
 	try {
-		const program = await Promise.race([
-			loadProgram(home, host),
-			stopping.promise,
-		]);
+		const program = await Promise.race([loadProgram(home), stopping.promise]);
 		if (program) {
 			// A program that finishes loading while serve stops to restart runs no schedule.
 			if (!replacing) schedules = startSchedules(program);

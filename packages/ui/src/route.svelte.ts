@@ -7,9 +7,10 @@
  * A press on such a link changes the screen inside the press itself, because an iPhone raises its
  * keyboard only for a focus made during a tap: a new note's box can then take focus as it appears.
  */
+
+import { flushSync } from 'svelte';
 import { activate, type Command } from './commands.js';
 import { defaultKeyboard } from './keyboard.js';
-import { flushSync } from 'svelte';
 import {
 	type AppHref,
 	type HashHref,

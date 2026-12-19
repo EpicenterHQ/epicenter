@@ -20,14 +20,22 @@ export const getField = () => getContext<FieldContext | undefined>(KEY);
 /** The visible Field label owns the name and id. Preserve the control's extra help and validation. */
 export function fieldAttributes(
 	field: FieldContext | undefined,
-	props: Pick<import('svelte/elements').AriaAttributes, 'aria-invalid' | 'aria-describedby' | 'aria-labelledby'>,
+	props: Pick<
+		import('svelte/elements').AriaAttributes,
+		'aria-invalid' | 'aria-describedby' | 'aria-labelledby'
+	>,
 ) {
 	if (!field) return {};
 	const control = field.control;
 	return {
 		id: control.id,
-		'aria-labelledby': [field.labelId, props['aria-labelledby']].filter(Boolean).join(' '),
-		'aria-describedby': [control['aria-describedby'], props['aria-describedby']].filter(Boolean).join(' ') || undefined,
+		'aria-labelledby': [field.labelId, props['aria-labelledby']]
+			.filter(Boolean)
+			.join(' '),
+		'aria-describedby':
+			[control['aria-describedby'], props['aria-describedby']]
+				.filter(Boolean)
+				.join(' ') || undefined,
 		'aria-invalid': control['aria-invalid'] ?? props['aria-invalid'],
 	};
 }

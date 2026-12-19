@@ -7,24 +7,24 @@ type Destination = {
 	description?: string;
 	address?: string;
 	detail?: string;
-	developer?: boolean;
 	app?: string;
 };
-export type AppLink = Destination & {
+type AppLink = Destination & {
 	group: 'Apps' | 'Action lists';
 	app: string;
 	icon?: string;
-	actionCount: number;
 };
 export type Link =
 	| AppLink
 	| ConsoleAction
 	| (Destination & {
-			group: 'Collections' | 'Files' | 'Records' | 'Views';
-	  });
+			group: 'Collections';
+			collection: Catalog['collections'][number];
+	  })
+	| (Destination & { group: 'Files' | 'Records' | 'Views' });
 
 // Always call the chosen address. Only discovery and interrupted runs
-// group aliases under the first mount's identity.
+// group aliases under the first address’s identity.
 export function resolveAction(
 	app: string,
 	action: ActionListing,
@@ -49,7 +49,6 @@ export type ConsoleAction = ReturnType<typeof resolveAction>;
 export const views = [
 	{ id: '#/apps', title: 'Apps' },
 	{ id: '#/data', title: 'Data' },
-	{ id: '#/actions', title: 'Actions' },
 	{ id: '#/files', title: 'Files' },
 ] as const;
 
@@ -61,6 +60,9 @@ export function catalogLinks(home: Catalog): Link[] {
 
 	for (const app of home.apps) {
 		const tile = tiles.get(app.name);
+		const actions = app.actions.map((action) =>
+			resolveAction(app.name, action, home.presentation),
+		);
 		const path = `#/actions/${app.name}`;
 		links.push({
 			id: tile ? `/apps/${app.name}/` : path,
@@ -68,17 +70,16 @@ export function catalogLinks(home: Catalog): Link[] {
 			title: tile?.name ?? app.name,
 			app: app.name,
 			description: app.description,
-			actionCount: app.actions.length,
 			icon: tile?.icon,
 		});
-		for (const action of app.actions)
-			links.push(resolveAction(app.name, action, home.presentation));
+		links.push(...actions);
 	}
 	for (const collection of home.collections) {
 		links.push({
 			id: `#/data/${collection.name}`,
 			title: collection.name,
 			group: 'Collections',
+			collection,
 			description: collection.description,
 		});
 	}
@@ -91,10 +92,54 @@ export function catalogLinks(home: Catalog): Link[] {
 	);
 }
 
-export type Match = Link & { related?: boolean; folded?: boolean };
+export function isApp(link: Link): link is AppLink {
+	return link.group === 'Apps' || link.group === 'Action lists';
+}
 
-export function discover(links: readonly Link[], query: string): Match[] {
-	const onlyActions = query.trimStart().startsWith('>');
+// The UI kit already decoded each segment. An encoded slash inside a
+// record ID is one segment, while an extra path segment is a different URL.
+export function resolvePage(
+	links: readonly Link[],
+	view: string,
+	parts: readonly string[],
+) {
+	const [name, id] = parts;
+	if (view === 'files') return { directory: 'files' as const };
+	if (!parts.length && (view === 'apps' || view === 'data'))
+		return { directory: view } as const;
+	if (view === 'actions') {
+		for (const link of links) {
+			if (link.app !== name) continue;
+			if (parts.length === 1 && isApp(link))
+				return { directory: 'actions' as const, scope: link };
+			if (parts.length === 2 && link.group === 'Actions' && link.name === id)
+				return { action: link };
+		}
+		return {
+			problem: parts.length === 1 ? 'App unavailable.' : 'Action unavailable.',
+		};
+	}
+	if (view === 'data') {
+		for (const link of links) {
+			if (link.group !== 'Collections' || link.collection.name !== name)
+				continue;
+			if (parts.length > 2 || id === '')
+				return { problem: 'This record is unavailable.' };
+			return { collection: link.collection, selected: id };
+		}
+		return { problem: 'Collection unavailable.' };
+	}
+	return { problem: 'Page unavailable.' };
+}
+
+export type Match = Link & { related?: boolean };
+
+export function discover(
+	links: readonly Link[],
+	query: string,
+	within?: { app: string },
+): Match[] {
+	const onlyActions = !!within || query.trimStart().startsWith('>');
 	const term = query.trim().replace(/^>/, '').trim().toLowerCase();
 	const words = term.split(/\s+/);
 	// The app filter must never return another app whose name ends the same way.
@@ -104,7 +149,13 @@ export function discover(links: readonly Link[], query: string): Match[] {
 	for (const link of links) {
 		const action = link.group === 'Actions';
 		if (onlyActions && !action) continue;
+		if (within && within.app !== link.app) continue;
 		if (action && scope && scope !== link.app) continue;
+		if (action && term === link.address) {
+			direct.unshift(link);
+			continue;
+		}
+		if (action && link.addressOnly) continue;
 		if (
 			!term &&
 			!onlyActions &&
@@ -117,25 +168,28 @@ export function discover(links: readonly Link[], query: string): Match[] {
 		const name =
 			`${link.title} ${link.address ?? ''} ${link.app ?? ''} ${link.detail ?? ''}`.toLowerCase();
 		if (words.every((word) => name.includes(word))) {
-			const browsing = !term || term === link.app || term === `${link.app}.`;
-			direct.push(
-				link.developer && browsing ? { ...link, folded: true } : link,
-			);
+			direct.push(link);
 		} else if (term.length >= 3 && !term.includes('.') && link.description) {
 			const text = `${name} ${link.description.toLowerCase()}`;
 			if (words.every((word) => text.includes(word)))
 				related.push({ ...link, related: true });
 		}
 	}
-	// Match first so typing an app name or a full address retains that route.
-	// For an unqualified search prefer the first mount over its aliases.
+	// Prefer a direct match over a description. For equally good matches,
+	// show the first address if it is in this directory.
 	const matches = [...direct, ...related];
-	const present = new Set(matches.map((item) => item.address));
-	const seen = new Set<string>();
-	return matches.filter((item) => {
-		if (item.group !== 'Actions' || item.identity === item.address) return true;
-		if (present.has(item.identity) || seen.has(item.identity)) return false;
-		seen.add(item.identity);
-		return true;
-	});
+	const best = new Map<string, Match>();
+	for (const item of matches) {
+		if (item.group !== 'Actions') continue;
+		const previous = best.get(item.identity);
+		if (previous?.address === term) continue;
+		if (
+			!previous ||
+			(previous.related === item.related && item.address === item.identity)
+		)
+			best.set(item.identity, item);
+	}
+	return matches.filter(
+		(item) => item.group !== 'Actions' || best.get(item.identity) === item,
+	);
 }

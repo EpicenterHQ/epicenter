@@ -9,31 +9,37 @@ tagged `@epicenter/core@<version>` at the commit it was packed from.
 
 **Changes you must make**
 
-If you used the development console, replace the top-level `review` option
-on `defineAction` with `console.confirm`. Supply a final button `label`,
-a `warning` when the inputs alone do not show the consequences, and
-`danger: true` for a destructive button. For example, use
-`console: { confirm: { label: 'Discard reply', danger: true } }`.
-The console reports a received response without inferring delivery.
-Keep `readOnly: true` on repeatable lookups.
+Plain `epicenter serve` runs **every declared schedule**. Stop any extra
+servers before upgrading. Remove `--host` from startup, check and build commands.
+Replace entry functions and `Runtime` with a default export of
+`defineEpicenter({ apps, schedules })`. Remove `readInstallation`, `Installation`
+and the `installation` option. Package markers and `.epicenter/installation.json`
+do not control jobs. Review any `inactiveSchedules` before moving them into
+`schedules`. Verify the next run for every expected job after starting serve.
 
-Import `query` and `mutation` from `@epicenter/core/browser`. Replace
-`action.query(input)` with `query(action, input)` and `action.mutation`
-with `mutation(action)`. Pass the action itself to components that used
-to accept its query method. Direct calls and cache keys stay the same.
+A program that fails to load keeps diagnostics and restart available while
+refusing file and UI requests.
 
-Move `mcp: false` from fields to the action to exclude it from MCP.
-Uploads are omitted automatically. For a separate media type, migrate
-JSON callers to `{ "audio": { "bytes": "YQ==", "type": "audio/webm" } }`
-and read `audio.type`. Remove the old hint once callers have moved.
-Declare uploads only at the top level of an action. Use `field.files`
-for a list. Scheduled inputs take encoded bytes, never a live Blob.
+**Added**
 
-Upgrade the CLI and home together. A listing now marks uploads with
-`x-epicenter-upload: { maxBytes }`. Single uploads use an object and
-named lists add an optional `type` to each entry. Multipart requests
-and bare base64 strings still work. To require a nonempty list, pass
-`min: 1` to `field.files`.
+Register action groups with `actions` and browser entry points with `apps`
+independently in `defineEpicenter`. This is a breaking change.
+The `actions` map is required. Reserve `apps` for HTML entry points.
+The returned home names its assembled entries `registrations`.
+Unknown top-level options now fail at load. MCP clients can post to
+`/mcp` or keep using `/`.
+
+Use `--stdin <field>` to supply one string field from standard input.
+The CLI rejects blank or invalid UTF-8 before calling the action.
+
+Put `--url <origin>` before a command to list apps, inspect actions or
+call a running home from another computer without a local `epicenter.ts`.
+
+Use `epicenterPaths(import.meta.dir).root` for the private directory and
+`.app(name)` for an app's local state. Resolving a path creates no files.
+
+Homes can supply a `view` callback or `view: views({ article })` for links like
+`/files/notes.md?view=article`. Plain links still serve the original file.
 
 ## 0.4.0 (2026-12-13)
 

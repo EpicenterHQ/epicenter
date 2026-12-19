@@ -4,7 +4,9 @@ function presence() {
 	let count = 0;
 	let shown = $state(false);
 	return {
-		get shown() { return shown; },
+		get shown() {
+			return shown;
+		},
 		claim() {
 			count++;
 			shown = true;
@@ -69,10 +71,14 @@ export function createCursor(options: {
 	});
 
 	return {
-		get visited() { return visited; },
+		get visited() {
+			return visited;
+		},
 		/** The cursor wins, then the current row, then all items until one takes focus. */
 		item(value: () => string | undefined, isCurrent?: () => boolean) {
-			const active = $derived(options.cursor !== undefined && value() === options.cursor);
+			const active = $derived(
+				options.cursor !== undefined && value() === options.cursor,
+			);
 			$effect(() => {
 				if (active) return mountedCursor.claim();
 			});
@@ -82,13 +88,19 @@ export function createCursor(options: {
 				});
 			}
 			return {
-				get active() { return active; },
+				get active() {
+					return active;
+				},
 				get tabindex() {
-					return active || (!mountedCursor.shown && (isCurrent?.() || !current.shown)) ? 0 : -1;
+					return active ||
+						(!mountedCursor.shown && (isCurrent?.() || !current.shown))
+						? 0
+						: -1;
 				},
 				place() {
 					const next = value();
-					if (next !== undefined && next !== options.cursor) options.cursor = next;
+					if (next !== undefined && next !== options.cursor)
+						options.cursor = next;
 				},
 			};
 		},

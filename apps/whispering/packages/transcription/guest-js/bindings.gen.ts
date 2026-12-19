@@ -70,7 +70,7 @@ export type ModelInfo = {
 	 */
 	sizeBytes: number | null,
 	supportsLanguage: boolean,
-	recommended: boolean,
+	streaming: boolean,
 	downloaded: boolean,
 };
 

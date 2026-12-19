@@ -31,6 +31,8 @@ export const commands = {
 	 *  was.
 	 */
 	recordingTranscribe: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_transcribe", { id }, options)),
+	/**  Select the recording's transcript or audio in the system file manager. */
+	recordingReveal: (id: string, hasTranscript: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_reveal", { id, hasTranscript }, options)),
 	/**  Delete the recording `id`, note and audio. */
 	recordingDelete: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_delete", { id }, options)),
 	/**
@@ -64,7 +66,7 @@ export const commands = {
 	 *  Show the pill's window at the bottom centre of the screen with the
 	 *  pointer, or hide it. It never takes focus from the app in front.
 	 */
-	pillShow: (shown: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("pill_show", { shown }, options)),
+	pillShow: (shown: boolean, expanded: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("pill_show", { shown, expanded }, options)),
 	/**
 	 *  Bring the main window forward and pass it the pill's route when given.
 	 *  The window follows the route, so one that is no path here is dropped.
@@ -80,12 +82,12 @@ export const commands = {
 	/**  The microphone now. Every change after is the event `microphone`. */
 	microphoneRead: (options?: InvokeOptions) => __TAURI_INVOKE<Microphone_Serialize>("microphone_read", undefined, options),
 	/**
-	 *  Press the microphone (`Engine::press`): start, stop, toggle or cancel.
+	 *  Start recording, or stop or cancel the recording shown in the window.
 	 *  Answers with the recording's id once it is listening or idle, or at once
 	 *  for a press ignored while it opens or closes. An error is a press that
 	 *  left no recording handed over.
 	 */
-	microphonePress: (press: Press, options?: InvokeOptions) => typedError<Pressed_Serialize, NotRecorded_Serialize>(__TAURI_INVOKE("microphone_press", { press }, options)),
+	microphonePress: (press: WindowPress, options?: InvokeOptions) => typedError<Pressed_Serialize, NotRecorded_Serialize>(__TAURI_INVOKE("microphone_press", { press }, options)),
 	/**
 	 *  Open the place a person allows the microphone once it was refused:
 	 *  macOS asks only once, so after a no the switch in System Settings is
@@ -103,9 +105,11 @@ export const commands = {
 /* Constants */
 export const DEFAULT_CLEANUP_PROMPT = "Clean up this dictated text so it reads the way the speaker meant it. Do not add to it, summarize it or answer it.\n\n- Fix punctuation, capitals and words the speech model got wrong.\n- Remove filler words (um, uh, you know) and false starts.\n- When the speaker corrects themselves (\"actually\", \"no wait\", \"scratch that\", \"I mean\"), keep only the correction.\n- Write numbers, times and dates the way they are usually written (\"2:30\", \"the 12th\").\n- Keep the speaker's own words and tone.\n" as const;
 
-export const DEFAULT_SETTINGS = {"cleanup.baseUrl":"","cleanup.enabled":false,"cleanup.model":"","microphone":null,"output.paste":false,"output.pauseMedia":false,"output.sounds":false,"recordings.keepDays":null,"shortcut.toggle":"CommandOrControl+Shift+Semicolon","transcription.language":"","transcription.local.model":"handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf","transcription.provider":"local","transcription.server.baseUrl":"","transcription.server.model":""} as const;
+export const DEFAULT_SETTINGS = {"cleanup.baseUrl":"","cleanup.enabled":false,"cleanup.model":"","microphone":null,"output.paste":false,"output.pauseMedia":false,"output.sounds":false,"recordings.keepDays":null,"shortcut.toggle":"CommandOrControl+Shift+Semicolon","transcription.language":"","transcription.livePreview":true,"transcription.local.model":"parakeet-unified-en-0.6b-q8_0","transcription.provider":"local","transcription.server.baseUrl":"","transcription.server.model":""} as const;
 
 export const HEARD = 0.0005 as const;
+
+export const LIVE_PREVIEW = "live-preview" as const;
 
 export const MAIN_NAVIGATE = "main-navigate" as const;
 
@@ -171,6 +175,12 @@ export type Listed_Serialize = {
 	audio: boolean,
 };
 
+export type LivePreview = {
+	id: string,
+	committed: string,
+	tentative: string,
+};
+
 /**  The microphone. */
 export type Microphone = Microphone_Serialize | Microphone_Deserialize;
 
@@ -190,6 +200,8 @@ failure?: NotRecorded_Deserialize | null } |
 { kind: "opening" } |
 /**  Recording. */
 { kind: "listening";
+/**  The recording this window can stop or discard. */
+id: string;
 /**
  *  When the microphone opened, in milliseconds since 1970. It is
  *  typed as a whole number for the page, as is `level`: specta
@@ -219,6 +231,8 @@ failure: NotRecorded_Serialize | null } |
 { kind: "opening" } |
 /**  Recording. */
 { kind: "listening";
+/**  The recording this window can stop or discard. */
+id: string;
 /**
  *  When the microphone opened, in milliseconds since 1970. It is
  *  typed as a whole number for the page, as is `level`: specta
@@ -288,20 +302,6 @@ export type NotRecorded_Serialize = {
 	/**  Why the microphone ended the recording on its own, when it did. */
 	ended: Ended | null,
 };
-
-/**  What a window or the `whispering` command asks of the microphone. */
-export type Press =
-/**  Start recording; one under way goes on. */
-"start" |
-/**
- *  Stop and keep the recording under way. It never starts one, so a
- *  Stop that lands just after a recording ended does nothing.
- */
-"stop" |
-/**  Start recording, or stop and keep it. */
-"toggle" |
-/**  Stop and throw away what was recorded. */
-"cancel";
 
 /**
  *  What a press is answered: whether it records now, and the id of the
@@ -422,14 +422,18 @@ export type Recording_Deserialize =
 { status: "pasted"; durationMs: number;
 /**  The transcriber's own words, when the text is no longer those. */
 original?: string | null; problem?: Problem | null; reason?: string | null } |
+/**  A command requested this transcript without clipboard delivery. */
+{ status: "transcribed"; durationMs: number;
+/**  The transcriber's own words, when the text is no longer those. */
+original?: string | null; problem?: Problem | null; reason?: string | null } |
 /**  The text reached the clipboard. */
 { status: "copied"; durationMs: number;
 /**  The transcriber's own words, when the text is no longer those. */
 original?: string | null; problem?: Problem | null; reason?: string | null } |
 /**  The audio is kept and there was nothing to deliver, with no step broken. */
-{ status: "kept"; durationMs: number; problem: Problem; reason?: string | null } |
+{ status: "kept"; durationMs: number; original?: string | null; problem: Problem; reason?: string | null } |
 /**  A step failed, and the text did not reach the person. */
-{ status: "failed"; durationMs: number; problem: Problem; reason: string };
+{ status: "failed"; durationMs: number; original?: string | null; problem: Problem; reason: string };
 
 /**
  *  A note's front matter: what became of the recording, by `status`.
@@ -443,14 +447,18 @@ export type Recording_Serialize =
 { status: "pasted"; durationMs: number;
 /**  The transcriber's own words, when the text is no longer those. */
 original?: string; problem?: Problem; reason?: string } |
+/**  A command requested this transcript without clipboard delivery. */
+{ status: "transcribed"; durationMs: number;
+/**  The transcriber's own words, when the text is no longer those. */
+original?: string; problem?: Problem; reason?: string } |
 /**  The text reached the clipboard. */
 { status: "copied"; durationMs: number;
 /**  The transcriber's own words, when the text is no longer those. */
 original?: string; problem?: Problem; reason?: string } |
 /**  The audio is kept and there was nothing to deliver, with no step broken. */
-{ status: "kept"; durationMs: number; problem: Problem; reason?: string } |
+{ status: "kept"; durationMs: number; original?: string; problem: Problem; reason?: string } |
 /**  A step failed, and the text did not reach the person. */
-{ status: "failed"; durationMs: number; problem: Problem; reason: string };
+{ status: "failed"; durationMs: number; original?: string; problem: Problem; reason: string };
 
 /**  What `settings.json` holds, every key at its value or its default. */
 export type Settings = Settings_Serialize | Settings_Deserialize;
@@ -461,6 +469,8 @@ export type Settings_Deserialize = {
 	"transcription.provider": Provider,
 	/**  The model ID from the on-device model catalog. */
 	"transcription.local.model": string,
+	/**  Show words in the overlay while a compatible local model is recording. */
+	"transcription.livePreview": boolean,
 	/**  A two-letter language code. Leave blank to detect the language. */
 	"transcription.language": string,
 	/**  The address of the OpenAI-compatible transcription server. */
@@ -493,6 +503,8 @@ export type Settings_Serialize = {
 	"transcription.provider": Provider,
 	/**  The model ID from the on-device model catalog. */
 	"transcription.local.model": string,
+	/**  Show words in the overlay while a compatible local model is recording. */
+	"transcription.livePreview": boolean,
 	/**  A two-letter language code. Leave blank to detect the language. */
 	"transcription.language": string,
 	/**  The address of the OpenAI-compatible transcription server. */
@@ -555,6 +567,12 @@ export type TextFile =
 
 /**  What transcribes a recording: a model on this computer, or a server. */
 export type Transcriber = { kind: "local"; model: string } | { kind: "server"; baseUrl: string; model: string };
+
+/**
+ *  A window acts on the recording it displays. Only the CLI and global
+ *  shortcuts can address whatever happens to be recording when a press lands.
+ */
+export type WindowPress = { kind: "start" } | { kind: "stop"; id: string } | { kind: "cancel"; id: string };
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ data: T; error: null } | { data: null; error: E }> {

@@ -38,11 +38,17 @@ export const data = defineData(import.meta.dir, {
 });
 export type Data = typeof data;
 
-export default defineEpicenter({ data, apps: { writing: writing(data) } });
+const notes = writing(data);
+export default defineEpicenter({
+  data,
+  actions: { writing: notes },
+  mcp: ['writing.add'],
+});
 ```
 
 ```ts
 // apps/writing/index.ts
+import { Type } from 'typebox';
 import { defineAction, field, timeId } from '@epicenter/core';
 import type { Data } from '../../epicenter';
 
@@ -51,7 +57,7 @@ export function writing({ notes }: Data) {
     description: 'Save a thought, quote or link, named by the time',
     input: {
       body: field.text({ pattern: '\\S' }),
-      kind: field.select(['thought', 'quote', 'link'], { optional: true }),
+      kind: Type.Optional(field.select(['thought', 'quote', 'link'])),
     },
     run: ({ body, kind = 'thought' }) => notes.create(timeId(), { body, kind }),
   });
@@ -88,7 +94,6 @@ Visible folders are yours. `.epicenter/` is this computer's:
 
 ```txt
 .epicenter/
-  installation.json  optional local permission to run shared jobs
   apps/<app>/        an app's sign-ins, caches and other local state
   ui/<app>/          an app's built UI, which epicenter build writes
   tmp/               writes in progress
@@ -104,17 +109,22 @@ there. Check what the app stores and how to recover it first. Git can restore
 anything already committed, and `epicenter build` makes the UIs again.
 [Where edits count](../../docs/vision.md#where-edits-count)
 
-`epicenter.ts` is the only file that knows where the home is. It builds each
-path and hands an app exactly what it touches, so one file shows everything
-each app can reach on disk:
+Use `epicenterPaths(import.meta.dir)` in `epicenter.ts` to resolve absolute
+paths without reading or creating files. Pass each app the strings it uses.
 
 ```ts
-const home = import.meta.dir;
+import { defineEpicenter, epicenterPaths } from '@epicenter/core';
+
+const paths = epicenterPaths(import.meta.dir);
 
 export default defineEpicenter({
-  apps: { mail: mail(data, join(home, '.epicenter/apps/mail')) },
+  actions: { mail: mail(data, paths.app('mail')) },
 });
 ```
+
+`paths.root` is the absolute path to `.epicenter/`.
+`paths.app(name)` checks the same name rules as serve and works before
+the app is registered.
 
 An app reads and changes its files with Node and Bun. The library adds one
 call, because Node has no safe whole-file write:
@@ -149,19 +159,28 @@ or abandoned the call, the command stopped, or the connection dropped. An
 action that ignores it runs to the end. One that only streams, such as a
 feed of changes, returns when it aborts.
 
-An app is a function of what it uses, returning `{ description, actions }`
-and, when it has a UI, `ui`: its page, imported.
+Group functions under `actions` and register trusted HTML entry points
+under `apps`. A group can serve the CLI, MCP and schedules without a UI.
+A dashboard can call several groups without defining any actions of its own.
 
 ```ts
-import page from './ui/index.html';
+import dashboard from './dashboard/index.html';
 
-return { description: 'Notes for later writing', actions: { add }, ui: page };
+export default defineEpicenter({
+  actions: { writing: { add } },
+  apps: { today: dashboard },
+  mcp: ['writing.add'],
+});
 ```
+
+A name in both maps gives the action group a screen. A group can be a map of
+functions or `{ description, actions }` to give it a listing description. Use `actions: {}` for
+a home with only screens. The normalized `registrations` supply the typed browser client and server.
 
 Under Bun the import is an `HTMLBundle`, whose `index` is the page's path.
 The page is named `index.html`, and its folder is what
 [`epicenter build`](#build-a-ui) builds. Its name is its key in
-`defineEpicenter({ apps })`. Serve refuses an app or
+`defineEpicenter({ actions, apps })`. Serve refuses an app or
 action name that is not lowercase letters, digits and dashes, starting
 with a letter, since an MCP tool is `<app>_<action>`; the type refuses an
 app named `serve` or `build`, the command's own words. The browser reserves
@@ -170,14 +189,14 @@ schema that does not compile, such as a raw `pattern` that is not a regular
 expression; every call runs the check compiled then, so it cannot fail a
 call. An action whose `run` returns something other than a Result, data
 JSON cannot carry, or an error named `NotStarted`, `Threw` or `Unreachable`,
-which only Epicenter answers, answers `Threw`. Add `mcp: false` to an action an agent
-must not call through MCP, such as one that sends as you.
+which only Epicenter answers, answers `Threw`. Select tools with `mcp: ['writing.add']` in the home. Omit `mcp` for no tools.
+Leave actions such as sending as the owner out of the home’s MCP list.
 
 ### Binary input
 
 Declare a top-level action field such as `audio: field.blob({ maxBytes: 15 * 1024 * 1024 })`.
 The action receives a web `Blob` without a filename. For ordered files,
-declare `attachments: field.files({ maxItems: 4, maxBytes: 10 * 1024 * 1024, optional: true })`.
+declare `attachments: Type.Optional(field.files({ maxItems: 4, maxBytes: 10 * 1024 * 1024 }))`.
 Direct callers and pages pass a `File[]`. The action receives the names and
 contents in order, including duplicate names. Validate names before using
 them as paths. The byte budget covers the entire list. Use a direct call or mutation for uploads. Query keys cannot
@@ -193,16 +212,14 @@ remote callers. Check it in the action too if direct calls need that limit.
   Repeat `--file attachments PATH` for a file list. A pipe in a list
   gets the name `stdin`. Paths contribute only their basename. Use `./-`
   for a file named `-`.
-- JSON callers and schedules send `{"bytes":"YQ==","type":"audio/webm"}`
-  for a blob or `[{"name":"clip.txt","bytes":"YQ==","type":"text/plain"}]`
-  for files. Use padded base64. The optional media type travels with the
-  bytes and becomes `Blob.type` or `File.type`. Serve still accepts a bare
-  base64 string for a single blob. An empty list is valid unless you set
-  `min: 1` or another positive minimum.
-- MCP omits uploads. A required upload hides the whole tool. To keep other
-  inputs private to HTTP and the CLI, set `mcp: false` on the action.
-  The old field option fails at definition. Move a separate MIME hint into
-  the upload's `type` and update JSON callers before deleting the hint.
+- Send files over HTTP as multipart. JSON can omit optional uploads or
+  send an empty list. Encoded file contents are rejected before the action
+  runs. A scheduled action can take a saved record ID and read it at run time.
+- MCP omits optional uploads and rejects grants requiring uploads. Every
+  other input is available to the tool. For a smaller input, define a narrower
+  action. For example, pass a saved recording ID. Field-level `mcp: false`
+  and schemas carrying the old `x-epicenter-mcp` marker are rejected to
+  prevent a previously hidden input from becoming available by accident.
 - A file-only multipart request can use the field name directly, for example
   `curl -F audio=@clip.webm http://localhost:4747/actions/voice/transcribe`.
   Repeat a file-list field once per file. The browser client preserves type hints and mixed
@@ -225,26 +242,33 @@ in the repository README.
    optional free-text `body`; keep anything an action looks records up by,
    or sets, in a field.
 2. **Write `apps/<app>/index.ts`**: a function that takes the handles it
-   uses and returns `{ description, actions }`. Add it to
-   `defineEpicenter({ apps })` in `epicenter.ts`.
+   uses. Register its actions under `actions` in `epicenter.ts`. When it
+   has a screen, import its HTML entry point and name it in `apps`.
 3. **Check it**: `tsc --noEmit`, then `epicenter serve restart` (or
    `epicenter serve check` before serve is running). The restart checks only
    that the program loads, so a misspelled field passes it and fails the
    first call; the typecheck catches it first.
 
-Fields, each taking an options object that may hold `optional: true`:
+Fields are required unless wrapped in `Type.Optional()`.
 
 | Field | Holds | Options |
 | --- | --- | --- |
-| `field.text()` | a string | `pattern`, a regular expression |
-| `field.integer()`, `field.number()` | a number | `min`, `max` |
+| `field.text()` | a string | `pattern`, `minLength`, `maxLength` |
+| `field.integer()`, `field.number()` | a number | `minimum`, `maximum` |
 | `field.date()` | a day, `2026-12-10` | |
 | `field.datetime()` | a moment, as ISO text | |
 | `field.boolean()` | `true` or `false` | |
 | `field.select(['to-read', 'reading', 'finished'])` | one of the values | |
-| `field.list(field.text())` | a list of one field | `min` |
+| `field.list(field.text())` | a list of one field | `minItems`, `maxItems` |
 | `field.blob()` | binary upload (`Blob`) | `maxBytes` |
-| `field.files()` | ordered `File[]` uploads | `min`, `maxItems`, `maxBytes` |
+| `field.files()` | ordered `File[]` uploads | `minItems`, `maxItems`, `maxBytes` |
+
+The helpers return TypeBox schemas. Import `{ Type }` from `typebox`.
+Use `Type.Optional(field.date())` or `Type.Optional(existingField)` for a
+property the caller may omit.
+Use TypeBox directly for other constraints and nested structures.
+Replace legacy `min` and `max` with the keywords for the field's type above.
+An unsupported option stops the declaration from loading.
 
 A handle, such as `books`:
 
@@ -284,15 +308,17 @@ name a record ("finish Dune"), take the name and look it up, as above.
 ```txt
 epicenter                            every app in this home
 epicenter <app>                      what an app can do
-epicenter <app> <action> [<input>] [--file <field> <path>]   run an action
-epicenter serve [--host]             run locally, optionally hosting shared work
+epicenter <app> <action> [<input>]   run an action with an optional JSON object
+  [--stdin <field>]                  read a string from stdin
+  [--file <field> <path>]            add a file, or use - for stdin
+epicenter serve                      run all apps and schedules on loopback
 epicenter serve restart              ask the running serve to check its code and restart
-epicenter serve check [--host]       validate the chosen startup mode without running jobs
-epicenter build [--host] [<app>]     build every app's UI, or one app's, with Vite
+epicenter serve check                validate the program without running jobs
+epicenter build [<app>]              build every app's UI, or one app's, with Vite
 ```
 
-`epicenter serve` works from any folder in the home, like every other
-command: it moves to the home's folder, imports `epicenter.ts` once, and
+Run local commands from any folder in the home. `epicenter serve`
+moves to the home's folder, imports `epicenter.ts` once, and
 listens on 127.0.0.1, port 4747 by default. To use another port, put
 `--port 5180` before the command on both the server and the client. The
 folder check still prevents a command from acting on a different home. It reads no `.env`. A variable
@@ -300,6 +326,55 @@ from the shell or a service job still arrives in `process.env`; a home keeps
 its secrets where it chooses, such as a file under `.epicenter/` that its
 own code reads. Every other command asks serve and runs no app code, except
 `serve check` and `build`.
+
+### Call a home from another computer
+
+Install the CLI on the client and use the same trusted HTTPS origin you
+open in your browser. The client needs no copy of the home or its apps.
+
+```sh
+STUDIO=https://studio.example.ts.net:4747
+epicenter --url "$STUDIO"
+epicenter --url "$STUDIO" reading
+epicenter --url "$STUDIO" reading list
+```
+
+Put `--url` first on each call. The address selects the destination even
+inside another home. Use an origin with an optional port and no credentials,
+path, query or fragment. The CLI refuses redirects and permits plain HTTP
+only for loopback testing. Files passed with `--file` come from the client.
+The private network still controls access to the entire home. Check the
+address before sending data. If a reply is lost, check the home before
+repeating a write.
+
+`--port`, `serve` (including `check` and `restart`) and `build` stay local.
+
+### Pass text to an action
+
+If your home has a `capture add` action with a string field named `text`,
+you can send it a thought without putting the words in a process argument.
+
+```bash
+printf '%s' 'Ask Sam about the essay' | epicenter capture add --stdin text
+epicenter --url "$STUDIO" capture add '{"at":"2026-12-17"}' --stdin text < thought.md
+```
+
+Put the optional JSON object first. Use `--stdin` once for a declared
+string field. You can also pass named files with `--file`. Only one field
+can read stdin. The CLI preserves whitespace and line breaks. It exits 2
+before calling the action on empty or blank input, invalid UTF-8, a read
+error or more than 16 MiB. The action’s own limits still apply.
+
+A pipe ends the same way whether the producer succeeded or failed after
+writing some bytes. Even `set -o pipefail` can only report that failure
+after the pipeline runs. For writes, wait for the producer to succeed first.
+This shell example drops trailing newlines. The
+[Whispering example](../../apps/whispering/README.md#send-one-dictation-to-capture-on-another-computer)
+preserves them with Bun.
+
+```bash
+text=$(whispering dictate) && printf '%s' "$text" | epicenter --url "$STUDIO" capture add --stdin text
+```
 
 ### Restart it after changing code
 
@@ -343,38 +418,44 @@ flags itself; a home with no `.env` loses nothing by forgetting.
 
 Visit [your home](http://127.0.0.1:4747/) while `epicenter serve` runs.
 Core ships this interface. It works before you build an app's own UI.
-The sidebar holds four views. On a phone, tap the menu to open it.
+The sidebar holds three views. On a phone, tap the menu to open it.
 
 - **Apps** lists every app. Open a built page by its name or use the
   terminal button beside it to browse its actions. Until a page is
   built, or if the app has no page, its name opens the action list.
 - **Data** reads collections you choose to share. Pass `data` from
-  `defineData` to `defineEpicenter({ apps, data })`, or a selection such as
+  `defineData` to `defineEpicenter({ actions, apps, data })`, or a selection such as
   `data: { books: data.books }`. Each collection supplies a description,
   fields and a read-only `list()` returning one Result per record. To show
   live records, supply a reader of the live store. Opening a collection
   loads its whole list. Use Refresh to see changes. Star a collection to
   pin it to the sidebar. Favorites stay in this browser. When storage is
   unavailable they last for the open tab.
-- **Actions** shows what an app can do. Type `>` for all actions or
-  `> tasks.` for one app. Expand **Developer actions** for maintenance
-  commands, or search for them directly by title or address.
-  To label a command, pass `console: { title: 'Add task' }` to `defineAction`.
-  Add `detail` to distinguish providers or `developer: true` for maintenance.
-  When multiple apps share the very same action, set `shared: true` to
-  show it once in global results. Choose an action, fill in the
-  required fields and check the optional ones you want to send. Use JSON
-  for nested values. Ordinary edits need no extra options. Set
-  `readOnly: true` on a lookup you can safely repeat. To show the inputs
-  before running, set `console: { confirm: { label: 'Publish' } }` on the
-  action. Include a `warning` when the fields alone cannot show what will
-  happen. Add `danger: true` for destructive buttons.
-  Cancel returns to the draft. **Stop waiting** closes the connection.
-  The action may still finish. If the outcome is unknown, check what
-  happened in the app or with another action. **I checked the
-  outcome** enables Run again without submitting anything.
+  Relative Markdown file links in a record open under `/files/` from
+  the record’s folder. The rest of the body stays plain text.
 - **Files** browses the same tree as `/files/`. An export can lag behind
   the live record. Opening a file goes to its read-only address.
+
+To label a command, pass `console: { title: 'Add task' }` to `defineAction`.
+Add `detail` to distinguish providers. Use `console: { addressOnly: true }`
+for a protocol such as `notes.sync`. Its full address and direct link still
+work. This affects discovery only. Multiple registrations of the same action
+appear once in global results. Choose an action, fill in the
+required fields and check the optional ones you want to send. Use JSON
+for nested values. Ordinary edits need no extra options. Set
+`readOnly: true` only on a lookup you can safely repeat. The console trusts
+that declaration when deciding whether to warn after an interruption.
+To show the inputs
+before running, set `console: { confirm: { label: 'Publish' } }` on the
+action. Include a `warning` when the fields alone cannot show what will
+happen. Add `danger: true` for destructive buttons.
+Cancel returns to the draft. **Stop waiting** closes the connection.
+The action may still finish. If the outcome is unknown, check what
+happened in the app or with another action. **I checked the
+outcome** enables Run again without submitting anything.
+
+Text answers keep their line breaks. When a response has a string
+`text` field, expand **Full response** to see all its fields as JSON.
 
 **Quick Open** (⌘K or Ctrl+K) opens a search dialog over the page. Search by
 name or description. Matches in the current folder or open collection come
@@ -393,8 +474,9 @@ request at a time and never retries it automatically.
 | `POST /actions/<app>/<action>` | JSON lines: `{"update": ...}` for each update, then `{"answer": {data, error}}` |
 | `GET /apps/` | a launcher: every app with a UI, by its manifest's name and icon |
 | `GET /apps/<app>/<file>` | the app's UI as `epicenter build` last built it, from `.epicenter/ui/<app>/` |
+| `GET /files/<path>?view=<name>` | optional named file view |
 | `GET /files/<path>` | a file in the home as it is, with range requests for video and audio, or a folder's list |
-| `POST /` | MCP, one tool per eligible action, named `<app>_<action>` |
+| `POST /mcp` or `POST /` | MCP, one tool per selected action, named `<app>_<action>` |
 | `GET /actions/` | every app, action, description and input schema, and `startedAt`, when this serve started |
 | `POST /serve/restart` | `{ "restarting": true }`, then serve restarts; or `{ "restarting": false, "problem" }` and serve keeps running: the check failed, a restart is under way, or this Bun has no `process.execve` |
 
@@ -450,29 +532,29 @@ answers 404 with the command that builds it.
 ## A UI's client
 
 A page imports from `@epicenter/core/browser`, which loads nothing from Bun
-or Node. A connected action is a function with a stable `key`. Call it
-directly for one answer. Use `query` when the screen should keep an
-answer up to date, or `mutation` to track an operation the user starts.
+or Node. Call an action directly or pass it to a TanStack Query helper.
 
 ```ts
-import { connect, mutation, query } from '@epicenter/core/browser';
-import { createMutation, createQuery } from '@tanstack/svelte-query';
+import { connect, mutation } from '@epicenter/core/browser';
+import { createMutation } from '@tanstack/svelte-query';
 import type home from '../../../../epicenter.ts';
 
-const { writing, flights } = connect<typeof home>();
-const pieces = createQuery(() => query(writing.list));
-const add = createMutation(() => mutation(writing.add));
+const { writing } = connect<typeof home>();
+createMutation(() => mutation(writing.add));              // key ['writing', 'add']
+const added = await writing.add({ body: 'Fares drop in late March' });
 ```
 
-The list uses the cache key `['writing', 'list', [{}]]`. When the last
-observer leaves a pending query, TanStack cancels the request. A second
-observer keeps it alive. Only use queries for calls that are safe to
-repeat on refresh.
+For a read action named `list`, use `createQuery(() => query(writing.list))`, keyed
+`['writing', 'list', [{}]]`. When the last observer leaves a pending
+query, TanStack cancels the request. A second observer keeps it alive.
 
-A mutation starts when the page calls `add.mutate(input)`. A page can
-also listen for progress while a search saves fare observations.
+Use `query(action, input)` for a read. A write can take an optional
+listener and signal through `mutation(action, { onUpdate, signal })`. For example, a page can display each
+fare as it arrives.
 
 ```ts
+import { mutation } from '@epicenter/core/browser';
+
 const search = createMutation(() =>
   mutation(flights['search-fares'], { onUpdate: showProgress }),
 );
@@ -548,72 +630,34 @@ the book or remove the reference.
 
 ## Scheduled actions
 
-When an app needs its own name, pass a function. `mount` calls it once
-with the map key. Apps that already have everything they need can be
-passed directly. Extend the map when a later app needs a mounted action.
+Pass a function directly to another app. Name a scheduled action by its
+address in this home.
 
 ```ts
-import { defineEpicenter, mount, schedule } from '@epicenter/core';
+import { defineEpicenter } from '@epicenter/core';
 
-const travel = mount({
-  flights: name => flights(data, state(name)),
-});
-const apps = mount(travel, {
-  trips: trips({ search: travel.flights.actions.search }),
-});
-
+const flights = createFlights(data);
 export default defineEpicenter({
-  apps,
+  actions: { flights, trips: trips({ search: flights.actions.search }) },
   schedules: {
-    'morning-flights': schedule('0 8 * * *', apps.flights.actions.daily),
+    'morning-flights': { cron: '0 8 * * *', action: 'flights.daily' },
   },
 });
 ```
 
-The action determines the input type. When it has no required fields,
-you can omit the input and Core supplies `{}`. The home checks that the scheduled
-function is the same one under that address, including on copies with jobs
-disabled. Earlier `{ cron, action: ['flights', 'daily'], input: {} }`
-declarations continue to resolve by name.
+The address determines the input type. Omit `input` when the action accepts
+`{}`. Serve checks the address and input again at startup.
 
-New projects validate every schedule on every copy. Run
-`epicenter serve --host` on the one computer responsible for them.
-Plain `serve` on a fresh copy keeps schedules inactive. Only active
-schedules have a next run. Both modes bind to loopback. A host flag
-does not change network access or prevent a second computer from
-starting jobs. Stop the first host before transferring responsibility.
+Export one program with `export default defineEpicenter({ actions, apps, schedules })`.
+`epicenter serve` runs every declared schedule. Run it on one computer per
+home. The listener binds to loopback. A local lock cannot prevent a second
+computer from running a second copy. Stop the first before moving the home.
 
-Most homes can export `defineEpicenter({ apps, schedules })` directly.
-If an action needs a host-only resource, export a function instead.
-Core calls it once at startup, on a build and during a check. For example,
-pass a publisher only to a host's Backup app.
-
-```ts
-import { defineEpicenter, type Runtime } from '@epicenter/core';
-
-export default function home({ hosting }: Runtime) {
-  return defineEpicenter({
-    apps: { backup: backup(hosting ? publisher : undefined) },
-  });
-}
-```
-
-The action must refuse a direct call without its publisher. Constructing
-apps must leave stores closed until first use. Use `serve check --host`
-and `build --host` to validate and build the host variant. Restart checks
-and resumes the same mode. A page can use `connect<typeof home>()` with
-either export.
-
-**Compatibility.** A legacy `package.json` with `"epicenter": {"port": 4747}`
-still selects the home and port. An existing object export there keeps
-its schedules active by default. A function export always uses the new
-default. An existing `.epicenter/installation.json` with
-`{"runSharedJobs": true}` still opts this checkout into hosting on plain
-`serve`. A file with false or an omitted key disables that fallback.
-Invalid settings stop startup. An explicit `--host` opts in for that run.
-Existing definitions that explicitly pass `installation` to
-`defineEpicenter` can suppress their own schedules too. Remove that argument
-when moving responsibility to the launcher.
+`epicenter serve check` and `epicenter build` load the same program without
+starting timers. Open resources on first use so importing the program is safe.
+For development, supply temporary records, credentials and external services.
+If loading fails, the listing reports the problem and restart remains available.
+Files and pages are unavailable until the program loads successfully.
 
 Use Bun 1.4 or later for the cron parser's local-time behavior. Serve validates
 the target, input and cron when it loads the home. An occurrence must be after
@@ -639,68 +683,72 @@ design taught each one must keep:
 
 ## Decisions
 
+- **Field constraints use JSON Schema names.** Infer only optionality from
+  the options and check the keys at runtime too. This catches typos even in
+  variables and JavaScript, where an unknown keyword could silently leave a
+  limit unenforced. Keep file byte limits in `maxBytes` for the transport.
+
 These are the rules an agent or a contributor would most likely undo by
 mistake. Each says why, and names a tempting alternative that lost. Change
 a rule here in the same pull request as the code.
 
 ### The home
 
+- **Compose actions and screens independently.** Normalize both maps in
+  `defineEpicenter` so each consumer sees one registration per name.
+  A matching key associates a screen with a group in the launcher. Only
+  the explicit MCP list grants tools. Check schedule inputs against the
+  inferred groups. Reject unknown options to catch misspelled policy keys.
+
 - Serve binds each address to its callable and a copy of its schema at load.
   HTTP resolves addresses in that snapshot. MCP keeps the registered action
   behind each permitted tool, and schedules keep it with the original JSON.
-  Schedule validation prepares that JSON just as a call would, including
-  upload decoding and byte limits. Each run gets a fresh input.
+  Schedule validation checks that JSON just as a call would. Schedules
+  cannot carry file contents. Each run gets a fresh input.
 - The browser reserves `then` on both app and action proxies so awaiting a
   client never invokes an action. Mount and serve reject those names.
 
-- **App keys name mounted actions.** Mounting a map gives every action
-  its immutable browser key. Extending that map preserves existing functions
-  and refuses duplicate names. A factory receives the same key so its
-  state folder and address can share a name without repeating it. The home
-  chooses the folder. An app with an independent storage name can keep it
-  when its public address changes. Bots needs names while the home is still
-  being constructed. A lookup after registration would require another
-  initialization step. Each mount wraps its own callables so the same
-  definition can run under two names.
-- **Keep the validated scheduled function.** Two Mail
-  instances can have identical keys and different accounts. The schedule
-  helper keeps the function until validation. The scheduler keeps that
-  registration and serialized input. Inferring input at the helper call also
-  catches mistakes when several actions have similar inputs.
+- **The final app map names each action.** A function can appear under
+  several addresses. A schedule names one explicitly. Serve resolves that
+  address once, then retains the registration and serialized input.
+  Declare each app once in one object literal. Spreading overlapping groups
+  loses the earlier definition before Core can check it.
 
 - **A home is one program: `epicenter.ts` opens the data once and passes it
   to every app, and serve imports that one module.** Records belong to the
   home, not to an app, so a file with no app or with two still has a place.
   Refused: records under each app; apps discovered from `apps/`; each app
   declaring the keys it writes and serve refusing two writers.
-- **The entry point identifies the project.** A second declaration in
-  `package.json` used to repeat the same fact. Check each directory for a
-  legacy marker or an entry file, including the Git root. Stop at a nested
-  repository, a malformed marker or a broken manifest so a command cannot
-  fall through to another project's server. Read no app code for ordinary
-  CLI calls. The launcher passes `--no-env-file` so starting in a subfolder
+- **Only `epicenter.ts` identifies a local home.** Search up through the Git root
+  without importing the program or reading package manifests. A nested
+  package is often just part of the home. Give a separate project its own
+  Git root or entry point. Use `--port` on the server and clients to override
+  4747. The launcher passes `--no-env-file` so starting in a subfolder
   cannot select different secrets.
-- **The process chooses hosting.** Validate all scheduled calls before
-  deciding which ones run. New homes default to local operation. Existing
-  package-marked object exports keep their old default so upgrading the
-  library cannot silently stop their schedules. A function receives the
-  same hosting decision as the scheduler. Reading the command line in each
-  app would make builds, restart checks and direct calls disagree.
+- **An explicit `--url` selects one running home for one command.** Listings,
+  action calls and file checks use that origin and omit the local folder
+  header. A client on another computer has no matching folder to verify.
+  A saved default could silently direct a later local write elsewhere.
+- **One program declares all work.** Serve runs every validated schedule.
+  Check and build only inspect the declaration. A home with a machine-specific
+  requirement checks it before exporting its program.
+
 - **`.epicenter/` is the one folder Epicenter owns in a home. It is private
   and carries its own `.gitignore`. Builds of UIs live in `.epicenter/ui/`.**
   The name says whose it is, where `local/` did not, since every folder in a
   home is local. Other tools keep their own dot folders, so a leading dot
   alone does not mean Epicenter. A build is made again from the page, so it
-  belongs to this computer, not to Git.
+  belongs to this computer, not to Git. Only build and serve need its path,
+  so Core keeps it out of the public `epicenterPaths` API.
   Refused: `local/`; treating every dot name as Epicenter's; separate state,
   cache and secrets folders; state under `~/Library`, which a renamed home
   would orphan.
-- **`epicenter.ts` builds every path and passes an app plain strings. The
-  library hands an app nothing.** One file then shows what each app can
-  reach, and a test passes a temporary folder. An app that runs Git is passed
-  the repository's folder, which is the home: a path like any other, named in
-  that one file. The library exports only `replaceFile`, the one file
-  operation Node lacks.
+- **`epicenter.ts` passes apps plain paths.** `epicenterPaths(home)` keeps
+  the entry point, build and serve in agreement about installation paths.
+  Core stages record writes in its own temporary directory so a commit
+  cannot pick up an unfinished record. The home chooses where to keep
+  live collections. Each app chooses its filenames and can use a temporary
+  folder in tests. An app that runs Git can receive the repository's folder.
   Refused: a `Folder` object or `defineLocal`, which wrapped paths without
   limiting them; passing `home` for each app to assemble paths; paths relative
   to the working directory, which a test run elsewhere would misplace.
@@ -731,6 +779,10 @@ a rule here in the same pull request as the code.
   read or written.** A sweep reads every record for a question the reads
   already answer.
   Refused: a command that sweeps every record; data problems in the listing.
+- **Use `Type.Optional` for both new and reused fields.** A task title
+  can be required on creation and optional on update. A second flag on
+  each helper duplicated TypeBox's logic and could disagree with runtime
+  validation when TypeScript widened the flag to a boolean.
 - **Use the same field declarations for validation and display.**
   The `field` helpers build TypeBox schemas. A read checks a record against
   its schema. An action uses JSON Schema too, so the command and MCP show
@@ -802,10 +854,12 @@ a rule here in the same pull request as the code.
   names, since it posts to them, so a UI never lists its actions again to
   get a cache key, and Go to Definition from `writing.add` lands on the
   action. Whether a call is observed or run belongs to the UI: an action
-  that writes a cache can still be read as a query. The page passes the
-  function to `query` or `mutation` only where it needs those options.
-  A mutation can take a progress listener and signal while keeping its
-  variables equal to the action input. A separate streaming mutation would give the same write
+  that writes a cache can still be read as a query. Use `query(action, input)`
+  and `mutation(action)` in place of `action.query(input)` and
+  `action.mutation`. Building options only when requested keeps a direct
+  call from allocating unused mutation options. A mutation can bind a
+  progress listener and signal while keeping its variables equal to the
+  action input. A separate streaming mutation would give the same write
   two input shapes. The package has two entries,
   one for each place code runs: the home under Bun, and a page.
   A field that requires multipart (`Blob` or a list of files) is refused
@@ -834,25 +888,24 @@ a rule here in the same pull request as the code.
 
 ### Running the home
 
-- **Serve gzips action answers and UIs, and sends `/files/` byte for byte.**
+- **Compose handlers inside one listener.** `serveApps`, `serveActions`,
+  `serveFiles` and MCP share one loaded program. Keep request checks and
+  response policies around the composition. The internal handlers assume
+  those checks have run. Retain POST on the root for existing MCP clients.
+
+- **Serve revalidates private files and built app files on each use.**
+  A weak file metadata ETag works across encodings. A name alone cannot
+  guarantee immutability. Gzip eligible files from 1 KiB up, keeping range
+  responses byte exact. The owning route keeps sensitive responses no-store.
   One action can answer with a whole document, and an app should not compress
   its own answers. Each write is flushed, so an update still arrives live.
   Refused: compressing inside an action, which hides it from every other app;
   a binary route beside actions, a second way to call one.
-- **Only top-level action inputs accept uploads.** The schema describes
-  JSON. Its one upload annotation, `x-epicenter-upload: { maxBytes }`,
-  tells a caller it can send a file and gives the decoded byte limit for
-  the whole field. The array shape identifies a list. Serve checks the
-  limit after decoding because different sizes can encode to the same
-  length. A base64 string alone promises neither a file picker nor a Blob.
-  Nested inputs and record fields have no decoding step, so reject them.
-  Serve registers the byte limits once and requires the helper's exact
-  schema. Silently rebuilding a different shape could discard a constraint.
-  Treat a change to that shape as a protocol change.
-  Older local commands get the old schema when they ask for the listing
-  with the home header and no schema query. A new command can also read
-  an older listing. Upgrade the home's package and its launcher together.
-- **One action accepts binary uploads and JSON.** The CLI takes one optional
+- **Only an explicit field reads text from stdin.** A missing pipe or
+  cancelled producer must never become an empty write. Use a JSON argument
+  when an empty string is intentional. The calling script owns the
+  producer’s exit status because the reader sees only the bytes.
+- **Only multipart carries file bytes over HTTP.** The CLI takes one optional
   JSON object and a `--file` per upload so large files avoid argument limits.
   Read stdin once with a byte limit before posting so an endless pipe
   cannot grow memory indefinitely.
@@ -861,8 +914,10 @@ a rule here in the same pull request as the code.
   fields on each path. Only declared lists may repeat. For actions with
   uploads, cap the incoming stream at the sum of the field budgets
   (16 MiB per unspecified budget), plus 1 MiB for fields and framing.
-  JSON gets room for base64 expansion. This bounds buffering even without
-  Content-Length. Check actual sizes again after parsing.
+  JSON alone gets only the 1 MiB envelope on these actions. This bounds
+  buffering even without Content-Length. Check actual sizes again after
+  parsing. Accepting base64 in JSON required a second decoder and a larger
+  request budget for the same files.
   Refused: a separate upload endpoint, which would need its own permissions,
   cleanup and reference lifetime.
 - **The command exits 0 for success, 2 for `NotStarted` and 1 otherwise.**
@@ -979,9 +1034,20 @@ a rule here in the same pull request as the code.
   Refused: requiring `application/json` on calls, which the `Origin` guard
   already makes redundant (a form from another site carries its origin, and
   a sandboxed page carries `null`).
+- **Resolve each console field once when opening an action.** The control
+  and the submitted value use the same choices and upload limits. When
+  every possible value can be listed, show one choice group. Required
+  choices start unanswered. Optional choices start on Omit, which leaves
+  the key out so the app decides what absence means. Clear sends `null`,
+  No sends `false`, and an empty string stays an empty string. Keep the
+  editor when any branch accepts freeform input.
 - **One submission belongs to the open console tab.** The form sends its
   address and encoded body together. The mutation owns the request and its
-  answer across navigation. Check the mutation cache at submission time
+  answer across navigation. Derive the sidebar status and the result panel
+  from that mutation so they agree. Show progress and the answer only at
+  the submitted address. A shared retry reminder can appear at any alias,
+  even after another action replaces the last answer.
+  Check the mutation cache at submission time
   because the button can receive a second click before it redraws. Release
   the body on dispatch so retaining the answer does not retain uploads.
   The console refreshes active folders and records after possible changes.
@@ -1005,24 +1071,37 @@ a rule here in the same pull request as the code.
   building the catalog links. Quick Open, the form, and the submission use
   that same action so a generated title or a shared identity cannot drift.
   Keep the draft and uploaded files out of the catalog.
-  Use a shared definition’s first address for global results and the
-  interrupted-request reminder. Match before grouping so an app filter or
-  bookmark opens and calls the requested address. Identical descriptions,
-  schemas or labels can belong to actions with different state or providers.
+  Registrations sharing a function keep the same callable.
+  Use a shared definition’s first address for the interrupted-request
+  reminder and to break ties between equally good search matches. Match
+  before grouping so an app filter or bookmark opens and calls the
+  requested address. Identical descriptions, schemas or labels can
+  belong to actions with different state or providers.
 - **The home browser searches the same links it displays.** One catalog
   gives each app, collection and action a stable address. The open folder or
-  collection adds its own links. Apps, Data, Actions and Files have permanent
+  collection adds its own links. Apps, Data and Files have permanent
   links, even in a new home with no shared collections. Only built pages
   have launch links in the console. Every app has an action list so it can
-  be used before its first build. Quick Open and Actions use the same
-  matching rules. Key the page by its address and open the picker in a
-  separate dialog so searching cannot replace a draft.
+  be used before its first build. Quick Open and app directories use the same
+  matching rules. An app directory limits matches to that app before
+  grouping shared actions. Only a complete address opens an action or
+  record. An encoded slash in a record ID stays part of that ID.
+  Key the page by its address and open the picker in a separate dialog
+  so searching cannot replace a draft.
+- **Apps owns the action directories.** A second directory listed the same
+  apps. Keep existing action and app links and send the old `#/actions`
+  bookmark to Apps. Quick Open searches commands across apps.
+- **Render record links and answers as text.** Only turn relative file links
+  into anchors. Resolve them against the record path and let Files check
+  access. A record or result can contain arbitrary HTML. Display its words
+  without interpreting that HTML, and keep the complete structured answer
+  available beside any text excerpt.
 - **The home browser uses Product.** The shared sidebar, lists, dialog and
   form controls get their spacing and states from `@epicenter/ui/product.css`.
   Only collection names go into browser storage for favorites. Each tab
   keeps its own directory filters in memory.
-  Rebuild the bundled browser with the same UI as the home. The home stylesheet
-  owns the navy palette. Product adds compact density to shared controls.
+  Rebuild the bundled browser with the same UI as the home. Product owns
+  empty field outlines and checkbox rims in both light and dark mode.
 - **Core ships the default UI under `/apps/home.ui/`.** A dot rules out
   collisions with app names. Only the package supplies its scripts. Its
   catalog, folder and collection responses stay sandboxed. Collection
@@ -1040,9 +1119,7 @@ a rule here in the same pull request as the code.
   name. A manifest or icon is used only inside that app's own build, by the
   same check as its pages. Its manifest's scope is
   `/apps/`, so moving between apps stays in one standalone window, and a
-  phone shell needs only the home's address. In touch Safari a native
-  disclosure explains how to add the launcher or a single app. The browser
-  display mode hides it in an installed window. The page has no script: its
+  phone shell needs only the home's address. The page has no script: its
   policy is `default-src 'none'` with images, inline styles and its
   manifest, so it is not sandboxed and still cannot call an action.
   Refused: a launcher app in each home, a second list of apps to keep in
@@ -1054,12 +1131,20 @@ a rule here in the same pull request as the code.
   compute, build or start. A name starting with a dot is hidden, which covers
   `.env`, `.git`, `.epicenter/` and `.tmp/`, and so is `node_modules`;
   `.agents` is shown. The rule holds for the path asked for and for where
-  links lead. Everything else is sent as it is. A page's scripts run in a
+  links lead. A home can pass a single `view` callback to `defineEpicenter`
+  or use `view: views({ article, source })`. For `?view=article`, the
+  helper calls `article({ name, path, file, request })` with the decoded
+  home-relative path, a Blob and the original Request. Return a Response
+  or decline with undefined (400). Serve keeps the body, status and
+  content type, rejects redirects and partial responses, and sets the sandbox
+  and cache headers. Configuring a view reserves the query key on every
+  file. Without a handler the query is ignored. Escape untrusted text and
+  check `file.size` before buffering. Serve disables scripts in views. Relative images stay beside the file. A view is private and
+  uncached. Without a view the file keeps its bytes and range support. A page's scripts run in a
   sandbox that gives them no origin, so they cannot read a file, use browser
   storage or call an action. Another site that knows a file's address can load
   a script or style from it, so those hold nothing private.
-  Refused: formatted Markdown and numbered lines, until someone wants a
-  viewer; scripts only in one folder; a second port, whose pages could read
+  Refused: scripts only in one folder; a second port, whose pages could read
   every file; files at `/` itself, where `apps/` is both code and UIs; a
   list of hidden files to keep up to date.
 - **Direct audio and video links block scripts and objects without a sandbox.**
@@ -1081,24 +1166,33 @@ a rule here in the same pull request as the code.
 - **Serve declares text as UTF-8.** Browsers may misread accented text and
   punctuation when the media type leaves the encoding implicit.
 - **MCP uses one list of allowed tools and inputs for discovery and calls.**
-  Leave out uploads and honor exclusions in older schemas. If any are required,
-  leave out the tool. This keeps binary data out of model arguments and
+  Leave out uploads. If any are required,
+  reject the grant at startup. This keeps binary data out of model arguments and
   keeps a guessed field from bypassing the listing. HTTP and the CLI
   share the complete definition. Refused: asking a model to copy base64
   or allowing an arbitrary host path in place of a file.
+- **The home selects MCP tools by address.** Only actions named in
+  `mcp: ['mail.search', 'tasks.get']` are eligible. Without this list,
+  the home offers no MCP tools. New actions remain available over HTTP
+  and the CLI without being offered to agents. Unknown and duplicate addresses stop startup. A shared
+  function can be selected under just one address. Required uploads make
+  a grant invalid. Resolve each grant
+  once against the registered actions at startup. Discovery and direct
+  calls use that same map.
+  For a list outside the call, use `as const satisfies readonly ActionAddress<typeof apps>[]`.
+  When upgrading from per-app limits, copy the complete reviewed tool
+  inventory, including tools from apps that had no limits. Compare
+  `tools/list` before and after. The old object shape is rejected.
 - **MCP sends no instructions.** An agent learns each tool from its action's description. A home's `AGENTS.md`
   guides an agent working in the home's files, with steps an MCP client
   cannot take, such as `bun install`; an agent working there reads it
   itself.
   Refused: sending `AGENTS.md` as MCP instructions.
-- **An action marked `mcp: false` is left out of MCP and refused there by
-  name; the command and a UI still call it.** Some actions act as the
-  owner, such as sending a message or changing Gmail, and an agent that
-  reaches your Epicenter only through MCP, such as one on a phone, must not
-  run them. An agent with a shell on your computer can still run the command, so
-  this limits a channel, not a person.
-  Refused: a description telling agents not to call it; per-caller
-  permissions.
+- **The home alone chooses what MCP exposes.** When adapting an app, review
+  its actions and add only the tools this home needs. Remove legacy action
+  flags and omit their addresses from the list. An old flag cannot override
+  an explicit grant. HTTP, CLI and direct calls remain separate. Enforce
+  requirements that apply to every caller in the operation itself.
 
 ### Releases
 

@@ -65,8 +65,7 @@
 //! capture left it.
 //!
 //! That is the whole interruption design. There is no pending-interruption
-//! inbox, no acknowledgement, no restore call, and no second channel that pushes
-//! audio at the host. `stop` remains the one path that finalizes a file,
+//! inbox, no acknowledgement and no restore call. `stop` remains the one path that finalizes a file,
 //! whether or not capture is still running when it is called; nothing deletes
 //! a captured one. A competing `start` stays [`Busy`] until the host stops it.
 //!
@@ -141,6 +140,8 @@ struct CaptureFile<S: Storage = File> {
     /// From the microphone's rate to [`RECORDING_RATE`]; `None` when they are
     /// the same, and after the stream's tail is written.
     converter: Option<Box<RateConverter>>,
+    // The writer never waits for preview inference or retries a missing chunk.
+    preview: Option<mpsc::SyncSender<Vec<i16>>>,
     write_failed: bool,
 }
 
@@ -170,6 +171,7 @@ impl<S: Storage> CaptureFile<S> {
                 path,
                 recording: Some(recording),
                 converter,
+                preview: None,
                 write_failed: false,
             }),
             // A file nothing can be recorded into is debris, not a recording
@@ -215,7 +217,13 @@ impl<S: Storage> CaptureFile<S> {
         let Some(recording) = self.recording.as_mut() else {
             return Err(RecorderError::failed("the recording is already finalized"));
         };
-        recording.write(samples).map_err(RecorderError::failed)
+        recording.write(samples).map_err(RecorderError::failed)?;
+        if let Some(preview) = &self.preview {
+            if !samples.is_empty() && preview.try_send(samples.to_vec()).is_err() {
+                self.preview = None;
+            }
+        }
+        Ok(())
     }
 
     /// Pad a sub-second recording with silence to 1.25 seconds.
@@ -270,6 +278,7 @@ impl<S: Storage> CaptureFile<S> {
     /// The tail, the padding, and the file's end, answering how many samples
     /// play.
     fn finish_recording(&mut self) -> Result<u64> {
+        self.preview = None;
         self.write_tail()?;
         self.pad_if_short()?;
         let Some(recording) = self.recording.take() else {
@@ -311,6 +320,9 @@ pub struct StoppedRecording {
     /// The id the host started it with.
     pub id: String,
     pub duration_ms: u32,
+    /// Capture may have ended before the owner receives the asynchronous signal.
+    #[serde(default)]
+    pub ended_reason: Option<EndedReason>,
 }
 
 /// What the recorder calls when capture ends on its own, with the recording's
@@ -513,6 +525,7 @@ impl Recorder {
         path: PathBuf,
         id: String,
         signals: Signals,
+        preview: Option<mpsc::SyncSender<Vec<i16>>>,
         on_ended: OnEnded,
     ) -> Result<HeldRecording> {
         let host = cpal::default_host();
@@ -542,7 +555,8 @@ impl Recorder {
                 }
                 _ => RecorderError::failed(format!("create {}: {error}", path.display())),
             })?;
-        let capture = CaptureFile::open(path, file, device_rate)?;
+        let mut capture = CaptureFile::open(path, file, device_rate)?;
+        capture.preview = preview;
 
         let serial = next_id();
         let (sample_tx, sample_rx) = mpsc::sync_channel::<Vec<i16>>(CAPTURE_QUEUE_CHUNKS);
@@ -782,6 +796,7 @@ fn finish(active: HeldRecording) -> Result<StoppedRecording> {
     Ok(StoppedRecording {
         id: active.id,
         duration_ms: finished?,
+        ended_reason: active.ended_reason,
     })
 }
 
@@ -1523,7 +1538,8 @@ pub(crate) mod tests {
             stopped,
             StoppedRecording {
                 id: "1".to_string(),
-                duration_ms: 1_000
+                duration_ms: 1_000,
+                ended_reason: None,
             }
         );
         assert_eq!(
@@ -1588,6 +1604,7 @@ pub(crate) mod tests {
         let stopped = recorder
             .stop()
             .expect("an ended recording is still there to stop");
+        assert_eq!(stopped.ended_reason, Some(EndedReason::DeviceDisconnected));
         assert_eq!(stopped.duration_ms, 1_000, "the captured second survived");
         assert_eq!(
             samples_in(&root.path().join("recordings/1.webm")),
@@ -1740,6 +1757,26 @@ pub(crate) mod tests {
             .finish()
             .expect("finish a long clip");
         assert_eq!(long, 2_000);
+    }
+
+    #[test]
+    fn a_slow_preview_drops_out_without_losing_audio() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("preview.webm");
+        let mut capture = capture_holding(&root, "preview.webm", &[]);
+        let (send, receive) = mpsc::sync_channel(1);
+        capture.preview = Some(send);
+        let audio = tone(TEST_RATE, 2);
+        for chunk in audio.chunks(160) {
+            capture.write(chunk).unwrap();
+        }
+        assert_eq!(receive.recv().unwrap(), &audio[..160]);
+        assert!(matches!(
+            receive.try_recv(),
+            Err(mpsc::TryRecvError::Disconnected)
+        ));
+        assert_eq!(capture.finish().unwrap(), 2_000);
+        assert_eq!(samples_in(&path), audio.len());
     }
 
     /// A microphone at another rate is converted as it is written: two seconds

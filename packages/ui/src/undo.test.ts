@@ -93,7 +93,14 @@ describe('offerUndo', () => {
 	test('a refreshed screen cannot steal Z from the visible Undo', () => {
 		const calls: string[] = [];
 		offerUndo('Removed view', () => calls.push('view'));
-		const release = defaultKeyboard.register({ z: () => { calls.push('mail'); } }, { lane: 'screen' });
+		const release = defaultKeyboard.register(
+			{
+				z: () => {
+					calls.push('mail');
+				},
+			},
+			{ lane: 'screen' },
+		);
 		try {
 			z();
 			z();

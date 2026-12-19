@@ -10,6 +10,7 @@
 <script lang="ts">
 	import { cn } from '@epicenter/ui';
 	import type { Snippet } from 'svelte';
+	import CommandPalette from './CommandPalette.svelte';
 	import PageHeader from './PageHeader.svelte';
 
 	let {
@@ -26,3 +27,5 @@
 		{@render children()}
 	</div>
 </div>
+
+<CommandPalette />

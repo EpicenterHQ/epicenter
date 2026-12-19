@@ -1,5 +1,5 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test';
-import { activate, commandBindings, type Command } from './commands.js';
+import { activate, type Command, commandBindings } from './commands.js';
 import {
 	ariaKeyShortcut,
 	createKeyboard,
@@ -161,11 +161,20 @@ describe('keyboard', () => {
 	test('a screen rejects duplicate IDs and equivalent keys within one command set', () => {
 		const bind = (commands: Command[]) => commandBindings(commands, () => {});
 		const first = { id: 'switch', label: 'Switch', shortcut: '⌘K', run() {} };
-		expect(() => bind([first, { ...first, shortcut: 'j' }])).toThrow('Duplicate command');
-		expect(() => bind([first, { ...first, id: 'other', shortcut: 'ctrl+k' }])).toThrow('Duplicate shortcut');
+		expect(() => bind([first, { ...first, shortcut: 'j' }])).toThrow(
+			'Duplicate command',
+		);
+		expect(() =>
+			bind([first, { ...first, id: 'other', shortcut: 'ctrl+k' }]),
+		).toThrow('Duplicate shortcut');
 		expect(() => bind([{ ...first, shortcut: '' }])).toThrow('Empty shortcut');
 		expect(() => bind([{ ...first, shortcut: 'g' }])).toThrow('prefix');
-		expect(() => bind([{ ...first, shortcut: 'a' }, { ...first, id: 'two', shortcut: 'a b' }])).toThrow('prefix');
+		expect(() =>
+			bind([
+				{ ...first, shortcut: 'a' },
+				{ ...first, id: 'two', shortcut: 'a b' },
+			]),
+		).toThrow('prefix');
 	});
 
 	test('buttons and shortcuts share the live guard, and an unavailable action still owns its key', () => {
@@ -173,9 +182,14 @@ describe('keyboard', () => {
 		const calls: string[] = [];
 		const follow = (href: string) => calls.push(href);
 		const archive: Command = {
-			id: 'archive', label: 'Archive', shortcut: 'e', run: () => calls.push('archive'),
+			id: 'archive',
+			label: 'Archive',
+			shortcut: 'e',
+			run: () => calls.push('archive'),
 		};
-		cleanups.push(kb.register({ e: () => calls.push('behind') }, { lane: 'screen' }));
+		cleanups.push(
+			kb.register({ e: () => calls.push('behind') }, { lane: 'screen' }),
+		);
 		const unregister = kb.register(commandBindings([archive], follow));
 		cleanups.push(unregister);
 		const press = () => dispatch(kb, makeEvent({ key: 'e' }));
@@ -661,7 +675,10 @@ describe('keyboard', () => {
 		const kb = createKeyboard({ getDocument: () => null });
 		const calls: string[] = [];
 		const press = (key: string) => dispatch(kb, makeEvent({ key }));
-		const bindings = { 'g i': () => calls.push('inbox'), i: () => calls.push('reply') };
+		const bindings = {
+			'g i': () => calls.push('inbox'),
+			i: () => calls.push('reply'),
+		};
 		const leave = kb.register(bindings);
 		const dialog = kb.createOverlayScope();
 		cleanups.push(dialog.register({ 'g i': () => calls.push('dialog') }));
@@ -681,9 +698,14 @@ describe('keyboard', () => {
 		const calls: string[] = [];
 		let id = 'first';
 		const press = (key: string) => dispatch(kb, makeEvent({ key }));
-		cleanups.push(kb.register(() => commandBindings([
-			{ id, label: id, shortcut: 'r i', run: () => calls.push(id) },
-		], () => {})));
+		cleanups.push(
+			kb.register(() =>
+				commandBindings(
+					[{ id, label: id, shortcut: 'r i', run: () => calls.push(id) }],
+					() => {},
+				),
+			),
+		);
 		press('r');
 		const leave = kb.register({ 'r i': () => calls.push('new') });
 		press('i');
@@ -701,7 +723,9 @@ describe('keyboard', () => {
 		const kb = createKeyboard({ getDocument: () => null });
 		cleanups.push(kb.register({ 'g i': () => {} }));
 		dispatch(kb, makeEvent({ key: 'g' }));
-		expect(dispatch(kb, makeEvent({ key: 'Tab' })).defaultPrevented).toBe(false);
+		expect(dispatch(kb, makeEvent({ key: 'Tab' })).defaultPrevented).toBe(
+			false,
+		);
 		expect(kb.pendingChord()).toBeNull();
 	});
 
@@ -968,9 +992,20 @@ describe('keyboard', () => {
 	test('a disabled link reserves its key, then follows the current address once', () => {
 		const kb = createKeyboard({ getDocument: () => null });
 		const calls: string[] = [];
-		const link: Command = { id: 'note', label: 'Open note', shortcut: 'n', href: '#/new', disabled: true };
-		const behind = kb.register({ n: () => calls.push('behind') }, { lane: 'screen' });
-		const remove = kb.register(commandBindings([link], href => calls.push(href)));
+		const link: Command = {
+			id: 'note',
+			label: 'Open note',
+			shortcut: 'n',
+			href: '#/new',
+			disabled: true,
+		};
+		const behind = kb.register(
+			{ n: () => calls.push('behind') },
+			{ lane: 'screen' },
+		);
+		const remove = kb.register(
+			commandBindings([link], (href) => calls.push(href)),
+		);
 		const press = () => dispatch(kb, makeEvent({ key: 'n' }));
 		try {
 			press();
@@ -1005,9 +1040,18 @@ describe('keyboard', () => {
 test('shortcut help follows priority, availability, opaque layers and overlay lifetime', () => {
 	const keyboard = createKeyboard({ getDocument: () => null });
 	const run = () => {};
-	keyboard.register({ e: run, j: run }, { lane: 'collection', describe: () => 'List' });
-	const remove = keyboard.register({ e: run, k: run }, { describe: key => key === 'e' ? false : 'Previous' });
-	expect(keyboard.shortcuts()).toEqual([{ keys: 'k', label: 'Previous' }, { keys: 'j', label: 'List' }]);
+	keyboard.register(
+		{ e: run, j: run },
+		{ lane: 'collection', describe: () => 'List' },
+	);
+	const remove = keyboard.register(
+		{ e: run, k: run },
+		{ describe: (key) => (key === 'e' ? false : 'Previous') },
+	);
+	expect(keyboard.shortcuts()).toEqual([
+		{ keys: 'k', label: 'Previous' },
+		{ keys: 'j', label: 'List' },
+	]);
 	const dialog = keyboard.createOverlayScope();
 	dialog.register({ i: run }, { describe: () => 'Edit' });
 	const close = dialog.activate();

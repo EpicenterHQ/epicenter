@@ -21,8 +21,9 @@ import { dirname, join } from 'node:path';
 import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
 import { Err, Ok, type Result } from 'wellcrafted/result';
 import { ActionError, type Answer } from '../answer.js';
-import { builtUi, prepareEpicenter } from '../disk.js';
+import { prepareEpicenter } from '../disk.js';
 import { isName } from '../name.js';
+import { builtUi } from '../paths.js';
 import type { Home } from './home.js';
 import { printAnswer, writeErr } from './output.js';
 import { loadProgram, type Program } from './program.js';
@@ -193,13 +194,9 @@ export async function buildApps(
  * and build its UIs. Exits 0 when every UI built, 2 when nothing could start
  * (the program did not load, no such app, no Vite), and 1 when one failed.
  */
-export async function buildHome(
-	home: Home,
-	only?: string,
-	host = false,
-): Promise<never> {
+export async function buildHome(home: Home, only?: string): Promise<never> {
 	process.chdir(home.folder);
-	const { apps, problem } = await loadProgram(home, host);
+	const { apps, problem } = await loadProgram(home);
 	let answer: Answer;
 	if (problem !== undefined)
 		answer = ActionError.NotStarted({ message: problem });

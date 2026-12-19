@@ -1,6 +1,6 @@
 ---
 name: code-collapse
-description: Find a simpler design by setting aside existing choices and building from scratch around what callers need. Use when asked for a collapse pass, a refactoring or simplification pass, another pass over a simplification, "simplify this", a code audit or smell search, or to judge what a technical surface actually does by describing it in one sentence. Not for a plain code-comprehension question; answer it directly.
+description: "Find the simplest implementation that preserves intended behavior. Use for a collapse pass, refactoring, code smell searches, simplification, removing abstractions, consolidating sources of truth or describing a technical surface in one sentence."
 metadata:
   author: epicenter
   version: '2.0'
@@ -32,6 +32,9 @@ for work to finish, give draining an owner in the new design.
 When something has to stay in sync, consider whether startup can build it
 again. Restart only where shutdown can finish pending work and startup can
 recover what must survive.
+
+When simplifying web code, check [what the browser can already do](../rethink/references/web-standards.md)
+before adding a shared abstraction or another mode.
 
 For a larger design, use the [concept inventory](references/concept-inventory.md)
 to track what responsibilities disappear or move. Use

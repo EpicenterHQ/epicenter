@@ -1,5 +1,5 @@
 import { join, parse } from 'node:path';
-import type { TSchema } from 'typebox';
+import { type TSchema, Type } from 'typebox';
 import { Value } from 'typebox/value';
 import { Ok, type Result } from 'wellcrafted/result';
 import { ActionError, type Misfit, type PublicError } from './answer.js';
@@ -11,7 +11,7 @@ import {
 	removeFile,
 	replaceFile,
 } from './disk.js';
-import { type Fields, isOptional, whyNot } from './field.js';
+import { type Fields, whyNot } from './field.js';
 import {
 	changeMarkdown,
 	type FieldValues,
@@ -121,7 +121,7 @@ export function createHandle(home: string, key: string, def: DataDef) {
 			const bare = file.notJson.find((each) => each.key === key);
 			if (bare) problems.push(notJsonProblem(key, schema, bare));
 			else if (!Object.hasOwn(file.fields, key)) {
-				if (file.readable && !isOptional(schema))
+				if (file.readable && !Type.IsOptional(schema))
 					problems.push(`${key} is missing`);
 			} else if (Value.Check(schema, value)) values[key] = value as JsonValue;
 			else problems.push(valueProblem(key, schema, value));
@@ -155,7 +155,7 @@ export function createHandle(home: string, key: string, def: DataDef) {
 				return misfitFor(id, `has no field "${key}"`);
 			const schema = fields[key] as TSchema;
 			if (value === undefined) continue;
-			if (value === null && isOptional(schema)) removed.push(key);
+			if (value === null && Type.IsOptional(schema)) removed.push(key);
 			else set[key] = value as JsonValue;
 		}
 		const problems: string[] = [];
@@ -163,7 +163,7 @@ export function createHandle(home: string, key: string, def: DataDef) {
 			if (Object.hasOwn(set, key)) {
 				if (!Value.Check(schema, set[key]))
 					problems.push(valueProblem(key, schema, set[key]));
-			} else if (creating && !isOptional(schema))
+			} else if (creating && !Type.IsOptional(schema))
 				problems.push(`${key} is missing`);
 		}
 		if (problems.length)
@@ -241,11 +241,7 @@ export function createHandle(home: string, key: string, def: DataDef) {
 		if (text !== undefined)
 			// The bytes wait outside data/, so a commit made meanwhile finds nothing
 			// unfinished there.
-			replaceFile(
-				join(home, pathOf(id)),
-				text,
-				join(prepareEpicenter(home), 'tmp'),
-			);
+			replaceFile(join(home, pathOf(id)), text, prepareEpicenter(home).tmp);
 		return Ok(value);
 	}
 

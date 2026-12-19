@@ -7,6 +7,7 @@ import {
 	QueryClient,
 	QueryObserver,
 } from '@tanstack/query-core';
+import { Type } from 'typebox';
 import { resultMutations, runMutation, runQuery } from 'wellcrafted/query';
 import { Err, Ok } from 'wellcrafted/result';
 import { defineAction, type Update } from './action.js';
@@ -22,7 +23,7 @@ const folder = await mkdtemp(join(tmpdir(), 'epicenter-query-'));
 const data = defineData(folder, {
 	watches: {
 		description: 'trip idea',
-		fields: { to: field.text(), nights: field.integer({ optional: true }) },
+		fields: { to: field.text(), nights: Type.Optional(field.integer()) },
 	},
 });
 
@@ -66,7 +67,7 @@ function flights({ watches }: typeof data) {
 			}),
 			count: defineAction({
 				description: 'How many trip ideas there are',
-				input: { to: field.text({ optional: true }) },
+				input: { to: Type.Optional(field.text()) },
 				run: async () => Ok(0),
 			}),
 			'add-idea': defineAction({
@@ -78,7 +79,7 @@ function flights({ watches }: typeof data) {
 	};
 }
 
-const home = defineEpicenter({ apps: { flights: flights(data) } });
+const home = defineEpicenter({ actions: { flights: flights(data) } });
 const server = Bun.serve({
 	hostname: '127.0.0.1',
 	port: 0,
@@ -197,7 +198,9 @@ test('mutation preserves action errors and cancellation', async () => {
 });
 
 test('choosing between actions with one signature preserves the selected key', () => {
-	const { other } = connect<{ apps: { other: typeof home.apps.flights } }>();
+	const { other } = connect<{
+		registrations: { other: typeof home.registrations.flights };
+	}>();
 	const choose = (which: boolean) => (which ? trips.count : other.count);
 	for (const which of [true, false]) {
 		const action = choose(which);

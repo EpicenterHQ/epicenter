@@ -12,13 +12,14 @@
 
 	let {
 		name,
+		description,
 		sizeBytes,
 		share,
 		error,
 		ondownload,
 	}: {
-		/** The model to download, as a person reads it: "Parakeet TDT 0.6B v3". */
 		name: string;
+		description: string;
 		sizeBytes: number;
 		/** How far the download is, from 0 to 1; undefined when none is under way. */
 		share?: number;
@@ -31,7 +32,7 @@
 </script>
 
 <section
-	class="flex flex-col gap-5 rounded-xl bg-card p-6 text-card-foreground shadow-xs ring-1 ring-foreground/10"
+	class="card flex flex-col gap-5 p-6"
 	aria-label="Set up transcription"
 >
 	<div class="flex items-start gap-4">
@@ -39,10 +40,10 @@
 			<DownloadIcon class="size-6" />
 		</div>
 		<div class="flex min-w-0 flex-col gap-1">
-			<h2 class="text-lg font-semibold">One download, then you can dictate</h2>
+			<h2 class="text-lg font-semibold">{name}</h2>
+			<p class="text-sm font-medium">{description}</p>
 			<p class="text-sm text-muted-foreground">
-				Whispering turns speech into text on this computer. It needs a speech model, {name}, once.
-				After that it works offline, and nothing you say leaves your computer.
+				Download once to dictate offline. Whispering transcribes your speech on this computer.
 			</p>
 		</div>
 	</div>
@@ -66,7 +67,7 @@
 				{error ? 'Try again' : 'Download'} · {megabytes(sizeBytes)}
 			</Button>
 			<Button variant="link" href={sectionHref('transcription')}>
-				Use another model, or a server
+				Choose another model or server
 			</Button>
 		</div>
 	{/if}

@@ -17,7 +17,8 @@ export function createPicker<T extends { id: string }>({
 	function search(text: string) {
 		query = text;
 		const first = shown[0];
-		selected = first && preselect?.(first, text) !== false ? first.id : undefined;
+		selected =
+			first && preselect?.(first, text) !== false ? first.id : undefined;
 	}
 
 	function step(delta: number) {

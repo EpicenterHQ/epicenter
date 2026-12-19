@@ -18,10 +18,10 @@ running a tool. If so, it does. A read follows the same test: it is an
 action when the answer takes code to compute, such as a board built from
 many records, and a file read otherwise.
 
-An app's UI runs in the browser. It can show the home's files
-([Files](../../../packages/core/README.md#files)), but it reads records and
-changes anything through actions. When only the UI calls one, mark it
-`mcp: false`.
+For another way to read an existing file, consider a [file view](../../../packages/core/README.md#files).
+Register callable groups under `actions` and trusted screens under `apps`
+in `epicenter.ts`. A screen can use several existing groups.
+Only the home's `mcp` list grants tools. Omit it for no tools.
 
 An action fetches the secrets it needs when it runs. The person stores
 them in the secrets manager.
@@ -55,4 +55,4 @@ Describe each input field the same way: what to pass and what happens
 when it is left out.
 
 See [the actions contract](../../../packages/core/README.md#actions-and-apps)
-for `defineAction`, `update`, `signal` and `mcp: false`.
+for `defineAction`, `update` and `signal`.

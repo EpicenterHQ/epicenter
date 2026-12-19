@@ -28,7 +28,7 @@
 	}
 </script>
 
-<SettingsSection title="When a recording is ready" level={3} description="The text is always copied to the clipboard.">
+<SettingsSection title="When a recording is ready" level={3} description="Dictating from the app or a shortcut copies the text to the clipboard.">
 	<SettingsRow
 		label="Paste it where I am typing"
 		description="Presses the paste keys in the app in front."

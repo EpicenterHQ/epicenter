@@ -1,34 +1,19 @@
-<!--
-	One recording opened from the Recordings list: when and how long, the
-	whole transcript to read and select, its audio, the original before
-	cleanup, and what can be done with it. The list already shows the
-	words, so this is where the audio, the original and the actions live.
-
-	With no text, a bordered notice stands where the transcript would be,
-	so it cannot be read as one: what became of the recording, why, and the
-	fix.
-
-	The page places it: a panel beside the list in a wide window, or the
-	whole page in a narrow one (`full`), with Back at the top and the
-	actions at the bottom. The page owns the one audio player; this only
-	shows where it is.
--->
 <script lang="ts">
 	import { Button, IconButton, cn } from '@epicenter/ui';
+	import MoreActions from './MoreActions.svelte';
+	import { selectedPassage } from '#lib/selection.ts';
 	import CopyIcon from '@lucide/svelte/icons/copy';
-	import { copyText } from '#lib/feedback.ts';
+	import { copies, revealRecording } from '#lib/feedback.ts';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import PauseIcon from '@lucide/svelte/icons/pause';
 	import PlayIcon from '@lucide/svelte/icons/play';
-	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
-	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { dayLabel, formatDuration } from '#lib/feed.ts';
-	import { type Listed, showResult, showUntranscribed } from '#lib/result.ts';
+	import { type Listed, hasTranscript, isBusy, showUntranscribed } from '#lib/result.ts';
 	import ToneIcon from '../../ToneIcon.svelte';
 
 	let {
-		recording,
+		item,
 		full,
 		playing,
 		progress,
@@ -38,7 +23,7 @@
 		onclose,
 		class: className,
 	}: {
-		recording: Listed;
+		item: Listed;
 		/** Fill the page, for a narrow window: Back at the top, the actions at the bottom. */
 		full: boolean;
 		/** Whether the player is playing this recording now. */
@@ -46,25 +31,51 @@
 		/** How far the player is through this recording, 0 to 1; 0 when it is on another. */
 		progress: number;
 		onplay: () => void;
-		ontranscribe: () => void;
-		ondelete: () => void;
+		ontranscribe: (recording: Listed) => void;
+		ondelete: (recording: Listed) => void;
 		onclose: () => void;
 		class?: string;
 	} = $props();
 
-	const busy = $derived(recording.note ? showResult(recording.note).tone === 'busy' : false);
-	const instead = $derived(recording.text ? undefined : showUntranscribed(recording));
-	const durationMs = $derived(recording.note?.durationMs ?? 0);
-	const when = $derived.by(() => {
-		const parts = [];
-		if (recording.at !== null) {
-			const at = new Date(recording.at);
-			parts.push(dayLabel(at), at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }));
-		}
-		if (durationMs) parts.push(formatDuration(durationMs));
-		return parts.join(' · ');
+	const busy = $derived(item.note ? isBusy(item.note) : false);
+	const instead = $derived(busy || !item.text ? showUntranscribed(item) : undefined);
+	const durationMs = $derived(item.note?.durationMs ?? 0);
+
+	function when(time: number) {
+		const date = new Date(time);
+		return `${dayLabel(date)} · ${date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
+	}
+
+	let transcript = $state<HTMLParagraphElement>();
+	let originalText = $state<HTMLParagraphElement>();
+	let selection = $state('');
+
+	export function readSelection() {
+		selection = selectedPassage(window.getSelection(), [transcript, originalText]);
+		return selection;
+	}
+
+	// Native Copy (including the Edit menu) otherwise includes player times
+	// and the Before cleanup heading when a selection spans both paragraphs.
+	function copyPassage(event: ClipboardEvent) {
+		if (event.defaultPrevented || !event.clipboardData) return;
+		if (event.target instanceof Element && event.target.closest('input, textarea, [contenteditable]')) return;
+		const words = readSelection();
+		if (!words) return;
+		event.clipboardData.setData('text/plain', words);
+		event.preventDefault();
+	}
+
+	const more = $derived.by(() => {
+		const source = item;
+		const remove = { label: 'Delete recording…', run: () => ondelete(source), danger: true };
+		const reveal = { ...revealRecording(source), disabled: busy };
+		if (!source.audio || !hasTranscript(source)) return [reveal, remove];
+		return [{ label: 'Transcribe again…', run: () => ontranscribe(source), disabled: busy }, reveal, remove];
 	});
 </script>
+
+<svelte:document onselectionchange={readSelection} oncopy={copyPassage} />
 
 <aside aria-label="Recording" class={cn('flex min-h-0 flex-col bg-background', className)}>
 	{#if full}
@@ -74,7 +85,9 @@
 	{/if}
 	<div class={cn('flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4', !full && 'pt-1 pe-6')}>
 		<div class="flex min-h-8 items-center gap-2">
-			<p class="text-sm text-muted-foreground tabular-nums">{when}</p>
+			<div class="text-sm text-muted-foreground tabular-nums">
+				{item.at === null ? 'Unknown date' : when(item.at)}{durationMs ? ` · ${formatDuration(durationMs)}` : ''}
+			</div>
 			{#if !full}
 				<IconButton label="Close" class="ms-auto -me-2" onclick={onclose}><XIcon /></IconButton>
 			{/if}
@@ -88,7 +101,7 @@
 					<!-- A result with no reason of its own (no speech, no note) still says what to do. -->
 					{#if instead.detail}
 						<p class="text-muted-foreground">{instead.detail}</p>
-					{:else if recording.audio && instead.tone !== 'busy'}
+					{:else if item.audio && !item.note?.original && instead.tone !== 'busy'}
 						<p class="text-muted-foreground">Nothing was transcribed. Play it to check.</p>
 					{/if}
 					{#if instead.fix}
@@ -97,10 +110,10 @@
 				</div>
 			</div>
 		{:else}
-			<p class="text-base whitespace-pre-wrap select-text">{recording.text}</p>
+			<p bind:this={transcript} class="text-base whitespace-pre-wrap select-text">{item.text}</p>
 		{/if}
 
-		{#if recording.audio}
+		{#if item.audio}
 			<div class="flex items-center gap-3 rounded-lg border py-1 ps-1 pe-3">
 				<IconButton label={playing ? 'Pause' : 'Play'} onclick={onplay}>
 					{#if playing}<PauseIcon class="size-3.5 fill-current" />{:else}<PlayIcon class="size-3.5 translate-x-px fill-current" />{/if}
@@ -114,30 +127,30 @@
 			</div>
 		{/if}
 
-		{#if recording.note?.original && !busy}
-			{@const original = recording.note.original}
+		{#if item.note?.original && !busy}
+			{@const original = item.note.original}
 			<div class="flex flex-col gap-1 border-s-2 ps-3 text-sm text-muted-foreground">
 				<p class="text-xs font-medium tracking-wide uppercase">Before cleanup</p>
-				<p class="whitespace-pre-wrap select-text">{original}</p>
-				<Button variant="ghost" class="-ms-2.5 w-fit" onclick={() => copyText(original, 'Original')}><CopyIcon /> Copy original</Button>
+				<p bind:this={originalText} class="whitespace-pre-wrap select-text">{original}</p>
+				<Button variant="ghost" class="-ms-2.5 w-fit" command={copies.original(item)}><CopyIcon /> Copy original</Button>
 			</div>
 		{/if}
 
-		{#if !full}{@render actions('flex-wrap')}{/if}
+		{#if !full}{@render actions('')}{/if}
 	</div>
 	{#if full}{@render actions('shrink-0 border-t p-3 [&>*]:flex-1')}{/if}
 </aside>
 
 {#snippet actions(className: string)}
-	<div class={cn('flex gap-2', className)}>
-		{#if recording.text && !busy}
-			<Button variant="outline" onclick={() => copyText(recording.text)}><CopyIcon /> Copy</Button>
-		{/if}
-		{#if recording.audio}
-			<Button variant="outline" disabled={busy} onclick={ontranscribe}>
-				<RotateCwIcon /> {recording.text ? 'Transcribe again' : 'Transcribe'}
+	<div class={cn('flex flex-wrap gap-2', className)}>
+		{#if (selection || item.text) && !busy}
+			<Button variant="outline" onmousedown={(event) => event.preventDefault()} command={copies.text(item, selection)}>
+				<CopyIcon /> {selection ? 'Copy selection' : 'Copy'}
 			</Button>
 		{/if}
-		<Button variant="outline" onclick={ondelete}><Trash2Icon /> Delete</Button>
+		{#if item.audio && !hasTranscript(item)}
+			<Button variant="outline" disabled={busy} onclick={() => ontranscribe(item)}>Transcribe</Button>
+		{/if}
+		<MoreActions label="Recording actions" actions={more} />
 	</div>
 {/snippet}

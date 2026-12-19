@@ -4,8 +4,7 @@
  * The main window reads the microphone from `dictation.svelte.ts`, which
  * repeats what Rust says it is. The pill's window loads that module too.
  *
- * Screens run window actions by name through `perform`. The main window's
- * layout supplies the view. What became of a recording is its note, which a screen reads
+ * The main window's layout supplies the view. A screen reads each note
  * from the recordings query and words with `showResult` in
  * `result.ts`; nothing about a recording is a toast.
  *
@@ -13,7 +12,6 @@
  * current value and Svelte tracks it.
  */
 import { createContext } from 'svelte';
-import type { WindowActionName } from './actions';
 import type { Microphone, Need } from './bindings.gen.ts';
 
 export type DictationView = {
@@ -34,9 +32,6 @@ export type DictationView = {
 	 * everything is set. `showNeed` in `needs.ts` words each one.
 	 */
 	needs(): Need[];
-
-	/** Run a window action by name. It answers nothing: a press's failure is on the microphone. */
-	perform(name: WindowActionName): void;
 };
 
 /** The view the screens under a layout read; the main window's layout sets the real one. */

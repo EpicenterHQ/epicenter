@@ -1,7 +1,7 @@
 /**
- * The `epicenter` command. It runs no app code: it finds its home by walking
- * up to the marker, and asks that home's serve, reading the listing at
- * `GET /actions/` and calling an action as a UI does, with `postAction`.
+ * The client finds a local epicenter.ts or uses the explicit --url.
+ * It reads the listing at `GET /actions/` and calls an action the same
+ * way a UI does, with `postAction`.
  * It never starts serve and never runs an action in its place.
  * `epicenter serve` is the process that imports the home's `epicenter.ts`;
  * `epicenter serve restart` asks that process to check its code and replace
@@ -34,26 +34,27 @@ import {
 	type ScheduleListing,
 	statusFailed,
 } from '../call.js';
+import { DEFAULT_UPLOAD_BYTES, isUploadField, type Upload } from '../field.js';
 import { isPlainObject, parseJson } from '../json.js';
 import { isName } from '../name.js';
-import { type Upload, uploadOf } from '../upload.js';
-import { findHome, type Home, isPort } from './home.js';
+import { findHome, type Home } from './home.js';
 import { printAnswer, writeErr } from './output.js';
 
 const HELP = `epicenter                          every app in this home
 epicenter <app>                    what an app can do
 epicenter <app> <action> [<input>] run an action; the input is one JSON object
+  [--stdin <field>]                read nonblank UTF-8 text into one string field
   [--file <field> <path>]          repeat for a file list, or - for stdin once
-epicenter serve [--host]           serve locally; --host enables shared jobs
+epicenter serve                    run all apps and declared schedules on loopback
 epicenter serve restart            ask the running serve to check its code and restart
-epicenter serve check [--host]     check the selected startup mode; start nothing
-epicenter build [--host] [<app>]   build every app's UI, or one app's, with Vite
+epicenter serve check              validate the program without running jobs
+epicenter build [<app>]            build every app's UI, or one app's, with Vite
 epicenter --version
 
-Run inside a project with epicenter.ts. The local port defaults to 4747.
+For listings and actions from any folder, put --url <https://host[:port]>
+before the app. Use a trusted origin. HTTP is allowed only on loopback.
+Otherwise run inside a project with epicenter.ts. The local port defaults to 4747.
 Put --port <number> before the command to override it, including on clients.
-Existing package.json markers still supply the port and legacy schedules.
---host keeps the listener on 127.0.0.1. It does not expose a network port.
 Serve reads no .env. Only serve, serve check and build import your apps.
 epicenter serve restart: serve restarts only if the changed code loads.
 After changing a UI, run epicenter build <app>; serve shows the new build
@@ -64,18 +65,39 @@ Exit codes: 0 done, 1 failed or may have run, 2 did not run.`;
 const usage = (message: string, next = 'epicenter --help') =>
 	ActionError.NotStarted({ message, next });
 
+type Target = { url: string; label: string; headers?: Record<string, string> };
+
+/** Check the original spelling too. URL parsing can silently discard a path. */
+function remoteOrigin(value: string) {
+	if (!/^https?:\/\/(?:[a-z0-9._-]+|\[[a-f0-9:.]+\])(?::\d+)?\/?$/i.test(value))
+		return;
+	const url = URL.parse(value);
+	if (!url || url.port === '0') return;
+	if (
+		url.protocol === 'https:' ||
+		['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+	)
+		return url.origin;
+}
+
+// Brackets in IPv6 addresses are glob characters in a shell.
+function clientCommand(remote?: string) {
+	if (!remote) return 'epicenter';
+	return `epicenter --url ${remote.includes('[') ? `"${remote}"` : remote}`;
+}
+
 /** Where the home's serve answers, and the header that names this home to it. */
 const serveOf = (home: Home) => ({
+	label: home.folder,
 	url: `http://127.0.0.1:${home.port}`,
 	headers: { [HOME_HEADER]: encodeURIComponent(home.folder) },
 });
 
 /** The listing serve answers at `GET /actions/`. */
-async function fetchListing(home: Home) {
-	const { url, headers } = serveOf(home);
+async function fetchListing({ url, headers }: Target) {
 	const { data: response, error } = await fetchServe(
-		`${url}/actions/?schema=upload`,
-		{ headers },
+		`${url}/actions/`,
+		{ headers, redirect: 'manual' },
 		'The connection to serve ended before its listing',
 	);
 	if (error !== null) return Err(error);
@@ -125,10 +147,10 @@ function ago(iso: string | undefined) {
 }
 
 /** What bare `epicenter` prints. */
-function homeText(listing: Listing, home: Home) {
+function homeText(listing: Listing, label: string, command: string) {
 	const started = ago(listing.startedAt);
 	const lines = [
-		`Home: ${home.folder} (epicenter ${listing.version}${started ? `, started ${started}` : ''})`,
+		`Home: ${label} (epicenter ${listing.version}${started ? `, started ${started}` : ''})`,
 		'',
 	];
 	if (listing.problem) return [...lines, listing.problem].join('\n');
@@ -141,7 +163,7 @@ function homeText(listing: Listing, home: Home) {
 		...lines,
 		...table(listing.apps.map((app) => [app.name, app.description])),
 		'',
-		'Run: epicenter <app>',
+		`Run: ${command} <app>`,
 		...(listing.schedules?.length
 			? ['', 'Scheduled actions', ...listing.schedules.map(scheduleText)]
 			: []),
@@ -149,7 +171,7 @@ function homeText(listing: Listing, home: Home) {
 }
 
 /** What `epicenter <app>` prints: each action, and the keys its input takes. */
-function appText({ name, description, actions }: AppListing) {
+function appText({ name, description, actions }: AppListing, command: string) {
 	const keys = ({
 		properties,
 		required,
@@ -170,7 +192,7 @@ function appText({ name, description, actions }: AppListing) {
 			}),
 		),
 		'',
-		`Run: epicenter ${name} <action> '{"key":"value"}'`,
+		`Run: ${command} ${name} <action> '{"key":"value"}'`,
 	].join('\n');
 }
 
@@ -248,15 +270,33 @@ export async function restartServe(
 	});
 }
 
+/** EOF does not reveal the producer's exit status. Never send a partial read on error. */
+async function readStdin(key: string, limit: number) {
+	if (process.stdin.isTTY) return usage('Pipe or redirect input into stdin');
+	const chunks: Uint8Array<ArrayBuffer>[] = [];
+	let size = 0;
+	try {
+		for await (const chunk of Bun.stdin.stream()) {
+			size += chunk.byteLength;
+			if (size > limit)
+				return usage(`${key} exceeds the stdin limit of ${limit} bytes`);
+			chunks.push(chunk);
+		}
+	} catch {
+		return usage('Could not read stdin');
+	}
+	return Ok(chunks);
+}
+
 // Check all arguments and file sizes before consuming the one possible pipe.
-async function withFiles(
-	home: Home,
+async function withInputs(
+	target: Target,
 	app: string,
 	action: string,
 	values: Record<string, unknown>,
 	args: string[],
 ) {
-	const { data: listing, error } = await fetchListing(home);
+	const { data: listing, error } = await fetchListing(target);
 	if (error !== null) return Err(error);
 	const schema = listing.apps
 		.find((item) => item.name === app)
@@ -265,25 +305,35 @@ async function withFiles(
 		string,
 		{ field: Upload; files: File[]; remaining: number }
 	>();
-	let pipe: { key: string; index: number } | undefined;
-	for (let i = 0; i < args.length; i += 3) {
-		const key = args[i + 1],
-			path = args[i + 2];
-		if (args[i] !== '--file' || !key || !path)
-			return usage('Expected --file <field> <path>');
-		const field = uploadOf(schema?.properties[key]);
-		if (!field)
+	let pipe: { key: string; index?: number } | undefined;
+	for (let i = 0; i < args.length; ) {
+		const flag = args[i++];
+		const key = args[i++];
+		if (!key || (flag !== '--file' && flag !== '--stdin'))
+			return usage('Expected --stdin <field> or --file <field> <path>');
+		const field = schema?.properties[key];
+		if (Object.hasOwn(values, key)) return usage(`Repeated input field ${key}`);
+		if (flag === '--stdin') {
+			if (pipe) return usage('Use stdin for only one field');
+			if (!isPlainObject(field) || field.type !== 'string')
+				return usage(`${app} ${action} does not accept text for ${key}`);
+			pipe = { key };
+			continue;
+		}
+		const path = args[i++];
+		if (!path) return usage('Expected --file <field> <path>');
+		if (!isUploadField(field))
 			return usage(`${app} ${action} does not accept a file for ${key}`);
 		const group = inputs.get(key) ?? {
 			field,
 			files: [] as File[],
-			remaining: field.maxBytes,
+			remaining: field['x-maxBytes'] ?? DEFAULT_UPLOAD_BYTES,
 		};
 		const files = group.files;
 		const count = files.length + Number(pipe?.key === key);
-		if (Object.hasOwn(values, key) || (field.kind === 'blob' && count))
+		if (field.type !== 'array' && count)
 			return usage(`Repeated input field ${key}`);
-		if (field.kind === 'files' && count >= field.maxItems)
+		if (field.type === 'array' && count >= field.maxItems)
 			return usage(`Too many files for ${key}`);
 		if (path === '-') {
 			if (pipe) return usage('Use stdin for only one field');
@@ -298,28 +348,28 @@ async function withFiles(
 		}
 		inputs.set(key, group);
 	}
+	if (pipe && pipe.index === undefined) {
+		const { data, error } = await readStdin(pipe.key, DEFAULT_UPLOAD_BYTES);
+		if (error) return Err(error);
+		let text: string;
+		try {
+			text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
+				Buffer.concat(data),
+			);
+		} catch {
+			return usage('Expected UTF-8 text on stdin');
+		}
+		if (!text.trim()) return usage('Expected nonblank text on stdin');
+		Object.defineProperty(values, pipe.key, { value: text, enumerable: true });
+	}
 	for (const [key, { files, field, remaining }] of inputs) {
-		if (pipe?.key === key) {
-			if (process.stdin.isTTY)
-				return usage('Pipe or redirect a file into stdin');
-			const chunks: Uint8Array<ArrayBuffer>[] = [];
-			let size = 0;
-			try {
-				for await (const chunk of Bun.stdin.stream()) {
-					size += chunk.byteLength;
-					if (size > remaining)
-						return usage(
-							`${key} exceeds the stdin limit of ${remaining} bytes`,
-						);
-					chunks.push(chunk);
-				}
-			} catch {
-				return usage('Could not read stdin');
-			}
-			files.splice(pipe.index, 0, new File(chunks, 'stdin'));
+		if (pipe?.key === key && pipe.index !== undefined) {
+			const { data, error } = await readStdin(key, remaining);
+			if (error) return Err(error);
+			files.splice(pipe.index, 0, new File(data, 'stdin'));
 		}
 		Object.defineProperty(values, key, {
-			value: field.kind === 'files' ? files : files[0],
+			value: field.type === 'array' ? files : files[0],
 			enumerable: true,
 		});
 	}
@@ -327,54 +377,55 @@ async function withFiles(
 }
 
 /** Run the command `words` and give its answer, which `runCli` prints. */
-async function runCommand(words: string[]): Promise<Answer> {
+async function runCommand(words: string[], remote?: string): Promise<Answer> {
 	let port: number | undefined;
 	if (words[0] === '--port') {
-		if (!/^\d+$/.test(words[1] ?? '') || !isPort(Number(words[1])))
-			return usage('--port needs a whole number from 1 to 65535');
+		if (remote) return usage('Use either --url or --port');
 		port = Number(words[1]);
+		if (!/^\d+$/.test(words[1] ?? '') || port < 1 || port > 65535)
+			return usage('--port needs a whole number from 1 to 65535');
 		words = words.slice(2);
 	}
 	const [app, action, input, ...extra] = words;
 	if (app === 'serve' || app === 'build') {
+		if (remote) return usage(`${app} requires a local home. Remove --url.`);
 		const args = words.slice(1);
-		const host = args.includes('--host');
-		if (host) args.splice(args.indexOf('--host'), 1);
 		const [subcommand] = args;
 		if (app === 'serve') {
 			if (
 				args.length > 1 ||
 				(subcommand !== undefined &&
 					subcommand !== 'check' &&
-					(subcommand !== 'restart' || host))
+					subcommand !== 'restart')
 			)
 				return usage(
-					'Usage: epicenter serve [check] [--host] or epicenter serve restart',
+					'Usage: epicenter serve [check] or epicenter serve restart',
 				);
 		} else if (
 			args.length > 1 ||
 			(subcommand !== undefined && !isName(subcommand))
 		) {
-			return usage('Usage: epicenter build [--host] [<app>]');
+			return usage('Usage: epicenter build [<app>]');
 		}
-		const { data: home, error } = findHome();
+		const { data: home, error } = findHome(process.cwd(), port);
 		if (error) return Err(error);
-		if (port !== undefined) home.port = port;
 		if (app === 'build') {
 			const { buildHome } = await import('./build.js');
-			return buildHome(home, subcommand, host);
+			return buildHome(home, subcommand);
 		}
 		if (subcommand === 'restart') return restartServe(home);
 		if (subcommand === 'check') {
 			const { checkHome } = await import('./restart.js');
-			return checkHome(home, host);
+			return checkHome(home);
 		}
 		const { serveHome } = await import('./serve.js');
-		return serveHome(home, host);
+		return serveHome(home);
 	}
-	const fileIndex = words.indexOf('--file', 2);
+	const optionIndex = words.findIndex(
+		(word, i) => i >= 2 && (word === '--stdin' || word === '--file'),
+	);
 	const flag = words
-		.slice(0, fileIndex < 0 ? words.length : fileIndex)
+		.slice(0, optionIndex < 0 ? words.length : optionIndex)
 		.find((word) => word.startsWith('-'));
 	if (flag) return usage(`${flag} is not an option here`);
 	if (app !== undefined && !isName(app))
@@ -384,50 +435,56 @@ async function runCommand(words: string[]): Promise<Answer> {
 			`Name an action of ${app} before its input`,
 			`epicenter ${app}`,
 		);
-	if (extra.length && fileIndex < 0)
+	if (extra.length && optionIndex < 0)
 		return usage(
 			'The input is one argument, a JSON object; quote it whole',
 			`epicenter ${app}`,
 		);
-	const { data: home, error } = findHome();
-	if (error) return Err(error);
-	if (port !== undefined) home.port = port;
+	let target: Target;
+	if (remote) {
+		target = { url: remote, label: remote };
+	} else {
+		const { data: home, error } = findHome(process.cwd(), port);
+		if (error) return Err(error);
+		target = serveOf(home);
+	}
 	if (app !== undefined && action !== undefined) {
-		const { url, headers } = serveOf(home);
 		// Serve reads and checks the input, as typed. Each update is one line
 		// of JSON on stderr, as it arrives.
 		let body: string | FormData = input ?? '{}';
-		if (fileIndex >= 0) {
-			if (fileIndex > 3)
-				return usage('Put --file after the optional JSON object');
-			const values = fileIndex === 2 ? {} : parseJson(body);
+		if (optionIndex >= 0) {
+			if (optionIndex > 3)
+				return usage('Put --stdin or --file after the optional JSON object');
+			const values = optionIndex === 2 ? {} : parseJson(body);
 			if (!isPlainObject(values))
-				return usage('Expected a JSON object before --file');
-			const result = await withFiles(
-				home,
+				return usage('Expected a JSON object before --stdin or --file');
+			const result = await withInputs(
+				target,
 				app,
 				action,
 				values,
-				words.slice(fileIndex),
+				words.slice(optionIndex),
 			);
 			if (result.error !== null) return result;
 			body = result.data;
 		}
-		return postAction(`${url}${actionPath(app, action)}`, body, {
-			headers,
+		return postAction(`${target.url}${actionPath(app, action)}`, body, {
+			headers: target.headers,
+			redirect: 'manual',
 			onUpdate: (update) => writeErr(JSON.stringify(update)),
 		});
 	}
-	const { data: listing, error: unlisted } = await fetchListing(home);
+	const { data: listing, error: unlisted } = await fetchListing(target);
 	if (unlisted) return Err(unlisted);
-	if (app === undefined) return Ok(homeText(listing, home));
+	const command = clientCommand(remote);
+	if (app === undefined) return Ok(homeText(listing, target.label, command));
 	const found = listing.apps.find((each) => each.name === app);
 	if (!found)
 		return ActionError.NotStarted({
 			message: `There is no app "${app}"`,
 			next: 'epicenter',
 		});
-	return Ok(appText(found));
+	return Ok(appText(found, command));
 }
 
 /** Run the command and return its exit code, so the entry point lets stdout drain. */
@@ -436,12 +493,35 @@ export async function runCli(argv: string[]) {
 		return printAnswer(Ok(HELP));
 	if (argv.length === 1 && (argv[0] === '--version' || argv[0] === '-V'))
 		return printAnswer(Ok(`epicenter ${packageJson.version}`));
+	let remote: string | undefined;
+	if (argv[0] === '--url') {
+		remote = remoteOrigin(argv[1] ?? '');
+		if (!remote)
+			return printAnswer(
+				usage(
+					'--url needs an HTTPS origin such as https://studio.example:4747 or a loopback HTTP origin',
+				),
+			);
+		argv = argv.slice(2);
+	}
 	// A throw may come after serve was asked, so the command cannot say
 	// whether the action ran: Unreachable, never NotStarted, which a script
 	// may retry.
+	const answer: Answer = await runCommand(argv, remote).catch((cause) =>
+		ActionError.Unreachable({ message: extractErrorMessage(cause) }),
+	);
+	if (!remote || !answer.error) return printAnswer(answer);
+
+	// A suggestion from serve assumes its caller is in the same home.
+	const { name, message, next } = answer.error;
 	return printAnswer(
-		await runCommand(argv).catch((cause) =>
-			ActionError.Unreachable({ message: extractErrorMessage(cause) }),
-		),
+		Err({
+			name,
+			message: `${remote}: ${message}`,
+			next:
+				typeof next === 'string' && !/^epicenter (serve|build)( |$)/.test(next)
+					? next.replace(/^epicenter(?= [a-z]|$)/, clientCommand(remote))
+					: undefined,
+		}),
 	);
 }

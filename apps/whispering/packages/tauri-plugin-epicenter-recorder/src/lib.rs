@@ -170,7 +170,8 @@ pub fn access_denied() -> bool {
 
 /// Record `working/<id>.recording.webm` in `folder` for the host, from the
 /// microphone whose id is `device` when it is connected, else the system
-/// default. Its level arrives
+/// default. An optional bounded preview receives mono 16 kHz PCM16 until
+/// the reader falls behind or the recording ends. Its level arrives
 /// on `signals` while it captures, and so does an ending nobody asked for;
 /// `finish` then finishes what was captured, as it does any other.
 ///
@@ -188,6 +189,7 @@ pub fn record<R: Runtime>(
     id: &str,
     device: Option<&str>,
     signals: Signals,
+    preview: Option<std::sync::mpsc::SyncSender<Vec<i16>>>,
 ) -> Result<(), RecorderError> {
     let recorders = app.state::<Recorders>();
     let path = commands::new_recording(folder, id)?;
@@ -202,6 +204,7 @@ pub fn record<R: Runtime>(
         path,
         id.to_string(),
         signals,
+        preview,
         Arc::new(move |id: &str, reason| {
             commands::end_recording_capture(&on_ended_app, id, reason)
         }),

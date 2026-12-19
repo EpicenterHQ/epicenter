@@ -62,6 +62,10 @@ fn main() {
     let identifier = &context.config().identifier;
     match cli::parse(std::env::args().skip(1)) {
         Ok(cli::Asked::App) => {}
+        Ok(cli::Asked::Help) => {
+            println!("{}", cli::HELP);
+            return;
+        }
         Ok(cli::Asked::Call(action)) => std::process::exit(cli::call(identifier, &action)),
         Err(message) => {
             eprintln!("{message}");
@@ -223,6 +227,7 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             worker::recordings_list,
             worker::recording_copy_latest::<tauri::Wry>,
             worker::recording_transcribe::<tauri::Wry>,
+            worker::recording_reveal,
             worker::recording_delete,
             worker::recordings_delete_older,
             worker::recordings_count_older,
@@ -242,6 +247,8 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             microphone::microphone_allow::<tauri::Wry>,
             paste::paste_ask::<tauri::Wry>,
         ])
+        .typ::<local::LivePreview>()
+        .constant("LIVE_PREVIEW", local::LIVE_PREVIEW)
         .typ::<worker::RecordingChanged>()
         .constant("RECORDINGS_CHANGED", worker::RECORDINGS_CHANGED)
         .constant("MICROPHONE", microphone::MICROPHONE)

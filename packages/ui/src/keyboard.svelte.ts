@@ -1,12 +1,16 @@
-import { type Command, commandBindings, isCommandAvailable } from './commands.js';
-import { followCommandLink } from './route.svelte.js';
 import { getContext, setContext } from 'svelte';
+import {
+	type Command,
+	commandBindings,
+	isCommandAvailable,
+} from './commands.js';
 import {
 	defaultKeyboard,
 	type KeyBindingsInput,
 	type Keyboard,
 	type KeyboardOptions,
 } from './keyboard.js';
+import { followCommandLink } from './route.svelte.js';
 
 const KEYBOARD_SCOPE_CONTEXT = Symbol('epicenter.keyboard.scope');
 
@@ -65,11 +69,14 @@ export function useKeyboard(
 }
 
 /** Register a screen's current command set in its existing keyboard scope. */
-export function useCommands(commands: () => readonly Command[], options: KeyboardOptions = {}) {
+export function useCommands(
+	commands: () => readonly Command[],
+	options: KeyboardOptions = {},
+) {
 	const bindings = $derived(commandBindings(commands(), followCommandLink));
 	useKeyboard(() => bindings, {
 		describe(key) {
-			const item = commands().find(command => command.shortcut === key);
+			const item = commands().find((command) => command.shortcut === key);
 			return item && isCommandAvailable(item) ? item.label : false;
 		},
 		...options,

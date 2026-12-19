@@ -1,6 +1,6 @@
 ---
 name: rethink
-description: Reconsider accumulated fixes, exceptions, and decisions in light of the original purpose. Use when the user asks to rethink from first principles, explore greenfield or radical alternatives, redraw the line of best fit, or reconsider the question, assumptions, or boundaries shaping the current approach. Also use when exploring simpler product behavior (workflows, settings, modes, fidelity, or scope) or judging asymmetric wins, meaning whether refusing a small promise would remove disproportionate complexity.
+description: "Reconsider the design from first principles. Use for greenfield alternatives, accumulated exceptions, radical redesigns, or asymmetric wins where changing a requirement or dropping a behavior could remove disproportionate complexity."
 ---
 
 # Rethink
@@ -70,6 +70,9 @@ on is a tradeoff to make explicit.
 For systems and APIs, set existing applications aside. Ask what primitives
 we would choose if we were building from scratch and how they would compose.
 When two things overlap, ask whether they can be built from the same pieces.
+
+For web features, read [what the browser can already do](references/web-standards.md)
+before choosing which capabilities belong in the product.
 
 Use [radical options](references/radical-options.md) when the current framing
 makes alternatives hard to see.

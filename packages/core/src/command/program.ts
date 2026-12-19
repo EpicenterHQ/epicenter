@@ -16,18 +16,15 @@ import {
 	sep,
 } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { isDeepStrictEqual } from 'node:util';
 import type { TSchema } from 'typebox';
 import { Compile, type Validator } from 'typebox/compile';
 import { extractErrorMessage } from 'wellcrafted/error';
 import { Err, tryAsync, trySync } from 'wellcrafted/result';
 import type { Action } from '../action.js';
-import type { App, Collection } from '../epicenter.js';
-import { legacyUploadSchema, uploadSchema } from '../field.js';
-import { localInstallation } from '../installation.js';
+import type { App, Collection, View } from '../epicenter.js';
+import { isUploadField, type ObjectSchema } from '../field.js';
 import { isPlainObject } from '../json.js';
 import { isName, NAME_RULE } from '../name.js';
-import { rejectUploads, type Upload, uploadOf } from '../upload.js';
 import type { Home } from './home.js';
 import { compileSchedules, type Schedule } from './schedules.js';
 
@@ -60,53 +57,31 @@ function snapshotInput(input: unknown) {
 	)
 		throw Error('Expected object properties and a required field list');
 
-	const uploads: Record<string, Upload> = Object.create(null);
-	let fields: Record<string, TSchema> | undefined;
+	// Older app bundles may have already constructed the schema.
 	for (const [key, field] of Object.entries(properties)) {
-		const upload = uploadOf(field);
-		if (!upload) {
-			rejectUploads(field, key);
-			continue;
-		}
-		uploads[key] = Object.freeze(upload);
-		const description =
-			'description' in field && typeof field.description === 'string'
-				? field.description
-				: undefined;
-		const canonical = uploadSchema(upload, { description });
-		const legacy = 'x-epicenter-blob' in field;
-		const expected = legacy ? legacyUploadSchema(upload, field) : canonical;
-		if (
-			legacy &&
-			'x-epicenter-mcp' in field &&
-			field['x-epicenter-mcp'] === false
-		)
-			Object.assign(expected, { 'x-epicenter-mcp': false });
-		if (!isDeepStrictEqual(field, expected))
-			throw new Error(`${key}: use field.blob or field.files for uploads`);
-		if (legacy) {
-			// A home may still import the 0.4 helpers when a newer command loads it.
-			fields ??= { ...properties };
-			fields[key] = snapshot(canonical) as TSchema;
-		}
+		if ('x-epicenter-mcp' in field)
+			throw Error(
+				`Field "${key}" uses obsolete x-epicenter-mcp. Expose a narrower action instead.`,
+			);
 	}
-	return {
-		input: fields
-			? Object.freeze({ ...schema, properties: Object.freeze(fields) })
-			: schema,
-		uploads: Object.freeze(uploads),
-	};
+	return schema;
 }
 
-export type RegisteredAction = Pick<Action, 'description' | 'input' | 'mcp'> & {
+export type RegisteredAction = Pick<Action, 'description' | 'input'> & {
 	readonly key: readonly [string, string];
 	readonly run: Action;
 	readonly check: Validator;
-	readonly uploads: Readonly<Record<string, Upload>>;
+};
+
+type McpTool = {
+	target: RegisteredAction;
+	listing: { name: string; description: string; inputSchema: ObjectSchema };
 };
 
 /** Each address binds one callable and its validated schema for this program's lifetime. */
 export type Program = {
+	view?: View;
+	mcp: ReadonlyMap<string, McpTool>;
 	data?: Record<string, Collection>;
 	apps: Record<
 		string,
@@ -120,37 +95,25 @@ export type Program = {
 /** A program that did not load: no apps, and why. */
 const refused = (problem: string): Program => ({
 	apps: {},
+	mcp: new Map(),
 	problem,
 });
 
 /** Import `<folder>/epicenter.ts`. Never throws. */
-export async function loadProgram(
-	{ folder, legacySchedules }: Home,
-	host = false,
-): Promise<Program> {
+export async function loadProgram({ folder }: Home): Promise<Program> {
 	// Paths inside the home read the same on every computer.
 	const fromHome = (message: string) =>
 		message.replaceAll(`${folder}${sep}`, '');
 	const { data: loaded, error } = await tryAsync({
 		try: async () => {
-			const installation = localInstallation(folder);
-			const hosting = host || installation?.runSharedJobs === true;
-			const definition: unknown = (
-				await import(pathToFileURL(join(folder, 'epicenter.ts')).href)
-			).default;
-			if (typeof definition === 'function') {
-				return { exported: await definition({ hosting }), active: hosting };
-			}
-			return {
-				exported: definition,
-				active: hosting || (installation === undefined && legacySchedules),
-			};
+			return (await import(pathToFileURL(join(folder, 'epicenter.ts')).href))
+				.default;
 		},
 		catch: (cause) =>
 			Err(`epicenter.ts did not load: ${fromHome(extractErrorMessage(cause))}`),
 	});
 	if (error !== null) return refused(error);
-	return programOf(loaded.exported, folder, loaded.active === true);
+	return programOf(loaded, folder);
 }
 
 /**
@@ -209,7 +172,7 @@ const isPage = (ui: unknown): ui is { index: string } =>
 /** What serve refuses in an app's `ui`, or undefined. */
 function uiProblem(name: string, ui: unknown, home: string) {
 	if (!isPage(ui) || !isAbsolute(ui.index))
-		return `apps.${name}.ui must be a page: import page from './ui/index.html', then ui: page`;
+		return `apps.${name}.ui must be a page: import page from './ui/index.html', then apps: { ${name}: page }`;
 	// Vite builds the folder's index.html, and serve answers /apps/<app>/ with it.
 	if (basename(ui.index) !== 'index.html')
 		return `apps.${name}.ui must be a page named index.html, such as import page from './ui/index.html'`;
@@ -222,21 +185,17 @@ function uiProblem(name: string, ui: unknown, home: string) {
 /**
  * The program in what `epicenter.ts` default-exported, with each action's
  * input schema compiled, or what serve refuses in it, one sentence each: no
- * `apps` object, an app or action name that is not a name, an app that is
+ * registrations, an app or action name that is not a name, an app that is
  * not `{ description, actions }`, an action that is not a function, an
  * input schema TypeBox cannot compile, such as a raw `pattern` that is not
  * a regular expression, or a `ui` that is not an imported `index.html` or
  * whose folder is the home `home` or holds its records. An MCP tool is
  * `<app>_<action>`, so a name with `_` would be read wrongly.
  */
-export function programOf(
-	exported: unknown,
-	home: string,
-	runSchedules = true,
-): Program {
+export function programOf(exported: unknown, home: string): Program {
 	// User-defined getters can fail while reading any part of a declaration.
 	try {
-		return register(exported, home, runSchedules);
+		return register(exported, home);
 	} catch (cause) {
 		return refused(
 			`epicenter.ts could not be registered: ${extractErrorMessage(cause)}`,
@@ -244,20 +203,26 @@ export function programOf(
 	}
 }
 
-function register(
-	exported: unknown,
-	home: string,
-	runSchedules: boolean,
-): Program {
-	const apps = isPlainObject(exported) ? exported.apps : undefined;
+function register(exported: unknown, home: string): Program {
+	const {
+		registrations: apps,
+		mcp = [],
+		schedules: declared,
+		view,
+		data,
+	} = isPlainObject(exported) ? exported : {};
 	if (!isPlainObject(apps))
 		return refused(
-			'epicenter.ts must default-export defineEpicenter({ apps })',
+			'epicenter.ts must default-export defineEpicenter({ actions, apps })',
 		);
+	if (!Array.isArray(mcp))
+		return refused('Expected mcp to be an array of app.action names');
 	const problems: string[] = [];
 	const registered: Program['apps'] = Object.create(null);
 	for (const [name, app] of Object.entries(apps)) {
-		if (name === 'then')
+		if (name === 'serve' || name === 'build')
+			problems.push(`The command reserves the name ${name}`);
+		else if (name === 'then')
 			problems.push('The browser reserves the app name then');
 		else if (!isName(name))
 			problems.push(
@@ -265,9 +230,7 @@ function register(
 			);
 		const actions = isPlainObject(app) ? app.actions : undefined;
 		if (!isPlainObject(actions)) {
-			problems.push(
-				`apps.${name} must be what its app returns: { description, actions }`,
-			);
+			problems.push(`apps.${name} must be a registered action group`);
 			continue;
 		}
 		const { description, ui } = app as App;
@@ -286,18 +249,6 @@ function register(
 				problems.push(
 					`apps.${name} has the action ${JSON.stringify(action)}, which must be ${NAME_RULE}`,
 				);
-			if (typeof run === 'function' && 'key' in run) {
-				const key = run.key;
-				if (
-					!Array.isArray(key) ||
-					key.length !== 2 ||
-					key[0] !== name ||
-					key[1] !== action
-				)
-					problems.push(
-						`apps.${name}.${action} does not match its mounted key`,
-					);
-			}
 			const input: unknown =
 				typeof run === 'function' ? (run as Partial<Action>).input : undefined;
 			if (!isPlainObject(input)) {
@@ -306,15 +257,13 @@ function register(
 			}
 			const { data: entry, error } = trySync({
 				try: (): RegisteredAction => {
-					const { input: schema, uploads } = snapshotInput(input);
+					const schema = snapshotInput(input);
 					const fn = run as Action;
 					return Object.freeze({
 						key: Object.freeze([name, action] as const),
 						run: fn,
 						description: fn.description,
-						mcp: fn.mcp,
 						input: schema,
-						uploads,
 						check: Compile(schema as TSchema),
 					});
 				},
@@ -329,9 +278,41 @@ function register(
 		Object.freeze(entries);
 	}
 	if (problems.length) return refused(problems.join('\n'));
-	const program: Program = { apps: Object.freeze(registered) };
-	if (!isPlainObject(exported)) return program;
-	const { schedules: active, inactiveSchedules: inactive, data } = exported;
+	// Resolve grants against the captured actions, never the app's getters.
+	const tools = new Map<string, McpTool>();
+	for (const address of mcp) {
+		if (typeof address !== 'string')
+			return refused('Expected an app.action name in mcp');
+		const [app, key, extra] = address.split('.');
+		const target =
+			app && key && extra === undefined && registered[app]?.actions[key];
+		if (!target) return refused(`Unknown MCP tool: ${address}`);
+		const name = `${app}_${key}`;
+		if (tools.has(name)) return refused(`Duplicate MCP tool: ${address}`);
+		const { input, description } = target;
+		const properties = Object.fromEntries(
+			Object.entries(input.properties).filter(
+				([, field]) => !isUploadField(field),
+			),
+		);
+		const missing = input.required.find(
+			(key) => !Object.hasOwn(properties, key),
+		);
+		if (missing !== undefined)
+			return refused(
+				`Cannot expose ${address} through MCP: required input "${missing}" is an upload`,
+			);
+		tools.set(name, {
+			target,
+			listing: { name, description, inputSchema: { ...input, properties } },
+		});
+	}
+	const program: Program = { apps: Object.freeze(registered), mcp: tools };
+	if (view !== undefined) {
+		if (typeof view !== 'function')
+			return refused('Expected view to be a function');
+		program.view = view as View;
+	}
 	if (data !== undefined) {
 		if (!isPlainObject(data))
 			return refused('Expected data to name collections');
@@ -356,15 +337,8 @@ function register(
 		}
 		program.data = Object.freeze(readers);
 	}
-	if (active !== undefined && inactive !== undefined)
-		return refused(
-			'A program cannot have both schedules and inactiveSchedules',
-		);
-	const declared = active === undefined ? inactive : active;
 	if (declared === undefined) return program;
 	const schedules = compileSchedules(program, declared);
 	if (typeof schedules === 'string') return refused(schedules);
-	return !runSchedules || active === undefined
-		? program
-		: { ...program, schedules };
+	return { ...program, schedules };
 }

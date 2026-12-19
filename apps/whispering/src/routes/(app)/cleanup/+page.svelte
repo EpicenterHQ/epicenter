@@ -14,7 +14,7 @@
 	every transcript, with or without cleanup.
 -->
 <script lang="ts">
-	import { Button, Input, Switch } from '@epicenter/ui';
+	import { Button, Checkbox, Field, Input, RadioGroup, Switch } from '@epicenter/ui';
 	import { toastOnError } from '#lib/feedback.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
@@ -150,7 +150,7 @@
 >
 	{#if settings.data}
 		{#if saved}
-			<div class="overflow-hidden rounded-xl bg-card text-card-foreground shadow-xs ring-1 ring-foreground/10">
+			<div class="card overflow-hidden">
 				<SettingsRow
 					label="Clean up each recording"
 					description="{saved}{host ? ` at ${host}` : ', with no server to ask: give it one below'}"
@@ -174,38 +174,27 @@
 				its sentence is a line of the text: ticking adds that line, unticking removes it, and your
 				own lines stay.
 				{#snippet controls(text, replace)}
-					<fieldset class="flex flex-col gap-2">
+					<fieldset>
 						<legend class="sr-only">What cleanup does</legend>
 						{#each SWITCHES as item (item.sentence)}
-							<label class="flex items-center gap-2 text-sm">
-								<input
-									type="checkbox"
-									class="size-4 accent-primary"
+							<Field layout="inline" label={item.label}>
+								<Checkbox
 									checked={hasLine(text, item.sentence)}
-									onchange={(event) => replace(setLine(text, item.sentence, event.currentTarget.checked))}
+									onCheckedChange={(checked) => replace(setLine(text, item.sentence, checked))}
 								/>
-								{item.label}
-							</label>
+							</Field>
 						{/each}
 					</fieldset>
-					<div
-						role="radiogroup"
-						aria-labelledby="cleanup-style"
-						class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm"
-					>
+					<div class="flex flex-wrap items-center gap-x-4">
 						<span id="cleanup-style" class="font-medium">Style</span>
-						{#each STYLES as style (style.sentence)}
-							<label class="flex items-center gap-2">
-								<input
-									type="radio"
-									name="cleanup-style"
-									class="size-4 accent-primary"
-									checked={hasLine(text, style.sentence)}
-									onchange={() => replace(chooseStyle(text, style.sentence))}
-								/>
-								{style.label}
-							</label>
-						{/each}
+						<RadioGroup
+							row
+							aria-labelledby="cleanup-style"
+							name="cleanup-style"
+							options={STYLES.map(({ label, sentence }) => ({ label, value: sentence }))}
+							value={STYLES.find((style) => hasLine(text, style.sentence))?.sentence ?? ''}
+							onValueChange={(sentence) => replace(chooseStyle(text, sentence))}
+						/>
 					</div>
 				{/snippet}
 			</TextFileEditor>

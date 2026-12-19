@@ -12,6 +12,7 @@
 	carries a mark.
 -->
 <script lang="ts">
+	import { Button } from '@epicenter/ui';
 	import type { Component } from 'svelte';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { showNeed } from '#lib/needs.ts';
@@ -50,16 +51,13 @@
 		>
 			{#each SETTINGS_SECTIONS as section (section.id)}
 				{@const href = sectionHref(section.id)}
-				<a
-					{href}
-					class="flex shrink-0 items-center justify-between gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-				>
+				<Button variant="ghost" {href} class="justify-between">
 					{section.label}
 					{#if marked.has(href)}
 						<span class="font-semibold text-destructive" aria-hidden="true">!</span>
 						<span class="sr-only">(needs attention)</span>
 					{/if}
-				</a>
+				</Button>
 			{/each}
 		</nav>
 		<div class="flex min-w-0 max-w-2xl flex-1 flex-col gap-10">

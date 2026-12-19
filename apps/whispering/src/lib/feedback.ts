@@ -1,4 +1,23 @@
 import { toast } from 'svelte-sonner';
+import { copyCommands } from './actions.ts';
+import { commands } from './bindings.gen.ts';
+import { hasTranscript, type Listed } from './result.ts';
+import { isMac } from './shortcut.ts';
+
+export function revealRecording(item: Listed) {
+	return {
+		id: 'reveal',
+		label: isMac() ? 'Show in Finder' : 'Show in folder',
+		run: async () => {
+			const { error } = await commands.recordingReveal(
+				item.id,
+				hasTranscript(item),
+			);
+			if (error !== null)
+				toast.error('Could not show the recording', { description: error });
+		},
+	};
+}
 
 /** Report a failed request. A recording's own outcome stays on its row. */
 export function toastOnError(
@@ -9,7 +28,7 @@ export function toastOnError(
 }
 
 /** Copy saved words on request. Rust handles delivery at the end of dictation. */
-export async function copyText(text: string, what = 'Transcript') {
+async function copyText(text: string, what: string) {
 	try {
 		await navigator.clipboard.writeText(text);
 		toast.success(`${what} copied`);
@@ -17,3 +36,10 @@ export async function copyText(text: string, what = 'Transcript') {
 		toast.error('Could not copy', { description: String(error) });
 	}
 }
+
+export const copies = copyCommands(copyText, async () => {
+	const { error } = await commands.recordingCopyLatest();
+	if (error)
+		toast.error('Could not copy the latest transcript', { description: error });
+	else toast.success('Copied');
+});

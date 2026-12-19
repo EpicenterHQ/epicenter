@@ -90,7 +90,9 @@
 	</SettingsRow>
 	<SettingsRow
 		label="Keep recordings"
-		description="Older ones are deleted, audio and text, when you choose this and each time Whispering opens."
+		description={keepDays === null
+			? 'Whispering keeps audio and transcripts until you delete them.'
+			: 'Whispering deletes older audio and transcripts now and on launch.'}
 		for="keep"
 	>
 		<Select

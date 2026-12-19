@@ -10,3 +10,10 @@ export const NAME_RULE =
 export function isName(value: unknown): value is string {
 	return typeof value === 'string' && /^[a-z][a-z0-9-]*$/.test(value);
 }
+
+/** Check an app name before mounting it or using it as a directory name. */
+export function appName(name: string) {
+	if (name === 'then' || !isName(name))
+		throw new Error(`Invalid app name: ${name}`);
+	return name;
+}

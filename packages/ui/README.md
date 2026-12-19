@@ -342,6 +342,9 @@ package under the [release rules](../core/README.md#releases).
   `when`. Modified clicks retain link behavior. The first three matches come
   before the commands. Up to 37 more follow. Keep arrow handling, dismissal
   and controls within a particular row local to their components.
+  For a command without a screen binding, `commandCorner` can show the
+  shortcut a native app owns. Display its exact keys. Parsing it as a web
+  binding can drop modifiers on punctuation.
 
 - **A prompt asks for one missing value inside Palette.** Include a `Prompt`
   in the ordered `commands` array. Each has a unique command ID, label, placeholder,
