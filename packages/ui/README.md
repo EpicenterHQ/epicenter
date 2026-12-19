@@ -927,24 +927,14 @@ package under the [release rules](../core/README.md#releases).
   `--ring`, controls or not. In high contrast, what is on carries an
   outline because fills vanish there; with reduced motion, menus and
   dialogs appear without zooming.
-- **A Button names its job in one of five variants.** The everyday
-  button is `default`, a faint tint. Use `primary` for Save and
-  `raised` for the tactile Send action. `plain` is bare and recedes: Cancel, Back with words, Clear
-  selection. `danger` is a pale red pill with red words, used on Delete or
-  Remove, and on the confirm of any dialog that still asks first, so a
-  dangerous action looks the same from first press to last. It matches the destructive
-  wash of shadcn's new-york-v4 style. A destructive action is never
-  `primary` or `raised`: the raised look invites a press, and the dangerous choice
-  should not be the most inviting one. Before, the variants were shadcn's names (`default` raised,
-  `outline` and `secondary` one tinted look, `ghost`, `destructive`), so
-  the everyday button had to name a look and two names meant one thing.
-  Refused: red only in the confirm dialog, as a dark face on a red copy,
-  which invented a look nothing else used; a separate `danger` boolean
-  beside the variant, which allows a raised red button and makes two
-  props to read; and `main` and `quiet` as names, which describe weight,
-  not the job.
+- **Reserve solid red for the irreversible confirmation.** This revises the
+  2026-12-08 decision. Since 2026-12-10 only actions without Undo ask first.
+  Their last step deserves the strongest warning, alongside an outlined
+  Cancel. Ordinary `destructive` buttons keep the pale red wash. Use the
+  flat default for Save, `secondary` for supporting actions, `ghost` for
+  quiet actions and `raised` for a tactile action such as Send.
 - **A deletion happens at once and offers Undo** (2026-12-08). Pressing a
-  `danger` Delete or Remove deletes, moves focus somewhere sensible (back
+  `destructive` Delete or Remove deletes, moves focus somewhere sensible (back
   to the list, or the next row), and calls `offerUndo`: a toast that says
   what went, such as `Deleted 你好`, with an Undo button for eight seconds.
   The visible toast owns `Z` at view priority so a screen refresh cannot
@@ -966,7 +956,7 @@ package under the [release rules](../core/README.md#releases).
   from disk, and a day's heading deletes all of them. Those ask with
   `confirm()`, which opens the one `ConfirmDialog` an app mounts, as it
   mounts `Toaster`, and answers true or false. It opens with focus on its
-  confirm button, a `danger` Button in the action's verb, so Enter confirms
+  confirm button, a solid red `destructive` Button in the action's verb, so Enter confirms
   and Escape cancels, and focus goes back to what opened it. It is built on
   bits-ui's `AlertDialog`, which keeps Tab inside and the page behind out of
   reach. Everything that can be written back still deletes at once and
