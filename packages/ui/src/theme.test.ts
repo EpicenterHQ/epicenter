@@ -68,7 +68,7 @@ for (const [mode, selector] of [
 		const block = css.split(`${selector} {`)[1]?.split('}')[0];
 		if (!block) throw new Error(`Missing ${mode} palette`);
 		const recipes = [
-			...block.matchAll(/--([\w-]+):\s*oklch\(([\s\S]+?)\);/g),
+			...block.matchAll(/--generated-([\w-]+):\s*oklch\(([\s\S]+?)\);/g),
 		].map((match) => {
 			const [, role, recipe] = match;
 			if (!role || !recipe) throw new Error(`Invalid recipe: ${match[0]}`);
@@ -131,11 +131,11 @@ test('compact density inherits shared interaction and palette rules', () => {
 	expect(product).toContain('--control-radius: 10px');
 });
 
-test('Product small corners retain 8px at the default 16px root size', () => {
-	expect(product).toContain('--radius: 0.75rem');
-	expect(product).toMatch(
-		/@theme inline\s*\{[^}]*--radius-sm: calc\(var\(--radius\) - 4px\)/,
-	);
+test('both densities inherit Vega corners and slate token fallbacks', () => {
+	expect(controls).toContain('--radius: 0.625rem');
+	expect(controls).toContain('--radius-md: calc(var(--radius) - 2px)');
+	expect(css).toContain('--input: oklch(1 0 0 / 15%)');
+	expect(css).toContain('--primary: oklch(0.208 0.042 265.755)');
 });
 
 test('Select puts the selection fill on the item that Bits UI marks selected', () => {

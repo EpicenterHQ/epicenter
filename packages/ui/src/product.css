@@ -1,7 +1,6 @@
 @import "./theme.css";
 
 :root {
-	--radius: 0.75rem;
 	--control-height: 2.25rem;
 	--button-padding: 0.75rem;
 	--control-gap: 0.375rem;
@@ -13,9 +12,4 @@
 	--control-weight: 500;
 	--field-size: var(--text-sm);
 	--field-leading: var(--text-sm--line-height);
-}
-
-@theme inline {
-	--radius-sm: calc(var(--radius) - 4px);
-	--radius-md: calc(var(--radius) - 2px);
 }
