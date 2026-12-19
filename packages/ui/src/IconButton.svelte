@@ -1,22 +1,15 @@
-<!--
-	A button that shows one icon: 40 square and fully round. `label` is its accessible name and the tooltip a
-	pointer that can hover shows; a phone never shows it, so the icon must read without it. In a row's or a
-	list heading's end it is drawn 32 across with 40 to press, so the row does not grow. It brings its own
-	tooltip provider, so it works in any app without one. `shortcut` names the key that does the same thing.
-	While `pending`, the spinner takes the place of whatever it holds, a glyph such as 拼 as well as an icon.
--->
+<!-- A labelled stock icon button with hover tooltip and keyboard hint. -->
 <script lang="ts" module>
 	import type { Snippet } from "svelte";
 	import type { Command } from "./commands.js";
 	import Shortcut from "./Shortcut.svelte";
 	import type { ButtonProps } from "./Button.svelte";
 
-	export type IconButtonProps = Omit<ButtonProps, "variant" | "children" | "aria-label" | "showShortcut"> & (
+	export type IconButtonProps = Omit<ButtonProps, "size" | "children" | "aria-label" | "showShortcut"> & (
 		| { label: string }
 		| { command: Command; label?: never }
 	) & {
-		/** Use raised for a tactile action such as recording. */
-		variant?: "ghost" | "default" | "raised";
+		size?: "default" | "xs" | "sm" | "lg";
 		/** The icon. */
 		children: Snippet;
 	};
@@ -30,6 +23,7 @@
 	let {
 		label: explicitLabel,
 		variant = "ghost",
+		size = "default",
 		ref = $bindable(null),
 		children,
 		...restProps
@@ -52,7 +46,8 @@
 				<Button
 					bind:ref
 					{...merged}
-					class={cn("icon-button size-(--control-height) px-0", variant === "ghost" && "in-[.list-end]:size-(--list-icon-size)", merged.class)}
+					size={size === "default" ? "icon" : `icon-${size}`}
+					class={cn("icon-button", merged.class)}
 					{variant}
 					{disabled}
 					showShortcut={false}

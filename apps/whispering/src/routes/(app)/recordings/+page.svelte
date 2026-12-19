@@ -337,7 +337,7 @@
 						scroller?.scrollTo({ top: 0 });
 					}}
 				/>
-				<IconButton label="Show in Finder" class="ms-auto hidden @2xl/page:inline-flex" onclick={showInFinder}>
+				<IconButton size="sm" label="Show in Finder" class="ms-auto hidden @2xl/page:inline-flex" onclick={showInFinder}>
 					<FolderOpenIcon />
 				</IconButton>
 				<Button variant="outline" size="sm" onclick={() => (selected = new Set())}>Select</Button>
@@ -363,9 +363,9 @@
 						<ListLabel {count}>
 							{day.label}
 							{#snippet action()}
-								<IconButton
+								<IconButton size="sm"
 									label="Delete {count.toLocaleString()} {count === 1 ? 'recording' : 'recordings'} from {day.label}"
-									class="text-muted-foreground hover:text-destructive"
+
 									onclick={() => remove(day.items, day.label)}
 								>
 									<Trash2Icon />

@@ -76,7 +76,7 @@
 		<div class="flex min-h-8 items-center gap-2">
 			<p class="text-sm text-muted-foreground tabular-nums">{when}</p>
 			{#if !full}
-				<IconButton label="Close" class="ms-auto -me-2" onclick={onclose}><XIcon /></IconButton>
+				<IconButton size="sm" label="Close" class="ms-auto -me-2" onclick={onclose}><XIcon /></IconButton>
 			{/if}
 		</div>
 
@@ -102,7 +102,7 @@
 
 		{#if recording.audio}
 			<div class="flex items-center gap-3 rounded-lg border py-1 ps-1 pe-3">
-				<IconButton label={playing ? 'Pause' : 'Play'} class="rounded-full" onclick={onplay}>
+				<IconButton size="sm" label={playing ? 'Pause' : 'Play'} onclick={onplay}>
 					{#if playing}<PauseIcon class="size-3.5 fill-current" />{:else}<PlayIcon class="size-3.5 translate-x-px fill-current" />{/if}
 				</IconButton>
 				<div class="h-1 flex-1 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Played" aria-valuenow={Math.round(progress * 100)}>
