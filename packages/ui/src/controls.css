@@ -511,8 +511,8 @@
 		z-index: 1;
 	}
 	/* Reserve the full hit area, even when a narrow table pins the control to the first line. */
-	.row-start:has(.tick),
-	.list-header-start:has(.tick) {
+	.row-start:has([data-slot="checkbox"]),
+	.list-header-start:has([data-slot="checkbox"]) {
 		min-height: calc(var(--choice-size) + 2 * var(--choice-extension));
 	}
 	.list-end:has(> *) {
