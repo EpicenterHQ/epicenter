@@ -13,10 +13,10 @@ patterns such as Field, List, Reply, Panes and Palette.
 | `theme.css` and `product.css` | Import one. Both load `base.css`, `palette.css` and their own values from `appearances/`. |
 | `base.css` | Tailwind, fonts, shared colours, focus rules and `controls.css` |
 | `palette.css` | Seven page colours calculated from the app's `--hue` and `--tint` in light and dark |
-| `controls.css` | Shared rules for how a button, a text box and a tick box look and move in every state, the window an app fills (`app-window`), the mark beside an app's name, the group heading (`group-label`) and a toast's action button |
+| `controls.css` | Screen patterns, raised actions and shared state rules, the window an app fills (`app-window`), the mark beside an app's name, the group heading (`group-label`) and a toast's action button |
 | `Nav` | A short row of equal-width destination links. Supply a navigation `label` and `links` with unique labels, hrefs and a `current` boolean derived from the route. |
-| `Button`, `IconButton`, `SegmentedControl` | Things you press. `Button` holds words and has five variants. Omit the variant for the flat main action (`default`). Use `secondary` for supporting actions, `ghost` for bare actions, `destructive` for removal and `raised` for a tactile action such as Send. `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, bare by default or explicitly `default` or `raised`, and names it in a tooltip. A flat button is filled with the app's colour, thinned, while it is on. A two-way switch, `<SegmentedControl label="Show as" options={…} bind:value />`, uses a shared background with a distinct selected segment in Unified; one side is always chosen |
-| `Input`, `Textarea`, `Select` | Things you fill. `field` is hollow while empty and level once it holds something. `Select` is one tag: `<Select label="Model" options={…} bind:value />`, its pill showing the chosen option's label |
+| `Button`, `IconButton`, `SegmentedControl` | Things you press. `Button` holds words and has six stock variants plus raised. Omit the variant for the flat main action (`default`). Use `outline` for bordered actions, `secondary` for filled supporting actions, `link` for text actions, `ghost` for bare actions, `destructive` for removal and `raised` for a tactile action such as Send. `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, ghost by default, with the same variant choices, and names it in a tooltip. A flat button is filled with the app's colour, thinned, while it is on. A two-way switch, `<SegmentedControl label="Show as" options={…} bind:value />`, uses a shared background with a distinct selected segment in Unified; one side is always chosen |
+| `Input`, `Textarea`, `Select` | Things you fill. Input uses the stock field classes and accepts file binding. `Select` is one tag: `<Select label="Model" options={…} bind:value />`, its pill showing the chosen option's label |
 | `index.ts` | The whole of what an app may use, imported as `import { Button, Field, Input } from '@epicenter/ui'`. Each part is one file named for it, such as `Button.svelte`; nothing here is imported by path |
 | `Checkbox`, `RadioGroup`, `Switch` | Things you turn on. `tick` is a hollow with a rim that fills with `--primary`. `<RadioGroup label="Project" options={…} bind:value />` draws each option as the radio and its words, with an optional `description` under them; `row` sets them side by side. `<Checkbox label="…" description="…" bind:checked />` is the box and its words drawn the same way; without `label` it is the bare box a row's `start` holds |
 | `ListHeader` | Tools above a List. Put a checkbox in the optional `start` snippet and search or actions in the body. Use it alone or as the contents of `Head`’s `under` snippet. |
@@ -41,7 +41,7 @@ patterns such as Field, List, Reply, Panes and Palette.
 | `Toaster`, `undo.ts` | The toasts: `Toaster`, which an app mounts once, and `offerUndo`, the message a deletion shows with its Undo |
 | `ConfirmDialog`, `confirm` | Asking first, only where there is no Undo, such as files deleted from disk: `ConfirmDialog`, which an app mounts once, and `await confirm({ title, description, confirm: 'Delete' })`, true once the focused confirm button is pressed |
 | `Popover` | A panel beside the button that opens it: `<Popover label="…" panelClass="…">{#snippet trigger()}Details{/snippet}…</Popover>`. The button is a ghost `Button` unless `variant` names another; `button` opens it from your own element instead, such as an `IconButton` or a `Row`. The panel is 24rem wide and scrolls inside the room the screen leaves; holding only a `List`, it is a menu that hugs its rows |
-| `Dialog` | A modal panel centered near the top of the window: `<Dialog bind:open label="Switch chat" {top}>…</Dialog>`. Native `<dialog>` traps focus and closes on Escape (without leaking Escape to the screen behind) or a backdrop click; `top` stays pinned above the scrolling body, and any `[autofocus]` field takes focus on open |
+| `Dialog` | A modal panel centered in the visible window: `<Dialog bind:open label="Switch chat" {top}>…</Dialog>`. Native `<dialog>` traps focus and closes on Escape (without leaking Escape to the screen behind) or a backdrop click; `top` stays pinned above the scrolling body, and any `[autofocus]` field takes focus on open |
 | `Field`, `field-context.ts` | A label over a control: `<Field label="Name" hint="…" error={errors.name}><Input name="name" /></Field>`. The `Input`, `Textarea` or `RadioGroup` inside, at any depth, takes its id, `aria-invalid` and `aria-describedby` from the field, so a call site writes no ids. A group of fields is a `div` with a gap |
 | `utils.ts` | `cn`, which joins class names so a call site's class replaces a part's own for the same property |
 
@@ -100,7 +100,7 @@ accept an app's own palette.
 | `@epicenter/ui/app.css` | Unified with the app supplying all palette colours |
 | `@epicenter/ui/product.css` | Default styling with compact spacing, type and corners |
 
-The default `theme.css` uses Unified. Primary and secondary controls share 12px corners.
+The default `theme.css` uses Unified. Stock Button and Input use 8px corners at the default root size.
 Use `raised` for a tactile action such as Send. Compact density uses the same action styles.
 `app.css` omits the palette. Use `product.css` for compact spacing and typography. The app supplies its own palette overrides.
 The old `quiet.css` overlay is removed. Replace both old imports with
@@ -116,12 +116,12 @@ package. Svelte, Tailwind, `svelte-sonner` and `mode-watcher` are peers:
 the app owns the one copy that the parts and the app share (one toast
 queue, one light-or-dark setting).
 
-Below the theme the app sets `--hue` (0 to 360) and `--tint` (0 to 1),
+To generate surfaces the app sets `--hue` (0 to 360) and `--tint` (0 to 1),
 and `--primary` and `--primary-foreground` in light and dark. It may set a
 second accent (`--second`, the ink unless supplied). Page colours come
 from the shared formulas. A screen says what a thing is, a `Row`, a
 `State`, a `type-title`, and adds layout only: width, margins, gaps,
-position. It never picks a size, colour, weight or corner.
+position. Choose a provided size or variant. Keep the implementation in the kit.
 
 Most screens arrange the content blocks (`List`, `Thread`, `Feed`, `Page`, `Bar`) in one of
 three common ways. **Records**, for things you look after: a `List`, a `Page`
@@ -136,8 +136,7 @@ own way.
 
 A component nobody has yet starts from shadcn-svelte's: its name, its props,
 its `data-slot` and the library it wraps, or plain HTML where there is none.
-It is written here as one file with its look in `controls.css`, not added
-with shadcn's tool.
+Keep stock utilities beside their markup. Shared pattern rules live in `controls.css`.
 
 ## Releases
 
@@ -184,16 +183,15 @@ package under the [release rules](../core/README.md#releases).
   arbitrary variants against the classes in `controls.css`.
 
 - **Pages are open by default.** Use `.ui-card` with layout padding for
-  independent groups. Light pages and cards share white. Dark cards sit
+  independent groups. Generated light pages and cards share white. Dark cards sit
   one shade above the page. Hue and tint still color the grays.
   Fields keep an even 1px border when empty, filled or focused. Light fields
   show the surface underneath. Dark fields add a faint white tint. Focus
-  adds a separate 2px ring so the text stays in place.
+  adds a ring without moving text. Stock controls use the Vega 3px ring.
   Reply keeps a muted fill on either surface.
 
 - **Selection and focus are independent.** A soft fill and semibold title
-  mark the current row. A two-pixel ring follows keyboard focus, including
-  a row action. The app can override `--ring` independently of `--primary`.
+  mark the current row. A two-pixel ring follows row focus. Actions show their own focus. The app can override `--ring` independently of `--primary`.
 
 - **Reserve lift for explicit actions.** In the default theme `raised`
   uses a pill with 4px of travel at rest and 6px on hover. The face
@@ -502,18 +500,11 @@ package under the [release rules](../core/README.md#releases).
   (e.g. `[--panes-side:13.5rem]`) so screens can use pure-CSS `Panes` drill-in
   without a JS drawer.
 
-- **Every page palette comes from hue and tint.** Hue picks the app's colour;
-  tint says how much of it the page holds, from neutral at 0 to fully tinted
-  at 1. The same tint in light and dark preserves the app's identity when
-  the mode changes. `palette.css` interpolates light lightness and chroma;
-  dark lightness is fixed and only chroma scales. Full-tint light background
-  drops to L .92 because near-white cannot hold that chroma at every hue
-  inside sRGB. One dark lightness for every app keeps the approved charcoal
-  background, including Mail. Apps still supply their primaries.
-  `theme.test.ts` reads the shipped formulas and checks sRGB gamut and at
-  least 6.3:1 text contrast at every 5° hue and .05 tint step in both modes.
-  Refused: three named themes, per-app surface colours, and a second knob
-  for dark lightness.
+- **Use slate until an app specifies both hue and tint.** Unset knobs leave
+  the generated recipes unresolved, so the tokens fall back to Whispering’s
+  slate values at e9343dfeef. Set both for generated surfaces. Each app may
+  override primary and focus colours. The 6.3:1 simulated gamut and contrast
+  checks in `theme.test.ts` apply to the generated scale only.
 
 - **The [published-package rule](../core/README.md#releases) governs UI's
   build and pack too.** `@sveltejs/package` removes TypeScript and emits
@@ -819,14 +810,20 @@ package under the [release rules](../core/README.md#releases).
 
   - Raised Send keeps its 4px lift and stable hit area. IconButton adds an
     accessible label and tooltip to stock icon sizes. List actions retain
-    an extended target. Pressed choices and row focus belong to the parent
+    an extended target. Button carries data-size and data-variant for inspection.
+    Commands, labelled shortcuts and pending state share the same button. Pressed choices and row focus belong to the parent
     pattern. Pending controls stay focusable and ignore activation.
   - Only irreversible confirmation uses a solid red face. Shade the dark
     destructive token for white text contrast. Keep confirm focus and return.
+    Match the 16px footer gap in the reference confirmation wrapper.
+    Cap content at the viewport and retain the single confirm() API.
   - Native Dialog keeps the viewport and scrolling safeguards, pinned top,
-    caller-owned dismissal controls and keyboard scope. Avoid motion on
+    caller-owned dismissal controls and keyboard scope. Use the native backdrop
+    and focus trap instead of a second portal. Keep the existing desktop
+    transition and avoid clipping long content. Avoid motion on
     mobile Safari. Keep forced-color visibility and reduced-motion handling.
-  - Checkbox can include a caption and description. Keep the label target,
+  - Input keeps shortcut and Field binding. It stays 36px even in Recordings,
+    where the old app overrode its height. Checkbox can include a caption and description. Keep the label target,
     indeterminate state and Field ties. Spinner keeps explicit accessible
     naming. The kit provides stock token defaults and app palette knobs.
   - Keep the existing screen patterns and their internal layout, including
@@ -913,9 +910,7 @@ package under the [release rules](../core/README.md#releases).
   a colour but not depth, movement or a box that fills as you type; and
   restyling from outside with `data-slot` selectors, which cannot tell one
   kind of button from another.
-- **The control language is plain CSS in one file, and only the components
-  wear it** (2026-12-04). The rule itself is in
-  the home's apps README. A raised button is one
+- **Raised is the exception to stock Button styling.** A raised button is one
   element: it moves itself, and its copy (a shadow) and its hit area stay
   put. One lift value places the face above the surface and gives its shadow
   the same depth: 4 at rest, 6 on hover and 0 while pressed.
@@ -925,8 +920,8 @@ package under the [release rules](../core/README.md#releases).
   the lift; using the stationary click target for the focus ring, which
   leaves unequal gaps as the face moves; an inner element for the face, which every caller's markup
   would then depend on.
-- **Control heights follow density.** Default controls are 40px high and
-  compact controls are 36px. A raised button keeps the same target while
+- **Screen spacing follows density.** The row baseline is 40px in Unified
+  and 36px in Product. Stock Button and Input default to 36px in both. A raised button keeps the same target while
   its face sits 4px above the baseline.
 - **`.app-mark` is the app's sign beside its name** (2026-12-05): a disc in the
   text colour in front of its copy in `--primary`, 24 across. Beside it, the
@@ -1055,14 +1050,15 @@ package under the [release rules](../core/README.md#releases).
   A textarea starts at two lines plus those same insets.
   Use `gap-(--control-gap)` between adjacent controls.
 
-  Product gives buttons and fields 10px corners inside 12px containers.
+  Product and Unified use Vega corners for stock components.
   A lighter outline separates controls from the page while the keyboard
   focus ring keeps its contrast. Navigation stays compact at 32px.
 
   | At a 16px root | Unified | Product |
   | --- | ---: | ---: |
-  | Control height | 40px | 36px |
-  | Button side padding | 16px | 12px |
+  | Row baseline | 40px | 36px |
+  | Button and Input | 36px | 36px |
+  | Default Button side padding | 10px | 10px |
   | Field and switcher option side padding | 14px | 12px |
   | Switcher inset | 3px | 2px |
   | Switcher option height | 34px | 32px |

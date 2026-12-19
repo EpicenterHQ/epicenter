@@ -10,12 +10,13 @@ are listed first, under **Changes you must make**. Each version is tagged
 ### Changes you must make
 
 - Migrate existing Button calls before upgrading. Give bare buttons and
-  explicit `default` buttons `variant="secondary"` to retain supporting emphasis.
+  explicit `default` buttons `variant="outline"` for the bordered look or
+  `variant="secondary"` for a solid supporting fill.
   Then omit `primary` for the new flat main action. Rename `plain` to
   `ghost` and `danger` to `destructive`. Keep `raised` for tactile actions.
   Check props supplied by spreads and expressions too.
 - IconButton and Popover triggers still default to `ghost`. Replace explicit
-  `primary` with `default` on these triggers. Use `secondary` for a tinted Popover.
+  `primary` with `default` on these triggers. Use `secondary` for a filled Popover.
 - Rename ToggleGroup to SegmentedControl. Use Nav for destinations.
   Change List variant `nav` to `menu`.
   Replace the `quiet.css` import with `product.css`.
@@ -29,11 +30,20 @@ are listed first, under **Changes you must make**. Each version is tagged
 
 ### Shared controls
 
-- Secondary buttons use a faint fill and a 1px edge in both themes.
+- Button supports the six Vega variants and stock sizes plus raised. IconButton
+  maps xs, sm, default and lg to icon sizes. Whispering and Core use outline
+  where the previous shared style gave an action an edge.
+- Input and Checkbox adopt Vega classes. Input also supports file binding.
+  Spinner already matches the Lucide registry implementation.
+- The default palette uses Whispering slate. Set hue and tint together for
+  generated surfaces. The shared radius starts at 10px with 8px medium corners.
+- Dialog uses a centered Vega surface with a pinned optional header and
+  scrollable body. Its slot is now dialog-content. Confirmation slots use
+  the alert-dialog prefix.
 - Table lists own sticky headings, muted counts, full hairlines and square
   rows. Keep `narrow="wrap"` to retain short columns beside two lines of
   detail, as in Whispering. The default still stacks narrow rows.
-- ConfirmDialog pairs a secondary Cancel with a solid token-derived red
+- ConfirmDialog pairs an outlined Cancel with a solid token-derived red
   confirmation. Ordinary destructive buttons stay pale.
 - Choose kit options for a part’s appearance. An app source check rejects
   Tailwind arbitrary variants that reach into kit classes.
