@@ -56,6 +56,8 @@ When guidance leads an agent astray, see whether removing or narrowing it would 
 
 Test changes against the motivating request and a nearby case that warrants a different response. Distinguish predicted improvements from observed ones. [Inspect how the skills fit together](references/composition-audit.md) when their guidance overlaps or conflicts.
 
+Skills change often. When the user loves how something is said, or hesitates to let a passage go, offer to keep it as a page of their own writing. The skill can then be rewritten freely.
+
 Learn from excellent outcomes as well as mistakes. Reconsider existing guidance as agents improve, circumstances change and personal preferences evolve.
 
 Bring meaningful discoveries to the user and propose the smallest useful change. Always obtain their approval before changing a skill.
