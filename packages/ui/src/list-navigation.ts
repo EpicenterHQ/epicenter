@@ -27,18 +27,33 @@ export function collectionOwnsNavigation(
 }
 
 const movement = new Map([
-	['j', 'Next item'], ['k', 'Previous item'],
-	['g g', 'First item'], ['Shift+G', 'Last item'],
+	['j', 'Next item'],
+	['k', 'Previous item'],
+	['g g', 'First item'],
+	['Shift+G', 'Last item'],
 ]);
 
 /** A background list must leave document scrolling to the open detail. */
-export function ownsBoundary(collection: HTMLElement, target: EventTarget | null) {
-	return !collection.closest('[data-open] > .panes-side') ||
-		(target instanceof Element && collection.contains(target));
+export function ownsBoundary(
+	collection: HTMLElement,
+	target: EventTarget | null,
+) {
+	return (
+		!collection.closest('[data-open] > .panes-side') ||
+		(target instanceof Element && collection.contains(target))
+	);
 }
 
 export function movementLabel(collection: HTMLElement | null, key: string) {
-	if (!collection || !collectionOwnsNavigation(collection, document.activeElement)) return;
-	if ((key === 'g g' || key === 'Shift+G') && !ownsBoundary(collection, document.activeElement)) return;
+	if (
+		!collection ||
+		!collectionOwnsNavigation(collection, document.activeElement)
+	)
+		return;
+	if (
+		(key === 'g g' || key === 'Shift+G') &&
+		!ownsBoundary(collection, document.activeElement)
+	)
+		return;
 	return movement.get(key);
 }

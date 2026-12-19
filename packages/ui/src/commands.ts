@@ -19,8 +19,16 @@ export type Command = {
 );
 
 /** Prompts share the same availability rules. An unavailable shortcut still owns its key. */
-export function isCommandAvailable(item: { disabled?: boolean; pending?: boolean; href?: string }) {
-	return !item.disabled && !item.pending && (item.href === undefined || isAppHref(item.href));
+export function isCommandAvailable(item: {
+	disabled?: boolean;
+	pending?: boolean;
+	href?: string;
+}) {
+	return (
+		!item.disabled &&
+		!item.pending &&
+		(item.href === undefined || isAppHref(item.href))
+	);
 }
 
 export function activate(command: Command, follow: (href: AppHref) => void) {
@@ -30,7 +38,10 @@ export function activate(command: Command, follow: (href: AppHref) => void) {
 }
 
 /** Build one keyboard layer. Reject aliases that would silently replace another command. */
-export function commandBindings(commands: readonly Command[], follow: (href: AppHref) => void): KeyBindings {
+export function commandBindings(
+	commands: readonly Command[],
+	follow: (href: AppHref) => void,
+): KeyBindings {
 	const keys = new Set<string>();
 	const ids = new Set<string>();
 	const bare = new Set<string>();

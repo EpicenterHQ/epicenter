@@ -124,7 +124,9 @@ const product = readFileSync(new URL('./product.css', import.meta.url), 'utf8');
 test('compact density inherits shared interaction and palette rules', () => {
 	const entry = readFileSync(new URL('./product.css', import.meta.url), 'utf8');
 	expect(entry).toContain('@import "./theme.css"');
-	expect(product).not.toMatch(/--(?:background|input|border|selected|key-step|primary|card|ring):/);
+	expect(product).not.toMatch(
+		/--(?:background|input|border|selected|key-step|primary|card|ring):/,
+	);
 	expect(product).not.toMatch(/\.dark|\.key|\.row/);
 	expect(product).toContain('--control-height: 2.25rem');
 	expect(product).toContain('--field-size: var(--text-sm)');
@@ -152,10 +154,16 @@ test('Select puts the selection fill on the item that Bits UI marks selected', (
 test('default theme reserves lift for explicit raised controls', () => {
 	expect(controls).not.toMatch(/--(?:key-step|press-depth|press-space|dip)\b/);
 	expect(controls).toMatch(/\.key\.raised\s*\{[^}]*--button-lift: 4px/);
-	expect(controls).not.toMatch(/--(?:groove-shadow|hollow-edge|control-edge|control-border|field-filled-shadow-shape)/);
+	expect(controls).not.toMatch(
+		/--(?:groove-shadow|hollow-edge|control-edge|control-border|field-filled-shadow-shape)/,
+	);
 });
 
 test('fields keep one even edge across surfaces and states', () => {
-	expect(controls).toMatch(/\.field\s*\{[^}]*border: 1px solid var\(--edge\);[^}]*background: transparent;/);
-	expect(controls).toMatch(/\.dark \.field\s*\{[^}]*background: rgb\(255 255 255 \/ 4.5%\)/);
+	expect(controls).toMatch(
+		/\.field\s*\{[^}]*border: 1px solid var\(--edge\);[^}]*background: transparent;/,
+	);
+	expect(controls).toMatch(
+		/\.dark \.field\s*\{[^}]*background: rgb\(255 255 255 \/ 4.5%\)/,
+	);
 });
