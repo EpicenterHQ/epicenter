@@ -19,6 +19,7 @@ import {
 	type MarkdownFile,
 	type NotJson,
 	readMarkdown,
+	stringifyMarkdown,
 } from './markdown.js';
 
 type AnyRecord = Record<string, JsonValue> & {
@@ -211,12 +212,11 @@ export function createHandle(home: string, key: string, def: DataDef) {
 		const checked = splitPatch(id, given, before === undefined);
 		if (checked.error !== null) return checked;
 		const { set, removed } = checked.data;
-		const after = changeMarkdown(before ?? '', { set, removed, body });
-		// A file without front matter gains fences on any write, so an
-		// empty change is caught before its text is compared.
-		const empty =
-			!Object.keys(set).length && !removed.length && body === undefined;
-		if (current && (empty || after === before))
+		const after =
+			before === undefined
+				? stringifyMarkdown({ fields: set, body: body ?? '' })
+				: changeMarkdown(before, { set, removed, body });
+		if (current && after === before)
 			return current.error === null ? Ok({ value: current.data }) : current;
 		const next = recordFrom(id, readMarkdown(after));
 		// Nothing is written: say what the change would still leave wrong, and

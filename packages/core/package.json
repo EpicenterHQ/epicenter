@@ -17,6 +17,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./markdown": {
+			"types": "./dist/markdown-api.d.ts",
+			"default": "./dist/markdown-api.js"
+		},
 		"./browser": {
 			"types": "./dist/browser.d.ts",
 			"default": "./dist/browser.js"

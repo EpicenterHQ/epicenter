@@ -1,7 +1,6 @@
 /**
  * A Markdown file as front matter fields and a body, read and changed line
- * by line. The data handles use it, and a home's app imports `readMarkdown` from
- * `@epicenter/core` to read a Markdown file that is not a record.
+ * by line. Record handles and @epicenter/core/markdown share this writer.
  *
  * A file has front matter when its first line is `---` and a later line is
  * `---`. Each line between them is `key: <text>`, each key once: a key is a
@@ -20,7 +19,7 @@
  * closing fence, and removes a deleted key's line. Every other line stays
  * byte for byte, a line whose text is not JSON included.
  */
-import { type JsonValue, parseJson } from './json.js';
+import { isPlainObject, type JsonValue, parseJson } from './json.js';
 
 export type { JsonValue };
 
@@ -88,16 +87,33 @@ function split(text: string): Parts | 'unreadable' {
  * after each `,` and `:` between items, and nothing else added.
  */
 function stringifyValue(value: JsonValue): string {
-	if (Array.isArray(value)) return `[${value.map(stringifyValue).join(', ')}]`;
-	if (value !== null && typeof value === 'object')
+	if (Array.isArray(value))
+		return `[${Array.from(value, stringifyValue).join(', ')}]`;
+	if (typeof value === 'number' && !Number.isFinite(value))
+		throw new TypeError('A JSON number must be finite');
+	if (value !== null && typeof value === 'object') {
+		if (!isPlainObject(value))
+			throw new TypeError('A JSON object must be a plain object');
 		return `{${Object.entries(value)
 			.map(([key, item]) => `${JSON.stringify(key)}: ${stringifyValue(item)}`)
 			.join(', ')}}`;
-	return JSON.stringify(value);
+	}
+	const json = JSON.stringify(value);
+	if (json === undefined) throw new TypeError('Expected a JSON value');
+	return json;
 }
 
 /** A key whose line is `key: <text>` and whose text is not JSON. */
 export type NotJson = { key: string; lineNumber: number; text: string };
+
+/**
+ * The contents of one record. Either part can be empty.
+ * Use a narrower fields type for values your app has validated.
+ */
+export type Markdown<TFields extends FieldValues = FieldValues> = {
+	fields: TFields;
+	body: string;
+};
 
 /**
  * A Markdown file as read: its fields, each line whose text is not JSON, its
@@ -105,10 +121,8 @@ export type NotJson = { key: string; lineNumber: number; text: string };
  * file whose front matter cannot be read has no fields, and its whole text
  * is body.
  */
-export type MarkdownFile = {
-	fields: FieldValues;
+export type MarkdownFile = Markdown & {
 	notJson: NotJson[];
-	body: string;
 	readable: boolean;
 };
 
@@ -129,8 +143,8 @@ export function readMarkdown(text: string): MarkdownFile {
 }
 
 /** What a write changes: the fields it sets, the keys it removes, and the body that replaces the file's. */
-type MarkdownChange = {
-	set: FieldValues;
+export type MarkdownChange = {
+	set?: FieldValues;
 	removed?: readonly string[];
 	body?: string;
 };
@@ -145,11 +159,15 @@ type MarkdownChange = {
  */
 export function changeMarkdown(
 	text: string,
-	{ set, removed = [], body }: MarkdownChange,
+	{ set = {}, removed = [], body }: MarkdownChange,
 ): string {
 	const parts = split(text);
 	if (parts === 'unreadable')
 		throw new TypeError('Front matter that cannot be read is not rewritten');
+	const keys = Object.keys(set);
+	for (const key of [...keys, ...removed])
+		if (!isFieldKey(key)) throw new TypeError(`Invalid field name: ${key}`);
+	if (!keys.length && !removed.length && body === undefined) return text;
 	const lineOf = (key: string, ending: string) =>
 		`${key}: ${stringifyValue(set[key] as JsonValue)}${ending}`;
 	const lines = [
@@ -157,7 +175,7 @@ export function changeMarkdown(
 			if (Object.hasOwn(set, key)) return [lineOf(key, endingOf(line))];
 			return removed.includes(key) ? [] : [line];
 		}),
-		...Object.keys(set)
+		...keys
 			.filter((key) => !parts.fields.some((field) => field.key === key))
 			.map((key) => lineOf(key, endingOf(parts.open))),
 	];
@@ -166,4 +184,15 @@ export function changeMarkdown(
 	return (
 		parts.open + lines.join('') + parts.close + separator + (body ?? parts.body)
 	);
+}
+
+/**
+ * Create a new file with one JSON value per field and the body verbatim.
+ * Use change on an existing file to preserve the lines you didn't edit.
+ *
+ * @example
+ * const source = markdown.stringify({ fields: { pinned: true }, body: 'Buy tea' });
+ */
+export function stringifyMarkdown({ fields, body }: Markdown): string {
+	return changeMarkdown('', { set: fields, body });
 }

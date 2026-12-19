@@ -582,14 +582,31 @@ import { fileUrl } from '@epicenter/core/browser';
 Only actions write. An app decides where its files go, how many a record has,
 and what replacing or deleting one means.
 
-An app that keeps a Markdown file of its own, one that is no record, reads it
-the way a record is read:
+### Markdown strings
+
+Use `stringify` to create a file, `read` to inspect it and `change` to
+edit the original text. All three run in a browser or under Bun.
 
 ```ts
-import { readMarkdown } from '@epicenter/core';
+import * as markdown from '@epicenter/core/markdown';
 
-const { fields, body } = readMarkdown(await Bun.file(path).text());
+const base = markdown.stringify({ fields: { pinned: false }, body: 'Buy tea' });
+const { fields, body } = markdown.read(base);
+const next = markdown.change(base, { set: { pinned: true } });
+const proposal = { base, next };
 ```
+
+A proposal pairs the exact text you opened with the text you want.
+Your app decides when to save it. Calling `change` leaves the file alone.
+
+Front matter holds one `key: <JSON value>` per line. Use `removed: ['due']`
+to delete a field, `set: { due: null }` to store JSON null, and `body: ''`
+to clear the body. Omit the parts you want to keep.
+
+A read reports lines with invalid JSON in `notJson`. If the front matter
+itself is malformed, `readable` is false and `change` throws. Keep the
+original text for repair. The existing `readMarkdown` export from
+`@epicenter/core` uses the same reader.
 
 ## Tests
 
@@ -859,15 +876,18 @@ a rule here in the same pull request as the code.
   call from allocating unused mutation options. A mutation can bind a
   progress listener and signal while keeping its variables equal to the
   action input. A separate streaming mutation would give the same write
-  two input shapes. The package has two entries,
-  one for each place code runs: the home under Bun, and a page.
+  two input shapes.
   A field that requires multipart (`Blob` or a list of files) is refused
   in a query key because distinct files would share the same JSON key.
   Refused: camelCase aliases for kebab-case names, a third spelling of
   each name; an action declaring itself a read or a write; a separate
   `connectQueries` and `./query` entry for UIs without TanStack Query, and
-  `./time`, `./markdown` and `./action` entries, which each served one
-  caller.
+  separate `./time` and `./action` entries.
+- **The Markdown entry shares the record writer.** Browser editors can
+  prepare a change without importing the Bun host. Editing the original
+  source keeps other apps' fields, spacing and line endings intact.
+  Serializing parsed fields on every edit would lose unrecognized lines
+  and turn formatting differences into unrelated changes.
 - **The library commits nothing. A record's `create`, `patch`, `edit` and
   `delete` write files and take no lock, and no command commits, stages or
   pushes.** Only the person or their agent knows why a change was made, and

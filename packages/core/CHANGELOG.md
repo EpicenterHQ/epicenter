@@ -27,6 +27,10 @@ refusing file and UI requests.
 
 **Added**
 
+`@epicenter/core/markdown` exports `read`, `stringify` and `change` for
+working with Markdown strings in a browser or under Bun. Existing
+`readMarkdown` imports keep working.
+
 Register action groups with `actions` and browser entry points with `apps`
 independently in `defineEpicenter`. This is a breaking change.
 The `actions` map is required. Reserve `apps` for HTML entry points.
