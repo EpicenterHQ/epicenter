@@ -6,9 +6,8 @@
 	Escape throws that recording away.
 -->
 <script lang="ts">
-	import { Button } from '@epicenter/ui';
+	import { Shortcut, Button } from '@epicenter/ui';
 	import { isMac, shortcutLabel, shortcutOf } from '#lib/shortcut.ts';
-	import Key from '../Key.svelte';
 
 	let {
 		id,
@@ -55,7 +54,7 @@
 	{#if reading}
 		<span class="text-muted-foreground">Press the keys…</span>
 	{:else if keys}
-		<Key keys={shortcutLabel(keys, isMac())} class="border-0 bg-transparent px-0" />
+		<Shortcut label={shortcutLabel(keys, isMac())} />
 	{:else}
 		<span class="text-muted-foreground">Set a shortcut</span>
 	{/if}

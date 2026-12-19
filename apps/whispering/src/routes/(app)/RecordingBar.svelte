@@ -5,7 +5,7 @@
 	microphone shows up while recording rather than in an empty transcript.
 -->
 <script lang="ts">
-	import { Button, Spinner } from '@epicenter/ui';
+	import { Shortcut, Button, Spinner } from '@epicenter/ui';
 	import SquareIcon from '@lucide/svelte/icons/square';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import Elapsed from '../Elapsed.svelte';
@@ -28,7 +28,7 @@
 		<Button variant="destructive" onclick={() => perform('toggle-recording')}>
 			<SquareIcon class="fill-current" />
 			Stop
-			<kbd class="font-sans text-xs opacity-70">{dictation.shortcut()}</kbd>
+			<Shortcut label={dictation.shortcut()} />
 		</Button>
 	{:else}
 		<Spinner class="text-muted-foreground" />

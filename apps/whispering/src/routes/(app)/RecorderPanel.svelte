@@ -8,13 +8,12 @@
 	its row, below the card.
 -->
 <script lang="ts">
-	import { Button, Spinner } from '@epicenter/ui';
+	import { Shortcut, Button, Spinner } from '@epicenter/ui';
 	import SquareIcon from '@lucide/svelte/icons/square';
 	import studioMicrophone from '#lib/assets/studio-microphone.png';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { loudness } from '#lib/loudness.ts';
 	import Elapsed from '../Elapsed.svelte';
-	import Key from './Key.svelte';
 	import MicrophoneSelect from './MicrophoneSelect.svelte';
 	import VoiceWave from './VoiceWave.svelte';
 
@@ -66,7 +65,7 @@
 				{:else}
 					<p class="text-sm text-muted-foreground">
 						{#if shortcut}
-							Press <Key keys={shortcut} /> again to finish
+							Press <Shortcut label={shortcut} /> again to finish
 						{:else}
 							Press Stop to finish
 						{/if}
@@ -79,7 +78,7 @@
 				</p>
 			{:else}
 				{#if shortcut}
-					<p class="text-2xl font-semibold">Press <Key keys={shortcut} /> and start talking</p>
+					<p class="text-2xl font-semibold">Press <Shortcut label={shortcut} /> and start talking</p>
 					<p class="text-sm text-muted-foreground">
 						Works from any app. Press again, and the text is on your clipboard.
 					</p>

@@ -147,25 +147,17 @@
 	[role="alert"] [data-slot="button"] {
 		color: var(--foreground);
 	}
-	/* One keycap everywhere, in the colour of what holds it, so a key inside a button is not greyed. */
-	kbd {
-		padding: 1px 5px;
-		border: 1px solid color-mix(in srgb, currentColor 55%, transparent);
-		border-radius: 4px;
-		font: 500 11px var(--font-sans);
-		color: inherit;
-	}
 	/* A keycap means something only where there is a keyboard, so it hides where nothing can hover, as a
 	   tooltip does. An app that shows words beside its keys, such as Mail's shortcut hints, hides the line. */
 	@media (hover: none) {
-		kbd {
-			display: none;
+		kbd[aria-hidden="true"] {
+			display: none !important;
 		}
 	}
 	/* Keep the label when a compact window has a keyboard. Guides still show the keys. */
 	@media (width < 30rem) {
-		[data-slot="button"] > kbd {
-			display: none;
+		[data-slot="button"] > kbd[aria-hidden="true"] {
+			display: none !important;
 		}
 	}
 	/* Every text box's hint is muted, a plain <textarea> included. */
