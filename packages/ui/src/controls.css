@@ -1602,24 +1602,6 @@
 	}
 }
 
-/* A toast's action is a tinted button, 36 high and fully round. Sonner styles it outside any layer,
-   so this has to be outside one too, and as specific. */
-[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button] {
-	height: 36px;
-	padding-inline: 12px;
-	border-radius: var(--control-radius);
-	font-weight: var(--control-weight);
-	color: var(--foreground);
-	background: color-mix(in oklch, var(--foreground) 8%, transparent);
-}
-[data-sonner-toaster]
-	[data-sonner-toast][data-styled="true"]
-	[data-button]:focus-visible {
-	box-shadow: none;
-	outline: 2px solid var(--ring);
-	outline-offset: 2px;
-}
-
 .key {
 	--control-weight: 600;
 	--hover-face: color-mix(in oklab, var(--face), var(--ink) 10%);
