@@ -10,20 +10,10 @@
 	--row-padding: 0.75rem;
 	--selected: color-mix(in oklab, var(--foreground) 15%, var(--background));
 	--toolbar-padding: 1rem;
-	--nav-height: calc(var(--row-height) - 0.25rem);
-	--choice-size: 1.25rem;
-	--choice-extension: 0.5rem;
-	--list-icon-size: 2rem;
-	--list-action-extension: 4px;
-	--list-action-size: calc(
-		var(--list-icon-size) +
-		2 *
-		var(--list-action-extension)
-	);
 	--action-gap: 0.25rem;
 	--head-padding-y: 0.5rem;
-	--row-inset: max(0px, (var(--row-height) - 1.5rem) / 2);
-	--nav-padding-y: max(0px, (var(--nav-height) - 1.25rem) / 2);
+	/* 24px body line or 20px menu line, plus 8px above and below. */
+	--row-inset: 0.5rem;
 }
 
 /* A raised button moves itself; its copy (a shadow) and its hit area (::after) stay put. */
@@ -98,9 +88,8 @@
 
 	/* An untickable row reserves the same box as a real checkbox. */
 	.choice-box {
-		width: var(--choice-size);
-		height: var(--choice-size);
-		margin: 0.125rem;
+		width: 1rem;
+		height: 1rem;
 	}
 	/* A label over a group of rows: small, bold and grey, in sentence case, in every app. */
 	.group-label {
@@ -280,8 +269,11 @@
 		padding-block: var(--row-inset);
 		border-radius: var(--radius);
 	}
-	.list[data-variant="menu"] > .row > .row-button {
-		padding-block: var(--nav-padding-y);
+	/* The smaller text and its target change together. Scope this to the row and
+	   heading so unrelated controls outside the list keep the ordinary target. */
+	.list:is([data-variant="menu"], [data-variant="table"])
+		> :is(.row, .list-label) {
+		--row-height: 2.25rem;
 	}
 	.row > .row-button,
 	.row > .row-button:is(:hover, :active) {
@@ -367,11 +359,9 @@
 	}
 	/* Reserve the full hit area, even when a narrow table pins the control to the first line. */
 	.row-start:has([data-slot="checkbox"]),
-	.list-header-start:has([data-slot="checkbox"]) {
-		min-height: calc(var(--choice-size) + 2 * var(--choice-extension));
-	}
+	.list-header-start:has([data-slot="checkbox"]),
 	.list-end:has(> *) {
-		min-height: var(--list-action-size);
+		min-height: var(--row-height);
 	}
 	/* Row and heading actions share the same column. */
 	.list-end {
@@ -379,19 +369,14 @@
 		display: flex;
 		align-items: center;
 		justify-content: flex-end;
-		min-width: var(--list-action-size);
-		padding-inline-end: var(--list-action-extension);
+		min-width: var(--row-height);
+		padding-inline-end: calc((var(--row-height) - 2.25rem) / 2);
 	}
 	/* Headings offer a group action. Row actions keep their usual emphasis. */
 	.list-label
 		> .list-end
 		> :is(button, a):not(:hover, :focus, :disabled, [aria-disabled="true"]) {
 		color: color-mix(in srgb, var(--muted-foreground) 60%, transparent);
-	}
-	.list-end > .icon-button::after {
-		content: "";
-		position: absolute;
-		inset: calc(-1 * var(--list-action-extension));
 	}
 	/* A conditional action can render nothing. Only actual row or heading actions
 	   reserve a column. Its width already includes the extra click area. */
@@ -400,7 +385,7 @@
 	}
 	.list:not([data-variant="grouped"]):has(> li > .list-end > *)
 		> .row:not(:has(> .row-end > *)) {
-		padding-inline-end: var(--list-action-size);
+		padding-inline-end: var(--row-height);
 	}
 	.row-press {
 		grid-template-columns: minmax(0, 1fr) auto;
@@ -521,7 +506,7 @@
 		z-index: 10;
 		background: var(--background);
 		padding-top: 0;
-		border-bottom: 1px solid var(--border);
+		box-shadow: inset 0 -1px var(--border);
 	}
 	.list[data-variant="table"] > .list-label > .group-label {
 		font-size: var(--text-sm);
@@ -533,10 +518,9 @@
 	}
 	.list[data-variant="table"] > .row {
 		border-radius: 0;
-		border-bottom: 1px solid var(--border);
+		box-shadow: inset 0 -1px var(--border);
 	}
 	.list[data-variant="table"] .row-press {
-		padding-block: min(var(--row-inset), var(--nav-padding-y), 0.375rem);
 		grid-template-columns: minmax(0, var(--list-title, 11rem)) minmax(0, 1fr) auto;
 		grid-template-areas: "title detail corner";
 	}
@@ -566,7 +550,7 @@
 		}
 		.list[data-narrow="wrap"] > .row > :is(.row-start, .row-end) {
 			align-self: flex-start;
-			height: var(--list-icon-size);
+			height: var(--row-height);
 		}
 	}
 
@@ -1330,7 +1314,7 @@
 		align-items: center;
 		flex-wrap: wrap;
 		gap: 0.5rem 1rem;
-		min-height: 2.75rem;
+		min-height: var(--row-height);
 	}
 	.inline-caption {
 		flex: 1 1 9rem;
@@ -1338,6 +1322,12 @@
 		display: grid;
 		gap: 0.25rem;
 		overflow-wrap: anywhere;
+	}
+	.inline-control:has(> :is([data-slot="checkbox"], [data-slot="switch"])) {
+		display: grid;
+		place-items: center;
+		min-width: var(--row-height);
+		min-height: var(--row-height);
 	}
 	.inline-control {
 		max-width: 100%;
@@ -1506,6 +1496,33 @@
 		transition: none;
 		translate: none;
 	}
+}
+
+/* Extend the press area without changing the stock face. Joined segments
+   share an edge, so extend them only vertically. */
+[data-slot="toggle-group-item"] {
+	position: relative;
+	min-width: var(--row-height);
+}
+:is(
+	[data-slot="checkbox"],
+	[data-slot="switch"],
+	[data-slot="radio-group-item"],
+	[data-slot="toggle-group-item"],
+	:where(.list-end) > .icon-button
+)::after {
+	content: "";
+	position: absolute;
+	inset: 50% auto auto 50%;
+	width: var(--row-height);
+	height: var(--row-height);
+	translate: -50% -50%;
+}
+[data-slot="toggle-group-item"]::after {
+	width: 100%;
+}
+[data-slot="select-item"] {
+	min-height: var(--row-height);
 }
 
 /* System contrast preference applies even when the field has no focus. */

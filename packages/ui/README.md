@@ -186,6 +186,7 @@ package under the [release rules](../core/README.md#releases).
 
   - Only irreversible confirmation uses solid red. A quiet final action
     understates permanent loss. White text needs a darker face in dark mode.
+  - Select options have a 40px minimum so adjacent choices are easier to tap.
   - Only `raised` adds 4px of travel so Send retains tactile feedback.
   - Select uses opaque `bg-popover`. Chromium at 2× left page text readable
     behind options even with the registry blur applied to the surface.
@@ -201,7 +202,7 @@ package under the [release rules](../core/README.md#releases).
   - Field wires labels, hints and errors, including for Checkbox.
   - Select and RadioGroup accept options, including real empty-string choices.
   - Popover keeps inline mounting and viewport bounds.
-  - Wider list and resizer targets make pointer and touch use easier.
+  - Wider choice, list and resizer targets make pointer and touch use easier.
   - Toaster keeps Undo and avoids covering the composer or phone keyboard.
   - Avatar handles private image loading and name initials.
   - Sidebar manages responsive layout, safe areas and focus after navigation.
@@ -247,9 +248,13 @@ package under the [release rules](../core/README.md#releases).
 - **Pages are open by default.** Use `.ui-card` for independent groups with their own padding.
   Reply keeps its muted fill on both surfaces.
 
-- **Size rows independently of controls.** Measure rows and radio labels with `--row-height`.
-  Align the radio on the first line even with a description. Stock buttons and inputs measure
-  2.25rem. Align header icons by their button geometry.
+- **Keep screens spacious and calm.** At a 16px root, ordinary and grouped rows start at
+  40px. Radio labels, Select options and choice targets also get 40px. Only menu rows
+  (including sidebar navigation) and dense table rows use a 36px minimum. Wrapped text,
+  descriptions and larger content can grow. Keep this one system in the kit.
+  Buttons, text inputs, Select triggers and joined segments keep their 36px faces.
+  Align the radio with the first line even when a description follows. Align header
+  icons by their button geometry.
 
 - **Apps use the default button size.** Omit `size` in apps. Only a kit part whose stock
   counterpart uses a smaller size can opt into one. Use `outline` for a bordered action and
@@ -335,9 +340,9 @@ package under the [release rules](../core/README.md#releases).
   visible action exists. An empty snippet reserves nothing. Pass the supplied `tabindex` to
   the end action. Manage custom start controls the same way.
 
-- **A control’s hit area stays inside its row.** Reserve 36px for a checkbox and 40px for a
-  trailing action, even when text wraps. Take the larger minimum and keep the column geometry
-  in `controls.css`.
+- **A control’s hit area stays inside its row.** Use the local `--row-height` for both
+  checkboxes and end actions. Keep separators inside the row and omit the row button's
+  transparent border so neither increases the measured height.
 
 - **ListHeader shares the row’s leading and content columns.** Keep its tools outside List.
   Without a leading control use the row inset. Use the parent toolbar for full-width filters.

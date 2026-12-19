@@ -7,6 +7,10 @@ are listed first, under **Changes you must make**. Each version is tagged
 
 ## 0.8.0 (unreleased)
 
+- Ordinary and grouped rows and choice targets start at 40px. Menu and
+  table rows start at 36px. Buttons and single-line fields stay 36px.
+  Longer content can wrap without clipping.
+
 - Keep lift local to `Button variant="raised"`. Remove the internal `.key`
   and `.raised` classes and the unused `--control-weight` variable.
 
