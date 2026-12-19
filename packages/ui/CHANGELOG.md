@@ -32,7 +32,9 @@ are listed first, under **Changes you must make**. Each version is tagged
 
 - Button supports the six Vega variants and stock sizes plus raised. IconButton
   maps xs, sm, default and lg to icon sizes. Whispering and Core use outline
-  where the previous shared style gave an action an edge.
+  where the previous shared style gave an action an edge. Apps omit size
+  and use 36px buttons. Smaller sizes are reserved for shared parts that
+  use them internally in stock shadcn-svelte.
 - Input and Checkbox adopt Vega classes. Input also supports file binding.
   Spinner already matches the Lucide registry implementation.
 - The default palette uses Whispering slate. Set hue and tint together for

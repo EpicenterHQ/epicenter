@@ -65,7 +65,7 @@
 				<DownloadIcon />
 				{error ? 'Try again' : 'Download'} · {megabytes(sizeBytes)}
 			</Button>
-			<Button variant="ghost" class="h-auto p-0 text-muted-foreground underline-offset-4 hover:underline" href={sectionHref('transcription')}>
+			<Button variant="link" href={sectionHref('transcription')}>
 				Use another model, or a server
 			</Button>
 		</div>

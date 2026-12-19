@@ -69,14 +69,14 @@
 <aside aria-label="Recording" class={cn('flex min-h-0 flex-col bg-background', className)}>
 	{#if full}
 		<div class="shrink-0 border-b px-3 py-2">
-			<Button variant="ghost" size="sm" onclick={onclose} {@attach (node: HTMLElement) => node.focus()}><ChevronLeftIcon /> Back</Button>
+			<Button variant="ghost" onclick={onclose} {@attach (node: HTMLElement) => node.focus()}><ChevronLeftIcon /> Back</Button>
 		</div>
 	{/if}
 	<div class={cn('flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4', !full && 'pt-1 pe-6')}>
 		<div class="flex min-h-8 items-center gap-2">
 			<p class="text-sm text-muted-foreground tabular-nums">{when}</p>
 			{#if !full}
-				<IconButton size="sm" label="Close" class="ms-auto -me-2" onclick={onclose}><XIcon /></IconButton>
+				<IconButton label="Close" class="ms-auto -me-2" onclick={onclose}><XIcon /></IconButton>
 			{/if}
 		</div>
 
@@ -92,7 +92,7 @@
 						<p class="text-muted-foreground">Nothing was transcribed. Play it to check.</p>
 					{/if}
 					{#if instead.fix}
-						<Button variant="link" size="sm" class="w-fit" href={instead.fix.href}>{instead.fix.label}</Button>
+						<Button variant="link" class="w-fit" href={instead.fix.href}>{instead.fix.label}</Button>
 					{/if}
 				</div>
 			</div>
@@ -102,7 +102,7 @@
 
 		{#if recording.audio}
 			<div class="flex items-center gap-3 rounded-lg border py-1 ps-1 pe-3">
-				<IconButton size="sm" label={playing ? 'Pause' : 'Play'} onclick={onplay}>
+				<IconButton label={playing ? 'Pause' : 'Play'} onclick={onplay}>
 					{#if playing}<PauseIcon class="size-3.5 fill-current" />{:else}<PlayIcon class="size-3.5 translate-x-px fill-current" />{/if}
 				</IconButton>
 				<div class="h-1 flex-1 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Played" aria-valuenow={Math.round(progress * 100)}>
@@ -119,7 +119,7 @@
 			<div class="flex flex-col gap-1 border-s-2 ps-3 text-sm text-muted-foreground">
 				<p class="text-xs font-medium tracking-wide uppercase">Before cleanup</p>
 				<p class="whitespace-pre-wrap select-text">{original}</p>
-				<Button variant="ghost" size="sm" class="-ms-2.5 w-fit" onclick={() => copyText(original, 'Original')}><CopyIcon /> Copy original</Button>
+				<Button variant="ghost" class="-ms-2.5 w-fit" onclick={() => copyText(original, 'Original')}><CopyIcon /> Copy original</Button>
 			</div>
 		{/if}
 
@@ -131,13 +131,13 @@
 {#snippet actions(className: string)}
 	<div class={cn('flex gap-2', className)}>
 		{#if recording.text && !busy}
-			<Button variant="outline" size="sm" onclick={() => copyText(recording.text)}><CopyIcon /> Copy</Button>
+			<Button variant="outline" onclick={() => copyText(recording.text)}><CopyIcon /> Copy</Button>
 		{/if}
 		{#if recording.audio}
-			<Button variant="outline" size="sm" disabled={busy} onclick={ontranscribe}>
+			<Button variant="outline" disabled={busy} onclick={ontranscribe}>
 				<RotateCwIcon /> {recording.text ? 'Transcribe again' : 'Transcribe'}
 			</Button>
 		{/if}
-		<Button variant="outline" size="sm" onclick={ondelete}><Trash2Icon /> Delete</Button>
+		<Button variant="outline" onclick={ondelete}><Trash2Icon /> Delete</Button>
 	</div>
 {/snippet}

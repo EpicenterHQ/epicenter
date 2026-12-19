@@ -121,7 +121,7 @@ and `--primary` and `--primary-foreground` in light and dark. It may set a
 second accent (`--second`, the ink unless supplied). Page colours come
 from the shared formulas. A screen says what a thing is, a `Row`, a
 `State`, a `type-title`, and adds layout only: width, margins, gaps,
-position. Choose a provided size or variant. Keep the implementation in the kit.
+position. Choose the variant and keep the default size. Keep the implementation in the kit.
 
 Most screens arrange the content blocks (`List`, `Thread`, `Feed`, `Page`, `Bar`) in one of
 three common ways. **Records**, for things you look after: a `List`, a `Page`
@@ -668,8 +668,8 @@ package under the [release rules](../core/README.md#releases).
   `ListLabel`'s action shares: 40 wide at least and 4 from the edge, and
   once any row in a list has an action every row keeps the column's room, so
   every icon, a day heading's trash among them, lines up by construction and
-  the corners do too. A bare `IconButton` there is 32 across with 40 to
-  press, so a row with an action is no taller than one without. The row
+  the corners do too. A default `IconButton` there is 36px across with an extended
+  target for the row action. The row
   hands its action the `tabindex` of the row's own button, so the list stays
   one Tab stop and Tab from a row reaches that row's action. This replaces
   the rule that a row's one control sits at its start: Whispering's Copy is
@@ -996,9 +996,12 @@ package under the [release rules](../core/README.md#releases).
   toast for four seconds with a close button. Centre it above the bottom safe
   area, or below the visible header when a Reply, Bar or keyboard occupies the
   bottom. Keep recovery actions available in the conversation after it fades.
-- **Use stock Button sizes.** Default is 36px, sm is 32px. Use the icon
-  sizes for single icons. Recordings uses small outlined actions. Secondary
-  is filled. Link is for a text action in prose.
+- **Apps use the default button size.** Button and IconButton are 36px
+  high (h-9) on every screen, including Recordings. Apps choose the variant
+  and omit `size`. Never tune the height with classes. Keep the stock size
+  API so a shared part can use a smaller size internally when its stock
+  counterpart does. Outline is bordered, secondary is filled and link is
+  for text actions in prose.
 
 - **A tooltip never carries meaning** (2026-12-09). A phone has no hover,
   so words only a tooltip shows are words a phone never shows. A `Button`

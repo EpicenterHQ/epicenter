@@ -56,11 +56,11 @@
 	{#snippet end({ tabindex })}
 		{#if !selecting && !busy}
 			{#if recording.text}
-				<IconButton size="sm" {tabindex} label="Copy" onclick={() => copyText(recording.text)}><CopyIcon /></IconButton>
+				<IconButton {tabindex} label="Copy" onclick={() => copyText(recording.text)}><CopyIcon /></IconButton>
 			{:else if instead?.fix}
-				<IconButton size="sm" {tabindex} label={instead.fix.label} href={instead.fix.href}><SettingsIcon /></IconButton>
+				<IconButton {tabindex} label={instead.fix.label} href={instead.fix.href}><SettingsIcon /></IconButton>
 			{:else if recording.audio}
-				<IconButton size="sm" {tabindex} label="Transcribe" onclick={ontranscribe}><RotateCwIcon /></IconButton>
+				<IconButton {tabindex} label="Transcribe" onclick={ontranscribe}><RotateCwIcon /></IconButton>
 			{/if}
 		{/if}
 	{/snippet}

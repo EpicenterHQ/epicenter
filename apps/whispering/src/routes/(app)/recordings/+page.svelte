@@ -313,17 +313,17 @@
 		<div class="flex min-h-14 flex-wrap items-center gap-2 px-6 py-3" inert={covered}>
 			{#if selecting}
 				<span class="text-sm font-medium tabular-nums">{ticked.length.toLocaleString()} selected</span>
-				<Button variant="outline" size="sm"
+				<Button variant="outline"
 					disabled={!transcripts.length}
 					onclick={() => copyText(transcripts.join('\n\n'), transcripts.length === 1 ? 'Transcript' : `${transcripts.length} transcripts`)}
 				>
 					<ClipboardIcon /> Copy
 				</Button>
-				<Button variant="outline" size="sm" disabled={!ticked.some((r) => r.audio)} onclick={() => transcribe(ticked.filter((r) => r.audio))}>
+				<Button variant="outline" disabled={!ticked.some((r) => r.audio)} onclick={() => transcribe(ticked.filter((r) => r.audio))}>
 					<RotateCwIcon /> Transcribe again
 				</Button>
-				<Button variant="outline" size="sm" disabled={ticked.length === 0} onclick={() => remove(ticked)}><Trash2Icon /> Delete</Button>
-				<Button variant="ghost" size="sm" class="ms-auto" onclick={() => (selected = undefined)}>Done</Button>
+				<Button variant="outline" disabled={ticked.length === 0} onclick={() => remove(ticked)}><Trash2Icon /> Delete</Button>
+				<Button variant="ghost" class="ms-auto" onclick={() => (selected = undefined)}>Done</Button>
 			{:else}
 				<Input
 					bind:ref={searchBox}
@@ -337,10 +337,10 @@
 						scroller?.scrollTo({ top: 0 });
 					}}
 				/>
-				<IconButton size="sm" label="Show in Finder" class="ms-auto hidden @2xl/page:inline-flex" onclick={showInFinder}>
+				<IconButton label="Show in Finder" class="ms-auto hidden @2xl/page:inline-flex" onclick={showInFinder}>
 					<FolderOpenIcon />
 				</IconButton>
-				<Button variant="outline" size="sm" onclick={() => (selected = new Set())}>Select</Button>
+				<Button variant="outline" onclick={() => (selected = new Set())}>Select</Button>
 			{/if}
 		</div>
 
@@ -363,7 +363,7 @@
 						<ListLabel {count}>
 							{day.label}
 							{#snippet action()}
-								<IconButton size="sm"
+								<IconButton
 									label="Delete {count.toLocaleString()} {count === 1 ? 'recording' : 'recordings'} from {day.label}"
 
 									onclick={() => remove(day.items, day.label)}

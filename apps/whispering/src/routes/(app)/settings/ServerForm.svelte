@@ -120,7 +120,7 @@
 			{#snippet description()}
 				Kept in the macOS Keychain for this server.
 				{#if keySaved.data}
-					<Button variant="ghost" class="h-auto p-0 underline underline-offset-4" onclick={forgetKey}>Remove the saved key</Button>
+					<Button variant="link" onclick={forgetKey}>Remove the saved key</Button>
 				{/if}
 			{/snippet}
 			<Input
