@@ -7,7 +7,7 @@
 -->
 <script lang="ts">
 	import { Button, Select, confirm } from '@epicenter/ui';
-	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
+	import { toastOnError } from '#lib/feedback.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
 	import { toast } from 'svelte-sonner';
@@ -102,6 +102,6 @@
 		/>
 	</SettingsRow>
 	<SettingsRow label="The folder" description="Plain files you can open, copy and back up.">
-		<Button onclick={reveal}><FolderOpenIcon /> Open the folder</Button>
+		<Button variant="secondary" onclick={reveal}><FolderOpenIcon /> Open the folder</Button>
 	</SettingsRow>
 </SettingsSection>

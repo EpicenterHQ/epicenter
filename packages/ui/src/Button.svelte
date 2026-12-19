@@ -1,32 +1,33 @@
 <script lang="ts" module>
 	import { cn } from "./utils.js";
 	import { ariaKeyShortcut, isVisibleControl } from "./keyboard.js";
-	import { type Command, runCommand } from "./commands.js";
+	import type { Command } from "./commands.js";
+	import { isAppHref } from "./route.js";
+	import { runCommand } from "./route.svelte.js";
 	import Shortcut from "./Shortcut.svelte";
 	import Spinner from "./Spinner.svelte";
 	import type { HTMLAnchorAttributes, HTMLButtonAttributes } from "svelte/elements";
 
-	/**
-	 * Only classes for layout live here. The look (raised, flat, the press,
-	 * disabled and the focus ring) comes from `key` and `flat` in `../controls.css`.
-	 * One size: every button is 40 high. A button that shows only an icon is
-	 * `IconButton`.
-	 */
-	const BASE = "inline-flex h-(--control-height) shrink-0 items-center justify-center gap-1.5 px-[clamp(0.625rem,calc(var(--control-height)-1.5rem),1rem)] whitespace-nowrap text-sm font-(--control-weight) select-none disabled:pointer-events-none aria-disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
+	// Both appearances share the same variants and state rules in controls.css.
+	const BASE = "inline-flex h-(--control-height) shrink-0 items-center justify-center gap-(--icon-gap) px-(--button-padding) whitespace-nowrap text-sm font-(--control-weight) select-none disabled:pointer-events-none aria-disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
 
 	const VARIANTS = {
-		// Raised: the one action that matters most on a screen. Never a destructive one.
-		primary: "key",
+		// The one action that matters most on a screen. Never a destructive one.
+		default: "key",
+		raised: "key raised",
 		// Tinted: the everyday button.
-		default: "flat flat-tint",
+		secondary: "flat flat-tint",
 		// Bare: recedes, such as Cancel, Back or Clear selection.
-		plain: "flat",
-		// A pale red pill with red words: Delete and Remove, and the confirm in their dialog.
-		danger: "flat flat-danger",
+		ghost: "flat",
+		// Pale red with red words: Delete and Remove, and the confirm in their dialog.
+		destructive: "flat flat-danger",
 	};
 
 	/** While pending, the spinner stands in for the button's own icon. */
 	const PENDING = "[&>svg:not(.animate-spin)]:hidden";
+
+	/** Fetch another page in a List, Feed or Thread. */
+	export type Load = { label?: string; busy?: boolean; onclick: () => void };
 
 	export type ButtonVariant = keyof typeof VARIANTS;
 
@@ -51,6 +52,17 @@
 			 */
 			shortcut?: string;
 		};
+
+	/** A command owns its shortcut. Local state may also block a press. */
+	export function buttonState({ command: supplied, shortcut, disabled, pending }: Pick<ButtonProps, "command" | "shortcut" | "disabled" | "pending">) {
+		const command = supplied && typeof supplied === "object" ? supplied : undefined;
+		return {
+			command,
+			disabled: disabled || command?.disabled || (command?.href !== undefined && !isAppHref(command.href)),
+			pending: pending || command?.pending,
+			hint: command ? command.shortcut : shortcut,
+		};
+	}
 </script>
 
 <script lang="ts">
@@ -60,7 +72,7 @@
 		class: className,
 		variant = "default",
 		ref = $bindable(null),
-		href = undefined,
+		href: explicitHref = undefined,
 		type = "button",
 		command: supplied,
 		showShortcut = true,
@@ -72,11 +84,19 @@
 		...restProps
 	}: ButtonProps = $props();
 
-	const command = $derived(supplied && typeof supplied === "object" ? supplied : undefined);
-	const disabled = $derived(disabledProp || command?.disabled);
-	const pending = $derived(pendingProp || command?.pending);
-	const hint = $derived(command ? command.shortcut : shortcut);
-	const ariaKeys = $derived(hint ? ariaKeyShortcut(hint) : undefined);
+	const { command, disabled, pending, hint } = $derived(buttonState({
+		command: supplied, shortcut, disabled: disabledProp, pending: pendingProp,
+	}));
+	const href = $derived(command?.href ?? explicitHref);
+	const attributes = $derived({
+		"data-slot": "button",
+		"data-variant": variant,
+		class: cn(BASE, VARIANTS[variant], pending && PENDING, className),
+		"aria-busy": pending || undefined,
+		...restProps,
+		"aria-keyshortcuts": restProps["aria-keyshortcuts"] ?? (hint ? ariaKeyShortcut(hint) : undefined),
+		onclick: guard,
+	});
 
 	useKeyboard(
 		() =>
@@ -86,6 +106,15 @@
 					ref?.click();
 				},
 			},
+		{ describe: () => {
+			if (!ref || !isVisibleControl(ref)) return;
+			if (disabled || pending || ref.matches('[aria-disabled="true"]')) return false;
+			const label = ref.getAttribute('aria-label') || ref.querySelector('.row-title')?.textContent;
+			if (label) return label.trim();
+			const copy = ref.cloneNode(true) as HTMLElement;
+			for (const hint of copy.querySelectorAll('[aria-hidden="true"]')) hint.remove();
+			return copy.textContent?.trim();
+		} },
 	);
 
 	/** While disabled or pending, a press (a click, shortcut, or Enter/Space) does nothing, a form's submit included. */
@@ -95,7 +124,8 @@
 			event.preventDefault();
 			return;
 		}
-		if (command) {
+		// The router handles ordinary link clicks. The browser owns modified clicks.
+		if (command && command.href === undefined) {
 			event.preventDefault();
 			runCommand(command);
 			return;
@@ -113,32 +143,22 @@
 {#if href}
 	<a
 		bind:this={ref}
-		data-slot="button"
-		class={cn(BASE, VARIANTS[variant], pending && PENDING, className)}
 		href={disabled || pending ? undefined : href}
 		aria-disabled={disabled || pending}
-		aria-busy={pending || undefined}
 		role={disabled || pending ? "link" : undefined}
 		tabindex={disabled || pending ? -1 : undefined}
-		aria-keyshortcuts={restProps["aria-keyshortcuts"] ?? ariaKeys}
-		{...restProps}
-		onclick={guard}
+		{...attributes}
 	>
 		{@render content()}
 	</a>
 {:else}
 	<button
 		bind:this={ref}
-		data-slot="button"
-		class={cn(BASE, VARIANTS[variant], pending && PENDING, className)}
 		{type}
 		command={typeof supplied === "string" ? supplied : undefined}
 		{disabled}
 		aria-disabled={(pending && !disabled) || undefined}
-		aria-busy={pending || undefined}
-		aria-keyshortcuts={restProps["aria-keyshortcuts"] ?? ariaKeys}
-		{...restProps}
-		onclick={guard}
+		{...attributes}
 	>
 		{@render content()}
 	</button>

@@ -6,7 +6,7 @@
 -->
 <script lang="ts">
 	import { RadioGroup } from 'bits-ui';
-	import { getField } from './field-context.js';
+	import { fieldAttributes, getField } from './field-context.js';
 	import { cn } from './utils.js';
 
 	let {
@@ -29,16 +29,18 @@
 
 <RadioGroup.Root
 	bind:value
+
 	aria-label={label}
-	aria-labelledby={label ? undefined : field?.labelId}
+
 	class={cn(row ? 'flex flex-wrap gap-x-5' : 'grid', className)}
 	{...restProps}
+	{...fieldAttributes(field, restProps)}
 >
 	{#each options as option (option.value)}
-		<label class="type-body flex min-h-10 cursor-pointer items-start gap-2.5 py-2 [overflow-wrap:anywhere]" title={option.title}>
+		<label class="type-body flex min-h-(--control-height) cursor-pointer items-start gap-(--control-gap) py-(--control-inset) [overflow-wrap:anywhere]" title={option.title}>
 			<RadioGroup.Item
 				value={option.value}
-				class="tick relative m-0.5 flex size-5 shrink-0 items-center justify-center"
+				class="tick relative choice-box flex shrink-0 items-center justify-center"
 			>
 				{#snippet children({ checked })}
 					{#if checked}<span class="size-2 rounded-full bg-current"></span>{/if}

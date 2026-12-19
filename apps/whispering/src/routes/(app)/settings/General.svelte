@@ -58,7 +58,7 @@
 		/>
 	</SettingsRow>
 	<SettingsRow label="Updates" description="Whispering checks only when you ask." for="updates">
-		<Button id="updates" disabled={!!progress} onclick={checkForUpdates}>
+		<Button variant="secondary" id="updates" disabled={!!progress} onclick={checkForUpdates}>
 			{progress || 'Check for updates'}
 		</Button>
 	</SettingsRow>

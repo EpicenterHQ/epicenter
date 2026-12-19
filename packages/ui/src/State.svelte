@@ -1,7 +1,7 @@
 <!--
 	How a pane or a line says it is waiting, has nothing, needs a look, or failed. One look everywhere: a muted
 	line with the spinner while loading, a muted line (or a centred title in a whole pane) when empty, a muted
-	line with an amber line down its start when something needs a look, red when it failed.
+	line with an amber dot when something needs a look, red when it failed.
 	`pane` centres it in the space it is given, for an empty screen; without it, it is a line in place.
 -->
 <script lang="ts">

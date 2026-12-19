@@ -8,21 +8,10 @@ For general CSS and Tailwind guidelines, see the `styling` skill.
 
 # UI component boundary
 
-Whispering owns its copied components and theme in
-`src/lib/components/ui`, with no `components.json`. An Epicenter home's apps
-copy none: they import `@epicenter/ui` and build each screen from its parts
-(see the ui-design skill). Read
-[Whispering's components guide](../../../../apps/whispering/src/lib/components/ui/README.md)
-for imports, component selection, and styling. Do not run an unpinned
-`shadcn-svelte add` into the app: generated files need
-review against the local overlay, imports, and component contracts.
-
-For a changed component's current API or composition, check its local source
-and the [shadcn-svelte docs](https://shadcn-svelte.com/docs/components) or
-[shadcn-svelte-extras docs](https://www.shadcn-svelte-extras.com/docs). The
-[upstream shadcn-svelte skill](https://github.com/huntabyte/shadcn-svelte/tree/main/skills/shadcn-svelte)
-is useful for discovery, but its CLI and alias instructions assume a standard
-shadcn-svelte project.
+Whispering and the apps in a home import components from
+[`@epicenter/ui`](../../../../packages/ui/README.md). Check the shared
+component's source for its current props. Whispering imports `product.css`
+for compact controls. Keep recording behavior in the app.
 
 Import Lucide icons from individual paths such as
 `@lucide/svelte/icons/database`; convert touched barrel imports when local to
@@ -368,60 +357,23 @@ Use callbacks when a child asks another owner to act. Keep the operation local
 when the child owns its whole lifetime. Neither a callback nor a shared dialog
 is, by itself, evidence of misplaced state.
 
-It's perfectly fine to instantiate multiple dialogs, one per row, rather than
-manage a single shared dialog with complex state. When the choice belongs to
-one row, its parent need not track which item is being deleted:
+For an irreversible deletion, mount `ConfirmDialog` once in the app.
+The row can still own the request. Capture what the person reviewed
+before waiting for the answer.
 
 ```svelte
-<!-- DeleteItemButton.svelte; itemMutations.delete is a direct options entry. -->
 <script lang="ts">
-  import { createMutation } from '@tanstack/svelte-query';
-  import * as AlertDialog from '#lib/components/ui/alert-dialog/index.ts';
-  import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
-  import { itemMutations } from '$lib/query';
-  import { report } from '$lib/report';
-
-  let { item }: { item: { id: string; title: string } } = $props();
-  let open = $state(false);
-
-  const deleteItem = createMutation(() => ({
-    ...itemMutations.delete,
-    onError: (error) => report.error({ title: 'Could not delete item', cause: error }),
-  }));
+  import { Button, confirm } from '@epicenter/ui';
+  let { item, remove }: { item: { id: string; title: string }; remove: (id: string) => void } = $props();
 </script>
 
-<AlertDialog.Root bind:open>
-  <AlertDialog.Trigger class={buttonVariants({ variant: 'destructive' })}>
-    Delete
-  </AlertDialog.Trigger>
-  <AlertDialog.Content>
-    <AlertDialog.Header>
-      <AlertDialog.Title>Delete {item.title}?</AlertDialog.Title>
-      <AlertDialog.Description>This removes the item.</AlertDialog.Description>
-    </AlertDialog.Header>
-    <AlertDialog.Footer>
-      <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-      <Button disabled={deleteItem.isPending} onclick={() => {
-        const id = item.id;
-        deleteItem.mutate({ id }, { onSuccess: () => open = false });
-      }}>Confirm delete</Button>
-    </AlertDialog.Footer>
-  </AlertDialog.Content>
-</AlertDialog.Root>
-
-<!-- Parent component -->
-{#each items as item (item.id)}
-  <DeleteItemButton {item} />
-{/each}
+<Button variant="danger" onclick={async () => {
+  const { id, title } = item;
+  if (await confirm({ title: `Delete ${title}?`, description: 'This cannot be undone.', confirm: 'Delete' })) {
+    remove(id);
+  }
+}}>Delete</Button>
 ```
-
-These app-local query and report names are illustrative. The entry has no
-existing completion callback to replace; preserve one if the real entry has it.
-Error reporting belongs to the mutation options, so removing the row does not
-skip it. Closing this row's dialog is a current-interaction reaction. If the
-reviewed choice or other work must survive the row, use a parent-owned dialog
-instead. Keeping delete behavior together can keep new row actions from adding
-selection and dialog bookkeeping to the parent.
 
 # View-mode boundaries
 
@@ -820,51 +772,24 @@ ownership. Spinner choice and layout do not change who owns request state.
 
 ## Complete readiness gate
 
-For monorepo apps, a routine page or panel pending state centers a `Spinner`
-in a status region, as Whispering does while it opens.
 This example assumes `resource.whenReady` is stable and this block owns its
-failure presentation. Personal apps use their copied component imports.
+failure presentation.
 
 ```svelte
 <script lang="ts">
-  import { Spinner } from '#lib/components/ui/spinner/index.ts';
-  import * as Empty from '#lib/components/ui/empty/index.ts';
-  import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
+  import { State } from '@epicenter/ui';
 </script>
 
 {#await resource.whenReady}
-  <div class="flex flex-1 items-center justify-center" role="status" aria-label="Loading tabs">
-    <Spinner class="size-5" />
-  </div>
+  <State kind="loading" pane>Loading tabs</State>
 {:then}
   <MainContent />
 {:catch}
-  <Empty.Root class="flex-1">
-    <Empty.Header>
-      <Empty.Media><TriangleAlertIcon class="size-8" /></Empty.Media>
-      <Empty.Title>Could not load tabs</Empty.Title>
-      <Empty.Description>Try reloading.</Empty.Description>
-    </Empty.Header>
-  </Empty.Root>
+  <State kind="failed" pane title="Could not load tabs">Try reloading.</State>
 {/await}
 ```
 
-Use `Empty` for pending states that need custom media or actions. For example,
-a cancellable preparation step can have its own composition:
-
-```svelte
-<Empty.Root class="flex-1">
-  <Empty.Header>
-    <Empty.Media><Spinner class="size-5 text-muted-foreground" /></Empty.Media>
-    <Empty.Title>Preparing export...</Empty.Title>
-  </Empty.Header>
-  <Empty.Content><Button onclick={cancelExport}>Cancel export</Button></Empty.Content>
-</Empty.Root>
-```
-
-The operation must actually support cancellation. These markup examples assume
-their app's operations and components are in scope; presentation does not add
-a cancellation guarantee.
+Use the `action` snippet for an available action such as Cancel export.
 
 ## Inline and button progress
 
@@ -896,13 +821,7 @@ the action or explaining a long wait.
 ## Successful empty answer
 
 ```svelte
-<Empty.Root class="py-8">
-  <Empty.Header>
-    <Empty.Media><FolderOpenIcon class="size-8 text-muted-foreground" /></Empty.Media>
-    <Empty.Title>No items found</Empty.Title>
-    <Empty.Description>Create an item to get started.</Empty.Description>
-  </Empty.Header>
-</Empty.Root>
+<State kind="empty" pane title="No items found">Create an item to get started.</State>
 ```
 
 Render this after a successful empty read. Import icons from their individual

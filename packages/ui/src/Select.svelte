@@ -9,6 +9,7 @@
 	import { Select } from 'bits-ui';
 	import type { Component } from 'svelte';
 	import { createKeyboardOverlay } from './keyboard.svelte.js';
+	import { fieldAttributes, getField } from './field-context.js';
 	import { cn } from './utils.js';
 
 	let {
@@ -21,8 +22,8 @@
 		class: className,
 		...restProps
 	}: Omit<Select.TriggerProps, 'children' | 'child' | 'value'> & {
-		/** What is being chosen, such as `Model`: the pill's accessible name. */
-		label: string;
+		/** What is being chosen, such as `Model`. Required outside Field unless an accessible name is supplied. */
+		label?: string;
 		options: readonly { value: string; label: string }[];
 		value?: string;
 		icon?: Component;
@@ -33,16 +34,18 @@
 	createKeyboardOverlay(() => open);
 
 	const chosen = $derived(options.find((option) => option.value === value));
+	const field = getField();
 </script>
 
 <Select.Root type="single" bind:open bind:value disabled={Boolean(disabled)} {onOpenChange} items={[...options]}>
 	<Select.Trigger
 		aria-label={label}
 		class={cn(
-			'field flex h-(--control-height) w-fit min-w-0 items-center justify-between gap-1.5 rounded-(--control-radius) py-1 pr-2.5 pl-3.5 whitespace-nowrap disabled:cursor-not-allowed [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
+			'field flex h-(--control-height) w-fit min-w-0 items-center justify-between gap-(--icon-gap) rounded-(--control-radius) pr-[calc(var(--field-padding)-0.25rem)] pl-(--field-padding) whitespace-nowrap disabled:cursor-not-allowed [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
 			className,
 		)}
 		{...restProps}
+		{...fieldAttributes(field, restProps)}
 	>
 		{#if Icon}<Icon aria-hidden="true" />{/if}
 		<span class="truncate">{chosen?.label ?? value}</span>
@@ -59,7 +62,7 @@
 						data-slot="select-item"
 						value={option.value}
 						label={option.label}
-						class="data-highlighted:not-data-selected:bg-foreground/8 data-disabled:text-muted-foreground relative flex h-(--control-height) w-full shrink-0 cursor-default items-center gap-2 rounded-(--control-radius) pr-8 pl-3.5 whitespace-nowrap outline-hidden select-none data-disabled:pointer-events-none"
+						class="data-highlighted:not-data-selected:bg-foreground/8 data-disabled:text-muted-foreground relative flex h-(--control-height) w-full shrink-0 cursor-default items-center gap-(--control-gap) rounded-(--control-radius) pr-8 pl-(--field-padding) whitespace-nowrap outline-hidden select-none data-disabled:pointer-events-none"
 					>
 						{#snippet children({ selected })}
 							{option.label}

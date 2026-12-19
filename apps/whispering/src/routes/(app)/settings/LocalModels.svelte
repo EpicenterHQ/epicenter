@@ -6,8 +6,7 @@
 -->
 <script lang="ts">
 	import { Button, Tag } from '@epicenter/ui';
-	import { Progress } from '#lib/components/ui/progress/index.ts';
-	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
+	import { toastOnError } from '#lib/feedback.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { runMutation } from 'wellcrafted/query';
 	import { DEFAULT_SETTINGS } from '#lib/bindings.gen.ts';
@@ -82,22 +81,22 @@
 					{model.description} · {megabytes(model.sizeBytes)}
 				</p>
 				{#if share !== undefined}
-					<Progress value={share * 100} class="mt-2" aria-label="Downloading {model.name}" />
+					<progress value={share} class="mt-2 h-1.5 w-full accent-primary" aria-label="Downloading {model.name}"></progress>
 				{/if}
 			</div>
 			<div class="flex shrink-0 items-center gap-1">
 				{#if share !== undefined}
 					<span class="text-sm text-muted-foreground tabular-nums">{Math.round(share * 100)}%</span>
 				{:else if !model.downloaded}
-					<Button onclick={() => download(model.id)}>
+					<Button variant="secondary" onclick={() => download(model.id)}>
 						Download · {megabytes(model.sizeBytes)}
 					</Button>
 				{:else}
 					{#if model.id !== inUse}
-						<Button onclick={() => use(model.id)}>Use</Button>
+						<Button variant="secondary" onclick={() => use(model.id)}>Use</Button>
 					{/if}
-					<Button variant="plain" onclick={() => local.reveal(model.id)}>Show in Finder</Button>
-					<Button variant="plain" onclick={() => remove(model.id)}>Remove</Button>
+					<Button variant="ghost" onclick={() => local.reveal(model.id)}>Show in Finder</Button>
+					<Button variant="ghost" onclick={() => remove(model.id)}>Remove</Button>
 				{/if}
 			</div>
 		</div>

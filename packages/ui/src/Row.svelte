@@ -15,11 +15,11 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import Button, { type ButtonProps } from './Button.svelte';
+	import Button, { buttonState, type ButtonProps } from './Button.svelte';
 	import Checkbox from './Checkbox.svelte';
 	import { getContext } from 'svelte';
 	import { cn } from './utils.js';
-	import { listContextKey, type ListContext } from './list-context.js';
+	import { listContextKey, rowContent, type ListContext } from './list-context.js';
 	import { brief, moment, type When } from './when.js';
 
 	let {
@@ -71,7 +71,8 @@
 	// Every row in a List has a place the keyboard can be on: its value, or one of its own.
 	const spot = $derived(value ?? id);
 	const keyed = list !== undefined;
-	const cursor = $derived(keyed && list?.cursor === spot);
+	const disabled = $derived(buttonState(rest).disabled);
+	const item = list?.roving.item(() => disabled ? undefined : spot, () => !disabled && current);
 	const ticks = $derived(keyed && value !== undefined && tickable && (list?.ticking ?? false));
 	const isTicked = $derived(ticks && value !== undefined && (list?.isTicked(value) ?? false));
 	const at = $derived(when == null ? undefined : moment(when));
@@ -80,19 +81,12 @@
 	// A click on the tick box with Shift held reaches from the row last ticked. The box reports only its new state.
 	let shift = false;
 
-	$effect(() => {
-		if (cursor) return list?.claim();
-	});
-	$effect(() => {
-		if (current) return list?.claimCurrent();
-	});
-	// The list's one Tab stop: the cursor's row; before there is one, the current row; with neither, every row.
-	const stop = $derived(cursor || (!list?.cursorShown && (current || !list?.currentShown)));
+	const tabindex = $derived(disabled ? -1 : item?.tabindex);
 
 	// Focusing or clicking the row's button names it the cursor; its tick box and menu do not. Safari focuses no
 	// link or button on a click, so a click counts as well as focus.
 	function place(event: Event) {
-		if (list && ref?.contains(event.target as Node)) list.cursor = spot;
+		if (ref?.contains(event.target as Node)) item?.place();
 	}
 </script>
 
@@ -102,7 +96,7 @@
 	data-slot="row"
 	data-current={current ? '' : undefined}
 	data-value={keyed ? spot : undefined}
-	data-cursor={cursor ? '' : undefined}
+	data-cursor={item?.active ? '' : undefined}
 	data-ticked={isTicked ? '' : undefined}
 	data-tickable={ticks ? '' : undefined}
 	data-unread={unread ? '' : undefined}
@@ -125,7 +119,7 @@
 					}}
 				/>
 			{:else if list?.ticking}
-				<span class="row-tick-gap"></span>
+				<span class="choice-box" aria-hidden="true"></span>
 			{/if}
 			{@render start?.()}
 		</span>
@@ -133,15 +127,15 @@
 	<Button
 		showShortcut={false}
 		bind:ref
-		variant="plain"
+		variant="ghost"
 		class={cn(
-			'row-button row-press grid h-auto min-h-10 justify-start gap-x-2.5 gap-y-0 px-3 py-2 text-left text-base font-normal whitespace-normal',
-			(list?.variant === 'nav' || list?.variant === 'table') && 'min-h-9 text-sm',
-			list?.variant === 'table' && 'py-1.5',
+			rowContent,
+			'row-button row-press grid h-auto min-h-(--control-height) justify-start gap-x-(--control-gap) gap-y-0 text-left text-base font-normal whitespace-normal',
+			(list?.variant === 'menu' || list?.variant === 'table') && 'min-h-(--nav-height) text-sm',
 			unread && 'font-semibold',
 		)}
 		aria-current={current ? (rest.href ? 'page' : 'true') : undefined}
-		tabindex={keyed && !rest.disabled ? (stop ? 0 : -1) : undefined}
+		{tabindex}
 		{...rest}
 	>
 		<span class="row-title" id="{id}-title">{@render children?.()}</span>
@@ -156,6 +150,6 @@
 		{/if}
 	</Button>
 	{#if end}
-		<span class="list-end row-end">{@render end({ tabindex: keyed && !rest.disabled ? (stop ? 0 : -1) : undefined })}</span>
+		<span class="list-end row-end">{@render end({ tabindex })}</span>
 	{/if}
 </li>

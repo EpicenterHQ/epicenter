@@ -1,6 +1,5 @@
 <!--
-	A switch between a few views, such as Emails and Senders: a hollow whose chosen side is filled with the
-	app's colour (`groove` in `controls.css`). One side is always chosen; choosing the chosen side again
+	A single choice such as Emails or Senders. Choosing the selected side again
 	sets it again, so a binding can take that as "back to the top of this view". `label` names the switch
 	for a screen reader; `item` draws an option's contents, such as a label and a count, instead of its
 	label. `class` lays the switch out.
@@ -13,12 +12,14 @@
 	let {
 		label,
 		options,
+		variant = 'fill',
 		value = $bindable(''),
 		item,
 		class: className,
 	}: {
 		label: string;
 		options: readonly Option[];
+		variant?: 'fill' | 'underline';
 		value?: string;
 		item?: Snippet<[Option]>;
 		class?: string;
@@ -27,14 +28,17 @@
 
 <ToggleGroup.Root
 	type="single"
+	data-slot="segmented-control"
+	data-variant={variant}
 	aria-label={label}
 	bind:value={() => value, (next) => { value = next || value; }}
 	class={cn('groove inline-flex w-fit flex-row items-center', className)}
 >
 	{#each options as option (option.value)}
 		<ToggleGroup.Item
+			data-slot="segmented-control-item"
 			value={option.value}
-			class="groove-option inline-flex min-w-8 shrink-0 items-center justify-center gap-1 px-3.5 text-sm font-(--control-weight) whitespace-nowrap select-none [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0"
+			class="groove-option inline-flex shrink-0 items-center justify-center gap-(--action-gap) text-sm font-(--control-weight) whitespace-nowrap select-none [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0"
 		>
 			{#if item}{@render item(option)}{:else}{option.label}{/if}
 		</ToggleGroup.Item>

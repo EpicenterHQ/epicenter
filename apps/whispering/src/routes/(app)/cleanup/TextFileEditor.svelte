@@ -15,7 +15,7 @@
 -->
 <script lang="ts">
 	import { Button, Textarea } from '@epicenter/ui';
-	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
+	import { toastOnError } from '#lib/feedback.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { onDestroy, type Snippet } from 'svelte';
 	import { runMutation } from 'wellcrafted/query';
@@ -102,7 +102,7 @@
 			onblur={save}
 		/>
 		{#if fallback && text.trim() !== fallback.trim()}
-			<Button variant="plain" class="self-start" onclick={reset}>Reset to built-in</Button>
+			<Button variant="ghost" class="self-start" onclick={reset}>Reset to built-in</Button>
 		{/if}
 	</div>
 </SettingsSection>

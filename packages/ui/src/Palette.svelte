@@ -1,6 +1,8 @@
 <script lang="ts" generics="T extends Destination">
+	import { isPlainClick } from './route.js';
 	import { untrack, type Snippet } from 'svelte';
-	import { type Command, runCommand } from './commands.js';
+	import { type Command, isCommandAvailable } from './commands.js';
+	import { runCommand } from './route.svelte.js';
 	import { createPicker } from './picker.svelte.js';
 	import { type Choice, type Destination, type PaletteResult, type Prompt, mayPreselect, paletteResults } from './palette.js';
 	import Button from './Button.svelte';
@@ -34,7 +36,7 @@
 	let input = $state<HTMLInputElement | null>(null);
 	let promptId = $state<string>();
 	const prompt = $derived(commands.find((item): item is Prompt =>
-		'choices' in item && item.id === promptId && !item.disabled && !item.pending));
+		'choices' in item && item.id === promptId && isCommandAvailable(item)));
 	const search = createPicker<PaletteResult<T>>({
 		results: query => open ? paletteResults(query, destinations, commands, scope) : [],
 		preselect: mayPreselect,
@@ -75,15 +77,25 @@
 		// Look up the live action for this exact target, including on pointer activation.
 		const current = search.shown.find(item => item.id === result.id);
 		if (!current || promptId !== undefined || openedFor !== scope) return;
-		if ('command' in current && 'choices' in current.command) {
+		if (current.command === undefined) {
+			open = false;
+			onselect(current.destination);
+			return;
+		}
+		if ('choices' in current.command) {
 			promptId = current.command.id;
 			answers.query = '';
 			input?.focus();
 			return;
 		}
 		open = false;
-		if ('destination' in current) onselect(current.destination);
-		else if ('run' in current.command) runCommand(current.command);
+		runCommand(current.command);
+	}
+
+	function follow(event: MouseEvent, item: PaletteResult<T>) {
+		if (!isPlainClick(event)) return;
+		event.preventDefault();
+		pick(item);
 	}
 
 	function submit(choice: { id: string }) {
@@ -126,24 +138,24 @@
 	{#snippet top()}
 		<div class="flex items-center gap-2">
 			{#if prompt}
-				<Button variant="plain" onclick={back} aria-label="Back to search">‹ Back</Button>
+				<Button variant="ghost" onclick={back} aria-label="Back to search">‹ Back</Button>
 			{/if}
 			<Input bind:ref={input} type="search" autofocus aria-label={prompt?.label ?? label} placeholder={prompt?.placeholder ?? label} autocomplete="off"
 				bind:value={picker.query} onkeydown={picker.onkeydown} />
 			{#if !prompt}
-				<Button class="touch-manipulation" variant={only ? 'default' : 'plain'} aria-pressed={only} aria-label="Commands only"
+				<Button class="touch-manipulation" variant={only ? 'secondary' : 'ghost'} aria-pressed={only} aria-label="Commands only"
 					title="Commands only (>)" onclick={toggleMode}>&gt;<span class="hidden sm:inline">Commands</span></Button>
 			{/if}
 		</div>
 		<span class="sr-only" role="status">
 			{#if active && 'label' in active}{active.label}{active.detail ? ', ' + active.detail : ''}
-			{:else if active}{'command' in active ? active.command.label : active.destination.title}
+			{:else if active}{active.command !== undefined ? active.command.label : active.destination.title}
 			{:else if picker.shown.length}Use the arrow keys to choose a result.
 			{:else}{hint}{/if}
 		</span>
 	{/snippet}
 	{#if prompt}
-		<List {@attach keepCursorVisible} label={prompt.label} variant="nav" bind:cursor={answers.cursor}>
+		<List {@attach keepCursorVisible} label={prompt.label} variant="menu" bind:cursor={answers.cursor}>
 			<ListLabel><span class="line-clamp-2 wrap-anywhere">{prompt.label.replace(/…$/, '')}{context ? ' · ' + context : ''}</span></ListLabel>
 			{#each answers.shown as choice (choice.id)}
 				<Row value={choice.id} current={answers.cursor === choice.id} corner={choice.detail}
@@ -152,29 +164,27 @@
 		</List>
 		{#if !answers.shown.length}<State kind="empty">{hint}</State>{/if}
 	{:else if search.shown.length}
-		<List {@attach keepCursorVisible} {label} variant="nav" bind:cursor={search.cursor}>
+		<List {@attach keepCursorVisible} {label} variant="menu" bind:cursor={search.cursor}>
 			{#each search.shown as item, index (item.id)}
 				{@const previous = search.shown[index - 1]}
-				{#if 'destination' in item}
+				{#if item.command === undefined}
 					{@const destination = item.destination}
-					{#if !previous || 'command' in previous}
+					{#if !previous || previous.command !== undefined}
 						<ListLabel>{previous ? 'More ' + group.toLowerCase() : group}</ListLabel>
 					{/if}
 					<Row value={item.id} href={destination.href} when={destination.when} current={search.cursor === item.id}
 						onfocus={() => onpreload?.(destination)} onpointerdown={() => onpreload?.(destination)}
-						onclick={event => {
-							if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-							event.preventDefault();
-							pick(item);
-						}}>
+						onclick={event => follow(event, item)}>
 						{destination.title}
 						{#snippet corner()}{@render destinationCorner?.(destination)}{/snippet}
 					</Row>
 				{:else}
-					{#if !previous || 'destination' in previous}
+					{#if !previous || previous.destination !== undefined}
 						<ListLabel><span class="line-clamp-2 wrap-anywhere">{context ? `Commands · ${context}` : 'Commands'}</span></ListLabel>
 					{/if}
-					<Row value={item.id} current={search.cursor === item.id} onclick={() => pick(item)}>
+					{@const href = 'href' in item.command ? item.command.href : undefined}
+					<Row value={item.id} {href} current={search.cursor === item.id}
+						onclick={event => href ? follow(event, item) : pick(item)}>
 						{item.command.label}
 						{#snippet corner()}
 							{#if !active && !index}<span class="type-meta hidden [@media(hover:hover)]:inline">↓ to select</span>{/if}

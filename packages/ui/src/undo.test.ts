@@ -90,6 +90,26 @@ afterEach(() => {
 });
 
 describe('offerUndo', () => {
+	test('a refreshed screen cannot steal Z from the visible Undo', () => {
+		const calls: string[] = [];
+		offerUndo('Removed view', () => calls.push('view'));
+		const release = defaultKeyboard.register(
+			{
+				z: () => {
+					calls.push('mail');
+				},
+			},
+			{ lane: 'screen' },
+		);
+		try {
+			z();
+			z();
+			expect(calls).toEqual(['view', 'mail']);
+		} finally {
+			release();
+		}
+	});
+
 	for (const callback of ['onAutoClose', 'onDismiss'] as const) {
 		test(`${callback} removes the entry and unregisters Z`, () => {
 			const undo = mock(() => {});

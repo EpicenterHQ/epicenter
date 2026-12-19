@@ -47,7 +47,7 @@
 	{#if acts}
 		<div class="col-start-3 row-span-2 row-start-1 flex items-center gap-1 self-center">
 			{#if shown.fix}
-				<Button href={shown.fix.href}>{shown.fix.label}</Button>
+				<Button variant="secondary" href={shown.fix.href}>{shown.fix.label}</Button>
 			{/if}
 			{#if ondismiss}
 				<IconButton label="Dismiss" class="size-6 text-muted-foreground" onclick={ondismiss}>

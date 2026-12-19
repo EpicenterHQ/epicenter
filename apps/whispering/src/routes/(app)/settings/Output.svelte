@@ -7,7 +7,7 @@
 -->
 <script lang="ts">
 	import { Button, Switch } from '@epicenter/ui';
-	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
+	import { toastOnError } from '#lib/feedback.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { runMutation } from 'wellcrafted/query';
 	import { commands, type Settings } from '#lib/bindings.gen.ts';
@@ -36,7 +36,7 @@
 		error={blocked ? 'macOS has not allowed Whispering to paste yet. Until it does, the text stays on the clipboard.' : undefined}
 	>
 		{#if blocked}
-			<Button onclick={() => void commands.pasteAsk()}>Allow in System Settings</Button>
+			<Button variant="secondary" onclick={() => void commands.pasteAsk()}>Allow in System Settings</Button>
 		{/if}
 		<Switch
 			id="to-cursor"

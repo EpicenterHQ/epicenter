@@ -1,3 +1,23 @@
+// Svelte reads pre-change state in effect cleanup. Count with a plain
+// number so a departing item never overwrites the next item's claim.
+function presence() {
+	let count = 0;
+	let shown = $state(false);
+	return {
+		get shown() {
+			return shown;
+		},
+		claim() {
+			count++;
+			shown = true;
+			return () => {
+				count--;
+				shown = count > 0;
+			};
+		},
+	};
+}
+
 /**
  * Shared roving keyboard cursor state for collections (`List` and `Feed`).
  *
@@ -8,21 +28,20 @@
  */
 export function createCursor(options: {
 	getContainer: () => HTMLElement | null;
-	getCursor: () => string | undefined;
+	cursor: string | undefined;
 	scrollTarget: (
 		container: HTMLElement,
 	) => { focusEl: HTMLElement; scroll?: () => void } | null;
 }) {
-	// Plain, not state: an item uncounts itself in an effect's teardown, where Svelte reads state as it was.
-	let matches = 0;
-	let cursorShown = $state(false);
+	const mountedCursor = presence();
+	const current = presence();
 	let visited = $state(false);
 	let inside = false;
 
 	let previous: string | undefined;
 	let first = true;
 	$effect(() => {
-		const value = options.getCursor();
+		const value = options.cursor;
 		const container = options.getContainer();
 		if (!container) return;
 		if (first) {
@@ -52,18 +71,37 @@ export function createCursor(options: {
 	});
 
 	return {
-		get cursorShown() {
-			return cursorShown;
-		},
 		get visited() {
 			return visited;
 		},
-		claim() {
-			matches++;
-			cursorShown = true;
-			return () => {
-				matches--;
-				cursorShown = matches > 0;
+		/** The cursor wins, then the current row, then all items until one takes focus. */
+		item(value: () => string | undefined, isCurrent?: () => boolean) {
+			const active = $derived(
+				options.cursor !== undefined && value() === options.cursor,
+			);
+			$effect(() => {
+				if (active) return mountedCursor.claim();
+			});
+			if (isCurrent) {
+				$effect(() => {
+					if (isCurrent()) return current.claim();
+				});
+			}
+			return {
+				get active() {
+					return active;
+				},
+				get tabindex() {
+					return active ||
+						(!mountedCursor.shown && (isCurrent?.() || !current.shown))
+						? 0
+						: -1;
+				},
+				place() {
+					const next = value();
+					if (next !== undefined && next !== options.cursor)
+						options.cursor = next;
+				},
 			};
 		},
 		onfocusin() {
@@ -82,3 +120,5 @@ export function createCursor(options: {
 		},
 	};
 }
+
+export type Cursor = ReturnType<typeof createCursor>;

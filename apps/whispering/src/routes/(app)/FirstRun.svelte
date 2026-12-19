@@ -7,7 +7,6 @@
 -->
 <script lang="ts">
 	import { Button } from '@epicenter/ui';
-	import { Progress } from '#lib/components/ui/progress/index.ts';
 	import { sectionHref } from '#lib/settings-sections.ts';
 	import DownloadIcon from '@lucide/svelte/icons/download';
 
@@ -50,7 +49,7 @@
 
 	{#if share !== undefined}
 		<div class="flex flex-col gap-2" role="status">
-			<Progress value={share * 100} aria-label="Downloading {name}" />
+			<progress value={share} class="h-1.5 w-full accent-primary" aria-label="Downloading {name}"></progress>
 			<p class="flex justify-between text-sm text-muted-foreground tabular-nums">
 				<span>{megabytes(share * sizeBytes)} of {megabytes(sizeBytes)}</span>
 				<span>{Math.round(share * 100)}%</span>
@@ -62,11 +61,11 @@
 			<p class="text-sm text-destructive" role="alert">{error}</p>
 		{/if}
 		<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-			<Button variant="primary" onclick={ondownload}>
+			<Button onclick={ondownload}>
 				<DownloadIcon />
 				{error ? 'Try again' : 'Download'} · {megabytes(sizeBytes)}
 			</Button>
-			<Button variant="plain" class="h-auto p-0 text-muted-foreground underline-offset-4 hover:underline" href={sectionHref('transcription')}>
+			<Button variant="ghost" class="h-auto p-0 text-muted-foreground underline-offset-4 hover:underline" href={sectionHref('transcription')}>
 				Use another model, or a server
 			</Button>
 		</div>

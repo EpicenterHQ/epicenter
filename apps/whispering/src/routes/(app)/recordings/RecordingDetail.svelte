@@ -15,7 +15,8 @@
 -->
 <script lang="ts">
 	import { Button, IconButton, cn } from '@epicenter/ui';
-	import { CopyButton } from '#lib/components/ui/copy-button/index.ts';
+	import CopyIcon from '@lucide/svelte/icons/copy';
+	import { copyText } from '#lib/feedback.ts';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import PauseIcon from '@lucide/svelte/icons/pause';
 	import PlayIcon from '@lucide/svelte/icons/play';
@@ -68,7 +69,7 @@
 <aside aria-label="Recording" class={cn('flex min-h-0 flex-col bg-background', className)}>
 	{#if full}
 		<div class="shrink-0 border-b px-3 py-2">
-			<Button variant="plain" onclick={onclose} {@attach (node: HTMLElement) => node.focus()}><ChevronLeftIcon /> Back</Button>
+			<Button variant="ghost" onclick={onclose} {@attach (node: HTMLElement) => node.focus()}><ChevronLeftIcon /> Back</Button>
 		</div>
 	{/if}
 	<div class={cn('flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4', !full && 'pt-1 pe-6')}>
@@ -91,7 +92,7 @@
 						<p class="text-muted-foreground">Nothing was transcribed. Play it to check.</p>
 					{/if}
 					{#if instead.fix}
-						<Button variant="plain" class="h-auto w-fit p-0 underline underline-offset-4" href={instead.fix.href}>{instead.fix.label}</Button>
+						<Button variant="ghost" class="h-auto w-fit p-0 underline underline-offset-4" href={instead.fix.href}>{instead.fix.label}</Button>
 					{/if}
 				</div>
 			</div>
@@ -114,10 +115,11 @@
 		{/if}
 
 		{#if recording.note?.original && !busy}
+			{@const original = recording.note.original}
 			<div class="flex flex-col gap-1 border-s-2 ps-3 text-sm text-muted-foreground">
 				<p class="text-xs font-medium tracking-wide uppercase">Before cleanup</p>
-				<p class="whitespace-pre-wrap select-text">{recording.note.original}</p>
-				<CopyButton text={recording.note.original} variant="plain" class="-ms-2.5 w-fit">Copy original</CopyButton>
+				<p class="whitespace-pre-wrap select-text">{original}</p>
+				<Button variant="ghost" class="-ms-2.5 w-fit" onclick={() => copyText(original, 'Original')}><CopyIcon /> Copy original</Button>
 			</div>
 		{/if}
 
@@ -129,13 +131,13 @@
 {#snippet actions(className: string)}
 	<div class={cn('flex gap-2', className)}>
 		{#if recording.text && !busy}
-			<CopyButton text={recording.text} variant="default">Copy</CopyButton>
+			<Button variant="secondary" onclick={() => copyText(recording.text)}><CopyIcon /> Copy</Button>
 		{/if}
 		{#if recording.audio}
-			<Button disabled={busy} onclick={ontranscribe}>
+			<Button variant="secondary" disabled={busy} onclick={ontranscribe}>
 				<RotateCwIcon /> {recording.text ? 'Transcribe again' : 'Transcribe'}
 			</Button>
 		{/if}
-		<Button onclick={ondelete}><Trash2Icon /> Delete</Button>
+		<Button variant="secondary" onclick={ondelete}><Trash2Icon /> Delete</Button>
 	</div>
 {/snippet}

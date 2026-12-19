@@ -1,11 +1,16 @@
 import { getContext, setContext } from 'svelte';
-import { type Command, commandBindings } from './commands.js';
+import {
+	type Command,
+	commandBindings,
+	isCommandAvailable,
+} from './commands.js';
 import {
 	defaultKeyboard,
 	type KeyBindingsInput,
 	type Keyboard,
 	type KeyboardOptions,
 } from './keyboard.js';
+import { followCommandLink } from './route.svelte.js';
 
 const KEYBOARD_SCOPE_CONTEXT = Symbol('epicenter.keyboard.scope');
 
@@ -49,12 +54,17 @@ export function useKeyboard(
 	const getBindings =
 		typeof bindings === 'function' ? bindings : () => bindings;
 
-	$effect(() => {
-		if (options.when && !options.when()) return;
+	// Refresh live bindings without moving this owner or cancelling an armed prefix.
+	const active = $derived.by(() => {
+		if (options.when && !options.when()) return false;
 		const resolved = getBindings();
-		const hasKeys = Boolean(resolved && Object.values(resolved).some(Boolean));
-		if (!hasKeys && !options.opaque) return;
-		return owner.register(() => getBindings(), options);
+		return Boolean(
+			options.opaque || (resolved && Object.values(resolved).some(Boolean)),
+		);
+	});
+	$effect(() => {
+		if (!active) return;
+		return owner.register(getBindings, options);
 	});
 }
 
@@ -63,6 +73,12 @@ export function useCommands(
 	commands: () => readonly Command[],
 	options: KeyboardOptions = {},
 ) {
-	const bindings = $derived(commandBindings(commands()));
-	useKeyboard(() => bindings, options);
+	const bindings = $derived(commandBindings(commands(), followCommandLink));
+	useKeyboard(() => bindings, {
+		describe(key) {
+			const item = commands().find((command) => command.shortcut === key);
+			return item && isCommandAvailable(item) ? item.label : false;
+		},
+		...options,
+	});
 }

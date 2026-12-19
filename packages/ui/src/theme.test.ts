@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
-const css = readFileSync(new URL('./theme.css', import.meta.url), 'utf8');
+const css = readFileSync(new URL('./palette.css', import.meta.url), 'utf8');
 const roles = [
 	'background',
 	'card',
@@ -119,27 +119,23 @@ const controls = readFileSync(
 	new URL('./controls.css', import.meta.url),
 	'utf8',
 );
-const quiet = readFileSync(new URL('./quiet.css', import.meta.url), 'utf8');
+const product = readFileSync(new URL('./product.css', import.meta.url), 'utf8');
 
-test('quiet field shadows leave the edge colour to the field or reply box', () => {
-	expect(quiet).not.toContain('var(--edge)');
-	expect(quiet).toContain('--field-shadow-shape: inset 0 0 0 1px');
-	expect(quiet).toContain(
-		'--field-filled-shadow-shape: var(--field-shadow-shape)',
+test('compact density inherits shared interaction and palette rules', () => {
+	const entry = readFileSync(new URL('./product.css', import.meta.url), 'utf8');
+	expect(entry).toContain('@import "./theme.css"');
+	expect(product).not.toMatch(
+		/--(?:background|input|border|selected|key-step|primary|card|ring):/,
 	);
-	for (const shape of ['--field-shadow-shape', '--field-filled-shadow-shape']) {
-		expect(controls).toMatch(
-			new RegExp(`var\\(${shape},[^)]+\\)\\s+var\\(--edge\\)`),
-		);
-		expect(controls).toMatch(
-			new RegExp(`var\\(${shape},[^)]+\\)\\s+var\\(--hollow-edge\\)`),
-		);
-	}
+	expect(product).not.toMatch(/\.dark|\.key|\.row/);
+	expect(product).toContain('--control-height: 2.25rem');
+	expect(product).toContain('--field-size: var(--text-sm)');
+	expect(product).toContain('--control-radius: 10px');
 });
 
-test('quiet small corners retain 4px at the default 16px root size', () => {
-	expect(quiet).toContain('--radius: 0.5rem');
-	expect(quiet).toMatch(
+test('Product small corners retain 8px at the default 16px root size', () => {
+	expect(product).toContain('--radius: 0.75rem');
+	expect(product).toMatch(
 		/@theme inline\s*\{[^}]*--radius-sm: calc\(var\(--radius\) - 4px\)/,
 	);
 });
@@ -152,5 +148,22 @@ test('Select puts the selection fill on the item that Bits UI marks selected', (
 	expect(select).toMatch(/<Select\.Item\s[^>]*data-slot="select-item"/);
 	expect(controls).toMatch(
 		/\[data-slot="select-item"\]\[data-selected\]\s*\{\s*background: var\(--selected\)/,
+	);
+});
+
+test('default theme reserves lift for explicit raised controls', () => {
+	expect(controls).not.toMatch(/--(?:key-step|press-depth|press-space|dip)\b/);
+	expect(controls).toMatch(/\.key\.raised\s*\{[^}]*--button-lift: 4px/);
+	expect(controls).not.toMatch(
+		/--(?:groove-shadow|hollow-edge|control-edge|control-border|field-filled-shadow-shape)/,
+	);
+});
+
+test('fields keep one even edge across surfaces and states', () => {
+	expect(controls).toMatch(
+		/\.field\s*\{[^}]*border: 1px solid var\(--edge\);[^}]*background: transparent;/,
+	);
+	expect(controls).toMatch(
+		/\.dark \.field\s*\{[^}]*background: rgb\(255 255 255 \/ 4.5%\)/,
 	);
 });

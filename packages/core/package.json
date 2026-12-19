@@ -1,6 +1,6 @@
 {
 	"name": "@epicenter/core",
-	"version": "0.4.0",
+	"version": "0.5.0",
 	"description": "Epicenter: what a home's epicenter.ts imports to define its data, apps and actions, the client a page calls actions through, and the epicenter command that serves them. A home depends on it and runs it with Bun.",
 	"repository": {
 		"type": "git",
@@ -28,11 +28,11 @@
 		"!dist/**/*.test.*"
 	],
 	"scripts": {
-		"build": "tsc -p tsconfig.build.json",
+		"build": "tsc -p tsconfig.build.json && vite build --config home/vite.config.ts",
 		"prepack": "bun run build",
 		"release": "bun run ../../scripts/release-package.ts",
-		"typecheck": "tsc --noEmit -p tsconfig.json",
-		"test": "bun test src"
+		"typecheck": "tsc --noEmit -p tsconfig.json && svelte-check --workspace home --tsconfig ./tsconfig.json --threshold error",
+		"test": "bun test ./src ./home"
 	},
 	"dependencies": {
 		"@modelcontextprotocol/sdk": "catalog:",
@@ -50,8 +50,16 @@
 		}
 	},
 	"devDependencies": {
+		"@epicenter/ui": "workspace:*",
+		"@lucide/svelte": "catalog:",
+		"@sveltejs/vite-plugin-svelte": "catalog:",
+		"@tailwindcss/vite": "catalog:",
 		"@tanstack/query-core": "catalog:",
+		"@tanstack/svelte-query": "catalog:",
 		"@types/bun": "catalog:",
+		"svelte": "catalog:",
+		"svelte-check": "catalog:",
+		"tailwindcss": "catalog:",
 		"typescript": "catalog:",
 		"vite": "catalog:"
 	},

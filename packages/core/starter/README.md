@@ -9,7 +9,12 @@ bun x --no-install epicenter serve check
 bun x --no-install epicenter serve
 ```
 
-In another terminal in this folder, try these commands:
+Open [Epicenter](http://127.0.0.1:4747/). In **Quick Open**, type
+`> books.add`, choose the action, enter a title and press **Run books.add**.
+Open **Data** and choose **books** to see the record. **Open file** shows
+its Markdown. The reading list needs no frontend build.
+
+You can also use the same actions in another terminal in this folder:
 
 ```sh
 bun x --no-install epicenter books add '{"title":"Middlemarch"}'

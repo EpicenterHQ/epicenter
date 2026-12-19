@@ -1,0 +1,23 @@
+/* Generated surfaces share a neutral scale. Hue and tint color the grays. */
+@layer palette {
+	:root {
+		--hue: 265;
+		--tint: 0;
+		--background: oklch(1 0 0);
+		--card: oklch(1 0 0);
+		--secondary: oklch(0.97 calc(0.012 * var(--tint)) var(--hue));
+		--muted: oklch(0.97 calc(0.012 * var(--tint)) var(--hue));
+		--foreground: oklch(0.145 calc(0.015 * var(--tint)) var(--hue));
+		--muted-foreground: oklch(0.44 calc(0.04 * var(--tint)) var(--hue));
+		--border: oklch(0.922 calc(0.024 * var(--tint)) var(--hue));
+	}
+	.dark {
+		--background: oklch(0.145 calc(0.015 * var(--tint)) var(--hue));
+		--card: oklch(0.205 calc(0.022 * var(--tint)) var(--hue));
+		--secondary: oklch(0.269 calc(0.03 * var(--tint)) var(--hue));
+		--muted: oklch(0.269 calc(0.03 * var(--tint)) var(--hue));
+		--foreground: oklch(0.985 calc(0.005 * var(--tint)) var(--hue));
+		--muted-foreground: oklch(0.79 calc(0.034 * var(--tint)) var(--hue));
+		--border: oklch(0.32 calc(0.032 * var(--tint)) var(--hue));
+	}
+}

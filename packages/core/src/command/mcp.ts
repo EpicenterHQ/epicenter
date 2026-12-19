@@ -18,7 +18,7 @@ import {
 	McpError,
 } from '@modelcontextprotocol/sdk/types.js';
 import { ActionError, type Answer } from '../answer.js';
-import { isUploadField, type ObjectSchema } from '../field.js';
+import type { ObjectSchema } from '../field.js';
 import { errorText } from './output.js';
 import type { Program, RegisteredAction } from './program.js';
 import { callAction } from './run.js';
@@ -53,8 +53,8 @@ export function createMcp(program: Program, version: string) {
 			const { input, description } = action;
 			const properties = Object.fromEntries(
 				Object.entries(input.properties).filter(
-					([, field]) =>
-						!isUploadField(field) &&
+					([name, field]) =>
+						!Object.hasOwn(action.uploads, name) &&
 						!('x-epicenter-mcp' in field && field['x-epicenter-mcp'] === false),
 				),
 			);

@@ -3,17 +3,18 @@
 	there is room, and a sheet that slides over the window from a `SidebarButton` when there is not. What is
 	beside it is the children, and is anything: a `Panes`, or an app's own layout. Neither knows the other.
 
-	`nav` is what it holds, usually `List variant="nav"` groups of `Row`s under the app's name; it scrolls. `foot` stays
+	`nav` is what it holds, usually `List variant="menu"` groups of `Row`s under the app's name; it scrolls. `foot` stays
 	pinned under it. `label` names the region and the button. The column is 13.5rem wide unless
 	`--sidebar-width` says otherwise, and shows once the Sidebar itself is 64rem wide.
 
 	Narrower, it is a modal dialog: the page behind is out of reach, Tab stays inside, and Escape or a tap on
 	the dark part closes it and puts focus back on the button. Opening puts focus on the place you are in, the
-	`aria-current` one. A press on a link inside closes it and moves focus to the first List beside the
+	`aria-current` one. Following a link in this tab closes it and moves focus to the first List beside the
 	sidebar, at its one Tab stop, so the next key is the list's and Enter cannot open the sidebar again; a row
 	that is a button calls the `close` that `nav` is handed. It keeps clear of the notch, the home indicator and the left inset.
 -->
 <script lang="ts">
+	import { isPlainClick } from './route.js';
 	import { setContext, tick, type Snippet } from 'svelte';
 	import KeyboardScope from './KeyboardScope.svelte';
 	import { sidebarContextKey, type SidebarContext } from './sidebar-context.js';
@@ -104,7 +105,7 @@
 				const box = event.currentTarget.getBoundingClientRect();
 				const outside = event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
 				if (event.target === event.currentTarget && outside) event.currentTarget.close();
-				else if (event.target instanceof Element && event.target.closest('a[href]')) void close();
+				else if (isPlainClick(event) && event.target instanceof Element && event.target.closest('a[href]')) void close();
 			}}>
 			<KeyboardScope active={showing}>{@render content()}</KeyboardScope>
 		</dialog>

@@ -1,10 +1,7 @@
 # Toast On Error
 
-`toastOnError` from Whispering's `#lib/components/ui/toast-on-error/index.ts` accepts either a `Result<T, AnyTaggedError>` or a bare `AnyTaggedError`. It shows the tagged error's message and returns its input unchanged.
-
-The call site supplies the short UI title. The error variant owns the detailed description.
-The pass-through return is convenient for expressions; it does not mean a caller
-should present the failure and then forward it to another presentation owner.
+Whispering's `toastOnError` in `#lib/feedback.ts` reads a Result and shows
+its error message under the title supplied by the caller. It returns nothing.
 If another caller must decide what the failure means, return the Result without
 toasting it here.
 
@@ -15,7 +12,7 @@ Destructure the Result, present the error branch, then continue with the narrowe
 ```ts
 const { data, error } = await api.billing.portal();
 if (error !== null) {
-	toastOnError(error, 'Could not open billing portal');
+	toastOnError({ error }, 'Could not open billing portal');
 	return;
 }
 if (data.portalUrl) window.location.href = data.portalUrl;
@@ -37,7 +34,7 @@ Do not combine `await` and `.then(...)` on the same expression.
 
 ## Raw Unknown Errors
 
-`toastOnError` requires a tagged error. A raw `catch (cause)` value is `unknown`, so either adapt it into a typed error first or use `toast.error` with `extractErrorMessage` at a local UI boundary:
+`toastOnError` expects a result with an error message or a null error. A raw `catch (cause)` value is `unknown`, so either adapt it into a typed error first or use `toast.error` with `extractErrorMessage` at a local UI boundary:
 
 ```ts
 try {
@@ -56,12 +53,12 @@ Do not pass `unknown` to `toastOnError` or cast it to `AnyTaggedError`.
 Choose from the mutation's actual error type, not from the fact that TanStack is involved:
 
 - A generic rejected mutation commonly exposes `unknown` or `Error`: use `extractErrorMessage` or adapt it into a tagged error.
-- `wellcrafted/query` Result mutation helpers preserve the tagged Result error type: use `toastOnError(error, title)` directly.
+- `wellcrafted/query` Result mutation helpers preserve the tagged Result error type: use `toastOnError({ error }, title)` directly.
 
 ```ts
 // Created with wellcrafted/query Result mutation options: error is tagged.
 resultMutation.mutate(input, {
-	onError: (error) => toastOnError(error, 'Failed to save changes'),
+	onError: (error) => toastOnError({ error }, 'Failed to save changes'),
 });
 ```
 
@@ -82,8 +79,8 @@ if (error !== null) {
 
 | Situation | Pattern |
 | --- | --- |
-| Tagged Result with locally used data | Destructure, guard, `toastOnError(error, title)` |
+| Tagged Result with locally used data | Destructure, guard, `toastOnError({ error }, title)` |
 | Tagged Result with unused success data | `.then((result) => toastOnError(result, title))` |
 | Raw `unknown` at a UI boundary | Adapt to a tagged error or use `extractErrorMessage` |
-| Typed Result mutation error | `toastOnError(error, title)` |
+| Typed Result mutation error | `toastOnError({ error }, title)` |
 | Toast needs custom options | `toast.error(...)` |

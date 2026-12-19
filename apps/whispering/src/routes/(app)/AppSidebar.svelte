@@ -4,7 +4,7 @@
 	something set there; Home says what.
 -->
 <script lang="ts">
-	import { cn } from '@epicenter/ui';
+	import { List, Row } from '@epicenter/ui';
 	import { page } from '$app/state';
 	import studioMicrophone from '#lib/assets/studio-microphone.png';
 	import { getDictation } from '#lib/dictation-view.ts';
@@ -24,26 +24,18 @@
 	</a>
 </div>
 
-<div class="flex flex-col gap-1 px-1 text-sm">
+<List label="Pages" variant="menu">
 	{#each PLACES as item (item.href)}
-		{@const active =
-			item.href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(item.href)}
-		<a
-			href={item.href}
-			aria-current={active ? 'page' : undefined}
-			class={cn(
-				'flex items-center gap-2.5 rounded-md px-2.5 py-2 transition-colors',
-				active
-					? 'bg-secondary font-medium text-foreground'
-					: 'text-muted-foreground hover:bg-secondary/50 hover:text-foreground',
-			)}
-		>
-			<item.icon class="size-4 shrink-0" />
-			<span class="min-w-0 flex-1 truncate">{item.label}</span>
-			{#if item.href === SETTINGS_PAGE.href && unmet}
-				<span class="font-semibold text-destructive" aria-hidden="true">!</span>
-				<span class="sr-only">Needs attention</span>
-			{/if}
-		</a>
+		{@const current = item.href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(item.href)}
+		<Row href={item.href} value={item.href} {current}>
+			{#snippet start()}<item.icon class="size-4" />{/snippet}
+			{item.label}
+			{#snippet corner()}
+				{#if item.href === SETTINGS_PAGE.href && unmet}
+					<span class="font-semibold text-destructive" aria-hidden="true">!</span>
+					<span class="sr-only">Needs attention</span>
+				{/if}
+			{/snippet}
+		</Row>
 	{/each}
-</div>
+</List>

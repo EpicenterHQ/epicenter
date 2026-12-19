@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getField } from "./field-context.js";
+	import { fieldAttributes, getField } from "./field-context.js";
 	import { cn } from "./utils.js";
 	import type { HTMLTextareaAttributes } from "svelte/elements";
 
@@ -8,8 +8,6 @@
 		value = $bindable(),
 		class: className,
 		"data-slot": dataSlot = "textarea",
-		// A box with no hint still needs one, so `:placeholder-shown` can tell empty from filled.
-		placeholder = " ",
 		...restProps
 	}: Omit<HTMLTextareaAttributes, "children"> & { ref?: HTMLTextAreaElement | null } = $props();
 
@@ -20,12 +18,10 @@
 	bind:this={ref}
 	data-slot={dataSlot}
 	class={cn(
-		"field disabled:pointer-events-none disabled:cursor-not-allowed w-full min-w-0 text-base flex field-sizing-content min-h-16 rounded-lg px-3.5 py-2",
+		"field disabled:pointer-events-none disabled:cursor-not-allowed w-full min-w-0 flex field-sizing-content min-h-[calc(2lh+2*var(--control-inset))] rounded-[min(var(--control-radius),var(--radius))] px-(--field-padding) py-(--control-inset)",
 		className
 	)}
-	id={field?.id}
-	aria-invalid={field?.invalid || undefined}
-	aria-describedby={field?.describedBy}
+
 	bind:value
-	{placeholder}
-	{...restProps}></textarea>
+	{...restProps}
+	{...fieldAttributes(field, restProps)}></textarea>

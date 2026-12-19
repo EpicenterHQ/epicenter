@@ -1,10 +1,6 @@
 import { Err, Ok } from 'wellcrafted/result';
-import {
-	DEFAULT_UPLOAD_BYTES,
-	isUploadField,
-	type ObjectSchema,
-} from '../field.js';
 import { isPlainObject, parseJson } from '../json.js';
+import type { RegisteredAction } from './program.js';
 
 /** One budget for the entire HTTP body, including metadata, headers and delimiters.
  * Exact file sizes and counts are checked independently before the action runs. */
@@ -14,18 +10,18 @@ const ENVELOPE_BYTES = 1024 * 1024;
  * limit before the platform's JSON or multipart parser can buffer more. */
 export async function readInput(
 	request: Request,
-	schema: ObjectSchema,
+	uploads: RegisteredAction['uploads'],
 	signal = request.signal,
 ) {
 	const type = request.headers.get('content-type') ?? '';
 	const multipart = /^multipart\/form-data\s*;/i.test(type);
-	const fields = Object.values(schema.properties).filter(isUploadField);
+	const fields = Object.values(uploads);
 	if (!fields.length && multipart)
 		return Err('This action does not accept files');
 	if (!fields.length) return Ok(parseJson(await request.text()));
 	let limit = ENVELOPE_BYTES;
 	for (const field of fields) {
-		const bytes = field['x-maxBytes'] ?? DEFAULT_UPLOAD_BYTES;
+		const bytes = field.maxBytes;
 		limit += multipart ? bytes : 4 * Math.ceil(bytes / 3);
 	}
 	const tooLarge = `Upload exceeds the request limit of ${limit} bytes`;
@@ -48,7 +44,7 @@ export async function readInput(
 	const bounded = new Response(stream, { headers: { 'content-type': type } });
 	try {
 		if (!multipart) return Ok(parseJson(await bounded.text()));
-		const input = readParts(await bounded.formData(), schema);
+		const input = readParts(await bounded.formData(), uploads);
 		return input ? Ok(input) : Err('Invalid multipart fields');
 	} catch {
 		if (signal.aborted) return Err('Upload cancelled');
@@ -60,7 +56,7 @@ export async function readInput(
  * part plus repeated blob:<field> parts so mixed inputs retain their types. */
 function readParts(
 	form: Awaited<ReturnType<Response['formData']>>,
-	schema: ObjectSchema,
+	uploads: RegisteredAction['uploads'],
 ) {
 	const json = form.get('input');
 	const mixed = typeof json === 'string';
@@ -73,12 +69,12 @@ function readParts(
 	for (const name of names) {
 		if (mixed && !name.startsWith('blob:')) return;
 		const key = mixed ? name.slice(5) : name;
-		const field = schema.properties[key];
-		if (!isUploadField(field) || (mixed && !Object.hasOwn(input, key))) return;
+		const field = uploads[key];
+		if (!field || (mixed && !Object.hasOwn(input, key))) return;
 		const parts = form.getAll(name);
 		if (!parts.every((part) => part instanceof File)) return;
 		const meta = input[key];
-		if (field.type === 'array') {
+		if (field.kind === 'files') {
 			if (parts.length > field.maxItems) return;
 			if (!mixed) {
 				input[key] = parts;

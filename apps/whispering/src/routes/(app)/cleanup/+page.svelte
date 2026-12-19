@@ -15,7 +15,7 @@
 -->
 <script lang="ts">
 	import { Button, Input, Switch } from '@epicenter/ui';
-	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
+	import { toastOnError } from '#lib/feedback.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 	import { runMutation } from 'wellcrafted/query';
@@ -138,7 +138,7 @@
 				</SettingsRow>
 			{/if}
 		</SettingsSection>
-		<Button type="submit" class="self-start">
+		<Button variant="secondary" type="submit" class="self-start">
 			{saved ? 'Save model' : 'Turn on cleanup'}
 		</Button>
 	</form>

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getField } from "./field-context.js";
+	import { fieldAttributes, getField } from "./field-context.js";
 	import { ariaKeyShortcut, isVisibleControl } from "./keyboard.js";
 	import { useKeyboard } from "./keyboard.svelte.js";
 	import { cn } from "./utils.js";
@@ -22,8 +22,6 @@
 		shortcut,
 		class: className,
 		"data-slot": dataSlot = "input",
-		// A box with no hint still needs one, so `:placeholder-shown` can tell empty from filled.
-		placeholder = " ",
 		...restProps
 	}: Props = $props();
 
@@ -35,30 +33,23 @@
 					ref?.focus();
 				},
 			},
+		{ describe: () => !isVisibleControl(ref) ? undefined : ref?.disabled ? false : restProps["aria-label"] || (shortcut === "i" ? "Edit" : "Search") },
 	);
 
 	const field = getField();
-
-	// A date or time box shows its format, not a placeholder, so `:placeholder-shown` never
-	// matches it; this marks it empty while it holds no value.
-	const DATED = new Set(["date", "time", "datetime-local", "month", "week"]);
-	const empty = $derived(DATED.has(type ?? "") && (value === undefined || value === null || value === ""));
 </script>
 
 <input
 	bind:this={ref}
 	data-slot={dataSlot}
 	class={cn(
-		"field disabled:pointer-events-none disabled:cursor-not-allowed w-full min-w-0 h-(--control-height) rounded-(--control-radius) px-3.5 py-1",
+		"field disabled:pointer-events-none disabled:cursor-not-allowed w-full min-w-0 h-(--control-height) rounded-(--control-radius) px-(--field-padding) py-(--field-padding-y)",
 		className
 	)}
 	{type}
-	{placeholder}
-	data-empty={empty ? "" : undefined}
-	id={field?.id}
-	aria-invalid={field?.invalid || undefined}
-	aria-describedby={field?.describedBy}
+
 	aria-keyshortcuts={restProps["aria-keyshortcuts"] ?? (shortcut ? ariaKeyShortcut(shortcut) : undefined)}
 	bind:value
 	{...restProps}
+	{...fieldAttributes(field, restProps)}
 />

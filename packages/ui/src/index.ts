@@ -2,6 +2,8 @@
  * Every part a screen is built from: `import { Button, Field, Input, State } from '@epicenter/ui'`.
  * Nothing inside the package is imported by path, so this list is the whole of what an app may use.
  */
+
+export { Pane as ResizablePane } from 'paneforge';
 export { default as Avatar } from './Avatar.svelte';
 export { default as Bar } from './Bar.svelte';
 export {
@@ -11,10 +13,11 @@ export {
 } from './Button.svelte';
 export { default as Checkbox } from './Checkbox.svelte';
 export { default as ConfirmDialog } from './ConfirmDialog.svelte';
-export { type Command, runCommand } from './commands.js';
+export { type Command, isCommandAvailable } from './commands.js';
 export { type Confirmation, confirm } from './confirm.svelte.js';
 export { default as Dialog } from './Dialog.svelte';
 export { default as Disclosure } from './Disclosure.svelte';
+export { default as ExpandableSection } from './ExpandableSection.svelte';
 export { default as Feed } from './Feed.svelte';
 export { default as Field } from './Field.svelte';
 export { default as Gist } from './Gist.svelte';
@@ -24,7 +27,9 @@ export {
 	type IconButtonProps,
 } from './IconButton.svelte';
 export { default as Input } from './Input.svelte';
+export { default as KeyboardGuide } from './KeyboardGuide.svelte';
 export {
+	defaultKeyboard,
 	digitBindings,
 	formatShortcut,
 	isSelectTarget,
@@ -35,12 +40,20 @@ export {
 	type KeyboardLane,
 	type KeyboardOptions,
 	type KeyHandler,
+	parseBindingKey,
 } from './keyboard.js';
 export { useCommands, useKeyboard } from './keyboard.svelte.js';
 export { default as List } from './List.svelte';
+export { default as ListHeader } from './ListHeader.svelte';
 export { default as ListLabel } from './ListLabel.svelte';
 export type { ListVariant } from './list-context.js';
+export {
+	focusLost,
+	keepRowPosition,
+	onListReturn,
+} from './list-return.svelte.js';
 export { default as Message, type MessageVariant } from './Message.svelte';
+export { default as Nav } from './Nav.svelte';
 export { default as Page } from './Page.svelte';
 export { default as Palette } from './Palette.svelte';
 export { default as Panes } from './Panes.svelte';
@@ -50,9 +63,12 @@ export type { Destination, Prompt } from './palette.js';
 export { createPicker } from './picker.svelte.js';
 export { default as RadioGroup } from './RadioGroup.svelte';
 export { default as Reply, type ReplyChip } from './Reply.svelte';
+export { default as ResizableHandle } from './ResizableHandle.svelte';
+export { default as ResizablePaneGroup } from './ResizablePaneGroup.svelte';
 export { default as Row } from './Row.svelte';
-export type { HashHref } from './route.js';
-export { route } from './route.svelte.js';
+export type { AppHref, HashHref } from './route.js';
+export { route, runCommand } from './route.svelte.js';
+export { default as SegmentedControl } from './SegmentedControl.svelte';
 export { default as Select } from './Select.svelte';
 export { default as Shortcut } from './Shortcut.svelte';
 export { default as Sidebar } from './Sidebar.svelte';
@@ -64,6 +80,5 @@ export { default as Tag } from './Tag.svelte';
 export { default as Textarea } from './Textarea.svelte';
 export { default as Thread } from './Thread.svelte';
 export { default as Toaster } from './Toaster.svelte';
-export { default as ToggleGroup } from './ToggleGroup.svelte';
 export { offerUndo, UNDO_MS } from './undo.js';
 export { cn } from './utils.js';
