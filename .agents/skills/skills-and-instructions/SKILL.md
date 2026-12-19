@@ -7,31 +7,37 @@ description: Design, write, and maintain skills and agent instructions. Use when
 
 Give agents knowledge, judgment and capabilities they would otherwise lack. Trust them to make decisions they can reliably make from the request and available context.
 
-Preserve the user's personal taste and ways of working. Explain the reasoning behind their preferences so agents can exercise similar judgment in unfamiliar situations.
+## The craft of writing instructions
+
+Understand what the user values in the way something is done. Find the words that would let another intelligent person understand it too.
+
+A well-written instruction can improve decisions its author never anticipated.
+
+Look for the idea underneath a collection of preferences. Sometimes a single observation captures what a dozen individual instructions are trying to accomplish.
+
+Preserve the specificity of the user's taste. Give the agent room to surprise them.
 
 ## Developing a skill
 
-Use [dialectic](../dialectic/SKILL.md) to work through unsettled decisions. Start from what's already established.
+**Make it as effortless as possible for the user to impart their judgment.** Start from what's already established.
 
-**Intent.** Identify what the user wants a future agent to accomplish, when the need arises, and what the agent would struggle to do independently. For an existing skill, understand the behavior the user wants to change.
+**Intent.** Identify what the user wants a future agent to accomplish, when the need arises, and what the agent would struggle to do independently.
 
-**Vision.** Show a realistic request and how a good agent would handle it. Make the important decisions visible. Let the user recognize, correct or develop the behavior they want.
+**Vision.** Show a realistic request and how a good agent would handle it. Give the user one clear thing to react to.
 
-**Articulation.** Find the words that would lead a future agent to exercise that judgment. For substantial changes, settle the shape of the guidance before refining individual passages. Show wording in context and preserve expressions the user has chosen.
+**Articulation.** Find the words that would lead a future agent to exercise that judgment. Explain the reasoning behind a preference when it helps the agent handle an unfamiliar case. Preserve expressions the user has chosen.
 
 A single exchange can settle all three. Apply exact edits and approved wording directly.
 
 ## Composition
 
-Build small, well-designed pieces of expertise that agents can combine independently. Keep guidance together when it serves the same purpose.
+Build small, independently useful capabilities that agents can combine. Keep guidance together when it serves the same purpose.
 
-For example, delegation and independent review are separate capabilities. An agent can consult Claude without requesting a review, and obtain an independent review from any available agent. Claude-specific commands belong in a reference within delegation.
-
-This is leaf-like composition. The more capable the composer becomes, the more valuable good primitives become.
+The more capable the composer becomes, the more valuable good primitives become.
 
 ## Discovery
 
-Choose recognizable names and preserve useful shared vocabulary. Read neighboring skill descriptions side by side. Describe what each skill contributes and when it becomes useful.
+Choose recognizable names and preserve useful shared vocabulary. Describe the capability and the situations in which it helps. Read neighboring descriptions side by side. Trust agents to discover and combine skills from their descriptions.
 
 A request may benefit from several skills or none at all.
 
@@ -41,23 +47,22 @@ Organize knowledge around the decisions it improves.
 
 - **Standing instructions** apply across tasks.
 - **Skills** teach independently useful expertise.
-- **References** provide specialized knowledge as needed.
-- **Links between skills** introduce complementary expertise when it becomes relevant.
+- **References** provide specialized knowledge and optional examples.
 
-Let the expertise determine the form. A philosophy, a worked example and a precise sequence of commands each have their place.
+Let the expertise determine the form.
 
 Follow the [file and naming conventions](references/saving.md) when saving a skill.
 
 ## Evaluation and maintenance
 
-Consider what an agent would lose without a passage and what its presence might lead the agent to misunderstand.
+What might an agent miss without a passage? What good choice might it discourage?
 
 When guidance leads an agent astray, see whether removing or narrowing it would solve the problem before adding another rule.
 
 Test changes against the motivating request and a nearby case that warrants a different response. Distinguish predicted improvements from observed ones. [Inspect how the skills fit together](references/composition-audit.md) when their guidance overlaps or conflicts.
 
-Skills change often. When the user loves how something is said, or hesitates to let a passage go, offer to keep it as a page of their own writing. The skill can then be rewritten freely.
+When revisiting a skill, read it first. Compare it with recent conversations and the work they produced. Learn from excellent outcomes as well as mistakes. Consider how the work itself could improve.
 
-Learn from excellent outcomes as well as mistakes. Reconsider existing guidance as agents improve, circumstances change and personal preferences evolve.
+For a redesign, show the user the difference before settling the wording. Write a fresh draft, then compare it with the original for anything worth restoring. If the user would miss a passage the agent no longer needs, offer to preserve it as a page of their own writing.
 
-Bring meaningful discoveries to the user and propose the smallest useful change. Always obtain their approval before changing a skill.
+Always obtain the user's approval before changing a skill.
