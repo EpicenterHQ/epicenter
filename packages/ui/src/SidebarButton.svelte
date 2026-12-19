@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
 	import { getContext } from 'svelte';
-	import MenuIcon from '@lucide/svelte/icons/menu';
+	import PanelLeftIcon from '@lucide/svelte/icons/panel-left';
 	import IconButton, { type IconButtonProps } from './IconButton.svelte';
 	import { sidebarContextKey, type SidebarContext } from './sidebar-context.js';
 
@@ -14,7 +14,7 @@
 </script>
 
 {#if sidebar?.behind}
-	<IconButton class={className} label={sidebar.label} aria-haspopup="dialog" aria-expanded={sidebar.showing} onclick={sidebar.toggle}>
-		<MenuIcon aria-hidden="true" />
+	<IconButton data-sidebar="trigger" data-slot="sidebar-trigger" variant="ghost" size="sm" class={className} label={sidebar.label} aria-haspopup="dialog" aria-expanded={sidebar.showing} onclick={sidebar.toggle}>
+		<PanelLeftIcon aria-hidden="true" />
 	</IconButton>
 {/if}
