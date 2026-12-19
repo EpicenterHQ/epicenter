@@ -527,6 +527,10 @@
 		min-width: var(--list-action-size);
 		padding-inline-end: var(--list-action-extension);
 	}
+	/* Headings offer a group action. Row actions keep their usual emphasis. */
+	.list-label > .list-end > :is(button, a):not(:hover, :focus, :disabled, [aria-disabled="true"]) {
+		color: color-mix(in srgb, var(--muted-foreground) 60%, transparent);
+	}
 	.list-end > .icon-button::after {
 		content: "";
 		position: absolute;
