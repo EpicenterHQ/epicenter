@@ -154,15 +154,6 @@
 		background: color-mix(in oklch, var(--primary), black 15%);
 	}
 	/* A switch is the same hollow, longer, with a knob lying in it; on, it fills and the knob crosses. */
-	.tick > [data-slot="switch-thumb"] {
-		background: var(--muted-foreground);
-		transition:
-			translate 0.15s,
-			background-color 0.15s;
-	}
-	.tick[data-state="checked"] > [data-slot="switch-thumb"] {
-		background: var(--primary-foreground);
-	}
 	/* Disabled, a tick box greys what fills it instead of fading whole, as a disabled button does. */
 	.tick:is(:disabled, [data-disabled]) {
 		color: var(--muted-foreground);
@@ -174,10 +165,6 @@
 	) {
 		background: color-mix(in oklch, var(--secondary), var(--foreground) 22%);
 	}
-	.tick:is(:disabled, [data-disabled]) > [data-slot="switch-thumb"] {
-		background: var(--muted-foreground);
-	}
-
 	/* The option fills the space inside the switcher's inset. */
 	.groove {
 		height: var(--control-height);
@@ -1691,7 +1678,7 @@
 		[data-slot="select-trigger"],
 		[data-slot="textarea"],
 		.tick,
-		.tick > [data-slot="switch-thumb"],
+		[data-slot="switch-thumb"],
 		.groove-option,
 		.reply-box,
 		.disclosure-arrow {
