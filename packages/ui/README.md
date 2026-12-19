@@ -952,7 +952,8 @@ package under the [release rules](../core/README.md#releases).
 - **Reserve solid red for the irreversible confirmation.** This revises the
   2026-12-08 decision. Since 2026-12-10 only actions without Undo ask first.
   Their last step deserves the strongest warning, alongside an outlined
-  Cancel. Ordinary `destructive` buttons keep the pale red wash. Use the
+  Cancel. A destructive action must never be a `default` or `raised` button.
+  Ordinary `destructive` buttons keep the pale red wash. Use the
   flat default for Save, `secondary` for supporting actions, `ghost` for
   quiet actions and `raised` for a tactile action such as Send.
 - **A deletion happens at once and offers Undo** (2026-12-08). Pressing a

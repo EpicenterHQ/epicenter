@@ -10,7 +10,7 @@ are listed first, under **Changes you must make**. Each version is tagged
 ### Changes you must make
 
 - Migrate existing Button calls before upgrading. Give bare buttons and
-  explicit `default` buttons `variant="secondary"` to preserve their tint.
+  explicit `default` buttons `variant="secondary"` to retain supporting emphasis.
   Then omit `primary` for the new flat main action. Rename `plain` to
   `ghost` and `danger` to `destructive`. Keep `raised` for tactile actions.
   Check props supplied by spreads and expressions too.
@@ -26,6 +26,17 @@ are listed first, under **Changes you must make**. Each version is tagged
   shadcn-svelte's Resizable, on PaneForge. Sizes are percentages.
 - `Panes` accepts `resize={{ label, autoSaveId, defaultSize? }}` to make the
   line between its panes a `ResizableHandle`.
+
+### Shared controls
+
+- Secondary buttons use a faint fill and a 1px edge in both themes.
+- Table lists own sticky headings, muted counts, full hairlines and square
+  rows. Keep `narrow="wrap"` to retain short columns beside two lines of
+  detail, as in Whispering. The default still stacks narrow rows.
+- ConfirmDialog pairs a secondary Cancel with a solid token-derived red
+  confirmation. Ordinary destructive buttons stay pale.
+- Choose kit options for a part’s appearance. An app source check rejects
+  Tailwind arbitrary variants that reach into kit classes.
 
 ### Interaction fixes
 
