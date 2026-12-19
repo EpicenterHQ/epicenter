@@ -74,8 +74,8 @@
 
 <dialog
 	bind:this={dialog}
-	data-slot="dialog"
-	class="dialog"
+	data-slot="dialog-content"
+	class="dialog bg-popover text-popover-foreground ring-foreground/10 w-full max-w-[calc(100%_-_2rem)] gap-6 rounded-xl p-6 text-sm ring-1 sm:max-w-md outline-none"
 	aria-label={label}
 	onclose={event => {
 		// Native close is queued. The same dialog may already have opened again.

@@ -1462,25 +1462,15 @@
 		}
 	}
 
-	/* A modal dialog centered near the top of the window, keeping clear of phone safe areas. */
+	/* Keep native modal focus and position within the visible keyboard viewport. */
 	.dialog {
-		position: fixed;
-		inset: 0;
-		width: min(38rem, calc(100vw - 24px));
-		max-width: none;
-		/* The keyboard can reduce the visible window without changing dvh. */
 		--room: min(100dvh, var(--dialog-viewport, 100dvh));
-		--above: calc(env(safe-area-inset-top) + clamp(12px, (var(--room) - 24rem) * 0.2, 64px));
-		--below: calc(env(safe-area-inset-bottom) + 12px);
+		position: fixed;
+		inset: calc(var(--dialog-offset, 0px) + env(safe-area-inset-top)) 0
+			calc(100dvh - var(--room) - var(--dialog-offset, 0px) + env(safe-area-inset-bottom));
+		margin: auto;
 		height: fit-content;
-		max-height: min(36rem, var(--room) - var(--above) - var(--below));
-		margin: calc(var(--dialog-offset, 0px) + var(--above)) auto auto;
-		padding: 0;
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		color: var(--foreground);
-		background: var(--background);
-		box-shadow: 0 24px 60px oklch(0 0 0 / 0.24);
+		max-height: calc(var(--room) - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
 		display: flex;
 		flex-direction: column;
 		overflow: hidden;
@@ -1490,24 +1480,21 @@
 		display: none;
 	}
 	.dialog::backdrop {
-		background: oklch(0 0 0 / 0.5);
+		background: rgb(0 0 0 / 10%);
+		backdrop-filter: blur(4px);
 	}
 	.dialog-top {
 		flex: none;
 		display: flex;
 		flex-direction: column;
 		gap: 8px;
-		padding: 12px 14px;
-		border-bottom: 1px solid var(--border);
 	}
 	.dialog-body {
-		/* A zero basis collapses auto-height dialogs in WebKit. */
 		flex: 0 1 auto;
 		scroll-padding-block: 8px;
 		min-height: 0;
 		overflow-y: auto;
 		overscroll-behavior: contain;
-		padding: 8px;
 	}
 	/* On iPhone Safari, animating the dialog can send later swipes to the page behind it. */
 	@media (prefers-reduced-motion: no-preference) and (hover: hover) {
