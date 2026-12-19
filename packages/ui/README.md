@@ -1022,7 +1022,7 @@ package under the [release rules](../core/README.md#releases).
   even when the link goes back to a remembered page. Native anchors preserve
   Tab, copying a link and opening in another tab. There is no second selection
   to synchronize with Back.
-- **Join local choices with stock Toggle Group outline.** Use zero spacing. Keep label weight
+- **Join local choices with stock Toggle Group outline.** Use zero spacing and omit `variant`. Keep label weight
   steady when selection moves. Arrows move focus, Space or Enter chooses.
   Choosing an active segment again can return to a parent list. Reserve
   links for destinations with their own address. Compact density uses the same selected state.

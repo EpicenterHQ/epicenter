@@ -18,8 +18,6 @@
 	}: {
 		label: string;
 		options: readonly Option[];
-		/** @deprecated Both legacy choices now render the stock outline group. */
-		variant?: 'fill' | 'underline';
 		value?: string;
 		item?: Snippet<[Option]>;
 		class?: string;

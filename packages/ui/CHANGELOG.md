@@ -7,8 +7,7 @@ are listed first, under **Changes you must make**. Each version is tagged
 
 ## 0.8.0 (unreleased)
 
-- SegmentedControl uses joined stock outline buttons. Existing fill and
-  underline props remain accepted and now share that appearance.
+- Remove the SegmentedControl `variant` prop. All choices use the stock joined outline.
 
 - Replace Checkbox `label` and `description` with an enclosing Field's
   `label` and `hint`. Use `layout="inline"` for a side-by-side choice.
