@@ -124,10 +124,14 @@ const product = readFileSync(new URL('./product.css', import.meta.url), 'utf8');
 test('compact density inherits shared interaction and palette rules', () => {
 	const entry = readFileSync(new URL('./product.css', import.meta.url), 'utf8');
 	expect(entry).toContain('@import "./theme.css"');
-	expect(product).not.toMatch(/--(?:background|input|border|selected|key-step|primary|card|ring):/);
+	expect(product).not.toMatch(
+		/--(?:background|input|border|selected|key-step|primary|card|ring):/,
+	);
 	expect(product).not.toMatch(/\.dark|\.key|\.row/);
 	expect(product).toContain('--control-height: 2.25rem');
-	expect(product).not.toMatch(/--(?:field-size|field-leading|sidebar-padding):/);
+	expect(product).not.toMatch(
+		/--(?:field-size|field-leading|sidebar-padding):/,
+	);
 	expect(product).toContain('--control-radius: 10px');
 });
 
@@ -139,7 +143,10 @@ test('both densities inherit Vega corners and slate token fallbacks', () => {
 });
 
 test('Select distinguishes keyboard highlight from the checked option', () => {
-	const select = readFileSync(new URL('./Select.svelte', import.meta.url), 'utf8');
+	const select = readFileSync(
+		new URL('./Select.svelte', import.meta.url),
+		'utf8',
+	);
 	expect(select).toContain('data-highlighted:bg-accent');
 	expect(select).toContain('data-placeholder={chosen ? undefined');
 	expect(select).not.toContain('bg-popover/');
@@ -150,12 +157,17 @@ test('Select distinguishes keyboard highlight from the checked option', () => {
 test('default theme reserves lift for explicit raised controls', () => {
 	expect(controls).not.toMatch(/--(?:key-step|press-depth|press-space|dip)\b/);
 	expect(controls).toMatch(/\.key\.raised\s*\{[^}]*--button-lift: 4px/);
-	expect(controls).not.toMatch(/--(?:groove-shadow|hollow-edge|control-edge|control-border|field-filled-shadow-shape)/);
+	expect(controls).not.toMatch(
+		/--(?:groove-shadow|hollow-edge|control-edge|control-border|field-filled-shadow-shape)/,
+	);
 });
 
 test('stock fields share input edges and visible focus rings', () => {
 	for (const name of ['Input', 'Textarea', 'Select']) {
-		const source = readFileSync(new URL(`./${name}.svelte`, import.meta.url), 'utf8');
+		const source = readFileSync(
+			new URL(`./${name}.svelte`, import.meta.url),
+			'utf8',
+		);
 		expect(source).toContain('border-input');
 		expect(source).toContain('focus-visible:ring-3');
 	}
