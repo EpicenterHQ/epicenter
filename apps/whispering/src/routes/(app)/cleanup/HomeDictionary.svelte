@@ -83,8 +83,8 @@
 			{@const copy = current}
 			<div class="flex flex-wrap items-center gap-2">
 				<span class="mr-auto break-all text-sm">{copy.home}</span>
-				<Button disabled={!!busy} onclick={() => update(copy.home)}>Refresh</Button>
-				<Button disabled={!!busy || !!warning} onclick={() => update(null)}>Disconnect</Button>
+				<Button variant="secondary" disabled={!!busy} onclick={() => update(copy.home)}>Refresh</Button>
+				<Button variant="secondary" disabled={!!busy || !!warning} onclick={() => update(null)}>Disconnect</Button>
 			</div>
 			{#if conflict && draft}
 				<p class="text-sm">The dictionary on your Epicenter changed. Review both versions and edit your draft before saving.</p>
@@ -102,11 +102,11 @@
 				{@const pending = draft}
 				<p class="text-sm">Dictation uses the last confirmed copy. {warning ? '' : 'Draft saved on this device.'}</p>
 				<div class="flex flex-wrap justify-end gap-2">
-					<Button disabled={!!busy} onclick={() => {keep(copy.home); message = '';}}>Discard draft</Button>
+					<Button variant="secondary" disabled={!!busy} onclick={() => {keep(copy.home); message = '';}}>Discard draft</Button>
 					{#if conflict}
-						<Button disabled={!!busy} onclick={() => keep(copy.home,{original:copy,text:pending.text})}>Use reviewed draft</Button>
+						<Button variant="secondary" disabled={!!busy} onclick={() => keep(copy.home,{original:copy,text:pending.text})}>Use reviewed draft</Button>
 					{:else}
-						<Button variant="primary" pending={busy === 'Saving'} disabled={!!busy} onclick={() => update(copy.home,{...copy,text:pending.text})}>Save to Epicenter</Button>
+						<Button pending={busy === 'Saving'} disabled={!!busy} onclick={() => update(copy.home,{...copy,text:pending.text})}>Save to Epicenter</Button>
 					{/if}
 				</div>
 			{/if}
@@ -114,7 +114,7 @@
 			<p>{snapshot.error.message}</p>
 		{:else if snapshot.isSuccess}
 			<label>Epicenter address<Input type="url" placeholder="https://home.example.com" bind:value={address} /></label>
-			<Button disabled={!!busy || !address.trim()} onclick={() => update(address.trim())}>Connect</Button>
+			<Button variant="secondary" disabled={!!busy || !address.trim()} onclick={() => update(address.trim())}>Connect</Button>
 		{/if}
 		<span role="status" class="text-sm">{busy ? busy + '…' : message} {warning}</span>
 	</div>

@@ -29,7 +29,7 @@
 			</p>
 		{/if}
 		{#if current.path}
-			<Button class="mt-4" href={'/files/' + filePath(current.path.split('/'))}>Open file</Button>
+			<Button variant="secondary" class="mt-4" href={'/files/' + filePath(current.path.split('/'))}>Open file</Button>
 		{/if}
 		<dl class="mt-6">
 			{#each collection.fields as key}
@@ -48,7 +48,7 @@
 {:else}
 	<div class="mb-4 flex items-center gap-3">
 		<Input type="search" aria-label="Filter records" placeholder="Filter records" bind:value={search} />
-		<Button onclick={refresh}>Refresh</Button>
+		<Button variant="secondary" onclick={refresh}>Refresh</Button>
 	</div>
 	{#each errors as error}
 		<State kind="failed">{error.message}</State>
@@ -72,5 +72,5 @@
 			</tbody>
 		</table>
 	</div>
-	{#if matches.length > limit}<Button class="mt-4" onclick={() => limit += 100}>Show more</Button>{/if}
+	{#if matches.length > limit}<Button variant="secondary" class="mt-4" onclick={() => limit += 100}>Show more</Button>{/if}
 {/if}

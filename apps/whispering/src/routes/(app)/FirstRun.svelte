@@ -62,11 +62,11 @@
 			<p class="text-sm text-destructive" role="alert">{error}</p>
 		{/if}
 		<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-			<Button variant="primary" onclick={ondownload}>
+			<Button onclick={ondownload}>
 				<DownloadIcon />
 				{error ? 'Try again' : 'Download'} · {megabytes(sizeBytes)}
 			</Button>
-			<Button variant="plain" href={sectionHref('transcription')}>
+			<Button variant="ghost" href={sectionHref('transcription')}>
 				Choose another model or server
 			</Button>
 		</div>

@@ -339,14 +339,14 @@
 		<div class="flex min-h-14 flex-wrap items-center gap-(--control-gap) px-6 py-3" inert={covered}>
 			{#if selecting}
 				<span class="text-sm font-medium tabular-nums">{ticked.length.toLocaleString()} selected</span>
-				<Button command={checkedCopy}>
+				<Button variant="secondary" command={checkedCopy}>
 					<ClipboardIcon /> {checkedCopy.label}
 				</Button>
-				<Button disabled={!audio.length} onclick={() => transcribe(audio)}>
+				<Button variant="secondary" disabled={!audio.length} onclick={() => transcribe(audio)}>
 					<RotateCwIcon /> Transcribe again
 				</Button>
-				<Button disabled={ticked.length === 0} onclick={() => remove(ticked)}><Trash2Icon /> Delete</Button>
-				<Button variant="plain" class="ms-auto" onclick={() => (selected = undefined)}>Done</Button>
+				<Button variant="secondary" disabled={ticked.length === 0} onclick={() => remove(ticked)}><Trash2Icon /> Delete</Button>
+				<Button variant="ghost" class="ms-auto" onclick={() => (selected = undefined)}>Done</Button>
 			{:else}
 				<Input
 					type="search"
@@ -359,17 +359,16 @@
 						scroller?.scrollTo({ top: 0 });
 					}}
 				/>
-				<Button aria-label="Open Whispering folder" class="ms-auto" onclick={openFolder}><FolderOpenIcon /> Open folder</Button>
+				<Button variant="secondary" aria-label="Open Whispering folder" class="ms-auto" onclick={openFolder}><FolderOpenIcon /> Open folder</Button>
 				{#if found.length}
-					<Button aria-label="Select recordings" onclick={startSelecting}>Select</Button>
+					<Button variant="secondary" aria-label="Select recordings" onclick={startSelecting}>Select</Button>
 				{/if}
 			{/if}
 		</div>
 
 		<div class="flex min-h-0 flex-1">
 			<div
-				class="min-h-0 min-w-0 flex-1 overflow-y-auto scroll-pt-10 px-6 pb-6 [--list-title:4.5rem]
-					[&_.list-label]:sticky [&_.list-label]:top-0 [&_.list-label]:z-10 [&_.list-label]:bg-background"
+				class="min-h-0 min-w-0 flex-1 overflow-y-auto scroll-pt-10 px-6 pb-6 [--list-title:4.5rem]"
 				bind:this={scroller}
 				inert={covered}
 			>

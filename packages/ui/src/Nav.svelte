@@ -9,13 +9,12 @@
 	} = $props();
 </script>
 
-<nav aria-label={label} class="groove flex w-full">
+<nav data-slot="nav" aria-label={label} class="destinations flex w-full">
 	{#each links as link (link.label)}
 		<a
 			href={link.href}
 			aria-current={link.current ? 'page' : undefined}
-			data-state={link.current ? 'on' : 'off'}
-			class="groove-option inline-flex min-w-0 flex-1 items-center justify-center px-1 text-sm font-(--control-weight) no-underline select-none"
+			class="inline-flex min-w-0 flex-1 items-center justify-center px-1 text-sm no-underline select-none"
 		>
 			<span class="truncate">{link.label}</span>
 		</a>

@@ -10,7 +10,7 @@ For general CSS and Tailwind guidelines, see the `styling` skill.
 
 Whispering and the apps in a home import components from
 [`@epicenter/ui`](../../../../packages/ui/README.md). Check the shared
-component's source for its current props. Whispering imports `quiet.css`
+component's source for its current props. Whispering imports `product.css`
 for compact controls. Keep recording behavior in the app.
 
 Import Lucide icons from individual paths such as

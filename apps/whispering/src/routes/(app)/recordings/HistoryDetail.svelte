@@ -80,7 +80,7 @@
 <aside aria-label="Recording" class={cn('flex min-h-0 flex-col bg-background', className)}>
 	{#if full}
 		<div class="shrink-0 border-b px-3 py-2">
-			<Button variant="plain" onclick={onclose} {@attach (node: HTMLElement) => node.focus()}><ChevronLeftIcon /> Back</Button>
+			<Button variant="ghost" onclick={onclose} {@attach (node: HTMLElement) => node.focus()}><ChevronLeftIcon /> Back</Button>
 		</div>
 	{/if}
 	<div class={cn('flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4', !full && 'pt-1 pe-6')}>
@@ -105,7 +105,7 @@
 						<p class="text-muted-foreground">Nothing was transcribed. Play it to check.</p>
 					{/if}
 					{#if instead.fix}
-						<Button variant="plain" class="h-auto w-fit p-0 underline underline-offset-4" href={instead.fix.href}>{instead.fix.label}</Button>
+						<Button variant="ghost" class="h-auto w-fit p-0 underline underline-offset-4" href={instead.fix.href}>{instead.fix.label}</Button>
 					{/if}
 				</div>
 			</div>
@@ -132,7 +132,7 @@
 			<div class="flex flex-col gap-1 border-s-2 ps-3 text-sm text-muted-foreground">
 				<p class="text-xs font-medium tracking-wide uppercase">Before cleanup</p>
 				<p bind:this={originalText} class="whitespace-pre-wrap select-text">{original}</p>
-				<Button variant="plain" class="-ms-2.5 w-fit" command={copies.original(item)}><CopyIcon /> Copy original</Button>
+				<Button variant="ghost" class="-ms-2.5 w-fit" command={copies.original(item)}><CopyIcon /> Copy original</Button>
 			</div>
 		{/if}
 
@@ -144,12 +144,12 @@
 {#snippet actions(className: string)}
 	<div class={cn('flex flex-wrap gap-2', className)}>
 		{#if (selection || item.text) && !busy}
-			<Button onmousedown={(event) => event.preventDefault()} command={copies.text(item, selection)}>
+			<Button variant="secondary" onmousedown={(event) => event.preventDefault()} command={copies.text(item, selection)}>
 				<CopyIcon /> {selection ? 'Copy selection' : 'Copy'}
 			</Button>
 		{/if}
 		{#if item.audio && !hasTranscript(item)}
-			<Button disabled={busy} onclick={() => ontranscribe(item)}>Transcribe</Button>
+			<Button variant="secondary" disabled={busy} onclick={() => ontranscribe(item)}>Transcribe</Button>
 		{/if}
 		<MoreActions label="Recording actions" actions={more} />
 	</div>

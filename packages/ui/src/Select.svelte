@@ -9,6 +9,7 @@
 	import { Select } from 'bits-ui';
 	import type { Component } from 'svelte';
 	import { createKeyboardOverlay } from './keyboard.svelte.js';
+	import { fieldAttributes, getField } from './field-context.js';
 	import { cn } from './utils.js';
 
 	let {
@@ -21,8 +22,8 @@
 		class: className,
 		...restProps
 	}: Omit<Select.TriggerProps, 'children' | 'child' | 'value'> & {
-		/** What is being chosen, such as `Model`: the pill's accessible name. */
-		label: string;
+		/** What is being chosen, such as `Model`. Required outside Field unless an accessible name is supplied. */
+		label?: string;
 		options: readonly { value: string; label: string }[];
 		value?: string;
 		icon?: Component;
@@ -33,6 +34,7 @@
 	createKeyboardOverlay(() => open);
 
 	const chosen = $derived(options.find((option) => option.value === value));
+	const field = getField();
 </script>
 
 <Select.Root type="single" bind:open bind:value disabled={Boolean(disabled)} {onOpenChange} items={[...options]}>
@@ -43,6 +45,7 @@
 			className,
 		)}
 		{...restProps}
+		{...fieldAttributes(field, restProps)}
 	>
 		{#if Icon}<Icon aria-hidden="true" />{/if}
 		<span class="truncate">{chosen?.label ?? value}</span>

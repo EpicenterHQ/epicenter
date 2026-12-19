@@ -17,6 +17,6 @@
 	<p class="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-sm">
 		<CircleAlertIcon class="size-4 shrink-0 text-destructive" />
 		<span>{shown.problem}</span>
-		<Button variant="plain" href={shown.fix.href}>{shown.fix.label}</Button>
+		<Button variant="ghost" href={shown.fix.href}>{shown.fix.label}</Button>
 	</p>
 {/each}

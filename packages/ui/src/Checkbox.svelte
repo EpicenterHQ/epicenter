@@ -30,7 +30,7 @@
 		bind:ref
 		data-slot="checkbox"
 		class={cn(
-			'tick peer relative choice-box flex shrink-0 items-center justify-center after:absolute after:-inset-x-3 after:-inset-y-2',
+			'tick peer relative choice-box flex shrink-0 items-center justify-center after:absolute after:-inset-x-3 after:-inset-y-(--choice-extension)',
 			boxClass,
 		)}
 		bind:checked
@@ -40,7 +40,7 @@
 		{#snippet children({ checked, indeterminate })}
 			<div
 				data-slot="checkbox-indicator"
-				class="grid place-content-center text-current transition-[translate] duration-75 [&>svg]:size-3.5 [&>svg]:stroke-3"
+				class="grid place-content-center text-current [&>svg]:size-3.5 [&>svg]:stroke-3"
 			>
 				{#if checked}
 					<CheckIcon />

@@ -55,7 +55,7 @@
 			<IconButton label="Close Quick Open" onclick={close}><X size={16}/></IconButton>
 		</div>
 	{/snippet}
-	<List label="Quick Open" variant="nav" bind:cursor={picker.cursor}>
+	<List label="Quick Open" variant="menu" bind:cursor={picker.cursor}>
 		{#each picker.shown as item, i (item.id)}
 			{@const previous = picker.shown[i-1]}
 			{#if item.related ? !previous?.related : item.group !== previous?.group}

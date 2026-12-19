@@ -160,7 +160,7 @@
 				<span class="app-mark"></span>
 				<span class="text-base font-semibold tracking-tight">Epicenter</span>
 			</a>
-			<List variant="nav" label="Navigate">
+			<List variant="menu" label="Navigate">
 				<Row onclick={() => { close(); open = true; }}>
 					{#snippet start()}<Search size={16}/>{/snippet}
 					Quick Open
@@ -168,7 +168,7 @@
 				</Row>
 			</List>
 			<div class="pt-5">
-				<List variant="nav" label="Views">
+				<List variant="menu" label="Views">
 					{#each views as item}
 						{@const Icon = icons[item.title]}
 						<Row href={item.id} current={item === section} value={item.id}>
@@ -180,7 +180,7 @@
 			</div>
 			{#if pinned.length}
 				<div class="pt-5">
-					<List variant="nav" label="Favorites">
+					<List variant="menu" label="Favorites">
 						<ListLabel>Favorites</ListLabel>
 						{#each pinned as item (item.id)}
 							{@const icon = apps.find(app => app.app === item.title)?.icon}
@@ -197,7 +197,7 @@
 		{/snippet}
 		{#snippet foot()}
 			{#if last}
-				<List variant="nav" label="Last run">
+				<List variant="menu" label="Last run">
 					<Row href={last.action.id}>
 						<span class="whitespace-normal wrap-anywhere">{last.title}</span>
 						{#snippet detail()}<span class="whitespace-normal wrap-anywhere">{last.action.address}</span>{/snippet}
@@ -212,7 +212,7 @@
 						<SidebarButton/>
 						{#if back}<IconButton href={back} label="Up"><ArrowLeft size={18}/></IconButton>{/if}
 						<h1 class="min-w-0 flex-1 text-2xl font-bold tracking-tight wrap-anywhere sm:text-3xl">{title}</h1>
-						{#if page.directory === 'apps'}<Button href="/apps/">Launcher</Button>{/if}
+						{#if page.directory === 'apps'}<Button variant="secondary" href="/apps/">Launcher</Button>{/if}
 						<IconButton class="md:hidden" label="Quick Open" onclick={() => open = true}><Search size={17}/></IconButton>
 					</div>
 					{#if subtitle}<p class="mt-2 text-sm text-muted-foreground wrap-anywhere">{subtitle}</p>{/if}
@@ -247,7 +247,7 @@
 						{/if}
 					{:else if catalog.error}
 						<State kind="failed">{catalog.error.message}</State>
-						<Button onclick={() => catalog.refetch()}>Try again</Button>
+						<Button variant="secondary" onclick={() => catalog.refetch()}>Try again</Button>
 					{:else if !home}
 						<State kind="loading">Opening Epicenter…</State>
 					{:else if home.problem}
@@ -309,7 +309,7 @@
 								{#if term}<State kind="empty">No matching collections.</State>
 								{:else}
 									<State kind="empty" title="No collections shared yet">Pass the collections you want to browse as data in defineEpicenter.</State>
-									<Button href="#/files/data">Browse data files</Button>
+									<Button variant="secondary" href="#/files/data">Browse data files</Button>
 								{/if}
 							{/each}
 						</List>

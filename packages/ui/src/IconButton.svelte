@@ -15,8 +15,8 @@
 		| { label: string }
 		| { command: Command; label?: never }
 	) & {
-		/** Bare by default; `primary` raises it, for the one action that matters most on a screen. */
-		variant?: "plain" | "primary";
+		/** Use raised for a tactile action such as recording. */
+		variant?: "ghost" | "default" | "raised";
 		/** The icon. */
 		children: Snippet;
 	};
@@ -29,7 +29,7 @@
 
 	let {
 		label: explicitLabel,
-		variant = "plain",
+		variant = "ghost",
 		ref = $bindable(null),
 		children,
 		...restProps
@@ -52,7 +52,7 @@
 				<Button
 					bind:ref
 					{...merged}
-					class={cn("icon-button size-(--control-height) px-0", variant === "plain" && "in-[.list-end]:size-8", merged.class)}
+					class={cn("icon-button size-(--control-height) px-0", variant === "ghost" && "in-[.list-end]:size-(--list-icon-size)", merged.class)}
 					{variant}
 					{disabled}
 					showShortcut={false}

@@ -87,9 +87,9 @@
 		</a>
 		{#if copy && recording.text && shown?.tone !== 'busy'}
 			{#if recording.note?.original}
-				<Button variant="plain" command={copies.original(recording)}><CopyIcon /> Copy original</Button>
+				<Button variant="ghost" command={copies.original(recording)}><CopyIcon /> Copy original</Button>
 			{/if}
-			<Button variant="plain" command={copies.text(recording)}><CopyIcon /> Copy</Button>
+			<Button variant="ghost" command={copies.text(recording)}><CopyIcon /> Copy</Button>
 		{/if}
 	</div>
 	<!-- Outside the link, so the fix is its own press; under the text, past the time. -->
@@ -102,7 +102,7 @@
 			{/if}
 			{noted.detail}
 			{#if noted.fix}
-				<Button variant="plain" href={noted.fix.href}>{noted.fix.label}</Button>
+				<Button variant="ghost" href={noted.fix.href}>{noted.fix.label}</Button>
 			{/if}
 		</p>
 	{/if}

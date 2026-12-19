@@ -14,7 +14,7 @@
 </script>
 
 {#snippet checked()}
-	<Button onclick={acknowledge}>I checked the outcome</Button>
+	<Button variant="secondary" onclick={acknowledge}>I checked the outcome</Button>
 {/snippet}
 
 {#if last?.status === 'pending' && !run}
@@ -39,7 +39,7 @@
 		{:else if run?.status === 'pending'}
 			<State kind="loading">{run.title} {run.action.address}…</State>
 			<div class="flex flex-wrap items-center gap-3">
-				<Button onclick={run.stop}>Stop waiting</Button>
+				<Button variant="secondary" onclick={run.stop}>Stop waiting</Button>
 				{#if !run.action.readOnly}<span class="type-meta">The action may still finish.</span>{/if}
 			</div>
 			{#if run.progress !== undefined}<pre>{JSON.stringify(run.progress,null,2)}</pre>{/if}

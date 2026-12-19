@@ -43,11 +43,11 @@
 	{#snippet detail()}
 		{#if instead}
 			<span class="flex items-center gap-2">
-				{#if busy}<Spinner />{:else}<ToneIcon tone={instead.tone} outline class="size-3.5" />{/if}
+				{#if busy}<Spinner />{:else}<ToneIcon tone={instead.tone} outline class="size-3.5 text-muted-foreground" />{/if}
 				<span class="truncate">{instead.label}</span>
 			</span>
 		{:else}
-			<span class="text-foreground">
+			<span class="text-foreground @max-lg:line-clamp-2 @max-lg:whitespace-normal">
 				{#each excerpt(item.text, search, 160) as part}
 					{#if part.hit}<mark class="rounded-sm bg-yellow-500/30 text-inherit">{part.text}</mark>{:else}{part.text}{/if}
 				{/each}

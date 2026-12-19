@@ -1,32 +1,36 @@
 # @epicenter/ui
 
 The buttons, text boxes, tick boxes and other small parts every app's screen
-is built from, kept once. They are Epicenter's own: the look is ours, in
-`controls.css`, and the keyboard and screen-reader behaviour of menus,
-tooltips and choices comes from [bits-ui](https://bits-ui.com). Some began
-as shadcn-svelte's and keep its file layout, but nothing here is kept in step
-with it.
+is built from, kept once, so a fix to focus or validation reaches every app.
+Their behaviour is borrowed: native HTML, [bits-ui](https://bits-ui.com) for
+menus, tooltips and choices, and [PaneForge](https://paneforge.com) for panes
+that resize. A small part that [shadcn-svelte](https://shadcn-svelte.com)
+has takes its name, props and `data-slot`, so an agent that knows shadcn
+already knows it. The look is ours, in `controls.css`, and so are the parts a
+screen is arranged from, such as `Field`, `List`, `Reply`, `Panes` and
+`Palette`.
 
 | Path | What it is |
 | --- | --- |
-| `personal.css` and `product.css` | Import one. Both load `base.css`, `palette.css` and their own values from `appearances/`. |
+| `theme.css` and `product.css` | Import one. Both load `base.css`, `palette.css` and their own values from `appearances/`. |
 | `base.css` | Tailwind, fonts, shared colours, focus rules and `controls.css` |
 | `palette.css` | Seven page colours calculated from the app's `--hue` and `--tint` in light and dark |
 | `controls.css` | Shared rules for how a button, a text box and a tick box look and move in every state, the window an app fills (`app-window`), the mark beside an app's name, the group heading (`group-label`) and a toast's action button |
-| `SegmentedNav` | A short row of equal-width destination links. Supply a navigation `label` and `links` with unique labels, hrefs and a `current` boolean derived from the route. |
-| `Button`, `IconButton`, `ToggleGroup` | Things you press. `Button` holds words and has four variants: `primary` uses `key` (raised in Personal, flat in Product), for the main action of what you're looking at; `default`, left out, is a faint tint (`flat flat-tint`); `plain` is bare (`flat`); `danger` is a pale red pill (`flat flat-danger`). `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, bare or `primary`, and names it in a tooltip. A flat button is filled with the app's colour, thinned, while it is on. A two-way switch, `<ToggleGroup label="Show as" options={…} bind:value />`, is a `groove` whose chosen side is filled with the app's colour; one side is always chosen |
+| `Nav` | A short row of equal-width destination links. Supply a navigation `label` and `links` with unique labels, hrefs and a `current` boolean derived from the route. |
+| `Button`, `IconButton`, `SegmentedControl` | Things you press. `Button` holds words and has five variants. Omit the variant for the flat main action (`default`). Use `secondary` for supporting actions, `ghost` for bare actions, `destructive` for removal and `raised` for a tactile action such as Send. `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, bare by default or explicitly `default` or `raised`, and names it in a tooltip. A flat button is filled with the app's colour, thinned, while it is on. A two-way switch, `<SegmentedControl label="Show as" options={…} bind:value />`, uses a shared background with a distinct selected segment in Unified; one side is always chosen |
 | `Input`, `Textarea`, `Select` | Things you fill. `field` is hollow while empty and level once it holds something. `Select` is one tag: `<Select label="Model" options={…} bind:value />`, its pill showing the chosen option's label |
 | `index.ts` | The whole of what an app may use, imported as `import { Button, Field, Input } from '@epicenter/ui'`. Each part is one file named for it, such as `Button.svelte`; nothing here is imported by path |
 | `Checkbox`, `RadioGroup`, `Switch` | Things you turn on. `tick` is a hollow with a rim that fills with `--primary`. `<RadioGroup label="Project" options={…} bind:value />` draws each option as the radio and its words, with an optional `description` under them; `row` sets them side by side. `<Checkbox label="…" description="…" bind:checked />` is the box and its words drawn the same way; without `label` it is the bare box a row's `start` holds |
 | `ListHeader` | Tools above a List. Put a checkbox in the optional `start` snippet and search or actions in the body. Use it alone or as the contents of `Head`’s `under` snippet. |
-| `List`, `Row`, `ListLabel` | Things to pick from. `<List label="Notes" variant="default \| grouped \| nav \| table" bind:cursor bind:ticked more={…}>` holds `Row`s and `ListLabel` headings. `variant="grouped"` puts a surface behind each section with a shared action column. `variant="nav"` is the small-text navigation/menu list (36px in Personal, 32px in Product); `variant="table"` is the 1-line columnar triage list with hairlines (accepting `narrow="under" \| "wrap"`). A `Row` has five places: `start`, title (children), `corner`, `detail`, and `end` (handed `{ tabindex }`). `current`, cursor, ticked, unread and `done` are built in. `ticking.ts` is the rule for x, shift-click and Escape |
-| `Thread`, `Message`, `Gist` | Conversations read in chronological order (oldest at top, pinned to newest at bottom): `<Thread label="Messages" older={…} top={…}>` holds `<Message variant="received \| sent \| prose" who when images status above below>`. `Gist` is the summary line at the top of a thread |
+| `List`, `Row`, `ListLabel` | Things to pick from. `<List label="Notes" variant="default \| grouped \| menu \| table" bind:cursor bind:ticked more={…}>` holds `Row`s and `ListLabel` headings. `variant="grouped"` puts a surface behind each section with a shared action column. `variant="menu"` is a compact secondary list with normal list semantics and lower keyboard priority than the main list (36px in Unified, 32px in Product); `variant="table"` is the 1-line columnar triage list with hairlines. A `Row` has five places: `start`, title (children), `corner`, `detail`, and `end` (handed `{ tabindex }`). `current`, cursor, ticked, unread and `done` are built in. `ticking.ts` is the rule for x, shift-click and Escape |
+| `Thread`, `Message`, `Gist` | Conversations read in chronological order (oldest at top, long prose opens at its start): `<Thread label="Messages" older={…} top={…}>` holds `<Message variant="received \| sent \| prose" who when images status above below>`. `Gist` is the summary line at the top of a thread |
 | `Feed`, `Post` | Top-down feeds separated by hairlines: `<Feed label="Timeline" more={…} bind:cursor>` holds `<Post value who sub when avatar href images above below>`, sharing the roving keyboard cursor (`cursor.svelte.ts`) with `List` |
 | `Page` | One thing, opened: `<Page title meta back backLabel facts={[['Budget', '$500']]}>` with a `lede` snippet and the body as children |
 | `Head` | The strip across the top of a pane: `<Head back backLabel title meta about>` with `start`, `end` and `under` snippets. Back in words (`backLabel`, defaulting to `"Back"`) or the menu button, a title with its line under it, buttons at the end, then an optional full-width row such as a search box. A pane has a Head or a Page title, never both |
 | `Bar`, `Reply` | What you do next, under a `Thread` or a `Page`. `<Bar>` holds Buttons, the main one first and the rest in its `end` snippet, or a `<Reply bind:value chips sending onsend label>` with a `tools` snippet |
-| `Panes` | Layout only: `<Panes open={id !== undefined} class="[--panes-side:13.5rem]">` with a `side` snippet for the list and the open thing as children. Side by side when the panes are wide (`>= 48rem`), one at a time when narrow |
-| `Sidebar`, `SidebarButton` | The level above a screen: `<Sidebar label="Views and accounts">` with a `nav` snippet for what it holds (`variant="nav"` `List`s), an optional `foot` pinned under it, and whatever is beside it as children: a `Panes`, or an app's own layout. A column when the Sidebar is 64rem wide, `--sidebar-width` across (13.5rem); narrower, a modal sheet that `<SidebarButton />`, put in a `Head`'s `start`, slides over the window |
+| `Panes` | Layout only: `<Panes open={id !== undefined} class="[--panes-side:13.5rem]">` with a `side` snippet for the list and the open thing as children. Side by side when the panes are wide (`>= 48rem`), one at a time when narrow. `resize={{ label: 'Notes list width', autoSaveId: 'notes-list' }}` makes the line between them a `ResizableHandle` and the side a share of the width: 40% unless `defaultSize` says otherwise, between 20% and 60% |
+| `ResizablePaneGroup`, `ResizablePane`, `ResizableHandle` | shadcn-svelte's Resizable, on PaneForge: `<ResizablePaneGroup direction="horizontal" autoSaveId="name">` holding `<ResizablePane defaultSize={60} minSize={30}>`s with a `<ResizableHandle aria-label="Preview width" />` between each pair. Sizes are percentages of the group. Drag the handle, or focus it and use the arrows, Home and End; `keyboardResizeBy` sets the step and `withHandle` draws a grip. `autoSaveId` keeps the split on this device, filed under the panes' sizes, so they must be fixed numbers. A pane is clipped, so what scrolls is a child of it. PaneForge only lays panes side by side or stacked: a screen that shows one at a time on a phone, as `Panes` does, hides the handle and one pane in its own CSS |
+| `Sidebar`, `SidebarButton` | The level above a screen: `<Sidebar label="Views and accounts">` with a `nav` snippet for what it holds (`variant="menu"` `List`s), an optional `foot` pinned under it, and whatever is beside it as children: a `Panes`, or an app's own layout. A column when the Sidebar is 64rem wide, `--sidebar-width` across (13.5rem); narrower, a modal sheet that `<SidebarButton />`, put in a `Head`'s `start`, slides over the window |
 | `route` | Where a screen is, from the address's hash: `route.hash` (raw reactive hash), `route.params` (`URLSearchParams` after `?`), `route.segments` (decoded path segments, excluding `?query`), `route.path`, `route.under('t')` for the id in `#/t/<id>`, `route.href(...segments)` for a link (`route.href('t', id)`, `route.href('ideas', name, 'edit')`), `route.go(href)` and `route.replace(href)` (typed as `HashHref` and normalized so a missing `#` can never overwrite `location.pathname`). A press on a `#/` link changes the screen inside the press, so an iPhone raises the keyboard for a box that takes focus as it appears |
 | `Command`, `useCommands`, `Shortcut` | Give a button and a keyboard shortcut the same action and availability. `<Shortcut keys="mod+k" />` displays a key without binding it. |
 | `Palette` | Search destinations and available screen commands together. A leading `>` shows commands only. |
@@ -38,7 +42,7 @@ with it.
 | `type-title`, `type-heading`, `type-body`, `type-meta` | The four kinds of text, in `controls.css`, with `group-label` as a fifth |
 | `Toaster`, `undo.ts` | The toasts: `Toaster`, which an app mounts once, and `offerUndo`, the message a deletion shows with its Undo |
 | `ConfirmDialog`, `confirm` | Asking first, only where there is no Undo, such as files deleted from disk: `ConfirmDialog`, which an app mounts once, and `await confirm({ title, description, confirm: 'Delete' })`, true once the focused confirm button is pressed |
-| `Popover` | A panel beside the button that opens it: `<Popover label="…" panelClass="…">{#snippet trigger()}Details{/snippet}…</Popover>`. The button is a plain `Button` unless `variant` names another; `button` opens it from your own element instead, such as an `IconButton` or a `Row`. The panel is 24rem wide and scrolls inside the room the screen leaves; holding only a `List`, it is a menu that hugs its rows |
+| `Popover` | A panel beside the button that opens it: `<Popover label="…" panelClass="…">{#snippet trigger()}Details{/snippet}…</Popover>`. The button is a ghost `Button` unless `variant` names another; `button` opens it from your own element instead, such as an `IconButton` or a `Row`. The panel is 24rem wide and scrolls inside the room the screen leaves; holding only a `List`, it is a menu that hugs its rows |
 | `Dialog` | A modal panel centered near the top of the window: `<Dialog bind:open label="Switch chat" {top}>…</Dialog>`. Native `<dialog>` traps focus and closes on Escape (without leaking Escape to the screen behind) or a backdrop click; `top` stays pinned above the scrolling body, and any `[autofocus]` field takes focus on open |
 | `Field`, `field-context.ts` | A label over a control: `<Field label="Name" hint="…" error={errors.name}><Input name="name" /></Field>`. The `Input`, `Textarea` or `RadioGroup` inside, at any depth, takes its id, `aria-invalid` and `aria-describedby` from the field, so a call site writes no ids. A group of fields is a `div` with a gap |
 | `utils.ts` | `cn`, which joins class names so a call site's class replaces a part's own for the same property |
@@ -70,7 +74,7 @@ A screen imports every part from one place:
 The app's stylesheet starts with a theme and its own markup:
 
 ```css
-@import "@epicenter/ui/personal.css";
+@import "@epicenter/ui/theme.css";
 @source ".";
 :root {
   --hue: 56;
@@ -88,18 +92,26 @@ The theme brings Tailwind, the fonts and the control look, and tells
 Tailwind to read the package's own files, so the parts' classes are always
 built. `@source "."` adds the app's. Each Home app supplies
 its hue, tint and primaries. For a compact tool like Whispering, replace
-the first line with `@import "@epicenter/ui/product.css";`. Both appearances
+the first line with `@import "@epicenter/ui/product.css";`. All appearances
 accept an app's own palette.
 
 | Export | What it is |
 | --- | --- |
 | `@epicenter/ui` | Every part and helper, from `dist/index.js` with `dist/index.d.ts` |
-| `@epicenter/ui/personal.css` | Raised primary, pill controls and tinted selection |
-| `@epicenter/ui/product.css` | Flat primary, outlined controls, neutral selection and deeper dark surfaces |
+| `@epicenter/ui/theme.css` | Unified, the default appearance |
+| `@epicenter/ui/app.css` | Unified with the app supplying all palette colours |
+| `@epicenter/ui/product.css` | Default styling with compact spacing, type and corners |
 
-Existing imports keep working. `theme.css` resolves to Personal, `app.css`
-loads Personal without the palette, and `quiet.css` applies Product values
-over either one.
+The default `theme.css` uses Unified. Primary and secondary controls share 12px corners.
+Use `raised` for a tactile action such as Send. Compact density uses the same action styles.
+`app.css` omits the palette. Use `product.css` for compact spacing and typography. The app supplies its own palette overrides.
+The old `quiet.css` overlay is removed. Replace both old imports with
+`product.css` and remove any `--input: var(--hollow-edge)` override.
+Use Nav for linked destinations and SegmentedControl for one local choice.
+When upgrading from 0.7.0, change imports and component tags from
+`SegmentedNav` to `Nav` and `ToggleGroup` to `SegmentedControl`. Props,
+selection behavior and keyboard shortcuts stay the same.
+Use tabs with associated panels when each tab reveals a separate section.
 
 Nothing else is exported, so no app depends on a file's place inside the
 package. Svelte, Tailwind, `svelte-sonner` and `mode-watcher` are peers:
@@ -124,9 +136,10 @@ common, not required: a screen that does something else, such as a home
 screen with one big button over a short list, arranges the same parts its
 own way.
 
-A component nobody has yet is written here by hand: bits-ui's part for its
-behaviour, or plain HTML where there is none, and its look from
-`controls.css`. shadcn-svelte's version may be read for reference.
+A component nobody has yet starts from shadcn-svelte's: its name, its props,
+its `data-slot` and the library it wraps, or plain HTML where there is none.
+It is written here as one file with its look in `controls.css`, not added
+with shadcn's tool.
 
 ## Releases
 
@@ -167,6 +180,70 @@ package under the [release rules](../core/README.md#releases).
 
 ## Decisions
 
+- **An app picks among a part’s options and never restyles its insides.**
+  If the kit cannot produce a look an app needs, change the kit. Keep
+  layout around the part in the app. The app styles test checks Tailwind
+  arbitrary variants against the classes in `controls.css`.
+
+- **Pages are open by default.** Use `.ui-card` with layout padding for
+  independent groups. Light pages and cards share white. Dark cards sit
+  one shade above the page. Hue and tint still color the grays.
+  Fields keep an even 1px border when empty, filled or focused. Light fields
+  show the surface underneath. Dark fields add a faint white tint. Focus
+  adds a separate 2px ring so the text stays in place.
+  Reply keeps a muted fill on either surface.
+
+- **Selection and focus are independent.** A soft fill and semibold title
+  mark the current row. A two-pixel ring follows keyboard focus, including
+  a row action. The app can override `--ring` independently of `--primary`.
+
+- **Reserve lift for explicit actions.** In the default theme `raised`
+  uses a pill with 4px of travel at rest and 6px on hover. The face
+  sits flush while pressed or disabled. Ordinary primary actions stay flat.
+
+- **Keep section names aligned.** ExpandableSection places the arrow
+  after the title and before any independent action. Leave the frame
+  around batch actions. Use `framed={false}` for history in the page
+  column. A leading arrow pushed the heading away from the row titles.
+  Disclosure keeps a leading arrow beside inline explanations, where
+  another menu often occupies the trailing edge.
+- **Use one Field for one control.** With `layout="inline"` the caption
+  and hint stay together and a wide control can wrap onto the next line.
+  A fixed two-column split clipped short selected values on phones.
+  Field owns the control id and visible name. Additional description
+  and label references follow its own. Pass `level` to nested ExpandableSection
+  headings to keep the document outline intact. A standalone Select still needs a name.
+  Example: `<Field label="Schedule" layout="inline"><Select options={times} bind:value /></Field>`.
+
+- **Only a resizable pair of panes gets a handle.** Pass `resize` with the
+  handle's label, an `autoSaveId` and, if 40% is wrong, the side's
+  `defaultSize`. `Panes` is then a `ResizablePaneGroup`: the side stays
+  between 20% and 60%, arrows move the handle 2% at a time, and the split is
+  kept on this device. Narrow, the handle and one pane are hidden as before.
+  Fixed lists keep their CSS width. Before (2026-12-13), `Panes` had its own
+  pointer and keyboard code in pixels and the app saved the width itself.
+
+- **Reply keeps progress in the primary button.** A `pendingLabel` names
+  the work and blocks submission without dropping focus. A caller with
+  only explicit actions, such as playing or transcribing a retained clip,
+  passes `sendLabel={null}` so Enter in the editor cannot trigger one of
+  them. A disabled Send beside those actions would invite a second send.
+
+- A list reserves a trailing icon column when a row or heading actually
+  shows an action. An empty snippet alone takes no space. A missing action
+  between populated ones reserves the same width as the button and hit area.
+- Use `list.toggleTick(value, shift)` when a whole row selects. The checkbox,
+  row and keyboard share one range anchor. Clearing selection resets it.
+- `onListReturn` restores the previous row, a surviving neighbor or the app’s
+  fallback after detail closes. `keepRowPosition` preserves a focused row’s
+  offset across refreshes. Both yield to focus claimed elsewhere. The app
+  decides which row matters and when a new search starts at the top.
+
+- All appearances align toolbar padding with buttons and bar spacing with rows.
+  Row and header columns reserve the icon or checkbox plus its full click area.
+  Keep those dimensions together in `controls.css` so changing an icon cannot
+  put its click area across a row boundary.
+
 - **A control’s hit area stays inside its row.** At a 16px root a checkbox
   needs 36px and a trailing action needs 40px. The larger minimum wins
   when both are present. The columns reserve that space even when wrapped
@@ -174,10 +251,10 @@ package under the [release rules](../core/README.md#releases).
   divider can select or copy the next item.
 
 - A palette result carries either a destination or a command. The type excludes mixed results so rendering and selection agree on what Enter will do.
-- **ListHeader aligns tools with the list.** With a `start` snippet,
-  it shares the row’s leading and content columns. Without one, a full-width
-  form or filter uses the toolbar inset so its edges match the list below.
-  Always adding row padding would indent those controls a second time.
+- **ListHeader shares the row’s leading and content columns.** Its
+  checkbox gets the same hit area as the row checkbox. An empty start
+  leaves the content at the row inset. For a full-width filter or form,
+  let Head or the list’s parent supply the toolbar padding instead.
   The header sits outside the list so its tools keep their own keyboard focus.
   The app decides what Select all means, including rows still to load.
   Inferring a selection column from a checkbox inside Head tied alignment
@@ -206,11 +283,15 @@ package under the [release rules](../core/README.md#releases).
   Empty suggestions never capture a prefix.
 
 
-- **A two-key command waits for a choice.** `KeyboardGuide` shows the
-  pending prefix. Escape, a pointer press, leaving the window, moving to a
-  different scope or page, and Tab cancel it. A timer could silently turn
-  the second key into an unrelated action. Reply uses `r` then a digit
-  and appends to the draft so navigation can use digits directly.
+- **A two-key sequence remembers eligible registrations and command IDs.**
+  Resolve live availability on the second key. A new binding cannot take
+  over halfway through. Without a prefix subscriber, clear an invisible
+  prefix after 1.2 seconds. A mounted KeyboardGuide keeps it visible until
+  cancellation. Escape, pointer, blur, navigation, overlay changes and Tab
+  still cancel it.
+- **Removal away from the list preserves a gap.** While a toolbar has
+  focus, leave it there. On the next j or k follow the last known order
+  to the nearest surviving enabled row in that direction.
 - **List and Feed movement yields to screen commands.** The collection
   containing focus gets j and k. Without that focus the first visible content
   collection gets them. Navigation lists wait for focus so a sidebar mounted
@@ -229,17 +310,14 @@ package under the [release rules](../core/README.md#releases).
   with their respective owners. Separate Tab rules in Row and Post made it
   easy to fix focus recovery in only one.
 - **Field supplies the control's accessible attributes together.** Input,
-  Textarea and RadioGroup inherit the id, hint and validation error. A
+  Textarea, Select, Switch and RadioGroup inherit the id, hint and validation error. A
   group also uses the label's id. Previously the group got its name but
   missed the hint and error.
 
-- **Press the contents and keep the target still.** A flat button, disclosure,
-  section heading, row, toggle option or Select trigger gives up the same
-  space below its text and icons that it adds above. Set `--press-space`
-  inside the control for taller layouts. Direct vertical padding used to
-  override the press on rows and headings. Only the control being pressed
-  moves, so opening a section or a menu never leaves its trigger depressed.
-  Product sets the movement to zero.
+- **Only an explicit raised action moves on press.** Use `variant="raised"`
+  for a signature action. Keep primary buttons, secondary actions, rows,
+  headings and form controls stationary. Use ordinary padding for layout.
+  Both densities share this behavior.
 
 - **ExpandableSection mounts its body only while open.** A closed table
   must release its keyboard shortcuts. Keep selections and drafts in the
@@ -342,7 +420,11 @@ package under the [release rules](../core/README.md#releases).
   tool disappears. The primary button ignores held Enter so changing
   its job from Record to Stop cannot immediately press Stop.
 
-- **Thread owns the reader's place.** `thread.reveal(element)` scrolls
+- **Thread owns the reader's place.** Automatic scrolling stops at the
+  start of the newest prose message so the reader can start reading while
+  it grows. Following the last line would push the opening offscreen.
+  Bubbles and pending requests still follow the bottom. An explicit
+  `followLatest()` follows the end of the current message. `thread.reveal(element)` scrolls
   only that thread. Pass `{ fromTop: true }` to include the introduction
   or `{ ifLast: true }` to follow the end when another item comes after
   the target. `thread.followLatest()` resumes following. The private
@@ -365,9 +447,7 @@ package under the [release rules](../core/README.md#releases).
      `List` and `Feed`.
   2. `List`'s `compact` + `detail="beside"` allowed the impossible
      `compact` + `detail="beside"` combo, and `compact` was a size adjective.
-     Collapsing them into one 3-way `variant?: 'default' | 'nav' | 'table'`
-     (with `narrow?: 'under' | 'wrap'` allowed only on `'table'`) makes every
-     valid list shape explicit and every invalid combo a type error.
+     One `variant` covers default, grouped, menu and table layouts.
   3. `Row`'s `open` was translated from `current` in four apps (`Notes`,
      `Tasks`, `Mail`, `Switcher`) and maps to `aria-current`, so it is now
      `current`. `Page` also gains `backLabel` via a shared internal `BackButton`
@@ -383,6 +463,19 @@ package under the [release rules](../core/README.md#releases).
   blocks both behaviours behind it. The last owner removes the listeners.
   Attaching on import took focus from Whispering's shortcut recorder and
   claimed scroll keys in apps that only used the controls.
+
+- **Route changes end a keyboard sequence.** The router clears the prefix
+  when the hash changes, even on a page without a keyboard guide.
+
+- **A list owns focus recovery only while a row has focus.** Pending rows
+  keep focus. When the focused row disappears or becomes disabled, prefer
+  the app's replacement cursor, then the next eligible row or the previous
+  one at the end. Respect focus that already moved elsewhere.
+
+- **Shortcut ownership lasts while a registration is active.** Read the
+  current bindings when a key arrives. Re-registering whenever a command
+  becomes busy changes priority and can send the second key of a chord
+  to an unrelated command.
 
 - **An open overlay owns its descendants' keyboard registrations by scope.**
   Dialog, Popover, Select and the mobile Sidebar drawer provide a stable scope
@@ -527,8 +620,10 @@ package under the [release rules](../core/README.md#releases).
 - **A problem's weight follows its place** (2026-12-10, replacing "a warning
   is a line, not a tinted box" of 2026-12-09). Beside content, such as a
   list's warning over its rows, a problem is a line: `State kind="warning"`
-  is a muted line with a 2px `--warning` line down its start, announced
-  politely, and a failure is red words. In place of the content of
+  pairs muted text with one 8px amber dot beside the first line and
+  announces it politely. A pane centres the dot above the text. Adjacent
+  warnings used to share what looked like one long border, and wrapping
+  the text made that border more prominent. A failure uses red words. In place of the content of
   something opened, such as a recording with no words, it is a box at the
   top of it, the same box for a warning and a failure, since it is the
   thing's whole content and a line would read as a footnote. An empty
@@ -627,7 +722,7 @@ package under the [release rules](../core/README.md#releases).
 - **Use `variant="grouped"` for short queues you work through by section** (2026-12-13).
   Tasks has a checkbox and Drafts has a Send button beside the row that opens
   the prompt. Adjacent rows share a background with an inset divider. A
-  `ListLabel` starts a new section. Use a plain Button in `end` for short
+  `ListLabel` starts a new section. Use a ghost Button in `end` for short
   actions. The widest action sets the column width. If actions change as
   you work, give the buttons a common minimum width to keep prompts from
   rewrapping. The list keeps its
@@ -663,7 +758,7 @@ package under the [release rules](../core/README.md#releases).
 - **What the apps asked of the blocks once all had moved** (2026-12-09).
   Each was a workaround in one app, and is now the block's, because other
   apps needed the same; a block takes no option that only one screen uses.
-  A sidebar's links use `List variant="nav"` for small text. Personal uses 36px rows
+  A sidebar's links use `List variant="menu"` for small text. Unified uses 36px rows
   with 12px on each side. Product keeps navigation compact at 32px with 10px on each side. `List` handles x and
   Escape from anywhere when `ticked` is bound (originally via an exported
   `tickKey` method, retired once `List` joined the keyboard stack directly). A row's
@@ -683,7 +778,7 @@ package under the [release rules](../core/README.md#releases).
   app's colour, thinned, while it is the one chosen: the prepared replies
   above a reply box. `Filters`, the chips above a list that narrowed it,
   went once Mail's views moved into the `Sidebar` and nothing else used
-  them; a switch between two or three is the `ToggleGroup`.
+  them; a switch between two or three is the `SegmentedControl`.
 - **A part is one tag that takes what it shows as props; it is split into
   pieces only where callers arrange the pieces differently** (2026-12-09).
   Every Select in every app was the same four tags, with the trigger's text
@@ -692,7 +787,7 @@ package under the [release rules](../core/README.md#releases).
   files, four of which no app used, became one. `Popover` likewise: five
   of its eight triggers were a plain Button built by hand from
   `buttonVariants`, so its button is a Button by default and `buttonVariants`
-  is no longer exported. `RadioGroup` and `ToggleGroup` take `options` too:
+  is no longer exported. `RadioGroup` and `SegmentedControl` take `options` too:
   every app drew each radio's row by hand, and every switch guarded
   against bits-ui leaving nothing chosen, so the row and the guard live
   here, and choosing a switch's chosen side again sets it again, which Mail
@@ -717,14 +812,23 @@ package under the [release rules](../core/README.md#releases).
   `tailwind-variants` became a plain lookup and shadcn's `WithElementRef`
   type helpers plain types, and `tailwind-variants` left every
   `package.json`.
-- **Components are written here on bits-ui, not added with the shadcn
-  tool** (2026-12-09). Nothing here looks like shadcn any more: the look,
-  the variant names, the one size and parts such as `List` and `State` are
-  ours, and what remains of shadcn is the file layout. `shadcn-svelte add`
-  would write a component in shadcn's look and names, or over one already
-  edited, so `components.json`, which only that tool read, went. Refused:
-  keeping it for a future `add`, which no commit had used since the folder
-  was made.
+- **Small parts follow shadcn-svelte; the look and the screen patterns are
+  ours** (2026-12-18). shadcn-svelte serves a developer who wants to own a
+  design system. This package serves many agents building apps inside one,
+  so an agent's first guess should be right. Behaviour is borrowed whole:
+  native HTML, bits-ui, PaneForge. A small part shadcn-svelte has takes its
+  name, props, variant names and `data-slot`: `Button`'s `secondary`,
+  `ghost` and `destructive`, and `ResizablePaneGroup`, `ResizablePane` and
+  `ResizableHandle`. Ours are the look in `controls.css`, the generated
+  palettes, and the parts a screen is arranged from, such as `Field`,
+  `List`, `Reply`, `Panes` and `Palette`. `Tag`, `Shortcut`,
+  `SegmentedControl` and `Disclosure` still carry our names for what shadcn
+  calls Badge, Kbd, ToggleGroup and Collapsible; renaming them is undecided.
+  Parts are still written here, one file each. `shadcn-svelte add` would
+  write shadcn's look and folder layout, or over a part already edited, so
+  `components.json`, which only that tool read, stays gone. Before
+  (2026-12-09), nothing here was kept in step with shadcn and the variant
+  names were our own.
 - **An app names what a thing is; the shared pieces decide how it looks**
   (2026-12-06). The controls already worked this way, and every
   inconsistency the audits found sat one level up, in lists, loading and
@@ -762,11 +866,9 @@ package under the [release rules](../core/README.md#releases).
   list opts out: every list is one Tab stop, landing on the cursor, or on the
   open row before there is one. Focusing or clicking a row's button makes it
   the cursor; the arrow keys, Home and End move it, passing over a row that
-  is switched off, and focus follows only if it was already in the list. Only
-  the cursor is ringed: bright while focus is in the list, faint while it is
-  elsewhere, such as the reader beside Mail's list, so the list shows where
-  you were. A list nobody has been in, and whose cursor the app has not
-  moved, draws no ring, so a sidebar does not open with one. An app's own
+  is switched off, and focus follows only if it was already in the list. The
+  cursor remembers the position even when focus leaves the list.
+  Only a visible focus target gets a ring. An app's own
   letter keys, such as Mail's j and k, set the bound `cursor` and the list
   does the rest. A tick box is the List's, in every row's `start` and out of
   the Tab order, Mail's included (2026-12-09): x ticks the row the keyboard
@@ -819,15 +921,9 @@ package under the [release rules](../core/README.md#releases).
   the lift; using the stationary click target for the focus ring, which
   leaves unequal gaps as the face moves; an inner element for the face, which every caller's markup
   would then depend on.
-- **Sizes are on a grid of 4, and the hollow is soft** (2026-12-05). Steps
-  are 2 and 4. A control is 40 high; the raised button's face is 40 too, standing 4 above the line on its copy, so beside a text box or a flat button
-  the two end on the same line and the raised one is plainly higher. A tick box is 20 with 2 clear
-  around it. The hollow is the page 4% darker in light and 6% lighter in
-  dark, and its edge is the text colour at about a quarter strength. That
-  edge is fainter than the 3 to 1 usually asked of a control's outline; the
-  hollow's fill and the placeholder words carry it. Refused: the 5% and 22%
-  hollows with a 3 to 1 edge, which shipped first and read as heavy grey
-  boxes, most of all a column of tick boxes in Mail.
+- **Control heights follow density.** Default controls are 40px high and
+  compact controls are 36px. A raised button keeps the same target while
+  its face sits 4px above the baseline.
 - **`.app-mark` is the app's sign beside its name** (2026-12-05): a disc in the
   text colour in front of its copy in `--primary`, 24 across. Beside it, the
   app's name is `app-name`, 20 and bold, sized to the mark and the same in
@@ -848,7 +944,7 @@ package under the [release rules](../core/README.md#releases).
   `app.css`, and a button offered inside it keeps its own colour; a wait or
   an empty result stays muted, so a failure never reads as help. The
   Filled labels (badges, chips) are fully round, like everything filled.
-  A disabled text box or picker keeps its hollow and greys its words
+  A disabled text box or picker keeps its border and greys its words
   instead of fading whole. Popovers, menus, tooltips
   and the multi-line box hold things, so their corner is 16; a menu option
   is a 40 control and fully round, and the one under the pointer takes the
@@ -856,27 +952,15 @@ package under the [release rules](../core/README.md#releases).
   `--ring`, controls or not. In high contrast, what is on carries an
   outline because fills vanish there; with reduced motion, menus and
   dialogs appear without zooming.
-- **A Button names its job in one of four variants** (2026-12-08). The
-  everyday button is `default`, a faint tint, so the common case writes no
-  variant at all. `primary` is raised, for the main action of what you
-  are looking at, such as Send or Save; many screens have none. A pop-up
-  or dialog in front of the page may raise its own, since it sits on its
-  own layer. `plain` is bare and recedes: Cancel, Back with words, Clear
-  selection. `danger` is a pale red pill with red words, used on Delete or
-  Remove, and on the confirm of any dialog that still asks first, so a
-  dangerous action looks the same from first press to last. It matches the destructive
-  wash of shadcn's new-york-v4 style. A destructive action is never
-  `primary`: the raised look invites a press, and the dangerous choice
-  should not be the most inviting one. Before, the variants were shadcn's names (`default` raised,
-  `outline` and `secondary` one tinted look, `ghost`, `destructive`), so
-  the everyday button had to name a look and two names meant one thing.
-  Refused: red only in the confirm dialog, as a dark face on a red copy,
-  which invented a look nothing else used; a separate `danger` boolean
-  beside the variant, which allows a raised red button and makes two
-  props to read; and `main` and `quiet` as names, which describe weight,
-  not the job.
+- **Reserve solid red for the irreversible confirmation.** This revises the
+  2026-12-08 decision. Since 2026-12-10 only actions without Undo ask first.
+  Their last step deserves the strongest warning, alongside an outlined
+  Cancel. A destructive action must never be a `default` or `raised` button.
+  Ordinary `destructive` buttons keep the pale red wash. Use the
+  flat default for Save, `secondary` for supporting actions, `ghost` for
+  quiet actions and `raised` for a tactile action such as Send.
 - **A deletion happens at once and offers Undo** (2026-12-08). Pressing a
-  `danger` Delete or Remove deletes, moves focus somewhere sensible (back
+  `destructive` Delete or Remove deletes, moves focus somewhere sensible (back
   to the list, or the next row), and calls `offerUndo`: a toast that says
   what went, such as `Deleted 你好`, with an Undo button for eight seconds.
   The visible toast owns `Z` at view priority so a screen refresh cannot
@@ -898,7 +982,7 @@ package under the [release rules](../core/README.md#releases).
   from disk, and a day's heading deletes all of them. Those ask with
   `confirm()`, which opens the one `ConfirmDialog` an app mounts, as it
   mounts `Toaster`, and answers true or false. It opens with focus on its
-  confirm button, a `danger` Button in the action's verb, so Enter confirms
+  confirm button, a solid red `destructive` Button in the action's verb, so Enter confirms
   and Escape cancels, and focus goes back to what opened it. It is built on
   bits-ui's `AlertDialog`, which keeps Tab inside and the page behind out of
   reach. Everything that can be written back still deletes at once and
@@ -935,7 +1019,7 @@ package under the [release rules](../core/README.md#releases).
   36 `sm` size, which was a second height to reason about beside a 40
   text box, and keeping `size="row"` on Button, which was the only size
   that changed alignment, wrapping and corner rather than height. Toggle,
-  ToggleGroup, Select and Switch lost their unused `sm` too (2026-12-09).
+  SegmentedControl, Select and Switch lost their unused `sm` too (2026-12-09).
   svelte-check refuses an old variant name or a `size` on a Button, so no
   test repeats it.
 - **A tooltip never carries meaning** (2026-12-09). A phone has no hover,
@@ -971,62 +1055,31 @@ package under the [release rules](../core/README.md#releases).
   `aria-pressed` also refused a Send that steps between `primary` and
   `default`. A `danger` button is never on, so the on fill does not spare
   it.
-- **Pressing a raised control changes depth** (2026-12-09). In Personal a pressed control
-  sinks 2px (a shadow along its top edge, and its words ride down) and keeps
-  its own fill, a shade deeper: the deeper fill its hover shows. A grey
-  button goes a darker grey, a `danger` button a stronger red, and an on
-  button or a ticked or open row keeps the app's colour. The raised key,
-  the tick box and the two-way switch already worked this way; flat buttons
-  and rows were the odd ones out. Before, every flat button and row swapped
-  its fill for the grey hollow of an empty text box while held, so Delete
-  went grey at the moment you pressed it, and an on button lost the app's
-  colour. That broke the rule that a dangerous action looks the same from
-  first press to last. Refused: the grey hollow for every press, which
-  reads as sinking only on a button that was already grey.
-- **Use links for destinations and ToggleGroup for a choice within a page.**
-  `SegmentedNav` uses the same hollow and selected fill. The current page
+- **Use links for destinations and SegmentedControl for a choice within a page.**
+  `Nav` underlines the current link. A filled segment still means a local choice. The current page
   comes from the caller's route, so a nested page can keep its section lit
   even when the link goes back to a remembered page. Native anchors preserve
   Tab, copying a link and opening in another tab. There is no second selection
   to synchronize with Back.
-- **A two-way switch is a hollow with the chosen side filled in it**
-  (2026-12-06). Emails and Senders, Inbox and Archive: the `ToggleGroup` is
-  a hollow 40 high, and the chosen side is a knob 32 high with 4 clear all
-  round, filled level with `--primary` (full, not thinned: it is the only
-  fill in the hollow). The arrow keys move focus between the sides without
-  choosing, so the ring marks one side: round the knob, where it fills the
-  4 of clear exactly, or, on the side not chosen, exactly where the knob
-  would land, so it never touches the knob or leaves the switch. Refused:
-  the indigo flush to the switch's edge, whose ring stuck out 4 past the
-  switch or had to be a line of page colour cut into the indigo; a ring
-  round the whole switch, which cannot say which side the arrow keys are
-  on; and two flat buttons, which did not read as one control.
-- **A radio and a switch are the tick box's hollow; a Select's button is the
-  text box's** (2026-12-04). So there are three looks to learn, not seven. A
-  date box cannot tell CSS it is empty, so Input marks it `data-empty` while
-  it holds no date, and it is hollow like any other empty box.
-- **Personal and Product share one set of state rules.** Components own
+- **Group related options on a shared background.** Unified gives one
+  selected value a distinct surface within a 3px inset. Keep label weight
+  steady when selection moves. Arrows move focus, Space or Enter chooses.
+  Choosing an active segment again can return to a parent list. Reserve
+  links for destinations with their own address. Compact density uses the same selected state.
+- **Text fields keep the same edge throughout editing.** Input, Textarea
+  and Select use one border. Empty dates and filled fields need no special
+  attributes or placeholder text for styling.
+- **Regular and compact density share one set of state rules.** Components own
   semantics, keyboard handling and state. `controls.css` handles layout,
-  focus and hit targets. Each file in `appearances/` supplies the same
-  spacing and appearance variables. Both use weight 500 for control labels.
-  The raised face already emphasizes Personal’s primary action.
-  Toolbar and bar padding default to button and row padding
-  so a narrow bar can still override them independently.
-  Field padding exceeds row padding by an eighth rem so changing the root
-  gutter preserves their inset difference without another appearance value.
-  Navigation is a quarter rem shorter than controls. The control gap follows
-  the single-line inset, sidebar sides sit an eighth rem inside row padding,
-  and the switcher centers a two-rem option. Small corners are half a rem
-  and medium corners fall halfway between small and container corners.
-
-  Press depth is half the primary button lift. Switchers and unchecked
-  checkboxes, radios and switches use the empty field shadow. The raised rim
-  and vertical press travel vanish at zero depth so Product keeps its outline
-  and the thumb stays in place when pressed.
-
+  focus and hit targets. The compact entry imports the default theme and overrides
+  spacing, type and corner sizes. Navigation starts a quarter rem below
+  control height. Field padding exceeds row padding by an eighth
+  rem so changing the root gutter preserves their inset difference.
+  Deriving these defaults keeps the two appearances from drifting while
+  allowing an explicit override of any one measurement.
   Keep the button face and row colours
   local so they can read the nearest primary and grouped card surface.
-  Fields combine the appearance's shadow shape with their local edge colour
+  Fields use a local border colour
   for hover and validation. List navigation and Sidebar breakpoints stay
   the same in both appearances.
 
@@ -1039,20 +1092,33 @@ package under the [release rules](../core/README.md#releases).
   Use `gap-(--control-gap)` between adjacent controls.
 
   Product gives buttons and fields 10px corners inside 12px containers.
-  Textareas and reply boxes cap the control radius at the container radius.
-  This keeps Product's 10px field corners and gives Personal 16px corners
-  so a tall field never grows into a pill.
   A lighter outline separates controls from the page while the keyboard
   focus ring keeps its contrast. Navigation stays compact at 32px.
 
-  | At a 16px root | Personal | Product |
+  | At a 16px root | Unified | Product |
   | --- | ---: | ---: |
   | Control height | 40px | 36px |
   | Button side padding | 16px | 12px |
   | Field and switcher option side padding | 14px | 12px |
-  | Switcher inset | 4px | 2px |
-  | Switcher option height | 32px | 32px |
+  | Switcher inset | 3px | 2px |
+  | Switcher option height | 34px | 32px |
   | Navigation and table minimum height | 36px | 32px |
   | Row side padding | 12px | 10px |
   | Standard row and choice label vertical inset | 8px | 6px |
   | Gap between controls | 8px | 6px |
+
+- **Panes that resize are shadcn-svelte's Resizable, on PaneForge**
+  (2026-12-18). `ResizablePaneGroup`, `ResizablePane` and `ResizableHandle`
+  are shadcn's names and props over PaneForge, which owns the drag, the
+  keys, the separator's ARIA values and the saved split. Sizes are
+  percentages, so a pane grows with its window. PaneForge files a saved
+  split under its panes' `defaultSize`, `minSize` and `maxSize`, so those
+  are fixed numbers: computing them from a measured width loses the split
+  whenever the width changes. It turns pointer events off in the panes
+  during a drag, so an iframe cannot take the pointer. The handle is our
+  look: a 1px line, 12px to press and 24px to a finger. Before, there were
+  two hand-written splitters in pixels, one inside `Panes` (2026-12-13) and
+  `Resizer` (2026-12-18), which refused PaneForge for owning the layout in
+  percentages. Given up with them: a width held in pixels, and Enter or a
+  double click to reset. Refused: CSS `resize`, which iOS lacks and which
+  puts the grip in a corner.

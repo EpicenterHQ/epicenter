@@ -24,7 +24,7 @@
 	</a>
 </div>
 
-<List label="Pages" variant="nav">
+<List label="Pages" variant="menu">
 	{#each PLACES as item (item.href)}
 		{@const current = item.href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(item.href)}
 		<Row href={item.href} value={item.href} {current}>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Switch as SwitchPrimitive } from 'bits-ui';
+	import { fieldAttributes, getField } from './field-context.js';
 	import { cn } from './utils.js';
 
 	let {
@@ -8,6 +9,7 @@
 		checked = $bindable(false),
 		...restProps
 	}: Omit<SwitchPrimitive.RootProps, 'child' | 'children'> = $props();
+	const field = getField();
 </script>
 
 <SwitchPrimitive.Root
@@ -19,6 +21,7 @@
 		className,
 	)}
 	{...restProps}
+	{...fieldAttributes(field, restProps)}
 >
 	<SwitchPrimitive.Thumb
 		data-slot="switch-thumb"

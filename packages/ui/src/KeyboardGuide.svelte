@@ -2,7 +2,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { defaultKeyboard } from './keyboard.js';
-	import { route } from './route.svelte.js';
 
 	let { children, message = '' }: {
 		children: Snippet<[string]>;
@@ -11,10 +10,6 @@
 
 	let prefix = $state<string | null>(null);
 	$effect(() => defaultKeyboard.subscribeChord(key => { prefix = key; }));
-	$effect(() => {
-		void route.hash;
-		defaultKeyboard.cancelChord();
-	});
 </script>
 
 {#if prefix || message}

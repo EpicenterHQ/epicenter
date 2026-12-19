@@ -30,7 +30,7 @@ const owns = (list: Collection, target: Collection | null = null) =>
 
 test('unfocused navigation chooses the content list ahead of a sidebar, regardless of registration order', () => {
 	const nav = new Collection();
-	nav.dataset.variant = 'nav';
+	nav.dataset.variant = 'menu';
 	const inbox = new Collection();
 	const second = new Collection();
 	collections = [nav, inbox, second];
@@ -41,7 +41,7 @@ test('unfocused navigation chooses the content list ahead of a sidebar, regardle
 
 test('focus chooses its own collection, including navigation lists and feeds', () => {
 	const nav = new Collection();
-	nav.dataset.variant = 'nav';
+	nav.dataset.variant = 'menu';
 	const inbox = new Collection();
 	const row = new Collection();
 	row.parent = nav;

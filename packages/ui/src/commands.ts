@@ -1,4 +1,4 @@
-import { type KeyBindings, parseBindingKey } from './keyboard.js';
+import { commandIds, type KeyBindings, parseBindingKey } from './keyboard.js';
 import { type AppHref, isAppHref } from './route.js';
 
 /** Register once on the screen. A link keeps native browser behavior, an action owns its work. */
@@ -50,7 +50,9 @@ export function commandBindings(commands: readonly Command[], follow: (href: App
 			throw new Error(`Duplicate shortcut: ${command.shortcut}`);
 		keys.add(key);
 		// A disabled command still owns the key. Never fall through to another action.
-		bindings[command.shortcut] = () => activate(command, follow);
+		const handler = () => activate(command, follow);
+		if (parsed.kind === 'chord') commandIds.set(handler, command.id);
+		bindings[command.shortcut] = handler;
 	}
 	for (const prefix of prefixes) {
 		if (bare.has(prefix))

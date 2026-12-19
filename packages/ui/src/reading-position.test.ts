@@ -26,6 +26,7 @@ function thread() {
 	};
 	const answer = {
 		top: 500,
+		matches: (_selector: string) => false,
 		getBoundingClientRect: () => ({ top: 100 + answer.top - box.scrollTop }),
 		contains: (node: unknown) => node === answer,
 	};
@@ -74,4 +75,28 @@ test('incoming text and manual scrolling during a history request preserve the n
 	box.scrollHeight += 350;
 	resize();
 	expect(box.scrollTop).toBe(425);
+});
+
+test('a streaming prose reply stops at its first line even inside the follow threshold', () => {
+	const { reading, box, answer, resize } = thread();
+	answer.matches = (selector) =>
+		selector === '[data-slot="message"][data-variant="prose"]';
+	answer.top = 875;
+	resize();
+	expect(box.scrollTop).toBe(875);
+	reading.scrolled();
+	box.scrollHeight += 900;
+	resize();
+	expect(box.scrollTop).toBe(875);
+
+	box.scrollTop = 1100;
+	reading.scrolled();
+	box.scrollHeight += 200;
+	resize();
+	expect(box.scrollTop).toBe(1100);
+
+	reading.followLatest();
+	box.scrollHeight += 200;
+	resize();
+	expect(box.scrollTop).toBe(box.scrollHeight);
 });

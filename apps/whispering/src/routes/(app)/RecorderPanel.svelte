@@ -98,7 +98,7 @@
 
 		{#if microphone.kind === 'listening'}
 			{#key microphone.id}
-				<Button
+				<Button variant="secondary"
 					class="rounded-full"
 					command={recorder.stop}
 				>

@@ -28,6 +28,7 @@
 		scope: string;
 		context?: string;
 		corner?: Snippet<[T]>;
+		/** For a command without a screen binding, such as a shortcut a native app owns. */
 		commandCorner?: Snippet<[Command | Prompt]>;
 		onpreload?: (item: T) => void;
 		onselect: (item: T) => void;
@@ -139,12 +140,12 @@
 	{#snippet top()}
 		<div class="flex items-center gap-2">
 			{#if prompt}
-				<Button variant="plain" onclick={back} aria-label="Back to search">‹ Back</Button>
+				<Button variant="ghost" onclick={back} aria-label="Back to search">‹ Back</Button>
 			{/if}
 			<Input bind:ref={input} type="search" autofocus aria-label={prompt?.label ?? label} placeholder={prompt?.placeholder ?? label} autocomplete="off"
 				bind:value={picker.query} onkeydown={picker.onkeydown} />
 			{#if !prompt}
-				<Button class="touch-manipulation" variant={only ? 'default' : 'plain'} aria-pressed={only} aria-label="Commands only"
+				<Button class="touch-manipulation" variant={only ? 'secondary' : 'ghost'} aria-pressed={only} aria-label="Commands only"
 					title="Commands only (>)" onclick={toggleMode}>&gt;<span class="hidden sm:inline">Commands</span></Button>
 			{/if}
 		</div>
@@ -156,7 +157,7 @@
 		</span>
 	{/snippet}
 	{#if prompt}
-		<List {@attach keepCursorVisible} label={prompt.label} variant="nav" bind:cursor={answers.cursor}>
+		<List {@attach keepCursorVisible} label={prompt.label} variant="menu" bind:cursor={answers.cursor}>
 			<ListLabel><span class="line-clamp-2 wrap-anywhere">{prompt.label.replace(/…$/, '')}{context ? ' · ' + context : ''}</span></ListLabel>
 			{#each answers.shown as choice (choice.id)}
 				<Row value={choice.id} current={answers.cursor === choice.id} corner={choice.detail}
@@ -165,7 +166,7 @@
 		</List>
 		{#if !answers.shown.length}<State kind="empty">{hint}</State>{/if}
 	{:else if search.shown.length}
-		<List {@attach keepCursorVisible} {label} variant="nav" bind:cursor={search.cursor}>
+		<List {@attach keepCursorVisible} {label} variant="menu" bind:cursor={search.cursor}>
 			{#each search.shown as item, index (item.id)}
 				{@const previous = search.shown[index - 1]}
 				{#if item.command === undefined}

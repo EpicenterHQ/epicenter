@@ -107,7 +107,7 @@
 				<h2 id="latest" class="flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
 					Latest
 				</h2>
-				<Button variant="plain" href="/recordings">All recordings</Button>
+				<Button variant="ghost" href="/recordings">All recordings</Button>
 			</div>
 
 			{#if latest.text && latestShown?.tone !== 'busy'}
@@ -121,9 +121,9 @@
 						</a>
 						<span class="ml-auto"></span>
 						{#if original}
-							<Button variant="plain" command={original}><CopyIcon /> Copy original</Button>
+							<Button variant="ghost" command={original}><CopyIcon /> Copy original</Button>
 						{/if}
-						<Button variant="plain" command={copies.text(latest)}><CopyIcon /> Copy</Button>
+						<Button variant="ghost" command={copies.text(latest)}><CopyIcon /> Copy</Button>
 					</div>
 				</div>
 			{:else}

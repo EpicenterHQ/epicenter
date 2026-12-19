@@ -50,12 +50,17 @@ export function useKeyboard(
 	const getBindings =
 		typeof bindings === 'function' ? bindings : () => bindings;
 
-	$effect(() => {
-		if (options.when && !options.when()) return;
+	// Refresh live bindings without moving this owner or cancelling an armed prefix.
+	const active = $derived.by(() => {
+		if (options.when && !options.when()) return false;
 		const resolved = getBindings();
-		const hasKeys = Boolean(resolved && Object.values(resolved).some(Boolean));
-		if (!hasKeys && !options.opaque) return;
-		return owner.register(() => getBindings(), options);
+		return Boolean(
+			options.opaque || (resolved && Object.values(resolved).some(Boolean)),
+		);
+	});
+	$effect(() => {
+		if (!active) return;
+		return owner.register(getBindings, options);
 	});
 }
 

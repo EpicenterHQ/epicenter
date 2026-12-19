@@ -1,4 +1,3 @@
-/* Shared setup for both appearances. */
 @import "tailwindcss" source(none);
 @import "@fontsource-variable/geist/wght.css";
 @import "@fontsource-variable/geist-mono/wght.css";
@@ -52,7 +51,6 @@
 /* The typefaces and status colours, which are the same in every app. */
 :root {
 	color-scheme: light;
-	--control-weight: 500;
 	--font-sans:
 		"Geist Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
 		Roboto, sans-serif;
@@ -76,7 +74,7 @@
 	--popover: var(--card);
 	--popover-foreground: var(--foreground);
 	--secondary-foreground: var(--foreground);
-	--ring: var(--primary);
+	--ring: color-mix(in oklab, var(--foreground) 62%, var(--background));
 	/* An app's second colour. It is the ink unless the app names another; it marks highlights,
 	   counts and a chart's second line, never a control. */
 	--second: var(--foreground);
@@ -86,8 +84,6 @@
 @theme inline {
 	--font-sans: var(--font-sans);
 	--font-mono: var(--font-mono);
-	--radius-sm: 0.5rem;
-	--radius-md: calc((var(--radius) + 0.5rem) / 2);
 	--radius-lg: var(--radius);
 	--radius-xl: var(--radius);
 	--color-background: var(--background);
@@ -109,6 +105,16 @@
 	--color-ring: var(--ring);
 }
 
+@layer components {
+	/* Optional containment. Pages and sections stay unframed. */
+	.ui-card {
+		background: var(--card);
+		color: var(--card-foreground);
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		box-shadow: 0 1px 3px #0000000d, 0 1px 2px -1px #0000000d;
+	}
+}
 @layer base {
 	* {
 		@apply border-border;

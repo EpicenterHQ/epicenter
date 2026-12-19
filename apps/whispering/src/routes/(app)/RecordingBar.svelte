@@ -28,7 +28,7 @@
 			<LevelMeter level={microphone.level} class="flex-1 text-destructive" />
 		{/if}
 		{#key microphone.id}
-			<Button variant="danger" command={recorder.stop}>
+			<Button variant="destructive" command={recorder.stop}>
 				<SquareIcon class="fill-current" />
 				Stop
 				<kbd class="font-sans text-xs opacity-70">{dictation.shortcut()}</kbd>

@@ -1,3 +1,2 @@
-/* Original entry for apps supplying all nine colours. */
+/* For apps supplying their own palette. */
 @import "./base.css";
-@import "./appearances/personal.css";

@@ -8,6 +8,7 @@
  * keyboard only for a focus made during a tap: a new note's box can then take focus as it appears.
  */
 import { activate, type Command } from './commands.js';
+import { defaultKeyboard } from './keyboard.js';
 import { flushSync } from 'svelte';
 import {
 	type AppHref,
@@ -21,8 +22,14 @@ import {
 
 let hash = $state(location.hash);
 
-window.addEventListener('hashchange', () => (hash = location.hash));
-window.addEventListener('popstate', () => (hash = location.hash));
+function syncHash() {
+	if (hash === location.hash) return;
+	defaultKeyboard.cancelChord();
+	hash = location.hash;
+}
+
+window.addEventListener('hashchange', syncHash);
+window.addEventListener('popstate', syncHash);
 window.addEventListener('click', (event) => {
 	if (event.defaultPrevented || !isPlainClick(event)) return;
 	const link = (event.target as Element | null)?.closest?.('a[href^="#"]');
@@ -58,12 +65,12 @@ export const route = {
 	/** Go to a `#` hash URL, as a link to it does. */
 	go(href: HashHref) {
 		history.pushState(null, '', normalizeHashHref(href));
-		flushSync(() => (hash = location.hash));
+		flushSync(syncHash);
 	},
 	/** Replace the current history entry with a `#` hash URL without pushing a new Back stop. */
 	replace(href: HashHref) {
 		history.replaceState(null, '', normalizeHashHref(href));
-		flushSync(() => (hash = location.hash));
+		flushSync(syncHash);
 	},
 	/** Build a hash URL from path segments, encoding each one: `route.href('c', id)` → `'#/c/...'`, `route.href()` → `'#/'`. */
 	href: hashHref,

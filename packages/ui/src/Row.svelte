@@ -15,7 +15,7 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import Button, { type ButtonProps } from './Button.svelte';
+	import Button, { buttonState, type ButtonProps } from './Button.svelte';
 	import Checkbox from './Checkbox.svelte';
 	import { getContext } from 'svelte';
 	import { cn } from './utils.js';
@@ -71,7 +71,8 @@
 	// Every row in a List has a place the keyboard can be on: its value, or one of its own.
 	const spot = $derived(value ?? id);
 	const keyed = list !== undefined;
-	const item = list?.roving.item(() => spot, () => current);
+	const disabled = $derived(buttonState(rest).disabled);
+	const item = list?.roving.item(() => disabled ? undefined : spot, () => !disabled && current);
 	const ticks = $derived(keyed && value !== undefined && tickable && (list?.ticking ?? false));
 	const isTicked = $derived(ticks && value !== undefined && (list?.isTicked(value) ?? false));
 	const at = $derived(when == null ? undefined : moment(when));
@@ -80,7 +81,7 @@
 	// A click on the tick box with Shift held reaches from the row last ticked. The box reports only its new state.
 	let shift = false;
 
-	const tabindex = $derived(rest.disabled ? undefined : item?.tabindex);
+	const tabindex = $derived(disabled ? -1 : item?.tabindex);
 
 	// Focusing or clicking the row's button names it the cursor; its tick box and menu do not. Safari focuses no
 	// link or button on a click, so a click counts as well as focus.
@@ -126,11 +127,11 @@
 	<Button
 		showShortcut={false}
 		bind:ref
-		variant="plain"
+		variant="ghost"
 		class={cn(
 			rowContent,
 			'row-button row-press grid h-auto min-h-(--control-height) justify-start gap-x-(--control-gap) gap-y-0 text-left text-base font-normal whitespace-normal',
-			(list?.variant === 'nav' || list?.variant === 'table') && 'min-h-(--nav-height) text-sm',
+			(list?.variant === 'menu' || list?.variant === 'table') && 'min-h-(--nav-height) text-sm',
 			unread && 'font-semibold',
 		)}
 		aria-current={current ? (rest.href ? 'page' : 'true') : undefined}

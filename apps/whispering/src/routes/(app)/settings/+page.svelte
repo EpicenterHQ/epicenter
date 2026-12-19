@@ -51,7 +51,7 @@
 		>
 			{#each SETTINGS_SECTIONS as section (section.id)}
 				{@const href = sectionHref(section.id)}
-				<Button variant="plain" {href} class="justify-between">
+				<Button variant="ghost" {href} class="justify-between">
 					{section.label}
 					{#if marked.has(href)}
 						<span class="font-semibold text-destructive" aria-hidden="true">!</span>

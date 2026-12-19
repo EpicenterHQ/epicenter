@@ -327,6 +327,9 @@ function normalizeGlobalCombo(
 		: `mod+${key}`;
 }
 
+// A command can refresh its callback without changing its identity.
+export const commandIds = new WeakMap<KeyHandler, string>();
+
 interface CompiledBindings {
 	bare: Map<string, KeyHandler>;
 	chords: Map<string, Map<string, KeyHandler>>;
@@ -565,6 +568,8 @@ export function createKeyboard(
 	const captureScopes = new WeakMap<KeyboardEvent, OverlayScope>();
 	const activeScopes: OverlayScope[] = [];
 
+	let expiry: ReturnType<typeof setTimeout> | undefined;
+	let candidates = new Map<RegisteredEntry, Map<string, string | undefined>>();
 	let nextId = 1;
 	let chord: string | null = null;
 	let chordOwner: RegisteredEntry | null = null;
@@ -576,6 +581,20 @@ export function createKeyboard(
 	function setChord(next: string | null, owner: RegisteredEntry | null = null) {
 		chordOwner = owner;
 		if (next === chord) return;
+		clearTimeout(expiry);
+		candidates = new Map();
+		if (next !== null) {
+			// Freeze the eligible registrations and keys, never stale handlers.
+			for (const entry of activeEntries()) {
+				if (entry.scope !== topOverlayScope()) continue;
+				const group = compileBindings(entry.getBindings()).chords.get(next);
+				if (group) candidates.set(entry, new Map(
+					Array.from(group, ([key, handler]) => [key, commandIds.get(handler)]),
+				));
+				if (entry.opaque) break;
+			}
+			if (!listeners.size) expiry = setTimeout(cancelChord, 1200);
+		}
 		chord = next;
 		for (const listener of listeners) listener(next);
 	}
@@ -644,13 +663,19 @@ export function createKeyboard(
 		}
 
 		const prefix = chord;
+		const eligible = candidates;
 		setChord(null);
 		const key = normalizeEventKey(event);
 		let blockedByOpaque = false;
 		for (const entry of reachableEntries(event)) {
 			const compiled = compileBindings(entry.getBindings());
+			const keys = eligible.get(entry);
 			const handler = compiled.chords.get(prefix)?.get(key);
-			if (handler && handler(event) !== false) {
+			if (keys?.has(key) && (!handler || keys.get(key) !== commandIds.get(handler))) {
+				event.preventDefault();
+				return;
+			}
+			if (keys?.has(key) && handler && handler(event) !== false) {
 				event.preventDefault();
 				return;
 			}
@@ -969,7 +994,10 @@ export function createKeyboard(
 		subscribeChord(listener) {
 			listeners.add(listener);
 			listener(chord);
-			return () => listeners.delete(listener);
+			return () => {
+				listeners.delete(listener);
+				if (!listeners.size) cancelChord();
+			};
 		},
 		handleCapture,
 		handleBubble,

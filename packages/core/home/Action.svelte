@@ -56,7 +56,7 @@
 	{#if problem}<p role="alert">{problem}</p>{/if}
 	<div class="grid gap-2">
 		{#if action.readOnly}<p class="type-meta">Read only</p>{/if}
-		<Button variant={confirmation?.danger ? 'danger' : 'primary'} {disabled} onclick={submit}>
+		<Button variant={confirmation?.danger ? 'destructive' : 'default'} {disabled} onclick={submit}>
 			{confirmation ? 'Review' : action.title}
 		</Button>
 	</div>
@@ -85,8 +85,8 @@
 			{/if}
 			{#if confirmation.warning}<p class="text-sm">{confirmation.warning}</p>{/if}
 			<div class="flex flex-wrap justify-end gap-2">
-				<Button onclick={() => pending = undefined}>Cancel</Button>
-				<Button variant={confirmation.danger ? 'danger' : 'primary'} {disabled} onclick={confirm}>
+				<Button variant="secondary" onclick={() => pending = undefined}>Cancel</Button>
+				<Button variant={confirmation.danger ? 'destructive' : 'default'} {disabled} onclick={confirm}>
 					{confirmation.label}
 				</Button>
 			</div>
