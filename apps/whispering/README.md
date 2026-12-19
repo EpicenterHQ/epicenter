@@ -1257,9 +1257,9 @@ another opportunity to release the wrong build.
   and one icon in a column every row and day heading shares: Copy when
   there are words, the result's fix when there is one, Transcribe when
   there is only audio, nothing while it is transcribed. So a resting
-  pointer meets only Copy or a harmless fix. The time is a column at the
-  left on wide screens. In a narrow list the transcript sits below the time
-  and its snippet allows two lines. A row
+  pointer meets only Copy or a harmless fix. The time stays beside the transcript
+  even in a narrow list. The table uses `narrow="wrap"` so its snippet
+  can take two lines. A row
   is only as tall as what it holds, so a one-line status row is shorter
   than two lines of words. The shared list gives the icon a
   40px target. A problem's mark is a

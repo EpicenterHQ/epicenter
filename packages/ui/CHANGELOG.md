@@ -17,7 +17,7 @@ are listed first, under **Changes you must make**. Each version is tagged
 - IconButton and Popover triggers still default to `ghost`. Replace explicit
   `primary` with `default` on these triggers. Use `secondary` for a tinted Popover.
 - Rename ToggleGroup to SegmentedControl. Use Nav for destinations.
-  Change List variant `nav` to `menu` and remove `narrow="wrap"`.
+  Change List variant `nav` to `menu`.
   Replace the `quiet.css` import with `product.css`.
 
 ### Added

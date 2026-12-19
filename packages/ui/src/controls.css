@@ -752,11 +752,26 @@
 		font-variant-numeric: tabular-nums;
 	}
 	@container (width < 32rem) {
-		.list[data-variant="table"] .row-press {
+		.list[data-variant="table"]:not([data-narrow="wrap"]) .row-press {
 			grid-template-columns: minmax(0, 1fr) auto;
 			grid-template-areas:
 				"title corner"
 				"detail detail";
+		}
+		/* Wrap: the columns stay, and the detail takes up to two lines. Everything sits on the first line. */
+		.list[data-narrow="wrap"] :is(.row-title, .row-corner) {
+			align-self: start;
+		}
+		.list[data-narrow="wrap"] .row-detail {
+			display: -webkit-box;
+			-webkit-box-orient: vertical;
+			-webkit-line-clamp: 2;
+			line-clamp: 2;
+			white-space: normal;
+		}
+		.list[data-narrow="wrap"] > .row > :is(.row-start, .row-end) {
+			align-self: flex-start;
+			height: var(--list-icon-size);
 		}
 	}
 

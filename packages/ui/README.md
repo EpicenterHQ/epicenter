@@ -704,8 +704,12 @@ package under the [release rules](../core/README.md#releases).
   `variant="table"` is the dense one-line list with a hairline between rows,
   for mail and word lists; the title's column is 11rem unless the list sets
   `--list-title`. It drops by a container query on the list, so it follows
-  the pane's width. The list owns stacking. Each caller controls how much
-  detail to show in its own snippet. Group headings are `ListLabel`s
+  the pane's width and not the window's. `narrow="wrap"` (2026-12-10) keeps
+  the columns in a narrow pane instead and lets the detail take two lines,
+  with the title, the corner and the action on its first line: for a list
+  whose title is a short column, such as Whispering's time, and whose words
+  are how you find a row, where dropping them under left four or five words
+  showing. The type refuses `narrow` without `variant="table"`. Group headings are `ListLabel`s
   inside the one list, so the arrow keys cross them.
 - **Use `variant="grouped"` for short queues you work through by section** (2026-12-13).
   Tasks has a checkbox and Drafts has a Send button beside the row that opens

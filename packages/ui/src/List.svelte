@@ -4,7 +4,7 @@
 	- `'default'`: Control-height rows in body text with optional detail underneath.
 	- `'grouped'`: stacked rows sharing a surface between list headings.
 	- `'menu'`: small-text navigation/menu rows (sidebars, popovers, command switchers).
-	- `'table'`: 1-line columnar rows with hairlines, dropping to stacked when narrow.
+	- `'table'`: 1-line columnar rows with hairlines, stacked when narrow unless narrow="wrap" keeps the columns.
 
 	Every list keeps the keyboard's place, its `cursor`: the value of one row, which a row without a `value`
 	makes up for itself. Focus says which pane you are in; the cursor says which row of this list. The list is
@@ -27,6 +27,7 @@
 
 	let {
 		variant = 'default',
+		narrow,
 		cursor = $bindable(),
 		ticked = $bindable(),
 		label,
@@ -36,8 +37,10 @@
 		onfocusin,
 		onfocusout,
 		...rest
-	}: Omit<HTMLAttributes<HTMLUListElement>, 'class'> & {
-		variant?: ListVariant;
+	}: Omit<HTMLAttributes<HTMLUListElement>, 'class'> & (
+		| { variant?: Exclude<ListVariant, 'table'>; narrow?: never }
+		| { variant: 'table'; narrow?: 'under' | 'wrap' }
+	) & {
 		/** The `value` of the row the keyboard is on. */
 		cursor?: string;
 		/** The values of the ticked rows. Binding it turns ticking on; the set is replaced, never changed in place. */
@@ -281,6 +284,7 @@
 <ul
 	bind:this={ul}
 	data-slot="list"
+	data-narrow={variant === 'table' && narrow === 'wrap' ? 'wrap' : undefined}
 	data-variant={variant === 'default' ? undefined : variant}
 	data-ticking={ticked !== undefined ? '' : undefined}
 	data-visited={roving.visited ? '' : undefined}
