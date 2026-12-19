@@ -23,11 +23,11 @@ Preserve the specificity of the user's taste. Give the agent room to surprise th
 
 **Intent.** Identify what the user wants a future agent to accomplish, when the need arises, and what the agent would struggle to do independently.
 
-**Vision.** Show a realistic request and how a good agent would handle it. Give the user one clear thing to react to.
+**Vision.** Show a realistic request and how a good agent would handle it.
 
 **Articulation.** Find the words that would lead a future agent to exercise that judgment. Explain the reasoning behind a preference when it helps the agent handle an unfamiliar case. Preserve expressions the user has chosen.
 
-A single exchange can settle all three. Apply exact edits and approved wording directly.
+A single exchange can settle all three. Apply approved edits directly.
 
 ## Composition
 
@@ -38,8 +38,6 @@ The more capable the composer becomes, the more valuable good primitives become.
 ## Discovery
 
 Choose recognizable names and preserve useful shared vocabulary. Describe the capability and the situations in which it helps. Read neighboring descriptions side by side. Trust agents to discover and combine skills from their descriptions.
-
-A request may benefit from several skills or none at all.
 
 ## Progressive disclosure
 
@@ -55,13 +53,15 @@ Follow the [file and naming conventions](references/saving.md) when saving a ski
 
 ## Evaluation and maintenance
 
-What might an agent miss without a passage? What good choice might it discourage?
+**The only thing worse than no steering is bad steering.**
 
-When guidance leads an agent astray, see whether removing or narrowing it would solve the problem before adding another rule.
+Consider what an intelligent agent would do without the instruction. What would it miss? What might it do better?
+
+When guidance leads an agent astray, consider removing it before adding another rule.
 
 Test changes against the motivating request and a nearby case that warrants a different response. Distinguish predicted improvements from observed ones. [Inspect how the skills fit together](references/composition-audit.md) when their guidance overlaps or conflicts.
 
-When revisiting a skill, read it first. Compare it with recent conversations and the work they produced. Learn from excellent outcomes as well as mistakes. Consider how the work itself could improve.
+When rethinking a skill, read it first. Compare it with relevant conversations and the work they produced. Learn from excellent outcomes as well as mistakes. Consider how the work itself could improve.
 
 For a redesign, show the user the difference before settling the wording. Write a fresh draft, then compare it with the original for anything worth restoring. If the user would miss a passage the agent no longer needs, offer to preserve it as a page of their own writing.
 
