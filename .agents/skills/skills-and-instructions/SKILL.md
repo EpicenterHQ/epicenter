@@ -7,51 +7,41 @@ description: Design, write, and maintain skills and agent instructions. Use when
 
 Give agents knowledge, judgment and capabilities they would otherwise lack. Trust them to make decisions they can reliably make from the request and available context.
 
-Preserve Braden's personal taste and ways of working. An intelligent agent can reasonably prefer a different approach. Help it understand what Braden values and why.
+Preserve Braden's personal taste and ways of working. Explain the reasoning behind his preferences so agents can exercise similar judgment in unfamiliar situations.
 
-## Design from the work
+## Composition
 
-Start with what a future agent would benefit from knowing. [Consider the existing skills together](references/composition-audit.md) and imagine how you'd organize the knowledge afresh.
+Build small, well-designed pieces of expertise that agents can combine independently. Keep guidance together when it serves the same purpose.
 
-Give independently useful expertise a discoverable entry point. Keep related guidance together when it serves the same purpose.
+For example, delegation and independent review are separate capabilities. An agent can consult Claude without requesting a review, and obtain an independent review from any available agent. Claude-specific commands belong in a reference within delegation.
 
-Ask what the agent would lose without a skill, a reference or a passage, and what its presence might lead the agent to misunderstand. Let the answers determine what deserves to exist.
+Braden calls this leaf-like composition. The more capable the composer becomes, the more valuable good primitives become.
 
-## Make expertise discoverable
+## Discovery
 
-Choose names that communicate recognizable capabilities and preserve useful shared vocabulary.
+Choose recognizable names and preserve useful shared vocabulary. Read neighboring skill descriptions side by side. Describe what each skill contributes and when it becomes useful.
 
-Write [descriptions](references/saving.md) together. Describe the expertise each skill contributes, then the situations in which it becomes useful. Define each positively, using the language of the work.
+A request may benefit from several skills or none at all.
 
-Let people invoke skills deliberately and agents discover them naturally. A request may benefit from several skills or none at all.
-
-## Disclose knowledge progressively
+## Progressive disclosure
 
 Organize knowledge around the decisions it improves.
 
-- **Standing instructions** carry guidance that matters across tasks.
-- **Skill entry points** teach the essential judgment and knowledge of an independently useful capability.
-- **References** supply specialized knowledge as the work calls for it.
-- **Links between skills** introduce complementary expertise at the decisions where it becomes useful.
-
-An agent should gain something meaningful from reading the entry point alone.
-
-## Practice leaf-like composition
-
-Build small, well-designed, composable primitives of knowledge, judgment and technique.
-
-The more capable the composer becomes, the more valuable good primitives become.
-
-Explain what a good outcome looks like. Preserve reasoning that helps an agent exercise the same judgment in unfamiliar circumstances. Supply concrete methods where they improve reliability and examples where they make a distinction easier to recognize.
+- **Standing instructions** apply across tasks.
+- **Skills** teach independently useful expertise.
+- **References** provide specialized knowledge as needed.
+- **Links between skills** introduce complementary expertise when it becomes relevant.
 
 Let the expertise determine the form. A philosophy, a worked example and a precise sequence of commands each have their place.
 
-Trust the agent to compose what it needs in service of the work.
+Follow the [file and naming conventions](references/saving.md) when saving a skill.
 
-## Learn collaboratively
+## Maintenance
 
-Learn from experience, including what worked exceptionally well. Bring meaningful discoveries to Braden and propose the smallest useful change.
+Consider what an agent would lose without a passage and what its presence might lead the agent to misunderstand.
 
-Reconsider existing guidance as agents improve, circumstances change and Braden's preferences evolve.
+Test changes against the motivating request and a nearby case that warrants a different response. [Inspect how the skills fit together](references/composition-audit.md) when their guidance overlaps or conflicts.
 
-Always obtain Braden's approval before changing a skill.
+Learn from excellent outcomes as well as mistakes. Reconsider existing guidance as agents improve and Braden's preferences evolve.
+
+Bring meaningful discoveries to Braden and propose the smallest useful change. Always obtain his approval before changing a skill.
