@@ -15,7 +15,7 @@ Start with what a future agent would benefit from knowing. [Consider the existin
 
 Give independently useful expertise a discoverable entry point. Keep related guidance together when it serves the same purpose.
 
-Ask what the agent would lose without a skill, a reference or a passage. Let the answer determine what deserves to exist.
+Ask what the agent would lose without a skill, a reference or a passage, and what its presence might lead the agent to misunderstand. Let the answers determine what deserves to exist.
 
 ## Make expertise discoverable
 
