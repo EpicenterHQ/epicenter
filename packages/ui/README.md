@@ -5,10 +5,8 @@ is built from, kept once, so a fix to focus or validation reaches every app.
 Their behaviour is borrowed: native HTML, [bits-ui](https://bits-ui.com) for
 menus, tooltips and choices, and [PaneForge](https://paneforge.com) for panes
 that resize. A small part that [shadcn-svelte](https://shadcn-svelte.com)
-has takes its name, props and `data-slot`, so an agent that knows shadcn
-already knows it. The look is ours, in `controls.css`, and so are the parts a
-screen is arranged from, such as `Field`, `List`, `Reply`, `Panes` and
-`Palette`.
+has follows its names, props, slots and appearance. Epicenter owns screen
+patterns such as Field, List, Reply, Panes and Palette.
 
 | Path | What it is |
 | --- | --- |
@@ -809,23 +807,32 @@ package under the [release rules](../core/README.md#releases).
   `tailwind-variants` became a plain lookup and shadcn's `WithElementRef`
   type helpers plain types, and `tailwind-variants` left every
   `package.json`.
-- **Small parts follow shadcn-svelte; the look and the screen patterns are
-  ours** (2026-12-18). shadcn-svelte serves a developer who wants to own a
-  design system. This package serves many agents building apps inside one,
-  so an agent's first guess should be right. Behaviour is borrowed whole:
-  native HTML, bits-ui, PaneForge. A small part shadcn-svelte has takes its
-  name, props, variant names and `data-slot`: `Button`'s `secondary`,
-  `ghost` and `destructive`, and `ResizablePaneGroup`, `ResizablePane` and
-  `ResizableHandle`. Ours are the look in `controls.css`, the generated
-  palettes, and the parts a screen is arranged from, such as `Field`,
-  `List`, `Reply`, `Panes` and `Palette`. `Tag`, `Shortcut`,
-  `SegmentedControl` and `Disclosure` still carry our names for what shadcn
-  calls Badge, Kbd, ToggleGroup and Collapsible; renaming them is undecided.
-  Parts are still written here, one file each. `shadcn-svelte add` would
-  write shadcn's look and folder layout, or over a part already edited, so
-  `components.json`, which only that tool read, stays gone. Before
-  (2026-12-09), nothing here was kept in step with shadcn and the variant
-  names were our own.
+- **Small parts follow shadcn-svelte, look included. The screen patterns are
+  ours.** Use the Vega registry (huntabyte/shadcn-svelte at bca34ee599),
+  with its style classes expanded as in Whispering at e9343dfeef. Prefer the
+  registry unless it changes the Recordings reference. Start with Button,
+  IconButton, Input, Checkbox, Spinner and the two dialogs. Other primitives
+  still await comparison. Keep commands, shortcuts, pending focus, Field
+  wiring and keyboard ownership in the kit.
+
+  Named exceptions for this tranche
+
+  - Raised Send keeps its 4px lift and stable hit area. IconButton adds an
+    accessible label and tooltip to stock icon sizes. List actions retain
+    an extended target. Pressed choices and row focus belong to the parent
+    pattern. Pending controls stay focusable and ignore activation.
+  - Only irreversible confirmation uses a solid red face. Shade the dark
+    destructive token for white text contrast. Keep confirm focus and return.
+  - Native Dialog keeps the viewport and scrolling safeguards, pinned top,
+    caller-owned dismissal controls and keyboard scope. Avoid motion on
+    mobile Safari. Keep forced-color visibility and reduced-motion handling.
+  - Checkbox can include a caption and description. Keep the label target,
+    indeterminate state and Field ties. Spinner keeps explicit accessible
+    naming. The kit provides stock token defaults and app palette knobs.
+  - Keep the existing screen patterns and their internal layout, including
+    the Reply surface, chip geometry and full-row press target. Migrate
+    remaining primitives independently rather than restyling screens.
+
 - **An app names what a thing is; the shared pieces decide how it looks**
   (2026-12-06). The controls already worked this way, and every
   inconsistency the audits found sat one level up, in lists, loading and
@@ -994,31 +1001,10 @@ package under the [release rules](../core/README.md#releases).
   toast for four seconds with a close button. Centre it above the bottom safe
   area, or below the visible header when a Reply, Bar or keyboard occupies the
   bottom. Keep recovery actions available in the conversation after it fades.
-- **A button is 40 high, and an icon is `IconButton`** (2026-12-08). Every
-  Button is 40 high with 16 either side; there is no size prop. A button
-  that shows one icon is `IconButton`: 40 square, fully round, bare unless
-  it is `primary`. Its `label` is required: it is the button's accessible
-  name and the tooltip a pointer shows on hover, so no icon goes unnamed.
-  It brings its own tooltip provider, so an app adds nothing to use it.
-  In a row's or a list heading's `end` a bare one is drawn 32 across and
-  keeps 40 to press, so a dense row does not grow (2026-12-10).
-  `shortcut`, such as `Esc`, puts the key in the tooltip as a keycap after
-  the label and sets `aria-keyshortcuts` unless the caller set it.
-  Used as a popover's or menu's trigger, the caller's props win over the
-  tooltip's, so the button keeps the popover's `id`, `data-state` and
-  `aria-expanded`; handlers from both still run, the tooltip's first.
-  An `IconButton` existed before and was deleted while unused, because
-  `size="icon"` did the same job; now `size="icon"` is gone, so there is
-  one way to make an icon button and it always has a name. A list `Row`'s
-  button holds a few lines of words, bare, with a corner of 16; `RowButton`,
-  which drew the same for a suggested reply, went when replies became chips
-  (2026-12-09). Refused: the
-  36 `sm` size, which was a second height to reason about beside a 40
-  text box, and keeping `size="row"` on Button, which was the only size
-  that changed alignment, wrapping and corner rather than height. Toggle,
-  SegmentedControl, Select and Switch lost their unused `sm` too (2026-12-09).
-  svelte-check refuses an old variant name or a `size` on a Button, so no
-  test repeats it.
+- **Use stock Button sizes.** Default is 36px, sm is 32px. Use the icon
+  sizes for single icons. Recordings uses small outlined actions. Secondary
+  is filled. Link is for a text action in prose.
+
 - **A tooltip never carries meaning** (2026-12-09). A phone has no hover,
   so words only a tooltip shows are words a phone never shows. A `Button`
   with words has no tooltip; its words are its name. An `IconButton`'s icon
@@ -1030,28 +1016,9 @@ package under the [release rules](../core/README.md#releases).
   and why it is disabled, goes in visible text beside it or in its
   confirmation. Moved here from the ui-design skill, since it is how every
   screen behaves.
-- **A disabled button loses its fill** (2026-12-08). A disabled `default`
-  or `danger` button has no tint and faint words (`--muted-foreground`); a
-  disabled `plain` button has faint words; a disabled `primary` lies flat,
-  with no step and no copy, a faint face and faint words. The rules are in
-  `controls.css`. This reverses the earlier rule that a disabled button
-  only greys its words: with its tint, or its step and copy, kept, a
-  disabled button looked much like one that works.
-  Refused: fading the whole button, which also fades its focus ring and
-  icon into the page.
-- **On is level and filled with the app's colour, thinned; it is never raised** (2026-12-04).
-  A toggle that is on, or a button that is the one chosen of a few,
-  is a flat button filled with 26% of `--primary` over the page (mixed in
-  oklab, so a grey page does not drag the hue round), which is plainly
-  stronger than a tint in every palette; the old `--accent`, since removed, was not (2026-12-06). Refused:
-  showing the chosen one as a raised button, which says press me about the
-  one thing that does nothing when pressed. a home's design-rules test fails on
-  a Button or IconButton that is `primary` beside `aria-pressed` or
-  `data-state` (2026-12-09, after Codex's area chips raised the chosen
-  one). The rule is a test, not a type: a type refusing `primary` with
-  `aria-pressed` also refused a Send that steps between `primary` and
-  `default`. A `danger` button is never on, so the on fill does not spare
-  it.
+- **Stock disabled controls fade.** Pending buttons also retain focus.
+  Selected controls expose their own pressed or checked state.
+
 - **Use links for destinations and SegmentedControl for a choice within a page.**
   `Nav` underlines the current link. A filled segment still means a local choice. The current page
   comes from the caller's route, so a nested page can keep its section lit
