@@ -42,7 +42,7 @@
 	{#snippet detail()}
 		{#if instead}
 			<span class="flex items-center gap-2">
-				{#if busy}<Spinner />{:else}<ToneIcon tone={instead.tone} outline class="size-3.5" />{/if}
+				{#if busy}<Spinner />{:else}<ToneIcon tone={instead.tone} outline class="size-3.5 text-muted-foreground" />{/if}
 				<span class="truncate">{instead.label}</span>
 			</span>
 		{:else}

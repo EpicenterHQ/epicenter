@@ -1263,7 +1263,9 @@ another opportunity to release the wrong build.
   is only as tall as what it holds, so a one-line status row is shorter
   than two lines of words. The shared list gives the icon a
   40px target. A problem's mark is a
-  muted outline: its words already say what is wrong. The open recording is filled, and a ring
+  muted outline: its words already say what is wrong. Day headings use body
+  text and a hairline. Rows share the full border colour and square edges
+  so the table reads continuously. The open recording is filled, and a ring
   shows the row the keys act on. Each day heading ends in that
   column with Delete for the day, always shown, which asks first ("Delete
   4 recordings from Today?"); every confirmation opens with the keys on
