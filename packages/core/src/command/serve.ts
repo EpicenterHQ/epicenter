@@ -658,26 +658,6 @@ function serveApps({
 	};
 }
 
-function serveFiles({
-	folder,
-	render,
-}: {
-	folder: string;
-	render: Program['view'];
-}) {
-	return async (request: Request, { pathname, searchParams }: URL) => {
-		if (request.method !== 'GET' && request.method !== 'HEAD')
-			return methodNotAllowed('GET, HEAD');
-		const name = searchParams.get('view');
-		return (
-			(await showFile(folder, pathname, {
-				view: name === null ? undefined : { name, request },
-				render,
-			})) ?? notFound()
-		);
-	};
-}
-
 /** Build the handlers once per program, sharing one listing with the home UI. */
 function createRoute(
 	program: Program,
@@ -689,9 +669,8 @@ function createRoute(
 	const mcp = createMcp(program, listing.version);
 	const actions = serveActions({ program, listing, listSchedules });
 	const apps = serveApps({ program, folder, listing });
-	const files = serveFiles({ folder, render: program.view });
 
-	return (request: Request, url: URL) => {
+	return async (request: Request, url: URL) => {
 		const { pathname } = url;
 		if (pathname === '/' || pathname === '/mcp') {
 			if (request.method === 'POST') return mcp(request);
@@ -714,8 +693,15 @@ function createRoute(
 		if (program.problem !== undefined) return notFound();
 		if (pathname === '/apps' || pathname.startsWith('/apps/'))
 			return apps(request, url);
-		if (pathname === '/files' || pathname.startsWith('/files/'))
-			return files(request, url);
+		if (pathname === '/files' || pathname.startsWith('/files/')) {
+			if (request.method !== 'GET' && request.method !== 'HEAD')
+				return methodNotAllowed('GET, HEAD');
+			return (
+				(await showFile(folder, pathname, {
+					legacyLink: url.searchParams.has('view'),
+				})) ?? notFound()
+			);
+		}
 		return notFound();
 	};
 }

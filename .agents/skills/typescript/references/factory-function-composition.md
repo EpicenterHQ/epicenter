@@ -151,11 +151,12 @@ internals private and expose read methods before deriving the public type.
 Existing getters
 and upstream protocols remain contracts until an authorized redesign.
 
-Keep explicit contract types for protocol vocabulary, several implementations,
-or an intentionally narrower public API. Check with `satisfies` when callers
-should retain the concrete inferred shape; annotate the exported value with the
-shared contract when callers need the same surface across implementations.
-See [editor experience](editor-experience.md) for this tradeoff and navigation.
+When a caller selects a handle, check the returned objects. Their factories
+can take different inputs. When the caller selects a factory and calls it,
+check that the factories accept the arguments the caller supplies. See
+[`satisfies` at the composition boundary](satisfies-at-the-composition-boundary.md)
+for both cases and [editor experience](editor-experience.md) for when to
+publish a uniform type.
 
 ## Compose operations through the closure
 
