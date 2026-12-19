@@ -284,8 +284,8 @@ const LAUNCHER_MANIFEST = JSON.stringify({
 	start_url: '/apps/',
 	scope: '/apps/',
 	display: 'standalone',
-	background_color: '#fafaf9',
-	theme_color: '#fafaf9',
+	background_color: '#ffffff',
+	theme_color: '#ffffff',
 });
 
 /** One app as the launcher shows it. */
@@ -378,8 +378,8 @@ function launcherPage(tiles: Tile[], agent: string) {
 <title>Epicenter</title>
 <link rel="manifest" href="/apps/manifest.webmanifest">
 <style>
-:root { color-scheme: light dark; --bg: #fafaf9; --fg: #1c1917; --tile: #e7e5e4; }
-@media (prefers-color-scheme: dark) { :root { --bg: #1c1917; --fg: #fafaf9; --tile: #44403c; } }
+:root { color-scheme: light dark; --bg: #fff; --fg: #0a0a0a; --tile: #f5f5f5; }
+@media (prefers-color-scheme: dark) { :root { --bg: #0a0a0a; --fg: #fafafa; --tile: #262626; } }
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100dvh; background: var(--bg); color: var(--fg);
   font: 15px/1.3 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;

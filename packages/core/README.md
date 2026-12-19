@@ -1099,8 +1099,11 @@ a rule here in the same pull request as the code.
   form controls get their spacing and states from `@epicenter/ui/theme.css`.
   Only collection names go into browser storage for favorites. Each tab
   keeps its own directory filters in memory.
-  Rebuild the bundled browser with the same UI as the home. The kit owns
-  empty field outlines and checkbox rims in both light and dark mode.
+  Use Neutral in Home and the script-free launcher so the page, sidebar
+  and controls share a palette as people move between them. The old slate
+  and stone backgrounds gave each screen a different tint. Home strengthens
+  input edges and focus rings for contrast against pages and cards.
+  Rebuild the bundled browser with the same UI as the home.
 - **Core ships the default UI under `/apps/home.ui/`.** A dot rules out
   collisions with app names. Only the package supplies its scripts. Its
   catalog, folder and collection responses stay sandboxed. Collection
