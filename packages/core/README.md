@@ -474,7 +474,6 @@ request at a time and never retries it automatically.
 | `POST /actions/<app>/<action>` | JSON lines: `{"update": ...}` for each update, then `{"answer": {data, error}}` |
 | `GET /apps/` | a launcher: every app with a UI, by its manifest's name and icon |
 | `GET /apps/<app>/<file>` | the app's UI as `epicenter build` last built it, from `.epicenter/ui/<app>/` |
-| `GET /files/<path>?view=<name>` | optional named file view |
 | `GET /files/<path>` | a file in the home as it is, with range requests for video and audio, or a folder's list |
 | `POST /mcp` or `POST /` | MCP, one tool per selected action, named `<app>_<action>` |
 | `GET /actions/` | every app, action, description and input schema, and `startedAt`, when this serve started |
@@ -1131,16 +1130,10 @@ a rule here in the same pull request as the code.
   compute, build or start. A name starting with a dot is hidden, which covers
   `.env`, `.git`, `.epicenter/` and `.tmp/`, and so is `node_modules`;
   `.agents` is shown. The rule holds for the path asked for and for where
-  links lead. A home can pass a single `view` callback to `defineEpicenter`
-  or use `view: views({ article, source })`. For `?view=article`, the
-  helper calls `article({ name, path, file, request })` with the decoded
-  home-relative path, a Blob and the original Request. Return a Response
-  or decline with undefined (400). Serve keeps the body, status and
-  content type, rejects redirects and partial responses, and sets the sandbox
-  and cache headers. Configuring a view reserves the query key on every
-  file. Without a handler the query is ignored. Escape untrusted text and
-  check `file.size` before buffering. Serve disables scripts in views. Relative images stay beside the file. A view is private and
-  uncached. Without a view the file keeps its bytes and range support. A page's scripts run in a
+  links lead. Serve returns the original bytes with range support. Apps
+  render files or generate separate HTML previews. A Markdown URL with
+  the retired `view` parameter returns 410 because a rendered essay could
+  omit private notes present in the original. A page's scripts run in a
   sandbox that gives them no origin, so they cannot read a file, use browser
   storage or call an action. Another site that knows a file's address can load
   a script or style from it, so those hold nothing private.

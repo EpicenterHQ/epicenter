@@ -21,7 +21,7 @@ import { Compile, type Validator } from 'typebox/compile';
 import { extractErrorMessage } from 'wellcrafted/error';
 import { Err, tryAsync, trySync } from 'wellcrafted/result';
 import type { Action } from '../action.js';
-import type { App, Collection, View } from '../epicenter.js';
+import type { App, Collection } from '../epicenter.js';
 import { isUploadField, type ObjectSchema } from '../field.js';
 import { isPlainObject } from '../json.js';
 import { isName, NAME_RULE } from '../name.js';
@@ -80,7 +80,6 @@ type McpTool = {
 
 /** Each address binds one callable and its validated schema for this program's lifetime. */
 export type Program = {
-	view?: View;
 	mcp: ReadonlyMap<string, McpTool>;
 	data?: Record<string, Collection>;
 	apps: Record<
@@ -208,7 +207,6 @@ function register(exported: unknown, home: string): Program {
 		registrations: apps,
 		mcp = [],
 		schedules: declared,
-		view,
 		data,
 	} = isPlainObject(exported) ? exported : {};
 	if (!isPlainObject(apps))
@@ -308,11 +306,6 @@ function register(exported: unknown, home: string): Program {
 		});
 	}
 	const program: Program = { apps: Object.freeze(registered), mcp: tools };
-	if (view !== undefined) {
-		if (typeof view !== 'function')
-			return refused('Expected view to be a function');
-		program.view = view as View;
-	}
 	if (data !== undefined) {
 		if (!isPlainObject(data))
 			return refused('Expected data to name collections');

@@ -9,6 +9,11 @@ tagged `@epicenter/core@<version>` at the commit it was packed from.
 
 **Changes you must make**
 
+The unreleased `view` option, `views()`, `View` and `ViewInput` have been
+removed. Use an app or HTML preview for formatted documents. Replace
+Markdown links containing `?view=` before upgrading. They return 410 to
+avoid exposing notes the old renderer omitted.
+
 Plain `epicenter serve` runs **every declared schedule**. Stop any extra
 servers before upgrading. Remove `--host` from startup, check and build commands.
 Replace entry functions and `Runtime` with a default export of
@@ -37,9 +42,6 @@ call a running home from another computer without a local `epicenter.ts`.
 
 Use `epicenterPaths(import.meta.dir).root` for the private directory and
 `.app(name)` for an app's local state. Resolving a path creates no files.
-
-Homes can supply a `view` callback or `view: views({ article })` for links like
-`/files/notes.md?view=article`. Plain links still serve the original file.
 
 ## 0.4.0 (2026-12-13)
 
