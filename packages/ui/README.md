@@ -834,7 +834,7 @@ package under the [release rules](../core/README.md#releases).
   - Sidebar manages responsive layout, safe areas and focus after navigation.
   - Disclosure keeps native toggle events and mounted content.
   - Forced colours and reduced motion respect system preferences.
-  - With increased contrast, text fields and Select use foreground edges.
+  - With increased contrast, fields, Select and unchecked choices use foreground edges.
     Stock resting edges can fall below 3:1. Keep the existing check.
 
 - **An app names what a thing is; the shared pieces decide how it looks**

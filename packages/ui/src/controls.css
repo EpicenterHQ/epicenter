@@ -1513,7 +1513,10 @@
 	:is(
 		[data-slot="input"],
 		[data-slot="textarea"],
-		[data-slot="select-trigger"]
+		[data-slot="select-trigger"],
+		[data-slot="checkbox"][aria-checked="false"],
+		[data-slot="radio-group-item"][aria-checked="false"],
+		[data-slot="switch"][aria-checked="false"]
 	):not([aria-invalid="true"], :focus-visible) {
 		border-color: var(--foreground);
 	}
