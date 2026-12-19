@@ -12,10 +12,8 @@
 	--control-radius: 12px;
 	--control-weight: 550;
 	--selected: color-mix(in oklab, var(--foreground) 15%, var(--background));
-	--groove-inset: 3px;
 	--toolbar-padding: var(--button-padding);
 	--bar-padding-y: var(--row-padding);
-	--field-padding: calc(var(--row-padding) + 0.125rem);
 	--nav-height: calc(var(--control-height) - 0.25rem);
 	--choice-size: 1.25rem;
 	--choice-extension: 0.5rem;
@@ -103,69 +101,12 @@
 		outline-offset: 2px;
 	}
 
-	.groove-option {
-		padding-block: 2px;
-		transition: background-color 0.12s, color 0.12s;
-		-webkit-tap-highlight-color: transparent;
-	}
-
 	/* An untickable row reserves the same box as a real checkbox. */
 	.choice-box {
 		width: var(--choice-size);
 		height: var(--choice-size);
 		margin: 0.125rem;
 	}
-	/* The option fills the space inside the switcher's inset. */
-	.groove {
-		height: var(--control-height);
-		padding: var(--groove-inset);
-		background: var(--secondary);
-		border-radius: 10px;
-	}
-	.groove-option {
-		height: 100%;
-		min-width: var(--control-height);
-		padding-inline: 11px;
-		border-radius: calc(10px - var(--groove-inset));
-		color: var(--muted-foreground);
-	}
-	@media (hover: hover) {
-		.groove-option:not(:disabled, [data-state="on"]):hover {
-			color: var(--foreground);
-			background: color-mix(in oklch, var(--foreground) 6%, transparent);
-		}
-	}
-	.groove-option[data-state="on"] {
-		background: var(--card);
-		color: var(--foreground);
-		box-shadow: 0 1px 2px #0001, 0 0 0 1px #00000008;
-	}
-	.dark .groove[data-variant="fill"] .groove-option[data-state="on"] {
-		background: color-mix(in oklab, var(--foreground) 22%, var(--background));
-		box-shadow: inset 0 0 0 1px #ffffff1a;
-	}
-	.groove[data-variant="underline"] {
-		padding: 0;
-		border-radius: var(--control-radius);
-		background: transparent;
-		box-shadow: inset 0 -1px var(--border);
-	}
-	.groove[data-variant="underline"] .groove-option {
-		padding-inline: var(--field-padding);
-		border-radius: 0;
-	}
-	.groove[data-variant="underline"] .groove-option[data-state="on"] {
-		background: transparent;
-		box-shadow: inset 0 -3px var(--primary);
-	}
-	.groove-option:focus-visible {
-		outline: 2px solid var(--ring);
-		outline-offset: -2px;
-	}
-	.groove-option:disabled {
-		cursor: not-allowed;
-	}
-
 	/* A label over a group of rows: small, bold and grey, in sentence case, in every app. */
 	.group-label {
 		font-size: 12px;
@@ -1430,7 +1371,7 @@
 		[data-slot="textarea"],
 		[data-slot="radio-group-item"],
 		[data-slot="switch"],
-		.groove {
+		[data-slot="toggle-group"] {
 			border: 2px solid ButtonText !important;
 		}
 		/* Current is a bar down the row's start, so the outline stays the keyboard's place, which is often the
@@ -1446,7 +1387,7 @@
 		}
 		/* Fills vanish here, so what is on carries an outline instead. */
 		[data-slot="button"]:is([aria-pressed="true"], [data-state="on"]),
-		.groove-option[data-state="on"] {
+		[data-slot="toggle-group-item"][data-state="on"] {
 			outline: 2px solid Highlight;
 			outline-offset: -2px;
 		}
@@ -1466,7 +1407,7 @@
 		[data-slot="switch"],
 		[data-slot="switch-thumb"],
 		[data-slot="badge"],
-		.groove-option,
+		[data-slot="toggle-group-item"],
 		.reply-box,
 		.disclosure-arrow {
 			transition: none !important;

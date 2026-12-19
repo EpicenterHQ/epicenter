@@ -1022,8 +1022,7 @@ package under the [release rules](../core/README.md#releases).
   even when the link goes back to a remembered page. Native anchors preserve
   Tab, copying a link and opening in another tab. There is no second selection
   to synchronize with Back.
-- **Group related options on a shared background.** Unified gives one
-  selected value a distinct surface within a 3px inset. Keep label weight
+- **Join local choices with stock Toggle Group outline.** Use zero spacing. Keep label weight
   steady when selection moves. Arrows move focus, Space or Enter chooses.
   Choosing an active segment again can return to a parent list. Reserve
   links for destinations with their own address. Compact density uses the same selected state.
@@ -1038,8 +1037,7 @@ package under the [release rules](../core/README.md#releases).
   and Sidebar breakpoints stay
   the same in both appearances.
 
-  The switcher fills the height left by its inset. Give the options room
-  for their labels as the outer control shrinks. Navigation rows use
+  Navigation rows use
   their own minimum so wrapped text can grow. Table rows share that minimum
   and cap their vertical padding at 6px. Standard rows and choice labels
   use the control height and inset so text and ticks line up with fields.
@@ -1055,9 +1053,7 @@ package under the [release rules](../core/README.md#releases).
   | Row baseline | 40px | 36px |
   | Button and Input | 36px | 36px |
   | Default Button side padding | 10px | 10px |
-  | Field and switcher option side padding | 14px | 12px |
-  | Switcher inset | 3px | 2px |
-  | Switcher option height | 34px | 32px |
+  | SegmentedControl option height | 36px | 36px |
   | Navigation and table minimum height | 36px | 32px |
   | Row side padding | 12px | 10px |
   | Standard row and choice label vertical inset | 8px | 6px |
