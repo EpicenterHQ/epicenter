@@ -7,6 +7,9 @@ are listed first, under **Changes you must make**. Each version is tagged
 
 ## 0.8.0 (unreleased)
 
+- Replace Checkbox `label` and `description` with an enclosing Field's
+  `label` and `hint`. Use `layout="inline"` for a side-by-side choice.
+
 - Adopt Vega Textarea, Select, Switch, RadioGroup and Popover styling.
   Keep default sizes in apps. Stock Input has a known resting contrast cost.
 - Tag takes Badge variants and defaults to primary. Avatar initials are

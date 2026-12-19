@@ -1,6 +1,6 @@
 <!--
 	A label over a control, with an optional `hint` under the label and an `error` under the control. The
-	control inside, an `Input`, `Textarea`, `Select`, `Switch` or `RadioGroup` at any depth, takes its id, `aria-invalid` and
+	control inside, an `Input`, `Textarea`, `Select`, `Checkbox`, `Switch` or `RadioGroup` at any depth, takes its id, `aria-invalid` and
 	`aria-describedby` from here, so a call site writes no ids. `label` is words, or a snippet for words
 	with markup in them. `class` lays the field out.
 -->

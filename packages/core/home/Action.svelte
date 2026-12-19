@@ -57,7 +57,9 @@
 		{@const hint = 'description' in schema && typeof schema.description === 'string' ? schema.description : undefined}
 		<div class="grid gap-2">
 			{#if !required}
-				<Checkbox label={'Include ' + name} bind:checked={input.enabled} />
+				<Field layout="inline" label={'Include ' + name}>
+					<Checkbox bind:checked={input.enabled} />
+				</Field>
 			{/if}
 			{#if input.enabled}
 				{#if Array.isArray(kind)}
