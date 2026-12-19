@@ -5,6 +5,8 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 
 /** Commands */
 export const commands = {
+	homeSnapshot: (options?: InvokeOptions) => typedError<HomeSnapshot | null, string>(__TAURI_INVOKE("home_snapshot", undefined, options)),
+	homeUpdate: (address: string | null, save: HomeSnapshot | null, options?: InvokeOptions) => typedError<HomeSnapshot | null, string>(__TAURI_INVOKE("home_update", { address, save }, options)),
 	/**  The text of `file`, or null when there is none. */
 	textFileRead: (file: TextFile, options?: InvokeOptions) => typedError<string | null, string>(__TAURI_INVOKE("text_file_read", { file }, options)),
 	/**  Replace `file` with `text`, ending in one newline. */
@@ -125,6 +127,12 @@ export type Change = { [key in string]: unknown };
  *  came next.
  */
 export type Ended = "MicrophoneDisconnected" | "MicrophoneAccessOff" | "MicrophoneStopped" | "DiskFull";
+
+export type HomeSnapshot = {
+	home: string,
+	revision: string,
+	text: string,
+};
 
 /**  A recording as it appears in the list. */
 export type Listed = Listed_Serialize | Listed_Deserialize;
