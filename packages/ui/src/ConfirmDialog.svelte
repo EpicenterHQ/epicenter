@@ -37,7 +37,7 @@
 		/>
 		<AlertDialog.Content
 			data-slot="alert-dialog-content"
-			class="data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 bg-popover text-popover-foreground ring-foreground/10 fixed top-1/2 left-1/2 z-50 grid w-[calc(100vw-2rem)] max-w-xs sm:max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl p-6 ring-1 outline-none duration-100"
+			class="data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 bg-popover text-popover-foreground ring-foreground/10 fixed top-1/2 left-1/2 z-50 grid w-[calc(100vw-2rem)] max-w-xs sm:max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto -translate-x-1/2 -translate-y-1/2 gap-6 rounded-xl p-6 ring-1 outline-none duration-100"
 			onOpenAutoFocus={(event) => {
 				// bits-ui would focus the dialog itself, where Enter does nothing. The button is in the page a tick later.
 				event.preventDefault();
