@@ -22,7 +22,7 @@
 
 <Button
 	showShortcut={false}
-	variant="plain"
+	variant="ghost"
 	bind:ref={link}
 	aria-keyshortcuts="Escape"
 	href={typeof back === 'string' ? back : undefined}

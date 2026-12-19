@@ -52,12 +52,12 @@
 			<div class="mt-4 flex flex-wrap justify-end gap-2">
 				<AlertDialog.Cancel>
 					{#snippet child({ props })}
-						<Button {...props} variant="plain" onclick={() => confirmation.current?.answer(false)}>Cancel</Button>
+						<Button {...props} variant="ghost" onclick={() => confirmation.current?.answer(false)}>Cancel</Button>
 					{/snippet}
 				</AlertDialog.Cancel>
 				<AlertDialog.Action>
 					{#snippet child({ props })}
-						<Button {...props} bind:ref={yes} variant="danger" onclick={() => confirmation.current?.answer(true)}>
+						<Button {...props} bind:ref={yes} variant="destructive" onclick={() => confirmation.current?.answer(true)}>
 							{shown?.confirm}
 						</Button>
 					{/snippet}

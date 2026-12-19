@@ -13,14 +13,14 @@
 
 	const VARIANTS = {
 		// The one action that matters most on a screen. Never a destructive one.
-		primary: "key",
+		default: "key",
 		raised: "key raised",
 		// Tinted: the everyday button.
-		default: "flat flat-tint",
+		secondary: "flat flat-tint",
 		// Bare: recedes, such as Cancel, Back or Clear selection.
-		plain: "flat",
+		ghost: "flat",
 		// Pale red with red words: Delete and Remove, and the confirm in their dialog.
-		danger: "flat flat-danger",
+		destructive: "flat flat-danger",
 	};
 
 	/** While pending, the spinner stands in for the button's own icon. */
@@ -90,6 +90,7 @@
 	const href = $derived(command?.href ?? explicitHref);
 	const attributes = $derived({
 		"data-slot": "button",
+		"data-variant": variant,
 		class: cn(BASE, VARIANTS[variant], pending && PENDING, className),
 		"aria-busy": pending || undefined,
 		...restProps,

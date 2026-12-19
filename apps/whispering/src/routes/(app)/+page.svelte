@@ -105,7 +105,7 @@
 				<h2 id="latest" class="flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
 					Latest
 				</h2>
-				<Button variant="plain" class="h-auto px-1 text-xs underline-offset-4 hover:underline" href="/recordings">All recordings</Button>
+				<Button variant="ghost" class="h-auto px-1 text-xs underline-offset-4 hover:underline" href="/recordings">All recordings</Button>
 			</div>
 
 			{#if latest.text && latestShown?.tone !== 'busy'}
@@ -120,9 +120,9 @@
 						<span class="ml-auto"></span>
 						{#if latest.note?.original}
 							{@const original = latest.note.original}
-							<Button variant="plain" onclick={() => copyText(original, 'Original')}><CopyIcon /> Use original</Button>
+							<Button variant="ghost" onclick={() => copyText(original, 'Original')}><CopyIcon /> Use original</Button>
 						{/if}
-						<Button variant="plain" onclick={() => copyText(latest.text)}><CopyIcon /> Copy</Button>
+						<Button variant="ghost" onclick={() => copyText(latest.text)}><CopyIcon /> Copy</Button>
 					</div>
 				</div>
 			{:else}

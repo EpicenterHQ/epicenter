@@ -50,7 +50,7 @@
 	{#if hint}<p id="{id}-hint" class="type-meta">{hint}</p>{/if}
 {/snippet}
 
-<div class={cn('min-w-0', layout === 'inline' ? 'inline-field' : 'grid gap-2', className)}>
+<div data-slot="field" data-layout={layout} class={cn('min-w-0', layout === 'inline' ? 'inline-field' : 'grid gap-2', className)}>
 	{#if layout === 'inline'}
 		<div class="inline-caption">{@render caption()}</div>
 		<div class="inline-control">{@render children()}</div>

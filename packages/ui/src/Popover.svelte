@@ -1,6 +1,6 @@
 <!--
 	A panel that opens beside the button that opens it. `trigger` is what that button shows: a Button in
-	`variant` (plain unless named), laid out by `class`. To open it from something else, such as an
+	`variant` (ghost unless named), laid out by `class`. To open it from something else, such as an
 	IconButton or a Row, pass `button` instead and spread the props it is given onto that element. Any
 	other attribute, such as `aria-label`, `title` or `disabled`, goes on the button. `label` names the
 	panel; `panelClass` lays it out; `inline` keeps it in place instead of at the end of the page, for a
@@ -23,7 +23,7 @@
 		onOpenChange,
 		trigger,
 		button,
-		variant = 'plain',
+		variant = 'ghost',
 		class: className,
 		label,
 		panelClass,

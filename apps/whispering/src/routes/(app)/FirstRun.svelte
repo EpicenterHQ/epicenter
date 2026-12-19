@@ -61,11 +61,11 @@
 			<p class="text-sm text-destructive" role="alert">{error}</p>
 		{/if}
 		<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-			<Button variant="primary" onclick={ondownload}>
+			<Button onclick={ondownload}>
 				<DownloadIcon />
 				{error ? 'Try again' : 'Download'} · {megabytes(sizeBytes)}
 			</Button>
-			<Button variant="plain" class="h-auto p-0 text-muted-foreground underline-offset-4 hover:underline" href={sectionHref('transcription')}>
+			<Button variant="ghost" class="h-auto p-0 text-muted-foreground underline-offset-4 hover:underline" href={sectionHref('transcription')}>
 				Use another model, or a server
 			</Button>
 		</div>

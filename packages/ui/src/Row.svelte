@@ -127,7 +127,7 @@
 	<Button
 		showShortcut={false}
 		bind:ref
-		variant="plain"
+		variant="ghost"
 		class={cn(
 			rowContent,
 			'row-button row-press grid h-auto min-h-(--control-height) justify-start gap-x-(--control-gap) gap-y-0 text-left text-base font-normal whitespace-normal',

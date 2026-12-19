@@ -5,6 +5,26 @@ app change something to keep working raises the middle number; those changes
 are listed first, under **Changes you must make**. Each version is tagged
 `@epicenter/ui@<version>` at the commit it was packed from.
 
+## 0.8.0 (unreleased)
+
+### Changes you must make
+
+- Migrate existing Button calls before upgrading. Give bare buttons and
+  explicit `default` buttons `variant="secondary"` to preserve their tint.
+  Then omit `primary` for the new flat main action. Rename `plain` to
+  `ghost` and `danger` to `destructive`. Keep `raised` for tactile actions.
+  Check props supplied by spreads and expressions too.
+- IconButton and Popover triggers still default to `ghost`. Replace explicit
+  `primary` with `default` on these triggers. Use `secondary` for a tinted Popover.
+- Rename ToggleGroup to SegmentedControl. Use Nav for destinations.
+  Change List variant `nav` to `menu` and remove `narrow="wrap"`.
+  Replace the `quiet.css` import with `product.css`.
+
+### Interaction fixes
+
+- Reply leaves room above Send so the last line remains clickable.
+- Switch thumbs stop sliding when reduced motion is requested.
+
 ## 0.7.0 (2026-12-11)
 
 0.7.0 supersedes 0.6.0 before publication to npm. The changes below include

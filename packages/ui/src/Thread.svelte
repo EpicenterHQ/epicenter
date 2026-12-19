@@ -45,7 +45,7 @@
 	{#if older}
 		<div class="thread-load">
 			<Button
-				variant="plain"
+				variant="ghost"
 				pending={older.busy}
 				onclick={() => {
 					reading.hold();

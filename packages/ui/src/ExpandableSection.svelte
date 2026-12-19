@@ -61,7 +61,7 @@
 <div data-slot="expandable-section" class="expandable" class:unframed={!framed} data-open={open ? '' : undefined} {@attach rememberFocus}>
 	<div class="expandable-head">
 		<svelte:element this={`h${level}`} class="min-w-0 flex-1">
-			<Button variant="plain" class={['expandable-toggle h-auto w-full justify-start gap-3 text-left whitespace-normal', framed ? 'px-4' : 'px-0']}
+			<Button variant="ghost" class={['expandable-toggle h-auto w-full justify-start gap-3 text-left whitespace-normal', framed ? 'px-4' : 'px-0']}
 				bind:ref={trigger} aria-expanded={open} aria-controls={id} onclick={() => open = !open}>
 				<span class="section-title min-w-0 flex-1 [overflow-wrap:anywhere]">
 					<span class="block">{#if typeof title === 'string'}{title}{:else}{@render title()}{/if}</span>

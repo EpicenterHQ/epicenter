@@ -28,6 +28,7 @@
 
 <ToggleGroup.Root
 	type="single"
+	data-slot="segmented-control"
 	data-variant={variant}
 	aria-label={label}
 	bind:value={() => value, (next) => { value = next || value; }}
@@ -35,8 +36,9 @@
 >
 	{#each options as option (option.value)}
 		<ToggleGroup.Item
+			data-slot="segmented-control-item"
 			value={option.value}
-			class="groove-option inline-flex min-w-[calc(var(--control-height)-2*var(--groove-inset))] shrink-0 items-center justify-center gap-(--action-gap) px-(--field-padding) text-sm font-(--control-weight) whitespace-nowrap select-none [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0"
+			class="groove-option inline-flex shrink-0 items-center justify-center gap-(--action-gap) text-sm font-(--control-weight) whitespace-nowrap select-none [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0"
 		>
 			{#if item}{@render item(option)}{:else}{option.label}{/if}
 		</ToggleGroup.Item>

@@ -294,7 +294,7 @@
 	{@render children?.()}
 	{#if more}
 		<li class="list-more">
-			<Button variant="plain" pending={more.busy} onclick={more.onclick}>
+			<Button variant="ghost" pending={more.busy} onclick={more.onclick}>
 				{more.label ?? 'Show more'}
 			</Button>
 		</li>

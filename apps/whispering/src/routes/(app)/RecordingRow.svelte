@@ -88,9 +88,9 @@
 		{#if copy && recording.text && shown?.tone !== 'busy'}
 			{#if recording.note?.original}
 				{@const original = recording.note.original}
-				<Button variant="plain" onclick={() => copyText(original, 'Original')}><CopyIcon /> Use original</Button>
+				<Button variant="ghost" onclick={() => copyText(original, 'Original')}><CopyIcon /> Use original</Button>
 			{/if}
-			<Button variant="plain" onclick={() => copyText(recording.text)}><CopyIcon /> Copy</Button>
+			<Button variant="ghost" onclick={() => copyText(recording.text)}><CopyIcon /> Copy</Button>
 		{/if}
 	</div>
 	<!-- Outside the link, so the fix is its own press; under the text, past the time. -->
@@ -103,7 +103,7 @@
 			{/if}
 			{noted.detail}
 			{#if noted.fix}
-				<Button variant="plain" class="ml-1 h-auto p-0 text-xs underline underline-offset-4" href={noted.fix.href}>{noted.fix.label}</Button>
+				<Button variant="ghost" class="ml-1 h-auto p-0 text-xs underline underline-offset-4" href={noted.fix.href}>{noted.fix.label}</Button>
 			{/if}
 		</p>
 	{/if}

@@ -138,12 +138,12 @@
 	{#snippet top()}
 		<div class="flex items-center gap-2">
 			{#if prompt}
-				<Button variant="plain" onclick={back} aria-label="Back to search">‹ Back</Button>
+				<Button variant="ghost" onclick={back} aria-label="Back to search">‹ Back</Button>
 			{/if}
 			<Input bind:ref={input} type="search" autofocus aria-label={prompt?.label ?? label} placeholder={prompt?.placeholder ?? label} autocomplete="off"
 				bind:value={picker.query} onkeydown={picker.onkeydown} />
 			{#if !prompt}
-				<Button class="touch-manipulation" variant={only ? 'default' : 'plain'} aria-pressed={only} aria-label="Commands only"
+				<Button class="touch-manipulation" variant={only ? 'secondary' : 'ghost'} aria-pressed={only} aria-label="Commands only"
 					title="Commands only (>)" onclick={toggleMode}>&gt;<span class="hidden sm:inline">Commands</span></Button>
 			{/if}
 		</div>

@@ -25,7 +25,7 @@
 		{:else}
 			<LevelMeter level={microphone.level} class="flex-1 text-destructive" />
 		{/if}
-		<Button variant="danger" onclick={() => perform('toggle-recording')}>
+		<Button variant="destructive" onclick={() => perform('toggle-recording')}>
 			<SquareIcon class="fill-current" />
 			Stop
 			<kbd class="font-sans text-xs opacity-70">{dictation.shortcut()}</kbd>

@@ -102,6 +102,6 @@
 		/>
 	</SettingsRow>
 	<SettingsRow label="The folder" description="Plain files you can open, copy and back up.">
-		<Button onclick={reveal}><FolderOpenIcon /> Open the folder</Button>
+		<Button variant="secondary" onclick={reveal}><FolderOpenIcon /> Open the folder</Button>
 	</SettingsRow>
 </SettingsSection>
