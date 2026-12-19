@@ -57,18 +57,8 @@
 
 <header class="border-b">
 	<div class="mx-auto flex max-w-6xl items-center gap-3 px-4 py-4 sm:px-8">
-		<svg
-			width="32"
-			height="30"
-			viewBox="0 0 32 30"
-			fill="none"
-			stroke="currentColor"
-			stroke-width="2.25"
-			aria-hidden="true"
-		>
-			<circle cx="13" cy="15" r="11" /><circle cx="21" cy="15" r="8" />
-		</svg>
-		<h1 class="text-lg font-semibold tracking-tight">Epicenter UI</h1>
+		<span class="app-mark" aria-hidden="true"></span>
+		<h1 class="app-name">Epicenter UI</h1>
 		<span class="text-muted-foreground font-mono text-xs">{__VERSION__}</span>
 		<div class="ms-auto flex items-center gap-3">
 			<span class="hidden font-mono text-xs text-muted-foreground sm:block">product.css</span>
