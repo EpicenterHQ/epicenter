@@ -1,6 +1,6 @@
 ---
 name: typescript
-description: Write idiomatic TypeScript that preserves useful inference, makes APIs clear to callers, and keeps editor navigation close to the source of truth. Use when editing TypeScript, designing function and factory APIs, documenting returned methods, or reviewing types, inference, and editor behavior, including constraints that need to identify an invalid literal in a compiler error.
+description: Write idiomatic TypeScript that preserves useful inference, makes APIs clear to callers, and keeps editor navigation close to the source of truth. Use when editing TypeScript, designing function and factory APIs or shared contracts across implementations, documenting returned methods, or reviewing types, inference, and editor behavior, including constraints that need to identify an invalid literal in a compiler error.
 metadata:
   author: epicenter
   version: '2.0'
@@ -76,6 +76,20 @@ that merely take the same dependencies again. See
 signatures, parameter binding, instance setup, inferred return types, and
 closure-based methods. Read [stateful factory examples](references/factory-patterns.md)
 when repeated state management suggests a separate responsibility.
+
+## `satisfies` at the composition boundary
+
+> Factories own implementation. Consumers own contracts. `satisfies` checks where they meet.
+
+Start with the caller that needs to switch between implementations. Give it
+the smallest contract it uses. Let each factory infer its full return type so
+callers that know the implementation can still use its extra capabilities.
+Extract a shared factory when the implementations share behavior worth reusing.
+
+Sometimes the call site already checks compatibility. Before adding a registry
+or a named contract, ask what mistake it would catch. See
+[`satisfies` at the composition boundary](references/satisfies-at-the-composition-boundary.md)
+for where to check a factory, its result, or a collection of implementations.
 
 ## Go-to-definition awareness
 
