@@ -141,6 +141,8 @@ test('both densities inherit Vega corners and slate token fallbacks', () => {
 test('Select distinguishes keyboard highlight from the checked option', () => {
 	const select = readFileSync(new URL('./Select.svelte', import.meta.url), 'utf8');
 	expect(select).toContain('data-highlighted:bg-accent');
+	expect(select).toContain('data-placeholder={chosen ? undefined');
+	expect(select).not.toContain('bg-popover/');
 	expect(select).toContain('{#if selected}<CheckIcon');
 	expect(controls).not.toContain('[data-slot="select-item"][data-selected]');
 });

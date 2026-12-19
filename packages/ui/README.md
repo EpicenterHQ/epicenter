@@ -804,58 +804,37 @@ package under the [release rules](../core/README.md#releases).
   registry unless it changes the Recordings reference. Keep commands, shortcuts, pending focus, Field
   wiring and keyboard ownership in the kit.
 
-  Named exceptions and known costs
+  Count only visible departures. Try stock variants, sizes and theme tokens
+  first. Keep a departure only if users would notice the loss and it can be
+  confined to the part that needs it.
 
-  - Raised Send keeps its 4px lift and stable hit area. IconButton adds an
-    accessible label and tooltip to stock icon sizes. List actions retain
-    an extended target. Button carries data-size and data-variant for inspection.
-    Commands, labelled shortcuts and pending state share the same button. Pressed choices and row focus belong to the parent
-    pattern. Pending controls stay focusable and ignore activation.
-  - Only irreversible confirmation uses a solid red face. Shade the dark
-    destructive token for white text contrast. Keep confirm focus and return.
-    Match the 16px footer gap in the reference confirmation wrapper.
-    Cap content at the viewport and retain the single confirm() API.
-  - Native Dialog keeps the viewport and scrolling safeguards, pinned top,
-    caller-owned dismissal controls and keyboard scope. Use the native backdrop
-    and focus trap instead of a second portal. Keep the existing desktop
-    transition and avoid clipping long content. Avoid motion on
-    mobile Safari. Keep forced-color visibility and reduced-motion handling.
-  - Input keeps shortcut and Field binding. It stays 36px even in Recordings,
-    where the old app overrode its height. Checkbox can include a caption and description. Keep the label target,
-    indeterminate state and Field ties. Spinner keeps explicit accessible
-    naming. The kit provides stock token defaults and app palette knobs.
-  - The resting stock Input border falls below our previous 3:1 boundary
-    target. Keep the stock edge and keep the check unchanged pending review.
-    A focus ring does not solve resting contrast.
-  - Textarea, Switch, Select and RadioGroup share Field wiring. Select accepts
-    options, an optional leading icon and a truncated value. Its keyboard
-    highlight follows Bits UI separately from the selected check. RadioGroup
-    keeps labelled rows, descriptions and horizontal layout. Popover retains
-    its trigger, inline portal option, collision padding and scroll bounds.
-    These wrappers keep forms and overlay keyboard ownership consistent.
-  - Tag uses Badge variants on a span. Keep the status shorthand so existing
-    rows retain meaning. Plain and danger map to secondary and destructive.
-    Second, success and warning add semantic tints. Avatar keeps lazy private
-    image loading, a name initial and the old small shorthand for sm.
-  - Shortcut formats bindings and hides redundant hints on touch or inside
-    narrow buttons. An explicit label stays visible and accessible when the
-    shortcut itself is the content, as in Whispering's recorder.
-  - Toaster retains one dismissible four-second notice, Undo, safe offsets,
-    placement clear of the keyboard and reply box, and bounded long text.
-    Disclosure uses native details for mounted content and toggle events.
-    Stock Collapsible is unstyled. Keep the summary arrow, outside padding
-    and body spacing as the kit's composition.
-  - Sidebar takes stock colours, 16rem column, 18rem sheet and small panel
-    trigger. The sheet caps at 85vw so there is room to dismiss it. Keep
-    container breakpoints, safe areas, menu Lists, pinned foot, native modal
-    focus and the labelled trigger tooltip. The two-part API deliberately
-    omits floating, inset, icon rail and desktop collapse modes.
-    ResizableHandle keeps an invisible 12px drag strip, 24px on coarse
-    pointers. Forced colours and reduced motion take priority over utility
-    classes. SegmentedControl keeps its grouped fill pending visual review.
-  - Keep the existing screen patterns and their internal layout, including
-    the Reply surface, chip geometry and full-row press target. Migrate
-    remaining primitives independently rather than restyling screens.
+  **Looks different from stock**
+
+  - Only irreversible confirmation uses solid red. A quiet final action
+    understates permanent loss. White text needs a darker face in dark mode.
+  - Only `raised` adds 4px of travel so Send retains tactile feedback.
+  - Select uses opaque `bg-popover`. Chromium at 2× left page text readable
+    behind options even with the registry blur applied to the surface.
+  - Tag's second, success and warning tones preserve colour cues in status
+    labels where Badge has no equivalent. Other tones use stock variants.
+
+  **Added on top of stock**
+
+  - IconButton supplies the accessible name and tooltip.
+  - Commands, shortcuts and pending state preserve keyboard access and focus.
+  - `confirm()` returns a boolean and manages initial and returning focus.
+  - Dialog pins its top, scopes shortcuts and follows the phone keyboard.
+  - Field wires labels, hints and errors, including for Checkbox.
+  - Select and RadioGroup accept options, including real empty-string choices.
+  - Popover keeps inline mounting and viewport bounds.
+  - Wider list and resizer targets make pointer and touch use easier.
+  - Toaster keeps Undo and avoids covering the composer or phone keyboard.
+  - Avatar handles private image loading and name initials.
+  - Sidebar manages responsive layout, safe areas and focus after navigation.
+  - Disclosure keeps native toggle events and mounted content.
+  - Forced colours and reduced motion respect system preferences.
+  - With increased contrast, text fields and Select use foreground edges.
+    Stock resting edges can fall below 3:1. Keep the existing check.
 
 - **An app names what a thing is; the shared pieces decide how it looks**
   (2026-12-06). The controls already worked this way, and every
