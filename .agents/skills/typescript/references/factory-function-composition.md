@@ -1,9 +1,6 @@
 # Factory function composition
 
-Read this when implementing a factory, binding its inputs, or exposing its
-methods and public type.
-
-## The universal factory signature
+## Factory arguments
 
 A factory takes its dependencies first, as a destructured object, followed
 by a configuration object. Name dependencies even when there is only one.
@@ -35,7 +32,7 @@ createBackoff({ maxRetries: 3 });
 createCounter();
 ```
 
-## Bind inputs at construction
+## Factory and method inputs
 
 Destructure dependency and configuration bags in the signature. Keep a domain
 value named when it is being transformed or forwarded as a whole. Body

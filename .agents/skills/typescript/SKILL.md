@@ -68,14 +68,13 @@ skill: [testing](../testing/SKILL.md).
 
 ## Factory function composition
 
-> When you see two functions that share the same first argument, it is usually a sign that the functions want to be grouped. Pass that shared argument into a service or factory function once, then return methods that only take the values that change per call. If the methods need lifecycle or cached state, put that mutable state in the closure between the factory declaration and the returned object.
+Let each factory declare what it uses. A little repetition can make those
+dependencies easier to see. Skip a factory whose only job is to collect
+arguments for another factory.
 
-Implement behavior directly in the returned methods; avoid forwarding to helpers
-that merely take the same dependencies again. See
-[factory function composition](references/factory-function-composition.md) for
-signatures, parameter binding, instance setup, inferred return types, and
-closure-based methods. Read [stateful factory examples](references/factory-patterns.md)
-when repeated state management suggests a separate responsibility.
+Keep the work in the returned methods when they already have what they need.
+See [factory function composition](references/factory-function-composition.md)
+and [stateful factory examples](references/factory-patterns.md).
 
 ## `satisfies` at the composition boundary
 
@@ -112,7 +111,7 @@ For broader public-shape decisions that affect navigation across packages, see
 ## Reference map
 
 - [API review](references/api-review.md) offers optional questions for a design pass.
-- [Factory function composition](references/factory-function-composition.md): dependency and configuration inputs, parameter binding, instance setup, returned methods, and inferred public types.
+- [Factory function composition](references/factory-function-composition.md): dependencies, configuration, returned methods, and inferred public types.
 - [Stateful factory examples](references/factory-patterns.md): deciding whether shared state and repeated work deserve an internal factory.
 - [Editor experience](references/editor-experience.md): inference, explicit contracts, autocomplete, hover, and Go to Definition.
 - [Method documentation and sibling calls](references/method-documentation-and-sibling-calls.md): documentation on returned operations and receiver requirements in existing APIs.

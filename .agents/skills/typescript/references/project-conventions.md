@@ -195,7 +195,7 @@ Detailed examples for the baseline TypeScript rules used across Epicenter.
   function get<K extends string & keyof D>(key: K) { ... }
   ```
 
-- Destructure dependency and configuration bags in the signature. See [parameter binding](factory-function-composition.md#bind-inputs-at-construction) for examples and when the whole input should stay named.
+- See [factory and method inputs](factory-function-composition.md#factory-and-method-inputs) for when to destructure an input or keep it whole.
 
 - **Keep useful return-type inference**: Let TypeScript infer private and inner return types. Annotate a public or recursive API when the annotation defines a real contract, makes the output clearer, or breaks circular inference. TypeScript documents [return-type inference](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#return-type-annotations); choosing which public shape to expose is a project design decision.
 
