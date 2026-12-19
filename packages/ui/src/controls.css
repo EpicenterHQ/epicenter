@@ -1797,18 +1797,18 @@
 }
 
 /* Only irreversible confirmations replace the destructive wash. */
-[data-slot="confirm-content"] [data-variant="destructive"] {
+[data-slot="alert-dialog-content"] [data-variant="destructive"] {
 	--confirm-face: var(--destructive);
 	background: var(--confirm-face);
 	color: white;
 }
-.dark [data-slot="confirm-content"] [data-variant="destructive"] {
+.dark [data-slot="alert-dialog-content"] [data-variant="destructive"] {
 	--confirm-face: color-mix(in srgb, var(--destructive), black 22%);
 }
-[data-slot="confirm-content"] [data-variant="destructive"]:hover {
+[data-slot="alert-dialog-content"] [data-variant="destructive"]:hover {
 	background: color-mix(in srgb, var(--confirm-face), black 8%);
 }
-[data-slot="confirm-content"] [data-variant="destructive"]:active {
+[data-slot="alert-dialog-content"] [data-variant="destructive"]:active {
 	background: color-mix(in srgb, var(--confirm-face), black 16%);
 }
 @media (prefers-reduced-motion: reduce) {
