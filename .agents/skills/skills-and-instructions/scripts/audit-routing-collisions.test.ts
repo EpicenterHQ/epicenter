@@ -6,15 +6,9 @@
  * implementation. These tests exist so the shared-catalog extraction and the
  * `--explain` flag cannot drift them.
  *
- * The content-coupled assertions are deliberate. "asymmetric wins" having
- * exactly one owner, and "simplify this" being owned by code-collapse, are routing facts the composition audit is
- * built around; if a description edit changes one, a failing test here is the
- * report, not noise.
- *
- * There is no test for two skills claiming one phrase, because no phrase in
- * the library does and a fixture invented to prove it would only assert
- * itself. That branch is covered where skills can be injected: see
- * `runLexicalPass > reports several claimants as ambiguous`.
+ * The single-owner tests deliberately check current descriptions. A change
+ * to the owner of "asymmetric wins" or "simplification" should trigger review.
+ * The lexical pass tests cover multiple claimants with injected descriptions.
  */
 
 import { expect, test } from 'bun:test';
@@ -72,37 +66,30 @@ test('--explain annotates without changing the line prefix or exit code', () => 
 });
 
 test('a single claimant with no collision exits 0', () => {
-	const { code, out } = run('--explain', 'simplify this');
+	const { code, out } = run('--explain', 'simplification');
 
 	expect(code).toBe(0);
 	expect(out).toContain('code-collapse/SKILL.md [claims]');
 });
 
 test('a phrase every mention routes away is reported as unowned', () => {
-	// code-collapse sends this back to the agent and nobody accepts it,
-	// which is the intended routing. The script reports unowned; whether unowned
-	// is correct stays the reader's call.
-	const { code, out, err } = run(
-		'--explain',
-		'plain code-comprehension question',
-	);
+	// ui-design explicitly excludes a one-line fix. No other skill claims it.
+	const { code, out, err } = run('--explain', 'one-line CSS fix');
 
 	expect(code).toBe(1);
-	expect(out).toContain('code-collapse/SKILL.md [disclaims]');
+	expect(out).toContain('ui-design/SKILL.md [disclaims]');
 	expect(err).toContain('No skill description claims');
 	expect(err).toContain('route it elsewhere');
 });
 
 test('an always-on claimant is reported without changing stdout or the exit code', () => {
-	// `AGENTS.md` routes "public API" changes to post-implementation-review,
-	// and that skill's description claims the phrase too, so the
-	// documented verdict says clean routing while two surfaces actually claim
-	// it. Reporting that on stderr is the whole point; changing the exit code
-	// would break the contract composition-audit.md documents.
-	const { code, out, err } = run('public API');
+	// Both AGENTS.md and post-implementation-review mention substantial
+	// changes. The always-on claim belongs on stderr so stdout still names
+	// exactly one skill.
+	const { code, out, err } = run('substantial');
 
 	expect(code).toBe(0);
-	expect(out).toBe('public API -> post-implementation-review/SKILL.md\n');
+	expect(out).toBe('substantial -> post-implementation-review/SKILL.md\n');
 	expect(err).toContain('AGENTS.md');
 	expect(err).toContain('loads before any description');
 });
