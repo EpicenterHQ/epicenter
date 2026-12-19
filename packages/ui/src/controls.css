@@ -1421,6 +1421,7 @@
 	.expandable-toggle[aria-expanded="true"] > .disclosure-arrow {
 		transform: rotate(90deg);
 	}
+	/* Accessibility preferences must win over the registry utilities layer. */
 	/* High contrast drops shadows, so every control gets a real edge there. */
 	@media (forced-colors: active) {
 		.key,
@@ -1430,7 +1431,7 @@
 		[data-slot="radio-group-item"],
 		[data-slot="switch"],
 		.groove {
-			border: 2px solid ButtonText;
+			border: 2px solid ButtonText !important;
 		}
 		/* Current is a bar down the row's start, so the outline stays the keyboard's place, which is often the
 		   same row; a ticked row's tick box shows it is ticked. Faint is dotted here. */
@@ -1440,7 +1441,7 @@
 			inset-block: 0;
 			inset-inline-start: 0;
 			width: 4px;
-			background: Highlight;
+			background: Highlight !important;
 			forced-color-adjust: none;
 		}
 		/* Fills vanish here, so what is on carries an outline instead. */
@@ -1450,8 +1451,8 @@
 			outline-offset: -2px;
 		}
 		:is([data-slot="switch"], [data-slot="radio-group-item"])[data-state="checked"] {
-			background: Highlight;
-			color: HighlightText;
+			background: Highlight !important;
+			color: HighlightText !important;
 			forced-color-adjust: none;
 		}
 	}
@@ -1464,15 +1465,16 @@
 		[data-slot="radio-group-item"],
 		[data-slot="switch"],
 		[data-slot="switch-thumb"],
+		[data-slot="badge"],
 		.groove-option,
 		.reply-box,
 		.disclosure-arrow {
-			transition: none;
+			transition: none !important;
 		}
 		/* Menus, popovers, tooltips and dialogs appear without zooming or sliding. */
 		[data-slot$="-content"],
 		[data-slot$="-overlay"] {
-			animation: none;
+			animation: none !important;
 		}
 	}
 }
