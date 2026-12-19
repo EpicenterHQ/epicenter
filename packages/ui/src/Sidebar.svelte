@@ -4,7 +4,7 @@
 	beside it is the children, and is anything: a `Panes`, or an app's own layout. Neither knows the other.
 
 	`nav` is what it holds, usually `List variant="menu"` groups of `Row`s under the app's name; it scrolls. `foot` stays
-	pinned under it. `label` names the region and the button. The column is 13.5rem wide unless
+	pinned under it. `label` names the region and the button. The column is 16rem wide unless
 	`--sidebar-width` says otherwise, and shows once the Sidebar itself is 64rem wide.
 
 	Narrower, it is a modal dialog: the page behind is out of reach, Tab stays inside, and Escape or a tap on
@@ -83,9 +83,9 @@
 </script>
 
 {#snippet content()}
-	<nav class="sidebar-nav" aria-label={label}>
-		<div class="sidebar-scroll">{@render nav(close)}</div>
-		{#if foot}<div class="sidebar-foot">{@render foot()}</div>{/if}
+	<nav data-sidebar="sidebar" data-slot="sidebar-inner" class="sidebar-nav flex h-full flex-col bg-sidebar text-sidebar-foreground" aria-label={label}>
+		<div data-sidebar="content" data-slot="sidebar-content" class="no-scrollbar gap-2 flex min-h-0 flex-1 flex-col overflow-auto group-data-[collapsible=icon]:overflow-hidden p-2 overscroll-contain">{@render nav(close)}</div>
+		{#if foot}<div data-sidebar="footer" data-slot="sidebar-footer" class="gap-2 p-2 flex flex-col">{@render foot()}</div>{/if}
 	</nav>
 {/snippet}
 

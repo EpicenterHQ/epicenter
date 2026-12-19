@@ -9,8 +9,6 @@
 	--button-padding: 1rem;
 	--control-gap: 0.5rem;
 	--row-padding: 0.75rem;
-	--sidebar-padding: 0.625rem;
-	--sidebar-padding-y: 0.875rem;
 	--field-size: var(--text-base);
 	--field-leading: var(--text-base--line-height);
 	--control-radius: 12px;
@@ -1292,33 +1290,16 @@
 	/* Only what it holds scrolls; the foot stays. */
 	.sidebar-nav {
 		flex: none;
-		display: flex;
-		flex-direction: column;
-		width: var(--sidebar-width, 13.5rem);
+		width: var(--sidebar-width, 16rem);
 		min-height: 0;
-		padding: var(--sidebar-padding-y) var(--sidebar-padding);
-		border-inline-end: 1px solid var(--border);
-	}
-	.sidebar-scroll {
-		flex: 1;
-		display: flex;
-		flex-direction: column;
-		min-height: 0;
-		margin-inline: calc(-1 * var(--sidebar-padding));
-		padding-inline: var(--sidebar-padding);
-		overflow-y: auto;
-		overscroll-behavior: contain;
-	}
-	.sidebar-foot {
-		flex: none;
-		padding-top: var(--bar-padding-y);
+		border-inline-end: 1px solid var(--sidebar-border);
 	}
 	/* The sheet slides in from the left over the whole window. It is the dialog's whole box, and keeps clear
 	   of the notch, the home indicator and, with the phone sideways, the left inset. */
 	.sidebar-sheet {
 		position: fixed;
 		inset: 0 auto 0 0;
-		width: min(20rem, 85vw);
+		width: min(18rem, 85vw);
 		max-width: none;
 		height: 100dvh;
 		max-height: none;
@@ -1341,9 +1322,7 @@
 		width: 100%;
 		height: 100%;
 		border-inline-end: 0;
-		padding: calc(var(--sidebar-padding-y) + env(safe-area-inset-top)) var(--sidebar-padding)
-			max(var(--sidebar-padding-y), env(safe-area-inset-bottom))
-			calc(var(--sidebar-padding) + env(safe-area-inset-left));
+		padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
 	}
 	@media (prefers-reduced-motion: no-preference) {
 		.sidebar-sheet {
