@@ -26,9 +26,7 @@
 			"ignoreBinaries": ["dpkg-deb", "minisign"],
 			// Generated from Rust (`src-tauri/src/recordings.rs`): Specta exports a
 			// type as read, as written, and as both, and the app uses the first.
-			"ignore": [
-				"src/lib/bindings.gen.ts"
-			]
+			"ignore": ["src/lib/bindings.gen.ts"]
 		}
 	}
 }

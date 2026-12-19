@@ -112,7 +112,9 @@
 		color: var(--card-foreground);
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
-		box-shadow: 0 1px 3px #0000000d, 0 1px 2px -1px #0000000d;
+		box-shadow:
+			0 1px 3px #0000000d,
+			0 1px 2px -1px #0000000d;
 	}
 }
 @layer base {

@@ -588,9 +588,16 @@ export function createKeyboard(
 			for (const entry of activeEntries()) {
 				if (entry.scope !== topOverlayScope()) continue;
 				const group = compileBindings(entry.getBindings()).chords.get(next);
-				if (group) candidates.set(entry, new Map(
-					Array.from(group, ([key, handler]) => [key, commandIds.get(handler)]),
-				));
+				if (group)
+					candidates.set(
+						entry,
+						new Map(
+							Array.from(group, ([key, handler]) => [
+								key,
+								commandIds.get(handler),
+							]),
+						),
+					);
 				if (entry.opaque) break;
 			}
 			if (!listeners.size) expiry = setTimeout(cancelChord, 1200);
@@ -671,7 +678,10 @@ export function createKeyboard(
 			const compiled = compileBindings(entry.getBindings());
 			const keys = eligible.get(entry);
 			const handler = compiled.chords.get(prefix)?.get(key);
-			if (keys?.has(key) && (!handler || keys.get(key) !== commandIds.get(handler))) {
+			if (
+				keys?.has(key) &&
+				(!handler || keys.get(key) !== commandIds.get(handler))
+			) {
 				event.preventDefault();
 				return;
 			}
@@ -980,7 +990,8 @@ export function createKeyboard(
 				if (entry.opaque) return result;
 			}
 			const doc = getDoc();
-			if (doc?.activeElement?.matches('.row-button, .post-link')) add('Enter', 'Open current item');
+			if (doc?.activeElement?.matches('.row-button, .post-link'))
+				add('Enter', 'Open current item');
 			if (!scope && doc && findScrollContainer(doc.activeElement, doc)) {
 				add('d', 'Down half a page');
 				add('u', 'Up half a page');
