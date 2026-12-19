@@ -1572,37 +1572,6 @@
 		margin-block-start: 4px;
 	}
 
-	/* A small filled label. Its tones are the app's second colour and the three that mean the same everywhere. */
-	.tag {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		height: 22px;
-		padding: 0 9px;
-		border-radius: 9999px;
-		font-size: 0.75rem;
-		font-weight: 600;
-		white-space: nowrap;
-		background: var(--muted);
-		color: var(--muted-foreground);
-	}
-	.tag[data-tone="second"] {
-		background: color-mix(in oklab, var(--second) 14%, var(--background));
-		color: var(--second);
-	}
-	.tag[data-tone="warning"] {
-		background: color-mix(in oklab, var(--warning) 16%, var(--background));
-		color: var(--foreground);
-	}
-	.tag[data-tone="danger"] {
-		background: color-mix(in oklab, var(--destructive) 14%, var(--background));
-		color: var(--destructive);
-	}
-	.tag[data-tone="success"] {
-		background: color-mix(in oklab, var(--success) 18%, var(--background));
-		color: var(--foreground);
-	}
-
 	/* High contrast drops shadows, so every control gets a real edge there. */
 	@media (forced-colors: active) {
 		.key,
