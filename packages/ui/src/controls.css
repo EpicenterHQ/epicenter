@@ -16,7 +16,6 @@
 	--input: color-mix(in oklab, var(--foreground) 48%, var(--background));
 	--control-radius: 12px;
 	--control-weight: 550;
-	--control-fill: var(--secondary);
 	--selected: color-mix(in oklab, var(--foreground) 15%, var(--background));
 	--groove-inset: 3px;
 	--toolbar-padding: var(--button-padding);
@@ -131,7 +130,8 @@
 		border-radius: var(--control-radius);
 	}
 	.flat-tint {
-		background: var(--control-fill);
+		background: var(--well);
+		box-shadow: inset 0 0 0 1px var(--border);
 	}
 	/* Mixed in sRGB, like the raised red: in OKLCH a pale red drifts to beige. */
 	.flat-danger {
