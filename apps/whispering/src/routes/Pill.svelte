@@ -70,7 +70,7 @@
 				<LevelMeter level={microphone.level} class="h-5 flex-1 text-white/80" />
 			{/if}
 		{:else if microphone.kind !== 'idle'}
-			<Spinner class="text-white/70" />
+			<Spinner />
 			<span>{microphone.kind === 'opening' ? 'Starting' : 'Saving'}</span>
 		{:else if shown}
 			<ToneIcon tone={shown.tone} class={shown.tone === 'busy' ? 'text-white/70' : 'size-4'} />

@@ -31,7 +31,7 @@
 			<Shortcut label={dictation.shortcut()} />
 		</Button>
 	{:else}
-		<Spinner class="text-muted-foreground" />
+		<Spinner />
 		<span class="text-muted-foreground">
 			{microphone.kind === 'opening' ? 'Starting the microphone' : 'Saving the recording'}
 		</span>

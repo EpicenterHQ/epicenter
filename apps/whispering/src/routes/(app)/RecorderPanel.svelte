@@ -73,7 +73,7 @@
 				{/if}
 			{:else if busy}
 				<p class="flex items-center gap-2 text-2xl font-semibold">
-					<Spinner class="size-4 text-muted-foreground" />
+					<Spinner />
 					{microphone.kind === 'opening' ? 'Starting the microphone' : 'Saving the recording'}
 				</p>
 			{:else}
@@ -93,7 +93,6 @@
 
 		{#if microphone.kind === 'listening'}
 			<Button variant="outline"
-				class="rounded-full"
 				onclick={() => perform('toggle-recording')}
 			>
 				<SquareIcon class="fill-destructive text-destructive" />
