@@ -1,11 +1,14 @@
 # @epicenter/ui
 
 The buttons, text boxes, tick boxes and other small parts every app's screen
-is built from, kept once. They are Epicenter's own: the look is ours, in
-`controls.css`, and the keyboard and screen-reader behaviour of menus,
-tooltips and choices comes from [bits-ui](https://bits-ui.com). Some began
-as shadcn-svelte's and keep its file layout, but nothing here is kept in step
-with it.
+is built from, kept once, so a fix to focus or validation reaches every app.
+Their behaviour is borrowed: native HTML, [bits-ui](https://bits-ui.com) for
+menus, tooltips and choices, and [PaneForge](https://paneforge.com) for panes
+that resize. A small part that [shadcn-svelte](https://shadcn-svelte.com)
+has takes its name, props and `data-slot`, so an agent that knows shadcn
+already knows it. The look is ours, in `controls.css`, and so are the parts a
+screen is arranged from, such as `Field`, `List`, `Reply`, `Panes` and
+`Palette`.
 
 | Path | What it is |
 | --- | --- |
@@ -25,8 +28,8 @@ with it.
 | `Page` | One thing, opened: `<Page title meta back backLabel facts={[['Budget', '$500']]}>` with a `lede` snippet and the body as children |
 | `Head` | The strip across the top of a pane: `<Head back backLabel title meta about>` with `start`, `end` and `under` snippets. Back in words (`backLabel`, defaulting to `"Back"`) or the menu button, a title with its line under it, buttons at the end, then an optional full-width row such as a search box. A pane has a Head or a Page title, never both |
 | `Bar`, `Reply` | What you do next, under a `Thread` or a `Page`. `<Bar>` holds Buttons, the main one first and the rest in its `end` snippet, or a `<Reply bind:value chips sending onsend label>` with a `tools` snippet |
-| `Panes` | Layout only: `<Panes open={id !== undefined} class="[--panes-side:13.5rem]">` with a `side` snippet for the list and the open thing as children. Side by side when the panes are wide (`>= 48rem`), one at a time when narrow |
-| `Resizer` | A pane's edge you drag: `<Resizer label="Preview width" edge="start" bind:size min max remember="name" />` inside the pane it resizes, which must be positioned and must not scroll itself. `size` is pixels, or undefined for the pane's own default. Arrows move the edge, Home and End go to the limits, Enter or a double click returns to the default, and `remember` keeps the width on this device |
+| `Panes` | Layout only: `<Panes open={id !== undefined} class="[--panes-side:13.5rem]">` with a `side` snippet for the list and the open thing as children. Side by side when the panes are wide (`>= 48rem`), one at a time when narrow. `resize={{ label: 'Notes list width', autoSaveId: 'notes-list' }}` makes the line between them a `ResizableHandle` and the side a share of the width: 40% unless `defaultSize` says otherwise, between 20% and 60% |
+| `ResizablePaneGroup`, `ResizablePane`, `ResizableHandle` | shadcn-svelte's Resizable, on PaneForge: `<ResizablePaneGroup direction="horizontal" autoSaveId="name">` holding `<ResizablePane defaultSize={60} minSize={30}>`s with a `<ResizableHandle aria-label="Preview width" />` between each pair. Sizes are percentages of the group. Drag the handle, or focus it and use the arrows, Home and End; `keyboardResizeBy` sets the step and `withHandle` draws a grip. `autoSaveId` keeps the split on this device, filed under the panes' sizes, so they must be fixed numbers. A pane is clipped, so what scrolls is a child of it. PaneForge only lays panes side by side or stacked: a screen that shows one at a time on a phone, as `Panes` does, hides the handle and one pane in its own CSS |
 | `Sidebar`, `SidebarButton` | The level above a screen: `<Sidebar label="Views and accounts">` with a `nav` snippet for what it holds (`variant="menu"` `List`s), an optional `foot` pinned under it, and whatever is beside it as children: a `Panes`, or an app's own layout. A column when the Sidebar is 64rem wide, `--sidebar-width` across (13.5rem); narrower, a modal sheet that `<SidebarButton />`, put in a `Head`'s `start`, slides over the window |
 | `route` | Where a screen is, from the address's hash: `route.hash` (raw reactive hash), `route.params` (`URLSearchParams` after `?`), `route.segments` (decoded path segments, excluding `?query`), `route.path`, `route.under('t')` for the id in `#/t/<id>`, `route.href(...segments)` for a link (`route.href('t', id)`, `route.href('ideas', name, 'edit')`), `route.go(href)` and `route.replace(href)` (typed as `HashHref` and normalized so a missing `#` can never overwrite `location.pathname`). A press on a `#/` link changes the screen inside the press, so an iPhone raises the keyboard for a box that takes focus as it appears |
 | `Command`, `useCommands`, `Shortcut` | Give a button and a keyboard shortcut the same action and availability. `<Shortcut keys="mod+k" />` displays a key without binding it. |
@@ -133,9 +136,10 @@ common, not required: a screen that does something else, such as a home
 screen with one big button over a short list, arranges the same parts its
 own way.
 
-A component nobody has yet is written here by hand: bits-ui's part for its
-behaviour, or plain HTML where there is none, and its look from
-`controls.css`. shadcn-svelte's version may be read for reference.
+A component nobody has yet starts from shadcn-svelte's: its name, its props,
+its `data-slot` and the library it wraps, or plain HTML where there is none.
+It is written here as one file with its look in `controls.css`, not added
+with shadcn's tool.
 
 ## Releases
 
@@ -206,13 +210,13 @@ package under the [release rules](../core/README.md#releases).
   headings to keep the document outline intact. A standalone Select still needs a name.
   Example: `<Field label="Schedule" layout="inline"><Select options={times} bind:value /></Field>`.
 
-- **Only a resizable pair of panes gets a splitter.** Pass `resize` with a
-  separator label, `minSide`, `minMain` and a `defaultWidth(available)` in
-  pixels. The app can restore `initialWidth` and save changes in `onChange`.
-  Shrinking the window clamps the visible width without saving it. Arrow
-  keys and dragging adjust it, Home and End reach the limits, and Enter
-  or double-click resets it. The splitter disappears with the second pane.
-  Fixed lists keep their CSS width and need no measurement.
+- **Only a resizable pair of panes gets a handle.** Pass `resize` with the
+  handle's label, an `autoSaveId` and, if 40% is wrong, the side's
+  `defaultSize`. `Panes` is then a `ResizablePaneGroup`: the side stays
+  between 20% and 60%, arrows move the handle 2% at a time, and the split is
+  kept on this device. Narrow, the handle and one pane are hidden as before.
+  Fixed lists keep their CSS width. Before (2026-12-13), `Panes` had its own
+  pointer and keyboard code in pixels and the app saved the width itself.
 
 - **Reply keeps progress in the primary button.** A `pendingLabel` names
   the work and blocks submission without dropping focus. A caller with
@@ -796,14 +800,23 @@ package under the [release rules](../core/README.md#releases).
   `tailwind-variants` became a plain lookup and shadcn's `WithElementRef`
   type helpers plain types, and `tailwind-variants` left every
   `package.json`.
-- **Components are written here on bits-ui, not added with the shadcn
-  tool** (2026-12-09). Nothing here looks like shadcn any more: the look,
-  the variant names, the one size and parts such as `List` and `State` are
-  ours, and what remains of shadcn is the file layout. `shadcn-svelte add`
-  would write a component in shadcn's look and names, or over one already
-  edited, so `components.json`, which only that tool read, went. Refused:
-  keeping it for a future `add`, which no commit had used since the folder
-  was made.
+- **Small parts follow shadcn-svelte; the look and the screen patterns are
+  ours** (2026-12-18). shadcn-svelte serves a developer who wants to own a
+  design system. This package serves many agents building apps inside one,
+  so an agent's first guess should be right. Behaviour is borrowed whole:
+  native HTML, bits-ui, PaneForge. A small part shadcn-svelte has takes its
+  name, props, variant names and `data-slot`: `Button`'s `secondary`,
+  `ghost` and `destructive`, and `ResizablePaneGroup`, `ResizablePane` and
+  `ResizableHandle`. Ours are the look in `controls.css`, the generated
+  palettes, and the parts a screen is arranged from, such as `Field`,
+  `List`, `Reply`, `Panes` and `Palette`. `Tag`, `Shortcut`,
+  `SegmentedControl` and `Disclosure` still carry our names for what shadcn
+  calls Badge, Kbd, ToggleGroup and Collapsible; renaming them is undecided.
+  Parts are still written here, one file each. `shadcn-svelte add` would
+  write shadcn's look and folder layout, or over a part already edited, so
+  `components.json`, which only that tool read, stays gone. Before
+  (2026-12-09), nothing here was kept in step with shadcn and the variant
+  names were our own.
 - **An app names what a thing is; the shared pieces decide how it looks**
   (2026-12-06). The controls already worked this way, and every
   inconsistency the audits found sat one level up, in lists, loading and
@@ -1081,16 +1094,18 @@ package under the [release rules](../core/README.md#releases).
   | Standard row and choice label vertical inset | 8px | 6px |
   | Gap between controls | 8px | 6px |
 
-- **A pane's width is one number the caller owns; the handle only changes
-  it** (2026-12-18). `Resizer` binds `size` in pixels and draws nothing but a
-  hit area on the pane's edge. The layout reads the number, so a pane keeps
-  its own default (a reading measure, a clamp, a breakpoint that stacks it)
-  until someone drags, and Enter or a double click hands the width back. It
-  is ARIA's window splitter, a focusable `separator` with its value, and it
-  turns frames off during a drag so an iframe cannot take the pointer.
-  `remember` stores the width per name in `localStorage` and falls back to a
-  width for the visit when storage fails. Refused: PaneForge, which
-  shadcn's Resizable wraps, because it owns the whole layout in percentages
-  and fights panes that stack on a phone; CSS `resize`, which iOS lacks and
-  which puts the grip in a corner; and a handle between the panes, which
-  needs a column of its own in every layout that uses it.
+- **Panes that resize are shadcn-svelte's Resizable, on PaneForge**
+  (2026-12-18). `ResizablePaneGroup`, `ResizablePane` and `ResizableHandle`
+  are shadcn's names and props over PaneForge, which owns the drag, the
+  keys, the separator's ARIA values and the saved split. Sizes are
+  percentages, so a pane grows with its window. PaneForge files a saved
+  split under its panes' `defaultSize`, `minSize` and `maxSize`, so those
+  are fixed numbers: computing them from a measured width loses the split
+  whenever the width changes. It turns pointer events off in the panes
+  during a drag, so an iframe cannot take the pointer. The handle is our
+  look: a 1px line, 12px to press and 24px to a finger. Before, there were
+  two hand-written splitters in pixels, one inside `Panes` (2026-12-13) and
+  `Resizer` (2026-12-18), which refused PaneForge for owning the layout in
+  percentages. Given up with them: a width held in pixels, and Enter or a
+  double click to reset. Refused: CSS `resize`, which iOS lacks and which
+  puts the grip in a corner.

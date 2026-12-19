@@ -1304,33 +1304,6 @@
 		min-width: 0;
 		min-height: 0;
 	}
-	.panes:has(> .panes-divider) { position: relative; }
-	.panes-divider {
-		position: absolute;
-		inset-block: 0;
-		inset-inline-start: calc(var(--panes-side) - 6px);
-		width: 12px;
-		z-index: 2;
-		cursor: col-resize;
-		touch-action: none;
-		user-select: none;
-	}
-	.panes-divider::after {
-		content: '';
-		position: absolute;
-		top: 50%;
-		inset-inline-start: 4px;
-		transform: translateY(-50%);
-		width: 4px;
-		height: 36px;
-		border-radius: 4px;
-		background: color-mix(in oklab, var(--foreground) 32%, transparent);
-	}
-	.panes-divider:is(:hover, :focus-visible, .dragging) {
-		outline: none;
-		background: linear-gradient(var(--primary), var(--primary)) center / 2px 100% no-repeat;
-	}
-	.panes-divider:is(:hover, :focus-visible, .dragging)::after { background: var(--primary); }
 	.panes-side {
 		flex: none;
 		display: flex;
@@ -1339,6 +1312,11 @@
 		min-height: 0;
 		overflow-y: auto;
 		border-inline-end: 1px solid var(--border);
+	}
+	/* A resizable side: the handle is the line, and PaneForge's inline clip must not stop the list scrolling. */
+	.panes-side[data-pane] {
+		overflow: hidden auto !important;
+		border-inline-end: 0;
 	}
 	.panes-main {
 		flex: 1;
@@ -1352,7 +1330,7 @@
 			width: 100%;
 			border-inline-end: 0;
 		}
-		.panes-divider,
+		.panes > .resizable-handle,
 		.panes[data-open] > .panes-side,
 		.panes:not([data-open]) > .panes-main {
 			display: none;
@@ -1365,52 +1343,62 @@
 		}
 	}
 
-	/* Resizer: a pane's edge, 12px to press (24px to a finger), drawn as a line only while hovered, focused or
-	   dragged; the pane's own border is the line the rest of the time. */
-	.resizer {
-		--resizer-hit: 12px;
-		position: absolute;
-		inset-block: 0;
+	/* Resizable: shadcn-svelte's parts on PaneForge. The handle is the 1px line between two panes, 12px wide to
+	   press (24px to a finger), in the app's colour while hovered, focused or dragged. */
+	.resizable-handle {
+		--resizable-hit: 12px;
+		position: relative;
 		z-index: 2;
-		width: var(--resizer-hit);
-		cursor: col-resize;
-		touch-action: none;
-	}
-	@media (pointer: coarse) {
-		.resizer {
-			--resizer-hit: 24px;
-		}
-	}
-	.resizer[data-edge="start"] {
-		inset-inline-start: calc(var(--resizer-hit) / -2);
-	}
-	.resizer[data-edge="end"] {
-		inset-inline-end: calc(var(--resizer-hit) / -2);
-	}
-	.resizer::after {
-		content: "";
-		position: absolute;
-		inset-block: 0;
-		inset-inline-start: calc(50% - 1px);
-		width: 2px;
-		transition: background-color 0.15s;
-	}
-	.resizer:hover::after,
-	.resizer[data-dragging]::after {
-		background: color-mix(in oklab, var(--ring) 60%, transparent);
-	}
-	.resizer:focus-visible {
+		flex: none;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 1px;
+		background: var(--border);
 		outline: none;
 	}
-	.resizer:focus-visible::after {
-		background: var(--ring);
+	.resizable-handle::after {
+		content: '';
+		position: absolute;
+		inset-block: 0;
+		inset-inline: calc(var(--resizable-hit) / -2);
 	}
-	:root[data-resizing] {
-		cursor: col-resize;
-		user-select: none;
+	@media (pointer: coarse) {
+		.resizable-handle {
+			--resizable-hit: 24px;
+		}
 	}
-	:root[data-resizing] iframe {
-		pointer-events: none;
+	.resizable-handle-grip {
+		z-index: 1;
+		flex: none;
+		width: 4px;
+		height: 36px;
+		border-radius: 4px;
+		background: color-mix(in oklab, var(--foreground) 32%, var(--background));
+	}
+	.resizable-handle:is(:focus-visible, [data-active]) {
+		background: var(--primary);
+		box-shadow: 0 0 0 0.5px var(--primary);
+	}
+	.resizable-handle:is(:focus-visible, [data-active]) > .resizable-handle-grip { background: var(--primary); }
+	@media (hover: hover) {
+		.resizable-handle:hover {
+			background: var(--primary);
+			box-shadow: 0 0 0 0.5px var(--primary);
+		}
+		.resizable-handle:hover > .resizable-handle-grip { background: var(--primary); }
+	}
+	.resizable-handle[data-direction="vertical"] {
+		width: auto;
+		height: 1px;
+	}
+	.resizable-handle[data-direction="vertical"]::after {
+		inset-inline: 0;
+		inset-block: calc(var(--resizable-hit) / -2);
+	}
+	.resizable-handle[data-direction="vertical"] > .resizable-handle-grip {
+		width: 36px;
+		height: 4px;
 	}
 
 	/* A Sidebar: the level above a screen, beside whatever the screen is. A column when the Sidebar itself is

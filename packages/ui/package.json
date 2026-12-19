@@ -40,6 +40,7 @@
 		"@lucide/svelte": "catalog:",
 		"bits-ui": "catalog:",
 		"clsx": "^2.1.1",
+		"paneforge": "^1.0.2",
 		"tailwind-merge": "^3.7.3",
 		"tw-animate-css": "^1.3.5"
 	},
