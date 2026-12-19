@@ -1525,3 +1525,10 @@
 		translate: none;
 	}
 }
+
+/* System contrast preference applies even when the field has no focus. */
+@media (prefers-contrast: more) and (forced-colors: none) {
+	:is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]):not([aria-invalid="true"], :focus-visible) {
+		border-color: var(--foreground);
+	}
+}
