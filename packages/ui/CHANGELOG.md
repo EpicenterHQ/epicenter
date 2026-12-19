@@ -19,6 +19,11 @@ are listed first, under **Changes you must make**. Each version is tagged
 - Rename ToggleGroup to SegmentedControl. Use Nav for destinations.
   Change List variant `nav` to `menu`.
   Replace the `quiet.css` import with `product.css`.
+- `product.css` no longer supplies the navy dark colours. An app that wants
+  them states its own `.dark` values, as Whispering and the home browser do.
+- A List draws its keyboard ring only on the row that has focus. A list driven
+  from a search box through `bind:cursor` marks that row with `current`, as
+  Palette does.
 
 ### Added
 
@@ -26,6 +31,8 @@ are listed first, under **Changes you must make**. Each version is tagged
   shadcn-svelte's Resizable, on PaneForge. Sizes are percentages.
 - `Panes` accepts `resize={{ label, autoSaveId, defaultSize? }}` to make the
   line between its panes a `ResizableHandle`.
+- Palette accepts `commandCorner` to show the shortcut of a command a
+  native app owns.
 
 ### Shared controls
 
