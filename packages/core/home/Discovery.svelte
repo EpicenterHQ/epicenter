@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Dialog, IconButton, Input, List, ListLabel, Row, State, createPicker, route } from '@epicenter/ui';
+	import { Dialog, IconButton, Input, List, ListLabel, Row, State, createPicker } from '@epicenter/ui';
 	import { Blocks, Database, FileText, Folder, SquareTerminal, X } from '@lucide/svelte';
 	import { discover, type Link, type Match } from './discovery.js';
 
@@ -30,7 +30,7 @@
 {#snippet result(item: Match)}
 	{@const Icon = icons[item.group]}
 	{@const caption = item.detail ? item.detail + ' · ' + item.address : item.address}
-	<Row href={item.id} value={item.id} current={item.id === route.hash}
+	<Row href={item.id} value={item.id} current={item.id === picker.cursor}
 		detail={caption ?? (item.related ? item.description : undefined)}>
 		{#snippet start()}
 			{#if item.group === 'Apps' && item.icon}<img class="size-7 rounded-lg" alt="" src={item.icon} />
