@@ -61,7 +61,7 @@
 		<h1 class="app-name">Epicenter UI</h1>
 		<span class="text-muted-foreground font-mono text-xs">{__VERSION__}</span>
 		<div class="ms-auto flex items-center gap-3">
-			<span class="hidden font-mono text-xs text-muted-foreground sm:block">product.css</span>
+			<span class="hidden font-mono text-xs text-muted-foreground sm:block">theme.css</span>
 			<IconButton label={dark ? 'Use light mode' : 'Use dark mode'} onclick={() => (dark = !dark)}>
 				{#if dark}<Sun />{:else}<Moon />{/if}
 			</IconButton>

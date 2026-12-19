@@ -39,8 +39,12 @@ are listed first, under **Changes you must make**. Each version is tagged
   `primary` with `default` on these triggers. Use `secondary` for a filled Popover.
 - Rename ToggleGroup to SegmentedControl. Use Nav for destinations.
   Change List variant `nav` to `menu`.
-  Replace the `quiet.css` import with `product.css`.
-- `product.css` no longer supplies the navy dark colours. An app that wants
+- Replace `product.css` or `quiet.css` with `@epicenter/ui/theme.css` once.
+  Use `--row-height` (40px) and `--row-inset` for rows instead of
+  `--control-height` and `--control-inset`. Stock buttons and inputs stay
+  2.25rem. Use `--toolbar-padding` for headers and `--row-padding` for bars.
+  Remove `--button-padding`, `--bar-padding-y` and `--control-radius`.
+- The theme does not supply the navy dark colours. An app that wants
   them states its own `.dark` values, as Whispering and the home browser do.
 - A List draws its keyboard ring only on the row that has focus. A list driven
   from a search box through `bind:cursor` marks that row with `current`, as

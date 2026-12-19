@@ -36,7 +36,7 @@
 	{...fieldAttributes(field, restProps)}
 >
 	{#each options as option (option.value)}
-		<label class="type-body flex min-h-(--control-height) cursor-pointer items-start gap-(--control-gap) py-(--control-inset) [overflow-wrap:anywhere]" title={option.title}>
+		<label class="type-body flex min-h-(--row-height) cursor-pointer items-start gap-(--control-gap) py-(--row-inset) [overflow-wrap:anywhere]" title={option.title}>
 			<RadioGroup.Item
 				value={option.value}
 				data-slot="radio-group-item"

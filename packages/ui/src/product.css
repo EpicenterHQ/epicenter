@@ -1,9 +1,0 @@
-@import "./theme.css";
-
-:root {
-	--control-height: 2.25rem;
-	--button-padding: 0.75rem;
-	--control-gap: 0.375rem;
-	--row-padding: 0.625rem;
-	--control-radius: 10px;
-}

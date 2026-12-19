@@ -1421,9 +1421,8 @@ another opportunity to release the wrong build.
   whenever Settings is; and running it while the section is in view, which
   in a tall window is the same thing.
 - **Whispering builds its screens from the same controls as Home.**
-  Import `@epicenter/ui/product.css` once in `src/app.css`. Product supplies
-  the compact spacing and flat buttons: 36px controls, 14px fields and 10px
-  corners. Whispering owns its palette, the deep navy surfaces included,
+  Import `@epicenter/ui/theme.css` once in `src/app.css`.
+  Whispering owns its palette, the deep navy surfaces included,
   and keeps the shared keyboard focus ring. The microphone light, waveform,
   floating pill and audio player belong to the recorder. The sidebar and
   History use the same `List` and `Row` as Home, so keyboard and focus

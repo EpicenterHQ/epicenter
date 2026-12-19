@@ -119,28 +119,6 @@ const controls = readFileSync(
 	new URL('./controls.css', import.meta.url),
 	'utf8',
 );
-const product = readFileSync(new URL('./product.css', import.meta.url), 'utf8');
-
-test('compact density inherits shared interaction and palette rules', () => {
-	const entry = readFileSync(new URL('./product.css', import.meta.url), 'utf8');
-	expect(entry).toContain('@import "./theme.css"');
-	expect(product).not.toMatch(
-		/--(?:background|input|border|selected|key-step|primary|card|ring):/,
-	);
-	expect(product).not.toMatch(/\.dark|\.key|\.row/);
-	expect(product).toContain('--control-height: 2.25rem');
-	expect(product).not.toMatch(
-		/--(?:field-size|field-leading|sidebar-padding):/,
-	);
-	expect(product).toContain('--control-radius: 10px');
-});
-
-test('both densities inherit Vega corners and slate token fallbacks', () => {
-	expect(controls).toContain('--radius: 0.625rem');
-	expect(controls).toContain('--radius-md: calc(var(--radius) - 2px)');
-	expect(css).toContain('--input: oklch(1 0 0 / 15%)');
-	expect(css).toContain('--primary: oklch(0.208 0.042 265.755)');
-});
 
 test('Select distinguishes keyboard highlight from the checked option', () => {
 	const select = readFileSync(
@@ -155,7 +133,7 @@ test('Select distinguishes keyboard highlight from the checked option', () => {
 });
 
 test('default theme reserves lift for explicit raised controls', () => {
-	expect(controls + product).not.toMatch(
+	expect(controls).not.toMatch(
 		/--(?:key-step|press-depth|press-space|dip|control-weight)\b/,
 	);
 	expect(controls).toMatch(

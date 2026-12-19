@@ -11,11 +11,11 @@ patterns such as Field, List, Reply, Panes and Palette.
 Run `bun run gallery` in `packages/ui` and open `gallery/dist/index.html`.
 Search for a component, try the example, then choose **Svelte** to copy the
 file that runs it. The gallery builds from the public package and
-`product.css`. It works offline and stays outside the npm package.
+`theme.css`. It works offline and stays outside the npm package.
 
 | Path | What it is |
 | --- | --- |
-| `theme.css` and `product.css` | Import one. `theme.css` loads `base.css` and `palette.css`. `product.css` imports that theme and tightens spacing. |
+| `theme.css` | Loads `base.css` and `palette.css` |
 | `base.css` | Tailwind, fonts, shared colours, focus rules and `controls.css` |
 | `palette.css` | Seven page colours calculated from the app's `--hue` and `--tint` in light and dark |
 | `controls.css` | Screen patterns, raised actions and shared state rules, the window an app fills (`app-window`), the mark beside an app's name, the group heading (`group-label`) and a toast's action button |
@@ -25,7 +25,7 @@ file that runs it. The gallery builds from the public package and
 | `index.ts` | The whole of what an app may use, imported as `import { Button, Field, Input } from '@epicenter/ui'`. Each part is one file named for it, such as `Button.svelte`; nothing here is imported by path |
 | `Checkbox`, `RadioGroup`, `Switch` | Things you turn on. `<RadioGroup label="Project" options={…} bind:value />` draws each option as the radio and its words, with an optional `description` under them; `row` sets them side by side. Wrap a Checkbox in Field for a label and hint |
 | `ListHeader` | Tools above a List. Put a checkbox in the optional `start` snippet and search or actions in the body. Use it alone or as the contents of `Head`’s `under` snippet. |
-| `List`, `Row`, `ListLabel` | Things to pick from. `<List label="Notes" variant="default \| grouped \| menu \| table" bind:cursor bind:ticked more={…}>` holds `Row`s and `ListLabel` headings. `variant="grouped"` puts a surface behind each section with a shared action column. `variant="menu"` is a compact secondary list with normal list semantics and lower keyboard priority than the main list (36px in Unified, 32px in Product); `variant="table"` is the 1-line columnar triage list with hairlines. A `Row` has five places: `start`, title (children), `corner`, `detail`, and `end` (handed `{ tabindex }`). `current`, cursor, ticked, unread and `done` are built in. `ticking.ts` is the rule for x, shift-click and Escape |
+| `List`, `Row`, `ListLabel` | Things to pick from. `<List label="Notes" variant="default \| grouped \| menu \| table" bind:cursor bind:ticked more={…}>` holds `Row`s and `ListLabel` headings. `variant="grouped"` puts a surface behind each section with a shared action column. `variant="menu"` is a secondary list with normal list semantics and lower keyboard priority than the main list; `variant="table"` is the 1-line columnar triage list with hairlines. A `Row` has five places: `start`, title (children), `corner`, `detail`, and `end` (handed `{ tabindex }`). `current`, cursor, ticked, unread and `done` are built in. `ticking.ts` is the rule for x, shift-click and Escape |
 | `Thread`, `Message`, `Gist` | Conversations read in chronological order (oldest at top, long prose opens at its start): `<Thread label="Messages" older={…} top={…}>` holds `<Message variant="received \| sent \| prose" who when images status above below>`. `Gist` is the summary line at the top of a thread |
 | `Feed`, `Post` | Top-down feeds separated by hairlines: `<Feed label="Timeline" more={…} bind:cursor>` holds `<Post value who sub when avatar href images above below>`, sharing the roving keyboard cursor (`cursor.svelte.ts`) with `List` |
 | `Page` | One thing, opened: `<Page title meta back backLabel facts={[['Budget', '$500']]}>` with a `lede` snippet and the body as children |
@@ -94,22 +94,14 @@ The app's stylesheet starts with a theme and its own markup:
 The theme brings Tailwind, the fonts and the control look, and tells
 Tailwind to read the package's own files, so the parts' classes are always
 built. `@source "."` adds the app's. Each Home app supplies
-its hue, tint and primaries. For a compact tool like Whispering, replace
-the first line with `@import "@epicenter/ui/product.css";`. All appearances
-accept an app's own palette.
+its hue, tint and primaries.
 
 | Export | What it is |
 | --- | --- |
 | `@epicenter/ui` | Every part and helper, from `dist/index.js` with `dist/index.d.ts` |
-| `@epicenter/ui/theme.css` | Unified, the default appearance |
-| `@epicenter/ui/app.css` | Unified with the app supplying all palette colours |
-| `@epicenter/ui/product.css` | Default styling with compact spacing, type and corners |
+| `@epicenter/ui/theme.css` | Shared layout, controls and generated palette |
+| `@epicenter/ui/app.css` | Shared layout and controls with an app-supplied palette |
 
-The default `theme.css` uses Unified. Stock Button and Input use 8px corners at the default root size.
-Use `raised` for a tactile action such as Send. Compact density uses the same action styles.
-`app.css` omits the palette. Use `product.css` for compact spacing and typography. The app supplies its own palette overrides.
-The old `quiet.css` overlay is removed. Replace both old imports with
-`product.css` and remove any `--input: var(--hollow-edge)` override.
 Use Nav for linked destinations and SegmentedControl for one local choice.
 When upgrading from 0.7.0, change imports and component tags from
 `SegmentedNav` to `Nav` and `ToggleGroup` to `SegmentedControl`. Props,
@@ -170,8 +162,8 @@ so Tailwind scans the shipped components for the parts' classes.
 A workspace consumer uses the same `dist/` exports as an installed package:
 run `bun run --cwd packages/ui build` before starting its dev server or build,
 and rebuild after changing the parts (or run the build with `--watch`).
-Whispering imports `@epicenter/ui/product.css`
-for compact controls and navy surfaces. It uses `Palette` for commands,
+Whispering imports `@epicenter/ui/theme.css` and supplies its own navy surfaces. It uses `Palette` for commands,
+
 `List` for navigation and recordings, and keeps the microphone, waveform
 and floating pill in [Whispering](../../apps/whispering/README.md).
 
@@ -185,8 +177,8 @@ package under the [release rules](../core/README.md#releases).
 - **The kit owns its examples.** A new component needs a working use in
   [the gallery](gallery/examples) and an entry for its screen in
   [the guide](gallery/build.ts). Build against the public exports and
-  `product.css` so the picture and the code change together. Use a real
-  screen for the final check of app colours, density and behaviour.
+  `theme.css` so the picture and the code change together. Use a real
+  screen for the final check of app colours and behaviour.
   Keep local experiments and app styles outside the reference.
 
 - **An app picks among a part’s options and never restyles its insides.**
@@ -249,7 +241,7 @@ package under the [release rules](../core/README.md#releases).
   offset across refreshes. Both yield to focus claimed elsewhere. The app
   decides which row matters and when a new search starts at the top.
 
-- All appearances align toolbar padding with buttons and bar spacing with rows.
+- Align bar spacing with rows.
   Row and header columns reserve the icon or checkbox plus its full click area.
   Keep those dimensions together in `controls.css` so changing an icon cannot
   put its click area across a row boundary.
@@ -269,16 +261,9 @@ package under the [release rules](../core/README.md#releases).
   The app decides what Select all means, including rows still to load.
   Inferring a selection column from a checkbox inside Head tied alignment
   to a particular control and made previews repeat the spacing arithmetic.
-- **Appearances set the dimensions that vary.** Shared gaps live in
-  controls.css. Label insets follow the space left by one line inside
-  the control. Options follow field padding and the select arrow sits
-  a quarter rem closer to the edge. Independent settings for those
-  relationships let the same controls drift apart.
-
-- **Choice labels and standard rows follow control height.** The vertical
-  inset leaves room for one line and a tick in both appearances. A textarea
-  starts at two lines plus those insets. Fixed 40px minima and 8px insets
-  made Product choices taller than their neighbouring fields.
+- **Rows and buttons have separate measurements.** Use `--row-height` for
+  list rows and choice labels. Stock buttons and inputs measure 2.25rem.
+  Align a header icon by its button's padding and border.
 
 - **Escape follows the screen, even when Panes hides Back.** The mounted
   Back action runs below selections, editors and overlays. A hidden button
@@ -291,7 +276,6 @@ package under the [release rules](../core/README.md#releases).
 - **Reply uses only the numbers of present suggestions.** Pass
   `digitPrefix="r "` where a screen already uses digits for navigation.
   Empty suggestions never capture a prefix.
-
 
 - **A two-key sequence remembers eligible registrations and command IDs.**
   Resolve live availability on the second key. A new binding cannot take
@@ -307,7 +291,6 @@ package under the [release rules](../core/README.md#releases).
   collection gets them. Navigation lists wait for focus so a sidebar mounted
   later cannot steal the inbox's keys. Screen-specific movement wins regardless
   of which component mounted first.
-
 
 - **Buttons own pending feedback.** List, Feed and Thread pass the loading
   state of their paging action to Button. A keyboard user can keep focus on
@@ -407,7 +390,7 @@ package under the [release rules](../core/README.md#releases).
   to work in progress while remaining usable. Help and search omit blocked
   commands. IDs and equivalent shortcuts must be unique within a set.
   For a key local to one visible control, `shortcut` suffices. Buttons show
-  hints inline above the compact breakpoint, icons in their tooltips.
+  hints inline on wide screens, icons in their tooltips.
   `Shortcut` and `formatShortcut` use the same parser as key dispatch.
 
 - **The caller finds results. The picker tracks selection by ID.** Pass
@@ -529,7 +512,7 @@ package under the [release rules](../core/README.md#releases).
   relative `@source` still finds them.
   Refused: asking each app to exclude this package from dependency optimization.
 
-- **A screen is dense, quiet and truthful** (2026-12-09). Product screens are
+- **A screen is dense, quiet and truthful** (2026-12-09). Screens are
   operational: they stand out by fitting the work, through hierarchy, words
   and states, not decoration. A screen shows only the activity and status its
   source actually reports, and no control implies a state that cannot happen,
@@ -538,7 +521,7 @@ package under the [release rules](../core/README.md#releases).
   actions, so a button that only fills a draft is not Send. A choice records
   a decision; the server owns what it allows. Refused: decorating a screen so
   it looks designed. These came back from the ui-design skill's retired
-  preflight and Product UI notes.
+  preflight and UI notes.
 
 - **One `route` reads the hash for every app** (2026-12-09, tightened 2026-12-11). Notes, Messages,
   Twitter, Vocab and Zhongwen each kept the hash in their own state, decoded
@@ -761,8 +744,8 @@ package under the [release rules](../core/README.md#releases).
 - **What the apps asked of the blocks once all had moved** (2026-12-09).
   Each was a workaround in one app, and is now the block's, because other
   apps needed the same; a block takes no option that only one screen uses.
-  A sidebar's links use `List variant="menu"` for small text. Unified uses 36px rows
-  with 12px on each side. Product keeps navigation compact at 32px with 10px on each side. `List` handles x and
+  A sidebar uses `List variant="menu"`. `List` handles x and
+
   Escape from anywhere when `ticked` is bound (originally via an exported
   `tickKey` method, retired once `List` joined the keyboard stack directly). A row's
   tick box is named by its title and its detail, so two emails from one
@@ -943,9 +926,7 @@ package under the [release rules](../core/README.md#releases).
   the lift; using the stationary click target for the focus ring, which
   leaves unequal gaps as the face moves; an inner element for the face, which every caller's markup
   would then depend on.
-- **Screen spacing follows density.** The row baseline is 40px in Unified
-  and 36px in Product. Stock Button and Input default to 36px in both. A raised button keeps the same target while
-  its face sits 4px above the baseline.
+
 - **`.app-mark` is the app's sign beside its name** (2026-12-05): a disc in the
   text colour in front of its copy in `--primary`, 24 across. Beside it, the
   app's name is `app-name`, 20 and bold, sized to the mark and the same in
@@ -1042,39 +1023,10 @@ package under the [release rules](../core/README.md#releases).
 - **Join local choices with stock Toggle Group outline.** Use zero spacing and omit `variant`. Keep label weight
   steady when selection moves. Arrows move focus, Space or Enter chooses.
   Choosing an active segment again can return to a parent list. Reserve
-  links for destinations with their own address. Compact density uses the same selected state.
+  links for destinations with their own address.
 - **Text fields keep the same edge throughout editing.** Input, Textarea
   and Select use one border. Empty dates and filled fields need no special
   attributes or placeholder text for styling.
-- **Regular and compact density share one set of state rules.** Components own
-  semantics, keyboard handling and state. `controls.css` handles layout,
-  focus and hit targets. The compact entry imports the default theme and overrides
-  spacing and pattern corners. Stock controls share sizes and typography.
-  Navigation starts a quarter rem below control height. List navigation
-  and Sidebar breakpoints stay
-  the same in both appearances.
-
-  Navigation rows use
-  their own minimum so wrapped text can grow. Table rows share that minimum
-  and cap their vertical padding at 6px. Standard rows and choice labels
-  use the control height and inset so text and ticks line up with fields.
-  Textarea uses the stock 4rem minimum and grows with its content.
-  Use `gap-(--control-gap)` between adjacent controls.
-
-  Product and Unified use Vega corners for stock components.
-  A lighter outline separates controls from the page while the keyboard
-  focus ring keeps its contrast. Navigation stays compact at 32px.
-
-  | At a 16px root | Unified | Product |
-  | --- | ---: | ---: |
-  | Row baseline | 40px | 36px |
-  | Button and Input | 36px | 36px |
-  | Default Button side padding | 10px | 10px |
-  | SegmentedControl option height | 36px | 36px |
-  | Navigation and table minimum height | 36px | 32px |
-  | Row side padding | 12px | 10px |
-  | Standard row and choice label vertical inset | 8px | 6px |
-  | Gap between controls | 8px | 6px |
 
 - **Panes that resize are shadcn-svelte's Resizable, on PaneForge**
   (2026-12-18). `ResizablePaneGroup`, `ResizablePane` and `ResizableHandle`

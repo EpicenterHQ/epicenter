@@ -1096,11 +1096,11 @@ a rule here in the same pull request as the code.
   access. A record or result can contain arbitrary HTML. Display its words
   without interpreting that HTML, and keep the complete structured answer
   available beside any text excerpt.
-- **The home browser uses Product.** The shared sidebar, lists, dialog and
-  form controls get their spacing and states from `@epicenter/ui/product.css`.
+- **The home browser uses the shared theme.** The shared sidebar, lists, dialog and
+  form controls get their spacing and states from `@epicenter/ui/theme.css`.
   Only collection names go into browser storage for favorites. Each tab
   keeps its own directory filters in memory.
-  Rebuild the bundled browser with the same UI as the home. Product owns
+  Rebuild the bundled browser with the same UI as the home. The kit owns
   empty field outlines and checkbox rims in both light and dark mode.
 - **Core ships the default UI under `/apps/home.ui/`.** A dot rules out
   collisions with app names. Only the package supplies its scripts. Its

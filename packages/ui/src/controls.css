@@ -5,15 +5,12 @@
 
 :root {
 	--radius: 0.625rem;
-	--control-height: 2.5rem;
-	--button-padding: 1rem;
+	--row-height: 2.5rem;
 	--control-gap: 0.5rem;
 	--row-padding: 0.75rem;
-	--control-radius: 12px;
 	--selected: color-mix(in oklab, var(--foreground) 15%, var(--background));
-	--toolbar-padding: var(--button-padding);
-	--bar-padding-y: var(--row-padding);
-	--nav-height: calc(var(--control-height) - 0.25rem);
+	--toolbar-padding: 1rem;
+	--nav-height: calc(var(--row-height) - 0.25rem);
 	--choice-size: 1.25rem;
 	--choice-extension: 0.5rem;
 	--list-icon-size: 2rem;
@@ -25,7 +22,7 @@
 	);
 	--action-gap: 0.25rem;
 	--head-padding-y: 0.5rem;
-	--control-inset: max(0px, (var(--control-height) - 1.5rem) / 2);
+	--row-inset: max(0px, (var(--row-height) - 1.5rem) / 2);
 	--nav-padding-y: max(0px, (var(--nav-height) - 1.25rem) / 2);
 }
 
@@ -280,7 +277,7 @@
 	/* A row's button holds lines of words, so its corner is the one of things that hold other things. */
 	.row-button {
 		align-self: stretch;
-		padding-block: var(--control-inset);
+		padding-block: var(--row-inset);
 		border-radius: var(--radius);
 	}
 	.list[data-variant="menu"] > .row > .row-button {
@@ -539,7 +536,7 @@
 		border-bottom: 1px solid var(--border);
 	}
 	.list[data-variant="table"] .row-press {
-		padding-block: min(var(--control-inset), var(--nav-padding-y), 0.375rem);
+		padding-block: min(var(--row-inset), var(--nav-padding-y), 0.375rem);
 		grid-template-columns: minmax(0, var(--list-title, 11rem)) minmax(0, 1fr) auto;
 		grid-template-areas: "title detail corner";
 	}
@@ -940,7 +937,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--control-gap);
-		min-height: calc(var(--control-height) + 2 * var(--head-padding-y));
+		min-height: calc(2.25rem + 2 * var(--head-padding-y));
 		padding-block: calc(var(--head-padding-y) + env(safe-area-inset-top))
 			var(--head-padding-y);
 		border-bottom: 1px solid var(--border);
@@ -962,15 +959,16 @@
 		align-items: center;
 		gap: var(--control-gap);
 		min-width: 0;
-		min-height: var(--control-height);
+		min-height: 2.25rem;
 	}
 	/* Back or the menu button hangs its padding outside the strip's edge, so its icon lines up with the text below. */
 	.head-row > [data-slot="button"]:first-child {
-		margin-inline-start: calc((1rem - var(--control-height)) / 2);
+		margin-inline-start: calc((1rem - 2.25rem) / 2);
 	}
 	.head-back {
 		flex: none;
-		margin-inline-start: calc((1rem - var(--control-height)) / 2);
+		/* Stock text button padding and border. */
+		margin-inline-start: calc(-0.625rem - 1px);
 	}
 	.head-heading {
 		flex: 1;
@@ -1039,12 +1037,12 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--control-gap);
-		padding: var(--bar-padding-y)
+		padding: var(--row-padding)
 			max(var(--toolbar-padding), calc((100% - 720px) / 2));
 		/* What sits under the bar and already keeps clear of the home indicator, such as a phone's tab bar,
 		   sets --safe-bottom to 0px for what it holds, so the room is not kept twice. */
 		padding-bottom: max(
-			var(--bar-padding-y),
+			var(--row-padding),
 			var(--safe-bottom, env(safe-area-inset-bottom))
 		);
 		border-top: 1px solid var(--border);
@@ -1293,7 +1291,7 @@
 	}
 	.destinations a {
 		position: relative;
-		min-height: max(2.75rem, var(--control-height));
+		min-height: 2.75rem;
 		color: var(--muted-foreground);
 		font-weight: 450;
 	}
@@ -1385,8 +1383,8 @@
 		line-height: 1.375rem;
 	}
 	.expandable .expandable-toggle {
-		padding-block: var(--control-inset);
-		min-height: max(2.75rem, var(--control-height));
+		padding-block: 0.5rem;
+		min-height: 2.75rem;
 		border-radius: calc(var(--radius) - 4px);
 	}
 	.expandable-toggle:focus-visible {
