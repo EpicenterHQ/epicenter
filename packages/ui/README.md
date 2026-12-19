@@ -28,7 +28,7 @@ patterns such as Field, List, Reply, Panes and Palette.
 | `Bar`, `Reply` | What you do next, under a `Thread` or a `Page`. `<Bar>` holds Buttons, the main one first and the rest in its `end` snippet, or a `<Reply bind:value chips sending onsend label>` with a `tools` snippet |
 | `Panes` | Layout only: `<Panes open={id !== undefined} class="[--panes-side:13.5rem]">` with a `side` snippet for the list and the open thing as children. Side by side when the panes are wide (`>= 48rem`), one at a time when narrow. `resize={{ label: 'Notes list width', autoSaveId: 'notes-list' }}` makes the line between them a `ResizableHandle` and the side a share of the width: 40% unless `defaultSize` says otherwise, between 20% and 60% |
 | `ResizablePaneGroup`, `ResizablePane`, `ResizableHandle` | shadcn-svelte's Resizable, on PaneForge: `<ResizablePaneGroup direction="horizontal" autoSaveId="name">` holding `<ResizablePane defaultSize={60} minSize={30}>`s with a `<ResizableHandle aria-label="Preview width" />` between each pair. Sizes are percentages of the group. Drag the handle, or focus it and use the arrows, Home and End; `keyboardResizeBy` sets the step and `withHandle` draws a grip. `autoSaveId` keeps the split on this device, filed under the panes' sizes, so they must be fixed numbers. A pane is clipped, so what scrolls is a child of it. PaneForge only lays panes side by side or stacked: a screen that shows one at a time on a phone, as `Panes` does, hides the handle and one pane in its own CSS |
-| `Sidebar`, `SidebarButton` | The level above a screen: `<Sidebar label="Views and accounts">` with a `nav` snippet for what it holds (`variant="menu"` `List`s), an optional `foot` pinned under it, and whatever is beside it as children: a `Panes`, or an app's own layout. A column when the Sidebar is 64rem wide, `--sidebar-width` across (13.5rem); narrower, a modal sheet that `<SidebarButton />`, put in a `Head`'s `start`, slides over the window |
+| `Sidebar`, `SidebarButton` | The level above a screen: `<Sidebar label="Views and accounts">` with a `nav` snippet for what it holds (`variant="menu"` `List`s), an optional `foot` pinned under it, and whatever is beside it as children: a `Panes`, or an app's own layout. A column when the Sidebar is 64rem wide, `--sidebar-width` across (16rem); narrower, a modal sheet that `<SidebarButton />`, put in a `Head`'s `start`, slides over the window |
 | `route` | Where a screen is, from the address's hash: `route.hash` (raw reactive hash), `route.params` (`URLSearchParams` after `?`), `route.segments` (decoded path segments, excluding `?query`), `route.path`, `route.under('t')` for the id in `#/t/<id>`, `route.href(...segments)` for a link (`route.href('t', id)`, `route.href('ideas', name, 'edit')`), `route.go(href)` and `route.replace(href)` (typed as `HashHref` and normalized so a missing `#` can never overwrite `location.pathname`). A press on a `#/` link changes the screen inside the press, so an iPhone raises the keyboard for a box that takes focus as it appears |
 | `Command`, `useCommands`, `Shortcut` | Give a button and a keyboard shortcut the same action and availability. `<Shortcut keys="mod+k" />` displays a key without binding it. |
 | `Palette` | Search destinations and available screen commands together. A leading `>` shows commands only. |
@@ -604,7 +604,9 @@ package under the [release rules](../core/README.md#releases).
   state, left or right and variants, which nothing needs; and a swipe from
   the left edge, which on an iPhone already means Back.
 - **A problem's weight follows its place** (2026-12-10, replacing "a warning
-  is a line, not a tinted box" of 2026-12-09). Beside content, such as a
+  is a line, not a tinted box" of 2026-12-09). A ListLabel end action
+  starts quiet and returns to full strength on hover or focus. Row actions
+  keep their normal emphasis. Beside content, such as a
   list's warning over its rows, a problem is a line: `State kind="warning"`
   pairs muted text with one 8px amber dot beside the first line and
   announces it politely. A pane centres the dot above the text. Adjacent
@@ -801,12 +803,10 @@ package under the [release rules](../core/README.md#releases).
 - **Small parts follow shadcn-svelte, look included. The screen patterns are
   ours.** Use the Vega registry (huntabyte/shadcn-svelte at bca34ee599),
   with its style classes expanded as in Whispering at e9343dfeef. Prefer the
-  registry unless it changes the Recordings reference. Start with Button,
-  IconButton, Input, Checkbox, Spinner and the two dialogs. Other primitives
-  still await comparison. Keep commands, shortcuts, pending focus, Field
+  registry unless it changes the Recordings reference. Keep commands, shortcuts, pending focus, Field
   wiring and keyboard ownership in the kit.
 
-  Named exceptions for this tranche
+  Named exceptions and known costs
 
   - Raised Send keeps its 4px lift and stable hit area. IconButton adds an
     accessible label and tooltip to stock icon sizes. List actions retain
@@ -826,6 +826,35 @@ package under the [release rules](../core/README.md#releases).
     where the old app overrode its height. Checkbox can include a caption and description. Keep the label target,
     indeterminate state and Field ties. Spinner keeps explicit accessible
     naming. The kit provides stock token defaults and app palette knobs.
+  - The resting stock Input border falls below our previous 3:1 boundary
+    target. Keep the stock edge and keep the check unchanged pending review.
+    A focus ring does not solve resting contrast.
+  - Textarea, Switch, Select and RadioGroup share Field wiring. Select accepts
+    options, an optional leading icon and a truncated value. Its keyboard
+    highlight follows Bits UI separately from the selected check. RadioGroup
+    keeps labelled rows, descriptions and horizontal layout. Popover retains
+    its trigger, inline portal option, collision padding and scroll bounds.
+    These wrappers keep forms and overlay keyboard ownership consistent.
+  - Tag uses Badge variants on a span. Keep the status shorthand so existing
+    rows retain meaning. Plain and danger map to secondary and destructive.
+    Second, success and warning add semantic tints. Avatar keeps lazy private
+    image loading, a name initial and the old small shorthand for sm.
+  - Shortcut formats bindings and hides redundant hints on touch or inside
+    narrow buttons. An explicit label stays visible and accessible when the
+    shortcut itself is the content, as in Whispering's recorder.
+  - Toaster retains one dismissible four-second notice, Undo, safe offsets,
+    placement clear of the keyboard and reply box, and bounded long text.
+    Disclosure uses native details for mounted content and toggle events.
+    Stock Collapsible is unstyled. Keep the summary arrow, outside padding
+    and body spacing as the kit's composition.
+  - Sidebar takes stock colours, 16rem column, 18rem sheet and small panel
+    trigger. The sheet caps at 85vw so there is room to dismiss it. Keep
+    container breakpoints, safe areas, menu Lists, pinned foot, native modal
+    focus and the labelled trigger tooltip. The two-part API deliberately
+    omits floating, inset, icon rail and desktop collapse modes.
+    ResizableHandle keeps an invisible 12px drag strip, 24px on coarse
+    pointers. Forced colours and reduced motion take priority over utility
+    classes. SegmentedControl keeps its grouped fill pending visual review.
   - Keep the existing screen patterns and their internal layout, including
     the Reply surface, chip geometry and full-row press target. Migrate
     remaining primitives independently rather than restyling screens.
@@ -929,17 +958,10 @@ package under the [release rules](../core/README.md#releases).
   every app; it is not a page title. An app has no
   coloured bar. Refused: a gradient bar per app, which spent a strip of every
   screen on a name.
-- **One keycap, and a failure is red** (2026-12-06). `base.css` draws every
-  `<kbd>` once, in the colour of what holds it, so a key inside a raised or
-  bare button is never greyed; an app adds only spacing or hides it. A keycap
-  hides where nothing can hover (`hover: none`), since it means something
-  only where there is a keyboard; words that explain keys, such as Mail's
-  shortcut hints, are the app's to hide whole. Every placeholder is muted,
-  once, in `base.css`, a plain `<textarea>` included. Refused: hiding keycaps
-  by pane width, which hid them on a narrow laptop window and showed them on
-  an iPad.
-  Before, there were four keycap looks and Messages greyed the E inside its
-  Archive button. A message with `role="alert"` is in `--destructive`, set once in
+- **One keycap, and a failure is red** (updated 2026-12-18). Render
+  shortcuts with the stock Kbd face. Hide redundant hints on touch and
+  inside buttons below 30rem. Keep essential shortcut values readable.
+  A message with `role="alert"` is in `--destructive`, set once in
   `app.css`, and a button offered inside it keeps its own colour; a wait or
   an empty result stays muted, so a failure never reads as help. The
   Filled labels (badges, chips) are fully round, like everything filled.
@@ -1034,15 +1056,9 @@ package under the [release rules](../core/README.md#releases).
 - **Regular and compact density share one set of state rules.** Components own
   semantics, keyboard handling and state. `controls.css` handles layout,
   focus and hit targets. The compact entry imports the default theme and overrides
-  spacing, type and corner sizes. Navigation starts a quarter rem below
-  control height. Field padding exceeds row padding by an eighth
-  rem so changing the root gutter preserves their inset difference.
-  Deriving these defaults keeps the two appearances from drifting while
-  allowing an explicit override of any one measurement.
-  Keep the button face and row colours
-  local so they can read the nearest primary and grouped card surface.
-  Fields use a local border colour
-  for hover and validation. List navigation and Sidebar breakpoints stay
+  spacing and pattern corners. Stock controls share sizes and typography.
+  Navigation starts a quarter rem below control height. List navigation
+  and Sidebar breakpoints stay
   the same in both appearances.
 
   The switcher fills the height left by its inset. Give the options room
@@ -1050,7 +1066,7 @@ package under the [release rules](../core/README.md#releases).
   their own minimum so wrapped text can grow. Table rows share that minimum
   and cap their vertical padding at 6px. Standard rows and choice labels
   use the control height and inset so text and ticks line up with fields.
-  A textarea starts at two lines plus those same insets.
+  Textarea uses the stock 4rem minimum and grows with its content.
   Use `gap-(--control-gap)` between adjacent controls.
 
   Product and Unified use Vega corners for stock components.
@@ -1078,8 +1094,8 @@ package under the [release rules](../core/README.md#releases).
   split under its panes' `defaultSize`, `minSize` and `maxSize`, so those
   are fixed numbers: computing them from a measured width loses the split
   whenever the width changes. It turns pointer events off in the panes
-  during a drag, so an iframe cannot take the pointer. The handle is our
-  look: a 1px line, 12px to press and 24px to a finger. Before, there were
+  during a drag, so an iframe cannot take the pointer. The stock handle
+  keeps a 1px line, 12px to press and 24px to a finger. Before, there were
   two hand-written splitters in pixels, one inside `Panes` (2026-12-13) and
   `Resizer` (2026-12-18), which refused PaneForge for owning the layout in
   percentages. Given up with them: a width held in pixels, and Enter or a

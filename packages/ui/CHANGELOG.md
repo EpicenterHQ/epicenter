@@ -7,6 +7,18 @@ are listed first, under **Changes you must make**. Each version is tagged
 
 ## 0.8.0 (unreleased)
 
+- Adopt Vega Textarea, Select, Switch, RadioGroup and Popover styling.
+  Keep default sizes in apps. Stock Input has a known resting contrast cost.
+- Tag takes Badge variants and defaults to primary. Avatar initials are
+  neutral. Shortcut uses Kbd and accepts a preformatted label. Toaster uses
+  neutral Sonner surfaces. Disclosure keeps native details with Collapsible slots.
+- Sidebar uses stock surfaces, a 16rem column, an 18rem mobile sheet and
+  a small panel trigger. ResizableHandle keeps its larger drag target.
+  ListLabel actions dim until hover or focus. Row actions are unchanged.
+- Remove the old field and sidebar metrics, well colours and internal
+  styling hooks. Use part options in place of descendant selectors.
+
+
 ### Changes you must make
 
 - Migrate existing Button calls before upgrading. Give bare buttons and
