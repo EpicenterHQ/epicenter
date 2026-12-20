@@ -1,47 +1,19 @@
 # Factory function composition
 
-## Factory arguments
-
-A factory takes its dependencies first, as a destructured object, followed
-by a configuration object. Name dependencies even when there is only one.
-
-```typescript
-const service = createService({ client }, { retries: 3 });
-```
-
-Dependencies are the resources the factory works with. Configuration
-controls the behavior of the object it creates. Inputs for individual
-operations belong on its returned methods.
-
-```typescript
-service.search({ text: 'hello' }); // Input for this operation.
-```
-
-Omit any argument the factory does not need. With no dependencies,
-configuration becomes the first argument. With neither dependencies nor
-configuration, the factory takes no arguments.
-
-```typescript
-// Dependencies only.
-createService({ client });
-
-// Configuration only.
-createBackoff({ maxRetries: 3 });
-
-// Neither.
-createCounter();
-```
-
 ## Factory and method inputs
 
-Destructure dependency and configuration bags in the signature. Keep a domain
-value named when it is being transformed or forwarded as a whole. Body
-destructuring can be useful when setup validates or normalizes the whole
-object, or needs to inspect whether a property was supplied.
+What stays the same across calls? A mailbox can keep its connection while
+each search supplies its own text. Several dependencies can be easier to
+recognize by name.
 
-Keep resource configuration where the resource is created. The next factory
-receives the working resource and its own configuration. Per-call inputs
-belong on the returned operations.
+```typescript
+const mailbox = connectMailbox(connection);
+const search = createSearch({ mailbox, index, rank });
+await search.find({ text: 'hello' });
+```
+
+Keep resource configuration where the resource is created. A caller that
+already has a connection can pass it along without knowing how to open it.
 
 This complete in-memory example captures one map and one search default:
 
@@ -79,23 +51,11 @@ The factory already has the map. Its methods use it directly. Avoid moving
 their bodies into helpers that require the same dependencies passed again.
 Extract a function when it names useful shared work or an independently
 useful operation. Pure data transformations can remain standalone functions.
-A useful function-valued dependency can stay a function:
-`createSession({ signOut })` does not require a larger account object.
 
-## The canonical internal shape
+## Sharing a private operation
 
-A factory initializes an instance, defines any internal functions it needs,
-and returns its public API. Instance setup includes values computed during
-construction and state retained between calls. Declare internal functions
-as `const` arrow functions. Expose them through property shorthand when
-they are public, and keep self-contained public methods inline.
-
-Follow that reading order where practical, keeping related declarations
-together and initializing dependencies before they are used. Omit any part
-the factory does not need, and return the public API last.
-
-Mutable state includes objects whose contents change, such as a `Map`,
-even when their bindings use `const`.
+Both methods below update the same count. Returning `increment` lets a
+caller use the same operation as `incrementTwice`.
 
 ```typescript
 function createCounter({ initial = 0, step = 1 } = {}) {
@@ -122,18 +82,20 @@ function createCounter({ initial = 0, step = 1 } = {}) {
 }
 ```
 
-An internal function can stay private or become public through property
-shorthand, as `increment` does here. The return object decides whether
-callers can reach it. The comments label the three parts for illustration;
-ordinary factories do not need section labels.
+The two methods still share `count` when passed separately as callbacks.
+
+```typescript
+const { value, incrementTwice } = createCounter({ step: 2 });
+incrementTwice(); // 4
+value(); // 4
+```
 
 ## Derive public types from the return object
 
 When an exported type is exactly the handle returned by one factory, derive
-it from the implementation. Put the output alias immediately after the factory,
-as the mailbox example does. Keep input, domain, and shared contract types above
-it. TypeScript's [ReturnType and Awaited utilities](https://www.typescriptlang.org/docs/handbook/utility-types.html)
-supply the derivation; this placement is our navigation convention.
+it from the implementation. The mailbox example uses `ReturnType`.
+TypeScript's [utility types](https://www.typescriptlang.org/docs/handbook/utility-types.html)
+also cover generic and asynchronous factories.
 
 | Factory shape | Output type |
 | --- | --- |
@@ -145,8 +107,7 @@ supply the derivation; this placement is our navigation convention.
 If the public type is a nested slice of a result, use a focused inference
 helper rather than forcing the whole return shape into that name. Keep writable
 internals private and expose read methods before deriving the public type.
-Existing getters
-and upstream protocols remain contracts until an authorized redesign.
+Existing getters and upstream protocols remain contracts until an authorized redesign.
 
 When a caller selects a handle, check the returned objects. Their factories
 can take different inputs. When the caller selects a factory and calls it,
@@ -154,22 +115,6 @@ check that the factories accept the arguments the caller supplies. See
 [`satisfies` at the composition boundary](satisfies-at-the-composition-boundary.md)
 for both cases and [editor experience](editor-experience.md) for when to
 publish a uniform type.
-
-## Compose operations through the closure
-
-Declare internal operations as `const` arrow functions and call them by name.
-Keep public methods inline when they can express their operation directly.
-Return named operations by shorthand when they are public too.
-
-New factory methods should work without `this`, so callers can destructure
-them or pass them as callbacks. Extracting the counter's methods preserves
-their shared state:
-
-```typescript
-const { value, incrementTwice } = createCounter({ step: 2 });
-incrementTwice(); // 4
-value(); // 4
-```
 
 Read [method documentation and sibling calls](method-documentation-and-sibling-calls.md)
 for JSDoc behavior and receiver requirements in existing APIs. Read

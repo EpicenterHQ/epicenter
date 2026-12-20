@@ -4,10 +4,8 @@ Detailed examples for the baseline TypeScript rules used across Epicenter.
 
 ## Core Rules
 
-- **Do not add a type until you have tried to derive or import it**: New named
-  types are guilty until proven useful. Before declaring a type, check whether
-  the shape already exists in an external library, a typebox schema, a
-  factory return value, a runtime constant, or a function signature.
+- **Find the owner of a type.** A schema or function can already describe
+  the shape a consumer needs.
 
   ```typescript
   // Good: imported from the owner package
@@ -20,10 +18,6 @@ Detailed examples for the baseline TypeScript rules used across Epicenter.
   // Good: derived from a function or factory
   type TokenOptions = Parameters<typeof verifyAccessToken>[1];
   export type AuthClient = ReturnType<typeof createAuthClient>;
-
-  // Bad: hand-written copy of a shape owned elsewhere
-  type OAuthPayload = { sub?: unknown };
-  type AuthClient = { signOut(): Promise<void> };
   ```
 
   Keep explicit named types when they are the real contract: public package API,
@@ -32,35 +26,8 @@ Detailed examples for the baseline TypeScript rules used across Epicenter.
   implementation should be checked against a contract while keeping inference
   pointed at the concrete value.
 
-- **Local shape copies are boundary smells**: A local type that exists only to
-  imitate an upstream value should be suspicious before it becomes normal. The
-  common tells are names ending in `Like`, casts to local `Like` types,
-  `as Record<string, unknown>` inside already-typed internal code,
-  `Pick<T, 'singleMethod'>` dependency seams, test-only
-  `Parameters<typeof fn>[n]` gymnastics, and production casts whose only job is
-  to make a test fake compile.
-
-  ```typescript
-  // Bad: local copy of a dependency shape
-  type AuthClientLike = {
-    signOut(): Promise<void>;
-  };
-
-  // Good: name the caller's actual capability
-  type SignOut = () => Promise<void>;
-  ```
-
-  Prefer the owning runtime type, schema, factory return type, function
-  signature, or a caller-owned capability function. Keep incomplete fake objects
-  in tests, checked with `satisfies` when useful, instead of widening
-  production code to accommodate them.
-
-- **Compose types upward from a named base**: When you author a type, reach for
-  a base you can name and grow with `Base & Extra`, not a wider type you carve
-  with `Omit<Base, 'k'> & { k: U }`. An `Omit<...> &` in your own type is the
-  structural-typing form of overriding an inherited field: it is the tell that a
-  smaller base wants a name. Repeating that carve across sibling types is
-  copy-paste override.
+- **Compose types upward.** When several types you own subtract and replace the
+  same field, a shared base can describe what stays the same.
 
   ```typescript
   // Bad: the same retype is subtracted and re-added in both types.
@@ -83,23 +50,17 @@ Detailed examples for the baseline TypeScript rules used across Epicenter.
   };
   ```
 
-  Both shapes extend the owned base. The richer connected shape extends
-  Connected, so changing its table type happens in one place. When a shape
-  needs a different field, reconsider the base rather than repeating an
-  Omit-and-replace expression.
+  `ConnectedWithInfra` extends `Connected`, so changing its table type
+  happens in one place.
 
-  The same instinct narrows, not just extends. To expose a smaller surface (a
-  read-only view of a writable record, a builder you may call only once), return
-  the base type that never had the extra member, so dropping it is a type fact
-  rather than a runtime hope. Return the base, never `Omit<Self, 'member'>`.
+  A smaller base can also describe the operations left after a one-time step.
 
   ```typescript
   // Bad: the method returns its own type, so it chains forever and a second
   // call silently overwrites the first.
   type Builder = { step(x: Input): Builder };
 
-  // Good: the method returns the base, which never had it. The capability is
-  // spent after one call, so a second call is a compile error.
+  // The returned value has no step method. The original builder still does.
   type Base = { /* ...everything except step */ };
   type Builder = Base & { step(x: Input): Base };
 
@@ -107,27 +68,6 @@ Detailed examples for the baseline TypeScript rules used across Epicenter.
   builder.step(a);          // ok
   builder.step(a).step(b);  // compile error: step is gone after the first call
   ```
-
-- Always use `type` instead of `interface` in TypeScript.
-- **`readonly` only for arrays and maps**: Never use `readonly` on primitive properties or object properties. The modifier is shallow and provides little protection for non-collection types. Use it only where mutation is a realistic footgun:
-
-  ```typescript
-  // Good - readonly only on the array
-  type Config = {
-	version: number;
-	vendor: string;
-	items: readonly string[];
-  };
-
-  // Bad - readonly everywhere is noise
-  type Config = {
-	readonly version: number;
-	readonly vendor: string;
-	readonly items: readonly string[];
-  };
-  ```
-
-  Exception: Match upstream library types exactly (e.g., standard-schema interfaces).
 
 - **Acronyms in camelCase**: Treat acronyms as single words, capitalizing only the first letter:
 
@@ -149,53 +89,14 @@ Detailed examples for the baseline TypeScript rules used across Epicenter.
 
   Exception: Match existing platform APIs (e.g., `XMLHttpRequest`).
 
-- TypeScript 5.5+ automatically infers type predicates in `.filter()` callbacks. Don't add manual type assertions:
+- TypeScript can infer the narrowed type in
+  `items.filter((x) => x !== undefined)`.
 
-  ```typescript
-  // Good - TypeScript infers the narrowed type automatically
-  const filtered = items.filter((x) => x !== undefined);
+- Match the package's relative import extensions. Exporting a symbol at
+  its declaration gives callers one path to its definition. A package
+  entry point can re-export the public API.
 
-  // Bad - unnecessary type predicate
-  const filtered = items.filter(
-	(x): x is NonNullable<typeof x> => x !== undefined,
-  );
-  ```
-
-- **Give relative imports an explicit extension, and match the package**: For example, `packages/core` re-exports `defineEpicenter` from `./epicenter.ts`, while Whispering's `components/ui/button/index.ts` re-exports `Button` from `./button.svelte`. TypeScript resolves the latter to the source `.ts` file.
-
-  This does not apply to package imports (`import { Type } from 'typebox'`) or path aliases (`import Component from '$lib/components/Foo.svelte'`): only bare relative paths.
-- **`export { }` is only for barrel files**: Every symbol is exported directly at its declaration (`export type`, `export const`, `export function`). The `export { Foo } from './bar'` re-export syntax is reserved for `index.ts` barrel files: that is their entire job. Don't add re-exports at the bottom of implementation files "for convenience"; they go unused, leave orphaned imports, and create a false second import path.
-
-  ```typescript
-  // Good: direct export at declaration
-  export type TablesHelper<T> = { ... };
-  export const EncryptionKey = type({ ... });
-  export function createTables(...) { ... }
-
-  // Good: barrel re-exports in index.ts
-  export { createTables } from './create-tables.js';
-  export type { TablesHelper } from './types.js';
-
-  // Bad: re-export at bottom of create-tables.ts
-  export type { TablesHelper, TableDefinitions };
-  ```
-- **Question single-method `Pick` dependencies**: `Pick<T, K>` is fine for data projection, but `Pick<Thing, 'method'>` in dependency injection is often a boundary smell. If the caller only needs one operation, prefer a named capability function in the caller's language. Keep the object shape only when the caller participates in that object's life cycle or needs the rest of the capability family.
-- For factory signatures, internal arrow functions, and returned method placement, read [factory function composition](factory-function-composition.md). For public JSDoc and existing receiver-dependent APIs, read [method documentation and sibling calls](method-documentation-and-sibling-calls.md).
-- **Generic type parameters use `T` prefix + descriptive name**: Never use single letters like `S`, `D`, `K`. Always prefix with `T` and use the full name:
-
-  ```typescript
-  // Good: descriptive with T prefix
-  function validate<TSchema extends StandardSchemaV1>(schema: TSchema) { ... }
-  type MapOptions<TDefs extends Record<string, Definition>> = { ... };
-  function get<TKey extends string & keyof TDefs>(key: TKey) { ... }
-
-  // Bad: single letters
-  function validate<S extends StandardSchemaV1>(schema: S) { ... }
-  type MapOptions<D extends Record<string, Definition>> = { ... };
-  function get<K extends string & keyof D>(key: K) { ... }
-  ```
-
-- See [factory and method inputs](factory-function-composition.md#factory-and-method-inputs) for when to destructure an input or keep it whole.
+- See [factory and method inputs](factory-function-composition.md#factory-and-method-inputs) for the distinction between dependencies and per-call inputs.
 
 - **Keep useful return-type inference**: Let TypeScript infer private and inner return types. Annotate a public or recursive API when the annotation defines a real contract, makes the output clearer, or breaks circular inference. TypeScript documents [return-type inference](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#return-type-annotations); choosing which public shape to expose is a project design decision.
 

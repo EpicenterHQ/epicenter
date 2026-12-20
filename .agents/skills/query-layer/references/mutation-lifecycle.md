@@ -37,9 +37,9 @@ check its installed `mutationObserver.ts` and `mutation.ts` for deciding details
 
 ## Pending controls and admission
 
-Read pending state from the mutation for rendering. A control may need to stay
-disabled until its initial read is available and through a write's awaited
-refresh when overlapping changes would race with optimistic updates or rollback.
+A mutation observer tracks its latest call. If a row and a shortcut can
+both start the same operation, either one can be busy while the other's
+observer is idle.
 
 Two submit events can arrive before the button renders as disabled. When
 the operation must accept only one, check its existing owner synchronously.

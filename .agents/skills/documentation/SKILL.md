@@ -10,18 +10,14 @@ metadata:
 
 Follow the [project writing conventions](../../../AGENTS.md#writing-conventions). For architecture walkthroughs, folder mental models, or newcomer explanations, lead with the owner, boundary, or flow; ground the model in code and name the likely misconception when it helps.
 
-Documentation explains **why**, not **what**. Users can read code to see what it does. They need you to explain the reasoning.
+What does the reader need to know to use or change this safely?
 
 ## Don't over-document
 
-Give each idea one canonical location, usually the README beside what it
-governs. Everywhere else links there instead of restating it. When you find
-another copy, remove it. When a copy conflicts, work out which is true from the
-code and the user's intent, correct the canonical version, and delete the
-conflicting one. Archives and `docs/history.md` are records, so leave them.
-
-Sparse documentation is a failure too. Let the canonical version be as full as
-its reader needs, and use taste about what earns a place.
+Keep the full explanation near the code it governs. A short reminder at
+another entry point can save a reader a trip. Link back when two copies
+would need to change together. Check conflicting advice against the code
+and the user's intent. Leave archives and `docs/history.md` intact.
 
 ## Folder READMEs
 
@@ -74,28 +70,17 @@ The bad example just lists files without explaining the pattern or when to add n
 
 ## Decisions sections
 
-A README's `## Decisions` section holds the rules its code follows that
-someone would likely undo by mistake. Each entry is the rule, its reason, and
-the tempting alternative that lost:
+Record decisions a future reader could easily undo by mistake. State
+the rule, why it holds and which alternative would cause trouble.
 
 ```markdown
-- **The rule, as one sentence in the present tense.** Why it holds, in one
-  or two sentences.
-  Refused: the tempting alternative, when there was one.
+- **A send keeps the thread selected at submission.** The draft can finish
+  saving after someone has switched threads. Reading the selection then
+  would send the message to the wrong conversation.
 ```
 
-- Group entries by topic under `###` headings. They carry no numbers,
-  statuses, or dates.
-- Keep the section short, around 15 to 20 entries. Behavior belongs in the
-  README's other sections, code arrangement in `AGENTS.md`, and a rule about
-  one function in a comment beside it.
-- Only built rules go in. Something designed but unbuilt goes in the README's
-  "Not built yet" section, a spec, or an issue.
-- Change a rule in place, in the same pull request as the code. Put long
-  reasoning in the pull request body. When a rule is reversed, and an agent
-  might propose the old one again, propose an entry in `docs/history.md`.
-- Check each rule against the code before writing it. A rule that the code
-  does not follow is worse than none.
+Check the decision against the code and update both together. Keep
+unbuilt proposals separate.
 
 ## JSDoc Comments
 
@@ -127,12 +112,7 @@ defined() { ... }
 defined() { ... }
 ```
 
-### Rules
-
-- Include `@example` blocks with realistic usage
-- Explain WHEN to use it, not just WHAT it does
-- Document non-obvious behavior or edge cases
-- Public APIs get detailed docs; internal helpers can be minimal
+A realistic `@example` helps when the signature leaves a caller guessing.
 
 ## Code Comments
 

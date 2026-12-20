@@ -33,9 +33,8 @@ read the answer.
 
 **Machinery for a promise nobody needs.** Retries, resumable state,
 deduplication, caches, saved in-flight work, and crash recovery each protect
-a guarantee. Name the guarantee and ask the user whether they need it. For
-short, easily repeated actions, losing work in a crash or making the odd
-duplicate is often a better trade than the code that prevents it.
+a guarantee. Check who relies on it, including work saved by older
+versions. Ask when giving up the guarantee leaves a real tradeoff.
 
 **Seams only tests use.** An injected runner, client, or clock with one real
 implementation, there so a test can swap it. Test through the real thing
@@ -89,21 +88,17 @@ instead. Keep a timer whose delay is the requirement: a user-facing debounce
 on typing, a scheduled job, backoff against a remote service, or a timeout
 that bounds work you do not control.
 
-**Hand-rolled async state.** Loading, saving, and error flags kept beside a
-request, and manual refetches after a write, recreate TanStack Query.
+**Duplicated request state.** Does a flag repeat what a query or mutation
+already reports? A lock that spans several requests or survives closing a
+screen may describe a different lifetime.
 
 ```bash
 rg -n 'let\s+\w*(loading|Loading|pending|Pending|saving|busy|error)\w*\s*=\s*\$state' <scope> --glob '*.svelte' --glob '*.ts'
 rg -n '\$effect\(' <scope> --glob '*.svelte' --glob '*.ts'
 ```
 
-Reads a page observes belong in `resultQueries` and writes in
-`resultMutations`, except a home's actions, which already carry their own
-options ([query-layer](../../query-layer/SKILL.md#a-homes-actions-already-carry-their-options)). Refresh after a write is one invalidation rule on the
-`MutationCache`, and an optimistic update is the mutation's `onMutate` with
-rollback in `onError`. See the `query-layer` skill and its mutation
-lifecycle reference. An `$effect` that fetches and assigns is usually a
-query; one that copies state into other state is usually `$derived`.
+For stale reads, trace which writes can change them. See
+[refresh after writes](../../query-layer/SKILL.md#refresh-after-writes).
 
 **Promise conversions that do nothing.** `.then(() => {})` written only to
 satisfy a narrow receiving type.
@@ -122,10 +117,8 @@ wrappers, and direct sink writes in library code. Move them to
 `wellcrafted/logger` (see the `logging` skill) and keep the original cause.
 Application and command output is not a diagnostic.
 
-**Switches that miss cases.** A switch or `if/else` chain that handles every
-variant of a closed union should give each case a branch and end with
-`default: value satisfies never`, so a new variant fails the build instead of
-falling into an `else`.
+**Switches that miss cases.** When a new member of a closed union needs a
+decision here, would the compiler [catch it](../../typescript/references/type-safety-and-control-flow.md#exhaustiveness)?
 
 ```bash
 rg -n '\bswitch\b' <scope> --glob '*.ts'
@@ -143,13 +136,9 @@ alive after the caller needs one operation.
 rg "Pick<[^>]+,\s*['\"][^'\"|]+['\"]\s*>" packages apps
 ```
 
-Most hits pick a field, which is a fine data projection. Look only at hits
-that pick a method.
-
-Write the caller's one-sentence job and inline the picked method. If the
-sentence names only one verb, take a named function instead of the object and
-fake that function in tests. `Pick` is fine for data projection and
-multi-field views.
+For a method, would passing the function alone convey everything the caller
+needs? Check whether the receiver carries identity or state the call relies on.
+A field projection is a different use of `Pick`.
 
 ## Rust
 

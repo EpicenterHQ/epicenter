@@ -11,13 +11,9 @@ operations and reporting boundary.
 
 ## Choose the component operation owner
 
-`createMutation` is the component operation lifecycle primitive. It is not
-reserved for cache invalidation, retry policy, or shared mutation keys. Use it
-when the template observes the operation's pending, error, success, or data.
-
-The download and export examples below both show pending state. Only the
-download has a second consumer for its mutation entry, so only it belongs in a
-shared [map](../../query-layer/SKILL.md#compose-a-service-into-two-maps).
+Both buttons below observe a mutation. The download shares its
+[options](../../query-layer/SKILL.md#compose-a-service-into-two-maps) with
+another consumer. Shared options alone do not share pending state.
 
 ## Async download button
 
@@ -66,19 +62,13 @@ at the click.
 </Button>
 ```
 
-Name a mutation for its action, without a `Mutation` suffix. These per-call
-toasts belong to the latest mounted interaction. They may be skipped after
-unmount or a newer call. Put work required for every execution in the operation,
-mutation options, or that call's `mutateAsync` continuation. A disabled button
-does not itself establish synchronous admission of at most one call.
-
-Reuse the app's existing entry when it already owns this shared operation.
-Import personal apps' components through their own copied component boundary.
+These toasts can be skipped after unmount or a newer call. See
+[mutation lifecycle](../../query-layer/references/mutation-lifecycle.md)
+for work that must run every time and for guarding against double submits.
 
 ## Component-local export
 
-For an operation observed only by this component, keep the function local to
-its operation module and wrap it with `resultMutationOptions`. The illustrative
+Here one component observes a local operation through `resultMutationOptions`.
 `exportRecordingsMarkdown` returns a Result whose successful data is either
 `{ status: 'cancelled' }` or `{ status: 'written', written: number, dir: string }`.
 It owns its export work and any stable service dependencies.
@@ -149,12 +139,6 @@ Direct `await` fits an interaction whose template reads no operation lifecycle:
 This terminal handler presents the browser API's expected DOM failures;
 unexpected exceptions still propagate. A reusable copy operation can adapt
 those failures into a Result, which the handler then consumes.
-
-If the next edit adds `disabled={isCopying}`, a spinner, or loading text,
-promote the action to `createMutation` instead of adding a one-off `$state`
-pending flag. A final toast can consume a Result in the handler without a
-mutation. Existing capabilities may already own their operation state; read
-that owner rather than duplicate it.
 
 Outside component context, or for a sequential workflow, use direct `await`,
 `mutateAsync`, or `runMutation(queryClient, entry, input)` as appropriate.

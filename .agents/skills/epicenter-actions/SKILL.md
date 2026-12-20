@@ -1,22 +1,17 @@
 ---
 name: epicenter-actions
-description: Decide what becomes an Epicenter action and how much each one does, so agents can arrange small actions into workflows. Use when adding, splitting, merging, describing, or reviewing an app's actions.
+description: Decide what becomes an Epicenter action and which steps must stay together. Use when adding, splitting, merging, describing, or reviewing an app's actions.
 ---
 
 # Epicenter actions
 
-Actions are small and each does one thing. Agents arrange them into
-workflows; the arranging lives in skills, not in code. An action exists
-when it does something only code should do: spend money once and keep the
-result, check a rule that must never be skipped (approval, the right
-account, never posting twice), or do heavy work like rendering.
+What does the caller want to accomplish, and what must hold even if the
+caller skips a step or retries after losing a response?
 
 ## Action or agent
 
-Ask whether the agent could do the job itself by editing a record or
-running a tool. If so, it does. A read follows the same test: it is an
-action when the answer takes code to compute, such as a board built from
-many records, and a file read otherwise.
+Reading an existing file may be enough. An action earns its place when
+it computes a useful answer, protects a write, or does work such as rendering.
 
 For another way to read an existing file, consider a [file view](../../../packages/core/README.md#files).
 Register callable groups under `actions` and trusted screens under `apps`
@@ -28,19 +23,13 @@ them in the secrets manager.
 
 ## One job each
 
-Give an action one job a caller would ask for by name. When a caller could
-usefully run part of it alone, that part is its own action. When a flag
-would switch it between different jobs, each job is its own action.
+Split steps when a caller can use them independently and decide what to
+do next. For example, an agent can listen to a narration before choosing
+which scenes to render. A skill can explain how to make that choice.
 
-For example, making a video is `narrate-video`, `direct-video`,
-`cut-clips` and `render-video`. The agent calls one, reads its answer, and
-decides what comes next.
-
-## The skill holds the order
-
-Write the sequence in the skill for that workflow, naming each action in
-turn. When you add, rename or split an action, update that skill in the
-same change.
+Keep guarantees in code. If publishing requires approval for a specific
+account and must survive a retry without posting twice, the publish action
+has to enforce those conditions for every caller.
 
 ## Descriptions
 

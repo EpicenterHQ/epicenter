@@ -9,25 +9,16 @@ Use Svelte's ownership, reactivity, and lifecycle rules to carry the intended de
 
 ## Where the truth lives
 
-Every piece of state has one place where its truth lives. Find that place
-instead of making a copy; extra state usually means a copy.
+Which value should readers follow, and what should survive navigation?
 
-1. **Outside the app** (server, disk, window): subscribe to it, don't copy it.
-   Use TanStack Query for requests: `createQuery` for reads the UI shows, and
-   `createMutation` when the UI follows an operation's progress; a final toast
-   alone can use direct `await`. See [query-layer](../query-layer/SKILL.md).
-   Use `createSubscriber` from `svelte/reactivity` for event sources.
-2. **Shared across the app** (preferences, session): one module that every
-   reader imports. See [product state modules](references/lifecycle-and-reactivity.md#product-state-modules).
-3. **Inside an element or component** (open state, typed text): leave it there,
-   and read it only when you need it. Bind when the app must watch or control
-   it. Never move it into a weaker element just to drop state. See
-   [input ownership](references/input-ownership.md).
-4. **Computed from other values**: `$derived`.
-5. **Nowhere else** (selection, search, undo): this is what `$state` is for.
-
-Judge a change by what the app must keep in sync and what the person can still
-do, not by how many runes are left.
+1. **Outside the app** (server, disk, window). Look for an existing
+   [query](../query-layer/SKILL.md) or event source that already tracks it.
+2. **Shared across components** (preferences, session). Choose the lifetime
+   that matches the work. See [product state modules](references/lifecycle-and-reactivity.md#product-state-modules).
+3. **Inside a control** (open state, typed text). Bind when the app needs to
+   observe or change it. See [input ownership](references/input-ownership.md).
+4. **Computed from other values**. Use `$derived` when the inputs already
+   contain the information. Use `$state` for independent reactive values.
 
 ## Handlers
 

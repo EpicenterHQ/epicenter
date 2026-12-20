@@ -311,8 +311,7 @@ export function createSelection() {
 }
 ```
 
-Use queries for request state and `createSubscriber` for event sources; keep
-this module for information neither owner provides.
+Check whether a query or subscription already owns that information.
 If it acquires subscriptions or other disposable resources, its creator owns
 cleanup for the chosen lifetime.
 

@@ -39,11 +39,11 @@ function createCounter() {
 }
 ```
 
-Declare operations shared by initialization or other methods as `const` arrow functions inside the factory. Expose a public operation through property shorthand; its implementation and JSDoc stay together. If the public contract needs different wording, put it on a returned method that calls the internal function. In TypeScript 5.9.3, JSDoc on an aliasing property such as `/** Public wording. */ current: readCount` did not replace `readCount`'s own JSDoc in the consumer hover. Check the actual hover and navigation when an explicit return type, wrapper, or re-export intervenes. `ReturnType<typeof createCounter>` preserves the inferred members; a separate interface can redirect navigation to the interface.
+Property shorthand can expose a shared operation with its own JSDoc. If the public contract needs different wording, put it on a returned method that calls the internal function. In TypeScript 5.9.3, JSDoc on an aliasing property such as `/** Public wording. */ current: readCount` did not replace `readCount`'s own JSDoc in the consumer hover. Check the actual hover and navigation when an explicit return type, wrapper, or re-export intervenes. `ReturnType<typeof createCounter>` preserves the inferred members; a separate interface can redirect navigation to the interface.
 
 ## Call shared operations through the closure
 
-Prefer public methods that work without a receiver. When one method needs another operation, call a named arrow function in the closure. The operation can also be returned as a public method:
+Prefer public methods that work without a receiver. When one method needs another operation, call the shared function through the closure. The operation can also be returned as a public method:
 
 ```ts
 function createCounter() {
@@ -67,7 +67,7 @@ incrementTwice(); // 2
 current(); // 2
 ```
 
-The extracted functions still share the same `count`. `const` keeps each arrow function's binding fixed; the function can change the captured `let` state. Initialize the arrow functions before calling them during construction. An internal function may stay private or be exposed through the return object; the [three-part factory structure](factory-function-composition.md#the-canonical-internal-shape) distinguishes its declaration from its exposure.
+The extracted functions still share the same `count`. See [sharing a private operation](factory-function-composition.md#sharing-a-private-operation).
 
 A closure call always invokes the original function, even if a consumer replaces the corresponding method on the returned object.
 

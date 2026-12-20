@@ -177,126 +177,20 @@ return data;
 
 Both variants contain `data` and `error`, and a successful Result can contain `null` data. Use the error channel to distinguish failure from success. See [error handling](../../error-handling/SKILL.md) for propagation, recovery, and presentation.
 
-## Boolean Naming: `is`/`has`/`can` Prefix
+## Exhaustiveness
 
-Boolean properties, variables, and parameters MUST use a predicate prefix that reads as a yes/no question:
-
-- `is`: state or identity: `isEncrypted`, `isLoading`, `isVisible`, `isActive`
-- `has`: possession or presence: `hasToken`, `hasChildren`, `hasError`
-- `can`: capability or permission: `canWrite`, `canDelete`, `canUndo`
-
-```typescript
-// Good: reads as a question
-type Config = {
-	isEncrypted: boolean;
-	isReadOnly: boolean;
-	hasCustomTheme: boolean;
-	canExport: boolean;
-};
-
-get isEncrypted() { return currentKey !== undefined; }
-const isVisible = element.offsetParent !== null;
-if (hasToken) { ... }
-
-// Bad: ambiguous, doesn't read as yes/no
-type Config = {
-	encrypted: boolean;    // adjective without 'is'
-	readOnly: boolean;     // could be a noun
-	state: boolean;        // what state?
-	mode: boolean;         // what mode?
-};
-```
-
-This applies to:
-- Object/type properties (`isActive: boolean`)
-- Getter methods (`get isEncrypted()`)
-- Local variables (`const isValid = ...`)
-- Function parameters (`function toggle(isEnabled: boolean)`)
-- Function return values when the function is a predicate (`function isExpired(): boolean`)
-
-Exception: Match upstream library types exactly (e.g., `tab.pinned`, `window.focused` from APIs where the type is externally defined).
-
-## Switch Over If/Else for Value Comparison
-
-When multiple `if`/`else if` branches compare the same variable against string literals (or other constant values), always use a `switch` statement instead. This applies to action types, status fields, file types, strategy names, or any discriminated value.
-
-```typescript
-// Bad - if/else chain comparing the same variable
-if (change.action === 'add') {
-	handleAdd(change);
-} else if (change.action === 'update') {
-	handleUpdate(change);
-} else if (change.action === 'delete') {
-	handleDelete(change);
-}
-
-// Good - switch statement
-switch (change.action) {
-	case 'add':
-		handleAdd(change);
-		break;
-	case 'update':
-		handleUpdate(change);
-		break;
-	case 'delete':
-		handleDelete(change);
-		break;
-}
-```
-
-Use fall-through for cases that share logic:
-
-```typescript
-switch (change.action) {
-	case 'add':
-	case 'update': {
-		applyChange(change);
-		break;
-	}
-	case 'delete': {
-		removeChange(change);
-		break;
-	}
-}
-```
-
-Use block scoping (`{ }`) when a case declares variables with `let` or `const`.
-
-When NOT to use switch: early returns for type narrowing are fine as sequential `if` statements. If each branch returns immediately and the checks are narrowing a union type for subsequent code, keep them as `if` guards.
-
-### Exhaustiveness via `default: x satisfies never`
-
-When switching over a **closed type**: a discriminated union, a defineErrors variant, a literal-string enum, a migration version: guard the switch with an exhaustiveness check so adding a new variant breaks the build until every site handles it.
+When a new case in a closed union should force a decision here, a
+`default: error satisfies never` branch makes omissions a compiler error.
 
 The [error variants reference](../../error-handling/references/error-variants.md#consuming-a-variant-union-exhaustive-switch-not-ifelse) shows how the recorder translates the native shell’s closed set of refusals.
 
-Why `satisfies never` and not `const _exhaustive: never = error; void _exhaustive;`? Same compile-time guarantee, less emit, no unused-variable suppression dance.
-
-```typescript
-// satisfies: type-level only, strips to the bare expression
-default: error satisfies never;
-// emits: default: error;
-
-// const form: declares a real binding, needs `void` to silence unused-var
-default: {
-	const _exhaustive: never = error;
-	void _exhaustive;
-}
-// emits: default: { const _exhaustive = error; void _exhaustive; }
-```
-
-`satisfies` (TS 4.9+) is the blessed idiom for "assert conformance without producing a value."
-
-**When NOT to add an exhaustive check:**
-
-- Switches over **open input**: wire bytes (`messageType` from a binary protocol), HTTP status codes, file extensions from user paths, error names from external libraries you don't control. These need real `default:` handling (`throw`, `return null`, etc.) because unknown values are reachable at runtime.
-- Switches whose `default:` is doing intentional fallback (e.g., "anything else gets the noop").
-
-The rule of thumb: if the type checker proves the input is one of N closed values AND adding an N+1th value should require updating this site, add `satisfies never`. Otherwise, leave the switch alone.
+A type check alone cannot reject an unexpected value at runtime. Wire
+bytes and external error names may need a real fallback even when the
+declared type lists only known values.
 
 ## Record Lookup Over Nested Ternaries
 
-When an expression maps a finite set of known values to outputs, use a `satisfies Record` lookup instead of nested ternaries. This is the expression-level counterpart to "Switch Over If/Else": switch handles statements with side effects, record lookup handles value mappings.
+A `satisfies Record` lookup can check a mapping for missing keys.
 
 ```typescript
 // Bad - nested ternary
@@ -320,8 +214,6 @@ const tooltip = ({
 
 In Svelte, the lookup keeps `$derived(...)` a single expression; keep
 `$derived.by()` for logic that needs statements.
-
-When the record is used once, inline it. When it's shared or has 5+ entries, extract to a named constant.
 
 ## Compose Errors Bottom-Up, Don't Filter Top-Down
 

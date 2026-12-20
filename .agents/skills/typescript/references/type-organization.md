@@ -15,11 +15,9 @@ Whispering’s [recorder](../../../../apps/whispering/src/lib/recorder.ts)
 exports `type Recorder = typeof recorder`. Dictation tests use it to type
 the methods they replace.
 
-## Factory Return Types Should Follow the Factory
+## Naming a factory result
 
-When an exported type is the public handle returned by one `create*` factory, the factory return object is the source of truth.
-
-Name the type immediately after the factory, in the same file. For a `createLibrary` factory:
+A public name can follow the shape of the handle returned by one factory.
 
 ```typescript
 export type Library = ReturnType<typeof createLibrary>;

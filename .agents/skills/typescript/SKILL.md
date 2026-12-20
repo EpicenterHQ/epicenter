@@ -28,21 +28,15 @@ skill: [testing](../testing/SKILL.md).
 
 ### Types and contracts
 
-- Try to derive or import a type before declaring a new named type. New named types must earn their place as a real contract, protocol vocabulary, discriminated result union, capability port, or multi-implementation shape.
-- Treat local shape copies as boundary smells. Prefer the owning runtime type, schema inference, factory return type, function signature, or a caller-owned capability function.
-- Compose types upward from a named base: extend with `Base & Extra`, never subtract-and-replace with `Omit<Base, 'k'> & { k: U }`. An `Omit<...> &` in a type you author is structural override; it is the tell that a smaller base wants a name. To narrow a surface, return that base rather than `Omit`-ing a member away. See [project conventions](references/project-conventions.md).
+- When sibling types repeatedly replace the same field, look for a smaller [shared base](references/project-conventions.md) they can extend.
 - Use `type`, not `interface`.
-- Use `readonly` only for arrays and maps, unless matching an upstream type exactly.
-- Use descriptive generic names with a `T` prefix, such as `TSchema`, `TDefs`, and `TKey`.
 - Let TypeScript infer private and inner return types. Annotate exported APIs only when useful for clarity or to break circular inference.
-- If an exported type is exactly the object returned by a `create*`, `attach*`, `open*`, or similar factory, derive it from the implementation with `ReturnType<typeof createThing>`. Put the exported output alias immediately after the factory. Keep input, config, data, protocol, and multi-implementation contract types above the factory.
+- A name for one factory's inferred handle can be as simple as `type Mailbox = ReturnType<typeof createMailbox>`.
 - Use a `Symbol` brand when identity means a specific factory output, not a coincidental shape probe.
 
 ### Functions and objects
 
 - Prefer factory functions over classes. Let closure position communicate private vs public API.
-- Pass injected dependencies through a destructured object in the function signature, even for one dependency: `createMailbox({ db })`, never `createMailbox(db)`. Function-valued dependencies follow the same convention: `createSession({ signOut })`.
-- Destructure options in the function signature when the object is a configuration bag or dependency object. Keep a named value only when it is the domain object being transformed or forwarded.
 - For new or deliberately redesigned APIs, prefer explicit read methods for live or computed values, named for what they answer: `items()`, `state()`, `isLocked()`. Ordinary data stays in properties. For Svelte reactivity, follow the [svelte](../svelte/SKILL.md) skill. A capability's actions answer promises, even an instant one. Existing getters and upstream-required shapes are current contracts; keep them unless the API is being redesigned, and do not add wrappers or duplicate spellings just for this convention. Keep writable internal state private rather than exposing it because the implementation happens to store it that way.
 
 ### Modules and names
@@ -51,7 +45,6 @@ skill: [testing](../testing/SKILL.md).
 - Give relative imports an explicit extension, the one the package already uses: for example, `.ts` in `packages/core` and `.js` in `packages/ui`.
 - Export symbols at their declarations. Reserve `export { ... } from ...` for barrel files.
 - In React/TSX, prefer named function components with explicit props parameters over `React.FC`/`FunctionComponent`; only type component values when you are storing them in a registry or passing them as data.
-- Use `is`, `has`, or `can` prefixes for booleans that answer a question.
 
 ### Control flow and values
 
@@ -61,8 +54,7 @@ skill: [testing](../testing/SKILL.md).
 - Prefer mutually exclusive properties (`?: never`) when the presence of a required payload uniquely identifies the case. Use an explicit discriminator when the case carries meaning independently of its payload. Combine them when callers benefit from direct access to variant-specific properties or when contradictory combinations must be rejected.
 - Write small unions by hand. Reach for a generic helper when maintaining the variants by hand would let them drift apart.
 - For Wellcrafted Results, check `error !== null` for failure.
-- Prefer `switch` over `if/else` for repeated equality comparisons against the same value. Use `default: value satisfies never` for exhaustiveness when needed.
-- Prefer a `satisfies Record` lookup over nested ternaries for finite value mappings; see [record lookups](references/type-safety-and-control-flow.md#record-lookup-over-nested-ternaries).
+- When a new variant should force a decision here, check coverage with `satisfies never` or a [record lookup](references/type-safety-and-control-flow.md#record-lookup-over-nested-ternaries).
 - Compose typed errors bottom-up. Do not filter a broad upstream error union at the boundary. See `error-handling` for Result propagation, recovery, and presentation.
 - Question silent fallbacks that hide invalid state. Preserve round-trip invariants when parsing and serializing.
 
@@ -115,8 +107,8 @@ For broader public-shape decisions that affect navigation across packages, see
 - [Stateful factory examples](references/factory-patterns.md): deciding whether shared state and repeated work deserve an internal factory.
 - [Editor experience](references/editor-experience.md): inference, explicit contracts, autocomplete, hover, and Go to Definition.
 - [Method documentation and sibling calls](references/method-documentation-and-sibling-calls.md): documentation on returned operations and receiver requirements in existing APIs.
-- [Project conventions](references/project-conventions.md): examples for derived types, local shape copies, imports, barrels, generics, and inference.
-- [Type safety and control flow](references/type-safety-and-control-flow.md): identity brands, casts, optional properties, boolean naming, switches, record lookups, error composition, and invariants.
+- [Project conventions](references/project-conventions.md): examples for derived types, local shape copies, imports, barrels, and inference.
+- [Type safety and control flow](references/type-safety-and-control-flow.md): identity brands, casts, optional properties, exhaustiveness, record lookups, error composition, and invariants.
 - [Type organization](references/type-organization.md): type ownership, co-location, factory output aliases, and the cost of extraction.
 - [Type tests](../testing/references/type-testing.md): inferred types, rejected inputs, and compiler verification.
 - [Advanced TypeScript features](references/advanced-typescript-features.md): iterator helpers and const generic array inference.

@@ -30,20 +30,13 @@ failures return `Result<T, E>`; infallible work stays an ordinary value. Keep
 lower-layer tagged errors as they are and define a local one only for a failure
 the service owns.
 
-## Ground before relying on memory
-
-Ground the Wellcrafted side in `wellcrafted/query` as installed (0.47, source
-and README in [wellcrafted-dev/wellcrafted](https://github.com/wellcrafted-dev/wellcrafted/tree/main/src/query)).
-When TanStack behavior affects correctness, such as invalidation, mutation
-callback order, or adapter types, ask DeepWiki a narrow question about
-`TanStack/query`, then confirm the deciding detail in the installed
-`@tanstack/query-core` source. Skip this for the patterns below.
+When callback order or cache behavior affects correctness, check the
+installed versions of `wellcrafted/query` and `@tanstack/query-core`.
 
 ## Compose a service into two maps
 
-Wrap the reads a UI observes in `resultQueries` and the writes in
-`resultMutations`. The first argument is the namespace, which starts every key;
-the second names the service functions:
+In this billing example, several screens share reads and writes. The
+namespace starts each key and the second argument names the operations.
 
 ```ts
 const billingQueries = resultQueries(['billing'], {
@@ -141,9 +134,9 @@ encoding files before choosing between two actions.
 
 ## Capture the submitted operation
 
-Read data, pending, error, and submitted variables from their query or mutation.
-First try removing local state that mirrors these values. Keep an independent
-draft when the interface needs information the operation does not own.
+Use a mutation's pending state when it tracks the work the control cares
+about. A row and a keyboard shortcut may need to see the same pending
+operation even after the original control unmounts.
 
 Capture submitted values, record identity, and any reviewed version in the
 interaction handler before calling `mutate(input)`, `mutateAsync(input)`, or
@@ -186,8 +179,8 @@ in registration order, so register a broad prefix before a narrow one.
 Spreading options and defining the same callback replaces it; preserve the
 existing work, order, and awaited promises when extending one.
 
-A shared variant reaches the cache through the query factories' keys, so define
-the reads first; writes refer to reads, never the reverse:
+Here the server returns the saved user, so the write can update that user's
+cached record directly.
 
 ```ts
 export const updateUser = mutationOptions({
@@ -197,10 +190,10 @@ export const updateUser = mutationOptions({
 });
 ```
 
-For an optimistic change shown in one place, render `mutation.variables` while
-the write is pending and leave the cache alone: there is nothing to roll back.
-Update the cache in `onMutate`, cancel the read first, and restore the snapshot
-in `onError` only when several places must show the change at once.
+Rendering `mutation.variables` while a write is pending can avoid a cache
+rollback. If the cache itself must change optimistically, account for
+in-flight reads and overlapping writes. Restoring an old snapshot on error
+can undo a newer edit.
 
 Put essential per-execution work in mutation options or that call's promise.
 Per-call `mutate` callbacks belong to the latest observed interaction. Read
@@ -244,6 +237,3 @@ handle adds the noun:
 ```ts
 const deleteNote = createMutation(() => folderMutations.notes.delete);
 ```
-
-Do not suffix handles with `Query` or `Mutation`. Give each control its own
-mutation so each owns its pending and error state.
