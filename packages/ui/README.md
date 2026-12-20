@@ -236,6 +236,8 @@ give an icon both a tooltip and a popover.
   **Looks different from stock**
 
   - Single-choice ToggleGroup and grouped Tabs share a recessed track.
+    Use 40px height and 8px on each side of the label. Wider padding takes
+    24px from an adjacent search field for just two labels.
     The active segment takes its hue from `--primary-bright` with
     `--primary` as the fallback. Use 86% OKLCH lightness in light mode
     and 46% in dark mode. A pale list tint nearly disappears inside a
@@ -247,6 +249,9 @@ give an icon both a tooltip and a popover.
   - Select options have a 40px minimum so adjacent choices are easier to tap.
   - Only `raised` adds 4px of travel. A flat `shape="pill"` button can sit
     alongside rounded fields without suggesting the same priority.
+  - Give text fields a fill and a 1px inner shadow at the top. A full rim
+    competes with the contents. Keep the rim for focus, errors, increased
+    contrast and small checkboxes that have no text inside.
   - Use `variant="inset"` on Input and Textarea together in a focused form.
     Single lines have round ends. Multiline text needs straight sides.
   - Use Checkbox's `variant="completion"` for a task that moves when checked.
@@ -322,7 +327,8 @@ give an icon both a tooltip and a popover.
   40px. Radio labels, Select options and choice targets also get 40px. Only menu rows
   (including sidebar navigation) and dense table rows use a 36px minimum. Wrapped text,
   descriptions and larger content can grow. Keep this one system in the kit.
-  Buttons, text inputs, Select triggers and joined segments keep their 36px faces.
+  Buttons, ordinary text fields, Select triggers and outlined groups keep 36px faces.
+  Search and round inputs match the 40px recessed groups.
   Align the radio with the first line even when a description follows. Align header
   icons by their button geometry.
 

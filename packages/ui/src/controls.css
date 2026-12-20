@@ -1565,9 +1565,12 @@
 	line-height: 1.5;
 	padding-inline: 0.875rem;
 }
+[data-slot="input"][type="search"],
+[data-slot="input"][data-variant="inset"] {
+	height: 2.5rem;
+}
 [data-slot="input"][data-variant="inset"] {
 	border-radius: 9999px;
-	height: 2.5rem;
 }
 [data-slot="textarea"][data-variant="inset"] {
 	border-radius: 1rem;
@@ -1581,12 +1584,24 @@
 }
 
 @media (forced-colors: none) {
-	/* Keep the native kit rings and borders when focus or validation takes over. */
-	:is(
-		[data-slot="input"][data-variant="inset"],
-		[data-slot="textarea"][data-variant="inset"],
-		[data-slot="checkbox"][data-variant="completion"][aria-checked="false"]
-	) {
+	/* Leave the border in the layout so focus and errors never move the text. */
+	:is([data-slot="input"]:not([type="file"]), [data-slot="textarea"]) {
+		background-color: light-dark(
+			color-mix(in oklab, var(--foreground) 6.3%, var(--background)),
+			color-mix(in oklab, var(--foreground) 15.7%, var(--background))
+		);
+		&::placeholder {
+			color: light-dark(
+				color-mix(in oklab, var(--foreground) 57%, var(--background)),
+				color-mix(in oklab, var(--foreground) 70%, var(--background))
+			);
+		}
+		&:where(:not([aria-invalid="true"], :focus-visible)) {
+			border-color: transparent;
+			box-shadow: inset 0 1px color-mix(in oklab, var(--foreground) 27%, var(--background));
+		}
+	}
+	[data-slot="checkbox"][data-variant="completion"][aria-checked="false"] {
 		background-color: light-dark(
 			oklch(0.99 0 0),
 			oklch(from var(--background) calc(l + 0.021) c h)
@@ -1629,7 +1644,8 @@
 		&[data-size="sm"] {
 			--toggle-height: 2rem;
 		}
-		&[data-size="lg"] {
+		&[data-size="lg"],
+		&[data-variant="inset"][data-size="default"] {
 			--toggle-height: 2.5rem;
 		}
 		> [data-slot="toggle-group-item"] {
@@ -1670,7 +1686,7 @@
 	}
 }
 
-/* Keep the track inside the existing control height at every size. */
+/* A 32px selection plus 4px of track on each side. */
 .inset-group {
 	--group-accent: var(--primary-bright, var(--primary));
 	padding: 4px;
@@ -1683,7 +1699,7 @@
 	}
 
 	> :is([data-slot="tabs-trigger"], [data-slot="toggle-group-item"]) {
-		height: calc(var(--toggle-height, 2.25rem) - 8px);
+		height: calc(var(--toggle-height, 2.5rem) - 8px);
 		border: 0;
 		border-radius: 9999px;
 		font-weight: 600;
