@@ -10,6 +10,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Type } from 'typebox';
 import { Err, Ok } from 'wellcrafted/result';
 import { expectErr, expectOk } from 'wellcrafted/testing';
 import { defineData } from './data.js';
@@ -242,4 +243,33 @@ test('a key or field name that cannot be a folder or a front matter line is refu
 			notes: { description: 'note', fields: { id: field.text() } },
 		}),
 	).toThrow('reserves the field "id"');
+});
+
+test('nested object fields omit undefined optional properties instead of writing invalid JSON', async () => {
+	const home = await tempHome();
+	const { items } = defineData(home, {
+		items: {
+			description: 'item',
+			fields: {
+				meta: Type.Object({
+					note: Type.Optional(Type.String()),
+					tags: Type.Optional(Type.Array(Type.String())),
+				}),
+			},
+		},
+	});
+	const created = expectOk(
+		await items.create('a', { meta: { note: undefined } }),
+	);
+	expect(created.meta).toEqual({});
+	expect(await readFile(join(home, 'data/items/a.md'), 'utf8')).toContain(
+		'meta: {}\n',
+	);
+	const patched = expectOk(
+		await items.patch('a', { meta: { note: 'kept', tags: undefined } }),
+	);
+	expect(patched.meta).toEqual({ note: 'kept' });
+	expect(await readFile(join(home, 'data/items/a.md'), 'utf8')).toContain(
+		'meta: {"note": "kept"}\n',
+	);
 });
