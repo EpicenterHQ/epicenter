@@ -332,7 +332,10 @@ give an icon both a tooltip and a popover.
 
 - **Use links for destinations and ToggleGroup for a choice within a page.** Derive Nav's
   current destination from the route, even when its link remembers a deeper page. Keep native
-  link behaviour. A single choice stays selected on a repeat press so a
+  link behaviour. A Nav link can supply a native `onclick` for a screen
+  that moves focus after navigation. Check `isPlainClick(event)` before
+  taking over so modified clicks still open other tabs or windows.
+  A single choice stays selected on a repeat press so a
   filter never loses its value. Arrows move focus. Space or Enter chooses.
   Use Tabs for separate panels and ButtonGroup for related commands.
   Sharing the compound API keeps keyboard behavior in the kit and lets
