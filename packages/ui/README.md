@@ -502,9 +502,15 @@ give an icon both a tooltip and a popover.
 
 ### Keyboard and commands
 
-- **Mounted screens and shortcut registrations own the window listeners.** Keep scrolling and
-  pointer blur available while screens need them. The last owner removes listeners. An overlay
-  suspends the page behind it.
+- **Leave button focus to the browser.** A focused button owns Enter and Space.
+  A screen can move focus to the next place to work, such as a newly loaded
+  list. Blurring every clicked button let a page shortcut act on a different
+  item. The Reply form accepts programmatic focus so a tool can return to
+  the composer without starting text entry or adding a Tab stop.
+
+- **Mounted screens and shortcut registrations own the window listeners.** Keep
+  scrolling available even without shortcuts. The last owner removes listeners.
+  An overlay suspends the page behind it.
 
 - **An open overlay owns its descendants' keyboard registrations by scope.** Dialog, Popover,
   Select and the narrow Sidebar activate stable scopes above older ones. Keep the trigger and

@@ -96,7 +96,7 @@
 	}, { describe: key => key === 'i' ? label : 'Insert suggested reply' });
 </script>
 
-<form data-slot="reply" class="reply" onsubmit={(event) => { event.preventDefault(); send(); }}>
+<form data-slot="reply" class="reply" tabindex="-1" aria-label={label} onsubmit={(event) => { event.preventDefault(); send(); }}>
 	{#if prepared.length}
 		<div class="reply-chips" role="group" aria-label="Prepared replies">
 			{#each prepared as chip, index (chip.text)}

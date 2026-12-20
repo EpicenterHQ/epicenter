@@ -7,6 +7,10 @@ are listed first, under **Changes you must make**. Each version is tagged
 
 ## 0.8.0 (unreleased)
 
+- Clicking a button leaves focus to the browser. While it has focus, Enter
+  and Space activate the button. Move focus explicitly when the next key
+  should act on another control.
+
 - `Dialog.Trigger` and `Dialog.Close` now look like secondary buttons by
   default. Set `variant` and `size` directly or keep supplying a custom `child`.
   The default button has `type="button"` inside forms.

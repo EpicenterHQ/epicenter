@@ -74,23 +74,13 @@ class FakeElement {
 	}
 }
 
-class FakeButton extends FakeElement {
-	constructor(attrs: Record<string, string> = {}) {
-		super('button', attrs);
-	}
-}
-
 const prevGlobals = {
-	Node: globalThis.Node,
 	Element: globalThis.Element,
 	HTMLElement: globalThis.HTMLElement,
-	HTMLButtonElement: globalThis.HTMLButtonElement,
 };
 
-(globalThis as Record<string, unknown>).Node = FakeElement;
 (globalThis as Record<string, unknown>).Element = FakeElement;
 (globalThis as Record<string, unknown>).HTMLElement = FakeElement;
-(globalThis as Record<string, unknown>).HTMLButtonElement = FakeButton;
 
 function makeEvent(init: {
 	key: string;
@@ -209,13 +199,9 @@ describe('keyboard', () => {
 	});
 
 	test('importing controls leaves the window alone, and the last keyboard owner restores it', async () => {
-		const button = Object.assign(new FakeButton(), {
-			contains: (target: unknown) => target === button,
-		});
 		const clicks = new Set<(event: MouseEvent) => void>();
 		const keys = new Set<(event: KeyboardEvent) => void>();
 		const win = {
-			document: { activeElement: button },
 			addEventListener(
 				type: string,
 				fn: (event: MouseEvent | KeyboardEvent) => void,
@@ -259,16 +245,38 @@ describe('keyboard', () => {
 		const unmount = keyboard.listen();
 		const unregister = keyboard.register({ x: () => {} });
 		expect(keys.size).toBe(2);
-		expect(clicks.size).toBe(1);
+		expect(clicks.size).toBe(0);
 		unregister();
-		// A screen without bindings still blurs a button on pointer click.
-		for (const click of clicks)
-			click({ detail: 1, target: button } as unknown as MouseEvent);
-		expect(button.blurred).toBe(true);
-
+		expect(keys.size).toBe(2);
 		unmount();
 		expect(keys.size).toBe(0);
 		expect(clicks.size).toBe(0);
+	});
+
+	test('a focused button keeps Enter and Space while letter shortcuts still run', () => {
+		const keyboard = createKeyboard();
+		const target = new FakeElement('button');
+		const calls: string[] = [];
+		cleanups.push(
+			keyboard.register({
+				Enter: () => {
+					calls.push('open');
+				},
+				Space: () => {
+					calls.push('record');
+				},
+				j: () => {
+					calls.push('next');
+				},
+			}),
+		);
+		for (const key of ['Enter', ' ']) {
+			expect(
+				dispatch(keyboard, makeEvent({ key, target })).defaultPrevented,
+			).toBe(false);
+		}
+		dispatch(keyboard, makeEvent({ key: 'j', target }));
+		expect(calls).toEqual(['next']);
 	});
 
 	test('parses flat key strings into bare, chord, global, and escape', () => {
