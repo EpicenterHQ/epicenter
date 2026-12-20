@@ -276,15 +276,6 @@ Clients already upgraded need a higher version containing the fix.
 
 ## Decisions
 
-- **Whispering owns its navy palette.** The shared theme supplies the controls
-  and keyboard focus ring. When a recording disappears, restoring the list cursor
-  must not reopen the reader on its neighbor.
-
-- In Select mode, pressing a recording ticks it through the same list as
-  the checkbox and keyboard. Shift extends from the last toggle. The reader
-  stays on its own recording while the cursor moves. Closing returns to the
-  cursor, and a refresh keeps the focused recording at its previous height.
-
 **Compose dictionaries when reading them.** The worker reads local
 `dictionary.txt` and the last confirmed `home-dictionary.json` for
 preview and transcription. Append local lines after shared ones.
@@ -1179,13 +1170,10 @@ another opportunity to release the wrong build.
   on a page of its own, which on one page would hold the microphone open
   whenever Settings is; and running it while the section is in view, which
   in a tall window is the same thing.
-- **Whispering builds its screens from the same controls as Home.**
-  Whispering imports `@epicenter/ui/theme.css` and sets its own colors. The microphone light, waveform,
-  floating pill and audio player belong to the recorder. The sidebar and
-  Recordings use the same `List` and `Row` as Home, so keyboard and focus
-  fixes reach both. A second component library used to live in the app.
-  Its Copy buttons now use `Button` or `IconButton` and the same clipboard
-  feedback as the keyboard. Downloads use native progress bars.
+- **Whispering shares controls with Home.** Import `@epicenter/ui/theme.css`
+  and keep the navy palette in `src/app.css`. The sidebar and Recordings
+  use the shared list so keyboard and focus fixes reach both. The microphone
+  light, waveform, floating pill and audio player belong to Whispering.
 - **The frame is the window, and a page scrolls inside it.** The sidebar
   frame is pinned to the window's edges and is its one `<main>`; `Page`
   is the one element that scrolls on Home and Settings, and Recordings
@@ -1225,8 +1213,7 @@ another opportunity to release the wrong build.
 - **Home opens with the recorder and the latest words.** Once there is
   text, a line below Latest counts words, days and pace from the recordings.
   Three cards above the microphone pushed the newest text out of view.
-  Under the
-  recorder, one line names what transcribes, says whether recordings are
+  Under the recorder, one line names what transcribes, says whether recordings are
   cleaned up and by what model, and that the text is copied: "Parakeet on
   this computer · Cleaned up by gpt-4o-mini · Copies to the clipboard".
   The first part links to Settings' Transcription section and the second
@@ -1312,31 +1299,21 @@ another opportunity to release the wrong build.
   and one icon in a column every row and day heading shares: Copy when
   there are words, the result's fix when there is one, Transcribe when
   there is only audio, nothing while it is transcribed. So a resting
-  pointer meets only Copy or a harmless fix. The time stays beside the transcript
-  even in a narrow list. The table uses `narrow="wrap"` so its snippet
-  can take two lines. A row
-  is only as tall as what it holds, so a one-line status row is shorter
-  than two lines of words. The shared list gives the icon a
-  40px target. A problem's mark is a
-  muted outline: its words already say what is wrong. Day headings use body
-  text and a hairline. Rows share the full border colour and square edges
-  so the table reads continuously. The open recording is filled, and a ring
-  shows the row the keys act on. Each day heading ends in that
-  column with Delete for the day, always shown, which asks first ("Delete
-  4 recordings from Today?"); every confirmation opens with the keys on
-  its answer, so Enter confirms, where Bits UI put them on the dialog
-  itself and Enter did nothing. A row with words shows no result at all: whether it was pasted or cleaned up
-  belongs to the moment, which the pill reports, and the note keeps it. A
-  row with no words shows what became of it where the words would be.
+  pointer meets only Copy or a harmless fix. Use `narrow="wrap"` to keep
+  the time beside a two-line excerpt. Each day heading has a Delete button
+  that asks for confirmation before deleting that day's recordings.
+  A row with words shows the transcript. Otherwise it shows the outcome.
   Clicking a row, or Enter on it, opens it in a panel beside the list
   (`RecordingDetail`), or over the whole page in a narrow window, with
   Back: when and how long, the whole transcript, the audio, the original
   before cleanup with Copy original, and Copy, Transcribe again and
   Delete. With no text a bordered notice stands where the transcript
-  would be, so it cannot be read as one. ↑ and ↓ move the row the keys act
-  on, and an open recording follows outside Select mode. In Select
-  mode, click a row or press X to tick it. Shift-click a checkbox to
-  extend a range from the last checkbox. The toolbar acts on the ticks. The list is one scroll, drawn 100 rows at
+  would be, so it cannot be read as one. Arrow keys move the cursor and
+  the open reader follows, except in Select mode. There, clicking a row,
+  ticking its checkbox or pressing X changes the selection. Shift extends
+  it from the last toggle. Refresh keeps the focused row in place. If an
+  open recording disappears, restoring the cursor must not open its neighbor.
+  The list is one scroll, drawn 100 rows at
   a time as its end comes near; `reveal` draws a row before scrolling to
   it. `?id=` (the pill, Home) opens that recording and then leaves the
   address: nothing else is routed. One `Audio` element plays one

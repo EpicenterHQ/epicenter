@@ -216,8 +216,7 @@ remote callers. Check it in the action too if direct calls need that limit.
 
 ## Write an app
 
-An agent adding an app to a home needs only this section and the Tasks app
-in the repository README.
+The [reading list](https://github.com/EpicenterHQ/epicenter/blob/main/packages/core/starter/README.md) is a complete example.
 
 1. **Declare its records** in `defineData` in `epicenter.ts`, as
    `{ description, fields }`. Name a kind for what it holds; it need not
@@ -341,51 +340,46 @@ flags itself; a home with no `.env` loses nothing by forgetting.
 
 ### Open your Epicenter
 
-Visit [your home](http://127.0.0.1:4747/) while `epicenter serve` runs.
-Core ships this interface. It works before you build an app's own UI.
-The sidebar holds four views. On a phone, tap the menu to open it.
+With `epicenter serve` running, open [your home](http://127.0.0.1:4747/).
+The console works before you build an app's own page.
 
-- **Apps** lists every app. Open a built page by its name or use the
-  terminal button beside it to browse its actions. Until a page is
-  built, or if the app has no page, its name opens the action list.
-- **Data** reads collections you choose to share. Pass `data` from
-  `defineData` to `defineEpicenter({ apps, data })`, or a selection such as
-  `data: { books: data.books }`. Each collection supplies a description,
-  fields and a read-only `list()` returning one Result per record. To show
-  live records, supply a reader of the live store. Opening a collection
-  loads its whole list. Use Refresh to see changes. Star a collection to
-  pin it to the sidebar. Favorites stay in this browser. When storage is
-  unavailable they last for the open tab.
-- **Actions** shows what an app can do. Type `>` for all actions or
-  `> tasks.` for one app. Expand **Developer actions** for maintenance
-  commands, or search for them directly by title or address.
-  To label a command, pass `console: { title: 'Add task' }` to `defineAction`.
-  Add `detail` to distinguish providers or `developer: true` for maintenance.
-  When multiple apps share the very same action, set `shared: true` to
-  show it once in global results. Choose an action, fill in the
-  required fields and check the optional ones you want to send. Use JSON
-  for nested values. Ordinary edits need no extra options. Set
-  `readOnly: true` on a lookup you can safely repeat. To show the inputs
-  before running, set `console: { confirm: { label: 'Publish' } }` on the
-  action. Include a `warning` when the fields alone cannot show what will
-  happen. Add `danger: true` for destructive buttons.
-  Cancel returns to the draft. **Stop waiting** closes the connection.
-  The action may still finish. If the outcome is unknown, check what
-  happened in the app or with another action. **I checked the
-  outcome** enables Run again without submitting anything.
-- **Files** browses the same tree as `/files/`. An export can lag behind
-  the live record. Opening a file goes to its read-only address.
+- **Apps** opens a built page or, for an app without one, its actions.
+- **Data** shows the collections you pass to `defineEpicenter`. Share all
+  handles with `{ apps, data }` or choose a subset with
+  `{ apps, data: { books: data.books } }`. Opening a collection loads its
+  whole list. Refresh to see changes. Stars pin favorites in this browser.
+- **Actions** opens a form from the action's input schema. Check an
+  optional field to include it. Enter nested values as JSON.
+- **Files** browses the same tree as `/files/`. An exported file can lag
+  behind a live record.
 
-**Quick Open** (⌘K or Ctrl+K) opens a search dialog over the page. Search by
-name or description. Matches in the current folder or open collection come
-first. Type `>` for actions or `> tasks.` for one app's actions. Choosing an
-action opens its form. Submit it from the form or its review dialog.
+**Quick Open** (⌘K or Ctrl+K) searches the catalog and the open folder
+or collection. Type `>` for all actions or `> tasks.` for one app.
+Closing the picker preserves your draft. Navigating away discards it.
 
-Closing Quick Open or choosing the same form preserves your draft.
-Opening a different page discards unsubmitted input. The latest submission
-stays available at the foot of the sidebar. Its time, progress and answer
-belong to the input you sent. You can keep editing while you wait. The console sends one
-request at a time and never retries it automatically.
+The console runs one action at a time per tab. The latest submission
+stays in the sidebar as you navigate. **Stop waiting** closes the
+connection. The action may still finish. Check the outcome before
+trying again. **I checked the outcome** unlocks the action without
+submitting it. The console never retries automatically.
+
+### Configure an action in the console
+
+`defineAction` accepts an optional `console` object. Use `title` and
+`detail` to distinguish similar actions, `developer: true` to group
+maintenance commands, and `shared: true` to list the same definition
+once across mounts. To review a write before running it, add a confirmation.
+
+```ts
+console: { confirm: { label: 'Discard reply', danger: true } }
+```
+
+Add a `warning` when the inputs alone don't explain the consequences.
+Confirmation applies only to the console. CLI, MCP and direct calls
+can still run the action. Mark repeatable lookups with top-level
+`readOnly: true` to skip the interruption warning.
+
+### HTTP routes
 
 | Route | What it answers |
 | --- | --- |
@@ -459,34 +453,24 @@ import { connect, mutation, query } from '@epicenter/core/browser';
 import { createMutation, createQuery } from '@tanstack/svelte-query';
 import type home from '../../../../epicenter.ts';
 
-const { writing, flights } = connect<typeof home>();
-const pieces = createQuery(() => query(writing.list));
-const add = createMutation(() => mutation(writing.add));
+// Using the reading-list starter's actions
+const { books } = connect<typeof home>();
+const list = createQuery(() => query(books.list));
+const add = createMutation(() => mutation(books.add));
 ```
 
-The list uses the cache key `['writing', 'list', [{}]]`. When the last
-observer leaves a pending query, TanStack cancels the request. A second
-observer keeps it alive. Only use queries for calls that are safe to
-repeat on refresh.
+`add.mutate({ title: 'Middlemarch' })` starts a write. The list uses the
+cache key `['books', 'list', [{}]]`. Use `books.list.key` to invalidate
+every cached call to that action. Only query actions safe to repeat on
+refresh. When the last observer leaves a pending query, TanStack cancels
+the request.
 
-A mutation starts when the page calls `add.mutate(input)`. A page can
-also listen for progress while a search saves fare observations.
-
-```ts
-const search = createMutation(() =>
-  mutation(flights['search-fares'], { onUpdate: showProgress }),
-);
-search.mutate({ id });
-```
-
-The listener belongs to these options. For overlapping calls with separate
-listeners, create options for each call. A signal stays aborted once fired.
-
-Each call resolves to a Result typed by the action. Pass `{ signal }` as
-the second argument to abandon any call. This aborts the action's `signal`
-and answers Unreachable. Actions that send updates also accept `onUpdate`. `key` is the start of every cached answer of an action, for
-invalidating them. An `Err` reaches TanStack's error channel with the
-action's typed error. `@tanstack/query-core` is a required peer dependency.
+A direct call resolves to a typed Result. With the helpers, an `Err`
+reaches TanStack's error channel. Pass `{ signal }` as the second argument
+to a direct call or to `mutation`. Actions that report progress also
+accept `onUpdate`. Create separate mutation options when overlapping calls
+need different listeners. An aborted signal stays aborted.
+`@tanstack/query-core` is a required peer dependency.
 
 ## Files
 
@@ -746,8 +730,8 @@ a rule here in the same pull request as the code.
   between apps. Its read-only list, chosen at registration, can show live
   records even when the Markdown files are old. Inferring the source from
   a folder would show stale data. Calling an action that happens to be
-  named `list` could change it. Only the app's actions can change records
-  from this interface.
+  named `list` could change it. A live collection supplies a read-only `list()`
+  returning one Result per record. Only actions can change records.
 
 ### Actions
 
@@ -1000,29 +984,12 @@ a rule here in the same pull request as the code.
   checks the outcome or reloads the page, even if another action runs.
   A refusal before the action starts needs no check. The reminder lives
   in this tab. The app owns recovery for its own errors and receipts.
-- **Only the console groups actions.** Its catalog carries optional labels
-  separately from the callable addresses. Resolve each address once when
-  building the catalog links. Quick Open, the form, and the submission use
-  that same action so a generated title or a shared identity cannot drift.
-  Keep the draft and uploaded files out of the catalog.
-  Use a shared definition’s first address for global results and the
-  interrupted-request reminder. Match before grouping so an app filter or
-  bookmark opens and calls the requested address. Identical descriptions,
-  schemas or labels can belong to actions with different state or providers.
-- **The home browser searches the same links it displays.** One catalog
-  gives each app, collection and action a stable address. The open folder or
-  collection adds its own links. Apps, Data, Actions and Files have permanent
-  links, even in a new home with no shared collections. Only built pages
-  have launch links in the console. Every app has an action list so it can
-  be used before its first build. Quick Open and Actions use the same
-  matching rules. Key the page by its address and open the picker in a
-  separate dialog so searching cannot replace a draft.
-- **The home browser uses the shared theme.** The shared sidebar, lists, dialog and
-  form controls get their spacing and states from `@epicenter/ui/theme.css`.
-  Only collection names go into browser storage for favorites. Each tab
-  keeps its own directory filters in memory.
-  Rebuild the bundled browser with the same UI as the home. The home stylesheet
-  owns the navy palette.
+- **Search and execution share a catalog.** Quick Open and Actions use the
+  same links. Match before grouping shared actions so an app filter or
+  bookmark calls the requested address. Use the first mount's identity for
+  the interrupted-request reminder. Identical labels or schemas can belong
+  to different providers. Keep the picker outside the keyed page so opening
+  search preserves a draft.
 - **Core ships the default UI under `/apps/home.ui/`.** A dot rules out
   collisions with app names. Only the package supplies its scripts. Its
   catalog, folder and collection responses stay sandboxed. Collection
