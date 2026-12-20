@@ -1570,6 +1570,7 @@
 	line-height: 1.5;
 	padding-inline: 0.875rem;
 }
+[data-slot="select-trigger"][data-size="lg"],
 [data-slot="input"][type="search"],
 [data-slot="input"][data-variant="inset"] {
 	height: 2.5rem;
@@ -1590,12 +1591,19 @@
 
 @media (forced-colors: none) {
 	/* Leave the border in the layout so focus and errors never move the text. */
-	:is([data-slot="input"]:not([type="file"]), [data-slot="textarea"]) {
-		background-color: light-dark(
+	:is(
+		[data-slot="input"]:not([type="file"]),
+		[data-slot="textarea"],
+		[data-slot="select-trigger"]
+	) {
+		--field-fill: light-dark(
 			color-mix(in oklab, var(--foreground) 6.3%, var(--background)),
 			color-mix(in oklab, var(--foreground) 15.7%, var(--background))
 		);
-		&::placeholder {
+		--field-edge: color-mix(in oklab, var(--foreground) 52%, var(--background));
+		background-color: var(--field-fill);
+		&::placeholder,
+		&[data-slot="select-trigger"][data-placeholder] {
 			color: light-dark(
 				color-mix(in oklab, var(--foreground) 57%, var(--background)),
 				color-mix(in oklab, var(--foreground) 70%, var(--background))
@@ -1603,8 +1611,17 @@
 		}
 		&:where(:not([aria-invalid="true"], :focus-visible)) {
 			border-color: transparent;
-			box-shadow: inset 0 1px
-				color-mix(in oklab, var(--foreground) 52%, var(--background));
+			box-shadow: inset 0 1px var(--field-edge);
+		}
+	}
+	@media (hover: hover) {
+		[data-slot="select-trigger"]:enabled:hover {
+			--field-edge: var(--ring);
+			background-color: color-mix(
+				in oklab,
+				var(--foreground) 2%,
+				var(--field-fill)
+			);
 		}
 	}
 	[data-slot="checkbox"][data-variant="completion"][aria-checked="false"] {
@@ -1632,6 +1649,14 @@
 			oklch(from var(--primary-bright, var(--foreground)) 0.71 min(c, 0.16) h)
 		);
 		--primary-foreground: var(--background);
+	}
+}
+
+/* When the fill disappears, mark the box without moving its tools or replacing focus. */
+@media (forced-colors: active), (prefers-contrast: more) {
+	.reply-box:not(:has(.reply-input:focus)) {
+		outline: 1px solid currentColor;
+		outline-offset: -1px;
 	}
 }
 

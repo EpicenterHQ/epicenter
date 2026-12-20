@@ -251,7 +251,9 @@ give an icon both a tooltip and a popover.
   - Select options have a 40px minimum so adjacent choices are easier to tap.
   - Only `raised` adds 4px of travel. A flat `shape="pill"` button can sit
     alongside rounded fields without suggesting the same priority.
-  - Give text fields a fill and a 1px inner shadow at the top. Keep the
+  - Give Input, Textarea and the closed Select trigger the same fill and
+    1px inner shadow at the top. A full border makes the dropdown look
+    more important than the field beside it. Keep the
     top edge at 3:1 or better against both surfaces so an empty field stays
     visible without a full rim. Keep the rim for focus, errors, increased
     contrast and small checkboxes that have no text inside.
@@ -324,14 +326,17 @@ give an icon both a tooltip and a popover.
   `app-name` in both themes.
 
 - **Pages are open by default.** Use `.ui-card` for independent groups with their own padding.
-  Reply keeps its muted fill on both surfaces.
+  Reply keeps its flat muted fill on both surfaces. It groups an editor and
+  tools inside a Bar that already draws a divider. A second inset repeats
+  that line. Show the boundary on focus or when contrast settings need it.
 
 - **Keep screens spacious and calm.** At a 16px root, ordinary and grouped rows start at
   40px. Radio labels, Select options and choice targets also get 40px. Only menu rows
   (including sidebar navigation) and dense table rows use a 36px minimum. Wrapped text,
   descriptions and larger content can grow. Keep this one system in the kit.
   Buttons, ordinary text fields, Select triggers and outlined groups keep 36px faces.
-  Search and round inputs match the 40px recessed groups.
+  Search and round inputs match the 40px recessed groups. Use `size="lg"`
+  on a Select trigger or SimpleSelect paired with Search to match its height.
   Align the radio with the first line even when a description follows. Align header
   icons by their button geometry.
 
