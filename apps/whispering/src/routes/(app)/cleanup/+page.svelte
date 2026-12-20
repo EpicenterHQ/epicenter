@@ -187,14 +187,17 @@
 					</fieldset>
 					<div class="flex flex-wrap items-center gap-x-4">
 						<span id="cleanup-style" class="font-medium">Style</span>
-						<RadioGroup
-							row
+						<RadioGroup.Root
+							class="flex flex-wrap"
 							aria-labelledby="cleanup-style"
 							name="cleanup-style"
-							options={STYLES.map(({ label, sentence }) => ({ label, value: sentence }))}
 							value={STYLES.find((style) => hasLine(text, style.sentence))?.sentence ?? ''}
 							onValueChange={(sentence) => replace(chooseStyle(text, sentence))}
-						/>
+						>
+							{#each STYLES as style (style.sentence)}
+								<label><RadioGroup.Item value={style.sentence} /> {style.label}</label>
+							{/each}
+						</RadioGroup.Root>
 					</div>
 				{/snippet}
 			</TextFileEditor>

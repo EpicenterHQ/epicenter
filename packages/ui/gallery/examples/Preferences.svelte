@@ -5,7 +5,7 @@
 		{ value: 'fri', label: 'Fridays' },
 		{ value: 'off', label: 'Never' },
 	];
-	const formats = ['Summary', 'Full text'].map((value) => ({ value, label: value }));
+	const formats = ['Summary', 'Full text'];
 	const defaults = { schedule: '', urgent: true, replies: false, format: 'Summary' };
 	let saved = $state({ ...defaults });
 	let draft = $state({ ...defaults });
@@ -27,7 +27,13 @@
 	</Field>
 	<Disclosure summary="Digest contents">
 		<Field label="Include replies" layout="inline"><Checkbox bind:checked={draft.replies} /></Field>
-		<Field label="Format"><RadioGroup options={formats} bind:value={draft.format} /></Field>
+		<Field label="Format">
+			<RadioGroup.Root bind:value={draft.format}>
+				{#each formats as format (format)}
+					<label><RadioGroup.Item value={format} /> {format}</label>
+				{/each}
+			</RadioGroup.Root>
+		</Field>
 	</Disclosure>
 	<div class="flex flex-wrap items-center justify-end gap-2 border-t pt-4">
 		<span class="type-meta me-auto" role="status">

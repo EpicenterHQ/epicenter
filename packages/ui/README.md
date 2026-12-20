@@ -26,7 +26,7 @@ file that runs it. The gallery builds from the public package and
 | `ButtonGroup` | Join related actions, such as Previous and Next, inside a labelled `Root`. Optional `Text` and `Separator` label and divide the actions. |
 | `Input`, `Textarea`, `Select` | Things you fill. Input uses the stock field classes and accepts file binding. `Select` is one tag: `<Select label="Model" options={…} bind:value />`, its trigger showing the chosen option's label |
 | `index.ts` | The whole of what an app may use, imported as `import { Button, Field, Input } from '@epicenter/ui'`. Import compound parts such as `Tabs` as a namespace from the package too |
-| `Checkbox`, `RadioGroup`, `Switch` | Things you turn on. `<RadioGroup label="Project" options={…} bind:value />` draws each option as the radio and its words, with an optional `description` under them; `row` sets them side by side. Wrap a Checkbox in Field for a label and hint |
+| `Checkbox`, `RadioGroup`, `Switch` | Put each `RadioGroup.Item` in a label inside `RadioGroup.Root`. Bind the value on Root and use `class="flex flex-wrap"` for a row. Field supplies the group name and hint. |
 | `ListHeader` | Tools above a List. Put a checkbox in the optional `start` snippet and search or actions in the body. Use it alone or as the contents of `Head`’s `under` snippet. |
 | `List`, `Row`, `ListLabel` | Things to pick from. `<List label="Notes" variant="default \| grouped \| menu \| table" bind:cursor bind:ticked more={…}>` holds `Row`s and `ListLabel` headings. `variant="grouped"` puts a surface behind each section with a shared action column. `variant="menu"` is a secondary list with normal list semantics and lower keyboard priority than the main list; `variant="table"` is the 1-line columnar triage list with hairlines. A `Row` has five places: `start`, title (children), `corner`, `detail`, and `end` (handed `{ tabindex }`). `current`, cursor, ticked, unread and `done` are built in. `ticking.ts` is the rule for x, shift-click and Escape |
 | `Thread`, `Message`, `Gist` | Conversations read in chronological order (oldest at top, long prose opens at its start): `<Thread label="Messages" older={…} top={…}>` holds `<Message variant="received \| sent \| prose" who when images status above below>`. `Gist` is the summary line at the top of a thread |
@@ -48,8 +48,8 @@ file that runs it. The gallery builds from the public package and
 | `type-title`, `type-heading`, `type-body`, `type-meta` | The four kinds of text, in `controls.css`, with `group-label` as a fifth |
 | `Toaster`, `undo.ts` | The toasts: `Toaster`, which an app mounts once, and `offerUndo`, the message a deletion shows with its Undo |
 | `ConfirmDialog`, `confirm` | Asking first, only where there is no Undo, such as files deleted from disk: `ConfirmDialog`, which an app mounts once, and `await confirm({ title, description, confirm: 'Delete' })`, true once the focused confirm button is pressed |
-| `Popover` | A panel beside the button that opens it: `<Popover label="…" panelClass="…">{#snippet trigger()}Details{/snippet}…</Popover>`. The button is a ghost `Button` unless `variant` names another; `button` opens it from your own element instead, such as an `IconButton` or a `Row`. The panel scrolls within the available viewport |
-| `Dialog` | A modal panel centered in the visible window: `<Dialog bind:open label="Switch chat" {top}>…</Dialog>`. Native `<dialog>` traps focus and closes on Escape (without leaking Escape to the screen behind) or a backdrop click; `top` stays pinned above the scrolling body, and any `[autofocus]` field takes focus on open |
+| `Popover` | `Root` owns open state. `Trigger` defaults to a ghost Button. Its `child({ props })` snippet can supply a Row or IconButton. Put alignment, side and panel classes on `Content`. In a native modal, use `portalProps={{ disabled: true }}` on Content to keep the panel inside the modal. |
+| `Dialog` | Bind `open` or put a `Trigger` inside `Root`. Name the native `Content` with a `Title` or `aria-label`. Pair a pinned `Header` with a scrolling `Body` for search and long forms. `Close` dismisses the dialog. |
 | `Field`, `field-context.ts` | A label over a control: `<Field label="Name" hint="…" error={errors.name}><Input name="name" /></Field>`. The `Input`, `Textarea` or `RadioGroup` inside, at any depth, takes its id, `aria-invalid` and `aria-describedby` from the field, so a call site writes no ids. A group of fields is a `div` with a gap |
 | `utils.ts` | `cn`, which joins class names so a call site's class replaces a part's own for the same property |
 
@@ -221,9 +221,9 @@ package under the [release rules](../core/README.md#releases).
   - IconButton supplies the accessible name and tooltip.
   - Commands, shortcuts and pending state preserve keyboard access and focus.
   - `confirm()` returns a boolean and manages initial and returning focus.
-  - Dialog pins its top, scopes shortcuts and follows the phone keyboard.
+  - Dialog pins its Header, scopes shortcuts and follows the phone keyboard.
   - Field wires labels, hints and errors, including for Checkbox.
-  - Select and RadioGroup accept options, including real empty-string choices.
+  - Select accepts options, including real empty-string choices. RadioGroup accepts labelled items.
   - Popover keeps inline mounting and viewport bounds.
   - Wider choice, list and resizer targets make pointer and touch use easier.
   - Toaster keeps Undo and avoids covering the composer or phone keyboard.
@@ -355,8 +355,14 @@ package under the [release rules](../core/README.md#releases).
   and separator ARIA. Keep the grip 1px with 12px pointer and 24px touch targets. Scroll
   inside each pane.
 
+- **Compose Dialog, Popover and RadioGroup at the call site.** Keep the trigger,
+  panel and choices next to their data. A project can show its own path without
+  converting it to an options array. Scope shortcuts to mounted content so a
+  closed overlay never takes the trigger's shortcuts. Native dialog owns focus
+  and the backdrop. Use Bits UI for trigger and close actions.
+
 - **Dialog fits the visible window.** At normal zoom follow visual viewport height and offset.
-  Pin `top` above the scrolling body, keep the selected result visible and leave pinch zoom to
+  Pin `Header` above the scrolling `Body`, keep the selected result visible and leave pinch zoom to
   the browser. Restrict transitions to hover devices. Let repeated taps toggle commands.
 
 ### Collections and conversations

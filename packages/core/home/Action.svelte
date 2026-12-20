@@ -62,34 +62,36 @@
 	</div>
 </div>
 
-<Dialog label="Review {action.title}" bind:open={() => !!pending, open => { if (!open) pending = undefined; }}>
-	{#if pending && confirmation}
-		<div class="grid min-w-0 gap-5 p-5">
-			<div>
-				<h2 class="type-heading">{action.title}</h2>
-				<p class="type-meta">{action.address}</p>
-				{#if action.detail}<p class="type-meta">{action.detail}</p>{/if}
+<Dialog.Root bind:open={() => !!pending, open => { if (!open) pending = undefined; }}>
+	<Dialog.Content aria-label="Review {action.title}">
+		{#if pending && confirmation}
+			<div class="grid min-w-0 gap-5 p-5">
+				<div>
+					<h2 class="type-heading">{action.title}</h2>
+					<p class="type-meta">{action.address}</p>
+					{#if action.detail}<p class="type-meta">{action.detail}</p>{/if}
+				</div>
+				{#if !pending.fields.length && !confirmation.warning}
+					<p class="text-sm">{action.description}</p>
+				{/if}
+				{#if pending.fields.length}
+					<dl class="grid min-w-0 gap-3">
+						{#each pending.fields as [name, value]}
+							<div class="min-w-0">
+								<dt class="type-meta">{name}</dt>
+								<dd class="whitespace-pre-wrap [overflow-wrap:anywhere]">{preview(value)}</dd>
+							</div>
+						{/each}
+					</dl>
+				{/if}
+				{#if confirmation.warning}<p class="text-sm">{confirmation.warning}</p>{/if}
+				<div class="flex flex-wrap justify-end gap-2">
+					<Button variant="outline" onclick={() => pending = undefined}>Cancel</Button>
+					<Button variant={confirmation.danger ? 'destructive' : 'default'} {disabled} onclick={confirm}>
+						{confirmation.label}
+					</Button>
+				</div>
 			</div>
-			{#if !pending.fields.length && !confirmation.warning}
-				<p class="text-sm">{action.description}</p>
-			{/if}
-			{#if pending.fields.length}
-				<dl class="grid min-w-0 gap-3">
-					{#each pending.fields as [name, value]}
-						<div class="min-w-0">
-							<dt class="type-meta">{name}</dt>
-							<dd class="whitespace-pre-wrap [overflow-wrap:anywhere]">{preview(value)}</dd>
-						</div>
-					{/each}
-				</dl>
-			{/if}
-			{#if confirmation.warning}<p class="text-sm">{confirmation.warning}</p>{/if}
-			<div class="flex flex-wrap justify-end gap-2">
-				<Button variant="outline" onclick={() => pending = undefined}>Cancel</Button>
-				<Button variant={confirmation.danger ? 'destructive' : 'default'} {disabled} onclick={confirm}>
-					{confirmation.label}
-				</Button>
-			</div>
-		</div>
-	{/if}
-</Dialog>
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>

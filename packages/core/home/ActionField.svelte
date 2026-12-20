@@ -20,7 +20,11 @@
 		{:else}
 			<Field label={field.name} hint={field.hint}>
 				{#if field.kind === 'choice'}
-					<RadioGroup row bind:value={field.text} options={field.options} />
+					<RadioGroup.Root class="flex flex-wrap" bind:value={field.text}>
+						{#each field.options as { value, label } (value)}
+							<label><RadioGroup.Item {value} /> {label}</label>
+						{/each}
+					</RadioGroup.Root>
 				{:else if field.kind === 'json'}
 					<Textarea class="font-mono" placeholder="JSON" bind:value={field.text} />
 				{:else if field.kind === 'text'}

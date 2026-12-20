@@ -1210,6 +1210,19 @@
 		}
 	}
 
+	[data-slot="radio-group"] > label {
+		display: flex;
+		cursor: pointer;
+		align-items: center;
+		gap: var(--control-gap);
+		min-height: var(--row-height);
+		padding-block: var(--row-inset);
+		overflow-wrap: anywhere;
+	}
+	[data-slot="radio-group-item"] {
+		flex: none;
+	}
+
 	/* Keep native modal focus and position within the visible keyboard viewport. */
 	.dialog {
 		--room: min(100dvh, var(--dialog-viewport, 100dvh));
@@ -1233,6 +1246,9 @@
 		flex-direction: column;
 		overflow: hidden;
 		overscroll-behavior: contain;
+	}
+	.dialog:not(:has(> .dialog-body)) {
+		overflow-y: auto;
 	}
 	.dialog:not([open]) {
 		display: none;

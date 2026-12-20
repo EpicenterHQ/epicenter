@@ -33,6 +33,15 @@ are listed first, under **Changes you must make**. Each version is tagged
 
 ### Changes you must make
 
+- Move `Dialog` bindings and shortcuts to `Dialog.Root`. Wrap the panel in
+  `Dialog.Content` and use `Dialog.Title` or an accessible label. Replace the
+  top snippet with `Dialog.Header` followed by `Dialog.Body`.
+- Replace the single Popover tag with `Popover.Root`, `Popover.Trigger` and
+  `Popover.Content`. Move custom button snippets to the trigger's `child`
+  snippet. For inline panels set `portalProps={{ disabled: true }}` on Content.
+- Replace `RadioGroup` options with labelled `RadioGroup.Item` elements inside
+  `RadioGroup.Root`. Bind the selected value on Root.
+
 - Migrate existing Button calls before upgrading. Give bare buttons and
   explicit `default` buttons `variant="outline"` for the bordered look or
   `variant="secondary"` for a solid supporting fill.

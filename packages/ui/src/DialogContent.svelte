@@ -1,37 +1,28 @@
-<!--
-	A modal panel over the page: a quick switcher, a confirmation, or a short form. Native `<dialog>` gives
-	it focus trapping, Escape to close, and the backdrop; Escape is caught here so closing the dialog never
-	also triggers a screen-level Escape handler behind it.
-
-	`open` is bindable. `label` names the dialog for screen readers. `top` stays pinned above the scrolling
-	body, for a search box or tabs; `children` scrolls inside the remaining room. When `open` turns true, any
-	`[autofocus]` field inside takes focus once mounted; clicking the backdrop or following a link in this tab closes it.
--->
 <script lang="ts">
+	import { tick } from 'svelte';
+	import type { HTMLDialogAttributes } from 'svelte/elements';
+	import { getDialog, setDialogLabels } from './dialog-context.js';
 	import { isPlainClick } from './route.js';
-	import { type Snippet, tick } from 'svelte';
-	import { defaultKeyboard, type KeyBindingsInput } from './keyboard.js';
+	import { defaultKeyboard } from './keyboard.js';
 	import { createKeyboardOverlay, useKeyboard } from './keyboard.svelte.js';
+	import { cn } from './utils.js';
 
 	let {
-		open = $bindable(false),
-		label,
-		shortcuts,
-		top,
+		ref: dialog = $bindable(null),
+		class: className,
 		children,
-	}: {
-		open?: boolean;
-		label: string;
-		/** Optional shortcuts owned by this dialog while open (e.g. `⌘K` to toggle it closed). */
-		shortcuts?: KeyBindingsInput;
-		top?: Snippet;
-		children: Snippet;
+		...props
+	}: Omit<HTMLDialogAttributes, 'open' | 'onclose' | 'onkeydown' | 'onmousedown' | 'onclick'> & {
+		ref?: HTMLDialogElement | null;
 	} = $props();
 
-	const overlay = createKeyboardOverlay(() => open);
-	useKeyboard(() => open && shortcuts);
+	const root = getDialog();
+	const open = $derived(root.isOpen());
+	const labels = $state<{ title?: string; description?: string }>({});
+	setDialogLabels(labels);
+	const overlay = createKeyboardOverlay(root.isOpen);
+	useKeyboard(() => open && root.shortcuts());
 
-	let dialog = $state<HTMLDialogElement | null>(null);
 	let backdropPress = false;
 
 	// A focused search field can pan the visible viewport as well as shrink it.
@@ -74,12 +65,14 @@
 
 <dialog
 	bind:this={dialog}
+	{...props}
 	data-slot="dialog-content"
-	class="dialog bg-popover text-popover-foreground ring-foreground/10 w-full max-w-[calc(100%_-_2rem)] gap-6 rounded-xl p-6 text-sm ring-1 sm:max-w-md outline-none"
-	aria-label={label}
+	class={cn("dialog bg-popover text-popover-foreground ring-foreground/10 w-full max-w-[calc(100%_-_2rem)] gap-6 rounded-xl p-6 text-sm ring-1 sm:max-w-md outline-none", className)}
+	aria-labelledby={props['aria-labelledby'] ?? (props['aria-label'] ? undefined : labels.title)}
+	aria-describedby={props['aria-describedby'] ?? labels.description}
 	onclose={event => {
 		// Native close is queued. The same dialog may already have opened again.
-		if (!event.currentTarget.open) open = false;
+		if (!event.currentTarget.open) root.close();
 	}}
 	onkeydown={(event) => {
 		// Bits UI overlays (Popover, Select) listen for Escape on `document` bubble,
@@ -109,8 +102,5 @@
 		backdropPress = false;
 	}}
 >
-	{#if open}
-		{#if top}<div class="dialog-top">{@render top()}</div>{/if}
-		<div class="dialog-body">{@render children()}</div>
-	{/if}
+	{#if open}{@render children?.()}{/if}
 </dialog>
