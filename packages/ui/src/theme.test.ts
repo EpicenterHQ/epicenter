@@ -13,10 +13,11 @@ const roles = [
 ] as const;
 
 // Evaluate the shipped CSS arithmetic, rather than maintaining a second palette.
-function colour(recipe: string, hue: number, tint: number) {
+function colour(recipe: string, hue: number, tint: number, softness: number) {
 	const expression = recipe
 		.replaceAll('var(--hue)', String(hue))
-		.replaceAll('var(--tint)', String(tint));
+		.replaceAll('var(--tint)', String(tint))
+		.replaceAll('var(--surface-step)', String(softness));
 	const channel = '(?:calc\\([^)]*\\)|[+-]?(?:[0-9]*\\.)?[0-9]+)';
 	const match = new RegExp(
 		`^\\s*(${channel})\\s+(${channel})\\s+(${channel})\\s*$`,
@@ -64,55 +65,58 @@ for (const [mode, selector] of [
 	['light', ':root'],
 	['dark', '.dark'],
 ] as const) {
-	test(`${mode} page colours stay in sRGB with at least 6.3:1 text contrast across hues and tints`, () => {
-		const block = css.split(`${selector} {`)[1]?.split('}')[0];
-		if (!block) throw new Error(`Missing ${mode} palette`);
-		const recipes = [
-			...block.matchAll(/--generated-([\w-]+):\s*oklch\(([\s\S]+?)\);/g),
-		].map((match) => {
-			const [, role, recipe] = match;
-			if (!role || !recipe) throw new Error(`Invalid recipe: ${match[0]}`);
-			return { role, recipe };
-		});
-		expect(recipes.map(({ role }) => role).sort()).toEqual([...roles].sort());
-		for (let hue = 0; hue <= 360; hue += 5) {
-			for (let step = 0; step <= 20; step++) {
-				const tint = step / 20;
-				const colours = recipes.map(({ role, recipe }) => ({
-					role,
-					rgb: linearRgb(colour(recipe, hue, tint)),
-				}));
-				for (const { role, rgb } of colours) {
-					for (const channel of rgb) {
-						// Matrix rounding at neutral white needs a small numerical tolerance.
-						expect(
-							channel,
-							`${role}, hue ${hue}, tint ${tint}`,
-						).toBeGreaterThanOrEqual(-1e-7);
-						expect(
-							channel,
-							`${role}, hue ${hue}, tint ${tint}`,
-						).toBeLessThanOrEqual(1 + 1e-7);
+	test.each([0, 0.25, 0.5, 0.75, 1])(
+		`${mode} page colours at softness %d stay in sRGB with at least 6.3:1 text contrast across hues and tints`,
+		(softness) => {
+			const block = css.split(`${selector} {`)[1]?.split('}')[0];
+			if (!block) throw new Error(`Missing ${mode} palette`);
+			const recipes = [
+				...block.matchAll(/--generated-([\w-]+):\s*oklch\(([\s\S]+?)\);/g),
+			].map((match) => {
+				const [, role, recipe] = match;
+				if (!role || !recipe) throw new Error(`Invalid recipe: ${match[0]}`);
+				return { role, recipe };
+			});
+			expect(recipes.map(({ role }) => role).sort()).toEqual([...roles].sort());
+			for (let hue = 0; hue <= 360; hue += 5) {
+				for (let step = 0; step <= 20; step++) {
+					const tint = step / 20;
+					const colours = recipes.map(({ role, recipe }) => ({
+						role,
+						rgb: linearRgb(colour(recipe, hue, tint, softness)),
+					}));
+					for (const { role, rgb } of colours) {
+						for (const channel of rgb) {
+							// Matrix rounding at neutral white needs a small numerical tolerance.
+							expect(
+								channel,
+								`${role}, hue ${hue}, tint ${tint}`,
+							).toBeGreaterThanOrEqual(-1e-7);
+							expect(
+								channel,
+								`${role}, hue ${hue}, tint ${tint}`,
+							).toBeLessThanOrEqual(1 + 1e-7);
+						}
 					}
-				}
-				for (const text of colours.filter(({ role }) =>
-					['foreground', 'muted-foreground'].includes(role),
-				)) {
-					for (const surface of colours.filter(({ role }) =>
-						['background', 'card', 'secondary', 'muted'].includes(role),
+					for (const text of colours.filter(({ role }) =>
+						['foreground', 'muted-foreground'].includes(role),
 					)) {
-						const a = luminance(text.rgb);
-						const b = luminance(surface.rgb);
-						const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-						expect(
-							ratio,
-							`${text.role} on ${surface.role}, hue ${hue}, tint ${tint}`,
-						).toBeGreaterThanOrEqual(6.3);
+						for (const surface of colours.filter(({ role }) =>
+							['background', 'card', 'secondary', 'muted'].includes(role),
+						)) {
+							const a = luminance(text.rgb);
+							const b = luminance(surface.rgb);
+							const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+							expect(
+								ratio,
+								`${text.role} on ${surface.role}, hue ${hue}, tint ${tint}`,
+							).toBeGreaterThanOrEqual(6.3);
+						}
 					}
 				}
 			}
-		}
-	});
+		},
+	);
 }
 
 const controls = readFileSync(

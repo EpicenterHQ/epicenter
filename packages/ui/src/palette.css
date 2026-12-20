@@ -1,16 +1,32 @@
-/* With both knobs set, use the tested generated surfaces. Missing variables
+/* With hue and tint set, use the tested generated surfaces. Missing variables
    invalidate the recipe and var() selects the Vega slate fallback. */
 @layer palette {
+	:is(:root, .dark) {
+		--surface-step: clamp(0, var(--surface-softness, 0), 1);
+	}
+
 	:root {
-		--generated-background: oklch(1 calc(0 * var(--tint)) var(--hue));
+		--generated-background: oklch(
+			calc(1 - 0.015 * var(--surface-step))
+				calc(0.003 * var(--surface-step) * var(--tint)) var(--hue)
+		);
 		--generated-card: oklch(1 0 0);
-		--generated-secondary: oklch(0.97 calc(0.012 * var(--tint)) var(--hue));
-		--generated-muted: oklch(0.97 calc(0.012 * var(--tint)) var(--hue));
+		--generated-secondary: oklch(
+			calc(0.97 - 0.018 * var(--surface-step)) calc(0.012 * var(--tint))
+				var(--hue)
+		);
+		--generated-muted: oklch(
+			calc(0.97 - 0.018 * var(--surface-step)) calc(0.012 * var(--tint))
+				var(--hue)
+		);
 		--generated-foreground: oklch(0.145 calc(0.015 * var(--tint)) var(--hue));
 		--generated-muted-foreground: oklch(
 			0.44 calc(0.04 * var(--tint)) var(--hue)
 		);
-		--generated-border: oklch(0.922 calc(0.024 * var(--tint)) var(--hue));
+		--generated-border: oklch(
+			calc(0.922 - 0.018 * var(--surface-step)) calc(0.024 * var(--tint))
+				var(--hue)
+		);
 		--background: var(--generated-background, oklch(0.9925 0.001 70));
 		--foreground: var(--generated-foreground, oklch(0.129 0.042 264.695));
 		--card: var(--generated-card, oklch(1 0 0));
@@ -30,15 +46,30 @@
 		--ring: oklch(0.704 0.04 256.788);
 	}
 	.dark {
-		--generated-background: oklch(0.145 calc(0.015 * var(--tint)) var(--hue));
-		--generated-card: oklch(0.205 calc(0.022 * var(--tint)) var(--hue));
-		--generated-secondary: oklch(0.269 calc(0.03 * var(--tint)) var(--hue));
-		--generated-muted: oklch(0.269 calc(0.03 * var(--tint)) var(--hue));
+		--generated-background: oklch(
+			calc(0.145 + 0.068 * var(--surface-step)) calc(0.015 * var(--tint))
+				var(--hue)
+		);
+		--generated-card: oklch(
+			calc(0.205 + 0.047 * var(--surface-step)) calc(0.022 * var(--tint))
+				var(--hue)
+		);
+		--generated-secondary: oklch(
+			calc(0.269 + 0.052 * var(--surface-step)) calc(0.03 * var(--tint))
+				var(--hue)
+		);
+		--generated-muted: oklch(
+			calc(0.269 + 0.052 * var(--surface-step)) calc(0.03 * var(--tint))
+				var(--hue)
+		);
 		--generated-foreground: oklch(0.985 calc(0.005 * var(--tint)) var(--hue));
 		--generated-muted-foreground: oklch(
 			0.79 calc(0.034 * var(--tint)) var(--hue)
 		);
-		--generated-border: oklch(0.32 calc(0.032 * var(--tint)) var(--hue));
+		--generated-border: oklch(
+			calc(0.32 + 0.052 * var(--surface-step)) calc(0.032 * var(--tint))
+				var(--hue)
+		);
 		--background: var(--generated-background, oklch(0.129 0.042 264.695));
 		--foreground: var(--generated-foreground, oklch(0.984 0.003 247.858));
 		--card: var(--generated-card, oklch(0.208 0.042 265.755));

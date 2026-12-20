@@ -16,7 +16,7 @@ file that runs it. The gallery builds from the public package and
 | --- | --- |
 | `theme.css` | Loads `base.css` and `palette.css` |
 | `base.css` | Tailwind, fonts, shared colours, focus rules and `controls.css` |
-| `palette.css` | Seven page colours calculated from the app's `--hue` and `--tint` in light and dark |
+| `palette.css` | Seven page colours calculated from hue, tint and optional surface softness in both modes |
 | `controls.css` | Screen patterns, raised actions and shared state rules, the window an app fills (`app-window`), the mark beside an app's name, the group heading (`group-label`) and a toast's action button |
 | `Nav` | A short row of equal-width destination links. Supply a navigation `label` and `links` with unique labels, hrefs and a `current` boolean derived from the route. |
 | `Button`, `IconButton` | Things you press. `Button` holds words and has six stock variants plus raised. Omit the variant for the flat main action (`default`). Use `outline` for bordered actions, `secondary` for filled supporting actions, `link` for text actions, `ghost` for bare actions, `destructive` for removal and `raised` for a tactile action such as Send. `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, ghost by default, with the same variant choices, and names it in a tooltip. |
@@ -129,8 +129,15 @@ package. Svelte, Tailwind, `svelte-sonner` and `mode-watcher` are peers:
 the app owns the one copy that the parts and the app share (one toast
 queue, one light-or-dark setting).
 
-To generate surfaces the app sets `--hue` (0 to 360) and `--tint` (0 to 1),
-and `--primary` and `--primary-foreground` in light and dark. It may set a
+Set these properties on `:root` to generate a pair of light and dark palettes.
+
+| Property | Range | Effect |
+| --- | --- | --- |
+| `--surface-softness` | 0 to 1, default 0 | Moves white toward light grey and near-black toward charcoal. Cards, secondary fills and borders follow their own ranges. |
+| `--tint` | 0 to 1 | Sets the strength of the colour cast. Zero keeps the surfaces neutral. |
+| `--hue` | 0 to 360 | Sets the direction of the cast when tint is above zero. |
+
+The app sets `--primary` and `--primary-foreground` in light and dark. It may set a
 second accent (`--second`, the ink unless supplied). Page colours come
 from the shared formulas. A screen says what a thing is, a `Row`, a
 `State`, a `type-title`, and adds layout only: width, margins, gaps,
@@ -281,8 +288,11 @@ give an icon both a tooltip and a popover.
   count of app-owned substitutes for shared components from growing.
 
 - **Use slate until an app specifies both hue and tint.** Set both to generate surfaces.
-  Override primary and focus colours independently. The 6.3:1 simulated gamut and contrast
-  checks cover only the generated scale.
+  Softness alone leaves the fallback in place. Use one softness value in both modes
+  to keep the page and its layers together. A fixed lightness offset would turn light
+  cards grey or push them past white. Override primary and focus colours independently.
+  The sRGB and 6.3:1 text contrast tests cover the generated scale. Check app overrides,
+  interaction states and control edges against their actual neighbours.
 
 - **Use a second accent only for emphasis.** Reserve `--second` for counts, charts and badges.
   Keep controls independent of it and reserve status colours for status.
