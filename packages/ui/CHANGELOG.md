@@ -7,6 +7,9 @@ are listed first, under **Changes you must make**. Each version is tagged
 
 ## 0.8.0 (unreleased)
 
+- Nav links accept `onclick`. Use `isPlainClick` to leave modified clicks
+  to the browser.
+
 - Clicking a button leaves focus to the browser. While it has focus, Enter
   and Space activate the button even during recording. Focused radio buttons
   keep Space even when already selected. Move focus explicitly when the
