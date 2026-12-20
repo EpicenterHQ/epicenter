@@ -12,7 +12,7 @@
 		class: className,
 		children,
 		...props
-	}: Omit<HTMLDialogAttributes, 'open' | 'onclose' | 'onkeydown' | 'onmousedown' | 'onclick'> & {
+	}: Omit<HTMLDialogAttributes, 'open' | 'oncancel' | 'onclose' | 'onkeydown' | 'onmousedown' | 'onclick'> & {
 		ref?: HTMLDialogElement | null;
 	} = $props();
 
@@ -70,6 +70,10 @@
 	class={cn("dialog bg-popover text-popover-foreground ring-foreground/10 w-full max-w-[calc(100%_-_2rem)] gap-6 rounded-xl p-6 text-sm ring-1 sm:max-w-md outline-none", className)}
 	aria-labelledby={props['aria-labelledby'] ?? (props['aria-label'] ? undefined : labels.title)}
 	aria-describedby={props['aria-describedby'] ?? labels.description}
+	oncancel={event => {
+		// Escape restores focus before the queued close event. Accept an immediate reopen.
+		if (!event.defaultPrevented) root.close();
+	}}
 	onclose={event => {
 		// Native close is queued. The same dialog may already have opened again.
 		if (!event.currentTarget.open) root.close();
@@ -94,10 +98,11 @@
 			event.clientX > box.right ||
 			event.clientY < box.top ||
 			event.clientY > box.bottom;
-		if (backdropPress && event.target === event.currentTarget && outside) {
+		const backdrop = backdropPress && event.target === event.currentTarget && outside;
+		const link = isPlainClick(event) && event.target instanceof Element && event.target.closest('a[href]');
+		if (backdrop || link) {
 			event.currentTarget.close();
-		} else if (isPlainClick(event) && event.target instanceof Element && event.target.closest('a[href]')) {
-			event.currentTarget.close();
+			root.close();
 		}
 		backdropPress = false;
 	}}
