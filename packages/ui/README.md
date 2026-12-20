@@ -48,7 +48,7 @@ file that runs it. The gallery builds from the public package and
 | `type-title`, `type-heading`, `type-body`, `type-meta` | The four kinds of text, in `controls.css`, with `group-label` as a fifth |
 | `Toaster`, `undo.ts` | The toasts: `Toaster`, which an app mounts once, and `offerUndo`, the message a deletion shows with its Undo |
 | `ConfirmDialog`, `confirm` | Asking first, only where there is no Undo, such as files deleted from disk: `ConfirmDialog`, which an app mounts once, and `await confirm({ title, description, confirm: 'Delete' })`, true once the focused confirm button is pressed |
-| `Popover` | `Root` owns open state. `Trigger` defaults to a ghost Button. Its `child({ props })` snippet can supply a Row or IconButton. Put alignment, side and panel classes on `Content`. In a native modal, use `portalProps={{ disabled: true }}` on Content to keep the panel inside the modal. |
+| `Popover` | `Root` owns open state. `Trigger` defaults to a ghost Button. Its `child({ props })` snippet can supply a Row or IconButton. Put alignment, side and panel classes on `Content`. Content stays inside a Dialog or mobile Sidebar automatically. |
 | `Dialog` | Bind `open` or put a `Trigger` inside `Root`. Name the native `Content` with a `Title` or `aria-label`. Pair a pinned `Header` with a scrolling `Body` for search and long forms. `Close` dismisses the dialog. |
 | `Field`, `field-context.ts` | A label over a control: `<Field label="Name" hint="…" error={errors.name}><Input name="name" /></Field>`. The `Input`, `Textarea`, `Select.Trigger`, `SimpleSelect` or `RadioGroup` inside, at any depth, takes its id, `aria-invalid` and `aria-describedby` from the field, so a call site writes no ids. A group of fields is a `div` with a gap |
 | `utils.ts` | `cn`, which joins class names so a call site's class replaces a part's own for the same property |
@@ -361,6 +361,12 @@ package under the [release rules](../core/README.md#releases).
   Compose `Select.Root` when a trigger needs a different layout from the list or
   choices need groups. Pass `items` to Root for closed keyboard search and
   `Select.Value`. Give rich items a plain `label` for search.
+
+- **Keep menus in the modal that opened them.** Dialog.Content and the mobile
+  Sidebar mark their descendants. Select and Popover render inline with fixed
+  positioning there so the browser can deliver clicks and scrolling cannot
+  clip the menu. A portal on the document body sits behind a native modal.
+  Explicit portal targets and positioning still take precedence.
 
 - **Synchronize native dismissal immediately.** Escape restores focus before
   the queued close event. Update state on cancel or explicit dismissal, and

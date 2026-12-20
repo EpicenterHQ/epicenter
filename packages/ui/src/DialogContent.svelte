@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import type { HTMLDialogAttributes } from 'svelte/elements';
-	import { getDialog, setDialogLabels } from './dialog-context.js';
+	import { getDialog, markNativeModal, setDialogLabels } from './dialog-context.js';
 	import { isPlainClick } from './route.js';
 	import { defaultKeyboard } from './keyboard.js';
 	import { createKeyboardOverlay, useKeyboard } from './keyboard.svelte.js';
@@ -20,6 +20,7 @@
 	const open = $derived(root.isOpen());
 	const labels = $state<{ title?: string; description?: string }>({});
 	setDialogLabels(labels);
+	markNativeModal();
 	const overlay = createKeyboardOverlay(root.isOpen);
 	useKeyboard(() => open && root.shortcuts());
 

@@ -31,6 +31,9 @@ are listed first, under **Changes you must make**. Each version is tagged
   styling hooks. Use part options in place of descendant selectors.
 
 
+- Select, SimpleSelect and Popover open inside the nearest Dialog or mobile
+  Sidebar by default. Explicit portal targets and positioning still work.
+
 ### Changes you must make
 
 - Rename the one-tag `Select` to `SimpleSelect` with the same options and binding.
@@ -42,7 +45,7 @@ are listed first, under **Changes you must make**. Each version is tagged
   top snippet with `Dialog.Header` followed by `Dialog.Body`.
 - Replace the single Popover tag with `Popover.Root`, `Popover.Trigger` and
   `Popover.Content`. Move custom button snippets to the trigger's `child`
-  snippet. For inline panels set `portalProps={{ disabled: true }}` on Content.
+  snippet. For inline panels outside a modal set `portalProps={{ disabled: true }}` on Content.
 - Replace `RadioGroup` options with labelled `RadioGroup.Item` elements inside
   `RadioGroup.Root`. Bind the selected value on Root.
 

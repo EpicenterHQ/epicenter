@@ -2,14 +2,16 @@
 	import ChevronUpIcon from '@lucide/svelte/icons/chevron-up';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import { Select } from 'bits-ui';
+	import { insideNativeModal } from './dialog-context.js';
 	import { createKeyboardOverlay } from './keyboard.svelte.js';
 	import { getSelectOpen } from './select-context.js';
 	import { cn } from './utils.js';
 
+	const modal = insideNativeModal();
 	let {
 		ref = $bindable(null),
 		class: className,
-		portalProps,
+		portalProps = modal ? { disabled: true } : undefined,
 		sideOffset = 4,
 		children,
 		...props
@@ -25,6 +27,7 @@
 		bind:ref
 		data-slot="select-content"
 		{sideOffset}
+		strategy={modal ? 'fixed' : undefined}
 		class={cn(
 			"bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 ring-foreground/10 min-w-36 rounded-md shadow-md ring-1 duration-100 data-[side=inline-start]:slide-in-from-right-2 data-[side=inline-end]:slide-in-from-left-2 animate-none! **:data-[slot$=-item]:focus:bg-foreground/10 **:data-[slot$=-item]:data-highlighted:bg-foreground/10 **:data-[slot$=-separator]:bg-foreground/5 **:data-[slot$=-trigger]:focus:bg-foreground/10 **:data-[slot$=-trigger]:aria-expanded:bg-foreground/10! **:data-[variant=destructive]:focus:bg-foreground/10! **:data-[variant=destructive]:text-accent-foreground! **:data-[variant=destructive]:**:text-accent-foreground! relative z-50 max-h-(--bits-select-content-available-height) origin-(--bits-select-content-transform-origin) overflow-x-hidden overflow-y-auto",
 			className,

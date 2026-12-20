@@ -16,7 +16,7 @@
 <script lang="ts">
 	import { isPlainClick } from './route.js';
 	import { setContext, tick, type Snippet } from 'svelte';
-	import KeyboardScope from './KeyboardScope.svelte';
+	import SidebarSheetScope from './SidebarSheetScope.svelte';
 	import { sidebarContextKey, type SidebarContext } from './sidebar-context.js';
 
 	let { label, columnFrom = 64, nav, foot, children }: {
@@ -117,7 +117,7 @@
 				if (event.target === event.currentTarget && outside) dismiss();
 				else if (isPlainClick(event) && event.target instanceof Element && event.target.closest('a[href]')) void close();
 			}}>
-			<KeyboardScope active={showing}>{@render content()}</KeyboardScope>
+			<SidebarSheetScope active={showing}>{@render content()}</SidebarSheetScope>
 		</dialog>
 	{/if}
 	<!-- Takes focus after a place is picked. -->

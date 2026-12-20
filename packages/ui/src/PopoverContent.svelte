@@ -1,14 +1,16 @@
 <script lang="ts">
 	import { Popover } from 'bits-ui';
 	import type { ComponentProps } from 'svelte';
+	import { insideNativeModal } from './dialog-context.js';
 	import { createKeyboardOverlay } from './keyboard.svelte.js';
 	import { getPopoverOpen } from './popover-context.js';
 	import { cn } from './utils.js';
 
+	const modal = insideNativeModal();
 	let {
 		ref = $bindable(null),
 		class: className,
-		portalProps,
+		portalProps = modal ? { disabled: true } : undefined,
 		sideOffset = 4,
 		collisionPadding = 8,
 		align = 'start',
@@ -26,6 +28,7 @@
 		bind:ref
 		data-slot="popover-content"
 		{sideOffset}
+		strategy={modal ? 'fixed' : undefined}
 		{collisionPadding}
 		{align}
 		class={cn(
