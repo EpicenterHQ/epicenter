@@ -1223,15 +1223,16 @@
 		flex: none;
 	}
 
-	/* Keep native modal focus and position within the visible keyboard viewport. */
+	/* Use the visible viewport when a software keyboard pans or resizes the page. */
 	.dialog {
 		--room: min(100dvh, var(--dialog-viewport, 100dvh));
+		--pan: clamp(0px, var(--dialog-offset, 0px), 100dvh - var(--room));
 		position: fixed;
-		inset: calc(var(--dialog-offset, 0px) + env(safe-area-inset-top)) 0
+		inset: calc(var(--pan) + env(safe-area-inset-top)) 0
 			calc(
 				100dvh -
 				var(--room) -
-				var(--dialog-offset, 0px) +
+				var(--pan) +
 				env(safe-area-inset-bottom)
 			);
 		margin: auto;
@@ -1250,12 +1251,17 @@
 	.dialog:not(:has(> .dialog-body)) {
 		overflow-y: auto;
 	}
-	.dialog:not([open]) {
+	/* In landscape the keyboard can leave just 100px. Keep search in the
+	   header, but give a focused body field the full height. */
+	.dialog[data-short] {
+		inset-block: var(--pan) calc(100dvh - var(--room) - var(--pan));
+		max-height: var(--room);
+	}
+	.dialog[data-short]:has(> .dialog-body :is(input, textarea, [contenteditable]):focus) > .dialog-top {
 		display: none;
 	}
-	.dialog::backdrop {
-		background: rgb(0 0 0 / 10%);
-		backdrop-filter: blur(4px);
+	.dialog[data-short] > .dialog-body {
+		scroll-padding: 0;
 	}
 	.dialog-top {
 		flex: none;

@@ -48,8 +48,8 @@ file that runs it. The gallery builds from the public package and
 | `type-title`, `type-heading`, `type-body`, `type-meta` | The four kinds of text, in `controls.css`, with `group-label` as a fifth |
 | `Toaster`, `undo.ts` | The toasts: `Toaster`, which an app mounts once, and `offerUndo`, the message a deletion shows with its Undo |
 | `ConfirmDialog`, `confirm` | Asking first, only where there is no Undo, such as files deleted from disk: `ConfirmDialog`, which an app mounts once, and `await confirm({ title, description, confirm: 'Delete' })`, true once the focused confirm button is pressed |
-| `Popover` | `Root` owns open state. `Trigger` defaults to a ghost Button. Its `child({ props })` snippet can supply a Row or IconButton. Put alignment, side and panel classes on `Content`. Content stays inside a Dialog or mobile Sidebar automatically. |
-| `Dialog` | Bind `open` or put a `Trigger` inside `Root`. Name the native `Content` with a `Title` or `aria-label`. Pair a pinned `Header` with a scrolling `Body` for search and long forms. `Close` dismisses the dialog. |
+| `Popover` | `Root` owns open state. `Trigger` defaults to a ghost Button. Its `child({ props })` snippet can supply a Row or IconButton. Put alignment, side and panel classes on `Content`. Content uses a portal unless a native mobile Sidebar contains it. |
+| `Dialog` | Bind `open` or put a `Trigger` inside `Root`. Name `Content` with a `Title` or `aria-label`. Pair a pinned `Header` with a scrolling `Body` for search and long forms. `Close` dismisses the dialog. |
 | `Field`, `field-context.ts` | A label over a control: `<Field label="Name" hint="…" error={errors.name}><Input name="name" /></Field>`. The `Input`, `Textarea`, `Select.Trigger`, `SimpleSelect` or `RadioGroup` inside, at any depth, takes its id, `aria-invalid` and `aria-describedby` from the field, so a call site writes no ids. A group of fields is a `div` with a gap |
 | `utils.ts` | `cn`, which joins class names so a call site's class replaces a part's own for the same property |
 
@@ -362,25 +362,33 @@ package under the [release rules](../core/README.md#releases).
   choices need groups. Pass `items` to Root for closed keyboard search and
   `Select.Value`. Give rich items a plain `label` for search.
 
-- **Keep menus in the modal that opened them.** Dialog.Content and the mobile
-  Sidebar mark their descendants. Select and Popover render inline with fixed
-  positioning there so the browser can deliver clicks and scrolling cannot
-  clip the menu. A portal on the document body sits behind a native modal.
-  Explicit portal targets and positioning still take precedence.
-
-- **Synchronize native dismissal immediately.** Escape restores focus before
-  the queued close event. Update state on cancel or explicit dismissal, and
-  ignore a late close if the dialog or mobile sidebar has reopened.
+- **Keep menus inside the native mobile Sidebar.** A body portal sits behind
+  a native modal. Inside the sheet, Select and Popover render inline with
+  fixed positioning. Other dialogs and menus share the Bits UI portal stack.
+  Explicit menu portal targets and positioning still take precedence. Ignore
+  a queued native close if the Sidebar has already reopened.
 
 - **Compose Dialog, Popover and RadioGroup at the call site.** Keep the trigger,
   panel and choices next to their data. A project can show its own path without
   converting it to an options array. Scope shortcuts to mounted content so a
-  closed overlay never takes the trigger's shortcuts. Native dialog owns focus
-  and the backdrop. Use Bits UI for trigger and close actions.
+  closed overlay never takes the trigger's shortcuts.
 
-- **Dialog fits the visible window.** At normal zoom follow visual viewport height and offset.
-  Pin `Header` above the scrolling `Body`, keep the selected result visible and leave pinch zoom to
-  the browser. Restrict transitions to hover devices. Let repeated taps toggle commands.
+- **Bits UI owns Dialog focus, dismissal and scroll locking.** The open
+  `<dialog>` keeps the public element ref and form behavior. Calling
+  `showModal()` would put it above portalled menus. Wait for a complete
+  backdrop click so a drag into the form cannot dismiss it. Let local
+  shortcuts handle Escape first.
+
+- **Prefer a real Trigger for button launches.** Safari can leave focus on
+  the page when an ordinary button sets `open`. Dialog and ConfirmDialog
+  focus that button before Bits records where to return. Only the current
+  click counts. For a delayed launch, focus the intended return control
+  before opening. Keep Popover and Select triggers even with controlled state.
+
+- **Dialog fits the visible window.** Follow visual viewport height and offset
+  at normal zoom. Pin `Header` above the scrolling `Body`. Below 190px of
+  visible height, give a focused body field the header space. Keep search
+  visible when the field is in the header. Restrict transitions to hover devices.
 
 ### Collections and conversations
 
@@ -522,8 +530,6 @@ package under the [release rules](../core/README.md#releases).
   scope change. Include changing targets in IDs and resolve them again at activation. In `>`
   mode only links, prompts and safe opted-in actions can be preselected. Hover cannot arm
   Enter. Escape dismisses before the browser clears search.
-
-- On the native dialog, a queued close event must never dismiss a reopened panel.
 
 ### Removal and feedback
 

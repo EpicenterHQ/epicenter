@@ -7,6 +7,11 @@ are listed first, under **Changes you must make**. Each version is tagged
 
 ## 0.8.0 (unreleased)
 
+- Dialog uses Bits UI for modal behavior and keeps its existing components
+  and element ref. Menus can portal above the panel. Dialog follows a focused
+  field when the phone rotates. Dialog and ConfirmDialog remember the button
+  that opened them in Safari.
+
 - Ordinary and grouped rows and choice targets start at 40px. Menu and
   table rows start at 36px. Buttons and single-line fields stay 36px.
   Longer content can wrap without clipping.
