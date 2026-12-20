@@ -563,7 +563,10 @@ let clickedButton: HTMLButtonElement | undefined;
 function rememberClick(event: MouseEvent) {
 	if (!(event.target instanceof Element)) return;
 	clickedButton = event.target.closest('button') ?? undefined;
-	if (clickedButton) setTimeout(() => { clickedButton = undefined; }, 0);
+	if (clickedButton)
+		setTimeout(() => {
+			clickedButton = undefined;
+		}, 0);
 }
 
 /** Give Bits UI a return target before its focus scope mounts. */

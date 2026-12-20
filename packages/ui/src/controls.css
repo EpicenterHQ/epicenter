@@ -1229,12 +1229,7 @@
 		--pan: clamp(0px, var(--dialog-offset, 0px), 100dvh - var(--room));
 		position: fixed;
 		inset: calc(var(--pan) + env(safe-area-inset-top)) 0
-			calc(
-				100dvh -
-				var(--room) -
-				var(--pan) +
-				env(safe-area-inset-bottom)
-			);
+			calc(100dvh - var(--room) - var(--pan) + env(safe-area-inset-bottom));
 		margin: auto;
 		height: fit-content;
 		max-height: calc(
@@ -1261,7 +1256,10 @@
 		inset-block: var(--pan) calc(100dvh - var(--room) - var(--pan));
 		max-height: var(--room);
 	}
-	.dialog[data-short]:has(> .dialog-body :is(input, textarea, [contenteditable]):focus) > .dialog-top {
+	.dialog[data-short]:has(
+			> .dialog-body :is(input, textarea, [contenteditable]):focus
+		)
+		> .dialog-top {
 		display: none;
 	}
 	.dialog[data-short] > .dialog-body {

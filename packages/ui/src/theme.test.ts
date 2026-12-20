@@ -121,8 +121,14 @@ const controls = readFileSync(
 );
 
 test('Select distinguishes keyboard highlight from the checked option', () => {
-	const item = readFileSync(new URL('./SelectItem.svelte', import.meta.url), 'utf8');
-	const content = readFileSync(new URL('./SelectContent.svelte', import.meta.url), 'utf8');
+	const item = readFileSync(
+		new URL('./SelectItem.svelte', import.meta.url),
+		'utf8',
+	);
+	const content = readFileSync(
+		new URL('./SelectContent.svelte', import.meta.url),
+		'utf8',
+	);
 	expect(item).toContain('data-highlighted:bg-accent');
 	expect(content).not.toContain('bg-popover/');
 	expect(item).toContain('{#if state.selected}<CheckIcon');
