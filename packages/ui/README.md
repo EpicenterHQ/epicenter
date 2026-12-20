@@ -2,11 +2,10 @@
 
 The buttons, text boxes, tick boxes and other small parts every app's screen
 is built from, kept once, so a fix to focus or validation reaches every app.
-Their behaviour is borrowed: native HTML, [bits-ui](https://bits-ui.com) for
-menus, tooltips and choices, and [PaneForge](https://paneforge.com) for panes
-that resize. A small part that [shadcn-svelte](https://shadcn-svelte.com)
-has follows its names, props, slots and appearance. Epicenter owns screen
-patterns such as Field, List, Reply, Panes and Palette.
+Native HTML, [Bits UI](https://bits-ui.com) and [PaneForge](https://paneforge.com)
+provide the underlying behaviour. The kit follows [shadcn-svelte](https://shadcn-svelte.com)
+for familiar controls. The [three layers](#three-layers) explain where Epicenter
+changes a default or provides a component of its own.
 
 Run `bun run gallery` in `packages/ui` and open `gallery/dist/index.html`.
 Search for a component, try the example, then choose **Svelte** to copy the
@@ -148,10 +147,6 @@ common, not required: a screen that does something else, such as a home
 screen with one big button over a short list, arranges the same parts its
 own way.
 
-A component nobody has yet starts from shadcn-svelte's: its name, its props,
-its `data-slot` and the library it wraps, or plain HTML where there is none.
-Keep stock utilities beside their markup. Shared pattern rules live in `controls.css`.
-
 ## Releases
 
 What changed in each version, and what an app must change to take it, is in
@@ -190,13 +185,38 @@ package under the [release rules](../core/README.md#releases).
 
 ## Decisions
 
+### Three layers
+
+Start with the shadcn-svelte API. Add a default or a wrapper only when you
+can point to a need in an app. A primitive can stand on its own.
+
+1. **Mirror** the names, props, `data-slot` and composition of shadcn-svelte.
+   Let native HTML or Bits UI handle interaction. For example,
+   compose `RadioGroup.Root` and `RadioGroup.Item` so each screen can put its
+   own text, paths or descriptions in the labels.
+2. **Adapt** a default when the same choice recurs across screens. Keep the
+   familiar parts and the ability to compose them. `Dialog.Trigger` and
+   `Dialog.Close` render secondary buttons by default. A caller can change
+   the variant or supply a different control through `child({ props })`.
+   Document and test changes to behaviour, such as keeping a single-choice
+   `ToggleGroup` selected on a repeat press.
+3. **Own** a component when several callers would otherwise have to solve
+   the same problem. `IconButton` uses one label for the accessible name and
+   tooltip. `SimpleSelect` matches a value to its label, even for an empty
+   string. Keep `Select` available for screens that arrange richer options.
+
+Before adding a wrapper, name the responsibility it would take off the
+caller's hands. If it only saves a few lines, keep the composition visible.
+For example, pass `IconButton` through `Popover.Trigger`'s `child` snippet to
+give an icon both a tooltip and a popover.
+
 ### Using the kit
 
-- **Small parts follow shadcn-svelte, look included. The screen patterns are
-  ours.** Use the Vega registry (huntabyte/shadcn-svelte at bca34ee599),
-  with its style classes expanded as in Whispering at e9343dfeef. Prefer the
-  registry unless it changes the Recordings reference. Keep commands, shortcuts, pending focus, Field
-  wiring and keyboard ownership in the kit.
+- **Start with shadcn-svelte's appearance.** Use the Vega registry
+  (huntabyte/shadcn-svelte at bca34ee599), with its style classes expanded
+  as in Whispering at e9343dfeef. Prefer the registry unless it changes the
+  Recordings reference. Keep stock utilities beside their markup. Shared
+  pattern rules live in `controls.css`.
 
   Count only visible departures. Try stock variants, sizes and theme tokens
   first. Keep a departure only if users would notice the loss and it can be
@@ -217,6 +237,9 @@ package under the [release rules](../core/README.md#releases).
     labels where Badge has no equivalent. Other tones use stock variants.
 
   **Added on top of stock**
+
+  Keep commands, shortcuts, focus during pending actions, Field wiring and
+  keyboard ownership in the kit so screens share the same behaviour.
 
   - IconButton supplies the accessible name and tooltip.
   - Commands, shortcuts and pending state preserve keyboard access and focus.
@@ -241,10 +264,6 @@ package under the [release rules](../core/README.md#releases).
 - **An app picks among a part’s options and never restyles its insides.** Apps own surrounding
   layout. If an option is missing, change the kit. Keep the guard against arbitrary variants
   targeting kit classes.
-
-- **A part is one tag that takes what it shows as props; it is split into pieces only where
-  callers arrange the pieces differently.** Give choices an options array. Use snippets where
-  screens genuinely vary the contents or order.
 
 - **A screen has one import, `@epicenter/ui`, and each part is one file named for it.** Only
   CSS carries import side effects. Keep the public barrel tree-shakeable so screens that omit
