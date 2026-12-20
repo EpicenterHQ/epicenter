@@ -17,6 +17,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./records": {
+			"types": "./dist/record-api.d.ts",
+			"default": "./dist/record-api.js"
+		},
 		"./markdown": {
 			"types": "./dist/markdown-api.d.ts",
 			"default": "./dist/markdown-api.js"

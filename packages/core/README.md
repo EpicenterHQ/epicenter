@@ -608,6 +608,31 @@ itself is malformed, `readable` is false and `change` throws. Keep the
 original text for repair. The existing `readMarkdown` export from
 `@epicenter/core` uses the same reader.
 
+### Conditional saves
+
+`@epicenter/core/records` exports only types. Use `RecordCollection` to
+describe a store your app supplies. The existing `defineData` handles
+and action client keep their own interfaces.
+
+```ts
+import type { RecordCollection } from '@epicenter/core/records';
+import * as markdown from '@epicenter/core/markdown';
+
+async function pin(notes: RecordCollection, key: string, base: string) {
+  const next = markdown.change(base, { set: { pinned: true } });
+  return notes.apply(key, { base, next });
+}
+```
+
+`get(key)` returns a `Source` (text or null for absence). `entries()` returns
+all existing key and text pairs. In a `Proposal`, null as the base creates
+a record and null as the next value deletes one. An empty string is a file.
+
+`ApplyResult` answers one question. Did the store confirm the proposed text?
+If `ok`, use the submitted `next`. Otherwise keep both versions and inspect
+`current`. A rejected promise gives no comparison result. After a lost reply,
+read again before deciding what to do.
+
 ## Tests
 
 A test rebinds the home's data to a temporary folder and calls the app
@@ -883,6 +908,12 @@ a rule here in the same pull request as the code.
   each name; an action declaring itself a read or a write; a separate
   `connectQueries` and `./query` entry for UIs without TanStack Query, and
   separate `./time` and `./action` entries.
+- **Compare one key by exact source.** Success covers both an existing
+  match and a write. The caller already has that text. Only a mismatch
+  needs to return the current contents. A generic merge could silently
+  combine dependent edits, such as completing a task and adding unfinished
+  work. An app can propose another conditional save for independent edits.
+  Cross-key invariants need a stronger operation.
 - **The Markdown entry shares the record writer.** Browser editors can
   prepare a change without importing the Bun host. Editing the original
   source keeps other apps' fields, spacing and line endings intact.

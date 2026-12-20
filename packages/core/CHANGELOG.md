@@ -27,6 +27,9 @@ refusing file and UI requests.
 
 **Added**
 
+`@epicenter/core/records` exports the `Source`, `Proposal`, `ApplyResult`
+and `RecordCollection` types for conditional saves.
+
 `@epicenter/core/markdown` exports `read`, `stringify` and `change` for
 working with Markdown strings in a browser or under Bun. Existing
 `readMarkdown` imports keep working.
