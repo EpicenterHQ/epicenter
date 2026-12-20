@@ -235,9 +235,13 @@ give an icon both a tooltip and a popover.
 
   **Looks different from stock**
 
-  - Single-choice ToggleGroup borrows the inset selection from Tabs.
-    The stock outline gives hover and selection the same fill, so two
-    options can look active. Use the outline explicitly for joined borders.
+  - Single-choice ToggleGroup and grouped Tabs share a recessed track.
+    The active segment takes its hue from `--primary-bright` with
+    `--primary` as the fallback. Use 86% OKLCH lightness in light mode
+    and 46% in dark mode. A pale list tint nearly disappears inside a
+    small control. The thin edge separates the selection from its track,
+    while the outline follows keyboard focus. Use the outline variant
+    explicitly for joined borders.
   - Only irreversible confirmation uses solid red. A quiet final action
     understates permanent loss. White text needs a darker face in dark mode.
   - Select options have a 40px minimum so adjacent choices are easier to tap.

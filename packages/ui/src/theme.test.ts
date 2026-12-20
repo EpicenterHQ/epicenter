@@ -161,3 +161,29 @@ test('stock fields share input edges and visible focus rings', () => {
 		expect(source).toContain('focus-visible:ring-3');
 	}
 });
+
+test('selected segments and tabs keep their tint and readable text across app hues', () => {
+	const recipes = Array.from(
+		controls.matchAll(
+			/oklch\(from var\(--group-accent\) (\d+)% min\(c, ([\d.]+)\) h\)/g,
+		),
+		([, l, c]) =>
+			(h: number, chroma: number) =>
+				luminance(linearRgb([Number(l) / 100, Math.min(chroma, Number(c)), h])),
+	);
+	const [day, night, dayText, nightText] = recipes;
+	if (!day || !night || !dayText || !nightText)
+		throw Error('Missing group colours');
+	expect(day(0, 0)).toBeCloseTo(0.86 ** 3, 5);
+	expect(night(0, 0)).toBeCloseTo(0.46 ** 3, 5);
+	for (let hue = 0; hue < 360; hue += 5) {
+		for (const c of [0, 0.04, 0.08, 0.2]) {
+			expect(
+				(day(hue, c) + 0.05) / (dayText(hue, c) + 0.05),
+			).toBeGreaterThanOrEqual(6);
+			expect(
+				(nightText(hue, c) + 0.05) / (night(hue, c) + 0.05),
+			).toBeGreaterThanOrEqual(6);
+		}
+	}
+});

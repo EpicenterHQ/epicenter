@@ -42,7 +42,7 @@
 	style="gap: calc(var(--spacing) * {spacing})"
 	class={cn(
 		'group/toggle-group flex w-fit items-center data-vertical:flex-col data-vertical:items-stretch',
-		inset ? 'rounded-lg bg-muted p-[3px]' : 'rounded-md data-[spacing=0]:data-[variant=outline]:shadow-xs',
+		inset ? 'inset-group' : 'rounded-md data-[spacing=0]:data-[variant=outline]:shadow-xs',
 		className
 	)}
 />
