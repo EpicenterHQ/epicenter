@@ -3,14 +3,12 @@
 	`confirm()` (confirm.svelte.ts). It asks before an action that cannot be undone, such as deleting files
 	from disk, and nowhere else: a deletion that can be written back happens at once and offers Undo.
 
-	It opens with focus on its confirm button, so Enter confirms and Escape cancels, and focus goes back to
-	what opened it. Only this final, irreversible step gets a solid red face.
+	It opens with focus on its confirm button, so Enter confirms and Escape cancels.
+	Only this final, irreversible step gets a solid red face.
 	Built on bits-ui's AlertDialog, which keeps Tab inside and the page behind out of reach.
 -->
 <script lang="ts">
 	import { AlertDialog } from 'bits-ui';
-	import { onMount } from 'svelte';
-	import { defaultKeyboard, focusDialogOpener } from './keyboard.js';
 	import Button from './Button.svelte';
 	import { confirmation, type Confirmation } from './confirm.svelte.js';
 	import { createKeyboardOverlay } from './keyboard.svelte.js';
@@ -20,10 +18,6 @@
 	let shown = $state.raw<Confirmation>();
 
 	createKeyboardOverlay(() => confirmation.current !== undefined);
-	onMount(defaultKeyboard.listen);
-	$effect.pre(() => {
-		if (confirmation.current) focusDialogOpener();
-	});
 	$effect(() => confirmation.mount());
 	$effect(() => {
 		if (confirmation.current) shown = confirmation.current;

@@ -190,6 +190,10 @@ package under the [release rules](../core/README.md#releases).
 Start with the shadcn-svelte API. Add a default or a wrapper only when you
 can point to a need in an app. A primitive can stand on its own.
 
+Inherit browser and Bits UI behavior by default. Report bugs upstream.
+Keep a local workaround only when a specific app flow needs it. Document
+what breaks without it and when we can remove it.
+
 1. **Mirror** the names, props, `data-slot` and composition of shadcn-svelte.
    Let native HTML or Bits UI handle interaction. For example,
    compose `RadioGroup.Root` and `RadioGroup.Item` so each screen can put its
@@ -405,11 +409,11 @@ give an icon both a tooltip and a popover.
   onto that control. It owns its own styling. Use `<Dialog.Close>Cancel</Dialog.Close>`
   for dismissal. Let Save close the dialog after the form succeeds.
 
-- **Prefer a real Trigger for button launches.** Safari can leave focus on
-  the page or a surrounding panel when a button sets `open`. Dialog and ConfirmDialog
-  focus that button before Bits records where to return. Only the current
-  click counts. For a delayed launch, focus the intended return control
-  before opening. Keep Popover and Select triggers even with controlled state.
+- **Prefer `Dialog.Trigger` for button launches.** Let Bits UI restore focus.
+  A shortcut or row action can open a dialog independently of the last click,
+  so guessing the opener from a global click listener can move focus to
+  the wrong button. In Safari, focus can return to the page or a panel.
+  Keep Popover and Select triggers even with controlled state.
 
 - **Dialog fits the visible window.** Follow visual viewport height and offset
   at normal zoom. Pin `Header` above the scrolling `Body`. Below 190px of
@@ -566,7 +570,7 @@ give an icon both a tooltip and a popover.
 
 - **Where there is no Undo, one dialog asks first.** Mount one ConfirmDialog. `confirm()`
   returns a boolean and throws without a host. Focus the named action so Enter confirms.
-  Escape cancels. Contain Tab and return focus to the opener.
+  Escape cancels. Bits UI handles Tab and focus return.
 
 - **Reserve solid red for the irreversible confirmation.** Use outlined Cancel and a solid
   destructive face with white text at 4.5:1 or better. Ordinary destructive actions must never
