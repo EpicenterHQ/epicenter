@@ -1,7 +1,7 @@
 /**
  * Centralized keyboard layer stack for `@epicenter/ui`.
  *
- * One router owns the window's keydown and pointer-click listeners so every
+ * One router owns the window's keyboard listeners so every
  * primitive (`Dialog`, `Popover`, `Select`, `Sidebar`, `Button`, `IconButton`,
  * `Input`, `Reply`, `Head`, `Page`, `List`, `Thread`, `Feed`, `offerUndo`) and every
  * screen's `useKeyboard` call share one model:
@@ -9,14 +9,13 @@
  * - **Overlay scopes** (`Dialog`, `Popover`, `Select`, mobile `Sidebar`): an
  *   open overlay owns its descendants through Svelte context and blocks
  *   everything behind it.
- * - **Priority lanes** (within the active scope, or on the page):
- *   1. `transient` — Live voice recording (`opaque: true`), pending 2-key chords
- *   2. (typing)    — Built-in check: focused text/select fields pass typing
- *                    through, blur on `Esc`, and allow `mod+...` global combos
- *   3. `view`      — Buttons/Inputs with `shortcut`, `Reply` (`1–9`, `i`),
- *                    `Head`/`Page` `back` (`Esc`), `offerUndo` (`z`)
- *   4. `screen`    — Headless navigation (`G` chords, `⌘K`, `K`)
- *   5. `collection` — List and Feed j/k after screen overrides
+ * - **Focused controls** keep typing and their own bare Enter and Space.
+ *   Escape can still cancel a recording before leaving the text field.
+ * - **Priority lanes** within the active scope or page, highest first
+ *   1. `transient` — Live recording (`opaque: true`)
+ *   2. `view` — Buttons/Inputs with `shortcut`, `Reply`, `Head`, `Page`, `offerUndo`
+ *   3. `screen` — Headless navigation (`G` chords, `⌘K`, `K`)
+ *   4. `collection` — List and Feed j/k after screen overrides
  *
  * One flat key-string syntax works everywhere:
  *   - `'e'`, `'j'`, `'/'`, `'#'`, `'Space'` — bare single key
@@ -36,7 +35,7 @@ export type KeyBindingsInput = KeyBindings | false | '' | null | undefined;
 export interface KeyboardOptions {
 	/** Label a current binding for help. False reserves an unavailable key, undefined yields it. */
 	describe?: (key: string) => string | false | undefined;
-	/** Stack lane: `'transient'` > (typing) > `'view'` > `'screen'`. Defaults to `'view'`. */
+	/** Stack lane: `'transient'` > `'view'` > `'screen'`. Defaults to `'view'`. */
 	lane?: KeyboardLane;
 	/** Layer is active only while this returns true (defaults to always active). */
 	when?: () => boolean;
@@ -289,8 +288,6 @@ export function isControlTarget(
 ): boolean {
 	if (!(target instanceof Element)) return false;
 	if (key === ' ') {
-		const radio = target.closest('input[type="radio"]');
-		if (radio && (radio as HTMLInputElement).checked) return false;
 		return (
 			target.closest(
 				'button, summary, input[type="checkbox"], input[type="radio"], [role="button"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"]',
@@ -557,26 +554,6 @@ function scrollPage(
 	return false;
 }
 
-// Safari can focus the page or a focusable ancestor instead of the clicked button.
-// Remember only this click, including when the click mounts the dialog itself.
-let clickedButton: HTMLButtonElement | undefined;
-function rememberClick(event: MouseEvent) {
-	if (!(event.target instanceof Element)) return;
-	clickedButton = event.target.closest('button') ?? undefined;
-	if (clickedButton)
-		setTimeout(() => {
-			clickedButton = undefined;
-		}, 0);
-}
-
-/** Give Bits UI a return target before its focus scope mounts. */
-export function focusDialogOpener() {
-	if (!clickedButton) return;
-	const active = clickedButton.ownerDocument.activeElement;
-	if (active !== clickedButton && active?.contains(clickedButton))
-		clickedButton.focus({ preventScroll: true });
-}
-
 export function createKeyboard(
 	options: { getDocument?: () => Document | null } = {},
 ): Keyboard & { listen(): () => void } {
@@ -812,23 +789,15 @@ export function createKeyboard(
 		const key = normalizeEventKey(event);
 		const lookupKey =
 			event.shiftKey && /^[a-z]$/.test(key) ? `shift+${key}` : key;
-		const isControlKey = lookupKey === ' ' || lookupKey === 'enter';
+		// Space on Discard must activate that button even during a recording.
+		if (
+			(lookupKey === ' ' || lookupKey === 'enter') &&
+			isControlTarget(target, lookupKey)
+		)
+			return;
 
 		let blockedByOpaque = false;
 		for (const entry of layers) {
-			const overridesControls = LANE_RANK[entry.lane] >= LANE_RANK.transient;
-			if (
-				isControlKey &&
-				!overridesControls &&
-				isControlTarget(target, lookupKey)
-			) {
-				if (entry.opaque) {
-					blockedByOpaque = true;
-					break;
-				}
-				continue;
-			}
-
 			const compiled = compileBindings(entry.getBindings());
 
 			// Prefix-free chord arming.
@@ -885,38 +854,22 @@ export function createKeyboard(
 		}
 	}
 
-	function blurClickedButton(event: MouseEvent, doc: Document | null) {
-		if (!doc || event.detail <= 0 || topOverlayScope() !== null) return;
-		const active = doc.activeElement;
-		if (!(active instanceof HTMLButtonElement)) return;
-		if (event.target instanceof Node && active.contains(event.target)) {
-			active.blur();
-		}
-	}
-
 	function attach(
 		win: Window | undefined = typeof window !== 'undefined'
 			? window
 			: undefined,
-		doc?: Document,
 	): () => void {
 		if (!win) return () => {};
 		if (attachedWindow === win && detachListeners) return detachListeners;
 		detachListeners?.();
-		const targetDoc = doc ?? win.document;
-		const onClick = (event: MouseEvent) => blurClickedButton(event, targetDoc);
 		win.addEventListener('keydown', handleCapture, true);
 		win.addEventListener('keydown', handleBubble, false);
-		win.addEventListener('click', rememberClick, true);
-		win.addEventListener('click', onClick, false);
 		win.addEventListener('pointerdown', cancelChord, true);
 		win.addEventListener('blur', cancelChord);
 		attachedWindow = win;
 		detachListeners = () => {
 			win.removeEventListener('keydown', handleCapture, true);
 			win.removeEventListener('keydown', handleBubble, false);
-			win.removeEventListener('click', rememberClick, true);
-			win.removeEventListener('click', onClick, false);
 			win.removeEventListener('pointerdown', cancelChord, true);
 			win.removeEventListener('blur', cancelChord);
 			attachedWindow = null;
@@ -926,11 +879,10 @@ export function createKeyboard(
 		return detachListeners;
 	}
 
-	// A screen can need scrolling and pointer blur even without a single shortcut.
+	// A screen can need scrolling even without a single shortcut.
 	// Share the window listeners until the last screen, binding or overlay goes away.
 	function listen() {
-		if (!attachedWindow && typeof window !== 'undefined')
-			attach(window, getDoc() ?? undefined);
+		if (!attachedWindow && typeof window !== 'undefined') attach(window);
 		owners++;
 		let disposed = false;
 		return () => {

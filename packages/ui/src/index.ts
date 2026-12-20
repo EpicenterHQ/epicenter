@@ -69,7 +69,7 @@ export { default as ResizableHandle } from './ResizableHandle.svelte';
 export { default as ResizablePaneGroup } from './ResizablePaneGroup.svelte';
 export { default as Row } from './Row.svelte';
 export * as RadioGroup from './radio-group.js';
-export type { AppHref, HashHref } from './route.js';
+export { type AppHref, type HashHref, isPlainClick } from './route.js';
 export { route, runCommand } from './route.svelte.js';
 export { default as Shortcut } from './Shortcut.svelte';
 export { default as Sidebar } from './Sidebar.svelte';

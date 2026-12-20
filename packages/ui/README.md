@@ -16,7 +16,7 @@ file that runs it. The gallery builds from the public package and
 | --- | --- |
 | `theme.css` | Loads `base.css` and `palette.css` |
 | `base.css` | Tailwind, fonts, shared colours, focus rules and `controls.css` |
-| `palette.css` | Seven page colours calculated from the app's `--hue` and `--tint` in light and dark |
+| `palette.css` | Seven page colours calculated from hue, tint and optional surface softness in both modes |
 | `controls.css` | Screen patterns, raised actions and shared state rules, the window an app fills (`app-window`), the mark beside an app's name, the group heading (`group-label`) and a toast's action button |
 | `Nav` | A short row of equal-width destination links. Supply a navigation `label` and `links` with unique labels, hrefs and a `current` boolean derived from the route. |
 | `Button`, `IconButton` | Things you press. `Button` holds words and has six stock variants plus raised. Omit the variant for the flat main action (`default`). Use `outline` for bordered actions, `secondary` for filled supporting actions, `link` for text actions, `ghost` for bare actions, `destructive` for removal and `raised` for a tactile action such as Send. `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, ghost by default, with the same variant choices, and names it in a tooltip. |
@@ -40,7 +40,7 @@ file that runs it. The gallery builds from the public package and
 | `Command`, `useCommands`, `Shortcut` | Give a button and a keyboard shortcut the same action and availability. `<Shortcut keys="mod+k" />` displays a key without binding it. |
 | `Palette` | Search destinations and available screen commands together. A leading `>` shows commands only. |
 | `createPicker` | Keep keyboard selection on a result while focus stays in the search field. |
-| `keyboard.ts`, `keyboard.svelte.ts` | Centralized Vim-inspired keyboard layer stack (active overlay scope, then `transient` > typing > `view` > `screen` > `collection`) with one flat key-string syntax (`'e'`, `'g n'`, `'⌘K'`, `'Esc'`) and built-in Vim scrolling (`d`, `u`, `g g`, `Shift+G`). `Dialog`, `Popover`, `Select` and mobile `Sidebar` activate overlay scopes; `Button`/`IconButton`/`Input` wire their `shortcut` prop directly; `Head`/`Page` wire `back` to `Esc`; `Reply` owns available chip digits (optionally after `r`) and `i`; `List` owns `x`/`Esc` ticking; `Feed` owns `j`/`k`/`Enter`; `offerUndo` owns `z`; `useKeyboard` registers headless screen shortcuts |
+| `keyboard.ts`, `keyboard.svelte.ts` | Centralized Vim-inspired keyboard layer stack (active overlay scope, then `transient` > `view` > `screen` > `collection`) with one flat key-string syntax (`'e'`, `'g n'`, `'⌘K'`, `'Esc'`) and built-in Vim scrolling (`d`, `u`, `g g`, `Shift+G`). `Dialog`, `Popover`, `Select` and mobile `Sidebar` activate overlay scopes; `Button`/`IconButton`/`Input` wire their `shortcut` prop directly; `Head`/`Page` wire `back` to `Esc`; `Reply` owns available chip digits (optionally after `r`) and `i`; `List` owns `x`/`Esc` ticking; `Feed` owns `j`/`k`/`Enter`; `offerUndo` owns `z`; `useKeyboard` registers headless screen shortcuts |
 | `Avatar`, `Badge` | Small pieces. `<Avatar name={…} src={…} />` is a disc with a picture or a letter. `Badge` is a small filled label, and the pill in a row's corner |
 | `ExpandableSection` | A heading that opens a framed section. Give it `title`, optional `detail` (each text or an inline snippet), a separate `end` snippet for an action and the body as children. `bind:open` is optional and defaults to false. |
 | `State`, `Spinner`, `Disclosure` | Screen parts. `State` is loading, empty, warning or failed, as a line or a whole pane; `Disclosure` is a section that opens |
@@ -129,8 +129,15 @@ package. Svelte, Tailwind, `svelte-sonner` and `mode-watcher` are peers:
 the app owns the one copy that the parts and the app share (one toast
 queue, one light-or-dark setting).
 
-To generate surfaces the app sets `--hue` (0 to 360) and `--tint` (0 to 1),
-and `--primary` and `--primary-foreground` in light and dark. It may set a
+Set these properties on `:root` to generate a pair of light and dark palettes.
+
+| Property | Range | Effect |
+| --- | --- | --- |
+| `--surface-softness` | 0 to 1, default 0 | Moves white toward light grey and near-black toward charcoal. Cards, secondary fills and borders follow their own ranges. |
+| `--tint` | 0 to 1 | Sets the strength of the colour cast. Zero keeps the surfaces neutral. |
+| `--hue` | 0 to 360 | Sets the direction of the cast when tint is above zero. |
+
+The app sets `--primary` and `--primary-foreground` in light and dark. It may set a
 second accent (`--second`, the ink unless supplied). Page colours come
 from the shared formulas. A screen says what a thing is, a `Row`, a
 `State`, a `type-title`, and adds layout only: width, margins, gaps,
@@ -190,6 +197,10 @@ package under the [release rules](../core/README.md#releases).
 Start with the shadcn-svelte API. Add a default or a wrapper only when you
 can point to a need in an app. A primitive can stand on its own.
 
+Inherit browser and Bits UI behavior by default. Report bugs upstream.
+Keep a local workaround only when a specific app flow needs it. Document
+what breaks without it and when we can remove it.
+
 1. **Mirror** the names, props, `data-slot` and composition of shadcn-svelte.
    Let native HTML or Bits UI handle interaction. For example,
    compose `RadioGroup.Root` and `RadioGroup.Item` so each screen can put its
@@ -224,13 +235,35 @@ give an icon both a tooltip and a popover.
 
   **Looks different from stock**
 
-  - Single-choice ToggleGroup borrows the inset selection from Tabs.
-    The stock outline gives hover and selection the same fill, so two
-    options can look active. Use the outline explicitly for joined borders.
+  - Single-choice ToggleGroup and grouped Tabs share a recessed track.
+    Use 40px height and 8px on each side of the label. Wider padding takes
+    24px from an adjacent search field for just two labels.
+    The active segment takes its hue from `--primary-bright` with
+    `--primary` as the fallback. Use 86% OKLCH lightness in light mode
+    and 46% in dark mode. A pale list tint nearly disappears inside a
+    small control. The fill marks the selection. Keep outlines for keyboard
+    focus and forced colors, where the browser can remove the fill.
+    Use the outline variant explicitly for joined borders.
+  - Check shortcut hints and destructive labels on the tinted background
+    they sit on. Plain muted and red text lose contrast on those fills.
   - Only irreversible confirmation uses solid red. A quiet final action
     understates permanent loss. White text needs a darker face in dark mode.
   - Select options have a 40px minimum so adjacent choices are easier to tap.
-  - Only `raised` adds 4px of travel so Send retains tactile feedback.
+  - Only `raised` adds 4px of travel. A flat `shape="pill"` button can sit
+    alongside rounded fields without suggesting the same priority.
+  - Give text fields a fill and a 1px inner shadow at the top. Keep the
+    top edge at 3:1 or better against both surfaces so an empty field stays
+    visible without a full rim. Keep the rim for focus, errors, increased
+    contrast and small checkboxes that have no text inside.
+  - Use `variant="inset"` on Input and Textarea together in a focused form.
+    Single lines have round ends. Multiline text needs straight sides.
+  - Use Checkbox's `variant="completion"` for a task that moves when checked.
+    Keep selection boxes square. A roomy List (`density="roomy"`) gives
+    the row and its completion control a 48px target. Menu and table rows
+    keep their compact measurements.
+  - Tabs keep one panel per trigger. Choose the default inset treatment
+    for a contained group or `Tabs.List variant="line"` above a document.
+    A single-choice ToggleGroup changes one view, and Nav links go to URLs.
   - Select uses opaque `bg-popover`. Chromium at 2× left page text readable
     behind options even with the registry blur applied to the surface.
   - Badge's second, success and warning tones preserve colour cues in status
@@ -277,8 +310,11 @@ give an icon both a tooltip and a popover.
   count of app-owned substitutes for shared components from growing.
 
 - **Use slate until an app specifies both hue and tint.** Set both to generate surfaces.
-  Override primary and focus colours independently. The 6.3:1 simulated gamut and contrast
-  checks cover only the generated scale.
+  Softness alone leaves the fallback in place. Use one softness value in both modes
+  to keep the page and its layers together. A fixed lightness offset would turn light
+  cards grey or push them past white. Override primary and focus colours independently.
+  The sRGB and 6.3:1 text contrast tests cover the generated scale. Check app overrides,
+  interaction states and control edges against their actual neighbours.
 
 - **Use a second accent only for emphasis.** Reserve `--second` for counts, charts and badges.
   Keep controls independent of it and reserve status colours for status.
@@ -294,7 +330,8 @@ give an icon both a tooltip and a popover.
   40px. Radio labels, Select options and choice targets also get 40px. Only menu rows
   (including sidebar navigation) and dense table rows use a 36px minimum. Wrapped text,
   descriptions and larger content can grow. Keep this one system in the kit.
-  Buttons, text inputs, Select triggers and joined segments keep their 36px faces.
+  Buttons, ordinary text fields, Select triggers and outlined groups keep 36px faces.
+  Search and round inputs match the 40px recessed groups.
   Align the radio with the first line even when a description follows. Align header
   icons by their button geometry.
 
@@ -328,7 +365,10 @@ give an icon both a tooltip and a popover.
 
 - **Use links for destinations and ToggleGroup for a choice within a page.** Derive Nav's
   current destination from the route, even when its link remembers a deeper page. Keep native
-  link behaviour. A single choice stays selected on a repeat press so a
+  link behaviour. A Nav link can supply a native `onclick` for a screen
+  that moves focus after navigation. Check `isPlainClick(event)` before
+  taking over so modified clicks still open other tabs or windows.
+  A single choice stays selected on a repeat press so a
   filter never loses its value. Arrows move focus. Space or Enter chooses.
   Use Tabs for separate panels and ButtonGroup for related commands.
   Sharing the compound API keeps keyboard behavior in the kit and lets
@@ -405,11 +445,11 @@ give an icon both a tooltip and a popover.
   onto that control. It owns its own styling. Use `<Dialog.Close>Cancel</Dialog.Close>`
   for dismissal. Let Save close the dialog after the form succeeds.
 
-- **Prefer a real Trigger for button launches.** Safari can leave focus on
-  the page or a surrounding panel when a button sets `open`. Dialog and ConfirmDialog
-  focus that button before Bits records where to return. Only the current
-  click counts. For a delayed launch, focus the intended return control
-  before opening. Keep Popover and Select triggers even with controlled state.
+- **Prefer `Dialog.Trigger` for button launches.** Let Bits UI restore focus.
+  A shortcut or row action can open a dialog independently of the last click,
+  so guessing the opener from a global click listener can move focus to
+  the wrong button. In Safari, focus can return to the page or a panel.
+  Keep Popover and Select triggers even with controlled state.
 
 - **Dialog fits the visible window.** Follow visual viewport height and offset
   at normal zoom. Pin `Header` above the scrolling `Body`. Below 190px of
@@ -498,9 +538,16 @@ give an icon both a tooltip and a popover.
 
 ### Keyboard and commands
 
-- **Mounted screens and shortcut registrations own the window listeners.** Keep scrolling and
-  pointer blur available while screens need them. The last owner removes listeners. An overlay
-  suspends the page behind it.
+- **Leave button focus to the browser.** A focused button owns Enter and Space,
+  even while recording. Space belongs to a focused radio whether selected or not.
+  A screen can move focus to the next place to work, such as a newly loaded
+  list. Blurring every clicked button let a page shortcut act on a different
+  item. The Reply form accepts programmatic focus so a tool can return to
+  the composer without starting text entry or adding a Tab stop.
+
+- **Mounted screens and shortcut registrations own the window listeners.** Keep
+  scrolling available even without shortcuts. The last owner removes listeners.
+  An overlay suspends the page behind it.
 
 - **An open overlay owns its descendants' keyboard registrations by scope.** Dialog, Popover,
   Select and the narrow Sidebar activate stable scopes above older ones. Keep the trigger and
@@ -566,7 +613,7 @@ give an icon both a tooltip and a popover.
 
 - **Where there is no Undo, one dialog asks first.** Mount one ConfirmDialog. `confirm()`
   returns a boolean and throws without a host. Focus the named action so Enter confirms.
-  Escape cancels. Contain Tab and return focus to the opener.
+  Escape cancels. Bits UI handles Tab and focus return.
 
 - **Reserve solid red for the irreversible confirmation.** Use outlined Cancel and a solid
   destructive face with white text at 4.5:1 or better. Ordinary destructive actions must never

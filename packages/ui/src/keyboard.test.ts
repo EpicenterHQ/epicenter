@@ -74,23 +74,13 @@ class FakeElement {
 	}
 }
 
-class FakeButton extends FakeElement {
-	constructor(attrs: Record<string, string> = {}) {
-		super('button', attrs);
-	}
-}
-
 const prevGlobals = {
-	Node: globalThis.Node,
 	Element: globalThis.Element,
 	HTMLElement: globalThis.HTMLElement,
-	HTMLButtonElement: globalThis.HTMLButtonElement,
 };
 
-(globalThis as Record<string, unknown>).Node = FakeElement;
 (globalThis as Record<string, unknown>).Element = FakeElement;
 (globalThis as Record<string, unknown>).HTMLElement = FakeElement;
-(globalThis as Record<string, unknown>).HTMLButtonElement = FakeButton;
 
 function makeEvent(init: {
 	key: string;
@@ -209,22 +199,9 @@ describe('keyboard', () => {
 	});
 
 	test('importing controls leaves the window alone, and the last keyboard owner restores it', async () => {
-		const panel = { contains: (node: unknown) => node === button };
-		const other = { contains: () => false };
-		const doc: { activeElement: { contains: (node: unknown) => boolean } } = {
-			activeElement: other,
-		};
-		const button = Object.assign(new FakeButton(), {
-			ownerDocument: doc,
-			focus() {
-				doc.activeElement = this;
-			},
-			contains: (target: unknown) => target === button,
-		});
 		const clicks = new Set<(event: MouseEvent) => void>();
 		const keys = new Set<(event: KeyboardEvent) => void>();
 		const win = {
-			document: { activeElement: button },
 			addEventListener(
 				type: string,
 				fn: (event: MouseEvent | KeyboardEvent) => void,
@@ -252,10 +229,8 @@ describe('keyboard', () => {
 
 		// Import a fresh module with a browser window already present.
 		const url = new URL('./keyboard.ts?browser', import.meta.url);
-		const {
-			defaultKeyboard: keyboard,
-			focusDialogOpener,
-		}: typeof import('./keyboard.js') = await import(url.href);
+		const { defaultKeyboard: keyboard }: typeof import('./keyboard.js') =
+			await import(url.href);
 		const overlay = keyboard.createOverlayScope();
 		const removeShortcut = overlay.register({ Escape: () => {} });
 		expect(keys.size).toBe(0);
@@ -270,24 +245,64 @@ describe('keyboard', () => {
 		const unmount = keyboard.listen();
 		const unregister = keyboard.register({ x: () => {} });
 		expect(keys.size).toBe(2);
-		// Capture remembers a possible dialog opener. Bubble blurs ordinary buttons.
-		expect(clicks.size).toBe(2);
+		expect(clicks.size).toBe(0);
 		unregister();
-		// A screen without bindings still blurs a button on pointer click.
-		for (const click of clicks)
-			click({ detail: 1, target: button } as unknown as MouseEvent);
-		expect(button.blurred).toBe(true);
-
-		// Leave deliberate focus elsewhere alone, but replace the containing
-		// panel Safari focused with the clicked button before a dialog opens.
-		focusDialogOpener();
-		expect(doc.activeElement).toBe(other);
-		doc.activeElement = panel;
-		focusDialogOpener();
-		expect(doc.activeElement).toBe(button);
+		expect(keys.size).toBe(2);
 		unmount();
 		expect(keys.size).toBe(0);
 		expect(clicks.size).toBe(0);
+	});
+
+	test('a focused button keeps Enter and Space while letter shortcuts still run', () => {
+		const keyboard = createKeyboard();
+		const target = new FakeElement('button');
+		const calls: string[] = [];
+		cleanups.push(
+			keyboard.register({
+				Enter: () => {
+					calls.push('open');
+				},
+				Space: () => {
+					calls.push('record');
+				},
+				j: () => {
+					calls.push('next');
+				},
+			}),
+		);
+		for (const key of ['Enter', ' ']) {
+			expect(
+				dispatch(keyboard, makeEvent({ key, target })).defaultPrevented,
+			).toBe(false);
+		}
+		dispatch(keyboard, makeEvent({ key: 'j', target }));
+		expect(calls).toEqual(['next']);
+	});
+
+	test('a recording shortcut cannot send when Space activates Discard', () => {
+		const keyboard = createKeyboard();
+		let sends = 0;
+		cleanups.push(
+			keyboard.register(
+				{
+					Space: () => {
+						sends++;
+					},
+				},
+				{ lane: 'transient', opaque: true },
+			),
+		);
+		const discard = new FakeElement('button');
+		expect(
+			dispatch(keyboard, makeEvent({ key: ' ', target: discard }))
+				.defaultPrevented,
+		).toBe(false);
+		expect(sends).toBe(0);
+		dispatch(
+			keyboard,
+			makeEvent({ key: ' ', target: new FakeElement('form') }),
+		);
+		expect(sends).toBe(1);
 	});
 
 	test('parses flat key strings into bare, chord, global, and escape', () => {
@@ -330,7 +345,7 @@ describe('keyboard', () => {
 		expect(isTypingTarget(radio as unknown as EventTarget)).toBe(false);
 		expect(isControlTarget(radio as unknown as EventTarget, ' ')).toBe(true);
 		radio.checked = true;
-		expect(isControlTarget(radio as unknown as EventTarget, ' ')).toBe(false);
+		expect(isControlTarget(radio as unknown as EventTarget, ' ')).toBe(true);
 	});
 
 	test('scope ownership survives early children, late background registrations, nested overlays and reopen', () => {

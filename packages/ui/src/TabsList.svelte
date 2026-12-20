@@ -16,7 +16,7 @@
 	bind:ref
 	data-slot="tabs-list"
 	data-variant={variant}
-	class={cn("rounded-lg p-[3px] group-data-horizontal/tabs:h-9 data-[variant=line]:rounded-none group/tabs-list inline-flex w-fit items-center justify-center text-muted-foreground group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col",
-		variant === "line" ? "gap-1 bg-transparent" : "bg-muted", className)}
+	class={cn("group/tabs-list inline-flex w-fit items-center justify-center text-muted-foreground group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col",
+		variant === "line" ? "group-data-horizontal/tabs:h-9 gap-1 bg-transparent p-[3px]" : "inset-group", className)}
 	{...restProps}
 />
