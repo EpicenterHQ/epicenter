@@ -50,7 +50,11 @@ export const data = defineData(import.meta.dir, {
 });
 export type Data = typeof data;
 
-export default defineEpicenter({ apps: { tasks: tasks(data) } });
+export default defineEpicenter({
+  data,
+  actions: { tasks: tasks(data) },
+  mcp: ['tasks.add', 'tasks.list', 'tasks.done'],
+});
 ```
 
 ```ts
@@ -68,6 +72,7 @@ export function tasks({ tasks }: Data) {
         run: ({ title }) => tasks.create(timeId(), { done: false, body: title }),
       }),
       list: defineAction({
+        readOnly: true,
         description: 'Every task, oldest first, or the first file that needs repair',
         input: {},
         run: async () => {
@@ -97,8 +102,9 @@ $ epicenter tasks add '{"title":"Renew passport"}'
 }
 ```
 
-Ask Claude Code or Codex. They see the MCP tools `tasks_add`, `tasks_list`
-and `tasks_done`:
+The `mcp` list makes `tasks_add`, `tasks_list` and `tasks_done` available to
+connected agents. Omit it to keep all three off MCP. Here’s a call from
+Claude Code or Codex.
 
 ```txt
 tasks_add {"title":"Email the landlord"}
@@ -148,7 +154,7 @@ or Linux computer (or swap "task list" for any app you want to build).
 > If I already have an Epicenter, check what’s there and extend it without
 > replacing my apps or records. If I don’t, start in a new empty private folder
 > that is not inside another Git repository. Ask before installing anything.
-> Build me a task list (using the example in the Epicenter README), check it
+> Build me a task list using the installed Core API, check it
 > with `tsc --noEmit` and `epicenter serve check`, add a sample task, mark it
 > done, read it back, and show me its Markdown file. Write a short `AGENTS.md`
 > pointing future sessions at `@epicenter/core`’s README, and give me the
@@ -165,12 +171,12 @@ inside another Git repository), create `package.json`:
 ```
 
 <!-- doc-path-check: ignore-next-line -->
-Save the two files above as `epicenter.ts` and `apps/tasks/index.ts`. Install
-the package and start your Epicenter (pass `--port 5180` before `serve` and
-other commands if 4747 is in use):
+Save the two files above as `epicenter.ts` and `apps/tasks/index.ts`.
+[Install Core from this checkout](packages/core/starter/README.md#install-core)
+to match the example. Then start your Epicenter in the private folder.
+If 4747 is busy, pass `--port 5180` before each command.
 
 ```sh
-bun add @epicenter/core
 bun x --no-install epicenter serve check
 bun x --no-install epicenter serve
 ```
@@ -233,11 +239,11 @@ and backups.
 one `epicenter.ts` that declares the records, and one function per app that
 returns its actions.
 
-`epicenter serve` imports your Epicenter's program once and runs every action; after
-changing code, `epicenter serve restart` has it check the code and restart. The
-`epicenter` command sends each call to it.
+`epicenter serve` loads your program once. The `epicenter` command sends
+each call to that process. After changing code, run `epicenter serve restart`
+to check and reload it.
 
-`epicenter serve` offers actions over MCP and HTTP on your computer. Your
+`epicenter serve` offers all actions over HTTP and selected actions over MCP. Your
 private network, such as Tailscale, brings your other devices in. Your
 Epicenter can [schedule action calls](packages/core/README.md#scheduled-actions)
 while `serve` is running.
@@ -280,7 +286,7 @@ Applications under `apps/` are programs that work without an Epicenter.
 | Package | What it is |
 | --- | --- |
 | [`@epicenter/core`](packages/core) | What your Epicenter's `epicenter.ts` imports (`defineData`, `defineAction`, `defineEpicenter`, fields), the client an app's UI calls actions with, and the `epicenter` command, which serves a home's actions to the command line, MCP and UIs ([its README](packages/core/README.md)). Your Epicenter depends on it and runs it with Bun. For history, keep the whole project in one private Git repository. On npm as `@epicenter/core`. |
-| [`@epicenter/ui`](packages/ui) | The buttons, text boxes, lists and other parts an app's page is built from, with three themes, for Svelte 5 and Tailwind 4 ([its README](packages/ui/README.md)). On npm as `@epicenter/ui`. |
+| [`@epicenter/ui`](packages/ui) | The buttons, text boxes, lists and other parts an app's page is built from, with a shared theme, for Svelte 5 and Tailwind 4 ([its README](packages/ui/README.md)). On npm as `@epicenter/ui`. |
 
 Whispering's own packages are under
 [apps/whispering/packages/](apps/whispering/packages).
