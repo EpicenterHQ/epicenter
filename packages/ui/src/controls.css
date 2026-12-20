@@ -1248,6 +1248,10 @@
 		overflow: hidden;
 		overscroll-behavior: contain;
 	}
+	/* Bits can keep the panel mounted for a frame after dismissal. */
+	.dialog:not([open]) {
+		display: none;
+	}
 	.dialog:not(:has(> .dialog-body)) {
 		overflow-y: auto;
 	}

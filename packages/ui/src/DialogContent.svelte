@@ -101,7 +101,7 @@
 			<dialog
 				bind:this={dialog}
 				{...mergeProps(props, bits)}
-				open
+				{open}
 				data-slot="dialog-content"
 				class={cn("dialog bg-popover text-popover-foreground ring-foreground/10 z-50 w-full max-w-[calc(100%_-_2rem)] gap-6 rounded-xl p-6 data-short:gap-0 data-short:px-4 data-short:py-1 text-sm ring-1 sm:max-w-md outline-none", className)}
 				aria-labelledby={props['aria-labelledby'] ?? (props['aria-label'] ? undefined : labels.title)}
