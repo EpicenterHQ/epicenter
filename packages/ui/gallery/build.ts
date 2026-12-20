@@ -7,7 +7,8 @@ import { version } from '../package.json';
 const guide = {
 	History:
 		'Filter a list in place with ToggleGroup. Star a recording or open a row to read its transcript.',
-	Tasks: 'Check off a task or add one. Roomy rows enlarge the completion target. Only Add lifts.',
+	Tasks:
+		'Check off a task or add one. Roomy rows enlarge the completion target. Only Add lifts.',
 	Document:
 		'Write a title and switch panels with Tabs. ButtonGroup joins related page commands.',
 	Conversation:
