@@ -36,15 +36,30 @@
 	<div class="grid gap-4">
 		<h3 class="text-lg font-semibold">{title}</h3>
 		<div class="flex flex-wrap gap-2">
-			<Button
-				variant="outline"
-				onclick={() => {
-					draft = title;
-					editing = true;
-				}}
-			>
-				Rename
-			</Button>
+			<Dialog.Root bind:open={editing} onOpenChange={(open) => { if (open) draft = title; }}>
+				<Dialog.Trigger>
+					{#snippet child({ props })}
+						<Button {...props} variant="outline">Rename</Button>
+					{/snippet}
+				</Dialog.Trigger>
+				<Dialog.Content aria-label="Rename recording">
+					<form
+						class="grid gap-4"
+						onsubmit={(event) => {
+							event.preventDefault();
+							title = draft.trim();
+							editing = false;
+							toast.success('Recording renamed');
+						}}
+					>
+						<Field label="Recording title"><Input bind:value={draft} /></Field>
+						<div class="flex justify-end gap-2">
+							<Button variant="outline" onclick={() => (editing = false)}>Cancel</Button>
+							<Button type="submit" disabled={!draft.trim()}>Save</Button>
+						</div>
+					</form>
+				</Dialog.Content>
+			</Dialog.Root>
 			<Popover.Root>
 				<Popover.Trigger>Details</Popover.Trigger>
 				<Popover.Content aria-label="Recording details">
@@ -57,24 +72,5 @@
 		</ExpandableSection>
 	</div>
 {/if}
-<Dialog.Root bind:open={editing}>
-	<Dialog.Content aria-label="Rename recording">
-		<form
-			class="grid gap-4"
-			onsubmit={(event) => {
-				event.preventDefault();
-				title = draft.trim();
-				editing = false;
-				toast.success('Recording renamed');
-			}}
-		>
-			<Field label="Recording title"><Input bind:value={draft} /></Field>
-			<div class="flex justify-end gap-2">
-				<Button variant="outline" onclick={() => (editing = false)}>Cancel</Button>
-				<Button type="submit" disabled={!draft.trim()}>Save</Button>
-			</div>
-		</form>
-	</Dialog.Content>
-</Dialog.Root>
 <ConfirmDialog />
 <Toaster />
