@@ -65,7 +65,7 @@
 <Dialog.Root bind:open={() => !!pending, open => { if (!open) pending = undefined; }}>
 	<Dialog.Content aria-label="Review {action.title}">
 		{#if pending && confirmation}
-			<div class="grid min-w-0 gap-5 p-5">
+			<div class="grid min-w-0 gap-5">
 				<div>
 					<h2 class="type-heading">{action.title}</h2>
 					<p class="type-meta">{action.address}</p>
@@ -86,7 +86,7 @@
 				{/if}
 				{#if confirmation.warning}<p class="text-sm">{confirmation.warning}</p>{/if}
 				<div class="flex flex-wrap justify-end gap-2">
-					<Button variant="outline" onclick={() => pending = undefined}>Cancel</Button>
+					<Dialog.Close variant="outline">Cancel</Dialog.Close>
 					<Button variant={confirmation.danger ? 'destructive' : 'default'} {disabled} onclick={confirm}>
 						{confirmation.label}
 					</Button>

@@ -10,8 +10,8 @@ bun x --no-install epicenter serve
 ```
 
 Open [Epicenter](http://127.0.0.1:4747/). In **Quick Open**, type
-`> books.add`, choose the action, enter a title and press **Run books.add**.
-Open **Data** and choose **books** to see the record. **Open file** shows
+`> books.add`, choose the action, enter a title and press **Add**.
+Open **Data** and choose **Books**, then open the record. **Open file** shows
 its Markdown. The reading list needs no frontend build.
 
 You can also use the same actions in another terminal in this folder:

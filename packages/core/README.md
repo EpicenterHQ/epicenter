@@ -457,16 +457,14 @@ outcome** enables Run again without submitting anything.
 Text answers keep their line breaks. When a response has a string
 `text` field, expand **Full response** to see all its fields as JSON.
 
-**Quick Open** (⌘K or Ctrl+K) opens a search dialog over the page. Search by
-name or description. Matches in the current folder or open collection come
-first. Type `>` for actions or `> tasks.` for one app's actions. Choosing an
-action opens its form. Submit it from the form or its review dialog.
+**Quick Open** (⌘K or Ctrl+K) searches the catalog and the current folder
+or collection. Type `>` for all actions or `> tasks.` for one app.
+Closing the picker preserves your draft. Navigating away discards it.
 
-Closing Quick Open or choosing the same form preserves your draft.
-Opening a different page discards unsubmitted input. The latest submission
-stays available at the foot of the sidebar. Its time, progress and answer
-belong to the input you sent. You can keep editing while you wait. The console sends one
-request at a time and never retries it automatically.
+The console runs one action at a time per tab and never retries it
+automatically. The latest submission stays in the sidebar as you navigate.
+
+### HTTP routes
 
 | Route | What it answers |
 | --- | --- |
@@ -1304,9 +1302,10 @@ What changed in each version, and what a home must change to take it, is
 in [CHANGELOG.md](CHANGELOG.md).
 
 - **Both published packages, `@epicenter/core` and `@epicenter/ui`, export
-  built `dist/` files, and `prepack` builds them first.** Core's TypeScript
-  compiler emits JavaScript, declarations and their maps; UI's Svelte
-  packager also emits its components and CSS. Internal module imports use
+  built `dist/` files, and `prepack` builds them first.** Core builds UI
+  before bundling the console so a clean checkout has the same components
+  and CSS as a workspace build. The archive check verifies the console HTML
+  and the assets it references. Internal module imports use
   `.js`, so declarations work with ordinary strict TypeScript settings,
   including exact optional properties, without allowing `.ts` imports.
   Workspace consumers build first and use the same exports as a packed

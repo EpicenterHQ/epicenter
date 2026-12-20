@@ -557,19 +557,24 @@ function scrollPage(
 	return false;
 }
 
-// Safari can leave focus on the page when a button opens a controlled dialog.
+// Safari can focus the page or a focusable ancestor instead of the clicked button.
 // Remember only this click, including when the click mounts the dialog itself.
 let clickedButton: HTMLButtonElement | undefined;
 function rememberClick(event: MouseEvent) {
 	if (!(event.target instanceof Element)) return;
 	clickedButton = event.target.closest('button') ?? undefined;
-	if (clickedButton) setTimeout(() => { clickedButton = undefined; }, 0);
+	if (clickedButton)
+		setTimeout(() => {
+			clickedButton = undefined;
+		}, 0);
 }
 
 /** Give Bits UI a return target before its focus scope mounts. */
 export function focusDialogOpener() {
-	if (document.activeElement === document.body)
-		clickedButton?.focus({ preventScroll: true });
+	if (!clickedButton) return;
+	const active = clickedButton.ownerDocument.activeElement;
+	if (active !== clickedButton && active?.contains(clickedButton))
+		clickedButton.focus({ preventScroll: true });
 }
 
 export function createKeyboard(

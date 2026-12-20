@@ -28,6 +28,7 @@ export default defineEpicenter({
 						data.books.create(timeId(), { body: title, finished: false }),
 				}),
 				list: defineAction({
+					readOnly: true,
 					description: 'List my books or report the first unreadable record',
 					input: {},
 					run: async () => {

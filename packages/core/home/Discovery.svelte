@@ -47,11 +47,11 @@
 	</Row>
 {/snippet}
 
-<Dialog.Root bind:open shortcuts={{ 'mod+k': close, Esc: close }}>
+<Dialog.Root bind:open shortcuts={{ 'mod+k': close }}>
 	<Dialog.Content aria-label="Quick Open">
 		<Dialog.Header>
 			<div class="flex items-center gap-(--control-gap)">
-				<Input type="search" aria-label="Quick Open" placeholder="Search your Epicenter" autocomplete="off"
+				<Input type="text" role="searchbox" aria-label="Quick Open" placeholder="Search your Epicenter" autocomplete="off"
 					autofocus bind:ref={input} bind:value={picker.query} onkeydown={picker.onkeydown} />
 				<IconButton label="Close Quick Open" onclick={close}><X size={16}/></IconButton>
 			</div>
