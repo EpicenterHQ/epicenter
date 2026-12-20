@@ -19,7 +19,7 @@ function syncUndoBinding() {
 					last.run();
 				},
 			},
-			{ lane: 'screen' },
+			{ lane: 'view', describe: () => 'Undo' },
 		);
 	} else if (undoStack.length === 0 && detachUndoKey) {
 		detachUndoKey();

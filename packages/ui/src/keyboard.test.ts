@@ -1,5 +1,5 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test';
-import { type Command, commandBindings, runCommand } from './commands.js';
+import { activate, type Command, commandBindings } from './commands.js';
 import {
 	ariaKeyShortcut,
 	createKeyboard,
@@ -159,21 +159,18 @@ describe('keyboard', () => {
 	});
 
 	test('a screen rejects duplicate IDs and equivalent keys within one command set', () => {
+		const bind = (commands: Command[]) => commandBindings(commands, () => {});
 		const first = { id: 'switch', label: 'Switch', shortcut: '⌘K', run() {} };
-		expect(() => commandBindings([first, { ...first, shortcut: 'j' }])).toThrow(
+		expect(() => bind([first, { ...first, shortcut: 'j' }])).toThrow(
 			'Duplicate command',
 		);
 		expect(() =>
-			commandBindings([first, { ...first, id: 'other', shortcut: 'ctrl+k' }]),
+			bind([first, { ...first, id: 'other', shortcut: 'ctrl+k' }]),
 		).toThrow('Duplicate shortcut');
-		expect(() => commandBindings([{ ...first, shortcut: '' }])).toThrow(
-			'Empty shortcut',
-		);
-		expect(() => commandBindings([{ ...first, shortcut: 'g' }])).toThrow(
-			'prefix',
-		);
+		expect(() => bind([{ ...first, shortcut: '' }])).toThrow('Empty shortcut');
+		expect(() => bind([{ ...first, shortcut: 'g' }])).toThrow('prefix');
 		expect(() =>
-			commandBindings([
+			bind([
 				{ ...first, shortcut: 'a' },
 				{ ...first, id: 'two', shortcut: 'a b' },
 			]),
@@ -183,6 +180,7 @@ describe('keyboard', () => {
 	test('buttons and shortcuts share the live guard, and an unavailable action still owns its key', () => {
 		const kb = createKeyboard({ getDocument: () => null });
 		const calls: string[] = [];
+		const follow = (href: string) => calls.push(href);
 		const archive: Command = {
 			id: 'archive',
 			label: 'Archive',
@@ -192,17 +190,17 @@ describe('keyboard', () => {
 		cleanups.push(
 			kb.register({ e: () => calls.push('behind') }, { lane: 'screen' }),
 		);
-		const unregister = kb.register(commandBindings([archive]));
+		const unregister = kb.register(commandBindings([archive], follow));
 		cleanups.push(unregister);
 		const press = () => dispatch(kb, makeEvent({ key: 'e' }));
-		runCommand(archive);
+		activate(archive, follow);
 		press();
 		archive.disabled = true;
-		runCommand(archive);
+		activate(archive, follow);
 		press();
 		archive.disabled = false;
 		archive.pending = true;
-		runCommand(archive);
+		activate(archive, follow);
 		press();
 		expect(calls).toEqual(['archive', 'archive']);
 		unregister();
@@ -261,7 +259,8 @@ describe('keyboard', () => {
 		const unmount = keyboard.listen();
 		const unregister = keyboard.register({ x: () => {} });
 		expect(keys.size).toBe(2);
-		expect(clicks.size).toBe(1);
+		// Capture remembers a possible dialog opener. Bubble blurs ordinary buttons.
+		expect(clicks.size).toBe(2);
 		unregister();
 		// A screen without bindings still blurs a button on pointer click.
 		for (const click of clicks)
@@ -695,6 +694,32 @@ describe('keyboard', () => {
 		expect(calls).toEqual(['reply', 'reply']);
 	});
 
+	test('new owners and replacement commands cannot inherit a sequence', () => {
+		const kb = createKeyboard({ getDocument: () => null });
+		const calls: string[] = [];
+		let id = 'first';
+		const press = (key: string) => dispatch(kb, makeEvent({ key }));
+		cleanups.push(
+			kb.register(() =>
+				commandBindings(
+					[{ id, label: id, shortcut: 'r i', run: () => calls.push(id) }],
+					() => {},
+				),
+			),
+		);
+		press('r');
+		const leave = kb.register({ 'r i': () => calls.push('new') });
+		press('i');
+		leave();
+		press('r');
+		id = 'second';
+		press('i');
+		expect(calls).toEqual(['first']);
+		press('r');
+		press('i');
+		expect(calls).toEqual(['first', 'second']);
+	});
+
 	test('Tab cancels a prefix and still moves focus', () => {
 		const kb = createKeyboard({ getDocument: () => null });
 		cleanups.push(kb.register({ 'g i': () => {} }));
@@ -703,6 +728,26 @@ describe('keyboard', () => {
 			false,
 		);
 		expect(kb.pendingChord()).toBeNull();
+	});
+
+	test('a screen action wins over the collection fallback and pending hints follow cancellation', () => {
+		const kb = createKeyboard({ getDocument: () => null });
+		const calls: string[] = [];
+		const prefixes: (string | null)[] = [];
+		cleanups.push(
+			kb.subscribeChord((key) => prefixes.push(key)),
+			kb.register(
+				{ j: () => calls.push('screen'), 'g i': () => calls.push('inbox') },
+				{ lane: 'screen' },
+			),
+			kb.register({ j: () => calls.push('list') }, { lane: 'collection' }),
+		);
+		dispatch(kb, makeEvent({ key: 'j' }));
+		dispatch(kb, makeEvent({ key: 'g' }));
+		kb.cancelChord();
+		dispatch(kb, makeEvent({ key: 'i' }));
+		expect(calls).toEqual(['screen']);
+		expect(prefixes).toEqual([null, 'g', null]);
 	});
 
 	test('chords resolve cleanly and unmatched second key cancels without firing bare actions', () => {
@@ -944,4 +989,77 @@ describe('keyboard', () => {
 			} as unknown as HTMLElement),
 		).toBe(true);
 	});
+
+	test('a disabled link reserves its key, then follows the current address once', () => {
+		const kb = createKeyboard({ getDocument: () => null });
+		const calls: string[] = [];
+		const link: Command = {
+			id: 'note',
+			label: 'Open note',
+			shortcut: 'n',
+			href: '#/new',
+			disabled: true,
+		};
+		const behind = kb.register(
+			{ n: () => calls.push('behind') },
+			{ lane: 'screen' },
+		);
+		const remove = kb.register(
+			commandBindings([link], (href) => calls.push(href)),
+		);
+		const press = () => dispatch(kb, makeEvent({ key: 'n' }));
+		try {
+			press();
+			link.disabled = false;
+			press();
+			link.href = '/apps/notes/#/n/one';
+			press();
+			link.href = '/apps/../#/outside';
+			press();
+			expect(calls).toEqual(['#/new', '/apps/notes/#/n/one']);
+		} finally {
+			remove();
+			behind();
+		}
+	});
+
+	test('a command has exactly one target, and links cannot own work', () => {
+		const label = { id: 'note', label: 'Open note' };
+		const link = { ...label, href: '#/new' } satisfies Command;
+		const mixed = { ...link, run() {} };
+		// @ts-expect-error Even spreading two targets is invalid.
+		mixed satisfies Command;
+		// @ts-expect-error A label alone cannot be activated.
+		label satisfies Command;
+		// @ts-expect-error Only an action can be pending.
+		({ ...link, pending: true }) satisfies Command;
+		// @ts-expect-error A link already qualifies for commands-only preselection.
+		({ ...link, preselect: true }) satisfies Command;
+	});
+});
+
+test('shortcut help follows priority, availability, opaque layers and overlay lifetime', () => {
+	const keyboard = createKeyboard({ getDocument: () => null });
+	const run = () => {};
+	keyboard.register(
+		{ e: run, j: run },
+		{ lane: 'collection', describe: () => 'List' },
+	);
+	const remove = keyboard.register(
+		{ e: run, k: run },
+		{ describe: (key) => (key === 'e' ? false : 'Previous') },
+	);
+	expect(keyboard.shortcuts()).toEqual([
+		{ keys: 'k', label: 'Previous' },
+		{ keys: 'j', label: 'List' },
+	]);
+	const dialog = keyboard.createOverlayScope();
+	dialog.register({ i: run }, { describe: () => 'Edit' });
+	const close = dialog.activate();
+	expect(keyboard.shortcuts()).toEqual([{ keys: 'i', label: 'Edit' }]);
+	close();
+	remove();
+	expect(keyboard.shortcuts()).toHaveLength(2);
+	keyboard.register({}, { opaque: true, lane: 'transient' });
+	expect(keyboard.shortcuts()).toEqual([]);
 });

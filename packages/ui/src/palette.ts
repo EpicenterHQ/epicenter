@@ -1,4 +1,4 @@
-import type { Command } from './commands.js';
+import { type Command, isCommandAvailable } from './commands.js';
 import type { When } from './when.js';
 
 export type Destination = {
@@ -10,10 +10,10 @@ export type Destination = {
 };
 
 export type PaletteResult<T extends Destination> =
-	| { id: string; destination: T }
-	| { id: string; command: Command | Prompt };
+	| { id: string; destination: T; command?: never }
+	| { id: string; command: Command | Prompt; destination?: never };
 
-export function matches<T extends { searchText: string }>(
+function matches<T extends { searchText: string }>(
 	items: readonly T[],
 	query: string,
 	limit = Infinity,
@@ -45,9 +45,7 @@ export function paletteResults<T extends Destination>(
 				id: 'destination:' + destination.id,
 				destination,
 			}));
-	const available = commands.filter(
-		(command) => !command.disabled && !command.pending,
-	);
+	const available = commands.filter(isCommandAvailable);
 	const ids = new Set<string>();
 	for (const command of available) {
 		if (ids.has(command.id))
@@ -56,7 +54,11 @@ export function paletteResults<T extends Destination>(
 	}
 	const actions = matches(
 		available.map((command) => ({
-			id: JSON.stringify([scope, command.id]),
+			id: JSON.stringify([
+				scope,
+				command.id,
+				'href' in command ? command.href : null,
+			]),
 			command,
 			searchText: command.label,
 		})),
@@ -67,9 +69,11 @@ export function paletteResults<T extends Destination>(
 
 export function mayPreselect(item: PaletteResult<Destination>, query: string) {
 	return (
-		'destination' in item ||
+		item.destination !== undefined ||
 		(query.trimStart().startsWith('>') &&
-			('choices' in item.command || item.command.navigation === true))
+			('choices' in item.command ||
+				item.command.href !== undefined ||
+				item.command.preselect === true))
 	);
 }
 

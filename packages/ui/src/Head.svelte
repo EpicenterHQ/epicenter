@@ -19,7 +19,7 @@
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import BackButton from './BackButton.svelte';
 	import { defaultKeyboard } from './keyboard.js';
-	import Popover from './Popover.svelte';
+	import * as Popover from './popover.js';
 
 	onMount(defaultKeyboard.listen);
 
@@ -74,14 +74,18 @@
 		<div class="head-heading">
 			{#if about && typeof title === 'string'}
 				<h2 class="head-title type-heading">
-					<Popover label={title}>
-						{#snippet button(props)}
-							<button {...props} type="button" class="head-title-button">
-								<span class="head-title-text">{title}</span><ChevronDownIcon aria-hidden="true" class="head-title-arrow" />
-							</button>
-						{/snippet}
-						{@render about()}
-					</Popover>
+					<Popover.Root>
+						<Popover.Trigger>
+							{#snippet child({ props })}
+								<button {...props} type="button" class="head-title-button">
+									<span class="head-title-text">{title}</span><ChevronDownIcon aria-hidden="true" class="head-title-arrow" />
+								</button>
+							{/snippet}
+						</Popover.Trigger>
+						<Popover.Content aria-label={title}>
+							{@render about()}
+						</Popover.Content>
+					</Popover.Root>
 				</h2>
 			{:else if typeof title === 'string'}
 				<h2 class="head-title type-heading">{title}</h2>

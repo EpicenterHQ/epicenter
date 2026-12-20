@@ -304,17 +304,18 @@
 			{#if selecting}
 				<span class="text-sm font-medium tabular-nums">{ticked.length.toLocaleString()} selected</span>
 				<Button
+					variant="outline"
 					disabled={!ticked.some((r) => r.text)}
 					onclick={() => copy(ticked.filter((r) => r.text).map((r) => r.text).join('\n\n'), `${ticked.length} transcripts`)}
 				>
 					<ClipboardIcon /> Copy
 				</Button>
-				<Button disabled={!ticked.some((r) => r.audio)} onclick={() => transcribe(ticked.filter((r) => r.audio))}>
+				<Button variant="outline" disabled={!ticked.some((r) => r.audio)} onclick={() => transcribe(ticked.filter((r) => r.audio))}>
 					<RotateCwIcon /> Transcribe again
 				</Button>
-				<Button disabled={ticked.length === 0} onclick={() => remove(ticked)}><Trash2Icon /> Delete</Button>
+				<Button variant="outline" disabled={ticked.length === 0} onclick={() => remove(ticked)}><Trash2Icon /> Delete</Button>
 				<Button
-					variant="plain"
+					variant="ghost"
 					class="ms-auto"
 					onclick={() => {
 						selecting = false;
@@ -338,7 +339,7 @@
 				<IconButton label="Show in Finder" class="ms-auto hidden @2xl/page:inline-flex" onclick={showInFinder}>
 					<FolderOpenIcon />
 				</IconButton>
-				<Button onclick={() => (selecting = true)}>Select</Button>
+				<Button variant="outline" onclick={() => (selecting = true)}>Select</Button>
 			{/if}
 		</div>
 

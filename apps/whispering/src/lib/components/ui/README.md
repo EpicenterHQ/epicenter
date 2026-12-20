@@ -13,10 +13,10 @@ add one back from shadcn-svelte when a screen needs it.
 
 Since 2026-12-09 the name `@epicenter/ui` belongs to the shared primitives
 package in [`packages/ui`](../../../../../../packages/ui/README.md). Whispering
-imports `@epicenter/ui/app.css` and `@epicenter/ui/quiet.css`, uses
+imports `@epicenter/ui/theme.css`, uses
 `@epicenter/ui` for shared controls (`Button`, `IconButton`, `Input`,
-`Textarea`, `Select`, `Switch`, `Checkbox`, `Dialog`, `ConfirmDialog`,
-`confirm`, `Sidebar`, `SidebarButton`, `Spinner`, `State`, `Tag`, `Toaster`,
+`Textarea`, `SimpleSelect`, `Switch`, `Checkbox`, `Dialog`, `ConfirmDialog`,
+`confirm`, `Sidebar`, `SidebarButton`, `Spinner`, `State`, `Badge`, `Toaster`,
 `cn`), and keeps only Whispering-specific components (`Command`, `CopyButton`,
 `Progress`, `toast-on-error`) in this folder.
 
@@ -35,9 +35,8 @@ folder, components import each other with relative paths.
 
 ## Styling
 
-The shared stylesheets supply fonts, corners, status colors and state variants.
-`src/app.css` sets Whispering's light and dark palettes and adds the command
-palette's input color and `no-scrollbar` utility.
+The shared theme supplies fonts, corners, status colors and state variants.
+`src/app.css` sets Whispering’s light and dark palettes.
 
 Use existing variants and props first, then caller classes for layout that
 belongs to one screen. Keep app data, persistence, and product policy out of
@@ -46,8 +45,8 @@ this folder.
 ## Choosing components
 
 - Use `@epicenter/ui` for standard controls (`Button`, `IconButton`, `Input`,
-  `Textarea`, `Select`, `Switch`, `Checkbox`, `Dialog`, `ConfirmDialog`,
-  `Sidebar`, `Spinner`, `State`, `Tag`, `Toaster`).
+  `Textarea`, `SimpleSelect`, `Switch`, `Checkbox`, `Dialog`, `ConfirmDialog`,
+  `Sidebar`, `Spinner`, `State`, `Badge`, `Toaster`).
 - Use `Command` for filtered actions and search.
 - Use `IconButton` from `@epicenter/ui` for an icon-only button. Its required
   `label` is both its accessible name and its tooltip; `shortcut` adds a

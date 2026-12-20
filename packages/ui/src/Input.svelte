@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getField } from "./field-context.js";
+	import { fieldAttributes, getField } from "./field-context.js";
 	import { ariaKeyShortcut, isVisibleControl } from "./keyboard.js";
 	import { useKeyboard } from "./keyboard.svelte.js";
 	import { cn } from "./utils.js";
@@ -7,23 +7,20 @@
 
 	type InputType = Exclude<HTMLInputTypeAttribute, "file">;
 
-	// A file picker is a hidden native input behind a button, so there is no file box here.
 	type Props = Omit<HTMLInputAttributes, "type" | "files"> & {
-		type?: InputType;
 		ref?: HTMLInputElement | null;
 		/** Keyboard shortcut that focuses this input (e.g. `'/'` on a search box). */
 		shortcut?: string;
-	};
+	} & ({ type: "file"; files?: FileList } | { type?: InputType; files?: undefined });
 
 	let {
 		ref = $bindable(null),
 		value = $bindable(),
 		type,
+		files = $bindable(),
 		shortcut,
 		class: className,
 		"data-slot": dataSlot = "input",
-		// A box with no hint still needs one, so `:placeholder-shown` can tell empty from filled.
-		placeholder = " ",
 		...restProps
 	}: Props = $props();
 
@@ -35,30 +32,21 @@
 					ref?.focus();
 				},
 			},
+		{ describe: () => !isVisibleControl(ref) ? undefined : ref?.disabled ? false : restProps["aria-label"] || (shortcut === "i" ? "Edit" : "Search") },
 	);
 
 	const field = getField();
-
-	// A date or time box shows its format, not a placeholder, so `:placeholder-shown` never
-	// matches it; this marks it empty while it holds no value.
-	const DATED = new Set(["date", "time", "datetime-local", "month", "week"]);
-	const empty = $derived(DATED.has(type ?? "") && (value === undefined || value === null || value === ""));
+	const attributes = $derived({
+		"data-slot": dataSlot,
+		class: cn("dark:bg-input/30 border-input focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 h-9 rounded-md border bg-transparent px-2.5 py-1 text-base shadow-xs transition-[color,box-shadow] file:h-7 file:text-sm file:font-medium focus-visible:ring-3 aria-invalid:ring-3 md:text-sm w-full min-w-0 outline-none file:inline-flex file:border-0 file:bg-transparent file:text-foreground placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50", className),
+		"aria-keyshortcuts": restProps["aria-keyshortcuts"] ?? (shortcut ? ariaKeyShortcut(shortcut) : undefined),
+		...restProps,
+		...fieldAttributes(field, restProps),
+	});
 </script>
 
-<input
-	bind:this={ref}
-	data-slot={dataSlot}
-	class={cn(
-		"field disabled:pointer-events-none disabled:cursor-not-allowed w-full min-w-0 h-(--control-height) rounded-(--control-radius) px-3.5 py-1",
-		className
-	)}
-	{type}
-	{placeholder}
-	data-empty={empty ? "" : undefined}
-	id={field?.id}
-	aria-invalid={field?.invalid || undefined}
-	aria-describedby={field?.describedBy}
-	aria-keyshortcuts={restProps["aria-keyshortcuts"] ?? (shortcut ? ariaKeyShortcut(shortcut) : undefined)}
-	bind:value
-	{...restProps}
-/>
+{#if type === "file"}
+	<input bind:this={ref} type="file" bind:files bind:value {...attributes} />
+{:else}
+	<input bind:this={ref} {type} bind:value {...attributes} />
+{/if}

@@ -1,0 +1,8 @@
+{
+	"extends": "../tsconfig.json",
+	"compilerOptions": {
+		"types": ["bun", "vite/client"],
+		"lib": ["ESNext", "DOM", "DOM.Iterable"]
+	},
+	"include": ["**/*.ts", "**/*.svelte"]
+}

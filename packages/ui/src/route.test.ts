@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import {
 	decodeSegment,
 	hashHref,
+	isAppHref,
 	normalizeHashHref,
 	parseHashParams,
 	parseHashSegments,
@@ -61,4 +62,18 @@ test('parseHashParams reads query parameters after ?', () => {
 test('decodeSegment falls back to the raw string on invalid percent-encoding', () => {
 	expect(decodeSegment('100%')).toBe('100%');
 	expect(parseHashSegments('#/t/100%')).toEqual(['t', '100%']);
+});
+
+test('command links stay inside an app', () => {
+	expect(isAppHref('#/new')).toBe(true);
+	expect(isAppHref('/apps/notes/#/n/123')).toBe(true);
+	for (const href of [
+		'//host/',
+		'https://host/',
+		'/apps/../#/x',
+		'/apps/a/b/#/',
+		'/apps/%2e%2e/#/',
+	]) {
+		expect(isAppHref(href)).toBe(false);
+	}
 });

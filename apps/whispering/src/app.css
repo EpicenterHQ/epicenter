@@ -1,22 +1,7 @@
-/* Whispering supplies its own navy palette and the command palette's input colour. */
-@import "@epicenter/ui/app.css";
-@import "@epicenter/ui/quiet.css";
+@import "@epicenter/ui/theme.css";
 @source ".";
 
-@theme inline {
-	--color-input: var(--input);
-}
-
-@utility no-scrollbar {
-	-ms-overflow-style: none;
-	scrollbar-width: none;
-
-	&::-webkit-scrollbar {
-		display: none;
-	}
-}
-
-:root {
+:root:not(.dark) {
 	--background: oklch(0.9925 0.001 70);
 	--foreground: oklch(0.129 0.042 264.695);
 	--card: oklch(1 0 0);
@@ -43,7 +28,6 @@
 	--muted: var(--secondary);
 	--muted-foreground: oklch(0.704 0.04 256.788);
 	--border: oklch(1 0 0 / 10%);
-	--input: var(--hollow-edge);
 	--ring: oklch(0.551 0.027 264.364);
 	--sidebar-primary: oklch(0.488 0.243 264.376);
 }

@@ -7,10 +7,15 @@
  * A press on such a link changes the screen inside the press itself, because an iPhone raises its
  * keyboard only for a focus made during a tap: a new note's box can then take focus as it appears.
  */
+
 import { flushSync } from 'svelte';
+import { activate, type Command } from './commands.js';
+import { defaultKeyboard } from './keyboard.js';
 import {
+	type AppHref,
 	type HashHref,
 	hashHref,
+	isPlainClick,
 	normalizeHashHref,
 	parseHashParams,
 	parseHashSegments,
@@ -18,18 +23,16 @@ import {
 
 let hash = $state(location.hash);
 
-window.addEventListener('hashchange', () => (hash = location.hash));
-window.addEventListener('popstate', () => (hash = location.hash));
+function syncHash() {
+	if (hash === location.hash) return;
+	defaultKeyboard.cancelChord();
+	hash = location.hash;
+}
+
+window.addEventListener('hashchange', syncHash);
+window.addEventListener('popstate', syncHash);
 window.addEventListener('click', (event) => {
-	if (
-		event.defaultPrevented ||
-		event.button !== 0 ||
-		event.metaKey ||
-		event.ctrlKey ||
-		event.shiftKey ||
-		event.altKey
-	)
-		return;
+	if (event.defaultPrevented || !isPlainClick(event)) return;
 	const link = (event.target as Element | null)?.closest?.('a[href^="#"]');
 	if (!link || link.getAttribute('target')) return;
 	event.preventDefault();
@@ -63,13 +66,23 @@ export const route = {
 	/** Go to a `#` hash URL, as a link to it does. */
 	go(href: HashHref) {
 		history.pushState(null, '', normalizeHashHref(href));
-		flushSync(() => (hash = location.hash));
+		flushSync(syncHash);
 	},
 	/** Replace the current history entry with a `#` hash URL without pushing a new Back stop. */
 	replace(href: HashHref) {
 		history.replaceState(null, '', normalizeHashHref(href));
-		flushSync(() => (hash = location.hash));
+		flushSync(syncHash);
 	},
 	/** Build a hash URL from path segments, encoding each one: `route.href('c', id)` → `'#/c/...'`, `route.href()` → `'#/'`. */
 	href: hashHref,
 };
+
+/** Keep hash navigation in the press so the new screen can focus its input on iOS. */
+export function followCommandLink(href: AppHref) {
+	if (href.startsWith('#')) route.go(normalizeHashHref(href));
+	else location.assign(href);
+}
+
+export function runCommand(command: Command) {
+	activate(command, followCommandLink);
+}

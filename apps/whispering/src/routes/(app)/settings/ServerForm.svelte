@@ -88,6 +88,7 @@
 		<SettingsRow label="Fill in for">
 			{#each PRESETS as preset (preset.label)}
 				<Button
+					variant="outline"
 					onclick={() => {
 						baseUrl = preset.baseUrl;
 						model = preset.model ?? model;
@@ -124,7 +125,7 @@
 			{#snippet description()}
 				Kept in the macOS Keychain for this server.
 				{#if keySaved.data}
-					<Button variant="plain" class="h-auto p-0 underline underline-offset-4" onclick={forgetKey}>Remove the saved key</Button>
+					<Button variant="ghost" class="h-auto p-0 underline underline-offset-4" onclick={forgetKey}>Remove the saved key</Button>
 				{/if}
 			{/snippet}
 			<Input
@@ -137,5 +138,5 @@
 			/>
 		</SettingsRow>
 	</SettingsSection>
-	<Button type="submit" variant="primary" class="self-start" disabled={saving}>Save</Button>
+	<Button type="submit" class="self-start" disabled={saving}>Save</Button>
 </form>
