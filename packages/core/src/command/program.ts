@@ -110,7 +110,7 @@ export async function loadProgram(
 			Err(`epicenter.ts did not load: ${fromHome(extractErrorMessage(cause))}`),
 	});
 	if (error !== null) return refused(error);
-	return programOf(loaded.exported, folder, loaded.active === true);
+	return programOf(loaded.exported, folder, loaded.active === true, host);
 }
 
 /**
@@ -193,10 +193,11 @@ export function programOf(
 	exported: unknown,
 	home: string,
 	runSchedules = true,
+	host = false,
 ): Program {
 	// User-defined getters can fail while reading any part of a declaration.
 	try {
-		return register(exported, home, runSchedules);
+		return register(exported, home, runSchedules, host);
 	} catch (cause) {
 		return refused(
 			`epicenter.ts could not be registered: ${extractErrorMessage(cause)}`,
@@ -208,6 +209,7 @@ function register(
 	exported: unknown,
 	home: string,
 	runSchedules: boolean,
+	host: boolean,
 ): Program {
 	const apps = isPlainObject(exported) ? exported.apps : undefined;
 	if (!isPlainObject(apps))
@@ -299,7 +301,7 @@ function register(
 	if (declared === undefined) return program;
 	const schedules = compileSchedules(program, declared);
 	if (typeof schedules === 'string') return refused(schedules);
-	return !runSchedules || active === undefined
+	return !runSchedules || (!host && active === undefined)
 		? program
 		: { ...program, schedules };
 }
