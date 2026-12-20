@@ -367,7 +367,7 @@ before waiting for the answer.
   let { item, remove }: { item: { id: string; title: string }; remove: (id: string) => void } = $props();
 </script>
 
-<Button variant="danger" onclick={async () => {
+<Button variant="destructive" onclick={async () => {
   const { id, title } = item;
   if (await confirm({ title: `Delete ${title}?`, description: 'This cannot be undone.', confirm: 'Delete' })) {
     remove(id);
