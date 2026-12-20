@@ -53,13 +53,14 @@ For library code, test that incorrect types are rejected. Use `@ts-expect-error`
 
 ### Pattern
 
-In the [browser query tests](../../../../packages/core/src/browser-query.test.ts), `trips` is a client typed by a home fixture. An exported function that no test calls lets TypeScript check invalid calls without executing them in Bun:
+In the [browser query tests](../../../../packages/core/src/browser-query.test.ts), `trips` is a client typed by a home fixture. Use the same `query` helper as the valid call. An exported function lets TypeScript check both calls without running them in Bun.
 
 ```typescript
 /** Types only: these are checked, never run. */
 export function typed() {
+	query(trips.idea, { id: 'tokyo' });
 	// @ts-expect-error: idea needs an id.
-	trips.idea.query({});
+	query(trips.idea, {});
 }
 ```
 

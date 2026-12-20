@@ -10,6 +10,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineData, field, Ok } from '@epicenter/core';
+import { Type } from 'typebox';
 
 const dirs: string[] = [];
 afterEach(async () => {
@@ -24,7 +25,7 @@ async function setup() {
 	const data = defineData(dir, {
 		books: {
 			description: 'book',
-			fields: { tags: field.list(field.text(), { optional: true }) },
+			fields: { tags: Type.Optional(field.list(field.text())) },
 		},
 	});
 	return { data };
