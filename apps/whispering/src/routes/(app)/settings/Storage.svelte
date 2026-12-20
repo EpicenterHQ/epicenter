@@ -7,7 +7,7 @@
 -->
 <script lang="ts">
 	import { Button, SimpleSelect, confirm } from '@epicenter/ui';
-	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
+	import { toastOnError } from '#lib/feedback.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
 	import { toast } from 'svelte-sonner';

@@ -20,6 +20,7 @@ export {
 export { replaceFile } from './disk.js';
 export {
 	type App,
+	type Collection,
 	defineEpicenter,
 	type Epicenter,
 	mount,

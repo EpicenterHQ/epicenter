@@ -1,10 +1,9 @@
 import { expect, test } from 'bun:test';
-import { field, objectSchema } from '../field.js';
 import { readInput } from './upload.js';
 
-const schema = objectSchema({
-	files: field.files({ maxBytes: 4, maxItems: 2 }),
-});
+const uploads = {
+	files: { kind: 'files', maxBytes: 4, maxItems: 2, minItems: 0 },
+} as const;
 
 test('abandoning an upload releases the input stream without waiting for EOF', async () => {
 	const controller = new AbortController();
@@ -14,7 +13,7 @@ test('abandoning an upload releases the input stream without waiting for EOF', a
 		body: new ReadableStream({ cancel: () => cancelled.resolve() }),
 		signal: controller.signal,
 	});
-	const result = readInput(request, schema);
+	const result = readInput(request, uploads);
 	controller.abort();
 	await cancelled.promise;
 	expect((await result).error).toBe('Upload cancelled');
@@ -45,7 +44,7 @@ for (const type of [
 					...(known ? { 'content-length': '3000000' } : {}),
 				},
 			});
-			expect((await readInput(request, schema)).error).toContain(
+			expect((await readInput(request, uploads)).error).toContain(
 				'request limit',
 			);
 			await Bun.sleep(0);

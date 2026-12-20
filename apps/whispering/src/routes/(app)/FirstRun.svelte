@@ -7,7 +7,6 @@
 -->
 <script lang="ts">
 	import { Button } from '@epicenter/ui';
-	import { Progress } from '#lib/components/ui/progress/index.ts';
 	import { sectionHref } from '#lib/settings-sections.ts';
 	import DownloadIcon from '@lucide/svelte/icons/download';
 
@@ -50,7 +49,7 @@
 
 	{#if share !== undefined}
 		<div class="flex flex-col gap-2" role="status">
-			<Progress value={share * 100} aria-label="Downloading {name}" />
+			<progress value={share} class="h-1.5 w-full accent-primary" aria-label="Downloading {name}"></progress>
 			<p class="flex justify-between text-sm text-muted-foreground tabular-nums">
 				<span>{megabytes(share * sizeBytes)} of {megabytes(sizeBytes)}</span>
 				<span>{Math.round(share * 100)}%</span>

@@ -1062,9 +1062,11 @@ another opportunity to release the wrong build.
   transcribed), the palette says so. Rust uses
   the clipboard plugin for this and for dictation delivery. The command
   palette lists every window action and links to Home, Recordings,
-  Settings and the settings sections. Its titles, icons and groups live in
-  its palette table, which does not compile until a new window action has
-  a row. Refused: screens importing the live `dictation.svelte.ts` module,
+  Clean up, Settings and the settings sections. The shared `Palette`
+  searches those places and the commands. Type `>` for commands alone.
+  Adding a window action requires a label in `CommandPalette.svelte`.
+  Rust owns the global shortcut. The palette displays the keys as
+  Whispering spells them so a modifier on punctuation stays visible. Refused: screens importing the live `dictation.svelte.ts` module,
   which couples their display to a real microphone; a runner in the page
   that found an action by name and checked its input against a schema,
   which existed to answer the `whispering` command and checked nothing for
@@ -1168,15 +1170,10 @@ another opportunity to release the wrong build.
   on a page of its own, which on one page would hold the microphone open
   whenever Settings is; and running it while the section is in view, which
   in a tall window is the same thing.
-- **Whispering keeps its own colors, the navy it had through version 7.**
-  `src/app.css` sets them: a deep blue page, cards a step lighter, borders
-  a faint line. Refused: the graphite the components came with, on which
-  this app's flat pages read as grey and unfinished.
-- **Whispering shares controls with Home through `@epicenter/ui`.**
-  The shared theme supplies the controls. Whispering sets its own navy palette.
-  The [local components](src/lib/components/ui/README.md) handle the command
-  palette, clipboard, progress and error toasts. Keeping a second copy of
-  the standard controls would duplicate keyboard and accessibility fixes.
+- **Whispering shares controls with Home.** Import `@epicenter/ui/theme.css`
+  and keep the navy palette in `src/app.css`. The sidebar and Recordings
+  use the shared list so keyboard and focus fixes reach both. The microphone
+  light, waveform, floating pill and audio player belong to Whispering.
 - **The frame is the window, and a page scrolls inside it.** The sidebar
   frame is pinned to the window's edges and is its one `<main>`; `Page`
   is the one element that scrolls on Home and Settings, and Recordings
@@ -1209,12 +1206,14 @@ another opportunity to release the wrong build.
   is a row in a card.** `SettingsSection` is a heading over one card (a
   smaller one, or none, under a section's own heading in Settings);
   `SettingsRow` puts what a setting is on the left and its control on the
-  right, with a switch for on or off. Refused: forms of stacked fields
+  right, with a switch for on or off. Use inline `Field` for a single
+  validated text input so the label and error stay linked to it. Keep
+  groups of preset buttons in `SettingsRow`. Refused: forms of stacked fields
   straight on the page, which gave each settings page its own shape.
-- **Home is three numbers, the recorder in a card, and the latest
-  recordings.** The numbers (days, words, words a minute) are counted from
-  the recordings each time, and show once there is a word. Under the
-  recorder, one line names what transcribes, says whether recordings are
+- **Home opens with the recorder and the latest words.** Once there is
+  text, a line below Latest counts words, days and pace from the recordings.
+  Three cards above the microphone pushed the newest text out of view.
+  Under the recorder, one line names what transcribes, says whether recordings are
   cleaned up and by what model, and that the text is copied: "Parakeet on
   this computer · Cleaned up by gpt-4o-mini · Copies to the clipboard".
   The first part links to Settings' Transcription section and the second
@@ -1300,29 +1299,21 @@ another opportunity to release the wrong build.
   and one icon in a column every row and day heading shares: Copy when
   there are words, the result's fix when there is one, Transcribe when
   there is only audio, nothing while it is transcribed. So a resting
-  pointer meets only Copy or a harmless fix. The time is a column at the
-  left at every width; a narrow list gives the words two lines, and a row
-  is only as tall as what it holds, so a one-line status row is shorter
-  than two lines of words. The icon stays small on the first line, its
-  tap area reaching 44px without adding height. A problem's mark is a
-  muted outline: its words already say what is wrong. One kind of
-  highlight: the open recording is filled, and the row the keys act on,
-  like the one under the pointer, lightly; nothing is marked before the
-  person does something. Each day heading ends in that
-  column with Delete for the day, always shown, which asks first ("Delete
-  4 recordings from Today?"); every confirmation opens with the keys on
-  its answer, so Enter confirms, where Bits UI put them on the dialog
-  itself and Enter did nothing. A row with words shows no result at all: whether it was pasted or cleaned up
-  belongs to the moment, which the pill reports, and the note keeps it. A
-  row with no words shows what became of it where the words would be.
+  pointer meets only Copy or a harmless fix. Use `narrow="wrap"` to keep
+  the time beside a two-line excerpt. Each day heading has a Delete button
+  that asks for confirmation before deleting that day's recordings.
+  A row with words shows the transcript. Otherwise it shows the outcome.
   Clicking a row, or Enter on it, opens it in a panel beside the list
   (`RecordingDetail`), or over the whole page in a narrow window, with
   Back: when and how long, the whole transcript, the audio, the original
   before cleanup with Copy original, and Copy, Transcribe again and
   Delete. With no text a bordered notice stands where the transcript
-  would be, so it cannot be read as one. ↑ and ↓ move the row the keys act
-  on, and an open recording follows. Select ticks rows and swaps the
-  toolbar for the bulk actions. The list is one scroll, drawn 100 rows at
+  would be, so it cannot be read as one. Arrow keys move the cursor and
+  the open reader follows, except in Select mode. There, clicking a row,
+  ticking its checkbox or pressing X changes the selection. Shift extends
+  it from the last toggle. Refresh keeps the focused row in place. If an
+  open recording disappears, restoring the cursor must not open its neighbor.
+  The list is one scroll, drawn 100 rows at
   a time as its end comes near; `reveal` draws a row before scrolling to
   it. `?id=` (the pill, Home) opens that recording and then leaves the
   address: nothing else is routed. One `Audio` element plays one

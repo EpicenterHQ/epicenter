@@ -16,6 +16,7 @@ const data = defineData(import.meta.dir, {
 });
 
 export default defineEpicenter({
+	data,
 	apps: {
 		books: {
 			description: 'My reading list',
@@ -27,6 +28,7 @@ export default defineEpicenter({
 						data.books.create(timeId(), { body: title, finished: false }),
 				}),
 				list: defineAction({
+					readOnly: true,
 					description: 'List my books or report the first unreadable record',
 					input: {},
 					run: async () => {

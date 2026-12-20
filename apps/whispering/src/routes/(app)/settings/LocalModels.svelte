@@ -6,8 +6,7 @@
 -->
 <script lang="ts">
 	import { Badge, Button } from '@epicenter/ui';
-	import { Progress } from '#lib/components/ui/progress/index.ts';
-	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
+	import { toastOnError } from '#lib/feedback.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { runMutation } from 'wellcrafted/query';
 	import { DEFAULT_SETTINGS } from '#lib/bindings.gen.ts';
@@ -82,7 +81,7 @@
 					{model.description} · {megabytes(model.sizeBytes)}
 				</p>
 				{#if share !== undefined}
-					<Progress value={share * 100} class="mt-2" aria-label="Downloading {model.name}" />
+					<progress value={share} class="mt-2 h-1.5 w-full accent-primary" aria-label="Downloading {model.name}"></progress>
 				{/if}
 			</div>
 			<div class="flex shrink-0 items-center gap-1">

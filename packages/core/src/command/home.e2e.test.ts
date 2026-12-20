@@ -17,7 +17,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { actionBody } from '../blob.js';
-import { postAction } from '../call.js';
+import { type Listing, postAction } from '../call.js';
 
 setDefaultTimeout(30_000);
 
@@ -60,7 +60,7 @@ export function writing({ notes }: Data) {
 	});
 	const talk = defineAction({
 		description: 'Answer a line',
-		input: { text: field.text(), clip: field.blob({ optional: true }), files: field.files({maxItems:2, maxBytes:4, optional:true}), hint: field.text({ optional: true, mcp: false }) },
+		input: { text: field.text(), clip: field.blob({ optional: true }), files: field.files({maxItems:2, maxBytes:4, optional:true}), hint: Object.assign(field.text({ optional: true }), { 'x-epicenter-mcp':false }) },
 		run: ({ text, clip }) => Ok({text, size:clip?.size}),
 	});
 	const upload = defineAction({
@@ -192,6 +192,48 @@ test('a second serve refuses the home before it runs app code', async () => {
 	expect(stderr).toContain('Epicenter is already running for this home');
 });
 
+test('the public listing describes uploads once and old commands still recognize a single file', async () => {
+	const listing = async (cli: boolean) => {
+		const response = await fetch(`${url}actions/`, {
+			headers: cli ? { 'x-epicenter-home': encodeURIComponent(home) } : {},
+		});
+		const { apps } = (await response.json()) as Listing;
+		const field = (name: string, key: string) =>
+			apps[0]?.actions.find((action) => action.name === name)?.input.properties[
+				key
+			];
+		return { clip: field('read', 'clip'), files: field('upload', 'files') };
+	};
+	const bytes = { type: 'string', contentEncoding: 'base64', maxLength: 8 };
+	const type = { type: 'string' };
+	const marker = { 'x-epicenter-upload': { maxBytes: 4 } };
+	expect(await listing(false)).toEqual({
+		clip: {
+			type: 'object',
+			required: ['bytes'],
+			properties: { bytes, type },
+			additionalProperties: false,
+			...marker,
+		},
+		files: {
+			type: 'array',
+			maxItems: 2,
+			items: {
+				type: 'object',
+				required: ['name', 'bytes'],
+				properties: { name: { type: 'string' }, bytes, type },
+				additionalProperties: false,
+			},
+			...marker,
+		},
+	});
+	expect((await listing(true)).clip).toMatchObject({
+		type: 'string',
+		'x-epicenter-blob': true,
+		'x-maxBytes': 4,
+	});
+});
+
 test('one blob field accepts CLI files, multipart HTTP and legacy JSON', async () => {
 	const bytes = [0, 255, 13, 10];
 	const path = join(home, 'sample');
@@ -223,9 +265,17 @@ test('one blob field accepts CLI files, multipart HTTP and legacy JSON', async (
 	repeated.append('blob:clip', file);
 	expect((await postAction(endpoint, repeated)).error?.name).toBe('NotStarted');
 	expect((await post('AP8NCg==')).data).toMatchObject({ bytes, n: 2 });
+	expect((await post({ bytes: 'AP8NCg==', type: 'audio/mp4' })).data).toEqual({
+		bytes,
+		n: 2,
+		type: 'audio/mp4',
+	});
 	for (const bad of [
 		'!!!!',
 		'AP8NCgA=',
+		{ bytes: 'AP8NCgA=' },
+		{ bytes: 'YQ==', type: 42 },
+		{ bytes: 'YQ==', name: 'should-be-anonymous' },
 		'AAAAAAAAAAAA',
 		new Blob(['12345']),
 		{},
@@ -353,7 +403,12 @@ test('named files keep order, duplicate names and metadata across multipart, CLI
 	expect((await post([{ name, bytes: 'YWI=' }])).data).toEqual([
 		[name, 'ab', ''],
 	]);
+	expect((await post([])).data).toEqual([]);
+	expect(
+		(await post([{ name, bytes: 'YWI=', type: 'text/plain' }])).data,
+	).toEqual([[name, 'ab', one.type]]);
 	for (const files of [
+		[{ name, bytes: 'YQ==', type: false }],
 		[{ name, bytes: '!!!!' }],
 		[{ name, bytes: 'YQ' }],
 		[{ name, bytes: 'YQ=!' }],

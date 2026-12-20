@@ -406,7 +406,7 @@ give an icon both a tooltip and a popover.
   for dismissal. Let Save close the dialog after the form succeeds.
 
 - **Prefer a real Trigger for button launches.** Safari can leave focus on
-  the page when an ordinary button sets `open`. Dialog and ConfirmDialog
+  the page or a surrounding panel when a button sets `open`. Dialog and ConfirmDialog
   focus that button before Bits records where to return. Only the current
   click counts. For a delayed launch, focus the intended return control
   before opening. Keep Popover and Select triggers even with controlled state.

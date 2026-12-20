@@ -34,9 +34,9 @@ import {
 	type ScheduleListing,
 	statusFailed,
 } from '../call.js';
-import { DEFAULT_UPLOAD_BYTES, isUploadField, type Upload } from '../field.js';
 import { isPlainObject, parseJson } from '../json.js';
 import { isName } from '../name.js';
+import { type Upload, uploadOf } from '../upload.js';
 import { findHome, type Home, isPort } from './home.js';
 import { printAnswer, writeErr } from './output.js';
 
@@ -74,7 +74,7 @@ const serveOf = (home: Home) => ({
 async function fetchListing(home: Home) {
 	const { url, headers } = serveOf(home);
 	const { data: response, error } = await fetchServe(
-		`${url}/actions/`,
+		`${url}/actions/?schema=upload`,
 		{ headers },
 		'The connection to serve ended before its listing',
 	);
@@ -271,19 +271,19 @@ async function withFiles(
 			path = args[i + 2];
 		if (args[i] !== '--file' || !key || !path)
 			return usage('Expected --file <field> <path>');
-		const field = schema?.properties[key];
-		if (!isUploadField(field))
+		const field = uploadOf(schema?.properties[key]);
+		if (!field)
 			return usage(`${app} ${action} does not accept a file for ${key}`);
 		const group = inputs.get(key) ?? {
 			field,
 			files: [] as File[],
-			remaining: field['x-maxBytes'] ?? DEFAULT_UPLOAD_BYTES,
+			remaining: field.maxBytes,
 		};
 		const files = group.files;
 		const count = files.length + Number(pipe?.key === key);
-		if (Object.hasOwn(values, key) || (field.type === 'string' && count))
+		if (Object.hasOwn(values, key) || (field.kind === 'blob' && count))
 			return usage(`Repeated input field ${key}`);
-		if (field.type === 'array' && count >= field.maxItems)
+		if (field.kind === 'files' && count >= field.maxItems)
 			return usage(`Too many files for ${key}`);
 		if (path === '-') {
 			if (pipe) return usage('Use stdin for only one field');
@@ -319,7 +319,7 @@ async function withFiles(
 			files.splice(pipe.index, 0, new File(chunks, 'stdin'));
 		}
 		Object.defineProperty(values, key, {
-			value: field.type === 'array' ? files : files[0],
+			value: field.kind === 'files' ? files : files[0],
 			enumerable: true,
 		});
 	}

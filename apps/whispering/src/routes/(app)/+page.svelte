@@ -1,5 +1,5 @@
 <!--
-	Home: how much has been dictated, once there is any; the recorder, or
+	Home: the recorder, or
 	the first-run panel while the chosen model is not downloaded; anything
 	dictation still needs, or one line naming what transcribes, whether recordings
 	are cleaned up and where the text goes; and what you said last, to read and copy again, with the two recordings before it. Each
@@ -7,7 +7,8 @@
 -->
 <script lang="ts">
 	import { Button } from '@epicenter/ui';
-	import { CopyButton } from '#lib/components/ui/copy-button/index.ts';
+	import CopyIcon from '@lucide/svelte/icons/copy';
+	import { copyText } from '#lib/feedback.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { formatDuration, usage } from '#lib/feed.ts';
@@ -63,21 +64,6 @@
 <svelte:head><title>Whispering</title></svelte:head>
 
 <Page title="Whispering" description="Speak in any app, and the text is on your clipboard.">
-	{#if stats.words > 0}
-		<dl class="grid grid-cols-3 gap-3">
-			{#each [
-				{ label: stats.days === 1 ? 'day' : 'days', value: stats.days.toLocaleString() },
-				{ label: stats.words === 1 ? 'word' : 'words', value: stats.words.toLocaleString() },
-				{ label: 'words a minute', value: stats.wordsPerMinute?.toLocaleString() ?? '–' },
-			] as stat (stat.label)}
-				<div class="flex flex-col gap-0.5 rounded-xl bg-card px-4 py-3 shadow-xs ring-1 ring-foreground/10">
-					<dd class="text-2xl font-semibold tabular-nums">{stat.value}</dd>
-					<dt class="text-xs text-muted-foreground">{stat.label}</dt>
-				</div>
-			{/each}
-		</dl>
-	{/if}
-
 	{#if missing}
 		<FirstRun
 			name={missing.name}
@@ -133,9 +119,10 @@
 						</a>
 						<span class="ml-auto"></span>
 						{#if latest.note?.original}
-							<CopyButton text={latest.note.original} variant="ghost">Use original</CopyButton>
+							{@const original = latest.note.original}
+							<Button variant="ghost" onclick={() => copyText(original, 'Original')}><CopyIcon /> Use original</Button>
 						{/if}
-						<CopyButton text={latest.text} variant="ghost">Copy</CopyButton>
+						<Button variant="ghost" onclick={() => copyText(latest.text)}><CopyIcon /> Copy</Button>
 					</div>
 				</div>
 			{:else}
@@ -150,5 +137,15 @@
 				</div>
 			{/if}
 		</section>
+	{/if}
+
+	{#if stats.words > 0}
+		<p class="type-meta text-center tabular-nums">
+			{stats.words.toLocaleString()} {stats.words === 1 ? 'word' : 'words'} over
+			{stats.days.toLocaleString()} {stats.days === 1 ? 'day' : 'days'}
+			{#if stats.wordsPerMinute !== undefined}
+				· {stats.wordsPerMinute.toLocaleString()} words a minute
+			{/if}
+		</p>
 	{/if}
 </Page>

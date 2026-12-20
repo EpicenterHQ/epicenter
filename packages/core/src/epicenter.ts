@@ -13,10 +13,15 @@
  * `apps`: the command word (`epicenter flights daily`), the MCP tool prefix
  * (`flights_daily`) and the route (`/actions/flights/daily`).
  */
+
 import type { HTMLBundle } from 'bun';
-import type { Action } from './action.js';
+import type { Result } from 'wellcrafted/result';
+import type { Action, InputArgs } from './action.js';
+import type { PublicError } from './answer.js';
+import type { DataDef } from './data.js';
 import type { Installation } from './installation.js';
 import { isName } from './name.js';
+import type { EncodedBlob, EncodedFile } from './upload.js';
 
 /** An app as its function returns it: what it is for, and each action under its name. */
 export type App = {
@@ -38,12 +43,15 @@ export type App = {
 	readonly ui?: HTMLBundle;
 };
 
+type Definition<Name extends string, A extends App> = A | ((name: Name) => A);
+
 function mountApp<const TName extends string, TApp extends App>(
 	name: TName,
-	app: TApp,
+	definition: Definition<TName, TApp>,
 ) {
 	if (name === 'then' || !isName(name))
 		throw new Error(`Invalid app name: ${name}`);
+	const app = 'actions' in definition ? definition : definition(name);
 	const actions = Object.fromEntries(
 		Object.entries(app.actions).map(([key, action]) => {
 			if (key === 'then' || !isName(key))
@@ -63,30 +71,42 @@ function mountApp<const TName extends string, TApp extends App>(
 }
 
 type Apps = Record<string, App>;
+type Definitions<T extends Apps, Taken = never> = {
+	[K in keyof T]: K extends Taken ? never : Definition<K & string, T[K]>;
+};
 type Mounted<TApps extends Apps> = {
 	[K in keyof TApps & string]: ReturnType<typeof mountApp<K, TApps[K]>>;
 };
 
 /** Mount a group by its keys, optionally extending a previously mounted group.
+ * A factory receives its own key once, when its app is mounted.
  * The first group's callables keep their identity. No group can replace a name.
  */
 export function mount<const TApps extends Apps>(apps: TApps): Mounted<TApps>;
+export function mount<const TApps extends Apps>(
+	apps: Definitions<TApps>,
+): Mounted<TApps>;
 export function mount<
 	const TBase extends Mounted<Apps>,
 	const TMore extends Apps,
->(
-	base: TBase,
-	more: TMore & { [K in keyof TBase]?: never },
-): TBase & Mounted<TMore>;
+>(base: TBase, more: Definitions<TMore, keyof TBase>): TBase & Mounted<TMore>;
 /** Mount a single app when its address is supplied separately. */
 export function mount<const TName extends string, TApp extends App>(
 	name: TName,
 	app: TApp,
 ): ReturnType<typeof mountApp<TName, TApp>>;
-export function mount(first: string | Apps, second?: App | Apps) {
-	if (typeof first === 'string') return mountApp(first, second as App);
+export function mount<const TName extends string, TApp extends App>(
+	name: TName,
+	create: (name: TName) => TApp,
+): ReturnType<typeof mountApp<TName, TApp>>;
+export function mount(
+	first: string | Definitions<Apps>,
+	second?: Definition<string, App> | Definitions<Apps>,
+) {
+	if (typeof first === 'string')
+		return mountApp(first, second as Definition<string, App>);
 	const base = second ? first : {};
-	const group = (second ?? first) as Apps;
+	const group = (second ?? first) as Definitions<Apps>;
 	return {
 		...base,
 		...Object.fromEntries(
@@ -99,15 +119,23 @@ export function mount(first: string | Apps, second?: App | Apps) {
 	};
 }
 
+type ScheduledValue<T> = T extends Blob
+	? EncodedBlob | string
+	: T extends File[]
+		? readonly EncodedFile[]
+		: T;
+
 type ScheduledInput<TInput> = keyof TInput extends never
 	? Record<string, never>
-	: TInput;
+	: { [K in keyof TInput]: ScheduledValue<TInput[K]> };
 
 /** Schedule exactly this mounted action. The input type comes from the action alone. */
 export function schedule<const TKey extends readonly [string, string], TInput>(
 	cron: string,
 	action: Action<TInput> & { readonly key: TKey },
-	input: ScheduledInput<NoInfer<TInput>>,
+	...[input = {} as ScheduledInput<TInput>]: InputArgs<
+		ScheduledInput<NoInfer<TInput>>
+	>
 ) {
 	return { cron, action: action.key, input, target: action };
 }
@@ -118,7 +146,9 @@ type Schedule<TApps extends Record<string, App>> = {
 		[ActionName in keyof TApps[AppName]['actions'] & string]: {
 			readonly cron: string;
 			readonly action: readonly [AppName, ActionName];
-			readonly input: Parameters<TApps[AppName]['actions'][ActionName]>[0];
+			readonly input: ScheduledInput<
+				Parameters<TApps[AppName]['actions'][ActionName]>[0]
+			>;
 		};
 	}[keyof TApps[AppName]['actions'] & string];
 }[keyof TApps & string];
@@ -134,10 +164,18 @@ type Schedules = Readonly<
 	>
 >;
 
+/** Opt in with a defineData handle, or supply a reader for a live collection. */
+export type Collection = DataDef & {
+	list(): Promise<
+		readonly Result<{ id: string; body: string; path?: string }, PublicError>[]
+	>;
+};
+
 /** A home's program: its apps and scheduled calls, by name. */
 export type Epicenter<TApps extends Record<string, App> = Record<string, App>> =
 	{
 		readonly apps: TApps;
+		readonly data?: Record<string, Collection>;
 		readonly schedules?: Schedules;
 		/** Validated here, run on another installation. */
 		readonly inactiveSchedules?: Schedules;
@@ -152,19 +190,23 @@ export const defineEpicenter = <
 	const TApps extends Record<string, App> & { serve?: never; build?: never },
 >({
 	apps,
+	data,
 	schedules,
 	installation,
 }: {
 	apps: TApps;
+	/** Collections the home offers for read-only browsing. */
+	data?: Record<string, Collection>;
 	/** Pass readInstallation(import.meta.dir) to run schedules only on opted-in copies. */
 	installation?: Installation;
 	schedules?: Readonly<Record<string, Schedule<NoInfer<TApps>>>>;
 }): Epicenter<TApps> => {
-	if (schedules === undefined) return { apps };
+	const home = data === undefined ? { apps } : { apps, data };
+	if (schedules === undefined) return home;
 	// Older launchers only see schedules they may run. Current ones also
 	// validate every declaration on copies where the scheduler stays idle.
 	if (installation !== undefined && installation.runSharedJobs !== true) {
-		return { apps, inactiveSchedules: schedules };
+		return { ...home, inactiveSchedules: schedules };
 	}
-	return { apps, schedules };
+	return { ...home, schedules };
 };

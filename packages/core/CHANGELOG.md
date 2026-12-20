@@ -5,6 +5,36 @@ an Epicenter change something to keep working raises the middle number; those
 changes are listed first, under **Changes you must make**. Each version is
 tagged `@epicenter/core@<version>` at the commit it was packed from.
 
+## 0.5.0 (unreleased)
+
+**Changes you must make**
+
+If you used the development console, replace the top-level `review` option
+on `defineAction` with `console.confirm`. Supply a final button `label`,
+a `warning` when the inputs alone do not show the consequences, and
+`danger: true` for a destructive button. For example, use
+`console: { confirm: { label: 'Discard reply', danger: true } }`.
+The console reports a received response without inferring delivery.
+Keep `readOnly: true` on repeatable lookups.
+
+Import `query` and `mutation` from `@epicenter/core/browser`. Replace
+`action.query(input)` with `query(action, input)` and `action.mutation`
+with `mutation(action)`. Pass the action itself to components that used
+to accept its query method. Direct calls and cache keys stay the same.
+
+Move `mcp: false` from fields to the action to exclude it from MCP.
+Uploads are omitted automatically. For a separate media type, migrate
+JSON callers to `{ "audio": { "bytes": "YQ==", "type": "audio/webm" } }`
+and read `audio.type`. Remove the old hint once callers have moved.
+Declare uploads only at the top level of an action. Use `field.files`
+for a list. Scheduled inputs take encoded bytes, never a live Blob.
+
+Upgrade the CLI and home together. A listing now marks uploads with
+`x-epicenter-upload: { maxBytes }`. Single uploads use an object and
+named lists add an optional `type` to each entry. Multipart requests
+and bare base64 strings still work. To require a nonempty list, pass
+`min: 1` to `field.files`.
+
 ## 0.4.0 (2026-12-13)
 
 **Changes you must make**
