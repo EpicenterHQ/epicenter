@@ -27,8 +27,11 @@ refusing file and UI requests.
 
 **Added**
 
-`@epicenter/core/records` exports the `Source`, `Proposal`, `ApplyResult`
-and `RecordCollection` types for conditional saves.
+`@epicenter/core/records` adds a structured `Collection` with `get`,
+`entries` and `write`, a `collection(store)` adapter over the exact-text
+`RecordCollection` contract and an optional `reconcile` helper for
+independent edits. `@epicenter/core/markdown` adds `isMarkdown` to check
+a value before writing it.
 
 `@epicenter/core/markdown` exports `read`, `stringify` and `change` for
 working with Markdown strings in a browser or under Bun. Existing

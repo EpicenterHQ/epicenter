@@ -610,28 +610,55 @@ original text for repair. The existing `readMarkdown` export from
 
 ### Conditional saves
 
-`@epicenter/core/records` exports only types. Use `RecordCollection` to
-describe a store your app supplies. The existing `defineData` handles
-and action client keep their own interfaces.
+Use a `Collection` from `@epicenter/core/records` to read and write records.
+A key identifies a record. Edit a title by changing its value. There is no
+rename operation. These methods return Wellcrafted results.
 
 ```ts
-import type { RecordCollection } from '@epicenter/core/records';
-import * as markdown from '@epicenter/core/markdown';
+import type { Collection } from '@epicenter/core/records';
 
-async function pin(notes: RecordCollection, key: string, base: string) {
-  const next = markdown.change(base, { set: { pinned: true } });
-  return notes.apply(key, { base, next });
+async function pin(notes: Collection, key: string) {
+  const { data: base, error } = await notes.get(key);
+  if (error || base === null) return;
+  const next = { ...base, fields: { ...base.fields, pinned: true } };
+  return notes.write(key, { base, next });
 }
 ```
 
-`get(key)` returns a `Source` (text or null for absence). `entries()` returns
-all existing key and text pairs. In a `Proposal`, null as the base creates
-a record and null as the next value deletes one. An empty string is a file.
+- `get(key)` reads a Markdown value. Only null means missing. An empty
+  file has empty fields and an empty body.
+- `entries()` returns a complete snapshot. Each entry holds either
+  `{ key, value }` or an `InvalidRecord` error with its key and reason.
+  Keep unreadable files available for repair. A failed read cannot
+  establish deletion.
+- `write(key, { base, next })` takes the complete value you opened and the
+  complete value you want. Use null for the base to create or for next to
+  delete. Success confirms next. On `Conflict`, keep the draft and inspect
+  `error.current`. On `Unconfirmed`, the change may have landed. Read
+  again and keep unresolved work for review. Never retry blindly.
 
-`ApplyResult` answers one question. Did the store confirm the proposed text?
-If `ok`, use the submitted `next`. Otherwise keep both versions and inspect
-`current`. A rejected promise gives no comparison result. After a lost reply,
-read again before deciding what to do.
+If your app allows a pin and body edit to coexist, call
+`reconcile({ base, next }, error.current)` on conflict. It returns a new
+conditional write or an error. Each top-level field and the body count
+as separate units. Arrays and nested objects each stay together. Review
+competing edits to one unit, competing creates and deletion during an
+edit. Check app rules before submitting the result. Another write can
+still arrive first.
+
+Use `isMarkdown` from `@epicenter/core/markdown` to check the value shape
+and field names. For file diagnostics use `read` and inspect `readable`
+and `notJson`. An app decides which valid records fit its own schema.
+
+#### Adapting an exact-text store
+
+`collection(store)` wraps a `RecordCollection` supplied by the app. Its
+`get` returns exact source or null, `entries` returns every key and source
+pair, and `apply(key, { base, next })` atomically checks the exact text
+and confirms or replaces it. The adapter rereads before applying so it
+can preserve untouched lines. Place it beside the store to save a network
+round trip. A store that holds structured values can implement
+`Collection` directly. The existing `defineData` handles and action client
+keep their own interfaces.
 
 ## Tests
 
@@ -908,12 +935,15 @@ a rule here in the same pull request as the code.
   each name; an action declaring itself a read or a write; a separate
   `connectQueries` and `./query` entry for UIs without TanStack Query, and
   separate `./time` and `./action` entries.
-- **Compare one key by exact source.** Success covers both an existing
-  match and a write. The caller already has that text. Only a mismatch
-  needs to return the current contents. A generic merge could silently
-  combine dependent edits, such as completing a task and adding unfinished
-  work. An app can propose another conditional save for independent edits.
-  Cross-key invariants need a stronger operation.
+- **Compare one complete value at a stable key.** Confirm when current
+  equals next. Otherwise write only when current equals base. Compare JSON
+  objects without regard to key order. Array order, missing versus null
+  and the exact body matter. The Markdown adapter guards the final write
+  with the exact text it just read. Invalid lines block structured edits
+  so a save cannot silently erase them. Automatic merging could combine
+  dependent edits such as completing a task and adding unfinished work.
+  Only the app opts into reconciliation. A rename or another cross-key
+  invariant needs stronger guarantees than a single conditional write.
 - **The Markdown entry shares the record writer.** Browser editors can
   prepare a change without importing the Bun host. Editing the original
   source keeps other apps' fields, spacing and line endings intact.

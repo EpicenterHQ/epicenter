@@ -2,6 +2,7 @@
 export {
 	changeMarkdown as change,
 	type FieldValues,
+	isMarkdown,
 	type JsonValue,
 	type Markdown,
 	type MarkdownChange,

@@ -33,3 +33,16 @@ export type RecordCollection = {
 	 */
 	apply(key: string, proposal: Proposal): Promise<ApplyResult>;
 };
+
+export {
+	type Collection,
+	collection,
+	type Entry,
+	type InvalidRecord,
+} from './collection.js';
+export {
+	type Conflict,
+	type InvalidWrite,
+	reconcile,
+	type Write,
+} from './reconcile.js';

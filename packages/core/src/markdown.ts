@@ -196,3 +196,28 @@ export function changeMarkdown(
 export function stringifyMarkdown({ fields, body }: Markdown): string {
 	return changeMarkdown('', { set: fields, body });
 }
+
+/** Check values arriving from storage or another program before editing them. */
+export function isMarkdown(value: unknown): value is Markdown {
+	if (
+		!isPlainObject(value) ||
+		typeof value.body !== 'string' ||
+		!isPlainObject(value.fields)
+	)
+		return false;
+	const path = new Set<object>();
+	function json(item: unknown): boolean {
+		if (item === null || typeof item === 'boolean' || typeof item === 'string')
+			return true;
+		if (typeof item === 'number') return Number.isFinite(item);
+		if (!Array.isArray(item) && !isPlainObject(item)) return false;
+		if (path.has(item)) return false;
+		path.add(item);
+		const valid = Array.isArray(item)
+			? Array.from(item).every(json)
+			: Object.values(item).every(json);
+		path.delete(item);
+		return valid;
+	}
+	return Object.keys(value.fields).every(isFieldKey) && json(value.fields);
+}
