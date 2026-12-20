@@ -23,9 +23,8 @@ Place completion work according to which executions and lifetime it belongs to:
 TanStack awaits mutation-option callback promises before completing the
 mutation; second-argument `mutate` callback return values are ignored. Use
 `onSuccess` or `onSettled` for the required phase; success-only work in
-`onSettled` must check its error argument. The QueryClient's invalidation rule
-can keep the mutation pending through read refresh, so verify ordering in the
-installed query-core when a change depends on that refresh finishing.
+`onSettled` must check its error argument. An awaited refresh
+keeps the mutation pending until the active reads settle.
 
 Moving a handler into markup does not change which execution owns its work.
 Preserve submitted values, IDs, and request-local abort controllers. Use current

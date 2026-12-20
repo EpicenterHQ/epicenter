@@ -1,9 +1,9 @@
 ---
 name: query-layer
-description: 'Compose Result-returning services into TanStack Query with Wellcrafted''s resultQueries and resultMutations, one invalidation rule per QueryClient, and composition by spread. Use when editing createQuery, createMutation, resultQueries, resultMutations, runQuery, runMutation, a QueryClient or MutationCache, cache keys, invalidation, or optimistic updates.'
+description: 'Compose Result-returning services into TanStack Query with Wellcrafted''s resultQueries and resultMutations. Use when editing createQuery, createMutation, resultQueries, resultMutations, runQuery, runMutation, a QueryClient or MutationCache, cache keys, invalidation, or optimistic updates.'
 metadata:
   author: epicenter
-  version: '4.1'
+  version: '4.2'
 ---
 
 # Query layer
@@ -162,37 +162,14 @@ preserve the submission if its nested values also stay unchanged.
 Svelte's [input ownership](../svelte/references/input-ownership.md) applies this
 rule to native controls, reactive drafts, and completion-time clearing.
 
-## One rule refreshes reads after every write
+## Refresh after writes
 
-Give each QueryClient one `MutationCache` rule, where the client is created:
+When every write can refresh the same reads, one `MutationCache.onSettled`
+callback can cover the client. When the affected reads depend on the
+submitted input or result, the operation already has that information.
 
-```ts
-const queryClient = new QueryClient({
-	mutationCache: new MutationCache({
-		onSettled: (_data, _error, _variables, _rollback, _mutation, { client }) =>
-			client.invalidateQueries(),
-	}),
-});
-```
-
-After any write, finished or failed, every query goes stale. Only observed
-queries refetch now; the rest refetch when next used. The rule reads nothing
-from the write's key, so it cannot miss a read elsewhere, and it runs alongside
-an entry's own callbacks, so a spread cannot drop it. Returning the promise
-keeps the write pending until what is on screen is fresh.
-
-So do not call `invalidateQueries` after a write in a component or a mutation
-callback. An operation that changes nothing is a read, whatever its HTTP
-method: a plan-change preview sent as a POST is a query keyed by plan, enabled
-while its dialog is open. Modelling it as a mutation would need
-a reset before each use, a guard that its answer is for the open plan, and an
-exception to the rule. If one write's refetches ever cost too much, Wellcrafted
-documents a `meta.invalidates` opt-in; a precise list goes stale silently when a
-new read starts depending on the write, so adopt it only for that measured cost.
-Do not work out which reads a write affects by slicing its mutation key.
-
-The rule covers one client. Code that creates a client per account or
-connection gets one rule per client, and none touches another client's cache.
+A lost response can hide a successful write. Await the refresh when the
+next action needs fresh data.
 
 ## Compose by spread
 
@@ -242,7 +219,7 @@ const { error } = await runMutation(queryClient, accountMutations.deletePasskey,
 if (error) return reportError(error, 'Could not remove this passkey.');
 ```
 
-`runMutation` goes through the mutation cache, so the rule, devtools, and
+`runMutation` goes through the mutation cache, so devtools and
 `useIsMutating` see the write. `runQuery(client, options)` reads through the
 cache and returns `Result<TData, TError | CancelledError>`; pass
 `staleTime: 'static'` to accept any cached value. Keep sequential workflows
