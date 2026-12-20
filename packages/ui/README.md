@@ -239,9 +239,9 @@ give an icon both a tooltip and a popover.
     The active segment takes its hue from `--primary-bright` with
     `--primary` as the fallback. Use 86% OKLCH lightness in light mode
     and 46% in dark mode. A pale list tint nearly disappears inside a
-    small control. The thin edge separates the selection from its track,
-    while the outline follows keyboard focus. Use the outline variant
-    explicitly for joined borders.
+    small control. The fill marks the selection. Keep outlines for keyboard
+    focus and forced colors, where the browser can remove the fill.
+    Use the outline variant explicitly for joined borders.
   - Only irreversible confirmation uses solid red. A quiet final action
     understates permanent loss. White text needs a darker face in dark mode.
   - Select options have a 40px minimum so adjacent choices are easier to tap.

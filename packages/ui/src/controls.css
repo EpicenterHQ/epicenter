@@ -1703,12 +1703,6 @@
 				oklch(from var(--group-accent) 33% min(c, 0.09) h),
 				oklch(from var(--group-accent) 97% min(c, 0.025) h)
 			);
-			/* The fill is deliberately soft. Keep the edge distinct from
-			   the track even for light hues, without shifting the label. */
-			box-shadow: inset 0 0 0 1px light-dark(
-				oklch(from var(--group-accent) 53% min(c, 0.105) h),
-				oklch(from var(--group-accent) 71% min(c, 0.1) h)
-			);
 			@media (forced-colors: active) {
 				outline: 2px solid Highlight;
 				outline-offset: -3px;
