@@ -279,6 +279,32 @@ describe('keyboard', () => {
 		expect(calls).toEqual(['next']);
 	});
 
+	test('a recording shortcut cannot send when Space activates Discard', () => {
+		const keyboard = createKeyboard();
+		let sends = 0;
+		cleanups.push(
+			keyboard.register(
+				{
+					Space: () => {
+						sends++;
+					},
+				},
+				{ lane: 'transient', opaque: true },
+			),
+		);
+		const discard = new FakeElement('button');
+		expect(
+			dispatch(keyboard, makeEvent({ key: ' ', target: discard }))
+				.defaultPrevented,
+		).toBe(false);
+		expect(sends).toBe(0);
+		dispatch(
+			keyboard,
+			makeEvent({ key: ' ', target: new FakeElement('form') }),
+		);
+		expect(sends).toBe(1);
+	});
+
 	test('parses flat key strings into bare, chord, global, and escape', () => {
 		expect(parseBindingKey('E')).toEqual({ kind: 'bare', key: 'e' });
 		expect(parseBindingKey('Space')).toEqual({ kind: 'bare', key: ' ' });
@@ -319,7 +345,7 @@ describe('keyboard', () => {
 		expect(isTypingTarget(radio as unknown as EventTarget)).toBe(false);
 		expect(isControlTarget(radio as unknown as EventTarget, ' ')).toBe(true);
 		radio.checked = true;
-		expect(isControlTarget(radio as unknown as EventTarget, ' ')).toBe(false);
+		expect(isControlTarget(radio as unknown as EventTarget, ' ')).toBe(true);
 	});
 
 	test('scope ownership survives early children, late background registrations, nested overlays and reopen', () => {
