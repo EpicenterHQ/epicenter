@@ -37,11 +37,7 @@
 		<h3 class="text-lg font-semibold">{title}</h3>
 		<div class="flex flex-wrap gap-2">
 			<Dialog.Root bind:open={editing} onOpenChange={(open) => { if (open) draft = title; }}>
-				<Dialog.Trigger>
-					{#snippet child({ props })}
-						<Button {...props} variant="outline">Rename</Button>
-					{/snippet}
-				</Dialog.Trigger>
+				<Dialog.Trigger variant="outline">Rename</Dialog.Trigger>
 				<Dialog.Content aria-label="Rename recording">
 					<form
 						class="grid gap-4"
@@ -54,7 +50,7 @@
 					>
 						<Field label="Recording title"><Input bind:value={draft} /></Field>
 						<div class="flex justify-end gap-2">
-							<Button variant="outline" onclick={() => (editing = false)}>Cancel</Button>
+							<Dialog.Close variant="outline">Cancel</Dialog.Close>
 							<Button type="submit" disabled={!draft.trim()}>Save</Button>
 						</div>
 					</form>

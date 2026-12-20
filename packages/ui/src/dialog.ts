@@ -5,6 +5,5 @@ export { default as Description } from './DialogDescription.svelte';
 export { default as Header } from './DialogHeader.svelte';
 export { default as Body } from './DialogBody.svelte';
 export { default as Footer } from './DialogFooter.svelte';
-import { Dialog } from 'bits-ui';
-export const Trigger = Dialog.Trigger;
-export const Close = Dialog.Close;
+export { default as Trigger } from './DialogTrigger.svelte';
+export { default as Close } from './DialogClose.svelte';

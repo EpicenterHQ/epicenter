@@ -7,6 +7,10 @@ are listed first, under **Changes you must make**. Each version is tagged
 
 ## 0.8.0 (unreleased)
 
+- `Dialog.Trigger` and `Dialog.Close` now look like secondary buttons by
+  default. Set `variant` and `size` directly or keep supplying a custom `child`.
+  The default button has `type="button"` inside forms.
+
 - Dialog uses Bits UI for modal behavior and keeps its existing components
   and element ref. Menus can portal above the panel. Dialog follows a focused
   field when the phone rotates. Dialog and ConfirmDialog remember the button

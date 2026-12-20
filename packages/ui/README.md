@@ -49,7 +49,7 @@ file that runs it. The gallery builds from the public package and
 | `Toaster`, `undo.ts` | The toasts: `Toaster`, which an app mounts once, and `offerUndo`, the message a deletion shows with its Undo |
 | `ConfirmDialog`, `confirm` | Asking first, only where there is no Undo, such as files deleted from disk: `ConfirmDialog`, which an app mounts once, and `await confirm({ title, description, confirm: 'Delete' })`, true once the focused confirm button is pressed |
 | `Popover` | `Root` owns open state. `Trigger` defaults to a ghost Button. Its `child({ props })` snippet can supply a Row or IconButton. Put alignment, side and panel classes on `Content`. Content uses a portal unless a native mobile Sidebar contains it. |
-| `Dialog` | Bind `open` or put a `Trigger` inside `Root`. Name `Content` with a `Title` or `aria-label`. Pair a pinned `Header` with a scrolling `Body` for search and long forms. `Close` dismisses the dialog. |
+| `Dialog` | Put `<Dialog.Trigger>Open</Dialog.Trigger>` inside `Root`. Bind `open` when the app needs the state. Name `Content` with a `Title` or `aria-label`. Pair a pinned `Header` with a scrolling `Body` for search and long forms. `Close` dismisses the dialog. |
 | `Field`, `field-context.ts` | A label over a control: `<Field label="Name" hint="…" error={errors.name}><Input name="name" /></Field>`. The `Input`, `Textarea`, `Select.Trigger`, `SimpleSelect` or `RadioGroup` inside, at any depth, takes its id, `aria-invalid` and `aria-describedby` from the field, so a call site writes no ids. A group of fields is a `div` with a gap |
 | `utils.ts` | `cn`, which joins class names so a call site's class replaces a part's own for the same property |
 
@@ -378,6 +378,13 @@ package under the [release rules](../core/README.md#releases).
   `showModal()` would put it above portalled menus. Wait for a complete
   backdrop click so a drag into the form cannot dismiss it. Let local
   shortcuts handle Escape first.
+
+- **Dialog buttons work with just a label.** `Trigger` and `Close` render a
+  secondary Button by default. Use `variant` and `size` for styling, as in
+  `<Dialog.Trigger variant="ghost" size="sm">Details</Dialog.Trigger>`.
+  For a different control, supply `child({ props })` and spread `{...props}`
+  onto that control. It owns its own styling. Use `<Dialog.Close>Cancel</Dialog.Close>`
+  for dismissal. Let Save close the dialog after the form succeeds.
 
 - **Prefer a real Trigger for button launches.** Safari can leave focus on
   the page when an ordinary button sets `open`. Dialog and ConfirmDialog
