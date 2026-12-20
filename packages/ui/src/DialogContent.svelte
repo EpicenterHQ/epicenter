@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { Dialog, mergeProps } from 'bits-ui';
-	import { onMount } from 'svelte';
 	import type { HTMLDialogAttributes } from 'svelte/elements';
 	import { getDialog, insideNativeModal, setDialogLabels } from './dialog-context.js';
-	import { defaultKeyboard, focusDialogOpener } from './keyboard.js';
+	import { defaultKeyboard } from './keyboard.js';
 	import { createKeyboardOverlay, useKeyboard } from './keyboard.svelte.js';
 	import { isPlainClick } from './route.js';
 	import { cn } from './utils.js';
@@ -24,11 +23,7 @@
 	setDialogLabels(labels);
 	const inline = insideNativeModal();
 	const overlay = createKeyboardOverlay(root.isOpen);
-	onMount(defaultKeyboard.listen);
 	useKeyboard(() => open && root.shortcuts());
-	$effect.pre(() => {
-		if (open) focusDialogOpener();
-	});
 
 	let dismissOnClick = false;
 

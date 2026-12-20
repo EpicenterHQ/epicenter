@@ -209,16 +209,7 @@ describe('keyboard', () => {
 	});
 
 	test('importing controls leaves the window alone, and the last keyboard owner restores it', async () => {
-		const panel = { contains: (node: unknown) => node === button };
-		const other = { contains: () => false };
-		const doc: { activeElement: { contains: (node: unknown) => boolean } } = {
-			activeElement: other,
-		};
 		const button = Object.assign(new FakeButton(), {
-			ownerDocument: doc,
-			focus() {
-				doc.activeElement = this;
-			},
 			contains: (target: unknown) => target === button,
 		});
 		const clicks = new Set<(event: MouseEvent) => void>();
@@ -252,10 +243,8 @@ describe('keyboard', () => {
 
 		// Import a fresh module with a browser window already present.
 		const url = new URL('./keyboard.ts?browser', import.meta.url);
-		const {
-			defaultKeyboard: keyboard,
-			focusDialogOpener,
-		}: typeof import('./keyboard.js') = await import(url.href);
+		const { defaultKeyboard: keyboard }: typeof import('./keyboard.js') =
+			await import(url.href);
 		const overlay = keyboard.createOverlayScope();
 		const removeShortcut = overlay.register({ Escape: () => {} });
 		expect(keys.size).toBe(0);
@@ -270,21 +259,13 @@ describe('keyboard', () => {
 		const unmount = keyboard.listen();
 		const unregister = keyboard.register({ x: () => {} });
 		expect(keys.size).toBe(2);
-		// Capture remembers a possible dialog opener. Bubble blurs ordinary buttons.
-		expect(clicks.size).toBe(2);
+		expect(clicks.size).toBe(1);
 		unregister();
 		// A screen without bindings still blurs a button on pointer click.
 		for (const click of clicks)
 			click({ detail: 1, target: button } as unknown as MouseEvent);
 		expect(button.blurred).toBe(true);
 
-		// Leave deliberate focus elsewhere alone, but replace the containing
-		// panel Safari focused with the clicked button before a dialog opens.
-		focusDialogOpener();
-		expect(doc.activeElement).toBe(other);
-		doc.activeElement = panel;
-		focusDialogOpener();
-		expect(doc.activeElement).toBe(button);
 		unmount();
 		expect(keys.size).toBe(0);
 		expect(clicks.size).toBe(0);
