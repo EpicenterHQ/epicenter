@@ -82,6 +82,14 @@ export async function verify(path: string, expected?: string) {
 		throw new Error(`${path} lost its entry point`);
 	checkTargets(manifest.exports);
 	checkTargets(manifest.bin);
+	if (name === 'core') {
+		checkTargets('./dist/home/index.html');
+		const html = await $`tar -xOzf ${path} package/dist/home/index.html`.text();
+		for (const [, asset] of html.matchAll(
+			/(?:src|href)="\/apps\/home\.ui\/(assets\/[^"]+)"/g,
+		))
+			checkTargets(`./dist/home/${asset}`);
+	}
 	console.log(
 		`${manifest.name}@${manifest.version} sha256 ${new Bun.CryptoHasher('sha256').update(await Bun.file(path).arrayBuffer()).digest('hex')}`,
 	);

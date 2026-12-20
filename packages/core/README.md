@@ -1126,9 +1126,10 @@ What changed in each version, and what a home must change to take it, is
 in [CHANGELOG.md](CHANGELOG.md).
 
 - **Both published packages, `@epicenter/core` and `@epicenter/ui`, export
-  built `dist/` files, and `prepack` builds them first.** Core's TypeScript
-  compiler emits JavaScript, declarations and their maps; UI's Svelte
-  packager also emits its components and CSS. Internal module imports use
+  built `dist/` files, and `prepack` builds them first.** Core builds UI
+  before bundling the console so a clean checkout has the same components
+  and CSS as a workspace build. The archive check verifies the console HTML
+  and the assets it references. Internal module imports use
   `.js`, so declarations work with ordinary strict TypeScript settings,
   including exact optional properties, without allowing `.ts` imports.
   Workspace consumers build first and use the same exports as a packed
