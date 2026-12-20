@@ -14,7 +14,7 @@ are listed first, under **Changes you must make**. Each version is tagged
 - Keep lift local to `Button variant="raised"`. Remove the internal `.key`
   and `.raised` classes and the unused `--control-weight` variable.
 
-- Remove the SegmentedControl `variant` prop. All choices use the stock joined outline.
+- Add Tabs for associated panels and ButtonGroup for related actions.
 
 - Replace Checkbox `label` and `description` with an enclosing Field's
   `label` and `hint`. Use `layout="inline"` for a side-by-side choice.
@@ -41,7 +41,11 @@ are listed first, under **Changes you must make**. Each version is tagged
   Check props supplied by spreads and expressions too.
 - IconButton and Popover triggers still default to `ghost`. Replace explicit
   `primary` with `default` on these triggers. Use `secondary` for a filled Popover.
-- Rename ToggleGroup to SegmentedControl. Use Nav for destinations.
+- Replace the options-based ToggleGroup (called SegmentedControl in
+  interim builds) with `ToggleGroup.Root type="single"`, `aria-label`
+  and `bind:value`. Render a `ToggleGroup.Item` per value and put the
+  label and any count inside. The default single selection is inset and
+  stays selected when pressed again. Use Nav for destinations.
   Change List variant `nav` to `menu`.
 - Replace `product.css` or `quiet.css` with `@epicenter/ui/theme.css` once.
   Use `--row-height` (40px) and `--row-inset` for rows instead of

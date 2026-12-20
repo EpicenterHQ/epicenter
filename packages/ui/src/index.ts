@@ -13,6 +13,7 @@ export {
 	type ButtonVariant,
 	default as Button,
 } from './Button.svelte';
+export * as ButtonGroup from './button-group.js';
 export { default as Checkbox } from './Checkbox.svelte';
 export { default as ConfirmDialog } from './ConfirmDialog.svelte';
 export { type Command, isCommandAvailable } from './commands.js';
@@ -70,7 +71,6 @@ export { default as ResizablePaneGroup } from './ResizablePaneGroup.svelte';
 export { default as Row } from './Row.svelte';
 export type { AppHref, HashHref } from './route.js';
 export { route, runCommand } from './route.svelte.js';
-export { default as SegmentedControl } from './SegmentedControl.svelte';
 export { default as Select } from './Select.svelte';
 export { default as Shortcut } from './Shortcut.svelte';
 export { default as Sidebar } from './Sidebar.svelte';
@@ -81,5 +81,7 @@ export { default as Switch } from './Switch.svelte';
 export { default as Textarea } from './Textarea.svelte';
 export { default as Thread } from './Thread.svelte';
 export { default as Toaster } from './Toaster.svelte';
+export * as Tabs from './tabs.js';
+export * as ToggleGroup from './toggle-group.js';
 export { offerUndo, UNDO_MS } from './undo.js';
 export { cn } from './utils.js';

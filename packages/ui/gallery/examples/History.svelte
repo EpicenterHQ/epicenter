@@ -8,7 +8,7 @@
 		ListHeader,
 		ListLabel,
 		Row,
-		SegmentedControl,
+		ToggleGroup,
 		State,
 	} from '@epicenter/ui';
 	import Star from '@lucide/svelte/icons/star';
@@ -30,7 +30,6 @@
 			text: 'Check the mobile layout before sending the release notes.',
 		},
 	];
-	const filters = ['All', 'Starred'].map((value) => ({ value, label: value }));
 	let filter = $state('All');
 	let query = $state('');
 	let starred = $state(['Launch notes']);
@@ -53,7 +52,10 @@
 			aria-label="Search recordings"
 			bind:value={query}
 		/>
-		<SegmentedControl label="Filter recordings" options={filters} bind:value={filter} />
+		<ToggleGroup.Root type="single" aria-label="Filter recordings" bind:value={filter}>
+			<ToggleGroup.Item value="All">All</ToggleGroup.Item>
+			<ToggleGroup.Item value="Starred">Starred</ToggleGroup.Item>
+		</ToggleGroup.Root>
 	</ListHeader>
 	<List label="Recordings" variant="table" narrow="wrap">
 		<ListLabel count={visible.length}>Today</ListLabel>

@@ -20,9 +20,12 @@ file that runs it. The gallery builds from the public package and
 | `palette.css` | Seven page colours calculated from the app's `--hue` and `--tint` in light and dark |
 | `controls.css` | Screen patterns, raised actions and shared state rules, the window an app fills (`app-window`), the mark beside an app's name, the group heading (`group-label`) and a toast's action button |
 | `Nav` | A short row of equal-width destination links. Supply a navigation `label` and `links` with unique labels, hrefs and a `current` boolean derived from the route. |
-| `Button`, `IconButton`, `SegmentedControl` | Things you press. `Button` holds words and has six stock variants plus raised. Omit the variant for the flat main action (`default`). Use `outline` for bordered actions, `secondary` for filled supporting actions, `link` for text actions, `ghost` for bare actions, `destructive` for removal and `raised` for a tactile action such as Send. `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, ghost by default, with the same variant choices, and names it in a tooltip. A two-way switch, `<SegmentedControl label="Show as" options={…} bind:value />`, uses the joined outline with one selected segment |
+| `Button`, `IconButton` | Things you press. `Button` holds words and has six stock variants plus raised. Omit the variant for the flat main action (`default`). Use `outline` for bordered actions, `secondary` for filled supporting actions, `link` for text actions, `ghost` for bare actions, `destructive` for removal and `raised` for a tactile action such as Send. `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, ghost by default, with the same variant choices, and names it in a tooltip. |
+| `ToggleGroup` | Choose a view or toggle independent options. Use `Root` with `type="single"` or `type="multiple"` and an `Item` for each value. |
+| `Tabs` | Show one panel at a time. Inside `Root`, put each `Trigger` in a labelled `List` and pair it with a `Content` of the same value. |
+| `ButtonGroup` | Join related actions, such as Previous and Next, inside a labelled `Root`. Optional `Text` and `Separator` label and divide the actions. |
 | `Input`, `Textarea`, `Select` | Things you fill. Input uses the stock field classes and accepts file binding. `Select` is one tag: `<Select label="Model" options={…} bind:value />`, its trigger showing the chosen option's label |
-| `index.ts` | The whole of what an app may use, imported as `import { Button, Field, Input } from '@epicenter/ui'`. Each part is one file named for it, such as `Button.svelte`; nothing here is imported by path |
+| `index.ts` | The whole of what an app may use, imported as `import { Button, Field, Input } from '@epicenter/ui'`. Import compound parts such as `Tabs` as a namespace from the package too |
 | `Checkbox`, `RadioGroup`, `Switch` | Things you turn on. `<RadioGroup label="Project" options={…} bind:value />` draws each option as the radio and its words, with an optional `description` under them; `row` sets them side by side. Wrap a Checkbox in Field for a label and hint |
 | `ListHeader` | Tools above a List. Put a checkbox in the optional `start` snippet and search or actions in the body. Use it alone or as the contents of `Head`’s `under` snippet. |
 | `List`, `Row`, `ListLabel` | Things to pick from. `<List label="Notes" variant="default \| grouped \| menu \| table" bind:cursor bind:ticked more={…}>` holds `Row`s and `ListLabel` headings. `variant="grouped"` puts a surface behind each section with a shared action column. `variant="menu"` is a secondary list with normal list semantics and lower keyboard priority than the main list; `variant="table"` is the 1-line columnar triage list with hairlines. A `Row` has five places: `start`, title (children), `corner`, `detail`, and `end` (handed `{ tabindex }`). `current`, cursor, ticked, unread and `done` are built in. `ticking.ts` is the rule for x, shift-click and Escape |
@@ -102,8 +105,25 @@ its hue, tint and primaries.
 | `@epicenter/ui/theme.css` | Shared layout, controls and generated palette |
 | `@epicenter/ui/app.css` | Shared layout and controls with an app-supplied palette |
 
-Use Nav for linked destinations and SegmentedControl for one local choice.
-Use tabs with associated panels when each tab reveals a separate section.
+Use Nav for linked destinations. Filter one list with ToggleGroup. Give the
+binding an initial value and each item a distinct nonempty string.
+
+```svelte
+<script lang="ts">
+	import { ToggleGroup } from '@epicenter/ui';
+	let view = $state('emails');
+</script>
+
+<ToggleGroup.Root type="single" aria-label="Show as" bind:value={view}>
+	<ToggleGroup.Item value="emails">Emails</ToggleGroup.Item>
+	<ToggleGroup.Item value="senders">Senders</ToggleGroup.Item>
+</ToggleGroup.Root>
+```
+
+For a repeat press, use a function binding such as
+`bind:value={() => view, selectView}`. The setter receives the selected
+value again for both keyboard and pointer. Multiple selection binds a
+string array and allows clearing every choice.
 
 Nothing else is exported, so no app depends on a file's place inside the
 package. Svelte, Tailwind, `svelte-sonner` and `mode-watcher` are peers:
@@ -184,6 +204,9 @@ package under the [release rules](../core/README.md#releases).
 
   **Looks different from stock**
 
+  - Single-choice ToggleGroup borrows the inset selection from Tabs.
+    The stock outline gives hover and selection the same fill, so two
+    options can look active. Use the outline explicitly for joined borders.
   - Only irreversible confirmation uses solid red. A quiet final action
     understates permanent loss. White text needs a darker face in dark mode.
   - Select options have a 40px minimum so adjacent choices are easier to tap.
@@ -284,10 +307,13 @@ package under the [release rules](../core/README.md#releases).
 
 ### Screens and navigation
 
-- **Use links for destinations and SegmentedControl for a choice within a page.** Derive Nav's
+- **Use links for destinations and ToggleGroup for a choice within a page.** Derive Nav's
   current destination from the route, even when its link remembers a deeper page. Keep native
-  link behaviour. Use the joined outline for local choices. Arrows move focus, Space or Enter
-  chooses and reselecting can reset a view.
+  link behaviour. A single choice stays selected on a repeat press so a
+  filter never loses its value. Arrows move focus. Space or Enter chooses.
+  Use Tabs for separate panels and ButtonGroup for related commands.
+  Sharing the compound API keeps keyboard behavior in the kit and lets
+  an app put counts or icons inside the item without an extra option API.
 
 - **One `route` reads the hash for every app.** Apps own their paths. Read `route.segments`
   and `route.params` separately. Use `route.href(...segments)` to encode paths. Require a
@@ -366,7 +392,7 @@ package under the [release rules](../core/README.md#releases).
   clock time and posts use elapsed time.
 
 - **Distinguish labels from actions.** Use a Badge for information, a Reply chip for a
-  suggestion and SegmentedControl for a persistent choice.
+  suggestion and ToggleGroup for a persistent choice.
 
 - **Selection and focus are independent.** Mark `current` over the whole row, with a start bar
   in forced colours. Keep ticked and unread independent. Focus rings belong to the focused row
