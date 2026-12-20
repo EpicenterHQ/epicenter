@@ -5,18 +5,21 @@
 
 export { Pane as ResizablePane } from 'paneforge';
 export { default as Avatar } from './Avatar.svelte';
+export { default as Badge } from './Badge.svelte';
 export { default as Bar } from './Bar.svelte';
 export {
 	type ButtonProps,
+	type ButtonSize,
 	type ButtonVariant,
 	default as Button,
 } from './Button.svelte';
+export * as ButtonGroup from './button-group.js';
 export { default as Checkbox } from './Checkbox.svelte';
 export { default as ConfirmDialog } from './ConfirmDialog.svelte';
 export { type Command, isCommandAvailable } from './commands.js';
 export { type Confirmation, confirm } from './confirm.svelte.js';
-export { default as Dialog } from './Dialog.svelte';
 export { default as Disclosure } from './Disclosure.svelte';
+export * as Dialog from './dialog.js';
 export { default as ExpandableSection } from './ExpandableSection.svelte';
 export { default as Feed } from './Feed.svelte';
 export { default as Field } from './Field.svelte';
@@ -57,28 +60,29 @@ export { default as Nav } from './Nav.svelte';
 export { default as Page } from './Page.svelte';
 export { default as Palette } from './Palette.svelte';
 export { default as Panes } from './Panes.svelte';
-export { default as Popover } from './Popover.svelte';
 export { default as Post } from './Post.svelte';
 export type { Destination, Prompt } from './palette.js';
 export { createPicker } from './picker.svelte.js';
-export { default as RadioGroup } from './RadioGroup.svelte';
+export * as Popover from './popover.js';
 export { default as Reply, type ReplyChip } from './Reply.svelte';
 export { default as ResizableHandle } from './ResizableHandle.svelte';
 export { default as ResizablePaneGroup } from './ResizablePaneGroup.svelte';
 export { default as Row } from './Row.svelte';
+export * as RadioGroup from './radio-group.js';
 export type { AppHref, HashHref } from './route.js';
 export { route, runCommand } from './route.svelte.js';
-export { default as SegmentedControl } from './SegmentedControl.svelte';
-export { default as Select } from './Select.svelte';
 export { default as Shortcut } from './Shortcut.svelte';
 export { default as Sidebar } from './Sidebar.svelte';
 export { default as SidebarButton } from './SidebarButton.svelte';
+export { default as SimpleSelect } from './SimpleSelect.svelte';
 export { default as Spinner } from './Spinner.svelte';
 export { default as State } from './State.svelte';
 export { default as Switch } from './Switch.svelte';
-export { default as Tag } from './Tag.svelte';
+export * as Select from './select.js';
 export { default as Textarea } from './Textarea.svelte';
 export { default as Thread } from './Thread.svelte';
 export { default as Toaster } from './Toaster.svelte';
+export * as Tabs from './tabs.js';
+export * as ToggleGroup from './toggle-group.js';
 export { offerUndo, UNDO_MS } from './undo.js';
 export { cn } from './utils.js';

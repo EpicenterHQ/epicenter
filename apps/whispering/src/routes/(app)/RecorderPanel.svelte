@@ -93,7 +93,8 @@
 		</div>
 
 		{#if microphone.kind === 'listening'}
-			<Button variant="secondary"
+			<Button
+				variant="outline"
 				class="rounded-full"
 				onclick={() => perform('toggle-recording')}
 			>

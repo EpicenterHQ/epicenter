@@ -87,7 +87,7 @@
 	>
 		<SettingsRow label="Fill in for">
 			{#each PRESETS as preset (preset.label)}
-				<Button variant="secondary"
+				<Button variant="outline"
 					onclick={() => {
 						baseUrl = preset.baseUrl;
 						model = preset.model ?? model;

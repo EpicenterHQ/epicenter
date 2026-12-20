@@ -7,18 +7,17 @@
 
 	type InputType = Exclude<HTMLInputTypeAttribute, "file">;
 
-	// A file picker is a hidden native input behind a button, so there is no file box here.
 	type Props = Omit<HTMLInputAttributes, "type" | "files"> & {
-		type?: InputType;
 		ref?: HTMLInputElement | null;
 		/** Keyboard shortcut that focuses this input (e.g. `'/'` on a search box). */
 		shortcut?: string;
-	};
+	} & ({ type: "file"; files?: FileList } | { type?: InputType; files?: undefined });
 
 	let {
 		ref = $bindable(null),
 		value = $bindable(),
 		type,
+		files = $bindable(),
 		shortcut,
 		class: className,
 		"data-slot": dataSlot = "input",
@@ -37,19 +36,17 @@
 	);
 
 	const field = getField();
+	const attributes = $derived({
+		"data-slot": dataSlot,
+		class: cn("dark:bg-input/30 border-input focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 h-9 rounded-md border bg-transparent px-2.5 py-1 text-base shadow-xs transition-[color,box-shadow] file:h-7 file:text-sm file:font-medium focus-visible:ring-3 aria-invalid:ring-3 md:text-sm w-full min-w-0 outline-none file:inline-flex file:border-0 file:bg-transparent file:text-foreground placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50", className),
+		"aria-keyshortcuts": restProps["aria-keyshortcuts"] ?? (shortcut ? ariaKeyShortcut(shortcut) : undefined),
+		...restProps,
+		...fieldAttributes(field, restProps),
+	});
 </script>
 
-<input
-	bind:this={ref}
-	data-slot={dataSlot}
-	class={cn(
-		"field disabled:pointer-events-none disabled:cursor-not-allowed w-full min-w-0 h-(--control-height) rounded-(--control-radius) px-(--field-padding) py-(--field-padding-y)",
-		className
-	)}
-	{type}
-
-	aria-keyshortcuts={restProps["aria-keyshortcuts"] ?? (shortcut ? ariaKeyShortcut(shortcut) : undefined)}
-	bind:value
-	{...restProps}
-	{...fieldAttributes(field, restProps)}
-/>
+{#if type === "file"}
+	<input bind:this={ref} type="file" bind:files bind:value {...attributes} />
+{:else}
+	<input bind:this={ref} {type} bind:value {...attributes} />
+{/if}

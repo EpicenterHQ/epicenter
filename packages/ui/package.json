@@ -1,7 +1,7 @@
 {
 	"name": "@epicenter/ui",
-	"version": "0.7.0",
-	"description": "Svelte 5 blocks (List, Thread, Feed, Page, Bar) and controls built with Bits UI and Tailwind CSS 4, with default and compact Product styles.",
+	"version": "0.8.0",
+	"description": "Svelte 5 blocks (List, Thread, Feed, Page, Bar) and controls built with Bits UI and Tailwind CSS 4, with one shared theme.",
 	"repository": {
 		"type": "git",
 		"url": "https://github.com/EpicenterHQ/epicenter.git",
@@ -16,7 +16,6 @@
 			"default": "./dist/index.js"
 		},
 		"./app.css": "./dist/app.css",
-		"./product.css": "./dist/product.css",
 		"./theme.css": "./dist/theme.css"
 	},
 	"files": [
@@ -28,6 +27,7 @@
 		"**/*.css"
 	],
 	"scripts": {
+		"gallery": "bun run build && svelte-check --tsconfig ./gallery/tsconfig.json && bun gallery/build.ts",
 		"build": "svelte-package -i src -o dist",
 		"prepack": "bun run build",
 		"release": "bun run ../../scripts/release-package.ts",
@@ -53,13 +53,15 @@
 	"devDependencies": {
 		"@sveltejs/package": "^3.0.3",
 		"@sveltejs/vite-plugin-svelte": "catalog:",
+		"@tailwindcss/vite": "catalog:",
 		"@types/bun": "catalog:",
 		"mode-watcher": "catalog:",
 		"svelte": "catalog:",
 		"svelte-check": "catalog:",
 		"svelte-sonner": "catalog:",
 		"tailwindcss": "catalog:",
-		"typescript": "catalog:"
+		"typescript": "catalog:",
+		"vite": "catalog:"
 	},
 	"publishConfig": {
 		"access": "public"

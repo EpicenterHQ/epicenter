@@ -40,7 +40,8 @@
 	});
 </script>
 
-<Button variant="secondary"
+<Button
+	variant="outline"
 	{id}
 	class="min-w-24"
 	aria-label={reading ? 'Press the new shortcut' : `Change shortcut${keys ? `, now ${shortcutLabel(keys, isMac())}` : ''}`}

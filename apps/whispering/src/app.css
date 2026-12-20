@@ -1,4 +1,4 @@
-@import "@epicenter/ui/product.css";
+@import "@epicenter/ui/theme.css";
 @source ".";
 
 :root:not(.dark) {
@@ -12,21 +12,23 @@
 	--muted: oklch(0.945 0.007 247.896);
 	--muted-foreground: oklch(0.554 0.046 257.417);
 	--border: oklch(0.929 0.013 255.508);
+	--input: var(--border);
+	--ring: oklch(0.704 0.04 256.788);
 	--sidebar-primary: oklch(0.205 0 0);
 }
 
-/* Keep the navy surfaces and microphone light local to Whispering. */
 .dark {
-	--background: oklch(0.129 0.042 265);
-	--card: oklch(0.208 0.042 265);
-	--secondary: oklch(0.279 0.041 260);
-	--muted: var(--secondary);
-	--foreground: oklch(0.984 0.003 248);
-	--border: oklch(1 0 0 / 10%);
-	--muted-foreground: oklch(0.704 0.04 257);
+	--background: oklch(0.129 0.042 264.695);
+	--foreground: oklch(0.984 0.003 247.858);
+	--card: oklch(0.208 0.042 265.755);
 	--primary: oklch(0.929 0.013 255.508);
-	--primary-foreground: var(--card);
+	--primary-foreground: oklch(0.208 0.042 265.755);
+	--secondary: oklch(0.279 0.041 260.031);
 	--secondary-foreground: var(--foreground);
+	--muted: var(--secondary);
+	--muted-foreground: oklch(0.704 0.04 256.788);
+	--border: oklch(1 0 0 / 10%);
+	--ring: oklch(0.551 0.027 264.364);
 	--sidebar-primary: oklch(0.488 0.243 264.376);
 }
 

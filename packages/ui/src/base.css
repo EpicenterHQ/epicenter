@@ -6,6 +6,13 @@
 /* The parts' own classes: Tailwind reads this package's files, so an app adds only its own. */
 @source ".";
 
+@utility no-scrollbar {
+	scrollbar-width: none;
+	&::-webkit-scrollbar {
+		display: none;
+	}
+}
+
 @custom-variant dark (&:is(.dark *));
 
 /* Bits UI marks state with data-state; the copied components style it with these names. */
@@ -51,6 +58,9 @@
 /* The typefaces and status colours, which are the same in every app. */
 :root {
 	color-scheme: light;
+	--sidebar: oklch(0.985 0 0);
+	--sidebar-foreground: oklch(0.145 0 0);
+	--sidebar-border: oklch(0.922 0 0);
 	--font-sans:
 		"Geist Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
 		Roboto, sans-serif;
@@ -64,17 +74,29 @@
 /* color-scheme follows the class, so `light-dark(<light>, <dark>)` sets a colour for both modes in one line. */
 .dark {
 	color-scheme: dark;
+	--sidebar: oklch(0.165 0.042 265);
+	--sidebar-foreground: oklch(0.984 0.003 247.858);
+	--sidebar-border: oklch(1 0 0 / 10%);
 	--destructive: oklch(0.704 0.191 22.216);
 	--warning: oklch(0.769 0.188 70.08);
 	--success: oklch(0.64 0.169 145.386);
+}
+/* app.css callers supply surfaces directly and do not import palette.css. */
+@layer defaults {
+	:root {
+		--input: var(--border);
+		--secondary-foreground: var(--foreground);
+		--ring: color-mix(in oklab, var(--foreground) 62%, var(--background));
+		--accent: var(--secondary);
+		--accent-foreground: var(--foreground);
+	}
 }
 /* Colours that follow others unless an app sets them: text on a card or a menu is the page's text. */
 :root {
 	--card-foreground: var(--foreground);
 	--popover: var(--card);
 	--popover-foreground: var(--foreground);
-	--secondary-foreground: var(--foreground);
-	--ring: color-mix(in oklab, var(--foreground) 62%, var(--background));
+
 	/* An app's second colour. It is the ink unless the app names another; it marks highlights,
 	   counts and a chart's second line, never a control. */
 	--second: var(--foreground);
@@ -82,10 +104,13 @@
 
 /* Tailwind's names for those colours: bg-primary, text-muted-foreground, rounded-lg. */
 @theme inline {
+	--color-sidebar: var(--sidebar);
+	--color-sidebar-foreground: var(--sidebar-foreground);
+	--color-sidebar-border: var(--sidebar-border);
 	--font-sans: var(--font-sans);
 	--font-mono: var(--font-mono);
 	--radius-lg: var(--radius);
-	--radius-xl: var(--radius);
+	--radius-xl: calc(var(--radius) + 4px);
 	--color-background: var(--background);
 	--color-foreground: var(--foreground);
 	--color-card: var(--card);
@@ -102,6 +127,9 @@
 	--color-warning: var(--warning);
 	--color-success: var(--success);
 	--color-border: var(--border);
+	--color-input: var(--input);
+	--color-accent: var(--accent);
+	--color-accent-foreground: var(--accent-foreground);
 	--color-ring: var(--ring);
 }
 
@@ -137,25 +165,17 @@
 	[role="alert"] [data-slot="button"] {
 		color: var(--foreground);
 	}
-	/* One keycap everywhere, in the colour of what holds it, so a key inside a button is not greyed. */
-	kbd {
-		padding: 1px 5px;
-		border: 1px solid color-mix(in srgb, currentColor 55%, transparent);
-		border-radius: 4px;
-		font: 500 11px var(--font-sans);
-		color: inherit;
-	}
 	/* A keycap means something only where there is a keyboard, so it hides where nothing can hover, as a
 	   tooltip does. An app that shows words beside its keys, such as Mail's shortcut hints, hides the line. */
 	@media (hover: none) {
-		kbd {
-			display: none;
+		kbd[aria-hidden="true"] {
+			display: none !important;
 		}
 	}
 	/* Keep the label when a compact window has a keyboard. Guides still show the keys. */
 	@media (width < 30rem) {
-		[data-slot="button"] > kbd {
-			display: none;
+		[data-slot="button"] > kbd[aria-hidden="true"] {
+			display: none !important;
 		}
 	}
 	/* Every text box's hint is muted, a plain <textarea> included. */

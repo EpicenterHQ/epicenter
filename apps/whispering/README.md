@@ -276,9 +276,8 @@ Clients already upgraded need a higher version containing the fix.
 
 ## Decisions
 
-- **Whispering owns its navy palette.** The compact UI entry supplies
-  36px controls, 14px fields and 10px corners. Keep the shared keyboard
-  focus ring. When a recording disappears, restoring the list cursor
+- **Whispering owns its navy palette.** The shared theme supplies the controls
+  and keyboard focus ring. When a recording disappears, restoring the list cursor
   must not reopen the reader on its neighbor.
 
 - In Select mode, pressing a recording ticks it through the same list as
@@ -1181,8 +1180,7 @@ another opportunity to release the wrong build.
   whenever Settings is; and running it while the section is in view, which
   in a tall window is the same thing.
 - **Whispering builds its screens from the same controls as Home.**
-  The quiet stylesheet in `@epicenter/ui` gives Whispering its compact
-  flat buttons and deep navy surfaces. The microphone light, waveform,
+  Whispering imports `@epicenter/ui/theme.css` and sets its own colors. The microphone light, waveform,
   floating pill and audio player belong to the recorder. The sidebar and
   Recordings use the same `List` and `Row` as Home, so keyboard and focus
   fixes reach both. A second component library used to live in the app.

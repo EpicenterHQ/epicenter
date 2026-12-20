@@ -131,13 +131,13 @@
 {#snippet actions(className: string)}
 	<div class={cn('flex gap-2', className)}>
 		{#if recording.text && !busy}
-			<Button variant="secondary" onclick={() => copyText(recording.text)}><CopyIcon /> Copy</Button>
+			<Button variant="outline" onclick={() => copyText(recording.text)}><CopyIcon /> Copy</Button>
 		{/if}
 		{#if recording.audio}
-			<Button variant="secondary" disabled={busy} onclick={ontranscribe}>
+			<Button variant="outline" disabled={busy} onclick={ontranscribe}>
 				<RotateCwIcon /> {recording.text ? 'Transcribe again' : 'Transcribe'}
 			</Button>
 		{/if}
-		<Button variant="secondary" onclick={ondelete}><Trash2Icon /> Delete</Button>
+		<Button variant="outline" onclick={ondelete}><Trash2Icon /> Delete</Button>
 	</div>
 {/snippet}

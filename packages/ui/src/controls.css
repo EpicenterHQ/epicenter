@@ -1,42 +1,19 @@
 @theme inline {
-	--radius-sm: calc(var(--radius) - 8px);
-	--radius-md: calc(var(--radius) - 4px);
+	--radius-sm: calc(var(--radius) - 4px);
+	--radius-md: calc(var(--radius) - 2px);
 }
 
 :root {
-	--radius: 1rem;
-	--control-height: 2.5rem;
-	--button-padding: 1rem;
+	--radius: 0.625rem;
+	--row-height: 2.5rem;
 	--control-gap: 0.5rem;
 	--row-padding: 0.75rem;
-	--sidebar-padding: 0.625rem;
-	--sidebar-padding-y: 0.875rem;
-	--field-size: var(--text-base);
-	--field-leading: var(--text-base--line-height);
-	--input: color-mix(in oklab, var(--foreground) 48%, var(--background));
-	--control-radius: 12px;
-	--control-weight: 550;
 	--selected: color-mix(in oklab, var(--foreground) 15%, var(--background));
-	--groove-inset: 3px;
-	--toolbar-padding: var(--button-padding);
-	--bar-padding-y: var(--row-padding);
-	--field-padding: calc(var(--row-padding) + 0.125rem);
-	--nav-height: calc(var(--control-height) - 0.25rem);
-	--choice-size: 1.25rem;
-	--choice-extension: 0.5rem;
-	--list-icon-size: 2rem;
-	--list-action-extension: 4px;
-	--list-action-size: calc(
-		var(--list-icon-size) +
-		2 *
-		var(--list-action-extension)
-	);
-	--icon-gap: 0.375rem;
+	--toolbar-padding: 1rem;
 	--action-gap: 0.25rem;
-	--field-padding-y: 0.25rem;
 	--head-padding-y: 0.5rem;
-	--control-inset: max(0px, (var(--control-height) - 1.5rem) / 2);
-	--nav-padding-y: max(0px, (var(--nav-height) - 1.25rem) / 2);
+	/* 24px body line or 20px menu line, plus 8px above and below. */
+	--row-inset: 0.5rem;
 }
 
 /* A raised button moves itself; its copy (a shadow) and its hit area (::after) stay put. */
@@ -46,299 +23,74 @@
 	initial-value: 0px;
 }
 
-/* The hollow is the page a little darker in light, a little lighter in dark; its edge is the
-   text colour thinned into the page. Each in a rule of its own: the build keeps one derived
-   colour per rule. */
-:root {
-	--well: color-mix(in srgb, var(--background), black 4%);
-}
-.dark {
-	--well: color-mix(in srgb, var(--background), white 6%);
-}
 @layer components {
-	.key {
-		--face: var(--foreground);
-		--ink: var(--background);
-		border-radius: var(--control-radius);
-		background: var(--face);
-		color: var(--ink);
-		transition:
-			background-color 0.12s,
-			color 0.12s;
-		-webkit-tap-highlight-color: transparent;
-		touch-action: manipulation;
-	}
-	.key:is(:disabled, [aria-disabled="true"]) {
-		--face: color-mix(in oklch, var(--foreground) 8%, transparent);
-		--ink: var(--muted-foreground);
-	}
-	@media (hover: hover) {
-		.key:not(:disabled, [aria-disabled="true"]):hover {
-			background: var(--hover-face);
-		}
-	}
-	.key:not(:disabled, [aria-disabled="true"]):active {
-		background: var(--pressed-face);
-		transition-duration: 0.06s;
-	}
-
-	.key.raised {
-		--control-radius: 9999px;
+	:is(button, a)[data-variant="raised"] {
 		--button-lift: 4px;
 		position: relative;
+		border-radius: 9999px;
+		background: var(--foreground);
+		color: var(--background);
 		transform: translateY(calc(0px - var(--button-lift)));
 		box-shadow: 0 var(--button-lift) 0 var(--primary);
 		transition:
 			--button-lift 0.26s cubic-bezier(0.3, 1.6, 0.5, 1),
 			background-color 0.12s,
 			color 0.12s;
-	}
-	/* Keep menu anchors stationary while their popup is open. */
-	@media (hover: hover) {
-		.key.raised:not([aria-haspopup], :disabled, [aria-disabled="true"]):hover {
-			--button-lift: 6px;
-		}
-	}
-	.key.raised:not([aria-haspopup]):active,
-	.key.raised:is(:disabled, [aria-disabled="true"]) {
-		--button-lift: 0px;
-	}
-	/* Reserve the full hover height so moving the face never moves its click target. */
-	.key.raised::after {
-		content: "";
-		position: absolute;
-		inset: calc(var(--button-lift) - 6px) 0 calc(0px - var(--button-lift));
-		border-radius: inherit;
-	}
-	.key.raised:focus-visible {
-		outline: none;
-	}
-	/* The visible outline follows the face and its shadow; the click target above stays still. */
-	.key.raised:focus-visible::before {
-		content: "";
-		position: absolute;
-		inset: 0 0 calc(0px - var(--button-lift));
-		border-radius: calc(var(--control-radius) + 2px);
-		pointer-events: none;
-		outline: 2px solid var(--ring);
-		outline-offset: 2px;
-	}
-
-	.flat,
-	.groove-option,
-	button.field {
-		padding-block: 2px;
-		transition:
-			background-color 0.12s,
-			color 0.12s;
 		-webkit-tap-highlight-color: transparent;
-	}
-	.flat {
-		border-radius: var(--control-radius);
-	}
-	.flat-tint {
-		background: var(--well);
-		box-shadow: inset 0 0 0 1px var(--border);
-	}
-	/* Mixed in sRGB, like the raised red: in OKLCH a pale red drifts to beige. */
-	.flat-danger {
-		background: color-mix(in srgb, var(--destructive) 14%, transparent);
-	}
-	/* A rule of its own: the build keeps only one derived colour per rule. */
-	.flat.flat-danger {
-		color: color-mix(in srgb, var(--destructive) 72%, var(--foreground));
-	}
-	/* Only the last step of an irreversible action gets a solid face. */
-	[data-slot="confirm-content"] [data-variant="destructive"] {
-		--confirm-face: var(--destructive);
-		--deeper: color-mix(in srgb, var(--confirm-face), black 8%);
-		background: var(--confirm-face);
-		color: white;
-	}
-	.dark [data-slot="confirm-content"] [data-variant="destructive"] {
-		/* The dark palette's brighter red needs shading for white text. */
-		--confirm-face: color-mix(in srgb, var(--destructive), black 22%);
-	}
-	/* Disabled, a flat button loses its tint, red or grey, and its words go faint, so it plainly does nothing. */
-	.flat:is(:disabled, [aria-disabled="true"]),
-	.flat.flat-danger:is(:disabled, [aria-disabled="true"]) {
-		background: transparent;
-		color: var(--muted-foreground);
-		box-shadow: none;
-	}
-	/* Each flat button's own fill, deeper: what hover and the press show. Bare deepens to a faint grey,
-	   tinted to a stronger grey, red to a stronger red. Each in a rule of its own, for the build. */
-	.flat {
-		--deeper: color-mix(in oklch, var(--foreground) 8%, transparent);
-	}
-	.flat-tint {
-		--deeper: color-mix(in oklch, var(--foreground) 13%, transparent);
-	}
-	.flat-danger {
-		--deeper: color-mix(in srgb, var(--destructive) 22%, transparent);
-	}
-	@media (hover: hover) {
-		.flat:not(:disabled, [aria-disabled="true"]):hover {
-			background: var(--deeper);
+		touch-action: manipulation;
+
+		&:is(:disabled, [aria-disabled="true"]) {
+			--button-lift: 0px;
+			background: color-mix(in oklch, var(--foreground) 8%, transparent);
+			color: var(--muted-foreground);
 		}
-	}
-	.flat:not(:disabled, [aria-disabled="true"]):active {
-		background: var(--deeper);
-	}
-	[data-slot="confirm-content"] [data-variant="destructive"]:active {
-		--deeper: color-mix(in srgb, var(--confirm-face), black 16%);
-	}
-	/* On, or the one chosen of a few: level, and filled with the app's colour thinned into the page, so it
-	   is plainly stronger than a tint in every app's palette. */
-	.flat:is([aria-pressed="true"], [data-state="on"]):not(
-		:disabled,
-		[aria-disabled="true"]
-	) {
-		background: var(--selected);
-		color: var(--foreground);
-	}
-	.field,
-	[data-slot="select-item"] {
-		font-size: var(--field-size);
-		line-height: var(--field-leading);
-	}
-	.field {
-		--edge: var(--input);
-		border: 1px solid var(--edge);
-		background: transparent;
-		transition: border-color 0.12s;
-	}
-	.dark .field {
-		background: rgb(255 255 255 / 4.5%);
-	}
-	button.field {
-		padding-block: var(--field-padding-y);
-	}
-	@media (hover: hover) {
-		.field:not(:disabled, :focus, [aria-invalid="true"]):hover {
-			--edge: color-mix(in oklch, var(--input), var(--foreground) 35%);
+		/* Keep anchors stationary while their popup is open. */
+		@media (hover: hover) {
+			&:not(:disabled, [aria-disabled="true"]):hover {
+				background: color-mix(
+					in oklab,
+					var(--foreground),
+					var(--background) 10%
+				);
+				&:not([aria-haspopup]) {
+					--button-lift: 6px;
+				}
+			}
 		}
-	}
-	.field:disabled {
-		color: var(--muted-foreground);
-		cursor: not-allowed;
-	}
-	.field[aria-invalid="true"] {
-		--edge: var(--destructive);
-	}
-	.field:focus,
-	.field:focus-visible {
-		outline: 2px solid var(--ring);
-		outline-offset: 2px;
+		&:not(:disabled, [aria-disabled="true"]):active {
+			background: color-mix(in oklab, var(--foreground), var(--background) 20%);
+			transition-duration: 0.06s;
+			&:not([aria-haspopup]) {
+				--button-lift: 0px;
+			}
+		}
+		/* Reserve the full hover height so moving the face never moves its click target. */
+		&::after {
+			content: "";
+			position: absolute;
+			inset: calc(var(--button-lift) - 6px) 0 calc(0px - var(--button-lift));
+			border-radius: inherit;
+		}
+		&:focus-visible {
+			outline: none;
+		}
+		/* The outline follows the face and shadow. The click target stays still. */
+		&:focus-visible::before {
+			content: "";
+			position: absolute;
+			inset: 0 0 calc(0px - var(--button-lift));
+			border-radius: inherit;
+			pointer-events: none;
+			outline: 2px solid var(--ring);
+			outline-offset: 2px;
+		}
 	}
 
 	/* An untickable row reserves the same box as a real checkbox. */
 	.choice-box {
-		width: var(--choice-size);
-		height: var(--choice-size);
-		margin: 0.125rem;
+		width: 1rem;
+		height: 1rem;
 	}
-	.tick {
-		--edge: var(--input);
-		border-radius: 9999px;
-		background: var(--well);
-		color: var(--primary-foreground);
-		box-shadow: inset 0 0 0 1px var(--edge);
-		transition:
-			background-color 0.15s,
-			box-shadow 0.12s;
-	}
-	@media (hover: hover) {
-		.tick:not(:disabled):hover {
-			--edge: color-mix(in oklch, var(--input), var(--foreground) 35%);
-		}
-	}
-	.tick[data-state="checked"],
-	.tick[data-state="indeterminate"] {
-		background: var(--primary);
-		box-shadow: none;
-	}
-	.tick[data-state="checked"]:not(:disabled):active {
-		background: color-mix(in oklch, var(--primary), black 15%);
-	}
-	/* A switch is the same hollow, longer, with a knob lying in it; on, it fills and the knob crosses. */
-	.tick > [data-slot="switch-thumb"] {
-		background: var(--muted-foreground);
-		transition:
-			translate 0.15s,
-			background-color 0.15s;
-	}
-	.tick[data-state="checked"] > [data-slot="switch-thumb"] {
-		background: var(--primary-foreground);
-	}
-	/* Disabled, a tick box greys what fills it instead of fading whole, as a disabled button does. */
-	.tick:is(:disabled, [data-disabled]) {
-		color: var(--muted-foreground);
-		cursor: not-allowed;
-	}
-	.tick:is(:disabled, [data-disabled]):is(
-		[data-state="checked"],
-		[data-state="indeterminate"]
-	) {
-		background: color-mix(in oklch, var(--secondary), var(--foreground) 22%);
-	}
-	.tick:is(:disabled, [data-disabled]) > [data-slot="switch-thumb"] {
-		background: var(--muted-foreground);
-	}
-
-	/* The option fills the space inside the switcher's inset. */
-	.groove {
-		height: var(--control-height);
-		padding: var(--groove-inset);
-		background: var(--secondary);
-		border-radius: 10px;
-	}
-	.groove-option {
-		height: 100%;
-		min-width: var(--control-height);
-		padding-inline: 11px;
-		border-radius: calc(10px - var(--groove-inset));
-		color: var(--muted-foreground);
-	}
-	@media (hover: hover) {
-		.groove-option:not(:disabled, [data-state="on"]):hover {
-			color: var(--foreground);
-			background: color-mix(in oklch, var(--foreground) 6%, transparent);
-		}
-	}
-	.groove-option[data-state="on"] {
-		background: var(--card);
-		color: var(--foreground);
-		box-shadow:
-			0 1px 2px #0001,
-			0 0 0 1px #00000008;
-	}
-	.dark .groove[data-variant="fill"] .groove-option[data-state="on"] {
-		background: color-mix(in oklab, var(--foreground) 22%, var(--background));
-		box-shadow: inset 0 0 0 1px #ffffff1a;
-	}
-	.groove[data-variant="underline"] {
-		padding: 0;
-		border-radius: var(--control-radius);
-		background: transparent;
-		box-shadow: inset 0 -1px var(--border);
-	}
-	.groove[data-variant="underline"] .groove-option {
-		padding-inline: var(--field-padding);
-		border-radius: 0;
-	}
-	.groove[data-variant="underline"] .groove-option[data-state="on"] {
-		background: transparent;
-		box-shadow: inset 0 -3px var(--primary);
-	}
-	.groove-option:focus-visible {
-		outline: 2px solid var(--ring);
-		outline-offset: -2px;
-	}
-	.groove-option:disabled {
-		cursor: not-allowed;
-	}
-
 	/* A label over a group of rows: small, bold and grey, in sentence case, in every app. */
 	.group-label {
 		font-size: 12px;
@@ -514,11 +266,14 @@
 	/* A row's button holds lines of words, so its corner is the one of things that hold other things. */
 	.row-button {
 		align-self: stretch;
-		padding-block: var(--control-inset);
+		padding-block: var(--row-inset);
 		border-radius: var(--radius);
 	}
-	.list[data-variant="menu"] > .row > .row-button {
-		padding-block: var(--nav-padding-y);
+	/* The smaller text and its target change together. Scope this to the row and
+	   heading so unrelated controls outside the list keep the ordinary target. */
+	.list:is([data-variant="menu"], [data-variant="table"])
+		> :is(.row, .list-label) {
+		--row-height: 2.25rem;
 	}
 	.row > .row-button,
 	.row > .row-button:is(:hover, :active) {
@@ -603,12 +358,10 @@
 		z-index: 1;
 	}
 	/* Reserve the full hit area, even when a narrow table pins the control to the first line. */
-	.row-start:has(.tick),
-	.list-header-start:has(.tick) {
-		min-height: calc(var(--choice-size) + 2 * var(--choice-extension));
-	}
+	.row-start:has([data-slot="checkbox"]),
+	.list-header-start:has([data-slot="checkbox"]),
 	.list-end:has(> *) {
-		min-height: var(--list-action-size);
+		min-height: var(--row-height);
 	}
 	/* Row and heading actions share the same column. */
 	.list-end {
@@ -616,13 +369,14 @@
 		display: flex;
 		align-items: center;
 		justify-content: flex-end;
-		min-width: var(--list-action-size);
-		padding-inline-end: var(--list-action-extension);
+		min-width: var(--row-height);
+		padding-inline-end: calc((var(--row-height) - 2.25rem) / 2);
 	}
-	.list-end > .icon-button.flat::after {
-		content: "";
-		position: absolute;
-		inset: calc(-1 * var(--list-action-extension));
+	/* Headings offer a group action. Row actions keep their usual emphasis. */
+	.list-label
+		> .list-end
+		> :is(button, a):not(:hover, :focus, :disabled, [aria-disabled="true"]) {
+		color: color-mix(in srgb, var(--muted-foreground) 60%, transparent);
 	}
 	/* A conditional action can render nothing. Only actual row or heading actions
 	   reserve a column. Its width already includes the extra click area. */
@@ -631,7 +385,7 @@
 	}
 	.list:not([data-variant="grouped"]):has(> li > .list-end > *)
 		> .row:not(:has(> .row-end > *)) {
-		padding-inline-end: var(--list-action-size);
+		padding-inline-end: var(--row-height);
 	}
 	.row-press {
 		grid-template-columns: minmax(0, 1fr) auto;
@@ -709,10 +463,6 @@
 		display: grid;
 		grid-template-columns: subgrid;
 	}
-	/* Empty checkboxes need a visible well against the raised section in dark mode. */
-	.dark .list[data-variant="grouped"] > .row {
-		--well: color-mix(in srgb, var(--card), white 8%);
-	}
 	.list[data-variant="grouped"] > .row > .row-button {
 		grid-column: 2;
 	}
@@ -756,7 +506,7 @@
 		z-index: 10;
 		background: var(--background);
 		padding-top: 0;
-		border-bottom: 1px solid var(--border);
+		box-shadow: inset 0 -1px var(--border);
 	}
 	.list[data-variant="table"] > .list-label > .group-label {
 		font-size: var(--text-sm);
@@ -768,10 +518,9 @@
 	}
 	.list[data-variant="table"] > .row {
 		border-radius: 0;
-		border-bottom: 1px solid var(--border);
+		box-shadow: inset 0 -1px var(--border);
 	}
 	.list[data-variant="table"] .row-press {
-		padding-block: min(var(--control-inset), var(--nav-padding-y), 0.375rem);
 		grid-template-columns: minmax(0, var(--list-title, 11rem)) minmax(0, 1fr) auto;
 		grid-template-areas: "title detail corner";
 	}
@@ -801,7 +550,7 @@
 		}
 		.list[data-narrow="wrap"] > .row > :is(.row-start, .row-end) {
 			align-self: flex-start;
-			height: var(--list-icon-size);
+			height: var(--row-height);
 		}
 	}
 
@@ -826,32 +575,6 @@
 		display: flex;
 		justify-content: center;
 		padding-block: 8px;
-	}
-
-	/* Who it is from: a disc with a picture, or a letter on a colour that is always the same for that name. */
-	.avatar {
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: 40px;
-		height: 40px;
-		overflow: hidden;
-		border-radius: 9999px;
-		font-size: 1rem;
-		font-weight: 700;
-		line-height: 1;
-		background: oklch(0.84 0.09 var(--avatar-hue, 260));
-		color: oklch(0.28 0.06 var(--avatar-hue, 260));
-	}
-	.avatar[data-small] {
-		width: 24px;
-		height: 24px;
-		font-size: 0.75rem;
-	}
-	.avatar > img {
-		width: 100%;
-		height: 100%;
-		object-fit: cover;
 	}
 
 	/* A chip: a pill you press, 32 high: a prepared reply above a reply box. It is a flat tinted button, so
@@ -1198,7 +921,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--control-gap);
-		min-height: calc(var(--control-height) + 2 * var(--head-padding-y));
+		min-height: calc(2.25rem + 2 * var(--head-padding-y));
 		padding-block: calc(var(--head-padding-y) + env(safe-area-inset-top))
 			var(--head-padding-y);
 		border-bottom: 1px solid var(--border);
@@ -1220,15 +943,16 @@
 		align-items: center;
 		gap: var(--control-gap);
 		min-width: 0;
-		min-height: var(--control-height);
+		min-height: 2.25rem;
 	}
 	/* Back or the menu button hangs its padding outside the strip's edge, so its icon lines up with the text below. */
 	.head-row > [data-slot="button"]:first-child {
-		margin-inline-start: calc((1rem - var(--control-height)) / 2);
+		margin-inline-start: calc((1rem - 2.25rem) / 2);
 	}
 	.head-back {
 		flex: none;
-		margin-inline-start: calc((1rem - var(--control-height)) / 2);
+		/* Stock text button padding and border. */
+		margin-inline-start: calc(-0.625rem - 1px);
 	}
 	.head-heading {
 		flex: 1;
@@ -1297,12 +1021,12 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--control-gap);
-		padding: var(--bar-padding-y)
+		padding: var(--row-padding)
 			max(var(--toolbar-padding), calc((100% - 720px) / 2));
 		/* What sits under the bar and already keeps clear of the home indicator, such as a phone's tab bar,
 		   sets --safe-bottom to 0px for what it holds, so the room is not kept twice. */
 		padding-bottom: max(
-			var(--bar-padding-y),
+			var(--row-padding),
 			var(--safe-bottom, env(safe-area-inset-bottom))
 		);
 		border-top: 1px solid var(--border);
@@ -1406,7 +1130,7 @@
 			width: 100%;
 			border-inline-end: 0;
 		}
-		.panes > .resizable-handle,
+		.panes > [data-slot="resizable-handle"],
 		.panes[data-open] > .panes-side,
 		.panes:not([data-open]) > .panes-main {
 			display: none;
@@ -1417,68 +1141,6 @@
 		.panes-main :is(.page-back, .head-back) {
 			display: none;
 		}
-	}
-
-	/* Resizable: shadcn-svelte's parts on PaneForge. The handle is the 1px line between two panes, 12px wide to
-	   press (24px to a finger), in the app's colour while hovered, focused or dragged. */
-	.resizable-handle {
-		--resizable-hit: 12px;
-		position: relative;
-		z-index: 2;
-		flex: none;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 1px;
-		background: var(--border);
-		outline: none;
-	}
-	.resizable-handle::after {
-		content: "";
-		position: absolute;
-		inset-block: 0;
-		inset-inline: calc(var(--resizable-hit) / -2);
-	}
-	@media (pointer: coarse) {
-		.resizable-handle {
-			--resizable-hit: 24px;
-		}
-	}
-	.resizable-handle-grip {
-		z-index: 1;
-		flex: none;
-		width: 4px;
-		height: 36px;
-		border-radius: 4px;
-		background: color-mix(in oklab, var(--foreground) 32%, var(--background));
-	}
-	.resizable-handle:is(:focus-visible, [data-active]) {
-		background: var(--primary);
-		box-shadow: 0 0 0 0.5px var(--primary);
-	}
-	.resizable-handle:is(:focus-visible, [data-active]) > .resizable-handle-grip {
-		background: var(--primary);
-	}
-	@media (hover: hover) {
-		.resizable-handle:hover {
-			background: var(--primary);
-			box-shadow: 0 0 0 0.5px var(--primary);
-		}
-		.resizable-handle:hover > .resizable-handle-grip {
-			background: var(--primary);
-		}
-	}
-	.resizable-handle[data-direction="vertical"] {
-		width: auto;
-		height: 1px;
-	}
-	.resizable-handle[data-direction="vertical"]::after {
-		inset-inline: 0;
-		inset-block: calc(var(--resizable-hit) / -2);
-	}
-	.resizable-handle[data-direction="vertical"] > .resizable-handle-grip {
-		width: 36px;
-		height: 4px;
 	}
 
 	/* A Sidebar: the level above a screen, beside whatever the screen is. A column when the Sidebar itself is
@@ -1502,33 +1164,16 @@
 	/* Only what it holds scrolls; the foot stays. */
 	.sidebar-nav {
 		flex: none;
-		display: flex;
-		flex-direction: column;
-		width: var(--sidebar-width, 13.5rem);
+		width: var(--sidebar-width, 16rem);
 		min-height: 0;
-		padding: var(--sidebar-padding-y) var(--sidebar-padding);
-		border-inline-end: 1px solid var(--border);
-	}
-	.sidebar-scroll {
-		flex: 1;
-		display: flex;
-		flex-direction: column;
-		min-height: 0;
-		margin-inline: calc(-1 * var(--sidebar-padding));
-		padding-inline: var(--sidebar-padding);
-		overflow-y: auto;
-		overscroll-behavior: contain;
-	}
-	.sidebar-foot {
-		flex: none;
-		padding-top: var(--bar-padding-y);
+		border-inline-end: 1px solid var(--sidebar-border);
 	}
 	/* The sheet slides in from the left over the whole window. It is the dialog's whole box, and keeps clear
 	   of the notch, the home indicator and, with the phone sideways, the left inset. */
 	.sidebar-sheet {
 		position: fixed;
 		inset: 0 auto 0 0;
-		width: min(20rem, 85vw);
+		width: min(18rem, 85vw);
 		max-width: none;
 		height: 100dvh;
 		max-height: none;
@@ -1551,10 +1196,8 @@
 		width: 100%;
 		height: 100%;
 		border-inline-end: 0;
-		padding: calc(var(--sidebar-padding-y) + env(safe-area-inset-top))
-			var(--sidebar-padding)
-			max(var(--sidebar-padding-y), env(safe-area-inset-bottom))
-			calc(var(--sidebar-padding) + env(safe-area-inset-left));
+		padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom)
+			env(safe-area-inset-left);
 	}
 	@media (prefers-reduced-motion: no-preference) {
 		.sidebar-sheet {
@@ -1567,55 +1210,73 @@
 		}
 	}
 
-	/* A modal dialog centered near the top of the window, keeping clear of phone safe areas. */
+	[data-slot="radio-group"] > label {
+		display: flex;
+		cursor: pointer;
+		align-items: center;
+		gap: var(--control-gap);
+		min-height: var(--row-height);
+		padding-block: var(--row-inset);
+		overflow-wrap: anywhere;
+	}
+	[data-slot="radio-group-item"] {
+		flex: none;
+	}
+
+	/* Use the visible viewport when a software keyboard pans or resizes the page. */
 	.dialog {
-		position: fixed;
-		inset: 0;
-		width: min(38rem, calc(100vw - 24px));
-		max-width: none;
-		/* The keyboard can reduce the visible window without changing dvh. */
 		--room: min(100dvh, var(--dialog-viewport, 100dvh));
-		--above: calc(
-			env(safe-area-inset-top) +
-			clamp(12px, (var(--room) - 24rem) * 0.2, 64px)
-		);
-		--below: calc(env(safe-area-inset-bottom) + 12px);
+		--pan: clamp(0px, var(--dialog-offset, 0px), 100dvh - var(--room));
+		position: fixed;
+		inset: calc(var(--pan) + env(safe-area-inset-top)) 0
+			calc(100dvh - var(--room) - var(--pan) + env(safe-area-inset-bottom));
+		margin: auto;
 		height: fit-content;
-		max-height: min(36rem, var(--room) - var(--above) - var(--below));
-		margin: calc(var(--dialog-offset, 0px) + var(--above)) auto auto;
-		padding: 0;
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		color: var(--foreground);
-		background: var(--background);
-		box-shadow: 0 24px 60px oklch(0 0 0 / 0.24);
+		max-height: calc(
+			var(--room) -
+			2rem -
+			env(safe-area-inset-top) -
+			env(safe-area-inset-bottom)
+		);
 		display: flex;
 		flex-direction: column;
 		overflow: hidden;
 		overscroll-behavior: contain;
 	}
+	/* Bits can keep the panel mounted for a frame after dismissal. */
 	.dialog:not([open]) {
 		display: none;
 	}
-	.dialog::backdrop {
-		background: oklch(0 0 0 / 0.5);
+	.dialog:not(:has(> .dialog-body)) {
+		overflow-y: auto;
+	}
+	/* In landscape the keyboard can leave just 100px. Keep search in the
+	   header, but give a focused body field the full height. */
+	.dialog[data-short] {
+		inset-block: var(--pan) calc(100dvh - var(--room) - var(--pan));
+		max-height: var(--room);
+	}
+	.dialog[data-short]:has(
+			> .dialog-body :is(input, textarea, [contenteditable]):focus
+		)
+		> .dialog-top {
+		display: none;
+	}
+	.dialog[data-short] > .dialog-body {
+		scroll-padding: 0;
 	}
 	.dialog-top {
 		flex: none;
 		display: flex;
 		flex-direction: column;
 		gap: 8px;
-		padding: 12px 14px;
-		border-bottom: 1px solid var(--border);
 	}
 	.dialog-body {
-		/* A zero basis collapses auto-height dialogs in WebKit. */
 		flex: 0 1 auto;
 		scroll-padding-block: 8px;
 		min-height: 0;
 		overflow-y: auto;
 		overscroll-behavior: contain;
-		padding: 8px;
 	}
 	/* On iPhone Safari, animating the dialog can send later swipes to the page behind it. */
 	@media (prefers-reduced-motion: no-preference) and (hover: hover) {
@@ -1632,31 +1293,13 @@
 		}
 	}
 
-	/* A search box's clear button in the text colour, not the browser's blue. */
-	.field::-webkit-search-cancel-button {
-		-webkit-appearance: none;
-		width: 14px;
-		height: 14px;
-		cursor: pointer;
-		background: currentColor;
-		mask:
-			url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E")
-			center / contain no-repeat;
-		opacity: 0.6;
-	}
-
-	/* A menu's chosen option is filled like an open row, so a Select and a list of Rows look alike. */
-	[data-slot="select-item"][data-selected] {
-		background: var(--selected);
-	}
-
 	/* Page links keep their native navigation and a persistent current-page mark. */
 	.destinations {
 		border-bottom: 1px solid var(--border);
 	}
 	.destinations a {
 		position: relative;
-		min-height: max(2.75rem, var(--control-height));
+		min-height: 2.75rem;
 		color: var(--muted-foreground);
 		font-weight: 450;
 	}
@@ -1695,7 +1338,7 @@
 		align-items: center;
 		flex-wrap: wrap;
 		gap: 0.5rem 1rem;
-		min-height: 2.75rem;
+		min-height: var(--row-height);
 	}
 	.inline-caption {
 		flex: 1 1 9rem;
@@ -1704,11 +1347,22 @@
 		gap: 0.25rem;
 		overflow-wrap: anywhere;
 	}
+	.inline-control:has(> :is([data-slot="checkbox"], [data-slot="switch"])) {
+		display: grid;
+		place-items: center;
+		min-width: var(--row-height);
+		min-height: var(--row-height);
+	}
 	.inline-control {
 		max-width: 100%;
 		min-width: 0;
 	}
-	.inline-control > .field {
+	.inline-control
+		> :is(
+			[data-slot="select-trigger"],
+			[data-slot="textarea"],
+			[data-slot="input"]
+		) {
 		max-width: 100%;
 	}
 	.inline-field > :last-child:not(.inline-control) {
@@ -1743,92 +1397,33 @@
 		line-height: 1.375rem;
 	}
 	.expandable .expandable-toggle {
-		padding-block: var(--control-inset);
-		min-height: max(2.75rem, var(--control-height));
+		padding-block: 0.5rem;
+		min-height: 2.75rem;
 		border-radius: calc(var(--radius) - 4px);
 	}
 	.expandable-toggle:focus-visible {
 		outline-offset: -4px;
 	}
 
-	/* A section that opens: a bare 40 button whose arrow turns. */
-	/* The summary's 12 of padding, for its hover fill, hangs outside the column, so the arrow and the body
-	   line up with the text above and below. A Disclosure sits inside 12 or more of padding, so the fill
-	   is not clipped there. */
-	.disclosure-summary {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		min-height: var(--control-height);
-		margin-inline: -12px;
-		padding-inline: 12px;
-		font-size: 0.875rem;
-		font-weight: var(--control-weight);
-		list-style: none;
-		cursor: pointer;
-		user-select: none;
-	}
-	.disclosure-summary::-webkit-details-marker {
-		display: none;
-	}
 	.disclosure-arrow {
 		flex: none;
 		width: 16px;
 		height: 16px;
 		transition: transform 0.15s;
 	}
-	.expandable-toggle[aria-expanded="true"] > .disclosure-arrow,
-	.disclosure[open] > .disclosure-summary .disclosure-arrow {
+	.expandable-toggle[aria-expanded="true"] > .disclosure-arrow {
 		transform: rotate(90deg);
 	}
-	.disclosure-body {
-		padding: 4px 0 8px;
-	}
-	/* What it holds stacks 4 apart, without changing how each piece lays itself out. */
-	.disclosure-body > * + * {
-		margin-block-start: 4px;
-	}
-
-	/* A small filled label. Its tones are the app's second colour and the three that mean the same everywhere. */
-	.tag {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		height: 22px;
-		padding: 0 9px;
-		border-radius: 9999px;
-		font-size: 0.75rem;
-		font-weight: 600;
-		white-space: nowrap;
-		background: var(--muted);
-		color: var(--muted-foreground);
-	}
-	.tag[data-tone="second"] {
-		background: color-mix(in oklab, var(--second) 14%, var(--background));
-		color: var(--second);
-	}
-	.tag[data-tone="warning"] {
-		background: color-mix(in oklab, var(--warning) 16%, var(--background));
-		color: var(--foreground);
-	}
-	.tag[data-tone="danger"] {
-		background: color-mix(in oklab, var(--destructive) 14%, var(--background));
-		color: var(--destructive);
-	}
-	.tag[data-tone="success"] {
-		background: color-mix(in oklab, var(--success) 18%, var(--background));
-		color: var(--foreground);
-	}
-
+	/* Accessibility preferences must win over the registry utilities layer. */
 	/* High contrast drops shadows, so every control gets a real edge there. */
 	@media (forced-colors: active) {
-		.key,
-		.flat-tint,
-		.flat-danger,
-		.field,
-		.tick,
-		.groove {
-			border: 2px solid ButtonText;
+		[data-slot="button"],
+		[data-slot="select-trigger"],
+		[data-slot="textarea"],
+		[data-slot="radio-group-item"],
+		[data-slot="switch"],
+		[data-slot="toggle-group"] {
+			border: 2px solid ButtonText !important;
 		}
 		/* Current is a bar down the row's start, so the outline stays the keyboard's place, which is often the
 		   same row; a ticked row's tick box shows it is ticked. Faint is dotted here. */
@@ -1838,69 +1433,190 @@
 			inset-block: 0;
 			inset-inline-start: 0;
 			width: 4px;
-			background: Highlight;
+			background: Highlight !important;
 			forced-color-adjust: none;
 		}
 		/* Fills vanish here, so what is on carries an outline instead. */
-		.flat:is([aria-pressed="true"], [data-state="on"]),
-		.groove-option[data-state="on"] {
+		[data-slot="button"]:is([aria-pressed="true"], [data-state="on"]),
+		[data-slot="toggle-group-item"][data-state="on"] {
 			outline: 2px solid Highlight;
 			outline-offset: -2px;
 		}
-		.tick[data-state="checked"] {
-			background: Highlight;
-			color: HighlightText;
+		:is(
+			[data-slot="switch"],
+			[data-slot="radio-group-item"]
+		)[data-state="checked"] {
+			background: Highlight !important;
+			color: HighlightText !important;
 			forced-color-adjust: none;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.key,
-		.key.raised,
-		.flat,
-		.field,
-		.tick,
-		.tick > [data-slot="switch-thumb"],
-		.groove-option,
+		[data-slot="button"],
+		[data-slot="select-trigger"],
+		[data-slot="textarea"],
+		[data-slot="radio-group-item"],
+		[data-slot="switch"],
+		[data-slot="switch-thumb"],
+		[data-slot="badge"],
+		[data-slot="toggle-group-item"],
 		.reply-box,
 		.disclosure-arrow {
-			transition: none;
+			transition: none !important;
 		}
 		/* Menus, popovers, tooltips and dialogs appear without zooming or sliding. */
 		[data-slot$="-content"],
 		[data-slot$="-overlay"] {
-			animation: none;
+			animation: none !important;
 		}
 	}
 }
 
-/* A toast's action is a tinted button, 36 high and fully round. Sonner styles it outside any layer,
-   so this has to be outside one too, and as specific. */
-[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button] {
-	height: 36px;
-	padding-inline: 12px;
-	border-radius: var(--control-radius);
-	font-weight: var(--control-weight);
-	color: var(--foreground);
-	background: color-mix(in oklch, var(--foreground) 8%, transparent);
-}
-[data-sonner-toaster]
-	[data-sonner-toast][data-styled="true"]
-	[data-button]:focus-visible {
-	box-shadow: none;
-	outline: 2px solid var(--ring);
-	outline-offset: 2px;
-}
-
-.key {
-	--control-weight: 600;
-	--hover-face: color-mix(in oklab, var(--face), var(--ink) 10%);
-	--pressed-face: color-mix(in oklab, var(--face), var(--ink) 20%);
-}
 .row[data-current] .row-title {
 	font-weight: 600;
 }
 
-.reply-actions .key[type="submit"]:disabled {
+.reply-actions [data-variant="raised"][type="submit"]:disabled {
 	background: transparent;
 	box-shadow: none;
+}
+
+/* Rows own hover, press and focus across the whole row. */
+.row > .row-button:is(:hover, :active, :focus-visible) {
+	background: none;
+	box-shadow: none;
+	translate: none;
+}
+[data-slot="button"][aria-pressed="true"]:not(
+	:disabled,
+	[aria-disabled="true"]
+) {
+	background: var(--selected);
+	color: var(--foreground);
+}
+
+/* Only irreversible confirmations replace the destructive wash. */
+[data-slot="alert-dialog-content"] [data-variant="destructive"] {
+	--confirm-face: var(--destructive);
+	background: var(--confirm-face);
+	color: white;
+}
+.dark [data-slot="alert-dialog-content"] [data-variant="destructive"] {
+	--confirm-face: color-mix(in srgb, var(--destructive), black 22%);
+}
+[data-slot="alert-dialog-content"] [data-variant="destructive"]:hover {
+	background: color-mix(in srgb, var(--confirm-face), black 8%);
+}
+[data-slot="alert-dialog-content"] [data-variant="destructive"]:active {
+	background: color-mix(in srgb, var(--confirm-face), black 16%);
+}
+@media (prefers-reduced-motion: reduce) {
+	:is(
+		[data-slot="button"],
+		[data-slot="input"],
+		[data-slot="checkbox"],
+		.icon-button
+	) {
+		transition: none;
+		translate: none;
+	}
+}
+
+/* Extend the press area without changing the stock face. Joined segments
+   share an edge, so extend them only vertically. */
+[data-slot="toggle-group-item"] {
+	position: relative;
+	min-width: var(--row-height);
+}
+:is(
+	[data-slot="checkbox"],
+	[data-slot="switch"],
+	[data-slot="radio-group-item"],
+	[data-slot="toggle-group-item"],
+	:where(.list-end) > .icon-button
+)::after {
+	content: "";
+	position: absolute;
+	inset: 50% auto auto 50%;
+	width: var(--row-height);
+	height: var(--row-height);
+	translate: -50% -50%;
+}
+[data-slot="toggle-group-item"]::after {
+	width: 100%;
+}
+[data-slot="toggle-group"][data-orientation="vertical"]
+	> [data-slot="toggle-group-item"] {
+	min-height: var(--row-height);
+}
+[data-slot="select-item"] {
+	min-height: var(--row-height);
+}
+
+/* System contrast preference applies even when the field has no focus. */
+@media (prefers-contrast: more) and (forced-colors: none) {
+	:is(
+		[data-slot="input"],
+		[data-slot="textarea"],
+		[data-slot="select-trigger"],
+		[data-slot="checkbox"][aria-checked="false"],
+		[data-slot="radio-group-item"][aria-checked="false"],
+		[data-slot="switch"][aria-checked="false"]
+	):not([aria-invalid="true"], :focus-visible) {
+		border-color: var(--foreground);
+	}
+}
+
+@layer components {
+	[data-slot="toggle-group"] {
+		--toggle-height: 2.25rem;
+		&[data-size="sm"] {
+			--toggle-height: 2rem;
+		}
+		&[data-size="lg"] {
+			--toggle-height: 2.5rem;
+		}
+		> [data-slot="toggle-group-item"] {
+			height: var(--toggle-height);
+			@apply rounded-md;
+			&:hover {
+				background: color-mix(in oklab, var(--foreground) 5%, transparent);
+			}
+			&[data-state="on"] {
+				background: var(--muted);
+			}
+		}
+		&[data-variant="inset"] > [data-slot="toggle-group-item"] {
+			height: calc(var(--toggle-height) - 6px);
+			@apply border border-transparent text-muted-foreground hover:text-foreground;
+			&[data-state="on"] {
+				@apply bg-background text-foreground shadow-sm dark:border-input dark:bg-input/30;
+			}
+		}
+		&[data-variant="outline"] > [data-slot="toggle-group-item"] {
+			@apply border border-input shadow-xs;
+		}
+		&[data-variant="outline"][data-spacing="0"]
+			> [data-slot="toggle-group-item"] {
+			@apply shadow-none;
+		}
+		&[data-variant="outline"][data-spacing="0"][data-orientation="horizontal"]
+			> [data-slot="toggle-group-item"] {
+			&:not(:first-child) {
+				@apply rounded-l-none border-l-0;
+			}
+			&:not(:last-child) {
+				@apply rounded-r-none;
+			}
+		}
+		&[data-variant="outline"][data-spacing="0"][data-orientation="vertical"]
+			> [data-slot="toggle-group-item"] {
+			&:not(:first-child) {
+				@apply rounded-t-none border-t-0;
+			}
+			&:not(:last-child) {
+				@apply rounded-b-none;
+			}
+		}
+	}
 }

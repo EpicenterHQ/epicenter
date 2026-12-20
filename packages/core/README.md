@@ -1017,12 +1017,12 @@ a rule here in the same pull request as the code.
   be used before its first build. Quick Open and Actions use the same
   matching rules. Key the page by its address and open the picker in a
   separate dialog so searching cannot replace a draft.
-- **The home browser uses Product.** The shared sidebar, lists, dialog and
-  form controls get their spacing and states from `@epicenter/ui/product.css`.
+- **The home browser uses the shared theme.** The shared sidebar, lists, dialog and
+  form controls get their spacing and states from `@epicenter/ui/theme.css`.
   Only collection names go into browser storage for favorites. Each tab
   keeps its own directory filters in memory.
   Rebuild the bundled browser with the same UI as the home. The home stylesheet
-  owns the navy palette. Product adds compact density to shared controls.
+  owns the navy palette.
 - **Core ships the default UI under `/apps/home.ui/`.** A dot rules out
   collisions with app names. Only the package supplies its scripts. Its
   catalog, folder and collection responses stay sandboxed. Collection

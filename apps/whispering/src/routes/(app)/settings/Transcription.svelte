@@ -4,7 +4,7 @@
 	one transcribes. The language dictated in applies to either.
 -->
 <script lang="ts">
-	import { Select } from '@epicenter/ui';
+	import { SimpleSelect } from '@epicenter/ui';
 	import { toastOnError } from '#lib/feedback.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { runMutation } from 'wellcrafted/query';
@@ -49,7 +49,7 @@
 			: 'OpenAI, Groq, or a server of your own. Each recording is sent to it.'}
 		for="provider"
 	>
-		<Select
+		<SimpleSelect
 			id="provider"
 			label="Transcribe with"
 			options={PROVIDERS}
@@ -65,7 +65,7 @@
 		description="Detecting it suits switching between languages, and can guess wrong on a recording of a few words. Parakeet always detects it."
 		for="language"
 	>
-		<Select
+		<SimpleSelect
 			id="language"
 			label="I dictate in"
 			options={LANGUAGE_OPTIONS}

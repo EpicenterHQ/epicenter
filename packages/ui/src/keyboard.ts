@@ -557,6 +557,24 @@ function scrollPage(
 	return false;
 }
 
+// Safari can leave focus on the page when a button opens a controlled dialog.
+// Remember only this click, including when the click mounts the dialog itself.
+let clickedButton: HTMLButtonElement | undefined;
+function rememberClick(event: MouseEvent) {
+	if (!(event.target instanceof Element)) return;
+	clickedButton = event.target.closest('button') ?? undefined;
+	if (clickedButton)
+		setTimeout(() => {
+			clickedButton = undefined;
+		}, 0);
+}
+
+/** Give Bits UI a return target before its focus scope mounts. */
+export function focusDialogOpener() {
+	if (document.activeElement === document.body)
+		clickedButton?.focus({ preventScroll: true });
+}
+
 export function createKeyboard(
 	options: { getDocument?: () => Document | null } = {},
 ): Keyboard & { listen(): () => void } {
@@ -887,6 +905,7 @@ export function createKeyboard(
 		const onClick = (event: MouseEvent) => blurClickedButton(event, targetDoc);
 		win.addEventListener('keydown', handleCapture, true);
 		win.addEventListener('keydown', handleBubble, false);
+		win.addEventListener('click', rememberClick, true);
 		win.addEventListener('click', onClick, false);
 		win.addEventListener('pointerdown', cancelChord, true);
 		win.addEventListener('blur', cancelChord);
@@ -894,6 +913,7 @@ export function createKeyboard(
 		detachListeners = () => {
 			win.removeEventListener('keydown', handleCapture, true);
 			win.removeEventListener('keydown', handleBubble, false);
+			win.removeEventListener('click', rememberClick, true);
 			win.removeEventListener('click', onClick, false);
 			win.removeEventListener('pointerdown', cancelChord, true);
 			win.removeEventListener('blur', cancelChord);

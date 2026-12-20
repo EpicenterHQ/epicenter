@@ -259,7 +259,8 @@ describe('keyboard', () => {
 		const unmount = keyboard.listen();
 		const unregister = keyboard.register({ x: () => {} });
 		expect(keys.size).toBe(2);
-		expect(clicks.size).toBe(1);
+		// Capture remembers a possible dialog opener. Bubble blurs ordinary buttons.
+		expect(clicks.size).toBe(2);
 		unregister();
 		// A screen without bindings still blurs a button on pointer click.
 		for (const click of clicks)

@@ -68,7 +68,7 @@ for (const [mode, selector] of [
 		const block = css.split(`${selector} {`)[1]?.split('}')[0];
 		if (!block) throw new Error(`Missing ${mode} palette`);
 		const recipes = [
-			...block.matchAll(/--([\w-]+):\s*oklch\(([\s\S]+?)\);/g),
+			...block.matchAll(/--generated-([\w-]+):\s*oklch\(([\s\S]+?)\);/g),
 		].map((match) => {
 			const [, role, recipe] = match;
 			if (!role || !recipe) throw new Error(`Invalid recipe: ${match[0]}`);
@@ -119,51 +119,41 @@ const controls = readFileSync(
 	new URL('./controls.css', import.meta.url),
 	'utf8',
 );
-const product = readFileSync(new URL('./product.css', import.meta.url), 'utf8');
 
-test('compact density inherits shared interaction and palette rules', () => {
-	const entry = readFileSync(new URL('./product.css', import.meta.url), 'utf8');
-	expect(entry).toContain('@import "./theme.css"');
-	expect(product).not.toMatch(
-		/--(?:background|input|border|selected|key-step|primary|card|ring):/,
-	);
-	expect(product).not.toMatch(/\.dark|\.key|\.row/);
-	expect(product).toContain('--control-height: 2.25rem');
-	expect(product).toContain('--field-size: var(--text-sm)');
-	expect(product).toContain('--control-radius: 10px');
-});
-
-test('Product small corners retain 8px at the default 16px root size', () => {
-	expect(product).toContain('--radius: 0.75rem');
-	expect(product).toMatch(
-		/@theme inline\s*\{[^}]*--radius-sm: calc\(var\(--radius\) - 4px\)/,
-	);
-});
-
-test('Select puts the selection fill on the item that Bits UI marks selected', () => {
-	const select = readFileSync(
-		new URL('./Select.svelte', import.meta.url),
+test('Select distinguishes keyboard highlight from the checked option', () => {
+	const item = readFileSync(
+		new URL('./SelectItem.svelte', import.meta.url),
 		'utf8',
 	);
-	expect(select).toMatch(/<Select\.Item\s[^>]*data-slot="select-item"/);
-	expect(controls).toMatch(
-		/\[data-slot="select-item"\]\[data-selected\]\s*\{\s*background: var\(--selected\)/,
+	const content = readFileSync(
+		new URL('./SelectContent.svelte', import.meta.url),
+		'utf8',
 	);
+	expect(item).toContain('data-highlighted:bg-accent');
+	expect(content).not.toContain('bg-popover/');
+	expect(item).toContain('{#if state.selected}<CheckIcon');
+	expect(controls).not.toContain('[data-slot="select-item"][data-selected]');
 });
 
 test('default theme reserves lift for explicit raised controls', () => {
-	expect(controls).not.toMatch(/--(?:key-step|press-depth|press-space|dip)\b/);
-	expect(controls).toMatch(/\.key\.raised\s*\{[^}]*--button-lift: 4px/);
+	expect(controls).not.toMatch(
+		/--(?:key-step|press-depth|press-space|dip|control-weight)\b/,
+	);
+	expect(controls).toMatch(
+		/\[data-variant="raised"\]\s*\{[^}]*--button-lift: 4px/,
+	);
 	expect(controls).not.toMatch(
 		/--(?:groove-shadow|hollow-edge|control-edge|control-border|field-filled-shadow-shape)/,
 	);
 });
 
-test('fields keep one even edge across surfaces and states', () => {
-	expect(controls).toMatch(
-		/\.field\s*\{[^}]*border: 1px solid var\(--edge\);[^}]*background: transparent;/,
-	);
-	expect(controls).toMatch(
-		/\.dark \.field\s*\{[^}]*background: rgb\(255 255 255 \/ 4.5%\)/,
-	);
+test('stock fields share input edges and visible focus rings', () => {
+	for (const name of ['Input', 'Textarea', 'SelectTrigger']) {
+		const source = readFileSync(
+			new URL(`./${name}.svelte`, import.meta.url),
+			'utf8',
+		);
+		expect(source).toContain('border-input');
+		expect(source).toContain('focus-visible:ring-3');
+	}
 });
