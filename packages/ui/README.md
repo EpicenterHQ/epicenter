@@ -24,7 +24,7 @@ file that runs it. The gallery builds from the public package and
 | `ToggleGroup` | Choose a view or toggle independent options. Use `Root` with `type="single"` or `type="multiple"` and an `Item` for each value. |
 | `Tabs` | Show one panel at a time. Inside `Root`, put each `Trigger` in a labelled `List` and pair it with a `Content` of the same value. |
 | `ButtonGroup` | Join related actions, such as Previous and Next, inside a labelled `Root`. Optional `Text` and `Separator` label and divide the actions. |
-| `Input`, `Textarea`, `Select` | Things you fill. Input uses the stock field classes and accepts file binding. `Select` is one tag: `<Select label="Model" options={…} bind:value />`, its trigger showing the chosen option's label |
+| `Input`, `Textarea`, `SimpleSelect`, `Select` | Things you fill. Input accepts file binding. Use `SimpleSelect` for a list of labels. For richer rows compose `Select.Root`, `Trigger`, `Value`, `Content` and `Item`. |
 | `index.ts` | The whole of what an app may use, imported as `import { Button, Field, Input } from '@epicenter/ui'`. Import compound parts such as `Tabs` as a namespace from the package too |
 | `Checkbox`, `RadioGroup`, `Switch` | Put each `RadioGroup.Item` in a label inside `RadioGroup.Root`. Bind the value on Root and use `class="flex flex-wrap"` for a row. Field supplies the group name and hint. |
 | `ListHeader` | Tools above a List. Put a checkbox in the optional `start` snippet and search or actions in the body. Use it alone or as the contents of `Head`’s `under` snippet. |
@@ -50,7 +50,7 @@ file that runs it. The gallery builds from the public package and
 | `ConfirmDialog`, `confirm` | Asking first, only where there is no Undo, such as files deleted from disk: `ConfirmDialog`, which an app mounts once, and `await confirm({ title, description, confirm: 'Delete' })`, true once the focused confirm button is pressed |
 | `Popover` | `Root` owns open state. `Trigger` defaults to a ghost Button. Its `child({ props })` snippet can supply a Row or IconButton. Put alignment, side and panel classes on `Content`. In a native modal, use `portalProps={{ disabled: true }}` on Content to keep the panel inside the modal. |
 | `Dialog` | Bind `open` or put a `Trigger` inside `Root`. Name the native `Content` with a `Title` or `aria-label`. Pair a pinned `Header` with a scrolling `Body` for search and long forms. `Close` dismisses the dialog. |
-| `Field`, `field-context.ts` | A label over a control: `<Field label="Name" hint="…" error={errors.name}><Input name="name" /></Field>`. The `Input`, `Textarea` or `RadioGroup` inside, at any depth, takes its id, `aria-invalid` and `aria-describedby` from the field, so a call site writes no ids. A group of fields is a `div` with a gap |
+| `Field`, `field-context.ts` | A label over a control: `<Field label="Name" hint="…" error={errors.name}><Input name="name" /></Field>`. The `Input`, `Textarea`, `Select.Trigger`, `SimpleSelect` or `RadioGroup` inside, at any depth, takes its id, `aria-invalid` and `aria-describedby` from the field, so a call site writes no ids. A group of fields is a `div` with a gap |
 | `utils.ts` | `cn`, which joins class names so a call site's class replaces a part's own for the same property |
 
 ## Using it from an app
@@ -70,10 +70,10 @@ A screen imports every part from one place:
 
 ```svelte
 <script lang="ts">
-	import { Field, Input, Select, State } from '@epicenter/ui';
+	import { Field, Input, SimpleSelect, State } from '@epicenter/ui';
 </script>
 
-<Select label="Model" options={models} bind:value={model} />
+<SimpleSelect label="Model" options={models} bind:value={model} />
 <Field label="From" error={errors.from}><Input name="from" /></Field>
 ```
 
@@ -223,7 +223,7 @@ package under the [release rules](../core/README.md#releases).
   - `confirm()` returns a boolean and manages initial and returning focus.
   - Dialog pins its Header, scopes shortcuts and follows the phone keyboard.
   - Field wires labels, hints and errors, including for Checkbox.
-  - Select accepts options, including real empty-string choices. RadioGroup accepts labelled items.
+  - SimpleSelect accepts options, including real empty-string choices. RadioGroup accepts labelled items.
   - Popover keeps inline mounting and viewport bounds.
   - Wider choice, list and resizer targets make pointer and touch use easier.
   - Toaster keeps Undo and avoids covering the composer or phone keyboard.
@@ -354,6 +354,17 @@ package under the [release rules](../core/README.md#releases).
   constraints stable so saved widths survive resizing. PaneForge owns keyboard resizing, drag
   and separator ARIA. Keep the grip 1px with 12px pointer and 24px touch targets. Scroll
   inside each pane.
+
+- **Use SimpleSelect for label and value pairs.** It builds the same Select parts,
+  including the field name and keyboard scope. It preserves an empty string as a
+  real choice when an option matches, as in Whispering’s system microphone.
+  Compose `Select.Root` when a trigger needs a different layout from the list or
+  choices need groups. Pass `items` to Root for closed keyboard search and
+  `Select.Value`. Give rich items a plain `label` for search.
+
+- **Synchronize native dismissal immediately.** Escape restores focus before
+  the queued close event. Update state on cancel or explicit dismissal, and
+  ignore a late close if the dialog or mobile sidebar has reopened.
 
 - **Compose Dialog, Popover and RadioGroup at the call site.** Keep the trigger,
   panel and choices next to their data. A project can show its own path without

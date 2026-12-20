@@ -12,7 +12,7 @@
 	microphone, so switching takes one click and never a trip to Settings.
 -->
 <script lang="ts">
-	import { Select } from '@epicenter/ui';
+	import { SimpleSelect } from '@epicenter/ui';
 	import { toastOnError } from '#lib/feedback.ts';
 	import MicIcon from '@lucide/svelte/icons/mic';
 	import type { Input } from '@epicenter/recorder/native';
@@ -59,7 +59,7 @@
 	}
 </script>
 
-<Select
+<SimpleSelect
 	{id}
 	label="Microphone"
 	{options}

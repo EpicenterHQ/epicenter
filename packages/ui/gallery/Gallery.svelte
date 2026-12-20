@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { type Component } from 'svelte';
-	import { Button, IconButton, Input, Select, route } from '@epicenter/ui';
+	import { Button, IconButton, Input, SimpleSelect, route } from '@epicenter/ui';
 	import Moon from '@lucide/svelte/icons/moon';
 	import Sun from '@lucide/svelte/icons/sun';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
@@ -99,7 +99,7 @@
 		</p>
 	</nav>
 	<div class="md:hidden">
-		<Select
+		<SimpleSelect
 			label="Examples"
 			class="w-full"
 			options={examples.map(({ name }) => ({ label: name, value: name }))}

@@ -33,6 +33,10 @@ are listed first, under **Changes you must make**. Each version is tagged
 
 ### Changes you must make
 
+- Rename the one-tag `Select` to `SimpleSelect` with the same options and binding.
+  For custom rows use `Select.Root`, `Select.Trigger`, `Select.Value`,
+  `Select.Content` and `Select.Item`. The mobile Sidebar now ignores a queued
+  close after an immediate reopen.
 - Move `Dialog` bindings and shortcuts to `Dialog.Root`. Wrap the panel in
   `Dialog.Content` and use `Dialog.Title` or an accessible label. Replace the
   top snippet with `Dialog.Header` followed by `Dialog.Body`.

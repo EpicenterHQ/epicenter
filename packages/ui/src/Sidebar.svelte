@@ -47,7 +47,7 @@
 		get showing() { return showing && column === false; },
 		toggle() {
 			if (!dialog) return;
-			if (dialog.open) { dialog.close(); return; }
+			if (dialog.open) { dismiss(); return; }
 			dialog.showModal();
 			showing = true;
 			// The dialog focuses its first Tab stop; the place you are in is the better start.
@@ -55,11 +55,17 @@
 		},
 	});
 
+	function dismiss() {
+		showing = false;
+		dialog?.close();
+	}
+
 	// A place was picked. Closing alone would put focus back on the button.
 	async function close() {
 		if (!dialog?.open) return;
-		dialog.close();
+		dismiss();
 		await tick();
+		if (dialog?.open) return;
 		const region = beside;
 		if (!region) return;
 		region.focus();
@@ -95,7 +101,11 @@
 	{:else if column === false}
 		<!-- The sheet is the dialog's whole box, so a tap beside it lands on the backdrop and goes no further. -->
 		<dialog bind:this={dialog} class="sidebar-sheet" aria-label={label}
-			onclose={() => { showing = false; }}
+			oncancel={event => { if (!event.defaultPrevented) showing = false; }}
+			onclose={event => {
+				// The queued close can arrive after a new sheet has opened.
+				if (event.currentTarget === dialog && !dialog.open) showing = false;
+			}}
 			onmousedown={(event) => {
 				// A press on the dark part would move focus to the page before the click closes the sheet, and the
 				// dialog gives focus back to the button only while it still holds it.
@@ -104,7 +114,7 @@
 			onclick={(event) => {
 				const box = event.currentTarget.getBoundingClientRect();
 				const outside = event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
-				if (event.target === event.currentTarget && outside) event.currentTarget.close();
+				if (event.target === event.currentTarget && outside) dismiss();
 				else if (isPlainClick(event) && event.target instanceof Element && event.target.closest('a[href]')) void close();
 			}}>
 			<KeyboardScope active={showing}>{@render content()}</KeyboardScope>

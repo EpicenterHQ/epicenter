@@ -6,7 +6,7 @@
 	opens in the file manager.
 -->
 <script lang="ts">
-	import { Button, Select, confirm } from '@epicenter/ui';
+	import { Button, SimpleSelect, confirm } from '@epicenter/ui';
 	import { toastOnError } from '#lib/feedback.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
@@ -95,7 +95,7 @@
 			: 'Whispering deletes older audio and transcripts now and on launch.'}
 		for="keep"
 	>
-		<Select
+		<SimpleSelect
 			id="keep"
 			label="Keep recordings"
 			options={keepOptions}

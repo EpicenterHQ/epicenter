@@ -121,14 +121,11 @@ const controls = readFileSync(
 );
 
 test('Select distinguishes keyboard highlight from the checked option', () => {
-	const select = readFileSync(
-		new URL('./Select.svelte', import.meta.url),
-		'utf8',
-	);
-	expect(select).toContain('data-highlighted:bg-accent');
-	expect(select).toContain('data-placeholder={chosen ? undefined');
-	expect(select).not.toContain('bg-popover/');
-	expect(select).toContain('{#if selected}<CheckIcon');
+	const item = readFileSync(new URL('./SelectItem.svelte', import.meta.url), 'utf8');
+	const content = readFileSync(new URL('./SelectContent.svelte', import.meta.url), 'utf8');
+	expect(item).toContain('data-highlighted:bg-accent');
+	expect(content).not.toContain('bg-popover/');
+	expect(item).toContain('{#if state.selected}<CheckIcon');
 	expect(controls).not.toContain('[data-slot="select-item"][data-selected]');
 });
 
@@ -145,7 +142,7 @@ test('default theme reserves lift for explicit raised controls', () => {
 });
 
 test('stock fields share input edges and visible focus rings', () => {
-	for (const name of ['Input', 'Textarea', 'Select']) {
+	for (const name of ['Input', 'Textarea', 'SelectTrigger']) {
 		const source = readFileSync(
 			new URL(`./${name}.svelte`, import.meta.url),
 			'utf8',

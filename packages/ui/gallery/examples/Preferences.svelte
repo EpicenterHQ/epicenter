@@ -1,12 +1,16 @@
 <script lang="ts">
-	import { Button, Checkbox, Disclosure, Field, RadioGroup, Select, Switch } from '@epicenter/ui';
+	import { Button, Checkbox, Disclosure, Field, RadioGroup, Select, SimpleSelect, Switch } from '@epicenter/ui';
 	const schedules = [
 		{ value: '', label: 'System default' },
 		{ value: 'fri', label: 'Fridays' },
 		{ value: 'off', label: 'Never' },
 	];
+	const zones = [
+		{ value: 'local', label: 'Local', detail: 'Follow this device' },
+		{ value: 'utc', label: 'UTC', detail: 'Fixed time' },
+	];
 	const formats = ['Summary', 'Full text'];
-	const defaults = { schedule: '', urgent: true, replies: false, format: 'Summary' };
+	const defaults = { schedule: '', zone: 'local', urgent: true, replies: false, format: 'Summary' };
 	let saved = $state({ ...defaults });
 	let draft = $state({ ...defaults });
 	const dirty = $derived(
@@ -16,7 +20,19 @@
 
 <div class="grid gap-5">
 	<Field label="Weekly digest" layout="inline">
-		<Select options={schedules} bind:value={draft.schedule} />
+		<SimpleSelect options={schedules} bind:value={draft.schedule} />
+	</Field>
+	<Field label="Time zone" layout="inline">
+		<Select.Root type="single" items={zones} bind:value={draft.zone}>
+			<Select.Trigger><Select.Value /></Select.Trigger>
+			<Select.Content>
+				{#each zones as zone (zone.value)}
+					<Select.Item value={zone.value} label={zone.label}>
+						{zone.label} <span class="type-meta">{zone.detail}</span>
+					</Select.Item>
+				{/each}
+			</Select.Content>
+		</Select.Root>
 	</Field>
 	<Field
 		label="Urgent messages"
