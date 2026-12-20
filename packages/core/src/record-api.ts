@@ -8,7 +8,9 @@ export type Proposal = { base: Source; next: Source };
  * A successful comparison or commit confirmed next. On a mismatch, keep
  * the proposal alongside current. A rejected request gives no such answer.
  */
-export type ApplyResult = { ok: true } | { ok: false; current: Source };
+export type ApplyResult =
+	| { ok: true; current?: never }
+	| { ok: false; current: Source };
 
 /**
  * One authorized collection of Markdown sources. Implementations reject
@@ -28,8 +30,8 @@ export type RecordCollection = {
 	 * The caller chooses how to handle a mismatch. Never merge implicitly.
 	 *
 	 * @example
-	 * const result = await records.apply(key, { base, next });
-	 * if (!result.ok) review({ base, next, current: result.current });
+	 * const { ok, current } = await records.apply(key, { base, next });
+	 * if (!ok) review({ base, next, current });
 	 */
 	apply(key: string, proposal: Proposal): Promise<ApplyResult>;
 };

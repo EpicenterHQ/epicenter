@@ -32,8 +32,8 @@ test('missing, empty and unreadable records stay distinct in a complete snapshot
 	files.set('overflow', '---\nx: [1e999]\n---\n');
 	expect(await notes.get('missing')).toEqual(Ok(null));
 	expect(await notes.get('empty')).toEqual(Ok(note('')));
-	const snapshot = await notes.entries();
-	expect(snapshot.data?.map((row) => row.error?.key ?? row.data?.key)).toEqual([
+	const { data: snapshot } = await notes.entries();
+	expect(snapshot?.map(({ data, error }) => error?.key ?? data?.key)).toEqual([
 		'empty',
 		'bad',
 		'duplicate',
@@ -124,20 +124,20 @@ test('pin and body can be combined in either order, subject to a fresh compariso
 	const edited = note('Coffee', { pin: false });
 	const both = note('Coffee', { pin: true });
 	files.set('k', stringify(edited));
-	const stale = await notes.write('k', { base, next: pinned });
-	expect(stale.error).toEqual({ name: 'Conflict', current: edited });
+	const { error: stale } = await notes.write('k', { base, next: pinned });
+	expect(stale).toEqual({ name: 'Conflict', current: edited });
 	expect(reconcile({ base, next: edited }, pinned)).toEqual(
 		Ok({ base: pinned, next: both }),
 	);
-	const merged = reconcile({ base, next: pinned }, edited);
-	if (merged.error) throw Error(merged.error.name);
-	expect(merged.data).toEqual({ base: edited, next: both });
+	const { data: merged, error } = reconcile({ base, next: pinned }, edited);
+	if (error) throw Error(error.name);
+	expect(merged).toEqual({ base: edited, next: both });
 	const apply = store.apply;
 	store.apply = (key, proposal) => {
 		files.set('k', 'changed again');
 		return apply(key, proposal);
 	};
-	expect((await notes.write('k', merged.data)).error).toEqual({
+	expect((await notes.write('k', merged)).error).toEqual({
 		name: 'Conflict',
 		current: note('changed again'),
 	});

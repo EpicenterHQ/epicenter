@@ -64,8 +64,8 @@ function decode(
 	source: Source,
 ): Result<Markdown | null, InvalidRecord> {
 	if (source === null) return Ok(null);
-	const row = entry(key, source);
-	return row.error ? row : Ok(row.data.value);
+	const { data, error } = entry(key, source);
+	return error ? Err(error) : Ok(data.value);
 }
 
 // Reactive editors can pass proxies that structuredClone cannot copy.
@@ -99,8 +99,8 @@ export function collection(store: RecordCollection): Collection {
 	}
 	return {
 		async get(key) {
-			const source = await load(key);
-			return source.error ? source : decode(key, source.data);
+			const { data: source, error } = await load(key);
+			return error ? Err(error) : decode(key, source);
 		},
 		async entries() {
 			try {
@@ -131,14 +131,12 @@ export function collection(store: RecordCollection): Collection {
 				return Err({ name: 'InvalidWrite' });
 			const base = snapshot(write.base);
 			const next = snapshot(write.next);
-			const loaded = await load(key);
-			if (loaded.error) return loaded;
-			const source = loaded.data;
-			const current = decode(key, source);
-			if (current.error) return current;
-			if (same(current.data, next)) return Ok(null);
-			if (!same(current.data, base))
-				return Err({ name: 'Conflict', current: current.data });
+			const { data: source, error: readError } = await load(key);
+			if (readError) return Err(readError);
+			const { data: current, error } = decode(key, source);
+			if (error) return Err(error);
+			if (same(current, next)) return Ok(null);
+			if (!same(current, base)) return Err({ name: 'Conflict', current });
 			const text =
 				next === null
 					? null
@@ -146,15 +144,18 @@ export function collection(store: RecordCollection): Collection {
 						? stringifyMarkdown(next)
 						: changeMarkdown(source, changes(base, next));
 			try {
-				const result = await store.apply(key, { base: source, next: text });
-				if (result.ok === true) return Ok(null);
-				if (result.ok !== false || !isSource(result.current))
+				const { ok, current: sourceNow } = await store.apply(key, {
+					base: source,
+					next: text,
+				});
+				if (ok === true) return Ok(null);
+				if (ok !== false || !isSource(sourceNow))
 					return Err({ name: 'Unconfirmed' });
-				const latest = decode(key, result.current);
-				if (latest.error) return latest;
-				return same(latest.data, next)
+				const { data: latest, error: decodeError } = decode(key, sourceNow);
+				if (decodeError) return Err(decodeError);
+				return same(latest, next)
 					? Ok(null)
-					: Err({ name: 'Conflict', current: latest.data });
+					: Err({ name: 'Conflict', current: latest });
 			} catch {
 				return Err({ name: 'Unconfirmed' });
 			}

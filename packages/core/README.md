@@ -615,13 +615,20 @@ A key identifies a record. Edit a title by changing its value. There is no
 rename operation. These methods return Wellcrafted results.
 
 ```ts
-import type { Collection } from '@epicenter/core/records';
+import { type Collection, reconcile } from '@epicenter/core/records';
 
 async function pin(notes: Collection, key: string) {
-  const { data: base, error } = await notes.get(key);
-  if (error || base === null) return;
+  const { data: base, error: readError } = await notes.get(key);
+  if (readError) throw Error(readError.name);
+  if (base === null) return;
   const next = { ...base, fields: { ...base.fields, pinned: true } };
-  return notes.write(key, { base, next });
+  const { error } = await notes.write(key, { base, next });
+  if (!error) return;
+  if (error.name !== 'Conflict') throw Error(error.name);
+
+  // Return a suggestion for the caller to review.
+  const { data: suggestion, error: conflict } = reconcile({ base, next }, error.current);
+  return { base, next, current: error.current, suggestion, conflict };
 }
 ```
 
