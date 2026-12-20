@@ -25,8 +25,16 @@ are listed first, under **Changes you must make**. Each version is tagged
   for focus return. In Safari, focus can return to the page or a panel.
 
 - Ordinary and grouped rows and choice targets start at 40px. Menu and
-  table rows start at 36px. Buttons and single-line fields stay 36px.
-  Longer content can wrap without clipping.
+  table rows start at 36px. Use `density="roomy"` for 48px list rows
+  and `Checkbox variant="completion"` for round completion controls.
+
+- Search, grouped tabs and single-choice switches use 40px controls.
+  Use `Tabs.List variant="line"` for document tabs. Grouped selections
+  use the app accent. Tune paired page surfaces with `--surface-softness`.
+
+- Text fields have a fill and a thin top inset. Use `variant="inset"`
+  for round Input and Textarea corners. Shortcut hints and destructive
+  buttons use stronger text on tinted surfaces.
 
 - Keep lift local to `Button variant="raised"`. Remove the internal `.key`
   and `.raised` classes and the unused `--control-weight` variable.
@@ -37,7 +45,7 @@ are listed first, under **Changes you must make**. Each version is tagged
   `label` and `hint`. Use `layout="inline"` for a side-by-side choice.
 
 - Adopt Vega Textarea, Select, Switch, RadioGroup and Popover styling.
-  Keep default sizes in apps. Stock Input has a known resting contrast cost.
+  Keep default sizes in apps.
 - Rename `Tag` to `Badge` in imports and markup. Badge takes stock variants and defaults to primary. Avatar initials are
   neutral. Shortcut uses Kbd and accepts a preformatted label. Toaster uses
   neutral Sonner surfaces. Disclosure keeps native details with Collapsible slots.

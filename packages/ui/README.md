@@ -244,13 +244,16 @@ give an icon both a tooltip and a popover.
     small control. The fill marks the selection. Keep outlines for keyboard
     focus and forced colors, where the browser can remove the fill.
     Use the outline variant explicitly for joined borders.
+  - Check shortcut hints and destructive labels on the tinted background
+    they sit on. Plain muted and red text lose contrast on those fills.
   - Only irreversible confirmation uses solid red. A quiet final action
     understates permanent loss. White text needs a darker face in dark mode.
   - Select options have a 40px minimum so adjacent choices are easier to tap.
   - Only `raised` adds 4px of travel. A flat `shape="pill"` button can sit
     alongside rounded fields without suggesting the same priority.
-  - Give text fields a fill and a 1px inner shadow at the top. A full rim
-    competes with the contents. Keep the rim for focus, errors, increased
+  - Give text fields a fill and a 1px inner shadow at the top. Keep the
+    top edge at 3:1 or better against both surfaces so an empty field stays
+    visible without a full rim. Keep the rim for focus, errors, increased
     contrast and small checkboxes that have no text inside.
   - Use `variant="inset"` on Input and Textarea together in a focused form.
     Single lines have round ends. Multiline text needs straight sides.
