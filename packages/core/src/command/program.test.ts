@@ -10,7 +10,7 @@ import { defineData } from '../data.js';
 import { defineEpicenter, mount, schedule } from '../epicenter.js';
 import { field } from '../field.js';
 import { readInstallation } from '../installation.js';
-import { programOf } from './program.js';
+import { loadProgram, programOf } from './program.js';
 import { callAction } from './run.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'epicenter-program-'));
@@ -200,6 +200,38 @@ test('a clone validates the same scheduled calls as the publisher but runs none'
 		'tick',
 	]);
 	expect(programOf(load(0), home).problem).toContain('schedules.tick');
+});
+
+test('serve --host runs schedules even when installation.json has not opted in', async () => {
+	const core = import.meta.resolve('../index.js');
+	for (const config of [undefined, { runSharedJobs: false }]) {
+		const home = mkdtempSync(join(folder, 'host-override-'));
+		if (config)
+			await Bun.write(
+				join(home, '.epicenter/installation.json'),
+				JSON.stringify(config),
+			);
+		await Bun.write(
+			join(home, 'epicenter.ts'),
+			`
+			import { defineAction, defineEpicenter, Ok, readInstallation } from ${JSON.stringify(core)};
+			const tick = defineAction({ description: 'Tick', input: {}, run: () => Ok(1) });
+			export default defineEpicenter({
+				installation: readInstallation(import.meta.dir),
+				apps: { counter: { description: 'Counter', actions: { tick } } },
+				schedules: {
+					tick: { cron: '* * * * *', action: ['counter', 'tick'], input: {} },
+				},
+			});
+			`,
+		);
+		const local = await loadProgram({ folder: home, port: 0 }, false);
+		expect(local.problem).toBeUndefined();
+		expect(local.schedules).toBeUndefined();
+		const hosted = await loadProgram({ folder: home, port: 0 }, true);
+		expect(hosted.problem).toBeUndefined();
+		expect(hosted.schedules?.map(({ name }) => name)).toEqual(['tick']);
+	}
 });
 
 test('bad local settings cannot silently turn schedules on or off', async () => {
