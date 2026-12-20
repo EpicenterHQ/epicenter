@@ -1210,15 +1210,29 @@
 		}
 	}
 
-	/* Keep native modal focus and position within the visible keyboard viewport. */
+	[data-slot="radio-group"] > label {
+		display: flex;
+		cursor: pointer;
+		align-items: center;
+		gap: var(--control-gap);
+		min-height: var(--row-height);
+		padding-block: var(--row-inset);
+		overflow-wrap: anywhere;
+	}
+	[data-slot="radio-group-item"] {
+		flex: none;
+	}
+
+	/* Use the visible viewport when a software keyboard pans or resizes the page. */
 	.dialog {
 		--room: min(100dvh, var(--dialog-viewport, 100dvh));
+		--pan: clamp(0px, var(--dialog-offset, 0px), 100dvh - var(--room));
 		position: fixed;
-		inset: calc(var(--dialog-offset, 0px) + env(safe-area-inset-top)) 0
+		inset: calc(var(--pan) + env(safe-area-inset-top)) 0
 			calc(
 				100dvh -
 				var(--room) -
-				var(--dialog-offset, 0px) +
+				var(--pan) +
 				env(safe-area-inset-bottom)
 			);
 		margin: auto;
@@ -1234,12 +1248,24 @@
 		overflow: hidden;
 		overscroll-behavior: contain;
 	}
+	/* Bits can keep the panel mounted for a frame after dismissal. */
 	.dialog:not([open]) {
 		display: none;
 	}
-	.dialog::backdrop {
-		background: rgb(0 0 0 / 10%);
-		backdrop-filter: blur(4px);
+	.dialog:not(:has(> .dialog-body)) {
+		overflow-y: auto;
+	}
+	/* In landscape the keyboard can leave just 100px. Keep search in the
+	   header, but give a focused body field the full height. */
+	.dialog[data-short] {
+		inset-block: var(--pan) calc(100dvh - var(--room) - var(--pan));
+		max-height: var(--room);
+	}
+	.dialog[data-short]:has(> .dialog-body :is(input, textarea, [contenteditable]):focus) > .dialog-top {
+		display: none;
+	}
+	.dialog[data-short] > .dialog-body {
+		scroll-padding: 0;
 	}
 	.dialog-top {
 		flex: none;
@@ -1521,6 +1547,10 @@
 [data-slot="toggle-group-item"]::after {
 	width: 100%;
 }
+[data-slot="toggle-group"][data-orientation="vertical"]
+	> [data-slot="toggle-group-item"] {
+	min-height: var(--row-height);
+}
 [data-slot="select-item"] {
 	min-height: var(--row-height);
 }
@@ -1536,5 +1566,59 @@
 		[data-slot="switch"][aria-checked="false"]
 	):not([aria-invalid="true"], :focus-visible) {
 		border-color: var(--foreground);
+	}
+}
+
+@layer components {
+	[data-slot="toggle-group"] {
+		--toggle-height: 2.25rem;
+		&[data-size="sm"] {
+			--toggle-height: 2rem;
+		}
+		&[data-size="lg"] {
+			--toggle-height: 2.5rem;
+		}
+		> [data-slot="toggle-group-item"] {
+			height: var(--toggle-height);
+			@apply rounded-md;
+			&:hover {
+				background: color-mix(in oklab, var(--foreground) 5%, transparent);
+			}
+			&[data-state="on"] {
+				background: var(--muted);
+			}
+		}
+		&[data-variant="inset"] > [data-slot="toggle-group-item"] {
+			height: calc(var(--toggle-height) - 6px);
+			@apply border border-transparent text-muted-foreground hover:text-foreground;
+			&[data-state="on"] {
+				@apply bg-background text-foreground shadow-sm dark:border-input dark:bg-input/30;
+			}
+		}
+		&[data-variant="outline"] > [data-slot="toggle-group-item"] {
+			@apply border border-input shadow-xs;
+		}
+		&[data-variant="outline"][data-spacing="0"]
+			> [data-slot="toggle-group-item"] {
+			@apply shadow-none;
+		}
+		&[data-variant="outline"][data-spacing="0"][data-orientation="horizontal"]
+			> [data-slot="toggle-group-item"] {
+			&:not(:first-child) {
+				@apply rounded-l-none border-l-0;
+			}
+			&:not(:last-child) {
+				@apply rounded-r-none;
+			}
+		}
+		&[data-variant="outline"][data-spacing="0"][data-orientation="vertical"]
+			> [data-slot="toggle-group-item"] {
+			&:not(:first-child) {
+				@apply rounded-t-none border-t-0;
+			}
+			&:not(:last-child) {
+				@apply rounded-b-none;
+			}
+		}
 	}
 }

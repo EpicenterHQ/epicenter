@@ -2,11 +2,10 @@
 
 The buttons, text boxes, tick boxes and other small parts every app's screen
 is built from, kept once, so a fix to focus or validation reaches every app.
-Their behaviour is borrowed: native HTML, [bits-ui](https://bits-ui.com) for
-menus, tooltips and choices, and [PaneForge](https://paneforge.com) for panes
-that resize. A small part that [shadcn-svelte](https://shadcn-svelte.com)
-has follows its names, props, slots and appearance. Epicenter owns screen
-patterns such as Field, List, Reply, Panes and Palette.
+Native HTML, [Bits UI](https://bits-ui.com) and [PaneForge](https://paneforge.com)
+provide the underlying behaviour. The kit follows [shadcn-svelte](https://shadcn-svelte.com)
+for familiar controls. The [three layers](#three-layers) explain where Epicenter
+changes a default or provides a component of its own.
 
 Run `bun run gallery` in `packages/ui` and open `gallery/dist/index.html`.
 Search for a component, try the example, then choose **Svelte** to copy the
@@ -20,10 +19,13 @@ file that runs it. The gallery builds from the public package and
 | `palette.css` | Seven page colours calculated from the app's `--hue` and `--tint` in light and dark |
 | `controls.css` | Screen patterns, raised actions and shared state rules, the window an app fills (`app-window`), the mark beside an app's name, the group heading (`group-label`) and a toast's action button |
 | `Nav` | A short row of equal-width destination links. Supply a navigation `label` and `links` with unique labels, hrefs and a `current` boolean derived from the route. |
-| `Button`, `IconButton`, `SegmentedControl` | Things you press. `Button` holds words and has six stock variants plus raised. Omit the variant for the flat main action (`default`). Use `outline` for bordered actions, `secondary` for filled supporting actions, `link` for text actions, `ghost` for bare actions, `destructive` for removal and `raised` for a tactile action such as Send. `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, ghost by default, with the same variant choices, and names it in a tooltip. A two-way switch, `<SegmentedControl label="Show as" options={…} bind:value />`, uses the joined outline with one selected segment |
-| `Input`, `Textarea`, `Select` | Things you fill. Input uses the stock field classes and accepts file binding. `Select` is one tag: `<Select label="Model" options={…} bind:value />`, its trigger showing the chosen option's label |
-| `index.ts` | The whole of what an app may use, imported as `import { Button, Field, Input } from '@epicenter/ui'`. Each part is one file named for it, such as `Button.svelte`; nothing here is imported by path |
-| `Checkbox`, `RadioGroup`, `Switch` | Things you turn on. `<RadioGroup label="Project" options={…} bind:value />` draws each option as the radio and its words, with an optional `description` under them; `row` sets them side by side. Wrap a Checkbox in Field for a label and hint |
+| `Button`, `IconButton` | Things you press. `Button` holds words and has six stock variants plus raised. Omit the variant for the flat main action (`default`). Use `outline` for bordered actions, `secondary` for filled supporting actions, `link` for text actions, `ghost` for bare actions, `destructive` for removal and `raised` for a tactile action such as Send. `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, ghost by default, with the same variant choices, and names it in a tooltip. |
+| `ToggleGroup` | Choose a view or toggle independent options. Use `Root` with `type="single"` or `type="multiple"` and an `Item` for each value. |
+| `Tabs` | Show one panel at a time. Inside `Root`, put each `Trigger` in a labelled `List` and pair it with a `Content` of the same value. |
+| `ButtonGroup` | Join related actions, such as Previous and Next, inside a labelled `Root`. Optional `Text` and `Separator` label and divide the actions. |
+| `Input`, `Textarea`, `SimpleSelect`, `Select` | Things you fill. Input accepts file binding. Use `SimpleSelect` for a list of labels. For richer rows compose `Select.Root`, `Trigger`, `Value`, `Content` and `Item`. |
+| `index.ts` | The whole of what an app may use, imported as `import { Button, Field, Input } from '@epicenter/ui'`. Import compound parts such as `Tabs` as a namespace from the package too |
+| `Checkbox`, `RadioGroup`, `Switch` | Put each `RadioGroup.Item` in a label inside `RadioGroup.Root`. Bind the value on Root and use `class="flex flex-wrap"` for a row. Field supplies the group name and hint. |
 | `ListHeader` | Tools above a List. Put a checkbox in the optional `start` snippet and search or actions in the body. Use it alone or as the contents of `Head`’s `under` snippet. |
 | `List`, `Row`, `ListLabel` | Things to pick from. `<List label="Notes" variant="default \| grouped \| menu \| table" bind:cursor bind:ticked more={…}>` holds `Row`s and `ListLabel` headings. `variant="grouped"` puts a surface behind each section with a shared action column. `variant="menu"` is a secondary list with normal list semantics and lower keyboard priority than the main list; `variant="table"` is the 1-line columnar triage list with hairlines. A `Row` has five places: `start`, title (children), `corner`, `detail`, and `end` (handed `{ tabindex }`). `current`, cursor, ticked, unread and `done` are built in. `ticking.ts` is the rule for x, shift-click and Escape |
 | `Thread`, `Message`, `Gist` | Conversations read in chronological order (oldest at top, long prose opens at its start): `<Thread label="Messages" older={…} top={…}>` holds `<Message variant="received \| sent \| prose" who when images status above below>`. `Gist` is the summary line at the top of a thread |
@@ -45,9 +47,9 @@ file that runs it. The gallery builds from the public package and
 | `type-title`, `type-heading`, `type-body`, `type-meta` | The four kinds of text, in `controls.css`, with `group-label` as a fifth |
 | `Toaster`, `undo.ts` | The toasts: `Toaster`, which an app mounts once, and `offerUndo`, the message a deletion shows with its Undo |
 | `ConfirmDialog`, `confirm` | Asking first, only where there is no Undo, such as files deleted from disk: `ConfirmDialog`, which an app mounts once, and `await confirm({ title, description, confirm: 'Delete' })`, true once the focused confirm button is pressed |
-| `Popover` | A panel beside the button that opens it: `<Popover label="…" panelClass="…">{#snippet trigger()}Details{/snippet}…</Popover>`. The button is a ghost `Button` unless `variant` names another; `button` opens it from your own element instead, such as an `IconButton` or a `Row`. The panel scrolls within the available viewport |
-| `Dialog` | A modal panel centered in the visible window: `<Dialog bind:open label="Switch chat" {top}>…</Dialog>`. Native `<dialog>` traps focus and closes on Escape (without leaking Escape to the screen behind) or a backdrop click; `top` stays pinned above the scrolling body, and any `[autofocus]` field takes focus on open |
-| `Field`, `field-context.ts` | A label over a control: `<Field label="Name" hint="…" error={errors.name}><Input name="name" /></Field>`. The `Input`, `Textarea` or `RadioGroup` inside, at any depth, takes its id, `aria-invalid` and `aria-describedby` from the field, so a call site writes no ids. A group of fields is a `div` with a gap |
+| `Popover` | `Root` owns open state. `Trigger` defaults to a ghost Button. Its `child({ props })` snippet can supply a Row or IconButton. Put alignment, side and panel classes on `Content`. Content uses a portal unless a native mobile Sidebar contains it. |
+| `Dialog` | Put `<Dialog.Trigger>Open</Dialog.Trigger>` inside `Root`. Bind `open` when the app needs the state. Name `Content` with a `Title` or `aria-label`. Pair a pinned `Header` with a scrolling `Body` for search and long forms. `Close` dismisses the dialog. |
+| `Field`, `field-context.ts` | A label over a control: `<Field label="Name" hint="…" error={errors.name}><Input name="name" /></Field>`. The `Input`, `Textarea`, `Select.Trigger`, `SimpleSelect` or `RadioGroup` inside, at any depth, takes its id, `aria-invalid` and `aria-describedby` from the field, so a call site writes no ids. A group of fields is a `div` with a gap |
 | `utils.ts` | `cn`, which joins class names so a call site's class replaces a part's own for the same property |
 
 ## Using it from an app
@@ -67,10 +69,10 @@ A screen imports every part from one place:
 
 ```svelte
 <script lang="ts">
-	import { Field, Input, Select, State } from '@epicenter/ui';
+	import { Field, Input, SimpleSelect, State } from '@epicenter/ui';
 </script>
 
-<Select label="Model" options={models} bind:value={model} />
+<SimpleSelect label="Model" options={models} bind:value={model} />
 <Field label="From" error={errors.from}><Input name="from" /></Field>
 ```
 
@@ -102,8 +104,25 @@ its hue, tint and primaries.
 | `@epicenter/ui/theme.css` | Shared layout, controls and generated palette |
 | `@epicenter/ui/app.css` | Shared layout and controls with an app-supplied palette |
 
-Use Nav for linked destinations and SegmentedControl for one local choice.
-Use tabs with associated panels when each tab reveals a separate section.
+Use Nav for linked destinations. Filter one list with ToggleGroup. Give the
+binding an initial value and each item a distinct nonempty string.
+
+```svelte
+<script lang="ts">
+	import { ToggleGroup } from '@epicenter/ui';
+	let view = $state('emails');
+</script>
+
+<ToggleGroup.Root type="single" aria-label="Show as" bind:value={view}>
+	<ToggleGroup.Item value="emails">Emails</ToggleGroup.Item>
+	<ToggleGroup.Item value="senders">Senders</ToggleGroup.Item>
+</ToggleGroup.Root>
+```
+
+For a repeat press, use a function binding such as
+`bind:value={() => view, selectView}`. The setter receives the selected
+value again for both keyboard and pointer. Multiple selection binds a
+string array and allows clearing every choice.
 
 Nothing else is exported, so no app depends on a file's place inside the
 package. Svelte, Tailwind, `svelte-sonner` and `mode-watcher` are peers:
@@ -127,10 +146,6 @@ Inbox` that unmounts into a centered room on open). They are
 common, not required: a screen that does something else, such as a home
 screen with one big button over a short list, arranges the same parts its
 own way.
-
-A component nobody has yet starts from shadcn-svelte's: its name, its props,
-its `data-slot` and the library it wraps, or plain HTML where there is none.
-Keep stock utilities beside their markup. Shared pattern rules live in `controls.css`.
 
 ## Releases
 
@@ -170,13 +185,38 @@ package under the [release rules](../core/README.md#releases).
 
 ## Decisions
 
+### Three layers
+
+Start with the shadcn-svelte API. Add a default or a wrapper only when you
+can point to a need in an app. A primitive can stand on its own.
+
+1. **Mirror** the names, props, `data-slot` and composition of shadcn-svelte.
+   Let native HTML or Bits UI handle interaction. For example,
+   compose `RadioGroup.Root` and `RadioGroup.Item` so each screen can put its
+   own text, paths or descriptions in the labels.
+2. **Adapt** a default when the same choice recurs across screens. Keep the
+   familiar parts and the ability to compose them. `Dialog.Trigger` and
+   `Dialog.Close` render secondary buttons by default. A caller can change
+   the variant or supply a different control through `child({ props })`.
+   Document and test changes to behaviour, such as keeping a single-choice
+   `ToggleGroup` selected on a repeat press.
+3. **Own** a component when several callers would otherwise have to solve
+   the same problem. `IconButton` uses one label for the accessible name and
+   tooltip. `SimpleSelect` matches a value to its label, even for an empty
+   string. Keep `Select` available for screens that arrange richer options.
+
+Before adding a wrapper, name the responsibility it would take off the
+caller's hands. If it only saves a few lines, keep the composition visible.
+For example, pass `IconButton` through `Popover.Trigger`'s `child` snippet to
+give an icon both a tooltip and a popover.
+
 ### Using the kit
 
-- **Small parts follow shadcn-svelte, look included. The screen patterns are
-  ours.** Use the Vega registry (huntabyte/shadcn-svelte at bca34ee599),
-  with its style classes expanded as in Whispering at e9343dfeef. Prefer the
-  registry unless it changes the Recordings reference. Keep commands, shortcuts, pending focus, Field
-  wiring and keyboard ownership in the kit.
+- **Start with shadcn-svelte's appearance.** Use the Vega registry
+  (huntabyte/shadcn-svelte at bca34ee599), with its style classes expanded
+  as in Whispering at e9343dfeef. Prefer the registry unless it changes the
+  Recordings reference. Keep stock utilities beside their markup. Shared
+  pattern rules live in `controls.css`.
 
   Count only visible departures. Try stock variants, sizes and theme tokens
   first. Keep a departure only if users would notice the loss and it can be
@@ -184,6 +224,9 @@ package under the [release rules](../core/README.md#releases).
 
   **Looks different from stock**
 
+  - Single-choice ToggleGroup borrows the inset selection from Tabs.
+    The stock outline gives hover and selection the same fill, so two
+    options can look active. Use the outline explicitly for joined borders.
   - Only irreversible confirmation uses solid red. A quiet final action
     understates permanent loss. White text needs a darker face in dark mode.
   - Select options have a 40px minimum so adjacent choices are easier to tap.
@@ -195,12 +238,15 @@ package under the [release rules](../core/README.md#releases).
 
   **Added on top of stock**
 
+  Keep commands, shortcuts, focus during pending actions, Field wiring and
+  keyboard ownership in the kit so screens share the same behaviour.
+
   - IconButton supplies the accessible name and tooltip.
   - Commands, shortcuts and pending state preserve keyboard access and focus.
   - `confirm()` returns a boolean and manages initial and returning focus.
-  - Dialog pins its top, scopes shortcuts and follows the phone keyboard.
+  - Dialog pins its Header, scopes shortcuts and follows the phone keyboard.
   - Field wires labels, hints and errors, including for Checkbox.
-  - Select and RadioGroup accept options, including real empty-string choices.
+  - SimpleSelect accepts options, including real empty-string choices. RadioGroup accepts labelled items.
   - Popover keeps inline mounting and viewport bounds.
   - Wider choice, list and resizer targets make pointer and touch use easier.
   - Toaster keeps Undo and avoids covering the composer or phone keyboard.
@@ -218,10 +264,6 @@ package under the [release rules](../core/README.md#releases).
 - **An app picks among a part’s options and never restyles its insides.** Apps own surrounding
   layout. If an option is missing, change the kit. Keep the guard against arbitrary variants
   targeting kit classes.
-
-- **A part is one tag that takes what it shows as props; it is split into pieces only where
-  callers arrange the pieces differently.** Give choices an options array. Use snippets where
-  screens genuinely vary the contents or order.
 
 - **A screen has one import, `@epicenter/ui`, and each part is one file named for it.** Only
   CSS carries import side effects. Keep the public barrel tree-shakeable so screens that omit
@@ -284,10 +326,13 @@ package under the [release rules](../core/README.md#releases).
 
 ### Screens and navigation
 
-- **Use links for destinations and SegmentedControl for a choice within a page.** Derive Nav's
+- **Use links for destinations and ToggleGroup for a choice within a page.** Derive Nav's
   current destination from the route, even when its link remembers a deeper page. Keep native
-  link behaviour. Use the joined outline for local choices. Arrows move focus, Space or Enter
-  chooses and reselecting can reset a view.
+  link behaviour. A single choice stays selected on a repeat press so a
+  filter never loses its value. Arrows move focus. Space or Enter chooses.
+  Use Tabs for separate panels and ButtonGroup for related commands.
+  Sharing the compound API keeps keyboard behavior in the kit and lets
+  an app put counts or icons inside the item without an extra option API.
 
 - **One `route` reads the hash for every app.** Apps own their paths. Read `route.segments`
   and `route.params` separately. Use `route.href(...segments)` to encode paths. Require a
@@ -329,9 +374,47 @@ package under the [release rules](../core/README.md#releases).
   and separator ARIA. Keep the grip 1px with 12px pointer and 24px touch targets. Scroll
   inside each pane.
 
-- **Dialog fits the visible window.** At normal zoom follow visual viewport height and offset.
-  Pin `top` above the scrolling body, keep the selected result visible and leave pinch zoom to
-  the browser. Restrict transitions to hover devices. Let repeated taps toggle commands.
+- **Use SimpleSelect for label and value pairs.** It builds the same Select parts,
+  including the field name and keyboard scope. It preserves an empty string as a
+  real choice when an option matches, as in Whispering’s system microphone.
+  Compose `Select.Root` when a trigger needs a different layout from the list or
+  choices need groups. Pass `items` to Root for closed keyboard search and
+  `Select.Value`. Give rich items a plain `label` for search.
+
+- **Keep menus inside the native mobile Sidebar.** A body portal sits behind
+  a native modal. Inside the sheet, Select and Popover render inline with
+  fixed positioning. Other dialogs and menus share the Bits UI portal stack.
+  Explicit menu portal targets and positioning still take precedence. Ignore
+  a queued native close if the Sidebar has already reopened.
+
+- **Compose Dialog, Popover and RadioGroup at the call site.** Keep the trigger,
+  panel and choices next to their data. A project can show its own path without
+  converting it to an options array. Scope shortcuts to mounted content so a
+  closed overlay never takes the trigger's shortcuts.
+
+- **Bits UI owns Dialog focus, dismissal and scroll locking.** The open
+  `<dialog>` keeps the public element ref and form behavior. Calling
+  `showModal()` would put it above portalled menus. Wait for a complete
+  backdrop click so a drag into the form cannot dismiss it. Let local
+  shortcuts handle Escape first.
+
+- **Dialog buttons work with just a label.** `Trigger` and `Close` render a
+  secondary Button by default. Use `variant` and `size` for styling, as in
+  `<Dialog.Trigger variant="ghost" size="sm">Details</Dialog.Trigger>`.
+  For a different control, supply `child({ props })` and spread `{...props}`
+  onto that control. It owns its own styling. Use `<Dialog.Close>Cancel</Dialog.Close>`
+  for dismissal. Let Save close the dialog after the form succeeds.
+
+- **Prefer a real Trigger for button launches.** Safari can leave focus on
+  the page when an ordinary button sets `open`. Dialog and ConfirmDialog
+  focus that button before Bits records where to return. Only the current
+  click counts. For a delayed launch, focus the intended return control
+  before opening. Keep Popover and Select triggers even with controlled state.
+
+- **Dialog fits the visible window.** Follow visual viewport height and offset
+  at normal zoom. Pin `Header` above the scrolling `Body`. Below 190px of
+  visible height, give a focused body field the header space. Keep search
+  visible when the field is in the header. Restrict transitions to hover devices.
 
 ### Collections and conversations
 
@@ -366,7 +449,7 @@ package under the [release rules](../core/README.md#releases).
   clock time and posts use elapsed time.
 
 - **Distinguish labels from actions.** Use a Badge for information, a Reply chip for a
-  suggestion and SegmentedControl for a persistent choice.
+  suggestion and ToggleGroup for a persistent choice.
 
 - **Selection and focus are independent.** Mark `current` over the whole row, with a start bar
   in forced colours. Keep ticked and unread independent. Focus rings belong to the focused row
@@ -473,8 +556,6 @@ package under the [release rules](../core/README.md#releases).
   scope change. Include changing targets in IDs and resolve them again at activation. In `>`
   mode only links, prompts and safe opted-in actions can be preselected. Hover cannot arm
   Enter. Escape dismisses before the browser clears search.
-
-- On the native dialog, a queued close event must never dismiss a reopened panel.
 
 ### Removal and feedback
 

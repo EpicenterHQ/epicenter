@@ -7,6 +7,15 @@ are listed first, under **Changes you must make**. Each version is tagged
 
 ## 0.8.0 (unreleased)
 
+- `Dialog.Trigger` and `Dialog.Close` now look like secondary buttons by
+  default. Set `variant` and `size` directly or keep supplying a custom `child`.
+  The default button has `type="button"` inside forms.
+
+- Dialog uses Bits UI for modal behavior and keeps its existing components
+  and element ref. Menus can portal above the panel. Dialog follows a focused
+  field when the phone rotates. Dialog and ConfirmDialog remember the button
+  that opened them in Safari.
+
 - Ordinary and grouped rows and choice targets start at 40px. Menu and
   table rows start at 36px. Buttons and single-line fields stay 36px.
   Longer content can wrap without clipping.
@@ -14,7 +23,7 @@ are listed first, under **Changes you must make**. Each version is tagged
 - Keep lift local to `Button variant="raised"`. Remove the internal `.key`
   and `.raised` classes and the unused `--control-weight` variable.
 
-- Remove the SegmentedControl `variant` prop. All choices use the stock joined outline.
+- Add Tabs for associated panels and ButtonGroup for related actions.
 
 - Replace Checkbox `label` and `description` with an enclosing Field's
   `label` and `hint`. Use `layout="inline"` for a side-by-side choice.
@@ -31,7 +40,23 @@ are listed first, under **Changes you must make**. Each version is tagged
   styling hooks. Use part options in place of descendant selectors.
 
 
+- Select, SimpleSelect and Popover open inside the nearest Dialog or mobile
+  Sidebar by default. Explicit portal targets and positioning still work.
+
 ### Changes you must make
+
+- Rename the one-tag `Select` to `SimpleSelect` with the same options and binding.
+  For custom rows use `Select.Root`, `Select.Trigger`, `Select.Value`,
+  `Select.Content` and `Select.Item`. The mobile Sidebar now ignores a queued
+  close after an immediate reopen.
+- Move `Dialog` bindings and shortcuts to `Dialog.Root`. Wrap the panel in
+  `Dialog.Content` and use `Dialog.Title` or an accessible label. Replace the
+  top snippet with `Dialog.Header` followed by `Dialog.Body`.
+- Replace the single Popover tag with `Popover.Root`, `Popover.Trigger` and
+  `Popover.Content`. Move custom button snippets to the trigger's `child`
+  snippet. For inline panels outside a modal set `portalProps={{ disabled: true }}` on Content.
+- Replace `RadioGroup` options with labelled `RadioGroup.Item` elements inside
+  `RadioGroup.Root`. Bind the selected value on Root.
 
 - Migrate existing Button calls before upgrading. Give bare buttons and
   explicit `default` buttons `variant="outline"` for the bordered look or
@@ -41,7 +66,11 @@ are listed first, under **Changes you must make**. Each version is tagged
   Check props supplied by spreads and expressions too.
 - IconButton and Popover triggers still default to `ghost`. Replace explicit
   `primary` with `default` on these triggers. Use `secondary` for a filled Popover.
-- Rename ToggleGroup to SegmentedControl. Use Nav for destinations.
+- Replace the options-based ToggleGroup (called SegmentedControl in
+  interim builds) with `ToggleGroup.Root type="single"`, `aria-label`
+  and `bind:value`. Render a `ToggleGroup.Item` per value and put the
+  label and any count inside. The default single selection is inset and
+  stays selected when pressed again. Use Nav for destinations.
   Change List variant `nav` to `menu`.
 - Replace `product.css` or `quiet.css` with `@epicenter/ui/theme.css` once.
   Use `--row-height` (40px) and `--row-inset` for rows instead of

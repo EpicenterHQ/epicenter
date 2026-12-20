@@ -36,41 +36,37 @@
 	<div class="grid gap-4">
 		<h3 class="text-lg font-semibold">{title}</h3>
 		<div class="flex flex-wrap gap-2">
-			<Button
-				variant="outline"
-				onclick={() => {
-					draft = title;
-					editing = true;
-				}}
-			>
-				Rename
-			</Button>
-			<Popover label="Recording details">
-				{#snippet trigger()}Details{/snippet}
-				<p>8 minutes, recorded with the built-in microphone.</p>
-			</Popover>
+			<Dialog.Root bind:open={editing} onOpenChange={(open) => { if (open) draft = title; }}>
+				<Dialog.Trigger variant="outline">Rename</Dialog.Trigger>
+				<Dialog.Content aria-label="Rename recording">
+					<form
+						class="grid gap-4"
+						onsubmit={(event) => {
+							event.preventDefault();
+							title = draft.trim();
+							editing = false;
+							toast.success('Recording renamed');
+						}}
+					>
+						<Field label="Recording title"><Input bind:value={draft} /></Field>
+						<div class="flex justify-end gap-2">
+							<Dialog.Close variant="outline">Cancel</Dialog.Close>
+							<Button type="submit" disabled={!draft.trim()}>Save</Button>
+						</div>
+					</form>
+				</Dialog.Content>
+			</Dialog.Root>
+			<Popover.Root>
+				<Popover.Trigger>Details</Popover.Trigger>
+				<Popover.Content aria-label="Recording details">
+					<p>8 minutes, recorded with the built-in microphone.</p>
+				</Popover.Content>
+			</Popover.Root>
 		</div>
 		<ExpandableSection title="Storage" framed={false}>
 			<Button variant="destructive" onclick={remove}>Delete recording</Button>
 		</ExpandableSection>
 	</div>
 {/if}
-<Dialog bind:open={editing} label="Rename recording">
-	<form
-		class="grid gap-4"
-		onsubmit={(event) => {
-			event.preventDefault();
-			title = draft.trim();
-			editing = false;
-			toast.success('Recording renamed');
-		}}
-	>
-		<Field label="Recording title"><Input bind:value={draft} /></Field>
-		<div class="flex justify-end gap-2">
-			<Button variant="outline" onclick={() => (editing = false)}>Cancel</Button>
-			<Button type="submit" disabled={!draft.trim()}>Save</Button>
-		</div>
-	</form>
-</Dialog>
 <ConfirmDialog />
 <Toaster />

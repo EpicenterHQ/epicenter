@@ -47,23 +47,27 @@
 	</Row>
 {/snippet}
 
-<Dialog bind:open label="Quick Open" shortcuts={{ 'mod+k': close, Esc: close }}>
-	{#snippet top()}
-		<div class="flex items-center gap-(--control-gap)">
-			<Input type="search" aria-label="Quick Open" placeholder="Search your Epicenter" autocomplete="off"
-				autofocus bind:ref={input} bind:value={picker.query} onkeydown={picker.onkeydown} />
-			<IconButton label="Close Quick Open" onclick={close}><X size={16}/></IconButton>
-		</div>
-	{/snippet}
-	<List label="Quick Open" variant="menu" bind:cursor={picker.cursor}>
-		{#each picker.shown as item, i (item.id)}
-			{@const previous = picker.shown[i-1]}
-			{#if item.related ? !previous?.related : item.group !== previous?.group}
-				<ListLabel>{item.related ? 'Related matches' : item.group}</ListLabel>
-			{/if}
-			{@render result(item)}
-		{:else}
-			<State kind="empty">{picker.query ? 'No matches.' : 'No apps or collections yet.'}</State>
-		{/each}
-	</List>
-</Dialog>
+<Dialog.Root bind:open shortcuts={{ 'mod+k': close, Esc: close }}>
+	<Dialog.Content aria-label="Quick Open">
+		<Dialog.Header>
+			<div class="flex items-center gap-(--control-gap)">
+				<Input type="search" aria-label="Quick Open" placeholder="Search your Epicenter" autocomplete="off"
+					autofocus bind:ref={input} bind:value={picker.query} onkeydown={picker.onkeydown} />
+				<IconButton label="Close Quick Open" onclick={close}><X size={16}/></IconButton>
+			</div>
+		</Dialog.Header>
+		<Dialog.Body>
+			<List label="Quick Open" variant="menu" bind:cursor={picker.cursor}>
+				{#each picker.shown as item, i (item.id)}
+					{@const previous = picker.shown[i-1]}
+					{#if item.related ? !previous?.related : item.group !== previous?.group}
+						<ListLabel>{item.related ? 'Related matches' : item.group}</ListLabel>
+					{/if}
+					{@render result(item)}
+				{:else}
+					<State kind="empty">{picker.query ? 'No matches.' : 'No apps or collections yet.'}</State>
+				{/each}
+			</List>
+		</Dialog.Body>
+	</Dialog.Content>
+</Dialog.Root>

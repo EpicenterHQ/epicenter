@@ -6,7 +6,9 @@ import { version } from '../package.json';
 
 const guide = {
 	History:
-		'Filter a list in place with SegmentedControl. Star a recording or open a row to read its transcript.',
+		'Filter a list in place with ToggleGroup. Star a recording or open a row to read its transcript.',
+	Document:
+		'Write a title and switch panels with Tabs. ButtonGroup joins related page commands.',
 	Conversation:
 		'Thread follows new messages. Reply owns the keyboard and the app clears its draft after sending.',
 	Preferences:
@@ -36,7 +38,7 @@ const examples = await Promise.all(
 		function visit(node: unknown) {
 			if (!node || typeof node !== 'object') return;
 			if ('type' in node && node.type === 'Component' && 'name' in node) {
-				tags.add(String(node.name));
+				tags.add(String(node.name).split('.')[0]!);
 			}
 			for (const child of Object.values(node)) visit(child);
 		}

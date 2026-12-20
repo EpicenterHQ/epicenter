@@ -9,6 +9,8 @@
 -->
 <script lang="ts">
 	import { AlertDialog } from 'bits-ui';
+	import { onMount } from 'svelte';
+	import { defaultKeyboard, focusDialogOpener } from './keyboard.js';
 	import Button from './Button.svelte';
 	import { confirmation, type Confirmation } from './confirm.svelte.js';
 	import { createKeyboardOverlay } from './keyboard.svelte.js';
@@ -18,6 +20,10 @@
 	let shown = $state.raw<Confirmation>();
 
 	createKeyboardOverlay(() => confirmation.current !== undefined);
+	onMount(defaultKeyboard.listen);
+	$effect.pre(() => {
+		if (confirmation.current) focusDialogOpener();
+	});
 	$effect(() => confirmation.mount());
 	$effect(() => {
 		if (confirmation.current) shown = confirmation.current;

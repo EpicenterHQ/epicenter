@@ -4,7 +4,7 @@
 	one transcribes. Only models that accept a language hint show the language picker.
 -->
 <script lang="ts">
-	import { Select, Switch } from '@epicenter/ui';
+	import { SimpleSelect, Switch } from '@epicenter/ui';
 	import { toastOnError } from '#lib/feedback.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { runMutation } from 'wellcrafted/query';
@@ -58,7 +58,7 @@
 			: 'OpenAI, Groq, or a server of your own. Each recording is sent to it.'}
 		for="provider"
 	>
-		<Select
+		<SimpleSelect
 			id="provider"
 			label="Transcribe with"
 			options={PROVIDERS}
@@ -94,7 +94,7 @@
 			description="Choose a language for short recordings, or let the model detect it if you switch languages."
 			for="language"
 		>
-			<Select
+			<SimpleSelect
 				id="language"
 				label="I dictate in"
 				options={LANGUAGE_OPTIONS}
