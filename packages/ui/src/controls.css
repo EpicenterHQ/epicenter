@@ -1553,6 +1553,62 @@
 	min-height: var(--row-height);
 }
 
+/* Density also sets the target of a control in the row. */
+.list[data-density="roomy"] {
+	--row-height: 3rem;
+	--row-inset: 0.75rem;
+}
+
+[data-slot="input"][data-variant="inset"],
+[data-slot="textarea"][data-variant="inset"] {
+	font-size: 1rem;
+	line-height: 1.5;
+	padding-inline: 0.875rem;
+}
+[data-slot="input"][data-variant="inset"] {
+	border-radius: 9999px;
+	height: 2.5rem;
+}
+[data-slot="textarea"][data-variant="inset"] {
+	border-radius: 1rem;
+	padding-block: 0.625rem;
+}
+[data-slot="checkbox"][data-variant="completion"] {
+	width: 1.25rem;
+	height: 1.25rem;
+	border-radius: 50%;
+	margin-inline: 0.125rem;
+}
+
+@media (forced-colors: none) {
+	/* Keep the native kit rings and borders when focus or validation takes over. */
+	:is(
+		[data-slot="input"][data-variant="inset"],
+		[data-slot="textarea"][data-variant="inset"],
+		[data-slot="checkbox"][data-variant="completion"][aria-checked="false"]
+	) {
+		background-color: light-dark(
+			oklch(0.99 0 0),
+			oklch(from var(--background) calc(l + 0.021) c h)
+		);
+		&:where(:not([aria-invalid="true"], :focus-visible)) {
+			border-color: color-mix(in oklab, var(--foreground) 53%, var(--background));
+			box-shadow: inset 0 1px 1px light-dark(#0002, #0008),
+				inset 0 2px light-dark(#ddd, #373737);
+			&:where(:hover:not(:disabled)) {
+				border-color: var(--ring);
+			}
+		}
+	}
+	[data-slot="checkbox"][data-variant="completion"][aria-checked="true"] {
+		--primary: light-dark(
+			oklch(from var(--primary-bright, var(--foreground)) 0.52 min(c, 0.17) h),
+			oklch(from var(--primary-bright, var(--foreground)) 0.71 min(c, 0.16) h)
+		);
+		--primary-foreground: var(--background);
+	}
+}
+
 /* System contrast preference applies even when the field has no focus. */
 @media (prefers-contrast: more) and (forced-colors: none) {
 	:is(

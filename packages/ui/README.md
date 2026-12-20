@@ -241,7 +241,17 @@ give an icon both a tooltip and a popover.
   - Only irreversible confirmation uses solid red. A quiet final action
     understates permanent loss. White text needs a darker face in dark mode.
   - Select options have a 40px minimum so adjacent choices are easier to tap.
-  - Only `raised` adds 4px of travel so Send retains tactile feedback.
+  - Only `raised` adds 4px of travel. A flat `shape="pill"` button can sit
+    alongside rounded fields without suggesting the same priority.
+  - Use `variant="inset"` on Input and Textarea together in a focused form.
+    Single lines have round ends. Multiline text needs straight sides.
+  - Use Checkbox's `variant="completion"` for a task that moves when checked.
+    Keep selection boxes square. A roomy List (`density="roomy"`) gives
+    the row and its completion control a 48px target. Menu and table rows
+    keep their compact measurements.
+  - Tabs keep one panel per trigger. Choose the default inset treatment
+    for a contained group or `Tabs.List variant="line"` above a document.
+    A single-choice ToggleGroup changes one view, and Nav links go to URLs.
   - Select uses opaque `bg-popover`. Chromium at 2× left page text readable
     behind options even with the registry blur applied to the surface.
   - Badge's second, success and warning tones preserve colour cues in status
