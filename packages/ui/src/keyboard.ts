@@ -865,36 +865,22 @@ export function createKeyboard(
 		}
 	}
 
-	function blurClickedButton(event: MouseEvent, doc: Document | null) {
-		if (!doc || event.detail <= 0 || topOverlayScope() !== null) return;
-		const active = doc.activeElement;
-		if (!(active instanceof HTMLButtonElement)) return;
-		if (event.target instanceof Node && active.contains(event.target)) {
-			active.blur();
-		}
-	}
-
 	function attach(
 		win: Window | undefined = typeof window !== 'undefined'
 			? window
 			: undefined,
-		doc?: Document,
 	): () => void {
 		if (!win) return () => {};
 		if (attachedWindow === win && detachListeners) return detachListeners;
 		detachListeners?.();
-		const targetDoc = doc ?? win.document;
-		const onClick = (event: MouseEvent) => blurClickedButton(event, targetDoc);
 		win.addEventListener('keydown', handleCapture, true);
 		win.addEventListener('keydown', handleBubble, false);
-		win.addEventListener('click', onClick, false);
 		win.addEventListener('pointerdown', cancelChord, true);
 		win.addEventListener('blur', cancelChord);
 		attachedWindow = win;
 		detachListeners = () => {
 			win.removeEventListener('keydown', handleCapture, true);
 			win.removeEventListener('keydown', handleBubble, false);
-			win.removeEventListener('click', onClick, false);
 			win.removeEventListener('pointerdown', cancelChord, true);
 			win.removeEventListener('blur', cancelChord);
 			attachedWindow = null;
@@ -904,11 +890,10 @@ export function createKeyboard(
 		return detachListeners;
 	}
 
-	// A screen can need scrolling and pointer blur even without a single shortcut.
+	// A screen can need scrolling even without a single shortcut.
 	// Share the window listeners until the last screen, binding or overlay goes away.
 	function listen() {
-		if (!attachedWindow && typeof window !== 'undefined')
-			attach(window, getDoc() ?? undefined);
+		if (!attachedWindow && typeof window !== 'undefined') attach(window);
 		owners++;
 		let disposed = false;
 		return () => {
