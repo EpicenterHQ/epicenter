@@ -25,6 +25,9 @@ lacks, use the relevant reference. Only start workers when authorized.
 
 ## A visible assignment
 
+You own each chat you delegate. Keep its app and ID together until you
+call `finish`. A finished turn may still need a follow-up.
+
 Capture the absolute project path before changing directories. Set `app` to
 `codex`, `claude` or `antigravity`. Check available actions and models
 from the Epicenter home with `epicenter "$app"` and `epicenter "$app" models '{}'`.
@@ -35,9 +38,8 @@ self-contained brief with evidence to inspect, no edits and no delegation.
 ```sh
 project="$PWD"
 cd ~/Epicenter
-epicenter "$app" delegate "$(jq -n --arg project "$project" --arg brief "$brief" --arg model "${model:-}" \
-  '{project:$project,brief:$brief} + (if $model=="" then {} else {model:$model} end)')"
-# Keep app and returned id together.
+id=$(epicenter "$app" delegate "$(jq -n --arg project "$project" --arg brief "$brief" --arg model "${model:-}" \
+  '{project:$project,brief:$brief} + (if $model=="" then {} else {model:$model} end)')" | jq -er .id) || exit 1
 epicenter "$app" wait "$(jq -n --arg id "$id" '{id:$id}')"
 ```
 
@@ -45,3 +47,13 @@ Wait again on running. On needsYou, show the user the chat at
 `/apps/<app>/#/c/<id>`. Verify the final status, answer and any diff.
 Check a truncated answer in the chat. Check the inbox before repeating
 an uncertain start or using another route. A retry can create two workers.
+
+After reviewing the result, call `finish` in the same app before reporting
+back, including for failed or discarded work you have resolved. Do this even
+if you read the answer through `chat`. Leave the chat open while work,
+a follow-up, a question or an approval is pending. If closing fails, check
+the reason and report anything still unresolved.
+
+```sh
+epicenter "$app" finish "$(jq -n --arg id "$id" '{id:$id}')"
+```
