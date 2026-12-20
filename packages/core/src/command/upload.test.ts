@@ -1,5 +1,9 @@
 import { expect, test } from 'bun:test';
+import { Ok } from 'wellcrafted/result';
+import { defineAction } from '../action.js';
 import { field, objectSchema } from '../field.js';
+import { programOf } from './program.js';
+import { callAction } from './run.js';
 import { readInput } from './upload.js';
 
 const schema = objectSchema({
@@ -54,3 +58,44 @@ for (const type of [
 		}
 	});
 }
+
+test('a broken or aborted non-upload request body answers NotStarted instead of Threw', async () => {
+	const action = defineAction({
+		description: 'Echo',
+		input: { text: field.text() },
+		run: ({ text }) => Ok(text),
+	});
+	const program = programOf(
+		{ apps: { demo: { description: 'Demo', actions: { echo: action } } } },
+		'/tmp',
+	);
+	const broken = new Request('http://localhost/', {
+		method: 'POST',
+		body: new ReadableStream({
+			start(controller) {
+				controller.error(new Error('connection reset'));
+			},
+		}),
+	});
+	const failed = await callAction(program, {
+		app: 'demo',
+		action: 'echo',
+		input: broken,
+	});
+	expect(failed.error?.name).toBe('NotStarted');
+
+	const controller = new AbortController();
+	const cancelled = Promise.withResolvers<void>();
+	const hanging = new Request('http://localhost/', {
+		method: 'POST',
+		body: new ReadableStream({ cancel: () => cancelled.resolve() }),
+	});
+	const pending = callAction(
+		program,
+		{ app: 'demo', action: 'echo', input: hanging },
+		{ signal: controller.signal },
+	);
+	controller.abort();
+	await cancelled.promise;
+	expect((await pending).error?.name).toBe('NotStarted');
+});

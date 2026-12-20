@@ -22,7 +22,22 @@ export async function readInput(
 	const fields = Object.values(schema.properties).filter(isUploadField);
 	if (!fields.length && multipart)
 		return Err('This action does not accept files');
-	if (!fields.length) return Ok(parseJson(await request.text()));
+	if (!fields.length) {
+		try {
+			const body = request.body
+				? new Response(
+						request.body.pipeThrough(new TransformStream(), { signal }),
+					)
+				: request;
+			return Ok(parseJson(await body.text()));
+		} catch {
+			return Err(
+				signal.aborted
+					? 'Request cancelled'
+					: 'Could not read the request body',
+			);
+		}
+	}
 	let limit = ENVELOPE_BYTES;
 	for (const field of fields) {
 		const bytes = field['x-maxBytes'] ?? DEFAULT_UPLOAD_BYTES;
