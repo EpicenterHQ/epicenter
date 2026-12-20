@@ -1,10 +1,30 @@
 # A reading list you can change
 
-Copy [epicenter.ts](epicenter.ts) into an empty private folder (not inside
-another Git repository). With Bun 1.4 or later, install Core and start it:
+Copy [epicenter.ts](epicenter.ts) into an empty private folder outside
+other Git repositories. This example uses Bun 1.4 or later.
+
+## Install Core
+
+Use the Core API in this checkout.
+From the repository root, build a local package without publishing it.
 
 ```sh
-bun add @epicenter/core
+bun install --frozen-lockfile
+bun run --cwd packages/core release
+```
+
+In your private folder, replace `/path/to/core.tgz` with the archive path
+printed by the build.
+
+```sh
+mkdir -p vendor
+cp /path/to/core.tgz vendor/core.tgz
+bun add ./vendor/core.tgz
+```
+
+## Try the reading list
+
+```sh
 bun x --no-install epicenter serve check
 bun x --no-install epicenter serve
 ```
@@ -27,7 +47,7 @@ Git repository, or account is needed to try it. If port 4747 is busy, pass
 `bun x --no-install epicenter --port 5180 serve`.
 
 If you keep the project, commit `package.json`, `bun.lock`, `epicenter.ts`,
-and `data/`, and ignore `node_modules/` and `.epicenter/`.
+`vendor/core.tgz` and `data/`, and ignore `node_modules/` and `.epicenter/`.
 
 ## Change it with a coding agent
 

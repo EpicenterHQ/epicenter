@@ -9,23 +9,37 @@ tagged `@epicenter/core@<version>` at the commit it was packed from.
 
 **Changes you must make**
 
-The unreleased `view` option, `views()`, `View` and `ViewInput` have been
-removed. Use an app or HTML preview for formatted documents. Replace
-Markdown links containing `?view=` before upgrading. They return 410 to
-avoid exposing notes the old renderer omitted.
+- Replace the entry function, `Runtime` and `mount` with a default export
+  of `defineEpicenter({ actions, apps, data, mcp, schedules })`. Only
+  `actions` is required. Move action groups to `actions` and imported HTML
+  pages to `apps`, using the same key to pair them. Read the assembled
+  entries from `home.registrations`. Unknown options fail at load.
+- Review the old MCP tool list. Grant each tool by address in the home,
+  for example `mcp: ['tasks.list']`. Omitting the list exposes no tools.
+  Remove action and field `mcp` flags. If a field must stay private, grant
+  a narrower action. Optional uploads are omitted and required uploads
+  prevent a grant. Compare `tools/list` before and after upgrading.
+- Import `Type` from `typebox`. Replace `field.text({ optional: true })`
+  with `Type.Optional(field.text())`. Use `minimum` and
+  `maximum` for numbers and `minItems` and `maxItems` for lists and files.
+  Send file bytes as multipart over HTTP. JSON base64 uploads are rejected.
+- Import `query` and `mutation` from `@epicenter/core/browser`. Replace
+  `action.query(input)` with `query(action, input)` and `action.mutation`
+  with `mutation(action)`. Direct calls still work.
+- Plain `epicenter serve` runs **every declared schedule**. Stop extra
+  servers before upgrading. Remove `--host`, `readInstallation`,
+  `Installation` and the `installation` option. Package markers and
+  `.epicenter/installation.json` no longer control jobs. Review
+  `inactiveSchedules` before moving any into `schedules`. Name the action
+  by address and verify each next run after starting serve.
+- If you tried the unreleased `view`, `views()`, `View` or `ViewInput`,
+  use an app or HTML preview instead. Replace Markdown links containing
+  `?view=`. They return 410 to avoid exposing notes the old renderer omitted.
 
-Plain `epicenter serve` runs **every declared schedule**. Stop any extra
-servers before upgrading. Remove `--host` from startup, check and build commands.
-Replace entry functions and `Runtime` with a default export of
-`defineEpicenter({ apps, schedules })`. Remove `readInstallation`, `Installation`
-and the `installation` option. Package markers and `.epicenter/installation.json`
-do not control jobs. Review any `inactiveSchedules` before moving them into
-`schedules`. Verify the next run for every expected job after starting serve.
+**Added**
 
 A program that fails to load keeps diagnostics and restart available while
 refusing file and UI requests.
-
-**Added**
 
 `@epicenter/core/records` adds a structured `Collection` with `get`,
 `entries` and `write`, a `collection(store)` adapter over the exact-text
@@ -37,12 +51,7 @@ a value before writing it.
 working with Markdown strings in a browser or under Bun. Existing
 `readMarkdown` imports keep working.
 
-Register action groups with `actions` and browser entry points with `apps`
-independently in `defineEpicenter`. This is a breaking change.
-The `actions` map is required. Reserve `apps` for HTML entry points.
-The returned home names its assembled entries `registrations`.
-Unknown top-level options now fail at load. MCP clients can post to
-`/mcp` or keep using `/`.
+MCP clients can post to `/mcp` or keep using `/`.
 
 Use `--stdin <field>` to supply one string field from standard input.
 The CLI rejects blank or invalid UTF-8 before calling the action.

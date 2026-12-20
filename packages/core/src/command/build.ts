@@ -2,8 +2,8 @@
  * `epicenter build [<app>]`: build each app's UI, or one app's, with Vite,
  * into `.epicenter/ui/<app>/`, where serve answers it at `/apps/<app>/`.
  *
- * An app names its page, `ui: page` after `import page from
- * './ui/index.html'`, and Vite builds that page's folder. The library names
+ * The home registers an imported index.html in `apps`, for example
+ * `apps: { tasks: page }`. Vite builds that page's folder. The library names
  * no framework: Vite reads the home's own `vite.config.ts`, so its plugins
  * come from there, and Vite itself is the home's dependency. Every URL is
  * relative (`base: './'`), since serve answers each app under its own

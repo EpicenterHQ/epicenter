@@ -261,7 +261,7 @@ Fields are required unless wrapped in `Type.Optional()`.
 | `field.select(['to-read', 'reading', 'finished'])` | one of the values | |
 | `field.list(field.text())` | a list of one field | `minItems`, `maxItems` |
 | `field.blob()` | binary upload (`Blob`) | `maxBytes` |
-| `field.files()` | ordered `File[]` uploads | `minItems`, `maxItems`, `maxBytes` |
+| `field.files({ maxItems, maxBytes })` | ordered `File[]` uploads | optional `minItems` |
 
 The helpers return TypeBox schemas. Import `{ Type }` from `typebox`.
 Use `Type.Optional(field.date())` or `Type.Optional(existingField)` for a
@@ -480,8 +480,8 @@ automatically. The latest submission stays in the sidebar as you navigate.
 Serve refuses a request Tailscale Funnel delivered, a `Host` that is not
 loopback, an IP literal or `*.ts.net`, and an `Origin` on another host. A
 program that throws on import leaves serve answering that one problem with
-no apps, and so does a `ui` that is not an imported `index.html`, or whose
-folder is the home or a folder in or around its `data/`. Serve asks the same
+no apps. Each `apps` entry must be an imported `index.html`. Its folder must
+be outside `data/` and cannot contain `data/`. Serve asks the same
 of an app's build on every request for a page, so a build that has become a
 link into the records answers 404.
 
@@ -528,44 +528,32 @@ answers 404 with the command that builds it.
 
 ## A UI's client
 
-A page imports from `@epicenter/core/browser`, which loads nothing from Bun
-or Node. Call an action directly or pass it to a TanStack Query helper.
+The [Tasks example](../../README.md#one-app-every-way-to-call-it) can
+use the same actions directly and through TanStack Query. The browser
+client requires `@tanstack/query-core` and loads no Bun or Node code.
 
 ```ts
-import { connect, mutation } from '@epicenter/core/browser';
-import { createMutation } from '@tanstack/svelte-query';
-import type home from '../../../../epicenter.ts';
+// apps/tasks/ui/main.ts
+import { connect, mutation, query } from '@epicenter/core/browser';
+import { createMutation, createQuery } from '@tanstack/svelte-query';
+import type home from '../../../epicenter.ts';
 
-const { writing } = connect<typeof home>();
-createMutation(() => mutation(writing.add));              // key ['writing', 'add']
-const added = await writing.add({ body: 'Fares drop in late March' });
+const { tasks } = connect<typeof home>();
+const list = createQuery(() => query(tasks.list));
+const add = createMutation(() => mutation(tasks.add));
 ```
 
-For a read action named `list`, use `createQuery(() => query(writing.list))`, keyed
-`['writing', 'list', [{}]]`. When the last observer leaves a pending
-query, TanStack cancels the request. A second observer keeps it alive.
+A direct call such as `await tasks.add({ title: 'Book flights' })` returns a
+typed Result. The helpers send an `Err` to TanStack's error channel.
+`tasks.list.key` is the prefix for invalidation. The full query key includes
+the input, here `['tasks', 'list', [{}]]`. When the last observer leaves a
+pending query, TanStack cancels the request.
 
-Use `query(action, input)` for a read. A write can take an optional
-listener and signal through `mutation(action, { onUpdate, signal })`. For example, a page can display each
-fare as it arrives.
-
-```ts
-import { mutation } from '@epicenter/core/browser';
-
-const search = createMutation(() =>
-  mutation(flights['search-fares'], { onUpdate: showProgress }),
-);
-search.mutate({ id });
-```
-
-The listener belongs to these options. For overlapping calls with separate
-listeners, create options for each call. A signal stays aborted once fired.
-
-Each call resolves to a Result typed by the action. Pass `{ signal }` as
-the second argument to abandon any call. This aborts the action's `signal`
-and answers Unreachable. Actions that send updates also accept `onUpdate`. `key` is the start of every cached answer of an action, for
-invalidating them. An `Err` reaches TanStack's error channel with the
-action's typed error. `@tanstack/query-core` is a required peer dependency.
+Pass `{ signal }` as the second argument to a direct call to stop waiting.
+The action's signal aborts and the caller receives `Unreachable`. For an action
+that reports progress, pass `onUpdate` in those options or use
+`mutation(action, { onUpdate, signal })`. Give overlapping calls their own
+options if they need different listeners. A signal stays aborted once fired.
 
 ## Files
 
@@ -756,15 +744,6 @@ design taught each one must keep:
 
 ## Decisions
 
-- **Field constraints use JSON Schema names.** Infer only optionality from
-  the options and check the keys at runtime too. This catches typos even in
-  variables and JavaScript, where an unknown keyword could silently leave a
-  limit unenforced. Keep file byte limits in `maxBytes` for the transport.
-
-These are the rules an agent or a contributor would most likely undo by
-mistake. Each says why, and names a tempting alternative that lost. Change
-a rule here in the same pull request as the code.
-
 ### The home
 
 - **Compose actions and screens independently.** Normalize both maps in
@@ -852,6 +831,9 @@ a rule here in the same pull request as the code.
   read or written.** A sweep reads every record for a question the reads
   already answer.
   Refused: a command that sweeps every record; data problems in the listing.
+- **Field constraints use JSON Schema names.** Check option keys at
+  runtime too. A typo in JavaScript or a variable could silently leave
+  a limit unenforced. Keep file byte limits in `maxBytes` for the transport.
 - **Use `Type.Optional` for both new and reused fields.** A task title
   can be required on creation and optional on update. A second flag on
   each helper duplicated TypeBox's logic and could disagree with runtime
@@ -1082,11 +1064,11 @@ a rule here in the same pull request as the code.
   Refused: `epicenter service` or `epicenter serve install` with a
   LaunchAgent; a parent process that restarts serve, which rebuilds process
   supervision and adds signal forwarding and an exit-code protocol.
-- **An app names its page as `ui`, `epicenter build` builds it with Vite
+- **The home names each page in `apps`. `epicenter build` builds it with Vite
   into `.epicenter/ui/<app>/`, and serve answers `/apps/<app>/` from that
   build** (2026-12-10). A UI page may call every action, so trusting one
   is a grant, and a grant is written in the program, not inferred from where
-  a folder sits: an app with no `ui` has no address, whatever is built.
+  a folder sits. Only pages declared in `apps` get a UI address.
   Importing the page names it as code does, so a moved or misspelled page
   fails when the program loads. The library builds, so every home gets the
   same build with no script of its own. Vite builds because every SPA
@@ -1247,34 +1229,18 @@ a rule here in the same pull request as the code.
   owner's own UIs.
 - **Serve declares text as UTF-8.** Browsers may misread accented text and
   punctuation when the media type leaves the encoding implicit.
-- **MCP uses one list of allowed tools and inputs for discovery and calls.**
-  Leave out uploads. If any are required,
-  reject the grant at startup. This keeps binary data out of model arguments and
-  keeps a guessed field from bypassing the listing. HTTP and the CLI
-  share the complete definition. Refused: asking a model to copy base64
-  or allowing an arbitrary host path in place of a file.
-- **The home selects MCP tools by address.** Only actions named in
-  `mcp: ['mail.search', 'tasks.get']` are eligible. Without this list,
-  the home offers no MCP tools. New actions remain available over HTTP
-  and the CLI without being offered to agents. Unknown and duplicate addresses stop startup. A shared
-  function can be selected under just one address. Required uploads make
-  a grant invalid. Resolve each grant
-  once against the registered actions at startup. Discovery and direct
-  calls use that same map.
-  For a list outside the call, use `as const satisfies readonly ActionAddress<typeof apps>[]`.
-  When upgrading from per-app limits, copy the complete reviewed tool
-  inventory, including tools from apps that had no limits. Compare
-  `tools/list` before and after. The old object shape is rejected.
+- **The home selects MCP tools by address.** Resolve each grant once at
+  startup and use the same map for discovery and calls. This lets a home
+  grant one alias of a shared function. Unknown or duplicate addresses and
+  required uploads stop startup. Exclude optional uploads from both the
+  listing and accepted arguments so a guessed field cannot bypass it.
+  HTTP and the CLI keep the complete definition. Enforce requirements
+  that apply to every caller in the operation itself.
 - **MCP sends no instructions.** An agent learns each tool from its action's description. A home's `AGENTS.md`
   guides an agent working in the home's files, with steps an MCP client
   cannot take, such as `bun install`; an agent working there reads it
   itself.
   Refused: sending `AGENTS.md` as MCP instructions.
-- **The home alone chooses what MCP exposes.** When adapting an app, review
-  its actions and add only the tools this home needs. Remove legacy action
-  flags and omit their addresses from the list. An old flag cannot override
-  an explicit grant. HTTP, CLI and direct calls remain separate. Enforce
-  requirements that apply to every caller in the operation itself.
 
 ### Releases
 
