@@ -150,6 +150,16 @@ export async function fetchServe(
 	if (error !== null) return Err(error);
 	if (response.status === 200) return Ok(response);
 	void response.body?.cancel().catch(() => undefined);
+	if (
+		new Headers(init.headers).has('authorization') &&
+		[401, 403, 409].includes(response.status)
+	)
+		return ActionError.NotStarted({
+			message:
+				response.status === 401
+					? 'Profile expired or revoked. Log out of the profile, then sign in again.'
+					: 'This profile cannot run that action.',
+		});
 	return statusFailed(response);
 }
 

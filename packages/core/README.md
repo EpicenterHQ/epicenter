@@ -327,6 +327,31 @@ its secrets where it chooses, such as a file under `.epicenter/` that its
 own code reads. Every other command asks serve and runs no app code, except
 `serve check` and `build`.
 
+### Hosted profiles (invite-only pilot)
+
+The pilot requires the hosted OAuth build. Choose a local profile name
+such as `study`. Each login requests one app for an hour. The defaults are
+Notes and read access. Use the displayed code at the address printed by the
+command. Check the account, app and permission before approving.
+
+```sh
+epicenter login --profile study --app zhongwen --access edit
+epicenter --profile study
+epicenter --profile study zhongwen
+epicenter --profile study --json zhongwen get '{"key":"你好"}'
+epicenter logout --profile study
+```
+
+Read allows `entries` and `get`. Edit adds `write`, which takes a key,
+the full original `base` (null for creation) and the full `next` value.
+Use `--json` after the name for machine-readable discovery and complete
+`{data,error}` answers, including the current record on conflict. Reread
+after an interrupted write. Unsent browser edits stay in that browser.
+
+Login stores the grant in the operating system's credential store. Sign out
+of the profile to switch accounts or replace a live grant. Anyone who can
+invoke the CLI with your credential store can use your profiles.
+
 ### Call a home from another computer
 
 Install the CLI on the client and use the same trusted HTTPS origin you
@@ -777,6 +802,11 @@ design taught each one must keep:
   Git root or entry point. Use `--port` on the server and clients to override
   4747. The launcher passes `--no-env-file` so starting in a subfolder
   cannot select different secrets.
+- **A hosted grant travels only to its fixed origin and only with an explicit
+  profile.** A login must leave existing scripts pointed at their original
+  home. Never attach a profile token to an arbitrary `--url` or follow a
+  redirect with it. A short device grant works over SSH without copying a
+  browser session or maintaining a refresh token.
 - **An explicit `--url` selects one running home for one command.** Listings,
   action calls and file checks use that origin and omit the local folder
   header. A client on another computer has no matching folder to verify.
