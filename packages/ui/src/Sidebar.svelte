@@ -3,19 +3,20 @@
 	there is room, and a sheet that slides over the window from a `SidebarButton` when there is not. What is
 	beside it is the children, and is anything: a `Panes`, or an app's own layout. Neither knows the other.
 
-	`nav` is what it holds, usually `List variant="nav"` groups of `Row`s under the app's name; it scrolls. `foot` stays
-	pinned under it. `label` names the region and the button. The column is 13.5rem wide unless
+	`nav` is what it holds, usually `List variant="menu"` groups of `Row`s under the app's name; it scrolls. `foot` stays
+	pinned under it. `label` names the region and the button. The column is 16rem wide unless
 	`--sidebar-width` says otherwise, and shows once the Sidebar itself is 64rem wide.
 
 	Narrower, it is a modal dialog: the page behind is out of reach, Tab stays inside, and Escape or a tap on
 	the dark part closes it and puts focus back on the button. Opening puts focus on the place you are in, the
-	`aria-current` one. A press on a link inside closes it and moves focus to the first List beside the
+	`aria-current` one. Following a link in this tab closes it and moves focus to the first List beside the
 	sidebar, at its one Tab stop, so the next key is the list's and Enter cannot open the sidebar again; a row
 	that is a button calls the `close` that `nav` is handed. It keeps clear of the notch, the home indicator and the left inset.
 -->
 <script lang="ts">
+	import { isPlainClick } from './route.js';
 	import { setContext, tick, type Snippet } from 'svelte';
-	import KeyboardScope from './KeyboardScope.svelte';
+	import SidebarSheetScope from './SidebarSheetScope.svelte';
 	import { sidebarContextKey, type SidebarContext } from './sidebar-context.js';
 
 	let { label, columnFrom = 64, nav, foot, children }: {
@@ -46,7 +47,7 @@
 		get showing() { return showing && column === false; },
 		toggle() {
 			if (!dialog) return;
-			if (dialog.open) { dialog.close(); return; }
+			if (dialog.open) { dismiss(); return; }
 			dialog.showModal();
 			showing = true;
 			// The dialog focuses its first Tab stop; the place you are in is the better start.
@@ -54,11 +55,17 @@
 		},
 	});
 
+	function dismiss() {
+		showing = false;
+		dialog?.close();
+	}
+
 	// A place was picked. Closing alone would put focus back on the button.
 	async function close() {
 		if (!dialog?.open) return;
-		dialog.close();
+		dismiss();
 		await tick();
+		if (dialog?.open) return;
 		const region = beside;
 		if (!region) return;
 		region.focus();
@@ -82,9 +89,9 @@
 </script>
 
 {#snippet content()}
-	<nav class="sidebar-nav" aria-label={label}>
-		<div class="sidebar-scroll">{@render nav(close)}</div>
-		{#if foot}<div class="sidebar-foot">{@render foot()}</div>{/if}
+	<nav data-sidebar="sidebar" data-slot="sidebar-inner" class="sidebar-nav flex h-full flex-col bg-sidebar text-sidebar-foreground" aria-label={label}>
+		<div data-sidebar="content" data-slot="sidebar-content" class="no-scrollbar gap-2 flex min-h-0 flex-1 flex-col overflow-auto group-data-[collapsible=icon]:overflow-hidden p-2 overscroll-contain">{@render nav(close)}</div>
+		{#if foot}<div data-sidebar="footer" data-slot="sidebar-footer" class="gap-2 p-2 flex flex-col">{@render foot()}</div>{/if}
 	</nav>
 {/snippet}
 
@@ -94,7 +101,11 @@
 	{:else if column === false}
 		<!-- The sheet is the dialog's whole box, so a tap beside it lands on the backdrop and goes no further. -->
 		<dialog bind:this={dialog} class="sidebar-sheet" aria-label={label}
-			onclose={() => { showing = false; }}
+			oncancel={event => { if (!event.defaultPrevented) showing = false; }}
+			onclose={event => {
+				// The queued close can arrive after a new sheet has opened.
+				if (event.currentTarget === dialog && !dialog.open) showing = false;
+			}}
 			onmousedown={(event) => {
 				// A press on the dark part would move focus to the page before the click closes the sheet, and the
 				// dialog gives focus back to the button only while it still holds it.
@@ -103,10 +114,10 @@
 			onclick={(event) => {
 				const box = event.currentTarget.getBoundingClientRect();
 				const outside = event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
-				if (event.target === event.currentTarget && outside) event.currentTarget.close();
-				else if (event.target instanceof Element && event.target.closest('a[href]')) void close();
+				if (event.target === event.currentTarget && outside) dismiss();
+				else if (isPlainClick(event) && event.target instanceof Element && event.target.closest('a[href]')) void close();
 			}}>
-			<KeyboardScope active={showing}>{@render content()}</KeyboardScope>
+			<SidebarSheetScope active={showing}>{@render content()}</SidebarSheetScope>
 		</dialog>
 	{/if}
 	<!-- Takes focus after a place is picked. -->

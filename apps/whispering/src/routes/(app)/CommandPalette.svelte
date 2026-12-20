@@ -75,58 +75,60 @@
 
 <svelte:window onkeydown={togglePalette} />
 
-<Dialog bind:open label="Command palette">
-	<!-- Bits UI's Ctrl+K navigation would consume the palette toggle. -->
-	<Command.Root
-		vimBindings={false}
-		filter={(title, query, keywords = []) => {
-			const term = query.trim().toLowerCase();
-			return Number([title, ...keywords].some((text) => text.toLowerCase().includes(term)));
-		}}
-	>
-		<Command.Input autofocus aria-label="Search actions" placeholder="Search actions…" />
-				<Command.List class="max-h-[calc(100dvh-6rem)]">
-					<Command.Empty>No matching actions or pages.</Command.Empty>
-					{#each ACTION_GROUPS as group (group)}
-						<Command.Group heading={group}>
-							{#each names.filter((name) => palette[name].group === group) as name (name)}
-								{@const item = palette[name]}
-								<Command.Item
-									value={item.title}
-									keywords={[name, ...(item.keywords ?? [])]}
-									onSelect={() => {
-										open = false;
-										perform(name);
-									}}
-								>
-									<item.icon />
-									{item.title}
-									{#if item.shortcut}
-										<Command.Shortcut>{shortcutLabel(item.shortcut, isMac())}</Command.Shortcut>
-									{/if}
-								</Command.Item>
-							{/each}
-						</Command.Group>
-						<Command.Separator />
-					{/each}
-					{#each DESTINATIONS as { heading, pages }, index (heading)}
-						{#if index > 0}<Command.Separator />{/if}
-						<Command.Group {heading}>
-							{#each pages as item (item.href)}
-								<Command.Item
-									value={item.label}
-									keywords={[heading]}
-									onSelect={() => {
-										open = false;
-										void goto(item.href);
-									}}
-								>
-									<item.icon />
-									{item.label}
-								</Command.Item>
-							{/each}
-						</Command.Group>
-					{/each}
-		</Command.List>
-	</Command.Root>
-</Dialog>
+<Dialog.Root bind:open>
+	<Dialog.Content aria-label="Command palette">
+		<!-- Bits UI's Ctrl+K navigation would consume the palette toggle. -->
+		<Command.Root
+			vimBindings={false}
+			filter={(title, query, keywords = []) => {
+				const term = query.trim().toLowerCase();
+				return Number([title, ...keywords].some((text) => text.toLowerCase().includes(term)));
+			}}
+		>
+			<Command.Input autofocus aria-label="Search actions" placeholder="Search actions…" />
+			<Command.List class="max-h-[calc(100dvh-6rem)]">
+				<Command.Empty>No matching actions or pages.</Command.Empty>
+				{#each ACTION_GROUPS as group (group)}
+					<Command.Group heading={group}>
+						{#each names.filter((name) => palette[name].group === group) as name (name)}
+							{@const item = palette[name]}
+							<Command.Item
+								value={item.title}
+								keywords={[name, ...(item.keywords ?? [])]}
+								onSelect={() => {
+									open = false;
+									perform(name);
+								}}
+							>
+								<item.icon />
+								{item.title}
+								{#if item.shortcut}
+									<Command.Shortcut>{shortcutLabel(item.shortcut, isMac())}</Command.Shortcut>
+								{/if}
+							</Command.Item>
+						{/each}
+					</Command.Group>
+					<Command.Separator />
+				{/each}
+				{#each DESTINATIONS as { heading, pages }, index (heading)}
+					{#if index > 0}<Command.Separator />{/if}
+					<Command.Group {heading}>
+						{#each pages as item (item.href)}
+							<Command.Item
+								value={item.label}
+								keywords={[heading]}
+								onSelect={() => {
+									open = false;
+									void goto(item.href);
+								}}
+							>
+								<item.icon />
+								{item.label}
+							</Command.Item>
+						{/each}
+					</Command.Group>
+				{/each}
+			</Command.List>
+		</Command.Root>
+	</Dialog.Content>
+</Dialog.Root>

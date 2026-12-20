@@ -6,13 +6,11 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { setContext } from 'svelte';
-	import Button from './Button.svelte';
+	import Button, { type Load } from './Button.svelte';
 	import { createCursor } from './cursor.svelte.js';
-	import { feedContextKey, type FeedContext } from './feed-context.js';
+	import { feedContextKey } from './feed-context.js';
 	import { useKeyboard } from './keyboard.svelte.js';
-	import Spinner from './Spinner.svelte';
-
-	type Load = { label?: string; busy?: boolean; onclick: () => void };
+	import { collectionOwnsNavigation, movementLabel } from './list-navigation.js';
 
 	let { label, more, cursor = $bindable(), children }: {
 		/** The feed's name to a screen reader. */
@@ -38,7 +36,8 @@
 
 	const roving = createCursor({
 		getContainer: () => feed,
-		getCursor: () => cursor,
+		get cursor() { return cursor; },
+		set cursor(value) { cursor = value; },
 		scrollTarget(container) {
 			const link = container.querySelector<HTMLElement>('[data-cursor] .post-link');
 			if (!link) return null;
@@ -53,12 +52,7 @@
 		},
 	});
 
-	setContext<FeedContext>(feedContextKey, {
-		get cursor() { return cursor; },
-		set cursor(value) { if (value !== cursor) cursor = value; },
-		get cursorShown() { return roving.cursorShown; },
-		claim: () => roving.claim(),
-	});
+	setContext(feedContextKey, roving);
 
 	function movePost(step: -1 | 1 | 'first' | 'last') {
 		if (!feed) return false;
@@ -70,6 +64,16 @@
 		return true;
 	}
 
+	useKeyboard(
+		{
+			'g g': (event) => feed && collectionOwnsNavigation(feed, event.target) ? movePost('first') : false,
+			'Shift+G': (event) => feed && collectionOwnsNavigation(feed, event.target) ? movePost('last') : false,
+			j: (event) => feed && collectionOwnsNavigation(feed, event.target) ? movePost(1) : false,
+			k: (event) => feed && collectionOwnsNavigation(feed, event.target) ? movePost(-1) : false,
+		},
+		{ lane: 'collection', describe: key => movementLabel(feed, key) },
+	);
+
 	function onPostLink(event: KeyboardEvent) {
 		const target = event.target;
 		return !event.shiftKey && target instanceof Element && target.matches('.post-link') && !!feed?.contains(target);
@@ -77,9 +81,7 @@
 
 	useKeyboard(
 		{
-			j: () => movePost(1),
 			ArrowDown: (event) => (event.shiftKey ? false : movePost(1)),
-			k: () => movePost(-1),
 			ArrowUp: (event) => (event.shiftKey ? false : movePost(-1)),
 			Home: (event) => (onPostLink(event) ? movePost('first') : false),
 			End: (event) => (onPostLink(event) ? movePost('last') : false),
@@ -107,8 +109,7 @@
 	</div>
 	{#if more}
 		<div class="feed-load">
-			<Button variant="plain" disabled={more.busy} onclick={more.onclick}>
-				{#if more.busy}<Spinner aria-hidden="true" role="presentation" />{/if}
+			<Button variant="ghost" pending={more.busy} onclick={more.onclick}>
 				{more.label ?? 'Show more'}
 			</Button>
 		</div>

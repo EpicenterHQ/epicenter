@@ -36,7 +36,7 @@
 		error={blocked ? 'macOS has not allowed Whispering to paste yet. Until it does, the text stays on the clipboard.' : undefined}
 	>
 		{#if blocked}
-			<Button onclick={() => void commands.pasteAsk()}>Allow in System Settings</Button>
+			<Button variant="outline" onclick={() => void commands.pasteAsk()}>Allow in System Settings</Button>
 		{/if}
 		<Switch
 			id="to-cursor"

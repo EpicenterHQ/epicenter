@@ -6,7 +6,7 @@
 	opens in the file manager.
 -->
 <script lang="ts">
-	import { Button, Select, confirm } from '@epicenter/ui';
+	import { Button, SimpleSelect, confirm } from '@epicenter/ui';
 	import { toastOnError } from '#lib/components/ui/toast-on-error/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
@@ -93,7 +93,7 @@
 		description="Older ones are deleted, audio and text, when you choose this and each time Whispering opens."
 		for="keep"
 	>
-		<Select
+		<SimpleSelect
 			id="keep"
 			label="Keep recordings"
 			options={keepOptions}
@@ -102,6 +102,6 @@
 		/>
 	</SettingsRow>
 	<SettingsRow label="The folder" description="Plain files you can open, copy and back up.">
-		<Button onclick={reveal}><FolderOpenIcon /> Open the folder</Button>
+		<Button variant="outline" onclick={reveal}><FolderOpenIcon /> Open the folder</Button>
 	</SettingsRow>
 </SettingsSection>

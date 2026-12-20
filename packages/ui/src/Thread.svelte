@@ -3,18 +3,16 @@
 	Each message is a `Message`; other things, such as an approval request or status line,
 	may sit between messages.
 
-	The thread is its own scroll area and stays pinned to the newest message unless you have
-	scrolled up. `older` is the button at the top that loads earlier messages, holding your
-	scroll position while they arrive. `top` is a line above everything, such as a `Gist`.
+	Thread follows new messages until you scroll up. For prose it stops at the first line
+	so a long reply can grow below the viewport. `older` is the button at the top that loads
+	earlier messages, holding your scroll position while they arrive.
+	`top` is a line above everything, such as a `Gist`.
 -->
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
-	import Button from './Button.svelte';
+	import Button, { type Load } from './Button.svelte';
 	import { defaultKeyboard } from './keyboard.js';
 	import { createReadingPosition } from './reading-position.js';
-	import Spinner from './Spinner.svelte';
-
-	type Load = { label?: string; busy?: boolean; onclick: () => void };
 
 	onMount(defaultKeyboard.listen);
 
@@ -47,14 +45,13 @@
 	{#if older}
 		<div class="thread-load">
 			<Button
-				variant="plain"
-				disabled={older.busy}
+				variant="ghost"
+				pending={older.busy}
 				onclick={() => {
 					reading.hold();
 					older.onclick();
 				}}
 			>
-				{#if older.busy}<Spinner aria-hidden="true" role="presentation" />{/if}
 				{older.label ?? 'Load older'}
 			</Button>
 		</div>

@@ -1,10 +1,12 @@
 <script lang="ts" generics="T extends Destination">
+	import { isPlainClick } from './route.js';
 	import { untrack, type Snippet } from 'svelte';
-	import { type Command, runCommand } from './commands.js';
+	import { type Command, isCommandAvailable } from './commands.js';
+	import { runCommand } from './route.svelte.js';
 	import { createPicker } from './picker.svelte.js';
 	import { type Choice, type Destination, type PaletteResult, type Prompt, mayPreselect, paletteResults } from './palette.js';
 	import Button from './Button.svelte';
-	import Dialog from './Dialog.svelte';
+	import * as Dialog from './dialog.js';
 	import Input from './Input.svelte';
 	import List from './List.svelte';
 	import ListLabel from './ListLabel.svelte';
@@ -14,7 +16,7 @@
 
 	let {
 		open = $bindable(false), label, shortcut, destinations, group, commands, scope,
-		context, corner: destinationCorner, onpreload, onselect,
+		context, corner: destinationCorner, commandCorner, onpreload, onselect,
 	}: {
 		open?: boolean;
 		label: string;
@@ -26,6 +28,8 @@
 		scope: string;
 		context?: string;
 		corner?: Snippet<[T]>;
+		/** For a command without a screen binding, such as a shortcut a native app owns. */
+		commandCorner?: Snippet<[Command | Prompt]>;
 		onpreload?: (item: T) => void;
 		onselect: (item: T) => void;
 	} = $props();
@@ -34,7 +38,7 @@
 	let input = $state<HTMLInputElement | null>(null);
 	let promptId = $state<string>();
 	const prompt = $derived(commands.find((item): item is Prompt =>
-		'choices' in item && item.id === promptId && !item.disabled && !item.pending));
+		'choices' in item && item.id === promptId && isCommandAvailable(item)));
 	const search = createPicker<PaletteResult<T>>({
 		results: query => open ? paletteResults(query, destinations, commands, scope) : [],
 		preselect: mayPreselect,
@@ -75,15 +79,25 @@
 		// Look up the live action for this exact target, including on pointer activation.
 		const current = search.shown.find(item => item.id === result.id);
 		if (!current || promptId !== undefined || openedFor !== scope) return;
-		if ('command' in current && 'choices' in current.command) {
+		if (current.command === undefined) {
+			open = false;
+			onselect(current.destination);
+			return;
+		}
+		if ('choices' in current.command) {
 			promptId = current.command.id;
 			answers.query = '';
 			input?.focus();
 			return;
 		}
 		open = false;
-		if ('destination' in current) onselect(current.destination);
-		else if ('run' in current.command) runCommand(current.command);
+		runCommand(current.command);
+	}
+
+	function follow(event: MouseEvent, item: PaletteResult<T>) {
+		if (!isPlainClick(event)) return;
+		event.preventDefault();
+		pick(item);
 	}
 
 	function submit(choice: { id: string }) {
@@ -122,69 +136,75 @@
 	}
 </script>
 
-<Dialog bind:open {label} shortcuts={shortcut ? { Esc: back, [shortcut]: close } : { Esc: back }}>
-	{#snippet top()}
-		<div class="flex items-center gap-2">
-			{#if prompt}
-				<Button variant="plain" onclick={back} aria-label="Back to search">‹ Back</Button>
-			{/if}
-			<Input bind:ref={input} type="search" autofocus aria-label={prompt?.label ?? label} placeholder={prompt?.placeholder ?? label} autocomplete="off"
-				bind:value={picker.query} onkeydown={picker.onkeydown} />
-			{#if !prompt}
-				<Button class="touch-manipulation" variant={only ? 'default' : 'plain'} aria-pressed={only} aria-label="Commands only"
-					title="Commands only (>)" onclick={toggleMode}>&gt;<span class="hidden sm:inline">Commands</span></Button>
-			{/if}
-		</div>
-		<span class="sr-only" role="status">
-			{#if active && 'label' in active}{active.label}{active.detail ? ', ' + active.detail : ''}
-			{:else if active}{'command' in active ? active.command.label : active.destination.title}
-			{:else if picker.shown.length}Use the arrow keys to choose a result.
-			{:else}{hint}{/if}
-		</span>
-	{/snippet}
-	{#if prompt}
-		<List {@attach keepCursorVisible} label={prompt.label} variant="nav" bind:cursor={answers.cursor}>
-			<ListLabel><span class="line-clamp-2 wrap-anywhere">{prompt.label.replace(/…$/, '')}{context ? ' · ' + context : ''}</span></ListLabel>
-			{#each answers.shown as choice (choice.id)}
-				<Row value={choice.id} current={answers.cursor === choice.id} corner={choice.detail}
-					onclick={() => submit(choice)}>{choice.label}</Row>
-			{/each}
-		</List>
-		{#if !answers.shown.length}<State kind="empty">{hint}</State>{/if}
-	{:else if search.shown.length}
-		<List {@attach keepCursorVisible} {label} variant="nav" bind:cursor={search.cursor}>
-			{#each search.shown as item, index (item.id)}
-				{@const previous = search.shown[index - 1]}
-				{#if 'destination' in item}
-					{@const destination = item.destination}
-					{#if !previous || 'command' in previous}
-						<ListLabel>{previous ? 'More ' + group.toLowerCase() : group}</ListLabel>
-					{/if}
-					<Row value={item.id} href={destination.href} when={destination.when} current={search.cursor === item.id}
-						onfocus={() => onpreload?.(destination)} onpointerdown={() => onpreload?.(destination)}
-						onclick={event => {
-							if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-							event.preventDefault();
-							pick(item);
-						}}>
-						{destination.title}
-						{#snippet corner()}{@render destinationCorner?.(destination)}{/snippet}
-					</Row>
-				{:else}
-					{#if !previous || 'destination' in previous}
-						<ListLabel><span class="line-clamp-2 wrap-anywhere">{context ? `Commands · ${context}` : 'Commands'}</span></ListLabel>
-					{/if}
-					<Row value={item.id} current={search.cursor === item.id} onclick={() => pick(item)}>
-						{item.command.label}
-						{#snippet corner()}
-							{#if !active && !index}<span class="type-meta hidden [@media(hover:hover)]:inline">↓ to select</span>{/if}
-							{#if 'shortcut' in item.command && item.command.shortcut}<Shortcut keys={item.command.shortcut} />{/if}
-						{/snippet}
-					</Row>
+<Dialog.Root bind:open shortcuts={shortcut ? { Esc: back, [shortcut]: close } : { Esc: back }}>
+	<Dialog.Content aria-label={label}>
+		<Dialog.Header>
+			<div class="flex items-center gap-2">
+				{#if prompt}
+					<Button variant="ghost" onclick={back} aria-label="Back to search">‹ Back</Button>
 				{/if}
-			{/each}
-		</List>
-	{:else}
-		<State kind="empty">{hint}</State>
-	{/if}
-</Dialog>
+				<Input bind:ref={input} type="search" autofocus aria-label={prompt?.label ?? label} placeholder={prompt?.placeholder ?? label} autocomplete="off"
+					bind:value={picker.query} onkeydown={picker.onkeydown} />
+				{#if !prompt}
+					<Button class="touch-manipulation" variant={only ? 'secondary' : 'ghost'} aria-pressed={only} aria-label="Commands only"
+						title="Commands only (>)" onclick={toggleMode}>&gt;<span class="hidden sm:inline">Commands</span></Button>
+				{/if}
+			</div>
+			<span class="sr-only" role="status">
+				{#if active && 'label' in active}{active.label}{active.detail ? ', ' + active.detail : ''}
+				{:else if active}{active.command !== undefined ? active.command.label : active.destination.title}
+				{:else if picker.shown.length}Use the arrow keys to choose a result.
+				{:else}{hint}{/if}
+			</span>
+		</Dialog.Header>
+		<Dialog.Body>
+			{#if prompt}
+				<List {@attach keepCursorVisible} label={prompt.label} variant="menu" bind:cursor={answers.cursor}>
+					<ListLabel><span class="line-clamp-2 wrap-anywhere">{prompt.label.replace(/…$/, '')}{context ? ' · ' + context : ''}</span></ListLabel>
+					{#each answers.shown as choice (choice.id)}
+						<Row value={choice.id} current={answers.cursor === choice.id} corner={choice.detail}
+							onclick={() => submit(choice)}>{choice.label}</Row>
+					{/each}
+				</List>
+				{#if !answers.shown.length}<State kind="empty">{hint}</State>{/if}
+			{:else if search.shown.length}
+				<List {@attach keepCursorVisible} {label} variant="menu" bind:cursor={search.cursor}>
+					{#each search.shown as item, index (item.id)}
+						{@const previous = search.shown[index - 1]}
+						{#if item.command === undefined}
+							{@const destination = item.destination}
+							{#if !previous || previous.command !== undefined}
+								<ListLabel>{previous ? 'More ' + group.toLowerCase() : group}</ListLabel>
+							{/if}
+							<Row value={item.id} href={destination.href} when={destination.when} current={search.cursor === item.id}
+								onfocus={() => onpreload?.(destination)} onpointerdown={() => onpreload?.(destination)}
+								onclick={event => follow(event, item)}>
+								{destination.title}
+								{#snippet corner()}{@render destinationCorner?.(destination)}{/snippet}
+							</Row>
+						{:else}
+							{#if !previous || previous.destination !== undefined}
+								<ListLabel><span class="line-clamp-2 wrap-anywhere">{context ? `Commands · ${context}` : 'Commands'}</span></ListLabel>
+							{/if}
+							{@const href = 'href' in item.command ? item.command.href : undefined}
+							<Row value={item.id} {href} current={search.cursor === item.id}
+								onclick={event => href ? follow(event, item) : pick(item)}>
+								{item.command.label}
+								{#snippet corner()}
+									{#if !active && !index}<span class="type-meta hidden [@media(hover:hover)]:inline">↓ to select</span>{/if}
+									{#if 'shortcut' in item.command && item.command.shortcut}
+										<Shortcut keys={item.command.shortcut} />
+									{:else}
+										{@render commandCorner?.(item.command)}
+									{/if}
+								{/snippet}
+							</Row>
+						{/if}
+					{/each}
+				</List>
+			{:else}
+				<State kind="empty">{hint}</State>
+			{/if}
+		</Dialog.Body>
+	</Dialog.Content>
+</Dialog.Root>

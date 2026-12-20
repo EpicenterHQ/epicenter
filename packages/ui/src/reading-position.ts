@@ -2,6 +2,7 @@
 export function createReadingPosition() {
 	let box: HTMLElement;
 	let follow = true;
+	let followingEnd: Element | null = null;
 	let entries: HTMLElement;
 	let held: { item: Element; top: number } | undefined;
 
@@ -15,6 +16,7 @@ export function createReadingPosition() {
 	function followLatest() {
 		held = undefined;
 		follow = true;
+		followingEnd = entries.lastElementChild;
 		box.scrollTop = box.scrollHeight;
 	}
 
@@ -32,6 +34,7 @@ export function createReadingPosition() {
 			return;
 		}
 		held = undefined;
+		followingEnd = null;
 		box.scrollTop = options?.fromTop ? 0 : box.scrollTop + offset(target);
 		// Settle even when we were already at the requested position and no scroll event fires.
 		scrolled();
@@ -55,7 +58,18 @@ export function createReadingPosition() {
 				held = undefined;
 				scrolled();
 			} else if (follow) {
-				box.scrollTop = box.scrollHeight;
+				const last = content.lastElementChild;
+				if (last !== followingEnd) followingEnd = null;
+				if (
+					last?.matches('[data-slot="message"][data-variant="prose"]') &&
+					!followingEnd
+				) {
+					// The browser clamps short replies to the bottom. Once the first
+					// line reaches the top, let the rest grow below the viewport.
+					box.scrollTop += Math.max(0, offset(last));
+				} else {
+					box.scrollTop = box.scrollHeight;
+				}
 			}
 		});
 		observer.observe(content);

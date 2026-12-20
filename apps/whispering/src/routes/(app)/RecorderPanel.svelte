@@ -94,6 +94,7 @@
 
 		{#if microphone.kind === 'listening'}
 			<Button
+				variant="outline"
 				class="rounded-full"
 				onclick={() => perform('toggle-recording')}
 			>

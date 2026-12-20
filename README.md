@@ -280,7 +280,7 @@ Applications under `apps/` are programs that work without an Epicenter.
 | Package | What it is |
 | --- | --- |
 | [`@epicenter/core`](packages/core) | What your Epicenter's `epicenter.ts` imports (`defineData`, `defineAction`, `defineEpicenter`, fields), the client an app's UI calls actions with, and the `epicenter` command, which serves a home's actions to the command line, MCP and UIs ([its README](packages/core/README.md)). Your Epicenter depends on it and runs it with Bun. For history, keep the whole project in one private Git repository. On npm as `@epicenter/core`. |
-| [`@epicenter/ui`](packages/ui) | The buttons, text boxes, lists and other parts an app's page is built from, with three themes, for Svelte 5 and Tailwind 4 ([its README](packages/ui/README.md)). On npm as `@epicenter/ui`. |
+| [`@epicenter/ui`](packages/ui) | The buttons, text boxes, lists and other parts an app's page is built from, with one shared theme, for Svelte 5 and Tailwind 4 ([its README](packages/ui/README.md)). On npm as `@epicenter/ui`. |
 
 Whispering's own packages are under
 [apps/whispering/packages/](apps/whispering/packages).

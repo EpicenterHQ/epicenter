@@ -1,0 +1,60 @@
+/* With both knobs set, use the tested generated surfaces. Missing variables
+   invalidate the recipe and var() selects the Vega slate fallback. */
+@layer palette {
+	:root {
+		--generated-background: oklch(1 calc(0 * var(--tint)) var(--hue));
+		--generated-card: oklch(1 0 0);
+		--generated-secondary: oklch(0.97 calc(0.012 * var(--tint)) var(--hue));
+		--generated-muted: oklch(0.97 calc(0.012 * var(--tint)) var(--hue));
+		--generated-foreground: oklch(0.145 calc(0.015 * var(--tint)) var(--hue));
+		--generated-muted-foreground: oklch(
+			0.44 calc(0.04 * var(--tint)) var(--hue)
+		);
+		--generated-border: oklch(0.922 calc(0.024 * var(--tint)) var(--hue));
+		--background: var(--generated-background, oklch(0.9925 0.001 70));
+		--foreground: var(--generated-foreground, oklch(0.129 0.042 264.695));
+		--card: var(--generated-card, oklch(1 0 0));
+		--primary: oklch(0.208 0.042 265.755);
+		--primary-foreground: oklch(0.984 0.003 247.858);
+		--secondary: var(--generated-secondary, oklch(0.968 0.007 247.896));
+		--secondary-foreground: oklch(0.208 0.042 265.755);
+		--muted: var(--generated-muted, oklch(0.945 0.007 247.896));
+		--muted-foreground: var(
+			--generated-muted-foreground,
+			oklch(0.554 0.046 257.417)
+		);
+		--accent: oklch(0.968 0.007 247.896);
+		--accent-foreground: oklch(0.208 0.042 265.755);
+		--border: var(--generated-border, oklch(0.929 0.013 255.508));
+		--input: oklch(0.929 0.013 255.508);
+		--ring: oklch(0.704 0.04 256.788);
+	}
+	.dark {
+		--generated-background: oklch(0.145 calc(0.015 * var(--tint)) var(--hue));
+		--generated-card: oklch(0.205 calc(0.022 * var(--tint)) var(--hue));
+		--generated-secondary: oklch(0.269 calc(0.03 * var(--tint)) var(--hue));
+		--generated-muted: oklch(0.269 calc(0.03 * var(--tint)) var(--hue));
+		--generated-foreground: oklch(0.985 calc(0.005 * var(--tint)) var(--hue));
+		--generated-muted-foreground: oklch(
+			0.79 calc(0.034 * var(--tint)) var(--hue)
+		);
+		--generated-border: oklch(0.32 calc(0.032 * var(--tint)) var(--hue));
+		--background: var(--generated-background, oklch(0.129 0.042 264.695));
+		--foreground: var(--generated-foreground, oklch(0.984 0.003 247.858));
+		--card: var(--generated-card, oklch(0.208 0.042 265.755));
+		--primary: oklch(0.929 0.013 255.508);
+		--primary-foreground: oklch(0.208 0.042 265.755);
+		--secondary: var(--generated-secondary, oklch(0.279 0.041 260.031));
+		--secondary-foreground: oklch(0.984 0.003 247.858);
+		--muted: var(--generated-muted, oklch(0.279 0.041 260.031));
+		--muted-foreground: var(
+			--generated-muted-foreground,
+			oklch(0.704 0.04 256.788)
+		);
+		--accent: oklch(0.279 0.041 260.031);
+		--accent-foreground: oklch(0.984 0.003 247.858);
+		--border: var(--generated-border, oklch(1 0 0 / 10%));
+		--input: oklch(1 0 0 / 15%);
+		--ring: oklch(0.551 0.027 264.364);
+	}
+}

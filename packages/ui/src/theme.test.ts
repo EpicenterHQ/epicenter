@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
-const css = readFileSync(new URL('./theme.css', import.meta.url), 'utf8');
+const css = readFileSync(new URL('./palette.css', import.meta.url), 'utf8');
 const roles = [
 	'background',
 	'card',
@@ -68,7 +68,7 @@ for (const [mode, selector] of [
 		const block = css.split(`${selector} {`)[1]?.split('}')[0];
 		if (!block) throw new Error(`Missing ${mode} palette`);
 		const recipes = [
-			...block.matchAll(/--([\w-]+):\s*oklch\(([\s\S]+?)\);/g),
+			...block.matchAll(/--generated-([\w-]+):\s*oklch\(([\s\S]+?)\);/g),
 		].map((match) => {
 			const [, role, recipe] = match;
 			if (!role || !recipe) throw new Error(`Invalid recipe: ${match[0]}`);
@@ -119,38 +119,35 @@ const controls = readFileSync(
 	new URL('./controls.css', import.meta.url),
 	'utf8',
 );
-const quiet = readFileSync(new URL('./quiet.css', import.meta.url), 'utf8');
 
-test('quiet field shadows leave the edge colour to the field or reply box', () => {
-	expect(quiet).not.toContain('var(--edge)');
-	expect(quiet).toContain('--field-shadow-shape: inset 0 0 0 1px');
-	expect(quiet).toContain(
-		'--field-filled-shadow-shape: var(--field-shadow-shape)',
-	);
-	for (const shape of ['--field-shadow-shape', '--field-filled-shadow-shape']) {
-		expect(controls).toMatch(
-			new RegExp(`var\\(${shape},[^)]+\\)\\s+var\\(--edge\\)`),
-		);
-		expect(controls).toMatch(
-			new RegExp(`var\\(${shape},[^)]+\\)\\s+var\\(--hollow-edge\\)`),
-		);
-	}
+test('Select distinguishes keyboard highlight from the checked option', () => {
+	const item = readFileSync(new URL('./SelectItem.svelte', import.meta.url), 'utf8');
+	const content = readFileSync(new URL('./SelectContent.svelte', import.meta.url), 'utf8');
+	expect(item).toContain('data-highlighted:bg-accent');
+	expect(content).not.toContain('bg-popover/');
+	expect(item).toContain('{#if state.selected}<CheckIcon');
+	expect(controls).not.toContain('[data-slot="select-item"][data-selected]');
 });
 
-test('quiet small corners retain 4px at the default 16px root size', () => {
-	expect(quiet).toContain('--radius: 0.5rem');
-	expect(quiet).toMatch(
-		/@theme inline\s*\{[^}]*--radius-sm: calc\(var\(--radius\) - 4px\)/,
+test('default theme reserves lift for explicit raised controls', () => {
+	expect(controls).not.toMatch(
+		/--(?:key-step|press-depth|press-space|dip|control-weight)\b/,
 	);
-});
-
-test('Select puts the selection fill on the item that Bits UI marks selected', () => {
-	const select = readFileSync(
-		new URL('./Select.svelte', import.meta.url),
-		'utf8',
-	);
-	expect(select).toMatch(/<Select\.Item\s[^>]*data-slot="select-item"/);
 	expect(controls).toMatch(
-		/\[data-slot="select-item"\]\[data-selected\]\s*\{\s*background: var\(--selected\)/,
+		/\[data-variant="raised"\]\s*\{[^}]*--button-lift: 4px/,
 	);
+	expect(controls).not.toMatch(
+		/--(?:groove-shadow|hollow-edge|control-edge|control-border|field-filled-shadow-shape)/,
+	);
+});
+
+test('stock fields share input edges and visible focus rings', () => {
+	for (const name of ['Input', 'Textarea', 'SelectTrigger']) {
+		const source = readFileSync(
+			new URL(`./${name}.svelte`, import.meta.url),
+			'utf8',
+		);
+		expect(source).toContain('border-input');
+		expect(source).toContain('focus-visible:ring-3');
+	}
 });

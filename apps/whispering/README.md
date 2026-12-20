@@ -1173,7 +1173,7 @@ another opportunity to release the wrong build.
   a faint line. Refused: the graphite the components came with, on which
   this app's flat pages read as grey and unfinished.
 - **Whispering shares controls with Home through `@epicenter/ui`.**
-  The quiet stylesheet keeps the controls flat and the palette stays local.
+  The shared theme supplies the controls. Whispering sets its own navy palette.
   The [local components](src/lib/components/ui/README.md) handle the command
   palette, clipboard, progress and error toasts. Keeping a second copy of
   the standard controls would duplicate keyboard and accessibility fixes.

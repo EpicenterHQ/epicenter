@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, cn } from '@epicenter/ui';
+	import { Button } from '@epicenter/ui';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -12,10 +12,9 @@
 		text,
 		icon,
 		animationDuration = 500,
-		variant = 'plain',
+		variant = 'ghost',
 		onCopy,
 		copyFn,
-		class: className,
 		children,
 		...rest
 	}: CopyButtonProps = $props();
@@ -25,10 +24,10 @@
 </script>
 
 <Button
+	size={children ? 'default' : 'icon'}
 	{...rest}
 	bind:ref
 	{variant}
-	class={cn(!children && 'size-(--control-height) px-0', className)}
 	type="button"
 	name="copy"
 	onclick={async () => {
