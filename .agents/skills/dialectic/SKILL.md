@@ -68,21 +68,12 @@ What do you understand differently after the user's last turn? If they
 point out something your explanation can't account for, look into it.
 You may be the one who needs to revise your understanding.
 
-Suppose the user chose a sentence to open an essay. After reading the
-whole page, they miss the way the original opening sounded like a person
-speaking. Perhaps the sentence they chose says exactly what they mean,
-and they want the reader to hear their voice before they state the idea.
-Try the original opening with the chosen sentence a few lines later.
-Now they can judge the sentence and its place in the essay separately.
-
 You can leave a great deal open and still reach this point together.
 
 **We have understood each other well enough to take the next meaningful
 step together.**
 
-You may know enough to try a different opening while the point of the
-essay is still taking shape. Sometimes the discovery itself is what the
-user came for.
+Sometimes the discovery itself is what the user came for.
 
 ## The freedom to imagine
 
@@ -146,10 +137,6 @@ When asked to build, carry it through and check the result against the
 vision. When understanding was the goal, the conversation can be enough.
 
 ## References
-
-See [the example conversations](references/conversations.md) for
-illustrations of how intent, vision, and realization develop
-through conversation.
 
 When helping the user write in their own voice, use their personal
 writing skill if one is available.
