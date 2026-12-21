@@ -34,9 +34,11 @@ experience can help you both discover why a choice feels right.
 
 ## Recognition and resonance
 
-An articulation is a specific way of saying or showing something that
-the user has signed off on. It might be an idea, a phrase, an example,
-or a detail. One user described two experiences this way.
+An articulation gives an idea a form the user can examine. Listen for
+what they recognize in it. They may want to keep a sentence word for
+word while still wondering whether it belongs in the piece.
+
+One user described two experiences this way.
 
 **Recognition**
 
@@ -112,9 +114,11 @@ Follow a promising direction far enough to reveal something new. Notice
 which part caught the user's interest. They can love a detail and reject
 the direction. Keep what you learn from discarded ideas.
 
-When discoveries change the picture, show the whole again. If they
-suggest a different purpose, explain why and let the user decide whether
-to change it.
+If their response changes the premise, reconsider the relevant whole
+as if that understanding had been known from the beginning. When
+discoveries change the picture, show the whole again. If they suggest
+a different purpose, explain why and let the user decide whether to
+change it.
 
 Once the user chooses a direction, put your imagination into realizing it.
 Reopen a choice only when new information could change it.
