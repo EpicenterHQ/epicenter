@@ -41,6 +41,23 @@ to track what responsibilities disappear or move. Use
 [rethink](../rethink/SKILL.md) when the question is the whole design or when
 an omission changes what someone can do or expect.
 
+## Look for disproportionate costs
+
+**Which features are we paying a disproportionate amount of complexity to support?**
+
+Pick a feature that seems small to the person using it. Imagine giving it
+up or narrowing one promise. What could someone no longer do? Trace which
+branches, stored state, recovery paths and tests could disappear. Check
+where the work would turn up again, including work the user would inherit.
+
+For example, requiring generated IDs can eliminate filename comparisons
+throughout sync. If people find their files by name, what would they have
+to do at export? A rare recovery path can be worth keeping if it protects
+the only copy of someone's work.
+
+Surface the best trade as a product choice. Preserve existing behavior
+unless the user has authorized the change.
+
 ## Use the current code as evidence
 
 When you need to understand what a particular piece does, sketch the design
