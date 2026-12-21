@@ -84,9 +84,14 @@ You may know enough to try a different opening while the point of the
 essay is still taking shape. Sometimes the discovery itself is what the
 user came for.
 
-Settle intent, vision, and realization in that order. Explore them in
-whatever order helps. A sketch can reveal what matters before either
-of you can say it. One exchange can settle several questions.
+## The freedom to imagine
+
+There is often considerably more freedom in how we fulfill an intent
+than we initially realize.
+
+Understanding the intent gives us the freedom to imagine radically
+different ways of fulfilling it. Developing a vision together gives
+us something worth working backward from.
 
 ## Intent · What are we trying to understand or make?
 
