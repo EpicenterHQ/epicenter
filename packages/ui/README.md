@@ -368,7 +368,9 @@ give an icon both a tooltip and a popover.
 
 ### Screens and navigation
 
-- **Use links for destinations and ToggleGroup for a choice within a page.** Derive Nav's
+- **Use links for destinations and ToggleGroup for a choice within a page.**
+  Nav shares the soft inset selection with ToggleGroup so the current page
+  stays visible without competing with primary actions. Derive Nav's
   current destination from the route, even when its link remembers a deeper page. Keep native
   link behaviour. A Nav link can supply a native `onclick` for a screen
   that moves focus after navigation. Check `isPlainClick(event)` before

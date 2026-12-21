@@ -16,7 +16,7 @@
 	} = $props();
 </script>
 
-<nav data-slot="nav" aria-label={label} class="destinations flex w-full">
+<nav data-slot="nav" aria-label={label} class="destinations inset-group flex w-full">
 	{#each links as link (link.label)}
 		<a
 			href={link.href}
