@@ -335,7 +335,7 @@ command. Check the account, app and permission before approving.
 epicenter login --profile study --app zhongwen --access edit
 epicenter --profile study
 epicenter --profile study zhongwen
-epicenter --profile study --json zhongwen get '{"key":"你好"}'
+epicenter --profile study --json zhongwen entries
 epicenter logout --profile study
 ```
 
@@ -348,6 +348,32 @@ after an interrupted write. Unsent browser edits stay in that browser.
 Login stores the grant in the operating system's credential store. Sign out
 of the profile to switch accounts or replace a live grant. Anyone who can
 invoke the CLI with your credential store can use your profiles.
+
+#### Use a profile from Bun
+
+After login, give a script the profile name, the full account ID you verified
+and the intended app. Keep the grant in the system credential store. For example,
+inspect the actions and read the records available through the study profile.
+
+```ts
+import { openProfile } from '@epicenter/core/profile'
+
+const account = process.argv[2]
+if (!account) throw Error('Supply the expected account ID.')
+const { data: words, error } = await openProfile({
+  profile: 'study', account, app: 'zhongwen',
+})
+if (error) throw error
+console.log(words.access, words.actions)
+const listed = await words.call('entries')
+if (listed.error) throw listed.error
+```
+
+Each action lists its input schema. Check the result of each entry before
+copying. For an edit grant, pass the object directly to
+`words.call('write', { key, base, next })`. The original and replacement
+stay out of shell arguments. Results are dynamic, so check their shape
+before using them. Calls never retry a write automatically.
 
 ### Call a home from another computer
 
@@ -804,6 +830,11 @@ design taught each one must keep:
   home. Never attach a profile token to an arbitrary `--url` or follow a
   redirect with it. A short device grant works over SSH without copying a
   browser session or maintaining a refresh token.
+- **A Bun script opens a profile once per grant.** Verify the expected
+  account and app with the same credential used for every action. Reading
+  the profile by name on each write could send the rest of a copy to a
+  different account after logout and a new login. Keep mapping and conflict
+  decisions in the calling script.
 - **An explicit `--url` selects one running home for one command.** Listings,
   action calls and file checks use that origin and omit the local folder
   header. A client on another computer has no matching folder to verify.

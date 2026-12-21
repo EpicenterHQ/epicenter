@@ -1,6 +1,12 @@
-import { Ok } from 'wellcrafted/result';
+import { Err, Ok } from 'wellcrafted/result';
 import { ActionError, type Answer } from '../answer.js';
-import { isPlainObject } from '../json.js';
+import {
+	type ActionListing,
+	actionPath,
+	fetchServe,
+	postAction,
+} from '../call.js';
+import { isPlainObject, parseJson } from '../json.js';
 import { isName } from '../name.js';
 import { writeErr } from './output.js';
 
@@ -29,6 +35,132 @@ async function exchange(
 async function revoke(origin: string, token: string) {
 	const response = await exchange(origin, 'oauth2/revoke', { token });
 	return response.ok;
+}
+
+const profileKey = (origin: string, name: string) => ({
+	service: `epicenter-cli:${origin}`,
+	name,
+});
+
+async function readGrant(host: Host, name: string) {
+	const saved = await host.secrets.get(profileKey(host.origin, name));
+	if (!saved) return refuse(`No saved login for profile ${name}.`);
+	const grant = parseJson(saved);
+	if (
+		!isPlainObject(grant) ||
+		typeof grant.token !== 'string' ||
+		!grant.token ||
+		typeof grant.expires !== 'number' ||
+		!Number.isFinite(grant.expires)
+	)
+		return refuse('Invalid saved profile.');
+	return Ok({
+		saved,
+		token: grant.token,
+		expires: grant.expires,
+		account: grant.account,
+	});
+}
+
+async function discover(origin: string, token: string, app: string) {
+	const reply = await fetchServe(
+		`${origin}/actions/`,
+		{
+			headers: { authorization: `Bearer ${token}` },
+			redirect: 'error',
+			signal: AbortSignal.timeout(15000),
+		},
+		'Could not read the profile listing.',
+	);
+	if (reply.error !== null) return Err(reply.error);
+	const listing: unknown = await reply.data.json().catch(() => null);
+	if (
+		!isPlainObject(listing) ||
+		typeof listing.account !== 'string' ||
+		!/^[0-9a-f]{32}$/.test(listing.account) ||
+		typeof listing.expires !== 'number' ||
+		!(listing.expires > Date.now() / 1000) ||
+		(listing.access !== 'read' && listing.access !== 'edit') ||
+		!Array.isArray(listing.apps) ||
+		listing.apps.length !== 1 ||
+		listing.apps[0]?.name !== app ||
+		!Array.isArray(listing.apps[0].actions) ||
+		!listing.apps[0].actions.every(
+			(a: unknown) =>
+				isPlainObject(a) &&
+				isName(a.name) &&
+				typeof a.description === 'string' &&
+				isPlainObject(a.input),
+		)
+	)
+		return refuse('The server did not confirm the requested app and grant.');
+	const actions: ActionListing[] = listing.apps[0].actions;
+	return Ok({
+		account: listing.account,
+		expires: listing.expires,
+		access: listing.access,
+		actions,
+	} as const);
+}
+
+export async function openHostedProfile(
+	host: Host,
+	{
+		profile,
+		account,
+		app,
+	}: {
+		profile: string;
+		account: string;
+		app: string;
+	},
+) {
+	if (
+		!isName(profile) ||
+		profile.length > 64 ||
+		!isName(app) ||
+		!/^[0-9a-f]{32}$/.test(account)
+	)
+		return refuse('Specify a profile, full account ID and app.');
+	const grant = await readGrant(host, profile).catch(() =>
+		refuse('Could not read the system credential store.'),
+	);
+	if (grant.error !== null) return Err(grant.error);
+	const { token, expires } = grant.data;
+	if (grant.data.account !== account)
+		return refuse('This profile belongs to another account.');
+	if (expires <= Date.now() / 1000)
+		return refuse('Profile expired. Sign in again.');
+	const { origin } = host;
+	const verified = await discover(origin, token, app);
+	if (verified.error !== null) return Err(verified.error);
+	if (verified.data.account !== account)
+		return refuse('The server reported another account.');
+
+	// Capture the verified grant once. A later login can never redirect an in-flight script.
+	const { expires: deadline, actions } = verified.data;
+	const allowed = new Set(actions.map((a) => a.name));
+	async function call(
+		action: string,
+		input: Record<string, unknown> = {},
+	): Promise<Answer> {
+		if (!allowed.has(action))
+			return refuse('This action is unavailable on the profile.');
+		if (deadline <= Date.now() / 1000)
+			return refuse('Profile expired. Sign in again.');
+		let body: string;
+		try {
+			body = JSON.stringify(input);
+		} catch {
+			return refuse('Expected JSON action input.');
+		}
+		return postAction(origin + actionPath(app, action), body, {
+			headers: { authorization: `Bearer ${token}` },
+			redirect: 'error',
+			signal: AbortSignal.timeout(30000),
+		});
+	}
+	return Ok({ ...verified.data, app, call });
 }
 
 /** No refresh token. Every grant is bound to one account and app for its lifetime. */
@@ -112,24 +244,10 @@ async function login(
 		try {
 			// A profile is a destination. Reauthorizing it must never silently
 			// send an existing script's edits to a different account.
-			const discovery = await fetch(`${origin}/actions/`, {
-				headers: { authorization: `Bearer ${token}` },
-				redirect: 'error',
-				signal: AbortSignal.timeout(15000),
-			});
-			const listing = await discovery.json();
-			if (
-				!discovery.ok ||
-				!isPlainObject(listing) ||
-				typeof listing.account !== 'string' ||
-				!/^[0-9a-f]{32}$/.test(listing.account) ||
-				typeof listing.expires !== 'number' ||
-				!Array.isArray(listing.apps) ||
-				listing.apps.length !== 1 ||
-				listing.apps[0]?.name !== app
-			)
+			const verified = await discover(origin, token, app);
+			if (verified.error !== null || verified.data.access !== access)
 				throw Error();
-			const { account, expires } = listing;
+			const { account, expires } = verified.data;
 			if (existing && previous?.account !== account) {
 				await revoke(origin, token).catch(() => false);
 				return refuse(
@@ -178,13 +296,11 @@ export async function profileCommand(
 		return refuse('Usage: epicenter logout --profile <name>');
 	if (!management && (args[0] === 'serve' || args[0] === 'build'))
 		return refuse('Serve and build require a local home.');
-	const key = { service: `epicenter-cli:${host.origin}`, name };
+	const key = profileKey(host.origin, name);
 	if (management && argv[0] === 'login') return login(host, key, args);
-	const saved = await host.secrets.get(key);
-	if (!saved) return refuse(`No saved login for profile ${name}.`);
-	const { token, expires } = JSON.parse(saved);
-	if (typeof token !== 'string' || !Number.isFinite(expires))
-		return refuse('Invalid saved profile.');
+	const grant = await readGrant(host, name);
+	if (grant.error !== null) return Err(grant.error);
+	const { saved, token, expires } = grant.data;
 	if (management) {
 		const revoked =
 			expires <= Date.now() / 1000 ||
