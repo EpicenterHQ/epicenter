@@ -15,9 +15,9 @@ implementation, use [independent-review](../independent-review/SKILL.md)
 to shape the consultation. “Ask Fable what it thinks of this plan” counts.
 
 Keep the requested harness, model and effort. If unavailable, tell the user before
-substituting. Use a native subagent when explicitly requested. For a visible
-project review on Studio, prefer Epicenter. For edits or capabilities the action
-lacks, use the relevant reference. Only start workers when authorized.
+substituting. Delegate directly to the requested agent. Prefer Epicenter
+when available. For edits or capabilities the action lacks, use the relevant
+reference. Only start workers when authorized.
 
 - [Codex](references/codex.md) covers sandbox, images, steering, follow-up and closing threads.
 - [Claude Code](references/claude.md) covers model IDs, edits and the direct CLI.
