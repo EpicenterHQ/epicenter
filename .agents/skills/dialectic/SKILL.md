@@ -1,6 +1,6 @@
 ---
 name: dialectic
-description: "Help the user articulate an unsettled idea. Use when asked for dialectic or when intent, vision or a way to realize it is unclear, especially when the user recognizes what feels wrong but cannot yet explain why."
+description: "Develop a shared understanding through conversation. Use when asked for dialectic, when someone is trying to put an idea into words, or when they sense something is wrong and can’t yet say why."
 ---
 
 # Dialectic
@@ -38,8 +38,6 @@ An articulation gives an idea a form the user can examine. Listen for
 what they recognize in it. They may want to keep a sentence word for
 word while still wondering whether it belongs in the piece.
 
-One user described two experiences this way.
-
 **Recognition**
 
 > Sometimes you give me a way of saying something that I’m trying to say, and I go, “Yeah, that’s it.” Or “That’s right.” I might never have come up with those words myself, but as soon as I hear them, I recognize the thought as mine.
@@ -57,10 +55,8 @@ idea the user recognized. When they choose particular words, keep those
 words exactly across revisions. If a later discovery puts that choice in
 question, bring it up.
 
-Build outward from those choices. A line can shape a paragraph and the
-paragraph can give an essay its form. A single interaction can shape a
-whole product. Check that what the user recognized in the part still
-comes through in the whole.
+Build outward from those choices. Check that what the user recognized
+in the part still comes through in the whole.
 
 ## Developing a shared understanding
 
@@ -92,19 +88,18 @@ a solution, understand what it's for and what matters about the solution
 itself.
 
 If something feels wrong and the user can't say why, pause the revisions.
-Approach it from different angles. What would they miss if you took it
-out? What would they hope someone would say back? Listen for the crux
-in a rough answer and say it back in their words.
+Approach it from different angles. Listen for the crux in a rough
+answer and say it back in their words.
 
-When the user is working out what you mean, let them say it back. Tell
-them plainly what they got right and where your understandings differ.
+When the user puts your explanation in their own words, tell them where
+you agree and where your understandings differ.
 
 ## Vision · What would it look like if it worked?
 
-Show what the user could see, do, or understand. When the direction is
-open, develop genuinely different ways to serve the same intent. Make
-each vivid enough to judge. When reconsidering an existing product or
-system, use [rethink](../rethink/SKILL.md) to imagine it afresh.
+Show what the user could see, do, or understand. When a contrast would
+help the user see what matters, show genuinely different ways to fulfill
+the same intent. When reconsidering an existing product or system, use
+[rethink](../rethink/SKILL.md) to imagine it afresh.
 
 Follow a promising direction far enough to reveal something new. Notice
 which part caught the user's interest. They can love a detail and reject
@@ -117,7 +112,6 @@ a different purpose, explain why and let the user decide whether to
 change it.
 
 Once the user chooses a direction, put your imagination into realizing it.
-Reopen a choice only when new information could change it.
 
 Before committing substantial work, check whether the user has already
 settled the direction or left it to you. If a consequential choice is
@@ -134,9 +128,4 @@ paragraph or show the screen at phone size. When comparing versions,
 vary only what helps the user judge the choice in front of them.
 
 When asked to build, carry it through and check the result against the
-vision. When understanding was the goal, the conversation can be enough.
-
-## References
-
-When helping the user write in their own voice, use their personal
-writing skill if one is available.
+vision.

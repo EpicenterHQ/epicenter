@@ -71,9 +71,8 @@ When no screen is arranged the way this one needs, the arrangement is new.
 Show the user a mockup before building it: the real parts with sample
 data, at phone and desktop width, in a file of its own. In a home that is
 a page under `previews/`, built the way `scripts/design-system` builds its
-gallery, without editing the gallery. Settle it with the user as
-[dialectic](../dialectic/SKILL.md)'s vision stage does. When it's a
-question other apps have answered, such as where undo goes or how a phone
+gallery, without editing the gallery. When it's a question other apps
+have answered, such as where undo goes or how a phone
 shows two panes, say how two or three of them do it, so the choice is
 either familiar or deliberately different. Build once the user says it's
 right. A new arrangement needs no name.
