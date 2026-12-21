@@ -19,7 +19,7 @@ import {
 	writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { epicenterPaths } from './paths.js';
+import { privateRoot } from './paths.js';
 
 /** What `run` returns, or `undefined` when it finds no file there. */
 function unlessMissing<T>(run: () => T) {
@@ -54,7 +54,7 @@ export function filesIn(folder: string) {
  * `.gitignore` says, and with `tmp/` for writes in progress.
  */
 export function prepareEpicenter(home: string) {
-	const { root } = epicenterPaths(home);
+	const root = privateRoot(home);
 	const tmp = join(root, 'tmp');
 	mkdirSync(tmp, { recursive: true });
 	chmodSync(root, 0o700);

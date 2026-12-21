@@ -94,7 +94,6 @@ Visible folders are yours. `.epicenter/` is this computer's:
 
 ```txt
 .epicenter/
-  apps/<app>/        an app's sign-ins, caches and other local state
   ui/<app>/          an app's built UI, which epicenter build writes
   tmp/               writes in progress
 ```
@@ -109,22 +108,20 @@ there. Check what the app stores and how to recover it first. Git can restore
 anything already committed, and `epicenter build` makes the UIs again.
 [Where edits count](../../docs/vision.md#where-edits-count)
 
-Use `epicenterPaths(import.meta.dir)` in `epicenter.ts` to resolve absolute
-paths without reading or creating files. Pass each app the strings it uses.
+Choose paths in `epicenter.ts` relative to the home. For example, a home
+that already keeps Mail's sign-ins and pending work in `.epicenter/apps/mail`
+can pass that directory directly. Registering an app creates no state folder.
 
 ```ts
-import { defineEpicenter, epicenterPaths } from '@epicenter/core';
+import { join } from 'node:path';
+import { defineEpicenter } from '@epicenter/core';
 
-const paths = epicenterPaths(import.meta.dir);
+const local = join(import.meta.dir, '.epicenter');
 
 export default defineEpicenter({
-  actions: { mail: mail(data, paths.app('mail')) },
+  actions: { mail: mail(data, join(local, 'apps/mail')) },
 });
 ```
-
-`paths.root` is the absolute path to `.epicenter/`.
-`paths.app(name)` checks the same name rules as serve and works before
-the app is registered.
 
 An app reads and changes its files with Node and Bun. The library adds one
 call, because Node has no safe whole-file write:
@@ -821,19 +818,16 @@ design taught each one must keep:
   home is local. Other tools keep their own dot folders, so a leading dot
   alone does not mean Epicenter. A build is made again from the page, so it
   belongs to this computer, not to Git. Only build and serve need its path,
-  so Core keeps it out of the public `epicenterPaths` API.
+  so Core keeps it internal.
   Refused: `local/`; treating every dot name as Epicenter's; separate state,
   cache and secrets folders; state under `~/Library`, which a renamed home
   would orphan.
-- **`epicenter.ts` passes apps plain paths.** `epicenterPaths(home)` keeps
-  the entry point, build and serve in agreement about installation paths.
-  Core stages record writes in its own temporary directory so a commit
-  cannot pick up an unfinished record. The home chooses where to keep
-  live collections. Each app chooses its filenames and can use a temporary
-  folder in tests. An app that runs Git can receive the repository's folder.
-  Refused: a `Folder` object or `defineLocal`, which wrapped paths without
-  limiting them; passing `home` for each app to assemble paths; paths relative
-  to the working directory, which a test run elsewhere would misplace.
+- **The home chooses paths for local state.** A login can serve two apps
+  and outlive both names. A public helper keyed by app name would tie that
+  choice to a convention Core never reads. Pass the paths each service uses
+  from `epicenter.ts`, anchored at `import.meta.dir` so running a command
+  elsewhere reaches the same files. Tests can pass temporary paths.
+  Core reserves `ui/` for builds and `tmp/` for unfinished record writes.
 - **No command makes a home or an app, or copies an app in or out, and the
   package ships no template.** Each happens once per owner, and the owner's
   agent already knows how; a command or a template is one more thing to

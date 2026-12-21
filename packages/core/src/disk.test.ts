@@ -4,7 +4,6 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { prepareEpicenter, replaceFile } from './disk.js';
-import { type EpicenterPaths, epicenterPaths } from './index.js';
 import { builtUi } from './paths.js';
 
 const homes: string[] = [];
@@ -63,19 +62,15 @@ test('a failed replaceFile keeps the old file and leaves no temporary file', asy
 test('installation paths resolve from the supplied home without creating it', async () => {
 	const parent = await tempFolder();
 	const home = join(parent, 'new home');
-	const paths: EpicenterPaths = epicenterPaths(relative(process.cwd(), home));
-	const root = join(home, '.epicenter');
-	expect(paths.root).toBe(root);
-	expect(paths.app('mail-2')).toBe(join(root, 'apps', 'mail-2'));
-	expect(Object.keys(paths).sort()).toEqual(['app', 'root']);
-	expect(builtUi(home, 'mail-2')).toBe(join(root, 'ui', 'mail-2'));
+	const relativeHome = relative(process.cwd(), home);
+	expect(builtUi(relativeHome, 'mail-2')).toBe(
+		join(home, '.epicenter', 'ui', 'mail-2'),
+	);
 	expect(await readdir(parent)).toEqual([]);
 });
 
-test('private state and built UIs accept only valid app names', () => {
-	const paths = epicenterPaths(import.meta.dir);
+test('built UIs accept only valid app names', () => {
 	for (const name of ['', '..', '../mail', 'a/b', 'a\\b', 'Mail', 'then']) {
-		expect(() => paths.app(name)).toThrow('Invalid app name');
 		expect(() => builtUi(import.meta.dir, name)).toThrow('Invalid app name');
 	}
 });

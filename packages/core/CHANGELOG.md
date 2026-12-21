@@ -59,9 +59,6 @@ The CLI rejects blank or invalid UTF-8 before calling the action.
 Put `--url <origin>` before a command to list apps, inspect actions or
 call a running home from another computer without a local `epicenter.ts`.
 
-Use `epicenterPaths(import.meta.dir).root` for the private directory and
-`.app(name)` for an app's local state. Resolving a path creates no files.
-
 ## 0.4.0 (2026-12-13)
 
 **Changes you must make**
