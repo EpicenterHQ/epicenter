@@ -1,6 +1,7 @@
 <!-- The time since `since`, as `0:42`, ticking four times a second while shown. -->
 <script lang="ts">
 	import { cn } from '@epicenter/ui';
+
 	import { formatDuration } from '#lib/feed.ts';
 
 	let { since, class: className }: { since: number; class?: string } = $props();
@@ -12,4 +13,6 @@
 	});
 </script>
 
-<span class={cn('tabular-nums', className)}>{formatDuration(Math.max(0, now - since))}</span>
+<span class={cn('tabular-nums', className)}
+	>{formatDuration(Math.max(0, now - since))}</span
+>

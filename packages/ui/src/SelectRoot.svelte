@@ -1,8 +1,13 @@
 <script lang="ts">
 	import { Select } from 'bits-ui';
+
 	import { setSelectOpen } from './select-context.js';
 
-	let { open = $bindable(false), value = $bindable(), ...props }: Select.RootProps = $props();
+	let {
+		open = $bindable(false),
+		value = $bindable(),
+		...props
+	}: Select.RootProps = $props();
 	setSelectOpen(() => open);
 </script>
 

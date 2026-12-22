@@ -15,6 +15,7 @@
  */
 import type { HTMLBundle } from 'bun';
 import type { Result } from 'wellcrafted/result';
+
 import type { Action } from './action.js';
 import type { PublicError } from './answer.js';
 import type { DataDef } from './data.js';

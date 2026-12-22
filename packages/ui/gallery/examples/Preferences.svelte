@@ -1,5 +1,14 @@
 <script lang="ts">
-	import { Button, Checkbox, Disclosure, Field, RadioGroup, Select, SimpleSelect, Switch } from '@epicenter/ui';
+	import {
+		Button,
+		Checkbox,
+		Disclosure,
+		Field,
+		RadioGroup,
+		Select,
+		SimpleSelect,
+		Switch,
+	} from '@epicenter/ui';
 	const schedules = [
 		{ value: '', label: 'System default' },
 		{ value: 'fri', label: 'Fridays' },
@@ -10,11 +19,19 @@
 		{ value: 'utc', label: 'UTC', detail: 'Fixed time' },
 	];
 	const formats = ['Summary', 'Full text'];
-	const defaults = { schedule: '', zone: 'local', urgent: true, replies: false, format: 'Summary' };
+	const defaults = {
+		schedule: '',
+		zone: 'local',
+		urgent: true,
+		replies: false,
+		format: 'Summary',
+	};
 	let saved = $state({ ...defaults });
 	let draft = $state({ ...defaults });
 	const dirty = $derived(
-		Object.entries(draft).some(([k, v]) => saved[k as keyof typeof saved] !== v),
+		Object.entries(draft).some(
+			([k, v]) => saved[k as keyof typeof saved] !== v,
+		),
 	);
 </script>
 
@@ -42,7 +59,9 @@
 		<Switch bind:checked={draft.urgent} />
 	</Field>
 	<Disclosure summary="Digest contents">
-		<Field label="Include replies" layout="inline"><Checkbox bind:checked={draft.replies} /></Field>
+		<Field label="Include replies" layout="inline"
+			><Checkbox bind:checked={draft.replies} /></Field
+		>
 		<Field label="Format">
 			<RadioGroup.Root bind:value={draft.format}>
 				{#each formats as format (format)}
@@ -55,9 +74,15 @@
 		<span class="type-meta me-auto" role="status">
 			{dirty ? 'Unsaved changes' : 'Saved locally'}
 		</span>
-		<Button variant="outline" disabled={!dirty} onclick={() => (draft = { ...saved })}>
+		<Button
+			variant="outline"
+			disabled={!dirty}
+			onclick={() => (draft = { ...saved })}
+		>
 			Reset
 		</Button>
-		<Button disabled={!dirty} onclick={() => (saved = { ...draft })}>Save</Button>
+		<Button disabled={!dirty} onclick={() => (saved = { ...draft })}
+			>Save</Button
+		>
 	</div>
 </div>

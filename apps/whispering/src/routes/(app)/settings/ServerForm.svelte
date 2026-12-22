@@ -8,12 +8,14 @@
 -->
 <script lang="ts">
 	import { Button, Field, Input } from '@epicenter/ui';
-	import { toastOnError } from '#lib/feedback.ts';
-	import { toast } from 'svelte-sonner';
-	import { originOf, PRESETS } from '#lib/transcription-server.ts';
 	import { createQuery } from '@tanstack/svelte-query';
+	import { toast } from 'svelte-sonner';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
+
+	import { toastOnError } from '#lib/feedback.ts';
 	import { app, queryClient } from '#lib/queries.ts';
+	import { originOf, PRESETS } from '#lib/transcription-server.ts';
+
 	import SettingsRow from './SettingsRow.svelte';
 	import SettingsSection from './SettingsSection.svelte';
 
@@ -30,14 +32,21 @@
 
 	const origin = $derived(originOf(baseUrl));
 	const urlError = $derived(
-		triedToSave && !origin ? 'Enter an address that starts with http:// or https://.' : undefined,
+		triedToSave && !origin
+			? 'Enter an address that starts with http:// or https://.'
+			: undefined,
 	);
 	const modelError = $derived(
-		triedToSave && !model.trim() ? 'Enter the model the server should use.' : undefined,
+		triedToSave && !model.trim()
+			? 'Enter the model the server should use.'
+			: undefined,
 	);
 
 	/** Whether a key is kept for `origin`'s server; asked again when the origin changes. */
-	const keySaved = createQuery(() => ({ ...query(app.keys.has, origin ?? ''), enabled: !!origin }));
+	const keySaved = createQuery(() => ({
+		...query(app.keys.has, origin ?? ''),
+		enabled: !!origin,
+	}));
 
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
@@ -46,29 +55,42 @@
 		const server = { baseUrl: baseUrl.trim(), model: model.trim() };
 		saving = true;
 		if (key.trim()) {
-			const { error: keyError } = await runMutation(queryClient, mutation(app.keys.set), {
-				baseUrl: server.baseUrl,
-				key: key.trim(),
-			});
+			const { error: keyError } = await runMutation(
+				queryClient,
+				mutation(app.keys.set),
+				{
+					baseUrl: server.baseUrl,
+					key: key.trim(),
+				},
+			);
 			if (keyError !== null) {
 				saving = false;
 				return toastOnError(keyError, 'Could not save the API key');
 			}
 		}
-		const { error: saveError } = await runMutation(queryClient, mutation(app.settings.update), {
-			'transcription.provider': 'server',
-			'transcription.server.baseUrl': server.baseUrl,
-			'transcription.server.model': server.model,
-		});
+		const { error: saveError } = await runMutation(
+			queryClient,
+			mutation(app.settings.update),
+			{
+				'transcription.provider': 'server',
+				'transcription.server.baseUrl': server.baseUrl,
+				'transcription.server.model': server.model,
+			},
+		);
 		saving = false;
-		if (saveError !== null) return toastOnError(saveError, 'Could not save the settings');
+		if (saveError !== null)
+			return toastOnError(saveError, 'Could not save the settings');
 		key = '';
 		toast.success('Saved');
 	}
 
 	async function forgetKey() {
 		if (!origin) return;
-		const { error: forgetError } = await runMutation(queryClient, mutation(app.keys.set), { baseUrl: origin, key: '' });
+		const { error: forgetError } = await runMutation(
+			queryClient,
+			mutation(app.keys.set),
+			{ baseUrl: origin, key: '' },
+		);
 		toastOnError(forgetError, 'Could not remove the API key');
 	}
 </script>
@@ -81,7 +103,8 @@
 	>
 		<SettingsRow label="Fill in for">
 			{#each PRESETS as preset (preset.label)}
-				<Button variant="outline"
+				<Button
+					variant="outline"
 					onclick={() => {
 						baseUrl = preset.baseUrl;
 						model = preset.model ?? model;
@@ -91,7 +114,12 @@
 				</Button>
 			{/each}
 		</SettingsRow>
-		<Field label="Server URL" layout="inline" class="px-4 py-3.5" error={urlError}>
+		<Field
+			label="Server URL"
+			layout="inline"
+			class="px-4 py-3.5"
+			error={urlError}
+		>
 			<Input
 				type="url"
 				class="w-72 max-w-full"
@@ -114,7 +142,9 @@
 			{#snippet description()}
 				Kept in the macOS Keychain for this server.
 				{#if keySaved.data}
-					<Button variant="link" onclick={forgetKey}>Remove the saved key</Button>
+					<Button variant="link" onclick={forgetKey}
+						>Remove the saved key</Button
+					>
 				{/if}
 			{/snippet}
 			<Input
@@ -122,7 +152,9 @@
 				type="password"
 				class="w-72 max-w-full"
 				autocomplete="off"
-				placeholder={keySaved.data ? 'Saved; type to replace' : 'Blank for a local server'}
+				placeholder={keySaved.data
+					? 'Saved; type to replace'
+					: 'Blank for a local server'}
 				bind:value={key}
 			/>
 		</SettingsRow>

@@ -11,6 +11,7 @@
 	import { cn } from '@epicenter/ui';
 	import type { Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
+
 	import { loudness } from '#lib/loudness.ts';
 
 	let {
@@ -47,7 +48,9 @@
 		}
 		const timer = setInterval(() => {
 			const now = loudness(level());
-			heard = still.current ? Array(BARS).fill(now) : [now, ...heard.slice(0, BARS - 1)];
+			heard = still.current
+				? Array(BARS).fill(now)
+				: [now, ...heard.slice(0, BARS - 1)];
 		}, STEP_MS);
 		return () => clearInterval(timer);
 	});
@@ -58,7 +61,13 @@
 </script>
 
 {#snippet wing(flip: boolean)}
-	<div class={cn('flex h-12 min-w-0 flex-1 items-center gap-1', flip && 'flex-row-reverse')} aria-hidden="true">
+	<div
+		class={cn(
+			'flex h-12 min-w-0 flex-1 items-center gap-1',
+			flip && 'flex-row-reverse',
+		)}
+		aria-hidden="true"
+	>
 		{#each heard as loud, i (i)}
 			<span
 				class="w-1 shrink-0 rounded-full bg-current transition-[height] duration-75 ease-out motion-reduce:transition-none"
@@ -68,7 +77,12 @@
 	</div>
 {/snippet}
 
-<div class={cn('flex w-full max-w-md items-center gap-4 overflow-hidden', className)}>
+<div
+	class={cn(
+		'flex w-full max-w-md items-center gap-4 overflow-hidden',
+		className,
+	)}
+>
 	{@render wing(true)}
 	{@render children()}
 	{@render wing(false)}

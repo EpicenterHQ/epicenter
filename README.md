@@ -320,10 +320,14 @@ Each area's rules live in a `## Decisions` section of its README, beside the cod
 
 ## Decisions
 
-- **Astro files and Whispering's UI barrels use the common Biome rules.**
-  Biome sees imports and variables used by Astro templates, and the UI barrels
-  no longer export restricted names such as `Error` or `Set`. Refused: broad
-  overrides that would hide new unused imports or restricted names.
+- **Formatting and linting live in root `bunfig.toml` via Bun's built-in tools.**
+  `bun fmt` covers TS, JS, CSS, JSON, HTML and Svelte (with import, Tailwind and
+  `package.json` sorting), and `bun lint` enforces the shared JS/TS rules plus
+  `no-console` in library source. CSS, `.svelte` component scripts and the 12
+  `.astro` files in `apps/landing` are not linted by `bun lint` (`svelte-check`
+  and `astro check` cover components). Refused: adding Prettier +
+  `prettier-plugin-astro` or keeping Biome solely for Astro templates and CSS
+  lint rules.
 - **Knip uses its built-in TypeScript, test discovery and project defaults.**
   Its plugins handle Whispering's SvelteKit config and Bun tests. The root
   keeps explicit script entry points, since those are commands rather than

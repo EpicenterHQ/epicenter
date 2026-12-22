@@ -5,14 +5,16 @@
 	line under the heading says, since Remove takes a model from them too.
 -->
 <script lang="ts">
-	import { Button, Badge } from '@epicenter/ui';
-	import { toastOnError } from '#lib/feedback.ts';
+	import { Badge, Button } from '@epicenter/ui';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
+
 	import { DEFAULT_SETTINGS } from '#lib/bindings.gen.ts';
-	import { modelDownloads } from '#lib/model-downloads.svelte.ts';
+	import { toastOnError } from '#lib/feedback.ts';
 	import { local } from '#lib/local.ts';
+	import { modelDownloads } from '#lib/model-downloads.svelte.ts';
 	import { app, queryClient } from '#lib/queries.ts';
+
 	import SettingsSection from './SettingsSection.svelte';
 
 	const models = createQuery(() => query(app.models.list));
@@ -31,9 +33,13 @@
 	const megabytes = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;
 
 	async function use(id: string) {
-		const { error: saveError } = await runMutation(queryClient, mutation(app.settings.update), {
-			'transcription.local.model': id,
-		});
+		const { error: saveError } = await runMutation(
+			queryClient,
+			mutation(app.settings.update),
+			{
+				'transcription.local.model': id,
+			},
+		);
 		toastOnError(saveError, 'Could not choose the model');
 	}
 
@@ -43,7 +49,11 @@
 	}
 
 	async function remove(id: string) {
-		const { error: removeError } = await runMutation(queryClient, mutation(app.models.remove), { id });
+		const { error: removeError } = await runMutation(
+			queryClient,
+			mutation(app.models.remove),
+			{ id },
+		);
 		toastOnError(removeError, 'Could not remove the model');
 	}
 </script>
@@ -54,11 +64,15 @@
 	description="Downloaded models are kept in the Hugging Face cache on this computer (usually ~/.cache/huggingface/hub), which other apps share. Removing one removes it for them too."
 >
 	{#if models.error}
-		<p class="px-4 py-3.5 text-sm text-destructive" role="alert">{models.error.message}</p>
+		<p class="text-destructive px-4 py-3.5 text-sm" role="alert">
+			{models.error.message}
+		</p>
 	{/if}
 	{#each listed as model (model.id)}
 		{@const share = modelDownloads.share(model.id)}
-		<div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3.5">
+		<div
+			class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3.5"
+		>
 			<div class="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
 				<p class="flex items-center gap-2 text-sm font-medium">
 					{model.name}
@@ -70,16 +84,24 @@
 						<Badge>Recommended for English</Badge>
 					{/if}
 				</p>
-				<p class="text-sm text-muted-foreground">
-					{model.description}{model.streaming ? ' · Live transcription' : ''} · {megabytes(model.sizeBytes)}
+				<p class="text-muted-foreground text-sm">
+					{model.description}{model.streaming ? ' · Live transcription' : ''} · {megabytes(
+						model.sizeBytes,
+					)}
 				</p>
 				{#if share !== undefined}
-					<progress value={share} class="mt-2 h-1.5 w-full accent-primary" aria-label="Downloading {model.name}"></progress>
+					<progress
+						value={share}
+						class="accent-primary mt-2 h-1.5 w-full"
+						aria-label="Downloading {model.name}"
+					></progress>
 				{/if}
 			</div>
 			<div class="flex shrink-0 items-center gap-1">
 				{#if share !== undefined}
-					<span class="text-sm text-muted-foreground tabular-nums">{Math.round(share * 100)}%</span>
+					<span class="text-muted-foreground text-sm tabular-nums"
+						>{Math.round(share * 100)}%</span
+					>
 				{:else if !model.downloaded}
 					<Button variant="outline" onclick={() => download(model.id)}>
 						Download · {megabytes(model.sizeBytes)}
@@ -88,8 +110,12 @@
 					{#if model.id !== inUse}
 						<Button variant="outline" onclick={() => use(model.id)}>Use</Button>
 					{/if}
-					<Button variant="ghost" onclick={() => local.reveal(model.id)}>Show in Finder</Button>
-					<Button variant="ghost" onclick={() => remove(model.id)}>Remove</Button>
+					<Button variant="ghost" onclick={() => local.reveal(model.id)}
+						>Show in Finder</Button
+					>
+					<Button variant="ghost" onclick={() => remove(model.id)}
+						>Remove</Button
+					>
 				{/if}
 			</div>
 		</div>

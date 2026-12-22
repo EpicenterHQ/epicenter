@@ -5,11 +5,16 @@
 -->
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
+
 	import { defaultKeyboard } from './keyboard.js';
 
 	onMount(defaultKeyboard.listen);
 
-	let { label = 'Actions', end, children }: {
+	let {
+		label = 'Actions',
+		end,
+		children,
+	}: {
 		/** The bar's name to a screen reader. */
 		label?: string;
 		/** The buttons that are not the main one, at the bar's end. */

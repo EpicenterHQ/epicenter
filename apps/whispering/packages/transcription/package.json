@@ -2,20 +2,17 @@
 	"name": "@epicenter/transcription",
 	"version": "0.0.1",
 	"private": true,
+	"description": "Generated TypeScript commands and types for Whispering's native transcription plugin.",
+	"license": "AGPL-3.0-or-later",
 	"type": "module",
 	"sideEffects": false,
-	"description": "Generated TypeScript commands and types for Whispering's native transcription plugin.",
 	"exports": {
 		"./bindings": "./guest-js/bindings.gen.ts"
 	},
 	"scripts": {
-		"typecheck": "tsc --noEmit"
+		"typecheck": "bun check --no-script"
 	},
 	"dependencies": {
 		"@tauri-apps/api": "catalog:"
-	},
-	"devDependencies": {
-		"typescript": "catalog:"
-	},
-	"license": "AGPL-3.0-or-later"
+	}
 }

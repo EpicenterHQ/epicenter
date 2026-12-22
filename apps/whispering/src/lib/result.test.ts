@@ -1,12 +1,13 @@
 import { expect, test } from 'bun:test';
+
 import type { NotRecorded } from './bindings.gen.ts';
 import {
 	type Listed,
 	MICROPHONE_SETTINGS,
 	type Recording,
 	SERVER_SETTINGS,
-	type Shown,
 	showFailure,
+	type Shown,
 	showResult,
 	showUntranscribed,
 } from './result';

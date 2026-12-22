@@ -2,6 +2,7 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 import tailwind from '@tailwindcss/vite';
 import { parse } from 'svelte/compiler';
 import { build } from 'vite';
+
 import { version } from '../package.json';
 
 const guide = {

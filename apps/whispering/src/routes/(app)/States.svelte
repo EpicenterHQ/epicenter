@@ -7,8 +7,15 @@
 -->
 <script lang="ts">
 	import { Badge } from '@epicenter/ui';
+
+	import {
+		FAILURE_SAMPLES,
+		microphoneSamples,
+		RECORDING_SAMPLES,
+		type RecordingSample,
+	} from '#lib/result-samples.ts';
 	import { type Listed, showFailure, showResult } from '#lib/result.ts';
-	import { FAILURE_SAMPLES, RECORDING_SAMPLES, type RecordingSample, microphoneSamples } from '#lib/result-samples.ts';
+
 	import Pill from '../Pill.svelte';
 	import Page from './Page.svelte';
 	import RecordingRow from './RecordingRow.svelte';
@@ -35,42 +42,76 @@
 
 	/** What each sample shows: every recording, then every press that made none. */
 	const shownSamples = [
-		...RECORDING_SAMPLES.map((sample) => ({ label: sample.label, shown: showResult(sample.recording), sample })),
-		...FAILURE_SAMPLES.map(({ label, failure }) => ({ label, shown: showFailure(failure), sample: undefined })),
+		...RECORDING_SAMPLES.map((sample) => ({
+			label: sample.label,
+			shown: showResult(sample.recording),
+			sample,
+		})),
+		...FAILURE_SAMPLES.map(({ label, failure }) => ({
+			label,
+			shown: showFailure(failure),
+			sample: undefined,
+		})),
 	];
 </script>
 
 {#snippet heading(text: string)}
-	<h2 class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{text}</h2>
+	<h2 class="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+		{text}
+	</h2>
 {/snippet}
 
 <svelte:head><title>Every state · Whispering</title></svelte:head>
 
-<Page title="Every state" description="Development only. Made-up recordings, drawn by the real components." class="max-w-5xl">
+<Page
+	title="Every state"
+	description="Development only. Made-up recordings, drawn by the real components."
+	class="max-w-5xl"
+>
 	<section class="flex flex-col gap-3" aria-label="Pill">
-		{@render heading("The pill. The window grows upward for a live transcript.")}
+		{@render heading(
+			'The pill. The window grows upward for a live transcript.',
+		)}
 		<div
 			class="grid grid-cols-[repeat(auto-fill,16rem)] justify-center gap-x-8 gap-y-4 rounded-lg bg-linear-to-br from-sky-200 via-neutral-300 to-neutral-600 p-6"
 		>
 			<div class="flex flex-col gap-1">
 				<span class="text-xs text-neutral-800">Live transcription</span>
 				<Pill
-					microphone={{ kind: 'listening', id: 'sample', level, silent: false, startedAt: now - 17_000 }}
-					preview={{ id: 'sample', committed: 'We can meet on Friday ', tentative: 'after lunch.' }}
+					microphone={{
+						kind: 'listening',
+						id: 'sample',
+						level,
+						silent: false,
+						startedAt: now - 17_000,
+					}}
+					preview={{
+						id: 'sample',
+						committed: 'We can meet on Friday ',
+						tentative: 'after lunch.',
+					}}
 				/>
 			</div>
 			{#each microphones as { label, microphone } (label)}
 				<div class="flex flex-col gap-1">
 					<span class="text-xs text-neutral-800">{label}</span>
-					<div class="flex h-10 w-64 items-center justify-center outline-1 outline-neutral-800/30 outline-dashed">
-						<Pill microphone={microphone.kind === 'listening' ? { ...microphone, level } : microphone} />
+					<div
+						class="flex h-10 w-64 items-center justify-center outline-1 outline-neutral-800/30 outline-dashed"
+					>
+						<Pill
+							microphone={microphone.kind === 'listening'
+								? { ...microphone, level }
+								: microphone}
+						/>
 					</div>
 				</div>
 			{/each}
 			{#each shownSamples as { label, shown } (label)}
 				<div class="flex flex-col gap-1">
 					<span class="text-xs text-neutral-800">{label}</span>
-					<div class="flex h-10 w-64 items-center justify-center outline-1 outline-neutral-800/30 outline-dashed">
+					<div
+						class="flex h-10 w-64 items-center justify-center outline-1 outline-neutral-800/30 outline-dashed"
+					>
 						<Pill microphone={{ kind: 'idle' }} {shown} />
 					</div>
 				</div>
@@ -79,10 +120,12 @@
 	</section>
 
 	<section class="flex flex-col gap-3" aria-label="Main window">
-		{@render heading('The main window: the alert, the banner over every screen, and the line in a list with its note')}
+		{@render heading(
+			'The main window: the alert, the banner over every screen, and the line in a list with its note',
+		)}
 		{#each shownSamples as { label, shown, sample } (label)}
 			<div class="card flex flex-col gap-2 px-4 py-3">
-				<div class="flex items-center gap-2 text-xs text-muted-foreground">
+				<div class="text-muted-foreground flex items-center gap-2 text-xs">
 					<span class="font-mono">{label}</span>
 					<Badge>{shown.tone}</Badge>
 				</div>
@@ -90,7 +133,11 @@
 				<ResultAlert {shown} ondismiss={() => {}} banner />
 				<!-- A press that made no recording has no row. -->
 				{#if sample}
-					<RecordingRow recording={savedOf(sample)} copy class="border border-dashed" />
+					<RecordingRow
+						recording={savedOf(sample)}
+						copy
+						class="border border-dashed"
+					/>
 				{/if}
 			</div>
 		{/each}

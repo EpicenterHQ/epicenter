@@ -1,8 +1,15 @@
 <script lang="ts">
 	import { Popover } from 'bits-ui';
+
 	import Button, { type ButtonVariant } from './Button.svelte';
 
-	let { ref = $bindable(null), variant = 'ghost', child, children, ...props }: Popover.TriggerProps & {
+	let {
+		ref = $bindable(null),
+		variant = 'ghost',
+		child,
+		children,
+		...props
+	}: Popover.TriggerProps & {
 		variant?: ButtonVariant;
 	} = $props();
 </script>

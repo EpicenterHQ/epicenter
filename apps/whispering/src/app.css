@@ -3,7 +3,7 @@
 
 @layer components {
 	.card {
-		@apply rounded-xl bg-card text-card-foreground shadow-xs ring-1 ring-foreground/10;
+		@apply bg-card text-card-foreground ring-foreground/10 rounded-xl shadow-xs ring-1;
 	}
 }
 

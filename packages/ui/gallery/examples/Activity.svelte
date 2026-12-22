@@ -6,7 +6,11 @@
 			project: 'Audio',
 			text: 'Reduced the delay between pressing Stop and seeing the transcript.',
 		},
-		{ who: 'Leo', project: 'Editor', text: 'Drafts now reopen at the last cursor position.' },
+		{
+			who: 'Leo',
+			project: 'Editor',
+			text: 'Drafts now reopen at the last cursor position.',
+		},
 		{
 			who: 'Ada',
 			project: 'Audio',

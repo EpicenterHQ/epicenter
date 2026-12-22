@@ -5,47 +5,70 @@
 -->
 <script lang="ts">
 	import { SimpleSelect, Switch } from '@epicenter/ui';
-	import { toastOnError } from '#lib/feedback.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
+
+	import { toastOnError } from '#lib/feedback.ts';
 	import { LANGUAGES } from '#lib/languages.ts';
 	import { app, queryClient } from '#lib/queries.ts';
-	import SettingsRow from './SettingsRow.svelte';
-	import SettingsSection from './SettingsSection.svelte';
+
 	import LocalModels from './LocalModels.svelte';
 	import ServerForm from './ServerForm.svelte';
+	import SettingsRow from './SettingsRow.svelte';
+	import SettingsSection from './SettingsSection.svelte';
 
 	const PROVIDERS = [
 		{ value: 'local', label: 'This computer' },
 		{ value: 'server', label: 'A server' },
 	] as const;
-	const LANGUAGE_OPTIONS = LANGUAGES.map((known) => ({ value: known.code, label: known.name }));
+	const LANGUAGE_OPTIONS = LANGUAGES.map((known) => ({
+		value: known.code,
+		label: known.name,
+	}));
 	const settings = createQuery(() => query(app.settings.read));
 	const models = createQuery(() => query(app.models.list));
-	const chosen = $derived(models.data?.find((model) => model.id === settings.data?.['transcription.local.model']));
-	const provider = $derived(settings.data?.['transcription.provider'] ?? 'local');
+	const chosen = $derived(
+		models.data?.find(
+			(model) => model.id === settings.data?.['transcription.local.model'],
+		),
+	);
+	const provider = $derived(
+		settings.data?.['transcription.provider'] ?? 'local',
+	);
 
 	const language = $derived(settings.data?.['transcription.language'] ?? '');
 
 	async function preview(enabled: boolean) {
-		const { error: saveError } = await runMutation(queryClient, mutation(app.settings.update), {
-			'transcription.livePreview': enabled,
-		});
+		const { error: saveError } = await runMutation(
+			queryClient,
+			mutation(app.settings.update),
+			{
+				'transcription.livePreview': enabled,
+			},
+		);
 		toastOnError(saveError, 'Could not save the live preview setting');
 	}
 
 	async function chooseLanguage(code: string) {
-		const { error: saveError } = await runMutation(queryClient, mutation(app.settings.update), {
-			'transcription.language': code,
-		});
+		const { error: saveError } = await runMutation(
+			queryClient,
+			mutation(app.settings.update),
+			{
+				'transcription.language': code,
+			},
+		);
 		toastOnError(saveError, 'Could not save the language');
 	}
 
 	async function choose(value: string) {
 		if (value !== 'local' && value !== 'server') return;
-		const { error: saveError } = await runMutation(queryClient, mutation(app.settings.update), {
-			'transcription.provider': value,
-		});
+		const { error: saveError } = await runMutation(
+			queryClient,
+			mutation(app.settings.update),
+			{
+				'transcription.provider': value,
+			},
+		);
 		toastOnError(saveError, 'Could not save the choice');
 	}
 </script>

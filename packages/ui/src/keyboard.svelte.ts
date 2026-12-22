@@ -1,4 +1,5 @@
 import { getContext, setContext } from 'svelte';
+
 import {
 	type Command,
 	commandBindings,

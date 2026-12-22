@@ -5,8 +5,10 @@
  * writes in `worker.rs`.
  */
 import { beforeAll, expect, mock, spyOn, test } from 'bun:test';
+
 import { plugin } from 'bun';
 import { compileModule } from 'svelte/compiler';
+
 import {
 	commands,
 	LIVE_PREVIEW,

@@ -49,10 +49,12 @@ import { lstat, realpath, stat } from 'node:fs/promises';
 import { isIP } from 'node:net';
 import { join } from 'node:path';
 import { pipeline, Readable } from 'node:stream';
-import { createGzip, constants as zlib } from 'node:zlib';
+import { constants as zlib, createGzip } from 'node:zlib';
+
 import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
 import { createLogger } from 'wellcrafted/logger';
 import { Err, trySync } from 'wellcrafted/result';
+
 import packageJson from '../../package.json' with { type: 'json' };
 import type { Answer } from '../answer.js';
 import { ActionError } from '../answer.js';
@@ -67,8 +69,8 @@ import { prepareEpicenter } from '../disk.js';
 import { isName } from '../name.js';
 import { builtUi } from '../paths.js';
 import { fileCache, showFile } from './files.js';
-import type { Home } from './home.js';
 import { lockHome } from './home-lock.js';
+import type { Home } from './home.js';
 import { createMcp } from './mcp.js';
 import { stderrJsonLines, writeErr } from './output.js';
 import { holdsRecords, loadProgram, type Program, within } from './program.js';

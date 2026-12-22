@@ -81,8 +81,7 @@ export type Upload = TSchema & {
 	'x-epicenter-blob': true;
 	'x-maxBytes'?: number;
 } & (
-		| { type: 'object' }
-		| { type: 'array'; maxItems: number; minItems?: number }
+		{ type: 'object' } | { type: 'array'; maxItems: number; minItems?: number }
 	);
 
 export function isUploadField(value: unknown): value is Upload {

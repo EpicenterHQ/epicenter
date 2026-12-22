@@ -1,8 +1,9 @@
 // Run after bun run build with bun --install=force checks/history-copy.mjs.
 // Use only the built UI, sample recordings and an in-memory clipboard.
 
-import { chromium } from 'playwright-core@1.65.2';
 import assert from 'node:assert/strict';
+
+import { chromium } from 'playwright-core@1.65.2';
 
 const browser = await chromium.launch({
 	executablePath: process.env.CHROME_EXECUTABLE,

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+
 import { originOf } from './transcription-server';
 
 test('originOf keeps http and https addresses only', () => {

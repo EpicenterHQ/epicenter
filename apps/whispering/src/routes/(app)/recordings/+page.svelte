@@ -1,6 +1,18 @@
 <script lang="ts">
-	import { type Command, Button, runCommand, Input, List, ListLabel, Spinner, State, confirm, useKeyboard } from '@epicenter/ui';
-	import { copies, revealRecording, toastOnError } from '#lib/feedback.ts';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import {
+		Button,
+		type Command,
+		confirm,
+		Input,
+		List,
+		ListLabel,
+		runCommand,
+		Spinner,
+		State,
+		useKeyboard,
+	} from '@epicenter/ui';
 	import ClipboardIcon from '@lucide/svelte/icons/clipboard';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
@@ -11,16 +23,17 @@
 	import { tick, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
-	import { goto } from '$app/navigation';
-	import { page } from '$app/state';
+
 	import { commands } from '#lib/bindings.gen.ts';
 	import { groupByDay, matches } from '#lib/feed.ts';
+	import { copies, revealRecording, toastOnError } from '#lib/feedback.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 	import { hasTranscript, isBusy, type Listed } from '#lib/result.ts';
+
 	import CommandPalette from '../CommandPalette.svelte';
 	import PageHeader from '../PageHeader.svelte';
-	import ListRow from './ListRow.svelte';
 	import HistoryDetail from './HistoryDetail.svelte';
+	import ListRow from './ListRow.svelte';
 	import MoreActions from './MoreActions.svelte';
 
 	/** Rows drawn at first, and added each time the end of the list comes near. */
@@ -46,7 +59,11 @@
 	let width = $state(0);
 	let scroller = $state<HTMLElement>();
 
-	const found = $derived(searching ? newestFirst.filter((r) => matches(r.text, search)) : newestFirst);
+	const found = $derived(
+		searching
+			? newestFirst.filter((r) => matches(r.text, search))
+			: newestFirst,
+	);
 	const days = $derived(groupByDay(found));
 	/** The days as drawn: every one whole until `limit` rows, the last cut there. */
 	const drawn = $derived.by(() => {
@@ -59,54 +76,101 @@
 		}
 		return out;
 	});
-	const ticked = $derived(selected?.size ? found.filter((r) => selected?.has(r.id)) : []);
+	const ticked = $derived(
+		selected?.size ? found.filter((r) => selected?.has(r.id)) : [],
+	);
 	const checkedCopy = $derived(copies.selected(ticked));
 	/** The recordings Home shows, whose rows move there and back on a change of page. */
 	const newest = $derived(new Set(recordings.slice(-3).map((r) => r.id)));
 	/** Looked up in the whole list, so a narrower search leaves it open. */
-	const opened = $derived(openId === undefined ? undefined : recordings.find((r) => r.id === openId));
-	const focused = $derived(found.find(r => r.id === activeId));
+	const opened = $derived(
+		openId === undefined ? undefined : recordings.find((r) => r.id === openId),
+	);
+	const focused = $derived(found.find((r) => r.id === activeId));
 	const target = $derived(opened ?? focused);
-	const copy = $derived(selecting ? checkedCopy : target && copies.text(target));
+	const copy = $derived(
+		selecting ? checkedCopy : target && copies.text(target),
+	);
 	let reader = $state<HistoryDetail>();
 	// Opening the palette moves focus to its search box and can collapse the selection.
 	let passage = $state('');
-	const audio = $derived(ticked.filter(r => r.audio && !(r.note && isBusy(r.note))));
-	const scope = $derived(JSON.stringify([selecting, opened?.id, selecting
-		? ticked.map(r => [r.id, r.note?.status])
-		: [target?.id, target?.note?.status]]));
+	const audio = $derived(
+		ticked.filter((r) => r.audio && !(r.note && isBusy(r.note))),
+	);
+	const scope = $derived(
+		JSON.stringify([
+			selecting,
+			opened?.id,
+			selecting
+				? ticked.map((r) => [r.id, r.note?.status])
+				: [target?.id, target?.note?.status],
+		]),
+	);
 	const local = $derived.by(() => {
 		const items: Command[] = [];
 		if (selecting) {
 			if (covered || !ticked.length) return items;
-			const label = (n: number) => n + ' selected recording' + (n === 1 ? '' : 's');
+			const label = (n: number) =>
+				n + ' selected recording' + (n === 1 ? '' : 's');
 			const selected = ticked;
 			const playable = audio;
 			items.push(checkedCopy);
-			if (playable.length) items.push({
-				id: 'transcribe', label: 'Transcribe ' + label(playable.length) + (playable.some(hasTranscript) ? ' again' : ''),
-				run: () => transcribe(playable),
+			if (playable.length)
+				items.push({
+					id: 'transcribe',
+					label:
+						'Transcribe ' +
+						label(playable.length) +
+						(playable.some(hasTranscript) ? ' again' : ''),
+					run: () => transcribe(playable),
+				});
+			items.push({
+				id: 'delete',
+				label: 'Delete ' + label(selected.length),
+				run: () => remove(selected),
 			});
-			items.push({ id: 'delete', label: 'Delete ' + label(selected.length), run: () => remove(selected) });
 			return items;
 		}
 		const item = target;
 		if (!item) return items;
 		const words = opened ? passage : '';
-		const when = item.at === null ? item.text.slice(0, 32)
-			: new Date(item.at).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
+		const when =
+			item.at === null
+				? item.text.slice(0, 32)
+				: new Date(item.at).toLocaleString(undefined, {
+						dateStyle: 'short',
+						timeStyle: 'short',
+					});
 		const current = copies.text(item, words);
-		if (!current.disabled) items.push({ ...current, label: current.label + ' · ' + when });
+		if (!current.disabled)
+			items.push({ ...current, label: current.label + ' · ' + when });
 		const original = copies.original(item);
-		if (original) items.push({ ...original, label: original.label + ' · ' + when });
+		if (original)
+			items.push({ ...original, label: original.label + ' · ' + when });
 		if (!opened) return items;
 		if (item.note && isBusy(item.note)) return items;
 		if (item.audio) {
 			const playing = playingId === item.id && !paused;
-			items.push({ id: 'play', label: playing ? 'Pause open recording' : 'Play open recording', run: () => play(item.id) },
-				{ id: 'transcribe', label: hasTranscript(item) ? 'Transcribe open recording again' : 'Transcribe open recording', run: () => transcribe([item]) });
+			items.push(
+				{
+					id: 'play',
+					label: playing ? 'Pause open recording' : 'Play open recording',
+					run: () => play(item.id),
+				},
+				{
+					id: 'transcribe',
+					label: hasTranscript(item)
+						? 'Transcribe open recording again'
+						: 'Transcribe open recording',
+					run: () => transcribe([item]),
+				},
+			);
 		}
-		items.push(revealRecording(item), { id: 'delete', label: 'Delete open recording', run: () => remove([item]) });
+		items.push(revealRecording(item), {
+			id: 'delete',
+			label: 'Delete open recording',
+			run: () => remove([item]),
+		});
 		return items;
 	});
 	const wide = $derived(width >= PANEL_FROM);
@@ -189,7 +253,8 @@
 	let progress = $state(0);
 	$effect(() => {
 		const durationOf = () => {
-			if (Number.isFinite(player.duration) && player.duration > 0) return player.duration;
+			if (Number.isFinite(player.duration) && player.duration > 0)
+				return player.duration;
 			const ms = recordings.find((r) => r.id === playingId)?.note?.durationMs;
 			return ms ? ms / 1000 : 0;
 		};
@@ -220,7 +285,8 @@
 			const total =
 				Number.isFinite(player.duration) && player.duration > 0
 					? player.duration
-					: ((recordings.find((r) => r.id === playingId)?.note?.durationMs ?? 0) / 1000);
+					: (recordings.find((r) => r.id === playingId)?.note?.durationMs ??
+							0) / 1000;
 			if (total > 0) progress = Math.min(1, player.currentTime / total);
 			frame = requestAnimationFrame(step);
 		};
@@ -230,7 +296,9 @@
 	async function play(id: string) {
 		if (playingId === id && !paused) return player.pause();
 		if (playingId !== id) {
-			player.src = convertFileSrc(await join(await appLocalDataDir(), 'recordings', `${id}.webm`));
+			player.src = convertFileSrc(
+				await join(await appLocalDataDir(), 'recordings', `${id}.webm`),
+			);
 			playingId = id;
 			progress = 0;
 		}
@@ -238,7 +306,9 @@
 		await player.play().catch((error: Error) => {
 			paused = true;
 			playingId = undefined;
-			toast.error('Could not play the recording', { description: error.message });
+			toast.error('Could not play the recording', {
+				description: error.message,
+			});
 		});
 	}
 
@@ -247,15 +317,25 @@
 		const go = async () => {
 			if (selected) selected = new Set();
 			for (const r of targets) {
-				const { error: transcribeError } = await runMutation(queryClient, mutation(app.recordings.transcribe), { id: r.id });
-				toastOnError(transcribeError, 'Could not transcribe the recording again');
+				const { error: transcribeError } = await runMutation(
+					queryClient,
+					mutation(app.recordings.transcribe),
+					{ id: r.id },
+				);
+				toastOnError(
+					transcribeError,
+					'Could not transcribe the recording again',
+				);
 			}
 		};
 		if (!targets.some(hasTranscript)) return void go();
 		const one = targets.length === 1;
 		const yes = await confirm({
-			title: one ? 'Transcribe this recording again?' : `Transcribe ${targets.length} recordings again?`,
-			description: 'A new transcript replaces the existing text, including any edits and the original before cleanup.',
+			title: one
+				? 'Transcribe this recording again?'
+				: `Transcribe ${targets.length} recordings again?`,
+			description:
+				'A new transcript replaces the existing text, including any edits and the original before cleanup.',
 			confirm: 'Transcribe again',
 		});
 		if (yes) await go();
@@ -266,26 +346,49 @@
 		const one = targets.length === 1;
 		const count = `${targets.length.toLocaleString()} ${one ? 'recording' : 'recordings'}`;
 		const yes = await confirm({
-			title: day ? `Delete ${count} from ${day}?` : one ? 'Delete this recording?' : `Delete ${count}?`,
-			description: 'This deletes the audio and transcripts. This cannot be undone.',
+			title: day
+				? `Delete ${count} from ${day}?`
+				: one
+					? 'Delete this recording?'
+					: `Delete ${count}?`,
+			description:
+				'This deletes the audio and transcripts. This cannot be undone.',
 			confirm: 'Delete',
 		});
 		if (!yes) return;
 		// Rust refuses one being transcribed (`worker.rs`), and its answer is the toast.
 		selected = undefined;
 		for (const r of targets) {
-			const { error: deleteError } = await runMutation(queryClient, mutation(app.recordings.delete), { id: r.id });
+			const { error: deleteError } = await runMutation(
+				queryClient,
+				mutation(app.recordings.delete),
+				{ id: r.id },
+			);
 			toastOnError(deleteError, 'Could not delete the recording');
 		}
 	}
 
-	useKeyboard({ Esc: () => void close() }, { lane: 'view', when: () => opened !== undefined });
+	useKeyboard(
+		{ Esc: () => void close() },
+		{ lane: 'view', when: () => opened !== undefined },
+	);
 
 	function keydown(event: KeyboardEvent) {
 		if (event.defaultPrevented) return;
 		const target = event.target instanceof Element ? event.target : undefined;
-		if (target?.closest('input, textarea, [contenteditable], dialog, [role=menu], [role=dialog], [role=alertdialog], a')) return;
-		if (event.key === 'c' && (event.metaKey || event.ctrlKey) && !window.getSelection()?.toString() && copy && !copy.disabled) {
+		if (
+			target?.closest(
+				'input, textarea, [contenteditable], dialog, [role=menu], [role=dialog], [role=alertdialog], a',
+			)
+		)
+			return;
+		if (
+			event.key === 'c' &&
+			(event.metaKey || event.ctrlKey) &&
+			!window.getSelection()?.toString() &&
+			copy &&
+			!copy.disabled
+		) {
 			event.preventDefault();
 			runCommand(copy);
 			return;
@@ -294,7 +397,9 @@
 		// The list handles movement and Enter on a focused row. A mouse click
 		// can leave focus on the window, especially in the native webview.
 		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-			const id = rows?.rowAt(!activeId ? 'first' : event.key === 'ArrowDown' ? 'next' : 'previous');
+			const id = rows?.rowAt(
+				!activeId ? 'first' : event.key === 'ArrowDown' ? 'next' : 'previous',
+			);
 			if (id) {
 				event.preventDefault();
 				rows?.focusRow(id);
@@ -315,38 +420,69 @@
 
 	async function openFolder() {
 		const { error } = await commands.filesReveal();
-		if (error !== null) toast.error('Could not open the folder', { description: error });
+		if (error !== null)
+			toast.error('Could not open the folder', { description: error });
 	}
 </script>
 
 <svelte:head><title>History · Whispering</title></svelte:head>
 <svelte:window onkeydown={keydown} />
-<CommandPalette {local} {scope} onopening={() => { passage = reader?.readSelection() ?? ''; }} />
+<CommandPalette
+	{local}
+	{scope}
+	onopening={() => {
+		passage = reader?.readSelection() ?? '';
+	}}
+/>
 
 <!-- The page's width places an opened recording: beside the list, or over the whole page. -->
-<div class="@container/page relative flex min-h-0 flex-1 flex-col" bind:clientWidth={width}>
+<div
+	class="@container/page relative flex min-h-0 flex-1 flex-col"
+	bind:clientWidth={width}
+>
 	<div class="border-b px-6 pt-8 pb-5" inert={covered}>
-		<PageHeader title="History" description="Search transcripts, play recordings or copy a passage." />
+		<PageHeader
+			title="History"
+			description="Search transcripts, play recordings or copy a passage."
+		/>
 	</div>
 
 	{#if list.isError}
-		<p class="px-6 pt-3 text-sm text-destructive">{list.error.message}</p>
+		<p class="text-destructive px-6 pt-3 text-sm">{list.error.message}</p>
 	{/if}
 	{#if list.isPending}
 		<div class="flex flex-1 items-center justify-center"><Spinner /></div>
 	{:else}
 		<!-- While selecting, what to do with the ticked rows; otherwise search. -->
-		<div class="flex min-h-14 flex-wrap items-center gap-(--control-gap) px-6 py-3" inert={covered}>
+		<div
+			class="flex min-h-14 flex-wrap items-center gap-(--control-gap) px-6 py-3"
+			inert={covered}
+		>
 			{#if selecting}
-				<span class="text-sm font-medium tabular-nums">{ticked.length.toLocaleString()} selected</span>
+				<span class="text-sm font-medium tabular-nums"
+					>{ticked.length.toLocaleString()} selected</span
+				>
 				<Button variant="outline" command={checkedCopy}>
-					<ClipboardIcon /> {checkedCopy.label}
+					<ClipboardIcon />
+					{checkedCopy.label}
 				</Button>
-				<Button variant="outline" disabled={!audio.length} onclick={() => transcribe(audio)}>
+				<Button
+					variant="outline"
+					disabled={!audio.length}
+					onclick={() => transcribe(audio)}
+				>
 					<RotateCwIcon /> Transcribe again
 				</Button>
-				<Button variant="outline" disabled={ticked.length === 0} onclick={() => remove(ticked)}><Trash2Icon /> Delete</Button>
-				<Button variant="ghost" class="ms-auto" onclick={() => (selected = undefined)}>Done</Button>
+				<Button
+					variant="outline"
+					disabled={ticked.length === 0}
+					onclick={() => remove(ticked)}><Trash2Icon /> Delete</Button
+				>
+				<Button
+					variant="ghost"
+					class="ms-auto"
+					onclick={() => (selected = undefined)}>Done</Button
+				>
 			{:else}
 				<Input
 					type="search"
@@ -359,16 +495,25 @@
 						scroller?.scrollTo({ top: 0 });
 					}}
 				/>
-				<Button variant="outline" aria-label="Open Whispering folder" class="ms-auto" onclick={openFolder}><FolderOpenIcon /> Open folder</Button>
+				<Button
+					variant="outline"
+					aria-label="Open Whispering folder"
+					class="ms-auto"
+					onclick={openFolder}><FolderOpenIcon /> Open folder</Button
+				>
 				{#if found.length}
-					<Button variant="outline" aria-label="Select recordings" onclick={startSelecting}>Select</Button>
+					<Button
+						variant="outline"
+						aria-label="Select recordings"
+						onclick={startSelecting}>Select</Button
+					>
 				{/if}
 			{/if}
 		</div>
 
 		<div class="flex min-h-0 flex-1">
 			<div
-				class="min-h-0 min-w-0 flex-1 overflow-y-auto scroll-pt-10 px-6 pb-6 [--list-title:4.5rem]"
+				class="min-h-0 min-w-0 flex-1 scroll-pt-10 overflow-y-auto px-6 pb-6 [--list-title:4.5rem]"
 				bind:this={scroller}
 				inert={covered}
 			>
@@ -387,11 +532,13 @@
 							{#snippet action()}
 								<MoreActions
 									label={`Actions for ${day.label}`}
-									actions={[{
-										label: `Delete ${count.toLocaleString()} ${count === 1 ? 'recording' : 'recordings'} from ${day.label}…`,
-										run: () => remove(day.items, day.label),
-										danger: true,
-									}]}
+									actions={[
+										{
+											label: `Delete ${count.toLocaleString()} ${count === 1 ? 'recording' : 'recordings'} from ${day.label}…`,
+											run: () => remove(day.items, day.label),
+											danger: true,
+										},
+									]}
 								/>
 							{/snippet}
 						</ListLabel>
@@ -413,10 +560,15 @@
 				{/if}
 				{#if !searching && !recordings.length && !selecting && !list.isError}
 					<State kind="empty" pane title="No recordings yet">
-						Record from <a class="underline underline-offset-4 hover:text-foreground" href="/">Home</a>, or press ⌘⇧; in any app.
+						Record from <a
+							class="hover:text-foreground underline underline-offset-4"
+							href="/">Home</a
+						>, or press ⌘⇧; in any app.
 					</State>
 				{:else if searching && !found.length && !list.isError}
-					<p class="py-8 text-center text-sm text-muted-foreground">No matching recordings.</p>
+					<p class="text-muted-foreground py-8 text-center text-sm">
+						No matching recordings.
+					</p>
 				{/if}
 			</div>
 
@@ -432,7 +584,9 @@
 						ontranscribe={(r) => transcribe([r])}
 						ondelete={(r) => remove([r])}
 						onclose={close}
-						class={wide ? 'w-80 shrink-0 border-s @4xl/page:w-96' : 'absolute inset-0 z-20'}
+						class={wide
+							? 'w-80 shrink-0 border-s @4xl/page:w-96'
+							: 'absolute inset-0 z-20'}
 					/>
 				{/key}
 			{/if}

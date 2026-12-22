@@ -1,4 +1,5 @@
-import { query as keyedQuery, mutation } from 'wellcrafted/query';
+import { mutation, query as keyedQuery } from 'wellcrafted/query';
+
 import { isUpload } from './blob.js';
 
 /**

@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
+
 import { type TSchema, Type } from 'typebox';
+
 import { field, objectSchema } from '../src/field.js';
 import { createFields, readFields, recordBody, resultText } from './model.js';
 

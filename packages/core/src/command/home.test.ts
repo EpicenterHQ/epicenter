@@ -2,7 +2,9 @@ import { afterEach, expect, test } from 'bun:test';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
 import { expectErr, expectOk } from 'wellcrafted/testing';
+
 import { findHome } from './home.js';
 
 const folders: string[] = [];

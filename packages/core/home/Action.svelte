@@ -1,12 +1,17 @@
 <script lang="ts">
 	import { Button, Dialog } from '@epicenter/ui';
 	import { untrack } from 'svelte';
+
 	import { actionBody } from '../src/blob.js';
 	import ActionField from './ActionField.svelte';
 	import type { ConsoleAction } from './discovery.js';
 	import { createFields, readFields } from './model.js';
 
-	let { action, disabled, run }: {
+	let {
+		action,
+		disabled,
+		run,
+	}: {
 		action: ConsoleAction;
 		disabled: boolean;
 		run: (body: string | FormData) => void;
@@ -16,7 +21,10 @@
 	let fields = $state(untrack(() => createFields(action.input)));
 	let problem = $state('');
 	const confirmation = $derived(action.confirm);
-	let pending = $state.raw<{ body: string | FormData; fields: [string, unknown][] }>();
+	let pending = $state.raw<{
+		body: string | FormData;
+		fields: [string, unknown][];
+	}>();
 
 	function submit() {
 		if (disabled || pending) return;
@@ -40,14 +48,19 @@
 
 	function preview(value: unknown) {
 		if (typeof value === 'string') return value || '""';
-		return JSON.stringify(value, (_, item) => item instanceof File
-			? { file: item.name, bytes: item.size, type: item.type }
-			: item, 2);
+		return JSON.stringify(
+			value,
+			(_, item) =>
+				item instanceof File
+					? { file: item.name, bytes: item.size, type: item.type }
+					: item,
+			2,
+		);
 	}
 </script>
 
-<p class="mb-5 whitespace-pre-wrap text-sm">{action.description}</p>
-<div class="grid gap-5 rounded-2xl bg-card p-5">
+<p class="mb-5 text-sm whitespace-pre-wrap">{action.description}</p>
+<div class="bg-card grid gap-5 rounded-2xl p-5">
 	{#each fields as _, i}
 		<ActionField bind:field={fields[i]!} />
 	{:else}
@@ -56,13 +69,24 @@
 	{#if problem}<p role="alert">{problem}</p>{/if}
 	<div class="grid gap-2">
 		{#if action.readOnly}<p class="type-meta">Read only</p>{/if}
-		<Button variant={confirmation?.danger ? 'destructive' : 'default'} {disabled} onclick={submit}>
+		<Button
+			variant={confirmation?.danger ? 'destructive' : 'default'}
+			{disabled}
+			onclick={submit}
+		>
 			{confirmation ? 'Review' : action.title}
 		</Button>
 	</div>
 </div>
 
-<Dialog.Root bind:open={() => !!pending, open => { if (!open) pending = undefined; }}>
+<Dialog.Root
+	bind:open={
+		() => !!pending,
+		(open) => {
+			if (!open) pending = undefined;
+		}
+	}
+>
 	<Dialog.Content aria-label="Review {action.title}">
 		{#if pending && confirmation}
 			<div class="grid min-w-0 gap-5">
@@ -79,15 +103,23 @@
 						{#each pending.fields as [name, value]}
 							<div class="min-w-0">
 								<dt class="type-meta">{name}</dt>
-								<dd class="whitespace-pre-wrap [overflow-wrap:anywhere]">{preview(value)}</dd>
+								<dd class="[overflow-wrap:anywhere] whitespace-pre-wrap">
+									{preview(value)}
+								</dd>
 							</div>
 						{/each}
 					</dl>
 				{/if}
-				{#if confirmation.warning}<p class="text-sm">{confirmation.warning}</p>{/if}
+				{#if confirmation.warning}<p class="text-sm">
+						{confirmation.warning}
+					</p>{/if}
 				<div class="flex flex-wrap justify-end gap-2">
 					<Dialog.Close variant="outline">Cancel</Dialog.Close>
-					<Button variant={confirmation.danger ? 'destructive' : 'default'} {disabled} onclick={confirm}>
+					<Button
+						variant={confirmation.danger ? 'destructive' : 'default'}
+						{disabled}
+						onclick={confirm}
+					>
 						{confirmation.label}
 					</Button>
 				</div>

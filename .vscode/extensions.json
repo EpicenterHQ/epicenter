@@ -1,7 +1,3 @@
 {
-	"recommendations": [
-		"svelte.svelte-vscode",
-		"astro-build.astro-vscode",
-		"biomejs.biome"
-	]
+	"recommendations": ["svelte.svelte-vscode", "astro-build.astro-vscode"]
 }

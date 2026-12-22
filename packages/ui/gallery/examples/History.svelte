@@ -8,8 +8,8 @@
 		ListHeader,
 		ListLabel,
 		Row,
-		ToggleGroup,
 		State,
+		ToggleGroup,
 	} from '@epicenter/ui';
 	import Star from '@lucide/svelte/icons/star';
 
@@ -52,7 +52,11 @@
 			aria-label="Search recordings"
 			bind:value={query}
 		/>
-		<ToggleGroup.Root type="single" aria-label="Filter recordings" bind:value={filter}>
+		<ToggleGroup.Root
+			type="single"
+			aria-label="Filter recordings"
+			bind:value={filter}
+		>
 			<ToggleGroup.Item value="All">All</ToggleGroup.Item>
 			<ToggleGroup.Item value="Starred">Starred</ToggleGroup.Item>
 		</ToggleGroup.Root>

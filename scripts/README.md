@@ -1,7 +1,7 @@
 # Scripts
 
 Root `package.json` scripts are a menu. Each entry makes one call: to a tool
-(`biome lint`), to a workspace (`bun run --cwd apps/landing dev`), or to a
+(`bun lint`), to a workspace (`bun run --cwd apps/landing dev`), or to a
 file here (`bun run scripts/check.ts`). Anything with logic, chaining or
 arguments is a file here, run from the repository root.
 

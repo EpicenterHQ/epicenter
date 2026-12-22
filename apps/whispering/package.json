@@ -2,8 +2,8 @@
 	"name": "@epicenter/whispering",
 	"private": true,
 	"description": "Dictation: press a shortcut, speak, and copy the text",
-	"type": "module",
 	"license": "AGPL-3.0-or-later",
+	"type": "module",
 	"imports": {
 		"#lib/*": "./src/lib/*"
 	},
@@ -20,6 +20,15 @@
 		"test": "bun test src scripts",
 		"typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
 	},
+	"dependencies": {
+		"@epicenter/core": "workspace:*",
+		"@epicenter/recorder": "workspace:*",
+		"@epicenter/transcription": "workspace:*",
+		"@epicenter/ui": "workspace:*",
+		"@tanstack/svelte-query": "catalog:",
+		"@tauri-apps/api": "catalog:",
+		"wellcrafted": "catalog:"
+	},
 	"devDependencies": {
 		"@lucide/svelte": "catalog:",
 		"@sveltejs/adapter-static": "catalog:",
@@ -35,14 +44,5 @@
 		"tailwindcss": "catalog:",
 		"typescript": "catalog:",
 		"vite": "catalog:"
-	},
-	"dependencies": {
-		"@epicenter/core": "workspace:*",
-		"@epicenter/recorder": "workspace:*",
-		"@epicenter/transcription": "workspace:*",
-		"@epicenter/ui": "workspace:*",
-		"@tanstack/svelte-query": "catalog:",
-		"@tauri-apps/api": "catalog:",
-		"wellcrafted": "catalog:"
 	}
 }

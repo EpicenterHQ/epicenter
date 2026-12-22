@@ -49,6 +49,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
+
 import {
 	collectAnchors,
 	EXTERNAL,

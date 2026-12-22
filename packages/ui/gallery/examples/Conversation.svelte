@@ -1,5 +1,13 @@
 <script lang="ts">
-	import { Avatar, Bar, Gist, Head, Message, Reply, Thread } from '@epicenter/ui';
+	import {
+		Avatar,
+		Bar,
+		Gist,
+		Head,
+		Message,
+		Reply,
+		Thread,
+	} from '@epicenter/ui';
 	let messages = $state<string[]>([]);
 	let draft = $state('');
 </script>
@@ -10,7 +18,9 @@
 	</Head>
 	<Thread label="Design review">
 		<Gist>Choose a time to review the recording flow.</Gist>
-		<Message who="Ada" when="9:12">Can we test on my phone tomorrow morning?</Message>
+		<Message who="Ada" when="9:12"
+			>Can we test on my phone tomorrow morning?</Message
+		>
 		{#each messages as text}<Message variant="sent">{text}</Message>{/each}
 	</Thread>
 	<Bar>

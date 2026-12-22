@@ -19,6 +19,7 @@ import {
 	writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
+
 import { privateRoot } from './paths.js';
 
 /** What `run` returns, or `undefined` when it finds no file there. */

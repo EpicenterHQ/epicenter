@@ -11,8 +11,10 @@
  */
 
 import { basename } from 'node:path';
+
 import { extractErrorMessage } from 'wellcrafted/error';
 import { Err, Ok, type Result } from 'wellcrafted/result';
+
 import packageJson from '../../package.json' with { type: 'json' };
 import {
 	ActionError,
@@ -22,8 +24,8 @@ import {
 } from '../answer.js';
 import { actionBody } from '../blob.js';
 import {
-	type AppListing,
 	actionPath,
+	type AppListing,
 	fetchFailed,
 	fetchServe,
 	HOME_HEADER,
@@ -108,8 +110,7 @@ async function fetchListing({ url, headers }: Target) {
 	if (error !== null) return Err(error);
 	// Not JSON is the same as JSON that is no listing.
 	const listing = (await response.json().catch(() => undefined)) as
-		| Listing
-		| undefined;
+		Listing | undefined;
 	if (Array.isArray(listing?.apps)) return Ok(listing);
 	return ActionError.Unreachable({ message: 'serve sent an invalid listing' });
 }
@@ -236,8 +237,7 @@ export async function restartServe(
 			return statusFailed(response);
 		}
 		const body = (await response.json().catch(() => undefined)) as
-			| Restart
-			| undefined;
+			Restart | undefined;
 		if (body?.restarting === false)
 			return ActionError.NotStarted({ message: body.problem });
 	}
@@ -311,7 +311,7 @@ async function withInputs(
 		{ field: Upload; files: File[]; remaining: number }
 	>();
 	let pipe: { key: string; index?: number } | undefined;
-	for (let i = 0; i < args.length; ) {
+	for (let i = 0; i < args.length;) {
 		const flag = args[i++];
 		const key = args[i++];
 		if (!key || (flag !== '--file' && flag !== '--stdin'))

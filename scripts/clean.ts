@@ -12,6 +12,7 @@
 
 import { rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+
 import { workspaces } from '../package.json';
 
 const isNuke = process.argv.includes('--nuke');

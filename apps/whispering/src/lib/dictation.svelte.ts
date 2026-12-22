@@ -13,6 +13,7 @@
  * (its `failure`), until the next press.
  */
 import { listen } from '@tauri-apps/api/event';
+
 import {
 	commands,
 	LIVE_PREVIEW,
@@ -20,8 +21,8 @@ import {
 	MICROPHONE,
 	type Microphone,
 	type NotRecorded,
-	RECORDINGS_CHANGED,
 	type RecordingChanged,
+	RECORDINGS_CHANGED,
 } from './bindings.gen.ts';
 import { isBusy, type Recording } from './result';
 

@@ -65,7 +65,7 @@ function split(text: string): Parts | 'unreadable' {
 		return { open: '---\n', fields: [], close: '---\n', body: text };
 	const fields: Field[] = [];
 	let lineNumber = 1;
-	for (let at = openEnd; at < text.length; ) {
+	for (let at = openEnd; at < text.length;) {
 		lineNumber++;
 		const end = ending(at);
 		const line = text.slice(at, end);

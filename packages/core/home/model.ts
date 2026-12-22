@@ -36,8 +36,7 @@ export type FormField = {
 	include?: boolean;
 } & (
 	| ({ files?: FileList; maxBytes: number } & (
-			| { kind: 'blob' }
-			| { kind: 'files'; minItems: number; maxItems: number }
+			{ kind: 'blob' } | { kind: 'files'; minItems: number; maxItems: number }
 	  ))
 	| { kind: 'text' | 'date' | 'date-time' | 'number' | 'json'; text: string }
 	| {

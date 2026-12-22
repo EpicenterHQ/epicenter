@@ -43,6 +43,7 @@
 
 import type { Static, TObject, TSchema } from 'typebox';
 import type { Result } from 'wellcrafted/result';
+
 import type { PublicError } from './answer.js';
 import { type ObjectSchema, objectSchema } from './field.js';
 
@@ -97,7 +98,7 @@ type ConsoleOptions = {
  * input as one JSON Schema object. `U` is what it reports through `update`,
  * `never` for one that only returns.
  */
-// biome-ignore lint/suspicious/noExplicitAny: a bare Action is any action, whatever it takes and reports.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a bare Action is any action, whatever it takes and reports.
 export type Action<In = any, Out = unknown, U = any> = ActionOptions & {
 	(input: In, options?: CallOptions<U>): Promise<Awaited<Out>>;
 	readonly description: string;

@@ -1,7 +1,8 @@
 {
 	"name": "@epicenter/landing",
-	"description": "Public landing site for Epicenter",
 	"private": true,
+	"description": "Public landing site for Epicenter",
+	"license": "AGPL-3.0-or-later",
 	"type": "module",
 	"scripts": {
 		"dev": "astro dev",
@@ -24,6 +25,5 @@
 	"devDependencies": {
 		"@lucide/astro": "^1.87.0",
 		"typescript": "catalog:"
-	},
-	"license": "AGPL-3.0-or-later"
+	}
 }

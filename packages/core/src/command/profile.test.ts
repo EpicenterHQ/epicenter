@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
+
 import { Ok } from 'wellcrafted/result';
+
 import { openHostedProfile, profileCommand } from './profile.js';
 
 test('invalid hosted targets never read credentials or run commands', async () => {

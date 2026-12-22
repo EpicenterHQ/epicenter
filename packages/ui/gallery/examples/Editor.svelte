@@ -1,9 +1,9 @@
 <script lang="ts">
 	import {
 		Field,
-		ResizablePaneGroup,
-		ResizablePane,
 		ResizableHandle,
+		ResizablePane,
+		ResizablePaneGroup,
 		Textarea,
 	} from '@epicenter/ui';
 	let draft = $state('Send the first cut to Ada for review.');
@@ -22,7 +22,7 @@
 		<ResizablePane minSize={30}>
 			<div class="h-full overflow-auto ps-3">
 				<h3 class="type-meta">Preview</h3>
-				<p class="mt-3 whitespace-pre-wrap wrap-anywhere">{draft}</p>
+				<p class="mt-3 wrap-anywhere whitespace-pre-wrap">{draft}</p>
 			</div>
 		</ResizablePane>
 	</ResizablePaneGroup>
