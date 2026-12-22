@@ -7,6 +7,7 @@
  */
 
 import type { LogSink } from 'wellcrafted/logger';
+
 import type { Answer } from '../answer.js';
 
 /** Write diagnostics apart from the answer. */

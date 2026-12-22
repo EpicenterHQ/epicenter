@@ -10,6 +10,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
 import type { Listing } from '../call.js';
 
 const cli = new URL('./bin.ts', import.meta.url).pathname;
@@ -72,6 +73,7 @@ async function fixture() {
 		join(folder, 'epicenter.ts'),
 		`
 		import { appendFileSync, existsSync } from 'node:fs';
+		import { Type } from ${JSON.stringify(import.meta.resolve('typebox'))};
 		import { defineAction, defineData, defineEpicenter, field, Ok } from ${JSON.stringify(app)};
 		appendFileSync(${JSON.stringify(marker)}, 'imported\\n');
 		const data = defineData(import.meta.dir, {
@@ -79,7 +81,7 @@ async function fixture() {
 		});
 		const daily = defineAction({
 			description: 'Write a flight check',
-			input: { recheck: field.boolean({ optional: true }) },
+			input: { recheck: Type.Optional(field.boolean()) },
 			async run({ recheck = false }) {
 				appendFileSync(${JSON.stringify(invocations)}, JSON.stringify({ recheck }) + '\\n');
 				if (process.env.DAILY_THROWS) throw Error('fixture action failure');
@@ -89,8 +91,9 @@ async function fixture() {
 			},
 		});
 		export default defineEpicenter({
-			apps: { flights: { description: 'Flights', actions: { daily } } },
-			schedules: { 'morning-flights': { cron: '0 8 * * *', action: ['flights', 'daily'], input: {} } },
+			actions: { flights: { description: 'Flights', actions: { daily } } },
+			mcp: ['flights.daily'],
+			schedules: { 'morning-flights': { cron: '0 8 * * *', action: 'flights.daily', input: {} } },
 		});
 	`,
 	);
@@ -98,7 +101,7 @@ async function fixture() {
 		await writeFile(`${clock}.new`, `${day}T${time}${offset}`);
 		await rename(`${clock}.new`, clock);
 	}
-	async function usePort() {
+	async function freePort() {
 		const holder = Bun.serve({
 			hostname: '127.0.0.1',
 			port: 0,
@@ -106,15 +109,17 @@ async function fixture() {
 		});
 		const port = holder.port;
 		await holder.stop(true);
-		await writeFile(
-			join(folder, 'package.json'),
-			JSON.stringify({ epicenter: { port } }),
-		);
-		return `http://127.0.0.1:${port}/actions/`;
+		return String(port);
 	}
-	function launch({ hold = false, fails = false, cwd = folder } = {}) {
+	const port = await freePort();
+	function launch({
+		hold = false,
+		fails = false,
+		cwd = folder,
+		listen = port,
+	} = {}) {
 		const child = Bun.spawn(
-			[process.execPath, '--preload', preload, cli, 'serve'],
+			[process.execPath, '--preload', preload, cli, '--port', listen, 'serve'],
 			{
 				cwd,
 				env: {
@@ -140,7 +145,7 @@ async function fixture() {
 		});
 	}
 	async function command(...args: string[]) {
-		const child = Bun.spawn([process.execPath, cli, ...args], {
+		const child = Bun.spawn([process.execPath, cli, '--port', port, ...args], {
 			cwd: folder,
 			env,
 			stderr: 'pipe',
@@ -160,7 +165,8 @@ async function fixture() {
 		invocations,
 		marker,
 		setTime,
-		usePort,
+		freePort,
+		url: `http://127.0.0.1:${port}/actions/`,
 		launch,
 		list,
 		command,
@@ -169,7 +175,7 @@ async function fixture() {
 
 test('serve dispatches once at 8am even when the old scheduler state path is unusable', async () => {
 	const home = await fixture();
-	const url = await home.usePort();
+	const { url } = home;
 	await home.setTime('07:59:59');
 	const primary = home.launch();
 	await home.list(url);
@@ -179,11 +185,10 @@ test('serve dispatches once at 8am even when the old scheduler state path is unu
 	await writeFile(home.legacyState, 'old scheduler state path is a file');
 
 	// A second launcher resolves the same home even through a directory link and a new port.
-	await home.usePort();
 	const alias = `${home.folder}-alias`;
 	await symlink(home.folder, alias);
 	try {
-		const second = home.launch({ cwd: alias });
+		const second = home.launch({ cwd: alias, listen: await home.freePort() });
 		expect(await second.child.exited).toBe(2);
 		expect(await second.stderr).toContain(
 			'Epicenter is already running for this home',
@@ -192,11 +197,6 @@ test('serve dispatches once at 8am even when the old scheduler state path is unu
 	} finally {
 		await rm(alias);
 	}
-	const port = new URL(url).port;
-	await writeFile(
-		join(home.folder, 'package.json'),
-		JSON.stringify({ epicenter: { port: Number(port) } }),
-	);
 	await home.setTime('08:00:20');
 	const check = join(home.folder, 'data/checks/scheduled.md');
 	await waitFor(() => (existsSync(check) ? true : undefined));
@@ -221,7 +221,7 @@ test('serve dispatches once at 8am even when the old scheduler state path is unu
 
 test('a crash releases the home lock and a restart during the minute skips the run', async () => {
 	const home = await fixture();
-	const url = await home.usePort();
+	const { url } = home;
 	await home.setTime('07:59:59');
 	const original = home.launch({ hold: true });
 	await home.list(url);
@@ -240,7 +240,7 @@ test('a crash releases the home lock and a restart during the minute skips the r
 
 test('starting at the exact due time skips today', async () => {
 	const home = await fixture();
-	const url = await home.usePort();
+	const { url } = home;
 	await home.setTime('08:00:00');
 	home.launch();
 	const listing = await home.list(url);
@@ -250,7 +250,7 @@ test('starting at the exact due time skips today', async () => {
 
 test('a late wake skips the expired minute, and next 8am follows the local DST change', async () => {
 	const home = await fixture();
-	const url = await home.usePort();
+	const { url } = home;
 	await home.setTime('07:59:59', '2026-10-31', '-07:00');
 	home.launch();
 	await home.list(url);
@@ -266,7 +266,7 @@ test('a late wake skips the expired minute, and next 8am follows the local DST c
 
 test('a scheduled action error is on the runner line with its message and serve stays available', async () => {
 	const home = await fixture();
-	const url = await home.usePort();
+	const { url } = home;
 	await home.setTime('07:59:59');
 	const service = home.launch({ fails: true });
 	await home.list(url);
@@ -279,14 +279,13 @@ test('a scheduled action error is on the runner line with its message and serve 
 	expect(await service.child.exited).toBe(0);
 	const stderr = await service.stderr;
 	expect(stderr).toContain('"action":"daily","durationMs":');
-	expect(stderr).toContain(
-		'"error":"Threw","message":"fixture action failure"',
-	);
+	expect(stderr).toContain('"name":"Threw"');
+	expect(stderr).toContain('"message":"fixture action failure"');
 });
 
 test('a run that throws after load answers and logs Threw over HTTP, MCP and a schedule', async () => {
 	const home = await fixture();
-	const listingUrl = await home.usePort();
+	const listingUrl = home.url;
 	const url = new URL('/', listingUrl);
 	await home.setTime('07:59:59');
 	const running = home.launch({ fails: true });
@@ -340,7 +339,7 @@ test('a run that throws after load answers and logs Threw over HTTP, MCP and a s
 		expect(record.data).toMatchObject({
 			app: 'flights',
 			action: 'daily',
-			error: 'Threw',
+			error: { name: 'Threw', message: 'fixture action failure' },
 		});
 		expect(JSON.stringify(record)).toContain('fixture action failure');
 	}

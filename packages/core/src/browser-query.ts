@@ -1,43 +1,25 @@
-import type { MutationObserverOptions } from '@tanstack/query-core';
-import { resultMutationOptions, resultQueryOptions } from 'wellcrafted/query';
-import type { Result } from 'wellcrafted/result';
-import type { CallOptions, InputArgs } from './action.js';
+import { mutation, query as keyedQuery } from 'wellcrafted/query';
+
 import { isUpload } from './blob.js';
 
-// An optional argument can be omitted, but its stored input is always an object.
-type Input<I> = Exclude<I, undefined>;
-type Addressed = { readonly key: readonly [string, string] };
+/**
+ * Run an action as a mutation, keyed by its address. This is Wellcrafted's
+ * `mutation`: an action is a keyed function, and the listener or signal
+ * passed here reaches it after each input.
+ */
+export { mutation };
 
-/** Observe an action by its address and input. TanStack owns the read's signal. */
-export function query<I, D, E, A extends Addressed>(
-	action: A &
-		((input: I, options: { signal: AbortSignal }) => Promise<Result<D, E>>),
-	...args: InputArgs<NoInfer<I>>
-) {
-	const input = (args[0] ?? {}) as Input<I>;
+/**
+ * Observe an action by its address and input. This is Wellcrafted's `query`
+ * with an action's two rules: a left-out input is sent as `{}`, so it is
+ * cached as `{}` too, and a `Blob` or a list of files is refused because
+ * distinct files would share one JSON key. TanStack owns the read's signal.
+ */
+export const query: typeof keyedQuery = (action, ...args) => {
+	const input = args[0] === undefined ? {} : args[0];
 	if (input && typeof input === 'object' && Object.values(input).some(isUpload))
 		throw new TypeError(
 			'Blob and File[] inputs cannot be query keys. Use a direct call or a mutation.',
 		);
-	const key: A['key'] = action.key;
-	return resultQueryOptions({
-		queryKey: [...key, [input] as [Input<I>]] as const,
-		queryFn: ({ signal }) => action(input, { signal }),
-	});
-}
-
-/** Bind the listener to this mutation. Variables stay identical to the action input. */
-export function mutation<I, D, E, A extends Addressed, U = never>(
-	action: A & ((input: I, options?: CallOptions<U>) => Promise<Result<D, E>>),
-	options?: [NoInfer<U>] extends [never]
-		? { signal?: AbortSignal; onUpdate?: never }
-		: CallOptions<NoInfer<U>>,
-): MutationObserverOptions<D, E, Input<I>> & { mutationKey: A['key'] } {
-	return {
-		...resultMutationOptions({
-			mutationKey: action.key,
-			mutationFn: (input: Input<I>) => action(input, options),
-		}),
-		mutationKey: action.key,
-	};
-}
+	return keyedQuery(action, ...([input] as typeof args));
+};

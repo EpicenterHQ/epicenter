@@ -2,13 +2,16 @@ import { afterAll, expect, test } from 'bun:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
 import {
 	CancelledError,
 	QueryClient,
 	QueryObserver,
 } from '@tanstack/query-core';
-import { resultMutations, runMutation, runQuery } from 'wellcrafted/query';
+import { Type } from 'typebox';
+import { keyed, runMutation, runQuery } from 'wellcrafted/query';
 import { Err, Ok } from 'wellcrafted/result';
+
 import { defineAction, type Update } from './action.js';
 import { ActionError } from './answer.js';
 import { connect, mutation, query } from './browser.js';
@@ -22,7 +25,7 @@ const folder = await mkdtemp(join(tmpdir(), 'epicenter-query-'));
 const data = defineData(folder, {
 	watches: {
 		description: 'trip idea',
-		fields: { to: field.text(), nights: field.integer({ optional: true }) },
+		fields: { to: field.text(), nights: Type.Optional(field.integer()) },
 	},
 });
 
@@ -66,7 +69,7 @@ function flights({ watches }: typeof data) {
 			}),
 			count: defineAction({
 				description: 'How many trip ideas there are',
-				input: { to: field.text({ optional: true }) },
+				input: { to: Type.Optional(field.text()) },
 				run: async () => Ok(0),
 			}),
 			'add-idea': defineAction({
@@ -78,7 +81,7 @@ function flights({ watches }: typeof data) {
 	};
 }
 
-const home = defineEpicenter({ apps: { flights: flights(data) } });
+const home = defineEpicenter({ actions: { flights: flights(data) } });
 const server = Bun.serve({
 	hostname: '127.0.0.1',
 	port: 0,
@@ -129,6 +132,14 @@ test('keys are the app and action names as defined, then the input', () => {
 	expect(trips.idea).toBe(trips.idea);
 	expect(Object.keys(trips.idea)).toEqual(['key']);
 	expect(Object.isFrozen(trips.idea)).toBe(true);
+});
+
+test("a page's own keyed function keeps the input it was given", () => {
+	const notes = keyed(['notes'], {
+		get: (id: string | null) => Ok(id),
+	});
+	const queryKey: readonly unknown[] = query(notes.get, null).queryKey;
+	expect(queryKey).toEqual(['notes', 'get', [null]]);
 });
 
 test('a mutation runs the action, a query reads it, and an action error reaches the error channel', async () => {
@@ -197,7 +208,9 @@ test('mutation preserves action errors and cancellation', async () => {
 });
 
 test('choosing between actions with one signature preserves the selected key', () => {
-	const { other } = connect<{ apps: { other: typeof home.apps.flights } }>();
+	const { other } = connect<{
+		registrations: { other: typeof home.registrations.flights };
+	}>();
 	const choose = (which: boolean) => (which ? trips.count : other.count);
 	for (const which of [true, false]) {
 		const action = choose(which);
@@ -218,11 +231,8 @@ export function typed() {
 		({ error }) => {
 			if (!error || error instanceof CancelledError) return;
 			const name:
-				| 'Misfit'
-				| 'Missing'
-				| 'NotStarted'
-				| 'Threw'
-				| 'Unreachable' = error.name;
+				'Misfit' | 'Missing' | 'NotStarted' | 'Threw' | 'Unreachable' =
+				error.name;
 			return name;
 		},
 	);
@@ -239,9 +249,25 @@ export function typed() {
 	query(trips.idea, { id: 2 });
 	// @ts-expect-error search needs a text id
 	void runMutation(new QueryClient(), mutation(trips.search), { id: 5 });
-	resultMutations(['flights'], { add: trips['add-idea'] });
+	// An action can be keyed again under an app's own name.
+	void mutation(keyed(['flights'], { add: trips['add-idea'] }).add);
 	// @ts-expect-error: count sends no updates.
 	void trips.count({}, { onUpdate: () => {} });
+	// An action written inline in the home is typed the same way.
+	const inline = defineEpicenter({
+		actions: {
+			notes: {
+				count: defineAction({
+					description: 'Count notes',
+					input: {},
+					run: () => Ok(0),
+				}),
+			},
+		},
+	});
+	const { notes } = connect<typeof inline>();
+	// @ts-expect-error: an inline action that sends no updates takes no listener.
+	void notes.count({}, { onUpdate: () => {} });
 	// @ts-expect-error: idea needs an id.
 	query(trips.idea, {});
 	// @ts-expect-error: the name is the action's own, not a camelCase alias.

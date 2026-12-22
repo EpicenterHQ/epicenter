@@ -7,18 +7,20 @@
 -->
 <script lang="ts">
 	import { Button } from '@epicenter/ui';
-	import { sectionHref } from '#lib/settings-sections.ts';
 	import DownloadIcon from '@lucide/svelte/icons/download';
+
+	import { sectionHref } from '#lib/settings-sections.ts';
 
 	let {
 		name,
+		description,
 		sizeBytes,
 		share,
 		error,
 		ondownload,
 	}: {
-		/** The model to download, as a person reads it: "Parakeet TDT 0.6B v3". */
 		name: string;
+		description: string;
 		sizeBytes: number;
 		/** How far the download is, from 0 to 1; undefined when none is under way. */
 		share?: number;
@@ -30,43 +32,51 @@
 	const megabytes = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;
 </script>
 
-<section
-	class="flex flex-col gap-5 rounded-xl bg-card p-6 text-card-foreground shadow-xs ring-1 ring-foreground/10"
-	aria-label="Set up transcription"
->
+<section class="card flex flex-col gap-5 p-6" aria-label="Set up transcription">
 	<div class="flex items-start gap-4">
-		<div class="flex size-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+		<div
+			class="bg-primary/10 text-primary flex size-12 shrink-0 items-center justify-center rounded-xl"
+		>
 			<DownloadIcon class="size-6" />
 		</div>
 		<div class="flex min-w-0 flex-col gap-1">
-			<h2 class="text-lg font-semibold">One download, then you can dictate</h2>
-			<p class="text-sm text-muted-foreground">
-				Whispering turns speech into text on this computer. It needs a speech model, {name}, once.
-				After that it works offline, and nothing you say leaves your computer.
+			<h2 class="text-lg font-semibold">{name}</h2>
+			<p class="text-sm font-medium">{description}</p>
+			<p class="text-muted-foreground text-sm">
+				Download once to dictate offline. Whispering transcribes your speech on
+				this computer.
 			</p>
 		</div>
 	</div>
 
 	{#if share !== undefined}
 		<div class="flex flex-col gap-2" role="status">
-			<progress value={share} class="h-1.5 w-full accent-primary" aria-label="Downloading {name}"></progress>
-			<p class="flex justify-between text-sm text-muted-foreground tabular-nums">
+			<progress
+				value={share}
+				class="accent-primary h-1.5 w-full"
+				aria-label="Downloading {name}"
+			></progress>
+			<p
+				class="text-muted-foreground flex justify-between text-sm tabular-nums"
+			>
 				<span>{megabytes(share * sizeBytes)} of {megabytes(sizeBytes)}</span>
 				<span>{Math.round(share * 100)}%</span>
 			</p>
-			<p class="text-xs text-muted-foreground">You can leave this screen. The download carries on.</p>
+			<p class="text-muted-foreground text-xs">
+				You can leave this screen. The download carries on.
+			</p>
 		</div>
 	{:else}
 		{#if error}
-			<p class="text-sm text-destructive" role="alert">{error}</p>
+			<p class="text-destructive text-sm" role="alert">{error}</p>
 		{/if}
 		<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
 			<Button onclick={ondownload}>
 				<DownloadIcon />
 				{error ? 'Try again' : 'Download'} · {megabytes(sizeBytes)}
 			</Button>
-			<Button variant="ghost" class="h-auto p-0 text-muted-foreground underline-offset-4 hover:underline" href={sectionHref('transcription')}>
-				Use another model, or a server
+			<Button variant="link" href={sectionHref('transcription')}>
+				Choose another model or server
 			</Button>
 		</div>
 	{/if}

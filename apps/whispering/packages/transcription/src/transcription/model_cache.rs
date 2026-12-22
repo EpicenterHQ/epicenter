@@ -14,10 +14,29 @@ use super::error::{error_chain_message, TranscriptionError};
 use super::{AppliedHints, TranscriptionHints, TranscriptionOutcome};
 use log::{debug, info, warn};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError};
 use std::sync::{Arc, Mutex, MutexGuard, Once};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use transcribe_cpp::{Backend, Feature, Model, ModelOptions, RunOptions};
+use transcribe_cpp::{
+    Backend, Feature, Model, ModelOptions, ParakeetBufferedStreamOptions, RunOptions,
+    StreamExtension, StreamOptions,
+};
+
+/// Both Unified models use Parakeet buffered attention. Shorter chunks
+/// show words sooner but re-encode the left context more often.
+fn preview_options() -> StreamOptions {
+    StreamOptions {
+        family: Some(StreamExtension::ParakeetBuffered(
+            ParakeetBufferedStreamOptions {
+                left_ms: Some(5600),
+                chunk_ms: Some(560),
+                right_ms: Some(320),
+            },
+        )),
+        ..Default::default()
+    }
+}
 
 /// Resident model metadata. The identity fingerprints the bytes at load time so
 /// the cache can notice the file changed underneath a stable path (a delete then
@@ -52,6 +71,8 @@ pub struct ModelCache {
     /// concurrent transcribe calls serialize (one model fits in memory, and
     /// transcribe.cpp 0.x permits one in-flight run per model).
     cached: Arc<Mutex<Cached>>,
+    /// A preview yields the model between feeds for final transcripts and removal.
+    waiting: Arc<AtomicUsize>,
 
     /// Millis since UNIX_EPOCH of the last transcription start or completion.
     /// Atomic so the idle watcher can read it without contending with the
@@ -63,6 +84,7 @@ impl ModelCache {
     pub fn new() -> Self {
         Self {
             cached: Arc::new(Mutex::new(None)),
+            waiting: Arc::default(),
             last_activity_ms: Arc::new(AtomicU64::new(now_millis())),
         }
     }
@@ -130,7 +152,7 @@ impl ModelCache {
         let Some(path) = installed_model_path(model_id) else {
             return false;
         };
-        let mut guard = lock_cached(&self.cached);
+        let mut guard = self.foreground();
         if guard.as_ref().is_some_and(|cached| cached.path == path) {
             guard.take();
             debug!("[Transcription] unloaded model (asked): {}", path.display());
@@ -139,16 +161,99 @@ impl ModelCache {
         false
     }
 
+    fn foreground(&self) -> MutexGuard<'_, Cached> {
+        self.waiting.fetch_add(1, Ordering::SeqCst);
+        let guard = lock_cached(&self.cached);
+        self.waiting.fetch_sub(1, Ordering::SeqCst);
+        guard
+    }
+
+    /// Best effort only. Never queue behind a final transcription, and drop
+    /// the stream without flushing it when the writer disconnects. Only the
+    /// worker transcribing the complete file can produce a final result.
+    pub fn preview(
+        &self,
+        model_id: String,
+        audio: Receiver<Vec<i16>>,
+        vocabulary: Vec<String>,
+        mut show: impl FnMut(&str, &str),
+    ) -> Result<(), String> {
+        let resolved = self.resolve_explicit(model_id).map_err(|e| e.to_string())?;
+        let mut samples = Vec::new();
+        if !self.next_preview(&audio, &mut samples) {
+            return Ok(());
+        }
+        let Ok(guard) = self.cached.try_lock() else {
+            return Ok(());
+        };
+        let guard =
+            Self::ensure_loaded(guard, &resolved.id, resolved.path).map_err(|e| e.to_string())?;
+        let model = &guard.as_ref().expect("loaded above").model;
+        if !model
+            .capabilities()
+            .map_err(|e| e.to_string())?
+            .supports_streaming
+        {
+            return Ok(());
+        }
+        let options = run_options(
+            &TranscriptionHints {
+                vocabulary,
+                language: None,
+            },
+            model.supports(Feature::Vocabulary),
+            false,
+        );
+        let mut session = model.session().map_err(|e| e.to_string())?;
+        let mut stream = session
+            .stream(&options, &preview_options())
+            .map_err(|e| e.to_string())?;
+        while self.waiting.load(Ordering::SeqCst) == 0 {
+            self.touch_activity();
+            let update = stream.feed(&samples).map_err(|e| e.to_string())?;
+            if update.result_changed {
+                let text = stream.text();
+                show(&text.committed, &text.tentative);
+            }
+            if !self.next_preview(&audio, &mut samples) {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    /// Feed at most once per 160 ms of audio. Drain queued chunks before
+    /// inference so closing a backed-up channel discards the entire backlog.
+    fn next_preview(&self, audio: &Receiver<Vec<i16>>, samples: &mut Vec<f32>) -> bool {
+        samples.clear();
+        while self.waiting.load(Ordering::SeqCst) == 0 {
+            let chunk = match audio.try_recv() {
+                Ok(chunk) => chunk,
+                Err(TryRecvError::Disconnected) => return false,
+                Err(TryRecvError::Empty) if samples.len() >= 2_560 => return true,
+                Err(TryRecvError::Empty) => match audio.recv_timeout(Duration::from_millis(40)) {
+                    Ok(chunk) => chunk,
+                    Err(RecvTimeoutError::Disconnected) => return false,
+                    Err(RecvTimeoutError::Timeout) => continue,
+                },
+            };
+            // Abandon a preview over two seconds behind.
+            if samples.len() + chunk.len() > 32_000 {
+                return false;
+            }
+            samples.extend(chunk.into_iter().map(|s| f32::from(s) / 32_768.0));
+        }
+        false
+    }
+
     /// Hold the cache lock across load. If `(path, identity)` matches the cache,
     /// reuse; otherwise drop and load fresh under the same lock. The model loads
     /// lazily here, on the transcription that needs it.
-    fn ensure_loaded(
-        &self,
+    fn ensure_loaded<'a>(
+        mut guard: MutexGuard<'a, Cached>,
         model_id: &str,
         model_path: PathBuf,
-    ) -> Result<MutexGuard<'_, Cached>, TranscriptionError> {
-        let mut guard = lock_cached(&self.cached);
-
+    ) -> Result<MutexGuard<'a, Cached>, TranscriptionError> {
         // Fingerprint the bytes on disk now and reuse only when they match what
         // the resident model was loaded from. A delete + re-download of the same
         // coordinate, or an external cache edit, changes the identity even though
@@ -203,7 +308,7 @@ impl ModelCache {
         samples: &[f32],
     ) -> Result<(String, AppliedHints), TranscriptionError> {
         self.touch_activity();
-        let guard = self.ensure_loaded(&resolved.id, resolved.path.clone())?;
+        let guard = Self::ensure_loaded(self.foreground(), &resolved.id, resolved.path.clone())?;
 
         let model = &guard.as_ref().expect("cache slot populated above").model;
         let started = Instant::now();
@@ -457,6 +562,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn preview_batches_pcm_and_discards_backlog_on_stop_or_overflow() {
+        let cache = ModelCache::new();
+        let (send, receive) = std::sync::mpsc::sync_channel(3);
+        let mut samples = vec![];
+        send.send(vec![i16::MIN; 1280]).unwrap();
+        send.send(vec![16384; 1280]).unwrap();
+        assert!(cache.next_preview(&receive, &mut samples));
+        assert_eq!(samples.len(), 2560);
+        assert_eq!(samples[0], -1.0);
+        assert_eq!(samples[2559], 0.5);
+        send.send(vec![0; 32001]).unwrap();
+        assert!(!cache.next_preview(&receive, &mut samples));
+        send.send(vec![0; 2560]).unwrap();
+        drop(send);
+        assert!(!cache.next_preview(&receive, &mut samples));
+    }
+
+    #[test]
     fn unknown_explicit_model_is_refused_before_audio_is_decoded() {
         let cache = ModelCache::new();
         // Decoding these bytes would answer AudioReadError.
@@ -611,5 +734,99 @@ mod explicit_inference_evidence {
         assert!(!text.is_empty());
         assert!(applied.vocabulary);
         assert_eq!(applied.language, None);
+    }
+
+    #[test]
+    #[ignore = "requires several seconds of English speech in EPICENTER_NATIVE_AUDIO and cached Parakeet Unified"]
+    fn parakeet_unified_transcribes_and_streams_english() {
+        check_unified("parakeet-unified-en-0.6b-q8_0");
+    }
+
+    #[test]
+    #[ignore = "requires several seconds of speech in EPICENTER_NATIVE_AUDIO and cached Nemotron Unified"]
+    fn nemotron_unified_transcribes_and_streams() {
+        check_unified("nemotron-labs-unified-asr-0.6b-q8_0");
+    }
+
+    fn check_unified(id: &str) {
+        let audio = std::fs::read(std::env::var("EPICENTER_NATIVE_AUDIO").unwrap()).unwrap();
+        let cache = ModelCache::new();
+        let hints = TranscriptionHints {
+            language: Some("fr".into()),
+            vocabulary: vec!["brown fox".into()],
+        };
+        let TranscriptionOutcome::Transcribed { text, applied, .. } = cache
+            .transcribe_bytes(id.into(), &audio, hints.clone())
+            .unwrap()
+        else {
+            panic!("expected speech")
+        };
+        assert!(!text.is_empty());
+        assert!(applied.vocabulary);
+        assert_eq!(applied.language, None);
+        let samples = crate::audio::decode_to_pcm16k_mono(&audio).unwrap();
+        let cached = cache.cached.lock().unwrap();
+        let model = &cached.as_ref().unwrap().model;
+        assert!(model.capabilities().unwrap().supports_streaming);
+        let mut session = model.session().unwrap();
+        let options = run_options(&hints, applied.vocabulary, false);
+        let mut stream = session.stream(&options, &preview_options()).unwrap();
+        let mut preview = false;
+        // Feed 160 ms at a time, as a microphone would.
+        for chunk in samples.chunks(2_560) {
+            let update = stream.feed(chunk).unwrap();
+            if update.result_changed && !stream.text().display().trim().is_empty() {
+                preview = true;
+            }
+        }
+        assert!(preview);
+        assert!(stream.finalize().unwrap().is_final);
+        assert!(!stream.text().full.trim().is_empty());
+        eprintln!(
+            "batch: {text}; stream: {}; vocabulary: {}",
+            stream.text().full,
+            applied.vocabulary
+        );
+    }
+
+    #[test]
+    #[ignore = "requires several seconds of English speech in EPICENTER_NATIVE_AUDIO and cached Parakeet Unified"]
+    fn a_final_transcription_preempts_a_live_preview() {
+        let audio = std::fs::read(std::env::var("EPICENTER_NATIVE_AUDIO").unwrap()).unwrap();
+        let samples = crate::audio::decode_to_pcm16k_mono(&audio).unwrap();
+        let cache = ModelCache::new();
+        let id = "parakeet-unified-en-0.6b-q8_0";
+        let (send, receive) = std::sync::mpsc::sync_channel(200);
+        let (words, preview) = std::sync::mpsc::channel();
+        let live = cache.clone();
+        let worker = std::thread::spawn(move || {
+            live.preview(id.into(), receive, vec![], |committed, tentative| {
+                let text = format!("{committed}{tentative}");
+                if !text.trim().is_empty() {
+                    words.send(text).unwrap();
+                }
+            })
+            .unwrap();
+        });
+        let mut heard = false;
+        for chunk in samples.chunks(2_560) {
+            send.send(chunk.iter().map(|v| (v * 32768.0) as i16).collect())
+                .unwrap();
+            if preview.recv_timeout(Duration::from_millis(160)).is_ok() {
+                heard = true;
+                break;
+            }
+        }
+        assert!(heard, "no words while the channel was open");
+        let (done, answer) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let result = cache.transcribe_bytes(id.into(), &audio, TranscriptionHints::default());
+            let _ = done.send(result);
+        });
+        let result = answer.recv_timeout(Duration::from_secs(15));
+        drop(send);
+        worker.join().unwrap();
+        assert!(matches!(result.unwrap().unwrap(),
+            TranscriptionOutcome::Transcribed { text, .. } if !text.is_empty()));
     }
 }

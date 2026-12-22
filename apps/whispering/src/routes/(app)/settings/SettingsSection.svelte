@@ -27,20 +27,23 @@
 	{#if title || description}
 		<div class="flex flex-col gap-1">
 			{#if title}
-				<svelte:element this={`h${level}`} class={level === 2 ? 'text-base font-semibold' : 'text-sm font-semibold'}>
+				<svelte:element
+					this={`h${level}`}
+					class={level === 2
+						? 'text-base font-semibold'
+						: 'text-sm font-semibold'}
+				>
 					{title}
 				</svelte:element>
 			{/if}
 			{#if typeof description === 'string'}
-				<p class="text-sm text-muted-foreground">{description}</p>
+				<p class="text-muted-foreground text-sm">{description}</p>
 			{:else if description}
-				<p class="text-sm text-muted-foreground">{@render description()}</p>
+				<p class="text-muted-foreground text-sm">{@render description()}</p>
 			{/if}
 		</div>
 	{/if}
-	<div
-		class="flex flex-col divide-y divide-border overflow-hidden rounded-xl bg-card text-card-foreground shadow-xs ring-1 ring-foreground/10"
-	>
+	<div class="card divide-border flex flex-col divide-y overflow-hidden">
 		{@render children()}
 	</div>
 </section>

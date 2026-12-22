@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import { type Ticks, tick, tickKey } from './ticking.ts';
+
+import { tick, tickKey, type Ticks } from './ticking.ts';
 
 const order = ['a', 'b', 'c', 'd', 'e'];
 const none: Ticks = { ticked: new Set() };

@@ -78,14 +78,18 @@ const KEYS: Record<string, string> = {
 	Escape: 'Esc',
 };
 
-/** `keys` as a person reads them: `⌘⇧;` on a Mac, `Ctrl+Shift+;` elsewhere. Empty for no shortcut. */
-export function shortcutLabel(keys: string, mac: boolean): string {
-	if (!keys) return '';
-	const parts = keys.split('+').map((part) => {
+export function shortcutKeys(keys: string, mac: boolean): string[] {
+	if (!keys) return [];
+	return keys.split('+').map((part) => {
 		const named = (mac ? MAC : OTHER)[part] ?? KEYS[part];
 		if (named) return named;
 		return part.replace(/^(Key|Digit)(?=.$)/, '');
 	});
+}
+
+/** A single label for compact hints in the recording bar and command palette. */
+export function shortcutLabel(keys: string, mac: boolean): string {
+	const parts = shortcutKeys(keys, mac);
 	// Mac symbols read as one cluster; a word such as Space stands apart.
 	if (!mac) return parts.join('+');
 	return parts.reduce(

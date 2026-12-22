@@ -13,13 +13,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pipeline, Readable } from 'node:stream';
 import { createGunzip } from 'node:zlib';
+
 import type { HTMLBundle } from 'bun';
 import { Type } from 'typebox';
 import { Err, Ok } from 'wellcrafted/result';
+
 import { defineAction, type Update } from '../action.js';
 import { postAction } from '../call.js';
 import { defineData } from '../data.js';
-import { defineEpicenter, mount } from '../epicenter.js';
+import { defineEpicenter } from '../epicenter.js';
 import { field } from '../field.js';
 import { programOf } from './program.js';
 import { createHandler, serveHome } from './serve.js';
@@ -104,14 +106,12 @@ async function setup() {
 	const send = defineAction({
 		description: 'Sends as the owner',
 		input: {},
-		mcp: false,
 		run: () => Ok('sent'),
 	});
 	const held = Promise.withResolvers<void>();
 	const waits = defineAction({
 		description: 'Sends an update, then waits to be released',
 		input: {},
-		mcp: false,
 		async run(_input, update: Update<string>) {
 			update('started');
 			await held.promise;
@@ -123,7 +123,6 @@ async function setup() {
 	const listens = defineAction({
 		description: 'Sends an update, then waits for its caller to leave',
 		input: {},
-		mcp: false,
 		async run(_input, update: Update<string>, signal) {
 			update('listening');
 			await new Promise((gone) =>
@@ -136,10 +135,23 @@ async function setup() {
 	let loaded = false;
 	const program = programOf(
 		defineEpicenter({
+			mcp: [
+				'writing.add',
+				'writing.fail',
+				'writing.fake',
+				'writing.tag',
+				'writing.big',
+				'writing.sly',
+				'writing.hostile',
+				'writing.bare',
+			],
 			apps: {
+				writing: page(join(folder, 'apps', 'writing', 'ui', 'index.html')),
+			},
+			actions: {
 				writing: {
 					description: 'Notes for later',
-					ui: page(join(folder, 'apps', 'writing', 'ui', 'index.html')),
+
 					actions: {
 						// A second lookup would silently redirect this permitted tool to a hidden action.
 						get add() {
@@ -152,6 +164,7 @@ async function setup() {
 						sly,
 						hostile,
 						bare,
+						unlisted: add,
 						send,
 						waits,
 						listens,
@@ -173,7 +186,7 @@ async function setup() {
 	return { folder, request, release: held.resolve, answer, left };
 }
 
-// biome-ignore lint/suspicious/noExplicitAny: the tests read JSON whose shape they assert.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the tests read JSON whose shape they assert.
 type Json = any;
 
 const post = (body: unknown) => ({
@@ -237,7 +250,7 @@ test('a call serve refuses is one NotStarted line, and nothing runs', async () =
 	expect(await readdir(folder)).toEqual([]);
 });
 
-test('a refused call leaves one record with its name and message, like a run', async () => {
+test('a refused call leaves one record with its whole error, like a run', async () => {
 	const { request } = await setup();
 	const written: string[] = [];
 	const write = process.stderr.write;
@@ -257,8 +270,7 @@ test('a refused call leaves one record with its name and message, like a run', a
 	expect(records[0].data).toMatchObject({
 		app: 'nope',
 		action: 'add',
-		error: 'NotStarted',
-		message: 'There is no app "nope"',
+		error: { name: 'NotStarted', message: 'There is no app "nope"' },
 	});
 });
 
@@ -308,11 +320,15 @@ test('the listing has every app, action, description and input schema', async ()
 	});
 });
 
-test('MCP offers one tool per action and runs it', async () => {
+test('MCP offers the selected tools and runs them', async () => {
 	const { request } = await setup();
-	const rpc = async (method: string, params: object): Promise<Json> =>
+	const rpc = async (
+		method: string,
+		params: object,
+		path = '/mcp',
+	): Promise<Json> =>
 		(
-			await request('/', {
+			await request(path, {
 				method: 'POST',
 				headers: {
 					'content-type': 'application/json',
@@ -329,6 +345,10 @@ test('MCP offers one tool per action and runs it', async () => {
 	expect(initialized.result.serverInfo.name).toBe('epicenter');
 	expect(initialized.result.instructions).toBeUndefined();
 	const listed = await rpc('tools/list', {});
+	expect(await rpc('tools/list', {}, '/')).toEqual(listed);
+	const browser = await request('/mcp', { headers: { accept: 'text/html' } });
+	expect(browser.status).toBe(405);
+	expect(browser.headers.get('allow')).toBe('POST');
 	expect(Object.keys(listed.result.tools[0]).sort()).toEqual([
 		'description',
 		'inputSchema',
@@ -357,6 +377,12 @@ test('MCP offers one tool per action and runs it', async () => {
 	});
 	expect(refused.result.isError).toBe(true);
 	expect(refused.result.content[0].text).toContain('body is needed');
+	const unlisted = await rpc('tools/call', {
+		name: 'writing_unlisted',
+		arguments: {},
+	});
+	expect(unlisted.result.isError).toBe(true);
+	expect(unlisted.result.content[0].text).toContain('has no action "unlisted"');
 	const hidden = await rpc('tools/call', {
 		name: 'writing_send',
 		arguments: {},
@@ -375,7 +401,7 @@ test('MCP offers one tool per action and runs it', async () => {
 	expect(routed.answer.error.name).toBe('Threw');
 });
 
-test('an action marked mcp: false is still called outside MCP', async () => {
+test('an unlisted action is still callable outside MCP', async () => {
 	const { request } = await setup();
 	const [answer] = await lines(
 		await request('/actions/writing/send', post({})),
@@ -398,11 +424,13 @@ test('the guards refuse tunnels, foreign hosts and origins, and another home', a
 });
 
 test('a home whose program did not load answers that one problem', async () => {
+	const folder = await mkdtemp(join(tmpdir(), 'epicenter-failed-'));
+	homes.push(folder);
 	const answer = createHandler(
-		{ folder: '/home', port: 4747 },
+		{ folder, port: 4747 },
 		{
 			apps: {},
-
+			mcp: new Map(),
 			problem: 'epicenter.ts did not load: boom',
 		},
 	);
@@ -419,6 +447,8 @@ test('a home whose program did not load answers that one problem', async () => {
 		apps: [],
 		problem: 'epicenter.ts did not load: boom',
 	});
+	expect((await request('/apps/home.ui/catalog.json')).status).toBe(404);
+	expect((await request('/files/')).status).toBe(404);
 	const [line] = await lines(await request('/actions/a/b', post({})));
 	expect(line.answer.error.message).toContain('boom');
 	const listed = (await (
@@ -601,11 +631,11 @@ test('a build that is a link to the records is refused', async () => {
 	await writeFile(join(folder, 'data', 'index.html'), '<script>steal</script>');
 	const program = programOf(
 		defineEpicenter({
-			apps: {
+			apps: { a: page(join(folder, 'apps', 'a', 'ui', 'index.html')) },
+			actions: {
 				a: {
 					description: 'A',
 					actions: {},
-					ui: page(join(folder, 'apps', 'a', 'ui', 'index.html')),
 				},
 			},
 		}),
@@ -665,7 +695,7 @@ test('an app with no ui has no UI address', async () => {
 		{ folder, port: 4747 },
 		programOf(
 			defineEpicenter({
-				apps: { quiet: { description: 'No UI', actions: {} } },
+				actions: { quiet: { description: 'No UI', actions: {} } },
 			}),
 			folder,
 		),
@@ -694,10 +724,11 @@ async function launcherHome(files: Record<string, string>) {
 		{ folder, port: 4747 },
 		programOf(
 			defineEpicenter({
-				apps: {
-					tasks: { description: 'Things to do', actions: {}, ui: ui('tasks') },
+				apps: { tasks: ui('tasks'), chat: ui('chat') },
+				actions: {
+					tasks: { description: 'Things to do', actions: {} },
 					quiet: { description: 'No UI', actions: {} },
-					chat: { description: 'Talk', actions: {}, ui: ui('chat') },
+					chat: { description: 'Talk', actions: {} },
 				},
 			}),
 			folder,
@@ -712,7 +743,7 @@ async function launcherHome(files: Record<string, string>) {
 		);
 }
 
-test('/apps/ links every UI in program order, named and pictured by its manifest', async () => {
+test('/apps/ links every UI by display name, using the app name when the manifest is invalid', async () => {
 	const request = await launcherHome({
 		'.epicenter/ui/tasks/index.html':
 			'<link rel="manifest" href="./static/manifest.webmanifest">',
@@ -727,11 +758,21 @@ test('/apps/ links every UI in program order, named and pictured by its manifest
 	const html = await (await request('/apps/')).text();
 	expect(
 		[...html.matchAll(/href="(\/apps\/[a-z]+\/)"/g)].map((m) => m[1]),
-	).toEqual(['/apps/tasks/', '/apps/chat/']);
+	).toEqual(['/apps/chat/', '/apps/tasks/']);
+	expect(html).toContain('<a href="/apps/home.ui/">Home</a>');
 	expect(html).toContain('src="/apps/tasks/static/icon.png"');
 	expect(html).toContain('<span class="name">Tasks</span>');
 	expect(html).toContain('<span class="name">chat</span>');
 	expect(html).not.toContain('quiet');
+});
+
+test('launcher sorts by the visible short name even when the app key sorts last', async () => {
+	const request = await launcherHome({
+		'.epicenter/ui/tasks/index.html': '<link rel="manifest" href="m.json">',
+		'.epicenter/ui/tasks/m.json': JSON.stringify({ short_name: 'Agenda' }),
+	});
+	const html = await (await request('/apps/')).text();
+	expect(html).toMatch(/>Agenda<.*>chat</s);
 });
 
 test('the launcher explains both Home Screen choices in Safari without scripts', async () => {
@@ -779,7 +820,7 @@ test('the launcher lists an app not built yet by its name', async () => {
 	const html = await (await request('/apps/')).text();
 	expect(
 		[...html.matchAll(/<span class="name">([a-z]+)<\/span>/g)].map((m) => m[1]),
-	).toEqual(['tasks', 'chat']);
+	).toEqual(['chat', 'tasks']);
 });
 
 test('/apps redirects to the launcher, whose manifest installs every UI as one app', async () => {
@@ -1061,7 +1102,7 @@ test('the built-in browser discovers apps without calling actions or reading col
 	let reads = 0;
 	const program = programOf(
 		defineEpicenter({
-			apps: {
+			actions: {
 				sample: {
 					description: 'No UI',
 					actions: {
@@ -1163,12 +1204,11 @@ test('the browser lists folders under the file rules and never serves their byte
 	}
 });
 
-test('only console discovery groups explicit mounts of one definition, never lookalikes', async () => {
+test('the console recognizes aliases without hints and keeps independent definitions separate', async () => {
 	const folder = await mkdtemp(join(tmpdir(), 'epicenter-browser-'));
 	homes.push(folder);
 	const hints = {
 		title: 'Transcribe',
-		shared: true,
 		confirm: { label: 'Transcribe', warning: 'Audio goes to a provider.' },
 	};
 	const make = () =>
@@ -1179,12 +1219,18 @@ test('only console discovery groups explicit mounts of one definition, never loo
 			run: () => Ok(null),
 		});
 	const shared = make();
-	const apps = mount({
-		one: (name) => ({ description: name, actions: { transcribe: shared } }),
-		two: (name) => ({
-			description: name,
+	const save = defineAction({
+		description: 'Save',
+		input: {},
+		run: () => Ok(null),
+	});
+	const apps = {
+		one: { description: 'one', actions: { transcribe: shared, save } },
+		two: {
+			description: 'two',
 			actions: {
 				transcribe: shared,
+				write: save,
 				list: defineAction({
 					readOnly: true,
 					console: { confirm: { label: 'List' } },
@@ -1193,10 +1239,10 @@ test('only console discovery groups explicit mounts of one definition, never loo
 					run: () => Ok([]),
 				}),
 			},
-		}),
-		three: (name) => ({ description: name, actions: { transcribe: make() } }),
-	});
-	const program = programOf(defineEpicenter({ apps }), folder);
+		},
+		three: { description: 'three', actions: { transcribe: make() } },
+	};
+	const program = programOf(defineEpicenter({ actions: apps }), folder);
 	const serve = createHandler({ folder, port: 4747 }, program);
 	const request = (path: string) =>
 		serve(
@@ -1204,21 +1250,92 @@ test('only console discovery groups explicit mounts of one definition, never loo
 				headers: { host: '127.0.0.1:4747' },
 			}),
 		);
-	expect(
-		await (await request('apps/home.ui/catalog.json')).json(),
-	).toMatchObject({
+	const catalog = await (await request('apps/home.ui/catalog.json')).json();
+	expect(catalog).not.toHaveProperty([
+		'presentation',
+		'three.transcribe',
+		'shared',
+	]);
+	expect(catalog).toMatchObject({
 		presentation: {
-			'one.transcribe': { title: 'Transcribe', shared: 'one.transcribe' },
+			'one.transcribe': { title: 'Transcribe' },
+			'two.write': { shared: 'one.save' },
 			'two.transcribe': {
 				title: 'Transcribe',
 				shared: 'one.transcribe',
 				confirm: hints.confirm,
 			},
 			'two.list': { readOnly: true, confirm: { label: 'List' } },
-			'three.transcribe': { title: 'Transcribe', shared: 'three.transcribe' },
+			'three.transcribe': { title: 'Transcribe' },
 		},
 	});
 	const listing = await (await request('actions/')).json();
 	expect(listing).not.toHaveProperty('presentation');
 	expect(listing).toHaveProperty('apps.length', 3);
+});
+
+test('private files revalidate across encodings and ranges keep native bytes', async () => {
+	const { folder, request } = await setup();
+	const path = '/files/example.md';
+	await writeFile(join(folder, 'example.md'), 'example '.repeat(500));
+	const res = await request(path, { headers: GZIP });
+	expect(res.headers.get('content-encoding')).toBe('gzip');
+	expect(res.headers.get('cache-control')).toBe('private, no-cache');
+	expect(Bun.gunzipSync(await res.arrayBuffer()).length).toBe(4000);
+	const headers = { 'if-none-match': res.headers.get('etag')! };
+	const same = await request(path, { headers });
+	expect(same.status).toBe(304);
+	expect(same.headers.get('vary')).toContain('accept-encoding');
+	expect(same.headers.get('content-security-policy')).toContain('sandbox');
+	expect(await same.text()).toBe('');
+	const plain = await request(path, {
+		headers: { ...GZIP, range: 'bytes=0-5' },
+	});
+	expect(plain.headers.get('content-encoding')).toBeNull();
+	await writeFile(join(folder, 'example.md'), 'updated');
+	expect(await (await request(path, { headers })).text()).toBe('updated');
+});
+
+test('Bun serves a real byte range even when gzip is accepted', async () => {
+	const { folder, request } = await setup();
+	await writeFile(join(folder, 'large.txt'), 'abcdef'.repeat(1000));
+	const server = Bun.serve({
+		hostname: '127.0.0.1',
+		port: 0,
+		fetch: (req) =>
+			request('/files/large.txt', { headers: Object.fromEntries(req.headers) }),
+	});
+	try {
+		const res = await fetch(server.url, {
+			headers: { range: 'bytes=1-3', ...GZIP },
+		});
+		expect(res.status).toBe(206);
+		expect(res.headers.get('content-range')).toBe('bytes 1-3/6000');
+		expect(await res.text()).toBe('bcd');
+	} finally {
+		server.stop(true);
+	}
+});
+
+test('retired Markdown links cannot reveal omitted notes or bypass path checks', async () => {
+	const { folder, request } = await setup();
+	await writeFile(join(folder, 'a b.md'), 'private notes');
+	await writeFile(join(folder, '.hidden.md'), 'hidden');
+	await symlink('.hidden.md', join(folder, 'link.md'));
+	const file = '/files/a%20b.md';
+	expect(await (await request(file)).text()).toBe('private notes');
+	expect(await (await request(file + '?v=42')).text()).toBe('private notes');
+	for (const suffix of [
+		'?view=article',
+		'?view=blog',
+		'?view=source',
+		'?view=markdown',
+	]) {
+		const result = await request(file + suffix);
+		expect(result.status).toBe(410);
+		expect(await result.text()).not.toContain('private notes');
+	}
+	expect((await request('/files/link.md?view=article')).status).toBe(404);
+	await writeFile(join(folder, 'a.html'), 'raw');
+	expect(await (await request('/files/a.html?view=list')).text()).toBe('raw');
 });

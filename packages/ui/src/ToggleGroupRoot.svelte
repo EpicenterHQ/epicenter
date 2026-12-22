@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { ToggleGroup } from 'bits-ui';
+
 	import { cn } from './utils.js';
 
 	let {
@@ -33,7 +34,10 @@
 <ToggleGroup.Root
 	{...props}
 	bind:ref
-	bind:value={() => (value ?? (props.type === 'single' ? '' : [])) as never, (next) => select(next)}
+	bind:value={
+		() => (value ?? (props.type === 'single' ? '' : [])) as never,
+		(next) => select(next)
+	}
 	{orientation}
 	data-slot="toggle-group"
 	data-variant={inset ? 'inset' : variant}
@@ -42,7 +46,9 @@
 	style="gap: calc(var(--spacing) * {spacing})"
 	class={cn(
 		'group/toggle-group flex w-fit items-center data-vertical:flex-col data-vertical:items-stretch',
-		inset ? 'inset-group' : 'rounded-md data-[spacing=0]:data-[variant=outline]:shadow-xs',
-		className
+		inset
+			? 'inset-group'
+			: 'rounded-md data-[spacing=0]:data-[variant=outline]:shadow-xs',
+		className,
 	)}
 />

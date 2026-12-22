@@ -2,36 +2,52 @@
 	"name": "@epicenter/core",
 	"version": "0.5.0",
 	"description": "Epicenter: what a home's epicenter.ts imports to define its data, apps and actions, the client a page calls actions through, and the epicenter command that serves them. A home depends on it and runs it with Bun.",
+	"homepage": "https://epicenter.so",
+	"license": "AGPL-3.0-or-later",
 	"repository": {
 		"type": "git",
 		"url": "https://github.com/EpicenterHQ/epicenter.git",
 		"directory": "packages/core"
 	},
-	"homepage": "https://epicenter.so",
-	"type": "module",
 	"bin": {
 		"epicenter": "./dist/command/bin.js"
-	},
-	"exports": {
-		".": {
-			"types": "./dist/index.d.ts",
-			"default": "./dist/index.js"
-		},
-		"./browser": {
-			"types": "./dist/browser.d.ts",
-			"default": "./dist/browser.js"
-		}
 	},
 	"files": [
 		"CHANGELOG.md",
 		"dist",
 		"!dist/**/*.test.*"
 	],
+	"type": "module",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		},
+		"./records": {
+			"types": "./dist/record-api.d.ts",
+			"default": "./dist/record-api.js"
+		},
+		"./markdown": {
+			"types": "./dist/markdown-api.d.ts",
+			"default": "./dist/markdown-api.js"
+		},
+		"./profile": {
+			"types": "./dist/profile.d.ts",
+			"default": "./dist/profile.js"
+		},
+		"./browser": {
+			"types": "./dist/browser.d.ts",
+			"default": "./dist/browser.js"
+		}
+	},
+	"publishConfig": {
+		"access": "public"
+	},
 	"scripts": {
 		"build": "tsc -p tsconfig.build.json && vite build --config home/vite.config.ts",
 		"prepack": "bun run --cwd ../ui build && bun run build",
 		"release": "bun run ../../scripts/release-package.ts",
-		"typecheck": "tsc --noEmit -p tsconfig.json && svelte-check --workspace home --tsconfig ./tsconfig.json --threshold error",
+		"typecheck": "bun check --no-script -p tsconfig.json && svelte-check --workspace home --tsconfig ./tsconfig.json --threshold error",
 		"test": "bun test ./src ./home"
 	},
 	"dependencies": {
@@ -39,15 +55,6 @@
 		"nanoid": "catalog:",
 		"typebox": "catalog:",
 		"wellcrafted": "catalog:"
-	},
-	"peerDependencies": {
-		"@tanstack/query-core": "^5.102.0",
-		"vite": "^8.0.0"
-	},
-	"peerDependenciesMeta": {
-		"vite": {
-			"optional": true
-		}
 	},
 	"devDependencies": {
 		"@epicenter/ui": "workspace:*",
@@ -63,8 +70,13 @@
 		"typescript": "catalog:",
 		"vite": "catalog:"
 	},
-	"publishConfig": {
-		"access": "public"
+	"peerDependencies": {
+		"@tanstack/query-core": "^5.102.0",
+		"vite": "^8.0.0"
 	},
-	"license": "AGPL-3.0-or-later"
+	"peerDependenciesMeta": {
+		"vite": {
+			"optional": true
+		}
+	}
 }

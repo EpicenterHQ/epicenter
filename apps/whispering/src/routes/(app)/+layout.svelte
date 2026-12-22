@@ -2,55 +2,43 @@
 	The main window's frame: the sidebar, and the strip that shows a recording
 	under way on any screen but Home, which shows its own. It hands the
 	screens the real dictation (`DictationView`), adding what dictation still
-	needs, as Rust lists it, and `perform` for window actions. It follows
+	needs, as Rust lists it. It follows
 	the link when the pill is clicked. It is a view: the pill, the global
 	shortcuts and the `whispering` command are Rust's to answer, and need
 	nothing from this page. It toasts only what a person
 	clicked here; what became of a recording is never a toast.
 -->
 <script lang="ts">
+	import { goto, onNavigate } from '$app/navigation';
+	import { page } from '$app/state';
 	import { ConfirmDialog, Sidebar, Toaster } from '@epicenter/ui';
-	import { toastOnError } from '#lib/feedback.ts';
 	import { createQuery, QueryClientProvider } from '@tanstack/svelte-query';
 	import { listen } from '@tauri-apps/api/event';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { toast } from 'svelte-sonner';
-	import { goto, onNavigate } from '$app/navigation';
-	import { page } from '$app/state';
-	import { type WindowActionName, windowActions } from '#lib/actions.ts';
-	import { dictation } from '#lib/dictation.svelte.ts';
-	import { type DictationView, setDictation } from '#lib/dictation-view.ts';
-	import { MAIN_NAVIGATE, RECORDINGS_CHANGED, type RecordingChanged } from '#lib/bindings.gen.ts';
-	import { showFailure } from '#lib/result.ts';
-	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
-	import { runQuery } from 'wellcrafted/query';
+	import { query, runQuery } from 'wellcrafted/query';
+
 	import {
-		needsQueries,
-		queryClient,
-		recordingsQueries,
-		settingsQueries,
-	} from '#lib/queries.ts';
+		MAIN_NAVIGATE,
+		type RecordingChanged,
+		RECORDINGS_CHANGED,
+	} from '#lib/bindings.gen.ts';
+	import { type DictationView, setDictation } from '#lib/dictation-view.ts';
+	import { dictation } from '#lib/dictation.svelte.ts';
+	import { toastOnError } from '#lib/feedback.ts';
+	import { app, queryClient } from '#lib/queries.ts';
+	import { showFailure } from '#lib/result.ts';
+	import { isMac, shortcutKeys, shortcutLabel } from '#lib/shortcut.ts';
+
 	import AppSidebar from './AppSidebar.svelte';
-	import CommandPalette from './CommandPalette.svelte';
 	import RecordingBar from './RecordingBar.svelte';
 	import ResultAlert from './ResultAlert.svelte';
 
 	let { children } = $props();
 
 	/** Development only: every state a recording can show, at `/?states`. A release build drops the import. */
-	const loadStates = import.meta.env.DEV ? () => import('./States.svelte') : undefined;
-
-	/**
-	 * Run the window action `name`. A press's failure is already on the
-	 * microphone, which the pill and this window show, so only the copy,
-	 * which a person asks for here in the palette, gets a toast.
-	 */
-	async function perform(name: WindowActionName) {
-		if (name !== 'copy-latest') return void (await windowActions[name]());
-		const { error } = await windowActions[name]();
-		if (error) toast.error('Could not copy the latest transcript', { description: error });
-		else toast.success('Copied');
-	}
+	const loadStates = import.meta.env.DEV
+		? () => import('./States.svelte')
+		: undefined;
 
 	/**
 	 * Settings are read into the cache before the first screen, so no page
@@ -58,36 +46,47 @@
 	 * read leaves nothing set, and says so. Rust deletes the recordings older
 	 * than they keep at launch, and Storage when fewer days are chosen.
 	 */
-	const settingsRead = runQuery(queryClient, settingsQueries.read()).then((read) => {
-		if (read.error) return toastOnError(read, 'Could not read your settings');
-	});
+	const settingsRead = runQuery(queryClient, query(app.settings.read)).then(
+		({ error: readError }) =>
+			toastOnError(readError, 'Could not read your settings'),
+	);
 
 	// Rust says every change to the folders; the list and the folder's size
 	// are read again, and every screen shows what the folder says now. They are read once more when listening starts, for a change
 	// at launch that came before.
 	$effect(() => {
-		const reread = () => queryClient.invalidateQueries({ queryKey: ['recordings'] });
-		const listening = listen<RecordingChanged | null>(RECORDINGS_CHANGED, reread);
+		const reread = () =>
+			queryClient.invalidateQueries({ queryKey: ['recordings'] });
+		const listening = listen<RecordingChanged | null>(
+			RECORDINGS_CHANGED,
+			reread,
+		);
 		void listening.then(reread);
 		return () => void listening.then((stop) => stop());
 	});
-	const settings = createQuery(() => settingsQueries.read(), () => queryClient);
+	const settings = createQuery(
+		() => query(app.settings.read),
+		() => queryClient,
+	);
 	/**
 	 * What dictation still needs, as Rust lists it. Nothing until it has
 	 * answered, so no screen flashes a need that is met.
 	 */
-	const needs = createQuery(() => needsQueries.list(), () => queryClient);
-	/** The shortcut as a person reads it; empty when it is off or not held. */
+	const needs = createQuery(
+		() => query(app.needs.list),
+		() => queryClient,
+	);
+	/** The configured shortcut; empty when it is off or not held. */
 	const shortcut = $derived(
 		needs.data?.some((need) => need.need === 'shortcut')
 			? ''
-			: shortcutLabel(settings.data?.['shortcut.toggle'] ?? '', isMac()),
+			: (settings.data?.['shortcut.toggle'] ?? ''),
 	);
 	const view: DictationView = {
 		microphone: dictation.microphone,
-		perform: (name) => void perform(name),
 		needs: () => needs.data ?? [],
-		shortcut: () => shortcut,
+		shortcut: () => shortcutLabel(shortcut, isMac()),
+		shortcutKeys: () => shortcutKeys(shortcut, isMac()),
 	};
 	setDictation(view);
 
@@ -143,7 +142,10 @@
 	});
 
 	$effect(() => {
-		const listening = listen<string>(MAIN_NAVIGATE, ({ payload }) => void goto(payload));
+		const listening = listen<string>(
+			MAIN_NAVIGATE,
+			({ payload }) => void goto(payload),
+		);
 		return () => void listening.then((stop) => stop());
 	});
 </script>
@@ -160,7 +162,9 @@
 				{#snippet nav()}
 					<AppSidebar />
 				{/snippet}
-				<main class="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
+				<main
+					class="bg-background flex min-h-0 flex-1 flex-col overflow-hidden"
+				>
 					{#if page.url.pathname !== '/' && dictation.microphone().kind !== 'idle'}
 						<RecordingBar />
 					{/if}
@@ -184,5 +188,4 @@
 </QueryClientProvider>
 
 <ConfirmDialog />
-<CommandPalette />
 <Toaster offset={16} closeButton />

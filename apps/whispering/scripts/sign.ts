@@ -1,7 +1,9 @@
 #!/usr/bin/env bun
 /** Sign only the final installer for this host. Never give the compiler this key. */
 import assert from 'node:assert/strict';
+
 import { $ } from 'bun';
+
 import { installers, macUpdate, version } from './version';
 
 const host = process.platform;

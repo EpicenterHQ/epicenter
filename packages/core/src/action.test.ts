@@ -1,5 +1,8 @@
 import { expect, test } from 'bun:test';
+
+import { Type } from 'typebox';
 import { Err, Ok } from 'wellcrafted/result';
+
 import { defineAction, type Update } from './action.js';
 import { defineEpicenter } from './epicenter.js';
 import { field } from './field.js';
@@ -7,8 +10,8 @@ import { field } from './field.js';
 const count = defineAction({
 	description: 'Count to a number, saying each one',
 	input: {
-		to: field.integer({ min: 1 }),
-		label: field.text({ optional: true }),
+		to: field.integer({ minimum: 1 }),
+		label: Type.Optional(field.text()),
 	},
 	async run({ to, label = 'n' }, update: Update<{ at: number }>) {
 		for (let at = 1; at <= to; at++) update({ at });
@@ -58,7 +61,7 @@ test("a direct call's signal reaches run, and one without a signal never aborts"
 export function typed() {
 	const app = { description: 'Counts', actions: { count } };
 	// @ts-expect-error: serve is the command's own word.
-	defineEpicenter({ apps: { serve: app } });
+	defineEpicenter({ actions: { serve: app } });
 
 	const fixed = defineAction({
 		description: 'Names its refusal',
@@ -66,8 +69,13 @@ export function typed() {
 		run: ({ n }) =>
 			n > 0 ? Ok(n) : Err({ name: 'NotPositive' as const, message: 'n <= 0' }),
 	});
+	const options = { signal: AbortSignal.abort(), onUpdate: () => {} };
+	// @ts-expect-error fixed never reports an update, even when the caller also supplies a signal
+	void fixed({ n: 1 }, options);
+	void fixed({ n: 1 }, { signal: options.signal });
+
 	defineEpicenter({
-		apps: { counter: { description: 'Counts', actions: { fixed } } },
+		actions: { counter: { description: 'Counts', actions: { fixed } } },
 	});
 
 	const loose = defineAction({
@@ -77,7 +85,7 @@ export function typed() {
 	});
 	defineEpicenter({
 		// @ts-expect-error: a loose name would make every name a UI sees a string.
-		apps: { counter: { description: 'Counts', actions: { loose } } },
+		actions: { counter: { description: 'Counts', actions: { loose } } },
 	});
 
 	defineAction({
@@ -97,6 +105,10 @@ test('console confirmation is captured per definition and never gates a direct c
 		run: () => Ok(42),
 		readOnly: true,
 	} as const;
+	// @ts-expect-error Bun loads untyped declarations too. A string must not bypass the retry warning.
+	expect(() => defineAction({ ...lookup, readOnly: 'false' })).toThrow(
+		'readOnly',
+	);
 	const action = defineAction({ ...lookup, console: { confirm } });
 	confirm.label = 'Changed';
 	expect(action.console?.confirm).toEqual({ label: 'Look up' });

@@ -1,9 +1,20 @@
 import { expect, test } from 'bun:test';
+
+import { field, objectSchema } from '../field.js';
 import { readInput } from './upload.js';
 
-const uploads = {
-	files: { kind: 'files', maxBytes: 4, maxItems: 2, minItems: 0 },
-} as const;
+const schema = objectSchema({
+	files: field.files({ maxBytes: 4, maxItems: 2 }),
+});
+
+test('JSON cannot borrow the multipart file budget', async () => {
+	const request = new Request('http://localhost/', {
+		method: 'POST',
+		body: ' '.repeat(1024 * 1024 + 1),
+		headers: { 'content-type': 'application/json' },
+	});
+	expect((await readInput(request, schema)).error).toContain('request limit');
+});
 
 test('abandoning an upload releases the input stream without waiting for EOF', async () => {
 	const controller = new AbortController();
@@ -13,7 +24,7 @@ test('abandoning an upload releases the input stream without waiting for EOF', a
 		body: new ReadableStream({ cancel: () => cancelled.resolve() }),
 		signal: controller.signal,
 	});
-	const result = readInput(request, uploads);
+	const result = readInput(request, schema);
 	controller.abort();
 	await cancelled.promise;
 	expect((await result).error).toBe('Upload cancelled');
@@ -44,7 +55,7 @@ for (const type of [
 					...(known ? { 'content-length': '3000000' } : {}),
 				},
 			});
-			expect((await readInput(request, uploads)).error).toContain(
+			expect((await readInput(request, schema)).error).toContain(
 				'request limit',
 			);
 			await Bun.sleep(0);

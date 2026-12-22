@@ -1,19 +1,84 @@
-/**
- * What a person runs from a screen or the palette, by name alone and with
- * no input: the window actions. The palette lists exactly these, and
- * `(app)/+layout.svelte` runs one through `perform`. The two that press the
- * microphone are Rust's (`microphone_press`), the same press the
- * `whispering` command and the shortcuts make.
- */
-import { commands } from './bindings.gen.ts';
+import type { Microphone, WindowPress } from './bindings.gen.ts';
+import { isBusy, type Listed } from './result.ts';
 
-export const windowActions = {
-	/** Start recording, or stop the recording under way. */
-	'toggle-recording': () => commands.microphonePress('toggle'),
-	/** Stop the recording under way, or one still starting, and keep nothing. */
-	'cancel-recording': () => commands.microphonePress('cancel'),
-	'copy-latest': () => commands.recordingCopyLatest(),
-};
+// A window command keeps its displayed ID. Only the native shortcut and CLI toggle.
+export function recordingCommands(
+	microphone: Microphone,
+	press: (intent: WindowPress) => void,
+) {
+	if (microphone.kind === 'idle')
+		return {
+			start: {
+				id: 'start',
+				label: 'Start recording',
+				run: () => press({ kind: 'start' }),
+			},
+		};
+	if (microphone.kind === 'listening') {
+		const { id } = microphone;
+		return {
+			stop: {
+				id: 'stop',
+				label: 'Stop recording',
+				run: () => press({ kind: 'stop', id }),
+			},
+			cancel: {
+				id: 'cancel',
+				label: 'Cancel recording',
+				shortcut: 'Esc',
+				run: () => press({ kind: 'cancel', id }),
+			},
+		};
+	}
+	return {};
+}
 
-/** A window action's name: what `perform` runs and the palette lists. */
-export type WindowActionName = keyof typeof windowActions;
+function ready(item: Listed, words = item.text) {
+	return !!words && !(item.note && isBusy(item.note));
+}
+
+/** A row copies its own words. Only Copy latest asks Rust which recording is newest. */
+export function copyCommands(
+	write: (text: string, what: string) => void,
+	latest: () => void,
+) {
+	return {
+		latest: {
+			id: 'copy-latest',
+			label: 'Copy latest transcript to clipboard',
+			run: latest,
+		},
+		text(item: Listed, selection = '') {
+			const words = selection || item.text;
+			return {
+				id: (selection ? 'copy-selection:' : 'copy:') + item.id,
+				label: selection ? 'Copy selection' : 'Copy transcript',
+				disabled: !ready(item, words),
+				run: () => write(words, selection ? 'Selection' : 'Transcript'),
+			};
+		},
+		original(recording: Listed) {
+			const { note } = recording;
+			if (!note?.original || isBusy(note)) return;
+			const text = note.original;
+			return {
+				id: `copy-original:${recording.id}`,
+				label: 'Copy original',
+				run: () => write(text, 'Original'),
+			};
+		},
+		selected(recordings: Listed[]) {
+			const targets = recordings.filter((item) => ready(item));
+			const count = targets.length;
+			const total = recordings.length;
+			const amount = count === total ? count : `${count} of ${total}`;
+			const what = amount + (total === 1 ? ' transcript' : ' transcripts');
+			return {
+				id: `copy-checked:${targets.map((r) => r.id).join(',')}`,
+				label: count ? `Copy ${what}` : 'Copy',
+				disabled: !count,
+				run: () => write(targets.map((r) => r.text).join('\n\n'), what),
+			};
+		},
+	};
+}

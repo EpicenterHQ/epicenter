@@ -13,6 +13,7 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+
 	import MediaGrid from './MediaGrid.svelte';
 	import { clock, moment, type When } from './when.js';
 
@@ -55,7 +56,8 @@
 		<p class="thread-message-meta">
 			{#if whenLabel}
 				<span class="thread-message-when">
-					{#if at}<time datetime={at.toISOString()}>{whenLabel}</time>{:else}{whenLabel}{/if}
+					{#if at}<time datetime={at.toISOString()}>{whenLabel}</time
+						>{:else}{whenLabel}{/if}
 				</span>
 			{/if}
 			{#if status}<span class="thread-message-status">{status}</span>{/if}

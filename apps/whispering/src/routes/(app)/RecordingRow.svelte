@@ -26,11 +26,13 @@
 </script>
 
 <script lang="ts">
-	import { Button, Spinner, cn } from '@epicenter/ui';
+	import { Button, cn, Spinner } from '@epicenter/ui';
 	import CopyIcon from '@lucide/svelte/icons/copy';
-	import { copyText } from '#lib/feedback.ts';
+
 	import { formatDuration } from '#lib/feed.ts';
+	import { copies } from '#lib/feedback.ts';
 	import { type Listed, showResult } from '#lib/result.ts';
+
 	import ToneIcon from '../ToneIcon.svelte';
 
 	let {
@@ -49,16 +51,28 @@
 
 	const shown = $derived(recording.note && showResult(recording.note));
 	/** What is worth saying about a recording that is over: one that went wrong, or another way than asked. */
-	const noted = $derived(shown && shown.tone !== 'busy' && shown.tone !== 'good' ? shown : undefined);
+	const noted = $derived(
+		shown && shown.tone !== 'busy' && shown.tone !== 'good' ? shown : undefined,
+	);
 	const time = $derived(
-		recording.at === null ? recording.id : new Date(recording.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }),
+		recording.at === null
+			? recording.id
+			: new Date(recording.at).toLocaleTimeString(undefined, {
+					hour: 'numeric',
+					minute: '2-digit',
+				}),
 	);
 	/** A note with no length, an old one or audio transcribed later, states none. */
-	const length = $derived(recording.note?.durationMs ? formatDuration(recording.note.durationMs) : '');
+	const length = $derived(
+		recording.note?.durationMs ? formatDuration(recording.note.durationMs) : '',
+	);
 </script>
 
 <div
-	class={cn('flex flex-col gap-1 rounded-md px-3 py-2 text-sm hover:bg-muted', className)}
+	class={cn(
+		'hover:bg-muted flex flex-col gap-1 rounded-md px-3 py-2 text-sm',
+		className,
+	)}
 	style:view-transition-name={travel ? travelName(recording.id) : undefined}
 >
 	<div class="flex items-center gap-3">
@@ -66,9 +80,13 @@
 			href="/recordings?id={encodeURIComponent(recording.id)}"
 			class="flex min-w-0 flex-1 items-baseline gap-3"
 		>
-			<span class="w-16 shrink-0 tabular-nums text-muted-foreground">{time}</span>
+			<span class="text-muted-foreground w-16 shrink-0 tabular-nums"
+				>{time}</span
+			>
 			{#if shown?.tone === 'busy'}
-				<span class="flex items-center gap-2 text-muted-foreground"><Spinner /> {shown.label}</span>
+				<span class="text-muted-foreground flex items-center gap-2"
+					><Spinner /> {shown.label}</span
+				>
 			{:else if recording.text}
 				<span class="min-w-0 flex-1 truncate">{recording.text}</span>
 			{:else if noted}
@@ -78,32 +96,42 @@
 					{noted.label}
 				</span>
 			{:else}
-				<span class="flex items-center gap-2 self-center text-muted-foreground">
+				<span class="text-muted-foreground flex items-center gap-2 self-center">
 					<ToneIcon tone="bad" class="size-4" />
 					{recording.audio ? 'No transcript' : 'No transcript and no audio'}
 				</span>
 			{/if}
-			<span class="ml-auto shrink-0 tabular-nums text-muted-foreground">{length}</span>
+			<span class="text-muted-foreground ml-auto shrink-0 tabular-nums"
+				>{length}</span
+			>
 		</a>
 		{#if copy && recording.text && shown?.tone !== 'busy'}
 			{#if recording.note?.original}
-				{@const original = recording.note.original}
-				<Button variant="ghost" onclick={() => copyText(original, 'Original')}><CopyIcon /> Use original</Button>
+				<Button variant="ghost" command={copies.original(recording)}
+					><CopyIcon /> Copy original</Button
+				>
 			{/if}
-			<Button variant="ghost" onclick={() => copyText(recording.text)}><CopyIcon /> Copy</Button>
+			<Button variant="ghost" command={copies.text(recording)}
+				><CopyIcon /> Copy</Button
+			>
 		{/if}
 	</div>
 	<!-- Outside the link, so the fix is its own press; under the text, past the time. -->
 	{#if noted && (recording.text || noted.detail || noted.fix)}
-		<p class="pl-19 text-xs text-muted-foreground" role={noted.tone === 'bad' ? 'alert' : 'status'}>
+		<p
+			class="text-muted-foreground pl-19 text-xs"
+			role={noted.tone === 'bad' ? 'alert' : 'status'}
+		>
 			<!-- Under a line of text the note says what became of it; under the label above, only why. -->
 			{#if recording.text}
 				<ToneIcon tone={noted.tone} class="mr-1 inline size-3.5 align-[-2px]" />
-				<span class="font-medium text-foreground">{noted.label}{noted.detail ? '.' : ''}</span>
+				<span class="text-foreground font-medium"
+					>{noted.label}{noted.detail ? '.' : ''}</span
+				>
 			{/if}
 			{noted.detail}
 			{#if noted.fix}
-				<Button variant="ghost" class="ml-1 h-auto p-0 text-xs underline underline-offset-4" href={noted.fix.href}>{noted.fix.label}</Button>
+				<Button variant="link" href={noted.fix.href}>{noted.fix.label}</Button>
 			{/if}
 		</p>
 	{/if}

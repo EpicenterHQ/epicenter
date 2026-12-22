@@ -3,11 +3,12 @@
 	// A type exported beside the function that takes or returns it names part of
 	// that function's contract, so a caller can spell it.
 	"ignoreExportsUsedInFile": { "interface": true, "type": true },
-	// scripts/cf-audit.ts runs under `infisical run`; see the cf:audit:remote script.
-	"ignoreBinaries": ["infisical"],
+	// scripts/cf-audit.ts runs under `infisical run`; `bun lint` is a Bun 1.5 built-in subcommand
+	// that knip 6.51 does not recognize yet when there is no package.json "lint" script.
+	"ignoreBinaries": ["infisical", "lint"],
 	"workspaces": {
 		".": {
-			"entry": ["scripts/*.ts", ".agents/skills/*/scripts/*.ts"]
+			"entry": ["scripts/*.ts", ".agents/skills/*/scripts/*.ts"],
 		},
 		"packages/ui": {
 			// The gallery build gives main.ts to Vite, loads examples by glob,
@@ -15,27 +16,34 @@
 			"entry": [
 				"gallery/main.ts",
 				"gallery/storage.js",
-				"gallery/examples/*.svelte"
-			]
+				"gallery/examples/*.svelte",
+			],
 		},
 		"packages/core": {
 			// Published exports point at dist/; audit the source entry points.
 			"entry": [
 				"src/index.ts",
 				"src/browser.ts",
+				"src/markdown-api.ts",
+				"src/profile.ts",
+				"src/record-api.ts",
 				"src/**/*.test.ts",
-				"starter/epicenter.ts"
-			]
+				"starter/epicenter.ts",
+			],
 		},
 		"apps/whispering": {
-			// Bun runs this standalone browser check with playwright-core pinned in its import.
-			"entry": ["checks/dictionary.mjs"],
-			"ignoreIssues": { "checks/dictionary.mjs": ["unlisted"] },
-			// Native tools for inspecting Debian packages and verifying Tauri signatures.
-			"ignoreBinaries": ["dpkg-deb", "minisign"],
+			// Bun runs the browser checks directly.
+			"entry": ["checks/history-copy.mjs", "checks/dictionary.mjs"],
+			// The standalone checks pin playwright-core in their imports.
+			"ignoreIssues": {
+				"checks/history-copy.mjs": ["unlisted"],
+				"checks/dictionary.mjs": ["unlisted"],
+			},
+			// Native tools for extracting runtime packages and verifying Tauri signatures.
+			"ignoreBinaries": ["dpkg-deb", "7z", "minisign"],
 			// Generated from Rust (`src-tauri/src/recordings.rs`): Specta exports a
 			// type as read, as written, and as both, and the app uses the first.
-			"ignore": ["src/lib/bindings.gen.ts"]
-		}
-	}
+			"ignore": ["src/lib/bindings.gen.ts"],
+		},
+	},
 }

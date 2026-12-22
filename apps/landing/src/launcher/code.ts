@@ -1,6 +1,6 @@
 // The Code face: each app's source as it was run, and the lines of epicenter.ts that add it.
 // The sources are stored as text in ./home, so no formatter can change a line count this page states.
-import { APP_NAMES, APPS, type AppName } from './demo';
+import { APP_NAMES, type AppName, APPS } from './demo';
 import epicenterSource from './home/epicenter.ts.txt?raw';
 
 const sources = import.meta.glob<string>('./home/apps/*/index.ts.txt', {

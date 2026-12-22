@@ -10,13 +10,19 @@
 -->
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
+
 	import Button, { type Load } from './Button.svelte';
 	import { defaultKeyboard } from './keyboard.js';
 	import { createReadingPosition } from './reading-position.js';
 
 	onMount(defaultKeyboard.listen);
 
-	let { label, older, top, children }: {
+	let {
+		label,
+		older,
+		top,
+		children,
+	}: {
 		/** The thread's name to a screen reader. */
 		label: string;
 		/** The button at the top that loads earlier messages. */

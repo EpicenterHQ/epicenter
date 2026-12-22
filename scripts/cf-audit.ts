@@ -3,10 +3,14 @@
  * Read-only audit of our Cloudflare zones: HTTPS, TLS, DNSSEC, and SPF/DMARC.
  * Never writes. Run when adding a domain or changing domain settings:
  *
- *   bun run cf:audit:remote   (production; Infisical supplies CLOUDFLARE_ZONE_TOKEN)
+ *   bun run audit:cloudflare:remote   (production; Infisical supplies CLOUDFLARE_ZONE_TOKEN)
  *
  * New zone? Add it to ZONES with a mail policy: 'none' (must be spoof-proof),
  * 'external' (provider-managed mail, leave alone), or 'review' (undecided).
+ *
+ * Before acting on a result: a cached DNS response can outlive a change, so
+ * compare an unexpected one with the authoritative nameservers before editing
+ * records. Confirm the intended mail provider before touching SPF.
  */
 
 const ZONES = [
@@ -34,7 +38,7 @@ const WEB_BASELINE = {
 const token = process.env.CLOUDFLARE_ZONE_TOKEN;
 if (!token)
 	throw new Error(
-		'CLOUDFLARE_ZONE_TOKEN is not set. Run `bun run cf:audit:remote`.',
+		'CLOUDFLARE_ZONE_TOKEN is not set. Run `bun run audit:cloudflare:remote`.',
 	);
 if (process.argv.length > 2)
 	throw new Error('This audit accepts no arguments.');

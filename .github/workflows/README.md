@@ -20,8 +20,8 @@ every PR, even when there is nothing to build for a particular target.
 | [`rust`](ci.format.yml) | Native tests when their inputs change | `bun run test:rust` |
 | [`website`](deploy.cloudflare.yml) | Routing tests, an Astro build and dry runs of both Wrangler targets when website inputs change | `bun run --cwd apps/landing test` and `bun run --cwd apps/landing check:build` |
 
-Run `bun run check` for the combined local checks including the website.
-Rust runs separately. [Autofix](ci.autofix.yml) formats PRs only.
+Run `bun run check` for the combined local checks including formatting and the
+website. Rust runs separately.
 
 ## Core and UI
 
@@ -38,7 +38,8 @@ npm’s checksum before pushing `@epicenter/<package>@<version>` to GitHub.
 For a shareable PR link, follow the [manual preview instructions](../../apps/landing/README.md)
 on a trusted checkout. The production job deploys the checked build, then
 verifies both public domains. If verification fails, the new site may already
-be live. Run `bun run check:landing` from the repository root to check again.
+be live. Run `bun run --cwd apps/landing verify` from the repository root to
+check again.
 
 Use `bunx --no-install wrangler deployments list --name landing` to identify
 the last good version. Run `bunx --no-install wrangler rollback <version-id> --name landing`

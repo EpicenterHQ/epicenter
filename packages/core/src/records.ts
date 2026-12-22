@@ -1,7 +1,9 @@
 import { join, parse } from 'node:path';
-import type { TSchema } from 'typebox';
+
+import { type TSchema, Type } from 'typebox';
 import { Value } from 'typebox/value';
-import { Ok, type Result } from 'wellcrafted/result';
+import { Err, Ok, type Result } from 'wellcrafted/result';
+
 import { ActionError, type Misfit, type PublicError } from './answer.js';
 import type { DataDef } from './data.js';
 import {
@@ -11,7 +13,7 @@ import {
 	removeFile,
 	replaceFile,
 } from './disk.js';
-import { type Fields, isOptional, whyNot } from './field.js';
+import { type Fields, whyNot } from './field.js';
 import {
 	changeMarkdown,
 	type FieldValues,
@@ -19,6 +21,7 @@ import {
 	type MarkdownFile,
 	type NotJson,
 	readMarkdown,
+	stringifyMarkdown,
 } from './markdown.js';
 
 type AnyRecord = Record<string, JsonValue> & {
@@ -103,11 +106,9 @@ export function createHandle(home: string, key: string, def: DataDef) {
 	}
 
 	/**
-	 * The record `file` gives for `id`, or a Misfit with each problem and,
-	 * when the front matter can be read, the record for repair.
-	 * Each field is its value if it fits, else
-	 * absent. `path`, `id` and `body` come from the file, and no field can be
-	 * named as one of them.
+	 * The record `file` gives for `id`, or a Misfit naming each problem.
+	 * `path`, `id` and `body` come from the file, and no field can be named
+	 * as one of them.
 	 */
 	function recordFrom(
 		id: string,
@@ -121,19 +122,14 @@ export function createHandle(home: string, key: string, def: DataDef) {
 			const bare = file.notJson.find((each) => each.key === key);
 			if (bare) problems.push(notJsonProblem(key, schema, bare));
 			else if (!Object.hasOwn(file.fields, key)) {
-				if (file.readable && !isOptional(schema))
+				if (file.readable && !Type.IsOptional(schema))
 					problems.push(`${key} is missing`);
 			} else if (Value.Check(schema, value)) values[key] = value as JsonValue;
 			else problems.push(valueProblem(key, schema, value));
 		}
 		const record: AnyRecord = { path, id, ...values, body: file.body };
 		return problems.length
-			? ActionError.Misfit({
-					path,
-					id,
-					problems,
-					...(file.readable ? { record } : {}),
-				})
+			? ActionError.Misfit({ path, id, problems })
 			: Ok(record);
 	}
 
@@ -155,7 +151,7 @@ export function createHandle(home: string, key: string, def: DataDef) {
 				return misfitFor(id, `has no field "${key}"`);
 			const schema = fields[key] as TSchema;
 			if (value === undefined) continue;
-			if (value === null && isOptional(schema)) removed.push(key);
+			if (value === null && Type.IsOptional(schema)) removed.push(key);
 			else set[key] = value as JsonValue;
 		}
 		const problems: string[] = [];
@@ -163,7 +159,7 @@ export function createHandle(home: string, key: string, def: DataDef) {
 			if (Object.hasOwn(set, key)) {
 				if (!Value.Check(schema, set[key]))
 					problems.push(valueProblem(key, schema, set[key]));
-			} else if (creating && !isOptional(schema))
+			} else if (creating && !Type.IsOptional(schema))
 				problems.push(`${key} is missing`);
 		}
 		if (problems.length)
@@ -196,11 +192,11 @@ export function createHandle(home: string, key: string, def: DataDef) {
 
 		let patch: Patch;
 		if (computed) {
-			const result = change(
+			const { data: computedPatch, error: computeError } = change(
 				structuredClone(current?.data ?? undefined),
 			) as Result<Patch, PublicError>;
-			if (result.error !== null) return result;
-			patch = result.data;
+			if (computeError !== null) return Err(computeError);
+			patch = computedPatch;
 		} else {
 			patch = change;
 		}
@@ -208,44 +204,44 @@ export function createHandle(home: string, key: string, def: DataDef) {
 		const { body, ...given } = patch;
 		if (body !== undefined && typeof body !== 'string')
 			return misfitFor(id, 'body must be text');
-		const checked = splitPatch(id, given, before === undefined);
-		if (checked.error !== null) return checked;
-		const { set, removed } = checked.data;
-		const after = changeMarkdown(before ?? '', { set, removed, body });
-		// A file without front matter gains fences on any write, so an
-		// empty change is caught before its text is compared.
-		const empty =
-			!Object.keys(set).length && !removed.length && body === undefined;
-		if (current && (empty || after === before))
+		const { data: split, error: splitError } = splitPatch(
+			id,
+			given,
+			before === undefined,
+		);
+		if (splitError !== null) return Err(splitError);
+		const { set, removed } = split;
+		const after =
+			before === undefined
+				? stringifyMarkdown({ fields: set, body: body ?? '' })
+				: changeMarkdown(before, { set, removed, body });
+		if (current && after === before)
 			return current.error === null ? Ok({ value: current.data }) : current;
-		const next = recordFrom(id, readMarkdown(after));
-		// Nothing is written: say what the change would still leave wrong, and
-		// carry no record, since none was written.
-		if (next.error !== null)
-			return ActionError.Misfit({ path, id, problems: next.error.problems });
-		return Ok({ value: next.data, text: after });
+		const { data: next, error: nextError } = recordFrom(
+			id,
+			readMarkdown(after),
+		);
+		// Nothing is written: say what the change would still leave wrong.
+		if (nextError !== null) return Err(nextError);
+		return Ok({ value: next, text: after });
 	}
 
 	/** Write `id` as `planWrite` says, from its file now. */
 	function write(id: string, need: Need, change: Patch | Compute) {
 		const before = readBytes(join(home, pathOf(id)));
-		const result = planWrite(
+		const { data: plan, error: planError } = planWrite(
 			id,
 			need,
 			change,
 			before && new TextDecoder().decode(before),
 		);
-		if (result.error !== null) return result;
-		const { value, text } = result.data;
+		if (planError !== null) return Err(planError);
+		const { value, text } = plan;
 		// planWrite gives text only when it differs from the file's.
 		if (text !== undefined)
 			// The bytes wait outside data/, so a commit made meanwhile finds nothing
 			// unfinished there.
-			replaceFile(
-				join(home, pathOf(id)),
-				text,
-				join(prepareEpicenter(home), 'tmp'),
-			);
+			replaceFile(join(home, pathOf(id)), text, prepareEpicenter(home).tmp);
 		return Ok(value);
 	}
 

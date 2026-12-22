@@ -19,9 +19,10 @@ current code and dirty work: several chats share this checkout.
   Whispering 7 install does not update into it, and 8 needs its own update
   feed from its first release.
 - Must still hold, each checked by hand: a failed key save leaves one
-  recoverable row; unsaved transcript edits survive a failed save; an
-  interrupted native recording releases the microphone and is finished when
-  the app opens again; a recording shows where its audio and transcript live.
+  recoverable row; a failed retry preserves edits and the original
+  transcript; an interrupted native recording releases the microphone and is finished when
+  the app opens again. From an individual recording, reveal its transcript
+  in the file manager, or its audio if there is no transcript yet.
 - Owed, each its own pull request:
   - Rehearse a signed upgrade from one build to a newer one on clean machines.
     Check the installer, recording recovery and relaunch before promoting
@@ -63,19 +64,13 @@ current code and dirty work: several chats share this checkout.
   ports (MediaRecorder, fetch, browser storage, clipboard), with no paste,
   pill, global shortcuts or command.
 
-### Text while speaking
-
-- Desired result: Words appear as they are said, in the way Handy does it,
-  designed before it is built: where partial text shows, what the dictionary
-  and cleanup do with text that arrives in pieces, and what a server that
-  does not stream does.
-
 ### Whispering recording commands
 
 - The [four microphone actions](apps/whispering/README.md) require the open
   app. An Epicenter with its own audio chooses its own transcriber.
-- Set aside for later, sending finished recordings to an Epicenter or
-  importing audio from the system file picker.
+- Other apps can look for [Whispering’s files](apps/whispering/README.md#what-it-stores)
+  on the same computer. Whispering has no connection or delivery step.
+- Set aside for later, importing audio from the system file picker.
 - Owed: the command on Linux is built but untested. Its socket is
   `$XDG_DATA_HOME/<identifier>/run/a.sock`, or under `~/.local/share`.
   Windows needs a named pipe; today the command says it cannot call there
@@ -122,14 +117,15 @@ current code and dirty work: several chats share this checkout.
     from Cloudflare instead of failing to resolve, though the zone has no
     record for them. Likely a leftover route from the retired hosted API; see
     that entry.
-  - `/whispering/` describes Whispering 8 when it ships.
+  - When Whispering 8 ships, show **History → Open folder** on
+    `/whispering/`. Show the Markdown transcript beside its audio.
 - Think about, with nothing promised: a page that shows how to build a first
   app, real apps people have made, and a place for writing.
 
 ### Finish the logging cleanup
 
 - Desired result: A program has one place that writes its record and nothing
-  else logs, as the [logging skill](.agents/skills/logging/SKILL.md) says.
+  else logs, as the [error-handling skill](.agents/skills/error-handling/SKILL.md#one-place) says.
 - Grounding, on 2026-12-07: `packages/core` follows the rule: serve logs
   each action call once.
   Whispering has no such place yet: see the rewrite entry. `reportError` in

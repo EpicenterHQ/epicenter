@@ -5,10 +5,13 @@
  * writes in `worker.rs`.
  */
 import { beforeAll, expect, mock, spyOn, test } from 'bun:test';
+
 import { plugin } from 'bun';
 import { compileModule } from 'svelte/compiler';
+
 import {
 	commands,
+	LIVE_PREVIEW,
 	MICROPHONE,
 	type Microphone,
 	RECORDINGS_CHANGED,
@@ -61,6 +64,7 @@ const FAILED: Recording = {
 
 const LISTENING: Microphone = {
 	kind: 'listening',
+	id: 'recording-a',
 	startedAt: 0,
 	level: 0,
 	silent: false,
@@ -218,4 +222,26 @@ test('a press that made no recording is said before the newest recording, until 
 	say({ kind: 'opening' });
 	say({ kind: 'idle', failure: { ...FAILURE } });
 	expect(watch.result()).toEqual(FAILURE);
+});
+
+test('the pill replaces tentative words and ignores late previews from another take', async () => {
+	const watch = await pill();
+	say(LISTENING);
+	const first = { id: LISTENING.id, committed: 'A ', tentative: 'new' };
+	send(LIVE_PREVIEW, first);
+	say({ ...LISTENING, level: 0.5 });
+	expect(watch.preview()).toEqual(first);
+	send(LIVE_PREVIEW, { ...first, tentative: 'note' });
+	expect(watch.preview()?.tentative).toBe('note');
+	say({ kind: 'closing' });
+	send(LIVE_PREVIEW, first);
+	expect(watch.preview()).toBeUndefined();
+	say({ ...LISTENING, id: 'b' });
+	const next = { id: 'b', committed: '', tentative: 'Hello' };
+	send(LIVE_PREVIEW, next);
+	send(LIVE_PREVIEW, first);
+	expect(watch.preview()).toEqual(next);
+	send(LIVE_PREVIEW, { id: 'b', committed: '', tentative: '' });
+	expect(watch.preview()).toBeUndefined();
+	expect(watch.result()).toBeUndefined();
 });

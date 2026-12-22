@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
+
 import { $ } from 'bun';
+
 import { packages, verify } from './check-pack';
 
 const upstream = 'https://github.com/EpicenterHQ/epicenter.git';

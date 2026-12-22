@@ -6,7 +6,7 @@ import SparklesIcon from '@lucide/svelte/icons/sparkles';
 
 export const MAIN_PAGES = [
 	{ label: 'Home', href: '/', icon: HouseIcon },
-	{ label: 'Recordings', href: '/recordings', icon: ListIcon },
+	{ label: 'History', href: '/recordings', icon: ListIcon },
 	{ label: 'Clean up', href: '/cleanup', icon: SparklesIcon },
 ];
 

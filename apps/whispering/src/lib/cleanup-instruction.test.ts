@@ -1,11 +1,12 @@
 import { expect, test } from 'bun:test';
+
 import { DEFAULT_CLEANUP_PROMPT } from './bindings.gen.ts';
 import {
 	chooseStyle,
 	hasLine,
+	setLine,
 	STYLES,
 	SWITCHES,
-	setLine,
 } from './cleanup-instruction.ts';
 
 const FILLER = SWITCHES[1].sentence;

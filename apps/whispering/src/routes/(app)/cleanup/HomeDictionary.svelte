@@ -11,13 +11,15 @@
 <script lang="ts">
 	import { Button, Input, Textarea } from '@epicenter/ui';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { runMutation } from 'wellcrafted/query';
+	import { mutation, query, runMutation } from 'wellcrafted/query';
+
 	import type { HomeSnapshot } from '#lib/bindings.gen.ts';
 	import { afterConfirmation, readDraft, writeDraft } from '#lib/home-draft.ts';
-	import { homeQueries, homeMutations, queryClient } from '#lib/queries.ts';
+	import { app, queryClient } from '#lib/queries.ts';
+
 	import SettingsSection from '../settings/SettingsSection.svelte';
 
-	const snapshot = createQuery(() => homeQueries.snapshot());
+	const snapshot = createQuery(() => query(app.homeDictionary.snapshot));
 	let address = $state('');
 	const current = $derived(snapshot.data);
 	const draft = $derived(current ? drafts[current.home] : undefined);
@@ -31,7 +33,8 @@
 		try {
 			writeDraft(localStorage, home, next);
 		} catch {
-			warning = 'Could not store changes on this device. Keep this window open.';
+			warning =
+				'Could not store changes on this device. Keep this window open.';
 		}
 	}
 
@@ -45,24 +48,34 @@
 		}
 	});
 
-	async function update(target: string | null, save: HomeSnapshot | null = null) {
+	async function update(
+		target: string | null,
+		save: HomeSnapshot | null = null,
+	) {
 		if (busy) return;
 		busy = save ? 'Saving' : target ? 'Refreshing' : 'Disconnecting';
 		message = '';
 		try {
-			const result = await runMutation(queryClient, homeMutations.update, {
-				address: target,
-				save,
-			});
-			if (result.error) {
-				message = result.error.message;
+			const { data: confirmed, error: updateError } = await runMutation(
+				queryClient,
+				mutation(app.homeDictionary.update),
+				{
+					address: target,
+					save,
+				},
+			);
+			if (updateError !== null) {
+				message = updateError.message;
 				return;
 			}
-			const confirmed = result.data;
 			if (confirmed && confirmed.home in drafts) {
 				keep(
 					confirmed.home,
-					afterConfirmation(drafts[confirmed.home], confirmed, save ?? undefined),
+					afterConfirmation(
+						drafts[confirmed.home],
+						confirmed,
+						save ?? undefined,
+					),
 				);
 			}
 			address = '';
@@ -77,45 +90,111 @@
 	}
 </script>
 
-<SettingsSection title="Epicenter dictionary" description="Optional. Use your Epicenter spellings offline too. For the same phrase, this device’s replacement wins.">
+<SettingsSection
+	title="Epicenter dictionary"
+	description="Optional. Use your Epicenter spellings offline too. For the same phrase, this device’s replacement wins."
+>
 	<div class="flex flex-col gap-3 px-4 py-3.5">
 		{#if current}
 			{@const copy = current}
 			<div class="flex flex-wrap items-center gap-2">
-				<span class="mr-auto break-all text-sm">{copy.home}</span>
-				<Button variant="outline" disabled={!!busy} onclick={() => update(copy.home)}>Refresh</Button>
-				<Button variant="outline" disabled={!!busy || !!warning} onclick={() => update(null)}>Disconnect</Button>
+				<span class="mr-auto text-sm break-all">{copy.home}</span>
+				<Button
+					variant="outline"
+					disabled={!!busy}
+					onclick={() => update(copy.home)}>Refresh</Button
+				>
+				<Button
+					variant="outline"
+					disabled={!!busy || !!warning}
+					onclick={() => update(null)}>Disconnect</Button
+				>
 			</div>
 			{#if conflict && draft}
-				<p class="text-sm">The dictionary on your Epicenter changed. Review both versions and edit your draft before saving.</p>
-				<details><summary>Original version</summary><pre class="whitespace-pre-wrap">{draft.original.text}</pre></details>
-				<label>Latest version on Epicenter<Textarea readonly rows={5} value={copy.text} /></label>
+				<p class="text-sm">
+					The dictionary on your Epicenter changed. Review both versions and
+					edit your draft before saving.
+				</p>
+				<details>
+					<summary>Original version</summary>
+					<pre class="whitespace-pre-wrap">{draft.original.text}</pre>
+				</details>
+				<label
+					>Latest version on Epicenter<Textarea
+						readonly
+						rows={5}
+						value={copy.text}
+					/></label
+				>
 			{/if}
-			<label>{draft ? 'Your draft' : 'Epicenter dictionary'}
-				<Textarea rows={6} spellcheck="false" aria-label="Epicenter dictionary" value={draft?.text ?? copy.text}
-					oninput={event => {
+			<label
+				>{draft ? 'Your draft' : 'Epicenter dictionary'}
+				<Textarea
+					rows={6}
+					spellcheck="false"
+					aria-label="Epicenter dictionary"
+					value={draft?.text ?? copy.text}
+					oninput={(event) => {
 						message = '';
-						keep(copy.home, {original:draft?.original ?? copy,text:event.currentTarget.value});
-					}} />
+						keep(copy.home, {
+							original: draft?.original ?? copy,
+							text: event.currentTarget.value,
+						});
+					}}
+				/>
 			</label>
 			{#if draft}
 				{@const pending = draft}
-				<p class="text-sm">Dictation uses the last confirmed copy. {warning ? '' : 'Draft saved on this device.'}</p>
+				<p class="text-sm">
+					Dictation uses the last confirmed copy. {warning
+						? ''
+						: 'Draft saved on this device.'}
+				</p>
 				<div class="flex flex-wrap justify-end gap-2">
-					<Button variant="outline" disabled={!!busy} onclick={() => {keep(copy.home); message = '';}}>Discard draft</Button>
+					<Button
+						variant="outline"
+						disabled={!!busy}
+						onclick={() => {
+							keep(copy.home);
+							message = '';
+						}}>Discard draft</Button
+					>
 					{#if conflict}
-						<Button variant="outline" disabled={!!busy} onclick={() => keep(copy.home,{original:copy,text:pending.text})}>Use reviewed draft</Button>
+						<Button
+							variant="outline"
+							disabled={!!busy}
+							onclick={() =>
+								keep(copy.home, { original: copy, text: pending.text })}
+							>Use reviewed draft</Button
+						>
 					{:else}
-						<Button pending={busy === 'Saving'} disabled={!!busy} onclick={() => update(copy.home,{...copy,text:pending.text})}>Save to Epicenter</Button>
+						<Button
+							pending={busy === 'Saving'}
+							disabled={!!busy}
+							onclick={() => update(copy.home, { ...copy, text: pending.text })}
+							>Save to Epicenter</Button
+						>
 					{/if}
 				</div>
 			{/if}
 		{:else if snapshot.error}
 			<p>{snapshot.error.message}</p>
 		{:else if snapshot.isSuccess}
-			<label>Epicenter address<Input type="url" placeholder="https://home.example.com" bind:value={address} /></label>
-			<Button variant="outline" disabled={!!busy || !address.trim()} onclick={() => update(address.trim())}>Connect</Button>
+			<label
+				>Epicenter address<Input
+					type="url"
+					placeholder="https://home.example.com"
+					bind:value={address}
+				/></label
+			>
+			<Button
+				variant="outline"
+				disabled={!!busy || !address.trim()}
+				onclick={() => update(address.trim())}>Connect</Button
+			>
 		{/if}
-		<span role="status" class="text-sm">{busy ? busy + '…' : message} {warning}</span>
+		<span role="status" class="text-sm"
+			>{busy ? busy + '…' : message} {warning}</span
+		>
 	</div>
 </SettingsSection>

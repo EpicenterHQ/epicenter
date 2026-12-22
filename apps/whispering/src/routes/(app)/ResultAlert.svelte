@@ -5,9 +5,11 @@
 	pill. The words come from `showResult`, as the pill's do.
 -->
 <script lang="ts">
-	import { Button, IconButton, cn } from '@epicenter/ui';
+	import { Button, cn, IconButton } from '@epicenter/ui';
 	import XIcon from '@lucide/svelte/icons/x';
+
 	import type { Shown } from '#lib/result.ts';
+
 	import ToneIcon from '../ToneIcon.svelte';
 
 	let {
@@ -29,7 +31,7 @@
 <div
 	role={shown.tone === 'bad' ? 'alert' : 'status'}
 	class={cn(
-		'grid w-full grid-cols-[auto_minmax(0,1fr)] gap-x-2.5 gap-y-0.5 bg-card px-4 text-left text-sm text-card-foreground',
+		'bg-card text-card-foreground grid w-full grid-cols-[auto_minmax(0,1fr)] gap-x-2.5 gap-y-0.5 px-4 text-left text-sm',
 		acts && 'grid-cols-[auto_minmax(0,1fr)_auto] pr-3',
 		banner ? 'border-b py-2' : 'rounded-lg border py-3',
 	)}
@@ -38,19 +40,26 @@
 	<div class="col-start-2 font-medium">{shown.label}</div>
 	{#if shown.detail}
 		<div
-			class={cn('col-start-2 text-muted-foreground', banner ? 'truncate' : 'text-balance md:text-pretty')}
+			class={cn(
+				'text-muted-foreground col-start-2',
+				banner ? 'truncate' : 'text-balance md:text-pretty',
+			)}
 			title={banner ? shown.detail : undefined}
 		>
 			{shown.detail}
 		</div>
 	{/if}
 	{#if acts}
-		<div class="col-start-3 row-span-2 row-start-1 flex items-center gap-1 self-center">
+		<div
+			class="col-start-3 row-span-2 row-start-1 flex items-center gap-1 self-center"
+		>
 			{#if shown.fix}
-				<Button variant="outline" href={shown.fix.href}>{shown.fix.label}</Button>
+				<Button variant="outline" href={shown.fix.href}
+					>{shown.fix.label}</Button
+				>
 			{/if}
 			{#if ondismiss}
-				<IconButton label="Dismiss" class="size-6 text-muted-foreground" onclick={ondismiss}>
+				<IconButton label="Dismiss" onclick={ondismiss}>
 					<XIcon />
 				</IconButton>
 			{/if}

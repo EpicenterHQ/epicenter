@@ -10,6 +10,8 @@
 <script lang="ts">
 	import { cn } from '@epicenter/ui';
 	import type { Snippet } from 'svelte';
+
+	import CommandPalette from './CommandPalette.svelte';
 	import PageHeader from './PageHeader.svelte';
 
 	let {
@@ -17,12 +19,24 @@
 		description,
 		class: className,
 		children,
-	}: { title: string; description: string; class?: string; children: Snippet } = $props();
+	}: {
+		title: string;
+		description: string;
+		class?: string;
+		children: Snippet;
+	} = $props();
 </script>
 
 <div class="min-h-0 flex-1 overflow-y-auto motion-safe:scroll-smooth">
-	<div class={cn('mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 pt-8 pb-10', className)}>
+	<div
+		class={cn(
+			'mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 pt-8 pb-10',
+			className,
+		)}
+	>
 		<PageHeader {title} {description} />
 		{@render children()}
 	</div>
 </div>
+
+<CommandPalette />

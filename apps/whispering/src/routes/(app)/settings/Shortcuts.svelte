@@ -5,30 +5,38 @@
 	another app holds it.
 -->
 <script lang="ts">
-	import { toastOnError } from '#lib/feedback.ts';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { runMutation } from 'wellcrafted/query';
+	import { mutation, query, runMutation } from 'wellcrafted/query';
+
 	import type { Settings } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
-	import { queryClient, settingsMutations, settingsQueries } from '#lib/queries.ts';
+	import { toastOnError } from '#lib/feedback.ts';
+	import { app, queryClient } from '#lib/queries.ts';
+
 	import SettingsRow from './SettingsRow.svelte';
 	import SettingsSection from './SettingsSection.svelte';
 	import ShortcutInput from './ShortcutInput.svelte';
 
 	const dictation = getDictation();
-	const settings = createQuery(() => settingsQueries.read());
+	const settings = createQuery(() => query(app.settings.read));
 	/** Why Rust holds no keys for the shortcut, when it holds none: another app has them, say. */
 	const unheld = $derived(
 		dictation.needs().find((need) => need.need === 'shortcut')?.reason,
 	);
 
 	async function save(change: Partial<Settings>) {
-		const saved = await runMutation(queryClient, settingsMutations.update, change);
-		if (saved.error) toastOnError(saved, 'Could not save the shortcut');
+		const { error: saveError } = await runMutation(
+			queryClient,
+			mutation(app.settings.update),
+			change,
+		);
+		toastOnError(saveError, 'Could not save the shortcut');
 	}
 </script>
 
-<SettingsSection description="This works from any app, while Whispering is open. Press it to change it.">
+<SettingsSection
+	description="This works from any app, while Whispering is open. Press it to change it."
+>
 	<SettingsRow
 		label="Start and stop"
 		description="Press once to start recording, and again to stop. Escape cancels while recording."

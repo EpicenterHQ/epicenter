@@ -6,6 +6,7 @@
 -->
 <script lang="ts">
 	import { cn } from '@epicenter/ui';
+
 	import { loudness } from '#lib/loudness.ts';
 
 	let { level, class: className }: { level: number; class?: string } = $props();
@@ -18,7 +19,10 @@
 	const loud = $derived(loudness(level));
 </script>
 
-<div class={cn('flex h-5 items-center justify-center gap-[3px]', className)} aria-hidden="true">
+<div
+	class={cn('flex h-5 items-center justify-center gap-[3px]', className)}
+	aria-hidden="true"
+>
 	{#each SHAPE as share, i (i)}
 		<span
 			class="w-[3px] rounded-full bg-current transition-[height] duration-100 ease-out motion-reduce:transition-none"

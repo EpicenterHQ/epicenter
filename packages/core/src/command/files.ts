@@ -5,6 +5,7 @@
 
 import { readdir, realpath, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
+
 import { within } from './program.js';
 
 /**
@@ -51,9 +52,13 @@ function headersFor(type: string) {
 export async function showFile(
 	folder: string,
 	pathname: string,
-	directoryOnly = false,
+	options: {
+		directoryOnly?: boolean;
+		legacyLink?: boolean;
+	} = {},
 ) {
 	try {
+		const { directoryOnly, legacyLink } = options;
 		const asked = decodeURIComponent(pathname.slice('/files/'.length));
 		// A `..` starts with a dot too.
 		if (!isShown(asked)) return undefined;
@@ -64,8 +69,13 @@ export async function showFile(
 		const found = await stat(path);
 		if (found.isFile()) {
 			if (directoryOnly) return undefined;
+			// Old Markdown presentations could omit private sections. Never replace them with source.
+			if (legacyLink && /\.md$/i.test(asked))
+				return new Response('File view retired.', { status: 410 });
 			const file = Bun.file(path);
-			return new Response(file, { headers: headersFor(file.type) });
+			return new Response(file, {
+				headers: { ...headersFor(file.type), ...fileCache(found) },
+			});
 		}
 		if (!found.isDirectory()) return undefined;
 		// Relative links resolve only under the slash.
@@ -97,4 +107,19 @@ export async function showFile(
 		// Malformed, or not there.
 		return undefined;
 	}
+}
+
+// A weak validator for private revalidation across identity and gzip.
+// Never usable as proof of approval or as a strong If-Range validator.
+export function fileCache(file: {
+	size: number;
+	mtimeMs: number;
+	ctimeMs: number;
+	ino: number;
+}) {
+	return {
+		'cache-control': 'private, no-cache',
+		'content-length': String(file.size),
+		etag: `W/"${file.ino}-${file.size}-${file.mtimeMs}-${file.ctimeMs}"`,
+	};
 }

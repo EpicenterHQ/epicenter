@@ -7,7 +7,9 @@ import {
 	spyOn,
 	test,
 } from 'bun:test';
+
 import type { ExternalToast, ToastT } from 'svelte-sonner';
+
 import { defaultKeyboard } from './keyboard.js';
 
 const toasts = new Map<

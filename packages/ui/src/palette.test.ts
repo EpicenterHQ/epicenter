@@ -1,4 +1,5 @@
 import { expect, expectTypeOf, test } from 'bun:test';
+
 import { mayPreselect, type PaletteResult, paletteResults } from './palette.js';
 
 const chats = Array.from({ length: 50 }, (_, i) => ({

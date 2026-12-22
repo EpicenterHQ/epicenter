@@ -1,5 +1,5 @@
 <!--
-	The floating pill: a recording seen from any app, in one line. Its small,
+	The floating pill: a recording seen from any app. Its small,
 	transparent window never takes focus (`pill.rs`). It hears the
 	microphone and each step of a recording from Rust
 	(`dictation.svelte.ts`), and presses the microphone itself, so it works
@@ -23,23 +23,28 @@
 	click does.
 -->
 <script lang="ts">
-	import { dictation, watchPill } from '#lib/dictation.svelte.ts';
 	import { commands } from '#lib/bindings.gen.ts';
+	import { dictation, watchPill } from '#lib/dictation.svelte.ts';
+	import { showFailure, type Shown, showResult } from '#lib/result.ts';
 	import { sectionHref } from '#lib/settings-sections.ts';
-	import { type Shown, showFailure, showResult } from '#lib/result.ts';
+
 	import Pill from '../Pill.svelte';
 
 	/**
 	 * How long a result stays before the pill steps aside, by how it reads.
 	 * A recording under way, and one with no text, stay.
 	 */
-	const HOLD_MS: Partial<Record<Shown['tone'], number>> = { good: 900, warn: 6000 };
+	const HOLD_MS: Partial<Record<Shown['tone'], number>> = {
+		good: 900,
+		warn: 6000,
+	};
 
 	const pill = watchPill();
 	const microphone = $derived(dictation.microphone());
 	const result = $derived(pill.result());
 	const shown = $derived(
-		result && ('note' in result ? showResult(result.note) : showFailure(result)),
+		result &&
+			('note' in result ? showResult(result.note) : showFailure(result)),
 	);
 	const holdMs = $derived(shown && HOLD_MS[shown.tone]);
 
@@ -52,7 +57,9 @@
 	});
 
 	const hidden = $derived(microphone.kind === 'idle' && !shown);
-	$effect(() => void commands.pillShow(!hidden));
+	const preview = $derived(pill.preview());
+	const expanded = $derived(!!preview);
+	$effect(() => void commands.pillShow(!hidden, expanded));
 
 	const silent = $derived(microphone.kind === 'listening' && microphone.silent);
 
@@ -79,8 +86,14 @@
 	</style>
 </svelte:head>
 
-<main class="flex h-dvh items-center justify-center">
+<main class="flex h-dvh items-end justify-center overflow-hidden">
 	{#if !hidden}
-		<Pill {microphone} {shown} onopen={open} onpress={(press) => void commands.microphonePress(press)} />
+		<Pill
+			{microphone}
+			{preview}
+			{shown}
+			onopen={open}
+			onpress={(press) => void commands.microphonePress(press)}
+		/>
 	{/if}
 </main>

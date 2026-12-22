@@ -1,11 +1,15 @@
 <script lang="ts">
-	import { mode } from "mode-watcher";
-	import { toast, Toaster as Sonner, type ToasterProps as SonnerProps } from "svelte-sonner";
-	import Loader2Icon from '@lucide/svelte/icons/loader-2';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
-	import OctagonXIcon from '@lucide/svelte/icons/octagon-x';
 	import InfoIcon from '@lucide/svelte/icons/info';
+	import Loader2Icon from '@lucide/svelte/icons/loader-2';
+	import OctagonXIcon from '@lucide/svelte/icons/octagon-x';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
+	import { mode } from 'mode-watcher';
+	import {
+		toast,
+		Toaster as Sonner,
+		type ToasterProps as SonnerProps,
+	} from 'svelte-sonner';
 
 	let top = $state<number>();
 	const defaultOffset = $derived({
@@ -20,32 +24,55 @@
 		const viewport = window.visualViewport;
 		const root = document.documentElement;
 		function visible(selector: string) {
-			return Array.from(document.querySelectorAll<HTMLElement>(selector)).filter(node => {
+			return Array.from(
+				document.querySelectorAll<HTMLElement>(selector),
+			).filter((node) => {
 				const rect = node.getBoundingClientRect();
-				return rect.height && rect.right > 0 && rect.left < innerWidth && rect.bottom > 0 && rect.top < innerHeight;
+				return (
+					rect.height &&
+					rect.right > 0 &&
+					rect.left < innerWidth &&
+					rect.bottom > 0 &&
+					rect.top < innerHeight
+				);
 			});
 		}
 		function place() {
-			const keyboard = viewport && viewport.scale === 1 && innerHeight - viewport.height > 100;
+			const keyboard =
+				viewport && viewport.scale === 1 && innerHeight - viewport.height > 100;
 			const controls = visible('[data-slot="reply"], [data-slot="bar"]');
-			const front = document.querySelector<HTMLElement>('[data-sonner-toast][data-front="true"]');
+			const front = document.querySelector<HTMLElement>(
+				'[data-sonner-toast][data-front="true"]',
+			);
 			const bounds = front?.getBoundingClientRect();
-			const heads = visible('[data-slot="head"]').filter(head => {
+			const heads = visible('[data-slot="head"]').filter((head) => {
 				const rect = head.getBoundingClientRect();
-				return !bounds || (rect.left < bounds.right && rect.right > bounds.left);
+				return (
+					!bounds || (rect.left < bounds.right && rect.right > bounds.left)
+				);
 			});
-			top = keyboard || controls.length
-				? Math.max(viewport?.offsetTop ?? 0, ...heads.map(head => head.getBoundingClientRect().bottom)) + 16
-				: undefined;
+			top =
+				keyboard || controls.length
+					? Math.max(
+							viewport?.offsetTop ?? 0,
+							...heads.map((head) => head.getBoundingClientRect().bottom),
+						) + 16
+					: undefined;
 
 			// Leave the first link in a scrolled conversation reachable, even for a wrapping toast.
-			if (top && front) root.style.setProperty('--thread-notice', `${front.offsetHeight + 24}px`);
+			if (top && front)
+				root.style.setProperty(
+					'--thread-notice',
+					`${front.offsetHeight + 24}px`,
+				);
 			else root.style.removeProperty('--thread-notice');
 		}
 		const sizes = new ResizeObserver(place);
 		function watch() {
 			sizes.disconnect();
-			for (const node of document.querySelectorAll('[data-slot="head"], [data-slot="bar"], [data-sonner-toast]')) {
+			for (const node of document.querySelectorAll(
+				'[data-slot="head"], [data-slot="bar"], [data-sonner-toast]',
+			)) {
 				sizes.observe(node);
 			}
 			place();
@@ -77,7 +104,7 @@
 	mobileOffset={defaultOffset}
 	class="toaster group"
 	style="--normal-bg: var(--color-popover); --normal-text: var(--color-popover-foreground); --normal-border: var(--color-border);"
-	toastOptions={{ classes: { toast: "rounded-2xl" } }}
+	toastOptions={{ classes: { toast: 'rounded-2xl' } }}
 	{...props}
 >
 	{#snippet loadingIcon()}
@@ -98,7 +125,7 @@
 </Sonner>
 
 <style>
-	:global([data-slot="thread"]) {
+	:global([data-slot='thread']) {
 		margin-block-start: var(--thread-notice, 0px);
 	}
 	:global([data-sonner-toast] [data-content]) {

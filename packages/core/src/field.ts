@@ -3,7 +3,7 @@
  * a TypeBox schema, which is JSON Schema, so raw TypeBox sits beside them.
  * MCP shows the action fields available to tools. Uploads travel via HTTP.
  *
- * Every field is required unless it says `optional`, and an absent optional
+ * Every field is required unless wrapped in `Type.Optional`, and an absent optional
  * field stays absent: nothing is filled in. The code that reads a value
  * writes its default, as `({ done = false, tags = [] })`. No helper takes a
  * JSON Schema `default`, and nothing applies one given in raw TypeBox.
@@ -16,7 +16,6 @@ import {
 	Type,
 } from 'typebox';
 import { Value } from 'typebox/value';
-import { DEFAULT_UPLOAD_BYTES, type Upload } from './upload.js';
 
 /** Declared fields, each a TypeBox schema. */
 export type Fields = Record<string, TSchema>;
@@ -24,13 +23,7 @@ export type Fields = Record<string, TSchema>;
 /** `T` written out as one object type, without `readonly`, so an editor shows its keys. */
 export type Flat<T> = { -readonly [K in keyof T]: T[K] } & {};
 
-/** What every field helper takes: a description, and whether it may be absent. */
-type Options = {
-	description?: string;
-	optional?: boolean;
-	/** Use mcp: false on the action. */
-	mcp?: never;
-};
+type Options = { description?: string };
 
 /**
  * One object whose keys are fields, as plain JSON Schema: each field under
@@ -57,140 +50,88 @@ export function objectSchema(fields: Record<string, TSchema>): ObjectSchema {
 	return schema as unknown as ObjectSchema;
 }
 
-type Optionally<T extends TSchema, O> = O extends { optional: true }
-	? TOptional<T>
-	: T;
-
-/** Whether a field may be absent from a record. */
-export const isOptional = (schema: TSchema) =>
-	(schema as { '~optional'?: boolean })['~optional'] === true;
-
 /** The keys of `F` whose field may be absent. */
 export type OptionalKeys<F> = {
-	[K in keyof F]: F[K] extends { '~optional': true } ? K : never;
+	[K in keyof F]: F[K] extends TOptional ? K : never;
 }[keyof F];
 
-type ListOptions = Options & {
-	/** The fewest items it holds. */
-	min?: number;
-};
-
-function maybeOptional<T extends TSchema, O extends Options>(
-	schema: T,
-	options: O | undefined,
-): Optionally<T, O> {
-	return (options?.optional ? Type.Optional(schema) : schema) as Optionally<
-		T,
-		O
-	>;
-}
-
-/** Metadata shared by the field helpers. */
-function schemaOptions(options: Options | undefined) {
-	if (options?.mcp !== undefined)
-		throw new Error(
-			'Set mcp: false on the action. For an upload, send its type with its bytes.',
-		);
-	return options?.description === undefined
-		? {}
-		: { description: options.description };
-}
-
-type Bounds = { min?: number; max?: number };
-
-/** JSON Schema's `minimum` and `maximum` for the bounds given. */
-function bounds(options: Bounds | undefined) {
-	return {
-		...(options?.min === undefined ? {} : { minimum: options.min }),
-		...(options?.max === undefined ? {} : { maximum: options.max }),
-	};
-}
-
-const encoded = (maxBytes: number) =>
-	Type.String({
-		contentEncoding: 'base64',
-		maxLength: Math.ceil(maxBytes / 3) * 4,
-	});
-
-/** Only for commands that expect the original base64 string schema. */
-export function legacyUploadSchema(upload: Upload, field: TSchema) {
-	const options = {
-		...('description' in field && typeof field.description === 'string'
-			? { description: field.description }
-			: {}),
-		'x-epicenter-blob': true,
-		'x-maxBytes': upload.maxBytes,
-	};
-	const bytes = encoded(upload.maxBytes);
-	if (upload.kind === 'blob') return { ...bytes, ...options };
-	return Type.Array(
-		Type.Object(
-			{ name: Type.String(), bytes },
-			{ additionalProperties: false },
-		),
-		{ ...options, maxItems: upload.maxItems },
-	);
-}
-
-export function uploadSchema(upload: Upload, config?: Options) {
-	const { maxBytes } = upload;
-	const data = {
-		bytes: encoded(maxBytes),
-		type: Type.Optional(Type.String()),
-	};
-	const options = {
-		...schemaOptions(config),
-		'x-epicenter-upload': { maxBytes },
-	};
-	if (upload.kind === 'blob')
-		return Type.Object(data, { ...options, additionalProperties: false });
-	return Type.Array(
-		Type.Object(
-			{ name: Type.String(), ...data },
-			{ additionalProperties: false },
-		),
-		{
-			...options,
-			maxItems: upload.maxItems,
-			...(upload.minItems ? { minItems: upload.minItems } : {}),
-		},
-	);
-}
-
-function uploadField<T extends Blob | File[], O extends Options>(
-	upload: Upload,
-	options: O | undefined,
+// Check variables and JavaScript callers too. TypeBox preserves arbitrary
+// metadata, so a misspelled limit would otherwise look like a real constraint.
+function schemaOptions(
+	keywords: Options = {},
+	allowed: readonly string[] = [],
 ) {
-	if (!Number.isSafeInteger(upload.maxBytes) || upload.maxBytes < 0)
+	for (const key of Object.keys(keywords)) {
+		if (key !== 'description' && !allowed.includes(key))
+			throw new TypeError(
+				`Unsupported field option "${key}". Use a supported JSON Schema keyword or a TypeBox schema.`,
+			);
+	}
+	return keywords;
+}
+
+type Bounds = { minimum?: number; maximum?: number };
+const numeric = ['minimum', 'maximum'];
+const counts = ['minItems', 'maxItems'];
+type Size = { minItems?: number; maxItems?: number };
+
+export const DEFAULT_UPLOAD_BYTES = 16 * 1024 * 1024;
+
+export type Upload = TSchema & {
+	'x-epicenter-blob': true;
+	'x-maxBytes'?: number;
+} & (
+		{ type: 'object' } | { type: 'array'; maxItems: number; minItems?: number }
+	);
+
+export function isUploadField(value: unknown): value is Upload {
+	return (
+		typeof value === 'object' &&
+		value !== null &&
+		'x-epicenter-blob' in value &&
+		value['x-epicenter-blob'] === true
+	);
+}
+
+function uploadOptions(
+	options: Options & { maxBytes?: number },
+	files = false,
+) {
+	const { maxBytes = DEFAULT_UPLOAD_BYTES, ...rest } = options;
+	if (!Number.isSafeInteger(maxBytes) || maxBytes < 0)
 		throw new RangeError('maxBytes must be a nonnegative integer');
-	const schema = Type.Unsafe<T>(uploadSchema(upload, options));
-	const field = maybeOptional(schema, options);
-	// Older launchers do not recognize the new upload marker. Keep the
-	// argument out of their MCP tools without publishing a second annotation.
-	Object.defineProperty(field, 'x-epicenter-mcp', { value: false });
-	return field;
+	return {
+		...schemaOptions(rest, files ? counts : []),
+		'x-epicenter-blob': true,
+		'x-maxBytes': maxBytes,
+	};
 }
 
 export const field = {
-	/** Top-level anonymous upload. Only the JSON wire schema uses base64. */
-	blob: <const O extends Options & { maxBytes?: number }>(options?: O) =>
-		uploadField<Blob, O>(
-			{ kind: 'blob', maxBytes: options?.maxBytes ?? DEFAULT_UPLOAD_BYTES },
-			options,
-		),
+	/** Top-level anonymous upload. Serve checks the actual Blob after parsing. */
+	blob: (options?: Options & { maxBytes?: number }) =>
+		Type.Unsafe<Blob>({
+			type: 'object',
+			...uploadOptions(options ?? {}),
+		}),
 
 	/** Ordered named uploads. maxBytes is shared by the whole selection. */
-	files: <const O extends ListOptions & { maxItems: number; maxBytes: number }>(
-		options: O,
+	files: (
+		options: Options & {
+			minItems?: number;
+			maxItems: number;
+			maxBytes: number;
+		},
 	) => {
-		const { maxItems, maxBytes, min: minItems = 0 } = options;
-		if (!Number.isSafeInteger(maxItems) || maxItems < 1)
+		if (!Number.isSafeInteger(options.maxItems) || options.maxItems < 1)
 			throw new RangeError('maxItems must be a positive integer');
-		if (!Number.isSafeInteger(minItems) || minItems < 0 || minItems > maxItems)
-			throw new RangeError('min must be an integer between zero and maxItems');
-		return uploadField<File[], O>(
-			{ kind: 'files', maxBytes, maxItems, minItems },
-			options,
+		const min = options.minItems ?? 0;
+		if (!Number.isSafeInteger(min) || min < 0 || min > options.maxItems)
+			throw new RangeError(
+				'minItems must be an integer between zero and maxItems',
+			);
+		return Type.Unsafe<File[]>(
+			Type.Array(Type.Object({}), uploadOptions(options, true)),
 		);
 	},
 
@@ -199,87 +140,39 @@ export const field = {
 	 * of, as JSON Schema reads it: `'\\S'` is not blank, and `'^[A-Z]{3}$'`
 	 * anchors it to the whole value.
 	 */
-	text: <const O extends Options & { pattern?: string }>(options?: O) => {
-		return maybeOptional(
-			Type.String({
-				...schemaOptions(options),
-				...(options?.pattern === undefined ? {} : { pattern: options.pattern }),
-			}),
-			options,
-		);
-	},
-
-	/** A number, at least `min` and at most `max` when they are given. */
-	number: <const O extends Options & Bounds>(options?: O) => {
-		return maybeOptional(
-			Type.Number({ ...schemaOptions(options), ...bounds(options) }),
-			options,
-		);
-	},
-
-	/** A whole number, at least `min` and at most `max` when they are given. */
-	integer: <const O extends Options & Bounds>(options?: O) => {
-		return maybeOptional(
-			Type.Integer({ ...schemaOptions(options), ...bounds(options) }),
-			options,
-		);
-	},
-
-	/** A moment, written RFC 3339 with an offset (`2026-11-10T22:41:05+08:00`): JSON Schema's `format: 'date-time'`. */
-	datetime: <const O extends Options>(options?: O) => {
-		return maybeOptional(
-			Type.String({ ...schemaOptions(options), format: 'date-time' }),
-			options,
-		);
-	},
-
-	/** A day, written `2026-11-08`: JSON Schema's `format: 'date'`, which TypeBox checks, so `2026-13-45` is refused. */
-	date: <const O extends Options>(options?: O) => {
-		return maybeOptional(
-			Type.String({ ...schemaOptions(options), format: 'date' }),
-			options,
-		);
-	},
+	text: (
+		options?: Options & {
+			pattern?: string;
+			minLength?: number;
+			maxLength?: number;
+		},
+	) =>
+		Type.String(schemaOptions(options, ['pattern', 'minLength', 'maxLength'])),
+	number: (options?: Options & Bounds) =>
+		Type.Number(schemaOptions(options, numeric)),
+	integer: (options?: Options & Bounds) =>
+		Type.Integer(schemaOptions(options, numeric)),
+	/** A moment with an offset, in RFC 3339 format. */
+	datetime: (options?: Options) =>
+		Type.String({ ...schemaOptions(options), format: 'date-time' }),
+	/** A calendar day, such as 2026-11-08. */
+	date: (options?: Options) =>
+		Type.String({ ...schemaOptions(options), format: 'date' }),
 
 	/** One of `values`, as `field.select(['archive', 'trash'])`. */
-	select: <
-		const V extends readonly [string, ...string[]],
-		const O extends Options,
-	>(
+	select: <const V extends readonly [string, ...string[]]>(
 		values: V,
-		options?: O,
+		options?: Options,
 	) => {
-		return maybeOptional(
-			Type.Union(
-				values.map((value) => Type.Literal(value)),
-				schemaOptions(options),
-			) as unknown as TUnion<{ -readonly [K in keyof V]: TLiteral<V[K]> }>,
-			options,
-		);
+		return Type.Union(
+			values.map((value) => Type.Literal(value)),
+			schemaOptions(options),
+		) as unknown as TUnion<{ -readonly [K in keyof V]: TLiteral<V[K]> }>;
 	},
 
-	/** True or false. */
-	boolean: <const O extends Options>(options?: O) => {
-		return maybeOptional(Type.Boolean(schemaOptions(options)), options);
-	},
-
-	/**
-	 * A list of any field: `field.list(field.select(['x', 'threads']))`.
-	 * `{ min: 1 }` makes it need at least one item when it is given.
-	 */
-	list: <const T extends TSchema, const O extends ListOptions>(
-		item: T,
-		options?: O,
-	) => {
-		const min = options?.min ?? 0;
-		return maybeOptional(
-			Type.Array(item, {
-				...schemaOptions(options),
-				...(min > 0 ? { minItems: min } : {}),
-			}),
-			options,
-		);
-	},
+	boolean: (options?: Options) => Type.Boolean(schemaOptions(options)),
+	list: <const T extends TSchema>(item: T, options?: Options & Size) =>
+		Type.Array(item, schemaOptions(options, counts)),
 };
 
 /**

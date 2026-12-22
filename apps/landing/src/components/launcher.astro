@@ -26,7 +26,7 @@ const panes = APP_NAMES.flatMap((name) => [
 		<h2 class="launcher-label" id="launcher-label">
 			Try an app. See its code and the files it writes.
 		</h2>
-		{/* biome-ignore lint/a11y/useSemanticElements: a fieldset would bring a form's frame to five app icons */}
+		{/* A fieldset would bring a form's frame to five app icons. */}
 		<div class="dock" role="group" aria-label="Open an app" data-arrows>
 			{APP_NAMES.map((name) => (
 				<button
@@ -61,7 +61,7 @@ const panes = APP_NAMES.flatMap((name) => [
 			>
 				{(['app', 'code', 'files'] as const).map((face) => (
 					<>
-						{/* biome-ignore lint/a11y/useSemanticElements: This segmented button group implements radio keyboard navigation. */}
+						{/* This segmented button group implements radio keyboard navigation. */}
 						<button
 							type="button"
 							class="groove-option"

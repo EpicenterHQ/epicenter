@@ -13,25 +13,30 @@
 	place to allow it: the system asks only once.
 -->
 <script lang="ts">
-	import { getDictation } from '#lib/dictation-view.ts';
 	import { Button } from '@epicenter/ui';
-	import { commands, HEARD } from '#lib/bindings.gen.ts';
-	import { recorder } from '#lib/recorder.ts';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { microphonesQueries, settingsQueries } from '#lib/queries.ts';
+	import { query } from 'wellcrafted/query';
+
+	import { commands, HEARD } from '#lib/bindings.gen.ts';
+	import { getDictation } from '#lib/dictation-view.ts';
+	import { app } from '#lib/queries.ts';
+	import { recorder } from '#lib/recorder.ts';
+
 	import LevelMeter from '../../LevelMeter.svelte';
 	import MicrophoneSelect from '../MicrophoneSelect.svelte';
 	import SettingsRow from './SettingsRow.svelte';
 	import SettingsSection from './SettingsSection.svelte';
 
 	/** The same query the list reads, for why it could not ask. */
-	const connected = createQuery(() => microphonesQueries.list());
+	const connected = createQuery(() => query(app.microphones.list));
 	const listError = $derived(connected.error?.message);
 
 	const dictation = getDictation();
 	/** Rust reads what macOS decided, without asking, and says a refusal as a need. */
-	const refused = $derived(dictation.needs().some((need) => need.need === 'microphone'));
-	const settings = createQuery(() => settingsQueries.read());
+	const refused = $derived(
+		dictation.needs().some((need) => need.need === 'microphone'),
+	);
+	const settings = createQuery(() => query(app.settings.read));
 	const microphone = $derived(settings.data?.microphone);
 	/**
 	 * The microphone a recording would use now: the saved one when connected,
@@ -39,8 +44,10 @@
 	 * as when the saved one is plugged in or taken away.
 	 */
 	const inUse = $derived(
-		(connected.data?.find((input) => input.id === microphone) ??
-			connected.data?.find((input) => input.isDefault))?.id,
+		(
+			connected.data?.find((input) => input.id === microphone) ??
+			connected.data?.find((input) => input.isDefault)
+		)?.id,
 	);
 
 	/** Whether the person asked to hear the microphone, and has not stopped. */
@@ -95,10 +102,14 @@
 	<SettingsRow
 		label="Record from"
 		for="record-from"
-		error={refused ? 'macOS has not allowed Whispering the microphone. Until it does, nothing can be recorded.' : listError}
+		error={refused
+			? 'macOS has not allowed Whispering the microphone. Until it does, nothing can be recorded.'
+			: listError}
 	>
 		{#if refused}
-			<Button variant="outline" onclick={() => void commands.microphoneAllow()}>Allow in System Settings</Button>
+			<Button variant="outline" onclick={() => void commands.microphoneAllow()}
+				>Allow in System Settings</Button
+			>
 		{/if}
 		<div class="w-64 max-w-full"><MicrophoneSelect id="record-from" /></div>
 	</SettingsRow>
@@ -114,10 +125,12 @@
 		error={meterError}
 	>
 		{#if testing}
-			<LevelMeter {level} class="w-24 text-primary" />
+			<LevelMeter {level} class="text-primary w-24" />
 		{/if}
 		{#if idle}
-			<Button variant="outline" onclick={() => (testing = !testing)}>{testing ? 'Stop' : 'Test'}</Button>
+			<Button variant="outline" onclick={() => (testing = !testing)}
+				>{testing ? 'Stop' : 'Test'}</Button
+			>
 		{/if}
 	</SettingsRow>
 </SettingsSection>

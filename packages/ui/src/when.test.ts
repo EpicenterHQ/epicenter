@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+
 import { ago, brief, clock, moment } from './when.ts';
 
 const now = new Date('2026-12-09T15:00:00');

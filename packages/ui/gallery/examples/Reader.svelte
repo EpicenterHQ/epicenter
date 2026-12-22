@@ -1,5 +1,13 @@
 <script lang="ts">
-	import { Head, List, Page, Panes, Row, Sidebar, SidebarButton } from '@epicenter/ui';
+	import {
+		Head,
+		List,
+		Page,
+		Panes,
+		Row,
+		Sidebar,
+		SidebarButton,
+	} from '@epicenter/ui';
 	const notes = [
 		{
 			title: 'Sound check',
@@ -36,15 +44,21 @@
 		{/snippet}
 		<Panes open={!!note}>
 			{#snippet side()}
-				<Head title={topic + ' notes'}>{#snippet start()}<SidebarButton />{/snippet}</Head>
+				<Head title={topic + ' notes'}
+					>{#snippet start()}<SidebarButton />{/snippet}</Head
+				>
 				<List label="Notes">
 					{#each notes.filter((n) => topic === 'All' || n.topic === topic) as item}
-						<Row current={item === note} onclick={() => (note = item)}>{item.title}</Row>
+						<Row current={item === note} onclick={() => (note = item)}
+							>{item.title}</Row
+						>
 					{/each}
 				</List>
 			{/snippet}
 			{#if note}
-				<Page title={note.title} back={() => (note = undefined)}>{note.text}</Page>
+				<Page title={note.title} back={() => (note = undefined)}
+					>{note.text}</Page
+				>
 			{:else}
 				<p class="type-meta p-4">Open a note to read it here.</p>
 			{/if}

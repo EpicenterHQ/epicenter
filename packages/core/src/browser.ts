@@ -25,17 +25,24 @@
  * The client already knows each app's and action's name, since it posts to
  * them, so a cache key is built from those names as the action defines them,
  * and a page never lists its actions again to get one. Whether an action is
- * observed or run is the page's choice, made where it uses it. The options
- * come from Wellcrafted's `resultQueryOptions` and `resultMutationOptions`:
- * `Ok` resolves with its data and `Err` reaches TanStack's error channel
- * with the action's typed error.
+ * observed or run is the page's choice, made where it uses it. Each action
+ * is a keyed function, so the options come from Wellcrafted's `query` and
+ * `mutation`: `Ok` resolves with its data and `Err` reaches TanStack's error
+ * channel with the action's typed error.
  *
  * The client is a Proxy, and neither it nor an app on it answers `then`, so
  * `await connect()` is the client itself and never a call. An app or action
  * named `then` cannot be reached this way.
  */
-import { extractErrorMessage } from 'wellcrafted/error';
-import { Err, type Ok, type Result, trySync } from 'wellcrafted/result';
+import { messageOf } from 'wellcrafted/error';
+import {
+	Err,
+	type Result,
+	trySync,
+	type UnwrapErr,
+	type UnwrapOk,
+} from 'wellcrafted/result';
+
 import type { ActionUpdate, CallOptions, InputArgs } from './action.js';
 import {
 	ActionError,
@@ -50,14 +57,8 @@ export { mutation, query } from './browser-query.js';
 
 import { actionPath, postAction } from './call.js';
 import type { Epicenter } from './epicenter.js';
-import type { Runtime } from './installation.js';
 
-export type {
-	ActionError,
-	NotStarted,
-	Threw,
-	Unreachable,
-} from './answer.js';
+export type { ActionError, NotStarted, Threw, Unreachable } from './answer.js';
 export { field } from './field.js';
 export { localDay, localTime, timeId } from './time.js';
 
@@ -67,58 +68,32 @@ export type ActionInput<A> = A extends (input: infer In) => unknown
 	: never;
 
 type ReturnedBy<A> = A extends (input: never) => infer Out
-	? Awaited<Out>
+	? Extract<Awaited<Out>, Result<unknown, unknown>>
 	: never;
 
-/** What action `A` returns to a page: what its `run` returned. */
-export type ActionOutput<A> = Extract<
-	Exclude<ReturnedBy<A>, Err<never>>,
-	Ok<unknown>
->['data'];
+/** What a successful call returns to the page. */
+export type ActionOutput<A> = UnwrapOk<ReturnedBy<A>>;
 
-type ReturnedError<A> = Exclude<
-	Extract<ReturnedBy<A>, Err<unknown>>['error'],
-	null
->;
-
-/** What a call of action `A` fails with: its own errors and the platform's. */
-type Failure<A> = ReturnedError<A> | NotStarted | Threw | Unreachable;
+/** The action's own errors and those that can occur when calling it through serve. */
+type Failure<A> = UnwrapErr<ReturnedBy<A>> | NotStarted | Threw | Unreachable;
 
 /** An action's input argument, which may be left out when every key is optional. */
 export type InputArg<A> = InputArgs<ActionInput<A>>;
 
-type AnswerOf<A> = Promise<Result<ActionOutput<A>, Failure<A>>>;
+type CallArgs<A> = [...InputArg<A>, options?: CallOptions<ActionUpdate<A>>];
+type Answer<A> = Promise<Result<ActionOutput<A>, Failure<A>>>;
 
-/**
- * A page can abandon any call. For actions without updates, keep the
- * plain signature last so Parameters and resultMutations see one input.
- */
-export type ActionCall<A> = [ActionUpdate<A>] extends [never]
-	? {
-			(
-				...args: [...InputArg<A>, options: { signal: AbortSignal }]
-			): AnswerOf<A>;
-			(...args: InputArg<A>): AnswerOf<A>;
-		}
-	: (
-			...args: [...InputArg<A>, options?: CallOptions<ActionUpdate<A>>]
-		) => AnswerOf<A>;
+/** The call a page can use without knowing where the action is mounted. */
+export type ActionCall<A> = (...args: CallArgs<A>) => Answer<A>;
 
-/** A callable with the address used for requests and cache keys. */
-export type ClientAction<
-	A,
-	TApp extends string,
-	TName extends string,
-> = ActionCall<A> & { readonly key: readonly [TApp, TName] };
+/** An action at its address. Every call accepts a signal. Only actions that report progress accept a listener. */
+export type ClientAction<A, App extends string, Name extends string> = {
+	readonly key: readonly [App, Name];
+	(...args: CallArgs<A>): Answer<A>;
+};
 
 /** The apps of the home `H`, by name. */
-export type AppsOf<H> = H extends (runtime: Runtime) => infer Program
-	? Program extends Epicenter<infer TApps>
-		? TApps
-		: never
-	: H extends Epicenter<infer TApps>
-		? TApps
-		: never;
+export type AppsOf<H> = H extends Epicenter<infer TApps> ? TApps : never;
 
 /** The client for the home `H`: each app, then each of its actions, by the name it defines. */
 export type Client<H> = {
@@ -147,9 +122,11 @@ export const fileUrl = (path: string) =>
  * where serve answers, this origin's `/` by default: an action is
  * `POST <url>actions/<app>/<action>`.
  */
-export function connect<
-	H extends Epicenter | ((runtime: Runtime) => Epicenter),
->({ url = '/' }: { url?: string } = {}): Client<H> {
+export function connect<H extends Epicenter>({
+	url = '/',
+}: {
+	url?: string;
+} = {}): Client<H> {
 	const base = url.replace(/\/$/, '');
 	return lazyKeys((app) =>
 		lazyKeys((action) => {
@@ -158,7 +135,7 @@ export function connect<
 					try: () => actionBody(input ?? {}),
 					catch: (cause) =>
 						ActionError.NotStarted({
-							message: `The input is not JSON: ${extractErrorMessage(cause)}`,
+							message: `The input is not JSON: ${messageOf(cause)}`,
 						}),
 				});
 				if (error !== null) return Err(error);

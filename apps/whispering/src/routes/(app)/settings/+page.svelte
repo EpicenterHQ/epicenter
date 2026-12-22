@@ -12,10 +12,17 @@
 	carries a mark.
 -->
 <script lang="ts">
+	import { Button } from '@epicenter/ui';
 	import type { Component } from 'svelte';
+
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { showNeed } from '#lib/needs.ts';
-	import { type SectionId, sectionHref, SETTINGS_SECTIONS } from '#lib/settings-sections.ts';
+	import {
+		sectionHref,
+		type SectionId,
+		SETTINGS_SECTIONS,
+	} from '#lib/settings-sections.ts';
+
 	import Page from '../Page.svelte';
 	import General from './General.svelte';
 	import Microphone from './Microphone.svelte';
@@ -36,33 +43,38 @@
 
 	const dictation = getDictation();
 
-	const marked = $derived(new Set(dictation.needs().map((need) => showNeed(need).fix.href)));
+	const marked = $derived(
+		new Set(dictation.needs().map((need) => showNeed(need).fix.href)),
+	);
 </script>
 
 <svelte:head><title>Settings · Whispering</title></svelte:head>
 
-<Page title="Settings" description="How Whispering records, transcribes and hands you the text." class="max-w-5xl">
+<Page
+	title="Settings"
+	description="How Whispering records, transcribes and hands you the text."
+	class="max-w-5xl"
+>
 	<hr class="border-border" />
 	<div class="flex flex-col gap-6 md:flex-row md:gap-10">
 		<nav
 			aria-label="Settings sections"
-			class="sticky top-0 z-10 flex shrink-0 gap-1 overflow-x-auto bg-background py-2 md:top-6 md:w-44 md:flex-col md:self-start"
+			class="bg-background sticky top-0 z-10 flex shrink-0 gap-1 overflow-x-auto py-2 md:top-6 md:w-44 md:flex-col md:self-start"
 		>
 			{#each SETTINGS_SECTIONS as section (section.id)}
 				{@const href = sectionHref(section.id)}
-				<a
-					{href}
-					class="flex shrink-0 items-center justify-between gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-				>
+				<Button variant="ghost" {href} class="justify-between">
 					{section.label}
 					{#if marked.has(href)}
-						<span class="font-semibold text-destructive" aria-hidden="true">!</span>
+						<span class="text-destructive font-semibold" aria-hidden="true"
+							>!</span
+						>
 						<span class="sr-only">(needs attention)</span>
 					{/if}
-				</a>
+				</Button>
 			{/each}
 		</nav>
-		<div class="flex min-w-0 max-w-2xl flex-1 flex-col gap-10">
+		<div class="flex max-w-2xl min-w-0 flex-1 flex-col gap-10">
 			{#each SETTINGS_SECTIONS as section (section.id)}
 				{@const Body = BODY[section.id]}
 				<!-- A jump leaves the heading clear of the list above it on a narrow window. -->
@@ -71,7 +83,9 @@
 					aria-labelledby="{section.id}-heading"
 					class="flex scroll-mt-16 flex-col gap-4 md:scroll-mt-6"
 				>
-					<h2 id="{section.id}-heading" class="text-lg font-semibold">{section.label}</h2>
+					<h2 id="{section.id}-heading" class="text-lg font-semibold">
+						{section.label}
+					</h2>
 					<Body />
 				</section>
 			{/each}

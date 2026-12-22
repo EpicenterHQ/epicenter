@@ -3,7 +3,10 @@
 import assert from 'node:assert/strict';
 import { copyFile, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+
 import { $ } from 'bun';
+
+import { verifyRuntime } from './runtime';
 import { installers, macUpdate, version } from './version';
 
 const signed = process.argv[2] === '--signed';
@@ -70,10 +73,8 @@ if (mac) {
 
 const name = installers[platform];
 const file = join(target, bundle, name);
-if (bundle === 'deb') {
-	const files = await $`dpkg-deb -c ${file}`.text();
-	assert.match(files, /usr\/lib\/libtranscribe.*\.so/);
-}
+if (bundle !== 'dmg')
+	await verifyRuntime(file, bundle, 'src-tauri/transcribe-libs');
 if (mac && signed) {
 	const { APPLE_ID, APPLE_TEAM_ID, APPLE_PASSWORD } = process.env;
 	await $`xcrun notarytool submit ${file} --apple-id ${APPLE_ID} --password ${APPLE_PASSWORD} --team-id ${APPLE_TEAM_ID} --wait`;

@@ -16,8 +16,10 @@
  */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { extractErrorMessage } from 'wellcrafted/error';
+
+import { messageOf } from 'wellcrafted/error';
 import { Ok } from 'wellcrafted/result';
+
 import { ActionError } from '../answer.js';
 import type { Home } from './home.js';
 import { printAnswer } from './output.js';
@@ -78,7 +80,7 @@ function descendantsOf(table: Map<number, Listed>, root: number) {
 	const found: Listed[] = [];
 	const parents = new Set([root]);
 	// A child's pid may be lower than its parent's, so look until nothing is added.
-	for (let added = true; added; ) {
+	for (let added = true; added;) {
 		added = false;
 		for (const listed of table.values()) {
 			if (parents.has(listed.pid) || !parents.has(listed.ppid)) continue;
@@ -187,7 +189,7 @@ export async function checkProgram(
 			stderr: 'pipe',
 		});
 	} catch (cause) {
-		return `The check could not start: ${extractErrorMessage(cause)}`;
+		return `The check could not start: ${messageOf(cause)}`;
 	}
 	let timedOut = false;
 	const timer = setTimeout(() => {
@@ -229,9 +231,9 @@ export async function checkProgram(
  * the process is orphaned. The exit is forced, since an app may leave a
  * timer running.
  */
-export async function checkHome(home: Home, host = false): Promise<never> {
+export async function checkHome(home: Home): Promise<never> {
 	process.chdir(home.folder);
-	const { apps, problem } = await loadProgram(home, host);
+	const { apps, problem } = await loadProgram(home);
 	const count = Object.keys(apps).length;
 	const code = printAnswer(
 		problem === undefined

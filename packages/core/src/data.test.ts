@@ -10,8 +10,11 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
+import { Type } from 'typebox';
 import { Err, Ok } from 'wellcrafted/result';
 import { expectErr, expectOk } from 'wellcrafted/testing';
+
 import { defineData } from './data.js';
 import { field } from './field.js';
 
@@ -33,7 +36,7 @@ const data = defineData('/nowhere/epicenter', {
 		description: 'trip idea',
 		fields: {
 			to: field.text(),
-			nights: field.integer({ min: 1, optional: true }),
+			nights: Type.Optional(field.integer({ minimum: 1 })),
 		},
 	},
 	checks: {
@@ -112,13 +115,14 @@ test('patch changes only the lines it names, and null removes an optional field'
 	);
 });
 
-test('a read reports each line that does not fit, and the record for repair', async () => {
+test('a read reports each line that does not fit, and none of the record', async () => {
 	const home = await tempHome();
 	await mkdir(join(home, 'data/watches'), { recursive: true });
 	await writeFile(join(home, 'data/watches/bad.md'), '---\nnights: 0\n---\n');
 	const { watches } = defineData(home, data);
 	const misfit = expectErr(await watches.get('bad'));
 	expect(misfit.name).toBe('Misfit');
+	expect('record' in misfit).toBe(false);
 	expect(misfit.message).toBe(
 		[
 			'data/watches/bad.md does not fit its fields:',

@@ -14,29 +14,46 @@
 	every transcript, with or without cleanup.
 -->
 <script lang="ts">
-	import { Button, Input, Switch } from '@epicenter/ui';
-	import { toastOnError } from '#lib/feedback.ts';
+	import {
+		Button,
+		Checkbox,
+		Field,
+		Input,
+		RadioGroup,
+		Switch,
+	} from '@epicenter/ui';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
-	import { runMutation } from 'wellcrafted/query';
+	import { mutation, query, runMutation } from 'wellcrafted/query';
+
 	import { DEFAULT_CLEANUP_PROMPT } from '#lib/bindings.gen.ts';
-	import { chooseStyle, hasLine, setLine, STYLES, SWITCHES } from '#lib/cleanup-instruction.ts';
-	import { keysMutations, queryClient, settingsMutations, settingsQueries } from '#lib/queries.ts';
+	import {
+		chooseStyle,
+		hasLine,
+		setLine,
+		STYLES,
+		SWITCHES,
+	} from '#lib/cleanup-instruction.ts';
+	import { toastOnError } from '#lib/feedback.ts';
+	import { app, queryClient } from '#lib/queries.ts';
 	import { originOf } from '#lib/transcription-server.ts';
+
 	import Page from '../Page.svelte';
 	import SettingsRow from '../settings/SettingsRow.svelte';
 	import SettingsSection from '../settings/SettingsSection.svelte';
 	import HomeDictionary from './HomeDictionary.svelte';
 	import TextFileEditor from './TextFileEditor.svelte';
 
-	const settings = createQuery(() => settingsQueries.read());
+	const settings = createQuery(() => query(app.settings.read));
 
 	/** The saved cleanup model; only with one is there something to turn on or instruct. */
 	const saved = $derived(settings.data?.['cleanup.model']);
 	/** The host cleanup asks: its own server's, or the transcription server's. */
 	const host = $derived.by(() => {
 		const origin = originOf(
-			settings.data?.['cleanup.baseUrl'] || settings.data?.['transcription.server.baseUrl'] || '',
+			settings.data?.['cleanup.baseUrl'] ||
+				settings.data?.['transcription.server.baseUrl'] ||
+				'',
 		);
 		return origin && new URL(origin).host;
 	});
@@ -46,13 +63,17 @@
 	let key = $state('');
 	let triedToSave = $state(false);
 
-	const cleanupOrigin = $derived(baseUrl.trim() ? originOf(baseUrl) : undefined);
+	const cleanupOrigin = $derived(
+		baseUrl.trim() ? originOf(baseUrl) : undefined,
+	);
 	/**
 	 * The cleanup server's origin when it is not the transcription server's,
 	 * whose key the transcription form keeps: only then does this form ask for a key.
 	 */
 	const otherOrigin = $derived(
-		cleanupOrigin && cleanupOrigin !== originOf(settings.data?.['transcription.server.baseUrl'] ?? '')
+		cleanupOrigin &&
+			cleanupOrigin !==
+				originOf(settings.data?.['transcription.server.baseUrl'] ?? '')
 			? cleanupOrigin
 			: undefined,
 	);
@@ -62,7 +83,9 @@
 			: undefined,
 	);
 	const modelError = $derived(
-		triedToSave && !model.trim() ? 'Enter the chat model that cleans up.' : undefined,
+		triedToSave && !model.trim()
+			? 'Enter the chat model that cleans up.'
+			: undefined,
 	);
 
 	async function saveModel(event: SubmitEvent) {
@@ -70,21 +93,31 @@
 		triedToSave = true;
 		if (urlError || modelError) return;
 		if (otherOrigin && key.trim()) {
-			const keptKey = await runMutation(queryClient, keysMutations.set, {
-				baseUrl: baseUrl.trim(),
-				key: key.trim(),
-			});
-			if (keptKey.error) return toastOnError(keptKey, 'Could not save the API key');
+			const { error: keyError } = await runMutation(
+				queryClient,
+				mutation(app.keys.set),
+				{
+					baseUrl: baseUrl.trim(),
+					key: key.trim(),
+				},
+			);
+			if (keyError !== null)
+				return toastOnError(keyError, 'Could not save the API key');
 			key = '';
 		}
 		// Saving a model for the first time turns cleanup on; after that it stays on or off as it was.
 		const first = !saved;
-		const written = await runMutation(queryClient, settingsMutations.update, {
-			'cleanup.model': model.trim(),
-			'cleanup.baseUrl': baseUrl.trim(),
-			...(first ? { 'cleanup.enabled': true } : {}),
-		});
-		if (written.error) return toastOnError(written, 'Could not save cleanup');
+		const { error: saveError } = await runMutation(
+			queryClient,
+			mutation(app.settings.update),
+			{
+				'cleanup.model': model.trim(),
+				'cleanup.baseUrl': baseUrl.trim(),
+				...(first ? { 'cleanup.enabled': true } : {}),
+			},
+		);
+		if (saveError !== null)
+			return toastOnError(saveError, 'Could not save cleanup');
 		toast.success(first ? 'Cleanup is on' : 'Cleanup saved');
 	}
 </script>
@@ -126,7 +159,11 @@
 				/>
 			</SettingsRow>
 			{#if otherOrigin}
-				<SettingsRow label="API key" description="Kept in the macOS Keychain for this server." for="cleanup-key">
+				<SettingsRow
+					label="API key"
+					description="Kept in the macOS Keychain for this server."
+					for="cleanup-key"
+				>
 					<Input
 						id="cleanup-key"
 						type="password"
@@ -150,62 +187,70 @@
 >
 	{#if settings.data}
 		{#if saved}
-			<div class="overflow-hidden rounded-xl bg-card text-card-foreground shadow-xs ring-1 ring-foreground/10">
+			<div class="card overflow-hidden">
 				<SettingsRow
 					label="Clean up each recording"
-					description="{saved}{host ? ` at ${host}` : ', with no server to ask: give it one below'}"
+					description="{saved}{host
+						? ` at ${host}`
+						: ', with no server to ask: give it one below'}"
 					for="cleanup-on"
 				>
 					<Switch
 						id="cleanup-on"
 						checked={settings.data['cleanup.enabled']}
 						onCheckedChange={async (on) => {
-							const written = await runMutation(queryClient, settingsMutations.update, {
-								'cleanup.enabled': on,
-							});
-							if (written.error) toastOnError(written, 'Could not change cleanup');
+							const { error: toggleError } = await runMutation(
+								queryClient,
+								mutation(app.settings.update),
+								{
+									'cleanup.enabled': on,
+								},
+							);
+							toastOnError(toggleError, 'Could not change cleanup');
 						}}
 					/>
 				</SettingsRow>
 			</div>
 
-			<TextFileEditor path="cleanup.md" legend="Instruction" fallback={DEFAULT_CLEANUP_PROMPT} rows={10}>
-				What the cleanup model is told, and the only thing saved, in cleanup.md. A box is ticked when
-				its sentence is a line of the text: ticking adds that line, unticking removes it, and your
-				own lines stay.
+			<TextFileEditor
+				path="cleanup.md"
+				legend="Instruction"
+				fallback={DEFAULT_CLEANUP_PROMPT}
+				rows={10}
+			>
+				What the cleanup model is told, and the only thing saved, in cleanup.md.
+				A box is ticked when its sentence is a line of the text: ticking adds
+				that line, unticking removes it, and your own lines stay.
 				{#snippet controls(text, replace)}
-					<fieldset class="flex flex-col gap-2">
+					<fieldset>
 						<legend class="sr-only">What cleanup does</legend>
 						{#each SWITCHES as item (item.sentence)}
-							<label class="flex items-center gap-2 text-sm">
-								<input
-									type="checkbox"
-									class="size-4 accent-primary"
+							<Field layout="inline" label={item.label}>
+								<Checkbox
 									checked={hasLine(text, item.sentence)}
-									onchange={(event) => replace(setLine(text, item.sentence, event.currentTarget.checked))}
+									onCheckedChange={(checked) =>
+										replace(setLine(text, item.sentence, checked))}
 								/>
-								{item.label}
-							</label>
+							</Field>
 						{/each}
 					</fieldset>
-					<div
-						role="radiogroup"
-						aria-labelledby="cleanup-style"
-						class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm"
-					>
+					<div class="flex flex-wrap items-center gap-x-4">
 						<span id="cleanup-style" class="font-medium">Style</span>
-						{#each STYLES as style (style.sentence)}
-							<label class="flex items-center gap-2">
-								<input
-									type="radio"
-									name="cleanup-style"
-									class="size-4 accent-primary"
-									checked={hasLine(text, style.sentence)}
-									onchange={() => replace(chooseStyle(text, style.sentence))}
-								/>
-								{style.label}
-							</label>
-						{/each}
+						<RadioGroup.Root
+							class="flex flex-wrap"
+							aria-labelledby="cleanup-style"
+							name="cleanup-style"
+							value={STYLES.find((style) => hasLine(text, style.sentence))
+								?.sentence ?? ''}
+							onValueChange={(sentence) => replace(chooseStyle(text, sentence))}
+						>
+							{#each STYLES as style (style.sentence)}
+								<label
+									><RadioGroup.Item value={style.sentence} />
+									{style.label}</label
+								>
+							{/each}
+						</RadioGroup.Root>
 					</div>
 				{/snippet}
 			</TextFileEditor>
@@ -219,9 +264,10 @@
 			rows={6}
 			placeholder={'Epicenter\nwhisper ring -> Whispering\num ->'}
 		>
-			One entry per line. A spelling like <code>Epicenter</code> helps speech recognition.
-			Use <code>whisper ring -> Whispering</code> to correct text or <code>um -></code> to remove a phrase.
-			Arrow rules run on this device after optional cleanup.
+			One entry per line. A spelling like <code>Epicenter</code> helps speech
+			recognition. Use <code>whisper ring -> Whispering</code> to correct text
+			or <code>um -></code> to remove a phrase. Arrow rules run on this device after
+			optional cleanup.
 		</TextFileEditor>
 
 		<HomeDictionary />

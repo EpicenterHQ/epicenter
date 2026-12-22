@@ -11,16 +11,19 @@
 	box shows and replace it, which is written at once.
 
 	Once typed in, the box shows what was typed (`draft`) and no longer the
-	file. Writes take no turns: the last one saved is what the file holds.
+	file. Writes run in the order made (`queries.ts`), so the last text typed
+	is what the file holds.
 -->
 <script lang="ts">
 	import { Button, Textarea } from '@epicenter/ui';
-	import { toastOnError } from '#lib/feedback.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { onDestroy, type Snippet } from 'svelte';
-	import { runMutation } from 'wellcrafted/query';
+	import { mutation, query, runMutation } from 'wellcrafted/query';
+
 	import type { TextFile } from '#lib/bindings.gen.ts';
-	import { queryClient, textFilesMutations, textFilesQueries } from '#lib/queries.ts';
+	import { toastOnError } from '#lib/feedback.ts';
+	import { app, queryClient } from '#lib/queries.ts';
+
 	import SettingsSection from '../settings/SettingsSection.svelte';
 
 	let {
@@ -43,7 +46,7 @@
 		children: Snippet;
 	} = $props();
 
-	const file = createQuery(() => textFilesQueries.read(path));
+	const file = createQuery(() => query(app.textFiles.read, path));
 	let draft = $state<string>();
 	const text = $derived(draft ?? file.data ?? fallback);
 
@@ -59,14 +62,19 @@
 		const writing = draft;
 		if (writing === undefined || writing === written) return;
 		written = writing;
-		const saved =
+		const { error: saveError } =
 			writing.trim() === fallback.trim()
-				? await runMutation(queryClient, textFilesMutations.remove, { path })
-				: await runMutation(queryClient, textFilesMutations.write, { path, text: writing });
-		if (!saved.error) return;
+				? await runMutation(queryClient, mutation(app.textFiles.remove), {
+						path,
+					})
+				: await runMutation(queryClient, mutation(app.textFiles.write), {
+						path,
+						text: writing,
+					});
+		if (saveError === null) return;
 		// The next pause or leaving the box tries again.
 		if (written === writing) written = undefined;
-		toastOnError(saved, `Could not save ${path}`);
+		toastOnError(saveError, `Could not save ${path}`);
 	}
 
 	function edit(typed: string) {
@@ -79,8 +87,13 @@
 
 	async function reset() {
 		clearTimeout(pending);
-		const removed = await runMutation(queryClient, textFilesMutations.remove, { path });
-		if (removed.error) return toastOnError(removed, `Could not reset ${path}`);
+		const { error: resetError } = await runMutation(
+			queryClient,
+			mutation(app.textFiles.remove),
+			{ path },
+		);
+		if (resetError !== null)
+			return toastOnError(resetError, `Could not reset ${path}`);
 		draft = written = undefined;
 	}
 </script>
@@ -102,7 +115,9 @@
 			onblur={save}
 		/>
 		{#if fallback && text.trim() !== fallback.trim()}
-			<Button variant="ghost" class="self-start" onclick={reset}>Reset to built-in</Button>
+			<Button variant="ghost" class="self-start" onclick={reset}
+				>Reset to built-in</Button
+			>
 		{/if}
 	</div>
 </SettingsSection>

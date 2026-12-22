@@ -6,6 +6,7 @@
 <script lang="ts">
 	import { Button } from '@epicenter/ui';
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
+
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { showNeed } from '#lib/needs.ts';
 
@@ -15,8 +16,8 @@
 {#each dictation.needs() as need (need.need)}
 	{@const shown = showNeed(need)}
 	<p class="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-sm">
-		<CircleAlertIcon class="size-4 shrink-0 text-destructive" />
+		<CircleAlertIcon class="text-destructive size-4 shrink-0" />
 		<span>{shown.problem}</span>
-		<Button variant="ghost" class="h-auto p-0 underline underline-offset-4" href={shown.fix.href}>{shown.fix.label}</Button>
+		<Button variant="link" href={shown.fix.href}>{shown.fix.label}</Button>
 	</p>
 {/each}

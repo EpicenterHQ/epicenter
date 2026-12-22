@@ -1,7 +1,9 @@
 #!/usr/bin/env bun
 /** Check one commit's installer set. Only --draft writes to GitHub. */
 import assert from 'node:assert/strict';
+
 import { $ } from 'bun';
+
 import { verifySignature } from './signatures';
 import { assets, repo, tag, version } from './version';
 

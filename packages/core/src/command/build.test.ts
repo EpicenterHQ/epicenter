@@ -12,6 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
 import { buildApps } from './build.js';
 import { loadProgram } from './program.js';
 import { createHandler } from './serve.js';
@@ -38,13 +39,11 @@ async function setup(files: Record<string, string>, { vite = true } = {}) {
 	const all: Record<string, string> = {
 		'epicenter.ts': `import tasks from './apps/tasks/ui/index.html';
 import chat from './apps/chat/ui/index.html';
-export default {
-	apps: {
-		tasks: { description: 'Things to do', actions: {}, ui: tasks },
-		quiet: { description: 'No UI', actions: {} },
-		chat: { description: 'Talk', actions: {}, ui: chat },
-	},
-};
+import { defineEpicenter } from '${import.meta.resolve('../epicenter.js')}';
+export default defineEpicenter({
+	actions: { quiet: {} },
+	apps: { tasks, chat },
+});
 `,
 		'apps/tasks/ui/index.html':
 			'<!doctype html><title>Tasks</title><link rel="manifest" href="./manifest.webmanifest"><script type="module" src="./main.js"></script>',
@@ -128,7 +127,10 @@ test("a page that does not build keeps the app's last build, and the others stil
 
 test('serve answers the build and shows a rebuild with no restart', async () => {
 	const { build, folder, apps } = await setup({});
-	const answer = createHandler({ folder, port: 4747 }, { apps });
+	const answer = createHandler(
+		{ folder, port: 4747 },
+		{ apps, mcp: new Map() },
+	);
 	const page = async () =>
 		(
 			await answer(

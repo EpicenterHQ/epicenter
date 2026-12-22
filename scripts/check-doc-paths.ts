@@ -49,8 +49,9 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
+
 import {
-	collectHeadingSlugs,
+	collectAnchors,
 	EXTERNAL,
 	isFileClaim,
 	LINK,
@@ -116,7 +117,7 @@ const slugCache = new Map<string, Set<string>>();
 const slugsFor = (file: string) => {
 	let slugs = slugCache.get(file);
 	if (!slugs) {
-		slugs = collectHeadingSlugs(readFileSync(join(root, file), 'utf8'));
+		slugs = collectAnchors(readFileSync(join(root, file), 'utf8'));
 		slugCache.set(file, slugs);
 	}
 	return slugs;

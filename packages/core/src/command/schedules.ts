@@ -1,4 +1,5 @@
-import { extractErrorMessage } from 'wellcrafted/error';
+import { messageOf } from 'wellcrafted/error';
+
 import type { ScheduleListing } from '../call.js';
 import { isPlainObject, parseJson } from '../json.js';
 import { isName, NAME_RULE } from '../name.js';
@@ -28,34 +29,31 @@ export function compileSchedules(
 		if (!isName(name)) return problem(`the schedule name must be ${NAME_RULE}`);
 		if (!isPlainObject(definition))
 			return problem('expected { cron, action, input }');
-		const { cron, action, input } = definition;
+		if ('target' in definition)
+			return problem('use only the app.action address, without target');
+		const { cron, action, input = {} } = definition;
 		if (typeof cron !== 'string') return problem('cron must be a string');
 		try {
 			if (nextRun(cron, Date.now()) === null)
 				return problem('cron has no future occurrences');
 		} catch (cause) {
-			return problem(extractErrorMessage(cause));
+			return problem(messageOf(cause));
 		}
-		if (!Array.isArray(action) || action.length !== 2 || !action.every(isName))
-			return problem('action must be [app, action]');
-		const [appName, actionName] = action as [string, string];
+		const parts = typeof action === 'string' ? action.split('.') : [];
+		if (parts.length !== 2 || !parts.every(isName))
+			return problem('action must be app.action');
+		const [appName, actionName] = parts as [string, string];
 		const target = program.apps[appName]?.actions[actionName];
 		if (!target) return problem(`there is no action ${appName} ${actionName}`);
-		if (Object.hasOwn(definition, 'target') && definition.target !== target.run)
-			return problem(
-				`the scheduled action is not the registered ${appName}.${actionName}`,
-			);
 		if (!isPlainObject(input)) return problem('input must be one JSON object');
 		let inputJson: string;
 		try {
 			inputJson = JSON.stringify(input);
 		} catch (cause) {
-			return problem(
-				`input cannot be JSON encoded: ${extractErrorMessage(cause)}`,
-			);
+			return problem(`input cannot be JSON encoded: ${messageOf(cause)}`);
 		}
-		const prepared = prepareInput(target, parseJson(inputJson));
-		if (prepared.error !== null) return problem(prepared.error);
+		const { error: inputError } = prepareInput(target, parseJson(inputJson));
+		if (inputError !== null) return problem(inputError);
 		schedules.push({ name, cron, target, inputJson });
 	}
 	return schedules;

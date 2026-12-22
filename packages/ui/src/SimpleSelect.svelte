@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
 	import type { Component, ComponentProps } from 'svelte';
+
 	import * as Select from './select.js';
 
 	let {
@@ -15,7 +16,10 @@
 		disabled = false,
 		onOpenChange,
 		...restProps
-	}: Omit<ComponentProps<typeof Select.Trigger>, 'children' | 'hasValue' | 'value'> & {
+	}: Omit<
+		ComponentProps<typeof Select.Trigger>,
+		'children' | 'hasValue' | 'value'
+	> & {
 		/** What is being chosen, such as `Model`. Required outside Field unless an accessible name is supplied. */
 		label?: string;
 		options: readonly { value: string; label: string; disabled?: boolean }[];
@@ -27,7 +31,13 @@
 	const chosen = $derived(options.find((option) => option.value === value));
 </script>
 
-<Select.Root type="single" bind:value disabled={Boolean(disabled)} {onOpenChange} items={[...options]}>
+<Select.Root
+	type="single"
+	bind:value
+	disabled={Boolean(disabled)}
+	{onOpenChange}
+	items={[...options]}
+>
 	<Select.Trigger aria-label={label} hasValue={!!chosen} {...restProps}>
 		{#if Icon}<Icon aria-hidden="true" />{/if}
 		<!-- A real option can have an empty value. Preserve its label and unknown values during refresh. -->
@@ -35,7 +45,11 @@
 	</Select.Trigger>
 	<Select.Content>
 		{#each options as option (option.value)}
-			<Select.Item value={option.value} label={option.label} disabled={option.disabled} />
+			<Select.Item
+				value={option.value}
+				label={option.label}
+				disabled={option.disabled}
+			/>
 		{/each}
 	</Select.Content>
 </Select.Root>

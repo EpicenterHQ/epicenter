@@ -15,6 +15,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+
 import type { Listing, Restart } from '../call.js';
 import { checkProgram } from './restart.js';
 
@@ -66,7 +67,7 @@ const wait = defineAction({
 });
 
 export default defineEpicenter({
-	apps: { probe: { description: 'Shows the serve process', actions: { about, spawn, wait } } },
+	actions: { probe: { description: 'Shows the serve process', actions: { about, spawn, wait } } },
 });
 `;
 
@@ -129,10 +130,7 @@ async function makeHome(program = EPICENTER_TS) {
 	);
 	cleanups.push(() => rm(home, { recursive: true, force: true }));
 	const port = freePort();
-	await writeFile(
-		join(home, 'package.json'),
-		JSON.stringify({ private: true, epicenter: { port } }),
-	);
+	const listener = [bin, '--port', String(port)];
 	await writeFile(join(home, 'epicenter.ts'), program);
 	await mkdir(join(home, 'node_modules', '@epicenter'), { recursive: true });
 	await symlink(library, join(home, 'node_modules', '@epicenter', 'core'));
@@ -140,11 +138,14 @@ async function makeHome(program = EPICENTER_TS) {
 
 	/** Run the command in the home, as a person would. */
 	async function epicenter(...args: string[]) {
-		const run = Bun.spawn([bin, ...args], {
-			cwd: home,
-			stdout: 'pipe',
-			stderr: 'pipe',
-		});
+		const run = Bun.spawn(
+			[...(args[0] === '--port' ? [bin] : listener), ...args],
+			{
+				cwd: home,
+				stdout: 'pipe',
+				stderr: 'pipe',
+			},
+		);
 		const [stdout, stderr, code] = await Promise.all([
 			new Response(run.stdout).text(),
 			new Response(run.stderr).text(),
@@ -172,7 +173,7 @@ async function makeHome(program = EPICENTER_TS) {
 	}
 
 	/** Start serve and give it once it is listening, whether or not its program has loaded. */
-	async function start({ command = [bin, 'serve'], cwd = home } = {}) {
+	async function start({ command = [...listener, 'serve'], cwd = home } = {}) {
 		const serve = Bun.spawn(command, { cwd, stdout: 'ignore', stderr: 'pipe' });
 		const said = { text: '' };
 		// Serve's stderr outlives each restart, so it is drained until serve ends.
@@ -317,11 +318,20 @@ test('the route answers while the program is still loading', async () => {
 });
 
 test('a serve whose program failed to load restarts into the fixed one', async () => {
-	const { home, epicenter, listing, start } = await makeHome(
+	const { home, url, epicenter, listing, start } = await makeHome(
 		'throw new Error("boom");\n',
 	);
 	await start();
 	expect((await waitFor('the listing', listing)).problem).toContain('boom');
+	for (const path of [
+		'/files',
+		'/files/epicenter.ts',
+		'/files/',
+		'/apps/home.ui/',
+		'/apps/home.ui/folders/',
+	]) {
+		expect((await fetch(url + path)).status).toBe(404);
+	}
 	await writeFile(join(home, 'epicenter.ts'), EPICENTER_TS);
 	const restarted = await epicenter('serve', 'restart');
 	expect(restarted.code, restarted.stderr).toBe(0);
@@ -345,13 +355,23 @@ test('a second request during a restart is told one is under way', async () => {
 });
 
 test('a Bun without process.execve says so and serve keeps running', async () => {
-	const { home, listing, start, restart } = await makeHome();
+	const { home, url, listing, start, restart } = await makeHome();
 	const preload = join(home, 'no-execve.ts');
 	await writeFile(
 		preload,
 		'delete (process as { execve?: unknown }).execve;\n',
 	);
-	await start({ command: ['bun', '--preload', preload, bin, 'serve'] });
+	await start({
+		command: [
+			'bun',
+			'--preload',
+			preload,
+			bin,
+			'--port',
+			new URL(url).port,
+			'serve',
+		],
+	});
 	const before = await waitFor('the listing', listing);
 	const answer = await restart();
 	expect(answer).toEqual({
@@ -420,61 +440,84 @@ test('a check that hangs is killed with the processes it started', async () => {
 	await waitFor('the child to end', () => (exists(child) ? undefined : true));
 });
 
-test('the host flag and explicit port survive validation and restart on a plain project', async () => {
-	const { home, url, epicenter, listing, start } = await makeHome(`
+test('schedules and an explicit port survive validation and restart on a plain project', async () => {
+	const { home, epicenter, listing, start } = await makeHome(`
 		import { defineAction, defineEpicenter, Ok } from '@epicenter/core';
-		export default function project({ hosting }) {
-			if (!hosting) throw Error("expected the host during preflight");
-			const status = defineAction({ description: 'Which mode', input: {}, run: () => Ok({ hosting }) });
-			return defineEpicenter({ apps: { probe: { description: 'Probe', actions: { status } } },
-				schedules: { check: { cron: '0 8 * * *', action: ['probe','status'], input: {} } }
-			});
-		}
+		const status = defineAction({ description: 'Status', input: {}, run: () => Ok({ ready: true }) });
+		export default defineEpicenter({ actions: { probe: { description: 'Probe', actions: { status } } },
+			schedules: { check: { cron: '0 8 * * *', action: 'probe.status', input: {} } }
+		});
 	`);
 	await writeFile(join(home, 'package.json'), '{"private":true}');
-	const port = ['--port', new URL(url).port];
-	expect((await epicenter(...port, 'serve', 'check')).code).toBe(2);
-	expect((await epicenter(...port, 'serve', 'check', '--host')).code).toBe(0);
+	expect((await epicenter('serve', 'check')).code).toBe(0);
 	expect(existsSync(join(home, '.epicenter'))).toBe(false);
-	await start({ command: [bin, ...port, 'serve', '--host'] });
+	await start();
 	expect((await waitFor('the listing', listing)).schedules?.[0]?.name).toBe(
 		'check',
 	);
-	const restart = await epicenter(...port, 'serve', 'restart');
+	const restart = await epicenter('serve', 'restart');
 	expect(restart.code, restart.stderr).toBe(0);
-	const status = await epicenter(...port, 'probe', 'status');
+	const status = await epicenter('probe', 'status');
 	expect(status.code, status.stderr).toBe(0);
-	expect(JSON.parse(status.stdout)).toEqual({ hosting: true });
+	expect(JSON.parse(status.stdout)).toEqual({ ready: true });
 	expect((await listing())?.schedules?.[0]?.name).toBe('check');
 });
 
-test('plain projects check schedules even when a local server has none active', async () => {
-	const { home, url, epicenter, listing, start } = await makeHome(`
+test('a former entry function is refused without invoking it', async () => {
+	const { home, epicenter } = await makeHome(`
+		export default function home() {
+			throw Error("must not run");
+		}
+	`);
+	const check = await epicenter('serve', 'check');
+	expect(check.code).toBe(2);
+	expect(check.stderr).toContain('must default-export defineEpicenter');
+	expect(existsSync(join(home, '.epicenter'))).toBe(false);
+});
+
+test('old settings cannot disable declared jobs', async () => {
+	const { home, start, listing, epicenter } = await makeHome(`
 		import { defineAction, defineEpicenter, Ok } from '@epicenter/core';
 		const status = defineAction({ description: 'Status', input: {}, run: () => Ok({}) });
-		export default defineEpicenter({ apps: { probe: { description: 'Probe', actions: { status } } },
-			schedules: { check: { cron: '0 8 * * *', action: ['probe','status'], input: {} } }
+		export default defineEpicenter({ actions: { probe: { description: 'Probe', actions: { status } } },
+			schedules: { check: { cron: '0 8 * * *', action: 'probe.status', input: {} } }
+		});
+	`);
+	const file = join(home, '.epicenter/installation.json');
+	await Bun.write(file, '{"runSharedJobs":false}');
+	await start();
+	const local = await waitFor('the listing', listing);
+	expect(local.problem).toBeUndefined();
+	expect(local.schedules?.[0]?.name).toBe('check');
+	await Bun.write(file, '{');
+	expect((await epicenter('serve', 'check')).code).toBe(0);
+});
+
+test('plain projects run declared schedules and reject invalid calls', async () => {
+	const { home, epicenter, listing, start } = await makeHome(`
+		import { defineAction, defineEpicenter, Ok } from '@epicenter/core';
+		const status = defineAction({ description: 'Status', input: {}, run: () => Ok({}) });
+		export default defineEpicenter({ actions: { probe: { description: 'Probe', actions: { status } } },
+			schedules: { check: { cron: '0 8 * * *', action: 'probe.status', input: {} } }
 		});
 	`);
 	await writeFile(join(home, 'package.json'), '{}');
-	const port = ['--port', new URL(url).port];
-	await start({ command: [bin, ...port, 'serve'] });
+	await start();
 	const local = await waitFor('the listing', listing);
 	expect(local.problem).toBeUndefined();
-	expect(local.schedules ?? []).toEqual([]);
+	expect(local.schedules?.[0]?.name).toBe('check');
 	const entry = join(home, 'epicenter.ts');
 	await writeFile(
 		entry,
-		(await Bun.file(entry).text()).replace(
-			"'probe','status'",
-			"'probe','missing'",
-		),
+		(await Bun.file(entry).text()).replace("'probe.status'", "'probe.missing'"),
 	);
-	const result = await epicenter(...port, 'serve', 'check');
+	const result = await epicenter('serve', 'check');
 	expect(result.code).toBe(2);
 	expect(result.stderr).toContain('schedules.check');
 	for (const args of [
-		['serve', '--host', 'restart'],
+		['serve', '--host'],
+		['build', '--host'],
+		['serve', 'check', '--host'],
 		['serve', '--host', '--host'],
 		['--port', '0', 'serve', 'check'],
 		['--port', '65536', 'serve', 'check'],
@@ -488,21 +531,15 @@ test('the one-file reading list works from a plain project with no package marke
 	const source = await Bun.file(
 		join(library, 'starter', 'epicenter.ts'),
 	).text();
-	const { home, url, epicenter, start } = await makeHome(source);
+	const { home, epicenter, start } = await makeHome(source);
 	await writeFile(
 		join(home, 'package.json'),
 		'{"type":"module","private":true}',
 	);
-	const port = ['--port', new URL(url).port];
-	await start({ command: [bin, ...port, 'serve'] });
-	const add = await epicenter(
-		...port,
-		'books',
-		'add',
-		'{"title":"Middlemarch"}',
-	);
+	await start();
+	const add = await epicenter('books', 'add', '{"title":"Middlemarch"}');
 	expect(add.code, add.stderr).toBe(0);
-	const list = await epicenter(...port, 'books', 'list');
+	const list = await epicenter('books', 'list');
 	expect(list.code, list.stderr).toBe(0);
 	expect(JSON.parse(list.stdout)).toMatchObject([
 		{ body: 'Middlemarch', finished: false },

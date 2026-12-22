@@ -14,12 +14,19 @@
 	that is a button calls the `close` that `nav` is handed. It keeps clear of the notch, the home indicator and the left inset.
 -->
 <script lang="ts">
-	import { isPlainClick } from './route.js';
-	import { setContext, tick, type Snippet } from 'svelte';
-	import SidebarSheetScope from './SidebarSheetScope.svelte';
-	import { sidebarContextKey, type SidebarContext } from './sidebar-context.js';
+	import { setContext, type Snippet, tick } from 'svelte';
 
-	let { label, columnFrom = 64, nav, foot, children }: {
+	import { isPlainClick } from './route.js';
+	import { type SidebarContext, sidebarContextKey } from './sidebar-context.js';
+	import SidebarSheetScope from './SidebarSheetScope.svelte';
+
+	let {
+		label,
+		columnFrom = 64,
+		nav,
+		foot,
+		children,
+	}: {
 		/** What the sidebar holds, for the button and a screen reader: "Views and accounts". */
 		label: string;
 		/** Width in rem at which the sidebar sits as a column beside the page (default 64rem). */
@@ -35,19 +42,33 @@
 	// A column from `columnFrom` rem of its own width, as Panes switches by its own. Unmeasured, neither form is drawn,
 	// so what it holds is never built twice.
 	let width = $state<number>();
-	const column = $derived(width === undefined ? undefined
-		: width >= columnFrom * parseFloat(getComputedStyle(document.documentElement).fontSize));
+	const column = $derived(
+		width === undefined
+			? undefined
+			: width >=
+					columnFrom *
+						parseFloat(getComputedStyle(document.documentElement).fontSize),
+	);
 	let dialog = $state<HTMLDialogElement | null>(null);
 	let beside = $state<HTMLElement | null>(null);
 	let showing = $state(false);
 
 	setContext<SidebarContext>(sidebarContextKey, {
-		get label() { return label; },
-		get behind() { return column === false; },
-		get showing() { return showing && column === false; },
+		get label() {
+			return label;
+		},
+		get behind() {
+			return column === false;
+		},
+		get showing() {
+			return showing && column === false;
+		},
 		toggle() {
 			if (!dialog) return;
-			if (dialog.open) { dismiss(); return; }
+			if (dialog.open) {
+				dismiss();
+				return;
+			}
 			dialog.showModal();
 			showing = true;
 			// The dialog focuses its first Tab stop; the place you are in is the better start.
@@ -75,10 +96,14 @@
 		let placed: HTMLElement | undefined;
 		const toList = () => {
 			const active = document.activeElement;
-			if (active !== region && active !== document.body && active !== placed) return watch.disconnect();
+			if (active !== region && active !== document.body && active !== placed)
+				return watch.disconnect();
 			if (active === placed) return;
-			placed = [...region.querySelectorAll<HTMLElement>('[data-slot="list"] .row-button')]
-				.find((button) => button.tabIndex >= 0);
+			placed = [
+				...region.querySelectorAll<HTMLElement>(
+					'[data-slot="list"] .row-button',
+				),
+			].find((button) => button.tabIndex >= 0);
 			placed?.focus();
 		};
 		const watch = new MutationObserver(toList);
@@ -89,9 +114,26 @@
 </script>
 
 {#snippet content()}
-	<nav data-sidebar="sidebar" data-slot="sidebar-inner" class="sidebar-nav flex h-full flex-col bg-sidebar text-sidebar-foreground" aria-label={label}>
-		<div data-sidebar="content" data-slot="sidebar-content" class="no-scrollbar gap-2 flex min-h-0 flex-1 flex-col overflow-auto group-data-[collapsible=icon]:overflow-hidden p-2 overscroll-contain">{@render nav(close)}</div>
-		{#if foot}<div data-sidebar="footer" data-slot="sidebar-footer" class="gap-2 p-2 flex flex-col">{@render foot()}</div>{/if}
+	<nav
+		data-sidebar="sidebar"
+		data-slot="sidebar-inner"
+		class="sidebar-nav bg-sidebar text-sidebar-foreground flex h-full flex-col"
+		aria-label={label}
+	>
+		<div
+			data-sidebar="content"
+			data-slot="sidebar-content"
+			class="no-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-auto overscroll-contain p-2 group-data-[collapsible=icon]:overflow-hidden"
+		>
+			{@render nav(close)}
+		</div>
+		{#if foot}<div
+				data-sidebar="footer"
+				data-slot="sidebar-footer"
+				class="flex flex-col gap-2 p-2"
+			>
+				{@render foot()}
+			</div>{/if}
 	</nav>
 {/snippet}
 
@@ -100,9 +142,14 @@
 		{@render content()}
 	{:else if column === false}
 		<!-- The sheet is the dialog's whole box, so a tap beside it lands on the backdrop and goes no further. -->
-		<dialog bind:this={dialog} class="sidebar-sheet" aria-label={label}
-			oncancel={event => { if (!event.defaultPrevented) showing = false; }}
-			onclose={event => {
+		<dialog
+			bind:this={dialog}
+			class="sidebar-sheet"
+			aria-label={label}
+			oncancel={(event) => {
+				if (!event.defaultPrevented) showing = false;
+			}}
+			onclose={(event) => {
 				// The queued close can arrive after a new sheet has opened.
 				if (event.currentTarget === dialog && !dialog.open) showing = false;
 			}}
@@ -113,13 +160,26 @@
 			}}
 			onclick={(event) => {
 				const box = event.currentTarget.getBoundingClientRect();
-				const outside = event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+				const outside =
+					event.clientX < box.left ||
+					event.clientX > box.right ||
+					event.clientY < box.top ||
+					event.clientY > box.bottom;
 				if (event.target === event.currentTarget && outside) dismiss();
-				else if (isPlainClick(event) && event.target instanceof Element && event.target.closest('a[href]')) void close();
-			}}>
-			<SidebarSheetScope active={showing}>{@render content()}</SidebarSheetScope>
+				else if (
+					isPlainClick(event) &&
+					event.target instanceof Element &&
+					event.target.closest('a[href]')
+				)
+					void close();
+			}}
+		>
+			<SidebarSheetScope active={showing}>{@render content()}</SidebarSheetScope
+			>
 		</dialog>
 	{/if}
 	<!-- Takes focus after a place is picked. -->
-	<div class="sidebar-beside" tabindex="-1" bind:this={beside}>{@render children?.()}</div>
+	<div class="sidebar-beside" tabindex="-1" bind:this={beside}>
+		{@render children?.()}
+	</div>
 </div>

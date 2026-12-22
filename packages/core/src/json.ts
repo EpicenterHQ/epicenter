@@ -5,12 +5,7 @@
 
 /** A JSON value. */
 export type JsonValue =
-	| string
-	| number
-	| boolean
-	| null
-	| JsonValue[]
-	| { [key: string]: JsonValue };
+	string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
 /** `text` as JSON, or undefined when it is not JSON. */
 export function parseJson(text: string) {

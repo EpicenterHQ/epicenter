@@ -1,8 +1,9 @@
 // Run after bun run build with bun --install=force checks/dictionary.mjs.
 // Simulate the Epicenter actions without touching a real dictionary.
 
-import { chromium } from 'playwright-core@1.65.2';
 import assert from 'node:assert/strict';
+
+import { chromium } from 'playwright-core@1.65.2';
 
 const browser = await chromium.launch({
 	executablePath: process.env.CHROME_EXECUTABLE,

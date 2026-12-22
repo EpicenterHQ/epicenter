@@ -13,13 +13,16 @@
  * (its `failure`), until the next press.
  */
 import { listen } from '@tauri-apps/api/event';
+
 import {
 	commands,
+	LIVE_PREVIEW,
+	type LivePreview,
 	MICROPHONE,
 	type Microphone,
 	type NotRecorded,
-	RECORDINGS_CHANGED,
 	type RecordingChanged,
+	RECORDINGS_CHANGED,
 } from './bindings.gen.ts';
 import { isBusy, type Recording } from './result';
 
@@ -70,6 +73,13 @@ export type Step = { id: string; note: Recording };
  * yesterday's result is never shown as if it just happened.
  */
 export function watchPill() {
+	let preview = $state.raw<LivePreview>();
+	void listen<LivePreview>(LIVE_PREVIEW, ({ payload }) => {
+		const mic = dictation.microphone();
+		if (mic.kind !== 'listening' || payload.id !== mic.id) return;
+		preview = payload.committed || payload.tentative ? payload : undefined;
+	});
+
 	let step = $state.raw<Step>();
 	/** The result that had its moment or was clicked: a step, or a failure, by identity. */
 	let retired = $state.raw<object>();
@@ -81,6 +91,8 @@ export function watchPill() {
 	// A new press clears how the last one ended. A recording still being
 	// worked on has not ended, and is shown again if the press comes to nothing.
 	void listen<Microphone>(MICROPHONE, ({ payload }) => {
+		if (payload.kind !== 'listening' || payload.id !== preview?.id)
+			preview = undefined;
 		if (payload.kind === 'opening' && step && !isBusy(step.note))
 			retired = step;
 	});
@@ -93,6 +105,7 @@ export function watchPill() {
 	};
 
 	return {
+		preview: () => preview,
 		/** What the pill says now; nothing while recording, or once it was retired. */
 		result() {
 			const result = now();

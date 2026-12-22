@@ -24,15 +24,21 @@
 	} = $props();
 </script>
 
-<div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3.5">
+<div
+	class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3.5"
+>
 	<div class="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
 		<label for={htmlFor} class="text-sm font-medium">{label}</label>
 		{#if typeof description === 'string'}
-			<p class="text-sm text-muted-foreground">{description}</p>
+			<p class="text-muted-foreground text-sm">{description}</p>
 		{:else if description}
-			<p class="text-sm text-muted-foreground">{@render description()}</p>
+			<p class="text-muted-foreground text-sm">{@render description()}</p>
 		{/if}
-		{#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
+		{#if error}<p class="text-destructive text-sm" role="alert">{error}</p>{/if}
 	</div>
-	{#if children}<div class="flex max-w-full min-w-0 flex-wrap items-center gap-2">{@render children()}</div>{/if}
+	{#if children}<div
+			class="flex max-w-full min-w-0 flex-wrap items-center gap-2"
+		>
+			{@render children()}
+		</div>{/if}
 </div>

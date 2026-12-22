@@ -15,6 +15,7 @@
  */
 
 import { Err, Ok, type Result, tryAsync } from 'wellcrafted/result';
+
 import type { Action } from './action.js';
 import {
 	ActionError,
@@ -39,7 +40,7 @@ export const HOME_HEADER = 'x-epicenter-home';
 export type ConsoleEntry = Pick<Action, 'readOnly'> &
 	Pick<
 		NonNullable<Action['console']>,
-		'title' | 'detail' | 'developer' | 'confirm'
+		'title' | 'detail' | 'addressOnly' | 'confirm'
 	> & {
 		shared?: string;
 	};
@@ -85,8 +86,7 @@ export type Listing = {
  * says why.
  */
 export type Restart =
-	| { restarting: true }
-	| { restarting: false; problem: string };
+	{ restarting: true } | { restarting: false; problem: string };
 
 /** Where an action is called, from serve's root. */
 export const actionPath = (app: string, action: string) =>
@@ -150,6 +150,16 @@ export async function fetchServe(
 	if (error !== null) return Err(error);
 	if (response.status === 200) return Ok(response);
 	void response.body?.cancel().catch(() => undefined);
+	if (
+		new Headers(init.headers).has('authorization') &&
+		[401, 403, 409].includes(response.status)
+	)
+		return ActionError.NotStarted({
+			message:
+				response.status === 401
+					? 'Profile expired or revoked. Log out of the profile, then sign in again.'
+					: 'This profile cannot run that action.',
+		});
 	return statusFailed(response);
 }
 
@@ -183,10 +193,12 @@ export async function postAction(
 	body: string | FormData,
 	{
 		headers,
+		redirect,
 		onUpdate,
 		signal,
 	}: {
 		headers?: Record<string, string>;
+		redirect?: RequestInit['redirect'];
 		onUpdate?: (value: unknown) => unknown;
 		/** Abandons the call: serve's `signal` for it aborts, and the call answers Unreachable. */
 		signal?: AbortSignal;
@@ -197,6 +209,7 @@ export async function postAction(
 		url,
 		{
 			method: 'POST',
+			redirect,
 			headers:
 				typeof body === 'string'
 					? { 'content-type': 'application/json', ...headers }

@@ -15,12 +15,21 @@
 <script lang="ts">
 	import { onDestroy, onMount, setContext, type Snippet } from 'svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
+
 	import Button, { type Load } from './Button.svelte';
 	import { createCursor } from './cursor.svelte.js';
 	import { defaultKeyboard } from './keyboard.js';
 	import { useKeyboard } from './keyboard.svelte.js';
-	import { collectionOwnsNavigation, movementLabel, ownsBoundary } from './list-navigation.js';
-	import { listContextKey, type ListContext, type ListVariant } from './list-context.js';
+	import {
+		type ListContext,
+		listContextKey,
+		type ListVariant,
+	} from './list-context.js';
+	import {
+		collectionOwnsNavigation,
+		movementLabel,
+		ownsBoundary,
+	} from './list-navigation.js';
 	import { tick, tickKey as keyTicks, type Ticks } from './ticking.js';
 
 	onMount(defaultKeyboard.listen);
@@ -38,21 +47,22 @@
 		onfocusin,
 		onfocusout,
 		...rest
-	}: Omit<HTMLAttributes<HTMLUListElement>, 'class'> & (
-		| { variant?: 'default' | 'grouped'; narrow?: never; density?: 'roomy' }
-		| { variant: 'menu'; narrow?: never; density?: never }
-		| { variant: 'table'; density?: never; narrow?: 'under' | 'wrap' }
-	) & {
-		/** The `value` of the row the keyboard is on. */
-		cursor?: string;
-		/** The values of the ticked rows. Binding it turns ticking on; the set is replaced, never changed in place. */
-		ticked?: ReadonlySet<string>;
-		/** The list's name to a screen reader. */
-		label?: string;
-		/** The foot that loads more rows. */
-		more?: Load;
-		children?: Snippet;
-	} = $props();
+	}: Omit<HTMLAttributes<HTMLUListElement>, 'class'> &
+		(
+			| { variant?: 'default' | 'grouped'; narrow?: never; density?: 'roomy' }
+			| { variant: 'menu'; narrow?: never; density?: never }
+			| { variant: 'table'; density?: never; narrow?: 'under' | 'wrap' }
+		) & {
+			/** The `value` of the row the keyboard is on. */
+			cursor?: string;
+			/** The values of the ticked rows. Binding it turns ticking on; the set is replaced, never changed in place. */
+			ticked?: ReadonlySet<string>;
+			/** The list's name to a screen reader. */
+			label?: string;
+			/** The foot that loads more rows. */
+			more?: Load;
+			children?: Snippet;
+		} = $props();
 
 	let ul = $state<HTMLUListElement | null>(null);
 	/** Focus a mounted row by value. A hidden pane or missing row leaves focus alone. */
@@ -64,7 +74,8 @@
 	}
 
 	function focusButton(button: HTMLElement | null | undefined) {
-		if (!button || button.matches(':disabled, [aria-disabled="true"]')) return false;
+		if (!button || button.matches(':disabled, [aria-disabled="true"]'))
+			return false;
 		button.focus();
 		return button.ownerDocument.activeElement === button;
 	}
@@ -78,8 +89,10 @@
 		order = [];
 		if (!list || value === undefined) return;
 		const remember = () => {
-			const ids = Array.from(list.querySelectorAll<HTMLElement>(':scope > [data-value]'),
-				row => row.dataset.value!);
+			const ids = Array.from(
+				list.querySelectorAll<HTMLElement>(':scope > [data-value]'),
+				(row) => row.dataset.value!,
+			);
 			if (ids.includes(value)) order = ids;
 		};
 		remember();
@@ -98,43 +111,78 @@
 		const target = event.target;
 		const previous = watcher;
 		if (event.relatedTarget) previous?.disconnect();
-		else queueMicrotask(() => {
-			if (target instanceof HTMLElement && target.isConnected &&
-				!target.matches(':disabled, [aria-disabled="true"]')) previous?.disconnect();
-		});
+		else
+			queueMicrotask(() => {
+				if (
+					target instanceof HTMLElement &&
+					target.isConnected &&
+					!target.matches(':disabled, [aria-disabled="true"]')
+				)
+					previous?.disconnect();
+			});
 	}
 
 	function watchFocus(target: EventTarget | null) {
 		watcher?.disconnect();
-		if (!ul || !(target instanceof HTMLElement) || !target.matches('.row-button')) return;
+		if (
+			!ul ||
+			!(target instanceof HTMLElement) ||
+			!target.matches('.row-button')
+		)
+			return;
 		const row = target.parentElement;
 		if (row?.parentElement !== ul) return;
 		const list = ul;
 		let position = Array.from(list.children).indexOf(row);
 		watcher = new MutationObserver(() => {
-			if (list.contains(target) && !target.matches(':disabled, a[aria-disabled="true"]:not([aria-busy="true"])')) {
+			if (
+				list.contains(target) &&
+				!target.matches(
+					':disabled, a[aria-disabled="true"]:not([aria-busy="true"])',
+				)
+			) {
 				position = Array.from(list.children).indexOf(row);
 				return;
 			}
 			watcher?.disconnect();
-			if (!list.isConnected || (document.activeElement !== document.body && document.activeElement !== target)) return;
+			if (
+				!list.isConnected ||
+				(document.activeElement !== document.body &&
+					document.activeElement !== target)
+			)
+				return;
 			if (cursor !== undefined && focusRow(cursor)) return;
 			// Prefer the row that took this slot, then work backwards at the end.
 			const rows = Array.from(list.children);
-			for (const child of [...rows.slice(position), ...rows.slice(0, position).reverse()]) {
-				if (focusButton(child.querySelector<HTMLElement>(':scope > .row-button'))) return;
+			for (const child of [
+				...rows.slice(position),
+				...rows.slice(0, position).reverse(),
+			]) {
+				if (
+					focusButton(child.querySelector<HTMLElement>(':scope > .row-button'))
+				)
+					return;
 			}
 		});
 		watcher.observe(list, { childList: true });
-		watcher.observe(target, { attributes: true, attributeFilter: ['disabled', 'aria-disabled', 'aria-busy'] });
+		watcher.observe(target, {
+			attributes: true,
+			attributeFilter: ['disabled', 'aria-disabled', 'aria-busy'],
+		});
 	}
 
 	const roving = createCursor({
 		getContainer: () => ul,
-		get cursor() { return cursor; },
-		set cursor(value) { cursor = value; },
+		get cursor() {
+			return cursor;
+		},
+		set cursor(value) {
+			cursor = value;
+		},
 		scrollTarget(container) {
-			const button = container.querySelector<HTMLElement>(':scope > [data-cursor] > .row-button');
+			const button = container.querySelector<HTMLElement>(
+				':scope > [data-cursor] > .row-button',
+			);
 			return button ? { focusEl: button } : null;
 		},
 	});
@@ -143,7 +191,9 @@
 	let anchor: string | undefined;
 	// The rows that can be ticked, in the order they are shown.
 	const tickable = () =>
-		[...(ul?.querySelectorAll<HTMLElement>(':scope > [data-tickable]') ?? [])].map((row) => row.dataset.value ?? '');
+		[
+			...(ul?.querySelectorAll<HTMLElement>(':scope > [data-tickable]') ?? []),
+		].map((row) => row.dataset.value ?? '');
 
 	// A new selection session must not inherit the previous range.
 	$effect.pre(() => {
@@ -166,10 +216,16 @@
 	}
 
 	setContext<ListContext>(listContextKey, {
-		get variant(): ListVariant { return variant; },
+		get variant(): ListVariant {
+			return variant;
+		},
 		roving,
-		get ticking() { return ticked !== undefined; },
-		isTicked(value) { return ticked?.has(value) ?? false; },
+		get ticking() {
+			return ticked !== undefined;
+		},
+		isTicked(value) {
+			return ticked?.has(value) ?? false;
+		},
 		tick: toggleTick,
 	});
 
@@ -193,7 +249,8 @@
 					if (target instanceof Element) {
 						const host = target.closest('[data-slot="list"][data-ticking]');
 						if (host && host !== ul) return false;
-						if (ul?.contains(target) && !target.matches('.row-button')) return false;
+						if (ul?.contains(target) && !target.matches('.row-button'))
+							return false;
 					}
 					return tickKey('x');
 				},
@@ -206,9 +263,17 @@
 					return tickKey('Escape');
 				},
 			},
-		{ lane: 'screen', describe: key => ul && collectionOwnsNavigation(ul, document.activeElement)
-			? key === 'x' ? 'Toggle selection' : ticked?.size ? 'Clear selection' : undefined
-			: undefined },
+		{
+			lane: 'screen',
+			describe: (key) =>
+				ul && collectionOwnsNavigation(ul, document.activeElement)
+					? key === 'x'
+						? 'Toggle selection'
+						: ticked?.size
+							? 'Clear selection'
+							: undefined
+					: undefined,
+		},
 	);
 
 	/**
@@ -220,30 +285,62 @@
 		from: string | undefined = cursor,
 	): string | undefined {
 		if (!ul) return;
-		const buttons = [...ul.querySelectorAll<HTMLElement>(':scope > [data-value] > .row-button')];
-		const here = from === undefined ? -1 : buttons.findIndex(button => button.parentElement?.dataset.value === from);
+		const buttons = [
+			...ul.querySelectorAll<HTMLElement>(
+				':scope > [data-value] > .row-button',
+			),
+		];
+		const here =
+			from === undefined
+				? -1
+				: buttons.findIndex(
+						(button) => button.parentElement?.dataset.value === from,
+					);
 		function seek(start: number, by: 1 | -1) {
 			for (let i = start; i >= 0 && i < buttons.length; i += by) {
 				const button = buttons[i];
-				if (button && !button.matches(':disabled, [aria-disabled="true"]')) return button.parentElement?.dataset.value;
+				if (button && !button.matches(':disabled, [aria-disabled="true"]'))
+					return button.parentElement?.dataset.value;
 			}
 		}
-		if (here < 0 && from !== undefined && from === cursor && step !== 'first' && step !== 'last') {
+		if (
+			here < 0 &&
+			from !== undefined &&
+			from === cursor &&
+			step !== 'first' &&
+			step !== 'last'
+		) {
 			const gap = order.indexOf(from);
 			if (gap >= 0) {
-				const enabled = new Set(buttons.filter(button => !button.matches(':disabled, [aria-disabled="true"]'))
-					.map(button => button.parentElement?.dataset.value));
-				const after = order.slice(gap + 1).find(id => enabled.has(id));
-				const before = order.slice(0, gap).reverse().find(id => enabled.has(id));
-				if (before !== undefined || after !== undefined) return step === 'previous' ? before ?? after : after ?? before;
+				const enabled = new Set(
+					buttons
+						.filter(
+							(button) => !button.matches(':disabled, [aria-disabled="true"]'),
+						)
+						.map((button) => button.parentElement?.dataset.value),
+				);
+				const after = order.slice(gap + 1).find((id) => enabled.has(id));
+				const before = order
+					.slice(0, gap)
+					.reverse()
+					.find((id) => enabled.has(id));
+				if (before !== undefined || after !== undefined)
+					return step === 'previous' ? (before ?? after) : (after ?? before);
 			}
 		}
 		switch (step) {
-			case 'first': return seek(0, 1);
-			case 'last': return seek(buttons.length - 1, -1);
-			case 'next': return seek(here + 1, 1) ?? seek(here, -1);
-			case 'previous': return here < 0 ? seek(buttons.length - 1, -1) : seek(here - 1, -1) ?? seek(here, 1);
-			case 'replacement': return here < 0 ? undefined : seek(here + 1, 1) ?? seek(here - 1, -1);
+			case 'first':
+				return seek(0, 1);
+			case 'last':
+				return seek(buttons.length - 1, -1);
+			case 'next':
+				return seek(here + 1, 1) ?? seek(here, -1);
+			case 'previous':
+				return here < 0
+					? seek(buttons.length - 1, -1)
+					: (seek(here - 1, -1) ?? seek(here, 1));
+			case 'replacement':
+				return here < 0 ? undefined : (seek(here + 1, 1) ?? seek(here - 1, -1));
 		}
 	}
 
@@ -255,14 +352,23 @@
 			j: (event) => moveCursor('next', event),
 			k: (event) => moveCursor('previous', event),
 		},
-		{ lane: 'collection', describe: key => movementLabel(ul, key) },
+		{ lane: 'collection', describe: (key) => movementLabel(ul, key) },
 	);
 
-	function moveCursor(step: 'first' | 'last' | 'next' | 'previous', event: KeyboardEvent) {
+	function moveCursor(
+		step: 'first' | 'last' | 'next' | 'previous',
+		event: KeyboardEvent,
+	) {
 		if (!ul || !collectionOwnsNavigation(ul, event.target)) return false;
 		const target = event.target;
-		if ((step === 'first' || step === 'last') && !ownsBoundary(ul, target)) return false;
-		if (target instanceof Element && ul.contains(target) && !target.matches('.row-button')) return false;
+		if ((step === 'first' || step === 'last') && !ownsBoundary(ul, target))
+			return false;
+		if (
+			target instanceof Element &&
+			ul.contains(target) &&
+			!target.matches('.row-button')
+		)
+			return false;
 		const next = rowAt(step);
 		if (next === undefined) return false;
 		cursor = next;
@@ -274,10 +380,29 @@
 
 	function move(event: KeyboardEvent & { currentTarget: HTMLUListElement }) {
 		onkeydown?.(event);
-		if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-		const step = ({ ArrowDown: 'next', ArrowUp: 'previous', Home: 'first', End: 'last' } as const)[event.key];
+		if (
+			event.defaultPrevented ||
+			event.altKey ||
+			event.ctrlKey ||
+			event.metaKey ||
+			event.shiftKey
+		)
+			return;
+		const step = (
+			{
+				ArrowDown: 'next',
+				ArrowUp: 'previous',
+				Home: 'first',
+				End: 'last',
+			} as const
+		)[event.key];
 		const target = event.target as HTMLElement;
-		if (!step || !target.matches('.row-button') || target.parentElement?.parentElement !== ul) return;
+		if (
+			!step ||
+			!target.matches('.row-button') ||
+			target.parentElement?.parentElement !== ul
+		)
+			return;
 		event.preventDefault();
 		cursor = rowAt(step, target.parentElement.dataset.value);
 	}
@@ -294,8 +419,16 @@
 	aria-label={label}
 	class="list"
 	onkeydown={move}
-	onfocusin={(event) => { watchFocus(event.target); roving.onfocusin(); onfocusin?.(event); }}
-	onfocusout={(event) => { leaveRow(event); roving.onfocusout(event); onfocusout?.(event); }}
+	onfocusin={(event) => {
+		watchFocus(event.target);
+		roving.onfocusin();
+		onfocusin?.(event);
+	}}
+	onfocusout={(event) => {
+		leaveRow(event);
+		roving.onfocusout(event);
+		onfocusout?.(event);
+	}}
 	{...rest}
 >
 	{@render children?.()}

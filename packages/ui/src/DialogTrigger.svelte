@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Dialog } from 'bits-ui';
+
 	import Button, { type ButtonSize, type ButtonVariant } from './Button.svelte';
 
 	let {

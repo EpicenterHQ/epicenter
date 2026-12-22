@@ -7,36 +7,52 @@
 -->
 <script lang="ts">
 	import { Button, Switch } from '@epicenter/ui';
-	import { toastOnError } from '#lib/feedback.ts';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { runMutation } from 'wellcrafted/query';
+	import { mutation, query, runMutation } from 'wellcrafted/query';
+
 	import { commands, type Settings } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
-	import { queryClient, settingsMutations, settingsQueries } from '#lib/queries.ts';
+	import { toastOnError } from '#lib/feedback.ts';
+	import { app, queryClient } from '#lib/queries.ts';
+
 	import SettingsRow from './SettingsRow.svelte';
 	import SettingsSection from './SettingsSection.svelte';
 
 	const dictation = getDictation();
-	const settings = createQuery(() => settingsQueries.read());
+	const settings = createQuery(() => query(app.settings.read));
 	const pasting = $derived(settings.data?.['output.paste'] === true);
 	/** Rust asks macOS whether a paste can land, and says so as a need. */
-	const blocked = $derived(dictation.needs().some((need) => need.need === 'accessibility'));
+	const blocked = $derived(
+		dictation.needs().some((need) => need.need === 'accessibility'),
+	);
 
 	async function save(change: Partial<Settings>) {
-		const saved = await runMutation(queryClient, settingsMutations.update, change);
-		if (saved.error) toastOnError(saved, 'Could not save the setting');
+		const { error: saveError } = await runMutation(
+			queryClient,
+			mutation(app.settings.update),
+			change,
+		);
+		toastOnError(saveError, 'Could not save the setting');
 	}
 </script>
 
-<SettingsSection title="When a recording is ready" level={3} description="The text is always copied to the clipboard.">
+<SettingsSection
+	title="When a recording is ready"
+	level={3}
+	description="Dictating from the app or a shortcut copies the text to the clipboard."
+>
 	<SettingsRow
 		label="Paste it where I am typing"
 		description="Presses the paste keys in the app in front."
 		for="to-cursor"
-		error={blocked ? 'macOS has not allowed Whispering to paste yet. Until it does, the text stays on the clipboard.' : undefined}
+		error={blocked
+			? 'macOS has not allowed Whispering to paste yet. Until it does, the text stays on the clipboard.'
+			: undefined}
 	>
 		{#if blocked}
-			<Button variant="outline" onclick={() => void commands.pasteAsk()}>Allow in System Settings</Button>
+			<Button variant="outline" onclick={() => void commands.pasteAsk()}
+				>Allow in System Settings</Button
+			>
 		{/if}
 		<Switch
 			id="to-cursor"
