@@ -18,12 +18,12 @@ turns into `{}`: read its message and leave it behind. A record, a
 transcript or a key can't either: name where to find it.
 
 ```ts
-import { defineErrors, extractErrorMessage, type InferErrors } from 'wellcrafted/error';
+import { defineErrors, messageOf, type InferErrors } from 'wellcrafted/error';
 import { Err, tryAsync } from 'wellcrafted/result';
 
 export const ImportError = defineErrors({
 	NotReadable: ({ path, cause }: { path: string; cause: unknown }) => ({
-		message: `Could not read ${path}: ${extractErrorMessage(cause)}`,
+		message: `Could not read ${path}: ${messageOf(cause)}`,
 		path,
 	}),
 });
