@@ -84,7 +84,7 @@ Do not use `as any` to hide a type problem or bypass the contract a type test sh
 | `(obj as any).privateMethod()` | Test through the public API |
 | `tables.get('bad' as any)` | Use a documented cast only to test runtime validation of invalid input |
 | `createMock() as any` | Create a properly typed mock or use a minimal type |
-| `(content as any).store.ensure(id)` | Test through the public API; apply the [boundary guidance](../SKILL.md#choose-useful-tests) before exposing internals |
+| `(content as any).store.ensure(id)` | Test through the public API; read [the testing skill](../SKILL.md) before exposing internals |
 
 ### Intentional runtime-invalid input
 
