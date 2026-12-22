@@ -1560,7 +1560,6 @@
 			color-mix(in oklab, var(--foreground) 6.3%, var(--background)),
 			color-mix(in oklab, var(--foreground) 15.7%, var(--background))
 		);
-		--field-edge: color-mix(in oklab, var(--foreground) 52%, var(--background));
 		background-color: var(--field-fill);
 		&::placeholder,
 		&[data-slot="select-trigger"][data-placeholder] {
@@ -1571,12 +1570,11 @@
 		}
 		&:where(:not([aria-invalid="true"], :focus-visible)) {
 			border-color: transparent;
-			box-shadow: inset 0 1px var(--field-edge);
+			box-shadow: none;
 		}
 	}
 	@media (hover: hover) {
 		[data-slot="select-trigger"]:enabled:hover {
-			--field-edge: var(--ring);
 			background-color: color-mix(
 				in oklab,
 				var(--foreground) 2%,
@@ -1595,9 +1593,7 @@
 				var(--foreground) 53%,
 				var(--background)
 			);
-			box-shadow:
-				inset 0 1px 1px light-dark(#0002, #0008),
-				inset 0 2px light-dark(#ddd, #373737);
+			box-shadow: none;
 			&:where(:hover:not(:disabled)) {
 				border-color: var(--ring);
 			}
@@ -1692,8 +1688,6 @@
 		var(--foreground) 7%,
 		var(--background)
 	);
-	box-shadow: inset 0 2px
-		color-mix(in oklab, var(--foreground) 27%, var(--background));
 
 	&[data-orientation="vertical"] {
 		border-radius: 1rem;
