@@ -35,7 +35,7 @@ to remember, check, or repair later.
 
 ## Examples that teach the judgment
 
-These examples apply dialectic's intent, vision, and realization
+These examples apply this judgment
 to product choices. The alternatives make particular differences visible; they
 are not a required menu or sequence of collapse levels.
 
