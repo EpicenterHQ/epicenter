@@ -21,19 +21,14 @@ const subDirs = [
 	// Build outputs
 	'.svelte-kit',
 	'.astro',
-	'.output',
-	'.vercel',
-	'.build',
 	'dist',
+	'build',
 	// Caches
 	'.wrangler',
-	'.mf',
 	// Tauri generated files (no-op for non-Tauri workspaces)
 	'src-tauri/gen',
 	// Dependencies (includes nested caches like node_modules/.vite)
 	'node_modules',
-	// Nuke-only: Rust compilation cache (several GB, takes minutes to rebuild)
-	...(isNuke ? ['src-tauri/target'] : []),
 ] as const;
 
 async function main() {
@@ -50,6 +45,7 @@ async function main() {
 
 	const dirsToRemove = [
 		'node_modules',
+		...(isNuke ? ['target'] : []),
 		...packageRoots.flatMap((root) =>
 			subDirs.map((subDir) => join(root, subDir)),
 		),
