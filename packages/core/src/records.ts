@@ -106,11 +106,9 @@ export function createHandle(home: string, key: string, def: DataDef) {
 	}
 
 	/**
-	 * The record `file` gives for `id`, or a Misfit with each problem and,
-	 * when the front matter can be read, the record for repair.
-	 * Each field is its value if it fits, else
-	 * absent. `path`, `id` and `body` come from the file, and no field can be
-	 * named as one of them.
+	 * The record `file` gives for `id`, or a Misfit naming each problem.
+	 * `path`, `id` and `body` come from the file, and no field can be named
+	 * as one of them.
 	 */
 	function recordFrom(
 		id: string,
@@ -131,12 +129,7 @@ export function createHandle(home: string, key: string, def: DataDef) {
 		}
 		const record: AnyRecord = { path, id, ...values, body: file.body };
 		return problems.length
-			? ActionError.Misfit({
-					path,
-					id,
-					problems,
-					...(file.readable ? { record } : {}),
-				})
+			? ActionError.Misfit({ path, id, problems })
 			: Ok(record);
 	}
 
@@ -228,10 +221,8 @@ export function createHandle(home: string, key: string, def: DataDef) {
 			id,
 			readMarkdown(after),
 		);
-		// Nothing is written: say what the change would still leave wrong, and
-		// carry no record, since none was written.
-		if (nextError !== null)
-			return ActionError.Misfit({ path, id, problems: nextError.problems });
+		// Nothing is written: say what the change would still leave wrong.
+		if (nextError !== null) return Err(nextError);
 		return Ok({ value: next, text: after });
 	}
 

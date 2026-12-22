@@ -42,6 +42,11 @@ tagged `@epicenter/core@<version>` at the commit it was packed from.
 - If you tried the unreleased `view`, `views()`, `View` or `ViewInput`,
   use an app or HTML preview instead. Replace Markdown links containing
   `?view=`. They return 410 to avoid exposing notes the old renderer omitted.
+- A `Misfit` no longer carries `record`. Read the file at its `path`, or
+  `patch` the field a problem names.
+- serve's line for each action call holds the whole error under `error`,
+  where it held the name under `error` and the text under `message`. Update
+  anything that parses that line, and keep private data off your errors.
 
 **Added**
 

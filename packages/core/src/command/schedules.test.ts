@@ -279,9 +279,8 @@ test('a scheduled action error is on the runner line with its message and serve 
 	expect(await service.child.exited).toBe(0);
 	const stderr = await service.stderr;
 	expect(stderr).toContain('"action":"daily","durationMs":');
-	expect(stderr).toContain(
-		'"error":"Threw","message":"fixture action failure"',
-	);
+	expect(stderr).toContain('"name":"Threw"');
+	expect(stderr).toContain('"message":"fixture action failure"');
 });
 
 test('a run that throws after load answers and logs Threw over HTTP, MCP and a schedule', async () => {
@@ -340,7 +339,7 @@ test('a run that throws after load answers and logs Threw over HTTP, MCP and a s
 		expect(record.data).toMatchObject({
 			app: 'flights',
 			action: 'daily',
-			error: 'Threw',
+			error: { name: 'Threw', message: 'fixture action failure' },
 		});
 		expect(JSON.stringify(record)).toContain('fixture action failure');
 	}

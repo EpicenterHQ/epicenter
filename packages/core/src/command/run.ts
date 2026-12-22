@@ -10,8 +10,8 @@
  * whether a call began. Every call ends in one answer.
  *
  * When a call ends, serve logs one record with the app, the action, how
- * long it took, and the error's name and message if it failed. It never
- * holds the input or the result, which can hold personal data.
+ * long it took, and the error whole if it failed. It never holds the input
+ * or the result, which can hold personal data, so an error carries neither.
  */
 
 import { Value } from 'typebox/value';
@@ -61,8 +61,7 @@ export async function callAction(
 		app,
 		action,
 		durationMs: Math.round(performance.now() - started),
-		error: answer.error?.name ?? null,
-		message: answer.error?.message ?? null,
+		error: answer.error,
 	});
 	return answer;
 
