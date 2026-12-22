@@ -7,6 +7,7 @@ export { Pane as ResizablePane } from 'paneforge';
 export { default as Avatar } from './Avatar.svelte';
 export { default as Badge } from './Badge.svelte';
 export { default as Bar } from './Bar.svelte';
+export { activeElement, documentVisible } from './browser.svelte.js';
 export {
 	type ButtonProps,
 	type ButtonSize,

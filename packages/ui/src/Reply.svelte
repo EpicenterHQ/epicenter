@@ -21,6 +21,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 
 	import Badge from './Badge.svelte';
+	import { activeElement } from './browser.svelte.js';
 	import Button from './Button.svelte';
 	import { formatShortcut } from './keyboard.js';
 	import { useKeyboard } from './keyboard.svelte.js';
@@ -62,7 +63,7 @@
 		placeholder?: string;
 		/** Send's words, such as "Stop & send" while a recording runs. Pass null for actions without submission. */
 		sendLabel?: string | null;
-		/** An additional key the caller handles, such as `Space` for recording. Shown instead of the platform's modifier+Enter hint. */
+		/** An additional key the caller handles, such as `Space` for recording. Shown instead of the default Enter / modifier+Enter hint. */
 		sendShortcut?: string;
 		/** Whether Send works, when something other than the words decides it, such as a recording or files. */
 		sendable?: boolean;
@@ -92,6 +93,19 @@
 	);
 
 	let primary = $state<HTMLElement | null>(null);
+
+	// Read browser focus from its owner so the primary button advertises only the key that works right now.
+	const buttonShortcut = $derived.by(() => {
+		const active = activeElement.current;
+		const inEditor = !!ref && active === ref && !readonly;
+		if (sendShortcut === undefined) {
+			const enterSubmits =
+				(inEditor && desktopTyping.current) ||
+				(!!primary && active === primary);
+			return enterSubmits ? 'Enter' : 'mod+enter';
+		}
+		return inEditor ? 'mod+enter' : sendShortcut;
+	});
 
 	/** Restore focus after a tool disappears, without scrolling the conversation. */
 	export function focusPrimary() {
@@ -187,10 +201,10 @@
 					event.altKey
 				)
 					return;
-				// Read-only words, such as while a recording runs, send only on purpose: ⌘Enter or Ctrl+Enter.
+				// Bare Enter submits only a desktop text/file send, never a read-only box or an alternate action like Record.
 				if (
 					!(event.metaKey || event.ctrlKey) &&
-					(!desktopTyping.current || readonly)
+					(!desktopTyping.current || readonly || sendShortcut !== undefined)
 				)
 					return;
 				event.preventDefault();
@@ -218,9 +232,7 @@
 							`${sendLabel} (${sendShortcut ? `${sendShortcut}, ` : ''}${desktopTyping.current && !readonly ? 'Enter in the box, ' : ''}${sendKey})`}
 					>
 						{pending ?? sendLabel}
-						{#if pending === undefined}<Shortcut
-								keys={sendShortcut ?? 'mod+enter'}
-							/>{/if}
+						{#if pending === undefined}<Shortcut keys={buttonShortcut} />{/if}
 					</Button>
 				{/if}
 			</div>

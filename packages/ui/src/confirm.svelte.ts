@@ -20,6 +20,8 @@ export type Confirmation = {
 type Asking = Confirmation & { answer: (yes: boolean) => void };
 
 let asking = $state.raw<Asking | undefined>();
+// The last question stays available while the dialog fades out after it is answered.
+let shown = $state.raw<Confirmation | undefined>();
 let mounted = 0;
 
 /** What the mounted `ConfirmDialog` reads and answers. */
@@ -27,6 +29,10 @@ export const confirmation = {
 	/** The question being asked, or none. */
 	get current() {
 		return asking;
+	},
+	/** The most recent question, kept while the dialog closes. */
+	get shown() {
+		return shown;
 	},
 	/** `ConfirmDialog` counts itself while it is mounted; the returned function uncounts it. */
 	mount() {
@@ -56,6 +62,7 @@ export function confirm(question: Confirmation): Promise<boolean> {
 				resolve(yes);
 			},
 		};
+		shown = question;
 		asking = current;
 	});
 }
