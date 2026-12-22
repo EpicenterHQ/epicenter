@@ -10,12 +10,9 @@
 		"./bindings": "./guest-js/bindings.gen.ts"
 	},
 	"scripts": {
-		"typecheck": "tsc --noEmit"
+		"typecheck": "bun check --no-script"
 	},
 	"dependencies": {
 		"@tauri-apps/api": "catalog:"
-	},
-	"devDependencies": {
-		"typescript": "catalog:"
 	}
 }

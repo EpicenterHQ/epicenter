@@ -58,18 +58,12 @@
       "dependencies": {
         "@tauri-apps/api": "catalog:",
       },
-      "devDependencies": {
-        "typescript": "catalog:",
-      },
     },
     "apps/whispering/packages/transcription": {
       "name": "@epicenter/transcription",
       "version": "0.0.1",
       "dependencies": {
         "@tauri-apps/api": "catalog:",
-      },
-      "devDependencies": {
-        "typescript": "catalog:",
       },
     },
     "packages/core": {
