@@ -1,152 +1,47 @@
 ---
 name: rethink
-description: "Reconsider the design from first principles. Use for greenfield alternatives, accumulated exceptions, radical redesigns, or asymmetric wins where changing a requirement or dropping a behavior could remove disproportionate complexity."
+description: "Start over and decide what's worth keeping. Use when rethinking a design, rebuilding something from scratch, starting with a clean slate or greenfield, or applying the Marie Kondo method; when accumulated fixes and exceptions suggest the shape itself is wrong; or when simplifying, refactoring or collapsing anything."
 ---
 
 # Rethink
 
-When we’ve accumulated fixes, exceptions, or individually reasonable
-decisions, zoom out. Bring together what they’ve taught us and imagine the
-whole afresh. Given what we’re trying to make possible, what would we make
-if we were starting today?
+Rethink starts over. Ask what the work is for, imagine what we'd make today
+if nothing existed yet, and decide what's worth keeping from what does.
 
-Look for the most tasteful way to recompose the work around that purpose,
-with the freedom to change the question we’ve been answering. Judge the
-result by what it makes possible and what it asks us to give up.
+Work out the intent first, as if nothing existed, so the current version can't
+suggest the answer. Say it plainly and let the user correct it until it's
+right. Then find the shape: the few large pieces and how they fit, still
+assuming none of today's features, behaviors, rules or names. Keep designing
+from scratch as you work down into the details. The old version is evidence
+you can consult, but it doesn't make design decisions. Each piece earns its
+place by being worth what it costs to understand. A little repetition can cost
+less than a shared piece everyone has to learn. When something keeps going
+wrong, go back up. The trouble may be the shape, or the intent.
 
-If the purpose or direction is still unsettled, or a choice would change
-what someone can do, work it out with the user through
-[dialectic](../dialectic/SKILL.md). When the user has settled and
-authorized the outcome, use this reasoning to make the choices it leaves
-open. Investigate further when uncertainty could change the decision.
-A local correction can still be the best result.
+Ask what has to survive a change. Often nothing does. Don't keep a handle
+alive while its setting changes; restart with the new setting. Don't build a
+window that switches folders and cleans up after each switch; open a new
+window. Don't update every component that depends on a setting the whole page
+is built on, like the signed-in account; reload the page. Don't migrate a
+SQLite file that only holds a cache; delete it and sync again. Ending one life
+and starting another can delete everything that kept the old one alive. Just
+make sure nothing the person cares about dies with it.
 
-## Understand the particulars
+Ask which promise you could stop making. If the person can do something
+themselves, the software may not have to do it for them. A full data reset is
+simpler when they clear each device than when the app tracks every device to
+clear it. If they have a coding agent, you may not need migration code: keep
+the data plain and easy to repair, and let their agent migrate it. Say plainly
+what that asks of them.
 
-Gather what the fixes, exceptions, and decisions have taught us, along
-with the corrections and observations that prompted this rethink.
-Identify what each one establishes. Some show what people need or value;
-others reveal problems the current approach creates. Identify the
-assumptions behind those problems. Distinguish observed facts,
-preferences, and your explanation of them; a proposed explanation may
-itself need revision.
+## Rebuild beside the original
 
-Read the current work and its actual uses. For software, follow the
-callers; for a principle, examine the situations it should guide.
-Separate what people are trying to do from how the current work lets
-them do it. Find out who relies on the current behavior and what would
-happen if it changed. A revealing workaround can expose a problem even
-before the same problem recurs.
+Rethinking doesn't authorize rebuilding; propose first, and rebuild when the
+user says to.
 
-## Imagine the whole afresh
-
-Develop your own conception of what we would make today to serve the
-purpose. Zoom out beyond the part we've been trying to fix and consider
-how the surrounding system could do the work differently. Imagine it in
-use. Use taste to judge how the parts fit together and what someone using
-the whole would have to understand or do. Ask what can be reused or
-recomposed, and which distinctions still matter. Look for an organizing
-principle from which the parts follow.
-
-When an existing feature list would crowd the picture, set it aside. Start
-from one thing the person should be able to do and show the simplest design
-that does it from start to finish. Bring back one capability at a time when
-a concrete use case shows what's missing. When an earlier choice starts
-shaping the design, say where it came from and walk the same example
-through with the choice kept and reversed.
-
-Often a change only needs to take effect when something starts. For
-example, changing a setting may not require editing a running handle.
-Restarting the app or refreshing the page can reuse its startup process
-to create the handle with the new setting, removing the need for live
-reconfiguration. Weigh the interruption and any lost work against the
-complexity of keeping the handle alive while its settings change.
-
-Existing names, rules, boundaries, and guarantees are evidence about earlier
-choices; they need not determine the new shape. A rule whose reason has
-disappeared may be unnecessary; giving up a guarantee someone still relies
-on is a tradeoff to make explicit.
-
-For systems and APIs, set existing applications aside. Ask what primitives
-we would choose if we were building from scratch and how they would compose.
-When two things overlap, ask whether they can be built from the same pieces.
-
-For web features, read [what the browser can already do](references/web-standards.md)
-before choosing which capabilities belong in the product.
-
-Use [radical options](references/radical-options.md) when the current framing
-makes alternatives hard to see.
-
-Use the [concept inventory](../code-collapse/references/concept-inventory.md)
-to develop a simpler design for a complicated system and show which code
-it makes unnecessary.
-
-Keep what we're trying to accomplish separate from how we propose to do it.
-Explicit requirements still apply. If a promising design suggests changing
-one, propose that change and explain its consequences. Check limits you're
-unsure about. Note what switching designs would cost, and explore the new
-design before deciding whether to make that switch.
-
-## What could we refuse?
-
-Removing features, steps, or state is a consequence, not the goal. If the
-proposed direction changes what the product is for, say so plainly.
-
-Look for asymmetric wins. Could giving up 10 to 20 percent of the features
-remove 80 to 90 percent of the complexity? Look for one small promise that
-drags a lot of code along with it: a fast path, an old format, a rare mode,
-a compatibility alias, a fallback parser, exact reproduction. Write down
-what people lose and the deletion prize, the code that goes away with it.
-Then check that the product still does what it is for. A second way of
-doing something looks cheap to add, but it has to be kept working forever.
-
-Be careful with a promise that touches data already stored or an API other
-people call. Dropping a reader for old data on disk, or a published export,
-loses something people can't get back. Read
-[durable contracts](../code-collapse/references/durable-contracts.md) first.
-
-Choose the smallest loss that removes the second way, not simply the
-biggest deletion.
-
-For example, letting browser apps sign in with Google's one-tap costs a
-second of speed, but it forces a separate sign-in path, helpers, an error
-state, and two sets of docs and tests. Refusing it makes Google sign-in a
-few seconds slower and leaves one path for every provider.
-
-When the subject is how a product behaves (its workflows, settings, modes,
-fidelity, or scope), read [product behavior](references/product-behavior.md).
-[Deletion prizes](references/deletion-prizes.md) shows the bargain when a
-person takes on an explicit obligation in exchange.
-
-## Return to the particulars
-
-Take the newly imagined whole back to the cases, corrections, and decisions
-that prompted it. Show what it makes possible in those situations and which
-old problems no longer arise. Try an awkward or materially different case.
-Where the design fails, reconsider the design or the judgment about that
-case rather than automatically appending another exception.
-
-Show enough of the proposal to test it: a revised principle applied to
-realistic situations, an argument, caller code, an interaction, or a data
-flow. For software, follow important information through creation, change,
-persistence, failure, and cleanup where those affect the design. An
-attractive entrypoint alone may conceal the decisions that matter.
-
-Compare the new whole with the current one. Explain what becomes easier to
-understand or do, what work disappears or moves elsewhere, and what
-complexity, risk, or loss is introduced. Say who would give up what.
-Distinguish a deliberate tradeoff from a problem we haven't solved.
-Follow a user's correction through related decisions and test the revised
-design again.
-
-A better design may reveal a distinction worth keeping. It may improve the
-explanation while leaving the implementation intact. Keep the current
-design when it best serves the purpose; fewer rules or less code are useful
-consequences when the reasoning supports them. Keeping a capability is a
-good outcome when it is worth what it costs.
-
-Agreement on a direction does not by itself authorize implementation. Use
-[code-collapse](../code-collapse/SKILL.md) to carry an authorized change
-through the code, starting with its "Carry it through" section. Use
-disposable data for app experiments.
-
+Don't edit the old version into the new one. Make the new one next to it,
+either `writing-new` beside `writing` or `apps/whispering-old` moved aside so
+the new one can take the name, and build it from empty. Keep the old one open
+as evidence while you work. When the new one does what it's for, check the old
+one for anything worth keeping that never came back. Then delete it and give
+the new one its name.
