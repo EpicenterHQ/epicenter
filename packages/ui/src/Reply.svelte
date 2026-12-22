@@ -62,7 +62,7 @@
 		placeholder?: string;
 		/** Send's words, such as "Stop & send" while a recording runs. Pass null for actions without submission. */
 		sendLabel?: string | null;
-		/** An additional key the caller handles, such as `Space` for recording. Shown instead of the platform's modifier+Enter hint. */
+		/** An additional key the caller handles, such as `Space` for recording. Shown instead of the default Enter / modifier+Enter hint. */
 		sendShortcut?: string;
 		/** Whether Send works, when something other than the words decides it, such as a recording or files. */
 		sendable?: boolean;
@@ -219,7 +219,8 @@
 					>
 						{pending ?? sendLabel}
 						{#if pending === undefined}<Shortcut
-								keys={sendShortcut ?? 'mod+enter'}
+								keys={sendShortcut ??
+									(desktopTyping.current && !readonly ? 'Enter' : 'mod+enter')}
 							/>{/if}
 					</Button>
 				{/if}
