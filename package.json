@@ -1,24 +1,26 @@
 {
 	"name": "epicenter",
-	"type": "module",
 	"private": true,
 	"description": "Build and run personal apps in TypeScript on your own computer.",
 	"keywords": [
-		"personal-software",
-		"typescript",
 		"bun",
-		"mcp",
 		"markdown",
+		"mcp",
 		"open-source",
-		"self-hosted"
+		"personal-software",
+		"self-hosted",
+		"typescript"
 	],
+	"homepage": "https://epicenter.so",
+	"license": "AGPL-3.0-or-later",
+	"author": "",
 	"repository": {
 		"type": "git",
 		"url": "https://github.com/EpicenterHQ/epicenter.git"
 	},
-	"homepage": "https://epicenter.so",
-	"license": "AGPL-3.0-or-later",
-	"author": "",
+	"bin": {
+		"epicenter": "./packages/core/src/command/bin.ts"
+	},
 	"workspaces": {
 		"packages": [
 			"apps/*",
@@ -42,7 +44,6 @@
 			"@tanstack/svelte-query": "^6.4.7",
 			"nanoid": "^6.0.2",
 			"wellcrafted": "^0.48.2",
-			"@biomejs/biome": "^2.6.10",
 			"wrangler": "^4.171.0",
 			"typebox": "^1.4.8",
 			"@tailwindcss/vite": "^4.3.5",
@@ -52,30 +53,15 @@
 			"@modelcontextprotocol/sdk": "^1.32.2"
 		}
 	},
-	"packageManager": "bun@1.5.0",
-	"overrides": {
-		"@protobufjs/utf8": "^1.1.2",
-		"esbuild": "^0.28.2",
-		"fast-uri": "^3.1.9",
-		"postcss": "^8.5.34",
-		"protobufjs": "^7.6.6",
-		"qs": "^6.17.1",
-		"uuid": "^11.1.1",
-		"vite": "^8.4.1",
-		"ws": "^8.23.1",
-		"yaml": "^2.9.1"
-	},
-	"bin": {
-		"epicenter": "./packages/core/src/command/bin.ts"
-	},
+	"type": "module",
 	"scripts": {
 		"epicenter": "bun --no-install packages/core/src/command/bin.ts",
 		"build": "bun run --filter '*' build",
 		"check": "bun run scripts/check.ts",
 		"dev:landing": "bun run --cwd apps/landing dev",
 		"dev:whispering:desktop": "bun run --cwd apps/whispering dev:desktop",
-		"format": "biome check --write --linter-enabled=false",
-		"lint": "biome lint --write",
+		"format": "bun fmt --no-script",
+		"lint:fix": "bun lint --no-script --fix",
 		"typecheck": "bun run scripts/typecheck.ts",
 		"test": "bun run scripts/test.ts",
 		"test:rust": "mkdir -p apps/whispering/build && cargo test --workspace",
@@ -88,10 +74,22 @@
 		"audit:cloudflare:remote": "infisical run --env=prod --path=/ops --projectId=d5ce3d3d-7db2-4a7f-bf98-fb9d0fdb7b89 -- bun run scripts/cf-audit.ts"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "catalog:",
 		"@types/bun": "catalog:",
 		"knip": "6.51.1",
 		"typescript": "catalog:",
 		"wrangler": "catalog:"
-	}
+	},
+	"overrides": {
+		"@protobufjs/utf8": "^1.1.2",
+		"esbuild": "^0.28.2",
+		"fast-uri": "^3.1.9",
+		"postcss": "^8.5.34",
+		"protobufjs": "^7.6.6",
+		"qs": "^6.17.1",
+		"uuid": "^11.1.1",
+		"vite": "^8.4.1",
+		"ws": "^8.23.1",
+		"yaml": "^2.9.1"
+	},
+	"packageManager": "bun@1.5.0"
 }

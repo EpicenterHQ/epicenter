@@ -26,7 +26,10 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile --ignore-scripts
       - name: Format
-        run: bun run format
+        run: |
+          bun run format
+          bun run format
+          bun fmt --no-script --check
       - name: Apply fixes
         uses: autofix-ci/action@v1
         with:

@@ -1,31 +1,4 @@
 {
-	// https://biomejs.dev/internals/language-support/
-	"[json]": {
-		"editor.defaultFormatter": "biomejs.biome"
-	},
-	"[jsonc]": {
-		"editor.defaultFormatter": "biomejs.biome"
-	},
-	"[css]": {
-		"editor.defaultFormatter": "biomejs.biome"
-	},
-	"[javascript]": {
-		"editor.defaultFormatter": "biomejs.biome"
-	},
-	"[typescript]": {
-		"editor.defaultFormatter": "biomejs.biome"
-	},
-	"[astro]": {
-		"editor.defaultFormatter": "biomejs.biome",
-		"editor.formatOnSave": true
-	},
-	"[html]": {
-		"editor.defaultFormatter": "biomejs.biome",
-		"editor.formatOnSave": true
-	},
-	"editor.codeActionsOnSave": {
-		"source.organizeImports.biome": "always"
-	},
 	// Repair relative Markdown links when a note is renamed or moved in the Explorer.
 	// Same convention as javascript/typescript updateImportsOnFileMove.
 	"markdown.updateLinksOnFileMove.enabled": "always"
