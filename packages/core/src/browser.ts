@@ -35,7 +35,13 @@
  * named `then` cannot be reached this way.
  */
 import { extractErrorMessage } from 'wellcrafted/error';
-import { Err, type Ok, type Result, trySync } from 'wellcrafted/result';
+import {
+	Err,
+	type Result,
+	trySync,
+	type UnwrapErr,
+	type UnwrapOk,
+} from 'wellcrafted/result';
 import type { ActionUpdate, CallOptions, InputArgs } from './action.js';
 import {
 	ActionError,
@@ -66,22 +72,14 @@ export type ActionInput<A> = A extends (input: infer In) => unknown
 	: never;
 
 type ReturnedBy<A> = A extends (input: never) => infer Out
-	? Awaited<Out>
+	? Extract<Awaited<Out>, Result<unknown, unknown>>
 	: never;
 
-/** What action `A` returns to a page: what its `run` returned. */
-export type ActionOutput<A> = Extract<
-	Exclude<ReturnedBy<A>, Err<never>>,
-	Ok<unknown>
->['data'];
+/** What a successful call returns to the page. */
+export type ActionOutput<A> = UnwrapOk<ReturnedBy<A>>;
 
-type ReturnedError<A> = Exclude<
-	Extract<ReturnedBy<A>, Err<unknown>>['error'],
-	null
->;
-
-/** What a call of action `A` fails with: its own errors and the platform's. */
-type Failure<A> = ReturnedError<A> | NotStarted | Threw | Unreachable;
+/** The action's own errors and those that can occur when calling it through serve. */
+type Failure<A> = UnwrapErr<ReturnedBy<A>> | NotStarted | Threw | Unreachable;
 
 /** An action's input argument, which may be left out when every key is optional. */
 export type InputArg<A> = InputArgs<ActionInput<A>>;

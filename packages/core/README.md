@@ -592,7 +592,10 @@ const add = createMutation(() => mutation(tasks.add));
 ```
 
 A direct call such as `await tasks.add({ title: 'Book flights' })` returns a
-typed Result. The helpers send an `Err` to TanStack's error channel.
+typed Result and skips cache invalidation. TanStack can refetch a query
+automatically, so use `query` only for operations that are safe to repeat.
+Run writes through `mutation` even when they return the updated record.
+Both helpers send an `Err` to TanStack's error channel.
 `tasks.list.key` is the prefix for invalidation. The full query key includes
 the input, here `['tasks', 'list', [{}]]`. When the last observer leaves a
 pending query, TanStack cancels the request.
@@ -963,8 +966,8 @@ design taught each one must keep:
   query or mutation where it uses one.** The client already holds both
   names, since it posts to them, so a UI never lists its actions again to
   get a cache key, and Go to Definition from `writing.add` lands on the
-  action. Whether a call is observed or run belongs to the UI: an action
-  that writes a cache can still be read as a query. Use `query(action, input)`
+  action. A read that fills a local cache is safe to refetch if repeating
+  it has no other effect. Use `query(action, input)`
   and `mutation(action)` in place of `action.query(input)` and
   `action.mutation`. Both are Wellcrafted's helpers for any function that
   carries its key, so a page writes an action and its own keyed functions
