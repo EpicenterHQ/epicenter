@@ -59,7 +59,7 @@ dropped), and what the user will recognize as right beyond a passing test run.
 
 For implementation handoffs, direct the recipient to implement and verify the
 accepted outcome through completion, with
-[independent-review](../independent-review/SKILL.md) checkpoints suited to the
+[independent review](../delegate/SKILL.md) checkpoints suited to the
 work. Preserve agreed checkpoints and choose useful ones from the task context;
 where the evidence is still missing, have the recipient choose and revise their
 placement as implementation develops. Place reviews where findings can change
