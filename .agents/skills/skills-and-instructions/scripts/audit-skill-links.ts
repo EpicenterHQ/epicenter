@@ -9,11 +9,7 @@
  * `../other-skill/SKILL.md` cross-link, and every heading anchor in a skill can
  * rot silently through a rename, and only a reader clicking it finds out.
  *
- * The shell one-liners in `references/composition-audit.md` cover part of this,
- * but only links written *from* a `SKILL.md` to a `references/*.md` file. Links
- * inside reference files, links to `scripts/`, links to `assets/`, and anchors
- * are all outside their reach. This walks every Markdown file under the skill
- * tree instead.
+ * This walks every Markdown file under the skill tree.
  *
  * Resolution rules, chosen so the checker stays false-positive free:
  *   - Fenced code blocks and inline code spans are stripped first. Skills carry
