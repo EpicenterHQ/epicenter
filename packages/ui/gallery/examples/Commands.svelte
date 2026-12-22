@@ -1,6 +1,16 @@
 <script lang="ts">
-	import { Button, KeyboardGuide, Palette, Shortcut, Spinner } from '@epicenter/ui';
-	const destinations = ['Launch notes', 'Transcript review', 'Interview outline'].map((title) => ({
+	import {
+		Button,
+		KeyboardGuide,
+		Palette,
+		Shortcut,
+		Spinner,
+	} from '@epicenter/ui';
+	const destinations = [
+		'Launch notes',
+		'Transcript review',
+		'Interview outline',
+	].map((title) => ({
 		title,
 		id: title,
 		searchText: title,
@@ -13,8 +23,14 @@
 
 <div class="grid gap-4">
 	<div class="flex flex-wrap items-center gap-2">
-		<Button variant="outline" shortcut="mod+k" onclick={() => (open = true)}>Quick Open</Button>
-		<Button variant="ghost" shortcut="g h" onclick={() => (selected = 'Launch notes')}>
+		<Button variant="outline" shortcut="mod+k" onclick={() => (open = true)}
+			>Quick Open</Button
+		>
+		<Button
+			variant="ghost"
+			shortcut="g h"
+			onclick={() => (selected = 'Launch notes')}
+		>
 			Go home
 		</Button>
 	</div>
@@ -23,7 +39,9 @@
 <p class="type-meta mt-4">
 	Press <Shortcut keys="g" /> then <Shortcut keys="h" /> to return to Launch notes.
 </p>
-<KeyboardGuide>{#snippet children(prefix)}{prefix} then H to go home{/snippet}</KeyboardGuide>
+<KeyboardGuide
+	>{#snippet children(prefix)}{prefix} then H to go home{/snippet}</KeyboardGuide
+>
 <Palette
 	label="Quick Open"
 	bind:open

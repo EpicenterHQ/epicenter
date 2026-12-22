@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+
 import { afterConfirmation } from './home-draft.ts';
 
 const original = { home: 'https://home.example', revision: '1', text: 'A' };

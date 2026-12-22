@@ -9,6 +9,7 @@
  */
 
 import { flushSync } from 'svelte';
+
 import { activate, type Command } from './commands.js';
 import { defaultKeyboard } from './keyboard.js';
 import {

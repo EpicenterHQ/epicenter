@@ -16,12 +16,14 @@
 -->
 <script lang="ts">
 	import { Button, Textarea } from '@epicenter/ui';
-	import { toastOnError } from '#lib/feedback.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { onDestroy, type Snippet } from 'svelte';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
+
 	import type { TextFile } from '#lib/bindings.gen.ts';
+	import { toastOnError } from '#lib/feedback.ts';
 	import { app, queryClient } from '#lib/queries.ts';
+
 	import SettingsSection from '../settings/SettingsSection.svelte';
 
 	let {
@@ -62,8 +64,13 @@
 		written = writing;
 		const { error: saveError } =
 			writing.trim() === fallback.trim()
-				? await runMutation(queryClient, mutation(app.textFiles.remove), { path })
-				: await runMutation(queryClient, mutation(app.textFiles.write), { path, text: writing });
+				? await runMutation(queryClient, mutation(app.textFiles.remove), {
+						path,
+					})
+				: await runMutation(queryClient, mutation(app.textFiles.write), {
+						path,
+						text: writing,
+					});
 		if (saveError === null) return;
 		// The next pause or leaving the box tries again.
 		if (written === writing) written = undefined;
@@ -80,8 +87,13 @@
 
 	async function reset() {
 		clearTimeout(pending);
-		const { error: resetError } = await runMutation(queryClient, mutation(app.textFiles.remove), { path });
-		if (resetError !== null) return toastOnError(resetError, `Could not reset ${path}`);
+		const { error: resetError } = await runMutation(
+			queryClient,
+			mutation(app.textFiles.remove),
+			{ path },
+		);
+		if (resetError !== null)
+			return toastOnError(resetError, `Could not reset ${path}`);
 		draft = written = undefined;
 	}
 </script>
@@ -103,7 +115,9 @@
 			onblur={save}
 		/>
 		{#if fallback && text.trim() !== fallback.trim()}
-			<Button variant="ghost" class="self-start" onclick={reset}>Reset to built-in</Button>
+			<Button variant="ghost" class="self-start" onclick={reset}
+				>Reset to built-in</Button
+			>
 		{/if}
 	</div>
 </SettingsSection>

@@ -9,8 +9,9 @@
 -->
 <script lang="ts">
 	import { AlertDialog } from 'bits-ui';
+
 	import Button from './Button.svelte';
-	import { confirmation, type Confirmation } from './confirm.svelte.js';
+	import { type Confirmation, confirmation } from './confirm.svelte.js';
 	import { createKeyboardOverlay } from './keyboard.svelte.js';
 
 	let yes = $state<HTMLElement | null>(null);
@@ -33,11 +34,11 @@
 	<AlertDialog.Portal>
 		<AlertDialog.Overlay
 			data-slot="alert-dialog-overlay"
-			class="data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 fixed inset-0 z-50 bg-black/10 supports-backdrop-filter:backdrop-blur-xs duration-100"
+			class="data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 fixed inset-0 z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs"
 		/>
 		<AlertDialog.Content
 			data-slot="alert-dialog-content"
-			class="data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 bg-popover text-popover-foreground ring-foreground/10 fixed top-1/2 left-1/2 z-50 grid w-[calc(100vw-2rem)] max-w-xs sm:max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto -translate-x-1/2 -translate-y-1/2 gap-6 rounded-xl p-6 ring-1 outline-none duration-100"
+			class="data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 bg-popover text-popover-foreground ring-foreground/10 fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-xs -translate-x-1/2 -translate-y-1/2 gap-6 overflow-y-auto rounded-xl p-6 ring-1 duration-100 outline-none sm:max-w-lg"
 			onOpenAutoFocus={(event) => {
 				// bits-ui would focus the dialog itself, where Enter does nothing. The button is in the page a tick later.
 				event.preventDefault();
@@ -45,20 +46,38 @@
 			}}
 		>
 			<div class="grid gap-1.5 text-center sm:text-left">
-				<AlertDialog.Title data-slot="alert-dialog-title" class="text-lg font-medium">{shown?.title}</AlertDialog.Title>
+				<AlertDialog.Title
+					data-slot="alert-dialog-title"
+					class="text-lg font-medium">{shown?.title}</AlertDialog.Title
+				>
 				{#if shown?.description}
-					<AlertDialog.Description data-slot="alert-dialog-description" class="text-sm text-balance text-muted-foreground md:text-pretty">{shown.description}</AlertDialog.Description>
+					<AlertDialog.Description
+						data-slot="alert-dialog-description"
+						class="text-muted-foreground text-sm text-balance md:text-pretty"
+						>{shown.description}</AlertDialog.Description
+					>
 				{/if}
 			</div>
-			<div class="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
+			<div
+				class="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end"
+			>
 				<AlertDialog.Cancel>
 					{#snippet child({ props })}
-						<Button {...props} variant="outline" onclick={() => confirmation.current?.answer(false)}>Cancel</Button>
+						<Button
+							{...props}
+							variant="outline"
+							onclick={() => confirmation.current?.answer(false)}>Cancel</Button
+						>
 					{/snippet}
 				</AlertDialog.Cancel>
 				<AlertDialog.Action>
 					{#snippet child({ props })}
-						<Button {...props} bind:ref={yes} variant="destructive" onclick={() => confirmation.current?.answer(true)}>
+						<Button
+							{...props}
+							bind:ref={yes}
+							variant="destructive"
+							onclick={() => confirmation.current?.answer(true)}
+						>
 							{shown?.confirm}
 						</Button>
 					{/snippet}

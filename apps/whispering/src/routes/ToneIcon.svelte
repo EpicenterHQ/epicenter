@@ -12,10 +12,11 @@
 	recording.
 -->
 <script lang="ts">
-	import { Spinner, cn } from '@epicenter/ui';
+	import { cn, Spinner } from '@epicenter/ui';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
+
 	import type { Shown } from '#lib/result.ts';
 
 	let {
@@ -28,23 +29,44 @@
 {#if tone === 'busy'}
 	<Spinner class={className} />
 {:else if tone === 'good'}
-	<CheckIcon class={cn('shrink-0 text-success', className)} />
+	<CheckIcon class={cn('text-success shrink-0', className)} />
 {:else if outline}
 	{@const Icon = tone === 'warn' ? TriangleAlertIcon : CircleAlertIcon}
-	<Icon aria-hidden="true" class={cn('shrink-0', tone === 'warn' ? 'text-warning' : 'text-destructive', className)} />
+	<Icon
+		aria-hidden="true"
+		class={cn(
+			'shrink-0',
+			tone === 'warn' ? 'text-warning' : 'text-destructive',
+			className,
+		)}
+	/>
 {:else}
 	<svg
 		viewBox="0 0 16 16"
 		aria-hidden="true"
-		class={cn('shrink-0', tone === 'warn' ? 'text-warning' : 'text-destructive', className)}
+		class={cn(
+			'shrink-0',
+			tone === 'warn' ? 'text-warning' : 'text-destructive',
+			className,
+		)}
 	>
 		{#if tone === 'warn'}
-			<path d="M6.6 1.6a1.6 1.6 0 0 1 2.8 0l6.1 10.9A1.6 1.6 0 0 1 14.1 15H1.9a1.6 1.6 0 0 1-1.4-2.5z" fill="currentColor" />
+			<path
+				d="M6.6 1.6a1.6 1.6 0 0 1 2.8 0l6.1 10.9A1.6 1.6 0 0 1 14.1 15H1.9a1.6 1.6 0 0 1-1.4-2.5z"
+				fill="currentColor"
+			/>
 			<rect x="7.1" y="5" width="1.8" height="5" rx=".9" fill="var(--card)" />
 			<circle cx="8" cy="12.2" r="1.05" fill="var(--card)" />
 		{:else}
 			<circle cx="8" cy="8" r="8" fill="currentColor" />
-			<rect x="7.1" y="3.6" width="1.8" height="5.6" rx=".9" fill="var(--card)" />
+			<rect
+				x="7.1"
+				y="3.6"
+				width="1.8"
+				height="5.6"
+				rx=".9"
+				fill="var(--card)"
+			/>
 			<circle cx="8" cy="11.6" r="1.05" fill="var(--card)" />
 		{/if}
 	</svg>

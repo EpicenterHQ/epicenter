@@ -6,14 +6,16 @@
 	opens in the file manager.
 -->
 <script lang="ts">
-	import { Button, SimpleSelect, confirm } from '@epicenter/ui';
-	import { toastOnError } from '#lib/feedback.ts';
-	import { createQuery } from '@tanstack/svelte-query';
+	import { Button, confirm, SimpleSelect } from '@epicenter/ui';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
+	import { createQuery } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
+
 	import { commands } from '#lib/bindings.gen.ts';
+	import { toastOnError } from '#lib/feedback.ts';
 	import { app, queryClient } from '#lib/queries.ts';
+
 	import SettingsRow from './SettingsRow.svelte';
 	import SettingsSection from './SettingsSection.svelte';
 
@@ -51,13 +53,25 @@
 	}
 
 	async function keep(days: number | null) {
-		const { error: saveError } = await runMutation(queryClient, mutation(app.settings.update), { 'recordings.keepDays': days });
-		if (saveError !== null) return toastOnError(saveError, 'Could not save the setting');
+		const { error: saveError } = await runMutation(
+			queryClient,
+			mutation(app.settings.update),
+			{ 'recordings.keepDays': days },
+		);
+		if (saveError !== null)
+			return toastOnError(saveError, 'Could not save the setting');
 		if (days === null) return;
-		const { data: deletedCount, error: deleteError } = await runMutation(queryClient, mutation(app.recordings.deleteOlderThan), { keepDays: days });
-		if (deleteError !== null) return toastOnError(deleteError, 'Could not delete old recordings');
+		const { data: deletedCount, error: deleteError } = await runMutation(
+			queryClient,
+			mutation(app.recordings.deleteOlderThan),
+			{ keepDays: days },
+		);
+		if (deleteError !== null)
+			return toastOnError(deleteError, 'Could not delete old recordings');
 		if (deletedCount > 0)
-			toast.success(`Deleted ${deletedCount.toLocaleString()} old ${deletedCount === 1 ? 'recording' : 'recordings'}`);
+			toast.success(
+				`Deleted ${deletedCount.toLocaleString()} old ${deletedCount === 1 ? 'recording' : 'recordings'}`,
+			);
 	}
 
 	async function choose(value: string) {
@@ -65,7 +79,10 @@
 		const days = value === '' ? null : Number(value);
 		if (days === null) return void keep(days);
 		const { data: old, error } = await commands.recordingsCountOlder(days);
-		if (error !== null) return void toast.error('Could not count the old recordings', { description: error });
+		if (error !== null)
+			return void toast.error('Could not count the old recordings', {
+				description: error,
+			});
 		if (old === 0) return void keep(days);
 		const yes = await confirm({
 			title: `Delete ${old.toLocaleString()} ${old === 1 ? 'recording' : 'recordings'}?`,
@@ -77,16 +94,21 @@
 
 	async function reveal() {
 		const { error } = await commands.filesReveal();
-		if (error !== null) toast.error('Could not open the folder', { description: error });
+		if (error !== null)
+			toast.error('Could not open the folder', { description: error });
 	}
 </script>
 
-<SettingsSection description="Each recording is a Markdown note and an audio file, kept in this app's data folder.">
+<SettingsSection
+	description="Each recording is a Markdown note and an audio file, kept in this app's data folder."
+>
 	<SettingsRow label="Recordings">
 		<span class="text-sm tabular-nums">{count.toLocaleString()}</span>
 	</SettingsRow>
 	<SettingsRow label="Size on disk">
-		<span class="text-sm tabular-nums">{size.data === undefined ? '' : readable(size.data)}</span>
+		<span class="text-sm tabular-nums"
+			>{size.data === undefined ? '' : readable(size.data)}</span
+		>
 	</SettingsRow>
 	<SettingsRow
 		label="Keep recordings"
@@ -103,7 +125,12 @@
 			bind:value={() => keepValue, (value) => void choose(value)}
 		/>
 	</SettingsRow>
-	<SettingsRow label="The folder" description="Plain files you can open, copy and back up.">
-		<Button variant="outline" onclick={reveal}><FolderOpenIcon /> Open the folder</Button>
+	<SettingsRow
+		label="The folder"
+		description="Plain files you can open, copy and back up."
+	>
+		<Button variant="outline" onclick={reveal}
+			><FolderOpenIcon /> Open the folder</Button
+		>
 	</SettingsRow>
 </SettingsSection>

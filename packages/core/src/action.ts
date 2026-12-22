@@ -43,6 +43,7 @@
 
 import type { Static, TObject, TSchema } from 'typebox';
 import type { Result } from 'wellcrafted/result';
+
 import type { PublicError } from './answer.js';
 import { type ObjectSchema, objectSchema } from './field.js';
 

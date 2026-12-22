@@ -6,6 +6,7 @@
  */
 import { SvelteMap } from 'svelte/reactivity';
 import { mutation, runMutation } from 'wellcrafted/query';
+
 import { app, queryClient } from './queries';
 
 const shares = new SvelteMap<string, number>();

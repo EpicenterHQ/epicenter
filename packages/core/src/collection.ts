@@ -1,4 +1,5 @@
 import { Err, Ok, type Result } from 'wellcrafted/result';
+
 import {
 	changeMarkdown,
 	isMarkdown,
@@ -7,8 +8,8 @@ import {
 	stringifyMarkdown,
 } from './markdown.js';
 import {
-	type Conflict,
 	changes,
+	type Conflict,
 	type InvalidWrite,
 	same,
 	valid,

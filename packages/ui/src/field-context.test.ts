@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+
 import { fieldAttributes } from './field-context';
 
 test('a field keeps its label and combines its help with an additional description', () => {

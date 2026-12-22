@@ -1,35 +1,43 @@
 <!-- A labelled stock icon button with hover tooltip and keyboard hint. -->
 <script lang="ts" module>
-	import type { Snippet } from "svelte";
-	import type { Command } from "./commands.js";
-	import Shortcut from "./Shortcut.svelte";
-	import type { ButtonProps } from "./Button.svelte";
+	import type { Snippet } from 'svelte';
 
-	export type IconButtonProps = Omit<ButtonProps, "size" | "children" | "aria-label" | "showShortcut"> & (
-		| { label: string }
-		| { command: Command; label?: never }
-	) & {
-		size?: "default" | "xs" | "sm" | "lg";
-		/** The icon. */
-		children: Snippet;
-	};
+	import type { ButtonProps } from './Button.svelte';
+	import type { Command } from './commands.js';
+	import Shortcut from './Shortcut.svelte';
+
+	export type IconButtonProps = Omit<
+		ButtonProps,
+		'size' | 'children' | 'aria-label' | 'showShortcut'
+	> &
+		({ label: string } | { command: Command; label?: never }) & {
+			size?: 'default' | 'xs' | 'sm' | 'lg';
+			/** The icon. */
+			children: Snippet;
+		};
 </script>
 
 <script lang="ts">
-	import { mergeProps, Tooltip } from "bits-ui";
-	import Button, { buttonState } from "./Button.svelte";
-	import { cn } from "./utils.js";
+	import { mergeProps, Tooltip } from 'bits-ui';
+
+	import Button, { buttonState } from './Button.svelte';
+	import { cn } from './utils.js';
 
 	let {
 		label: explicitLabel,
-		variant = "ghost",
-		size = "default",
+		variant = 'ghost',
+		size = 'default',
 		ref = $bindable(null),
 		children,
 		...restProps
 	}: IconButtonProps = $props();
 
-	const { command: action, disabled, pending, hint } = $derived(buttonState(restProps));
+	const {
+		command: action,
+		disabled,
+		pending,
+		hint,
+	} = $derived(buttonState(restProps));
 	const label = $derived(explicitLabel ?? action?.label);
 </script>
 
@@ -46,8 +54,8 @@
 				<Button
 					bind:ref
 					{...merged}
-					size={size === "default" ? "icon" : `icon-${size}`}
-					class={cn("icon-button", merged.class)}
+					size={size === 'default' ? 'icon' : `icon-${size}`}
+					class={cn('icon-button', merged.class)}
 					{variant}
 					{disabled}
 					showShortcut={false}

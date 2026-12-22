@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+
 import { copyCommands, recordingCommands } from './actions.ts';
 import type { WindowPress } from './bindings.gen.ts';
 import type { Listed } from './result.ts';

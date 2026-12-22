@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+
 import worker from './worker.js';
 
 // Return the path requested from the static build instead of reading the disk.

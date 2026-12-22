@@ -5,12 +5,14 @@
 	another app holds it.
 -->
 <script lang="ts">
-	import { toastOnError } from '#lib/feedback.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
+
 	import type { Settings } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
+	import { toastOnError } from '#lib/feedback.ts';
 	import { app, queryClient } from '#lib/queries.ts';
+
 	import SettingsRow from './SettingsRow.svelte';
 	import SettingsSection from './SettingsSection.svelte';
 	import ShortcutInput from './ShortcutInput.svelte';
@@ -23,12 +25,18 @@
 	);
 
 	async function save(change: Partial<Settings>) {
-		const { error: saveError } = await runMutation(queryClient, mutation(app.settings.update), change);
+		const { error: saveError } = await runMutation(
+			queryClient,
+			mutation(app.settings.update),
+			change,
+		);
 		toastOnError(saveError, 'Could not save the shortcut');
 	}
 </script>
 
-<SettingsSection description="This works from any app, while Whispering is open. Press it to change it.">
+<SettingsSection
+	description="This works from any app, while Whispering is open. Press it to change it."
+>
 	<SettingsRow
 		label="Start and stop"
 		description="Press once to start recording, and again to stop. Escape cancels while recording."

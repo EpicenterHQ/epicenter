@@ -12,12 +12,13 @@
 	microphone, so switching takes one click and never a trip to Settings.
 -->
 <script lang="ts">
-	import { SimpleSelect } from '@epicenter/ui';
-	import { toastOnError } from '#lib/feedback.ts';
-	import MicIcon from '@lucide/svelte/icons/mic';
 	import type { Input } from '@epicenter/recorder/native';
+	import { SimpleSelect } from '@epicenter/ui';
+	import MicIcon from '@lucide/svelte/icons/mic';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
+
+	import { toastOnError } from '#lib/feedback.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 
 	let {
@@ -34,22 +35,40 @@
 	const settings = createQuery(() => query(app.settings.read));
 	const chosen = $derived(settings.data?.microphone ?? DEFAULT);
 	const systemDefault = $derived(inputs.find((input) => input.isDefault));
-	const defaultLabel = $derived(`System default${systemDefault ? ` (${systemDefault.name})` : ''}`);
+	const defaultLabel = $derived(
+		`System default${systemDefault ? ` (${systemDefault.name})` : ''}`,
+	);
 	const saved = $derived(inputs.find((input) => input.id === chosen));
 	/** The saved microphone is not in the list that was just read. */
-	const missing = $derived(chosen !== DEFAULT && connected.data !== undefined && !saved);
+	const missing = $derived(
+		chosen !== DEFAULT && connected.data !== undefined && !saved,
+	);
 	const options = $derived([
-		{ value: DEFAULT, label: compact ? (systemDefault?.name ?? 'System default microphone') : defaultLabel },
+		{
+			value: DEFAULT,
+			label: compact
+				? (systemDefault?.name ?? 'System default microphone')
+				: defaultLabel,
+		},
 		...(missing
-			? [{ value: chosen, label: `Saved microphone not connected. Using ${systemDefault?.name ?? 'the system default'}.` }]
+			? [
+					{
+						value: chosen,
+						label: `Saved microphone not connected. Using ${systemDefault?.name ?? 'the system default'}.`,
+					},
+				]
 			: []),
 		...inputs.map((input) => ({ value: input.id, label: input.name })),
 	]);
 
 	async function choose(value: string) {
-		const { error: saveError } = await runMutation(queryClient, mutation(app.settings.update), {
-			microphone: value === DEFAULT ? null : value,
-		});
+		const { error: saveError } = await runMutation(
+			queryClient,
+			mutation(app.settings.update),
+			{
+				microphone: value === DEFAULT ? null : value,
+			},
+		);
 		toastOnError(saveError, 'Could not save the microphone');
 	}
 </script>
@@ -64,5 +83,5 @@
 	onOpenChange={(open) => {
 		if (open) void connected.refetch();
 	}}
-	class={compact ? "max-w-72" : "w-full"}
+	class={compact ? 'max-w-72' : 'w-full'}
 />

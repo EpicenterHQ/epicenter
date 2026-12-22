@@ -1,4 +1,5 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test';
+
 import { activate, type Command, commandBindings } from './commands.js';
 import {
 	ariaKeyShortcut,

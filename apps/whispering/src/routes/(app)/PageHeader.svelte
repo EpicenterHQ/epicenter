@@ -19,9 +19,13 @@
 	<div class="flex flex-col gap-1">
 		<div class="flex items-center gap-2">
 			<SidebarButton />
-			<h1 class="text-3xl font-bold tracking-tight [view-transition-name:page-title]">{title}</h1>
+			<h1
+				class="text-3xl font-bold tracking-tight [view-transition-name:page-title]"
+			>
+				{title}
+			</h1>
 		</div>
-		<p class="text-sm text-muted-foreground">{description}</p>
+		<p class="text-muted-foreground text-sm">{description}</p>
 	</div>
 	{@render children?.()}
 </div>

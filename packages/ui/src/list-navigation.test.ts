@@ -1,4 +1,5 @@
 import { afterAll, expect, test } from 'bun:test';
+
 import { collectionOwnsNavigation } from './list-navigation.js';
 
 class Collection {

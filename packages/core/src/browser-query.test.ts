@@ -2,6 +2,7 @@ import { afterAll, expect, test } from 'bun:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
 import {
 	CancelledError,
 	QueryClient,
@@ -10,6 +11,7 @@ import {
 import { Type } from 'typebox';
 import { keyed, runMutation, runQuery } from 'wellcrafted/query';
 import { Err, Ok } from 'wellcrafted/result';
+
 import { defineAction, type Update } from './action.js';
 import { ActionError } from './answer.js';
 import { connect, mutation, query } from './browser.js';
@@ -229,11 +231,8 @@ export function typed() {
 		({ error }) => {
 			if (!error || error instanceof CancelledError) return;
 			const name:
-				| 'Misfit'
-				| 'Missing'
-				| 'NotStarted'
-				| 'Threw'
-				| 'Unreachable' = error.name;
+				'Misfit' | 'Missing' | 'NotStarted' | 'Threw' | 'Unreachable' =
+				error.name;
 			return name;
 		},
 	);

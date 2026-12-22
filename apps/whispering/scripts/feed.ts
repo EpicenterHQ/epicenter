@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
 import { verifySignature } from './signatures';
 import { installers, macUpdate, repo, tag, version } from './version';
 

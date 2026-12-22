@@ -6,6 +6,7 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+
 	import { setField } from './field-context.js';
 	import State from './State.svelte';
 	import { cn } from './utils.js';
@@ -36,7 +37,10 @@
 		get control() {
 			return {
 				id: controlId,
-				'aria-describedby': [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined,
+				'aria-describedby':
+					[hint && `${id}-hint`, error && `${id}-error`]
+						.filter(Boolean)
+						.join(' ') || undefined,
 				'aria-invalid': error ? true : undefined,
 			};
 		},
@@ -44,13 +48,25 @@
 </script>
 
 {#snippet caption()}
-	<label id={labelId} for={controlId} class="w-fit text-sm leading-snug font-medium">
+	<label
+		id={labelId}
+		for={controlId}
+		class="w-fit text-sm leading-snug font-medium"
+	>
 		{#if typeof label === 'string'}{label}{:else}{@render label()}{/if}
 	</label>
 	{#if hint}<p id="{id}-hint" class="type-meta">{hint}</p>{/if}
 {/snippet}
 
-<div data-slot="field" data-layout={layout} class={cn('min-w-0', layout === 'inline' ? 'inline-field' : 'grid gap-2', className)}>
+<div
+	data-slot="field"
+	data-layout={layout}
+	class={cn(
+		'min-w-0',
+		layout === 'inline' ? 'inline-field' : 'grid gap-2',
+		className,
+	)}
+>
 	{#if layout === 'inline'}
 		<div class="inline-caption">{@render caption()}</div>
 		<div class="inline-control">{@render children()}</div>

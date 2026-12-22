@@ -1,5 +1,7 @@
 import { expect, spyOn, test } from 'bun:test';
+
 import { MutationObserver, QueryClient } from '@tanstack/query-core';
+
 import { actionBody } from '../src/blob.js';
 import type { ConsoleEntry } from '../src/call.js';
 import { objectSchema } from '../src/field.js';

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+
 	import { markNativeModal } from './dialog-context.js';
 	import { createKeyboardOverlay } from './keyboard.svelte.js';
 

@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
+
 import { Type } from 'typebox';
 import { Err, Ok } from 'wellcrafted/result';
+
 import { defineAction, type Update } from './action.js';
 import { defineEpicenter } from './epicenter.js';
 import { field } from './field.js';

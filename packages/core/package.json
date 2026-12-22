@@ -2,16 +2,22 @@
 	"name": "@epicenter/core",
 	"version": "0.5.0",
 	"description": "Epicenter: what a home's epicenter.ts imports to define its data, apps and actions, the client a page calls actions through, and the epicenter command that serves them. A home depends on it and runs it with Bun.",
+	"homepage": "https://epicenter.so",
+	"license": "AGPL-3.0-or-later",
 	"repository": {
 		"type": "git",
 		"url": "https://github.com/EpicenterHQ/epicenter.git",
 		"directory": "packages/core"
 	},
-	"homepage": "https://epicenter.so",
-	"type": "module",
 	"bin": {
 		"epicenter": "./dist/command/bin.js"
 	},
+	"files": [
+		"CHANGELOG.md",
+		"dist",
+		"!dist/**/*.test.*"
+	],
+	"type": "module",
 	"exports": {
 		".": {
 			"types": "./dist/index.d.ts",
@@ -34,11 +40,9 @@
 			"default": "./dist/browser.js"
 		}
 	},
-	"files": [
-		"CHANGELOG.md",
-		"dist",
-		"!dist/**/*.test.*"
-	],
+	"publishConfig": {
+		"access": "public"
+	},
 	"scripts": {
 		"build": "tsc -p tsconfig.build.json && vite build --config home/vite.config.ts",
 		"prepack": "bun run --cwd ../ui build && bun run build",
@@ -51,15 +55,6 @@
 		"nanoid": "catalog:",
 		"typebox": "catalog:",
 		"wellcrafted": "catalog:"
-	},
-	"peerDependencies": {
-		"@tanstack/query-core": "^5.102.0",
-		"vite": "^8.0.0"
-	},
-	"peerDependenciesMeta": {
-		"vite": {
-			"optional": true
-		}
 	},
 	"devDependencies": {
 		"@epicenter/ui": "workspace:*",
@@ -75,8 +70,13 @@
 		"typescript": "catalog:",
 		"vite": "catalog:"
 	},
-	"publishConfig": {
-		"access": "public"
+	"peerDependencies": {
+		"@tanstack/query-core": "^5.102.0",
+		"vite": "^8.0.0"
 	},
-	"license": "AGPL-3.0-or-later"
+	"peerDependenciesMeta": {
+		"vite": {
+			"optional": true
+		}
+	}
 }

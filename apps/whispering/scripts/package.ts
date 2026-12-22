@@ -3,7 +3,9 @@
 import assert from 'node:assert/strict';
 import { copyFile, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+
 import { $ } from 'bun';
+
 import { verifyRuntime } from './runtime';
 import { installers, macUpdate, version } from './version';
 

@@ -6,12 +6,21 @@
 -->
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
+
 	import BackButton from './BackButton.svelte';
 	import { defaultKeyboard } from './keyboard.js';
 
 	onMount(defaultKeyboard.listen);
 
-	let { title, meta, back, backLabel = 'Back', facts = [], lede, children }: {
+	let {
+		title,
+		meta,
+		back,
+		backLabel = 'Back',
+		facts = [],
+		lede,
+		children,
+	}: {
 		title?: string;
 		/** A line under the title: who and when, a route and its dates. A snippet when it holds a pill. */
 		meta?: string | Snippet;
@@ -37,7 +46,9 @@
 		<header class="page-head">
 			{#if title}<h2 class="type-title">{title}</h2>{/if}
 			{#if meta !== undefined}
-				<p class="page-meta type-meta">{#if typeof meta === 'string'}{meta}{:else}{@render meta()}{/if}</p>
+				<p class="page-meta type-meta">
+					{#if typeof meta === 'string'}{meta}{:else}{@render meta()}{/if}
+				</p>
 			{/if}
 		</header>
 	{/if}
@@ -45,7 +56,10 @@
 	{#if facts.length}
 		<dl class="page-facts">
 			{#each facts as [label, value] (label)}
-				<div><dt class="type-meta">{label}</dt><dd>{value}</dd></div>
+				<div>
+					<dt class="type-meta">{label}</dt>
+					<dd>{value}</dd>
+				</div>
 			{/each}
 		</dl>
 	{/if}

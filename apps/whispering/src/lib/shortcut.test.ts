@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+
 import { shortcutKeys, shortcutLabel, shortcutOf } from './shortcut';
 
 const press = (

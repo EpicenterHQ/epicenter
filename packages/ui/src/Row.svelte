@@ -15,11 +15,16 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import Button, { buttonState, type ButtonProps } from './Button.svelte';
-	import Checkbox from './Checkbox.svelte';
 	import { getContext } from 'svelte';
+
+	import Button, { type ButtonProps, buttonState } from './Button.svelte';
+	import Checkbox from './Checkbox.svelte';
+	import {
+		type ListContext,
+		listContextKey,
+		rowContent,
+	} from './list-context.js';
 	import { cn } from './utils.js';
-	import { listContextKey, rowContent, type ListContext } from './list-context.js';
 	import { brief, moment, type When } from './when.js';
 
 	let {
@@ -72,9 +77,16 @@
 	const spot = $derived(value ?? id);
 	const keyed = list !== undefined;
 	const disabled = $derived(buttonState(rest).disabled);
-	const item = list?.roving.item(() => disabled ? undefined : spot, () => !disabled && current);
-	const ticks = $derived(keyed && value !== undefined && tickable && (list?.ticking ?? false));
-	const isTicked = $derived(ticks && value !== undefined && (list?.isTicked(value) ?? false));
+	const item = list?.roving.item(
+		() => (disabled ? undefined : spot),
+		() => !disabled && current,
+	);
+	const ticks = $derived(
+		keyed && value !== undefined && tickable && (list?.ticking ?? false),
+	);
+	const isTicked = $derived(
+		ticks && value !== undefined && (list?.isTicked(value) ?? false),
+	);
 	const at = $derived(when == null ? undefined : moment(when));
 	// A timestamp is worded for a corner; words are shown as they are; no time, or an empty one, shows nothing.
 	const whenWords = $derived(at ? brief(at) : when == null ? '' : String(when));
@@ -106,17 +118,27 @@
 	onclick={place}
 >
 	{#if start || list?.ticking}
-		<span class="row-start" onclickcapture={(event) => { shift = event.shiftKey; }}>
+		<span
+			class="row-start"
+			onclickcapture={(event) => {
+				shift = event.shiftKey;
+			}}
+		>
 			{#if ticks && value !== undefined}
 				<!-- Out of the Tab order: the list is one Tab stop, and x ticks the row the keyboard is on. -->
 				<Checkbox
 					tabindex={-1}
-					aria-labelledby={detail === undefined ? `${id}-title` : `${id}-title ${id}-detail`}
-					bind:checked={() => isTicked, () => {
-						list?.tick(value, shift);
-						shift = false;
-						ref?.focus({ preventScroll: true });
-					}}
+					aria-labelledby={detail === undefined
+						? `${id}-title`
+						: `${id}-title ${id}-detail`}
+					bind:checked={
+						() => isTicked,
+						() => {
+							list?.tick(value, shift);
+							shift = false;
+							ref?.focus({ preventScroll: true });
+						}
+					}
 				/>
 			{:else if list?.ticking}
 				<span class="choice-box" aria-hidden="true"></span>
@@ -130,7 +152,7 @@
 		variant="ghost"
 		class={cn(
 			rowContent,
-			'row-button row-press grid h-auto border-0 min-h-(--row-height) justify-start gap-x-(--control-gap) gap-y-0 text-left text-base font-normal whitespace-normal',
+			'row-button row-press grid h-auto min-h-(--row-height) justify-start gap-x-(--control-gap) gap-y-0 border-0 text-left text-base font-normal whitespace-normal',
 			(list?.variant === 'menu' || list?.variant === 'table') && 'text-sm',
 			unread && 'font-semibold',
 		)}
@@ -142,11 +164,15 @@
 		{#if corner !== undefined || whenWords}
 			<span class="row-corner">
 				{#if typeof corner === 'string'}{corner}{:else}{@render corner?.()}{/if}
-				{#if at}<time class="row-when" datetime={at.toISOString()}>{whenWords}</time>{:else if whenWords}<span class="row-when">{whenWords}</span>{/if}
+				{#if at}<time class="row-when" datetime={at.toISOString()}
+						>{whenWords}</time
+					>{:else if whenWords}<span class="row-when">{whenWords}</span>{/if}
 			</span>
 		{/if}
 		{#if detail !== undefined}
-			<span class="row-detail" id="{id}-detail">{#if typeof detail === 'string'}{detail}{:else}{@render detail()}{/if}</span>
+			<span class="row-detail" id="{id}-detail"
+				>{#if typeof detail === 'string'}{detail}{:else}{@render detail()}{/if}</span
+			>
 		{/if}
 	</Button>
 	{#if end}
