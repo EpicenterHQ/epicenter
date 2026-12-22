@@ -60,15 +60,20 @@ const pattern = (words: readonly string[], flags: string) =>
 		flags,
 	);
 
+/** Cut around the longest word: a short one such as "the" is rarely what was remembered. */
 function excerpt({ by, text }: Passage, words: readonly string[]): Excerpt {
-	const at = Math.max(0, text.search(pattern(words, 'iu')));
-	// Break on spaces where there are some, so an excerpt rarely starts mid-word.
-	const lead = text.slice(Math.max(0, at - 24), at);
-	const start = at <= 24 ? 0 : at - lead.length + lead.search(/\s|$/);
+	const longest = words.reduce((a, b) => (b.length > a.length ? b : a));
+	const at = Math.max(0, text.search(pattern([longest], 'iu')));
+	const from = Math.max(0, at - 24);
+	// Start at a space where there is one, so an excerpt rarely opens mid-word.
+	const space = from ? text.slice(from, at).search(/\s/) : 0;
+	const start = from + Math.max(0, space);
 	const shown =
 		(start ? '…' : '') +
 		text
 			.slice(start, at + 160)
+			// A cut can land inside an emoji.
+			.replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, '')
 			.replace(/\s+/g, ' ')
 			.trim() +
 		(at + 160 < text.length ? '…' : '');
@@ -83,7 +88,7 @@ function excerpt({ by, text }: Passage, words: readonly string[]): Excerpt {
 
 /**
  * Destinations found only through a passage. One passage must hold every word
- * the destination's own text lacks, so an excerpt always shows why it matched.
+ * the destination's own text lacks, so an excerpt can show why it matched.
  */
 function within<T extends Destination>(
 	destinations: readonly T[],

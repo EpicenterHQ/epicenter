@@ -156,3 +156,35 @@ test('an excerpt centres a distant match and keeps text it lowercases differentl
 	expect(shown[1]!.text).toBe('needle');
 	expect(shown[2]!.text).toEndWith('…');
 });
+
+test('an excerpt shows the most telling word, some lead-in without spaces, and whole characters', () => {
+	const shown = (query: string, text: string) =>
+		paletteResults(
+			query,
+			[
+				{
+					id: 'a',
+					title: 'A',
+					searchText: 'A',
+					href: '#/a',
+					passages: [{ text }],
+				},
+			],
+			[],
+			's',
+		)[0]!
+			.excerpt!.pieces.map((piece) => piece.text)
+			.join('');
+	expect(
+		shown('the refund', 'The plan is live. ' + 'x '.repeat(100) + 'a refund'),
+	).toContain('refund');
+	const lead =
+		'我们昨天讨论了年度退款政策的具体措辞以及帮助页面应该怎么写才能让用户';
+	expect(shown('看懂', lead + '看懂')).toBe('…' + lead.slice(-24) + '看懂');
+	expect(shown('needle', 'needle ' + '😀'.repeat(100)).isWellFormed()).toBe(
+		true,
+	);
+	expect(shown('needle', '😀'.repeat(20) + 'x needle').isWellFormed()).toBe(
+		true,
+	);
+});

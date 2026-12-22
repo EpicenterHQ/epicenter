@@ -173,6 +173,11 @@
 	}
 </script>
 
+<!-- Results that arrive after typing stops are never selected for you, so say how. -->
+{#snippet choose()}
+	<span class="type-meta hidden [@media(hover:hover)]:inline">↓ to select</span>
+{/snippet}
+
 <Dialog.Root
 	bind:open
 	shortcuts={shortcut ? { Esc: back, [shortcut]: close } : { Esc: back }}
@@ -275,9 +280,10 @@
 								onclick={(event) => follow(event, item)}
 							>
 								{destination.title}
-								{#snippet corner()}{@render destinationCorner?.(
-										destination,
-									)}{/snippet}
+								{#snippet corner()}
+									{#if !active && !index}{@render choose()}{/if}
+									{@render destinationCorner?.(destination)}
+								{/snippet}
 							</Row>
 							{#snippet excerpt()}
 								{#if item.excerpt?.by}{item.excerpt
@@ -304,10 +310,7 @@
 							>
 								{item.command.label}
 								{#snippet corner()}
-									{#if !active && !index}<span
-											class="type-meta hidden [@media(hover:hover)]:inline"
-											>↓ to select</span
-										>{/if}
+									{#if !active && !index}{@render choose()}{/if}
 									{#if 'shortcut' in item.command && item.command.shortcut}
 										<Shortcut keys={item.command.shortcut} />
 									{:else}

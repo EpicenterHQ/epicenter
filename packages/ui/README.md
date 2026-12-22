@@ -599,8 +599,8 @@ give an icon both a tooltip and a popover.
   disappears.
 
 - **The screen chooses what its palette can do.** Use the screen’s live actions. Destinations
-  provide id, title, href, searchText and optional when. Show three matches before commands
-  and up to 37 more after. Keep commands and destinations distinct. Display native shortcuts
+  provide id, title, href, searchText and optional when and passages. Show three matches
+  before commands, up to 37 more after, then up to 40 found only through a passage. Keep commands and destinations distinct. Display native shortcuts
   verbatim with `commandCorner`.
 
 - **A prompt asks for one missing value inside Palette.** Include a Prompt with unique ID,
