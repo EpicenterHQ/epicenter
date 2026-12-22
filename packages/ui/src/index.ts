@@ -67,7 +67,7 @@ export { default as Page } from './Page.svelte';
 export { default as Palette } from './Palette.svelte';
 export { default as Panes } from './Panes.svelte';
 export { default as Post } from './Post.svelte';
-export type { Destination, Prompt } from './palette.js';
+export type { Destination, Passage, Prompt } from './palette.js';
 export { createPicker } from './picker.svelte.js';
 export * as Popover from './popover.js';
 export { default as Reply, type ReplyChip } from './Reply.svelte';
