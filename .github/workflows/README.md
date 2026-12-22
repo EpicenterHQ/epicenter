@@ -16,8 +16,8 @@ every PR, even when there is nothing to build for a particular target.
 
 | Check | What runs in CI | Local command |
 | --- | --- | --- |
-| [`quality`](ci.format.yml) | The [local checks](../../scripts/check.ts) except the website build. CI also checks PR commit messages. | `bun run check --without-site-build` |
-| [`rust`](ci.format.yml) | Native tests when their inputs change | `bun run test:rust` |
+| [`quality`](ci.quality.yml) | The [local checks](../../scripts/check.ts) except the website build. CI also checks PR commit messages. | `bun run check --without-site-build` |
+| [`rust`](ci.quality.yml) | Native tests when their inputs change | `bun run test:rust` |
 | [`website`](deploy.cloudflare.yml) | Routing tests, an Astro build and dry runs of both Wrangler targets when website inputs change | `bun run --cwd apps/landing test` and `bun run --cwd apps/landing check:build` |
 
 Run `bun run check` for the combined local checks including formatting and the

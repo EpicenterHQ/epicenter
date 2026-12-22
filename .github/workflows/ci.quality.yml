@@ -72,7 +72,7 @@ jobs:
           if git cat-file -e "$base^{commit}" 2>/dev/null && git diff --quiet "$base" HEAD -- \
               '*Cargo.toml' '*Cargo.lock' .cargo 'rust-toolchain*' '*.rs' \
               'apps/*/src-tauri/**' 'apps/*/packages/**' \
-              package.json bun.lock .github/workflows/ci.format.yml; then
+              package.json bun.lock .github/workflows/ci.quality.yml; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
             echo "No native inputs changed." >> "$GITHUB_STEP_SUMMARY"
           fi
