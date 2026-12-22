@@ -1,6 +1,6 @@
 ---
 name: query-layer
-description: "Connect a screen to Result-returning functions with Wellcrafted's `keyed`, `query` and `mutation` over TanStack Query. Use when editing createQuery, createMutation, keyed, query, mutation, runQuery, runMutation, a QueryClient or MutationCache, cache keys, invalidation, or optimistic updates."
+description: "Connect a screen to Result-returning functions with Wellcrafted's `keyed`, `query` and `mutation` over TanStack Query. Use when editing createQuery, createMutation, keyed, query, mutation, runQuery, runMutation, a QueryClient or MutationCache, cache keys, or invalidation."
 ---
 
 # Query layer
@@ -36,17 +36,7 @@ nothing on screen shows its data.
 
 Whispering's client and a home's page already refresh every read after any
 write, through one `MutationCache` rule, so a write there needs no
-invalidation of its own. Other behavior goes where it applies: spread options
-for one use, as in `{ ...query(app.keys.has, origin), enabled: !!origin }`,
-and set client defaults by key for a function or a group, as in
-`setQueryDefaults(app.needs.list.key, { staleTime: 0 })`. Writes that must
-not overtake each other share a `scope`, set the same way. A function's `key`
-covers every input; `query(fn, input).queryKey` is one entry, typed for
-`getQueryData` and `setQueryData`.
-
-To show a change before it lands, render the pending mutation's `variables`.
-Writing the cache early means restoring a snapshot on failure, which can undo
-a newer edit.
+invalidation of its own.
 
 ## Capture the submitted operation
 
