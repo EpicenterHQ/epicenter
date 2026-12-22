@@ -6,8 +6,8 @@
 }
 
 /*
-  The logo's black, gray and white, and the grays between them. The .dark class
-  comes from theme-script.astro.
+  The logo's black, gray and white, and the grays between them. The initial
+  .dark class comes from hooks.server.ts, and BaseLayout.svelte toggles it.
 */
 :root {
 	--header-height: 72px;

@@ -1,24 +1,23 @@
----
-import dusk from '../images/dusk.webp';
-import night from '../images/night.webp';
----
+<script lang="ts">
+	import dusk from '../images/dusk.webp';
+	import night from '../images/night.webp';
+	import streetScript from '../street.ts?client';
+</script>
+
+<svelte:head>
+	<script type="module" src={streetScript}></script>
+</svelte:head>
 
 <div class="street" aria-hidden="true">
 	<div class="painting">
-		<img
-			fetchpriority="high"
-			src={dusk.src}
-			width={dusk.width}
-			height={dusk.height}
-			alt=""
-		><img
+		<img fetchpriority="high" src={dusk} width="1672" height="941" alt="" /><img
 			id="night"
-			src={night.src}
-			width={night.width}
-			height={night.height}
+			src={night}
+			width="1672"
+			height="941"
 			fetchpriority="low"
 			alt=""
-		>
+		/>
 		<div id="air" hidden>
 			<svg
 				aria-hidden="true"
@@ -129,6 +128,3 @@ import night from '../images/night.webp';
 		</svg>
 	</button>
 </aside>
-<script>
-	import '../street';
-</script>

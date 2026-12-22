@@ -1,11 +1,12 @@
----
-import { ArrowUpRight } from '@lucide/astro';
-import BaseLayout from '../layouts/BaseLayout.astro';
+<script lang="ts">
+	import { ArrowUpRight } from '@lucide/svelte';
 
-// What this page says describes this release. Change them together.
-const version = '7.11.0';
-const repo = 'https://github.com/EpicenterHQ/epicenter';
----
+	import BaseLayout from '../../layouts/BaseLayout.svelte';
+
+	// What this page says describes this release. Change them together.
+	const version = '7.11.0';
+	const repo = 'https://github.com/EpicenterHQ/epicenter';
+</script>
 
 <BaseLayout
 	title="Whispering | Epicenter"
@@ -19,7 +20,7 @@ const repo = 'https://github.com/EpicenterHQ/epicenter';
 				width="96"
 				height="96"
 				class="mic"
-			>
+			/>
 			<h1 class="display">Press a shortcut. Speak. Get text.</h1>
 			<p>
 				Whispering is free, open source speech-to-text for your whole computer.
