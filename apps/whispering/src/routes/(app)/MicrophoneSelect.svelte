@@ -47,10 +47,10 @@
 	]);
 
 	async function choose(value: string) {
-		const saved = await runMutation(queryClient, mutation(app.settings.update), {
+		const { error: saveError } = await runMutation(queryClient, mutation(app.settings.update), {
 			microphone: value === DEFAULT ? null : value,
 		});
-		toastOnError(saved, 'Could not save the microphone');
+		toastOnError(saveError, 'Could not save the microphone');
 	}
 </script>
 

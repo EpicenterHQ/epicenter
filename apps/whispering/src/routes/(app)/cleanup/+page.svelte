@@ -70,21 +70,21 @@
 		triedToSave = true;
 		if (urlError || modelError) return;
 		if (otherOrigin && key.trim()) {
-			const keptKey = await runMutation(queryClient, mutation(app.keys.set), {
+			const { error: keyError } = await runMutation(queryClient, mutation(app.keys.set), {
 				baseUrl: baseUrl.trim(),
 				key: key.trim(),
 			});
-			if (keptKey.error) return toastOnError(keptKey, 'Could not save the API key');
+			if (keyError !== null) return toastOnError(keyError, 'Could not save the API key');
 			key = '';
 		}
 		// Saving a model for the first time turns cleanup on; after that it stays on or off as it was.
 		const first = !saved;
-		const written = await runMutation(queryClient, mutation(app.settings.update), {
+		const { error: saveError } = await runMutation(queryClient, mutation(app.settings.update), {
 			'cleanup.model': model.trim(),
 			'cleanup.baseUrl': baseUrl.trim(),
 			...(first ? { 'cleanup.enabled': true } : {}),
 		});
-		if (written.error) return toastOnError(written, 'Could not save cleanup');
+		if (saveError !== null) return toastOnError(saveError, 'Could not save cleanup');
 		toast.success(first ? 'Cleanup is on' : 'Cleanup saved');
 	}
 </script>
@@ -160,10 +160,10 @@
 						id="cleanup-on"
 						checked={settings.data['cleanup.enabled']}
 						onCheckedChange={async (on) => {
-							const written = await runMutation(queryClient, mutation(app.settings.update), {
+							const { error: toggleError } = await runMutation(queryClient, mutation(app.settings.update), {
 								'cleanup.enabled': on,
 							});
-							if (written.error) toastOnError(written, 'Could not change cleanup');
+							toastOnError(toggleError, 'Could not change cleanup');
 						}}
 					/>
 				</SettingsRow>

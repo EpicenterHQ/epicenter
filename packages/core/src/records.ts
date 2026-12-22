@@ -1,7 +1,7 @@
 import { join, parse } from 'node:path';
 import { type TSchema, Type } from 'typebox';
 import { Value } from 'typebox/value';
-import { Ok, type Result } from 'wellcrafted/result';
+import { Err, Ok, type Result } from 'wellcrafted/result';
 import { ActionError, type Misfit, type PublicError } from './answer.js';
 import type { DataDef } from './data.js';
 import {
@@ -197,11 +197,11 @@ export function createHandle(home: string, key: string, def: DataDef) {
 
 		let patch: Patch;
 		if (computed) {
-			const result = change(
+			const { data: computedPatch, error: computeError } = change(
 				structuredClone(current?.data ?? undefined),
 			) as Result<Patch, PublicError>;
-			if (result.error !== null) return result;
-			patch = result.data;
+			if (computeError !== null) return Err(computeError);
+			patch = computedPatch;
 		} else {
 			patch = change;
 		}
@@ -209,34 +209,41 @@ export function createHandle(home: string, key: string, def: DataDef) {
 		const { body, ...given } = patch;
 		if (body !== undefined && typeof body !== 'string')
 			return misfitFor(id, 'body must be text');
-		const checked = splitPatch(id, given, before === undefined);
-		if (checked.error !== null) return checked;
-		const { set, removed } = checked.data;
+		const { data: split, error: splitError } = splitPatch(
+			id,
+			given,
+			before === undefined,
+		);
+		if (splitError !== null) return Err(splitError);
+		const { set, removed } = split;
 		const after =
 			before === undefined
 				? stringifyMarkdown({ fields: set, body: body ?? '' })
 				: changeMarkdown(before, { set, removed, body });
 		if (current && after === before)
 			return current.error === null ? Ok({ value: current.data }) : current;
-		const next = recordFrom(id, readMarkdown(after));
+		const { data: next, error: nextError } = recordFrom(
+			id,
+			readMarkdown(after),
+		);
 		// Nothing is written: say what the change would still leave wrong, and
 		// carry no record, since none was written.
-		if (next.error !== null)
-			return ActionError.Misfit({ path, id, problems: next.error.problems });
-		return Ok({ value: next.data, text: after });
+		if (nextError !== null)
+			return ActionError.Misfit({ path, id, problems: nextError.problems });
+		return Ok({ value: next, text: after });
 	}
 
 	/** Write `id` as `planWrite` says, from its file now. */
 	function write(id: string, need: Need, change: Patch | Compute) {
 		const before = readBytes(join(home, pathOf(id)));
-		const result = planWrite(
+		const { data: plan, error: planError } = planWrite(
 			id,
 			need,
 			change,
 			before && new TextDecoder().decode(before),
 		);
-		if (result.error !== null) return result;
-		const { value, text } = result.data;
+		if (planError !== null) return Err(planError);
+		const { value, text } = plan;
 		// planWrite gives text only when it differs from the file's.
 		if (text !== undefined)
 			// The bytes wait outside data/, so a commit made meanwhile finds nothing

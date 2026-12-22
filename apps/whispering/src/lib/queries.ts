@@ -38,10 +38,10 @@ const CommandError = defineErrors({
  * and a screen reads `error.message`: this is the one place the two meet.
  */
 async function said<T>(answer: Promise<Result<T, string>>) {
-	const result = await answer;
-	return result.error === null
-		? result
-		: CommandError.Refused({ message: result.error });
+	const { data: value, error: refusal } = await answer;
+	return refusal === null
+		? Ok(value)
+		: CommandError.Refused({ message: refusal });
 }
 
 export const queryClient = new QueryClient({

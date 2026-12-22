@@ -31,20 +31,20 @@
 	const megabytes = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;
 
 	async function use(id: string) {
-		const saved = await runMutation(queryClient, mutation(app.settings.update), {
+		const { error: saveError } = await runMutation(queryClient, mutation(app.settings.update), {
 			'transcription.local.model': id,
 		});
-		toastOnError(saved, 'Could not choose the model');
+		toastOnError(saveError, 'Could not choose the model');
 	}
 
 	async function download(id: string) {
-		const downloaded = await modelDownloads.start(id);
-		toastOnError(downloaded, 'Could not download the model');
+		const { error: downloadError } = await modelDownloads.start(id);
+		toastOnError(downloadError, 'Could not download the model');
 	}
 
 	async function remove(id: string) {
-		const removed = await runMutation(queryClient, mutation(app.models.remove), { id });
-		toastOnError(removed, 'Could not remove the model');
+		const { error: removeError } = await runMutation(queryClient, mutation(app.models.remove), { id });
+		toastOnError(removeError, 'Could not remove the model');
 	}
 </script>
 

@@ -38,9 +38,9 @@
 	 * read leaves nothing set, and says so. Rust deletes the recordings older
 	 * than they keep at launch, and Storage when fewer days are chosen.
 	 */
-	const settingsRead = runQuery(queryClient, query(app.settings.read)).then((read) => {
-		if (read.error) return toastOnError(read, 'Could not read your settings');
-	});
+	const settingsRead = runQuery(queryClient, query(app.settings.read)).then(({ error: readError }) =>
+		toastOnError(readError, 'Could not read your settings'),
+	);
 
 	// Rust says every change to the folders; the list and the folder's size
 	// are read again, and every screen shows what the folder says now. They are read once more when listening starts, for a change

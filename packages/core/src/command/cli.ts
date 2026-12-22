@@ -473,15 +473,15 @@ async function runCommand(
 			const values = optionIndex === 2 ? {} : parseJson(body);
 			if (!isPlainObject(values))
 				return usage('Expected a JSON object before --stdin or --file');
-			const result = await withInputs(
+			const { data: withFiles, error: inputsError } = await withInputs(
 				target,
 				app,
 				action,
 				values,
 				words.slice(optionIndex),
 			);
-			if (result.error !== null) return result;
-			body = result.data;
+			if (inputsError !== null) return Err(inputsError);
+			body = withFiles;
 		}
 		return postAction(`${target.url}${actionPath(app, action)}`, body, {
 			headers: target.headers,

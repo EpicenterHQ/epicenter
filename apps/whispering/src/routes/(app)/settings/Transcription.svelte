@@ -28,25 +28,25 @@
 	const language = $derived(settings.data?.['transcription.language'] ?? '');
 
 	async function preview(enabled: boolean) {
-		const saved = await runMutation(queryClient, mutation(app.settings.update), {
+		const { error: saveError } = await runMutation(queryClient, mutation(app.settings.update), {
 			'transcription.livePreview': enabled,
 		});
-		toastOnError(saved, 'Could not save the live preview setting');
+		toastOnError(saveError, 'Could not save the live preview setting');
 	}
 
 	async function chooseLanguage(code: string) {
-		const saved = await runMutation(queryClient, mutation(app.settings.update), {
+		const { error: saveError } = await runMutation(queryClient, mutation(app.settings.update), {
 			'transcription.language': code,
 		});
-		toastOnError(saved, 'Could not save the language');
+		toastOnError(saveError, 'Could not save the language');
 	}
 
 	async function choose(value: string) {
 		if (value !== 'local' && value !== 'server') return;
-		const saved = await runMutation(queryClient, mutation(app.settings.update), {
+		const { error: saveError } = await runMutation(queryClient, mutation(app.settings.update), {
 			'transcription.provider': value,
 		});
-		toastOnError(saved, 'Could not save the choice');
+		toastOnError(saveError, 'Could not save the choice');
 	}
 </script>
 
