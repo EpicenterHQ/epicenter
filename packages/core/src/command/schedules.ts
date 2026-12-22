@@ -1,4 +1,4 @@
-import { extractErrorMessage } from 'wellcrafted/error';
+import { messageOf } from 'wellcrafted/error';
 
 import type { ScheduleListing } from '../call.js';
 import { isPlainObject, parseJson } from '../json.js';
@@ -37,7 +37,7 @@ export function compileSchedules(
 			if (nextRun(cron, Date.now()) === null)
 				return problem('cron has no future occurrences');
 		} catch (cause) {
-			return problem(extractErrorMessage(cause));
+			return problem(messageOf(cause));
 		}
 		const parts = typeof action === 'string' ? action.split('.') : [];
 		if (parts.length !== 2 || !parts.every(isName))
@@ -50,9 +50,7 @@ export function compileSchedules(
 		try {
 			inputJson = JSON.stringify(input);
 		} catch (cause) {
-			return problem(
-				`input cannot be JSON encoded: ${extractErrorMessage(cause)}`,
-			);
+			return problem(`input cannot be JSON encoded: ${messageOf(cause)}`);
 		}
 		const { error: inputError } = prepareInput(target, parseJson(inputJson));
 		if (inputError !== null) return problem(inputError);

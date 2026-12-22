@@ -19,7 +19,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
+import { defineErrors, messageOf } from 'wellcrafted/error';
 import { Err, Ok, type Result } from 'wellcrafted/result';
 
 import { ActionError, type Answer } from '../answer.js';
@@ -71,7 +71,7 @@ async function viteOf(home: string): Promise<Result<Vite, string>> {
 	try {
 		return Ok((await import(path)) as Vite);
 	} catch (cause) {
-		return Err(`vite did not load: ${extractErrorMessage(cause)}`);
+		return Err(`vite did not load: ${messageOf(cause)}`);
 	}
 }
 
@@ -110,7 +110,7 @@ async function buildApp(
 			throw new Error('Vite wrote no index.html');
 	} catch (cause) {
 		await rm(fresh, { recursive: true, force: true });
-		return Err(extractErrorMessage(cause));
+		return Err(messageOf(cause));
 	}
 	try {
 		await rename(live, old).catch((error: unknown) => {
@@ -124,9 +124,7 @@ async function buildApp(
 		}
 	} catch (cause) {
 		await rm(fresh, { recursive: true, force: true });
-		return Err(
-			`the build could not replace the last one: ${extractErrorMessage(cause)}`,
-		);
+		return Err(`the build could not replace the last one: ${messageOf(cause)}`);
 	}
 	await rm(old, { recursive: true, force: true });
 	return Ok(undefined);
@@ -205,7 +203,7 @@ export async function buildHome(home: Home, only?: string): Promise<never> {
 	else {
 		prepareEpicenter(home.folder);
 		answer = await buildApps(home.folder, apps, only).catch((cause) =>
-			ActionError.Threw({ message: extractErrorMessage(cause) }),
+			ActionError.Threw({ message: messageOf(cause) }),
 		);
 	}
 	return exitAlone(printAnswer(answer));

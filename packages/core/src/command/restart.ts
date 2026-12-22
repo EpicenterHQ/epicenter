@@ -17,7 +17,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { extractErrorMessage } from 'wellcrafted/error';
+import { messageOf } from 'wellcrafted/error';
 import { Ok } from 'wellcrafted/result';
 
 import { ActionError } from '../answer.js';
@@ -189,7 +189,7 @@ export async function checkProgram(
 			stderr: 'pipe',
 		});
 	} catch (cause) {
-		return `The check could not start: ${extractErrorMessage(cause)}`;
+		return `The check could not start: ${messageOf(cause)}`;
 	}
 	let timedOut = false;
 	const timer = setTimeout(() => {

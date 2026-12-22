@@ -34,7 +34,7 @@
  * `await connect()` is the client itself and never a call. An app or action
  * named `then` cannot be reached this way.
  */
-import { extractErrorMessage } from 'wellcrafted/error';
+import { messageOf } from 'wellcrafted/error';
 import {
 	Err,
 	type Result,
@@ -135,7 +135,7 @@ export function connect<H extends Epicenter>({
 					try: () => actionBody(input ?? {}),
 					catch: (cause) =>
 						ActionError.NotStarted({
-							message: `The input is not JSON: ${extractErrorMessage(cause)}`,
+							message: `The input is not JSON: ${messageOf(cause)}`,
 						}),
 				});
 				if (error !== null) return Err(error);

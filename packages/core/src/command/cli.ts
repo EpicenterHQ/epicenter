@@ -12,7 +12,7 @@
 
 import { basename } from 'node:path';
 
-import { extractErrorMessage } from 'wellcrafted/error';
+import { messageOf } from 'wellcrafted/error';
 import { Err, Ok, type Result } from 'wellcrafted/result';
 
 import packageJson from '../../package.json' with { type: 'json' };
@@ -549,7 +549,7 @@ export async function runCli(argv: string[], host = hosted) {
 	// whether the action ran: Unreachable, never NotStarted, which a script
 	// may retry.
 	const answer: Answer = await runCommand(argv, remote).catch((cause) =>
-		ActionError.Unreachable({ message: extractErrorMessage(cause) }),
+		ActionError.Unreachable({ message: messageOf(cause) }),
 	);
 	if (!remote || !answer.error) return printAnswer(answer);
 
