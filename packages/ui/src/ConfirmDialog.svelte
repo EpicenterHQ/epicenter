@@ -43,7 +43,8 @@
 			<div class="grid gap-1.5 text-center sm:text-left">
 				<AlertDialog.Title
 					data-slot="alert-dialog-title"
-					class="text-lg font-medium">{confirmation.shown?.title}</AlertDialog.Title
+					class="text-lg font-medium"
+					>{confirmation.shown?.title}</AlertDialog.Title
 				>
 				{#if confirmation.shown?.description}
 					<AlertDialog.Description

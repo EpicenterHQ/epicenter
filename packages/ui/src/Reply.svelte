@@ -100,7 +100,8 @@
 		const inEditor = !!ref && active === ref && !readonly;
 		if (sendShortcut === undefined) {
 			const enterSubmits =
-				(inEditor && desktopTyping.current) || (!!primary && active === primary);
+				(inEditor && desktopTyping.current) ||
+				(!!primary && active === primary);
 			return enterSubmits ? 'Enter' : 'mod+enter';
 		}
 		return inEditor ? 'mod+enter' : sendShortcut;
