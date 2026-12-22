@@ -73,8 +73,8 @@ one JSON value per line and whose body is the rest of the file. A handle
 has `get`, `create`, `patch`, `edit` and `delete`, each answering a
 Wellcrafted Result, and `list`, answering one Result per record:
 
-- A read that does not fit its fields is `Misfit`, naming each line and
-  carrying the fields that fit, for repair.
+- A read that does not fit its fields is `Misfit`, naming the file and each
+  line that does not fit. Repair it by editing the file or with `patch`.
 - `create` refuses a record already there with `Exists`; `patch` refuses a
   missing one with `Missing`.
 - `edit` computes a change from the record and writes it with nothing else
@@ -875,11 +875,12 @@ design taught each one must keep:
   byte for byte. A YAML reader gave values the file did not hold, and
   rewriting the block changed values.
   Refused: reading YAML and replacing only changed keys.
-- **A record that does not fit is a `Misfit` carrying the fields that fit,
-  and nothing rewrites or drops what this release cannot read.** Another
+- **A record that does not fit is a `Misfit` naming each problem, and
+  nothing rewrites or drops what this release cannot read.** Another
   program, a person or an agent may write the files, so the code must
   tolerate a repairable state rather than prevent it.
-  Refused: preventing every inconsistent relationship.
+  Refused: preventing every inconsistent relationship; the fields that fit
+  on the `Misfit`.
 - **`patch` and `edit` take `null` to remove an optional field.** It is
   RFC 7396's merge patch, with no second concept for agents to learn.
   Refused: `--unset <field>`; an `unset` verb; `set` replacing the whole
@@ -936,17 +937,17 @@ design taught each one must keep:
   `run`, and an agent reads the description).
 - **An action call is a function call: serve keeps no run history, receipt
   or replay, only one line on stderr when a call ends (app, action, duration,
-  and the error's name and message, or `null`; never the input or the
-  result).** What must outlast a call goes in a file, and progress goes
+  and the error whole, or `null`; never the input or the result).** What must outlast a call goes in a file, and progress goes
   through `run`'s second argument. The line records that a call happened, so
   it is `info` whether or not the answer was an error, and a call that never
   began has one too. It is complete by itself because a scheduled run has no
   caller to hold the error. The shared runner catches failures during lookup,
   input checking and execution, so HTTP, MCP and schedules receive the same
-  answer and log, including a getter that throws after loading. The message
-  is whatever the action wrote or threw, so an action keeps private data out of its error messages.
-  Refused: `async function*` and `yield`; an ambient `report()`; the whole
-  error on the line, whose fields can hold a record; a second line from the
+  answer and log, including a getter that throws after loading. The error
+  is whatever the action wrote or threw, so an action keeps private data off
+  its errors.
+  Refused: `async function*` and `yield`; an ambient `report()`; only the
+  error's name and message on the line; a second line from the
   scheduler, which left each failed run as two partial records; fallback
   catches at each caller.
 - **A caller leaving aborts `run`'s `signal` and stops nothing by itself.**

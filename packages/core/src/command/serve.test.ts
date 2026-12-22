@@ -250,7 +250,7 @@ test('a call serve refuses is one NotStarted line, and nothing runs', async () =
 	expect(await readdir(folder)).toEqual([]);
 });
 
-test('a refused call leaves one record with its name and message, like a run', async () => {
+test('a refused call leaves one record with its whole error, like a run', async () => {
 	const { request } = await setup();
 	const written: string[] = [];
 	const write = process.stderr.write;
@@ -270,8 +270,7 @@ test('a refused call leaves one record with its name and message, like a run', a
 	expect(records[0].data).toMatchObject({
 		app: 'nope',
 		action: 'add',
-		error: 'NotStarted',
-		message: 'There is no app "nope"',
+		error: { name: 'NotStarted', message: 'There is no app "nope"' },
 	});
 });
 

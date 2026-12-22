@@ -14,7 +14,7 @@ import {
 } from 'wellcrafted/error';
 import type { Result } from 'wellcrafted/result';
 
-import { isPlainObject, type JsonValue } from './json.js';
+import { isPlainObject } from './json.js';
 
 /**
  * What every action error is: a name and a message, plus fields of its own.
@@ -47,21 +47,19 @@ export function isResult(value: unknown): value is Answer {
 
 export const ActionError = defineErrors({
 	/**
-	 * A record, or a change to one, does not fit its declared fields. A read
-	 * carries the fields that fit as `record`, for repair, unless its front
-	 * matter cannot be read; a refused change carries none.
+	 * A record, or a change to one, does not fit its declared fields. It names
+	 * the file and each problem and carries none of the record: the file is
+	 * there to read, and a patch repairs the field a problem names.
 	 */
 	Misfit: ({
 		path,
 		id,
 		problems,
-		record,
 	}: {
 		path: string;
 		id: string;
 		/** Each reason the file or change does not fit, one sentence each, naming the value. */
 		problems: string[];
-		record?: Record<string, JsonValue>;
 	}) => ({
 		message: [
 			`${path} does not fit its fields:`,
@@ -70,7 +68,6 @@ export const ActionError = defineErrors({
 		path,
 		id,
 		problems,
-		...(record === undefined ? {} : { record }),
 	}),
 	/** `create` found a record already there. */
 	Exists: ({ path }: { path: string }) => ({
