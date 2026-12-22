@@ -22,6 +22,14 @@ Import `query` and `mutation` from `@epicenter/core/browser`. Replace
 with `mutation(action)`. Pass the action itself to components that used
 to accept its query method. Direct calls and cache keys stay the same.
 
+`@epicenter/core` now depends on `wellcrafted` 0.48, where `keyed`, `query`
+and `mutation` replace `resultQueries` and `resultMutations`. A page that
+calls those two replaces them when it takes this version: key the functions
+once with `keyed(['notes'], { read, change })`, then use
+`query(notes.read, input)` and `mutation(notes.change)`. `query` and
+`mutation` from `@epicenter/core/browser` work as before on actions, and are
+the same helpers.
+
 Move `mcp: false` from fields to the action to exclude it from MCP.
 Uploads are omitted automatically. For a separate media type, migrate
 JSON callers to `{ "audio": { "bytes": "YQ==", "type": "audio/webm" } }`
