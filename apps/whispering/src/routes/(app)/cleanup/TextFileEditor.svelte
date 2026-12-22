@@ -18,9 +18,9 @@
 	import { toastOnError } from '#lib/feedback.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { onDestroy, type Snippet } from 'svelte';
-	import { runMutation } from 'wellcrafted/query';
+	import { mutation, query, runMutation } from 'wellcrafted/query';
 	import type { TextFile } from '#lib/bindings.gen.ts';
-	import { queryClient, textFilesMutations, textFilesQueries } from '#lib/queries.ts';
+	import { app, queryClient } from '#lib/queries.ts';
 	import SettingsSection from '../settings/SettingsSection.svelte';
 
 	let {
@@ -43,7 +43,7 @@
 		children: Snippet;
 	} = $props();
 
-	const file = createQuery(() => textFilesQueries.read(path));
+	const file = createQuery(() => query(app.textFiles.read, path));
 	let draft = $state<string>();
 	const text = $derived(draft ?? file.data ?? fallback);
 
@@ -61,8 +61,8 @@
 		written = writing;
 		const saved =
 			writing.trim() === fallback.trim()
-				? await runMutation(queryClient, textFilesMutations.remove, { path })
-				: await runMutation(queryClient, textFilesMutations.write, { path, text: writing });
+				? await runMutation(queryClient, mutation(app.textFiles.remove), { path })
+				: await runMutation(queryClient, mutation(app.textFiles.write), { path, text: writing });
 		if (!saved.error) return;
 		// The next pause or leaving the box tries again.
 		if (written === writing) written = undefined;
@@ -79,7 +79,7 @@
 
 	async function reset() {
 		clearTimeout(pending);
-		const removed = await runMutation(queryClient, textFilesMutations.remove, { path });
+		const removed = await runMutation(queryClient, mutation(app.textFiles.remove), { path });
 		if (removed.error) return toastOnError(removed, `Could not reset ${path}`);
 		draft = written = undefined;
 	}

@@ -18,20 +18,21 @@
 	import { commands, HEARD } from '#lib/bindings.gen.ts';
 	import { recorder } from '#lib/recorder.ts';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { microphonesQueries, settingsQueries } from '#lib/queries.ts';
+	import { query } from 'wellcrafted/query';
+	import { app } from '#lib/queries.ts';
 	import LevelMeter from '../../LevelMeter.svelte';
 	import MicrophoneSelect from '../MicrophoneSelect.svelte';
 	import SettingsRow from './SettingsRow.svelte';
 	import SettingsSection from './SettingsSection.svelte';
 
 	/** The same query the list reads, for why it could not ask. */
-	const connected = createQuery(() => microphonesQueries.list());
+	const connected = createQuery(() => query(app.microphones.list));
 	const listError = $derived(connected.error?.message);
 
 	const dictation = getDictation();
 	/** Rust reads what macOS decided, without asking, and says a refusal as a need. */
 	const refused = $derived(dictation.needs().some((need) => need.need === 'microphone'));
-	const settings = createQuery(() => settingsQueries.read());
+	const settings = createQuery(() => query(app.settings.read));
 	const microphone = $derived(settings.data?.microphone);
 	/**
 	 * The microphone a recording would use now: the saved one when connected,

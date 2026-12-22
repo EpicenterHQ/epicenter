@@ -11,13 +11,13 @@
 <script lang="ts">
 	import { Button, Input, Textarea } from '@epicenter/ui';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { runMutation } from 'wellcrafted/query';
+	import { mutation, query, runMutation } from 'wellcrafted/query';
 	import type { HomeSnapshot } from '#lib/bindings.gen.ts';
 	import { afterConfirmation, readDraft, writeDraft } from '#lib/home-draft.ts';
-	import { homeQueries, homeMutations, queryClient } from '#lib/queries.ts';
+	import { app, queryClient } from '#lib/queries.ts';
 	import SettingsSection from '../settings/SettingsSection.svelte';
 
-	const snapshot = createQuery(() => homeQueries.snapshot());
+	const snapshot = createQuery(() => query(app.homeDictionary.snapshot));
 	let address = $state('');
 	const current = $derived(snapshot.data);
 	const draft = $derived(current ? drafts[current.home] : undefined);
@@ -50,7 +50,7 @@
 		busy = save ? 'Saving' : target ? 'Refreshing' : 'Disconnecting';
 		message = '';
 		try {
-			const result = await runMutation(queryClient, homeMutations.update, {
+			const result = await runMutation(queryClient, mutation(app.homeDictionary.update), {
 				address: target,
 				save,
 			});

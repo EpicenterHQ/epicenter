@@ -1,5 +1,5 @@
-import { runQuery } from 'wellcrafted/query';
-import { modelsQueries, queryClient } from '#lib/queries.ts';
+import { query, runQuery } from 'wellcrafted/query';
+import { app, queryClient } from '#lib/queries.ts';
 
 /**
  * The model list is in the cache before the page is drawn. It sets the
@@ -9,5 +9,5 @@ import { modelsQueries, queryClient } from '#lib/queries.ts';
  * that cannot be read says so in its own section.
  */
 export const load = async () => {
-	await runQuery(queryClient, modelsQueries.list());
+	await runQuery(queryClient, query(app.models.list));
 };

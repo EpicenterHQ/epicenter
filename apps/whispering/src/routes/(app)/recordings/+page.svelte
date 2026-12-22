@@ -29,12 +29,12 @@
 	import { appLocalDataDir, join } from '@tauri-apps/api/path';
 	import { tick, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
-	import { runMutation } from 'wellcrafted/query';
+	import { mutation, query, runMutation } from 'wellcrafted/query';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { commands } from '#lib/bindings.gen.ts';
 	import { groupByDay, matches } from '#lib/feed.ts';
-	import { queryClient, recordingsMutations, recordingsQueries } from '#lib/queries.ts';
+	import { app, queryClient } from '#lib/queries.ts';
 	import type { Listed } from '#lib/result.ts';
 	import PageHeader from '../PageHeader.svelte';
 	import ListRow from './ListRow.svelte';
@@ -45,7 +45,7 @@
 	/** The page's width, in pixels, from which an opened recording sits beside the list rather than over it. */
 	const PANEL_FROM = 768;
 
-	const list = createQuery(() => recordingsQueries.list());
+	const list = createQuery(() => query(app.recordings.list));
 	const all = $derived(list.data ?? []);
 
 	let search = $state('');
@@ -219,7 +219,7 @@
 		const go = async () => {
 			if (selected) selected = new Set();
 			for (const r of targets) {
-				const asked = await runMutation(queryClient, recordingsMutations.transcribe, { id: r.id });
+				const asked = await runMutation(queryClient, mutation(app.recordings.transcribe), { id: r.id });
 				if (asked.error) toastOnError(asked, 'Could not transcribe the recording again');
 			}
 		};
@@ -248,7 +248,7 @@
 		// Rust refuses one being transcribed (`worker.rs`), and its answer is the toast.
 		if (selected) selected = new Set();
 		for (const r of targets) {
-			const deleted = await runMutation(queryClient, recordingsMutations.delete, { id: r.id });
+			const deleted = await runMutation(queryClient, mutation(app.recordings.delete), { id: r.id });
 			if (deleted.error) toastOnError(deleted, 'Could not delete the recording');
 			else if (openId === r.id) close();
 		}

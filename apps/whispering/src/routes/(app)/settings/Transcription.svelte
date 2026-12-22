@@ -7,9 +7,9 @@
 	import { SimpleSelect } from '@epicenter/ui';
 	import { toastOnError } from '#lib/feedback.ts';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { runMutation } from 'wellcrafted/query';
+	import { mutation, query, runMutation } from 'wellcrafted/query';
 	import { LANGUAGES } from '#lib/languages.ts';
-	import { queryClient, settingsMutations, settingsQueries } from '#lib/queries.ts';
+	import { app, queryClient } from '#lib/queries.ts';
 	import SettingsRow from './SettingsRow.svelte';
 	import SettingsSection from './SettingsSection.svelte';
 	import LocalModels from './LocalModels.svelte';
@@ -20,13 +20,13 @@
 		{ value: 'server', label: 'A server' },
 	] as const;
 	const LANGUAGE_OPTIONS = LANGUAGES.map((known) => ({ value: known.code, label: known.name }));
-	const settings = createQuery(() => settingsQueries.read());
+	const settings = createQuery(() => query(app.settings.read));
 	const provider = $derived(settings.data?.['transcription.provider'] ?? 'local');
 
 	const language = $derived(settings.data?.['transcription.language'] ?? '');
 
 	async function chooseLanguage(code: string) {
-		const saved = await runMutation(queryClient, settingsMutations.update, {
+		const saved = await runMutation(queryClient, mutation(app.settings.update), {
 			'transcription.language': code,
 		});
 		toastOnError(saved, 'Could not save the language');
@@ -34,7 +34,7 @@
 
 	async function choose(value: string) {
 		if (value !== 'local' && value !== 'server') return;
-		const saved = await runMutation(queryClient, settingsMutations.update, {
+		const saved = await runMutation(queryClient, mutation(app.settings.update), {
 			'transcription.provider': value,
 		});
 		toastOnError(saved, 'Could not save the choice');

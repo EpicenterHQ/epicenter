@@ -788,14 +788,21 @@ a rule here in the same pull request as the code.
   action. Whether a call is observed or run belongs to the UI: an action
   that writes a cache can still be read as a query. The page passes the
   function to `query` or `mutation` only where it needs those options.
+  Both are Wellcrafted's helpers for any function that carries its key, so
+  a page writes an action and its own keyed functions the same way.
+  `mutation` is Wellcrafted's unchanged; `query` adds an action's two rules
+  below.
   A mutation can take a progress listener and signal while keeping its
   variables equal to the action input. A separate streaming mutation would give the same write
   two input shapes. The package has two entries,
   one for each place code runs: the home under Bun, and a page.
+  A left-out input is sent as `{}`, so it is cached as `{}` too.
   A field that requires multipart (`Blob` or a list of files) is refused
   in a query key because distinct files would share the same JSON key.
   Refused: camelCase aliases for kebab-case names, a third spelling of
-  each name; an action declaring itself a read or a write; a separate
+  each name; an action declaring itself a read or a write; building the
+  TanStack options here, a second copy of what `wellcrafted/query` does
+  for every keyed function; a separate
   `connectQueries` and `./query` entry for UIs without TanStack Query, and
   `./time`, `./markdown` and `./action` entries, which each served one
   caller.
