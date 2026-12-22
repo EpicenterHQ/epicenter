@@ -1317,11 +1317,13 @@ release UI independently.
    this step also works before a merge.
 2. Copy the file to a home's `vendor/` folder under a fresh name. Pin
    `@epicenter/core` to `./vendor/<filename>.tgz` in that home's dependencies.
-   Install it there and exercise the affected apps.
+   Install it there and exercise the affected apps (run `bun prune` in the home
+   after restarting serve to clear old `.bun/` store entries).
 3. From a clean checkout of the reviewed commit, run
    `bun run --cwd packages/core release --check /path/to/home`. It rebuilds
-   that commit in a temporary directory and compares the bytes with the
-   home's pin. This checks the file. The person trying it judges the result.
+   that commit in a temporary directory and confirms the bytes match the home's
+   pinned and installed archive (`vendor/`, `bun.lock`, and `node_modules`).
+   This checks the file. The person trying it judges the result.
 4. To publish, run `bun run --cwd packages/core release --publish /path/to/home`
    at the current upstream main commit. This repeats the comparison, publishes
    the matching archive to npm and checks npm’s SHA-512 before pushing the tag.
