@@ -28,6 +28,7 @@
 	let {
 		variant = 'default',
 		narrow,
+		density,
 		cursor = $bindable(),
 		ticked = $bindable(),
 		label,
@@ -38,8 +39,9 @@
 		onfocusout,
 		...rest
 	}: Omit<HTMLAttributes<HTMLUListElement>, 'class'> & (
-		| { variant?: Exclude<ListVariant, 'table'>; narrow?: never }
-		| { variant: 'table'; narrow?: 'under' | 'wrap' }
+		| { variant?: 'default' | 'grouped'; narrow?: never; density?: 'roomy' }
+		| { variant: 'menu'; narrow?: never; density?: never }
+		| { variant: 'table'; density?: never; narrow?: 'under' | 'wrap' }
 	) & {
 		/** The `value` of the row the keyboard is on. */
 		cursor?: string;
@@ -284,6 +286,7 @@
 <ul
 	bind:this={ul}
 	data-slot="list"
+	data-density={density}
 	data-narrow={variant === 'table' && narrow === 'wrap' ? 'wrap' : undefined}
 	data-variant={variant === 'default' ? undefined : variant}
 	data-ticking={ticked !== undefined ? '' : undefined}

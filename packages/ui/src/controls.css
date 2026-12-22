@@ -1495,6 +1495,11 @@
 	color: var(--foreground);
 }
 
+/* A tinted button needs stronger ink than the same words on the page. */
+[data-slot="button"][data-variant="destructive"] {
+	color: color-mix(in oklab, var(--destructive) 78%, var(--foreground));
+}
+
 /* Only irreversible confirmations replace the destructive wash. */
 [data-slot="alert-dialog-content"] [data-variant="destructive"] {
 	--confirm-face: var(--destructive);
@@ -1553,6 +1558,83 @@
 	min-height: var(--row-height);
 }
 
+/* Density also sets the target of a control in the row. */
+.list[data-density="roomy"] {
+	--row-height: 3rem;
+	--row-inset: 0.75rem;
+}
+
+[data-slot="input"][data-variant="inset"],
+[data-slot="textarea"][data-variant="inset"] {
+	font-size: 1rem;
+	line-height: 1.5;
+	padding-inline: 0.875rem;
+}
+[data-slot="input"][type="search"],
+[data-slot="input"][data-variant="inset"] {
+	height: 2.5rem;
+}
+[data-slot="input"][data-variant="inset"] {
+	border-radius: 9999px;
+}
+[data-slot="textarea"][data-variant="inset"] {
+	border-radius: 1rem;
+	padding-block: 0.625rem;
+}
+[data-slot="checkbox"][data-variant="completion"] {
+	width: 1.25rem;
+	height: 1.25rem;
+	border-radius: 50%;
+	margin-inline: 0.125rem;
+}
+
+@media (forced-colors: none) {
+	/* Leave the border in the layout so focus and errors never move the text. */
+	:is([data-slot="input"]:not([type="file"]), [data-slot="textarea"]) {
+		background-color: light-dark(
+			color-mix(in oklab, var(--foreground) 6.3%, var(--background)),
+			color-mix(in oklab, var(--foreground) 15.7%, var(--background))
+		);
+		&::placeholder {
+			color: light-dark(
+				color-mix(in oklab, var(--foreground) 57%, var(--background)),
+				color-mix(in oklab, var(--foreground) 70%, var(--background))
+			);
+		}
+		&:where(:not([aria-invalid="true"], :focus-visible)) {
+			border-color: transparent;
+			box-shadow: inset 0 1px
+				color-mix(in oklab, var(--foreground) 52%, var(--background));
+		}
+	}
+	[data-slot="checkbox"][data-variant="completion"][aria-checked="false"] {
+		background-color: light-dark(
+			oklch(0.99 0 0),
+			oklch(from var(--background) calc(l + 0.021) c h)
+		);
+		&:where(:not([aria-invalid="true"], :focus-visible)) {
+			border-color: color-mix(
+				in oklab,
+				var(--foreground) 53%,
+				var(--background)
+			);
+			box-shadow:
+				inset 0 1px 1px light-dark(#0002, #0008),
+				inset 0 2px light-dark(#ddd, #373737);
+			&:where(:hover:not(:disabled)) {
+				border-color: var(--ring);
+			}
+		}
+	}
+	[data-slot="checkbox"][data-variant="completion"][aria-checked="true"] {
+		--primary: light-dark(
+			oklch(from var(--primary-bright, var(--foreground)) 0.52 min(c, 0.17) h),
+			oklch(from var(--primary-bright, var(--foreground)) 0.71 min(c, 0.16) h)
+		);
+		--primary-foreground: var(--background);
+	}
+}
+
 /* System contrast preference applies even when the field has no focus. */
 @media (prefers-contrast: more) and (forced-colors: none) {
 	:is(
@@ -1573,7 +1655,8 @@
 		&[data-size="sm"] {
 			--toggle-height: 2rem;
 		}
-		&[data-size="lg"] {
+		&[data-size="lg"],
+		&[data-variant="inset"][data-size="default"] {
 			--toggle-height: 2.5rem;
 		}
 		> [data-slot="toggle-group-item"] {
@@ -1584,13 +1667,6 @@
 			}
 			&[data-state="on"] {
 				background: var(--muted);
-			}
-		}
-		&[data-variant="inset"] > [data-slot="toggle-group-item"] {
-			height: calc(var(--toggle-height) - 6px);
-			@apply border border-transparent text-muted-foreground hover:text-foreground;
-			&[data-state="on"] {
-				@apply bg-background text-foreground shadow-sm dark:border-input dark:bg-input/30;
 			}
 		}
 		&[data-variant="outline"] > [data-slot="toggle-group-item"] {
@@ -1616,6 +1692,63 @@
 			}
 			&:not(:last-child) {
 				@apply rounded-b-none;
+			}
+		}
+	}
+}
+
+/* A 32px selection plus 4px of track on each side. */
+.inset-group {
+	--group-accent: var(--primary-bright, var(--primary));
+	padding: 4px;
+	border-radius: 9999px;
+	background-color: color-mix(
+		in oklab,
+		var(--foreground) 7%,
+		var(--background)
+	);
+	box-shadow: inset 0 2px
+		color-mix(in oklab, var(--foreground) 27%, var(--background));
+
+	&[data-orientation="vertical"] {
+		border-radius: 1rem;
+	}
+
+	> :is([data-slot="tabs-trigger"], [data-slot="toggle-group-item"]) {
+		height: calc(var(--toggle-height, 2.5rem) - 8px);
+		border: 0;
+		border-radius: 9999px;
+		font-weight: 600;
+		/* Change the fill and its text together, including during a mode switch. */
+		transition: none;
+		color: color-mix(in oklab, var(--foreground) 68%, var(--background));
+
+		&:hover:not(:disabled) {
+			color: var(--foreground);
+		}
+		&:is([data-state="on"], [data-state="active"]) {
+			background-color: light-dark(
+				oklch(from var(--group-accent) 86% min(c, 0.085) h),
+				oklch(from var(--group-accent) 46% min(c, 0.095) h)
+			);
+			color: light-dark(
+				oklch(from var(--group-accent) 33% min(c, 0.09) h),
+				oklch(from var(--group-accent) 97% min(c, 0.025) h)
+			);
+			@media (forced-colors: active) {
+				outline: 2px solid Highlight;
+				outline-offset: -3px;
+			}
+		}
+		&:focus-visible {
+			outline: 2px solid var(--ring);
+			outline-offset: -2px;
+			&:is([data-state="on"], [data-state="active"]) {
+				outline-offset: 1px;
+				@media (forced-colors: active) {
+					outline-style: double;
+					outline-width: 3px;
+				}
 			}
 		}
 	}

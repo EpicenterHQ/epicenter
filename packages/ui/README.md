@@ -16,7 +16,7 @@ file that runs it. The gallery builds from the public package and
 | --- | --- |
 | `theme.css` | Loads `base.css` and `palette.css` |
 | `base.css` | Tailwind, fonts, shared colours, focus rules and `controls.css` |
-| `palette.css` | Seven page colours calculated from the app's `--hue` and `--tint` in light and dark |
+| `palette.css` | Seven page colours calculated from hue, tint and optional surface softness in both modes |
 | `controls.css` | Screen patterns, raised actions and shared state rules, the window an app fills (`app-window`), the mark beside an app's name, the group heading (`group-label`) and a toast's action button |
 | `Nav` | A short row of equal-width destination links. Supply a navigation `label` and `links` with unique labels, hrefs and a `current` boolean derived from the route. |
 | `Button`, `IconButton` | Things you press. `Button` holds words and has six stock variants plus raised. Omit the variant for the flat main action (`default`). Use `outline` for bordered actions, `secondary` for filled supporting actions, `link` for text actions, `ghost` for bare actions, `destructive` for removal and `raised` for a tactile action such as Send. `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, ghost by default, with the same variant choices, and names it in a tooltip. |
@@ -129,8 +129,15 @@ package. Svelte, Tailwind, `svelte-sonner` and `mode-watcher` are peers:
 the app owns the one copy that the parts and the app share (one toast
 queue, one light-or-dark setting).
 
-To generate surfaces the app sets `--hue` (0 to 360) and `--tint` (0 to 1),
-and `--primary` and `--primary-foreground` in light and dark. It may set a
+Set these properties on `:root` to generate a pair of light and dark palettes.
+
+| Property | Range | Effect |
+| --- | --- | --- |
+| `--surface-softness` | 0 to 1, default 0 | Moves white toward light grey and near-black toward charcoal. Cards, secondary fills and borders follow their own ranges. |
+| `--tint` | 0 to 1 | Sets the strength of the colour cast. Zero keeps the surfaces neutral. |
+| `--hue` | 0 to 360 | Sets the direction of the cast when tint is above zero. |
+
+The app sets `--primary` and `--primary-foreground` in light and dark. It may set a
 second accent (`--second`, the ink unless supplied). Page colours come
 from the shared formulas. A screen says what a thing is, a `Row`, a
 `State`, a `type-title`, and adds layout only: width, margins, gaps,
@@ -228,13 +235,35 @@ give an icon both a tooltip and a popover.
 
   **Looks different from stock**
 
-  - Single-choice ToggleGroup borrows the inset selection from Tabs.
-    The stock outline gives hover and selection the same fill, so two
-    options can look active. Use the outline explicitly for joined borders.
+  - Single-choice ToggleGroup and grouped Tabs share a recessed track.
+    Use 40px height and 8px on each side of the label. Wider padding takes
+    24px from an adjacent search field for just two labels.
+    The active segment takes its hue from `--primary-bright` with
+    `--primary` as the fallback. Use 86% OKLCH lightness in light mode
+    and 46% in dark mode. A pale list tint nearly disappears inside a
+    small control. The fill marks the selection. Keep outlines for keyboard
+    focus and forced colors, where the browser can remove the fill.
+    Use the outline variant explicitly for joined borders.
+  - Check shortcut hints and destructive labels on the tinted background
+    they sit on. Plain muted and red text lose contrast on those fills.
   - Only irreversible confirmation uses solid red. A quiet final action
     understates permanent loss. White text needs a darker face in dark mode.
   - Select options have a 40px minimum so adjacent choices are easier to tap.
-  - Only `raised` adds 4px of travel so Send retains tactile feedback.
+  - Only `raised` adds 4px of travel. A flat `shape="pill"` button can sit
+    alongside rounded fields without suggesting the same priority.
+  - Give text fields a fill and a 1px inner shadow at the top. Keep the
+    top edge at 3:1 or better against both surfaces so an empty field stays
+    visible without a full rim. Keep the rim for focus, errors, increased
+    contrast and small checkboxes that have no text inside.
+  - Use `variant="inset"` on Input and Textarea together in a focused form.
+    Single lines have round ends. Multiline text needs straight sides.
+  - Use Checkbox's `variant="completion"` for a task that moves when checked.
+    Keep selection boxes square. A roomy List (`density="roomy"`) gives
+    the row and its completion control a 48px target. Menu and table rows
+    keep their compact measurements.
+  - Tabs keep one panel per trigger. Choose the default inset treatment
+    for a contained group or `Tabs.List variant="line"` above a document.
+    A single-choice ToggleGroup changes one view, and Nav links go to URLs.
   - Select uses opaque `bg-popover`. Chromium at 2× left page text readable
     behind options even with the registry blur applied to the surface.
   - Badge's second, success and warning tones preserve colour cues in status
@@ -281,8 +310,11 @@ give an icon both a tooltip and a popover.
   count of app-owned substitutes for shared components from growing.
 
 - **Use slate until an app specifies both hue and tint.** Set both to generate surfaces.
-  Override primary and focus colours independently. The 6.3:1 simulated gamut and contrast
-  checks cover only the generated scale.
+  Softness alone leaves the fallback in place. Use one softness value in both modes
+  to keep the page and its layers together. A fixed lightness offset would turn light
+  cards grey or push them past white. Override primary and focus colours independently.
+  The sRGB and 6.3:1 text contrast tests cover the generated scale. Check app overrides,
+  interaction states and control edges against their actual neighbours.
 
 - **Use a second accent only for emphasis.** Reserve `--second` for counts, charts and badges.
   Keep controls independent of it and reserve status colours for status.
@@ -298,7 +330,8 @@ give an icon both a tooltip and a popover.
   40px. Radio labels, Select options and choice targets also get 40px. Only menu rows
   (including sidebar navigation) and dense table rows use a 36px minimum. Wrapped text,
   descriptions and larger content can grow. Keep this one system in the kit.
-  Buttons, text inputs, Select triggers and joined segments keep their 36px faces.
+  Buttons, ordinary text fields, Select triggers and outlined groups keep 36px faces.
+  Search and round inputs match the 40px recessed groups.
   Align the radio with the first line even when a description follows. Align header
   icons by their button geometry.
 

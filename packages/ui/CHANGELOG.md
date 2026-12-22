@@ -5,53 +5,13 @@ app change something to keep working raises the middle number; those changes
 are listed first, under **Changes you must make**. Each version is tagged
 `@epicenter/ui@<version>` at the commit it was packed from.
 
-## 0.8.0 (unreleased)
+## 0.8.0 (2026-12-20)
 
-- Nav links accept `onclick`. Use `isPlainClick` to leave modified clicks
-  to the browser.
-
-- Clicking a button leaves focus to the browser. While it has focus, Enter
-  and Space activate the button even during recording. Focused radio buttons
-  keep Space even when already selected. Move focus explicitly when the
-  next key should act on another control.
-
-- `Dialog.Trigger` and `Dialog.Close` now look like secondary buttons by
-  default. Set `variant` and `size` directly or keep supplying a custom `child`.
-  The default button has `type="button"` inside forms.
-
-- Dialog uses Bits UI for modal behavior and keeps its existing components
-  and element ref. Menus can portal above the panel. Dialog follows a focused
-  field when the phone rotates. Dialog and ConfirmDialog rely on Bits UI
-  for focus return. In Safari, focus can return to the page or a panel.
-
-- Ordinary and grouped rows and choice targets start at 40px. Menu and
-  table rows start at 36px. Buttons and single-line fields stay 36px.
-  Longer content can wrap without clipping.
-
-- Keep lift local to `Button variant="raised"`. Remove the internal `.key`
-  and `.raised` classes and the unused `--control-weight` variable.
-
-- Add Tabs for associated panels and ButtonGroup for related actions.
+### Changes you must make
 
 - Replace Checkbox `label` and `description` with an enclosing Field's
   `label` and `hint`. Use `layout="inline"` for a side-by-side choice.
-
-- Adopt Vega Textarea, Select, Switch, RadioGroup and Popover styling.
-  Keep default sizes in apps. Stock Input has a known resting contrast cost.
-- Rename `Tag` to `Badge` in imports and markup. Badge takes stock variants and defaults to primary. Avatar initials are
-  neutral. Shortcut uses Kbd and accepts a preformatted label. Toaster uses
-  neutral Sonner surfaces. Disclosure keeps native details with Collapsible slots.
-- Sidebar uses stock surfaces, a 16rem column, an 18rem mobile sheet and
-  a small panel trigger. ResizableHandle keeps its larger drag target.
-  ListLabel actions dim until hover or focus. Row actions are unchanged.
-- Remove the old field and sidebar metrics, well colours and internal
-  styling hooks. Use part options in place of descendant selectors.
-
-
-- Select, SimpleSelect and Popover open inside the nearest Dialog or mobile
-  Sidebar by default. Explicit portal targets and positioning still work.
-
-### Changes you must make
+- Rename `Tag` to `Badge` in imports and markup.
 
 - Rename the one-tag `Select` to `SimpleSelect` with the same options and binding.
   For custom rows use `Select.Root`, `Select.Trigger`, `Select.Value`,
@@ -82,14 +42,64 @@ are listed first, under **Changes you must make**. Each version is tagged
   Change List variant `nav` to `menu`.
 - Replace `product.css` or `quiet.css` with `@epicenter/ui/theme.css` once.
   Use `--row-height` (40px) and `--row-inset` for rows instead of
-  `--control-height` and `--control-inset`. Stock buttons and inputs stay
-  2.25rem. Use `--toolbar-padding` for headers and `--row-padding` for bars.
+  `--control-height` and `--control-inset`. Default buttons and ordinary inputs stay
+  2.25rem. Search and round inputs are 2.5rem. Use `--toolbar-padding` for headers and `--row-padding` for bars.
   Remove `--button-padding`, `--bar-padding-y` and `--control-radius`.
 - The theme does not supply the navy dark colours. An app that wants
   them states its own `.dark` values, as Whispering and the home browser do.
 - A List draws its keyboard ring only on the row that has focus. A list driven
   from a search box through `bind:cursor` marks that row with `current`, as
   Palette does.
+
+### Changed
+
+- Nav links accept `onclick`. Use `isPlainClick` to leave modified clicks
+  to the browser.
+
+- Clicking a button leaves focus to the browser. While it has focus, Enter
+  and Space activate the button even during recording. Focused radio buttons
+  keep Space even when already selected. Move focus explicitly when the
+  next key should act on another control.
+
+- `Dialog.Trigger` and `Dialog.Close` now look like secondary buttons by
+  default. Set `variant` and `size` directly or keep supplying a custom `child`.
+  The default button has `type="button"` inside forms.
+
+- Dialog uses Bits UI for modal behavior and keeps its existing components
+  and element ref. Menus can portal above the panel. Dialog follows a focused
+  field when the phone rotates. Dialog and ConfirmDialog rely on Bits UI
+  for focus return. In Safari, focus can return to the page or a panel.
+
+- Ordinary and grouped rows and choice targets start at 40px. Menu and
+  table rows start at 36px. Use `density="roomy"` for 48px list rows
+  and `Checkbox variant="completion"` for round completion controls.
+
+- Search, grouped tabs and single-choice switches use 40px controls.
+  Use `Tabs.List variant="line"` for document tabs. Grouped selections
+  use the app accent. Tune paired page surfaces with `--surface-softness`.
+
+- Text fields have a fill and a thin top inset. Use `variant="inset"`
+  for round Input and Textarea corners. Shortcut hints and destructive
+  buttons use stronger text on tinted surfaces.
+
+- Keep lift local to `Button variant="raised"`. Remove the internal `.key`
+  and `.raised` classes and the unused `--control-weight` variable.
+
+- Add Tabs for associated panels and ButtonGroup for related actions.
+
+- Adopt Vega Textarea, Select, Switch, RadioGroup and Popover styling.
+  Keep default sizes in apps.
+- Badge takes stock variants and defaults to primary. Avatar initials are
+  neutral. Shortcut uses Kbd and accepts a preformatted label. Toaster uses
+  neutral Sonner surfaces. Disclosure keeps native details with Collapsible slots.
+- Sidebar uses stock surfaces, a 16rem column, an 18rem mobile sheet and
+  a small panel trigger. ResizableHandle keeps its larger drag target.
+  ListLabel actions dim until hover or focus. Row actions are unchanged.
+- Remove the old field and sidebar metrics, well colours and internal
+  styling hooks. Use part options in place of descendant selectors.
+
+- Select, SimpleSelect and Popover open inside the nearest Dialog or mobile
+  Sidebar by default. Explicit portal targets and positioning still work.
 
 ### Added
 

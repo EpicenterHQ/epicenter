@@ -47,6 +47,7 @@
 			showShortcut?: boolean;
 			variant?: ButtonVariant;
 			size?: ButtonSize;
+		shape?: "pill";
 			ref?: HTMLElement | null;
 			/**
 			 * Working on what was pressed: the button is busy, looks disabled and ignores presses, and
@@ -81,6 +82,7 @@
 		class: className,
 		variant = "default",
 		size = "default",
+		shape,
 		ref = $bindable(null),
 		href: explicitHref = undefined,
 		type = "button",
@@ -104,7 +106,7 @@
 		"data-size": size,
 		class: cn(
 			variant !== "raised" && BASE,
-			VARIANTS[variant], SIZES[size],
+			VARIANTS[variant], SIZES[size], shape === "pill" && "rounded-full px-4",
 			"aria-disabled:pointer-events-none aria-disabled:opacity-50",
 			pending && PENDING, className,
 		),
