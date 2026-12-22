@@ -48,7 +48,7 @@
 		'group/toggle-group flex w-fit items-center data-vertical:flex-col data-vertical:items-stretch',
 		inset
 			? 'inset-group'
-			: 'rounded-md data-[spacing=0]:data-[variant=outline]:shadow-xs',
+			: 'rounded-(--control-radius) data-[spacing=0]:data-[variant=outline]:shadow-xs',
 		className,
 	)}
 />

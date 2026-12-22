@@ -251,15 +251,17 @@ give an icon both a tooltip and a popover.
   - Only irreversible confirmation uses solid red. A quiet final action
     understates permanent loss. White text needs a darker face in dark mode.
   - Select options have a 40px minimum so adjacent choices are easier to tap.
-  - Only `raised` adds 4px of travel. A flat `shape="pill"` button can sit
-    alongside rounded fields without suggesting the same priority.
+  - Ordinary buttons, fields, selections and the reply box share
+    `--control-radius` (12px by default). Keep cards and dialogs independent.
+    Reserve the raised pill for tactile actions like Add and Send. Only
+    `raised` adds 4px of travel. Explicit `shape="pill"` stays flat.
   - Input, Textarea and closed Select triggers share a flat fill. Keep
     the border space for focus, errors and increased contrast. Small
     checkboxes keep a visible rim. Reserve depth for raised actions such
     as Stop & send, where the button moves when pressed.
   - Use `variant="inset"` on Input and Textarea together in a focused form.
-    Single lines have round ends. Multiline text needs straight sides.
-  - Use Checkbox's `variant="completion"` for a task that moves when checked.
+    It changes spacing and type size while keeping the same corners.
+  - Use Checkbox's circular `variant="completion"` for a task that moves when checked.
     Keep selection boxes square. A roomy List (`density="roomy"`) gives
     the row and its completion control a 48px target. Menu and table rows
     keep their compact measurements.

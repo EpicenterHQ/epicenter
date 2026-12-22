@@ -5,6 +5,7 @@
 
 :root {
 	--radius: 0.625rem;
+	--control-radius: 0.75rem;
 	--row-height: 2.5rem;
 	--control-gap: 0.5rem;
 	--row-padding: 0.75rem;
@@ -1060,7 +1061,7 @@
 		display: grid;
 		container-type: inline-size;
 		padding: 5px;
-		border-radius: var(--radius);
+		border-radius: var(--control-radius);
 		background: var(--muted);
 	}
 	.reply-box:has(.reply-input:focus) {
@@ -1535,11 +1536,7 @@
 [data-slot="input"][data-variant="inset"] {
 	height: 2.5rem;
 }
-[data-slot="input"][data-variant="inset"] {
-	border-radius: 9999px;
-}
 [data-slot="textarea"][data-variant="inset"] {
-	border-radius: 1rem;
 	padding-block: 0.625rem;
 }
 [data-slot="checkbox"][data-variant="completion"] {
@@ -1642,7 +1639,7 @@
 		}
 		> [data-slot="toggle-group-item"] {
 			height: var(--toggle-height);
-			@apply rounded-md;
+			border-radius: var(--control-radius);
 			&:hover {
 				background: color-mix(in oklab, var(--foreground) 5%, transparent);
 			}
@@ -1682,7 +1679,7 @@
 .inset-group {
 	--group-accent: var(--primary-bright, var(--primary));
 	padding: 4px;
-	border-radius: calc(var(--radius) + 2px);
+	border-radius: calc(var(--control-radius) + 4px);
 	background-color: color-mix(
 		in oklab,
 		var(--foreground) 7%,
@@ -1692,7 +1689,7 @@
 	> :is(a, [data-slot="tabs-trigger"], [data-slot="toggle-group-item"]) {
 		height: calc(var(--toggle-height, 2.5rem) - 8px);
 		border: 0;
-		border-radius: calc(var(--radius) - 2px);
+		border-radius: var(--control-radius);
 		font-weight: 600;
 		/* Change the fill and its text together, including during a mode switch. */
 		transition: none;
