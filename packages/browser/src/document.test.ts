@@ -1,0 +1,163 @@
+import { expect, test } from 'bun:test';
+
+import * as Y from '@y/y';
+
+import { documentValues, openConnected } from './document';
+import { local, type Markdown, stringify } from './index';
+
+test('a key identifies the record outside its Markdown, even with id and body fields', async () => {
+	const tasks = await local.document('tasks');
+	expect(await local.document('tasks')).toBe(tasks);
+	const task = {
+		fields: { id: 1, body: 'field', tags: ['read'], owner: { name: 'Ada' } },
+		body: '\n---\n\nBuy **milk**.\n',
+	} satisfies Markdown;
+	const source = stringify(task);
+	let updates = 0;
+	const off = tasks.subscribe(() => {
+		updates++;
+	});
+	await tasks.set('one', task);
+	task.fields.tags.push('other');
+	const result = tasks.get('one')!;
+	expect(result.fields.tags).toEqual(['read']);
+	if (Array.isArray(result.fields.tags)) result.fields.tags.push('again');
+	expect(stringify(tasks.get('one')!)).toBe(source);
+	expect(updates).toBe(1);
+	off();
+	const original = tasks.node('one');
+	await tasks.set('one', {
+		fields: { id: undefined, done: false, owner: null },
+	});
+	expect(tasks.node('one')).toBe(original);
+	expect(tasks.entries()).toEqual([
+		[
+			'one',
+			{
+				fields: { body: 'field', tags: ['read'], done: false, owner: null },
+				body: task.body,
+			},
+		],
+	]);
+	expect(updates).toBe(1);
+	expect(await tasks.delete('one')).toBe(true);
+	await expect(tasks.set('one', { fields: { done: true } })).rejects.toThrow();
+	expect(tasks.get('one')).toBeUndefined();
+});
+
+test('invalid fields or filename aliases cannot partially mutate the document', async () => {
+	const notes = await local.document('notes');
+	const value = { fields: {}, body: 'old' };
+	await notes.set('É', value);
+	await expect(notes.set('e\u0301', value)).rejects.toThrow();
+	await expect(notes.set('../a', value)).rejects.toThrow();
+	await expect(
+		notes.set('É', { fields: { rating: NaN }, body: 'new' }),
+	).rejects.toThrow();
+	await expect(notes.set('É', { fields: { 'a:b': true } })).rejects.toThrow();
+	expect(notes.entries()).toEqual([['É', value]]);
+});
+
+test('a checkbox and concurrent editor changes merge on the original node', async () => {
+	const host = new Y.Doc();
+	const open = () =>
+		openConnected('guest', async ({ update }) => {
+			if (update) Y.applyUpdateV2(host, Buffer.from(update, 'base64'));
+			return Buffer.from(Y.encodeStateAsUpdateV2(host)).toString('base64');
+		});
+	const a = await open();
+	const b = await open();
+	await a.set('a', { fields: { done: false }, body: 'milk' });
+	await a.sync();
+	await b.refresh();
+	a.node('a')!.insert(0, 'Buy ');
+	b.node('a')!.insert(4, ' today');
+	await a.set('a', { fields: { done: true } });
+	await a.sync();
+	await b.sync();
+	await a.refresh();
+	expect(a.get('a')).toEqual({
+		fields: { done: true },
+		body: 'Buy milk today',
+	});
+	expect(b.entries()).toEqual(a.entries());
+});
+
+test('reject rich text and embedded strings before upload or merging into a good replica', async () => {
+	for (const invalid of ['format', 'embed']) {
+		const bad = new Y.Doc();
+		const values = documentValues({
+			doc: bad,
+			storageFailed: false,
+			committed: undefined,
+		});
+		await values.set('a', { fields: {}, body: '' });
+		if (invalid === 'format')
+			values.node('a')!.insert(0, 'abc', { bold: true });
+		else values.node('a')!.insert(0, ['abc']);
+		expect(() => values.entries()).toThrow('unformatted');
+		let calls = 0;
+		const client = await openConnected('test', async () => {
+			calls++;
+			return Buffer.from(Y.encodeStateAsUpdateV2(bad)).toString('base64');
+		});
+		await expect(client.refresh()).rejects.toThrow('unformatted');
+		expect(client.entries()).toEqual([]);
+		await client.set('b', { fields: {}, body: '' });
+		client.node('b')!.insert(0, [new Y.Node('paragraph')]);
+		await expect(client.sync()).rejects.toThrow('unformatted');
+		expect(calls).toBe(1);
+	}
+});
+
+test('a failed device commit is visible to the editor and prevents later writes', async () => {
+	const store = {
+		doc: new Y.Doc(),
+		storageFailed: false,
+		committed: async () => {
+			store.storageFailed = true;
+		},
+	};
+	const doc = documentValues(store);
+	await expect(doc.set('id', { fields: {}, body: 'save me' })).rejects.toThrow(
+		'Local save failed',
+	);
+	await expect(doc.committed()).rejects.toThrow();
+	await expect(doc.delete('id')).rejects.toThrow();
+	expect(doc.get('id')?.body).toBe('save me');
+});
+
+test('batch insertion includes deleted history even when the destination looks empty', async () => {
+	const doc = await openConnected('empty-history', async () => {
+		throw Error('Unexpected network request');
+	});
+	for (let n = 0; n < 80; n++)
+		await doc.set('old-' + n, { fields: {}, body: 'x' });
+	for (const [key] of doc.entries()) await doc.delete(key);
+	expect(doc.entries()).toEqual([]);
+	let notifications = 0;
+	doc.subscribe(() => {
+		notifications++;
+	});
+	const small = { fields: {}, body: 'new' };
+	await expect(
+		doc.insert([['new', { fields: {}, body: 'a'.repeat(261990) }]]),
+	).rejects.toThrow('256 KiB');
+	await expect(
+		doc.insert([
+			['a', small],
+			['a', small],
+		]),
+	).rejects.toThrow('in use');
+	expect(doc.entries()).toEqual([]);
+	expect(notifications).toBe(0);
+	await doc.insert([
+		['a', small],
+		['b', small],
+	]);
+	expect(notifications).toBe(1);
+	expect(doc.entries()).toEqual([
+		['a', small],
+		['b', small],
+	]);
+});

@@ -142,7 +142,7 @@ async function release() {
 	assert(
 		packages.includes(name) &&
 			folder === resolve(import.meta.dir, '../packages', name),
-		'Run release from packages/core or packages/ui',
+		'Run release from a public package directory',
 	);
 	const dir = await mkdtemp(join(tmpdir(), 'epicenter-release-'));
 	if (mode === undefined) {
@@ -181,7 +181,7 @@ async function release() {
 				Bun.semver.order(pkg.version, npm['dist-tags'].latest) > 0,
 				'Choose a version newer than latest',
 			);
-			await $`bun publish ${pkg.path} --access public --registry ${registry}`.cwd(
+			await $`bun publish ${pkg.path} --tag ${name === 'browser' ? 'next' : 'latest'} --access public --registry ${registry}`.cwd(
 				dir,
 			);
 		}

@@ -1,0 +1,59 @@
+import { build } from 'vite';
+
+// The URL import is self contained. Installed editors share one copy of Yjs.
+for (const standalone of [false, true]) {
+	const result = await Bun.build({
+		entrypoints: ['src/index.ts'],
+		target: 'browser',
+		minify: true,
+		external: standalone ? [] : ['@y/y', 'lib0', 'typebox', 'wellcrafted'],
+	});
+	if (!result.success || result.outputs.length !== 1)
+		throw new AggregateError(result.logs);
+	await Bun.write(
+		standalone ? 'dist/epicenter.js' : 'dist/index.js',
+		result.outputs[0]!,
+	);
+}
+
+// Keep SQLite and WASM entirely out of the page entry point.
+const { output } = await build({
+	configFile: false,
+	publicDir: false,
+	logLevel: 'error',
+	build: {
+		write: false,
+		assetsInlineLimit: Number.MAX_SAFE_INTEGER,
+		rolldownOptions: {
+			input: 'src/worker.ts',
+			preserveEntrySignatures: 'strict',
+			output: { format: 'es' },
+		},
+	},
+});
+if (output.length !== 1 || output[0].type !== 'chunk')
+	throw Error('Expected a standalone SQLite worker module');
+await Bun.write('dist/worker.js', output[0].code);
+const notices = [await Bun.file('LICENSE').text()];
+for (const name of [
+	'@y/y',
+	'lib0',
+	'typebox',
+	'wellcrafted',
+	'@sqlite.org/sqlite-wasm',
+]) {
+	const dir = 'node_modules/' + name;
+	const { version, license } = await Bun.file(dir + '/package.json').json();
+	const file =
+		name === 'typebox'
+			? 'license'
+			: name === '@sqlite.org/sqlite-wasm'
+				? 'dist/LICENSE.md'
+				: 'LICENSE';
+	const terms =
+		name === 'wellcrafted'
+			? 'https://github.com/wellcrafted-dev/wellcrafted — MIT (same terms as above)'
+			: await Bun.file(dir + '/' + file).text();
+	notices.push(name + ' ' + version + ' ' + license + '\n' + terms);
+}
+await Bun.write('dist/NOTICE.txt', notices.join('\n\n'));

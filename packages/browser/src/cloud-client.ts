@@ -1,0 +1,90 @@
+import { openConnected, openLocal } from './document.js';
+import {
+	type CloudError,
+	documents,
+	isList,
+	isRecord,
+	isState,
+	requests,
+} from './transport.js';
+
+type Proposal = { base: string | null; next: string | null };
+type ApplyResult = { ok: true } | { ok: false; current: string | null };
+
+function checkName(name: string) {
+	if (typeof name !== 'string' || !/^[a-z][a-z0-9-]{0,62}$/.test(name))
+		throw Error('Invalid storage name.');
+}
+
+export const local = {
+	document: documents(async (name) => {
+		checkName(name);
+		return openLocal('/local/' + name);
+	}),
+};
+
+function failure(error: CloudError) {
+	return Object.assign(new Error(error.message), error);
+}
+
+export function handles(
+	path: string,
+	send: (url: string, init: RequestInit) => Promise<Response>,
+) {
+	const call = requests(path, send);
+	const document = documents(async (name) => {
+		checkName(name);
+		return openConnected(path + name, async (input, signal) => {
+			const { data, error } = await call(name, 'sync', input, isState, {
+				signal,
+			});
+			if (error) throw failure(error);
+			return data.state;
+		});
+	});
+	function records(name: string) {
+		checkName(name);
+		return {
+			async get(key: string) {
+				const { data, error } = await call(
+					name,
+					'get',
+					{ key },
+					(row): row is { key: string; source: string } =>
+						isRecord(row) && row.key === key,
+				);
+				if (error?.name === 'MissingRecord') return null;
+				if (error) throw failure(error);
+				return data.source;
+			},
+			async entries(): Promise<[string, string][]> {
+				const { data, error } = await call(name, 'list', {}, isList);
+				if (error) throw failure(error);
+				return data.map(({ key, source }) => [key, source]);
+			},
+			async write(key: string, { base, next }: Proposal) {
+				const { data, error } = await call(
+					name,
+					'write',
+					{ key, base, next },
+					(v): v is ApplyResult =>
+						!!v &&
+						typeof v === 'object' &&
+						'ok' in v &&
+						(v.ok === true ||
+							(v.ok === false &&
+								'current' in v &&
+								(v.current === null || typeof v.current === 'string'))),
+				);
+				if (error) throw failure(error);
+				return data;
+			},
+		};
+	}
+	return { records, document };
+}
+
+export type LocalDocument = Awaited<ReturnType<typeof local.document>>;
+export type DocumentHandle = Awaited<
+	ReturnType<ReturnType<typeof handles>['document']>
+>;

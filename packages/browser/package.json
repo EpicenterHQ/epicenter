@@ -1,0 +1,52 @@
+{
+	"name": "@epicenter/browser",
+	"version": "0.7.0",
+	"description": "Local documents and SQLite, optional Epicenter sync, Markdown files and intelligence for the browser",
+	"homepage": "https://sdk.epicenter.so/",
+	"bugs": "https://github.com/EpicenterHQ/epicenter/issues",
+	"license": "AGPL-3.0-or-later",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/EpicenterHQ/epicenter.git",
+		"directory": "packages/browser"
+	},
+	"files": [
+		"dist",
+		"CHANGELOG.md"
+	],
+	"type": "module",
+	"exports": {
+		".": {
+			"types": "./dist/browser/src/index.d.ts",
+			"default": "./dist/index.js"
+		},
+		"./worker": {
+			"types": "./dist/browser/src/worker.d.ts",
+			"default": "./dist/worker.js"
+		}
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"scripts": {
+		"build": "tsc -p tsconfig.json && bun build.ts",
+		"typecheck": "tsc -p tsconfig.json --noEmit --emitDeclarationOnly false",
+		"test": "bun test src",
+		"prepack": "bun run build",
+		"release": "bun run ../../scripts/release-package.ts",
+		"check:browser": "bun test ./checks/persistence.test.ts && node checks/sqlite.mjs dist/worker.js"
+	},
+	"dependencies": {
+		"@y/y": "14.0.0-rc.31",
+		"lib0": "1.0.0-rc.37",
+		"typebox": "1.4.8",
+		"wellcrafted": "0.50.0"
+	},
+	"devDependencies": {
+		"@sqlite.org/sqlite-wasm": "3.55.0-build1",
+		"@types/bun": "catalog:",
+		"playwright": "1.65.2",
+		"typescript": "catalog:",
+		"vite": "catalog:"
+	}
+}
