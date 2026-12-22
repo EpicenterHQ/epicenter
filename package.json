@@ -26,7 +26,7 @@
 			"packages/*"
 		],
 		"catalog": {
-			"@types/bun": "^1.4.5",
+			"@types/bun": "^1.5.0",
 			"typescript": "6.0.3",
 			"svelte": "^5.60.2",
 			"@sveltejs/kit": "3.5.0",
@@ -52,7 +52,7 @@
 			"@modelcontextprotocol/sdk": "^1.32.2"
 		}
 	},
-	"packageManager": "bun@1.4.5",
+	"packageManager": "bun@1.5.0",
 	"overrides": {
 		"@protobufjs/utf8": "^1.1.2",
 		"esbuild": "^0.28.2",
