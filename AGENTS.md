@@ -3,15 +3,17 @@
 Epicenter runs personal apps on a computer their owner controls. An Epicenter
 is that person's private Git repository, where each app keeps its code and
 records together. The CLI runs app actions, and `epicenter serve` makes them
-available to the owner's devices and agents. The folder sync product and the
+available to the owner's devices and agents. The folder sync product and its old
 hosted API are retired.
 
 This repository is not an Epicenter. It holds what one is built from:
 `packages/core` (the library and the `epicenter` command) and `packages/ui`.
+Independent sites can use `packages/browser` for local storage and optional
+Epicenter account access.
 The programs under `apps/`, such as Whispering, work without an Epicenter.
 
-Everything is AGPL-3.0-or-later; do not add another license. Only
-`@epicenter/core` and `@epicenter/ui` are published to npm, under
+Everything is AGPL-3.0-or-later; do not add another license. The public
+packages are listed in `scripts/check-pack.ts` and follow
 [these release rules](packages/core/README.md#releases).
 
 ## Working in the repo
