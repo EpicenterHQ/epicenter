@@ -152,9 +152,6 @@ it, including the receiving API. Capture the submitted fields or detach
 mutable parts when needed. Replacing the draft on each edit can already
 preserve the submission if its nested values also stay unchanged.
 
-Svelte's [input ownership](../svelte/references/input-ownership.md) applies this
-rule to native controls, reactive drafts, and completion-time clearing.
-
 ## Refresh after writes
 
 When every write can refresh the same reads, one `MutationCache.onSettled`

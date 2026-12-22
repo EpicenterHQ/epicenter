@@ -28,8 +28,7 @@ keeps the mutation pending until the active reads settle.
 
 Moving a handler into markup does not change which execution owns its work.
 Preserve submitted values, IDs, and request-local abort controllers. Use current
-shared state when applying the result, as described in Svelte's
-[read timing examples](../../svelte/references/component-ui-patterns.md#preserve-read-timing).
+shared state when applying the result.
 
 The upstream [consecutive mutations guide](https://tanstack.com/query/latest/docs/framework/react/guides/mutations#consecutive-mutations)
 describes observer callback behavior. Framework adapters share query-core;

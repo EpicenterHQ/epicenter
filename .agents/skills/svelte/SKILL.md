@@ -1,67 +1,72 @@
 ---
 name: svelte
-description: Apply Epicenter’s Svelte 5 patterns for runes, components, lifecycles, and input ownership. Use when editing `.svelte`, `.svelte.ts`, or Svelte UI state.
+description: "Write Svelte 5 the way Epicenter does: runes only, one owner for each value, the component tree owning lifetimes, and code written inline where it's used once. Use when editing `.svelte`, `.svelte.ts`, or Svelte UI state."
 ---
 
-# Svelte Guidelines
+# Svelte
 
-Use Svelte's ownership, reactivity, and lifecycle rules to carry the intended design through its components.
+The svelte skill carries the choices Epicenter makes where good Svelte 5
+developers could differ: one owner for each value, the component tree owning
+lifetimes, and code written inline where it's used once.
 
-## Where the truth lives
+Write runes, always. Svelte 5 still compiles stores and the `$name` prefix
+that reads them, so nothing will stop you. Don't import `svelte/store`;
+shared state is a `.svelte.ts` module built on runes. For how Svelte itself
+behaves, read the docs over memory:
+[svelte.dev/llms.txt](https://svelte.dev/llms.txt) indexes them, and any docs
+page returns Markdown with `.md` appended.
 
-Which value should readers follow, and what should survive navigation?
+## One owner for each value
 
-1. **Outside the app** (server, disk, window). Look for an existing
-   [query](../query-layer/SKILL.md) or event source that already tracks it.
-2. **Shared across components** (preferences, session). Choose the lifetime
-   that matches the work. See [product state modules](references/lifecycle-and-reactivity.md#product-state-modules).
-3. **Inside a control** (open state, typed text). Bind when the app needs to
-   observe or change it. See [input ownership](references/input-ownership.md).
-4. **Computed from other values**. Use `$derived` when the inputs already
-   contain the information. Use `$state` for independent reactive values.
+Reach for `$state` last. Most of what a component shows already lives
+somewhere else. What comes from a server or an action is a
+[query](../query-layer/SKILL.md). What lives locally and changes on its own,
+such as IndexedDB, a Yjs document or the window, gets a `.svelte.ts` module
+that wraps the source with `createSubscriber`, so every read tracks the
+source and nothing is copied. What the parent decided is a prop. What follows
+from any of these is a `$derived`. That leaves `$state` for what only this
+piece of UI knows, such as whether a dialog is open.
 
-## Handlers
+An effect that writes state is the sign of a copy: two owners, and code to
+keep them agreeing. Go back to the first owner. Loading is the common case:
+missing data can't say whether a read is pending, failed or empty, so ask the
+query or promise that knows.
 
-Inline the handler when you have to jump to another function just to find the call it makes. A guard or a few submission steps can stay beside the control. Keep a name when it explains parsing, persistence, a shared rule, a sequence with its own failure handling, or preserves identity that a consumer observes. Preserve evaluation timing, including `tick()` boundaries, and callback lifetime when moving code. See [single-use functions and aliases](references/component-ui-patterns.md#single-use-functions-and-aliases) and [callback lifetime and timing](../query-layer/references/mutation-lifecycle.md#callback-lifetime-and-timing).
+Derive from the owner of the fact, not from a neighbor that happens to agree.
+Whether a note can be restored comes from its `deletedAt`, not from which
+list is open.
 
-## Svelte 5 Baseline
+Props belong to the parent. A child that wants something done, such as
+archive, rename or save, calls a callback prop. `$bindable` is for what an
+input or dialog itself holds, such as `value`, `open` or `ref`, and never a
+way to quiet an ownership warning. Where a wrapper would take a value and a
+change callback, use a function binding:
+`bind:value={() => draft.text, (text) => draft.inputText(text)}` reads from
+the owner and writes through its operation.
 
-- Use `$state` for reactive in-place updates and `$state.raw` for replace-only values. Reach for raw state when the deep proxy buys reactivity you never use, such as a replace-only persisted store whose value is serialized or compared by reference. See [raw, snapshot and freezing](references/input-ownership.md#raw-snapshot-and-freezing) for proxy and submission boundaries.
-- Treat `$effect` as a browser-only escape hatch for DOM integration, analytics, subscriptions, and external systems. A returned cleanup runs before the effect re-runs and when the component is destroyed.
-- Props can change. Compute changing values with `$derived` or read the prop directly where used. Read [lifecycle and reactivity](references/lifecycle-and-reactivity.md).
-- Treat props as parent-owned by default. Use callback props for commands and `$bindable` only for intentional two-way APIs such as UI wrappers, `bind:value`, `bind:open`, and `bind:ref`. Prefer `bind:value={get, set}` over paired read/write props on controlled inputs; see [function bindings](references/component-ui-patterns.md#function-bindings-for-transformed-values).
-- Prefer snippets and `{@render}` over slots for new Svelte 5 code. Type exposed snippet props with `Snippet` from `svelte`; use tuple parameters such as `Snippet<[Row]>`.
-- Avoid legacy patterns in runes-mode code: `$:` declarations, `export let`, `on:click`, `<slot>`, `<svelte:component>`, `<svelte:self>`, `beforeUpdate`, `afterUpdate`, and `createEventDispatcher`.
-- Use event attributes and callback props: `onclick={...}`, `onkeydown={...}`, and `onSelect={() => ...}` style props. Do not add `on:` directives or dispatch component events in new runes-mode code.
+For a complete button that runs a mutation, see
+[mutation examples](references/mutation-examples.md).
 
-## Project patterns
+## The tree owns lifetimes
 
-- Keep template locals when deferred callbacks need type narrowing or consumers share a useful computation. See [template locals](references/component-ui-patterns.md#template-locals-narrow-reactive-values-before-use).
-- When a view and its disposable resource share an identity and lifetime, let `{#key}` or `{#if}` own their mount and unmount. Preserve an outer owner for state that must survive a resource change. When an identity change should reset a control, key only that owner; keep surrounding navigation outside the key so its focused controls survive. Read [lifecycle and reactivity](references/lifecycle-and-reactivity.md) for setup phase and cleanup.
-- Use `SvelteMap` for reactive keyed data and `SvelteSet` for reactive membership; use plain maps and sets for imperative-only reads. See [reactive collections](references/lifecycle-and-reactivity.md#reactive-collections) for value reactivity and stable projections.
-- For new reusable DOM behavior on elements, prefer `{@attach}` attachments over new `use:` actions. Keep `use:` for existing code or libraries that only expose actions.
-- For string attributes that combine plain text with expressions, use Svelte quoted interpolation (`label="Loading {name}"`, `href="/users/{id}"`) instead of a JavaScript template literal attribute. Keep expression attributes for non-string values, callbacks, objects, booleans, and cases where the entire attribute is a computed JavaScript expression.
-- Keep simple component props inline. Use named `Props` only when a wrapper, generic relationship, exported contract, or native DOM type composition earns it. Push large view-mode branches into focused child components. Read [component and UI patterns](references/component-ui-patterns.md).
+Svelte creates and destroys whatever sits inside `{#if}` and `{#key}`. Which
+note, recording or account a view shows usually comes from the route. Key the
+view on that id, so going to another one destroys the view and builds a new
+one. No router does that for you when only the id changes. The child opens
+what it needs once and closes it in `onDestroy`. Don't write an effect that
+swaps a nullable handle inside a living component.
 
-## Where to look things up
+Waiting works the same way: `{#await}` renders pending, ready and failed from
+the promise itself, so don't copy it into an `isLoaded` flag.
 
-- When Svelte behavior affects correctness (runes, lifecycle, snippets,
-  templates), check the [Svelte docs](https://svelte.dev/docs/svelte) or the
-  installed source rather than memory. DeepWiki on `sveltejs/svelte`,
-  `sveltejs/kit` or `huntabyte/shadcn-svelte` is a good first orientation.
-- [query-layer](../query-layer/SKILL.md) for queries, mutations and their
-  callbacks; [mutation examples](references/mutation-examples.md) for complete
-  async buttons and when an interaction needs a mutation.
-- [error-handling](../error-handling/SKILL.md) for Results and how failures
-  reach a person; [ui-design](../ui-design/SKILL.md) for components, CSS
-  and Tailwind, and its
-  [verification](../ui-design/references/verification.md) for checking a
-  visible change.
-- [Lifecycle and reactivity](references/lifecycle-and-reactivity.md) for keyed
-  resources, readiness promises, cleanup, reactive collections and state
-  modules.
-- [Input ownership](references/input-ownership.md) for controls, drafts,
-  commit-on-blur and submission.
-- [Component and UI patterns](references/component-ui-patterns.md) for props,
-  bindings, snippets, attachments, dialogs, view boundaries and template
-  gotchas.
+## Inline what's used once
+
+Don't make a reader jump to another function to learn what a button does. If
+a handler is used once, write it inline in the template, not as a function in
+the `<script>` block, even when it has a guard and a few steps. Props types
+go inline in `$props()` the same way. So does a `$derived` that only renames
+something: read `session.current` where it's used.
+
+Keep a named function when more than one place uses it, or when it does
+enough to need a comment, such as parsing or saving with error handling. A
+`handleSelect` that only calls `goto` goes inline.

@@ -3,8 +3,7 @@
 Use these examples when a component needs a complete asynchronous interaction,
 not just a hook declaration. [Query-layer](../../query-layer/SKILL.md) owns
 options, submission inputs, shared identity, invalidation, and mutation callback
-scope and ordering. [Input ownership](input-ownership.md) owns native
-controls, reactive drafts, and commit-on-blur.
+scope and ordering.
 
 The operations and report names below are illustrative. Use the app's own
 operations and reporting boundary.
@@ -146,4 +145,4 @@ Outside component context, or for a sequential workflow, use direct `await`,
 a Result.
 
 For when a handler should stay inline or earn a name, see
-[single-use functions and aliases](component-ui-patterns.md#single-use-functions-and-aliases).
+[inline what's used once](../SKILL.md#inline-whats-used-once).
