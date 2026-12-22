@@ -2,10 +2,21 @@ import { createSubscriber } from 'svelte/reactivity';
 
 const subscribeFocus = createSubscriber((update) => {
 	if (typeof document === 'undefined') return;
-	const onFocus = () => update();
+	let alive = true;
+	let queued = false;
+	// Defer via microtask so synchronous focusout/focusin during DOM teardown never mutates Svelte state mid-render.
+	const onFocus = () => {
+		if (queued) return;
+		queued = true;
+		queueMicrotask(() => {
+			queued = false;
+			if (alive) update();
+		});
+	};
 	document.addEventListener('focusin', onFocus, true);
 	document.addEventListener('focusout', onFocus, true);
 	return () => {
+		alive = false;
 		document.removeEventListener('focusin', onFocus, true);
 		document.removeEventListener('focusout', onFocus, true);
 	};
