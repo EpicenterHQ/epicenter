@@ -86,7 +86,7 @@ for (const zone of ZONES) {
 		const tls = Number(values.min_tls_version);
 		check(
 			Number.isFinite(tls) && tls >= 1.2,
-			`minimum TLS: ${values.min_tls_version}; expected at least 1.2`,
+			`minimum TLS: ${String(values.min_tls_version)}; expected at least 1.2`,
 		);
 		const ds = dnssec.ds?.split(/\s+DS\s+/i)[1]?.toLowerCase();
 		const published =

@@ -21,13 +21,16 @@ async function fakeServe(
 ) {
 	const server = createServer((socket) => {
 		socket.on('error', () => undefined);
-		socket.once('data', async (data) => {
-			const reply = await answer(String(data).split('\r\n')[0] ?? '');
-			if (reply === 'silent') return;
-			if (reply === 'cut') return socket.destroy();
-			const body = JSON.stringify(reply);
-			socket.end(
-				`HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: ${Buffer.byteLength(body)}\r\nconnection: close\r\n\r\n${body}`,
+		socket.once('data', (data) => {
+			void Promise.resolve(answer(String(data).split('\r\n')[0] ?? '')).then(
+				(reply) => {
+					if (reply === 'silent') return;
+					if (reply === 'cut') return socket.destroy();
+					const body = JSON.stringify(reply);
+					socket.end(
+						`HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: ${Buffer.byteLength(body)}\r\nconnection: close\r\n\r\n${body}`,
+					);
+				},
 			);
 		});
 	});

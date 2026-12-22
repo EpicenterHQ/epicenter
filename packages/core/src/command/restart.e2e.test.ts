@@ -79,7 +79,7 @@ function freePort() {
 		fetch: () => new Response(),
 	});
 	const { port } = probe;
-	probe.stop(true);
+	void probe.stop(true);
 	return port as number;
 }
 

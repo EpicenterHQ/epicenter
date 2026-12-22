@@ -90,8 +90,8 @@ async function pill() {
 	return watchPill();
 }
 
-beforeAll(() => {
-	mock.module('@tauri-apps/api/event', () => ({
+beforeAll(async () => {
+	await mock.module('@tauri-apps/api/event', () => ({
 		listen: async (
 			event: string,
 			handle: (event: { payload: unknown }) => void,

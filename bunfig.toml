@@ -36,6 +36,7 @@ files = ["*.css"]
 options = { singleQuote = false }
 
 [lint]
+typeAware = true
 ignorePatterns = [
 	"**/bindings.gen.ts",
 	"**/permissions/schemas/schema.json",
@@ -46,6 +47,10 @@ ignorePatterns = [
 
 [lint.rules]
 # Preserve core error-level correctness guards from the previous linter config.
+# Wellcrafted errors are plain tagged objects, not Error subclasses.
+"@typescript-eslint/only-throw-error" = "off"
+# Plain object APIs (actions, scopes, mocks) do not rely on dynamic `this`.
+"@typescript-eslint/unbound-method" = "off"
 eqeqeq = ["error", "always", { null = "ignore" }]
 "no-cond-assign" = "error"
 "no-const-assign" = "error"

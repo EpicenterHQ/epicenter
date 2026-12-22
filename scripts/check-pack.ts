@@ -64,7 +64,7 @@ export async function verify(path: string, expected?: string) {
 		for (const [name, version] of Object.entries(manifest[field] ?? {})) {
 			if (/^(workspace|catalog|file|link):/.test(String(version))) {
 				throw new Error(
-					`${path} still references local dependency ${name}@${version}`,
+					`${path} still references local dependency ${name}@${String(version)}`,
 				);
 			}
 		}

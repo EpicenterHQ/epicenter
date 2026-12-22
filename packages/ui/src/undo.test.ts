@@ -33,7 +33,7 @@ const toast = Object.assign(
 		}),
 	},
 );
-mock.module('svelte-sonner', () => ({ toast }));
+await mock.module('svelte-sonner', () => ({ toast }));
 const { offerUndo, UNDO_MS } = await import('./undo.js');
 
 const previousElement = globalThis.Element;
