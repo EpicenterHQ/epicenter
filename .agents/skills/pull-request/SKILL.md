@@ -5,8 +5,6 @@ description: Draft and review Epicenter pull request titles and bodies, includin
 
 # Pull Request Guidelines
 
-The [project writing conventions](../../../AGENTS.md#writing-conventions) govern the prose in any body you write.
-
 ## Explain the change
 
 A pull request body explains why the change should exist and why it takes this shape. Briefly state what changed so the reader can place the explanation, then develop the reasoning the diff cannot supply: what prompted the change, why this approach fits, and which consequences or tradeoffs matter.

@@ -49,5 +49,3 @@ would need to change together.
 
 Check conflicting advice against the implementation and the user's intent.
 If they disagree, surface the discrepancy. Leave historical records intact.
-
-Follow the [project writing conventions](../../../AGENTS.md#writing-conventions).
