@@ -656,13 +656,164 @@
 		align-items: flex-end;
 	}
 	.thread-message-body {
+		display: flex;
+		flex-direction: column;
+		gap: 0.35em;
 		max-width: min(85%, 34rem);
 		padding: 8px 14px;
 		border-radius: 18px;
 		background: var(--muted);
 		line-height: 1.45;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	.thread-message-content {
+		min-width: 0;
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
+	}
+	/* Rich inline and block formatting inside received and sent bubbles. */
+	.thread-message:not([data-variant="prose"])
+		.thread-message-content
+		> :first-child {
+		margin-top: 0;
+	}
+	.thread-message:not([data-variant="prose"])
+		.thread-message-content
+		> :last-child {
+		margin-bottom: 0;
+	}
+	.thread-message:not([data-variant="prose"])
+		.thread-message-content
+		:is(p, ul, ol, blockquote, pre) {
+		margin: 0.4em 0;
+	}
+	.thread-message:not([data-variant="prose"])
+		.thread-message-content
+		:is(h1, h2, h3, h4, h5, h6) {
+		font-weight: 650;
+		line-height: 1.3;
+		margin: 0.55em 0 0.25em;
+	}
+	.thread-message:not([data-variant="prose"]) .thread-message-content h1 {
+		font-size: 1.15em;
+	}
+	.thread-message:not([data-variant="prose"]) .thread-message-content h2 {
+		font-size: 1.08em;
+	}
+	.thread-message:not([data-variant="prose"]) .thread-message-content ul {
+		list-style: disc;
+		padding-left: 1.25em;
+	}
+	.thread-message:not([data-variant="prose"]) .thread-message-content ol {
+		list-style: decimal;
+		padding-left: 1.25em;
+	}
+	.thread-message:not([data-variant="prose"]) .thread-message-content li + li {
+		margin-top: 0.15em;
+	}
+	.thread-message:not([data-variant="prose"])
+		.thread-message-content
+		blockquote {
+		border-left: 2px solid color-mix(in oklab, currentColor 35%, transparent);
+		padding-left: 0.7em;
+		opacity: 0.92;
+	}
+	.thread-message:not([data-variant="prose"]) .thread-message-content a {
+		color: inherit;
+		text-decoration: underline;
+		text-underline-offset: 2px;
+		text-decoration-color: color-mix(in oklab, currentColor 55%, transparent);
+		overflow-wrap: anywhere;
+	}
+	.thread-message:not([data-variant="prose"]) .thread-message-content a:hover {
+		text-decoration-color: currentColor;
+	}
+	.thread-message:not([data-variant="prose"]) .thread-message-content hr {
+		border: 0;
+		border-top: 1px solid color-mix(in oklab, currentColor 22%, transparent);
+		margin: 0.55em 0;
+	}
+	.thread-message:not([data-variant="prose"])
+		.thread-message-content
+		:is(sub, sup) {
+		font-size: 0.78em;
+		opacity: 0.78;
+		vertical-align: baseline;
+	}
+	.thread-message:not([data-variant="prose"])
+		.thread-message-content
+		:not(pre)
+		> code {
+		font-family: var(--font-mono);
+		font-size: 0.86em;
+		background: color-mix(in oklab, currentColor 11%, transparent);
+		padding: 0.08em 0.32em;
+		border-radius: 4px;
+	}
+	.thread-message:not([data-variant="prose"]) .thread-message-content pre {
+		max-width: 100%;
+		overflow-x: auto;
+		white-space: pre;
+		overflow-wrap: normal;
+		font-family: var(--font-mono);
+		font-size: 0.84em;
+		line-height: 1.45;
+		background: color-mix(in oklab, currentColor 10%, transparent);
+		padding: 0.55em 0.75em;
+		border-radius: 8px;
+	}
+	.thread-message-reply {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+		padding: 0.25em 0.55em;
+		border-left: 2px solid color-mix(in oklab, currentColor 45%, transparent);
+		border-radius: 4px;
+		background: color-mix(in oklab, currentColor 8%, transparent);
+		font-size: 0.8125rem;
+		line-height: 1.35;
+	}
+	.thread-message-reply-who {
+		font-weight: 600;
+		opacity: 0.9;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.thread-message-reply-text {
+		opacity: 0.78;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.thread-message:not([data-variant="prose"]) .thread-message-content img {
+		display: block;
+		max-height: 18rem;
+		max-width: 100%;
+		border-radius: 10px;
+		object-fit: contain;
+	}
+	.thread-message-reactions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+		margin-top: 3px;
+	}
+	.thread-message[data-variant="sent"] .thread-message-reactions {
+		justify-content: flex-end;
+	}
+	.thread-message-reaction {
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
+		padding: 1px 7px;
+		border-radius: 9999px;
+		background: var(--card);
+		border: 1px solid var(--border);
+		font-size: 0.75rem;
+		line-height: 1.4;
+		color: var(--muted-foreground);
 	}
 	.thread-message[data-variant="sent"] .thread-message-body {
 		background: var(--primary);
@@ -690,6 +841,9 @@
 		border-radius: 0;
 		background: none;
 		color: inherit;
+		white-space: normal;
+	}
+	.thread-message[data-variant="prose"] .thread-message-content {
 		white-space: normal;
 	}
 	.thread-message-who {
@@ -1118,6 +1272,8 @@
 	}
 	/* A resizable side: the handle is the line, and PaneForge's inline clip must not stop the list scrolling. */
 	.panes-side[data-pane] {
+		min-width: var(--panes-side-min, 16rem);
+		max-width: var(--panes-side-max, 28rem);
 		overflow: hidden auto !important;
 		border-inline-end: 0;
 	}
@@ -1131,6 +1287,8 @@
 	@container panes (width < 48rem) {
 		.panes-side {
 			width: 100%;
+			min-width: 0;
+			max-width: none;
 			border-inline-end: 0;
 		}
 		.panes > [data-slot="resizable-handle"],

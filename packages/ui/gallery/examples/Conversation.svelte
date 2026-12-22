@@ -18,8 +18,14 @@
 	</Head>
 	<Thread label="Design review">
 		<Gist>Choose a time to review the recording flow.</Gist>
-		<Message who="Ada" when="9:12"
+		<Message who="Ada" when="9:12" reactions={[{ emoji: '👍', count: 1 }]}
 			>Can we test on my phone tomorrow morning?</Message
+		>
+		<Message
+			variant="sent"
+			when="9:14"
+			reply={{ who: 'Ada', text: 'Can we test on my phone tomorrow morning?' }}
+			>How about 10? I’ll bring the build.</Message
 		>
 		{#each messages as text}<Message variant="sent">{text}</Message>{/each}
 	</Thread>
