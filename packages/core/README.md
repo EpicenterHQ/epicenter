@@ -966,15 +966,21 @@ design taught each one must keep:
   action. Whether a call is observed or run belongs to the UI: an action
   that writes a cache can still be read as a query. Use `query(action, input)`
   and `mutation(action)` in place of `action.query(input)` and
-  `action.mutation`. Building options only when requested keeps a direct
-  call from allocating unused mutation options. A mutation can bind a
+  `action.mutation`. Both are Wellcrafted's helpers for any function that
+  carries its key, so a page writes an action and its own keyed functions
+  the same way. `mutation` is Wellcrafted's unchanged; `query` adds an
+  action's two rules below. Building options only when requested keeps a
+  direct call from allocating unused mutation options. A mutation can bind a
   progress listener and signal while keeping its variables equal to the
   action input. A separate streaming mutation would give the same write
   two input shapes.
+  A left-out input is sent as `{}`, so it is cached as `{}` too.
   A field that requires multipart (`Blob` or a list of files) is refused
   in a query key because distinct files would share the same JSON key.
   Refused: camelCase aliases for kebab-case names, a third spelling of
-  each name; an action declaring itself a read or a write; a separate
+  each name; an action declaring itself a read or a write; building the
+  TanStack options here, a second copy of what `wellcrafted/query` does
+  for every keyed function; a separate
   `connectQueries` and `./query` entry for UIs without TanStack Query, and
   separate `./time` and `./action` entries.
 - **Compare one complete value at a stable key.** Confirm when current

@@ -25,10 +25,10 @@
  * The client already knows each app's and action's name, since it posts to
  * them, so a cache key is built from those names as the action defines them,
  * and a page never lists its actions again to get one. Whether an action is
- * observed or run is the page's choice, made where it uses it. The options
- * come from Wellcrafted's `resultQueryOptions` and `resultMutationOptions`:
- * `Ok` resolves with its data and `Err` reaches TanStack's error channel
- * with the action's typed error.
+ * observed or run is the page's choice, made where it uses it. Each action
+ * is a keyed function, so the options come from Wellcrafted's `query` and
+ * `mutation`: `Ok` resolves with its data and `Err` reaches TanStack's error
+ * channel with the action's typed error.
  *
  * The client is a Proxy, and neither it nor an app on it answers `then`, so
  * `await connect()` is the client itself and never a call. An app or action
@@ -89,19 +89,19 @@ export type InputArg<A> = InputArgs<ActionInput<A>>;
 type AnswerOf<A> = Promise<Result<ActionOutput<A>, Failure<A>>>;
 
 /**
- * A page can abandon any call. For actions without updates, keep the
- * plain signature last so Parameters and resultMutations see one input.
+ * An action as a page calls it: its input, then options. A page can abandon
+ * any call with `signal`; only an action that reports progress takes
+ * `onUpdate`. One input and then options is the shape Wellcrafted's `query`
+ * and `mutation` call.
  */
-export type ActionCall<A> = [ActionUpdate<A>] extends [never]
-	? {
-			(
-				...args: [...InputArg<A>, options: { signal: AbortSignal }]
-			): AnswerOf<A>;
-			(...args: InputArg<A>): AnswerOf<A>;
-		}
-	: (
-			...args: [...InputArg<A>, options?: CallOptions<ActionUpdate<A>>]
-		) => AnswerOf<A>;
+export type ActionCall<A> = (
+	...args: [
+		...InputArg<A>,
+		options?: [ActionUpdate<A>] extends [never]
+			? { signal?: AbortSignal; onUpdate?: never }
+			: CallOptions<ActionUpdate<A>>,
+	]
+) => AnswerOf<A>;
 
 /** A callable with the address used for requests and cache keys. */
 export type ClientAction<

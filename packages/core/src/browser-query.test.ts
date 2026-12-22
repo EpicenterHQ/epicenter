@@ -8,7 +8,7 @@ import {
 	QueryObserver,
 } from '@tanstack/query-core';
 import { Type } from 'typebox';
-import { resultMutations, runMutation, runQuery } from 'wellcrafted/query';
+import { keyed, runMutation, runQuery } from 'wellcrafted/query';
 import { Err, Ok } from 'wellcrafted/result';
 import { defineAction, type Update } from './action.js';
 import { ActionError } from './answer.js';
@@ -242,7 +242,8 @@ export function typed() {
 	query(trips.idea, { id: 2 });
 	// @ts-expect-error search needs a text id
 	void runMutation(new QueryClient(), mutation(trips.search), { id: 5 });
-	resultMutations(['flights'], { add: trips['add-idea'] });
+	// An action can be keyed again under an app's own name.
+	void mutation(keyed(['flights'], { add: trips['add-idea'] }).add);
 	// @ts-expect-error: count sends no updates.
 	void trips.count({}, { onUpdate: () => {} });
 	// @ts-expect-error: idea needs an id.
