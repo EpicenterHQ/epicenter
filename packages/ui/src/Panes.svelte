@@ -3,7 +3,7 @@
 	there is not, as on a phone, where `open` says the thing is showing and the list is not. `side` is the
 	list's pane, which scrolls; the children are the open thing's pane, a column for a Thread, Feed or Page
 	with a Bar under it. The side is 20rem wide unless `--panes-side` says otherwise. Pass `resize` to make the
-	line between them a `ResizableHandle`: the side is then a share of the width, 40% until someone drags it.
+	line between them a `ResizableHandle`: the side starts at 28% (clamped between `--panes-side-min` and `--panes-side-max`) until someone drags it.
 -->
 <script lang="ts">
 	import { Pane } from 'paneforge';
@@ -44,9 +44,9 @@
 	>
 		<Pane
 			class="panes-side"
-			defaultSize={resize.defaultSize ?? 40}
-			minSize={20}
-			maxSize={60}>{@render side()}</Pane
+			defaultSize={resize.defaultSize ?? 28}
+			minSize={15}
+			maxSize={45}>{@render side()}</Pane
 		>
 		<ResizableHandle withHandle aria-label={resize.label} />
 		<Pane class="panes-main">{@render children?.()}</Pane>

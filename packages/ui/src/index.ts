@@ -55,7 +55,12 @@ export {
 	keepRowPosition,
 	onListReturn,
 } from './list-return.svelte.js';
-export { default as Message, type MessageVariant } from './Message.svelte';
+export {
+	default as Message,
+	type MessageReaction,
+	type MessageReply,
+	type MessageVariant,
+} from './Message.svelte';
 export { default as Nav } from './Nav.svelte';
 export { default as Page } from './Page.svelte';
 export { default as Palette } from './Palette.svelte';

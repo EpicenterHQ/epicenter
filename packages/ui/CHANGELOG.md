@@ -5,6 +5,19 @@ app change something to keep working raises the middle number; those changes
 are listed first, under **Changes you must make**. Each version is tagged
 `@epicenter/ui@<version>` at the commit it was packed from.
 
+## 0.8.1 (2026-12-22)
+
+### Changed
+
+- Controls now share a `12px` radius while keeping raised actions and circular
+  completion checkboxes round.
+- `Panes` with `resize` now starts at `28%` (`minSize: 15`, `maxSize: 45`) and
+  clamps its resizable side between `--panes-side-min` (`16rem`) and
+  `--panes-side-max` (`28rem`) so lists stay compact on wide monitors.
+- `Message` now supports `reply` (quoted message inside the bubble), `reactions`
+  (emoji pills beneath the bubble), and built-in rich bubble typography for
+  links, lists, blockquotes, inline code, and `<pre>` blocks.
+
 ## 0.8.0 (2026-12-20)
 
 ### Changes you must make
