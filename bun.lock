@@ -176,7 +176,7 @@
     "typebox": "^1.4.8",
     "typescript": "6.0.3",
     "vite": "^8.4.1",
-    "wellcrafted": "^0.48.0",
+    "wellcrafted": "^0.48.1",
     "wrangler": "^4.171.0",
   },
   "packages": {
@@ -1412,7 +1412,7 @@
 
     "webidl-conversions": ["webidl-conversions@3.0.1", "", {}, "sha512-2JAn3z8AR6rjK8Sm8orRC0h/bcl/DqL7tRPdGZ4I1CjdF+EaMLmYxBHyXuKL849eucPFhvBoxMsflfOb8kxaeQ=="],
 
-    "wellcrafted": ["wellcrafted@0.48.0", "", { "peerDependencies": { "@tanstack/query-core": "^5.102.0" }, "optionalPeers": ["@tanstack/query-core"] }, "sha512-8t9BzA4DsMgUuteCcYgGS2dEvEpyo6Q3eAdNyN2MCwr+bg70gYXfgz2ipBulx+pMyzgcSXEYEkrzpjmxEKze5g=="],
+    "wellcrafted": ["wellcrafted@0.48.1", "", { "peerDependencies": { "@tanstack/query-core": "^5.102.0" }, "optionalPeers": ["@tanstack/query-core"] }, "sha512-epBdUmObdUK1uqVoY34BFMtEALNjaPTRF7/Ybw3ZiAkMpCIJ/cbqQoaEEqU22WsrvWYJSk2Y6hsNbAQ6CUR85w=="],
 
     "whatwg-url": ["whatwg-url@5.0.0", "", { "dependencies": { "tr46": "~0.0.3", "webidl-conversions": "^3.0.0" } }, "sha512-saE57nupxk6v3HY35+jzBwYa0rKSy0XR8JSxZPwgLr7ys0IBzhGviA1/TUGJLmSVqs8pb9AnvICXEuOHLprYTw=="],
 
