@@ -241,7 +241,7 @@ in the repository README.
 2. **Write `apps/<app>/index.ts`**: a function that takes the handles it
    uses. Register its actions under `actions` in `epicenter.ts`. When it
    has a screen, import its HTML entry point and name it in `apps`.
-3. **Check it**: `tsc --noEmit`, then `epicenter serve restart` (or
+3. **Check it**: `bun check`, then `epicenter serve restart` (or
    `epicenter serve check` before serve is running). The restart checks only
    that the program loads, so a misspelled field passes it and fails the
    first call; the typecheck catches it first.
