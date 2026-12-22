@@ -43,7 +43,7 @@
 			"@tanstack/query-core": "^5.108.4",
 			"@tanstack/svelte-query": "^6.4.7",
 			"nanoid": "^6.0.2",
-			"wellcrafted": "^0.50.0",
+			"wellcrafted": "^0.52.0",
 			"wrangler": "^4.171.0",
 			"typebox": "^1.4.8",
 			"@tailwindcss/vite": "^4.3.5",

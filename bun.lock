@@ -107,7 +107,7 @@
     },
     "packages/ui": {
       "name": "@epicenter/ui",
-      "version": "0.8.0",
+      "version": "0.8.1",
       "dependencies": {
         "@fontsource-variable/geist": "^5.2.9",
         "@fontsource-variable/geist-mono": "^5.2.8",
@@ -161,7 +161,7 @@
     "typebox": "^1.4.8",
     "typescript": "6.0.3",
     "vite": "^8.4.1",
-    "wellcrafted": "^0.50.0",
+    "wellcrafted": "^0.52.0",
     "wrangler": "^4.171.0",
   },
   "packages": {
@@ -955,7 +955,7 @@
 
     "webidl-conversions": ["webidl-conversions@3.0.1", "", {}, "sha512-2JAn3z8AR6rjK8Sm8orRC0h/bcl/DqL7tRPdGZ4I1CjdF+EaMLmYxBHyXuKL849eucPFhvBoxMsflfOb8kxaeQ=="],
 
-    "wellcrafted": ["wellcrafted@0.50.0", "", { "peerDependencies": { "@tanstack/query-core": "^5.102.0" }, "optionalPeers": ["@tanstack/query-core"] }, "sha512-U2EA8EtSIvAURxCcp5u7Lp0li7yxDnEze6Q/7ENS3ocviJROnBqQvp6GqOtAbSf8rXnbasajSH7uJ2czB/+53A=="],
+    "wellcrafted": ["wellcrafted@0.52.0", "", { "peerDependencies": { "@tanstack/query-core": "^5.102.0" }, "optionalPeers": ["@tanstack/query-core"] }, "sha512-ni6oqQzEbT5LaYInTLRaL6dbeDzXb20wiHVIWaBbeIpZ0qHNFyIKMN8rPWHLSlfloi/t82mloveubGHPnytclg=="],
 
     "whatwg-url": ["whatwg-url@5.0.0", "", { "dependencies": { "tr46": "~0.0.3", "webidl-conversions": "^3.0.0" } }, "sha512-saE57nupxk6v3HY35+jzBwYa0rKSy0XR8JSxZPwgLr7ys0IBzhGviA1/TUGJLmSVqs8pb9AnvICXEuOHLprYTw=="],
 
