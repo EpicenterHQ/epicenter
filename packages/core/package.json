@@ -48,7 +48,7 @@
 		"prepack": "bun run --cwd ../ui build && bun run build",
 		"release": "bun run ../../scripts/release-package.ts",
 		"typecheck": "bun check --no-script -p tsconfig.json && svelte-check --workspace home --tsconfig ./tsconfig.json --threshold error",
-		"test": "bun test ./src ./home"
+		"test": "bun test --parallel ./src ./home"
 	},
 	"dependencies": {
 		"@modelcontextprotocol/sdk": "catalog:",
