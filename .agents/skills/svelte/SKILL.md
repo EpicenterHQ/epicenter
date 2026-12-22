@@ -53,8 +53,8 @@ Inline the handler when you have to jump to another function just to find the ca
   callbacks; [mutation examples](references/mutation-examples.md) for complete
   async buttons and when an interaction needs a mutation.
 - [error-handling](../error-handling/SKILL.md) for Results and how failures
-  reach a person; [styling](../styling/SKILL.md) for CSS and Tailwind;
-  [ui-design](../ui-design/SKILL.md) for components, and its
+  reach a person; [ui-design](../ui-design/SKILL.md) for components, CSS
+  and Tailwind, and its
   [verification](../ui-design/references/verification.md) for checking a
   visible change.
 - [Lifecycle and reactivity](references/lifecycle-and-reactivity.md) for keyed

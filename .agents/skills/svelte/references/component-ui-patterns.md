@@ -4,7 +4,7 @@ Detailed Svelte guidance for component props, self-contained components, view br
 
 # Styling
 
-For general CSS and Tailwind guidelines, see the `styling` skill.
+For CSS and Tailwind, see the `ui-design` skill.
 
 # UI component boundary
 
