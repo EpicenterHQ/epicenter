@@ -19,11 +19,10 @@ export const modelDownloads = {
 		shares.set(id, 0);
 		const downloaded = await runMutation(
 			queryClient,
-			mutation(app.models.download),
-			{
-				id,
+			mutation(app.models.download, {
 				onProgress: (share) => shares.set(id, share),
-			},
+			}),
+			{ id },
 		);
 		shares.delete(id);
 		return downloaded;

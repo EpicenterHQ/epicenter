@@ -11,7 +11,8 @@
 	box shows and replace it, which is written at once.
 
 	Once typed in, the box shows what was typed (`draft`) and no longer the
-	file. Writes take no turns: the last one saved is what the file holds.
+	file. Writes run in the order made (`queries.ts`), so the last text typed
+	is what the file holds.
 -->
 <script lang="ts">
 	import { Button, Textarea } from '@epicenter/ui';
