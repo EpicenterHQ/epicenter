@@ -19,8 +19,9 @@ page returns Markdown with `.md` appended.
 ## One owner for each value
 
 Reach for `$state` last. Most of what a component shows already lives
-somewhere else. What comes from a server or an action is a
-[query](../query-layer/SKILL.md). What lives locally and changes on its own,
+somewhere else. Observe reads that are safe to repeat with a
+[query](../epicenter-query/SKILL.md). Run writes through a mutation.
+What lives locally and changes on its own,
 such as IndexedDB, a Yjs document or the window, gets a `.svelte.ts` module
 that wraps the source with `createSubscriber`, so every read tracks the
 source and nothing is copied. What the parent decided is a prop. What follows
