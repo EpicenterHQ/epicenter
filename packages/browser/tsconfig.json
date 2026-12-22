@@ -1,0 +1,18 @@
+{
+	"compilerOptions": {
+		"target": "ESNext",
+		"module": "ESNext",
+		"moduleResolution": "bundler",
+		"strict": true,
+		"types": [],
+		"verbatimModuleSyntax": true,
+		"skipLibCheck": true,
+		"rootDir": "..",
+		"outDir": "dist",
+		"allowImportingTsExtensions": true,
+		"declaration": true,
+		"emitDeclarationOnly": true,
+		"stripInternal": true
+	},
+	"include": ["src/index.ts", "src/worker.ts"]
+}

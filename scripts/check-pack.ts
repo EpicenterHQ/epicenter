@@ -9,7 +9,7 @@ import { $ } from 'bun';
 
 import { workspaces } from '../package.json';
 
-export const packages = ['core', 'ui'];
+export const packages = ['core', 'ui', 'browser'];
 
 async function checkVisibility() {
 	const manifests = ['package.json'];
@@ -104,7 +104,7 @@ async function check(paths: string[]) {
 		return;
 	}
 	await checkVisibility();
-	// The merge check has already built both packages.
+	// The merge check has already built all packages.
 	const dir = await mkdtemp(join(tmpdir(), 'epicenter-pack-'));
 	try {
 		for (const name of packages) {

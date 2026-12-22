@@ -1,0 +1,199 @@
+import * as Y from '@y/y';
+import { fromBase64, toBase64 } from 'lib0/buffer';
+import { simpleDiffString } from 'lib0/diff';
+
+import {
+	isMarkdown,
+	type JsonValue,
+	type Markdown,
+} from '../../core/src/markdown-api.js';
+import { entries, nameSlot, snapshot, validKey } from './shape.js';
+import { keepInBrowser } from './storage.js';
+
+function writeText(node: Y.Node, next: string) {
+	const { index, remove, insert } = simpleDiffString(
+		node.toArray().join(''),
+		next,
+	);
+	if (remove === 0 && insert === '') return false;
+	node.applyDelta(node.change.retain(index).delete(remove).insert(insert));
+	return true;
+}
+
+/** The live plain-text operations supported by a Markdown body. */
+type TextNode = {
+	readonly length: number;
+	insert(index: number, text: string): void;
+	delete(index: number, length?: number): void;
+};
+
+type Patch = { fields?: Record<string, JsonValue | undefined>; body?: string };
+type Store = {
+	doc: Y.Doc;
+	readonly storageFailed: boolean;
+	committed?: (() => Promise<void>) | undefined;
+};
+
+/** @internal */
+async function openStore(address: string) {
+	const doc = new Y.Doc();
+	let failed = false;
+	// Both pages and workers must fail opening if IndexedDB is unavailable.
+	// Only headless clients intentionally use an in-memory replica.
+	const browser =
+		typeof window !== 'undefined' || 'WorkerGlobalScope' in globalThis;
+	const committed = browser
+		? await keepInBrowser(doc, 'epicenter:' + address, () => {
+				failed = true;
+			})
+		: undefined;
+	return {
+		doc,
+		committed,
+		get storageFailed() {
+			return failed;
+		},
+	};
+}
+
+function setValue(doc: Y.Doc, key: string, patch: Patch, insert = false) {
+	const root = doc.get('records', 'records');
+	if (!validKey(key)) throw Error('Invalid record key.');
+	const existing = root.getAttr(key);
+	if (existing !== undefined && !(existing instanceof Y.Node))
+		throw Error('Invalid record node.');
+	if (insert && existing) throw Error('This key is already in use.');
+	if (!existing) {
+		if (!isMarkdown(patch))
+			throw Error('Creating a record requires fields and body.');
+		for (const other of root.attrKeys())
+			if (typeof other !== 'string' || nameSlot(other) === nameSlot(key))
+				throw Error('This filename is already in use.');
+	} else snapshot(existing);
+	const { fields = {}, body } = patch;
+	// Validate before starting a Yjs transaction. Throwing during it does not roll back edits.
+	if (!fields || typeof fields !== 'object' || Array.isArray(fields))
+		throw Error('Invalid fields.');
+	const changes = Object.entries(fields);
+	const checked = Object.fromEntries(
+		changes.map(([key, value]) => [key, value ?? null]),
+	);
+	if (!isMarkdown({ fields: checked, body: body === undefined ? '' : body }))
+		throw Error('Invalid Markdown change.');
+	const copy = JSON.parse(JSON.stringify(checked));
+	doc.transact(() => {
+		const record = existing ?? new Y.Node('record');
+		if (!existing) root.setAttr(key, record);
+		for (const [field, value] of changes) {
+			if (value === undefined) record.deleteAttr(field);
+			else record.setAttr(field, copy[field]);
+		}
+		if (body !== undefined) writeText(record, body);
+	});
+}
+
+export function documentValues(store: Store) {
+	const { doc } = store;
+	const root = doc.get('records', 'records');
+	function node(key: string) {
+		const value = root.getAttr(key);
+		if (value === undefined) return undefined;
+		if (!(value instanceof Y.Node)) throw Error('Invalid record node.');
+		return value;
+	}
+	function writable() {
+		if (store.storageFailed)
+			throw Error('Local save failed. Copy your text before leaving.');
+	}
+	async function committed() {
+		writable();
+		await store.committed?.();
+		writable();
+	}
+	return {
+		/** Edit the live body by character. Await committed() to confirm local storage. */
+		node(key: string): TextNode | undefined {
+			return node(key);
+		},
+		committed,
+		get storageFailed() {
+			return store.storageFailed;
+		},
+		subscribe(listener: () => void) {
+			doc.on('updateV2', listener);
+			return () => doc.off('updateV2', listener);
+		},
+		get(key: string) {
+			const record = node(key);
+			return record && snapshot(record);
+		},
+		entries: () => entries(doc),
+		// Creation requires a complete value. A late checkbox edit cannot recreate a deleted task.
+		async set(key: string, patch: Patch) {
+			writable();
+			setValue(doc, key, patch);
+			await committed();
+		},
+		async delete(key: string) {
+			writable();
+			const found = node(key) !== undefined;
+			if (found) root.deleteAttr(key);
+			await committed();
+			return found;
+		},
+	};
+}
+
+export async function openLocal(address: string) {
+	return documentValues(await openStore(address));
+}
+
+export async function openConnected(
+	address: string,
+	send: (input: { update?: string }, signal?: AbortSignal) => Promise<string>,
+) {
+	return connectedValues(await openStore(address), send);
+}
+
+function connectedValues(
+	store: Store,
+	send: (input: { update?: string }, signal?: AbortSignal) => Promise<string>,
+) {
+	const values = documentValues(store);
+	const { doc } = store;
+	async function exchange(push: boolean, signal?: AbortSignal) {
+		await values.committed();
+		if (push) entries(doc);
+		const state = await send(
+			push ? { update: toBase64(Y.encodeStateAsUpdateV2(doc)) } : {},
+			signal,
+		);
+		// A remote merge can introduce a collision with edits made while the request was in flight.
+		const incoming = fromBase64(state);
+		const candidate = Y.createDocFromUpdateV2(Y.encodeStateAsUpdateV2(doc));
+		Y.applyUpdateV2(candidate, incoming);
+		entries(candidate);
+		Y.applyUpdateV2(doc, incoming);
+		await values.committed();
+	}
+	return Object.assign(values, {
+		// Stage on the actual replica, including deleted nodes. Apply exactly the
+		// checked update as one transaction, with no await between snapshot and merge.
+		async insert(batch: ReadonlyArray<readonly [string, Markdown]>) {
+			if (!batch.length) return;
+			if (store.storageFailed)
+				throw Error('Local save failed. Copy your text before leaving.');
+			const fork = Y.createDocFromUpdateV2(Y.encodeStateAsUpdateV2(doc));
+			fork.transact(() => {
+				for (const [key, value] of batch) setValue(fork, key, value, true);
+			});
+			const update = Y.encodeStateAsUpdateV2(fork);
+			if (update.length > 256 * 1024)
+				throw Error('These items would exceed the 256 KiB document limit.');
+			Y.applyUpdateV2(doc, update);
+			await values.committed();
+		},
+		sync: (signal?: AbortSignal) => exchange(true, signal),
+		refresh: (signal?: AbortSignal) => exchange(false, signal),
+	});
+}

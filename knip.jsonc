@@ -10,6 +10,9 @@
 		".": {
 			"entry": ["scripts/*.ts", ".agents/skills/*/scripts/*.ts"],
 		},
+		"packages/browser": {
+			"entry": ["src/**/*.test.ts", "checks/*"],
+		},
 		"packages/ui": {
 			// The gallery build gives main.ts to Vite, loads examples by glob,
 			// and embeds storage.js directly in the HTML.
