@@ -28,6 +28,7 @@ skill: [testing](../testing/SKILL.md).
 
 ### Types and contracts
 
+- Before designing a complicated object or type, check whether the web already has one. `File`, `Request`, `Response`, `URL`, `FormData` and `AbortSignal` were designed for these jobs, and every caller already knows them.
 - When sibling types repeatedly replace the same field, look for a smaller [shared base](references/project-conventions.md) they can extend.
 - Use `type`, not `interface`.
 - Let TypeScript infer private and inner return types. Annotate exported APIs only when useful for clarity or to break circular inference.
