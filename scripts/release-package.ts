@@ -1,9 +1,10 @@
 #!/usr/bin/env bun
 /** Pack locally. Only an explicit publication of a home-tested main build can write remotely. */
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { basename, join, resolve, sep } from 'node:path';
 
 import { $ } from 'bun';
 
@@ -12,30 +13,109 @@ import { packages, verify } from './check-pack';
 const upstream = 'https://github.com/EpicenterHQ/epicenter.git';
 const registry = 'https://registry.npmjs.org';
 
+type HomeManifest = {
+	dependencies?: Record<string, string>;
+	devDependencies?: Record<string, string>;
+	optionalDependencies?: Record<string, string>;
+};
+
+const isWithin = (outer: string, inner: string) =>
+	inner === outer ||
+	inner.startsWith(outer.endsWith(sep) ? outer : outer + sep);
+
 async function pack(folder: string, dir: string) {
 	const name = basename(folder);
 	const { version } = await Bun.file(join(folder, 'package.json')).json();
 	assert.match(version, /^0\.\d+\.\d+$/);
+	await rm(join(folder, 'dist'), { recursive: true, force: true });
 	const path = join(dir, `epicenter-${name}-${version}.tgz`);
 	await $`bun pm pack --quiet --filename ${path}`.cwd(folder);
 	return { path, ...(await verify(path, name)) };
 }
 
 export async function testedArchive(home: string, name: string, path: string) {
-	const pkg = await Bun.file(join(home, 'package.json')).json();
+	const homeReal = await realpath(home);
+	const pkg = (await Bun.file(
+		join(home, 'package.json'),
+	).json()) as HomeManifest;
+	for (const field of ['devDependencies', 'optionalDependencies'] as const) {
+		assert(
+			pkg[field]?.[name] === undefined,
+			`${home}/package.json declares ${name} in ${field}. Keep it only in dependencies.`,
+		);
+	}
 	const pin = pkg.dependencies?.[name];
 	assert(
 		typeof pin === 'string' && /^\.\/vendor\/[^/\\]+\.tgz$/.test(pin),
 		`Expected ${name} pinned to ./vendor/<file>.tgz in the home`,
 	);
-	const tested = await readFile(join(home, pin));
+	const archiveReal = await realpath(join(home, pin));
+	assert(
+		isWithin(homeReal, archiveReal),
+		`${pin} resolves outside ${homeReal}`,
+	);
+	const tested = await readFile(archiveReal);
 	assert(
 		tested.equals(await readFile(path)),
 		`The home's ${name} archive differs from this commit. Install and try the new candidate first.`,
 	);
-	return (
-		'sha512-' + new Bun.CryptoHasher('sha512').update(tested).digest('base64')
+	const integrity =
+		'sha512-' + new Bun.CryptoHasher('sha512').update(tested).digest('base64');
+
+	// Verify the archive is actually installed in bun.lock and node_modules.
+	const lockPath = join(home, 'bun.lock');
+	assert(
+		existsSync(lockPath),
+		`Expected bun.lock in ${home}. Install and try the new candidate first.`,
 	);
+	const lock = Bun.JSONC.parse(await readFile(lockPath, 'utf8')) as {
+		workspaces?: Record<string, { dependencies?: Record<string, string> }>;
+		packages?: Record<string, unknown[]>;
+	};
+	assert.equal(
+		lock.workspaces?.['']?.dependencies?.[name],
+		pin,
+		`${home}/bun.lock root dependencies do not match ${name}@${pin}.`,
+	);
+	const locked = lock.packages?.[name];
+	assert(
+		Array.isArray(locked) && locked[0] === `${name}@${pin}`,
+		`${home}/bun.lock does not have ${name}@${pin} installed.`,
+	);
+	assert.equal(
+		locked[2],
+		integrity,
+		`${home}/bun.lock integrity for ${name} differs from ${pin}.`,
+	);
+	const installedDir = join(home, 'node_modules', name);
+	assert(
+		existsSync(installedDir),
+		`${name} is not installed in ${home}/node_modules.`,
+	);
+	const installedReal = await realpath(installedDir);
+	assert(
+		isWithin(homeReal, installedReal),
+		`${name} in ${home}/node_modules resolves outside ${homeReal}`,
+	);
+	for (const [entry, file] of await new Bun.Archive(tested).files()) {
+		const rel = entry.replace(/^package\//, '');
+		const target = join(installedReal, rel);
+		assert(
+			existsSync(target),
+			`Installed ${name} is missing ${rel}. Reinstall ${pin} first.`,
+		);
+		const targetReal = await realpath(target);
+		assert(
+			isWithin(installedReal, targetReal),
+			`Installed ${name}/${rel} resolves outside ${installedReal}`,
+		);
+		const actual = await readFile(targetReal);
+		assert(
+			actual.equals(Buffer.from(await file.arrayBuffer())),
+			`Installed ${name}/${rel} differs from ${pin}. Reinstall and try it first.`,
+		);
+	}
+	return integrity;
 }
 
 async function published(name: string) {

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -8,28 +8,113 @@ import { $ } from 'bun';
 import { verify } from './check-pack';
 import { testedArchive } from './release-package';
 
-test('a home must pin the same bytes for the selected package', async () => {
-	const home = await mkdtemp(join(tmpdir(), 'epicenter-home-'));
+test('a home must pin and install the exact bytes for the selected package', async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'epicenter-home-'));
+	const pkgDir = join(dir, 'pkg');
+	const home = join(dir, 'home');
+	const outside = join(dir, 'outside');
 	try {
 		const name = '@epicenter/core';
-		const candidate = join(home, 'candidate.tgz');
 		const pin = './vendor/tried.tgz';
-		await Bun.write(candidate, 'tested');
+		const candidate = join(outside, 'candidate.tgz');
+		await mkdir(pkgDir, { recursive: true });
+		await mkdir(join(home, 'vendor'), { recursive: true });
+		await mkdir(outside, { recursive: true });
+		await Bun.write(
+			join(pkgDir, 'package.json'),
+			JSON.stringify({
+				name,
+				version: '0.5.0',
+				exports: { '.': './index.js' },
+			}),
+		);
+		await Bun.write(join(pkgDir, 'index.js'), 'export const ok = true;\n');
+		await $`bun pm pack --quiet --filename ${candidate}`.cwd(pkgDir).quiet();
+		await Bun.write(join(home, pin), await readFile(candidate));
 		await Bun.write(
 			join(home, 'package.json'),
-			JSON.stringify({ dependencies: { [name]: pin } }),
+			JSON.stringify({
+				name: 'home',
+				private: true,
+				dependencies: { [name]: pin },
+			}),
 		);
-		await Bun.write(join(home, pin), 'tested');
+
+		// Refuses before bun install (no bun.lock / node_modules).
+		await expect(testedArchive(home, name, candidate)).rejects.toThrow(
+			'bun.lock',
+		);
+
+		// Install into the home and verify it passes.
+		await $`bun install`.cwd(home).quiet();
 		expect(await testedArchive(home, name, candidate)).toStartWith('sha512-');
 		await expect(
 			testedArchive(home, '@epicenter/ui', candidate),
 		).rejects.toThrow('pinned');
+
+		// Refuses when an installed file diverges or symlinks outside the installed dir.
+		const installedIndex = join(home, 'node_modules/@epicenter/core/index.js');
+		const originalIndex = await readFile(installedIndex, 'utf8');
+		await Bun.write(installedIndex, 'export const ok = false;\n');
+		await expect(testedArchive(home, name, candidate)).rejects.toThrow(
+			'differs',
+		);
+		const externalIndex = join(outside, 'index.js');
+		await Bun.write(externalIndex, originalIndex);
+		await rm(installedIndex);
+		await symlink(externalIndex, installedIndex);
+		await expect(testedArchive(home, name, candidate)).rejects.toThrow(
+			'outside',
+		);
+		await rm(installedIndex);
+		await Bun.write(installedIndex, originalIndex);
+
+		// Refuses when bun.lock omits the integrity digest.
+		const lockPath = join(home, 'bun.lock');
+		const originalLock = await readFile(lockPath, 'utf8');
+		await Bun.write(lockPath, originalLock.replace(/"sha512-[^"]+"/, '""'));
+		await expect(testedArchive(home, name, candidate)).rejects.toThrow(
+			'integrity',
+		);
+		await Bun.write(lockPath, originalLock);
+
+		// Refuses when node_modules/<pkg> is externally linked outside the home.
+		await rm(join(home, 'node_modules/@epicenter/core'), { recursive: true });
+		await symlink(outside, join(home, 'node_modules/@epicenter/core'));
+		await expect(testedArchive(home, name, candidate)).rejects.toThrow(
+			'outside',
+		);
+		await $`bun install --frozen-lockfile`.cwd(home).quiet();
+
+		// Refuses conflicting devDependencies declaration.
+		await Bun.write(
+			join(home, 'package.json'),
+			JSON.stringify({
+				name: 'home',
+				private: true,
+				dependencies: { [name]: pin },
+				devDependencies: { [name]: 'link:../local' },
+			}),
+		);
+		await expect(testedArchive(home, name, candidate)).rejects.toThrow(
+			'devDependencies',
+		);
+		await Bun.write(
+			join(home, 'package.json'),
+			JSON.stringify({
+				name: 'home',
+				private: true,
+				dependencies: { [name]: pin },
+			}),
+		);
+
+		// Refuses when vendor archive bytes differ from candidate.
 		await Bun.write(join(home, pin), 'different');
 		await expect(testedArchive(home, name, candidate)).rejects.toThrow(
 			'differs',
 		);
 	} finally {
-		await rm(home, { recursive: true, force: true });
+		await rm(dir, { recursive: true, force: true });
 	}
 });
 
