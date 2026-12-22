@@ -125,7 +125,7 @@ current code and dirty work: several chats share this checkout.
 ### Finish the logging cleanup
 
 - Desired result: A program has one place that writes its record and nothing
-  else logs, as the [logging skill](.agents/skills/logging/SKILL.md) says.
+  else logs, as the [error-handling skill](.agents/skills/error-handling/SKILL.md#one-place) says.
 - Grounding, on 2026-12-07: `packages/core` follows the rule: serve logs
   each action call once.
   Whispering has no such place yet: see the rewrite entry. `reportError` in
