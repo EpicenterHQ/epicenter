@@ -1,7 +1,9 @@
 import { expect, test } from 'bun:test';
+
 import { Ok } from 'wellcrafted/result';
+
 import { type FieldValues, isMarkdown, stringify } from './markdown-api.js';
-import { collection, type RecordCollection, reconcile } from './record-api.js';
+import { collection, reconcile, type RecordCollection } from './record-api.js';
 
 const note = (body: string, fields: FieldValues = {}) => ({ body, fields });
 

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+
 import { objectSchema } from '../src/field.js';
 import { catalogLinks, discover, type Link, resolvePage } from './discovery.js';
 

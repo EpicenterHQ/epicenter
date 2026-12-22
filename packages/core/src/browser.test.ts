@@ -2,8 +2,10 @@ import { afterAll, expect, test } from 'bun:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
 import { Type } from 'typebox';
 import { Err, Ok } from 'wellcrafted/result';
+
 import { defineAction, type Update } from './action.js';
 import { ActionError } from './answer.js';
 import { connect, query } from './browser.js';
@@ -140,11 +142,8 @@ export function typed() {
 	void epicenter.flights.idea({ id: 'x' }).then(({ data, error }) => {
 		if (error) {
 			const name:
-				| 'Misfit'
-				| 'Missing'
-				| 'NotStarted'
-				| 'Threw'
-				| 'Unreachable' = error.name;
+				'Misfit' | 'Missing' | 'NotStarted' | 'Threw' | 'Unreachable' =
+				error.name;
 			return name;
 		}
 		const nights: number | undefined = data.nights;

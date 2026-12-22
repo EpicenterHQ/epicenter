@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+
 import { loudness } from './loudness';
 
 test('loudness maps -60 dB to 0 and full scale to 1', () => {

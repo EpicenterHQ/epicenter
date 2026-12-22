@@ -140,3 +140,19 @@ test('reap needs explicit names', () => {
 	const { repo } = fixture();
 	expect(run(repo, 'reap').status).toBe(2);
 });
+
+test('lists and reaps a prunable worktree whose directory was removed', () => {
+	const { root, repo } = fixture();
+	const tree = path.join(root, 'gone');
+	git(repo, 'worktree', 'add', '-q', '-b', 'prunable-branch', tree, 'main');
+	rmSync(tree, { recursive: true, force: true });
+
+	const listed = run(repo);
+	expect(listed.status).toBe(0);
+	expect(row(listed.out, 'prunable-branch')).toContain('prunable');
+
+	const reaped = run(repo, 'reap', 'prunable-branch');
+	expect(reaped.status).toBe(0);
+	expect(reaped.out).toContain('reaped prunable-branch');
+	expect(git(repo, 'branch', '--list', 'prunable-branch')).toBe('');
+});

@@ -15,15 +15,25 @@
 	stepping through a list with the arrow keys never hides a row behind the strip.
 -->
 <script lang="ts">
-	import { onMount, type Snippet } from 'svelte';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
+	import { onMount, type Snippet } from 'svelte';
+
 	import BackButton from './BackButton.svelte';
 	import { defaultKeyboard } from './keyboard.js';
 	import * as Popover from './popover.js';
 
 	onMount(defaultKeyboard.listen);
 
-	let { title, meta, back, backLabel = 'Back', about, end, under, start }: {
+	let {
+		title,
+		meta,
+		back,
+		backLabel = 'Back',
+		about,
+		end,
+		under,
+		start,
+	}: {
 		/** The title: words become a one-line heading; a snippet is drawn as given. */
 		title: string | Snippet;
 		/** The line under the title: who and when, a project and its branch. A snippet when it holds a pill or an icon. */
@@ -48,7 +58,11 @@
 	 */
 	function keepRowsClear(node: HTMLElement) {
 		let scroller = node.parentElement;
-		while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+		while (
+			scroller &&
+			!/auto|scroll/.test(getComputedStyle(scroller).overflowY)
+		)
+			scroller = scroller.parentElement;
 		const target = scroller ?? document.documentElement;
 		const observer = new ResizeObserver(() => {
 			target.style.scrollPaddingTop = `${node.offsetHeight}px`;
@@ -78,7 +92,10 @@
 						<Popover.Trigger>
 							{#snippet child({ props })}
 								<button {...props} type="button" class="head-title-button">
-									<span class="head-title-text">{title}</span><ChevronDownIcon aria-hidden="true" class="head-title-arrow" />
+									<span class="head-title-text">{title}</span><ChevronDownIcon
+										aria-hidden="true"
+										class="head-title-arrow"
+									/>
 								</button>
 							{/snippet}
 						</Popover.Trigger>
@@ -93,7 +110,9 @@
 				<div class="head-title head-own">{@render title()}</div>
 			{/if}
 			{#if meta !== undefined}
-				<p class="head-meta type-meta">{#if typeof meta === 'string'}{meta}{:else}{@render meta()}{/if}</p>
+				<p class="head-meta type-meta">
+					{#if typeof meta === 'string'}{meta}{:else}{@render meta()}{/if}
+				</p>
 			{/if}
 		</div>
 		{#if end}<div class="head-end">{@render end()}</div>{/if}

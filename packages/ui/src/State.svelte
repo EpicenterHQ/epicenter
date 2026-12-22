@@ -7,6 +7,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
+
 	import Spinner from './Spinner.svelte';
 	import { cn } from './utils.js';
 
@@ -35,11 +36,18 @@
 	data-slot="state"
 	data-kind={kind}
 	data-pane={pane ? '' : undefined}
-	role={kind === 'loading' || kind === 'warning' ? 'status' : kind === 'failed' ? 'alert' : undefined}
+	role={kind === 'loading' || kind === 'warning'
+		? 'status'
+		: kind === 'failed'
+			? 'alert'
+			: undefined}
 	class={cn('state', className)}
 	{...rest}
 >
-	{#if kind === 'loading'}<Spinner aria-hidden="true" role="presentation" />{/if}
+	{#if kind === 'loading'}<Spinner
+			aria-hidden="true"
+			role="presentation"
+		/>{/if}
 	{#if title || children}
 		<p class="state-text">
 			{#if title}<span class="state-title">{title}</span>{/if}

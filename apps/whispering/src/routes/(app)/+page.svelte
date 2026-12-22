@@ -8,15 +8,17 @@
 <script lang="ts">
 	import { Button } from '@epicenter/ui';
 	import CopyIcon from '@lucide/svelte/icons/copy';
-	import { copies } from '#lib/feedback.ts';
 	import { createQuery } from '@tanstack/svelte-query';
+	import { query } from 'wellcrafted/query';
+
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { formatDuration, usage } from '#lib/feed.ts';
+	import { copies } from '#lib/feedback.ts';
 	import { modelDownloads } from '#lib/model-downloads.svelte.ts';
-	import { query } from 'wellcrafted/query';
 	import { app } from '#lib/queries.ts';
-	import { sectionHref } from '#lib/settings-sections.ts';
 	import { showResult } from '#lib/result.ts';
+	import { sectionHref } from '#lib/settings-sections.ts';
+
 	import FirstRun from './FirstRun.svelte';
 	import NeedsLine from './NeedsLine.svelte';
 	import Page from './Page.svelte';
@@ -38,7 +40,8 @@
 	const models = createQuery(() => query(app.models.list));
 	/** What transcribes, as the line under the recorder names it, linked to where it is chosen. */
 	const transcribedBy = $derived.by(() => {
-		if (chosen?.kind === 'server') return `${chosen.model} at ${new URL(chosen.baseUrl).host}`;
+		if (chosen?.kind === 'server')
+			return `${chosen.model} at ${new URL(chosen.baseUrl).host}`;
 		if (chosen?.kind !== 'local') return undefined;
 		const model = models.data?.find((model) => model.id === chosen.model);
 		return model ? `${model.name} on this computer` : undefined;
@@ -50,7 +53,8 @@
 	 * nothing records. A recording started by the shortcut still shows the recorder.
 	 */
 	const missing = $derived(
-		dictation.microphone().kind === 'idle' && dictation.needs().some((need) => need.need === 'model')
+		dictation.microphone().kind === 'idle' &&
+			dictation.needs().some((need) => need.need === 'model')
 			? models.data?.find((model) => model.id === chosen?.model)
 			: undefined,
 	);
@@ -65,7 +69,10 @@
 
 <svelte:head><title>Whispering</title></svelte:head>
 
-<Page title="Whispering" description="Speak in any app, and the text is on your clipboard.">
+<Page
+	title="Whispering"
+	description="Speak in any app, and the text is on your clipboard."
+>
 	{#if missing}
 		<FirstRun
 			name={missing.name}
@@ -80,13 +87,18 @@
 			<RecorderPanel />
 			{#if unmet}<NeedsLine />{/if}
 			<!-- One line, which wraps where it must. Each dot is tied to the part before it, so no line starts with one. -->
-			<p class="px-1 text-xs text-muted-foreground">
+			<p class="text-muted-foreground px-1 text-xs">
 				{#if !unmet && transcribedBy}
-					<a class="underline underline-offset-2 hover:text-foreground" href={sectionHref('transcription')}>{transcribedBy}</a>&nbsp;·
+					<a
+						class="hover:text-foreground underline underline-offset-2"
+						href={sectionHref('transcription')}>{transcribedBy}</a
+					>&nbsp;·
 				{/if}
 				{#if settings.data}
 					{@const model = settings.data['cleanup.model']}
-					<a class="underline underline-offset-2 hover:text-foreground" href="/cleanup"
+					<a
+						class="hover:text-foreground underline underline-offset-2"
+						href="/cleanup"
 						>{!model
 							? 'Not cleaned up'
 							: settings.data['cleanup.enabled']
@@ -100,31 +112,50 @@
 	{/if}
 
 	{#if latest}
-		<section
-			class="card flex flex-col gap-2 py-3"
-			aria-labelledby="latest"
-		>
+		<section class="card flex flex-col gap-2 py-3" aria-labelledby="latest">
 			<div class="flex flex-wrap items-center gap-x-2 px-4">
-				<h2 id="latest" class="flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+				<h2
+					id="latest"
+					class="text-muted-foreground flex-1 text-xs font-medium tracking-wide uppercase"
+				>
 					Latest
 				</h2>
 				<Button variant="link" href="/recordings">All recordings</Button>
 			</div>
 
 			{#if latest.text && latestShown?.tone !== 'busy'}
-				<div class="flex flex-col gap-2 px-4" style:view-transition-name={travelName(latest.id)}>
+				<div
+					class="flex flex-col gap-2 px-4"
+					style:view-transition-name={travelName(latest.id)}
+				>
 					<p class="line-clamp-4 text-base leading-relaxed">{latest.text}</p>
-					{#if latestShown && latestShown.tone !== 'good'}<ResultAlert shown={latestShown} />{/if}
-					<div class="flex items-center gap-2 text-xs text-muted-foreground">
-						<a class="hover:text-foreground" href="/recordings?id={encodeURIComponent(latest.id)}">
-							{latest.at === null ? '' : new Date(latest.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
-							{#if latest.note?.durationMs}· {formatDuration(latest.note.durationMs)}{/if}
+					{#if latestShown && latestShown.tone !== 'good'}<ResultAlert
+							shown={latestShown}
+						/>{/if}
+					<div class="text-muted-foreground flex items-center gap-2 text-xs">
+						<a
+							class="hover:text-foreground"
+							href="/recordings?id={encodeURIComponent(latest.id)}"
+						>
+							{latest.at === null
+								? ''
+								: new Date(latest.at).toLocaleTimeString(undefined, {
+										hour: 'numeric',
+										minute: '2-digit',
+									})}
+							{#if latest.note?.durationMs}· {formatDuration(
+									latest.note.durationMs,
+								)}{/if}
 						</a>
 						<span class="ml-auto"></span>
 						{#if original}
-							<Button variant="ghost" command={original}><CopyIcon /> Copy original</Button>
+							<Button variant="ghost" command={original}
+								><CopyIcon /> Copy original</Button
+							>
 						{/if}
-						<Button variant="ghost" command={copies.text(latest)}><CopyIcon /> Copy</Button>
+						<Button variant="ghost" command={copies.text(latest)}
+							><CopyIcon /> Copy</Button
+						>
 					</div>
 				</div>
 			{:else}
@@ -143,8 +174,10 @@
 
 	{#if stats.words > 0}
 		<p class="type-meta text-center tabular-nums">
-			{stats.words.toLocaleString()} {stats.words === 1 ? 'word' : 'words'} over
-			{stats.days.toLocaleString()} {stats.days === 1 ? 'day' : 'days'}
+			{stats.words.toLocaleString()}
+			{stats.words === 1 ? 'word' : 'words'} over
+			{stats.days.toLocaleString()}
+			{stats.days === 1 ? 'day' : 'days'}
 			{#if stats.wordsPerMinute !== undefined}
 				· {stats.wordsPerMinute.toLocaleString()} words a minute
 			{/if}

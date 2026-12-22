@@ -20,8 +20,8 @@ every PR, even when there is nothing to build for a particular target.
 | [`rust`](ci.format.yml) | Native tests when their inputs change | `bun run test:rust` |
 | [`website`](deploy.cloudflare.yml) | Routing tests, an Astro build and dry runs of both Wrangler targets when website inputs change | `bun run --cwd apps/landing test` and `bun run --cwd apps/landing check:build` |
 
-Run `bun run check` for the combined local checks including the website.
-Rust runs separately. [Autofix](ci.autofix.yml) formats PRs only.
+Run `bun run check` for the combined local checks including formatting and the
+website. Rust runs separately.
 
 ## Core and UI
 

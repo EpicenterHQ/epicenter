@@ -1,4 +1,5 @@
 import { expect, expectTypeOf, test } from 'bun:test';
+
 import page from '../home/index.html';
 import type { Client } from './browser.js';
 import { programOf } from './command/program.js';

@@ -1,6 +1,8 @@
 import { expect, expectTypeOf, test } from 'bun:test';
+
 import { type Static, Type } from 'typebox';
 import { Value } from 'typebox/value';
+
 import { field } from './field.js';
 
 test('field helpers compose with TypeBox and keep optional literal choices', () => {

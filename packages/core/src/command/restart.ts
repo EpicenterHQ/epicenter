@@ -16,8 +16,10 @@
  */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+
 import { messageOf } from 'wellcrafted/error';
 import { Ok } from 'wellcrafted/result';
+
 import { ActionError } from '../answer.js';
 import type { Home } from './home.js';
 import { printAnswer } from './output.js';
@@ -78,7 +80,7 @@ function descendantsOf(table: Map<number, Listed>, root: number) {
 	const found: Listed[] = [];
 	const parents = new Set([root]);
 	// A child's pid may be lower than its parent's, so look until nothing is added.
-	for (let added = true; added; ) {
+	for (let added = true; added;) {
 		added = false;
 		for (const listed of table.values()) {
 			if (parents.has(listed.pid) || !parents.has(listed.ppid)) continue;

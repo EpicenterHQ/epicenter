@@ -12,19 +12,39 @@
 -->
 <script lang="ts" module>
 	/** A prepared reply: its words, or its words with a shorter label, or marked as one to check first. */
-	export type ReplyChip = string | { text: string; label?: string; check?: boolean };
+	export type ReplyChip =
+		string | { text: string; label?: string; check?: boolean };
 </script>
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
+
+	import Badge from './Badge.svelte';
 	import Button from './Button.svelte';
-	import Shortcut from './Shortcut.svelte';
 	import { formatShortcut } from './keyboard.js';
 	import { useKeyboard } from './keyboard.svelte.js';
-	import Badge from './Badge.svelte';
+	import Shortcut from './Shortcut.svelte';
 
-	let { value = $bindable(''), chips = [], digitPrefix = '', sending = false, pendingLabel, disabled = false, readonly = false, label, placeholder, sendLabel = 'Send', sendShortcut, sendable, onpick, onsend, tools, actions, ref = $bindable(null) }: {
+	let {
+		value = $bindable(''),
+		chips = [],
+		digitPrefix = '',
+		sending = false,
+		pendingLabel,
+		disabled = false,
+		readonly = false,
+		label,
+		placeholder,
+		sendLabel = 'Send',
+		sendShortcut,
+		sendable,
+		onpick,
+		onsend,
+		tools,
+		actions,
+		ref = $bindable(null),
+	}: {
 		value?: string;
 		chips?: readonly ReplyChip[];
 		digitPrefix?: '' | 'r ';
@@ -55,12 +75,21 @@
 	} = $props();
 
 	// Leave Return to the on-screen keyboard on touch devices.
-	const desktopTyping = new MediaQuery('(hover: hover) and (pointer: fine) and (not (any-pointer: coarse))');
+	const desktopTyping = new MediaQuery(
+		'(hover: hover) and (pointer: fine) and (not (any-pointer: coarse))',
+	);
 	// Modifier+Enter remains available when the caller advertises an additional page shortcut.
 	const sendKey = formatShortcut('mod+enter');
-	const prepared = $derived(chips.map((chip) => (typeof chip === 'string' ? { text: chip } : chip)));
+	const prepared = $derived(
+		chips.map((chip) => (typeof chip === 'string' ? { text: chip } : chip)),
+	);
 	const pending = $derived(pendingLabel ?? (sending ? 'Sending…' : undefined));
-	const canSend = $derived(sendLabel !== null && !disabled && pending === undefined && (sendable ?? value.trim() !== ''));
+	const canSend = $derived(
+		sendLabel !== null &&
+			!disabled &&
+			pending === undefined &&
+			(sendable ?? value.trim() !== ''),
+	);
 
 	let primary = $state<HTMLElement | null>(null);
 
@@ -83,25 +112,52 @@
 		else value = value ? value + (/\s$/.test(value) ? '' : ' ') + text : text;
 		ref?.focus();
 		// After the new text is in the box, so the caret lands at its end.
-		queueMicrotask(() => ref?.setSelectionRange(ref.value.length, ref.value.length));
+		queueMicrotask(() =>
+			ref?.setSelectionRange(ref.value.length, ref.value.length),
+		);
 	}
 
 	const digit = (index: number) => digitPrefix + (index + 1);
-	useKeyboard(() => {
-		if (disabled || readonly) return;
-		return {
-			i: () => { ref?.focus(); },
-			...Object.fromEntries(prepared.slice(0, 9).map((chip, index) => [digit(index), () => pick(chip.text)])),
-		};
-	}, { describe: key => key === 'i' ? label : 'Insert suggested reply' });
+	useKeyboard(
+		() => {
+			if (disabled || readonly) return;
+			return {
+				i: () => {
+					ref?.focus();
+				},
+				...Object.fromEntries(
+					prepared
+						.slice(0, 9)
+						.map((chip, index) => [digit(index), () => pick(chip.text)]),
+				),
+			};
+		},
+		{ describe: (key) => (key === 'i' ? label : 'Insert suggested reply') },
+	);
 </script>
 
-<form data-slot="reply" class="reply" tabindex="-1" aria-label={label} onsubmit={(event) => { event.preventDefault(); send(); }}>
+<form
+	data-slot="reply"
+	class="reply"
+	tabindex="-1"
+	aria-label={label}
+	onsubmit={(event) => {
+		event.preventDefault();
+		send();
+	}}
+>
 	{#if prepared.length}
 		<div class="reply-chips" role="group" aria-label="Prepared replies">
 			{#each prepared as chip, index (chip.text)}
-				<Button type="button" variant="outline" size="sm" class="chip" disabled={disabled || readonly}
-					aria-keyshortcuts={index < 9 ? digit(index) : undefined} onclick={() => pick(chip.text)}>
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					class="chip"
+					disabled={disabled || readonly}
+					aria-keyshortcuts={index < 9 ? digit(index) : undefined}
+					onclick={() => pick(chip.text)}
+				>
 					{#if index < 9}<Shortcut keys={digit(index)} />{/if}
 					<span class="chip-text">{chip.label ?? chip.text}</span>
 					{#if chip.check}<Badge tone="warning">Check first</Badge>{/if}
@@ -122,27 +178,49 @@
 			{readonly}
 			onkeydown={(event) => {
 				// A held key never sends twice.
-				if (event.key !== 'Enter' || event.repeat || event.isComposing || event.keyCode === 229 || event.shiftKey || event.altKey) return;
+				if (
+					event.key !== 'Enter' ||
+					event.repeat ||
+					event.isComposing ||
+					event.keyCode === 229 ||
+					event.shiftKey ||
+					event.altKey
+				)
+					return;
 				// Read-only words, such as while a recording runs, send only on purpose: ⌘Enter or Ctrl+Enter.
-				if (!(event.metaKey || event.ctrlKey) && (!desktopTyping.current || readonly)) return;
+				if (
+					!(event.metaKey || event.ctrlKey) &&
+					(!desktopTyping.current || readonly)
+				)
+					return;
 				event.preventDefault();
 				send();
-			}}
-		></textarea>
+			}}></textarea>
 		<div class="reply-tools">
 			{@render tools?.()}
 			<div class="reply-actions">
 				{@render actions?.()}
 				{#if sendLabel !== null}
-					<Button bind:ref={primary} variant="raised" type="submit"
+					<Button
+						bind:ref={primary}
+						variant="raised"
+						type="submit"
 						onkeydown={(event) => {
 							// Holding Enter through a change from Record to Stop must not press Stop.
 							if (event.key === 'Enter' && event.repeat) event.preventDefault();
 						}}
-						disabled={!canSend && pending === undefined} pending={pending !== undefined} aria-keyshortcuts="Meta+Enter Control+Enter{sendShortcut ? ` ${sendShortcut}` : ''}"
-						title={pending ?? `${sendLabel} (${sendShortcut ? `${sendShortcut}, ` : ''}${desktopTyping.current && !readonly ? 'Enter in the box, ' : ''}${sendKey})`}>
+						disabled={!canSend && pending === undefined}
+						pending={pending !== undefined}
+						aria-keyshortcuts="Meta+Enter Control+Enter{sendShortcut
+							? ` ${sendShortcut}`
+							: ''}"
+						title={pending ??
+							`${sendLabel} (${sendShortcut ? `${sendShortcut}, ` : ''}${desktopTyping.current && !readonly ? 'Enter in the box, ' : ''}${sendKey})`}
+					>
 						{pending ?? sendLabel}
-						{#if pending === undefined}<Shortcut keys={sendShortcut ?? 'mod+enter'} />{/if}
+						{#if pending === undefined}<Shortcut
+								keys={sendShortcut ?? 'mod+enter'}
+							/>{/if}
 					</Button>
 				{/if}
 			</div>

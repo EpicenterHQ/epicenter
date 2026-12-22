@@ -1,4 +1,5 @@
 import { tick, untrack } from 'svelte';
+
 import type List from './List.svelte';
 
 /** WebKit can leave focus on the closed review dialog until the next paint. */

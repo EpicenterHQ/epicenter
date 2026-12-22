@@ -1,6 +1,7 @@
 <script lang="ts">
 	import {
 		Button,
+		confirm,
 		ConfirmDialog,
 		Dialog,
 		ExpandableSection,
@@ -8,7 +9,6 @@
 		Input,
 		Popover,
 		Toaster,
-		confirm,
 	} from '@epicenter/ui';
 	import { toast } from 'svelte-sonner';
 	let title = $state('Interview with Ada');
@@ -36,7 +36,12 @@
 	<div class="grid gap-4">
 		<h3 class="text-lg font-semibold">{title}</h3>
 		<div class="flex flex-wrap gap-2">
-			<Dialog.Root bind:open={editing} onOpenChange={(open) => { if (open) draft = title; }}>
+			<Dialog.Root
+				bind:open={editing}
+				onOpenChange={(open) => {
+					if (open) draft = title;
+				}}
+			>
 				<Dialog.Trigger variant="outline">Rename</Dialog.Trigger>
 				<Dialog.Content aria-label="Rename recording">
 					<form

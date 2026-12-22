@@ -1,9 +1,15 @@
 <script lang="ts">
 	import { RadioGroup } from 'bits-ui';
+
 	import { fieldAttributes, getField } from './field-context.js';
 	import { cn } from './utils.js';
 
-	let { ref = $bindable(null), value = $bindable(''), class: className, ...props }: RadioGroup.RootProps = $props();
+	let {
+		ref = $bindable(null),
+		value = $bindable(''),
+		class: className,
+		...props
+	}: RadioGroup.RootProps = $props();
 	const field = getField();
 </script>
 

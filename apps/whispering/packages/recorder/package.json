@@ -2,27 +2,24 @@
 	"name": "@epicenter/recorder",
 	"version": "0.0.1",
 	"private": true,
-	"type": "module",
-	"sideEffects": false,
 	"description": "Generated TypeScript commands and types for Whispering's native recorder plugin.",
 	"keywords": [
 		"audio",
-		"recorder",
-		"tauri",
 		"bindings",
-		"epicenter"
+		"epicenter",
+		"recorder",
+		"tauri"
 	],
+	"license": "AGPL-3.0-or-later",
+	"type": "module",
+	"sideEffects": false,
 	"exports": {
 		"./native": "./src/native/bindings.gen.ts"
 	},
+	"scripts": {
+		"typecheck": "bun check --no-script"
+	},
 	"dependencies": {
 		"@tauri-apps/api": "catalog:"
-	},
-	"devDependencies": {
-		"typescript": "catalog:"
-	},
-	"scripts": {
-		"typecheck": "tsc --noEmit"
-	},
-	"license": "AGPL-3.0-or-later"
+	}
 }

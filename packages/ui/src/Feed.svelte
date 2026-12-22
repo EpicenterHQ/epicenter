@@ -6,13 +6,22 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { setContext } from 'svelte';
+
 	import Button, { type Load } from './Button.svelte';
 	import { createCursor } from './cursor.svelte.js';
 	import { feedContextKey } from './feed-context.js';
 	import { useKeyboard } from './keyboard.svelte.js';
-	import { collectionOwnsNavigation, movementLabel } from './list-navigation.js';
+	import {
+		collectionOwnsNavigation,
+		movementLabel,
+	} from './list-navigation.js';
 
-	let { label, more, cursor = $bindable(), children }: {
+	let {
+		label,
+		more,
+		cursor = $bindable(),
+		children,
+	}: {
 		/** The feed's name to a screen reader. */
 		label: string;
 		/** The foot button that loads more posts. */
@@ -27,26 +36,43 @@
 	/** How tall a post can be and still show whole: the scroller's height less any sticky header padding. */
 	function room(post: HTMLElement) {
 		let box = post.parentElement;
-		while (box && box !== document.body && !/auto|scroll/.test(getComputedStyle(box).overflowY)) {
+		while (
+			box &&
+			box !== document.body &&
+			!/auto|scroll/.test(getComputedStyle(box).overflowY)
+		) {
 			box = box.parentElement;
 		}
-		const scrolls = box && box !== document.body ? box : document.documentElement;
-		return scrolls.clientHeight - (parseFloat(getComputedStyle(scrolls).scrollPaddingTop) || 0);
+		const scrolls =
+			box && box !== document.body ? box : document.documentElement;
+		return (
+			scrolls.clientHeight -
+			(parseFloat(getComputedStyle(scrolls).scrollPaddingTop) || 0)
+		);
 	}
 
 	const roving = createCursor({
 		getContainer: () => feed,
-		get cursor() { return cursor; },
-		set cursor(value) { cursor = value; },
+		get cursor() {
+			return cursor;
+		},
+		set cursor(value) {
+			cursor = value;
+		},
 		scrollTarget(container) {
-			const link = container.querySelector<HTMLElement>('[data-cursor] .post-link');
+			const link = container.querySelector<HTMLElement>(
+				'[data-cursor] .post-link',
+			);
 			if (!link) return null;
 			const post = link.closest<HTMLElement>('.post');
 			return {
 				focusEl: link,
 				scroll: () => {
 					// A post taller than the room it has is shown from its top: `nearest` stops at its bottom when stepping up.
-					if (post) post.scrollIntoView({ block: post.offsetHeight > room(post) ? 'start' : 'nearest' });
+					if (post)
+						post.scrollIntoView({
+							block: post.offsetHeight > room(post) ? 'start' : 'nearest',
+						});
 				},
 			};
 		},
@@ -59,24 +85,46 @@
 		const posts = [...feed.querySelectorAll<HTMLElement>('.post[data-value]')];
 		if (!posts.length) return false;
 		const here = posts.findIndex((post) => post.dataset.value === cursor);
-		const to = step === 'first' ? 0 : step === 'last' ? posts.length - 1 : Math.max(0, Math.min(posts.length - 1, here + step));
+		const to =
+			step === 'first'
+				? 0
+				: step === 'last'
+					? posts.length - 1
+					: Math.max(0, Math.min(posts.length - 1, here + step));
 		cursor = posts[to]?.dataset.value;
 		return true;
 	}
 
 	useKeyboard(
 		{
-			'g g': (event) => feed && collectionOwnsNavigation(feed, event.target) ? movePost('first') : false,
-			'Shift+G': (event) => feed && collectionOwnsNavigation(feed, event.target) ? movePost('last') : false,
-			j: (event) => feed && collectionOwnsNavigation(feed, event.target) ? movePost(1) : false,
-			k: (event) => feed && collectionOwnsNavigation(feed, event.target) ? movePost(-1) : false,
+			'g g': (event) =>
+				feed && collectionOwnsNavigation(feed, event.target)
+					? movePost('first')
+					: false,
+			'Shift+G': (event) =>
+				feed && collectionOwnsNavigation(feed, event.target)
+					? movePost('last')
+					: false,
+			j: (event) =>
+				feed && collectionOwnsNavigation(feed, event.target)
+					? movePost(1)
+					: false,
+			k: (event) =>
+				feed && collectionOwnsNavigation(feed, event.target)
+					? movePost(-1)
+					: false,
 		},
-		{ lane: 'collection', describe: key => movementLabel(feed, key) },
+		{ lane: 'collection', describe: (key) => movementLabel(feed, key) },
 	);
 
 	function onPostLink(event: KeyboardEvent) {
 		const target = event.target;
-		return !event.shiftKey && target instanceof Element && target.matches('.post-link') && !!feed?.contains(target);
+		return (
+			!event.shiftKey &&
+			target instanceof Element &&
+			target.matches('.post-link') &&
+			!!feed?.contains(target)
+		);
 	}
 
 	useKeyboard(
@@ -86,7 +134,9 @@
 			Home: (event) => (onPostLink(event) ? movePost('first') : false),
 			End: (event) => (onPostLink(event) ? movePost('last') : false),
 			Enter: () => {
-				const link = feed?.querySelector<HTMLAnchorElement>('[data-cursor] .post-link');
+				const link = feed?.querySelector<HTMLAnchorElement>(
+					'[data-cursor] .post-link',
+				);
 				if (!link) return false;
 				link.click();
 			},

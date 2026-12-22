@@ -285,8 +285,8 @@
 	}
 	@media (hover: hover) {
 		.row:not([data-current], [data-ticked]):hover:has(
-			> .row-button:not(:disabled, [aria-disabled="true"])
-		) {
+				> .row-button:not(:disabled, [aria-disabled="true"])
+			) {
 			background: color-mix(
 				in oklch,
 				var(--foreground) 8%,
@@ -295,8 +295,8 @@
 		}
 	}
 	.row:not([data-current], [data-ticked]):has(
-		> .row-button:not(:disabled, [aria-disabled="true"]):active
-	) {
+			> .row-button:not(:disabled, [aria-disabled="true"]):active
+		) {
 		background: color-mix(
 			in oklch,
 			var(--foreground) 8%,
@@ -521,7 +521,9 @@
 		box-shadow: inset 0 -1px var(--border);
 	}
 	.list[data-variant="table"] .row-press {
-		grid-template-columns: minmax(0, var(--list-title, 11rem)) minmax(0, 1fr) auto;
+		grid-template-columns:
+			minmax(0, var(--list-title, 11rem)) minmax(0, 1fr)
+			auto;
 		grid-template-areas: "title detail corner";
 	}
 	/* Down a table list the times end on one line. */
@@ -1233,10 +1235,8 @@
 		margin: auto;
 		height: fit-content;
 		max-height: calc(
-			var(--room) -
-			2rem -
-			env(safe-area-inset-top) -
-			env(safe-area-inset-bottom)
+			var(--room) - 2rem - env(safe-area-inset-top) -
+				env(safe-area-inset-bottom)
 		);
 		display: flex;
 		flex-direction: column;
@@ -1488,9 +1488,9 @@
 	translate: none;
 }
 [data-slot="button"][aria-pressed="true"]:not(
-	:disabled,
-	[aria-disabled="true"]
-) {
+		:disabled,
+		[aria-disabled="true"]
+	) {
 	background: var(--selected);
 	color: var(--foreground);
 }
@@ -1670,7 +1670,7 @@
 			}
 		}
 		&[data-variant="outline"] > [data-slot="toggle-group-item"] {
-			@apply border border-input shadow-xs;
+			@apply border-input border shadow-xs;
 		}
 		&[data-variant="outline"][data-spacing="0"]
 			> [data-slot="toggle-group-item"] {

@@ -20,6 +20,7 @@
  */
 import type { Static, TObject } from 'typebox';
 import type { Result } from 'wellcrafted/result';
+
 import type { Exists, Misfit, Missing, PublicError } from './answer.js';
 import type { Fields, Flat, OptionalKeys } from './field.js';
 import { isFieldKey } from './markdown.js';
@@ -44,8 +45,7 @@ type ErrorOf<R> = R extends { error: infer E } ? Exclude<E, null> : never;
 export type Change<TFields extends Fields> = Flat<
 	{
 		[K in keyof TFields]?:
-			| Static<TFields[K]>
-			| (K extends OptionalKeys<TFields> ? null : never);
+			Static<TFields[K]> | (K extends OptionalKeys<TFields> ? null : never);
 	} & { body?: string }
 >;
 /** What `create` takes: each declared field, and `body`. */

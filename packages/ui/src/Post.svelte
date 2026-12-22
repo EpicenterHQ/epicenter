@@ -7,6 +7,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { getContext } from 'svelte';
+
 	import Avatar from './Avatar.svelte';
 	import type { Cursor } from './cursor.svelte.js';
 	import { feedContextKey } from './feed-context.js';
@@ -45,14 +46,15 @@
 	const feed = getContext<Cursor | undefined>(feedContextKey);
 	const id = $props.id();
 	const spot = $derived(value ?? id);
-	const item = feed?.item(() => href !== undefined ? spot : undefined);
+	const item = feed?.item(() => (href !== undefined ? spot : undefined));
 
 	const at = $derived(when == null ? undefined : moment(when));
 	const whenLabel = $derived(when == null ? '' : at ? ago(at) : String(when));
 </script>
 
 {#snippet time()}
-	{#if at}<time datetime={at.toISOString()}>{whenLabel}</time>{:else}{whenLabel}{/if}
+	{#if at}<time datetime={at.toISOString()}>{whenLabel}</time
+		>{:else}{whenLabel}{/if}
 {/snippet}
 
 <article
@@ -75,9 +77,12 @@
 					target="_blank"
 					rel="noreferrer"
 					tabindex={item?.tabindex ?? 0}
-					aria-label={whenLabel ? undefined : `Open the post${who ? ` by ${who}` : ''}`}
+					aria-label={whenLabel
+						? undefined
+						: `Open the post${who ? ` by ${who}` : ''}`}
 				>
-					{#if whenLabel}<span aria-hidden="true">·&nbsp;</span>{@render time()}{/if}
+					{#if whenLabel}<span aria-hidden="true">·&nbsp;</span
+						>{@render time()}{/if}
 				</a>
 			{:else if whenLabel}
 				<span class="post-when">·&nbsp;{@render time()}</span>

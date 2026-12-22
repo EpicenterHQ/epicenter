@@ -1,7 +1,9 @@
 /** Find the project and its local listener without importing any app code. */
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+
 import { Ok, type Result } from 'wellcrafted/result';
+
 import { ActionError, type NotStarted } from '../answer.js';
 
 export type Home = {

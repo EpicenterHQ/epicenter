@@ -1,13 +1,13 @@
 // The launcher in the page: which app is open, which face shows, and redrawing after a press.
 import {
-	APPS,
-	type AppName,
 	act,
 	app,
+	type AppName,
+	APPS,
 	files,
 	foot,
-	type Input,
 	initial,
+	type Input,
 } from './demo';
 
 type Face = 'app' | 'code' | 'files';

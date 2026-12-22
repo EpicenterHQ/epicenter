@@ -15,6 +15,7 @@
  */
 
 import { Err, Ok, type Result, tryAsync } from 'wellcrafted/result';
+
 import type { Action } from './action.js';
 import {
 	ActionError,
@@ -85,8 +86,7 @@ export type Listing = {
  * says why.
  */
 export type Restart =
-	| { restarting: true }
-	| { restarting: false; problem: string };
+	{ restarting: true } | { restarting: false; problem: string };
 
 /** Where an action is called, from serve's root. */
 export const actionPath = (app: string, action: string) =>

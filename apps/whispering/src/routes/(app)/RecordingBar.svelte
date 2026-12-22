@@ -5,27 +5,39 @@
 	microphone shows up while recording rather than in an empty transcript.
 -->
 <script lang="ts">
-	import { recordingCommands } from '#lib/actions.ts';
-	import { Shortcut, Button, Spinner } from '@epicenter/ui';
+	import { Button, Shortcut, Spinner } from '@epicenter/ui';
 	import SquareIcon from '@lucide/svelte/icons/square';
+
+	import { recordingCommands } from '#lib/actions.ts';
 	import { commands } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
+
 	import Elapsed from '../Elapsed.svelte';
 	import LevelMeter from '../LevelMeter.svelte';
 
 	const dictation = getDictation();
 	const microphone = $derived(dictation.microphone());
-	const recorder = $derived(recordingCommands(microphone, commands.microphonePress));
+	const recorder = $derived(
+		recordingCommands(microphone, commands.microphonePress),
+	);
 </script>
 
-<div class="flex items-center gap-3 border-b bg-destructive/10 px-4 py-2 text-sm" role="status">
+<div
+	class="bg-destructive/10 flex items-center gap-3 border-b px-4 py-2 text-sm"
+	role="status"
+>
 	{#if microphone.kind === 'listening'}
-		<span class="size-2.5 shrink-0 animate-pulse rounded-full bg-destructive" aria-hidden="true"></span>
+		<span
+			class="bg-destructive size-2.5 shrink-0 animate-pulse rounded-full"
+			aria-hidden="true"
+		></span>
 		<Elapsed since={microphone.startedAt} class="shrink-0 font-medium" />
 		{#if microphone.silent}
-			<span class="min-w-0 flex-1 truncate text-destructive">No sound from the microphone. Is it muted?</span>
+			<span class="text-destructive min-w-0 flex-1 truncate"
+				>No sound from the microphone. Is it muted?</span
+			>
 		{:else}
-			<LevelMeter level={microphone.level} class="flex-1 text-destructive" />
+			<LevelMeter level={microphone.level} class="text-destructive flex-1" />
 		{/if}
 		{#key microphone.id}
 			<Button variant="destructive" command={recorder.stop}>
@@ -37,7 +49,9 @@
 	{:else}
 		<Spinner />
 		<span class="text-muted-foreground">
-			{microphone.kind === 'opening' ? 'Starting the microphone' : 'Saving the recording'}
+			{microphone.kind === 'opening'
+				? 'Starting the microphone'
+				: 'Saving the recording'}
 		</span>
 	{/if}
 </div>

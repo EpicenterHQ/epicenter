@@ -5,7 +5,11 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 
-	let { label = 'Gist', children }: { label?: string; children?: Snippet } = $props();
+	let { label = 'Gist', children }: { label?: string; children?: Snippet } =
+		$props();
 </script>
 
-<p data-slot="gist" class="gist"><span class="group-label">{label}</span> {@render children?.()}</p>
+<p data-slot="gist" class="gist">
+	<span class="group-label">{label}</span>
+	{@render children?.()}
+</p>

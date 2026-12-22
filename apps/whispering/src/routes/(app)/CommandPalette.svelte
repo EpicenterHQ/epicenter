@@ -1,25 +1,36 @@
 <script lang="ts">
-	import { recordingCommands } from '#lib/actions.ts';
-	import { Palette, Shortcut, useKeyboard, type Command } from '@epicenter/ui';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { copies } from '#lib/feedback.ts';
+	import { type Command, Palette, Shortcut, useKeyboard } from '@epicenter/ui';
+
+	import { recordingCommands } from '#lib/actions.ts';
 	import { commands as native } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
+	import { copies } from '#lib/feedback.ts';
 	import { sectionHref, SETTINGS_SECTIONS } from '#lib/settings-sections.ts';
+
 	import { DEV_PAGES, MAIN_PAGES, SETTINGS_PAGE } from './navigation';
 
 	const destinations = [
-		...MAIN_PAGES, SETTINGS_PAGE, ...DEV_PAGES,
+		...MAIN_PAGES,
+		SETTINGS_PAGE,
+		...DEV_PAGES,
 		...SETTINGS_SECTIONS.map(({ id, label }) => ({
-			label, href: sectionHref(id),
+			label,
+			href: sectionHref(id),
 		})),
 	].map(({ label, href }) => ({
-		id: href, href, title: label,
+		id: href,
+		href,
+		title: label,
 		searchText: href.includes('#') ? `Settings ${label}` : label,
 	}));
 
-	let { local = [], scope = '', onopening }: {
+	let {
+		local = [],
+		scope = '',
+		onopening,
+	}: {
 		local?: Command[];
 		scope?: string;
 		onopening?: () => void;
@@ -28,15 +39,25 @@
 	const dictation = getDictation();
 	const microphone = $derived(dictation.microphone());
 	const kind = $derived(microphone.kind);
-	const id = $derived(microphone.kind === 'listening' ? microphone.id : undefined);
-	const recorder = $derived(recordingCommands(microphone, native.microphonePress));
-	const commands = $derived([...local, ...Object.values(recorder), copies.latest]);
+	const id = $derived(
+		microphone.kind === 'listening' ? microphone.id : undefined,
+	);
+	const recorder = $derived(
+		recordingCommands(microphone, native.microphonePress),
+	);
+	const commands = $derived([
+		...local,
+		...Object.values(recorder),
+		copies.latest,
+	]);
 
 	let open = $state(false);
-	useKeyboard({ 'mod+k': () => {
-		if (!open) onopening?.();
-		open = true;
-	} });
+	useKeyboard({
+		'mod+k': () => {
+			if (!open) onopening?.();
+			open = true;
+		},
+	});
 </script>
 
 <Palette

@@ -1,0 +1,69 @@
+# Formatter and linter for the whole monorepo. Every workspace inherits these
+# settings from the repository root (`bun fmt` and `bun lint` walk upward).
+
+[fmt]
+useTabs = true
+singleQuote = true
+sortImports = true
+sortTailwindcss = true
+sortPackageJson = true
+ignorePatterns = [
+	# Written by `tauri_specta` on every `cargo test`, which has no formatter
+	# hook. Keep the generator's output as the committed form so Rust tests
+	# never dirty the checkout.
+	"**/bindings.gen.ts",
+	# Written by the `tauri-plugin` build script on every cargo build.
+	"**/permissions/schemas/schema.json",
+	# `.claude/skills` is a symlink to `.agents/skills`; avoid formatting it twice.
+	".claude/skills/**",
+	# Leave Rust/Tauri TOML, workflow YAML, and prose Markdown as authored.
+	"**/Cargo.toml",
+	"**/permissions/**/*.toml",
+	"**/*.yml",
+	"**/*.yaml",
+	"**/*.md",
+]
+
+[[fmt.overrides]]
+# Match standard CSS double quotes (and previous Biome JS-only singleQuote).
+files = ["*.css"]
+options = { singleQuote = false }
+
+[lint]
+ignorePatterns = [
+	"**/bindings.gen.ts",
+	"**/permissions/schemas/schema.json",
+	# `.claude/skills` is a symlink to `.agents/skills`; avoid linting it twice.
+	".claude/skills/**",
+	"**/*.md",
+]
+
+[lint.rules]
+# Preserve core error-level correctness guards from the previous linter config.
+eqeqeq = ["error", "always", { null = "ignore" }]
+"no-cond-assign" = "error"
+"no-const-assign" = "error"
+"no-eval" = "error"
+"no-import-assign" = "error"
+"no-self-compare" = "error"
+"no-shadow-restricted-names" = "error"
+"no-unreachable" = "error"
+"no-unsafe-negation" = "error"
+"no-restricted-exports" = [
+	"error",
+	{ restrictedNamedExports = ["Error", "Set"] },
+]
+# Svelte 5 still compiles stores, so nothing else stops one from being written.
+# Epicenter writes runes only.
+"no-restricted-imports" = [
+	"error",
+	{ paths = [
+		{ name = "svelte/store", message = "Use runes. Shared state is a .svelte.ts module built on runes." },
+	] },
+]
+
+[[lint.overrides]]
+# Library code logs through `wellcrafted/logger`, so its host decides where
+# output goes. Any deliberate call carries an `eslint-disable` with its reason.
+files = ["packages/*/src/**"]
+rules = { "no-console" = "error" }

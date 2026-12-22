@@ -13,6 +13,7 @@ import {
 	type InferErrors,
 } from 'wellcrafted/error';
 import type { Result } from 'wellcrafted/result';
+
 import { isPlainObject, type JsonValue } from './json.js';
 
 /**

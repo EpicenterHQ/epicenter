@@ -13,9 +13,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pipeline, Readable } from 'node:stream';
 import { createGunzip } from 'node:zlib';
+
 import type { HTMLBundle } from 'bun';
 import { Type } from 'typebox';
 import { Err, Ok } from 'wellcrafted/result';
+
 import { defineAction, type Update } from '../action.js';
 import { postAction } from '../call.js';
 import { defineData } from '../data.js';
@@ -184,7 +186,7 @@ async function setup() {
 	return { folder, request, release: held.resolve, answer, left };
 }
 
-// biome-ignore lint/suspicious/noExplicitAny: the tests read JSON whose shape they assert.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the tests read JSON whose shape they assert.
 type Json = any;
 
 const post = (body: unknown) => ({

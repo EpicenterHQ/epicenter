@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
+
 import { createReadingPosition } from './reading-position.js';
 
 const original = globalThis.ResizeObserver;

@@ -6,8 +6,9 @@
 	line between them a `ResizableHandle`: the side is then a share of the width, 40% until someone drags it.
 -->
 <script lang="ts">
-	import { onMount, type Snippet } from 'svelte';
 	import { Pane } from 'paneforge';
+	import { onMount, type Snippet } from 'svelte';
+
 	import { defaultKeyboard } from './keyboard.js';
 	import ResizableHandle from './ResizableHandle.svelte';
 	import ResizablePaneGroup from './ResizablePaneGroup.svelte';
@@ -15,7 +16,13 @@
 
 	onMount(defaultKeyboard.listen);
 
-	let { open = false, class: className, resize, side, children }: {
+	let {
+		open = false,
+		class: className,
+		resize,
+		side,
+		children,
+	}: {
 		/** Something is open, so one pane at a time shows it rather than the list. */
 		open?: boolean;
 		class?: string;
@@ -35,12 +42,21 @@
 		class={cn('panes', className)}
 		data-open={open ? '' : undefined}
 	>
-		<Pane class="panes-side" defaultSize={resize.defaultSize ?? 40} minSize={20} maxSize={60}>{@render side()}</Pane>
+		<Pane
+			class="panes-side"
+			defaultSize={resize.defaultSize ?? 40}
+			minSize={20}
+			maxSize={60}>{@render side()}</Pane
+		>
 		<ResizableHandle withHandle aria-label={resize.label} />
 		<Pane class="panes-main">{@render children?.()}</Pane>
 	</ResizablePaneGroup>
 {:else}
-	<div data-slot="panes" class={cn('panes', className)} data-open={open ? '' : undefined}>
+	<div
+		data-slot="panes"
+		class={cn('panes', className)}
+		data-open={open ? '' : undefined}
+	>
 		<div class="panes-side">{@render side()}</div>
 		<div class="panes-main">{@render children?.()}</div>
 	</div>
