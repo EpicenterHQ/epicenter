@@ -1,68 +1,16 @@
 ---
 name: skills-and-instructions
-description: Design, write, and maintain skills and agent instructions. Use when the user asks to create, revise, evaluate, or troubleshoot skills or agent instructions.
+description: "Write a skill with the user, from what it's for down to its prose, one section at a time. Use when the user asks to create, rewrite, revise or evaluate a skill or agent instructions."
 ---
 
 # Skills and instructions
 
-Give agents knowledge, judgment and capabilities they would otherwise lack. Trust them to make decisions they can reliably make from the request and available context.
+Write a skill with the user: settle what it’s for, lay out its larger pieces, then write it section by section until each part reads right, so it carries what the user values.
 
-## The craft of writing instructions
+Say what a future agent should be able to do with the skill and when it will need it. Put it plainly so the user can correct it until it's right. The description says the same in two sentences: first what the skill does, then one beginning "Use when" that names the requests that should load it.
 
-Understand what the user values in the way something is done. Find the words that would let another intelligent person understand it too.
+Lay out the sections and what each one does, so the user can see the skill before reading its prose. Put what every use needs in the skill, and what only some uses need in a reference it links to.
 
-A well-written instruction can improve decisions its author never anticipated.
+Show the prose as it will read, a section at a time, and let the user lock each one. A short skill can come all at once. Keep the words the user chose.
 
-Look for the idea underneath a collection of preferences. Sometimes a single observation captures what a dozen individual instructions are trying to accomplish.
-
-Preserve the specificity of the user's taste. Give the agent room to surprise them.
-
-## Developing a skill
-
-**Make it as effortless as possible for the user to impart their judgment.** Start from what's already established.
-
-**Intent.** Identify what the user wants a future agent to accomplish, when the need arises, and what the agent would struggle to do independently.
-
-**Vision.** Show a realistic request and how a good agent would handle it.
-
-**Articulation.** Find the words that would lead a future agent to exercise that judgment. Explain the reasoning behind a preference when it helps the agent handle an unfamiliar case. Preserve expressions the user has chosen.
-
-A single exchange can settle all three. Apply approved edits directly.
-
-## Composition
-
-Build small, independently useful capabilities that agents can combine. Keep guidance together when it serves the same purpose.
-
-The more capable the composer becomes, the more valuable good primitives become.
-
-## Discovery
-
-Choose recognizable names and preserve useful shared vocabulary. Describe the capability and the situations in which it helps. Read neighboring descriptions side by side. Trust agents to discover and combine skills from their descriptions.
-
-## Progressive disclosure
-
-Organize knowledge around the decisions it improves.
-
-- **Standing instructions** apply across tasks.
-- **Skills** teach independently useful expertise.
-- **References** provide specialized knowledge and optional examples.
-
-Let the expertise determine the form.
-
-Follow the [file and naming conventions](references/saving.md) when saving a skill.
-
-## Evaluation and maintenance
-
-**The only thing worse than no steering is bad steering.**
-
-Consider what an intelligent agent would do without the instruction. What would it miss? What might it do better?
-
-When guidance leads an agent astray, consider removing it before adding another rule.
-
-Test changes against the motivating request and a nearby case that warrants a different response. Distinguish predicted improvements from observed ones. [Inspect how the skills fit together](references/composition-audit.md) when their guidance overlaps or conflicts.
-
-When rethinking a skill, read it first. Compare it with relevant conversations and the work they produced. Learn from excellent outcomes as well as mistakes. Consider how the work itself could improve.
-
-For a redesign, show the user the difference before settling the wording. Write a fresh draft, then compare it with the original for anything worth restoring. If the user would miss a passage the agent no longer needs, offer to preserve it as a page of their own writing.
-
-Always obtain the user's approval before changing a skill.
+Ask before changing a skill. To rewrite one, use [rethink](../rethink/SKILL.md): build the new version beside the old and treat the old one as evidence. If the user would miss a passage the new skill no longer needs, offer to keep it as a page of their own writing. When skills overlap or conflict, read [composition diagnostics](references/composition-audit.md).
