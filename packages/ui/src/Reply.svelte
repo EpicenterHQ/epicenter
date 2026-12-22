@@ -18,7 +18,7 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { MediaQuery } from 'svelte/reactivity';
+	import { createSubscriber, MediaQuery } from 'svelte/reactivity';
 
 	import Badge from './Badge.svelte';
 	import Button from './Button.svelte';
@@ -92,6 +92,26 @@
 	);
 
 	let primary = $state<HTMLElement | null>(null);
+
+	// Read browser focus from its owner so the primary button advertises Enter only when Enter submits.
+	const subscribeFocus = createSubscriber((update) => {
+		if (typeof document === 'undefined') return;
+		const onFocus = () => update();
+		document.addEventListener('focusin', onFocus, true);
+		document.addEventListener('focusout', onFocus, true);
+		return () => {
+			document.removeEventListener('focusin', onFocus, true);
+			document.removeEventListener('focusout', onFocus, true);
+		};
+	});
+	const buttonShortcut = $derived.by(() => {
+		subscribeFocus();
+		const active = typeof document === 'undefined' ? null : document.activeElement;
+		const enterSubmits =
+			(!!ref && active === ref && desktopTyping.current && !readonly) ||
+			(!!primary && active === primary && sendShortcut === undefined);
+		return enterSubmits ? 'Enter' : (sendShortcut ?? 'mod+enter');
+	});
 
 	/** Restore focus after a tool disappears, without scrolling the conversation. */
 	export function focusPrimary() {
@@ -218,10 +238,7 @@
 							`${sendLabel} (${sendShortcut ? `${sendShortcut}, ` : ''}${desktopTyping.current && !readonly ? 'Enter in the box, ' : ''}${sendKey})`}
 					>
 						{pending ?? sendLabel}
-						{#if pending === undefined}<Shortcut
-								keys={sendShortcut ??
-									(desktopTyping.current && !readonly ? 'Enter' : 'mod+enter')}
-							/>{/if}
+						{#if pending === undefined}<Shortcut keys={buttonShortcut} />{/if}
 					</Button>
 				{/if}
 			</div>
