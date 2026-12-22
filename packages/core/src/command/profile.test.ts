@@ -153,7 +153,7 @@ test('a script holds the verified grant, even after another login replaces the p
 			'NotStarted',
 		);
 	} finally {
-		f.close();
+		await f.close();
 	}
 });
 
@@ -186,6 +186,6 @@ test('a profile must match the saved and live destination before a script receiv
 		expect((await openHostedProfile(f.host, options)).error).not.toBeNull();
 		expect(f.calls.some((c) => c.url === '/wrong')).toBe(false);
 	} finally {
-		f.close();
+		await f.close();
 	}
 });

@@ -33,30 +33,36 @@ const first: Listed = {
 };
 const second: Listed = { ...first, id: 'b', text: 'Bye.', note: null };
 
-test('only Copy latest resolves the newest recording when pressed', () => {
+test('only Copy latest resolves the newest recording when pressed', async () => {
 	const written: string[] = [];
 	let newest = first;
 	const copy = copyCommands(
-		(text) => written.push(text),
-		() => written.push(newest.text),
+		(text) => {
+			written.push(text);
+		},
+		() => {
+			written.push(newest.text);
+		},
 	);
 	const latest = copy.latest;
 	const row = copy.text(first);
 	const original = copy.original(first);
 	newest = second;
-	row.run();
-	original?.run();
-	copy.text(first, 'Hell').run();
-	latest.run();
+	await row.run();
+	await original?.run();
+	await copy.text(first, 'Hell').run();
+	await latest.run();
 	expect(written).toEqual(['Hello.', 'hello', 'Hell', 'Bye.']);
 	expect(copy.original(second)).toBeUndefined();
 	expect(row.id).not.toBe(copy.text(second).id);
 });
 
-test('copy excludes unavailable words and keeps checked transcripts in displayed order', () => {
+test('copy excludes unavailable words and keeps checked transcripts in displayed order', async () => {
 	const written: string[] = [];
 	const copy = copyCommands(
-		(text, what) => written.push(text, what),
+		(text, what) => {
+			written.push(text, what);
+		},
 		() => {},
 	);
 	const waiting: Listed = {
@@ -72,21 +78,23 @@ test('copy excludes unavailable words and keeps checked transcripts in displayed
 	expect(copy.selected([first]).label).toBe('Copy 1 transcript');
 	expect(copy.selected([first, second]).label).toBe('Copy 2 transcripts');
 	expect(selected.label).toBe('Copy 2 of 4 transcripts');
-	selected.run();
+	await selected.run();
 	expect(written).toEqual(['Bye.\n\nHello.', '2 of 4 transcripts']);
 });
 
-test('an empty edited transcript still has its own copyable original', () => {
+test('an empty edited transcript still has its own copyable original', async () => {
 	const written: string[] = [];
 	const copy = copyCommands(
-		(text) => written.push(text),
+		(text) => {
+			written.push(text);
+		},
 		() => {},
 	);
 	const edited = { ...first, text: '' };
 	expect(copy.text(edited).disabled).toBe(true);
 	const selection = copy.text(edited, 'ell');
 	expect(selection.disabled).toBe(false);
-	selection.run();
-	copy.original(edited)?.run();
+	await selection.run();
+	await copy.original(edited)?.run();
 	expect(written).toEqual(['ell', 'hello']);
 });

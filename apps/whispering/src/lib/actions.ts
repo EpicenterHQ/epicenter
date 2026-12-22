@@ -39,8 +39,8 @@ function ready(item: Listed, words = item.text) {
 
 /** A row copies its own words. Only Copy latest asks Rust which recording is newest. */
 export function copyCommands(
-	write: (text: string, what: string) => void,
-	latest: () => void,
+	write: (text: string, what: string) => void | Promise<void>,
+	latest: () => void | Promise<void>,
 ) {
 	return {
 		latest: {

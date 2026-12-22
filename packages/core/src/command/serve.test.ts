@@ -1313,7 +1313,7 @@ test('Bun serves a real byte range even when gzip is accepted', async () => {
 		expect(res.headers.get('content-range')).toBe('bytes 1-3/6000');
 		expect(await res.text()).toBe('bcd');
 	} finally {
-		server.stop(true);
+		await server.stop(true);
 	}
 });
 
