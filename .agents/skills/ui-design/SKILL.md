@@ -60,6 +60,8 @@ Use the part and delete the hand-made version. When reworking an old
 screen, don't carry its classes over line by line: it shows what the person
 needs, not how to build it.
 
+Before building behavior by hand, check [what the browser can already do](references/web-standards.md).
+
 An app imports `@epicenter/ui/theme.css` and sets `--hue`, `--tint` and its
 primaries in its own stylesheet. Keep the same tint in light and dark.
 Page colours come from the package's formulas; do not hand-write surfaces
