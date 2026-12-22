@@ -21,13 +21,8 @@
 	import { MAIN_NAVIGATE, RECORDINGS_CHANGED, type RecordingChanged } from '#lib/bindings.gen.ts';
 	import { showFailure } from '#lib/result.ts';
 	import { isMac, shortcutKeys, shortcutLabel } from '#lib/shortcut.ts';
-	import { runQuery } from 'wellcrafted/query';
-	import {
-		needsQueries,
-		queryClient,
-		recordingsQueries,
-		settingsQueries,
-	} from '#lib/queries.ts';
+	import { query, runQuery } from 'wellcrafted/query';
+	import { app, queryClient } from '#lib/queries.ts';
 	import AppSidebar from './AppSidebar.svelte';
 	import RecordingBar from './RecordingBar.svelte';
 	import ResultAlert from './ResultAlert.svelte';
@@ -43,7 +38,7 @@
 	 * read leaves nothing set, and says so. Rust deletes the recordings older
 	 * than they keep at launch, and Storage when fewer days are chosen.
 	 */
-	const settingsRead = runQuery(queryClient, settingsQueries.read()).then((read) => {
+	const settingsRead = runQuery(queryClient, query(app.settings.read)).then((read) => {
 		if (read.error) return toastOnError(read, 'Could not read your settings');
 	});
 
@@ -56,12 +51,12 @@
 		void listening.then(reread);
 		return () => void listening.then((stop) => stop());
 	});
-	const settings = createQuery(() => settingsQueries.read(), () => queryClient);
+	const settings = createQuery(() => query(app.settings.read), () => queryClient);
 	/**
 	 * What dictation still needs, as Rust lists it. Nothing until it has
 	 * answered, so no screen flashes a need that is met.
 	 */
-	const needs = createQuery(() => needsQueries.list(), () => queryClient);
+	const needs = createQuery(() => query(app.needs.list), () => queryClient);
 	/** The configured shortcut; empty when it is off or not held. */
 	const shortcut = $derived(
 		needs.data?.some((need) => need.need === 'shortcut')

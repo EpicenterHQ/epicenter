@@ -11,9 +11,9 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
 	import { toast } from 'svelte-sonner';
-	import { runMutation } from 'wellcrafted/query';
+	import { mutation, query, runMutation } from 'wellcrafted/query';
 	import { commands } from '#lib/bindings.gen.ts';
-	import { queryClient, recordingsMutations, recordingsQueries, settingsMutations, settingsQueries } from '#lib/queries.ts';
+	import { app, queryClient } from '#lib/queries.ts';
 	import SettingsRow from './SettingsRow.svelte';
 	import SettingsSection from './SettingsSection.svelte';
 
@@ -26,9 +26,9 @@
 		{ value: '365', label: 'A year' },
 	];
 
-	const list = createQuery(() => recordingsQueries.list());
-	const size = createQuery(() => recordingsQueries.size());
-	const settings = createQuery(() => settingsQueries.read());
+	const list = createQuery(() => query(app.recordings.list));
+	const size = createQuery(() => query(app.recordings.size));
+	const settings = createQuery(() => query(app.settings.read));
 	const count = $derived(list.data?.length ?? 0);
 	const keepDays = $derived(settings.data?.['recordings.keepDays'] ?? null);
 	const keepValue = $derived(keepDays === null ? '' : String(keepDays));
@@ -51,10 +51,10 @@
 	}
 
 	async function keep(days: number | null) {
-		const saved = await runMutation(queryClient, settingsMutations.update, { 'recordings.keepDays': days });
+		const saved = await runMutation(queryClient, mutation(app.settings.update), { 'recordings.keepDays': days });
 		if (saved.error) return toastOnError(saved, 'Could not save the setting');
 		if (days === null) return;
-		const deleted = await runMutation(queryClient, recordingsMutations.deleteOlderThan, { keepDays: days });
+		const deleted = await runMutation(queryClient, mutation(app.recordings.deleteOlderThan), { keepDays: days });
 		if (deleted.error) return toastOnError(deleted, 'Could not delete old recordings');
 		if (deleted.data > 0)
 			toast.success(`Deleted ${deleted.data.toLocaleString()} old ${deleted.data === 1 ? 'recording' : 'recordings'}`);

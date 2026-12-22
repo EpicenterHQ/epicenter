@@ -17,13 +17,8 @@
 	import MicIcon from '@lucide/svelte/icons/mic';
 	import type { Input } from '@epicenter/recorder/native';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { runMutation } from 'wellcrafted/query';
-	import {
-		microphonesQueries,
-		queryClient,
-		settingsMutations,
-		settingsQueries,
-	} from '#lib/queries.ts';
+	import { mutation, query, runMutation } from 'wellcrafted/query';
+	import { app, queryClient } from '#lib/queries.ts';
 
 	let {
 		id,
@@ -34,9 +29,9 @@
 	/** The value the list gives the system default; a microphone's own id never looks like it. */
 	const DEFAULT = '';
 
-	const connected = createQuery(() => microphonesQueries.list());
+	const connected = createQuery(() => query(app.microphones.list));
 	const inputs = $derived<Input[]>(connected.data ?? []);
-	const settings = createQuery(() => settingsQueries.read());
+	const settings = createQuery(() => query(app.settings.read));
 	const chosen = $derived(settings.data?.microphone ?? DEFAULT);
 	const systemDefault = $derived(inputs.find((input) => input.isDefault));
 	const defaultLabel = $derived(`System default${systemDefault ? ` (${systemDefault.name})` : ''}`);
@@ -52,7 +47,7 @@
 	]);
 
 	async function choose(value: string) {
-		const saved = await runMutation(queryClient, settingsMutations.update, {
+		const saved = await runMutation(queryClient, mutation(app.settings.update), {
 			microphone: value === DEFAULT ? null : value,
 		});
 		toastOnError(saved, 'Could not save the microphone');

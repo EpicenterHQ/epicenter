@@ -5,8 +5,8 @@
  * download itself runs in Rust and carries on whatever the page does.
  */
 import { SvelteMap } from 'svelte/reactivity';
-import { runMutation } from 'wellcrafted/query';
-import { modelsMutations, queryClient } from './queries';
+import { mutation, runMutation } from 'wellcrafted/query';
+import { app, queryClient } from './queries';
 
 const shares = new SvelteMap<string, number>();
 
@@ -19,7 +19,7 @@ export const modelDownloads = {
 		shares.set(id, 0);
 		const downloaded = await runMutation(
 			queryClient,
-			modelsMutations.download,
+			mutation(app.models.download),
 			{
 				id,
 				onProgress: (share) => shares.set(id, share),

@@ -13,7 +13,8 @@
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { formatDuration, usage } from '#lib/feed.ts';
 	import { modelDownloads } from '#lib/model-downloads.svelte.ts';
-	import { modelsQueries, recordingsQueries, settingsQueries } from '#lib/queries.ts';
+	import { query } from 'wellcrafted/query';
+	import { app } from '#lib/queries.ts';
 	import { sectionHref } from '#lib/settings-sections.ts';
 	import { showResult } from '#lib/result.ts';
 	import FirstRun from './FirstRun.svelte';
@@ -24,9 +25,9 @@
 	import ResultAlert from './ResultAlert.svelte';
 
 	const dictation = getDictation();
-	const list = createQuery(() => recordingsQueries.list());
-	const transcriber = createQuery(() => settingsQueries.transcriber());
-	const settings = createQuery(() => settingsQueries.read());
+	const list = createQuery(() => query(app.recordings.list));
+	const transcriber = createQuery(() => query(app.settings.transcriber));
+	const settings = createQuery(() => query(app.settings.read));
 	/** Newest first; the list arrives oldest first. */
 	const recent = $derived((list.data ?? []).slice(-3).reverse());
 	const latest = $derived(recent[0]);
@@ -34,7 +35,7 @@
 	const latestShown = $derived(latest?.note && showResult(latest.note));
 	const stats = $derived(usage(list.data ?? []));
 	const chosen = $derived(transcriber.data);
-	const models = createQuery(() => modelsQueries.list());
+	const models = createQuery(() => query(app.models.list));
 	/** What transcribes, as the line under the recorder names it, linked to where it is chosen. */
 	const transcribedBy = $derived.by(() => {
 		if (chosen?.kind === 'server') return `${chosen.model} at ${new URL(chosen.baseUrl).host}`;

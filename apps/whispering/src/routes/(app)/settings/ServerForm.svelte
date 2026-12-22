@@ -12,21 +12,15 @@
 	import { toast } from 'svelte-sonner';
 	import { originOf, PRESETS } from '#lib/transcription-server.ts';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { runMutation } from 'wellcrafted/query';
-	import {
-		keysMutations,
-		keysQueries,
-		queryClient,
-		settingsMutations,
-		settingsQueries,
-	} from '#lib/queries.ts';
+	import { mutation, query, runMutation } from 'wellcrafted/query';
+	import { app, queryClient } from '#lib/queries.ts';
 	import SettingsRow from './SettingsRow.svelte';
 	import SettingsSection from './SettingsSection.svelte';
 
 	// The layout read the settings before this page opened, so the form starts
 	// from what is saved. What is typed stays while Settings is open and
 	// this form is the choice; leaving either drops it unsaved.
-	const settings = createQuery(() => settingsQueries.read());
+	const settings = createQuery(() => query(app.settings.read));
 	let baseUrl = $state(settings.data?.['transcription.server.baseUrl'] ?? '');
 	let model = $state(settings.data?.['transcription.server.model'] ?? '');
 	let key = $state('');
@@ -43,7 +37,7 @@
 	);
 
 	/** Whether a key is kept for `origin`'s server; asked again when the origin changes. */
-	const keySaved = createQuery(() => ({ ...keysQueries.has(origin ?? ''), enabled: !!origin }));
+	const keySaved = createQuery(() => ({ ...query(app.keys.has, origin ?? ''), enabled: !!origin }));
 
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
@@ -52,7 +46,7 @@
 		const server = { baseUrl: baseUrl.trim(), model: model.trim() };
 		saving = true;
 		if (key.trim()) {
-			const kept = await runMutation(queryClient, keysMutations.set, {
+			const kept = await runMutation(queryClient, mutation(app.keys.set), {
 				baseUrl: server.baseUrl,
 				key: key.trim(),
 			});
@@ -61,7 +55,7 @@
 				return toastOnError(kept, 'Could not save the API key');
 			}
 		}
-		const saved = await runMutation(queryClient, settingsMutations.update, {
+		const saved = await runMutation(queryClient, mutation(app.settings.update), {
 			'transcription.provider': 'server',
 			'transcription.server.baseUrl': server.baseUrl,
 			'transcription.server.model': server.model,
@@ -74,7 +68,7 @@
 
 	async function forgetKey() {
 		if (!origin) return;
-		const forgotten = await runMutation(queryClient, keysMutations.set, { baseUrl: origin, key: '' });
+		const forgotten = await runMutation(queryClient, mutation(app.keys.set), { baseUrl: origin, key: '' });
 		toastOnError(forgotten, 'Could not remove the API key');
 	}
 </script>

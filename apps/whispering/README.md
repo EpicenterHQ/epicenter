@@ -1572,3 +1572,11 @@ another opportunity to release the wrong build.
   dictionary edits from rereading History on the Clean up page.
   Refused: a list of queries to refresh on each mutation, which goes stale as
   screens are added.
+- **`app` in `queries.ts` keys each read and write once, and a screen says
+  which it is where it uses one.** `query(app.settings.read)` watches and
+  `mutation(app.settings.update)` writes, the same two helpers a home's
+  page uses on its actions. A write goes through `mutation`: a plain call
+  such as `app.settings.update(change)` skips the client, so the refresh
+  above never runs. Refused: a `...Queries` and a `...Mutations` object for
+  each resource, which declared read or write where the commands were
+  listed and gave every resource two names.

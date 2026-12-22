@@ -9,21 +9,21 @@
 	import { Button, Switch } from '@epicenter/ui';
 	import { toastOnError } from '#lib/feedback.ts';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { runMutation } from 'wellcrafted/query';
+	import { mutation, query, runMutation } from 'wellcrafted/query';
 	import { commands, type Settings } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
-	import { queryClient, settingsMutations, settingsQueries } from '#lib/queries.ts';
+	import { app, queryClient } from '#lib/queries.ts';
 	import SettingsRow from './SettingsRow.svelte';
 	import SettingsSection from './SettingsSection.svelte';
 
 	const dictation = getDictation();
-	const settings = createQuery(() => settingsQueries.read());
+	const settings = createQuery(() => query(app.settings.read));
 	const pasting = $derived(settings.data?.['output.paste'] === true);
 	/** Rust asks macOS whether a paste can land, and says so as a need. */
 	const blocked = $derived(dictation.needs().some((need) => need.need === 'accessibility'));
 
 	async function save(change: Partial<Settings>) {
-		const saved = await runMutation(queryClient, settingsMutations.update, change);
+		const saved = await runMutation(queryClient, mutation(app.settings.update), change);
 		if (saved.error) toastOnError(saved, 'Could not save the setting');
 	}
 </script>

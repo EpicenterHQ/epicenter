@@ -8,21 +8,15 @@
 	import { Button, Badge } from '@epicenter/ui';
 	import { toastOnError } from '#lib/feedback.ts';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { runMutation } from 'wellcrafted/query';
+	import { mutation, query, runMutation } from 'wellcrafted/query';
 	import { DEFAULT_SETTINGS } from '#lib/bindings.gen.ts';
 	import { modelDownloads } from '#lib/model-downloads.svelte.ts';
 	import { local } from '#lib/local.ts';
-	import {
-		modelsMutations,
-		modelsQueries,
-		queryClient,
-		settingsMutations,
-		settingsQueries,
-	} from '#lib/queries.ts';
+	import { app, queryClient } from '#lib/queries.ts';
 	import SettingsSection from './SettingsSection.svelte';
 
-	const models = createQuery(() => modelsQueries.list());
-	const settings = createQuery(() => settingsQueries.read());
+	const models = createQuery(() => query(app.models.list));
+	const settings = createQuery(() => query(app.settings.read));
 	const inUse = $derived(settings.data?.['transcription.local.model']);
 
 	/** The recommended model first, then the rest as the catalog orders them. */
@@ -37,7 +31,7 @@
 	const megabytes = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;
 
 	async function use(id: string) {
-		const saved = await runMutation(queryClient, settingsMutations.update, {
+		const saved = await runMutation(queryClient, mutation(app.settings.update), {
 			'transcription.local.model': id,
 		});
 		toastOnError(saved, 'Could not choose the model');
@@ -49,7 +43,7 @@
 	}
 
 	async function remove(id: string) {
-		const removed = await runMutation(queryClient, modelsMutations.remove, { id });
+		const removed = await runMutation(queryClient, mutation(app.models.remove), { id });
 		toastOnError(removed, 'Could not remove the model');
 	}
 </script>
