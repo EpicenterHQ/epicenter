@@ -18,10 +18,10 @@
 	import { toastOnError } from '#lib/feedback.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
-	import { runMutation } from 'wellcrafted/query';
+	import { mutation, query, runMutation } from 'wellcrafted/query';
 	import { DEFAULT_CLEANUP_PROMPT } from '#lib/bindings.gen.ts';
 	import { chooseStyle, hasLine, setLine, STYLES, SWITCHES } from '#lib/cleanup-instruction.ts';
-	import { keysMutations, queryClient, settingsMutations, settingsQueries } from '#lib/queries.ts';
+	import { app, queryClient } from '#lib/queries.ts';
 	import { originOf } from '#lib/transcription-server.ts';
 	import Page from '../Page.svelte';
 	import SettingsRow from '../settings/SettingsRow.svelte';
@@ -29,7 +29,7 @@
 	import HomeDictionary from './HomeDictionary.svelte';
 	import TextFileEditor from './TextFileEditor.svelte';
 
-	const settings = createQuery(() => settingsQueries.read());
+	const settings = createQuery(() => query(app.settings.read));
 
 	/** The saved cleanup model; only with one is there something to turn on or instruct. */
 	const saved = $derived(settings.data?.['cleanup.model']);
@@ -70,7 +70,7 @@
 		triedToSave = true;
 		if (urlError || modelError) return;
 		if (otherOrigin && key.trim()) {
-			const keptKey = await runMutation(queryClient, keysMutations.set, {
+			const keptKey = await runMutation(queryClient, mutation(app.keys.set), {
 				baseUrl: baseUrl.trim(),
 				key: key.trim(),
 			});
@@ -79,7 +79,7 @@
 		}
 		// Saving a model for the first time turns cleanup on; after that it stays on or off as it was.
 		const first = !saved;
-		const written = await runMutation(queryClient, settingsMutations.update, {
+		const written = await runMutation(queryClient, mutation(app.settings.update), {
 			'cleanup.model': model.trim(),
 			'cleanup.baseUrl': baseUrl.trim(),
 			...(first ? { 'cleanup.enabled': true } : {}),
@@ -160,7 +160,7 @@
 						id="cleanup-on"
 						checked={settings.data['cleanup.enabled']}
 						onCheckedChange={async (on) => {
-							const written = await runMutation(queryClient, settingsMutations.update, {
+							const written = await runMutation(queryClient, mutation(app.settings.update), {
 								'cleanup.enabled': on,
 							});
 							if (written.error) toastOnError(written, 'Could not change cleanup');

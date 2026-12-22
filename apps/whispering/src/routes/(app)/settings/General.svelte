@@ -7,15 +7,15 @@
 	import { Button, Switch, confirm } from '@epicenter/ui';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
-	import { runMutation } from 'wellcrafted/query';
-	import { autostartMutations, autostartQueries, queryClient } from '#lib/queries.ts';
+	import { mutation, query, runMutation } from 'wellcrafted/query';
+	import { app, queryClient } from '#lib/queries.ts';
 	import SettingsRow from './SettingsRow.svelte';
 	import SettingsSection from './SettingsSection.svelte';
 
-	const startsAtLogin = createQuery(() => autostartQueries.enabled());
+	const startsAtLogin = createQuery(() => query(app.autostart.enabled));
 
 	async function setAutostart(on: boolean) {
-		const changed = await runMutation(queryClient, autostartMutations.set, { on });
+		const changed = await runMutation(queryClient, mutation(app.autostart.set), { on });
 		if (changed.error)
 			toast.error('Could not change it', { description: changed.error.message });
 	}
