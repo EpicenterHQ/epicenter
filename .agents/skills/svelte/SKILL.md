@@ -44,9 +44,6 @@ change callback, use a function binding:
 `bind:value={() => draft.text, (text) => draft.inputText(text)}` reads from
 the owner and writes through its operation.
 
-For a complete button that runs a mutation, see
-[mutation examples](references/mutation-examples.md).
-
 ## The tree owns lifetimes
 
 Svelte creates and destroys whatever sits inside `{#if}` and `{#key}`. Which
