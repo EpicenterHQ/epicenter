@@ -88,10 +88,8 @@ type ConsoleOptions = {
 	title?: string;
 	/** A distinction to show before opening the form, such as the audio provider. */
 	detail?: string;
-	/** Put this action under Developer actions when browsing. */
-	developer?: boolean;
-	/** List repeated mounts of this exact definition once in broad searches. */
-	shared?: boolean;
+	/** Only a full app.action search or a direct link should surface this protocol. */
+	addressOnly?: true;
 };
 
 /**
@@ -112,8 +110,6 @@ export type Action<In = any, Out = unknown, U = any> = ((
 		 * Serve checks a call with it, and MCP and the listing show it.
 		 */
 		readonly input: ObjectSchema;
-		/** `false` when MCP leaves the action out; the command and a UI still call it. */
-		readonly mcp?: false;
 	};
 
 /** What the action `A` reports while it runs, `never` when it only returns. */
@@ -169,14 +165,6 @@ type ActionDef<
 	/** Each key the action takes, as a field: `{ word: field.text() }`, `{}` for none. */
 	readonly input: I;
 	/**
-	 * `false` to leave the action out of MCP, for one an agent must not
-	 * call, such as sending as the owner. The command and a UI still call
-	 * it. Anything that can send HTTP to serve can still call it, so this
-	 * keeps the action from an agent that reaches your Epicenter only
-	 * through MCP.
-	 */
-	readonly mcp?: false;
-	/**
 	 * Return `Ok(data)` or `Err(error)`; `data` must survive JSON. `signal`
 	 * aborts when the caller is gone; an action may ignore it.
 	 */
@@ -202,12 +190,14 @@ export function defineAction<
 		{
 			readonly 'Each error name must be fixed text: make the error with defineErrors, or write its name `as const`': never;
 		}
-	: Action<InputOf<I>, Out, U>;
+	: Action<InputOf<I>, Out, NoInfer<U>>;
 export function defineAction(
 	def: ActionDef<Input, RunResult | Promise<RunResult>, Returned>,
 ): unknown {
-	const { description, mcp, run, readOnly, console: options } = def;
-	const confirm = options?.confirm;
+	const { description, run, readOnly, console: presentation } = def;
+	if (readOnly !== undefined && readOnly !== true)
+		throw new TypeError('readOnly must be true or omitted');
+	const confirm = presentation?.confirm;
 	if (confirm && !confirm.label.trim())
 		throw new TypeError('A console confirmation needs a button label');
 	const action = async (given: unknown, options?: CallOptions<unknown>) =>
@@ -218,18 +208,15 @@ export function defineAction(
 			},
 			options?.signal ?? new AbortController().signal,
 		);
-	// Each definition gets a distinct identity even if two factories reuse
-	// the same options. Mounting a definition preserves that identity.
 	return Object.assign(action, {
 		...(readOnly && { readOnly }),
-		...(options && {
+		...(presentation && {
 			console: Object.freeze({
-				...options,
+				...presentation,
 				...(confirm && { confirm: Object.freeze({ ...confirm }) }),
 			}),
 		}),
 		description,
 		input: objectSchema(def.input),
-		mcp,
 	});
 }

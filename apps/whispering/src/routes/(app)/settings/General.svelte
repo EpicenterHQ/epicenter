@@ -15,9 +15,9 @@
 	const startsAtLogin = createQuery(() => query(app.autostart.enabled));
 
 	async function setAutostart(on: boolean) {
-		const changed = await runMutation(queryClient, mutation(app.autostart.set), { on });
-		if (changed.error)
-			toast.error('Could not change it', { description: changed.error.message });
+		const { error: autostartError } = await runMutation(queryClient, mutation(app.autostart.set), { on });
+		if (autostartError !== null)
+			toast.error('Could not change it', { description: autostartError.message });
 	}
 
 	let progress = $state('');
@@ -25,20 +25,20 @@
 	async function checkForUpdates() {
 		progress = 'Checking…';
 		try {
-			const check = await commands.update(null);
-			if (check.error !== null) return toast.error('Could not check for updates', { description: check.error });
-			if (!check.data) return toast.success('Whispering is up to date');
+			const { data: available, error: checkError } = await commands.update(null);
+			if (checkError !== null) return toast.error('Could not check for updates', { description: checkError });
+			if (!available) return toast.success('Whispering is up to date');
 			const yes = await confirm({
-				title: `Install Whispering ${check.data}?`,
+				title: `Install Whispering ${available}?`,
 				description: 'Finish your recordings and save your edits first. Whispering may close during installation.',
 				confirm: 'Download and install',
 			});
 			if (!yes) return;
 			progress = 'Installing…';
-			const installed = await commands.update(check.data);
-			if (installed.error !== null) return toast.error('Could not install the update', { description: installed.error });
-			if (!installed.data) return toast.info('That update is no longer available');
-			toast.success(`Quit and reopen Whispering to use ${installed.data}`);
+			const { data: installed, error: installError } = await commands.update(available);
+			if (installError !== null) return toast.error('Could not install the update', { description: installError });
+			if (!installed) return toast.info('That update is no longer available');
+			toast.success(`Quit and reopen Whispering to use ${installed}`);
 		} finally {
 			progress = '';
 		}

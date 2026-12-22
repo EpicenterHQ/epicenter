@@ -46,30 +46,30 @@
 		const server = { baseUrl: baseUrl.trim(), model: model.trim() };
 		saving = true;
 		if (key.trim()) {
-			const kept = await runMutation(queryClient, mutation(app.keys.set), {
+			const { error: keyError } = await runMutation(queryClient, mutation(app.keys.set), {
 				baseUrl: server.baseUrl,
 				key: key.trim(),
 			});
-			if (kept.error) {
+			if (keyError !== null) {
 				saving = false;
-				return toastOnError(kept, 'Could not save the API key');
+				return toastOnError(keyError, 'Could not save the API key');
 			}
 		}
-		const saved = await runMutation(queryClient, mutation(app.settings.update), {
+		const { error: saveError } = await runMutation(queryClient, mutation(app.settings.update), {
 			'transcription.provider': 'server',
 			'transcription.server.baseUrl': server.baseUrl,
 			'transcription.server.model': server.model,
 		});
 		saving = false;
-		if (saved.error) return toastOnError(saved, 'Could not save the settings');
+		if (saveError !== null) return toastOnError(saveError, 'Could not save the settings');
 		key = '';
 		toast.success('Saved');
 	}
 
 	async function forgetKey() {
 		if (!origin) return;
-		const forgotten = await runMutation(queryClient, mutation(app.keys.set), { baseUrl: origin, key: '' });
-		toastOnError(forgotten, 'Could not remove the API key');
+		const { error: forgetError } = await runMutation(queryClient, mutation(app.keys.set), { baseUrl: origin, key: '' });
+		toastOnError(forgetError, 'Could not remove the API key');
 	}
 </script>
 
@@ -114,7 +114,7 @@
 			{#snippet description()}
 				Kept in the macOS Keychain for this server.
 				{#if keySaved.data}
-					<Button variant="ghost" class="h-auto p-0 underline underline-offset-4" onclick={forgetKey}>Remove the saved key</Button>
+					<Button variant="link" onclick={forgetKey}>Remove the saved key</Button>
 				{/if}
 			{/snippet}
 			<Input

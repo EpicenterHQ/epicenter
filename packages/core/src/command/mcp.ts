@@ -1,5 +1,5 @@
 /**
- * MCP for `epicenter serve`, at `POST /`: one tool per eligible action, named
+ * MCP for `epicenter serve`, at `POST /mcp` and `POST /`: one tool per eligible action, named
  * `<app>_<action>`, and nothing else. Listing and calling use the same set of tools and fields.
  * `tools/call` runs the action in serve as the command's call does, and
  * answers `{ data, error }` as `structuredContent`, with `isError` for any
@@ -18,9 +18,8 @@ import {
 	McpError,
 } from '@modelcontextprotocol/sdk/types.js';
 import { ActionError, type Answer } from '../answer.js';
-import type { ObjectSchema } from '../field.js';
 import { errorText } from './output.js';
-import type { Program, RegisteredAction } from './program.js';
+import type { Program } from './program.js';
 import { callAction } from './run.js';
 
 /** An answer as an MCP tool result. A failure's text is what the command prints on stderr. */
@@ -40,37 +39,7 @@ function toolResult(answer: Answer) {
 
 /** The tool list is also the allowlist for direct calls. HTTP keeps the full schema. */
 export function createMcp(program: Program, version: string) {
-	const tools = new Map<
-		string,
-		{
-			target: RegisteredAction;
-			listing: { name: string; description: string; inputSchema: ObjectSchema };
-		}
-	>();
-	for (const [app, { actions }] of Object.entries(program.apps)) {
-		for (const [key, action] of Object.entries(actions)) {
-			if (action.mcp === false) continue;
-			const { input, description } = action;
-			const properties = Object.fromEntries(
-				Object.entries(input.properties).filter(
-					([name, field]) =>
-						!Object.hasOwn(action.uploads, name) &&
-						!('x-epicenter-mcp' in field && field['x-epicenter-mcp'] === false),
-				),
-			);
-			if (input.required.some((key) => !Object.hasOwn(properties, key)))
-				continue;
-			const name = `${app}_${key}`;
-			tools.set(name, {
-				target: action,
-				listing: {
-					name,
-					description,
-					inputSchema: { ...input, properties },
-				},
-			});
-		}
-	}
+	const tools = program.mcp;
 	return async (request: Request) => {
 		const server = new Server(
 			{ name: 'epicenter', version },

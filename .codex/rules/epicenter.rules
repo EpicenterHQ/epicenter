@@ -98,10 +98,10 @@ prefix_rule(
 # Production. A `:remote` script wraps its command in Infisical's prod
 # environment.
 prefix_rule(
-    pattern = ["bun", "run", "cf:audit:remote"],
+    pattern = ["bun", "run", "audit:cloudflare:remote"],
     decision = "prompt",
     justification = "A `:remote` script runs against production and needs the person's approval.",
-    match = ["bun run cf:audit:remote"],
+    match = ["bun run audit:cloudflare:remote"],
     not_match = ["bun run check"],
 )
 

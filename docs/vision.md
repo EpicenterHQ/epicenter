@@ -267,10 +267,11 @@ author's apps and do not ship here.
   and copies the text with no network, and keeps each recording as files in its own
   data directory ([what Whispering stores](../apps/whispering/README.md#what-it-stores)). It
   needs no Epicenter and no account.
-- **A voice reply from the phone.** You record a reply in an app's UI. Its
-  action hands the audio to a speech program installed on your computer, run
-  as a command with the file's path, and reads the text it prints. Handy does
-  this today. Whispering handles its own dictation independently.
+- **A voice reply from the phone.** You record in a chat on your phone.
+  The chat sends the clip to a transcription action on your home computer.
+  A Bun worker there can keep Parakeet loaded between replies and return
+  text to the chat. The chat decides what to save. Whispering can be
+  closed the whole time.
 
 ## The pieces
 
@@ -278,10 +279,10 @@ author's apps and do not ship here.
 | --- | --- |
 | Epicenter | the folder `~/Epicenter` on your computer, together with the command that serves it; "your Epicenter" and "an Epicenter" mean one person's |
 | your computer | the computer your Epicenter is on, which you control: it runs `epicenter serve` from a terminal or under a job the person sets up ([serve's rules](../packages/core/README.md#running-the-home)); today one you own, and a rented one, later, puts your files and sign-ins in its provider's hands |
-| an app | a function of your Epicenter's data, usually in `~/Epicenter/apps/<app>/`, that returns its description and actions; the root `epicenter.ts` composes it into `defineEpicenter({ apps })`, and its key there is its name |
+| an app | a set of actions, a page, or both. In `epicenter.ts`, put actions under `actions` and imported pages under `apps`. Matching names pair them. |
 | a data key | a kind of record in your Epicenter, declared in the root `epicenter.ts` with `defineData`: a folder (`words` holds `data/words/<id>.md`) and its fields; its handle has `list`, `get`, `create`, `patch`, `edit`, and `delete`, which an app's actions call |
 | a record | one piece of your work, such as a word, note, or task. A file-backed record is one file of a data key |
-| an action | something you can ask an app to do, written with `defineAction`; it is a command in the terminal and, unless it is marked `mcp: false`, a tool over MCP |
+| an action | an operation defined with `defineAction`. It becomes a command in the terminal. To offer it as an MCP tool, include its address in the home’s `mcp` list. |
 | a program | software that runs on your device and needs no Epicenter: Whispering; the friendliest writes files in a shape your `epicenter.ts` declares, and none has to |
 | a service | software on someone else's servers that holds the truth of its own data: Gmail, Beeper, Todoist |
 | a source | where a pull copies from: a service, or a program's folder |

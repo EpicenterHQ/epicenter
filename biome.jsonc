@@ -62,6 +62,18 @@
 		"enabled": true,
 		"rules": {
 			"preset": "recommended",
+			"style": {
+				// Svelte 5 still compiles stores, so nothing else stops one from
+				// being written. Epicenter writes runes only.
+				"noRestrictedImports": {
+					"level": "error",
+					"options": {
+						"paths": {
+							"svelte/store": "Use runes. Shared state is a .svelte.ts module built on runes."
+						}
+					}
+				}
+			},
 			"nursery": {
 				"useTailwindSortedClasses": "warn"
 			}

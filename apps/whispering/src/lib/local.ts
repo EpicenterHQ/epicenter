@@ -15,16 +15,6 @@ import { Channel } from '@tauri-apps/api/core';
 import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
 import { tryAsync } from 'wellcrafted/result';
 
-/** A model Whispering can run here, and whether its file is downloaded. */
-type LocalModel = {
-	/** What `settings.json` names it by (`transcription.local.model`). */
-	id: string;
-	name: string;
-	description: string;
-	sizeBytes: number;
-	downloaded: boolean;
-};
-
 const LocalFailure = defineErrors({
 	/** A model command failed. */
 	Failed: ({ cause }: { cause: unknown }) => ({
@@ -49,7 +39,7 @@ const act = (command: () => Promise<{ error: unknown }>) =>
 export const local = {
 	models: () =>
 		tryAsync({
-			try: async (): Promise<LocalModel[]> =>
+			try: async () =>
 				(await commands.listModels()).map((model) => ({
 					...model,
 					sizeBytes: model.sizeBytes ?? 0,

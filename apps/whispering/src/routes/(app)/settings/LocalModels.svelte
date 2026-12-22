@@ -1,11 +1,11 @@
 <!--
-	The models that transcribe on this computer. One is in use; a model not
-	yet downloaded offers its download, and downloading one puts it in use.
+	The models that transcribe on this computer. Downloading a model
+	leaves the current choice alone, even if it changes during the download.
 	The files live in the Hugging Face cache other apps share, which the
 	line under the heading says, since Remove takes a model from them too.
 -->
 <script lang="ts">
-	import { Badge, Button } from '@epicenter/ui';
+	import { Button, Badge } from '@epicenter/ui';
 	import { toastOnError } from '#lib/feedback.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
@@ -31,21 +31,20 @@
 	const megabytes = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;
 
 	async function use(id: string) {
-		const saved = await runMutation(queryClient, mutation(app.settings.update), {
+		const { error: saveError } = await runMutation(queryClient, mutation(app.settings.update), {
 			'transcription.local.model': id,
 		});
-		toastOnError(saved, 'Could not choose the model');
+		toastOnError(saveError, 'Could not choose the model');
 	}
 
 	async function download(id: string) {
-		const downloaded = await modelDownloads.start(id);
-		if (downloaded.error) return toastOnError(downloaded, 'Could not download the model');
-		await use(id);
+		const { error: downloadError } = await modelDownloads.start(id);
+		toastOnError(downloadError, 'Could not download the model');
 	}
 
 	async function remove(id: string) {
-		const removed = await runMutation(queryClient, mutation(app.models.remove), { id });
-		toastOnError(removed, 'Could not remove the model');
+		const { error: removeError } = await runMutation(queryClient, mutation(app.models.remove), { id });
+		toastOnError(removeError, 'Could not remove the model');
 	}
 </script>
 
@@ -68,11 +67,11 @@
 					{:else if model.downloaded}
 						<Badge>Downloaded</Badge>
 					{:else if model.id === DEFAULT_SETTINGS['transcription.local.model']}
-						<Badge>Recommended</Badge>
+						<Badge>Recommended for English</Badge>
 					{/if}
 				</p>
 				<p class="text-sm text-muted-foreground">
-					{model.description} · {megabytes(model.sizeBytes)}
+					{model.description}{model.streaming ? ' · Live transcription' : ''} · {megabytes(model.sizeBytes)}
 				</p>
 				{#if share !== undefined}
 					<progress value={share} class="mt-2 h-1.5 w-full accent-primary" aria-label="Downloading {model.name}"></progress>

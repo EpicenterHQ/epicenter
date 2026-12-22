@@ -2,8 +2,9 @@ import { afterEach, expect, test } from 'bun:test';
 import { chmodSync, mkdirSync, statSync } from 'node:fs';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { prepareEpicenter, replaceFile } from './disk.js';
+import { builtUi } from './paths.js';
 
 const homes: string[] = [];
 afterEach(async () => {
@@ -20,7 +21,9 @@ test('.epicenter is private and ignored by Git, and repairs an older one', async
 	const home = await tempFolder();
 	mkdirSync(join(home, '.epicenter'));
 	chmodSync(join(home, '.epicenter'), 0o755);
-	prepareEpicenter(home);
+	const { tmp } = prepareEpicenter(home);
+	expect(tmp).toBe(join(home, '.epicenter', 'tmp'));
+	expect(statSync(tmp).isDirectory()).toBe(true);
 	expect(statSync(join(home, '.epicenter')).mode & 0o777).toBe(0o700);
 	expect(await readFile(join(home, '.epicenter/.gitignore'), 'utf8')).toBe(
 		'*\n',
@@ -54,4 +57,20 @@ test('a failed replaceFile keeps the old file and leaves no temporary file', asy
 	expect(() => replaceFile(blocked, 'x', join(home, 'held'))).toThrow();
 	expect(statSync(blocked).isDirectory()).toBe(true);
 	expect(await readdir(join(home, 'held'))).toEqual([]);
+});
+
+test('installation paths resolve from the supplied home without creating it', async () => {
+	const parent = await tempFolder();
+	const home = join(parent, 'new home');
+	const relativeHome = relative(process.cwd(), home);
+	expect(builtUi(relativeHome, 'mail-2')).toBe(
+		join(home, '.epicenter', 'ui', 'mail-2'),
+	);
+	expect(await readdir(parent)).toEqual([]);
+});
+
+test('built UIs accept only valid app names', () => {
+	for (const name of ['', '..', '../mail', 'a/b', 'a\\b', 'Mail', 'then']) {
+		expect(() => builtUi(import.meta.dir, name)).toThrow('Invalid app name');
+	}
 });

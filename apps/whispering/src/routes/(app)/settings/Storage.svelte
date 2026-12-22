@@ -51,13 +51,13 @@
 	}
 
 	async function keep(days: number | null) {
-		const saved = await runMutation(queryClient, mutation(app.settings.update), { 'recordings.keepDays': days });
-		if (saved.error) return toastOnError(saved, 'Could not save the setting');
+		const { error: saveError } = await runMutation(queryClient, mutation(app.settings.update), { 'recordings.keepDays': days });
+		if (saveError !== null) return toastOnError(saveError, 'Could not save the setting');
 		if (days === null) return;
-		const deleted = await runMutation(queryClient, mutation(app.recordings.deleteOlderThan), { keepDays: days });
-		if (deleted.error) return toastOnError(deleted, 'Could not delete old recordings');
-		if (deleted.data > 0)
-			toast.success(`Deleted ${deleted.data.toLocaleString()} old ${deleted.data === 1 ? 'recording' : 'recordings'}`);
+		const { data: deletedCount, error: deleteError } = await runMutation(queryClient, mutation(app.recordings.deleteOlderThan), { keepDays: days });
+		if (deleteError !== null) return toastOnError(deleteError, 'Could not delete old recordings');
+		if (deletedCount > 0)
+			toast.success(`Deleted ${deletedCount.toLocaleString()} old ${deletedCount === 1 ? 'recording' : 'recordings'}`);
 	}
 
 	async function choose(value: string) {
@@ -90,14 +90,16 @@
 	</SettingsRow>
 	<SettingsRow
 		label="Keep recordings"
-		description="Older ones are deleted, audio and text, when you choose this and each time Whispering opens."
+		description={keepDays === null
+			? 'Whispering keeps audio and transcripts until you delete them.'
+			: 'Whispering deletes older audio and transcripts now and on launch.'}
 		for="keep"
 	>
 		<SimpleSelect
 			id="keep"
 			label="Keep recordings"
 			options={keepOptions}
-			class="w-32 text-sm"
+			class="w-32"
 			bind:value={() => keepValue, (value) => void choose(value)}
 		/>
 	</SettingsRow>

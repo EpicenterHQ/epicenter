@@ -1,41 +1,10 @@
 ---
 name: pull-request
-description: Draft and review Epicenter pull request titles and bodies, including changelog and merge details. Use when creating a PR or editing its text, not for local commits, branches, or issue replies.
+description: Write Epicenter pull request titles and bodies. Use when creating a PR or editing its text, not for local commits, branches or issue replies.
 ---
 
-# Pull Request Guidelines
+# Pull requests
 
-If the task is issue triage or public issue replies, use [github-issues](../github-issues/SKILL.md). The [project writing conventions](../../../AGENTS.md#writing-conventions) govern the prose in any body you write.
+A pull request body explains why the change is the way it is. Keep it short, and make it read well: a few paragraphs of reasoning with code woven in where code says it faster. Pseudocode is fine. Each block should help the reader see why, not repeat the diff.
 
-## Explain the change
-
-A pull request body explains why the change should exist and why it takes this shape. Briefly state what changed so the reader can place the explanation, then develop the reasoning the diff cannot supply: what prompted the change, why this approach fits, and which consequences or tradeoffs matter.
-
-Name what the change removes or costs, and why that is acceptable. Write in the first person, as the author explaining the change.
-
-Build a readable rhythm of explanation and concrete things the reader can inspect. Use code to show behavior, diagrams to expose relationships, and tables to make comparisons visible. Let these carry part of the explanation so the reader has less to hold in their head. Pick the lightest form that carries the relationship (a before and after block, an indented tree, a small table); reserve boxes for genuine multi-box architecture. Give each visual enough context to read it, then explain what follows from it.
-
-Let the change determine the body’s shape and length. A small fix may need two sentences. An ownership change may need a diagram and its rationale. A breaking API change needs old and new usage with migration guidance. End when the reader has enough context to understand and judge the change.
-
-## Ground the explanation
-
-Read the final diff and affected callers before drafting. Identify the main change and the reason for it; check examples against the implementation. Distinguish demonstrated behavior from intended benefits, and do not invent a rationale when the evidence leaves it unresolved.
-
-Write for someone who has not followed the conversation. Keep the explanation useful after merge. Rewrite the title and body when the final scope changes, and include history only when it explains a decision that still matters.
-
-Read the draft as that reader: can they tell what changed, why it was needed, and why this approach fits? Does each example help them judge a claim? Cut repetition of the diff and of what the visuals already show. Use the references for examples when useful; no body shape or sequence is mandatory.
-
-## Hard Rules
-
-- Do not include `## Summary`, `## Changes`, `## Testing`, `## Test Plan`, or `## Verification` sections unless the user explicitly asks.
-- Report commands run, tests run, and verification gaps in the chat final response, not the PR body.
-- Do not list changed files. The diff tab already does that.
-- PR titles use the same conventional commit format as commits.
-- Include code examples for public API, CLI, HTTP, config, or type-signature changes.
-- Name breaking changes with old and new examples.
-- When a PR changes prose, instructions, or rules, quote the old and new wording.
-- Add a `## Changelog` section only for `feat:` and `fix:` PRs with user-visible changes.
-
-## References
-
-- Openings, rationale, consequences, and structure: [references/body-patterns.md](references/body-patterns.md).
+The title is the changelog entry, so write it for someone reading release notes, in conventional commit form: `fix:` for a fix, `feat:` for something new, and `!` when it breaks callers, as in `feat!:`.

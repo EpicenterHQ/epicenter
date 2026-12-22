@@ -1,5 +1,5 @@
 /**
- * One home, end to end: a `package.json` marker, an `epicenter.ts` that
+ * One home, end to end: an `epicenter.ts` that
  * composes one app, `epicenter serve` running in it, and the command
  * calling an action that writes a Markdown record.
  */
@@ -17,7 +17,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { actionBody } from '../blob.js';
-import { type Listing, postAction } from '../call.js';
+import { HOME_HEADER, postAction } from '../call.js';
 
 setDefaultTimeout(30_000);
 
@@ -35,10 +35,11 @@ export const data = defineData(import.meta.dir, {
 });
 export type Data = typeof data;
 
-export default defineEpicenter({ apps: { writing: writing(data) } });
+export default defineEpicenter({ actions: { writing: writing(data) }, mcp: ['writing.add','writing.talk'] });
 `;
 
 const WRITING_TS = `import { defineAction, field, timeId, type Update, Ok } from '@epicenter/core';
+import { Type } from ${JSON.stringify(import.meta.resolve('typebox'))};
 import type { Data } from '../../epicenter';
 
 export function writing({ notes }: Data) {
@@ -46,7 +47,7 @@ export function writing({ notes }: Data) {
 		description: 'Save a thought, quote or link, named by the time',
 		input: {
 			body: field.text({ pattern: '\\\\S' }),
-			kind: field.select(['thought', 'quote', 'link'], { optional: true }),
+			kind: Type.Optional(field.select(['thought', 'quote', 'link'])),
 		},
 		run: async ({ body, kind = 'thought' }, update: Update<string>) => {
 			update('saving');
@@ -55,12 +56,12 @@ export function writing({ notes }: Data) {
 	});
 	const read = defineAction({
 		description: 'Count bytes',
-		input: { clip: field.blob({maxBytes: 4}), n: field.integer({optional: true}) },
+		input: { clip: field.blob({maxBytes: 4}), n: Type.Optional(field.integer()) },
 		run: async ({clip, n}) => Ok({bytes:[...await clip.bytes()],type:clip.type,n}),
 	});
 	const talk = defineAction({
 		description: 'Answer a line',
-		input: { text: field.text(), clip: field.blob({ optional: true }), files: field.files({maxItems:2, maxBytes:4, optional:true}), hint: Object.assign(field.text({ optional: true }), { 'x-epicenter-mcp':false }) },
+		input: { text: field.text(), clip: Type.Optional(field.blob()), files: Type.Optional(field.files({maxItems:2, maxBytes:4})) },
 		run: ({ text, clip }) => Ok({text, size:clip?.size}),
 	});
 	const upload = defineAction({
@@ -93,8 +94,16 @@ function epicenter(...args: string[]) {
 	return command(args);
 }
 async function command(args: string[], stdin?: Uint8Array<ArrayBuffer>) {
+	return invoke(home, ['--port', new URL(url).port, ...args], stdin);
+}
+
+async function invoke(
+	cwd: string,
+	args: string[],
+	stdin?: Uint8Array<ArrayBuffer>,
+) {
 	const run = Bun.spawn(['bun', bin, ...args], {
-		cwd: home,
+		cwd,
 		stdin,
 		stdout: 'pipe',
 		stderr: 'pipe',
@@ -111,17 +120,13 @@ beforeAll(async () => {
 	home = await realpath(await mkdtemp(join(tmpdir(), 'epicenter-e2e-')));
 	const port = freePort();
 	url = `http://127.0.0.1:${port}/`;
-	await writeFile(
-		join(home, 'package.json'),
-		JSON.stringify({ private: true, epicenter: { port } }),
-	);
 	await writeFile(join(home, 'epicenter.ts'), EPICENTER_TS);
 	await mkdir(join(home, 'apps', 'writing'), { recursive: true });
 	await writeFile(join(home, 'apps', 'writing', 'index.ts'), WRITING_TS);
 	// What `bun install` gives a home, without the network.
 	await mkdir(join(home, 'node_modules', '@epicenter'), { recursive: true });
 	await symlink(library, join(home, 'node_modules', '@epicenter', 'core'));
-	const server = Bun.spawn(['bun', bin, 'serve'], {
+	const server = Bun.spawn(['bun', bin, '--port', String(port), 'serve'], {
 		cwd: home,
 		stdout: 'ignore',
 		stderr: 'pipe',
@@ -178,6 +183,92 @@ test('epicenter writing add runs the action in serve and writes the Markdown rec
 	).toBe('---\nkind: "thought"\n---\nFares to Tokyo drop in late March');
 });
 
+test('--url lists and calls a home from outside its folder, including files and updates', async () => {
+	const origin = new URL(url).origin;
+	const outside = tmpdir();
+	const args = ['--url', url];
+	const listing = await invoke(outside, args);
+	expect(listing.code).toBe(0);
+	expect(listing.stdout).toContain(`Home: ${origin} (epicenter `);
+	expect(listing.stdout).toContain(`Run: epicenter --url ${origin} <app>`);
+	const app = await invoke(outside, [...args, 'writing']);
+	expect(app.stdout).toContain(
+		`Run: epicenter --url ${origin} writing <action>`,
+	);
+	const saved = await invoke(outside, [
+		...args,
+		'writing',
+		'add',
+		'{"body":"From my laptop"}',
+	]);
+	expect(saved.code).toBe(0);
+	expect(saved.stderr).toBe('"saving"\n');
+	expect(JSON.parse(saved.stdout).body).toBe('From my laptop');
+	const upload = await invoke(
+		outside,
+		[...args, 'writing', 'read', '--file', 'clip', '-'],
+		Uint8Array.of(0, 255),
+	);
+	expect(upload.code).toBe(0);
+	expect(JSON.parse(upload.stdout).bytes).toEqual([0, 255]);
+	const missing = await invoke(outside, [...args, 'writing', 'unknown']);
+	expect(missing.code).toBe(2);
+	expect(missing.stderr).toContain(`${origin}: `);
+	expect(missing.stderr).toContain(`Run: epicenter --url ${origin} writing`);
+});
+
+test('--url refuses ambiguous targets and local commands before contacting serve', async () => {
+	for (const args of [
+		['--url'],
+		['--url', 'http://studio.example'],
+		['--url', 'https://user:secret@studio.example'],
+		['--url', `${url}actions/`],
+		['--url', `${url}?secret`],
+		['--url', `${url}#fragment`],
+		['--url', url, '--port', '4747'],
+		['--port', '4747', '--url', url],
+		['--url', url, '--url', url],
+		['--url', url, 'build'],
+		['--url', url, 'serve'],
+		['--url', url, 'serve', 'restart'],
+		['--url', url, 'serve', 'check'],
+	]) {
+		const result = await invoke(tmpdir(), args);
+		expect(result.code).toBe(2);
+		expect(result.stderr).toContain('--url');
+		expect(result.stderr).not.toContain('secret');
+	}
+});
+
+test('--url sends no local path and follows no redirects, even inside a home', async () => {
+	const requests: [string, string | null][] = [];
+	const proxy = Bun.serve({
+		hostname: '127.0.0.1',
+		port: 0,
+		fetch(request) {
+			const path = new URL(request.url).pathname;
+			requests.push([path, request.headers.get(HOME_HEADER)]);
+			return path === '/elsewhere'
+				? new Response('unexpected')
+				: Response.redirect(new URL('/elsewhere', request.url).href, 307);
+		},
+	});
+	try {
+		const args = ['--url', proxy.url.href];
+		for (const words of [[], ['writing', 'talk', '{"text":"hello"}']]) {
+			const result = await invoke(home, [...args, ...words]);
+			expect(result.code).toBe(1);
+			expect(result.stderr).toContain('307');
+		}
+		expect(requests).toEqual([
+			['/actions/', null],
+			['/actions/writing/talk', null],
+		]);
+	} finally {
+		await proxy.stop(true);
+	}
+});
+
 test('an input serve refuses exits 2 and writes nothing', async () => {
 	const before = await readdir(join(home, 'data', 'notes'));
 	const { stderr, code } = await epicenter('writing', 'add', '{"body":"  "}');
@@ -192,49 +283,7 @@ test('a second serve refuses the home before it runs app code', async () => {
 	expect(stderr).toContain('Epicenter is already running for this home');
 });
 
-test('the public listing describes uploads once and old commands still recognize a single file', async () => {
-	const listing = async (cli: boolean) => {
-		const response = await fetch(`${url}actions/`, {
-			headers: cli ? { 'x-epicenter-home': encodeURIComponent(home) } : {},
-		});
-		const { apps } = (await response.json()) as Listing;
-		const field = (name: string, key: string) =>
-			apps[0]?.actions.find((action) => action.name === name)?.input.properties[
-				key
-			];
-		return { clip: field('read', 'clip'), files: field('upload', 'files') };
-	};
-	const bytes = { type: 'string', contentEncoding: 'base64', maxLength: 8 };
-	const type = { type: 'string' };
-	const marker = { 'x-epicenter-upload': { maxBytes: 4 } };
-	expect(await listing(false)).toEqual({
-		clip: {
-			type: 'object',
-			required: ['bytes'],
-			properties: { bytes, type },
-			additionalProperties: false,
-			...marker,
-		},
-		files: {
-			type: 'array',
-			maxItems: 2,
-			items: {
-				type: 'object',
-				required: ['name', 'bytes'],
-				properties: { name: { type: 'string' }, bytes, type },
-				additionalProperties: false,
-			},
-			...marker,
-		},
-	});
-	expect((await listing(true)).clip).toMatchObject({
-		type: 'string',
-		'x-epicenter-blob': true,
-		'x-maxBytes': 4,
-	});
-});
-
-test('one blob field accepts CLI files, multipart HTTP and legacy JSON', async () => {
+test('one blob field accepts CLI files and multipart HTTP, rejecting encoded JSON', async () => {
 	const bytes = [0, 255, 13, 10];
 	const path = join(home, 'sample');
 	await writeFile(path, Uint8Array.from(bytes));
@@ -264,20 +313,21 @@ test('one blob field accepts CLI files, multipart HTTP and legacy JSON', async (
 	if (typeof repeated === 'string') throw new Error('Expected multipart');
 	repeated.append('blob:clip', file);
 	expect((await postAction(endpoint, repeated)).error?.name).toBe('NotStarted');
-	expect((await post('AP8NCg==')).data).toMatchObject({ bytes, n: 2 });
-	expect((await post({ bytes: 'AP8NCg==', type: 'audio/mp4' })).data).toEqual({
-		bytes,
-		n: 2,
-		type: 'audio/mp4',
+	expect((await post('AP8NCg==')).error?.message).toContain('multipart');
+	const encoded = await epicenter('writing', 'read', '{"clip":"AP8NCg=="}');
+	expect(encoded.code).toBe(2);
+	expect(encoded.stderr).toContain('--file');
+	const mixed = actionBody({
+		text: 'hey',
+		clip: file,
+		files: [{ name: 'x', bytes: 'QQ==' }],
 	});
+	expect(
+		(await postAction(`${url}actions/writing/talk`, mixed)).error?.name,
+	).toBe('NotStarted');
 	for (const bad of [
-		'!!!!',
-		'AP8NCgA=',
-		{ bytes: 'AP8NCgA=' },
-		{ bytes: 'YQ==', type: 42 },
-		{ bytes: 'YQ==', name: 'should-be-anonymous' },
-		'AAAAAAAAAAAA',
 		new Blob(['12345']),
+		{ bytes: 'QQ==', type: 'audio/wav' },
 		{},
 		null,
 	]) {
@@ -301,7 +351,59 @@ test('one blob field accepts CLI files, multipart HTTP and legacy JSON', async (
 	).toBe(2);
 });
 
-test('stdin is binary, bounded and only consumed once', async () => {
+test('--stdin preserves UTF-8 text, including whitespace, alongside JSON or named files', async () => {
+	const text = '  "café" $HOME\r\n\n東京 ☕️\n';
+	const bytes = new TextEncoder().encode(text);
+	const sent = await invoke(
+		tmpdir(),
+		['--url', url, 'writing', 'add', '{"kind":"quote"}', '--stdin', 'body'],
+		bytes,
+	);
+	expect(sent.code).toBe(0);
+	expect(sent.stderr).toBe('"saving"\n');
+	expect(JSON.parse(sent.stdout)).toMatchObject({ kind: 'quote', body: text });
+	const clip = join(home, 'named');
+	await writeFile(clip, 'abc');
+	for (const options of [
+		['--file', 'clip', clip, '--stdin', 'text'],
+		['--stdin', 'text', '--file', 'clip', clip],
+	]) {
+		const result = await command(['writing', 'talk', ...options], bytes);
+		expect(result.code).toBe(0);
+		expect(JSON.parse(result.stdout)).toEqual({ text, size: 3 });
+	}
+});
+
+test('--stdin refuses empty, blank and broken UTF-8 before calling even a permissive action', async () => {
+	const args = ['writing', 'talk', '--stdin', 'text'];
+	for (const input of [
+		new Uint8Array(0),
+		Uint8Array.of(32, 10),
+		Uint8Array.of(65, 0xc3),
+	]) {
+		const result = await command(args, input);
+		expect(result.code).toBe(2);
+		expect(result.stdout).toBe('');
+		expect(result.stderr).toContain('stdin');
+	}
+});
+
+test('--stdin checks the field and reserves the only pipe', async () => {
+	for (const args of [
+		['writing', 'talk', '--stdin'],
+		['writing', 'talk', '--stdin', 'unknown'],
+		['writing', 'talk', '--stdin', 'clip'],
+		['writing', 'read', '--stdin', 'n'],
+		['writing', 'talk', '{"text":"first"}', '--stdin', 'text'],
+		['writing', 'talk', '--stdin', 'text', '--stdin', 'text'],
+		['writing', 'talk', '--file', 'clip', '-', '--stdin', 'text'],
+		['writing', 'talk', '--stdin', 'text', '--file', 'clip', '-'],
+	]) {
+		expect((await command(args, Uint8Array.of(65))).code).toBe(2);
+	}
+});
+
+test('--file stdin is binary, bounded and only consumed once', async () => {
 	const args = ['writing', 'read', '--file', 'clip', '-'];
 	const bytes = Uint8Array.of(0, 255, 13, 10);
 	const read = await command(args, bytes);
@@ -377,13 +479,13 @@ test('MCP both lists and enforces the text-only view of the same actions', async
 		(
 			await postAction(
 				`${url}actions/writing/talk`,
-				JSON.stringify({ text: 'hey', clip: 'QQ==', hint: 'audio/wav' }),
+				actionBody({ text: 'hey', clip: new Blob(['A']) }),
 			)
 		).data,
 	).toEqual({ text: 'hey', size: 1 });
 });
 
-test('named files keep order, duplicate names and metadata across multipart, CLI and legacy JSON', async () => {
+test('named files keep order, duplicate names and metadata across multipart and CLI', async () => {
 	const urlUpload = `${url}actions/writing/upload`;
 	const name = '同名 "draft".txt';
 	const one = new File(['ab'], name, { type: 'text/plain' });
@@ -400,23 +502,11 @@ test('named files keep order, duplicate names and metadata across multipart, CLI
 		['a.txt', 'ab', expect.any(String)],
 		['a.txt', 'cd', expect.any(String)],
 	]);
-	expect((await post([{ name, bytes: 'YWI=' }])).data).toEqual([
-		[name, 'ab', ''],
-	]);
+	expect((await post([{ name, bytes: 'YWI=' }])).error?.message).toContain(
+		'multipart',
+	);
 	expect((await post([])).data).toEqual([]);
-	expect(
-		(await post([{ name, bytes: 'YWI=', type: 'text/plain' }])).data,
-	).toEqual([[name, 'ab', one.type]]);
 	for (const files of [
-		[{ name, bytes: 'YQ==', type: false }],
-		[{ name, bytes: '!!!!' }],
-		[{ name, bytes: 'YQ' }],
-		[{ name, bytes: 'YQ=!' }],
-		[{ name, bytes: 'YQ==YQ==' }],
-		[
-			{ name, bytes: 'YWJjZA==' },
-			{ name, bytes: 'YQ==' },
-		],
 		[one, two, new File([], 'x')],
 		[one, new File(['abc'], 'x')],
 		one,

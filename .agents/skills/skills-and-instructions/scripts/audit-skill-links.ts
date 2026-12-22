@@ -9,11 +9,7 @@
  * `../other-skill/SKILL.md` cross-link, and every heading anchor in a skill can
  * rot silently through a rename, and only a reader clicking it finds out.
  *
- * The shell one-liners in `references/composition-audit.md` cover part of this,
- * but only links written *from* a `SKILL.md` to a `references/*.md` file. Links
- * inside reference files, links to `scripts/`, links to `assets/`, and anchors
- * are all outside their reach. This walks every Markdown file under the skill
- * tree instead.
+ * This walks every Markdown file under the skill tree.
  *
  * Resolution rules, chosen so the checker stays false-positive free:
  *   - Fenced code blocks and inline code spans are stripped first. Skills carry
@@ -76,34 +72,48 @@ export function stripCode(markdown: string): string {
 		.join('\n');
 }
 
-/** GitHub-flavored heading slug, close enough for anchors people hand-write. */
+/**
+ * GitHub-flavored heading slug, close enough for anchors people hand-write.
+ * An underscore inside a word stays, as GitHub keeps it (`braden_wong_`);
+ * a pair wrapping a word is emphasis and goes with the other markers.
+ */
 export function slugify(heading: string): string {
 	return heading
 		.trim()
 		.toLowerCase()
-		.replace(/[`*_~]/g, '')
+		.replace(/[`*~]/g, '')
+		.replace(/(?<![\p{L}\p{N}_])_+([^_]+?)_+(?![\p{L}\p{N}_])/gu, '$1')
 		.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-		.replace(/[^\p{L}\p{N} -]/gu, '')
+		.replace(/[^\p{L}\p{N} _-]/gu, '')
 		.trim()
 		.replace(/\s+/g, '-');
 }
 
 /**
- * Anchors GitHub generates for a document. A repeated heading gets `-1`, `-2`
- * after its first occurrence, so both the plain and suffixed forms resolve.
+ * Anchors a link can land on in a document: the slug GitHub generates for
+ * each heading, and any `id` or `name` written on an HTML tag, such as
+ * `<a id="draft"></a>` marking a place in prose that has no heading. A
+ * repeated heading gets `-1`, `-2` after its first occurrence, so both the
+ * plain and suffixed forms resolve.
  */
-export function collectHeadingSlugs(markdown: string): Set<string> {
-	const slugs = new Set<string>();
+export function collectAnchors(markdown: string): Set<string> {
+	const anchors = new Set<string>();
 	const seen = new Map<string, number>();
-	for (const line of stripCode(markdown).split(/\r?\n/)) {
+	const text = stripCode(markdown);
+	for (const line of text.split(/\r?\n/)) {
 		const heading = line.match(/^#{1,6}\s+(.*)$/);
 		if (!heading?.[1]) continue;
 		const slug = slugify(heading[1]);
 		const count = seen.get(slug) ?? 0;
 		seen.set(slug, count + 1);
-		slugs.add(count === 0 ? slug : `${slug}-${count}`);
+		anchors.add(count === 0 ? slug : `${slug}-${count}`);
 	}
-	return slugs;
+	for (const tag of text.matchAll(
+		/<[a-z][^>]*?\s(?:id|name)=["']([^"']+)["']/gi,
+	)) {
+		if (tag[1]) anchors.add(tag[1].toLowerCase());
+	}
+	return anchors;
 }
 
 // `[text](target)` with an optional title. Targets with whitespace or nested
@@ -153,7 +163,7 @@ export async function auditLinks(
 	repoRoot: string | null,
 ): Promise<LinkFinding[]> {
 	const findings: LinkFinding[] = [];
-	const headingCache = new Map<string, Set<string>>();
+	const anchorCache = new Map<string, Set<string>>();
 
 	for (const file of await listMarkdownFiles(root)) {
 		const text = stripCode(await readFile(file, 'utf8'));
@@ -188,12 +198,12 @@ export async function auditLinks(
 
 				if (!anchor || !resolved.endsWith('.md')) continue;
 
-				let slugs = headingCache.get(resolved);
-				if (!slugs) {
-					slugs = collectHeadingSlugs(await readFile(resolved, 'utf8'));
-					headingCache.set(resolved, slugs);
+				let anchors = anchorCache.get(resolved);
+				if (!anchors) {
+					anchors = collectAnchors(await readFile(resolved, 'utf8'));
+					anchorCache.set(resolved, anchors);
 				}
-				if (!slugs.has(anchor.toLowerCase()))
+				if (!anchors.has(anchor.toLowerCase()))
 					findings.push({ kind: 'DEAD_ANCHOR', ...finding });
 			}
 		}

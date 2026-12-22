@@ -21,9 +21,11 @@ export const recorder = {
 	 * Answers the function that closes it.
 	 */
 	async meter(device: string | null, onLevel: (level: number) => void) {
-		const opened = await commands.openMeter(device, levelChannel(onLevel));
-		if (opened.error) return opened;
-		const id = opened.data;
+		const { data: id, error: openError } = await commands.openMeter(
+			device,
+			levelChannel(onLevel),
+		);
+		if (openError !== null) return { data: null, error: openError };
 		return {
 			data: () => void commands.closeMeter(id).catch(() => {}),
 			error: null,

@@ -9,10 +9,10 @@
  * plugins' commands.
  *
  * Writes to a recording share one scope, so they run one at a time in the
- * order made: a delete never races the edit it follows. So do writes to
- * the two text files, whose boxes save as a person types: an older save
- * landing last would undo the newer text with no sign. Settings take no
- * turns: a change lost to another flips back on screen.
+ * order made: a delete never overtakes a transcription asked before it. So
+ * do writes to the two text files, whose boxes save as a person types: an
+ * older save landing last would undo the newer text with no sign. Settings
+ * take no turns: a change lost to another flips back on screen.
  */
 import { commands as recorder } from '@epicenter/recorder/native';
 import { MutationCache, QueryClient } from '@tanstack/svelte-query';
@@ -38,10 +38,10 @@ const CommandError = defineErrors({
  * and a screen reads `error.message`: this is the one place the two meet.
  */
 async function said<T>(answer: Promise<Result<T, string>>) {
-	const result = await answer;
-	return result.error === null
-		? result
-		: CommandError.Refused({ message: result.error });
+	const { data: value, error: refusal } = await answer;
+	return refusal === null
+		? Ok(value)
+		: CommandError.Refused({ message: refusal });
 }
 
 export const queryClient = new QueryClient({
@@ -108,13 +108,11 @@ export const app = {
 	/** The models that transcribe on this computer, and whether each is downloaded. */
 	models: keyed(['models'], {
 		list: local.models,
-		download: ({
-			id,
-			onProgress,
-		}: {
-			id: string;
-			onProgress: (share: number) => void;
-		}) => local.download(id, onProgress),
+		/** `onProgress` hears how far the download is, from 0 to 1. */
+		download: (
+			{ id }: { id: string },
+			options?: { onProgress?: (share: number) => void },
+		) => local.download(id, options?.onProgress ?? (() => {})),
 		remove: ({ id }: { id: string }) => local.remove(id),
 	}),
 

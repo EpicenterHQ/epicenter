@@ -58,6 +58,17 @@ pub enum Recording {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
     },
+    /// A command requested this transcript without clipboard delivery.
+    Transcribed {
+        duration_ms: u32,
+        /// The transcriber's own words, when the text is no longer those.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        original: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        problem: Option<Problem>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
+    },
     /// The text reached the clipboard.
     Copied {
         duration_ms: u32,
@@ -72,6 +83,8 @@ pub enum Recording {
     /// The audio is kept and there was nothing to deliver, with no step broken.
     Kept {
         duration_ms: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        original: Option<String>,
         problem: Problem,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
@@ -79,6 +92,8 @@ pub enum Recording {
     /// A step failed, and the text did not reach the person.
     Failed {
         duration_ms: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        original: Option<String>,
         problem: Problem,
         reason: String,
     },
@@ -90,6 +105,7 @@ impl Recording {
         match self {
             Self::Pasted { duration_ms, .. }
             | Self::Copied { duration_ms, .. }
+            | Self::Transcribed { duration_ms, .. }
             | Self::Kept { duration_ms, .. }
             | Self::Failed { duration_ms, .. } => *duration_ms,
         }
@@ -170,17 +186,19 @@ pub fn read(dir: &Path, ids: &[String]) -> Result<Vec<Note>, String> {
 /// Write `recording` and `text` as the note of `id` in `dir`, keeping the
 /// front matter lines of the note there that are not a recording's own. A
 /// note that is not there is made.
+#[cfg(test)]
 pub fn write(dir: &Path, id: &str, recording: &Recording, text: &str) -> Result<(), String> {
-    update(dir, id, recording, Some(text))
+    update(dir, id, &mut recording.clone(), Some(text))
 }
 
 /// The one way a note is written: `recording` as its front matter, the
 /// lines it holds under any other key after it, and `text` or, when that is
-/// None, the body it has. A note that is not there is made.
+/// None, the body and original it has. The worker announces the same
+/// original we write. A note that is not there is made.
 pub fn update(
     dir: &Path,
     id: &str,
-    recording: &Recording,
+    recording: &mut Recording,
     text: Option<&str>,
 ) -> Result<(), String> {
     if !is_id(id) {
@@ -194,15 +212,31 @@ pub fn update(
         Err(error) => return Err(failed(error)),
     };
     let (front, body) = split(&old);
+    if text.is_none() {
+        if let Recording::Failed { original, .. } | Recording::Kept { original, .. } = recording {
+            *original = fields(&front)
+                .get("original")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+        }
+    }
     let added: Vec<&str> = front
         .into_iter()
         .filter(|line| key_of(line).is_none_or(|key| !OWN.contains(&key)))
         .collect();
-    let text = text.unwrap_or(body);
+    let note = match text {
+        Some(text) => render(recording, &added, text),
+        None => {
+            // A retry with no replacement must not trim an externally edited body.
+            let mut note = render(recording, &added, "");
+            note.push_str(body);
+            note
+        }
+    };
     std::fs::create_dir_all(dir).map_err(failed)?;
     // The temporary `<id>.md.<n>.tmp` ends in `.tmp`, so no listing of
     // notes and audio shows it.
-    files::replace(&path, render(recording, &added, text).as_bytes()).map_err(failed)
+    files::replace(&path, note.as_bytes()).map_err(failed)
 }
 
 /// Delete the recording `id` in `dir`, its audio and then its note. One
@@ -288,7 +322,9 @@ pub fn list(dir: &Path) -> Result<Vec<Listed>, String> {
             let note = notes.remove(&id);
             Listed {
                 at: recorded_at(&id),
-                note: note.as_ref().map(|note| Step::Ended(note.recording.clone())),
+                note: note
+                    .as_ref()
+                    .map(|note| Step::Ended(note.recording.clone())),
                 text: note.map(|note| note.text).unwrap_or_default(),
                 id,
                 audio,
@@ -422,14 +458,7 @@ pub fn render(recording: &Recording, added: &[&str], text: &str) -> String {
 /// was a status that it most likely is, whose text reached the clipboard.
 pub fn parse(note: &str) -> (Recording, String) {
     let (lines, body) = split(note);
-    let mut fields = Map::new();
-    for line in lines {
-        let json = line.split_once(": ").map(|(_, json)| json);
-        if let (Some(key), Some(Ok(value))) = (key_of(line), json.map(serde_json::from_str)) {
-            // Of a key given twice, the first counts.
-            fields.entry(key).or_insert(value);
-        }
-    }
+    let fields = fields(&lines);
     let length = fields.get("durationMs").and_then(Value::as_u64);
     let original = fields.get("original").and_then(Value::as_str);
     let legacy = Recording::Copied {
@@ -440,6 +469,18 @@ pub fn parse(note: &str) -> (Recording, String) {
     };
     let recording = serde_json::from_value(Value::Object(fields)).unwrap_or(legacy);
     (recording, body.trim().to_string())
+}
+
+fn fields(lines: &[&str]) -> Map<String, Value> {
+    let mut fields = Map::new();
+    for line in lines {
+        let json = line.split_once(": ").map(|(_, json)| json);
+        if let (Some(key), Some(Ok(value))) = (key_of(line), json.map(serde_json::from_str)) {
+            // Of a key given twice, the first counts.
+            fields.entry(key).or_insert(value);
+        }
+    }
+    fields
 }
 
 /// The key of a front matter line, `key: <text>` or a bare `key:`.
@@ -552,6 +593,7 @@ mod tests {
             (
                 Recording::Kept {
                     duration_ms: 900,
+                    original: None,
                     problem: Problem::NoSpeech,
                     reason: None,
                 },
@@ -560,6 +602,7 @@ mod tests {
             (
                 Recording::Kept {
                     duration_ms: 900,
+                    original: None,
                     problem: Problem::NoTranscriber,
                     reason: Some("No server is set".into()),
                 },
@@ -568,6 +611,7 @@ mod tests {
             (
                 Recording::Failed {
                     duration_ms: 900,
+                    original: None,
                     problem: Problem::NotTranscribed,
                     reason: "The server answered 500: the model is overloaded".into(),
                 },
@@ -576,6 +620,7 @@ mod tests {
             (
                 Recording::Failed {
                     duration_ms: 900,
+                    original: None,
                     problem: Problem::NotCopied,
                     reason: "The clipboard is busy".into(),
                 },
@@ -621,6 +666,7 @@ mod tests {
         );
         let kept = Recording::Kept {
             duration_ms: 7,
+            original: None,
             problem: Problem::NoSpeech,
             reason: None,
         };
@@ -755,19 +801,28 @@ mod tests {
     #[test]
     fn an_update_keeps_the_body_when_asked_and_makes_a_missing_note() {
         let dir = tempfile::tempdir().unwrap();
-        let failed = Recording::Failed {
+        let mut failed = Recording::Failed {
             duration_ms: 5,
+            original: None,
             problem: Problem::NotTranscribed,
             reason: "The server answered 500".into(),
         };
-        update(dir.path(), "a", &failed, None).unwrap();
+        update(dir.path(), "a", &mut failed, None).unwrap();
         assert_eq!(
             read(dir.path(), &["a".to_string()]).unwrap().remove(0).text,
             ""
         );
 
-        write(dir.path(), "b", &copied(5, None), "the old text").unwrap();
-        update(dir.path(), "b", &failed, None).unwrap();
+        let path = dir.path().join("b.md");
+        std::fs::write(
+            &path,
+            "---\noriginal: \"raw\"\ntags: []\n---\n  the old text\n\n",
+        )
+        .unwrap();
+        update(dir.path(), "b", &mut failed, None).unwrap();
+        assert!(std::fs::read_to_string(path)
+            .unwrap()
+            .ends_with("tags: []\n---\n  the old text\n\n"));
         let note = read(dir.path(), &["b".to_string()]).unwrap().remove(0);
         assert_eq!(
             (note.recording, note.text.as_str()),

@@ -2,7 +2,7 @@
 	The main window's frame: the sidebar, and the strip that shows a recording
 	under way on any screen but Home, which shows its own. It hands the
 	screens the real dictation (`DictationView`), adding what dictation still
-	needs, as Rust lists it, and `perform` for window actions. It follows
+	needs, as Rust lists it. It follows
 	the link when the pill is clicked. It is a view: the pill, the global
 	shortcuts and the `whispering` command are Rust's to answer, and need
 	nothing from this page. It toasts only what a person
@@ -14,19 +14,16 @@
 	import { createQuery, QueryClientProvider } from '@tanstack/svelte-query';
 	import { listen } from '@tauri-apps/api/event';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { toast } from 'svelte-sonner';
 	import { goto, onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
-	import { type WindowActionName, windowActions } from '#lib/actions.ts';
 	import { dictation } from '#lib/dictation.svelte.ts';
 	import { type DictationView, setDictation } from '#lib/dictation-view.ts';
 	import { MAIN_NAVIGATE, RECORDINGS_CHANGED, type RecordingChanged } from '#lib/bindings.gen.ts';
 	import { showFailure } from '#lib/result.ts';
-	import { isMac, shortcutLabel } from '#lib/shortcut.ts';
+	import { isMac, shortcutKeys, shortcutLabel } from '#lib/shortcut.ts';
 	import { query, runQuery } from 'wellcrafted/query';
 	import { app, queryClient } from '#lib/queries.ts';
 	import AppSidebar from './AppSidebar.svelte';
-	import CommandPalette from './CommandPalette.svelte';
 	import RecordingBar from './RecordingBar.svelte';
 	import ResultAlert from './ResultAlert.svelte';
 
@@ -36,26 +33,14 @@
 	const loadStates = import.meta.env.DEV ? () => import('./States.svelte') : undefined;
 
 	/**
-	 * Run the window action `name`. A press's failure is already on the
-	 * microphone, which the pill and this window show, so only the copy,
-	 * which a person asks for here in the palette, gets a toast.
-	 */
-	async function perform(name: WindowActionName) {
-		if (name !== 'copy-latest') return void (await windowActions[name]());
-		const { error } = await windowActions[name]();
-		if (error) toast.error('Could not copy the latest transcript', { description: error });
-		else toast.success('Copied');
-	}
-
-	/**
 	 * Settings are read into the cache before the first screen, so no page
 	 * shows the wrong server or opens a form empty. A file that cannot be
 	 * read leaves nothing set, and says so. Rust deletes the recordings older
 	 * than they keep at launch, and Storage when fewer days are chosen.
 	 */
-	const settingsRead = runQuery(queryClient, query(app.settings.read)).then((read) => {
-		if (read.error) return toastOnError(read, 'Could not read your settings');
-	});
+	const settingsRead = runQuery(queryClient, query(app.settings.read)).then(({ error: readError }) =>
+		toastOnError(readError, 'Could not read your settings'),
+	);
 
 	// Rust says every change to the folders; the list and the folder's size
 	// are read again, and every screen shows what the folder says now. They are read once more when listening starts, for a change
@@ -72,17 +57,17 @@
 	 * answered, so no screen flashes a need that is met.
 	 */
 	const needs = createQuery(() => query(app.needs.list), () => queryClient);
-	/** The shortcut as a person reads it; empty when it is off or not held. */
+	/** The configured shortcut; empty when it is off or not held. */
 	const shortcut = $derived(
 		needs.data?.some((need) => need.need === 'shortcut')
 			? ''
-			: shortcutLabel(settings.data?.['shortcut.toggle'] ?? '', isMac()),
+			: settings.data?.['shortcut.toggle'] ?? '',
 	);
 	const view: DictationView = {
 		microphone: dictation.microphone,
-		perform: (name) => void perform(name),
 		needs: () => needs.data ?? [],
-		shortcut: () => shortcut,
+		shortcut: () => shortcutLabel(shortcut, isMac()),
+		shortcutKeys: () => shortcutKeys(shortcut, isMac()),
 	};
 	setDictation(view);
 
@@ -179,5 +164,4 @@
 </QueryClientProvider>
 
 <ConfirmDialog />
-<CommandPalette />
 <Toaster offset={16} closeButton />

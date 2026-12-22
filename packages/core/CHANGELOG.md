@@ -9,39 +9,60 @@ tagged `@epicenter/core@<version>` at the commit it was packed from.
 
 **Changes you must make**
 
-If you used the development console, replace the top-level `review` option
-on `defineAction` with `console.confirm`. Supply a final button `label`,
-a `warning` when the inputs alone do not show the consequences, and
-`danger: true` for a destructive button. For example, use
-`console: { confirm: { label: 'Discard reply', danger: true } }`.
-The console reports a received response without inferring delivery.
-Keep `readOnly: true` on repeatable lookups.
+- Replace the entry function, `Runtime` and `mount` with a default export
+  of `defineEpicenter({ actions, apps, data, mcp, schedules })`. Only
+  `actions` is required. Move action groups to `actions` and imported HTML
+  pages to `apps`, using the same key to pair them. Read the assembled
+  entries from `home.registrations`. Unknown options fail at load.
+- Review the old MCP tool list. Grant each tool by address in the home,
+  for example `mcp: ['tasks.list']`. Omitting the list exposes no tools.
+  Remove action and field `mcp` flags. If a field must stay private, grant
+  a narrower action. Optional uploads are omitted and required uploads
+  prevent a grant. Compare `tools/list` before and after upgrading.
+- Import `Type` from `typebox`. Replace `field.text({ optional: true })`
+  with `Type.Optional(field.text())`. Use `minimum` and
+  `maximum` for numbers and `minItems` and `maxItems` for lists and files.
+  Send file bytes as multipart over HTTP. JSON base64 uploads are rejected.
+- Import `query` and `mutation` from `@epicenter/core/browser`. Replace
+  `action.query(input)` with `query(action, input)` and `action.mutation`
+  with `mutation(action)`. Direct calls still work.
+- `@epicenter/core` now depends on `wellcrafted` 0.48, where `keyed`,
+  `query` and `mutation` replace `resultQueries` and `resultMutations`. A
+  page that calls those two replaces them: key the functions once with
+  `keyed(['notes'], { read, change })`, then use `query(notes.read, input)`
+  and `mutation(notes.change)`.
+- Plain `epicenter serve` runs **every declared schedule**. Stop extra
+  servers before upgrading. Remove `--host`, `readInstallation`,
+  `Installation` and the `installation` option. Package markers and
+  `.epicenter/installation.json` no longer control jobs. Review
+  `inactiveSchedules` before moving any into `schedules`. Name the action
+  by address and verify each next run after starting serve.
+- If you tried the unreleased `view`, `views()`, `View` or `ViewInput`,
+  use an app or HTML preview instead. Replace Markdown links containing
+  `?view=`. They return 410 to avoid exposing notes the old renderer omitted.
 
-Import `query` and `mutation` from `@epicenter/core/browser`. Replace
-`action.query(input)` with `query(action, input)` and `action.mutation`
-with `mutation(action)`. Pass the action itself to components that used
-to accept its query method. Direct calls and cache keys stay the same.
+**Added**
 
-`@epicenter/core` now depends on `wellcrafted` 0.48, where `keyed`, `query`
-and `mutation` replace `resultQueries` and `resultMutations`. A page that
-calls those two replaces them when it takes this version: key the functions
-once with `keyed(['notes'], { read, change })`, then use
-`query(notes.read, input)` and `mutation(notes.change)`. `query` and
-`mutation` from `@epicenter/core/browser` work as before on actions, and are
-the same helpers.
+A program that fails to load keeps diagnostics and restart available while
+refusing file and UI requests.
 
-Move `mcp: false` from fields to the action to exclude it from MCP.
-Uploads are omitted automatically. For a separate media type, migrate
-JSON callers to `{ "audio": { "bytes": "YQ==", "type": "audio/webm" } }`
-and read `audio.type`. Remove the old hint once callers have moved.
-Declare uploads only at the top level of an action. Use `field.files`
-for a list. Scheduled inputs take encoded bytes, never a live Blob.
+`@epicenter/core/records` adds a structured `Collection` with `get`,
+`entries` and `write`, a `collection(store)` adapter over the exact-text
+`RecordCollection` contract and an optional `reconcile` helper for
+independent edits. `@epicenter/core/markdown` adds `isMarkdown` to check
+a value before writing it.
 
-Upgrade the CLI and home together. A listing now marks uploads with
-`x-epicenter-upload: { maxBytes }`. Single uploads use an object and
-named lists add an optional `type` to each entry. Multipart requests
-and bare base64 strings still work. To require a nonempty list, pass
-`min: 1` to `field.files`.
+`@epicenter/core/markdown` exports `read`, `stringify` and `change` for
+working with Markdown strings in a browser or under Bun. Existing
+`readMarkdown` imports keep working.
+
+MCP clients can post to `/mcp` or keep using `/`.
+
+Use `--stdin <field>` to supply one string field from standard input.
+The CLI rejects blank or invalid UTF-8 before calling the action.
+
+Put `--url <origin>` before a command to list apps, inspect actions or
+call a running home from another computer without a local `epicenter.ts`.
 
 ## 0.4.0 (2026-12-13)
 

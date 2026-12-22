@@ -3,7 +3,7 @@
 	// A type exported beside the function that takes or returns it names part of
 	// that function's contract, so a caller can spell it.
 	"ignoreExportsUsedInFile": { "interface": true, "type": true },
-	// scripts/cf-audit.ts runs under `infisical run`; see the cf:audit:remote script.
+	// scripts/cf-audit.ts runs under `infisical run`; see the audit:cloudflare:remote script.
 	"ignoreBinaries": ["infisical"],
 	"workspaces": {
 		".": {
@@ -23,16 +23,23 @@
 			"entry": [
 				"src/index.ts",
 				"src/browser.ts",
+				"src/markdown-api.ts",
+				"src/profile.ts",
+				"src/record-api.ts",
 				"src/**/*.test.ts",
 				"starter/epicenter.ts"
 			]
 		},
 		"apps/whispering": {
-			// Bun runs this standalone browser check with playwright-core pinned in its import.
-			"entry": ["checks/dictionary.mjs"],
-			"ignoreIssues": { "checks/dictionary.mjs": ["unlisted"] },
-			// Native tools for inspecting Debian packages and verifying Tauri signatures.
-			"ignoreBinaries": ["dpkg-deb", "minisign"],
+			// Bun runs the browser checks directly.
+			"entry": ["checks/history-copy.mjs", "checks/dictionary.mjs"],
+			// The standalone checks pin playwright-core in their imports.
+			"ignoreIssues": {
+				"checks/history-copy.mjs": ["unlisted"],
+				"checks/dictionary.mjs": ["unlisted"]
+			},
+			// Native tools for extracting runtime packages and verifying Tauri signatures.
+			"ignoreBinaries": ["dpkg-deb", "7z", "minisign"],
 			// Generated from Rust (`src-tauri/src/recordings.rs`): Specta exports a
 			// type as read, as written, and as both, and the app uses the first.
 			"ignore": ["src/lib/bindings.gen.ts"]

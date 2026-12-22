@@ -15,8 +15,8 @@ export { mutation };
  * distinct files would share one JSON key. TanStack owns the read's signal.
  */
 export const query: typeof keyedQuery = (action, ...args: unknown[]) => {
-	const input = args[0] ?? {};
-	if (typeof input === 'object' && Object.values(input).some(isUpload))
+	const input = args[0] === undefined ? {} : args[0];
+	if (input && typeof input === 'object' && Object.values(input).some(isUpload))
 		throw new TypeError(
 			'Blob and File[] inputs cannot be query keys. Use a direct call or a mutation.',
 		);

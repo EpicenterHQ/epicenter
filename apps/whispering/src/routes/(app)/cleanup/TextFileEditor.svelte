@@ -11,7 +11,8 @@
 	box shows and replace it, which is written at once.
 
 	Once typed in, the box shows what was typed (`draft`) and no longer the
-	file. Writes take no turns: the last one saved is what the file holds.
+	file. Writes run in the order made (`queries.ts`), so the last text typed
+	is what the file holds.
 -->
 <script lang="ts">
 	import { Button, Textarea } from '@epicenter/ui';
@@ -59,14 +60,14 @@
 		const writing = draft;
 		if (writing === undefined || writing === written) return;
 		written = writing;
-		const saved =
+		const { error: saveError } =
 			writing.trim() === fallback.trim()
 				? await runMutation(queryClient, mutation(app.textFiles.remove), { path })
 				: await runMutation(queryClient, mutation(app.textFiles.write), { path, text: writing });
-		if (!saved.error) return;
+		if (saveError === null) return;
 		// The next pause or leaving the box tries again.
 		if (written === writing) written = undefined;
-		toastOnError(saved, `Could not save ${path}`);
+		toastOnError(saveError, `Could not save ${path}`);
 	}
 
 	function edit(typed: string) {
@@ -79,8 +80,8 @@
 
 	async function reset() {
 		clearTimeout(pending);
-		const removed = await runMutation(queryClient, mutation(app.textFiles.remove), { path });
-		if (removed.error) return toastOnError(removed, `Could not reset ${path}`);
+		const { error: resetError } = await runMutation(queryClient, mutation(app.textFiles.remove), { path });
+		if (resetError !== null) return toastOnError(resetError, `Could not reset ${path}`);
 		draft = written = undefined;
 	}
 </script>

@@ -12,7 +12,7 @@
 	microphone, so switching takes one click and never a trip to Settings.
 -->
 <script lang="ts">
-	import { SimpleSelect, cn } from '@epicenter/ui';
+	import { SimpleSelect } from '@epicenter/ui';
 	import { toastOnError } from '#lib/feedback.ts';
 	import MicIcon from '@lucide/svelte/icons/mic';
 	import type { Input } from '@epicenter/recorder/native';
@@ -47,10 +47,10 @@
 	]);
 
 	async function choose(value: string) {
-		const saved = await runMutation(queryClient, mutation(app.settings.update), {
+		const { error: saveError } = await runMutation(queryClient, mutation(app.settings.update), {
 			microphone: value === DEFAULT ? null : value,
 		});
-		toastOnError(saved, 'Could not save the microphone');
+		toastOnError(saveError, 'Could not save the microphone');
 	}
 </script>
 
@@ -64,10 +64,5 @@
 	onOpenChange={(open) => {
 		if (open) void connected.refetch();
 	}}
-	class={cn(
-		'text-sm',
-		compact
-			? 'max-w-72 border-none bg-transparent text-muted-foreground shadow-none! hover:text-foreground'
-			: 'w-full',
-	)}
+	class={compact ? "max-w-72" : "w-full"}
 />

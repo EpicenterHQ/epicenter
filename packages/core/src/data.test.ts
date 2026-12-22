@@ -10,6 +10,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Type } from 'typebox';
 import { Err, Ok } from 'wellcrafted/result';
 import { expectErr, expectOk } from 'wellcrafted/testing';
 import { defineData } from './data.js';
@@ -33,7 +34,7 @@ const data = defineData('/nowhere/epicenter', {
 		description: 'trip idea',
 		fields: {
 			to: field.text(),
-			nights: field.integer({ min: 1, optional: true }),
+			nights: Type.Optional(field.integer({ minimum: 1 })),
 		},
 	},
 	checks: {

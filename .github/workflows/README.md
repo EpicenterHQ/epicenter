@@ -38,7 +38,8 @@ npm’s checksum before pushing `@epicenter/<package>@<version>` to GitHub.
 For a shareable PR link, follow the [manual preview instructions](../../apps/landing/README.md)
 on a trusted checkout. The production job deploys the checked build, then
 verifies both public domains. If verification fails, the new site may already
-be live. Run `bun run check:landing` from the repository root to check again.
+be live. Run `bun run --cwd apps/landing verify` from the repository root to
+check again.
 
 Use `bunx --no-install wrangler deployments list --name landing` to identify
 the last good version. Run `bunx --no-install wrangler rollback <version-id> --name landing`

@@ -25,9 +25,13 @@ import {
 	isResult,
 	PLATFORM_NAMES,
 } from '../answer.js';
-import { type ObjectSchema, whyNot } from '../field.js';
+import {
+	DEFAULT_UPLOAD_BYTES,
+	isUploadField,
+	type ObjectSchema,
+	whyNot,
+} from '../field.js';
 import { isPlainObject } from '../json.js';
-import type { EncodedBlob, EncodedFile } from '../upload.js';
 import { stderrJsonLines } from './output.js';
 import type { Program, RegisteredAction } from './program.js';
 import { readInput } from './upload.js';
@@ -46,12 +50,12 @@ export async function callAction(
 		'target' in call ? call.target.key : [call.app, call.action];
 	let { input } = call;
 	const started = performance.now();
-	const ran = await tryAsync({
+	const { data: returned, error: threw } = await tryAsync({
 		try: findAndRun,
 		catch: (cause) =>
 			ActionError.Threw({ message: extractErrorMessage(cause) }),
 	});
-	const answer = ran.error === null ? ran.data : ran;
+	const answer = threw === null ? returned : Err(threw);
 	// The logger catches a sink that throws, so the record cannot change the answer.
 	runLog.info('action call ended', {
 		app,
@@ -83,88 +87,55 @@ export async function callAction(
 				next: `epicenter ${app}`,
 			});
 		}
-		const { run, uploads } = target;
+		const { run, input: schema } = target;
 		if (input instanceof Request) {
-			const body = await readInput(input, uploads, options.signal);
-			if (body.error !== null)
-				return ActionError.NotStarted({ message: body.error });
+			const { data: uploaded, error: uploadError } = await readInput(
+				input,
+				schema,
+				options.signal,
+			);
+			if (uploadError !== null)
+				return ActionError.NotStarted({ message: uploadError });
 			if (options.signal?.aborted)
 				return ActionError.NotStarted({ message: 'Upload cancelled' });
-			input = body.data;
+			input = uploaded;
 		}
-		const prepared = prepareInput(target, input);
-		if (prepared.error !== null)
+		const { data: prepared, error: inputError } = prepareInput(target, input);
+		if (inputError !== null)
 			return ActionError.NotStarted({
-				message: prepared.error,
+				message: inputError,
 				next: `epicenter ${app}`,
 			});
-		return returnedAnswer(action, await run(prepared.data, options));
+		return returnedAnswer(action, await run(prepared, options));
 	}
 }
 
-const decode = (text: string) =>
-	Uint8Array.fromBase64(text, { lastChunkHandling: 'strict' });
-
-/** Validate the JSON envelope. Multipart bytes stay in their original objects
- * while the same schema checks metadata and counts. Always charge actual bytes. */
+/** JSON Schema checks structure. Only multipart can supply actual files over HTTP. */
 export function prepareInput(
-	{ check, input: schema, uploads }: RegisteredAction,
+	{ check, input: schema }: RegisteredAction,
 	input: unknown,
 ) {
 	if (!isPlainObject(input)) return Err('The input is not one JSON object');
-	const supplied = Object.entries(uploads).filter(([key]) =>
-		Object.hasOwn(input, key),
-	);
-	const wire = supplied.length ? { ...input } : input;
-	for (const [key, upload] of supplied) {
+	for (const [key, field] of Object.entries(schema.properties)) {
+		if (!isUploadField(field) || !Object.hasOwn(input, key)) continue;
 		const value = input[key];
-		if (upload.kind === 'blob') {
-			if (value instanceof Blob) wire[key] = { bytes: '', type: value.type };
-			// Bare base64 is the original JSON input, including saved schedules.
-			else if (typeof value === 'string') wire[key] = { bytes: value };
-		} else if (
-			Array.isArray(value) &&
-			value.every((item) => item instanceof File)
-		)
-			wire[key] = value.map((file) => ({
-				name: file.name,
-				type: file.type,
-				bytes: '',
-			}));
-	}
-	const problem = inputProblem(check, schema, wire);
-	if (problem !== undefined) return Err(problem);
-	for (const [key, upload] of supplied) {
-		const value = input[key];
-		let remaining = upload.maxBytes;
-		try {
-			if (upload.kind === 'files') {
-				const files: File[] = [];
-				for (const item of value as (File | EncodedFile)[]) {
-					const file =
-						item instanceof File
-							? item
-							: new File([decode(item.bytes)], item.name, { type: item.type });
-					remaining -= file.size;
-					if (remaining < 0) break;
-					files.push(file);
-				}
-				wire[key] = files;
-			} else {
-				const encoded = wire[key] as EncodedBlob;
-				const blob =
-					value instanceof Blob
-						? value
-						: new Blob([decode(encoded.bytes)], { type: encoded.type });
-				remaining -= blob.size;
-				wire[key] = blob;
-			}
-		} catch {
-			return Err(`${key} must contain valid base64`);
+		let size = 0;
+		if (field.type === 'array') {
+			if (!Array.isArray(value) || !value.every((item) => item instanceof File))
+				return Err(
+					`${key} must contain files sent as multipart or with --file`,
+				);
+			for (const file of value) size += file.size;
+		} else {
+			if (!(value instanceof Blob))
+				return Err(`${key} must be a file sent as multipart or with --file`);
+			size = value.size;
 		}
-		if (remaining < 0) return Err(`${key} exceeds the file size limit`);
+		if (size > (field['x-maxBytes'] ?? DEFAULT_UPLOAD_BYTES))
+			return Err(`${key} exceeds the file size limit`);
 	}
-	return Ok(wire);
+	const problem = inputProblem(check, schema, input);
+	return problem === undefined ? Ok(input) : Err(problem);
 }
 
 /**

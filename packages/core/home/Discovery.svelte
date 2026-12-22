@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Dialog, Disclosure, IconButton, Input, List, ListLabel, Row, State, createPicker, route } from '@epicenter/ui';
+	import { Dialog, IconButton, Input, List, ListLabel, Row, State, createPicker } from '@epicenter/ui';
 	import { Blocks, Database, FileText, Folder, SquareTerminal, X } from '@lucide/svelte';
 	import { discover, type Link, type Match } from './discovery.js';
 
@@ -10,15 +10,13 @@
 	}
 
 	const picker: ReturnType<typeof createPicker<Match>> = createPicker({
-		results: () => matches.filter(item => !item.folded),
+		results: query => discover(links, query),
 		onselect: item => {
 			close();
 			location.assign(item.id);
 		},
 		preselect: (_, query) => query.trim() !== '',
 	});
-	const matches = $derived(discover(links, picker.query));
-	const developer = $derived(matches.filter(item => item.folded));
 	const icons = {
 		Apps: Blocks, 'Action lists': SquareTerminal, Actions: SquareTerminal,
 		Views: Blocks, Collections: Database, Files: Folder, Records: FileText,
@@ -32,7 +30,7 @@
 {#snippet result(item: Match)}
 	{@const Icon = icons[item.group]}
 	{@const caption = item.detail ? item.detail + ' · ' + item.address : item.address}
-	<Row href={item.id} value={item.id} current={item.id === route.hash}
+	<Row href={item.id} value={item.id} current={item.id === picker.cursor}
 		detail={caption ?? (item.related ? item.description : undefined)}>
 		{#snippet start()}
 			{#if item.group === 'Apps' && item.icon}<img class="size-7 rounded-lg" alt="" src={item.icon} />
@@ -67,18 +65,9 @@
 					{/if}
 					{@render result(item)}
 				{:else}
-					{#if !developer.length}<State kind="empty">{picker.query ? 'No matches.' : 'No apps or collections yet.'}</State>{/if}
+					<State kind="empty">{picker.query ? 'No matches.' : 'No apps or collections yet.'}</State>
 				{/each}
 			</List>
-			{#if developer.length}
-				{#key picker.query}
-					<Disclosure summary="Developer actions ({developer.length})" open={developer.some(item => item.id === route.hash)}>
-						<List label="Developer actions" variant="menu">
-							{#each developer as item (item.id)}{@render result(item)}{/each}
-						</List>
-					</Disclosure>
-				{/key}
-			{/if}
 		</Dialog.Body>
 	</Dialog.Content>
 </Dialog.Root>

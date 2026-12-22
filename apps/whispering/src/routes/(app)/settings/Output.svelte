@@ -23,12 +23,12 @@
 	const blocked = $derived(dictation.needs().some((need) => need.need === 'accessibility'));
 
 	async function save(change: Partial<Settings>) {
-		const saved = await runMutation(queryClient, mutation(app.settings.update), change);
-		if (saved.error) toastOnError(saved, 'Could not save the setting');
+		const { error: saveError } = await runMutation(queryClient, mutation(app.settings.update), change);
+		toastOnError(saveError, 'Could not save the setting');
 	}
 </script>
 
-<SettingsSection title="When a recording is ready" level={3} description="The text is always copied to the clipboard.">
+<SettingsSection title="When a recording is ready" level={3} description="Dictating from the app or a shortcut copies the text to the clipboard.">
 	<SettingsRow
 		label="Paste it where I am typing"
 		description="Presses the paste keys in the app in front."

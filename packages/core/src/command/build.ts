@@ -2,8 +2,8 @@
  * `epicenter build [<app>]`: build each app's UI, or one app's, with Vite,
  * into `.epicenter/ui/<app>/`, where serve answers it at `/apps/<app>/`.
  *
- * An app names its page, `ui: page` after `import page from
- * './ui/index.html'`, and Vite builds that page's folder. The library names
+ * The home registers an imported index.html in `apps`, for example
+ * `apps: { tasks: page }`. Vite builds that page's folder. The library names
  * no framework: Vite reads the home's own `vite.config.ts`, so its plugins
  * come from there, and Vite itself is the home's dependency. Every URL is
  * relative (`base: './'`), since serve answers each app under its own
@@ -21,8 +21,9 @@ import { dirname, join } from 'node:path';
 import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
 import { Err, Ok, type Result } from 'wellcrafted/result';
 import { ActionError, type Answer } from '../answer.js';
-import { builtUi, prepareEpicenter } from '../disk.js';
+import { prepareEpicenter } from '../disk.js';
 import { isName } from '../name.js';
+import { builtUi } from '../paths.js';
 import type { Home } from './home.js';
 import { printAnswer, writeErr } from './output.js';
 import { loadProgram, type Program } from './program.js';
@@ -193,13 +194,9 @@ export async function buildApps(
  * and build its UIs. Exits 0 when every UI built, 2 when nothing could start
  * (the program did not load, no such app, no Vite), and 1 when one failed.
  */
-export async function buildHome(
-	home: Home,
-	only?: string,
-	host = false,
-): Promise<never> {
+export async function buildHome(home: Home, only?: string): Promise<never> {
 	process.chdir(home.folder);
-	const { apps, problem } = await loadProgram(home, host);
+	const { apps, problem } = await loadProgram(home);
 	let answer: Answer;
 	if (problem !== undefined)
 		answer = ActionError.NotStarted({ message: problem });

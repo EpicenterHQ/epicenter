@@ -50,15 +50,14 @@
 		busy = save ? 'Saving' : target ? 'Refreshing' : 'Disconnecting';
 		message = '';
 		try {
-			const result = await runMutation(queryClient, mutation(app.homeDictionary.update), {
+			const { data: confirmed, error: updateError } = await runMutation(queryClient, mutation(app.homeDictionary.update), {
 				address: target,
 				save,
 			});
-			if (result.error) {
-				message = result.error.message;
+			if (updateError !== null) {
+				message = updateError.message;
 				return;
 			}
-			const confirmed = result.data;
 			if (confirmed && confirmed.home in drafts) {
 				keep(
 					confirmed.home,
