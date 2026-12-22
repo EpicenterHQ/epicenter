@@ -1,14 +1,7 @@
 /**
- * Routing collision contract tests.
- *
- * `references/composition-audit.md` documents this script's exit codes and its
- * `phrase -> skill/SKILL.md` line format, so both are contract rather than
- * implementation. These tests exist so the shared-catalog extraction and the
- * `--explain` flag cannot drift them.
- *
- * The single-owner tests deliberately check current descriptions. A change
- * to the owner of "clean slate" or "Marie Kondo method" should trigger review.
- * The lexical pass tests cover multiple claimants with injected descriptions.
+ * Routing collision tests for the cases that read no skill's wording: a usage
+ * error, `--help`, and a phrase nobody mentions. `skill-catalog.test.ts`
+ * covers claiming and disclaiming with injected descriptions.
  */
 
 import { expect, test } from 'bun:test';
@@ -48,53 +41,4 @@ test('a phrase no description mentions exits 1 with no owner', () => {
 	expect(code).toBe(1);
 	expect(out).toBe('');
 	expect(err).toContain('No skill description claims');
-});
-
-test('a single owner exits 0 in the documented line format', () => {
-	const { code, out } = run('clean slate');
-
-	expect(code).toBe(0);
-	expect(out).toBe('clean slate -> rethink/SKILL.md\n');
-});
-
-test('--explain annotates without changing the line prefix or exit code', () => {
-	const plain = run('clean slate');
-	const explained = run('--explain', 'clean slate');
-
-	expect(explained.code).toBe(plain.code);
-	expect(explained.out).toBe('clean slate -> rethink/SKILL.md [claims]\n');
-});
-
-test('a single claimant with no collision exits 0', () => {
-	const { code, out } = run('--explain', 'Marie Kondo method');
-
-	expect(code).toBe(0);
-	expect(out).toContain('rethink/SKILL.md [claims]');
-});
-
-test('a phrase every mention routes away is reported as unowned', () => {
-	// ui-design explicitly excludes a one-line fix. No other skill claims it.
-	const { code, out, err } = run('--explain', 'one-line CSS fix');
-
-	expect(code).toBe(1);
-	expect(out).toContain('ui-design/SKILL.md [disclaims]');
-	expect(err).toContain('No skill description claims');
-	expect(err).toContain('route it elsewhere');
-});
-
-test('an always-on claimant is reported without changing stdout or the exit code', () => {
-	// Both AGENTS.md and the tsconfig skill mention packages. The always-on
-	// claim belongs on stderr so stdout still names exactly one skill.
-	const { code, out, err } = run('package');
-
-	expect(code).toBe(0);
-	expect(out).toBe('package -> tsconfig/SKILL.md\n');
-	expect(err).toContain('AGENTS.md');
-	expect(err).toContain('loads before any description');
-});
-
-test('a phrase no always-on file mentions reports no always-on claimant', () => {
-	const { err } = run('clean slate');
-
-	expect(err).not.toContain('AGENTS.md');
 });
