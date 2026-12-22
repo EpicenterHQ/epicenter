@@ -15,7 +15,7 @@
 // changed or untracked files, the default branch, and the worktree it runs in.
 // It never passes --force, never moves main, and never deletes a remote ref.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 
 const BASE = 'origin/main';
 const DEFAULT_BRANCH = 'main';
@@ -35,20 +35,29 @@ function lines(text: string): string[] {
 	return text.split('\n').filter(Boolean);
 }
 
-type Worktree = { path: string; branch: string | null; head: string };
+type Worktree = {
+	path: string;
+	branch: string | null;
+	head: string;
+	prunable: boolean;
+};
 
 function worktrees(): Worktree[] {
 	return git('worktree', 'list', '--porcelain')
 		.split('\n\n')
 		.map((block) => {
+			const blockLines = lines(block);
 			const field = (key: string) =>
-				lines(block)
-					.find((l) => l.startsWith(`${key} `))
-					?.slice(key.length + 1);
+				blockLines.find((l) => l.startsWith(`${key} `))?.slice(key.length + 1);
+			const path = field('worktree') ?? '';
 			return {
-				path: field('worktree') ?? '',
+				path,
 				head: field('HEAD') ?? '',
 				branch: field('branch')?.replace('refs/heads/', '') ?? null,
+				prunable:
+					blockLines.some(
+						(l) => l === 'prunable' || l.startsWith('prunable '),
+					) || !existsSync(path),
 			};
 		});
 }
@@ -95,7 +104,7 @@ function list(): void {
 			branch === DEFAULT_BRANCH ? 'main' : covered ? 'covered' : 'UNCOVERED',
 			branch,
 			tree ? home(tree.path) : '-',
-			tree ? String(dirtyCount(tree.path)) : '-',
+			tree ? (tree.prunable ? 'prunable' : String(dirtyCount(tree.path))) : '-',
 			branch === DEFAULT_BRANCH
 				? `${behind} behind, ${ahead} ahead of ${BASE}`
 				: (covered ??
@@ -164,11 +173,11 @@ function reap(branches: string[]): number {
 		}
 		const tip = git('rev-parse', `refs/heads/${branch}`);
 		const tree = trees.find((t) => t.branch === branch);
-		if (tree && realpathSync(tree.path) === here) {
+		if (tree && !tree.prunable && realpathSync(tree.path) === here) {
 			refuse('it is checked out in the worktree running this script');
 			continue;
 		}
-		const dirty = tree ? dirtyCount(tree.path) : 0;
+		const dirty = tree && !tree.prunable ? dirtyCount(tree.path) : 0;
 		if (tree && dirty > 0) {
 			refuse(`${home(tree.path)} has ${dirty} changed or untracked files`);
 			continue;
@@ -178,9 +187,14 @@ function reap(branches: string[]): number {
 			refuse('it is not on GitHub and the backup push failed');
 			continue;
 		}
-		if (tree && !gitOk('worktree', 'remove', tree.path)) {
-			refuse(`git worktree remove ${home(tree.path)} failed`);
-			continue;
+		if (tree) {
+			const removed = tree.prunable
+				? gitOk('worktree', 'prune')
+				: gitOk('worktree', 'remove', tree.path);
+			if (!removed) {
+				refuse(`git worktree remove ${home(tree.path)} failed`);
+				continue;
+			}
 		}
 		// Delete only if the branch still points at the commit that was checked.
 		if (!gitOk('update-ref', '-d', `refs/heads/${branch}`, tip)) {
