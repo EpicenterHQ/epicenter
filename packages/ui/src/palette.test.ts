@@ -96,3 +96,63 @@ test('a command link is preselected only in > search and a new address needs a f
 		paletteResults('>', [], [{ ...link, disabled: true }], 'task'),
 	).toEqual([]);
 });
+
+test('a passage finds what the title does not, after titles and commands, and says why', () => {
+	const row = (id: string, title: string, ...passages: string[]) => ({
+		id,
+		title,
+		searchText: title,
+		href: '#/' + id,
+		passages: passages.map((text) => ({ by: 'You', text })),
+	});
+	const rows = [
+		row('stripe', 'Stripe setup', 'Later: a REFUND (annual)', 'refund first'),
+		row('title', 'Refund wording', 'refund'),
+		row('split', 'Other', 'annual plan', 'a refund'),
+	];
+	const refund = { id: 'refund', label: 'Refund it', run() {} };
+	const found = paletteResults('refund', rows, [refund], 's');
+	expect(
+		found.map((r) => r.destination?.id ?? 'command:' + r.command?.id),
+	).toEqual(['title', 'command:refund', 'stripe', 'split']);
+	expect(found[0]?.excerpt).toBeUndefined();
+	expect(found[2]?.excerpt).toEqual({
+		by: 'You',
+		pieces: [
+			{ text: 'Later: a ', hit: false },
+			{ text: 'REFUND', hit: true },
+			{ text: ' (annual)', hit: false },
+		],
+	});
+	const ids = (query: string) =>
+		paletteResults(query, rows, [], 's').map((r) => r.destination?.id);
+	expect(ids('annual refund')).toEqual(['stripe']);
+	expect(ids('stripe refund')).toEqual(['stripe']);
+	expect(ids('(annual)')).toEqual(['stripe']);
+	expect(ids('> refund')).toEqual([]);
+	expect(paletteResults('', rows, [], 's').every((r) => !r.excerpt)).toBe(true);
+});
+
+test('an excerpt centres a distant match and keeps text it lowercases differently intact', () => {
+	const text =
+		'İ'.repeat(5) + ' word'.repeat(100) + ' needle' + ' tail'.repeat(100);
+	const [found] = paletteResults(
+		'needle',
+		[
+			{
+				id: 'a',
+				title: 'A',
+				searchText: 'A',
+				href: '#/a',
+				passages: [{ text }],
+			},
+		],
+		[],
+		's',
+	);
+	const shown = found!.excerpt!.pieces;
+	expect(shown.map((piece) => piece.hit)).toEqual([false, true, false]);
+	expect(shown[0]!.text).toStartWith('…word');
+	expect(shown[1]!.text).toBe('needle');
+	expect(shown[2]!.text).toEndWith('…');
+});

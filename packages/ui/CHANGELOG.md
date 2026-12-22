@@ -5,6 +5,14 @@ app change something to keep working raises the middle number; those changes
 are listed first, under **Changes you must make**. Each version is tagged
 `@epicenter/ui@<version>` at the commit it was packed from.
 
+## 0.8.2 (2026-12-22)
+
+### Added
+
+- `Palette` finds a destination by its optional `passages`, such as the
+  messages in a chat, and shows an excerpt of the one that matched.
+  `passageGroup` names those results and `note` says what a search covers.
+
 ## 0.8.1 (2026-12-22)
 
 ### Changed

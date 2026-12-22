@@ -33,6 +33,8 @@
 		context,
 		corner: destinationCorner,
 		commandCorner,
+		passageGroup = 'Found in text',
+		note,
 		onpreload,
 		onselect,
 	}: {
@@ -48,6 +50,10 @@
 		corner?: Snippet<[T]>;
 		/** For a command without a screen binding, such as a shortcut a native app owns. */
 		commandCorner?: Snippet<[Command | Prompt]>;
+		/** Heading for destinations found through their `passages`. */
+		passageGroup?: string;
+		/** What a search covers, shown under its results, such as when some text is still loading. */
+		note?: string;
 		onpreload?: (item: T) => void;
 		onselect: (item: T) => void;
 	} = $props();
@@ -207,7 +213,9 @@
 						: ''}
 				{:else if active}{active.command !== undefined
 						? active.command.label
-						: active.destination.title}
+						: active.destination.title}{active.excerpt
+						? ', ' + active.excerpt.pieces.map((piece) => piece.text).join('')
+						: ''}
 				{:else if picker.shown.length}Use the arrow keys to choose a result.
 				{:else}{hint}{/if}
 			</span>
@@ -248,7 +256,10 @@
 						{@const previous = search.shown[index - 1]}
 						{#if item.command === undefined}
 							{@const destination = item.destination}
-							{#if !previous || previous.command !== undefined}
+							{#if item.excerpt}
+								{#if !previous?.excerpt}<ListLabel>{passageGroup}</ListLabel
+									>{/if}
+							{:else if !previous || previous.command !== undefined}
 								<ListLabel
 									>{previous ? 'More ' + group.toLowerCase() : group}</ListLabel
 								>
@@ -257,6 +268,7 @@
 								value={item.id}
 								href={destination.href}
 								when={destination.when}
+								detail={item.excerpt ? excerpt : undefined}
 								current={search.cursor === item.id}
 								onfocus={() => onpreload?.(destination)}
 								onpointerdown={() => onpreload?.(destination)}
@@ -267,6 +279,13 @@
 										destination,
 									)}{/snippet}
 							</Row>
+							{#snippet excerpt()}
+								{#if item.excerpt?.by}{item.excerpt
+										.by}:{' '}{/if}{#each item.excerpt?.pieces ?? [] as piece, i (i)}{#if piece.hit}<mark
+											class="text-foreground bg-transparent font-semibold"
+											>{piece.text}</mark
+										>{:else}{piece.text}{/if}{/each}
+							{/snippet}
 						{:else}
 							{#if !previous || previous.destination !== undefined}
 								<ListLabel
@@ -301,6 +320,9 @@
 				</List>
 			{:else}
 				<State kind="empty">{hint}</State>
+			{/if}
+			{#if note && !prompt && !only && search.query.trim()}
+				<p class="type-meta px-3 py-2">{note}</p>
 			{/if}
 		</Dialog.Body>
 	</Dialog.Content>
