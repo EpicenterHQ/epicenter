@@ -1,6 +1,6 @@
 ---
 name: rethink
-description: "Start over and decide what's worth keeping. Use when rethinking a design, rebuilding something from scratch, starting with a clean slate or greenfield, or applying the Marie Kondo method; when accumulated fixes and exceptions suggest the shape itself is wrong; or when simplifying, refactoring or collapsing anything."
+description: "Start over and decide what's worth keeping. Use when rethinking a design, rebuilding or rewriting something from scratch, asking for a `-new` draft, starting with a clean slate or greenfield, or applying the Marie Kondo method; when accumulated fixes and exceptions suggest the shape itself is wrong; or when simplifying, refactoring or collapsing anything."
 ---
 
 # Rethink
