@@ -31,6 +31,8 @@ tagged `@epicenter/core@<version>` at the commit it was packed from.
   page that calls those two replaces them: key the functions once with
   `keyed(['notes'], { read, change })`, then use `query(notes.read, input)`
   and `mutation(notes.change)`.
+- Remove `onUpdate` from direct calls to actions that never report progress.
+  These actions still accept `signal`, just as they do in the browser.
 - Plain `epicenter serve` runs **every declared schedule**. Stop extra
   servers before upgrading. Remove `--host`, `readInstallation`,
   `Installation` and the `installation` option. Package markers and

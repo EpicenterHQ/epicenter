@@ -14,11 +14,11 @@ export { mutation };
  * cached as `{}` too, and a `Blob` or a list of files is refused because
  * distinct files would share one JSON key. TanStack owns the read's signal.
  */
-export const query: typeof keyedQuery = (action, ...args: unknown[]) => {
+export const query: typeof keyedQuery = (action, ...args) => {
 	const input = args[0] === undefined ? {} : args[0];
 	if (input && typeof input === 'object' && Object.values(input).some(isUpload))
 		throw new TypeError(
 			'Blob and File[] inputs cannot be query keys. Use a direct call or a mutation.',
 		);
-	return keyedQuery(action, ...([input] as never));
+	return keyedQuery(action, ...([input] as typeof args));
 };
