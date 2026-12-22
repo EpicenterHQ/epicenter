@@ -54,6 +54,3 @@ Read the values a write uses in the handler, before it starts, and pass them
 as its input. If someone presses Send in thread A and opens thread B while
 the draft saves, the reply still belongs to thread A. Passing a live form, or
 a callback that reads the editor later, changes which values the write uses.
-
-Read [mutation lifecycle](references/mutation-lifecycle.md) when work must
-survive an unmount, a reset or a second submission.
