@@ -5,38 +5,34 @@ description: "Connect a screen to Result-returning functions with Wellcrafted's 
 
 # Query layer
 
-A screen reaches data through a function that returns a Result and carries a
-cache key. Where the screen uses the function, it says whether to watch it or
-run it:
+Use `query` only for reads TanStack can safely repeat. Use `mutation` for
+writes, even when they return data.
 
 ```ts
 const settings = createQuery(() => query(app.settings.read));
 const saved = await runMutation(queryClient, mutation(app.settings.update), change);
 ```
 
-`keyed`, `query`, `mutation`, `runQuery` and `runMutation` come from
-`wellcrafted/query` and are newer than what you remember. Read the comment on
-each export in the installed types before relying on one.
+In a home, import `connect`, `query` and `mutation` from `@epicenter/core/browser`.
+`connect` keys each action. Use the same `query` for cache lookups because
+it treats omitted input, `undefined` and `{}` alike.
 
-A home's actions arrive keyed: `connect` from `@epicenter/core/browser` names
-each one, so pass it straight to `query` or `mutation`. A home's page takes
-those two from `@epicenter/core/browser` as well, whose `query` caches a
-left-out input as the `{}` it sends. Any other function gets its key once,
-from `keyed(['recordings'], { list, remove })`. Whispering's
-`src/lib/queries.ts` is the worked example.
+Every browser action accepts `signal`. Only actions that report progress accept
+`onUpdate`. When wrapping a read, forward its second argument so cancellation
+reaches the action.
+
+For other Result-returning functions, use `wellcrafted/query` and key them
+once with `keyed(['recordings'], { list, remove })`. See Whispering's
+`src/lib/queries.ts`. Always import `runQuery` and `runMutation` from
+`wellcrafted/query`. Check the installed types for each helper's contract.
 
 ## A write goes through the client
 
-A plain call such as `app.settings.update(change)` returns its Result and
-skips TanStack: no pending state, and nothing on screen refreshes. Run a write
-with `mutation`, through `createMutation` or `runMutation`. `runMutation`
-hands back a Result, which keeps a handler linear; `mutateAsync` rejects
-with an error TypeScript cannot type. Call a function plainly only when
-nothing on screen shows its data.
-
-Whispering's client and a home's page already refresh every read after any
-write, through one `MutationCache` rule, so a write there needs no
-invalidation of its own.
+Use `createMutation` for pending state or `runMutation` for a Result in a
+handler. `mutateAsync` rejects with an untyped error.
+Both Whispering and home pages invalidate queries through `MutationCache`.
+A plain call like `app.settings.update(change)` skips pending state and
+invalidation. Use it only when no screen depends on the change.
 
 ## Capture the submitted operation
 
