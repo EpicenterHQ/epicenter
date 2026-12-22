@@ -26,6 +26,11 @@ tagged `@epicenter/core@<version>` at the commit it was packed from.
 - Import `query` and `mutation` from `@epicenter/core/browser`. Replace
   `action.query(input)` with `query(action, input)` and `action.mutation`
   with `mutation(action)`. Direct calls still work.
+- `@epicenter/core` now depends on `wellcrafted` 0.48, where `keyed`,
+  `query` and `mutation` replace `resultQueries` and `resultMutations`. A
+  page that calls those two replaces them: key the functions once with
+  `keyed(['notes'], { read, change })`, then use `query(notes.read, input)`
+  and `mutation(notes.change)`.
 - Plain `epicenter serve` runs **every declared schedule**. Stop extra
   servers before upgrading. Remove `--host`, `readInstallation`,
   `Installation` and the `installation` option. Package markers and
