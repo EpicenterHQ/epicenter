@@ -83,13 +83,12 @@ test('a phrase every mention routes away is reported as unowned', () => {
 });
 
 test('an always-on claimant is reported without changing stdout or the exit code', () => {
-	// Both AGENTS.md and post-implementation-review mention substantial
-	// changes. The always-on claim belongs on stderr so stdout still names
-	// exactly one skill.
-	const { code, out, err } = run('substantial');
+	// Both AGENTS.md and the tsconfig skill mention packages. The always-on
+	// claim belongs on stderr so stdout still names exactly one skill.
+	const { code, out, err } = run('package');
 
 	expect(code).toBe(0);
-	expect(out).toBe('substantial -> post-implementation-review/SKILL.md\n');
+	expect(out).toBe('package -> tsconfig/SKILL.md\n');
 	expect(err).toContain('AGENTS.md');
 	expect(err).toContain('loads before any description');
 });
