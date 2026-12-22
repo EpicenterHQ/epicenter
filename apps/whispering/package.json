@@ -9,7 +9,7 @@
 	},
 	"scripts": {
 		"dev": "vite dev",
-		"build": "vite build",
+		"build": "svelte-kit sync && vite build",
 		"dev:desktop": "tauri dev --config src-tauri/tauri.dev.conf.json",
 		"build:desktop": "tauri build --bundles app",
 		"package": "bun run scripts/package.ts",

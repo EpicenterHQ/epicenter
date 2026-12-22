@@ -51,7 +51,7 @@ if (mac && signed) {
 await $`bun run --filter './packages/*' build`.cwd('../..');
 if (mac) {
 	// Request both. With only dmg Tauri cleans the app before we can verify it.
-	await $`CI=true bunx --no-install tauri build --ci ${flags} --bundles app,dmg`;
+	await $`CI=true bunx --bun --no-install tauri build --ci ${flags} --bundles app,dmg`;
 	const app = join(target, 'macos/Whispering.app');
 	assert.equal(
 		(
@@ -65,10 +65,10 @@ if (mac) {
 	}
 } else {
 	if (platform === 'win32') {
-		await $`bunx --no-install tauri icon src-tauri/icons/icon.png --output src-tauri/gen/icons`;
+		await $`bunx --bun --no-install tauri icon src-tauri/icons/icon.png --output src-tauri/gen/icons`;
 		await copyFile('src-tauri/gen/icons/icon.ico', 'src-tauri/icons/icon.ico');
 	}
-	await $`CI=true bunx --no-install tauri build --ci ${flags} --bundles ${bundle}`;
+	await $`CI=true bunx --bun --no-install tauri build --ci ${flags} --bundles ${bundle}`;
 }
 
 const name = installers[platform];

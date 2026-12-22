@@ -13,6 +13,6 @@ const names = [installers[host]];
 if (host === 'darwin') names.push(macUpdate);
 for (const name of names) {
 	const file = `installers/${name}`;
-	await $`bunx --no-install tauri signer sign --app-version ${version} ${file}`;
+	await $`bunx --bun --no-install tauri signer sign --app-version ${version} ${file}`;
 	assert(Bun.file(`${file}.sig`).size > 0);
 }

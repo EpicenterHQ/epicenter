@@ -42,16 +42,12 @@ jobs:
         uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version-file: ".nvmrc"
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: "package.json"
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: bun install --frozen-lockfile --ignore-scripts
       - name: Canonical gate
         run: bun run check --without-site-build
 
