@@ -1,13 +1,14 @@
----
-import { ArrowUpRight, Moon, Sun } from '@lucide/astro';
-import Brand from './brand.astro';
+<script lang="ts">
+	import { ArrowUpRight, Moon, Sun } from '@lucide/svelte';
 
-const { developer } = Astro.props as { developer: boolean };
----
+	import Brand from './Brand.svelte';
+
+	let { developer }: { developer: boolean } = $props();
+</script>
 
 <a class="skip" href="#main">Skip to content</a>
 <header class="wrap">
-	<Brand developer={developer} size={28} />
+	<Brand {developer} size={28} />
 	<nav aria-label="Main navigation">
 		<a class="wide" href={developer ? '#ways' : 'https://epicenter.md/#ways'}
 			>How it works</a
@@ -94,11 +95,11 @@ const { developer } = Astro.props as { developer: boolean };
 		translate: 0 2px;
 	}
 	:global(html:not(.js)) button,
-	.sun,
-	:global(.dark) .moon {
+	button :global(.sun),
+	:global(.dark) button :global(.moon) {
 		display: none;
 	}
-	:global(.dark) .sun {
+	:global(.dark) button :global(.sun) {
 		display: block;
 	}
 	@media (max-width: 760px) {

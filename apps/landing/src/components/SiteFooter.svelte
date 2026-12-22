@@ -1,12 +1,12 @@
----
-import Brand from './brand.astro';
+<script lang="ts">
+	import Brand from './Brand.svelte';
 
-const { developer } = Astro.props as { developer: boolean };
----
+	let { developer }: { developer: boolean } = $props();
+</script>
 
 <footer class="wrap">
 	<div>
-		<Brand developer={developer} size={24} />
+		<Brand {developer} size={24} />
 		<p>Where one person’s software lives.</p>
 	</div>
 	<nav aria-label="Footer navigation">
@@ -15,11 +15,11 @@ const { developer } = Astro.props as { developer: boolean };
 		<a href="https://go.epicenter.so/discord">Discord</a>
 		<a href="https://github.com/EpicenterHQ/epicenter#license">AGPL</a>
 	</nav>
-	{developer && (
+	{#if developer}
 		<a class="company" href="https://epicenter.so/">
 			← Epicenter.so · Why personal software?
 		</a>
-	)}
+	{/if}
 </footer>
 
 <style>

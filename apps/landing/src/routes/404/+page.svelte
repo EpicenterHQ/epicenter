@@ -1,6 +1,6 @@
----
-import BaseLayout from '../layouts/BaseLayout.astro';
----
+<script lang="ts">
+	import BaseLayout from '../../layouts/BaseLayout.svelte';
+</script>
 
 <BaseLayout
 	title="Page not found | Epicenter"

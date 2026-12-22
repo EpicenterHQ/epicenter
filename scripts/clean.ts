@@ -20,7 +20,6 @@ const isNuke = process.argv.includes('--nuke');
 const subDirs = [
 	// Build outputs
 	'.svelte-kit',
-	'.astro',
 	'dist',
 	'build',
 	// Caches

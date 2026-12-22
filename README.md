@@ -323,13 +323,11 @@ Each area's rules live in a `## Decisions` section of its README, beside the cod
 - **Formatting and linting live in root `bunfig.toml` via Bun's built-in tools.**
   `bun fmt` covers TS, JS, CSS, JSON, HTML and Svelte (with import, Tailwind and
   `package.json` sorting), and `bun lint` enforces the shared JS/TS rules plus
-  `no-console` in library source. CSS, `.svelte` component scripts and the 12
-  `.astro` files in `apps/landing` are not linted by `bun lint` (`svelte-check`
-  and `astro check` cover components). Refused: adding Prettier +
-  `prettier-plugin-astro` or keeping Biome solely for Astro templates and CSS
-  lint rules.
+  `no-console` in library source. CSS and `.svelte` component scripts are not
+  linted by `bun lint` (`svelte-check` covers components). Refused: keeping a
+  second formatter/linter solely for CSS lint rules.
 - **Knip uses its built-in TypeScript, test discovery and project defaults.**
-  Its plugins handle Whispering's SvelteKit config and Bun tests. The root
+  Its plugins handle SvelteKit configs and Bun tests. The root
   keeps explicit script entry points, since those are commands rather than
   imports. Refused: disabling the TypeScript plugin and repeating the test and
   root project globs, which can drift from the common discovery path.

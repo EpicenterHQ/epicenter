@@ -5,25 +5,31 @@
 	"license": "AGPL-3.0-or-later",
 	"type": "module",
 	"scripts": {
-		"dev": "astro dev",
-		"build": "astro build",
-		"preview": "astro preview",
+		"dev": "vite dev",
+		"build": "svelte-kit sync && vite build",
+		"preview": "vite preview",
+		"prepare": "svelte-kit sync",
 		"check:build": "bun run build && wrangler deploy --env '' --dry-run && wrangler deploy --env preview --dry-run",
 		"deploy": "bun run check:build && bun run upload",
 		"upload": "wrangler deploy --env ''",
 		"upload:preview": "bun run scripts/preview.ts",
 		"verify": "bun run scripts/verify.ts",
 		"test": "bun test worker.test.js",
-		"typecheck": "astro check"
+		"typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
 	},
 	"dependencies": {
-		"@astrojs/check": "0.9.12",
 		"@fontsource-variable/geist": "^5.3.0",
-		"@fontsource-variable/geist-mono": "^5.3.0",
-		"astro": "7.4.14"
+		"@fontsource-variable/geist-mono": "^5.3.0"
 	},
 	"devDependencies": {
-		"@lucide/astro": "^1.87.0",
-		"typescript": "catalog:"
+		"@lucide/svelte": "catalog:",
+		"@sveltejs/adapter-static": "catalog:",
+		"@sveltejs/kit": "catalog:",
+		"@sveltejs/vite-plugin-svelte": "catalog:",
+		"@types/bun": "catalog:",
+		"svelte": "catalog:",
+		"svelte-check": "catalog:",
+		"typescript": "catalog:",
+		"vite": "catalog:"
 	}
 }

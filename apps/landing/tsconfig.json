@@ -1,5 +1,7 @@
 {
-	"extends": ["../../tsconfig.base.json", "astro/tsconfigs/strict"],
-	"include": [".astro/types.d.ts", "**/*"],
-	"exclude": ["dist"]
+	"extends": ["../../tsconfig.base.json", "$app/tsconfig"],
+	"compilerOptions": {
+		"types": ["bun", "$app/types"]
+	},
+	"include": ["scripts", "src", "*.ts"]
 }

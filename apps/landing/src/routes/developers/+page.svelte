@@ -1,25 +1,27 @@
----
-import '../styles/app-themes.css';
-import '../styles/launcher.css';
-import '../styles/developer.css';
-import { ArrowUpRight, Check } from '@lucide/astro';
-import Launcher from '../components/launcher.astro';
-import { code } from '../launcher/code';
-import BaseLayout from '../layouts/BaseLayout.astro';
+<script lang="ts">
+	import '../../styles/app-themes.css';
+	import '../../styles/launcher.css';
+	import '../../styles/developer.css';
 
-const repo = 'https://github.com/EpicenterHQ/epicenter';
-const install = 'bun add @epicenter/core';
+	import { ArrowUpRight, Check } from '@lucide/svelte';
 
-// Text inside <pre> is kept here as strings, so no formatter can move its line breaks.
-// Every output below was copied from a run against @epicenter/core 0.3.0.
-const terminal = `<i>$</i> <b>epicenter tasks add</b> '{"title":"Renew passport"}'
+	import Launcher from '../../components/Launcher.svelte';
+	import { code } from '../../launcher/code';
+	import BaseLayout from '../../layouts/BaseLayout.svelte';
+
+	const repo = 'https://github.com/EpicenterHQ/epicenter';
+	const install = 'bun add @epicenter/core';
+
+	// Text inside <pre> is kept here as strings, so no formatter can move its line breaks.
+	// Every output below was copied from a run against @epicenter/core 0.3.0.
+	const terminal = `<i>$</i> <b>epicenter tasks add</b> '{"title":"Renew passport"}'
 {
   "path": "data/tasks/2026-12-10T06-21-51-649Z-x2u78mud.md",
   "id": "2026-12-10T06-21-51-649Z-x2u78mud",
   "done": false,
   "body": "Renew passport"
 }`;
-const agent = `<b>tasks_add</b> {"title":"Email the landlord"}
+	const agent = `<b>tasks_add</b> {"title":"Email the landlord"}
 <i>→</i> {"data":{
  "path":"data/tasks/2026-12-10T06-21-51-661Z-zo9cvlme.md",
  "id":"2026-12-10T06-21-51-661Z-zo9cvlme",
@@ -28,19 +30,19 @@ const agent = `<b>tasks_add</b> {"title":"Email the landlord"}
 
 <i>They see one tool per action:
 tasks_add, tasks_list and tasks_done.</i>`;
-const landed = [
-	{
-		file: '2026-12-10T06-21-51-649Z-x2u78mud.md',
-		text: '---\ndone: <b>true</b>\n---\nRenew passport',
-		how: 'Added in the terminal, ticked on the phone.',
-	},
-	{
-		file: '2026-12-10T06-21-51-661Z-zo9cvlme.md',
-		text: '---\ndone: <b>false</b>\n---\nEmail the landlord',
-		how: 'Added by the agent, showing on the phone.',
-	},
-];
-const tree = `~/Epicenter
+	const landed = [
+		{
+			file: '2026-12-10T06-21-51-649Z-x2u78mud.md',
+			text: '---\ndone: <b>true</b>\n---\nRenew passport',
+			how: 'Added in the terminal, ticked on the phone.',
+		},
+		{
+			file: '2026-12-10T06-21-51-661Z-zo9cvlme.md',
+			text: '---\ndone: <b>false</b>\n---\nEmail the landlord',
+			how: 'Added by the agent, showing on the phone.',
+		},
+	];
+	const tree = `~/Epicenter
   epicenter.ts     <b>+${code.reading.added} lines</b>
   apps/
     tasks/
@@ -49,16 +51,16 @@ const tree = `~/Epicenter
   data/
     tasks/
     books/         <i>fills as you use it</i>`;
-const serve = '<i>$</i> bun x --no-install <b>epicenter serve</b>';
-const packageJson = '{"private": true, "type": "module"}';
-const installAndStart = `<i>$</i> ${install}\n${serve}`;
-const restart = '<i>$</i> bun x --no-install <b>epicenter serve restart</b>';
-const firstTask = `<i>$</i> bun x --no-install <b>epicenter tasks add</b> '{"title":"Renew passport"}'
+	const serve = '<i>$</i> bun x --no-install <b>epicenter serve</b>';
+	const packageJson = '{"private": true, "type": "module"}';
+	const installAndStart = `<i>$</i> ${install}\n${serve}`;
+	const restart = '<i>$</i> bun x --no-install <b>epicenter serve restart</b>';
+	const firstTask = `<i>$</i> bun x --no-install <b>epicenter tasks add</b> '{"title":"Renew passport"}'
 <i>$</i> <b>claude mcp add</b> --transport http epicenter http://127.0.0.1:4747/`;
-const agentPrompt = `Set up an Epicenter on this computer using @epicenter/core and its README (node_modules/@epicenter/core/README.md, especially "Write an app").
+	const agentPrompt = `Set up an Epicenter on this computer using @epicenter/core and its README (node_modules/@epicenter/core/README.md, especially "Write an app").
 If I already have an Epicenter, check what’s there and extend it without replacing my apps or records. If I don’t, start in a new empty private folder that is not inside another Git repository. Ask before installing anything.
 Build me a task list (using the example in the Epicenter README), check it with tsc --noEmit and epicenter serve check, add a sample task, mark it done, read it back, and show me its Markdown file. Write a short AGENTS.md pointing future sessions at @epicenter/core’s README, and give me the command to run epicenter serve and add my next task.`;
----
+</script>
 
 <BaseLayout
 	developer
@@ -89,19 +91,18 @@ Build me a task list (using the example in the Epicenter README), check it with 
 		<section class="wrap sec" id="ways">
 			<h2 class="display">Every action, three ways in.</h2>
 			<p class="lead">
-				You write <code>add</code> once. It is a command in your terminal, a
-				tool your agent can call and a button on the app’s page on your phone,
-				and all three write the same folder. There is no separate API for
-				agents.
+				You write <code>add</code> once. It is a command in your terminal, a tool
+				your agent can call and a button on the app’s page on your phone, and all
+				three write the same folder. There is no separate API for agents.
 			</p>
 			<div class="ways">
 				<figure class="way">
 					<figcaption>Your terminal <span>command line</span></figcaption>
-					<pre set:html={terminal} />
+					<pre>{@html terminal}</pre>
 				</figure>
 				<figure class="way">
 					<figcaption>Claude Code or Codex <span>MCP</span></figcaption>
-					<pre set:html={agent} />
+					<pre>{@html agent}</pre>
 				</figure>
 				<figure class="way">
 					<figcaption>Your phone <span>the app’s own page</span></figcaption>
@@ -118,7 +119,7 @@ Build me a task list (using the example in the Epicenter README), check it with 
 						<ul class="list" data-divided>
 							<li class="row">
 								<span class="tick" data-state="checked"
-									><Check size={14} stroke-width={3} aria-hidden="true" /></span
+									><Check size={14} strokeWidth={3} aria-hidden="true" /></span
 								>
 								<span class="row-button struck">Renew passport</span>
 							</li>
@@ -142,13 +143,13 @@ Build me a task list (using the example in the Epicenter README), check it with 
 					<span>one Markdown file per task, whoever added it</span>
 				</p>
 				<ul>
-					{landed.map((task) => (
+					{#each landed as task}
 						<li>
 							<p>{task.file}</p>
-							<pre set:html={task.text} />
+							<pre>{@html task.text}</pre>
 							<small>{task.how}</small>
 						</li>
-					))}
+					{/each}
 				</ul>
 			</div>
 		</section>
@@ -170,8 +171,9 @@ Build me a task list (using the example in the Epicenter README), check it with 
 				</li>
 				<li>
 					<h3>It adds a folder</h3>
-					{/* The directory tree preserves indentation and scrolls horizontally on small screens. */}
-					<pre class="tree" tabindex="0" set:html={tree} />
+					<!-- The directory tree preserves indentation and scrolls horizontally on small screens. -->
+					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+					<pre class="tree" tabindex="0">{@html tree}</pre>
 					<p>
 						Those are the Reading log’s actions above, all of them. Its page is
 						a folder of its own. Read it before you run it.
@@ -179,7 +181,7 @@ Build me a task list (using the example in the Epicenter README), check it with 
 				</li>
 				<li>
 					<h3>Restart serve</h3>
-					<pre set:html={restart} />
+					<pre>{@html restart}</pre>
 					<p>
 						<code>epicenter serve</code> imports your code once, so a new app
 						needs a restart, which runs only if the new code loads. Then
@@ -193,7 +195,7 @@ Build me a task list (using the example in the Epicenter README), check it with 
 		<section class="wrap sec" id="tonight">
 			<h2 class="display">Set it up.</h2>
 			<p class="lead">
-				The developer preview runs on macOS and Linux with{' '}
+				The developer preview runs on macOS and Linux with
 				<a class="more" href="https://bun.sh">Bun</a>. Start with your coding
 				agent, or try it by hand below.
 			</p>
@@ -214,16 +216,16 @@ Build me a task list (using the example in the Epicenter README), check it with 
 					<h3>Make an empty private folder</h3>
 					<p>
 						Outside any existing Git repository. Add a
-						<code>package.json</code>{' '}
+						<code>package.json</code>
 						with these contents (Git is optional until you want history):
 					</p>
-					<pre set:html={packageJson} />
+					<pre>{@html packageJson}</pre>
 				</li>
 				<li>
 					<h3>Save the Tasks app</h3>
 					<p>
-						Copy <code>epicenter.ts</code> and{' '}
-						<code>apps/tasks/index.ts</code> from{' '}
+						Copy <code>epicenter.ts</code> and
+						<code>apps/tasks/index.ts</code> from
 						<a class="more" href={`${repo}#one-app-every-way-to-call-it`}
 							>the README</a
 						>: the Tasks app above, as two whole files.
@@ -231,7 +233,7 @@ Build me a task list (using the example in the Epicenter README), check it with 
 				</li>
 				<li>
 					<h3>Install the package and start</h3>
-					<pre set:html={installAndStart} />
+					<pre>{@html installAndStart}</pre>
 				</li>
 				<li>
 					<h3>Add a task, then ask your agent</h3>
@@ -239,7 +241,7 @@ Build me a task list (using the example in the Epicenter README), check it with 
 						From a second terminal in the same folder. Then ask Claude Code to
 						add one, or connect Codex with <code>codex mcp add</code>.
 					</p>
-					<pre set:html={firstTask} />
+					<pre>{@html firstTask}</pre>
 				</li>
 			</ol>
 			<div class="go">
@@ -247,8 +249,7 @@ Build me a task list (using the example in the Epicenter README), check it with 
 					>Open the guide on GitHub
 					<ArrowUpRight size={15} aria-hidden="true" /></a
 				>
-				<a class="more" href="https://go.epicenter.so/discord"
-					>Ask in Discord</a
+				<a class="more" href="https://go.epicenter.so/discord">Ask in Discord</a
 				>
 			</div>
 		</section>
@@ -267,15 +268,14 @@ Build me a task list (using the example in the Epicenter README), check it with 
 					<b>The computer stays on.</b>
 					<span
 						>Your apps run on it, so your agent reaches them only while it is
-						awake, and your phone only over a private network such as
-						Tailscale.</span
+						awake, and your phone only over a private network such as Tailscale.</span
 					>
 				</li>
 				<li>
 					<b>No apps come bundled.</b>
 					<span
 						>You or your agent write them, pages included. The package is the
-						framework and the{' '}
+						framework and the
 						<code>epicenter</code> command.</span
 					>
 				</li>
