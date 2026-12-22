@@ -132,6 +132,14 @@ test('keys are the app and action names as defined, then the input', () => {
 	expect(Object.isFrozen(trips.idea)).toBe(true);
 });
 
+test("a page's own keyed function keeps the input it was given", () => {
+	const notes = keyed(['notes'], {
+		get: (id: string | null) => Ok(id),
+	});
+	const queryKey: readonly unknown[] = query(notes.get, null).queryKey;
+	expect(queryKey).toEqual(['notes', 'get', [null]]);
+});
+
 test('a mutation runs the action, a query reads it, and an action error reaches the error channel', async () => {
 	const client = new QueryClient();
 	const added = await runMutation(client, mutation(trips['add-idea']), {
@@ -246,6 +254,21 @@ export function typed() {
 	void mutation(keyed(['flights'], { add: trips['add-idea'] }).add);
 	// @ts-expect-error: count sends no updates.
 	void trips.count({}, { onUpdate: () => {} });
+	// An action written inline in the home is typed the same way.
+	const inline = defineEpicenter({
+		actions: {
+			notes: {
+				count: defineAction({
+					description: 'Count notes',
+					input: {},
+					run: () => Ok(0),
+				}),
+			},
+		},
+	});
+	const { notes } = connect<typeof inline>();
+	// @ts-expect-error: an inline action that sends no updates takes no listener.
+	void notes.count({}, { onUpdate: () => {} });
 	// @ts-expect-error: idea needs an id.
 	query(trips.idea, {});
 	// @ts-expect-error: the name is the action's own, not a camelCase alias.

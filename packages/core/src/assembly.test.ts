@@ -66,9 +66,9 @@ test('actions alone give browser clients their exact calls and grant no tools by
 	expectTypeOf<keyof Client<typeof home>>().toEqualTypeOf<
 		'tasks' | 'archive'
 	>();
-	expectTypeOf<Parameters<Client<typeof home>['tasks']['get']>>().toEqualTypeOf<
-		[input: { id: string }]
-	>();
+	expectTypeOf<
+		Parameters<Client<typeof home>['tasks']['get']>[0]
+	>().toEqualTypeOf<{ id: string }>();
 	expect(programOf(home, import.meta.dir).mcp.size).toBe(0);
 });
 

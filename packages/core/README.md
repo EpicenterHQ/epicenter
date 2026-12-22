@@ -968,8 +968,8 @@ design taught each one must keep:
   and `mutation(action)` in place of `action.query(input)` and
   `action.mutation`. Both are Wellcrafted's helpers for any function that
   carries its key, so a page writes an action and its own keyed functions
-  the same way. `mutation` is Wellcrafted's unchanged; `query` adds an
-  action's two rules below. Building options only when requested keeps a
+  the same way, taking both from this entry. `mutation` is Wellcrafted's
+  unchanged; `query` adds an action's two rules below. Building options only when requested keeps a
   direct call from allocating unused mutation options. A mutation can bind a
   progress listener and signal while keeping its variables equal to the
   action input. A separate streaming mutation would give the same write

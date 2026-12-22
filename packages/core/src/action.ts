@@ -190,7 +190,7 @@ export function defineAction<
 		{
 			readonly 'Each error name must be fixed text: make the error with defineErrors, or write its name `as const`': never;
 		}
-	: Action<InputOf<I>, Out, U>;
+	: Action<InputOf<I>, Out, NoInfer<U>>;
 export function defineAction(
 	def: ActionDef<Input, RunResult | Promise<RunResult>, Returned>,
 ): unknown {
