@@ -235,7 +235,9 @@ give an icon both a tooltip and a popover.
 
   **Looks different from stock**
 
-  - Single-choice ToggleGroup and grouped Tabs share a flat track.
+  - Single-choice ToggleGroup, grouped Tabs and Nav share a flat track.
+    Match the selection corners to ordinary buttons and add the 4px
+    padding to the outer radius. Raised actions keep their pill shape.
     Use 40px height and 8px on each side of the label. Wider padding takes
     24px from an adjacent search field for just two labels.
     The active segment takes its hue from `--primary-bright` with
