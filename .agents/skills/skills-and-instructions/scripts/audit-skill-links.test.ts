@@ -212,7 +212,11 @@ test('repeated headings get GitHub -1, -2 suffixes', () => {
 test('an id written on an HTML tag is an anchor, as in prose that has no headings', () => {
 	withTree((dir) => {
 		write(dir, 'alpha/SKILL.md', 'See [draft](references/how.md#draft).\n');
-		write(dir, 'alpha/references/how.md', '# How\n\n<a id="draft"></a>\n\nA draft is gathered words.\n');
+		write(
+			dir,
+			'alpha/references/how.md',
+			'# How\n\n<a id="draft"></a>\n\nA draft is gathered words.\n',
+		);
 
 		const { code, out } = run(dir);
 
@@ -222,7 +226,12 @@ test('an id written on an HTML tag is an anchor, as in prose that has no heading
 });
 
 test('a heading keeps an underscore inside a word and drops one used for emphasis', () => {
-	const anchors = collectAnchors('## instagram/braden_wong_\n\n## The _only_ rule\n');
+	const anchors = collectAnchors(
+		'## instagram/braden_wong_\n\n## The _only_ rule\n',
+	);
 
-	expect([...anchors].sort()).toEqual(['instagrambraden_wong_', 'the-only-rule']);
+	expect([...anchors].sort()).toEqual([
+		'instagrambraden_wong_',
+		'the-only-rule',
+	]);
 });

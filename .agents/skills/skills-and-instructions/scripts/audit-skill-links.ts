@@ -108,7 +108,9 @@ export function collectAnchors(markdown: string): Set<string> {
 		seen.set(slug, count + 1);
 		anchors.add(count === 0 ? slug : `${slug}-${count}`);
 	}
-	for (const tag of text.matchAll(/<[a-z][^>]*?\s(?:id|name)=["']([^"']+)["']/gi)) {
+	for (const tag of text.matchAll(
+		/<[a-z][^>]*?\s(?:id|name)=["']([^"']+)["']/gi,
+	)) {
 		if (tag[1]) anchors.add(tag[1].toLowerCase());
 	}
 	return anchors;

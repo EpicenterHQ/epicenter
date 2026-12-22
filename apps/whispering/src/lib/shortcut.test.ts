@@ -47,7 +47,11 @@ test('a Mac reads symbols with a word standing apart, and elsewhere the keys are
 });
 
 test('the recorder groups the configured keys without splitting key names', () => {
-	expect(shortcutKeys('CommandOrControl+Shift+Space', true)).toEqual(['⌘', '⇧', 'Space']);
+	expect(shortcutKeys('CommandOrControl+Shift+Space', true)).toEqual([
+		'⌘',
+		'⇧',
+		'Space',
+	]);
 	expect(shortcutKeys('Control+KeyA', false)).toEqual(['Ctrl', 'A']);
 	expect(shortcutKeys('', false)).toEqual([]);
 });
