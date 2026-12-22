@@ -24,6 +24,7 @@
 				"src/index.ts",
 				"src/browser.ts",
 				"src/markdown-api.ts",
+				"src/profile.ts",
 				"src/record-api.ts",
 				"src/**/*.test.ts",
 				"starter/epicenter.ts"
