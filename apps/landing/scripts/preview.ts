@@ -13,7 +13,7 @@ const alias = `pr-${number}`;
 const dir = await mkdtemp(join(tmpdir(), 'landing-preview-'));
 let url: string | undefined;
 try {
-	await $`WRANGLER_OUTPUT_FILE_DIRECTORY=${dir} bunx --no-install wrangler versions upload --env preview --preview-alias ${alias} --tag ${alias}`.quiet();
+	await $`WRANGLER_OUTPUT_FILE_DIRECTORY=${dir} bunx --bun --no-install wrangler versions upload --env preview --preview-alias ${alias} --tag ${alias}`.quiet();
 	for (const file of await readdir(dir)) {
 		for (const line of (await Bun.file(join(dir, file)).text())
 			.trim()

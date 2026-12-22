@@ -31,22 +31,18 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] ||
-             ! git diff --quiet "${BEFORE:-HEAD^1}" HEAD -- apps/landing package.json bun.lock .nvmrc tsconfig.base.json .github/workflows/deploy.cloudflare.yml; then
+             ! git diff --quiet "${BEFORE:-HEAD^1}" HEAD -- apps/landing package.json bun.lock tsconfig.base.json .github/workflows/deploy.cloudflare.yml; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
-      - &node
-        uses: actions/setup-node@v6
-        with:
-          node-version-file: ".nvmrc"
-      - &bun
+      - if: steps.inputs.outputs.changed
         uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: "package.json"
       - if: steps.inputs.outputs.changed
         run: |
           bun install --frozen-lockfile --ignore-scripts
-          bun run test
-          bun run check:build
+          bun --bun run test
+          bun --bun run check:build
       - if: steps.inputs.outputs.changed && github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -67,8 +63,9 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - *node
-      - *bun
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: "package.json"
       - run: bun install --frozen-lockfile --ignore-scripts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -78,6 +75,6 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: bun run upload --message "$GITHUB_SHA"
+        run: bun --bun run upload --message "$GITHUB_SHA"
       - name: Verify both public domains
-        run: bun run verify
+        run: bun --bun run verify

@@ -1,5 +1,11 @@
-# Formatter and linter for the whole monorepo. Every workspace inherits these
-# settings from the repository root (`bun fmt` and `bun lint` walk upward).
+# Formatter, linter, and runtime defaults for the whole monorepo. Every
+# workspace inherits `[fmt]` and `[lint]` from the repository root (`bun fmt`
+# and `bun lint` walk upward). `[run]` applies when commands start at the root;
+# subdirectory workflows pass `bun --bun` explicitly.
+
+[run]
+# Use Bun's runtime instead of delegating `#!/usr/bin/env node` shims to system Node.
+bun = true
 
 [fmt]
 useTabs = true

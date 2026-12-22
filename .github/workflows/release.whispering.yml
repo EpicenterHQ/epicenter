@@ -35,14 +35,11 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version-file: ".nvmrc"
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: "package.json"
       - uses: dtolnay/rust-toolchain@stable
-      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile --ignore-scripts
         working-directory: .
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
@@ -74,10 +71,10 @@ jobs:
           "CMAKE_PREFIX_PATH=$prefix" >> $env:GITHUB_ENV
       - name: Rehearse without credentials
         if: ${{ !inputs.draft }}
-        run: bun run package
+        run: bun --bun run package
       - name: Package for signing
         if: inputs.draft && runner.os != 'macOS'
-        run: bun run package --signed
+        run: bun --bun run package --signed
       - name: Sign and notarize the Apple silicon app and image
         if: inputs.draft && runner.os == 'macOS'
         env:
@@ -87,13 +84,13 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: bun run package --signed
+        run: bun --bun run package --signed
       - name: Sign the final installer bytes
         if: inputs.draft
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: bun run sign
+        run: bun --bun run sign
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: whispering-${{ runner.os }}
