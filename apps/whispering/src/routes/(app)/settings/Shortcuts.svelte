@@ -23,8 +23,8 @@
 	);
 
 	async function save(change: Partial<Settings>) {
-		const saved = await runMutation(queryClient, mutation(app.settings.update), change);
-		if (saved.error) toastOnError(saved, 'Could not save the shortcut');
+		const { error: saveError } = await runMutation(queryClient, mutation(app.settings.update), change);
+		toastOnError(saveError, 'Could not save the shortcut');
 	}
 </script>
 

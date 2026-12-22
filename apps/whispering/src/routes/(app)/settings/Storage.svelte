@@ -51,13 +51,13 @@
 	}
 
 	async function keep(days: number | null) {
-		const saved = await runMutation(queryClient, mutation(app.settings.update), { 'recordings.keepDays': days });
-		if (saved.error) return toastOnError(saved, 'Could not save the setting');
+		const { error: saveError } = await runMutation(queryClient, mutation(app.settings.update), { 'recordings.keepDays': days });
+		if (saveError !== null) return toastOnError(saveError, 'Could not save the setting');
 		if (days === null) return;
-		const deleted = await runMutation(queryClient, mutation(app.recordings.deleteOlderThan), { keepDays: days });
-		if (deleted.error) return toastOnError(deleted, 'Could not delete old recordings');
-		if (deleted.data > 0)
-			toast.success(`Deleted ${deleted.data.toLocaleString()} old ${deleted.data === 1 ? 'recording' : 'recordings'}`);
+		const { data: deletedCount, error: deleteError } = await runMutation(queryClient, mutation(app.recordings.deleteOlderThan), { keepDays: days });
+		if (deleteError !== null) return toastOnError(deleteError, 'Could not delete old recordings');
+		if (deletedCount > 0)
+			toast.success(`Deleted ${deletedCount.toLocaleString()} old ${deletedCount === 1 ? 'recording' : 'recordings'}`);
 	}
 
 	async function choose(value: string) {

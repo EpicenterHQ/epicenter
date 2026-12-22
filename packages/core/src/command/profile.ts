@@ -63,7 +63,7 @@ async function readGrant(host: Host, name: string) {
 }
 
 async function discover(origin: string, token: string, app: string) {
-	const reply = await fetchServe(
+	const { data: reply, error: replyError } = await fetchServe(
 		`${origin}/actions/`,
 		{
 			headers: { authorization: `Bearer ${token}` },
@@ -72,8 +72,8 @@ async function discover(origin: string, token: string, app: string) {
 		},
 		'Could not read the profile listing.',
 	);
-	if (reply.error !== null) return Err(reply.error);
-	const listing: unknown = await reply.data.json().catch(() => null);
+	if (replyError !== null) return Err(replyError);
+	const listing: unknown = await reply.json().catch(() => null);
 	if (
 		!isPlainObject(listing) ||
 		typeof listing.account !== 'string' ||
@@ -122,23 +122,28 @@ export async function openHostedProfile(
 		!/^[0-9a-f]{32}$/.test(account)
 	)
 		return refuse('Specify a profile, full account ID and app.');
-	const grant = await readGrant(host, profile).catch(() =>
-		refuse('Could not read the system credential store.'),
-	);
-	if (grant.error !== null) return Err(grant.error);
-	const { token, expires } = grant.data;
-	if (grant.data.account !== account)
+	const { data: grant, error: grantError } = await readGrant(
+		host,
+		profile,
+	).catch(() => refuse('Could not read the system credential store.'));
+	if (grantError !== null) return Err(grantError);
+	const { token, expires } = grant;
+	if (grant.account !== account)
 		return refuse('This profile belongs to another account.');
 	if (expires <= Date.now() / 1000)
 		return refuse('Profile expired. Sign in again.');
 	const { origin } = host;
-	const verified = await discover(origin, token, app);
-	if (verified.error !== null) return Err(verified.error);
-	if (verified.data.account !== account)
+	const { data: verified, error: verifyError } = await discover(
+		origin,
+		token,
+		app,
+	);
+	if (verifyError !== null) return Err(verifyError);
+	if (verified.account !== account)
 		return refuse('The server reported another account.');
 
 	// Capture the verified grant once. A later login can never redirect an in-flight script.
-	const { expires: deadline, actions } = verified.data;
+	const { expires: deadline, actions } = verified;
 	const allowed = new Set(actions.map((a) => a.name));
 	async function call(
 		action: string,
@@ -160,7 +165,7 @@ export async function openHostedProfile(
 			signal: AbortSignal.timeout(30000),
 		});
 	}
-	return Ok({ ...verified.data, app, call });
+	return Ok({ ...verified, app, call });
 }
 
 /** No refresh token. Every grant is bound to one account and app for its lifetime. */
@@ -244,10 +249,13 @@ async function login(
 		try {
 			// A profile is a destination. Reauthorizing it must never silently
 			// send an existing script's edits to a different account.
-			const verified = await discover(origin, token, app);
-			if (verified.error !== null || verified.data.access !== access)
-				throw Error();
-			const { account, expires } = verified.data;
+			const { data: verified, error: verifyError } = await discover(
+				origin,
+				token,
+				app,
+			);
+			if (verifyError !== null || verified.access !== access) throw Error();
+			const { account, expires } = verified;
 			if (existing && previous?.account !== account) {
 				await revoke(origin, token).catch(() => false);
 				return refuse(
@@ -298,9 +306,9 @@ export async function profileCommand(
 		return refuse('Serve and build require a local home.');
 	const key = profileKey(host.origin, name);
 	if (management && argv[0] === 'login') return login(host, key, args);
-	const grant = await readGrant(host, name);
-	if (grant.error !== null) return Err(grant.error);
-	const { saved, token, expires } = grant.data;
+	const { data: grant, error: grantError } = await readGrant(host, name);
+	if (grantError !== null) return Err(grantError);
+	const { saved, token, expires } = grant;
 	if (management) {
 		const revoked =
 			expires <= Date.now() / 1000 ||

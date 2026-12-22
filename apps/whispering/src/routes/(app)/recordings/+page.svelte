@@ -247,8 +247,8 @@
 		const go = async () => {
 			if (selected) selected = new Set();
 			for (const r of targets) {
-				const asked = await runMutation(queryClient, mutation(app.recordings.transcribe), { id: r.id });
-				if (asked.error) toastOnError(asked, 'Could not transcribe the recording again');
+				const { error: transcribeError } = await runMutation(queryClient, mutation(app.recordings.transcribe), { id: r.id });
+				toastOnError(transcribeError, 'Could not transcribe the recording again');
 			}
 		};
 		if (!targets.some(hasTranscript)) return void go();
@@ -274,8 +274,8 @@
 		// Rust refuses one being transcribed (`worker.rs`), and its answer is the toast.
 		selected = undefined;
 		for (const r of targets) {
-			const deleted = await runMutation(queryClient, mutation(app.recordings.delete), { id: r.id });
-			if (deleted.error) toastOnError(deleted, 'Could not delete the recording');
+			const { error: deleteError } = await runMutation(queryClient, mutation(app.recordings.delete), { id: r.id });
+			toastOnError(deleteError, 'Could not delete the recording');
 		}
 	}
 

@@ -53,8 +53,8 @@ export function compileSchedules(
 				`input cannot be JSON encoded: ${extractErrorMessage(cause)}`,
 			);
 		}
-		const prepared = prepareInput(target, parseJson(inputJson));
-		if (prepared.error !== null) return problem(prepared.error);
+		const { error: inputError } = prepareInput(target, parseJson(inputJson));
+		if (inputError !== null) return problem(inputError);
 		schedules.push({ name, cron, target, inputJson });
 	}
 	return schedules;

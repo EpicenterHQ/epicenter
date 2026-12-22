@@ -50,12 +50,12 @@ export async function callAction(
 		'target' in call ? call.target.key : [call.app, call.action];
 	let { input } = call;
 	const started = performance.now();
-	const ran = await tryAsync({
+	const { data: returned, error: threw } = await tryAsync({
 		try: findAndRun,
 		catch: (cause) =>
 			ActionError.Threw({ message: extractErrorMessage(cause) }),
 	});
-	const answer = ran.error === null ? ran.data : ran;
+	const answer = threw === null ? returned : Err(threw);
 	// The logger catches a sink that throws, so the record cannot change the answer.
 	runLog.info('action call ended', {
 		app,
@@ -89,20 +89,24 @@ export async function callAction(
 		}
 		const { run, input: schema } = target;
 		if (input instanceof Request) {
-			const body = await readInput(input, schema, options.signal);
-			if (body.error !== null)
-				return ActionError.NotStarted({ message: body.error });
+			const { data: uploaded, error: uploadError } = await readInput(
+				input,
+				schema,
+				options.signal,
+			);
+			if (uploadError !== null)
+				return ActionError.NotStarted({ message: uploadError });
 			if (options.signal?.aborted)
 				return ActionError.NotStarted({ message: 'Upload cancelled' });
-			input = body.data;
+			input = uploaded;
 		}
-		const prepared = prepareInput(target, input);
-		if (prepared.error !== null)
+		const { data: prepared, error: inputError } = prepareInput(target, input);
+		if (inputError !== null)
 			return ActionError.NotStarted({
-				message: prepared.error,
+				message: inputError,
 				next: `epicenter ${app}`,
 			});
-		return returnedAnswer(action, await run(prepared.data, options));
+		return returnedAnswer(action, await run(prepared, options));
 	}
 }
 
