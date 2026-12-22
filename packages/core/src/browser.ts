@@ -86,29 +86,17 @@ type Failure<A> = ReturnedError<A> | NotStarted | Threw | Unreachable;
 /** An action's input argument, which may be left out when every key is optional. */
 export type InputArg<A> = InputArgs<ActionInput<A>>;
 
-type AnswerOf<A> = Promise<Result<ActionOutput<A>, Failure<A>>>;
+type CallArgs<A> = [...InputArg<A>, options?: CallOptions<ActionUpdate<A>>];
+type Answer<A> = Promise<Result<ActionOutput<A>, Failure<A>>>;
 
-/**
- * An action as a page calls it: its input, then options. A page can abandon
- * any call with `signal`; only an action that reports progress takes
- * `onUpdate`. One input and then options is the shape Wellcrafted's `query`
- * and `mutation` call.
- */
-export type ActionCall<A> = (
-	...args: [
-		...InputArg<A>,
-		options?: [ActionUpdate<A>] extends [never]
-			? { signal?: AbortSignal; onUpdate?: never }
-			: CallOptions<ActionUpdate<A>>,
-	]
-) => AnswerOf<A>;
+/** The call a page can use without knowing where the action is mounted. */
+export type ActionCall<A> = (...args: CallArgs<A>) => Answer<A>;
 
-/** A callable with the address used for requests and cache keys. */
-export type ClientAction<
-	A,
-	TApp extends string,
-	TName extends string,
-> = ActionCall<A> & { readonly key: readonly [TApp, TName] };
+/** An action at its address. Every call accepts a signal. Only actions that report progress accept a listener. */
+export type ClientAction<A, App extends string, Name extends string> = {
+	readonly key: readonly [App, Name];
+	(...args: CallArgs<A>): Answer<A>;
+};
 
 /** The apps of the home `H`, by name. */
 export type AppsOf<H> = H extends Epicenter<infer TApps> ? TApps : never;

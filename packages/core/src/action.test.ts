@@ -67,6 +67,11 @@ export function typed() {
 		run: ({ n }) =>
 			n > 0 ? Ok(n) : Err({ name: 'NotPositive' as const, message: 'n <= 0' }),
 	});
+	const options = { signal: AbortSignal.abort(), onUpdate: () => {} };
+	// @ts-expect-error fixed never reports an update, even when the caller also supplies a signal
+	void fixed({ n: 1 }, options);
+	void fixed({ n: 1 }, { signal: options.signal });
+
 	defineEpicenter({
 		actions: { counter: { description: 'Counts', actions: { fixed } } },
 	});

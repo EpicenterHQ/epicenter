@@ -64,7 +64,7 @@ export type Update<U> = (value: U) => void;
 
 /** How a caller listens for updates and signals that it has left. */
 export type CallOptions<U> = {
-	onUpdate?: (value: U) => unknown;
+	onUpdate?: [U] extends [never] ? never : Update<U>;
 	signal?: AbortSignal;
 };
 
@@ -98,19 +98,16 @@ type ConsoleOptions = {
  * `never` for one that only returns.
  */
 // biome-ignore lint/suspicious/noExplicitAny: a bare Action is any action, whatever it takes and reports.
-export type Action<In = any, Out = unknown, U = any> = ((
-	input: In,
-	options?: CallOptions<U>,
-) => Promise<Awaited<Out>>) &
-	ActionOptions & {
-		readonly description: string;
-		/**
-		 * Every field as one JSON Schema object: `required` lists the keys a
-		 * caller must give, `[]` when none is, and other keys are refused.
-		 * Serve checks a call with it, and MCP and the listing show it.
-		 */
-		readonly input: ObjectSchema;
-	};
+export type Action<In = any, Out = unknown, U = any> = ActionOptions & {
+	(input: In, options?: CallOptions<U>): Promise<Awaited<Out>>;
+	readonly description: string;
+	/**
+	 * Every field as one JSON Schema object: `required` lists the keys a
+	 * caller must give, `[]` when none is, and other keys are refused.
+	 * Serve checks a call with it, and MCP and the listing show it.
+	 */
+	readonly input: ObjectSchema;
+};
 
 /** What the action `A` reports while it runs, `never` when it only returns. */
 export type ActionUpdate<A> =
