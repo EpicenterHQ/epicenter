@@ -12,14 +12,13 @@ import {
 	type DownloadProgress,
 } from '@epicenter/transcription/bindings';
 import { Channel } from '@tauri-apps/api/core';
-import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
+import { defineErrors, messageOf } from 'wellcrafted/error';
 import { tryAsync } from 'wellcrafted/result';
 
 const LocalFailure = defineErrors({
 	/** A model command failed. */
 	Failed: ({ cause }: { cause: unknown }) => ({
-		message: extractErrorMessage(cause),
-		cause,
+		message: messageOf(cause),
 	}),
 });
 

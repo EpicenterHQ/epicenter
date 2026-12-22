@@ -50,7 +50,7 @@ import { isIP } from 'node:net';
 import { join } from 'node:path';
 import { pipeline, Readable } from 'node:stream';
 import { createGzip, constants as zlib } from 'node:zlib';
-import { defineErrors, extractErrorMessage } from 'wellcrafted/error';
+import { defineErrors, messageOf } from 'wellcrafted/error';
 import { createLogger } from 'wellcrafted/logger';
 import { Err, trySync } from 'wellcrafted/result';
 import packageJson from '../../package.json' with { type: 'json' };
@@ -90,19 +90,19 @@ const MAX_BODY_BYTES = 2 ** 50;
 /** What serve could not do in the background. Nobody awaits it, so it is logged. */
 const ServeError = defineErrors({
 	DroppedLine: ({ cause }: { cause: unknown }) => ({
-		message: `Dropped an update that is not JSON: ${extractErrorMessage(cause)}`,
+		message: `Dropped an update that is not JSON: ${messageOf(cause)}`,
 	}),
 	Unhandled: ({ cause }: { cause: unknown }) => ({
-		message: `A promise nothing awaited rejected: ${extractErrorMessage(cause)}`,
+		message: `A promise nothing awaited rejected: ${messageOf(cause)}`,
 	}),
 	Uncaught: ({ cause }: { cause: unknown }) => ({
-		message: `An error nothing caught was thrown: ${extractErrorMessage(cause)}`,
+		message: `An error nothing caught was thrown: ${messageOf(cause)}`,
 	}),
 	LeftRunning: ({ pids }: { pids: number[] }) => ({
 		message: `A restart left processes serve started still running: ${pids.join(', ')}`,
 	}),
 	NotReplaced: ({ cause }: { cause: unknown }) => ({
-		message: `serve stopped to restart and could not start again: ${extractErrorMessage(cause)}`,
+		message: `serve stopped to restart and could not start again: ${messageOf(cause)}`,
 	}),
 });
 
@@ -534,7 +534,7 @@ async function homePage(
 		try {
 			return Response.json(await collection.list(), { headers });
 		} catch (cause) {
-			return new Response(extractErrorMessage(cause), { status: 500, headers });
+			return new Response(messageOf(cause), { status: 500, headers });
 		}
 	}
 	if (path !== '' && !/^assets\/[a-zA-Z0-9_.-]+\.(?:js|css|woff2)$/.test(path))
@@ -871,7 +871,7 @@ export async function serveHome(home: Home): Promise<Answer> {
 		try: () => process.chdir(home.folder),
 		catch: (cause) =>
 			ActionError.NotStarted({
-				message: `serve could not move to ${home.folder}: ${extractErrorMessage(cause)}`,
+				message: `serve could not move to ${home.folder}: ${messageOf(cause)}`,
 			}),
 	});
 	if (unmoved !== null) return Err(unmoved);
@@ -880,7 +880,7 @@ export async function serveHome(home: Home): Promise<Answer> {
 		try: () => prepareEpicenter(home.folder),
 		catch: (cause) =>
 			ActionError.NotStarted({
-				message: `serve could not prepare .epicenter/: ${extractErrorMessage(cause)}`,
+				message: `serve could not prepare .epicenter/: ${messageOf(cause)}`,
 			}),
 	});
 	if (unprepared !== null) return Err(unprepared);
@@ -916,7 +916,7 @@ export async function serveHome(home: Home): Promise<Answer> {
 				message:
 					(cause as NodeJS.ErrnoException | undefined)?.code === 'EADDRINUSE'
 						? `Port ${home.port} is in use. If that is not this home's serve, use --port <number> before the command.`
-						: `serve could not listen on ${LOOPBACK}:${home.port}: ${extractErrorMessage(cause)}`,
+						: `serve could not listen on ${LOOPBACK}:${home.port}: ${messageOf(cause)}`,
 			}),
 	});
 	if (unheard !== null) {
@@ -958,8 +958,7 @@ export async function serveHome(home: Home): Promise<Answer> {
 		restarting = true;
 		// Whatever the check does, a refusal leaves the route open to the next request.
 		const problem = await checkProgram(home.folder).catch(
-			(cause: unknown) =>
-				`The check could not run: ${extractErrorMessage(cause)}`,
+			(cause: unknown) => `The check could not run: ${messageOf(cause)}`,
 		);
 		if (problem !== undefined) {
 			restarting = false;

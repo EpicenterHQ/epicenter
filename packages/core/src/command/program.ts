@@ -18,7 +18,7 @@ import {
 import { pathToFileURL } from 'node:url';
 import type { TSchema } from 'typebox';
 import { Compile, type Validator } from 'typebox/compile';
-import { extractErrorMessage } from 'wellcrafted/error';
+import { messageOf } from 'wellcrafted/error';
 import { Err, tryAsync, trySync } from 'wellcrafted/result';
 import type { Action } from '../action.js';
 import type { App, Collection } from '../epicenter.js';
@@ -109,7 +109,7 @@ export async function loadProgram({ folder }: Home): Promise<Program> {
 				.default;
 		},
 		catch: (cause) =>
-			Err(`epicenter.ts did not load: ${fromHome(extractErrorMessage(cause))}`),
+			Err(`epicenter.ts did not load: ${fromHome(messageOf(cause))}`),
 	});
 	if (error !== null) return refused(error);
 	return programOf(loaded, folder);
@@ -196,9 +196,7 @@ export function programOf(exported: unknown, home: string): Program {
 	try {
 		return register(exported, home);
 	} catch (cause) {
-		return refused(
-			`epicenter.ts could not be registered: ${extractErrorMessage(cause)}`,
-		);
+		return refused(`epicenter.ts could not be registered: ${messageOf(cause)}`);
 	}
 }
 
@@ -265,7 +263,7 @@ function register(exported: unknown, home: string): Program {
 						check: Compile(schema as TSchema),
 					});
 				},
-				catch: (cause) => Err(extractErrorMessage(cause)),
+				catch: (cause) => Err(messageOf(cause)),
 			});
 			if (error !== null)
 				problems.push(

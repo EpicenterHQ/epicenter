@@ -15,7 +15,7 @@
  */
 
 import { Value } from 'typebox/value';
-import { extractErrorMessage } from 'wellcrafted/error';
+import { messageOf } from 'wellcrafted/error';
 import { createLogger } from 'wellcrafted/logger';
 import { Err, Ok, tryAsync, trySync } from 'wellcrafted/result';
 import type { CallOptions } from '../action.js';
@@ -52,8 +52,7 @@ export async function callAction(
 	const started = performance.now();
 	const { data: returned, error: threw } = await tryAsync({
 		try: findAndRun,
-		catch: (cause) =>
-			ActionError.Threw({ message: extractErrorMessage(cause) }),
+		catch: (cause) => ActionError.Threw({ message: messageOf(cause) }),
 	});
 	const answer = threw === null ? returned : Err(threw);
 	// The logger catches a sink that throws, so the record cannot change the answer.
@@ -158,7 +157,7 @@ function returnedAnswer(action: string, returned: unknown): Answer {
 			JSON.parse(JSON.stringify({ data: data ?? null, error })) as Answer,
 		catch: (cause) =>
 			ActionError.Threw({
-				message: `The action "${action}" returned what JSON cannot carry: ${extractErrorMessage(cause)}`,
+				message: `The action "${action}" returned what JSON cannot carry: ${messageOf(cause)}`,
 			}),
 	});
 	return notJson === null ? copy : Err(notJson);
