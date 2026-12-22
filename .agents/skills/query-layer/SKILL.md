@@ -1,236 +1,59 @@
 ---
 name: query-layer
-description: 'Compose Result-returning services into TanStack Query with Wellcrafted''s resultQueries and resultMutations. Use when editing createQuery, createMutation, resultQueries, resultMutations, runQuery, runMutation, a QueryClient or MutationCache, cache keys, invalidation, or optimistic updates.'
-metadata:
-  author: epicenter
-  version: '4.2'
+description: "Connect a screen to Result-returning functions with Wellcrafted's `keyed`, `query` and `mutation` over TanStack Query. Use when editing createQuery, createMutation, keyed, query, mutation, runQuery, runMutation, a QueryClient or MutationCache, cache keys, invalidation, or optimistic updates."
 ---
 
 # Query layer
 
-The query layer turns Result-returning services into TanStack Query options
-for UI to observe. Services stay TanStack-free and return Results; the layer
-adds cache identity, observation, and refresh after writes. Everything in it is
-plain TanStack options, so TanStack's own mechanisms do the composing.
-
-Related skills: `svelte` for component-level hook use, `error-handling` for
-presenting a failure.
-
-## What a service is
-
-A service is a group of related functions for one job, usually methods on a
-plain object or a factory result. It is independent of the UI framework: it can
-make requests, write files, and keep state, but it does not import Svelte or
-React, read component state, or decide what the interface shows. Toasts,
-reporting, and TanStack observers stay outside it.
-
-Dependencies are explicit. Capture a stable resource at construction when
-several operations share it; pass per-call inputs to the operation. Expected
-failures return `Result<T, E>`; infallible work stays an ordinary value. Keep
-lower-layer tagged errors as they are and define a local one only for a failure
-the service owns.
-
-When callback order or cache behavior affects correctness, check the
-installed versions of `wellcrafted/query` and `@tanstack/query-core`.
-
-## Compose a service into two maps
-
-In this billing example, several screens share reads and writes. The
-namespace starts each key and the second argument names the operations.
+A screen reaches data through a function that returns a Result and carries a
+cache key. Where the screen uses the function, it says whether to watch it or
+run it:
 
 ```ts
-const billingQueries = resultQueries(['billing'], {
-	overview: billingApi.overview,
-	usage: billingApi.usage,
-	plans: billingApi.plans,
-});
-
-const billingMutations = resultMutations(['billing'], {
-	checkoutPlan: billingApi.checkoutPlan,
-	checkoutTopUp: billingApi.checkoutTopUp,
-});
+const settings = createQuery(() => query(app.settings.read));
+const saved = await runMutation(queryClient, mutation(app.settings.update), change);
 ```
 
-Each key is the namespace, then the method name. A query key also ends with the
-call's arguments, kept together in one list:
+`keyed`, `query`, `mutation`, `runQuery` and `runMutation` come from
+`wellcrafted/query` and are newer than what you remember. Read the comment on
+each export in the installed types before relying on one.
 
-```ts
-billingQueries.usage.key                   // ['billing', 'usage']
-billingQueries.usage(params).queryKey      // ['billing', 'usage', [params]]
-billingMutations.checkoutTopUp.mutationKey // ['billing', 'checkoutTopUp']
-```
+A home's actions arrive keyed: `connect` from `@epicenter/core/browser` names
+each one, so pass it straight to `query` or `mutation`. A home's page takes
+those two from `@epicenter/core/browser` as well, whose `query` caches a
+left-out input as the `{}` it sends. Any other function gets its key once,
+from `keyed(['recordings'], { list, remove })`. Whispering's
+`src/lib/queries.ts` is the worked example.
 
-The list keeps arguments apart from names, so an argument never reads as a
-method or namespace. Use `.key` for defaults that cover every call of a method;
-`.queryKey` is one cached answer, typed for `getQueryData` and `setQueryData`.
-Every entry sends `Err` to TanStack's error path, so success callbacks, such as
-a form reset, run only when the write succeeds.
+## A write goes through the client
 
-- A query takes its method's own arguments. A mutation's method takes no
-  arguments or one input object, and only that input reaches it.
-- Pass functions only: bound methods or closures, with annotated parameters on
-  a new wrapper. A wrapper that fixes a transport option is fine:
-  `session: () => management.getSession({ query: { disableCookieCache: true } })`.
-- Query arguments become the key. Keep them stable and serializable, and
-  normalize before calling the factory when `f()` and `f(undefined)` should
-  share an entry.
+A plain call such as `app.settings.update(change)` returns its Result and
+skips TanStack: no pending state, and nothing on screen refreshes. Run a write
+with `mutation`, through `createMutation` or `runMutation`. `runMutation`
+hands back a Result, which keeps a handler linear; `mutateAsync` rejects
+with an error TypeScript cannot type. Call a function plainly only when
+nothing on screen shows its data.
 
-Hooks take entries directly, with no `.options` hop:
+Whispering's client and a home's page already refresh every read after any
+write, through one `MutationCache` rule, so a write there needs no
+invalidation of its own. Other behavior goes where it applies: spread options
+for one use, as in `{ ...query(app.keys.has, origin), enabled: !!origin }`,
+and set client defaults by key for a function or a group, as in
+`setQueryDefaults(app.needs.list.key, { staleTime: 0 })`. Writes that must
+not overtake each other share a `scope`, set the same way. A function's `key`
+covers every input; `query(fn, input).queryKey` is one entry, typed for
+`getQueryData` and `setQueryData`.
 
-```svelte
-const overview = createQuery(() => billingQueries.overview());
-const topUp = createMutation(() => billingMutations.checkoutTopUp);
-topUp.mutate({ successUrl: window.location.href }, { onSuccess, onError });
-```
-
-### Group a feature's maps by resource
-
-A namespace can have more than one part. When a feature already has distinct
-resource groups, prefer a plain object that mirrors them. Each property names
-its resource, so methods can use short verbs like `set` and `delete`.
-
-```ts
-const folderMutations = {
-	notes: resultMutations(['folder', 'notes'], {
-		set: notes.set,
-		replace: notes.replace,
-		delete: notes.delete,
-	}),
-	settings: resultMutations(['folder', 'settings'], { set: folder.settings.set }),
-	audio: resultMutations(['folder', 'audio'], {
-		delete: folder.deleteAudio,
-		deleteBefore: folder.deleteAudioBefore,
-	}),
-};
-```
-
-`folderMutations.notes.delete` is keyed `['folder', 'notes', 'delete']`. One
-flat map is still fine when its methods read clearly together.
-
-### Make writes take turns
-
-TanStack runs writes in parallel. To run a group one at a time, in the order
-they were made, give the group's key prefix a shared
-[scope](https://tanstack.com/query/latest/docs/framework/react/guides/mutations#mutation-scopes):
-
-```ts
-queryClient.setMutationDefaults(['folder'], { scope: { id: 'folder' } });
-```
-
-Every mutation keyed under `['folder']` now waits for the one before it, and the
-services stay unchanged. The prefix decides who waits, so key a write outside
-it when it must not hold up the others: a slow transcription keyed `['runs']`
-does not delay every save to the folder.
-
-## A home's actions already carry their options
-
-When the service is an Epicenter home's actions, connect through
-`connect` from `@epicenter/core/browser` and use each action's own `query`
-and `mutation` options where the UI uses it, as
-[the core README](../../../packages/core/README.md#a-uis-client) shows. Do
-not list the actions again in `resultQueries` or `resultMutations`. Keep
-`resultMutations` for a write that does more than call one action, such as
-encoding files before choosing between two actions.
+To show a change before it lands, render the pending mutation's `variables`.
+Writing the cache early means restoring a snapshot on failure, which can undo
+a newer edit.
 
 ## Capture the submitted operation
 
-Use a mutation's pending state when it tracks the work the control cares
-about. A row and a keyboard shortcut may need to see the same pending
-operation even after the original control unmounts.
+Read the values a write uses in the handler, before it starts, and pass them
+as its input. If someone presses Send in thread A and opens thread B while
+the draft saves, the reply still belongs to thread A. Passing a live form, or
+a callback that reads the editor later, changes which values the write uses.
 
-Capture submitted values, record identity, and any reviewed version in the
-interaction handler before calling `mutate(input)`, `mutateAsync(input)`, or
-starting an awaited workflow. Let `mutationFn` receive that input. If someone
-presses Send in thread A and opens thread B while the draft saves, the reply
-still belongs to thread A. Capture the thread ID with the text at Send.
-Read event or control values synchronously. Passing a live form or a callback
-that reads the editor later changes which values the operation uses. Closures
-over stable services or identity fixed for the component's lifetime remain useful.
-
-Passing an object to `mutate` passes a reference. Check who can still change
-it, including the receiving API. Capture the submitted fields or detach
-mutable parts when needed. Replacing the draft on each edit can already
-preserve the submission if its nested values also stay unchanged.
-
-## Refresh after writes
-
-When every write can refresh the same reads, one `MutationCache.onSettled`
-callback can cover the client. When the affected reads depend on the
-submitted input or result, the operation already has that information.
-
-A lost response can hide a successful write. Await the refresh when the
-next action needs fresh data.
-
-## Compose by spread
-
-Put behavior where it applies:
-
-| Applies to | Where | Example |
-| --- | --- | --- |
-| One use | Spread into the hook's options | `createQuery(() => ({ ...billingQueries.plans(), select: (p) => p.cards }))` |
-| A method or namespace | Client defaults by key prefix | `queryClient.setQueryDefaults(billingQueries.overview.key, { refetchOnWindowFocus: 'always' })` |
-| A variant several components share | Spread into `mutationOptions` and export it | below |
-
-TanStack infers what a spread adds, including `select`. Matching defaults merge
-in registration order, so register a broad prefix before a narrow one.
-Spreading options and defining the same callback replaces it; preserve the
-existing work, order, and awaited promises when extending one.
-
-Here the server returns the saved user, so the write can update that user's
-cached record directly.
-
-```ts
-export const updateUser = mutationOptions({
-	...userMutations.update,
-	onSuccess: (saved, _input, _rollback, { client }) =>
-		client.setQueryData(userQueries.get(saved.id).queryKey, saved),
-});
-```
-
-Rendering `mutation.variables` while a write is pending can avoid a cache
-rollback. If the cache itself must change optimistically, account for
-in-flight reads and overlapping writes. Restoring an old snapshot on error
-can undo a newer edit.
-
-Put essential per-execution work in mutation options or that call's promise.
-Per-call `mutate` callbacks belong to the latest observed interaction. Read
-[mutation lifecycle](references/mutation-lifecycle.md) when changing callback
-ownership, awaited completion, overlapping submissions, or sensitive inputs.
-
-## Run options imperatively
-
-Outside a hook, or when a handler needs the outcome as a Result, run the same
-options through the client:
-
-```ts
-const { error } = await runMutation(queryClient, accountMutations.deletePasskey, {
-	id: passkey.id,
-});
-if (error) return reportError(error, 'Could not remove this passkey.');
-```
-
-`runMutation` goes through the mutation cache, so devtools and
-`useIsMutating` see the write. `runQuery(client, options)` reads through the
-cache and returns `Result<TData, TError | CancelledError>`; pass
-`staleTime: 'static'` to accept any cached value. Keep sequential workflows
-linear with `mutateAsync` or `runMutation`. Call a service directly when no
-consumer observes its data or operation lifecycle; presenting a final Result
-as a toast alone does not require a mutation.
-
-## Keep errors and choices where they belong
-
-Service errors pass through the query layer unchanged as tagged errors.
-TanStack carries them in `error`, and the component or report boundary decides
-what a person sees. Add a local error only when the adapter discovers a failure
-no lower layer owns. Choosing an implementation from settings or platform
-belongs to the consuming operation, not to a query entry.
-
-## Name handles for what they hold
-
-Name a query handle for its data and a mutation handle for its verb and noun:
-`overview.data`, `topUp.mutate(...)`. When the map's method is a bare verb, the
-handle adds the noun:
-
-```ts
-const deleteNote = createMutation(() => folderMutations.notes.delete);
-```
+Read [mutation lifecycle](references/mutation-lifecycle.md) when work must
+survive an unmount, a reset or a second submission.

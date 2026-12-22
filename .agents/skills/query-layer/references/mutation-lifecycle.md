@@ -2,7 +2,8 @@
 
 Use this reference when completion work must survive overlapping submissions,
 an observer reset or unmount, or when callback ordering or cached input matters.
-[Query-layer](../SKILL.md) owns operation inputs, composition, and invalidation.
+[Query-layer](../SKILL.md) owns what a write takes as input and how reads
+refresh.
 
 ## Callback lifetime and timing
 
@@ -11,10 +12,10 @@ Place completion work according to which executions and lifetime it belongs to:
 - Current-interaction UI reactions can use `mutate(input, { onSuccess,
   onError })`. These callbacks require a subscribed observer and belong to its
   latest call; they may be skipped after unmount, `reset()`, or a newer call.
-- Per-execution work belongs in the operation, its mutation options, or the
-  outcome handler of that call's `mutateAsync` promise. For overlapping
-  submissions, each `mutateAsync(input).then(success, failure)` handles its own
-  outcome, including essential failure recovery.
+- Per-execution work belongs in the function, its mutation options, or after
+  that call's `runMutation`, whose Result arrives whether or not the component
+  is still there. For overlapping submissions, each `await runMutation(...)`
+  handles its own outcome, including essential failure recovery.
 - Required persistence cleanup stays with its owner when a component can
   unmount. Promise continuations and mutation-option callbacks can still run
   after the component goes away; guard mounted UI work where that matters.
@@ -42,8 +43,8 @@ observer is idle.
 
 Two submit events can arrive before the button renders as disabled. When
 the operation must accept only one, check its existing owner synchronously.
-For a keyed mutation, a handler can check
-`queryClient.isMutating({ mutationKey, exact: true })` before dispatch if
+A handler can check
+`queryClient.isMutating({ mutationKey: fn.key, exact: true })` before dispatch if
 every pending execution with that key should block this one. Scope the check
 to the record when distinct records can proceed independently.
 
@@ -54,4 +55,6 @@ entries are removed. Completing, submitting again, or calling `reset()` does
 not erase earlier entries. Cache-wide callbacks, devtools, and persisters can
 inspect this state. Establish stricter sensitive-value retention requirements
 at the app, query, or service boundary, without replacing value snapshots with
-live DOM references or promising secret erasure from a form reset.
+live DOM references or promising secret erasure from a form reset. Whispering
+sets `gcTime: 0` on the writes that take an API key, so the typed key goes
+once nothing observes the write.
