@@ -3,7 +3,7 @@
 	// A type exported beside the function that takes or returns it names part of
 	// that function's contract, so a caller can spell it.
 	"ignoreExportsUsedInFile": { "interface": true, "type": true },
-	// scripts/cf-audit.ts runs under `infisical run`; see the cf:audit:remote script.
+	// scripts/cf-audit.ts runs under `infisical run`; see the audit:cloudflare:remote script.
 	"ignoreBinaries": ["infisical"],
 	"workspaces": {
 		".": {

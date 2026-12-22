@@ -28,8 +28,8 @@ responds. The repository no longer publishes it.
 
 Cloudflare stores and runs these redirects. Change them in the dashboard.
 The former repository apply command has been retired; [domain operations](../../../scripts/cf-audit.ts)
-documents the shared security baseline and read-only `bun run cf:audit:remote`
-command. The audit does not check or provision redirect rules.
+documents the shared security baseline and read-only
+`bun run audit:cloudflare:remote` command. The audit does not check or provision redirect rules.
 
 In Cloudflare, configure redirects on the zone that receives the old traffic, not on the destination zone.
 
