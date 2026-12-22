@@ -20,10 +20,7 @@ export function revealRecording(item: Listed) {
 }
 
 /** Report a failed request. A recording's own outcome stays on its row. */
-export function toastOnError(
-	error: { message: string } | null,
-	title: string,
-) {
+export function toastOnError(error: { message: string } | null, title: string) {
 	if (error !== null) toast.error(title, { description: error.message });
 }
 
