@@ -8,7 +8,7 @@ const sources = import.meta.glob<string>('./home/apps/*/index.ts.txt', {
 	import: 'default',
 	eager: true,
 });
-const epicenter = epicenterSource.trimEnd().split('\n');
+const epicenter = epicenterSource.trimEnd().split(/\r?\n/);
 
 type Line = { n: number | null; text: string };
 
@@ -47,9 +47,15 @@ function excerpt(app: AppName) {
 	const start = epicenter.findIndex((l) =>
 		l.startsWith(`  ${APPS[app].key}: {`),
 	);
+	if (start < 0)
+		throw new Error(`Missing ${APPS[app].key} block in epicenter.ts`);
 	let end = start;
-	if (!epicenter[start]?.trimEnd().endsWith('},'))
-		while (epicenter[++end] !== '  },');
+	if (!epicenter[start]?.trimEnd().endsWith('},')) {
+		while (++end < epicenter.length && epicenter[end] !== '  },');
+		if (end >= epicenter.length) {
+			throw new Error(`Unterminated ${APPS[app].key} block in epicenter.ts`);
+		}
+	}
 	for (let i = start; i <= end; i++) picked.push(i);
 	picked.sort((a, b) => a - b);
 	const lines: Line[] = [];
@@ -64,7 +70,7 @@ function excerpt(app: AppName) {
 function read(app: AppName) {
 	const index = (sources[`./home/apps/${app}/index.ts.txt`] ?? '')
 		.trimEnd()
-		.split('\n');
+		.split(/\r?\n/);
 	const added = excerpt(app);
 	return {
 		/** Lines in apps/<app>/index.ts. */

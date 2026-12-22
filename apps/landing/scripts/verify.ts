@@ -27,9 +27,20 @@ async function verify() {
 			(await read(`${root}sitemap.xml`)).includes(`<loc>${root}</loc>`),
 			root,
 		);
-		const css = html.match(/href="(\/_astro\/[^"]+\.css)"/)?.[1];
-		assert(css, `Missing stylesheet at ${root}`);
-		assert((await read(new URL(css, root).href)).length > 0, css);
+		const stylesheets = [
+			...html.matchAll(/href="(\/_app\/immutable\/[^"]+\.css)"/g),
+		].map((m) => m[1]!);
+		assert(stylesheets.length > 0, `Missing stylesheet at ${root}`);
+		for (const css of stylesheets) {
+			assert((await read(new URL(css, root).href)).length > 0, css);
+		}
+		const scripts = [
+			...html.matchAll(/src="(\/_app\/immutable\/[^"]+\.js)"/g),
+		].map((m) => m[1]!);
+		assert(scripts.length > 0, `Missing script at ${root}`);
+		for (const js of scripts) {
+			assert((await read(new URL(js, root).href)).length > 0, js);
+		}
 	}
 	const redirect = await fetch('https://epicenter.md/whispering/?from=smoke', {
 		redirect: 'manual',

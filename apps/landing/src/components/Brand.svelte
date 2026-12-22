@@ -1,11 +1,10 @@
----
-type Props = { size: number; developer: boolean };
-const { size, developer } = Astro.props;
----
+<script lang="ts">
+	let { size, developer }: { size: number; developer: boolean } = $props();
+</script>
 
 <a href="https://epicenter.so/" class="brand">
-	<img src="/favicon.svg" width={size} height={size} alt="">
-	Epicenter{developer && <span>.md</span>}
+	<img src="/favicon.svg" width={size} height={size} alt="" />
+	Epicenter{#if developer}<span>.md</span>{/if}
 </a>
 
 <style>

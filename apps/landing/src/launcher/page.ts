@@ -107,7 +107,7 @@ function start(win: HTMLElement) {
 		show();
 	}
 
-	document.addEventListener('click', async (event) => {
+	document.addEventListener('click', (event) => {
 		const t = (event.target as Element).closest<HTMLElement>(
 			'[data-open], button[data-face], [data-see], [data-do], [data-copy]',
 		);
@@ -132,16 +132,23 @@ function start(win: HTMLElement) {
 		} else if (t.dataset.copy) {
 			const label = t.querySelector('[data-copied]');
 			if (!label) return;
-			try {
-				await navigator.clipboard.writeText(t.dataset.copy);
-				label.textContent = 'Copied';
-			} catch {
-				// The clipboard is blocked: the command is still there to select.
-				label.textContent = 'Select it';
-			}
-			setTimeout(() => {
-				label.textContent = 'Copy';
-			}, 1600);
+			const text = t.dataset.copy;
+			void navigator.clipboard
+				.writeText(text)
+				.then(
+					() => {
+						label.textContent = 'Copied';
+					},
+					() => {
+						// The clipboard is blocked: the command is still there to select.
+						label.textContent = 'Select it';
+					},
+				)
+				.finally(() => {
+					setTimeout(() => {
+						label.textContent = 'Copy';
+					}, 1600);
+				});
 		}
 	});
 	document.addEventListener('submit', (event) => {

@@ -41,7 +41,7 @@ function update() {
 }
 for (const name of ['scroll', 'resize', 'pageshow'])
 	addEventListener(name, update, { passive: true });
-document.fonts.ready.then(update);
+void document.fonts.ready.then(update);
 reduced.onchange = update;
 paint();
 
@@ -130,13 +130,13 @@ function sound(on: boolean) {
 	if (label) label.textContent = on ? 'on' : 'off';
 	if (!ctx) return;
 	if (on) {
-		ctx.resume();
+		void ctx.resume();
 		bellTimer = window.setTimeout(bell, 3600);
 	}
 	const time = ctx.currentTime;
 	master.gain.cancelScheduledValues(time);
 	master.gain.setTargetAtTime(on ? 0.82 : 0, time, on ? 0.6 : 0.045);
-	if (!on) suspend = window.setTimeout(() => ctx.suspend(), 320);
+	if (!on) suspend = window.setTimeout(() => void ctx.suspend(), 320);
 }
 audio.onclick = () => sound(!enabled);
 document.addEventListener('visibilitychange', () => {

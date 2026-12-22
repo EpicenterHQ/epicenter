@@ -1,6 +1,6 @@
 # Epicenter website
 
-This Astro app builds [Epicenter](https://epicenter.so/) at `/` and the
+This SvelteKit app builds [Epicenter](https://epicenter.so/) at `/` and the
 [developer site](https://epicenter.md/) at `/developers/`. Both paths work
 on localhost and PR previews.
 From the repository root, run `bun install` and `bun dev:landing` to work on it,
@@ -20,13 +20,13 @@ prepares it for review. A missing `/whispering/latest.json` returns a
 non-cacheable 204 so installed clients can check before the first release
 or after a withdrawal. Other errors reach the client.
 
-**Astro owns the build.** CI uses `bun run upload` on a clean runner
+**SvelteKit owns the build.** CI uses `bun run upload` on a clean runner
 with the checked `dist/` artifact and the same revision of the Worker.
 Wrangler's top-level target owns the two custom domains. Its preview
 environment has no routes. A Wrangler build hook would rebuild the
 artifact with credentials in scope.
 
-**One Worker serves both domains.** Astro builds the two documents once.
+**One Worker serves both domains.** SvelteKit prerenders the two documents once.
 `worker.js` maps the root, robots file and sitemap on epicenter.md to
 `/developers/` and sends Whispering links back to epicenter.so. Both domains
 use the same version of the static assets. Keeping them on one Worker makes
@@ -37,7 +37,7 @@ for www.epicenter.md must match only www. An apex redirect runs before the
 Worker and hides the developer site.
 
 **Only fingerprinted assets get a year of immutable browser caching.**
-`public/_headers` applies that policy to `/_astro/*` through Workers static
+`public/_headers` applies that policy to `/_app/immutable/*` through Workers static
 assets. HTML keeps Cloudflare's default revalidation so a returning visitor
 gets the current page. Caching every path for a year would keep old HTML and
 unversioned public files after a deploy.
@@ -70,7 +70,7 @@ five apps and their `epicenter.ts` as they ran against `@epicenter/core` 0.3.0,
 and the line counts under each icon are counted from those files at build time.
 They are stored as `.txt`, so the formatter cannot change a count the page
 states and the typecheck does not need the package. The terminal and agent
-output in `developers.astro` is copied from that same run. Change the sources, run
+output in `src/routes/developers/+page.svelte` is copied from that same run. Change the sources, run
 them, and paste the new output together.
 
 **Each homepage has its own 1200×630 preview.** Capture the street and
@@ -89,7 +89,7 @@ the white one. The tile keeps both discs visible on a light page.
 Its outline follows the fourth-power curve `x⁴ + y⁴ = 1` with 16 cubic
 segments. The 24px mark uses the same path scaled to its box.
 
-**The developer page always opens dark.** Astro writes the initial theme
+**The developer page always opens dark.** `src/hooks.server.ts` writes the initial theme
 into the HTML. The switch applies for this visit so an old preference cannot
 override the opening. The street uses its own dusk palette.
 
