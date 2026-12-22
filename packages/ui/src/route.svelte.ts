@@ -9,6 +9,7 @@
  */
 
 import { flushSync } from 'svelte';
+import { createSubscriber } from 'svelte/reactivity';
 
 import { activate, type Command } from './commands.js';
 import { defaultKeyboard } from './keyboard.js';
@@ -22,36 +23,51 @@ import {
 	parseHashSegments,
 } from './route.js';
 
-let hash = $state(location.hash);
+let lastHash = typeof location === 'undefined' ? '' : location.hash;
+let notifyHash: (() => void) | undefined;
 
 function syncHash() {
-	if (hash === location.hash) return;
+	if (typeof location === 'undefined' || lastHash === location.hash) return;
 	defaultKeyboard.cancelChord();
-	hash = location.hash;
+	lastHash = location.hash;
+	notifyHash?.();
 }
 
-window.addEventListener('hashchange', syncHash);
-window.addEventListener('popstate', syncHash);
-window.addEventListener('click', (event) => {
-	if (event.defaultPrevented || !isPlainClick(event)) return;
-	const link = (event.target as Element | null)?.closest?.('a[href^="#"]');
-	if (!link || link.getAttribute('target')) return;
-	event.preventDefault();
-	route.go(normalizeHashHref(link.getAttribute('href') ?? '#/'));
+const subscribeHash = createSubscriber((update) => {
+	if (typeof window === 'undefined') return;
+	notifyHash = update;
+	window.addEventListener('hashchange', syncHash);
+	window.addEventListener('popstate', syncHash);
+	return () => {
+		window.removeEventListener('hashchange', syncHash);
+		window.removeEventListener('popstate', syncHash);
+		if (notifyHash === update) notifyHash = undefined;
+	};
 });
+
+if (typeof window !== 'undefined') {
+	window.addEventListener('click', (event) => {
+		if (event.defaultPrevented || !isPlainClick(event)) return;
+		const link = (event.target as Element | null)?.closest?.('a[href^="#"]');
+		if (!link || link.getAttribute('target')) return;
+		event.preventDefault();
+		route.go(normalizeHashHref(link.getAttribute('href') ?? '#/'));
+	});
+}
 
 export const route = {
 	/** The raw address hash, such as `'#/'` or `'#/?view=inbox'`, reactive to every route change. */
 	get hash() {
-		return hash;
+		subscribeHash();
+		return typeof location === 'undefined' ? '' : location.hash;
 	},
 	/** The query parameters after `?` in the hash, such as `route.params.get('view')`. */
 	get params() {
-		return parseHashParams(hash);
+		return parseHashParams(this.hash);
 	},
 	/** The decoded path segments the hash names, such as `['t', '2026-…']`, or `[]` for the list. */
 	get segments() {
-		return parseHashSegments(hash);
+		return parseHashSegments(this.hash);
 	},
 	/** The path the hash names, such as `t/2026-…`, or `''` for the list. */
 	get path() {

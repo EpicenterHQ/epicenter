@@ -11,18 +11,13 @@
 	import { AlertDialog } from 'bits-ui';
 
 	import Button from './Button.svelte';
-	import { type Confirmation, confirmation } from './confirm.svelte.js';
+	import { confirmation } from './confirm.svelte.js';
 	import { createKeyboardOverlay } from './keyboard.svelte.js';
 
 	let yes = $state<HTMLElement | null>(null);
-	// The last question stays drawn while the dialog fades out after it is answered.
-	let shown = $state.raw<Confirmation>();
 
 	createKeyboardOverlay(() => confirmation.current !== undefined);
 	$effect(() => confirmation.mount());
-	$effect(() => {
-		if (confirmation.current) shown = confirmation.current;
-	});
 </script>
 
 <AlertDialog.Root
@@ -48,13 +43,13 @@
 			<div class="grid gap-1.5 text-center sm:text-left">
 				<AlertDialog.Title
 					data-slot="alert-dialog-title"
-					class="text-lg font-medium">{shown?.title}</AlertDialog.Title
+					class="text-lg font-medium">{confirmation.shown?.title}</AlertDialog.Title
 				>
-				{#if shown?.description}
+				{#if confirmation.shown?.description}
 					<AlertDialog.Description
 						data-slot="alert-dialog-description"
 						class="text-muted-foreground text-sm text-balance md:text-pretty"
-						>{shown.description}</AlertDialog.Description
+						>{confirmation.shown.description}</AlertDialog.Description
 					>
 				{/if}
 			</div>
@@ -78,7 +73,7 @@
 							variant="destructive"
 							onclick={() => confirmation.current?.answer(true)}
 						>
-							{shown?.confirm}
+							{confirmation.shown?.confirm}
 						</Button>
 					{/snippet}
 				</AlertDialog.Action>

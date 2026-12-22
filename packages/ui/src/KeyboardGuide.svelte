@@ -1,6 +1,7 @@
 <!-- A passive hint. The next key still belongs to the control that armed the sequence. -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { createSubscriber } from 'svelte/reactivity';
 
 	import { defaultKeyboard } from './keyboard.js';
 
@@ -12,12 +13,13 @@
 		message?: string;
 	} = $props();
 
-	let prefix = $state<string | null>(null);
-	$effect(() =>
-		defaultKeyboard.subscribeChord((key) => {
-			prefix = key;
-		}),
+	const subscribeChord = createSubscriber((update) =>
+		defaultKeyboard.subscribeChord(() => update()),
 	);
+	const prefix = $derived.by(() => {
+		subscribeChord();
+		return defaultKeyboard.pendingChord();
+	});
 </script>
 
 {#if prefix || message}
