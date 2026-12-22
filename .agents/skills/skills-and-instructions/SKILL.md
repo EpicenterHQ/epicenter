@@ -14,3 +14,5 @@ Lay out the sections and what each one does, so the user can see the skill befor
 Show the prose as it will read, a section at a time, and let the user lock each one. A short skill can come all at once. Keep the words the user chose.
 
 Ask before changing a skill. To rewrite one, use [rethink](../rethink/SKILL.md): draft it from empty as `<name>-new.md` beside the old `SKILL.md`, treat the old one as evidence, and swap it into place and commit once every section is locked. If the user would miss a passage the new skill no longer needs, offer to keep it as a page of their own writing. When skills overlap or conflict, read [composition diagnostics](references/composition-audit.md).
+
+Before adding to `AGENTS.md`, check that it is true on every task and that the code or a skill's description doesn't already say it.
