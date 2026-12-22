@@ -59,7 +59,7 @@ actually do, especially whether it would launch work or change files.
 | --- | --- |
 | Something feels off about this inbox. Help me put it into words. | Use dialectic to clarify intent. |
 | From scratch, would we even keep this queue? | Rethink the product promise. |
-| Simplify the queue while keeping every behavior. | Use code-collapse within the existing promise. |
+| Simplify the queue. | Rethink it, and propose before rebuilding. |
 | Do one final sweep of what you implemented. | Review your own cumulative changes with post-implementation-review. |
 | Get a second opinion on the architecture. | Use independent-review for independent judgment. |
 | Ask Fable to challenge the design from first principles. | Combine rethink, independent-review and delegate. Send one brief to Fable. |

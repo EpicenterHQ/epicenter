@@ -7,7 +7,7 @@
  * `--explain` flag cannot drift them.
  *
  * The single-owner tests deliberately check current descriptions. A change
- * to the owner of "asymmetric wins" or "simplification" should trigger review.
+ * to the owner of "clean slate" or "Marie Kondo method" should trigger review.
  * The lexical pass tests cover multiple claimants with injected descriptions.
  */
 
@@ -51,25 +51,25 @@ test('a phrase no description mentions exits 1 with no owner', () => {
 });
 
 test('a single owner exits 0 in the documented line format', () => {
-	const { code, out } = run('asymmetric wins');
+	const { code, out } = run('clean slate');
 
 	expect(code).toBe(0);
-	expect(out).toBe('asymmetric wins -> rethink/SKILL.md\n');
+	expect(out).toBe('clean slate -> rethink/SKILL.md\n');
 });
 
 test('--explain annotates without changing the line prefix or exit code', () => {
-	const plain = run('asymmetric wins');
-	const explained = run('--explain', 'asymmetric wins');
+	const plain = run('clean slate');
+	const explained = run('--explain', 'clean slate');
 
 	expect(explained.code).toBe(plain.code);
-	expect(explained.out).toBe('asymmetric wins -> rethink/SKILL.md [claims]\n');
+	expect(explained.out).toBe('clean slate -> rethink/SKILL.md [claims]\n');
 });
 
 test('a single claimant with no collision exits 0', () => {
-	const { code, out } = run('--explain', 'simplification');
+	const { code, out } = run('--explain', 'Marie Kondo method');
 
 	expect(code).toBe(0);
-	expect(out).toContain('code-collapse/SKILL.md [claims]');
+	expect(out).toContain('rethink/SKILL.md [claims]');
 });
 
 test('a phrase every mention routes away is reported as unowned', () => {
@@ -95,7 +95,7 @@ test('an always-on claimant is reported without changing stdout or the exit code
 });
 
 test('a phrase no always-on file mentions reports no always-on claimant', () => {
-	const { err } = run('asymmetric wins');
+	const { err } = run('clean slate');
 
 	expect(err).not.toContain('AGENTS.md');
 });

@@ -36,7 +36,7 @@ Specs should:
 
 A good spec is a launching pad, not a script to follow.
 
-**Before outlining sections, apply the [one-sentence test](../code-collapse/SKILL.md#say-it-in-one-sentence).** If you can't name what this spec is about in one concrete sentence, the design is not coherent yet. That is the finding, and the spec is not ready.
+**Before outlining sections, apply the one-sentence test.** If you can't name what this spec is about in one concrete sentence, the design is not coherent yet. That is the finding, and the spec is not ready.
 
 ---
 
@@ -345,9 +345,8 @@ Break into phases. Use checkboxes for tracking. Phase 1 should be detailed; late
 
 If the spec replaces an old code path, plan how consumers switch to the new path,
 what proves the replacement works, and how recovery remains possible before
-retirement. Use [rethink's clean-break reference](../rethink/references/clean-breaks.md)
-for separable and inseparable replacements. Let dependencies determine the
-phases rather than imposing a fixed wave count.
+retirement. Let dependencies determine the phases rather than imposing a
+fixed wave count.
 
 ### Edge Cases
 

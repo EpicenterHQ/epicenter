@@ -34,10 +34,9 @@ the sidebar and Cancel discards the draft.
 Fix concrete correctness problems within the authorized task. For a review-only
 request, return findings and proposed repairs.
 
-When the review identifies a concrete simplification, use
-[code-collapse](../code-collapse/SKILL.md) to evaluate it and, when authorized,
-carry it through. Start with the candidate, its affected callers, and the
-behavior it must preserve. Then continue this review on the combined result.
+When the review identifies a concrete simplification, carry it through the
+affected callers when authorized, then continue this review on the combined
+result.
 
 Use [rethink](../rethink/SKILL.md) when the review reopens an ownership,
 lifecycle, API, or package-boundary decision. Bring choices that would change

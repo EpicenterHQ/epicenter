@@ -44,4 +44,6 @@ either `writing-new` beside `writing` or `apps/whispering-old` moved aside so
 the new one can take the name, and build it from empty. Keep the old one open
 as evidence while you work. When the new one does what it's for, check the old
 one for anything worth keeping that never came back. Then delete it and give
-the new one its name.
+the new one its name. Sweep for anything still pointing at the old one. Stale
+imports, exports and comments still compile, and they mislead the next reader.
+Don't keep compatibility with anything that never shipped.

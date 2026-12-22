@@ -126,5 +126,4 @@ Keep procedures in skills; keep `AGENTS.md` to routing.
 | designing or redesigning an API that reads values (prefer explicit read methods over getters) | `typescript`, and `svelte` for Svelte |
 | editing `AGENTS.md`, `CLAUDE.md`, or a skill | `skills-and-instructions` |
 | substantial implemented changes, or changes with caller or contract consequences, including refactors, public API changes, and clean breaks | `post-implementation-review`, before final handoff or staging |
-| continuous indirection-reduction work | `code-collapse` directly |
 | during review: an unresolved ownership, lifecycle, API, package-boundary, clean-break, or compatibility-refusal question, or whether refusing a small promise (an asymmetric win) removes disproportionate complexity | borrow `rethink`'s reasoning |
