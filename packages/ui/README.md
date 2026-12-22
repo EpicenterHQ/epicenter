@@ -235,7 +235,9 @@ give an icon both a tooltip and a popover.
 
   **Looks different from stock**
 
-  - Single-choice ToggleGroup and grouped Tabs share a recessed track.
+  - Single-choice ToggleGroup, grouped Tabs and Nav share a flat track.
+    Match the selection corners to ordinary buttons and add the 4px
+    padding to the outer radius. Raised actions keep their pill shape.
     Use 40px height and 8px on each side of the label. Wider padding takes
     24px from an adjacent search field for just two labels.
     The active segment takes its hue from `--primary-bright` with
@@ -251,17 +253,17 @@ give an icon both a tooltip and a popover.
   - Select options have a 40px minimum so adjacent choices are easier to tap.
   - Only `raised` adds 4px of travel. A flat `shape="pill"` button can sit
     alongside rounded fields without suggesting the same priority.
-  - Give text fields a fill and a 1px inner shadow at the top. Keep the
-    top edge at 3:1 or better against both surfaces so an empty field stays
-    visible without a full rim. Keep the rim for focus, errors, increased
-    contrast and small checkboxes that have no text inside.
+  - Input, Textarea and closed Select triggers share a flat fill. Keep
+    the border space for focus, errors and increased contrast. Small
+    checkboxes keep a visible rim. Reserve depth for raised actions such
+    as Stop & send, where the button moves when pressed.
   - Use `variant="inset"` on Input and Textarea together in a focused form.
     Single lines have round ends. Multiline text needs straight sides.
   - Use Checkbox's `variant="completion"` for a task that moves when checked.
     Keep selection boxes square. A roomy List (`density="roomy"`) gives
     the row and its completion control a 48px target. Menu and table rows
     keep their compact measurements.
-  - Tabs keep one panel per trigger. Choose the default inset treatment
+  - Tabs keep one panel per trigger. Choose the default filled treatment
     for a contained group or `Tabs.List variant="line"` above a document.
     A single-choice ToggleGroup changes one view, and Nav links go to URLs.
   - Select uses opaque `bg-popover`. Chromium at 2× left page text readable
@@ -324,14 +326,17 @@ give an icon both a tooltip and a popover.
   `app-name` in both themes.
 
 - **Pages are open by default.** Use `.ui-card` for independent groups with their own padding.
-  Reply keeps its muted fill on both surfaces.
+  Reply keeps its flat muted fill on both surfaces. It groups an editor and
+  tools inside a Bar that already draws a divider. A second inset repeats
+  that line. Show the boundary on focus or when contrast settings need it.
 
 - **Keep screens spacious and calm.** At a 16px root, ordinary and grouped rows start at
   40px. Radio labels, Select options and choice targets also get 40px. Only menu rows
   (including sidebar navigation) and dense table rows use a 36px minimum. Wrapped text,
   descriptions and larger content can grow. Keep this one system in the kit.
   Buttons, ordinary text fields, Select triggers and outlined groups keep 36px faces.
-  Search and round inputs match the 40px recessed groups.
+  Search and round inputs match the 40px groups. Use `size="lg"`
+  on a Select trigger or SimpleSelect paired with Search to match its height.
   Align the radio with the first line even when a description follows. Align header
   icons by their button geometry.
 
@@ -363,7 +368,9 @@ give an icon both a tooltip and a popover.
 
 ### Screens and navigation
 
-- **Use links for destinations and ToggleGroup for a choice within a page.** Derive Nav's
+- **Use links for destinations and ToggleGroup for a choice within a page.**
+  Nav shares the soft selection fill with ToggleGroup so the current page
+  stays visible without competing with primary actions. Derive Nav's
   current destination from the route, even when its link remembers a deeper page. Keep native
   link behaviour. A Nav link can supply a native `onclick` for a screen
   that moves focus after navigation. Check `isPlainClick(event)` before

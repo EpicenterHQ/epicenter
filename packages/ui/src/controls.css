@@ -1293,46 +1293,6 @@
 		}
 	}
 
-	/* Page links keep their native navigation and a persistent current-page mark. */
-	.destinations {
-		border-bottom: 1px solid var(--border);
-	}
-	.destinations a {
-		position: relative;
-		min-height: 2.75rem;
-		color: var(--muted-foreground);
-		font-weight: 450;
-	}
-	@media (hover: hover) {
-		.destinations a:hover {
-			color: var(--foreground);
-		}
-	}
-	.destinations a[aria-current] {
-		color: var(--foreground);
-		font-weight: 650;
-	}
-	.destinations a[aria-current]::after {
-		content: "";
-		position: absolute;
-		inset-inline: 0;
-		bottom: 0;
-		border-bottom: 3px solid var(--primary);
-	}
-	.destinations a:focus-visible {
-		outline: 2px solid var(--ring);
-		outline-offset: -2px;
-	}
-	@media (forced-colors: active) {
-		.destinations a[aria-current]::after {
-			border-color: Highlight;
-		}
-	}
-	.head:has(.head-under > .destinations:last-child) {
-		border-bottom: 0;
-		padding-bottom: 0;
-	}
-
 	.inline-field {
 		display: flex;
 		align-items: center;
@@ -1570,6 +1530,7 @@
 	line-height: 1.5;
 	padding-inline: 0.875rem;
 }
+[data-slot="select-trigger"][data-size="lg"],
 [data-slot="input"][type="search"],
 [data-slot="input"][data-variant="inset"] {
 	height: 2.5rem;
@@ -1590,12 +1551,18 @@
 
 @media (forced-colors: none) {
 	/* Leave the border in the layout so focus and errors never move the text. */
-	:is([data-slot="input"]:not([type="file"]), [data-slot="textarea"]) {
-		background-color: light-dark(
+	:is(
+		[data-slot="input"]:not([type="file"]),
+		[data-slot="textarea"],
+		[data-slot="select-trigger"]
+	) {
+		--field-fill: light-dark(
 			color-mix(in oklab, var(--foreground) 6.3%, var(--background)),
 			color-mix(in oklab, var(--foreground) 15.7%, var(--background))
 		);
-		&::placeholder {
+		background-color: var(--field-fill);
+		&::placeholder,
+		&[data-slot="select-trigger"][data-placeholder] {
 			color: light-dark(
 				color-mix(in oklab, var(--foreground) 57%, var(--background)),
 				color-mix(in oklab, var(--foreground) 70%, var(--background))
@@ -1603,8 +1570,16 @@
 		}
 		&:where(:not([aria-invalid="true"], :focus-visible)) {
 			border-color: transparent;
-			box-shadow: inset 0 1px
-				color-mix(in oklab, var(--foreground) 52%, var(--background));
+			box-shadow: none;
+		}
+	}
+	@media (hover: hover) {
+		[data-slot="select-trigger"]:enabled:hover {
+			background-color: color-mix(
+				in oklab,
+				var(--foreground) 2%,
+				var(--field-fill)
+			);
 		}
 	}
 	[data-slot="checkbox"][data-variant="completion"][aria-checked="false"] {
@@ -1618,9 +1593,7 @@
 				var(--foreground) 53%,
 				var(--background)
 			);
-			box-shadow:
-				inset 0 1px 1px light-dark(#0002, #0008),
-				inset 0 2px light-dark(#ddd, #373737);
+			box-shadow: none;
 			&:where(:hover:not(:disabled)) {
 				border-color: var(--ring);
 			}
@@ -1632,6 +1605,14 @@
 			oklch(from var(--primary-bright, var(--foreground)) 0.71 min(c, 0.16) h)
 		);
 		--primary-foreground: var(--background);
+	}
+}
+
+/* When the fill disappears, mark the box without moving its tools or replacing focus. */
+@media (forced-colors: active), (prefers-contrast: more) {
+	.reply-box:not(:has(.reply-input:focus)) {
+		outline: 1px solid currentColor;
+		outline-offset: -1px;
 	}
 }
 
@@ -1701,23 +1682,17 @@
 .inset-group {
 	--group-accent: var(--primary-bright, var(--primary));
 	padding: 4px;
-	border-radius: 9999px;
+	border-radius: calc(var(--radius) + 2px);
 	background-color: color-mix(
 		in oklab,
 		var(--foreground) 7%,
 		var(--background)
 	);
-	box-shadow: inset 0 2px
-		color-mix(in oklab, var(--foreground) 27%, var(--background));
 
-	&[data-orientation="vertical"] {
-		border-radius: 1rem;
-	}
-
-	> :is([data-slot="tabs-trigger"], [data-slot="toggle-group-item"]) {
+	> :is(a, [data-slot="tabs-trigger"], [data-slot="toggle-group-item"]) {
 		height: calc(var(--toggle-height, 2.5rem) - 8px);
 		border: 0;
-		border-radius: 9999px;
+		border-radius: calc(var(--radius) - 2px);
 		font-weight: 600;
 		/* Change the fill and its text together, including during a mode switch. */
 		transition: none;
@@ -1726,7 +1701,7 @@
 		&:hover:not(:disabled) {
 			color: var(--foreground);
 		}
-		&:is([data-state="on"], [data-state="active"]) {
+		&:is([aria-current="page"], [data-state="on"], [data-state="active"]) {
 			background-color: light-dark(
 				oklch(from var(--group-accent) 86% min(c, 0.085) h),
 				oklch(from var(--group-accent) 46% min(c, 0.095) h)
@@ -1743,7 +1718,7 @@
 		&:focus-visible {
 			outline: 2px solid var(--ring);
 			outline-offset: -2px;
-			&:is([data-state="on"], [data-state="active"]) {
+			&:is([aria-current="page"], [data-state="on"], [data-state="active"]) {
 				outline-offset: 1px;
 				@media (forced-colors: active) {
 					outline-style: double;
