@@ -52,11 +52,15 @@ export const isList = (value: unknown): value is CloudRecord[] =>
 	Array.isArray(value) && value.every(isRecord);
 
 /** @internal */
-export const isState = (value: unknown): value is { state: string } =>
+export const isChange = (
+	value: unknown,
+): value is { stateVector: string; update: string } =>
 	!!value &&
 	typeof value === 'object' &&
-	'state' in value &&
-	typeof value.state === 'string';
+	'stateVector' in value &&
+	typeof value.stateVector === 'string' &&
+	'update' in value &&
+	typeof value.update === 'string';
 
 /** @internal */
 export function requests(

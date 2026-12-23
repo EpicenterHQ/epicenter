@@ -4,8 +4,10 @@ import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
 import { Err, Ok } from 'wellcrafted/result';
 
-import { connectedValues, documentValues, studioValues } from './document';
-import { follow, local, pull, sync } from './index';
+import { cloudCapacity, insertBatch, documentValues } from './document';
+import { follow } from './sync';
+import { handles } from './cloud-client';
+import { local, pull, sync } from './index';
 
 function replica() {
 	const doc = new Y.Doc();
@@ -62,34 +64,67 @@ test('a failed push can be retried after the peer committed it', async () => {
 });
 
 test('Studio uses incremental sync with Cloud batch checks on the same replica', async () => {
-	const studio = studioValues({ doc: new Y.Doc(), storageFailed: false });
+	const studio = documentValues({ doc: new Y.Doc(), storageFailed: false });
 	const peer = replica();
-	await studio.insert([['key', value]]);
+	await insertBatch(studio, [['key', value]]);
 	await sync(studio, peer.exchange);
 	expect(peer.values.entries()).toEqual([['key', value]]);
-	expect(studio.capacity().bytes).toBeGreaterThan(0);
+	expect(cloudCapacity(studio).bytes).toBeGreaterThan(0);
 	await expect(
-		studio.insert([['large', { fields: {}, body: 'x'.repeat(524288) }]]),
+		insertBatch(studio, [['large', { fields: {}, body: 'x'.repeat(524288) }]]),
 	).rejects.toThrow('512 KiB');
 	expect(studio.get('large')).toBeUndefined();
 });
 
-test('account handles cannot be redirected even by a JavaScript caller', async () => {
-	const account = connectedValues(
-		{ doc: new Y.Doc(), storageFailed: false },
-		async () => '',
-	);
+test('a remote reference is inert and reopens only its own replica', async () => {
+	let requests = 0;
+	const cloud = (path: string) =>
+		handles(path, async () => {
+			requests++;
+			return new Response(null, { status: 403 });
+		});
+	const a = cloud('https://example.org/a/').document('tasks');
+	const b = cloud('https://example.org/b/').document('tasks');
+	const copy = await local.document(a);
+	await copy.set('private', value);
+	expect(
+		await local.document(cloud('https://example.org/a/').document('tasks')),
+	).toBe(copy);
+	expect((await local.document(b)).entries()).toEqual([]);
+	expect((await local.document('tasks')).entries()).toEqual([]);
+	expect(requests).toBe(0);
+	await expect(sync(copy, a)).rejects.toMatchObject({ name: 'AccessDenied' });
+	expect(copy.get('private')).toEqual(value);
+	expect(requests).toBe(1);
+});
+
+test('local to local sync sends deletions and does not keep following', async () => {
+	const a = await local.document('one'),
+		b = await local.document('two');
+	await a.set('a', value);
+	await b.set('b', value);
+	await sync(a, b);
+	expect(a.entries()).toEqual(b.entries());
+	await a.delete('a');
+	expect(b.get('a')).toEqual(value);
+	await sync(b, a);
+	expect(b.get('a')).toBeUndefined();
+});
+
+test('incomplete acknowledgements fail instead of claiming success', async () => {
+	const a = replica();
+	await a.values.set('a', value);
 	const b = replica();
-	// @ts-expect-error Account documents already have a destination.
-	await expect(sync(account, b.exchange)).rejects.toThrow('local document');
-	expect(b.calls).toHaveLength(0);
+	await expect(
+		sync(a.values, ({ stateVector }) => b.exchange({ stateVector })),
+	).rejects.toThrow('acknowledge');
 });
 
 test('a missing watch cannot block a send, including edits during an upload', async () => {
 	const a = replica().values;
 	const b = replica();
 	const ready = Promise.withResolvers<void>();
-	const settled = Promise.withResolvers<void>();
+	const reports: number[] = [];
 	const stop = follow(
 		a,
 		{
@@ -101,13 +136,13 @@ test('a missing watch cannot block a send, including edits during an upload', as
 		},
 		(error) => {
 			if (error) throw error;
-			if (b.calls.length === 2) ready.resolve();
-			else settled.resolve();
+			reports.push(b.calls.length);
+			ready.resolve();
 		},
 	);
 	try {
 		await ready.promise;
-		await settled.promise;
+		expect(reports).toEqual([3]);
 		expect(b.calls).toEqual([false, true, true]);
 		expect(b.values.get('another')).toEqual(value);
 	} finally {
@@ -201,4 +236,51 @@ test('pull preserves unsent edits and never uploads a change', async () => {
 	expect(b.values.get('private')).toBeUndefined();
 	expect(a.get('private')).toEqual(value);
 	expect(a.get('remote')).toEqual(value);
+});
+
+test('a malformed reply cannot modify the local editor', async () => {
+	const a = replica(),
+		b = replica();
+	await b.values.set('new', value);
+	const change = await b.exchange({ stateVector: 'AA==' });
+	await expect(
+		sync(a.values, async () => Ok({ ...change.data!, stateVector: 'AAA=' })),
+	).rejects.toThrow('Invalid state vector');
+	await expect(
+		sync(a.values, async () =>
+			Ok({ ...change.data!, update: toBase64(Y.encodeStateAsUpdateV2(a.doc)) }),
+		),
+	).rejects.toThrow('Incomplete peer update');
+	expect(a.values.entries()).toEqual([]);
+});
+
+test('follow re-probes a restored peer before reporting the pending edit saved', async () => {
+	const a = replica();
+	let b = replica();
+	await a.values.set('old', value);
+	const ready = Promise.withResolvers<void>();
+	const saved = Promise.withResolvers<void>();
+	let first = true;
+	const stop = follow(
+		a.values,
+		{ sync: (input) => b.exchange(input) },
+		(error) => {
+			const pending = first ? ready : saved;
+			first = false;
+			if (error) pending.reject(error);
+			else pending.resolve();
+		},
+	);
+	try {
+		await ready.promise;
+		b = replica();
+		const independent = replica();
+		await independent.values.set('other', value);
+		Y.applyUpdateV2(a.doc, Y.encodeStateAsUpdateV2(independent.doc));
+		await saved.promise;
+		expect(b.calls).toEqual([true, false, true]);
+		expect(b.values.entries()).toEqual(a.values.entries());
+	} finally {
+		stop();
+	}
 });

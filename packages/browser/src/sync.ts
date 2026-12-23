@@ -1,17 +1,28 @@
 import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
-import type { Result } from 'wellcrafted/result';
+import { Ok, type Result } from 'wellcrafted/result';
 
+import { errors } from './transport.js';
+import { entries } from './shape.js';
 import type { LocalDocument } from './cloud-client.js';
-import { checkedUpdate, localDoc } from './document.js';
+import { checkedUpdate, covers, localDoc } from './document.js';
 
-type Local = LocalDocument & { sync?: never };
+type Local = LocalDocument;
 type Failure = { name: string; message: string };
 type Change = { update: string; stateVector: string };
-type Exchange = (
+export type Exchange = (
 	input: { stateVector: string; update?: string },
 	options: { signal: AbortSignal },
 ) => Promise<Result<Change, Failure>>;
+
+/** A stable replica address and a single transport operation. No editor or credentials on disk. */
+export type RemoteDocument = {
+	readonly address: string;
+	readonly limit?: number;
+	readonly exchange: Exchange;
+};
+
+type Peer = Exchange | RemoteDocument | Local;
 
 type Watch = (
 	input: { stateVector: string },
@@ -24,12 +35,31 @@ type Watch = (
 const remote = Symbol('remote');
 const vector = (doc: Y.Doc) => toBase64(Y.encodeStateVector(doc));
 
-function receive(local: Local, update: string) {
+function receive(local: Local, update: string, expected?: Map<number, number>) {
 	if (local.storageFailed)
 		throw Error('Local save failed. Copy your text before leaving.');
 	const doc = localDoc(local);
-	Y.applyUpdateV2(doc, checkedUpdate(doc, update), remote);
+	const bytes = checkedUpdate(doc, update, undefined, expected);
+	Y.applyUpdateV2(doc, bytes, remote);
 }
+
+function transport(peer: Peer): Exchange {
+	if (typeof peer === 'function') return peer;
+	if ('exchange' in peer) return peer.exchange;
+	const doc = localDoc(peer);
+	return async ({ stateVector, update }, { signal }) => {
+		signal.throwIfAborted();
+		if (update !== undefined) receive(peer, update);
+		await peer.committed();
+		signal.throwIfAborted();
+		return Ok({
+			stateVector: vector(doc),
+			update: toBase64(Y.encodeStateAsUpdateV2(doc, fromBase64(stateVector))),
+		});
+	};
+}
+
+const stale = Error('Peer did not acknowledge the sent changes.');
 
 async function turn(
 	local: Local,
@@ -40,20 +70,22 @@ async function turn(
 	const doc = localDoc(local);
 	await local.committed();
 	signal.throwIfAborted();
+	const sent = Y.encodeStateVector(doc);
 	const { data, error } = await exchange(
 		{
-			stateVector: vector(doc),
+			stateVector: toBase64(sent),
 			...(peer && { update: toBase64(Y.encodeStateAsUpdateV2(doc, peer)) }),
 		},
 		{ signal },
 	);
 	signal.throwIfAborted();
-	if (error) throw Object.assign(Error(error.message), { name: error.name });
+	if (error) throw Object.assign(Error(error.message), error);
 	const next = fromBase64(data.stateVector);
-	if (!next.length || toBase64(next) !== data.stateVector)
+	const acknowledged = Y.decodeStateVector(next);
+	if (toBase64(Y.encodeStateVector(acknowledged)) !== data.stateVector)
 		throw Error('Invalid state vector.');
-	Y.decodeStateVector(next);
-	receive(local, data.update);
+	if (peer && !covers(acknowledged, Y.decodeStateVector(sent))) throw stale;
+	receive(local, data.update, acknowledged);
 	await local.committed();
 	return next;
 }
@@ -66,26 +98,45 @@ async function reconcile(
 	signal: AbortSignal,
 	peer?: Uint8Array,
 ) {
-	const since = peer ?? (await turn(local, exchange, signal));
+	if (peer) {
+		try {
+			return await turn(local, exchange, signal, peer);
+		} catch (error) {
+			if (error !== stale) throw error;
+			// A restored peer may have lost the baseline. Retry the handshake once.
+		}
+	}
+	const since = await turn(local, exchange, signal);
 	return turn(local, exchange, signal, since);
 }
 
 /** Receive missing changes without sending any local edits. */
 export async function pull(
 	local: Local,
-	exchange: Exchange,
+	peer: Peer,
 	signal = new AbortController().signal,
 ) {
-	await turn(local, exchange, signal);
+	await turn(local, transport(peer), signal);
 }
 
 /** Exchange a local document once. No subscriptions or background work. */
 export async function sync(
 	local: Local,
-	exchange: Exchange,
+	peer: Peer,
 	signal = new AbortController().signal,
 ) {
-	await reconcile(local, exchange, signal);
+	const doc = localDoc(local);
+	entries(doc);
+	if (
+		typeof peer !== 'function' &&
+		'limit' in peer &&
+		peer.limit !== undefined &&
+		Y.encodeStateAsUpdateV2(doc).length > peer.limit
+	) {
+		const { error } = errors.DocumentTooLarge();
+		throw Object.assign(Error(error.message), error);
+	}
+	await reconcile(local, transport(peer), signal);
 }
 
 const interval = 30_000;
@@ -127,7 +178,7 @@ export function follow(
 					peer = undefined;
 					return;
 				}
-				if (!signal.aborted) onSync?.(null);
+				if (!signal.aborted && !dirty) onSync?.(null);
 			}
 		} finally {
 			sending = false;

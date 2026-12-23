@@ -2,11 +2,13 @@
 // package root. No credentials, endpoints or filesystem paths live here.
 export {
 	checkedUpdate,
-	connectedValues,
 	documentValues,
-	studioValues,
+	cloudCapacity,
+	insertBatch,
 	writeText,
 } from './document.js';
 export { entries, nameSlot, validKey } from './shape.js';
 export { documentLimit, encodedLimit, documentTooLarge } from './limits.js';
 export { browserStore } from './storage.js';
+export { follow } from './sync.js';
+export { handles } from './cloud-client.js';

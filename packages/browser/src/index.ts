@@ -1,7 +1,7 @@
 import { connectWith, resumeWith } from './account.js';
 import { handles } from './cloud-client.js';
 export { intelligence, type Intelligence } from './account.js';
-export { pull, sync, follow } from './sync.js';
+export { pull, sync, type RemoteDocument, type Exchange } from './sync.js';
 export { local } from './cloud-client.js';
 
 export {
@@ -10,7 +10,7 @@ export {
 	stringify,
 	type Markdown,
 } from '../../core/src/markdown-api.js';
-export type { DocumentHandle, LocalDocument } from './cloud-client.js';
+export type { LocalDocument } from './cloud-client.js';
 
 export function connect(issuer?: string) {
 	return connectWith(handles, issuer);

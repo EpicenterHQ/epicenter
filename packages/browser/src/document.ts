@@ -1,3 +1,4 @@
+import type { LocalDocument } from './cloud-client.js';
 import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
 import { simpleDiffString } from 'lib0/diff';
@@ -9,7 +10,6 @@ import {
 } from '../../core/src/markdown-api.js';
 import { documentLimit } from './limits.js';
 import { entries, nameSlot, snapshot, validKey } from './shape.js';
-import { errors } from './transport.js';
 
 export function writeText(node: Y.Node, next: string) {
 	const { index, remove, insert } = simpleDiffString(
@@ -71,8 +71,7 @@ function setValue(doc: Y.Doc, key: string, patch: Patch, insert = false) {
 	});
 }
 
-// The raw document stays out of public types. Account handles already have
-// a destination and cannot accidentally be followed into a different one.
+// Editor identity is independent of credentials. Keep raw documents private.
 const locals = new WeakMap<object, Y.Doc>();
 export function localDoc(handle: object) {
 	const doc = locals.get(handle);
@@ -114,8 +113,9 @@ function editor(store: Store) {
 			return store.storageFailed;
 		},
 		subscribe(listener: () => void) {
-			doc.on('updateV2', listener);
-			return () => doc.off('updateV2', listener);
+			const notify = () => listener();
+			doc.on('updateV2', notify);
+			return () => doc.off('updateV2', notify);
 		},
 		get(key: string) {
 			const record = node(key);
@@ -144,6 +144,7 @@ export function checkedUpdate(
 	doc: Y.Doc,
 	state: string,
 	validate?: (rows: ReturnType<typeof entries>) => void,
+	expected?: Map<number, number>,
 ) {
 	const incoming = fromBase64(state);
 	if (!state || toBase64(incoming) !== state)
@@ -152,68 +153,49 @@ export function checkedUpdate(
 	Y.applyUpdateV2(candidate, incoming);
 	const rows = entries(candidate);
 	validate?.(rows);
+	if (
+		expected &&
+		!covers(Y.decodeStateVector(Y.encodeStateVector(candidate)), expected)
+	)
+		throw Error('Incomplete peer update.');
 	return incoming;
 }
 
-// Studio follows an incremental peer while retaining Cloud copy and size checks.
-export function studioValues(store: Store) {
-	const values = replicaEditor(store);
-	locals.set(values, store.doc);
-	return values;
+/** Host tooling for reviewed imports. Ordinary edits can always stay offline. */
+export function cloudCapacity(values: LocalDocument) {
+	return {
+		bytes: Y.encodeStateAsUpdateV2(localDoc(values)).length,
+		limit: documentLimit,
+	};
 }
 
-function replicaEditor(store: Store) {
-	const values = editor(store);
-	const { doc } = store;
-	return Object.assign(values, {
-		/** Encode on demand. Concurrent edits on other devices may need more room. */
-		capacity: () => ({
-			bytes: Y.encodeStateAsUpdateV2(doc).length,
-			limit: documentLimit,
-		}),
-		// Stage on the actual replica, including deleted nodes. Apply exactly the
-		// checked update as one transaction, with no await between snapshot and merge.
-		async insert(batch: ReadonlyArray<readonly [string, Markdown]>) {
-			if (!batch.length) return;
-			if (store.storageFailed)
-				throw Error('Local save failed. Copy your text before leaving.');
-			const fork = Y.createDocFromUpdateV2(Y.encodeStateAsUpdateV2(doc));
-			fork.transact(() => {
-				for (const [key, value] of batch) setValue(fork, key, value, true);
-			});
-			const update = Y.encodeStateAsUpdateV2(fork);
-			if (update.length > documentLimit)
-				throw Error(
-					'Nothing copied. This would exceed 512 KiB including history. Copy fewer entries or shorten large ones.',
-				);
-			Y.applyUpdateV2(doc, update);
-			await values.committed();
-		},
-	});
-}
-
-export function connectedValues(
-	store: Store,
-	send: (input: { update?: string }, signal?: AbortSignal) => Promise<string>,
+// Stage the entire batch, including deleted history. No await between snapshot and merge.
+export async function insertBatch(
+	values: LocalDocument,
+	batch: ReadonlyArray<readonly [string, Markdown]>,
 ) {
-	const values = replicaEditor(store);
-	const { doc } = store;
-	async function exchange(push: boolean, signal?: AbortSignal) {
-		await values.committed();
-		if (push) entries(doc);
-		const bytes = push ? Y.encodeStateAsUpdateV2(doc) : undefined;
-		if (bytes && bytes.length > documentLimit) {
-			const { error } = errors.DocumentTooLarge();
-			throw Object.assign(Error(error.message), error);
-		}
-		const state = await send(bytes ? { update: toBase64(bytes) } : {}, signal);
-		if (store.storageFailed)
-			throw Error('Local save failed. Copy your text before leaving.');
-		Y.applyUpdateV2(doc, checkedUpdate(doc, state));
-		await values.committed();
-	}
-	return Object.assign(values, {
-		sync: (signal?: AbortSignal) => exchange(true, signal),
-		refresh: (signal?: AbortSignal) => exchange(false, signal),
+	const doc = localDoc(values);
+	if (!batch.length) return;
+	if (values.storageFailed)
+		throw Error('Local save failed. Copy your text before leaving.');
+	const fork = Y.createDocFromUpdateV2(Y.encodeStateAsUpdateV2(doc));
+	fork.transact(() => {
+		for (const [key, value] of batch) setValue(fork, key, value, true);
 	});
+	const update = Y.encodeStateAsUpdateV2(fork);
+	if (update.length > documentLimit)
+		throw Error(
+			'Nothing copied. This would exceed 512 KiB including history. Copy fewer entries or shorten large ones.',
+		);
+	Y.applyUpdateV2(doc, update);
+	await values.committed();
+}
+
+export function covers(
+	actual: Map<number, number>,
+	expected: Map<number, number>,
+) {
+	for (const [id, clock] of expected)
+		if ((actual.get(id) ?? 0) < clock) return false;
+	return true;
 }
