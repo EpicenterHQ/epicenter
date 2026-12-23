@@ -8,44 +8,57 @@ npm install @epicenter/browser
 
 | When the app needs… | Open | Value |
 | --- | --- | --- |
-| A bounded set of records editable offline | `await local.document(name)` or `await local.document(remote)` | `{ fields, body }` |
+| A bounded set of records editable offline | `await local.document(name)` | `{ fields, body }` |
 | Individual online Markdown files | `home.records(name)` | Exact file text |
 | Many local rows, indexes or SQL | `await local.sqlite(name)` in the [existing worker entry](#query-a-local-sqlite-file) | SQL rows |
 
 ## Exchange once
 
 ```ts
-import { local, connect, sync, pull } from '@epicenter/browser'
+import { local, connect, sync, ConfirmationRequired } from '@epicenter/browser'
 
-const cloud = await connect() // from a click
-const remote = cloud.document('tasks')
-const tasks = await local.document(remote)
-await sync(tasks, remote)
+const tasks = await local.document('tasks')
+
+async function syncFromButton() {
+  const account = await connect()
+  try {
+    await sync(tasks, account)
+  } catch (error) {
+    if (!(error instanceof ConfirmationRequired)) throw error
+    if (!confirm('Combine all local tasks and their history with this account?')) return
+    await error.approve()
+    await sync(tasks, account)
+  }
+}
 ```
 
-The reference chooses a destination. Opening the editor uses IndexedDB alone.
-The address includes the issuer, account and app identity, and document name.
-Reopening it uses the same database as 0.7. A plain name like
-`local.document('tasks')` opens a separate device document. Clearing site
-data can erase either copy.
+Open by name before login. Use 1–63 lowercase ASCII letters, digits and
+hyphens starting with a letter. The same browser profile and site origin
+share the same copy across paths and accounts. Opening it twice in one
+runtime returns the same editor. Its `name` stays fixed.
 
-Each `sync` receives missing changes and sends the local difference once.
-It waits for persistence and starts no background work. Retry after a lost
-reply. Changes made during the push may need another sync.
-Use `pull(tasks, remote)` for a read-only refresh. Both reject on failure.
+Connecting grants access. Only `sync(tasks, account)` exchanges changes.
+It receives missing changes and sends the local difference once. Retry
+after a lost reply. Edits during a push may need another sync.
+Use `pull(tasks, account)` to merge changes without uploading edits.
 
-The second argument can also be another open local document, or an exchange
-function for a custom server. A named server reference has the shape
-`{ address, exchange }`. Choose a stable, unique address without secrets.
-Exchange accepts `{ stateVector, update? }` and `{ signal }` and returns a
-Result containing `{ stateVector, update }` after persistence. Use base64 Yjs
-V2 updates and base64 state vectors. Always exchange deletion information,
-even when clocks match.
+Both calls require confirmation before combining existing local history
+with a first account or switching accounts. Show the user which account
+will receive the data. Approval is single-use and records a choice on this
+device. Retry the original operation after approval. If another tab changed
+the choice, start again. Account exchange uses Web Locks across tabs.
 
-Only sync replicas intended to share their entire history. Your app chooses
-the destination on every call. Keep the editor and reference together when
-switching accounts. For an independent guest library, preview and copy
-selected values instead. Markdown files from `records()` use explicit writes.
+Use `await local.documents()` and `await account.documents()` for separate
+sorted lists of names. Neither opens a document. Local discovery requires
+IndexedDB database enumeration. A local name can exist before its first
+upload. Neither list tells you whether the contents match.
+
+For deliberate replica transfers you can pass another local editor or a
+custom exchange function instead of an account. Your app decides which
+histories to combine. An exchange accepts `{ stateVector, update? }` and
+`{ signal }` and returns a Result containing `{ stateVector, update }` after
+persistence. Use base64 Yjs V2 updates and base64 state vectors. Always
+exchange deletion information, even when clocks match.
 
 ## A collaborative document
 
@@ -160,36 +173,32 @@ account data by verified identity. After closing a disposable database,
 The directory and empty slots remain available for reuse. Site storage can
 also be cleared or evicted. SQLite has no automatic synchronization.
 
-Use `local.document('tasks')` for an editable guest list. A SQLite index
-can be rebuilt from that list. The two stores can share a name and remain
-independent. If you already know the user wants the connected list, open
-that document directly. It already keeps its own local copy.
+Use `local.document('tasks')` for an editable list. Rebuild a SQLite index
+from that list. The two stores can share a name and remain independent.
 
 ## Connect an account
 
-Call from a button click on HTTPS or localhost. Sign-in and approval open in a popup. Catch cancellation and storage errors in the calling UI. Each account and site has a separate library. Connecting by itself leaves guest rows on the device.
+Call `connect()` from a button click on HTTPS or localhost. The popup asks for
+data access. Ask for intelligence separately. Use `account.reconnect()` to
+renew access for the same account and `connect()` after reload or to switch
+accounts. The connection's `accountURL` links to the trusted account page.
 
-Each grant covers one permission. Request data and model use separately. Use `epicenter.reconnect()` to renew data and keep the new model returned by `await model.reconnect()` to renew model access. Use the connection’s `accountURL` for a link to the trusted account page. The app receives no email address or Google identity.
+Call `account.disconnect()` to stop this connection. Revoke permissions
+on the account site. Disconnect, expiry and reload leave local edits
+available to anyone using this browser profile. Use separate profiles for
+different people. Clearing site data or browser eviction can erase a copy.
 
-For HTTPS sites requesting data, Epicenter can remember permission during the current sign-in. Credentials stay in memory for up to an hour. Call `reconnect()` from a user gesture after expiry or reload. The popup can close immediately when permission is remembered. Disconnect data in Epicenter to revoke access across devices.
+Offer export and ask separately before `await local.removeDocument('tasks')`.
+This closes the document across tabs and removes its local history, including
+unsent edits. Handle blocked deletion before claiming success. Other storage
+and Cloud data remain intact. Use `tasks.delete(key)` to delete a single record
+and sync that deletion.
 
-```js
-async function openTasks() {
-  const home = await connect()
-  const remote = home.document('tasks')
-  const tasks = await local.document(remote)
-  await pull(tasks, remote)
-  return { id: home.id, tasks, remote }
-}
-```
-
+`tasks.encodedSize()` measures current local Yjs state in bytes.
 Cloud limits the merged document to 512 KiB. The limit includes retained history and edits from other replicas.
 On `DocumentTooLarge`, keep the local copy. Export `doc.entries()`, shorten
 large entries and sync again, or copy selected entries into a fresh document.
 Deleting visible text may leave history. A refused merge leaves Cloud unchanged.
-Guest documents stay independent.
-
-To reopen the device replica offline, save the space ID and use `await local.document(resume(id).document('tasks'))`. The ID grants no Cloud access. Keep the resumed connection and call its `reconnect()` from a click before syncing. Use `pull(tasks, remote)` for a download without sending edits.
 
 ## Online features
 

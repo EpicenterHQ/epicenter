@@ -1,10 +1,15 @@
-import type { Exchange, RemoteDocument } from '@epicenter/browser';
+import { type Exchange, pull } from '@epicenter/browser';
 import {
-	documentLimit,
+	accountPeer,
+	checkName,
+	documentNames,
 	documentTooLarge,
+	isInventory,
 } from '@epicenter/browser/internal/document';
 import { openGrant } from '@epicenter/core/cloud';
 import { defineErrors } from 'wellcrafted/error';
+
+import { createMemoryDocument } from './local.js';
 
 const errors = defineErrors({
 	AccessDenied: () => ({
@@ -19,11 +24,6 @@ const errors = defineErrors({
 	}),
 });
 
-export function checkName(name: string) {
-	if (typeof name !== 'string' || !/^[a-z][a-z0-9-]{0,62}$/.test(name))
-		throw Error('Invalid document name.');
-}
-
 export type Destination = Parameters<typeof openGrant>[0];
 export async function connectWith(
 	destination: Destination,
@@ -34,9 +34,9 @@ export async function connectWith(
 	if (!/^app-[a-f0-9]{32}$/.test(grant.app))
 		throw Error('Expected a connected app.');
 	const { access, app, call } = grant;
-	function document(name: string) {
+	function exchange(name: string): Exchange {
 		checkName(name);
-		const exchange: Exchange = async (input, { signal }) => {
+		return async (input, { signal }) => {
 			signal.throwIfAborted();
 			const push = input.update !== undefined;
 			if (push && access !== 'edit') return errors.AccessDenied();
@@ -62,17 +62,46 @@ export async function connectWith(
 				error: null,
 			};
 		};
-		return Object.freeze({
-			address: 'https://auth.epicenter.so/spaces/' + app + '/' + name,
-			exchange,
-			limit: documentLimit,
-			access,
-		} satisfies RemoteDocument & { access: typeof access });
 	}
-	return { access, document };
+	const controller = new AbortController();
+	const { signal } = controller;
+	return Object.assign(accountPeer(app, signal, exchange, access !== 'edit'), {
+		access,
+		disconnect() {
+			controller.abort();
+		},
+		async documents() {
+			signal.throwIfAborted();
+			const { data, error } = await call('collections', {});
+			signal.throwIfAborted();
+			if (error) throw Object.assign(Error(error.message), error);
+			if (!isInventory(data)) throw Error('Invalid document inventory.');
+			return documentNames(data);
+		},
+		async snapshot(name: string) {
+			signal.throwIfAborted();
+			const copy = createMemoryDocument(name);
+			try {
+				await pull(copy, exchange(name), signal);
+				const { get, entries, encodedSize, close, materialize } = copy;
+				return {
+					name,
+					get,
+					entries,
+					encodedSize,
+					close,
+					materialize,
+					[Symbol.dispose]: close,
+				};
+			} catch (error) {
+				copy.close();
+				throw error;
+			}
+		},
+	});
 }
 
-/** Verify the CLI grant once. Getting a reference performs no document I/O. */
+/** Verify the CLI grant once. Connecting performs no document I/O. */
 export function connect(destination: Destination) {
 	return connectWith(destination, openGrant);
 }

@@ -28,26 +28,26 @@ const cloud = await connect({
   account: Bun.argv[2]!,
   origin: 'https://tasks.bradenwong.com',
 })
-const remote = cloud.document('tasks')
-using tasks = await local.document(remote)
-await pull(tasks, remote)
-console.log(tasks.entries())
+using view = await cloud.snapshot('tasks')
+console.log(view.entries())
 
 if (cloud.access === 'edit') {
+  using tasks = await local.document('tasks')
+  await pull(tasks, cloud)
   await tasks.set(crypto.randomUUID(), { fields: { done: false }, body: 'Buy milk' })
-  await sync(tasks, remote)
+  await sync(tasks, cloud)
 }
 ```
 
-- `connect` verifies one credential. `cloud.document` returns an address and
-  exchange function immediately. Opening the editor makes no network request.
-- A read grant opens an isolated in-memory snapshot. It cannot open a script's
-  pending edits or upload them. Edit grants reopen a durable replica under
-  `.epicenter/documents/scripts/<app-id>/`. Studio's scheduled replica stays
-  separate. Signing out leaves saved files on disk.
-- `pull(local, peer)` receives changes. `sync(local, peer)` also sends the
-  difference. Neither keeps running. A peer can also be another open editor or
-  a custom exchange. Choose peers deliberately because sync shares history.
+- Use `await local.documents()` and `await cloud.documents()` to list names separately.
+- A snapshot reads into disposable memory. It has no editor methods and never
+  opens a local draft. Read grants can list names and take snapshots.
+- Edit grants can pull changes into a named SQLite editor or exchange once
+  with `sync`. Both use the editor's name. Signing out leaves the file on disk.
+  For existing local history or a different account, handle
+  `ConfirmationRequired` [as in the browser](../browser/README.md#exchange-once).
+  Ask the operator before calling `await error.approve()` and retrying.
+  Unattended scripts should stop when confirmation is required.
 - Share the same open editor until its owner disposes it. Another process
   cannot open the same SQLite file concurrently. Stop after a storage error
   and reopen the file before continuing.

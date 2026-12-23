@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { sync as browserSync } from '@epicenter/browser';
 import * as Y from '@y/y';
 
-import { pull, read, sync } from './index.js';
+import { ConfirmationRequired, pull, read, sync } from './index.js';
 import { connectWith, localFor } from './internal.js';
 
 function temporary() {
@@ -23,12 +23,15 @@ test('one editor per file, exchange both ways, pull without sending and reopen a
 	using home = temporary();
 	for (const name of ['', 'A', './tasks', '../tasks', 'a/b', 'a'.repeat(64)])
 		await expect(home.local.document(name)).rejects.toThrow();
+	expect(await home.local.documents()).toEqual([]);
 	const [a, again] = await Promise.all([
 		home.local.document('a'),
 		home.local.document('a'),
 	]);
 	expect(a).toBe(again);
+	expect(a.name).toBe('a');
 	using b = await home.local.document('b');
+	expect(await home.local.documents()).toEqual(['a', 'b']);
 	await a.set('one', { fields: { done: false }, body: 'Local' });
 	await browserSync(a, b);
 	await a.set('one', { fields: { done: true } });
@@ -53,7 +56,7 @@ test('one editor per file, exchange both ways, pull without sending and reopen a
 	await sync(reopened, b);
 	expect(b.get('one')).toBeUndefined();
 });
-test('a reference does no document I/O and a read grant cannot see or upload a script draft', async () => {
+test('connecting does no document I/O and a read grant cannot see or upload a script draft', async () => {
 	using home = temporary();
 	const destination = {
 		account: 'a'.repeat(32),
@@ -72,6 +75,15 @@ test('a reference does no document I/O and a read grant cannot see or upload a s
 				expires: Date.now() / 1000 + 3600,
 				async call(action, input) {
 					calls.push(action);
+					if (action === 'collections')
+						return {
+							error: null,
+							data: [
+								{ kind: 'records', collection: 'files' },
+								{ kind: 'document', collection: 'tasks' },
+							],
+						};
+					expect(input?.collection).toBe('tasks');
 					if (typeof input?.update === 'string')
 						Y.applyUpdateV2(server, Buffer.from(input.update, 'base64'));
 					return {
@@ -89,30 +101,35 @@ test('a reference does no document I/O and a read grant cannot see or upload a s
 			},
 			error: null,
 		}));
-	const remote = (await client('edit')).document('tasks');
-	const first = await home.local.document(remote);
-	await first.set('one', { fields: {}, body: 'unsent' });
-	first.close();
-	const fresh = (await client('edit')).document('tasks');
-	using draft = await home.local.document(fresh);
-	expect(draft.get('one')?.body).toBe('unsent');
-	const readonly = (await client('read')).document('tasks');
-	using snapshot = await home.local.document(readonly);
+	const account = await client('edit');
+	const draft = await home.local.document('tasks');
+	await draft.set('one', { fields: {}, body: 'unsent' });
+	const reader = await client('read');
 	expect(calls).toEqual([]);
-	await pull(snapshot, readonly);
+	expect(await reader.documents()).toEqual(['tasks']);
+	using snapshot = await reader.snapshot('tasks');
 	expect(snapshot.entries()).toEqual([]);
-	await expect(
-		snapshot.set('two', { fields: {}, body: 'blocked' }),
-	).rejects.toThrow('Read-only');
-	expect(() => snapshot.node('one')).toThrow('Read-only');
-	await expect(sync(draft, readonly)).rejects.toMatchObject({
+	expect('set' in snapshot).toBe(false);
+	expect('node' in snapshot).toBe(false);
+	await expect(sync(draft, reader)).rejects.toMatchObject({
 		name: 'AccessDenied',
 	});
-	expect(calls).not.toContain('sync');
-	await sync(draft, fresh);
-	await pull(snapshot, readonly);
-	expect(snapshot.get('one')?.body).toBe('unsent');
-	using guest = await home.local.document('tasks');
-	expect(guest.entries()).toEqual([]);
+	await expect(pull(draft, reader)).rejects.toMatchObject({
+		name: 'AccessDenied',
+	});
+	const choice = await sync(draft, account).catch((error) => error);
+	expect(choice).toBeInstanceOf(ConfirmationRequired);
+	expect(calls).toEqual(['collections', 'pull']);
+	await choice.approve();
+	draft.close();
+	using reopened = await home.local.document('tasks');
+	expect(reopened.get('one')?.body).toBe('unsent');
+	await sync(reopened, await client('edit'));
+	using current = await reader.snapshot('tasks');
+	expect(current.get('one')?.body).toBe('unsent');
+	expect(snapshot.entries()).toEqual([]);
+	expect(await home.local.documents()).toEqual(['tasks']);
+	reader.disconnect();
+	await expect(reader.snapshot('tasks')).rejects.toThrow();
 	server.destroy();
 });

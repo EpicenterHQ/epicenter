@@ -11,8 +11,9 @@ const cloud = 'https://auth.epicenter.so';
 type Access = 'data' | 'intelligence';
 
 type Open<T> = (
-	path: string,
+	destination: string,
 	send: (url: string, init: RequestInit) => Promise<Response>,
+	signal: AbortSignal,
 ) => T;
 
 // Name the recursive return type so emitted declarations keep it after renewal.
@@ -20,6 +21,7 @@ export type Library<T> = T & {
 	readonly id: string;
 	readonly accountURL: string;
 	readonly expires: number;
+	disconnect(): void;
 	intelligence(): Promise<ApprovedModel>;
 	reconnect(): Promise<Library<T>>;
 };
@@ -108,11 +110,6 @@ export async function intelligence(issuer = cloud) {
 	return space(() => ({}), origin, grant.id).approvedModel(grant);
 }
 
-// Reopen saved documents on a plane. The ID alone grants no server access.
-export function resumeWith<T>(handles: Open<T>, id: string, issuer = cloud) {
-	return space(handles, new URL(issuer).origin, id).library;
-}
-
 function space<T>(
 	handles: Open<T>,
 	origin: string,
@@ -120,16 +117,18 @@ function space<T>(
 	initial?: Grant,
 ) {
 	if (!/^app-[a-f0-9]{32}$/.test(id)) throw Error('Invalid app space.');
-	const path = origin + '/spaces/' + id + '/';
+	const lifetime = new AbortController();
+	const { signal } = lifetime;
 	async function send(
 		op: string,
 		init: RequestInit,
 		current: Grant | undefined,
 	) {
-		if (!current || current.expires <= Date.now())
+		if (signal.aborted || !current || current.expires <= Date.now())
 			return new Response(null, { status: 403 });
 		return fetch(origin + '/v1/' + op, {
 			...init,
+			signal: init.signal ? AbortSignal.any([signal, init.signal]) : signal,
 			credentials: 'omit',
 			redirect: 'error',
 			headers: { ...init.headers, authorization: 'Bearer ' + current.token },
@@ -137,12 +136,17 @@ function space<T>(
 	}
 	let dataGrant = initial;
 	let modelGrant: Grant | undefined;
-	const client = handles(path, async (url, init) => {
-		const current = dataGrant;
-		const response = await send(url.slice(path.length), init, current);
-		if (response.status === 403 && dataGrant === current) dataGrant = undefined;
-		return response;
-	});
+	const client = handles(
+		origin + '/' + id,
+		async (op, init) => {
+			const current = dataGrant;
+			const response = await send(op, init, current);
+			if (response.status === 403 && dataGrant === current)
+				dataGrant = undefined;
+			return response;
+		},
+		signal,
+	);
 	function model(
 		current: Grant,
 		info: NonNullable<Grant['intelligence']>,
@@ -213,9 +217,10 @@ function space<T>(
 	}
 
 	function sameAccount(grant: Grant) {
+		signal.throwIfAborted();
 		if (grant.id !== id)
 			throw Error(
-				'This copy belongs to another account. Reconnect with the original account or switch libraries in Settings.',
+				'Reconnect with the original account or use connect() to switch accounts.',
 			);
 		return grant;
 	}
@@ -228,6 +233,7 @@ function space<T>(
 	}
 
 	async function requestModel() {
+		signal.throwIfAborted();
 		return approvedModel(await approve(origin, 'intelligence'));
 	}
 
@@ -239,7 +245,13 @@ function space<T>(
 			return dataGrant?.expires ?? 0;
 		},
 		intelligence: requestModel,
+		disconnect() {
+			lifetime.abort();
+			dataGrant = undefined;
+			modelGrant = undefined;
+		},
 		async reconnect() {
+			signal.throwIfAborted();
 			dataGrant = sameAccount(await approve(origin, 'data'));
 			return library;
 		},

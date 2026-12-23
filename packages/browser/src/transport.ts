@@ -8,7 +8,7 @@ type Options = { signal?: AbortSignal };
 
 export const errors = defineErrors({
 	AccessDenied: () => ({
-		message: 'Sign in to the original Home before continuing.',
+		message: 'Check your account and reconnect before continuing.',
 	}),
 	MissingRecord: () => ({ message: 'This record is no longer available.' }),
 	Refused: (status: number) => ({
@@ -64,17 +64,17 @@ export const isChange = (
 
 /** @internal */
 export function requests(
-	path: string,
 	send: (url: string, init: RequestInit) => Promise<Response>,
 ) {
 	return async function call<D>(
-		collection: string,
+		collection: string | undefined,
 		operation: string,
 		input: object,
 		valid: (value: unknown) => value is D,
 		{ signal }: Options = {},
 	): Promise<Result<D, CloudError>> {
 		const reading =
+			operation === 'collections' ||
 			operation === 'list' ||
 			operation === 'get' ||
 			(operation === 'sync' && !('update' in input));
@@ -84,7 +84,7 @@ export function requests(
 				? errors.SyncFailed
 				: errors.Unconfirmed;
 		try {
-			const response = await send(path + operation, {
+			const response = await send(operation, {
 				method: 'POST',
 				redirect: 'error',
 				headers: { 'content-type': 'application/json' },
@@ -121,21 +121,5 @@ export function requests(
 		} catch {
 			return failure();
 		}
-	};
-}
-
-/** @internal */
-export function documents<T>(
-	open: (name: string, forget: () => void) => Promise<T>,
-) {
-	const pending = new Map<string, Promise<T>>();
-	return (name: string) => {
-		let handle = pending.get(name);
-		if (!handle) {
-			handle = open(name, () => pending.delete(name));
-			pending.set(name, handle);
-			void handle.catch(() => pending.delete(name));
-		}
-		return handle;
 	};
 }

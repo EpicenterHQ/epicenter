@@ -2,10 +2,10 @@ import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
 import { Ok, type Result } from 'wellcrafted/result';
 
-import type { LocalDocument } from './cloud-client.js';
+import { type AccountPeer, destination, withAccount } from './account-sync.js';
 import { checkedUpdate, covers, localDoc } from './document.js';
+import type { LocalDocument } from './local.js';
 import { entries } from './shape.js';
-import { errors } from './transport.js';
 
 type Local = LocalDocument;
 type Failure = { name: string; message: string };
@@ -15,15 +15,7 @@ export type Exchange = (
 	options: { signal: AbortSignal },
 ) => Promise<Result<Change, Failure>>;
 
-/** A stable replica address and a single transport operation. No editor or credentials on disk. */
-export type RemoteDocument = {
-	readonly address: string;
-	readonly limit?: number;
-	readonly exchange: Exchange;
-};
-
-type Peer = Exchange | RemoteDocument | Local;
-
+type Peer = Exchange | AccountPeer | Local;
 type Watch = (
 	input: { stateVector: string },
 	options: {
@@ -43,9 +35,7 @@ function receive(local: Local, update: string, expected?: Map<number, number>) {
 	Y.applyUpdateV2(doc, bytes, remote);
 }
 
-function transport(peer: Peer): Exchange {
-	if (typeof peer === 'function') return peer;
-	if ('exchange' in peer) return peer.exchange;
+function transport(peer: Local): Exchange {
 	const doc = localDoc(peer);
 	return async ({ stateVector, update }, { signal }) => {
 		signal.throwIfAborted();
@@ -110,33 +100,39 @@ async function reconcile(
 	return turn(local, exchange, signal, since);
 }
 
-/** Receive missing changes without sending any local edits. */
-export async function pull(
+async function exchangeOnce(
 	local: Local,
 	peer: Peer,
-	signal = new AbortController().signal,
+	signal: AbortSignal,
+	push: boolean,
 ) {
-	await turn(local, transport(peer), signal);
+	async function run(exchange: Exchange, signal: AbortSignal) {
+		if (push) await reconcile(local, exchange, signal);
+		else await turn(local, exchange, signal);
+	}
+	const doc = localDoc(local);
+	if (push) entries(doc);
+	if (typeof peer === 'function') return run(peer, signal);
+	if (destination in peer) return withAccount(local, peer, signal, push, run);
+	return run(transport(peer), signal);
 }
 
-/** Exchange a local document once. No subscriptions or background work. */
-export async function sync(
+/** Receive changes without sending local edits. Accounts use the editor's name. */
+export function pull(
 	local: Local,
 	peer: Peer,
 	signal = new AbortController().signal,
 ) {
-	const doc = localDoc(local);
-	entries(doc);
-	if (
-		typeof peer !== 'function' &&
-		'limit' in peer &&
-		peer.limit !== undefined &&
-		Y.encodeStateAsUpdateV2(doc).length > peer.limit
-	) {
-		const { error } = errors.DocumentTooLarge();
-		throw Object.assign(Error(error.message), error);
-	}
-	await reconcile(local, transport(peer), signal);
+	return exchangeOnce(local, peer, signal, false);
+}
+
+/** Exchange once. Approving an account never starts a background sender. */
+export function sync(
+	local: Local,
+	peer: Peer,
+	signal = new AbortController().signal,
+) {
+	return exchangeOnce(local, peer, signal, true);
 }
 
 const interval = 30_000;
