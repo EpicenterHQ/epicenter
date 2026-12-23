@@ -5,6 +5,16 @@ an Epicenter change something to keep working raises the middle number; those
 changes are listed first, under **Changes you must make**. Each version is
 tagged `@epicenter/core@<version>` at the commit it was packed from.
 
+## 0.7.0 (2026-12-22)
+
+**Changes you must make**
+
+- Log out of old profiles with the old CLI. Sign in again with
+  `epicenter login --origin <site>` and select the returned account with
+  `--account <id> --origin <site>`. The issuer is now `https://auth.epicenter.so`.
+- Replace `openProfile` with `openGrant({ account, origin })` from
+  `@epicenter/core/cloud`. A grant selects one account and one site.
+
 ## 0.6.0 (2026-12-22)
 
 **Changes you must make**

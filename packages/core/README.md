@@ -9,7 +9,7 @@ TypeScript declarations and JSDoc are the source of truth for API
 signatures (`@epicenter/core`, `@epicenter/core/browser`,
 `@epicenter/core/files`, `@epicenter/core/mcp`,
 `@epicenter/core/records`, `@epicenter/core/markdown`,
-`@epicenter/core/profile`). This README covers the runtime contract,
+`@epicenter/core/cloud`). This README covers the runtime contract,
 operations and the decisions a contributor should not undo by accident.
 
 ## A home
@@ -103,17 +103,24 @@ epicenter build [<app>]              build every app's UI (or one) with Vite
   and swaps atomically on success. Serve reads builds on every request, so
   rebuilds appear without a restart.
 
-### Hosted profiles (invite-only pilot)
+### Cloud grants (invite-only pilot)
 
 ```sh
-epicenter login --profile study --app zhongwen --access edit
-epicenter --profile study zhongwen entries
-epicenter logout --profile study
+site=https://tasks.bradenwong.com
+epicenter login --origin "$site"
+# Set ACCOUNT_ID to the account returned by login.
+epicenter --account "$ACCOUNT_ID" --origin "$site" --json collections
+epicenter logout --account "$ACCOUNT_ID" --origin "$site"
 ```
 
-Grants live in the OS credential store, scoped to one fixed origin, app and
-access level (`read` or `edit`). Scripts can open a profile once via
-`openProfile` from `@epicenter/core/profile`.
+Login requests read access for one hour. Add `--access edit` to write.
+Choose the exact origin without a path or trailing slash. Grants for different
+accounts and sites coexist in the OS credential store. Log out before replacing
+one. Run one login or logout at a time per account and site.
+
+A Bun script can import `openGrant` from `@epicenter/core/cloud`. Pass
+`{ account, origin }`, check the returned error and use `data.call(action, input)`.
+The handle keeps that credential until expiry or revocation.
 
 ### Reach it from other devices
 

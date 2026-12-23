@@ -40,9 +40,9 @@ import { DEFAULT_UPLOAD_BYTES, isUploadField, type Upload } from '../field.js';
 import { isPlainObject, parseJson } from '../json.js';
 import { isName } from '../name.js';
 import { serveSocket } from '../paths.js';
+import { cloudCommand, hosted } from './cloud.js';
 import { findHome, type Home } from './home.js';
 import { printAnswer, writeErr } from './output.js';
-import { hosted, profileCommand } from './profile.js';
 
 const HELP = `epicenter                          every app in this home
 epicenter <app>                    what an app can do
@@ -53,10 +53,10 @@ epicenter serve                    run all apps and declared schedules on loopba
 epicenter serve restart            ask the running serve to check its code and restart
 epicenter serve check              validate the program without running jobs
 epicenter build [<app>]            build every app's UI, or one app's, with Vite
-epicenter login --profile <name> --app <origin> [--access read|edit]
+epicenter login --origin <origin> [--access read|edit]
   Request one hour of access to this site. Defaults to read.
-epicenter --profile <name> [--json] [<action> [<input>]]
-epicenter logout --profile <name>
+epicenter --account <id> --origin <origin> [--json] [<action> [<input>]]
+epicenter logout --account <id> --origin <origin>
 epicenter --version
 
 For listings and actions from any folder, put --url <https://host[:port]>
@@ -384,11 +384,7 @@ async function withInputs(
 }
 
 /** Run the command `words` and give its answer, which `runCli` prints. */
-async function runCommand(
-	words: string[],
-	remote?: string,
-	profile?: { name: string; token: string; json: boolean },
-): Promise<Answer> {
+async function runCommand(words: string[], remote?: string): Promise<Answer> {
 	let port: number | undefined;
 	if (words[0] === '--port') {
 		if (remote) return usage('Use either --url or --port');
@@ -455,10 +451,7 @@ async function runCommand(
 	if (remote) {
 		target = {
 			url: remote,
-			label: profile?.name ?? remote,
-			headers: profile
-				? { authorization: `Bearer ${profile.token}` }
-				: undefined,
+			label: remote,
 		};
 	} else {
 		const { data: home, error } = findHome(process.cwd(), port);
@@ -493,10 +486,7 @@ async function runCommand(
 	}
 	const { data: listing, error: unlisted } = await fetchListing(target);
 	if (unlisted) return Err(unlisted);
-	const command = profile
-		? `epicenter --profile ${profile.name}`
-		: clientCommand(remote);
-	if (profile?.json && app === undefined) return Ok(listing);
+	const command = clientCommand(remote);
 	if (app === undefined) return Ok(homeText(listing, target.label, command));
 	const found = listing.apps.find((each) => each.name === app);
 	if (!found)
@@ -504,7 +494,7 @@ async function runCommand(
 			message: `There is no app "${app}"`,
 			next: 'epicenter',
 		});
-	return Ok(profile?.json ? found : appText(found, command));
+	return Ok(appText(found, command));
 }
 
 /** Run the command and return its exit code, so the entry point lets stdout drain. */
@@ -514,14 +504,12 @@ export async function runCli(argv: string[], host = hosted) {
 	if (argv.length === 1 && (argv[0] === '--version' || argv[0] === '-V'))
 		return printAnswer(Ok(`epicenter ${packageJson.version}`));
 	if (
-		argv[0] === '--profile' ||
-		(['login', 'logout'].includes(argv[0] ?? '') && argv[1] === '--profile')
+		argv[0] === '--account' ||
+		(['login', 'logout'].includes(argv[0] ?? '') && argv[1]?.startsWith('--'))
 	) {
-		const json = argv[0] === '--profile' && argv[2] === '--json';
-		if (json) argv = [...argv.slice(0, 2), ...argv.slice(3)];
-		let answer: Answer = await profileCommand(argv, host, (words, profile) =>
-			runCommand(words, profile.url, { ...profile, json }),
-		).catch(() =>
+		const json = argv[0] === '--account' && argv[4] === '--json';
+		if (json) argv = [...argv.slice(0, 4), ...argv.slice(5)];
+		let answer: Answer = await cloudCommand(argv, host).catch(() =>
 			ActionError.Unreachable({
 				message:
 					'Could not complete the hosted command. Check your connection and credential store. Verify any write before trying again.',

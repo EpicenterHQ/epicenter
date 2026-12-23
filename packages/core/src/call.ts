@@ -150,8 +150,8 @@ export async function fetchServe(
 		return ActionError.NotStarted({
 			message:
 				response.status === 401
-					? 'Profile expired or revoked. Log out of the profile, then sign in again.'
-					: 'This profile cannot run that action.',
+					? 'Grant expired or revoked. Sign in again.'
+					: 'This grant cannot run that action.',
 		});
 	return statusFailed(response);
 }
