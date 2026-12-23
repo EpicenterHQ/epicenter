@@ -4,6 +4,7 @@
  */
 
 import * as Y from '@y/y';
+
 import type { Approval } from './document.js';
 
 /** Use the exact database name chosen by the host. Never fall back to RAM. */

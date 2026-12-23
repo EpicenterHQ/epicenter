@@ -1,14 +1,15 @@
-import { createMemoryDocument } from './local.js';
-import { pull, type Exchange } from '@epicenter/browser';
+import { type Exchange, pull } from '@epicenter/browser';
 import {
-	checkName,
 	accountPeer,
-	isInventory,
+	checkName,
 	documentNames,
 	documentTooLarge,
+	isInventory,
 } from '@epicenter/browser/internal/document';
 import { openGrant } from '@epicenter/core/cloud';
 import { defineErrors } from 'wellcrafted/error';
+
+import { createMemoryDocument } from './local.js';
 
 const errors = defineErrors({
 	AccessDenied: () => ({

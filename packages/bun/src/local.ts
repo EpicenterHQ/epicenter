@@ -3,10 +3,10 @@ import { join, resolve } from 'node:path';
 
 import type { LocalDocument as Editor } from '@epicenter/browser';
 import {
-	documentValues,
 	checkName,
-	validName,
+	documentValues,
 	type Store as EditorStore,
+	validName,
 } from '@epicenter/browser/internal/document';
 import { replaceFile } from '@epicenter/core';
 import { stringify } from '@epicenter/core/markdown';

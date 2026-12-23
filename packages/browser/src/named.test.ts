@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
+
 import * as Y from '@y/y';
+
 import { handles } from './cloud-client';
 import { local, pull, sync } from './index';
 

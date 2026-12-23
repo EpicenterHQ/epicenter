@@ -7,8 +7,8 @@ import {
 	type JsonValue,
 	type Markdown,
 } from '../../core/src/markdown-api.js';
-import type { LocalDocument } from './local.js';
 import { documentLimit } from './limits.js';
+import type { LocalDocument } from './local.js';
 import { entries, nameSlot, snapshot, validKey } from './shape.js';
 
 export function writeText(node: Y.Node, next: string) {

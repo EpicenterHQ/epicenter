@@ -1,7 +1,8 @@
 import * as Y from '@y/y';
-import type { LocalDocument } from './local.js';
-import { localStore, type Approval, type Store } from './document.js';
+
+import { type Approval, localStore, type Store } from './document.js';
 import { documentLimit } from './limits.js';
+import type { LocalDocument } from './local.js';
 import type { Exchange } from './sync.js';
 import { errors } from './transport.js';
 

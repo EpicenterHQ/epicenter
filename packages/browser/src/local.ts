@@ -1,4 +1,5 @@
 import * as Y from '@y/y';
+
 import { documentValues } from './document.js';
 import { browserStore, removeStore } from './storage.js';
 

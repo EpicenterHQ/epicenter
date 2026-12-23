@@ -2,10 +2,10 @@ import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
 import { Ok, type Result } from 'wellcrafted/result';
 
-import type { LocalDocument } from './local.js';
-import { checkedUpdate, covers, localDoc } from './document.js';
-import { entries } from './shape.js';
 import { type AccountPeer, destination, withAccount } from './account-sync.js';
+import { checkedUpdate, covers, localDoc } from './document.js';
+import type { LocalDocument } from './local.js';
+import { entries } from './shape.js';
 
 type Local = LocalDocument;
 type Failure = { name: string; message: string };

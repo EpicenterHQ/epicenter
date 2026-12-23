@@ -1,8 +1,8 @@
 import { fromBase64 } from 'lib0/buffer';
 
 import { accountPeer } from './account-sync.js';
-import { checkName, validName } from './local.js';
 import { documentLimit, encodedLimit } from './limits.js';
+import { checkName, validName } from './local.js';
 import {
 	type CloudError,
 	errors,
