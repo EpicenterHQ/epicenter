@@ -7,7 +7,9 @@ import {
 	type JsonValue,
 	type Markdown,
 } from '../../core/src/markdown-api.js';
+import { documentLimit } from './limits.js';
 import { entries, nameSlot, snapshot, validKey } from './shape.js';
+import { errors } from './transport.js';
 
 export function writeText(node: Y.Node, next: string) {
 	const { index, remove, insert } = simpleDiffString(
@@ -162,16 +164,23 @@ export function connectedValues(
 	async function exchange(push: boolean, signal?: AbortSignal) {
 		await values.committed();
 		if (push) entries(doc);
-		const state = await send(
-			push ? { update: toBase64(Y.encodeStateAsUpdateV2(doc)) } : {},
-			signal,
-		);
+		const bytes = push ? Y.encodeStateAsUpdateV2(doc) : undefined;
+		if (bytes && bytes.length > documentLimit) {
+			const { error } = errors.DocumentTooLarge();
+			throw Object.assign(Error(error.message), error);
+		}
+		const state = await send(bytes ? { update: toBase64(bytes) } : {}, signal);
 		if (store.storageFailed)
 			throw Error('Local save failed. Copy your text before leaving.');
 		Y.applyUpdateV2(doc, checkedUpdate(doc, state));
 		await values.committed();
 	}
 	return Object.assign(values, {
+		/** Encode on demand. Concurrent edits on other devices may need more room. */
+		capacity: () => ({
+			bytes: Y.encodeStateAsUpdateV2(doc).length,
+			limit: documentLimit,
+		}),
 		// Stage on the actual replica, including deleted nodes. Apply exactly the
 		// checked update as one transaction, with no await between snapshot and merge.
 		async insert(batch: ReadonlyArray<readonly [string, Markdown]>) {
@@ -183,8 +192,10 @@ export function connectedValues(
 				for (const [key, value] of batch) setValue(fork, key, value, true);
 			});
 			const update = Y.encodeStateAsUpdateV2(fork);
-			if (update.length > 256 * 1024)
-				throw Error('These items would exceed the 256 KiB document limit.');
+			if (update.length > documentLimit)
+				throw Error(
+					'Nothing copied. This would exceed 512 KiB including history. Copy fewer entries or shorten large ones.',
+				);
 			Y.applyUpdateV2(doc, update);
 			await values.committed();
 		},

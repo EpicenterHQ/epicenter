@@ -1,6 +1,6 @@
 {
 	"name": "@epicenter/browser",
-	"version": "0.7.3",
+	"version": "0.7.4-rc.0",
 	"description": "Local documents and SQLite, optional Epicenter sync, Markdown files and intelligence for the browser",
 	"homepage": "https://sdk.epicenter.so/",
 	"bugs": "https://github.com/EpicenterHQ/epicenter/issues",

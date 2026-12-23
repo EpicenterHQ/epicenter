@@ -1,5 +1,10 @@
 # @epicenter/browser
 
+## 0.7.4-rc.0
+
+Connected documents expose capacity on demand and support 512 KiB including
+history. Oversize syncs preserve local edits and report DocumentTooLarge.
+
 ## 0.7.3
 
 Use `pull(doc, exchange)` to refresh without uploading local edits.

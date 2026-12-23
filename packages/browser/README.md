@@ -88,7 +88,7 @@ single node. Edits to an already shared node merge.
 
 On connected documents, `await tasks.insert(entries)` adds a batch of new
 `[key, Markdown]` pairs in one local transaction. A duplicate key, invalid
-value, filename collision or encoded replica over 256 KiB rejects the batch
+value, filename collision or encoded replica over 512 KiB rejects the batch
 before changing the device copy. Sync separately to send it to the server.
 
 There is no automatic import. When copying values, the app decides which
@@ -192,7 +192,11 @@ async function openTasks() {
 }
 ```
 
-Sync sends the whole replica, limited to 256 KiB. If it fails, retry sync.
+Sync sends the whole replica, limited to 512 KiB. Call `doc.capacity()` to measure the local encoded bytes and limit, including
+history. Check on demand or after an idle pause. Other replicas may add more.
+On `DocumentTooLarge`, keep the local copy. Export `doc.entries()`, shorten
+large entries and sync again, or copy selected entries into a fresh document.
+Deleting visible text may leave history. A refused merge leaves Cloud unchanged.
 Guest documents stay independent.
 
 To reopen the device replica offline, save the space ID and use `await resume(id).document('tasks')`. The ID grants no Cloud access. Keep the resumed connection and call its `reconnect()` from a click before syncing. Use `refresh()` for a download without sending edits.

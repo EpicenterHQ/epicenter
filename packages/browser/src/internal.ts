@@ -7,4 +7,5 @@ export {
 	writeText,
 } from './document.js';
 export { entries, nameSlot, validKey } from './shape.js';
+export { documentLimit, encodedLimit, documentTooLarge } from './limits.js';
 export { browserStore } from './storage.js';

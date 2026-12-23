@@ -1,6 +1,8 @@
 import { defineErrors, type InferErrors } from 'wellcrafted/error';
 import { Ok, type Result } from 'wellcrafted/result';
 
+import { documentTooLarge } from './limits.js';
+
 export type CloudRecord = { key: string; source: string };
 type Options = { signal?: AbortSignal };
 
@@ -11,7 +13,10 @@ export const errors = defineErrors({
 	MissingRecord: () => ({ message: 'This record is no longer available.' }),
 	Refused: (status: number) => ({
 		status,
-		message: 'Check the record and available storage.',
+		message:
+			status === 507
+				? 'This app already uses all 32 collection names. Use an existing name.'
+				: 'Check the record and available storage.',
 	}),
 	DocumentInvalid: (key: string | null) => ({
 		status: 422,
@@ -22,7 +27,7 @@ export const errors = defineErrors({
 	}),
 	DocumentTooLarge: () => ({
 		status: 413,
-		message: 'This document exceeds the 256 KiB limit.',
+		message: documentTooLarge,
 	}),
 	SyncFailed: () => ({
 		message: 'Could not confirm the document. Sync again when connected.',
@@ -104,7 +109,7 @@ export function requests(
 			}
 			if (operation === 'sync' && status === 413)
 				return errors.DocumentTooLarge();
-			if (status === 400 || status === 413 || status === 422)
+			if (status === 400 || status === 413 || status === 422 || status === 507)
 				return errors.Refused(status);
 			if (!response.ok) return failure();
 			const data: unknown = await response.json();

@@ -154,8 +154,8 @@ test('batch insertion includes deleted history even when the destination looks e
 	});
 	const small = { fields: {}, body: 'new' };
 	await expect(
-		doc.insert([['new', { fields: {}, body: 'a'.repeat(261990) }]]),
-	).rejects.toThrow('256 KiB');
+		doc.insert([['new', { fields: {}, body: 'a'.repeat(524134) }]]),
+	).rejects.toThrow('512 KiB');
 	await expect(
 		doc.insert([
 			['a', small],
@@ -188,4 +188,32 @@ test('a reply arriving after a failed local commit cannot enter the document', a
 	});
 	await expect(handle.refresh()).rejects.toThrow('Local save failed');
 	expect(handle.entries()).toEqual([]);
+});
+
+test('512 KiB syncs exactly, larger offline edits stay editable until reduced', async () => {
+	const limit = 512 * 1024;
+	let sent = 0;
+	const handle = connectedValues(
+		{ doc: new Y.Doc(), storageFailed: false },
+		async ({ update }) => {
+			sent++;
+			return update!;
+		},
+	);
+	await handle.set('a', { fields: {}, body: 'x'.repeat(limit - 256) });
+	const node = handle.node('a')!;
+	node.insert(node.length, 'x'.repeat(limit - handle.capacity().bytes));
+	expect(handle.capacity()).toEqual({ bytes: limit, limit });
+	await handle.sync();
+	node.insert(node.length, 'y');
+	expect(handle.capacity().bytes).toBe(limit + 1);
+	await expect(handle.sync()).rejects.toMatchObject({
+		name: 'DocumentTooLarge',
+		status: 413,
+	});
+	expect(sent).toBe(1);
+	expect(handle.get('a')?.body.endsWith('y')).toBe(true);
+	await handle.set('a', { body: 'recovered' });
+	await handle.sync();
+	expect(sent).toBe(2);
 });
