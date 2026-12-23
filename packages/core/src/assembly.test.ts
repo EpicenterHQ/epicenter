@@ -1,6 +1,6 @@
 import { expect, expectTypeOf, test } from 'bun:test';
-
-import page from '../home/index.html';
+import { join } from 'node:path';
+import type { HTMLBundle } from 'bun';
 import type { Client } from './browser.js';
 import { programOf } from './command/program.js';
 import {
@@ -10,6 +10,10 @@ import {
 	field,
 	Ok,
 } from './index.js';
+
+const page = {
+	index: join(import.meta.dir, 'apps/page/index.html'),
+} as unknown as HTMLBundle;
 
 const get = defineAction({
 	description: 'Find a task',

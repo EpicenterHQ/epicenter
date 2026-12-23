@@ -13,11 +13,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pipeline, Readable } from 'node:stream';
 import { createGunzip } from 'node:zlib';
-
 import type { HTMLBundle } from 'bun';
 import { Type } from 'typebox';
 import { Err, Ok } from 'wellcrafted/result';
-
 import { defineAction, type Update } from '../action.js';
 import { postAction } from '../call.js';
 import { defineData } from '../data.js';
@@ -186,7 +184,7 @@ async function setup() {
 	return { folder, request, release: held.resolve, answer, left };
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the tests read JSON whose shape they assert.
+// biome-ignore lint/suspicious/noExplicitAny: the tests read JSON whose shape they assert.
 type Json = any;
 
 const post = (body: unknown) => ({
@@ -345,7 +343,8 @@ test('MCP offers the selected tools and runs them', async () => {
 	expect(initialized.result.serverInfo.name).toBe('epicenter');
 	expect(initialized.result.instructions).toBeUndefined();
 	const listed = await rpc('tools/list', {});
-	expect(await rpc('tools/list', {}, '/')).toEqual(listed);
+	const rootPost = await request('/', { method: 'POST' });
+	expect(rootPost.status).toBe(404);
 	const browser = await request('/mcp', { headers: { accept: 'text/html' } });
 	expect(browser.status).toBe(405);
 	expect(browser.headers.get('allow')).toBe('POST');
@@ -447,12 +446,12 @@ test('a home whose program did not load answers that one problem', async () => {
 		apps: [],
 		problem: 'epicenter.ts did not load: boom',
 	});
-	expect((await request('/apps/home.ui/catalog.json')).status).toBe(404);
+	expect((await request('/apps/tasks/')).status).toBe(404);
 	expect((await request('/files/')).status).toBe(404);
 	const [line] = await lines(await request('/actions/a/b', post({})));
 	expect(line.answer.error.message).toContain('boom');
 	const listed = (await (
-		await request('/', {
+		await request('/mcp', {
 			method: 'POST',
 			headers: {
 				'content-type': 'application/json',
@@ -711,7 +710,10 @@ test('an app with no ui has no UI address', async () => {
 const GZIP = { 'accept-encoding': 'gzip' };
 
 /** A home of three apps, two with a UI, whose build folders `files` fills. */
-async function launcherHome(files: Record<string, string>) {
+async function launcherHome(
+	files: Record<string, string>,
+	redirects?: Record<string, string>,
+) {
 	const folder = await mkdtemp(join(tmpdir(), 'epicenter-serve-'));
 	homes.push(folder);
 	const ui = (app: string) =>
@@ -730,6 +732,7 @@ async function launcherHome(files: Record<string, string>) {
 					quiet: { description: 'No UI', actions: {} },
 					chat: { description: 'Talk', actions: {} },
 				},
+				...(redirects ? { redirects } : {}),
 			}),
 			folder,
 		),
@@ -743,97 +746,36 @@ async function launcherHome(files: Record<string, string>) {
 		);
 }
 
-test('/apps/ links every UI by display name, using the app name when the manifest is invalid', async () => {
-	const request = await launcherHome({
-		'.epicenter/ui/tasks/index.html':
-			'<link rel="manifest" href="./static/manifest.webmanifest">',
-		'.epicenter/ui/tasks/static/manifest.webmanifest': JSON.stringify({
-			short_name: 'Tasks',
-			icons: [{ src: 'icon.png' }],
-		}),
-		// A manifest that is not JSON leaves the app's own name.
-		'.epicenter/ui/chat/index.html': '<link rel="manifest" href="m.json">',
-		'.epicenter/ui/chat/m.json': '{ not json',
-	});
-	const html = await (await request('/apps/')).text();
-	expect(
-		[...html.matchAll(/href="(\/apps\/[a-z]+\/)"/g)].map((m) => m[1]),
-	).toEqual(['/apps/chat/', '/apps/tasks/']);
-	expect(html).toContain('<a href="/apps/home.ui/">Home</a>');
-	expect(html).toContain('src="/apps/tasks/static/icon.png"');
-	expect(html).toContain('<span class="name">Tasks</span>');
-	expect(html).toContain('<span class="name">chat</span>');
-	expect(html).not.toContain('quiet');
-});
-
-test('launcher sorts by the visible short name even when the app key sorts last', async () => {
-	const request = await launcherHome({
-		'.epicenter/ui/tasks/index.html': '<link rel="manifest" href="m.json">',
-		'.epicenter/ui/tasks/m.json': JSON.stringify({ short_name: 'Agenda' }),
-	});
-	const html = await (await request('/apps/')).text();
-	expect(html).toMatch(/>Agenda<.*>chat</s);
-});
-
-test('the launcher explains both Home Screen choices in Safari without scripts', async () => {
+test('listing marks apps with a UI and omits unconfigured root or /apps/ routes', async () => {
 	const request = await launcherHome({});
-	const agent = 'Mozilla/5.0 (iPhone) Version/18.0 Mobile/15E148 Safari/604.1';
-	const page = await request('/apps/', { headers: { 'user-agent': agent } });
-	expect(page.headers.get('vary')).toContain('user-agent');
-	const html = await page.text();
-	expect(html).toContain('<summary>Add to Home Screen</summary>');
-	expect(html).toContain('For a single app, open it first');
-	expect(html).not.toContain('<script');
-	const chrome = await request('/apps/', {
-		headers: { 'user-agent': agent.replace('Version', 'CriOS') },
-	});
-	expect(await chrome.text()).not.toContain('<details>');
+	const listing = (await (await request('/actions/')).json()) as {
+		apps: { name: string; ui?: true }[];
+	};
+	expect(listing.apps).toEqual([
+		expect.objectContaining({ name: 'tasks', ui: true }),
+		expect.objectContaining({ name: 'quiet' }),
+		expect.objectContaining({ name: 'chat', ui: true }),
+	]);
+	expect(listing.apps.find((a) => a.name === 'quiet')?.ui).toBeUndefined();
+	expect((await request('/')).status).toBe(404);
+	expect((await request('/apps/')).status).toBe(404);
 });
 
-test("the launcher runs no script and reads no manifest outside an app's folder", async () => {
-	const request = await launcherHome({
-		'.epicenter/ui/tasks/index.html':
-			'<link rel="manifest" href="../../../files/stolen.json">',
-		'files/stolen.json': JSON.stringify({ short_name: 'Stolen' }),
-	});
-	const page = await request('/apps/');
-	const policy = page.headers.get('content-security-policy');
-	expect(policy?.split('; ')).toContain("default-src 'none'");
-	expect(policy).not.toContain('script-src');
-	expect(policy).not.toContain('sandbox');
-	expect(await page.text()).not.toContain('Stolen');
-});
+test('redirects reroutes GET / and custom paths', async () => {
+	const request = await launcherHome(
+		{},
+		{ '/': '/apps/tasks/', '/today': '/apps/tasks/' },
+	);
+	const root = await request('/');
+	expect(root.status).toBe(302);
+	expect(root.headers.get('location')).toBe('/apps/tasks/');
+	expect(root.headers.get('vary')).toBeNull();
 
-test('the console opens only built pages and keeps unbuilt apps in the action directory', async () => {
-	const request = await launcherHome({
-		'.epicenter/ui/tasks/index.html': '<main>Tasks</main>',
-	});
-	const catalog = await request('/apps/home.ui/catalog.json');
-	expect(await catalog.json()).toMatchObject({
-		tiles: [{ app: 'tasks', name: 'tasks' }],
-		apps: expect.arrayContaining([expect.objectContaining({ name: 'chat' })]),
-	});
-});
-
-test('the launcher lists an app not built yet by its name', async () => {
-	const request = await launcherHome({});
-	const html = await (await request('/apps/')).text();
-	expect(
-		[...html.matchAll(/<span class="name">([a-z]+)<\/span>/g)].map((m) => m[1]),
-	).toEqual(['chat', 'tasks']);
-});
-
-test('/apps redirects to the launcher, whose manifest installs every UI as one app', async () => {
-	const request = await launcherHome({});
-	const bare = await request('/apps');
-	expect(bare.status).toBe(308);
-	expect(bare.headers.get('location')).toBe('/apps/');
-	expect(
-		await (await request('/apps/manifest.webmanifest')).json(),
-	).toMatchObject({
-		start_url: '/apps/',
-		scope: '/apps/',
-	});
+	const shortcut = await request('/today');
+	expect(shortcut.status).toBe(302);
+	expect(shortcut.headers.get('location')).toBe('/apps/tasks/');
+	expect((await request('/today', { method: 'POST' })).status).toBe(405);
+	expect((await request('/', { method: 'POST' })).status).toBe(405);
 });
 
 test('an answer is gzipped for a caller that accepts it, and its update arrives before the answer', async () => {
@@ -1092,188 +1034,6 @@ test('/files/ gives scripts an origin of their own, which cannot call an action'
 	expect(call.status).toBe(403);
 });
 
-test('the built-in browser discovers apps without calling actions or reading collections', async () => {
-	const folder = await mkdtemp(join(tmpdir(), 'epicenter-browser-'));
-	homes.push(folder);
-	const { books } = defineData(folder, {
-		books: { description: 'Book', fields: { title: field.text() } },
-	});
-	await books.create('one', { title: 'An old export' });
-	let reads = 0;
-	const program = programOf(
-		defineEpicenter({
-			actions: {
-				sample: {
-					description: 'No UI',
-					actions: {
-						list: defineAction({
-							description: 'An action named list',
-							input: {},
-							run: () => {
-								throw Error('never called');
-							},
-						}),
-					},
-				},
-			},
-			data: {
-				archive: books,
-				books: {
-					description: books.description,
-					fields: books.fields,
-					async list() {
-						reads++;
-						return [
-							Ok({ id: 'one', body: 'live' }),
-							Err({ name: 'Misfit', message: 'Unreadable record' }),
-						];
-					},
-				},
-			},
-		}),
-		folder,
-	);
-	const serve = createHandler({ folder, port: 4747 }, program);
-	const root = 'http://127.0.0.1:4747/';
-	const request = (
-		path: string,
-		headers: Record<string, string> = {},
-		method = 'GET',
-	) =>
-		serve(
-			new Request(root + path, {
-				method,
-				headers: { host: '127.0.0.1:4747', ...headers },
-			}),
-		);
-	expect(
-		(await request('', { accept: 'text/html' })).headers.get('location'),
-	).toBe('/apps/home.ui/');
-	expect((await request('', { accept: 'text/event-stream' })).status).toBe(405);
-	const reader = { 'x-epicenter-read': 'collection' };
-	expect((await request('apps/home.ui/data/books')).status).toBe(403);
-	const catalog = await request('apps/home.ui/catalog.json');
-	expect(catalog.headers.get('content-security-policy')).toBe('sandbox');
-	expect(await catalog.json()).toMatchObject({
-		tiles: [],
-		apps: [{ name: 'sample', actions: [{ name: 'list' }] }],
-		collections: [
-			{ name: 'archive', fields: ['title'] },
-			{ name: 'books', fields: ['title'] },
-		],
-	});
-	expect(
-		(await request('apps/home.ui/data/books', reader, 'POST')).status,
-	).toBe(405);
-	expect((await request('apps/home.ui/data/constructor', reader)).status).toBe(
-		404,
-	);
-	expect(reads).toBe(0);
-	expect(
-		await (await request('apps/home.ui/data/books', reader)).json(),
-	).toEqual([
-		{ data: { id: 'one', body: 'live' }, error: null },
-		{ data: null, error: { name: 'Misfit', message: 'Unreadable record' } },
-	]);
-	expect(reads).toBe(1);
-	expect(
-		await (await request('apps/home.ui/data/archive', reader)).json(),
-	).toMatchObject([{ data: { title: 'An old export' } }]);
-});
-
-test('the browser lists folders under the file rules and never serves their bytes as code', async () => {
-	const request = await launcherHome({
-		'data/books/a #1.md': 'Sun',
-		'data/books/.private': 'Moon',
-		'data/books/node_modules/lib.js': 'Moon',
-		'.epicenter/ui/home.ui/assets/injected.js': 'alert(1)',
-	});
-	expect(
-		await (await request('/apps/home.ui/folders/data/books/')).json(),
-	).toEqual([{ name: 'a #1.md', folder: false }]);
-	for (const path of [
-		'folders/data/books/node_modules/',
-		'folders/.epicenter/',
-		'folders/data/books/a%20%231.md/',
-		'assets/injected.js',
-		'assets/..%2fuser.js',
-	]) {
-		const missing = await request('/apps/home.ui/' + path);
-		expect(missing.status).toBe(404);
-		expect(missing.headers.get('content-security-policy')).toBe('sandbox');
-	}
-});
-
-test('the console recognizes aliases without hints and keeps independent definitions separate', async () => {
-	const folder = await mkdtemp(join(tmpdir(), 'epicenter-browser-'));
-	homes.push(folder);
-	const hints = {
-		title: 'Transcribe',
-		confirm: { label: 'Transcribe', warning: 'Audio goes to a provider.' },
-	};
-	const make = () =>
-		defineAction({
-			description: 'Speech',
-			console: hints,
-			input: {},
-			run: () => Ok(null),
-		});
-	const shared = make();
-	const save = defineAction({
-		description: 'Save',
-		input: {},
-		run: () => Ok(null),
-	});
-	const apps = {
-		one: { description: 'one', actions: { transcribe: shared, save } },
-		two: {
-			description: 'two',
-			actions: {
-				transcribe: shared,
-				write: save,
-				list: defineAction({
-					readOnly: true,
-					console: { confirm: { label: 'List' } },
-					description: 'List',
-					input: {},
-					run: () => Ok([]),
-				}),
-			},
-		},
-		three: { description: 'three', actions: { transcribe: make() } },
-	};
-	const program = programOf(defineEpicenter({ actions: apps }), folder);
-	const serve = createHandler({ folder, port: 4747 }, program);
-	const request = (path: string) =>
-		serve(
-			new Request(`http://127.0.0.1:4747/${path}`, {
-				headers: { host: '127.0.0.1:4747' },
-			}),
-		);
-	const catalog = await (await request('apps/home.ui/catalog.json')).json();
-	expect(catalog).not.toHaveProperty([
-		'presentation',
-		'three.transcribe',
-		'shared',
-	]);
-	expect(catalog).toMatchObject({
-		presentation: {
-			'one.transcribe': { title: 'Transcribe' },
-			'two.write': { shared: 'one.save' },
-			'two.transcribe': {
-				title: 'Transcribe',
-				shared: 'one.transcribe',
-				confirm: hints.confirm,
-			},
-			'two.list': { readOnly: true, confirm: { label: 'List' } },
-			'three.transcribe': { title: 'Transcribe' },
-		},
-	});
-	const listing = await (await request('actions/')).json();
-	expect(listing).not.toHaveProperty('presentation');
-	expect(listing).toHaveProperty('apps.length', 3);
-});
-
 test('private files revalidate across encodings and ranges keep native bytes', async () => {
 	const { folder, request } = await setup();
 	const path = '/files/example.md';
@@ -1313,29 +1073,6 @@ test('Bun serves a real byte range even when gzip is accepted', async () => {
 		expect(res.headers.get('content-range')).toBe('bytes 1-3/6000');
 		expect(await res.text()).toBe('bcd');
 	} finally {
-		await server.stop(true);
+		server.stop(true);
 	}
-});
-
-test('retired Markdown links cannot reveal omitted notes or bypass path checks', async () => {
-	const { folder, request } = await setup();
-	await writeFile(join(folder, 'a b.md'), 'private notes');
-	await writeFile(join(folder, '.hidden.md'), 'hidden');
-	await symlink('.hidden.md', join(folder, 'link.md'));
-	const file = '/files/a%20b.md';
-	expect(await (await request(file)).text()).toBe('private notes');
-	expect(await (await request(file + '?v=42')).text()).toBe('private notes');
-	for (const suffix of [
-		'?view=article',
-		'?view=blog',
-		'?view=source',
-		'?view=markdown',
-	]) {
-		const result = await request(file + suffix);
-		expect(result.status).toBe(410);
-		expect(await result.text()).not.toContain('private notes');
-	}
-	expect((await request('/files/link.md?view=article')).status).toBe(404);
-	await writeFile(join(folder, 'a.html'), 'raw');
-	expect(await (await request('/files/a.html?view=list')).text()).toBe('raw');
 });

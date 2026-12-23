@@ -56,6 +56,8 @@ export type ActionListing = {
 export type AppListing = {
 	name: string;
 	description: string;
+	/** True when the app registers a UI served at `/apps/<name>/`. */
+	ui?: true;
 	actions: ActionListing[];
 };
 

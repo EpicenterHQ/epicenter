@@ -23,7 +23,8 @@ export async function readInput(
 	const fields = Object.values(schema.properties).filter(isUploadField);
 	if (!fields.length && multipart)
 		return Err('This action does not accept files');
-	if (!fields.length) return Ok(parseJson(await request.text()));
+	if (!request.body)
+		return multipart ? Err('Missing request body') : Ok(undefined);
 	let limit = ENVELOPE_BYTES;
 	if (multipart) {
 		for (const field of fields)
@@ -31,10 +32,9 @@ export async function readInput(
 	}
 	const tooLarge = `Upload exceeds the request limit of ${limit} bytes`;
 	if (Number(request.headers.get('content-length')) > limit) {
-		void request.body?.cancel().catch(() => {});
+		void request.body.cancel().catch(() => {});
 		return Err(tooLarge);
 	}
-	if (!request.body) return Err('Missing request body');
 	let received = 0;
 	const stream = request.body.pipeThrough(
 		new TransformStream<Uint8Array, Uint8Array>({

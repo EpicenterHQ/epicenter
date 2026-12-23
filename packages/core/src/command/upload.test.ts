@@ -1,10 +1,14 @@
 import { expect, test } from 'bun:test';
-
+import { Type } from 'typebox';
 import { field, objectSchema } from '../field.js';
 import { readInput } from './upload.js';
 
 const schema = objectSchema({
 	files: field.files({ maxBytes: 4, maxItems: 2 }),
+});
+
+const plainSchema = objectSchema({
+	body: Type.String(),
 });
 
 test('JSON cannot borrow the multipart file budget', async () => {
@@ -14,6 +18,17 @@ test('JSON cannot borrow the multipart file budget', async () => {
 		headers: { 'content-type': 'application/json' },
 	});
 	expect((await readInput(request, schema)).error).toContain('request limit');
+});
+
+test('non-upload JSON actions enforce the same request limit', async () => {
+	const request = new Request('http://localhost/', {
+		method: 'POST',
+		body: ' '.repeat(1024 * 1024 + 1),
+		headers: { 'content-type': 'application/json' },
+	});
+	expect((await readInput(request, plainSchema)).error).toContain(
+		'request limit',
+	);
 });
 
 test('abandoning an upload releases the input stream without waiting for EOF', async () => {
