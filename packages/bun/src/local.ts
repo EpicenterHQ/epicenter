@@ -2,9 +2,14 @@ import { SQLiteError } from 'bun:sqlite';
 import { readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
+import type {
+	DocumentHandle as BrowserHandle,
+	SaveState,
+} from '@epicenter/browser';
 import {
 	checkName,
 	documentErrors,
+	documentPool,
 	documentValues,
 	validName,
 } from '@epicenter/browser/internal/document';
@@ -12,7 +17,7 @@ import { replaceFile } from '@epicenter/core';
 import { stringify } from '@epicenter/core/markdown';
 import * as Y from '@y/y';
 import { messageOf } from 'wellcrafted/error';
-import { Ok } from 'wellcrafted/result';
+import { Ok, type UnwrapOk } from 'wellcrafted/result';
 
 import { type Connection, database, sql } from '../../browser/src/database.js';
 import { bunLocal } from './sql.js';
@@ -20,35 +25,47 @@ import { openStored } from './storage.js';
 
 type Store = Pick<
 	Awaited<ReturnType<typeof openStored>>,
-	'doc' | 'storageFailed' | 'close' | 'compactIfNeeded'
+	'doc' | 'failed' | 'storageFailed' | 'close' | 'compactIfNeeded'
 >;
 
-function own(name: string, store: Store, forget?: () => void) {
+function backing(store: Store, forget?: () => void) {
 	let closed = false;
-	const editor = documentValues(name, {
+	return {
 		doc: store.doc,
 		get storageFailed() {
 			return closed || store.storageFailed;
 		},
+		onSaveStateChange(listener: (state: SaveState) => void) {
+			const notify = () =>
+				listener({
+					status: 'failed',
+					error: documentErrors.StorageFailed().error,
+				});
+			store.failed.addEventListener('abort', notify, { once: true });
+			return () => store.failed.removeEventListener('abort', notify);
+		},
 		async committed() {
 			store.compactIfNeeded();
 		},
-	});
-	function close() {
-		if (closed) return;
-		closed = true;
-		try {
-			store.close();
-		} finally {
-			store.doc.destroy();
-			forget?.();
-		}
-	}
-	// The shared exchange engine keys editors by identity.
+		close() {
+			if (closed) return;
+			closed = true;
+			try {
+				store.close();
+			} finally {
+				store.doc.destroy();
+				forget?.();
+			}
+		},
+	};
+}
+
+function withExport<T extends Pick<BrowserHandle, 'whenSaved' | 'entries'>>(
+	editor: T,
+) {
 	return Object.assign(editor, {
-		/** Export current values to Markdown. Existing files with the same keys are replaced. */
 		async materialize(folder: string) {
-			const saved = await editor.committed();
+			const saved = await editor.whenSaved();
 			if (saved.error) return saved;
 			try {
 				for (const [key, value] of editor.entries())
@@ -58,12 +75,16 @@ function own(name: string, store: Store, forget?: () => void) {
 				return documentErrors.ExportFailed(messageOf(cause));
 			}
 		},
-		close,
-		[Symbol.dispose]: close,
 	});
 }
 
-export type LocalDocument = Awaited<ReturnType<typeof openLocalDocument>>;
+function own(name: string, store: Store, forget?: () => void) {
+	const source = backing(store, forget);
+	return Object.assign(withExport(documentValues(name, source)), {
+		close: source.close,
+		[Symbol.dispose]: source.close,
+	});
+}
 
 export async function openLocalDocument(
 	name: string,
@@ -77,6 +98,7 @@ export function createMemoryDocument(name: string) {
 	checkName(name);
 	return own(name, {
 		doc: new Y.Doc(),
+		failed: new AbortController().signal,
 		storageFailed: false,
 		close() {},
 		compactIfNeeded() {},
@@ -86,7 +108,13 @@ export function createMemoryDocument(name: string) {
 export function localFor(home: string) {
 	const root = resolve(home, '.epicenter');
 	const folder = join(root, 'documents/local');
-	const pending = new Map<string, Promise<LocalDocument>>();
+	const pool = documentPool(
+		async (name) => backing(await openStored(join(folder, name + '.sqlite'))),
+		(cause) =>
+			cause instanceof Error &&
+			cause.cause instanceof SQLiteError &&
+			cause.cause.code === 'SQLITE_BUSY',
+	);
 	async function documents() {
 		try {
 			return Ok(
@@ -104,27 +132,15 @@ export function localFor(home: string) {
 			return documentErrors.DiscoveryUnavailable();
 		}
 	}
-	async function document(name: string) {
-		if (!validName(name)) return documentErrors.InvalidDocumentName();
-		let opened = pending.get(name);
-		if (!opened) {
-			opened = openLocalDocument(name, join(folder, name + '.sqlite'), () =>
-				pending.delete(name),
-			);
-			pending.set(name, opened);
-		}
-		try {
-			return Ok(await opened);
-		} catch (cause) {
-			if (pending.get(name) === opened) pending.delete(name);
-			if (
-				cause instanceof Error &&
-				cause.cause instanceof SQLiteError &&
-				cause.cause.code === 'SQLITE_BUSY'
-			)
-				return documentErrors.StorageBusy(cause.message);
-			return documentErrors.OpenFailed(messageOf(cause));
-		}
+	function document(name: string) {
+		const ref = pool.document(name);
+		return Object.freeze({
+			name,
+			async open() {
+				const opened = await ref.open();
+				return opened.error ? opened : Ok(withExport(opened.data));
+			},
+		});
 	}
 	const files = bunLocal(join(root, 'apps/local'));
 	return {
@@ -136,3 +152,8 @@ export function localFor(home: string) {
 	};
 }
 export const local = localFor(process.cwd());
+
+export type DocumentReference = ReturnType<typeof local.document>;
+export type DocumentHandle = UnwrapOk<
+	Awaited<ReturnType<DocumentReference['open']>>
+>;

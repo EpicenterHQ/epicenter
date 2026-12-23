@@ -3,7 +3,7 @@ import { Err, Ok } from 'wellcrafted/result';
 
 import { documentErrors } from './errors.js';
 import { documentLimit, encodedLimit } from './limits.js';
-import { validName } from './local.js';
+import { validName } from './pool.js';
 import { accountPeer } from './sync.js';
 import {
 	type CloudRecord,

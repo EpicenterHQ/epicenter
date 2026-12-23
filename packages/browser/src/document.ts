@@ -1,12 +1,12 @@
 import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
 import { simpleDiffString } from 'lib0/diff';
-import { Err, Ok } from 'wellcrafted/result';
+import { Err, Ok, type Result } from 'wellcrafted/result';
 
 import { isMarkdown, type Markdown } from '../../core/src/markdown-api.js';
-import { documentErrors } from './errors.js';
+import { type DeleteError, documentErrors, type SetError } from './errors.js';
 import { documentLimit } from './limits.js';
-import type { LocalDocument } from './local.js';
+import type { SaveState } from './local.js';
 import { entries, nameSlot, snapshot, validKey } from './shape.js';
 
 export function writeText(node: Y.Node, next: string) {
@@ -23,6 +23,8 @@ type Patch = { fields?: Partial<Markdown['fields']>; body?: Markdown['body'] };
 export type Store = {
 	doc: Y.Doc;
 	readonly storageFailed: boolean;
+	readonly saveState?: SaveState;
+	onSaveStateChange?(listener: (state: SaveState) => void): () => void;
 	committed?: (() => Promise<void>) | undefined;
 };
 
@@ -73,19 +75,61 @@ export function localDoc(handle: object) {
 	return localStore(handle).store.doc;
 }
 
+// Host bindings still use writes that wait for persistence.
 export function documentValues(name: string, store: Store) {
-	const controller = new AbortController();
-	store.doc.on('destroy', () => controller.abort());
-	const values = editor(name, store);
-	locals.set(values, { store, lifetime: controller.signal });
-	return values;
+	const values = documentHandle(name, store, () => {});
+	const { set, delete: remove } = values;
+	const target: Omit<typeof values, 'set' | 'delete'> = values;
+	return Object.assign(target, {
+		committed: values.whenSaved,
+		async set(key: string, patch: Patch) {
+			const changed = set(key, patch);
+			return changed.error ? changed : values.whenSaved();
+		},
+		async delete(key: string) {
+			const changed = remove(key);
+			if (changed.error) return changed;
+			const saved = await values.whenSaved();
+			return saved.error ? saved : changed;
+		},
+	});
 }
 
-function editor(name: string, store: Store) {
+export function documentHandle(
+	name: string,
+	store: Store,
+	release: () => void,
+) {
+	const controller = new AbortController();
+	const { signal } = controller;
+	function close() {
+		if (signal.aborted) return;
+		store.doc.off('destroy', close);
+		controller.abort();
+		release();
+	}
+	store.doc.on('destroy', close);
+	const values = editor(name, store, signal);
+	const handle = Object.assign(values, { close, [Symbol.dispose]: close });
+	locals.set(handle, { store, lifetime: signal });
+	return handle;
+}
+
+function editor(name: string, store: Store, signal: AbortSignal) {
+	function failed() {
+		return signal.aborted || store.storageFailed;
+	}
+	function listen(off: () => void) {
+		signal.addEventListener('abort', off, { once: true });
+		return () => {
+			signal.removeEventListener('abort', off);
+			off();
+		};
+	}
 	const { doc } = store;
 	const root = doc.get('records', 'records');
 	function active() {
-		if (doc.isDestroyed) throw Error('Document closed.');
+		if (signal.aborted || doc.isDestroyed) throw Error('Document closed.');
 	}
 	function node(key: string) {
 		active();
@@ -103,14 +147,14 @@ function editor(name: string, store: Store) {
 				delete(index: number, length?: number): void;
 		  }
 		| undefined = node;
-	async function committed() {
-		if (store.storageFailed) return documentErrors.StorageFailed();
+	async function whenSaved() {
+		if (failed()) return documentErrors.StorageFailed();
 		try {
 			await store.committed?.();
 		} catch {
 			return documentErrors.StorageFailed();
 		}
-		return store.storageFailed ? documentErrors.StorageFailed() : Ok(undefined);
+		return failed() ? documentErrors.StorageFailed() : Ok(undefined);
 	}
 	return {
 		get name() {
@@ -121,17 +165,29 @@ function editor(name: string, store: Store) {
 			active();
 			return Y.encodeStateAsUpdateV2(doc).length;
 		},
-		/** Edit plain text by character. Await committed() to confirm the save. */
+		/** Edit plain text by character. Await whenSaved() to confirm the save. */
 		node: body,
-		committed,
+		whenSaved,
+		get saveState(): SaveState {
+			if (failed())
+				return {
+					status: 'failed',
+					error: documentErrors.StorageFailed().error,
+				};
+			return store.saveState ?? { status: 'saved' };
+		},
+		onSaveStateChange(listener: (state: SaveState) => void) {
+			active();
+			return listen(store.onSaveStateChange?.(listener) ?? (() => {}));
+		},
 		get storageFailed() {
-			return store.storageFailed;
+			return failed();
 		},
 		subscribe(listener: () => void) {
 			active();
 			const notify = () => listener();
 			doc.on('updateV2', notify);
-			return () => doc.off('updateV2', notify);
+			return listen(() => doc.off('updateV2', notify));
 		},
 		get(key: string) {
 			const record = node(key);
@@ -142,29 +198,26 @@ function editor(name: string, store: Store) {
 			return entries(doc);
 		},
 		// Creation requires a complete value. A late checkbox edit cannot recreate a deleted task.
-		async set(key: string, patch: Patch) {
-			if (store.storageFailed) return documentErrors.StorageFailed();
+		set(key: string, patch: Patch): Result<void, SetError> {
+			if (failed()) return documentErrors.StorageFailed();
 			try {
-				const result = setValue(doc, key, patch);
-				if (result.error) return result;
+				return setValue(doc, key, patch);
 			} catch (cause) {
-				if (store.storageFailed) return documentErrors.StorageFailed();
+				if (failed()) return documentErrors.StorageFailed();
 				throw cause;
 			}
-			return committed();
 		},
-		async delete(key: string) {
-			if (store.storageFailed) return documentErrors.StorageFailed();
+		delete(key: string): Result<boolean, DeleteError> {
+			if (failed()) return documentErrors.StorageFailed();
 			if (!validKey(key)) return documentErrors.InvalidRecordKey();
 			const found = node(key) !== undefined;
 			try {
 				if (found) root.deleteAttr(key);
 			} catch (cause) {
-				if (store.storageFailed) return documentErrors.StorageFailed();
+				if (failed()) return documentErrors.StorageFailed();
 				throw cause;
 			}
-			const saved = await committed();
-			return saved.error ? saved : Ok(found);
+			return Ok(found);
 		},
 	};
 }
@@ -194,7 +247,10 @@ export function checkedUpdate(
 
 // Stage the entire batch, including deleted history. No await between snapshot and merge.
 export async function insertBatch(
-	values: LocalDocument,
+	values: Pick<
+		ReturnType<typeof documentValues>,
+		'storageFailed' | 'whenSaved'
+	>,
 	batch: ReadonlyArray<readonly [string, Markdown]>,
 ) {
 	const doc = localDoc(values);
@@ -217,7 +273,7 @@ export async function insertBatch(
 		if (values.storageFailed) return documentErrors.StorageFailed();
 		throw cause;
 	}
-	return values.committed();
+	return values.whenSaved();
 }
 
 export function covers(

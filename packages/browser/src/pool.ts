@@ -1,0 +1,63 @@
+import { messageOf } from 'wellcrafted/error';
+import { Ok, type Result } from 'wellcrafted/result';
+
+import { documentHandle, type Store } from './document.js';
+import { documentErrors, type OpenError } from './errors.js';
+
+export const validName = (name: unknown): name is string =>
+	typeof name === 'string' && /^[a-z][a-z0-9-]{0,62}$/.test(name);
+
+type Backing = Store & { close(): void };
+
+/** One store per name. Count reservations before awaiting so another caller
+ * cannot close the last handle while this acquisition is still pending. */
+export function documentPool(
+	load: (name: string) => Promise<Backing>,
+	busy?: (error: unknown) => boolean,
+) {
+	const records = new Map<
+		string,
+		{ opening: Promise<Backing>; owners: number }
+	>();
+	async function open(
+		name: string,
+	): Promise<Result<ReturnType<typeof documentHandle>, OpenError>> {
+		if (!validName(name)) return documentErrors.InvalidDocumentName();
+		let entry = records.get(name);
+		if (!entry) {
+			const opening = load(name);
+			entry = { opening, owners: 0 };
+			records.set(name, entry);
+		}
+		const slot = entry;
+		slot.owners++;
+		try {
+			const store = await slot.opening;
+			if (records.get(name) !== slot || store.doc.isDestroyed)
+				throw Error('Document closed.');
+			return Ok(
+				documentHandle(name, store, () => {
+					if (--slot.owners === 0 && records.get(name) === slot) {
+						records.delete(name);
+						store.close();
+					}
+				}),
+			);
+		} catch (cause) {
+			if (records.get(name) === slot) records.delete(name);
+			return busy?.(cause)
+				? documentErrors.StorageBusy(messageOf(cause))
+				: documentErrors.OpenFailed(messageOf(cause));
+		}
+	}
+	return {
+		document(name: string) {
+			return Object.freeze({ name, open: () => open(name) });
+		},
+		async remove(name: string) {
+			const entry = records.get(name);
+			records.delete(name);
+			if (entry) (await entry.opening).close();
+		},
+	};
+}

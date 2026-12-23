@@ -55,14 +55,14 @@ export async function openStored(
 		squash();
 		let updates = 0;
 		const append = db.prepare('INSERT INTO updates (bytes) VALUES (?)');
-		let failed = false;
+		const failure = new AbortController();
 		const keep = (update: Uint8Array) => {
 			try {
 				append.run(update);
 				updates++;
 			} catch (cause) {
 				// The change is already in memory. Never sync it as a durable edit.
-				failed = true;
+				failure.abort();
 				throw cause;
 			}
 		};
@@ -71,8 +71,9 @@ export async function openStored(
 		return {
 			doc,
 			get storageFailed() {
-				return failed;
+				return failure.signal.aborted;
 			},
+			failed: failure.signal,
 			/** Keep the same Yjs document and clocks. A failed transaction leaves the log ready to retry. */
 			compactIfNeeded() {
 				if (updates < UPDATES_PER_COMPACTION) return;

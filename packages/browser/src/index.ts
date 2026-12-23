@@ -18,10 +18,12 @@ export {
 	stringify,
 	type Markdown,
 } from '../../core/src/markdown-api.js';
-export type { LocalDocument } from './local.js';
+
+export type { DocumentHandle, DocumentReference, SaveState } from './local.js';
 
 export function connect(issuer?: string) {
 	return connectWith(handles, issuer);
 }
 
 export type Account = UnwrapOk<Awaited<ReturnType<typeof connect>>>;
+export type { OpenError, DeleteError, SetError } from './errors.js';

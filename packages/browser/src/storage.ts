@@ -7,6 +7,7 @@ import * as Y from '@y/y';
 import { Ok } from 'wellcrafted/result';
 
 import { documentErrors } from './errors.js';
+import type { SaveState } from './local.js';
 
 /** Use the exact database name chosen by the host. Never fall back to RAM. */
 export async function browserStore(name: string, onFailure?: () => void) {
@@ -42,32 +43,64 @@ export async function browserStore(name: string, onFailure?: () => void) {
 		close();
 		throw error;
 	}
+	// Transactions on the same object store commit in order. Only the
+	// newest promise can clear saving. Any failed append stays failed.
 	let pending = Promise.resolve();
-	let failed = false;
-	async function store(update: Uint8Array) {
-		try {
-			await commit(db.transaction('updates', 'readwrite'), (tx) => {
-				tx.objectStore('updates').add(update);
-			});
-		} catch {
-			failed = true;
-			onFailure?.();
+	let state: SaveState = { status: 'saved' };
+	const listeners = new Set<(state: SaveState) => void>();
+	function change(next: SaveState) {
+		if (state.status === 'failed' || state.status === next.status) return;
+		state = next;
+		for (const listener of listeners) {
+			try {
+				listener(next);
+			} catch (error) {
+				globalThis.reportError(error);
+			}
 		}
 	}
+	async function appendUpdate(update: Uint8Array) {
+		await commit(db.transaction('updates', 'readwrite'), (tx) => {
+			tx.objectStore('updates').add(update);
+		});
+	}
 	doc.on('updateV2', (update: Uint8Array) => {
-		pending = store(update);
+		const writing = appendUpdate(update).then(
+			() => {
+				if (pending === writing) change({ status: 'saved' });
+			},
+			() => {
+				change({
+					status: 'failed',
+					error: documentErrors.StorageFailed().error,
+				});
+				onFailure?.();
+			},
+		);
+		pending = writing;
+		change({ status: 'saving' });
 	});
 	void navigator.storage?.persist?.().catch(() => {});
-	// Readwrite transactions on the same store commit in creation order.
+
 	return {
 		doc,
 		close,
 		get storageFailed() {
-			return failed || closed;
+			return state.status === 'failed' || closed;
+		},
+		get saveState() {
+			return state;
+		},
+		onSaveStateChange(listener: (state: SaveState) => void) {
+			listeners.add(listener);
+			return () => {
+				listeners.delete(listener);
+			};
 		},
 		async committed() {
 			await pending;
-			if (failed || closed) throw Error('Local save failed.');
+			if (state.status === 'failed' || closed)
+				throw Error('Local save failed.');
 		},
 	};
 }

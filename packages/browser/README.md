@@ -8,7 +8,7 @@ npm install @epicenter/browser
 
 | When the app needs… | Open | Value |
 | --- | --- | --- |
-| A bounded set of records editable offline | `await local.document(name)` | `{ fields, body }` |
+| A bounded set of records editable offline | `await local.document(name).open()` | `{ fields, body }` |
 | Individual online Markdown files | `home.records(name)` | Exact file text |
 | Many local rows, indexes or SQL | `await local.sqlite(name)` in the [existing worker entry](#query-a-local-sqlite-file) | SQL rows |
 
@@ -23,23 +23,41 @@ Local lookups, live nodes, subscriptions and Markdown conversion stay direct.
 import { local } from '@epicenter/browser'
 
 async function finish(key: string) {
-  const opened = await local.document('tasks')
+  const opened = await local.document('tasks').open()
   if (opened.error) return opened
-  return opened.data.set(key, { fields: { done: true } })
+  using tasks = opened.data
+  const changed = tasks.set(key, { fields: { done: true } })
+  if (changed.error) return changed
+  return await tasks.whenSaved()
 }
 ```
 
 The examples stop on unexpected errors at the outermost boundary. In an app, propagate
 the result or handle specific names like `StorageFailed` and `FilenameConflict`.
 
+## References and handles
+
+`local.document(name)` returns a synchronous, immutable `DocumentReference`.
+It does no I/O. Pass it directly to `sync` or `pull` before, during or after
+editing. The SDK borrows the live store or temporarily loads it for validation
+and exchange. A reference does not retain the store. A failed open returns an
+error before contacting the peer.
+
+`await reference.open()` returns a Result containing a `DocumentHandle`.
+Use `using` for a scoped owner or call `close()` on unmount. Check the
+synchronous Result of `set` and `delete` for rejected edits. Saving starts
+automatically. Check `await handle.whenSaved()` before promising a local
+save or releasing a handle when confirmation matters. It waits through edits
+made before the call. Later edits may still be saving. Read `saveState` and
+subscribe using `onSaveStateChange` for `saved`, `saving` and `failed` (with
+`error`). Only a successful exchange confirms a peer received changes.
+
 ## Exchange once
 
 ```ts
 import { local, connect, sync } from '@epicenter/browser'
 
-const tasksResult = await local.document('tasks')
-if (tasksResult.error) throw Error(tasksResult.error.message)
-const tasks = tasksResult.data
+const tasks = local.document('tasks')
 
 // Connect on request. Show the account before enabling the Sync button.
 const accountResult = await connect()
@@ -55,7 +73,9 @@ async function syncFromButton() {
 Open by name before login. Use 1–63 lowercase ASCII letters, digits and
 hyphens starting with a letter. The same browser profile and site origin
 share the same copy across paths and accounts. Opening it twice in one
-runtime returns the same editor. Its `name` stays fixed.
+runtime gives each caller a separate handle to the same live data.
+Closing a handle releases its subscriptions. The last handle closes the store.
+Keep native nodes within their handle’s lifetime.
 
 Connecting grants access without transferring a document.
 `sync(tasks, account)` receives missing changes and sends the local difference once. Retry
@@ -73,8 +93,8 @@ manual exchange. Stop on disconnect. A fresh connection needs a fresh choice.
 `account.reconnect()` renews only the same account. Avoid overlapping work
 in your scheduler. The SDK takes no cross-tab lock around network calls.
 
-**Upgrading to 0.11.0** keeps the named IndexedDB databases from 0.9
-and 0.10. Check the Result from `local.document()`, `connect()` and
+**Upgrading from 0.11.0** keeps existing named IndexedDB databases.
+Check the Result from `reference.open()`, `connect()` and
 `account.reconnect()` before using the handle in `data`. Check writes,
 deletes, inventory, SQLite operations and online Markdown calls too.
 A resolved promise alone does not confirm success. A stale Markdown
@@ -102,19 +122,21 @@ exchange deletion information, even when clocks match.
 ```ts
 import { local, type Markdown } from '@epicenter/browser'
 
-const tasksResult = await local.document('tasks')
+const tasksResult = await local.document('tasks').open()
 if (tasksResult.error) throw Error(tasksResult.error.message)
-const tasks = tasksResult.data
+using tasks = tasksResult.data
 const key = crypto.randomUUID()
 const task = {
   fields: { title: 'Groceries', done: false },
   body: 'Buy **milk**.',
 } satisfies Markdown
 
-const created = await tasks.set(key, task)
+const created = tasks.set(key, task)
 if (created.error) throw Error(created.error.message)
-const updated = await tasks.set(key, { fields: { done: true } })
+const updated = tasks.set(key, { fields: { done: true } })
 if (updated.error) throw Error(updated.error.message)
+const saved = await tasks.whenSaved()
+if (saved.error) throw Error(saved.error.message)
 for (const [key, { fields, body }] of tasks.entries()) {
   console.log(key, fields.title, body)
 }
@@ -130,9 +152,9 @@ single node. Edits to an already shared node merge.
   `undefined` removes a field and `null` stores JSON null. A missing record
   requires a complete value. `delete(key)` removes the record.
 - `subscribe(listener)` reports in-memory changes and returns an unsubscribe
-  function. Check each write's Result before reporting a local save.
+  function. Save notifications are separate from content changes.
 - `node(key)` returns the live body or `undefined`. Insert or delete plain text by
-  character offset. After a native edit, check `(await tasks.committed()).error`
+  character offset. After a native edit, check `(await tasks.whenSaved()).error`
   before reporting success. Reacquire the node if the record is deleted or replaced.
 
 There is no automatic import. When copying values, the app decides which
@@ -230,7 +252,7 @@ contents and journals were cleared.
 The directory and empty slots remain available for reuse. Site storage can
 also be cleared or evicted. SQLite has no automatic synchronization.
 
-Use `local.document('tasks')` for an editable list. Rebuild a SQLite index
+Use `local.document('tasks').open()` for an editable list. Rebuild a SQLite index
 from that list. The two stores can share a name and remain independent.
 
 ## Connect an account

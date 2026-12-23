@@ -1,4 +1,4 @@
-import { defineErrors } from 'wellcrafted/error';
+import { defineErrors, type InferErrors } from 'wellcrafted/error';
 
 export const documentErrors = defineErrors({
 	InvalidDocumentName: () => ({ message: 'Invalid document name.' }),
@@ -43,3 +43,22 @@ export const documentErrors = defineErrors({
 	}),
 	InvalidUpdate: (message: string) => ({ message }),
 });
+
+// One Err containing a discriminated union lets Wellcrafted's unwrap infer
+// all failures without losing the specific fields of any variant.
+type Failure<K extends keyof typeof documentErrors> = InferErrors<
+	Pick<typeof documentErrors, K>
+>;
+export type OpenError = Failure<
+	'InvalidDocumentName' | 'OpenFailed' | 'StorageBusy'
+>;
+export type DeleteError = Failure<'InvalidRecordKey' | 'StorageFailed'>;
+export type SetError =
+	| DeleteError
+	| Failure<
+			| 'IncompleteRecord'
+			| 'FilenameConflict'
+			| 'InvalidFields'
+			| 'InvalidMarkdown'
+			| 'RecordExists'
+	  >;

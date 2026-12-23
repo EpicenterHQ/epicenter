@@ -1,4 +1,4 @@
-export { local, type LocalDocument } from './local.js';
+export { local, type DocumentHandle, type DocumentReference } from './local.js';
 export { connect, type Destination } from './remote.js';
 export {
 	sync,
@@ -7,6 +7,7 @@ export {
 	change,
 	stringify,
 	type Markdown,
+	type SaveState,
 	type Exchange,
 	type SyncError,
 } from '@epicenter/browser';

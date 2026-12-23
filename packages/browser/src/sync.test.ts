@@ -32,7 +32,7 @@ function replica() {
 const value = { fields: {}, body: 'First' };
 
 test('one call exchanges both ways without a stream and leaves no subscription', async () => {
-	const a = expectOk(await local.document('once'));
+	const a = expectOk(await local.document('once').open());
 	const b = replica();
 	expectOk(await a.set('left', value));
 	expectOk(await b.values.set('right', value));
@@ -86,8 +86,8 @@ test('Studio uses incremental sync with Cloud batch checks on the same replica',
 });
 
 test('local to local sync sends deletions and does not keep following', async () => {
-	const a = expectOk(await local.document('one')),
-		b = expectOk(await local.document('two'));
+	const a = expectOk(await local.document('one').open()),
+		b = expectOk(await local.document('two').open());
 	expectOk(await a.set('a', value));
 	expectOk(await b.set('b', value));
 	expect((await sync(a, b)).error).toBeNull();
@@ -325,4 +325,30 @@ test('a peer reporting an error named Unacknowledged does not trigger a retry', 
 	} finally {
 		stop();
 	}
+});
+
+test('typing during a save cannot enter an upload confirmed by an earlier write', async () => {
+	const pending = Promise.withResolvers<void>();
+	const saving = Promise.withResolvers<void>();
+	let saves = 0;
+	const handle = documentValues('snapshot', {
+		doc: new Y.Doc(),
+		storageFailed: false,
+		async committed() {
+			if (++saves === 3) {
+				saving.resolve();
+				await pending.promise;
+			}
+		},
+	});
+	const sink = replica();
+	const result = sync(handle, sink.exchange);
+	await saving.promise;
+	const write = handle.set('later', value);
+	pending.resolve();
+	expectOk(await result);
+	expectOk(await write);
+	expect(sink.values.get('later')).toBeUndefined();
+	expectOk(await sync(handle, sink.exchange));
+	expect(sink.values.get('later')).toEqual(value);
 });

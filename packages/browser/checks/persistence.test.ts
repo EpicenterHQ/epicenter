@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test';
 import { chromium, webkit } from 'playwright';
 for (const engine of [chromium, webkit]) {
 	test(
-		engine.name() + ' reloads native edits after committed resolves',
+		engine.name() + ' reloads native edits after whenSaved resolves',
 		async () => {
 			const build = await Bun.build({
 				entrypoints: [import.meta.dir + '/../dist/index.js'],
@@ -23,11 +23,73 @@ for (const engine of [chromium, webkit]) {
 							}),
 				);
 				await page.goto('https://document.example/');
+				// A save waiter covers its own edits. Finishing it must not tell the UI
+				// that a later write is saved. Abort the next real IndexedDB transaction
+				// and verify an unrelated success cannot turn a failed history green.
+				const state = await page.evaluate(async () => {
+					const url = '/client.js';
+					const { local, sync, pull } = await import(url);
+					const source = local.document('source'),
+						target = local.document('target');
+					const handle = (await source.open()).data;
+					const seen: string[] = [];
+					handle.onSaveStateChange((s: { status: string }) =>
+						seen.push(s.status),
+					);
+					if (handle.set('a', { fields: {}, body: 'one' }).error)
+						throw Error('First edit');
+					const throughFirst = handle.whenSaved();
+					if (handle.set('a', { body: 'two' }).error)
+						throw Error('Second edit');
+					if ((await throughFirst).error) throw Error('First save');
+					const during = handle.saveState.status;
+					if ((await handle.whenSaved()).error) throw Error('Second save');
+					handle.close();
+					if ((await sync(source, target)).error) throw Error('Cold exchange');
+					const other = (await target.open()).data;
+					const copied = other.get('a').body;
+					if (other.delete('a').error || (await other.whenSaved()).error)
+						throw Error('Remove');
+					other.close();
+					if ((await pull(source, target)).error) throw Error('Cold deletion');
+					const reopened = (await source.open()).data;
+					const deleted = reopened.get('a') === undefined;
+					const original = IDBObjectStore.prototype.add;
+					IDBObjectStore.prototype.add = function (value) {
+						IDBObjectStore.prototype.add = original;
+						const request = original.call(this, value);
+						this.transaction.abort();
+						return request;
+					};
+					reopened.set('b', { fields: {}, body: 'recover me' });
+					reopened.set('c', { fields: {}, body: 'independent' });
+					const result = await reopened.whenSaved();
+					return {
+						seen,
+						during,
+						copied,
+						deleted,
+						failed: result.error?.name,
+						state: reopened.saveState.status,
+						body: reopened.get('b').body,
+						blocked: (await sync(source, target)).error?.name,
+					};
+				});
+				expect(state).toEqual({
+					seen: ['saving', 'saved'],
+					during: 'saving',
+					copied: 'two',
+					deleted: true,
+					failed: 'StorageFailed',
+					state: 'failed',
+					body: 'recover me',
+					blocked: 'StorageFailed',
+				});
 				const run = (write: boolean) =>
 					page.evaluate(async (write) => {
 						const url = '/client.js';
 						const { local } = await import(url);
-						const notes = (await local.document('notes')).data;
+						const notes = (await local.document('notes').open()).data;
 						if (write) {
 							if (
 								(
@@ -39,7 +101,7 @@ for (const engine of [chromium, webkit]) {
 							)
 								throw Error('Save failed');
 							notes.node('a').insert(4, ' and honey');
-							if ((await notes.committed()).error) throw Error('Save failed');
+							if ((await notes.whenSaved()).error) throw Error('Save failed');
 						}
 						return notes.get('a');
 					}, write);

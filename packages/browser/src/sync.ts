@@ -4,12 +4,19 @@ import type { InferErrors } from 'wellcrafted/error';
 import { Err, isErr, Ok, type Result } from 'wellcrafted/result';
 
 import { checkedUpdate, covers, localDoc, localStore } from './document.js';
-import { documentErrors } from './errors.js';
+import { documentErrors, type OpenError } from './errors.js';
 import { documentLimit } from './limits.js';
-import type { LocalDocument as Local } from './local.js';
+import type { DocumentHandle, DocumentReference } from './local.js';
 import { entries } from './shape.js';
 import { errors } from './transport.js';
+
+type Local = Pick<
+	DocumentHandle,
+	'name' | 'whenSaved' | 'storageFailed' | 'encodedSize'
+>;
+type Source = Local | DocumentReference;
 export type SyncError =
+	| OpenError
 	| InferErrors<
 			Pick<
 				typeof documentErrors,
@@ -45,7 +52,7 @@ export function accountPeer(
 	return { [endpoint]: Object.freeze({ signal, exchange, readOnly }) };
 }
 
-type Peer = Exchange | AccountPeer | Local;
+type Peer = Exchange | AccountPeer | Source;
 // Infer the whole callback before extracting errors. A peer can return
 // several distinct Err variants, each with its own metadata.
 type Failure<P extends Peer> =
@@ -78,13 +85,14 @@ function transport(peer: Local): Exchange<SyncError> {
 			const received = receive(peer, update);
 			if (received.error) return received;
 		}
-		const saved = await peer.committed();
-		if (saved.error) return saved;
-		signal.throwIfAborted();
-		return Ok({
+		const reply = {
 			stateVector: vector(doc),
 			update: toBase64(Y.encodeStateAsUpdateV2(doc, fromBase64(stateVector))),
-		});
+		};
+		const saved = await peer.whenSaved();
+		if (saved.error) return saved;
+		signal.throwIfAborted();
+		return Ok(reply);
 	};
 }
 
@@ -99,17 +107,17 @@ async function turn<E extends PeerError = never>(
 	peer?: Uint8Array,
 ) {
 	const doc = localDoc(local);
-	const saved = await local.committed();
+	// Freeze the outbound bytes before waiting. Typing during the wait
+	// belongs to a later save and must not hitch a ride on this confirmation.
+	const sent = Y.encodeStateVector(doc);
+	const input = {
+		stateVector: toBase64(sent),
+		...(peer && { update: toBase64(Y.encodeStateAsUpdateV2(doc, peer)) }),
+	};
+	const saved = await local.whenSaved();
 	if (saved.error) return saved;
 	signal.throwIfAborted();
-	const sent = Y.encodeStateVector(doc);
-	const reply = await exchange(
-		{
-			stateVector: toBase64(sent),
-			...(peer && { update: toBase64(Y.encodeStateAsUpdateV2(doc, peer)) }),
-		},
-		{ signal },
-	);
+	const reply = await exchange(input, { signal });
 	signal.throwIfAborted();
 	if (isErr(reply)) return reply;
 	const { data } = reply;
@@ -120,7 +128,7 @@ async function turn<E extends PeerError = never>(
 	if (peer && !covers(acknowledged, Y.decodeStateVector(sent))) return stale;
 	const received = receive(local, data.update, acknowledged);
 	if (received.error) return received;
-	const merged = await local.committed();
+	const merged = await local.whenSaved();
 	return merged.error ? merged : Ok(next);
 }
 
@@ -143,19 +151,33 @@ async function reconcile<E extends PeerError = never>(
 }
 
 function exchangeOnce<P extends Peer>(
-	local: Local,
+	local: Source,
 	peer: P,
 	signal: AbortSignal,
 	push: boolean,
 ): Promise<Result<void, Failure<P>>>;
 async function exchangeOnce(
-	local: Local,
+	local: Source,
 	peer: Peer,
 	signal: AbortSignal,
 	push: boolean,
 ): Promise<Result<void, PeerError>> {
+	if (signal.aborted) return errors.Aborted();
+	if ('open' in local) {
+		const opened = await local.open();
+		if (opened.error) return opened;
+		using handle = opened.data;
+		return await exchangeOnce(handle, peer, signal, push);
+	}
+	if (typeof peer !== 'function' && 'open' in peer) {
+		const opened = await peer.open();
+		if (opened.error) return opened;
+		using handle = opened.data;
+		return await exchangeOnce(local, handle, signal, push);
+	}
 	try {
 		const { store, lifetime } = localStore(local);
+		if (lifetime.aborted) return errors.Aborted();
 		if (push) entries(store.doc);
 		let exchange: Exchange;
 		if (typeof peer === 'function') exchange = peer;
@@ -183,7 +205,7 @@ async function exchangeOnce(
 
 /** Receive changes without sending local edits. Accounts use the editor's name. */
 export function pull<P extends Peer>(
-	local: Local,
+	local: Source,
 	peer: P,
 	signal = new AbortController().signal,
 ) {
@@ -192,7 +214,7 @@ export function pull<P extends Peer>(
 
 /** Merge histories once. The caller chooses the peer on every exchange. */
 export function sync<P extends Peer>(
-	local: Local,
+	local: Source,
 	peer: P,
 	signal = new AbortController().signal,
 ) {

@@ -7,15 +7,21 @@ Check `result.error` before reading `result.data`. The CLI examples stop on fail
 ```ts
 import { local } from '@epicenter/bun'
 
-const tasksResult = await local.document('tasks')
+const tasksResult = await local.document('tasks').open()
 if (tasksResult.error) throw Error(tasksResult.error.message)
 using tasks = tasksResult.data
-const created = await tasks.set(crypto.randomUUID(), { fields: { done: false }, body: 'Buy milk' })
+const created = tasks.set(crypto.randomUUID(), { fields: { done: false }, body: 'Buy milk' })
 if (created.error) throw Error(created.error.message)
 console.log(tasks.entries())
 ```
 
-A name opens a private document in `.epicenter/documents/local/` under the
+`local.document(name)` creates a reference without I/O. Pass references to
+`sync` or `pull` without keeping a handle open. Each `open()` acquires its own
+disposable handle. Handles share one SQLite writer until the last close.
+`set` and `delete` return synchronous Results. SQLite appends synchronously.
+Check `await tasks.whenSaved()` for a portable local save confirmation.
+
+A handle opens a private document in `.epicenter/documents/local/` under the
 working directory at import time. `local.sqlite('index')` opens a separate SQL
 file in `.epicenter/apps/local/`. Check the Result from `db.close()`.
 Use `db.transaction(tx => ...)` with the supplied synchronous driver.
@@ -43,12 +49,12 @@ using view = viewResult.data
 console.log(view.entries())
 
 if (cloud.access === 'edit') {
-  const tasksResult = await local.document('tasks')
+  const tasksResult = await local.document('tasks').open()
   if (tasksResult.error) throw Error(tasksResult.error.message)
   using tasks = tasksResult.data
   const incoming = await pull(tasks, cloud)
   if (incoming.error) throw Error(incoming.error.message)
-  const created = await tasks.set(crypto.randomUUID(), { fields: { done: false }, body: 'Buy milk' })
+  const created = tasks.set(crypto.randomUUID(), { fields: { done: false }, body: 'Buy milk' })
   if (created.error) throw Error(created.error.message)
   const { error } = await sync(tasks, cloud)
   if (error) throw Error(error.message)

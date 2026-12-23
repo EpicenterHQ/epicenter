@@ -3,12 +3,12 @@ import { expect, test } from 'bun:test';
 import * as Y from '@y/y';
 import { chromium, webkit } from 'playwright';
 
-import type { Account, LocalDocument } from '../src/index.js';
+import type { Account, DocumentHandle } from '../src/index.js';
 
 declare global {
 	interface Window {
-		tasks: LocalDocument;
-		stale: LocalDocument;
+		tasks: DocumentHandle;
+		stale: DocumentHandle;
 		account: Account;
 	}
 }
@@ -92,7 +92,7 @@ for (const engine of [chromium, webkit]) {
 					const url = '/client.js';
 					const { local } = await import(url);
 					Object.assign(window, {
-						stale: (await local.document('tasks')).data,
+						stale: (await local.document('tasks').open()).data,
 					});
 				});
 				await page.evaluate(async () => {
@@ -103,7 +103,7 @@ for (const engine of [chromium, webkit]) {
 				await page.evaluate(async () => {
 					const url = '/client.js';
 					const { local } = await import(url);
-					const tasks = (await local.document('tasks')).data;
+					const tasks = (await local.document('tasks').open()).data;
 					if ((await tasks.set('one', { fields: {}, body: 'offline' })).error)
 						throw Error('Save failed');
 					await new Promise<void>((resolve, reject) => {
@@ -120,7 +120,7 @@ for (const engine of [chromium, webkit]) {
 					tab.evaluate(async (issuer) => {
 						const url = '/client.js';
 						const { local, connect } = await import(url);
-						const tasks = (await local.document('tasks')).data;
+						const tasks = (await local.document('tasks').open()).data;
 						const account = (await connect(issuer)).data;
 						Object.assign(window, { account, tasks });
 						return account.id;
@@ -143,7 +143,7 @@ for (const engine of [chromium, webkit]) {
 						if ((await tasks.set('one', { body: 'after disconnect' })).error)
 							throw Error('Save failed');
 						return [
-							tasks === (await local.document('tasks')).data,
+							tasks !== (await local.document('tasks').open()).data,
 							(await local.documents()).data,
 							names,
 							stopped,
@@ -171,7 +171,7 @@ for (const engine of [chromium, webkit]) {
 					await page.evaluate(async () => {
 						const url = '/client.js';
 						const { local } = await import(url);
-						return (await local.document('tasks')).data.get('one').body;
+						return (await local.document('tasks').open()).data.get('one').body;
 					}),
 				).toBe('after disconnect');
 				await context.setOffline(false);
@@ -179,7 +179,7 @@ for (const engine of [chromium, webkit]) {
 					await page.evaluate(async (issuer) => {
 						const url = '/client.js';
 						const { local, connect, pull } = await import(url);
-						const tasks = (await local.document('tasks')).data;
+						const tasks = (await local.document('tasks').open()).data;
 						const { error } = await pull(tasks, (await connect(issuer)).data);
 						if (error) throw Error(error.message);
 						return tasks.get('one').body;
@@ -215,7 +215,7 @@ for (const engine of [chromium, webkit]) {
 					await page.evaluate(async (issuer) => {
 						const url = '/client.js';
 						const { local, connect, pull } = await import(url);
-						const tasks = (await local.document('tasks')).data;
+						const tasks = (await local.document('tasks').open()).data;
 						const before = tasks.entries();
 						const { error } = await pull(tasks, (await connect(issuer)).data);
 						if (error) throw Error(error.message);

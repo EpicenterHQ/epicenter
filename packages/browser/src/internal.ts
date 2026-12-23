@@ -11,9 +11,11 @@ export { documentLimit, encodedLimit, documentTooLarge } from './limits.js';
 export { browserStore } from './storage.js';
 export { follow } from './sync.js';
 export { handles } from './cloud-client.js';
-export { checkName, validName } from './local.js';
+export { checkName } from './local.js';
 export type { Store } from './document.js';
 export { accountPeer, type AccountPeer } from './sync.js';
 export { isInventory, documentNames } from './cloud-client.js';
 export { documentErrors } from './errors.js';
 export { errors as cloudErrors, isChange } from './transport.js';
+
+export { documentPool, validName } from './pool.js';

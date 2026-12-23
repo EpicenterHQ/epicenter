@@ -11,7 +11,7 @@ import {
 // @ts-expect-error Destinations are no longer part of local identity.
 import type { RemoteDocument } from '@epicenter/browser';
 import Type from 'typebox';
-import type { Result } from 'wellcrafted/result';
+import { type Result, unwrap } from 'wellcrafted/result';
 
 // A test should stop on the first failed operation.
 function checked<R extends Result<unknown, { message: string }>>(result: R) {
@@ -21,7 +21,18 @@ function checked<R extends Result<unknown, { message: string }>>(result: R) {
 
 export async function phrasebook() {
 	const library = checked(await connect());
-	const words = checked(await local.document('words'));
+	const reference = local.document('words');
+	unwrap(await sync(reference, library));
+	using words = unwrap(await reference.open());
+	unwrap(words.set('new', { fields: {}, body: 'First' }));
+	unwrap(await words.whenSaved());
+	words.onSaveStateChange((state) => {
+		if (state.status === 'failed') state.error.message.toUpperCase();
+	});
+	// @ts-expect-error References do not own live data.
+	reference.entries();
+	// @ts-expect-error An open handle is not a reference.
+	words.open();
 	const name: string = words.name;
 	words.encodedSize();
 	checked(await local.documents());
@@ -54,7 +65,7 @@ export async function phrasebook() {
 	await local.document({ address: 'https://example.com', exchange() {} });
 	// @ts-expect-error A URL is not an editor address.
 	words.address;
-	const other = checked(await local.document('other'));
+	const other = checked(await local.document('other').open());
 	const saved = await words.set('water', {
 		fields: { language: 'en' },
 		body: 'Water',
@@ -68,7 +79,7 @@ export async function phrasebook() {
 	words.node('water')?.insert(5, '!');
 	// @ts-expect-error Rich content cannot be serialized as Markdown text.
 	words.node('water')?.insert(0, ['embed']);
-	checked(await words.committed());
+	unwrap(await words.whenSaved());
 	const notes = library.records('notes');
 	const written = await notes.write('water', {
 		base: checked(await notes.get('water')),
@@ -140,7 +151,7 @@ export async function buildIndex() {
 }
 
 export async function exchangeOnce() {
-	const doc = checked(await local.document('tasks'));
+	const doc = checked(await local.document('tasks').open());
 	const exchange = async (input: { stateVector: string; update?: string }) => {
 		if (!input.update)
 			return { data: null, error: { name: 'Offline', message: 'Offline' } };
@@ -153,7 +164,7 @@ export async function exchangeOnce() {
 	// @ts-expect-error The first argument must be an editable local document.
 	await sync(account, exchange);
 	await sync(doc, exchange);
-	await sync(doc, checked(await local.document('other')));
+	await sync(doc, checked(await local.document('other').open()));
 	// @ts-expect-error Markdown files do not implement document exchange.
 	await sync(doc, account.records('tasks'));
 	// @ts-expect-error A remote reference has no local editor.
