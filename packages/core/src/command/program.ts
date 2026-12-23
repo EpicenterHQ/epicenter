@@ -16,15 +16,12 @@ import {
 	sep,
 } from 'node:path';
 import { pathToFileURL } from 'node:url';
-
 import type { TSchema } from 'typebox';
 import { Compile, type Validator } from 'typebox/compile';
 import { messageOf } from 'wellcrafted/error';
 import { Err, tryAsync, trySync } from 'wellcrafted/result';
-
 import type { Action } from '../action.js';
-import type { App, Collection } from '../epicenter.js';
-import { isUploadField, type ObjectSchema } from '../field.js';
+import type { App, Collection, FetchHandler } from '../epicenter.js';
 import { isPlainObject } from '../json.js';
 import { isName, NAME_RULE } from '../name.js';
 import type { Home } from './home.js';
@@ -45,7 +42,7 @@ function snapshot(value: unknown): unknown {
 	return Object.freeze(copy);
 }
 
-function snapshotInput(input: unknown) {
+export function snapshotInput(input: unknown) {
 	const schema = snapshot(input) as Action['input'];
 	const { properties, required } = schema;
 	if (
@@ -75,21 +72,16 @@ export type RegisteredAction = Pick<Action, 'description' | 'input'> & {
 	readonly check: Validator;
 };
 
-type McpTool = {
-	target: RegisteredAction;
-	listing: { name: string; description: string; inputSchema: ObjectSchema };
-};
-
 /** Each address binds one callable and its validated schema for this program's lifetime. */
 export type Program = {
-	mcp: ReadonlyMap<string, McpTool>;
+	originHostname?: string;
 	data?: Record<string, Collection>;
-	redirects?: Readonly<Record<string, string>>;
 	apps: Record<
 		string,
 		Omit<App, 'actions'> & { actions: Record<string, RegisteredAction> }
 	>;
 	schedules?: readonly Schedule[];
+	fetch?: FetchHandler;
 	/** Why `epicenter.ts` did not load; then there are no apps. */
 	problem?: string;
 };
@@ -97,7 +89,6 @@ export type Program = {
 /** A program that did not load: no apps, and why. */
 const refused = (problem: string): Program => ({
 	apps: {},
-	mcp: new Map(),
 	problem,
 });
 
@@ -199,24 +190,51 @@ export function programOf(exported: unknown, home: string): Program {
 	try {
 		return register(exported, home);
 	} catch (cause) {
-		return refused(`epicenter.ts could not be registered: ${messageOf(cause)}`);
+		return refused(
+			`epicenter.ts could not be registered: ${messageOf(cause)}`,
+		);
 	}
+}
+
+function parseOriginHostname(value: unknown): string | undefined {
+	if (typeof value !== 'string') return undefined;
+	const parsed = URL.parse(value);
+	if (
+		!parsed ||
+		(parsed.protocol !== 'http:' && parsed.protocol !== 'https:') ||
+		parsed.username !== '' ||
+		parsed.password !== '' ||
+		parsed.search !== '' ||
+		parsed.hash !== '' ||
+		(parsed.pathname !== '/' && parsed.pathname !== '') ||
+		(value !== parsed.origin && value !== `${parsed.origin}/`)
+	)
+		return undefined;
+	return parsed.hostname.toLowerCase();
 }
 
 function register(exported: unknown, home: string): Program {
 	const {
 		registrations: apps,
-		mcp = [],
+		origin,
 		schedules: declared,
 		data,
-		redirects: declaredRedirects,
+		fetch: customFetch,
 	} = isPlainObject(exported) ? exported : {};
 	if (!isPlainObject(apps))
 		return refused(
 			'epicenter.ts must default-export defineEpicenter({ actions, apps })',
 		);
-	if (!Array.isArray(mcp))
-		return refused('Expected mcp to be an array of app.action names');
+	let originHostname: string | undefined;
+	if (origin !== undefined) {
+		originHostname = parseOriginHostname(origin);
+		if (originHostname === undefined)
+			return refused(
+				`origin ${JSON.stringify(origin)} must be an http:// or https:// origin with no path, query, or hash`,
+			);
+	}
+	if (customFetch !== undefined && typeof customFetch !== 'function')
+		return refused('Expected fetch to be a function');
 	const problems: string[] = [];
 	const registered: Program['apps'] = Object.create(null);
 	for (const [name, app] of Object.entries(apps)) {
@@ -278,36 +296,13 @@ function register(exported: unknown, home: string): Program {
 		Object.freeze(entries);
 	}
 	if (problems.length) return refused(problems.join('\n'));
-	// Resolve grants against the captured actions, never the app's getters.
-	const tools = new Map<string, McpTool>();
-	for (const address of mcp) {
-		if (typeof address !== 'string')
-			return refused('Expected an app.action name in mcp');
-		const [app, key, extra] = address.split('.');
-		const target =
-			app && key && extra === undefined && registered[app]?.actions[key];
-		if (!target) return refused(`Unknown MCP tool: ${address}`);
-		const name = `${app}_${key}`;
-		if (tools.has(name)) return refused(`Duplicate MCP tool: ${address}`);
-		const { input, description } = target;
-		const properties = Object.fromEntries(
-			Object.entries(input.properties).filter(
-				([, field]) => !isUploadField(field),
-			),
-		);
-		const missing = input.required.find(
-			(key) => !Object.hasOwn(properties, key),
-		);
-		if (missing !== undefined)
-			return refused(
-				`Cannot expose ${address} through MCP: required input "${missing}" is an upload`,
-			);
-		tools.set(name, {
-			target,
-			listing: { name, description, inputSchema: { ...input, properties } },
-		});
-	}
-	const program: Program = { apps: Object.freeze(registered), mcp: tools };
+	const program: Program = {
+		apps: Object.freeze(registered),
+		...(originHostname === undefined ? {} : { originHostname }),
+		...(customFetch === undefined
+			? {}
+			: { fetch: customFetch as FetchHandler }),
+	};
 	if (data !== undefined) {
 		if (!isPlainObject(data))
 			return refused('Expected data to name collections');
@@ -331,38 +326,6 @@ function register(exported: unknown, home: string): Program {
 			};
 		}
 		program.data = Object.freeze(readers);
-	}
-	if (declaredRedirects !== undefined) {
-		if (!isPlainObject(declaredRedirects))
-			return refused('Expected redirects to map local paths to targets');
-		const redirects: Record<string, string> = Object.create(null);
-		for (const [from, to] of Object.entries(declaredRedirects)) {
-			if (
-				!from.startsWith('/') ||
-				from.startsWith('//') ||
-				/[\r\n?#]/.test(from)
-			)
-				return refused(
-					`Redirect source ${JSON.stringify(from)} must be a local path starting with /`,
-				);
-			if (from === '/mcp' || from.startsWith('/actions/'))
-				return refused(`Cannot redirect reserved path ${JSON.stringify(from)}`);
-			if (
-				typeof to !== 'string' ||
-				!to.startsWith('/') ||
-				to.startsWith('//') ||
-				/[\r\n]/.test(to)
-			)
-				return refused(
-					`Redirect target for ${JSON.stringify(from)} must be a local path starting with /`,
-				);
-			if (from === to)
-				return refused(
-					`Redirect ${JSON.stringify(from)} cannot point to itself`,
-				);
-			redirects[from] = to;
-		}
-		program.redirects = Object.freeze(redirects);
 	}
 	if (declared === undefined) return program;
 	const schedules = compileSchedules(program, declared);

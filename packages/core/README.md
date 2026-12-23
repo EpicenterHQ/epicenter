@@ -7,6 +7,7 @@ Runs on Bun.
 
 TypeScript declarations and JSDoc are the source of truth for API
 signatures (`@epicenter/core`, `@epicenter/core/browser`,
+`@epicenter/core/files`, `@epicenter/core/mcp`,
 `@epicenter/core/records`, `@epicenter/core/markdown`,
 `@epicenter/core/profile`). This README covers the runtime contract,
 operations and the decisions a contributor should not undo by accident.
@@ -28,6 +29,8 @@ one, without loading application code.
 ```ts
 // epicenter.ts
 import { defineData, defineEpicenter, field } from '@epicenter/core';
+import { staticFiles } from '@epicenter/core/files';
+import { mcpHandler } from '@epicenter/core/mcp';
 import { writing } from './apps/writing';
 import launcherUi from './apps/launcher/ui/index.html';
 
@@ -38,13 +41,27 @@ export const data = defineData(import.meta.dir, {
   },
 });
 
+const group = writing(data);
+const files = staticFiles(import.meta.dir, {
+  prefix: '/files/',
+  allowDotfiles: ['.agents'],
+  list: true,
+});
+const mcp = mcpHandler({ writing: { add: group.actions.add } });
+
 export default defineEpicenter({
-  actions: { writing: writing(data) },
+  origin: 'https://studio.example.com:4747',
+  actions: { writing: group },
   apps: { launcher: launcherUi },
-  redirects: { '/': '/apps/launcher/' },
-  mcp: ['writing.add'],
   schedules: {
     'nightly-check': { cron: '0 4 * * *', action: 'writing.check' },
+  },
+  fetch: (request) => {
+    const { pathname } = new URL(request.url);
+    if (pathname === '/') return Response.redirect('/apps/launcher/', 302);
+    if (pathname === '/files' || pathname.startsWith('/files/')) return files(request);
+    if (pathname === '/mcp') return mcp(request);
+    return undefined;
   },
 });
 ```
@@ -107,37 +124,38 @@ such as Tailscale (`tailscale serve --bg 4747`), never publicly.
 
 | Route | What it answers |
 | --- | --- |
-| `GET /` (and custom `redirects`) | `302` to the target declared in `redirects` (404 when unconfigured) |
 | `GET /actions/` | every app (`ui: true` when it mounts a page), action, input schema, schedules and `startedAt` |
 | `POST /actions/<app>/<action>` | NDJSON: `{"update": ...}` per update, then `{"answer": {data, error}}` |
 | `GET /apps/<app>/<file>` | the app's built UI from `.epicenter/ui/<app>/` |
-| `GET /files/<path>` | a file in the home with byte-range support, or a folder listing |
-| `POST /mcp` | stateless Streamable HTTP MCP, one tool (`<app>_<action>`) per granted address |
-| `POST /serve/restart` | `{ "restarting": true }` or `{ "restarting": false, "problem" }` |
+| `*` (optional `fetch`) | standard 1-arg Web Fetch handler in `defineEpicenter({ fetch })` for redirects, `staticFiles()` from `@epicenter/core/files`, `mcpHandler()` from `@epicenter/core/mcp`, or any Fetch router |
+
+Local process control (`epicenter serve restart`) listens on
+`.epicenter/serve.sock` (mode `0600`), never over HTTP.
 
 ### Security model
 
 Serve has no sign-in because it listens on loopback behind the owner's
-private proxy. Every request passes three guards first:
+private proxy. It is 100% proxy-agnostic; every request passes three guards
+first:
 
-1. **No Tailscale Funnel:** any `Tailscale-Funnel-Request` header is refused (403).
-2. **Allowed `Host`:** must be `localhost`, `*.localhost`, `*.ts.net`, or an IP literal (stops DNS rebinding).
-3. **Same `Origin`:** if present, must match `Host` (stops cross-site requests from other tabs).
-4. **Home match:** CLI requests send `X-Epicenter-Home`; a mismatch returns 409.
+1. **Allowed `Host`:** must be `localhost`, `*.localhost`, an IP literal, or the home's declared `origin` (stops DNS rebinding).
+2. **Same `Origin`:** if present, must match `Host` (stops cross-site requests from other tabs).
+3. **Home match:** CLI requests send `X-Epicenter-Home`; a mismatch returns 409.
 
 Every response without its own `Content-Security-Policy` receives
-`Content-Security-Policy: sandbox` by default, so any new route is powerless
-until it opts in:
+`Content-Security-Policy: sandbox` by default, so any custom route in
+`fetch` is powerless until it opts in:
 
 - **App UIs (`/apps/<app>/`)** are the only pages trusted to call actions.
   Their CSP locks `script-src` to `<host>/apps/<app>/` (and `frame-ancestors 'self'`,
   `object-src 'none'`, `base-uri 'none'`), and symlinks are resolved via
   `realpath` so nothing outside the build or inside `data/` can be served.
-- **Files (`/files/<path>`)** hide dot-prefixed segments (except `.agents`)
-  and `node_modules`, both before and after `realpath`. Non-media files run
-  under `sandbox allow-scripts` (opaque origin, cannot call actions). Audio
-  and video use `script-src 'none'; object-src 'none'` instead of `sandbox`
-  because WebKit's native media player breaks under `sandbox`.
+- **Sandboxed files (`staticFiles()` from `@epicenter/core/files`)** share
+  the same `realpath` containment check, hide dot-prefixed segments (except
+  those listed in `allowDotfiles`) and `node_modules`, and serve non-media
+  files under `sandbox allow-scripts` (opaque origin, cannot call actions).
+  Audio and video use `script-src 'none'; object-src 'none'` instead of
+  `sandbox` because WebKit's native media player breaks under `sandbox`.
 
 ### Scheduled actions
 
@@ -155,11 +173,18 @@ not say why they exist:
   not to an app, so multiple apps can share a collection and data outlives
   any app. Refused: auto-discovering apps from `apps/` or storing records
   inside app folders.
+- **Strong invariants built in + 1-arg `fetch` escape hatch.**
+  `defineEpicenter` owns `origin`, `actions`, `apps`, and `schedules`.
+  Redirects, sandboxed file serving (`@epicenter/core/files`), and MCP
+  (`@epicenter/core/mcp`) are opt-in Web Fetch handlers mounted in `fetch`,
+  still wrapped in `serve`'s outer guard, compression, and default
+  `CSP: sandbox`. Restart lives on `.epicenter/serve.sock` (mode `0600`),
+  keeping process control off HTTP.
 - **Core ships no built-in UI.** Every owner with a coding agent can wire
-  their own launcher and console apps under `apps` and point
-  `redirects: { '/': '/apps/<app>/' }` at their home screen. Keeping UIs out
-  of `@epicenter/core` keeps the runtime dependency-free and lets launchers
-  discover apps from `GET /actions/` (`ui: true`) + `/apps/<app>/manifest.webmanifest`.
+  their own launcher and console apps under `apps` and redirect `/` in
+  `fetch`. Keeping UIs out of `@epicenter/core` keeps the runtime
+  dependency-free and lets launchers discover apps from `GET /actions/`
+  (`ui: true`) + `/apps/<app>/manifest.webmanifest`.
 - **Apps cannot mount at `/`.** Mounting at `/` would widen `script-src` to
   the whole origin, allowing scripts from `/files/`. Keep UIs under
   `/apps/<app>/` and redirect `/` to the chosen home screen.
@@ -174,13 +199,14 @@ not say why they exist:
   without upload fields) share the 1 MiB stream-bounded limit in `upload.ts`.
   Larger payloads belong in `field.blob` / `field.files` multipart uploads.
 - **Failed load stays repairable.** If `epicenter.ts` throws at startup,
-  serve still listens so `GET /actions/`, `POST /mcp` and
-  `POST /serve/restart` remain available to diagnose and recover, while
-  `/apps/` and `/files/` return 404 and schedules stay stopped.
-- **Explicit MCP allowlist by address.** Omitting `mcp` exposes zero tools.
-  Optional uploads are omitted from MCP schemas; required uploads are
-  refused. MCP sends no server instructions (agents read action descriptions
-  and the home's own `AGENTS.md`).
+  serve still listens so `GET /actions/` and `.epicenter/serve.sock`
+  (`epicenter serve restart`) remain available to diagnose and recover,
+  while `/apps/` and `fetch` return 404 and schedules stay stopped.
+- **Opt-in MCP by typed action references (`@epicenter/core/mcp`).**
+  Homes that do not mount `mcpHandler` expose no MCP endpoint. Optional
+  uploads are omitted from MCP schemas; required uploads are refused. MCP
+  sends no server instructions (agents read action descriptions and the
+  home's own `AGENTS.md`).
 - **Releases reproduce the exact bytes tested in a home.** `prepack` builds
   `dist/` from source, and `release --publish` refuses to publish unless the
   freshly packed tarball is byte-identical to the one pinned in the home's

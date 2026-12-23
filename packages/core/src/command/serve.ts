@@ -2,13 +2,14 @@
  * `epicenter serve`: process lifecycle for one running home.
  *
  * ```txt
- * POST /mcp                     MCP, one tool per eligible action
  * GET  /actions/                every app, action, description and input schema
  * POST /actions/<app>/<action>  run one action; the body is JSON or multipart
  * GET  /apps/<app>/<file>       the app's built UI, from .epicenter/ui/<app>/
- * GET  /files/<path>            a file in the home, or a folder's list
- * POST /serve/restart           check the program, then restart in place
+ * *    <custom>                 optional `fetch` escape hatch in epicenter.ts
  * ```
+ *
+ * Local control (`epicenter serve restart`) listens on `.epicenter/serve.sock`
+ * (mode 0600), never over HTTP.
  *
  * Serve imports the home's `epicenter.ts` once, when it starts, and answers
  * every request from that one program until it stops or is asked to restart
@@ -16,16 +17,17 @@
  * CSP sandboxing live in `http.ts`.
  */
 
+import { chmodSync, rmSync } from 'node:fs';
 import { defineErrors, messageOf } from 'wellcrafted/error';
 import { createLogger } from 'wellcrafted/logger';
 import { Err, trySync } from 'wellcrafted/result';
-
 import type { Answer } from '../answer.js';
 import { ActionError } from '../answer.js';
 import type { Restart } from '../call.js';
 import { prepareEpicenter } from '../disk.js';
-import { lockHome } from './home-lock.js';
+import { serveSocket } from '../paths.js';
 import type { Home } from './home.js';
+import { lockHome } from './home-lock.js';
 import { createHandler, sandboxed } from './http.js';
 import { stderrJsonLines, writeErr } from './output.js';
 import { loadProgram, type Program } from './program.js';
@@ -123,7 +125,6 @@ export async function serveHome(home: Home): Promise<Answer> {
 				reusePort: false,
 				fetch: createHandler(home, loading.promise, {
 					listSchedules: () => schedules?.list(),
-					restart: (request) => restart(request),
 				}),
 				error: (error) => {
 					serveLog.error(error);
@@ -144,6 +145,40 @@ export async function serveHome(home: Home): Promise<Answer> {
 		lock.close();
 		return Err(unheard);
 	}
+	const socketPath = serveSocket(home.folder);
+	const { data: control, error: uncontroled } = trySync({
+		try: () => {
+			rmSync(socketPath, { force: true });
+			const listener = Bun.serve({
+				unix: socketPath,
+				development: false,
+				fetch: async (request) => {
+					const { pathname } = new URL(request.url);
+					if (pathname !== '/restart')
+						return new Response('Not found', { status: 404 });
+					if (request.method !== 'POST')
+						return new Response('Method not allowed', {
+							status: 405,
+							headers: { allow: 'POST' },
+						});
+					return Response.json(await restart(request), {
+						headers: { 'cache-control': 'no-store' },
+					});
+				},
+			});
+			chmodSync(socketPath, 0o600);
+			return listener;
+		},
+		catch: (cause) =>
+			ActionError.NotStarted({
+				message: `serve could not open control socket ${socketPath}: ${messageOf(cause)}`,
+			}),
+	});
+	if (uncontroled !== null) {
+		await server.stop(true);
+		lock.close();
+		return Err(uncontroled);
+	}
 	let restarting = false;
 	let replacing = false;
 	/** Stop what serve started, then become a fresh serve. Nothing here waits for running work. */
@@ -152,9 +187,12 @@ export async function serveHome(home: Home): Promise<Answer> {
 		schedules?.stop();
 		// Stops listening; a call under way keeps its connection until the close below.
 		void server.stop();
+		void control.stop();
 		const left = await stopDescendants();
 		if (left.length) serveLog.warn(ServeError.LeftRunning({ pids: left }));
 		await server.stop(true);
+		await control.stop(true);
+		rmSync(socketPath, { force: true });
 		lock.close();
 		try {
 			execSelf(home.folder);
@@ -179,7 +217,8 @@ export async function serveHome(home: Home): Promise<Answer> {
 		restarting = true;
 		// Whatever the check does, a refusal leaves the route open to the next request.
 		const problem = await checkProgram(home.folder).catch(
-			(cause: unknown) => `The check could not run: ${messageOf(cause)}`,
+			(cause: unknown) =>
+				`The check could not run: ${messageOf(cause)}`,
 		);
 		if (problem !== undefined) {
 			restarting = false;
@@ -222,11 +261,13 @@ export async function serveHome(home: Home): Promise<Answer> {
 		}
 		// Keep the lock while any app code can still run. Exit cuts pending calls.
 		await server.stop(true);
+		await control.stop(true);
 		return process.exit(0);
 	} catch (cause) {
 		serveLog.error(ServeError.Uncaught({ cause }));
 		return process.exit(1);
 	} finally {
+		rmSync(socketPath, { force: true });
 		lock.close();
 	}
 }

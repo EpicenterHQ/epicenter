@@ -5,6 +5,38 @@ an Epicenter change something to keep working raises the middle number; those
 changes are listed first, under **Changes you must make**. Each version is
 tagged `@epicenter/core@<version>` at the commit it was packed from.
 
+## 0.6.0 (2026-12-22)
+
+**Changes you must make**
+
+- `defineEpicenter` replaces `redirects` and `mcp` with a single optional
+  Web `fetch(request)` escape hatch that runs inside `serve`'s
+  fail-closed host/origin guard, gzip, and default `CSP: sandbox`.
+  - Replace `redirects: { '/': '/apps/launcher/' }` with
+    `if (new URL(request.url).pathname === '/') return Response.redirect('/apps/launcher/', 302);`
+    in `fetch`.
+  - Replace `mcp: ['app.action']` with `mcpHandler` from `@epicenter/core/mcp`
+    mounted in `fetch` (for example `if (new URL(request.url).pathname === '/mcp') return mcp(request);`).
+  - `/files/` is no longer mounted by default. Mount `staticFiles` from
+    `@epicenter/core/files` in `fetch` if your home serves repo files over HTTP.
+- `serve` is now 100% proxy-agnostic (hardcoded `*.ts.net` and
+  `tailscale-funnel-request` checks are removed). Pass `origin` (for example
+  `origin: 'https://studio.example.com:4747'`) in `defineEpicenter` to allow
+  remote access through a reverse proxy; omitting `origin` allows loopback
+  and IP literals only.
+- `POST /serve/restart` has been removed from HTTP. `epicenter serve restart`
+  now talks over the local-only Unix domain socket `.epicenter/serve.sock`
+  (mode `0600`).
+
+**Added**
+
+- `@epicenter/core/files` exports `staticFiles(root, { prefix, allowDotfiles, list })`,
+  sharing the same safe `realpath` containment helper as `/apps/<app>/` under
+  a sandboxed CSP.
+- `@epicenter/core/mcp` exports `mcpHandler(groups)` as a composable Web Fetch
+  handler over typed action references.
+- `defineEpicenter` accepts `origin` and `fetch`.
+
 ## 0.5.0 (2026-12-22)
 
 **Changes you must make**
@@ -39,8 +71,6 @@ tagged `@epicenter/core@<version>` at the commit it was packed from.
   page that calls those two replaces them: key the functions once with
   `keyed(['notes'], { read, change })`, then use `query(notes.read, input)`
   and `mutation(notes.change)`.
-- Remove `onUpdate` from direct calls to actions that never report progress.
-  These actions still accept `signal`, just as they do in the browser.
 - Plain `epicenter serve` runs **every declared schedule**. Stop extra
   servers before upgrading. Remove `--host`, `readInstallation`,
   `Installation` and the `installation` option. Package markers and

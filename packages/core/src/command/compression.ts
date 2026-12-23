@@ -6,7 +6,7 @@
  */
 
 import { pipeline, Readable } from 'node:stream';
-import { constants as zlib, createGzip } from 'node:zlib';
+import { createGzip, constants as zlib } from 'node:zlib';
 
 const COMPRESSIBLE =
 	/^(?:text\/|image\/svg|application\/(?:json|javascript|manifest\+json|x-ndjson))/;
@@ -14,15 +14,10 @@ const COMPRESSIBLE =
 /**
  * `response` revalidated and gzipped when the caller accepts it.
  */
-export function gzipped(
-	request: Request,
-	{ pathname }: URL,
-	response: Response,
-) {
+export function gzipped(request: Request, response: Response) {
 	const headersIn = response.headers;
 	const tag = headersIn.get('etag');
 	const compress =
-		/^\/(?:actions|apps|files)\//.test(pathname) &&
 		response.ok &&
 		response.body !== null &&
 		(tag === null || Number(headersIn.get('content-length')) >= 1024) &&

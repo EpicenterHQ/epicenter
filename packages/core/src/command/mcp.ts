@@ -1,27 +1,51 @@
 /**
- * MCP for `epicenter serve`, at `POST /mcp`: one tool per eligible action, named
- * `<app>_<action>`, and nothing else. Listing and calling use the same set of tools and fields.
- * `tools/call` runs the action in serve as the command's call does, and
- * answers `{ data, error }` as `structuredContent`, with `isError` for any
- * error. Updates are not sent: an MCP client reads only the answer.
+ * Opt-in MCP Streamable HTTP handler (`@epicenter/core/mcp`): one tool per
+ * exposed action, named `<app>_<action>`. Listing and calling share the same
+ * set of tools and schemas. `tools/call` validates and runs the action through
+ * `callAction`, answering `{ data, error }` as `structuredContent`, with
+ * `isError` for any error. Updates are not sent: an MCP client reads only the
+ * answer.
  *
- * The SDK's `Server` holds one transport at a time, and a stateless
- * transport takes one request, so each request gets its own of both.
+ * Mount in `defineEpicenter({ fetch })`:
+ * ```ts
+ * const mcp = mcpHandler({ tasks: { list: tasks.actions.list } });
+ * // if (url.pathname === '/mcp') return mcp(request);
+ * ```
  */
 
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import {
 	CallToolRequestSchema,
-	ErrorCode,
 	ListToolsRequestSchema,
-	McpError,
 } from '@modelcontextprotocol/sdk/types.js';
-
+import type { TSchema } from 'typebox';
+import { Compile } from 'typebox/compile';
+import packageJson from '../../package.json' with { type: 'json' };
+import type { Action } from '../action.js';
 import { ActionError, type Answer } from '../answer.js';
+import { isUploadField, type ObjectSchema } from '../field.js';
+import { isPlainObject } from '../json.js';
+import { isName, NAME_RULE } from '../name.js';
 import { errorText } from './output.js';
-import type { Program } from './program.js';
+import {
+	type Program,
+	type RegisteredAction,
+	snapshotInput,
+} from './program.js';
 import { callAction } from './run.js';
+
+const methodNotAllowed = (allow: string) =>
+	new Response('Method not allowed', { status: 405, headers: { allow } });
+
+type ActionMap = { readonly [action: string]: Action };
+type ToolGroup = ActionMap | { readonly actions: ActionMap };
+export type McpToolGroups = Readonly<Record<string, ToolGroup>>;
+
+type McpTool = {
+	target: RegisteredAction;
+	listing: { name: string; description: string; inputSchema: ObjectSchema };
+};
 
 /** An answer as an MCP tool result. A failure's text is what the command prints on stderr. */
 function toolResult(answer: Answer) {
@@ -38,23 +62,81 @@ function toolResult(answer: Answer) {
 	};
 }
 
-/** The tool list is also the allowlist for direct calls. HTTP keeps the full schema. */
-export function createMcp(program: Program, version: string) {
-	const tools = program.mcp;
+function actionsOf(app: string, group: ToolGroup): ActionMap {
+	if (!isPlainObject(group))
+		throw new TypeError(`Expected MCP group "${app}" to be an object of actions`);
+	if ('actions' in group && isPlainObject(group.actions))
+		return group.actions as ActionMap;
+	return group as ActionMap;
+}
+
+const EMPTY_PROGRAM: Program = { apps: {} };
+
+/**
+ * Create a Web Fetch handler exposing the given actions as MCP tools over
+ * Streamable HTTP (`POST`). Pass either action maps (`{ tasks: { list } }`)
+ * or whole action groups (`{ tasks }`).
+ */
+export function mcpHandler(groups: McpToolGroups) {
+	if (!isPlainObject(groups))
+		throw new TypeError('Expected mcpHandler to receive an object of action groups');
+	const tools = new Map<string, McpTool>();
+	for (const [app, group] of Object.entries(groups)) {
+		if (!isName(app))
+			throw new TypeError(
+				`MCP group name ${JSON.stringify(app)} must be ${NAME_RULE}`,
+			);
+		const actions = actionsOf(app, group);
+		for (const [key, run] of Object.entries(actions)) {
+			if (!isName(key))
+				throw new TypeError(
+					`MCP action ${app}.${JSON.stringify(key)} must be ${NAME_RULE}`,
+				);
+			const input: unknown =
+				typeof run === 'function' ? (run as Partial<Action>).input : undefined;
+			if (!isPlainObject(input))
+				throw new TypeError(`MCP action ${app}.${key} must be made with defineAction`);
+			const schema = snapshotInput(input);
+			const target: RegisteredAction = Object.freeze({
+				key: Object.freeze([app, key] as const),
+				run,
+				description: run.description,
+				input: schema,
+				check: Compile(schema as TSchema),
+			});
+			const properties = Object.fromEntries(
+				Object.entries(schema.properties).filter(
+					([, field]) => !isUploadField(field),
+				),
+			);
+			const missing = schema.required.find(
+				(name) => !Object.hasOwn(properties, name),
+			);
+			if (missing !== undefined)
+				throw new TypeError(
+					`Cannot expose ${app}.${key} through MCP: required input "${missing}" is an upload`,
+				);
+			const name = `${app}_${key}`;
+			tools.set(name, {
+				target,
+				listing: {
+					name,
+					description: run.description,
+					inputSchema: { ...schema, properties },
+				},
+			});
+		}
+	}
+
 	return async (request: Request) => {
+		if (request.method !== 'POST') return methodNotAllowed('POST');
 		const server = new Server(
-			{ name: 'epicenter', version },
+			{ name: 'epicenter', version: packageJson.version },
 			{ capabilities: { tools: {} } },
 		);
-		// A program that did not load has no tools; say why rather than list none.
-		server.setRequestHandler(ListToolsRequestSchema, () => {
-			if (program.problem)
-				throw new McpError(
-					ErrorCode.InternalError,
-					`${program.problem}\nFix it, then run: epicenter serve restart`,
-				);
-			return { tools: [...tools.values()].map((tool) => tool.listing) };
-		});
+		server.setRequestHandler(ListToolsRequestSchema, () => ({
+			tools: [...tools.values()].map((tool) => tool.listing),
+		}));
 		server.setRequestHandler(
 			CallToolRequestSchema,
 			async ({ params }, extra) => {
@@ -79,7 +161,7 @@ export function createMcp(program: Program, version: string) {
 					);
 
 				const answer = await callAction(
-					program,
+					EMPTY_PROGRAM,
 					{ target: tool.target, input },
 					{ signal: extra.signal },
 				);
