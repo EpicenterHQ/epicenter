@@ -5,15 +5,12 @@
 
 import * as Y from '@y/y';
 
-import type { Approval } from './document.js';
-
 /** Use the exact database name chosen by the host. Never fall back to RAM. */
 export async function browserStore(name: string, onFailure?: () => void) {
 	const doc = new Y.Doc();
 	const open = indexedDB.open(name, 1);
 	open.onupgradeneeded = () => {
 		open.result.createObjectStore('updates', { autoIncrement: true });
-		open.result.createObjectStore('device');
 	};
 	const db = await read(open);
 	let closed = false;
@@ -29,7 +26,7 @@ export async function browserStore(name: string, onFailure?: () => void) {
 		await commit(db.transaction('updates', 'readwrite'), async (tx) => {
 			const updates = tx.objectStore('updates');
 			const rows = await read(updates.getAll());
-			// Zero rows means this device has never had history, including deletions.
+
 			if (!rows.length) return;
 			for (const update of rows) Y.applyUpdateV2(doc, update);
 			const compacted = Y.encodeStateAsUpdateV2(doc);
@@ -62,27 +59,6 @@ export async function browserStore(name: string, onFailure?: () => void) {
 	return {
 		doc,
 		close,
-		approval: {
-			read: () =>
-				commit(db.transaction('device'), (tx) =>
-					read<Approval | undefined>(tx.objectStore('device').get('approved')),
-				),
-			write(value: Approval, onlyIfEmpty: boolean) {
-				// A different tab may have saved the first edit since this editor opened.
-				return commit(
-					db.transaction(['updates', 'device'], 'readwrite'),
-					async (tx) => {
-						if (onlyIfEmpty && (await read(tx.objectStore('updates').count())))
-							return false;
-						tx.objectStore('device').put(value, 'approved');
-						return true;
-					},
-				);
-			},
-			run(action: () => Promise<void>, signal: AbortSignal) {
-				return navigator.locks.request(name, { signal }, action);
-			},
-		},
 		get storageFailed() {
 			return failed || closed;
 		},

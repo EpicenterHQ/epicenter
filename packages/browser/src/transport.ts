@@ -29,8 +29,11 @@ export const errors = defineErrors({
 		status: 413,
 		message: documentTooLarge,
 	}),
-	SyncFailed: () => ({
-		message: 'Could not confirm the document. Sync again when connected.',
+	SyncFailed: (
+		message = 'Could not confirm the document. Sync again when connected.',
+	) => ({ message }),
+	Aborted: () => ({
+		message: 'Exchange stopped. Check the connection before retrying.',
 	}),
 	ReadFailed: () => ({ message: 'Could not read this Home. Try again.' }),
 	Unconfirmed: () => ({

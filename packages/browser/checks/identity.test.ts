@@ -3,17 +3,12 @@ import { expect, test } from 'bun:test';
 import * as Y from '@y/y';
 import { chromium, webkit } from 'playwright';
 
-import type {
-	Account,
-	ConfirmationRequired,
-	LocalDocument,
-} from '../src/index.js';
+import type { Account, LocalDocument } from '../src/index.js';
 
 declare global {
 	interface Window {
 		tasks: LocalDocument;
 		stale: LocalDocument;
-		choice: ConfirmationRequired;
 		account: Account;
 	}
 }
@@ -22,7 +17,7 @@ const issuer = 'https://account.example';
 for (const engine of [chromium, webkit]) {
 	test(
 		engine.name() +
-			' keeps one offline copy through confirmation, reconnect and cross-tab removal',
+			' keeps one offline copy through sync, reconnect and cross-tab removal',
 		async () => {
 			const browser = await engine.launch();
 			const server = new Y.Doc();
@@ -121,37 +116,27 @@ for (const engine of [chromium, webkit]) {
 				const ask = async (tab: typeof page) =>
 					tab.evaluate(async (issuer) => {
 						const url = '/client.js';
-						const { local, connect, pull, ConfirmationRequired } = await import(
-							url
-						);
+						const { local, connect } = await import(url);
 						const tasks = await local.document('tasks');
 						const account = await connect(issuer);
-						try {
-							await pull(tasks, account);
-							return false;
-						} catch (error) {
-							if (!(error instanceof ConfirmationRequired)) throw error;
-							Object.assign(window, { choice: error, account, tasks });
-							return true;
-						}
+						Object.assign(window, { account, tasks });
+						return account.id;
 					}, issuer);
 				// The second tab opened before the edit. Its in-memory copy is still empty.
-				expect(await ask(other)).toBe(true);
-				expect(await ask(page)).toBe(true);
+				await ask(other);
+				await ask(page);
 				expect(requests).toEqual([]);
 				expect(
 					await page.evaluate(async () => {
 						const url = '/client.js';
 						const { local, sync } = await import(url);
-						const { choice, account, tasks } = window;
-						await choice.approve();
-						await sync(tasks, account);
+						const { account, tasks } = window;
+						const { error } = await sync(tasks, account);
+						if (error) throw Error(error.message);
 						const names = await account.documents();
 						account.disconnect();
-						const stopped = await sync(tasks, account).then(
-							() => false,
-							() => true,
-						);
+						const stopped =
+							(await sync(tasks, account)).error?.name === 'Aborted';
 						await tasks.set('one', { body: 'after disconnect' });
 						return [
 							tasks === (await local.document('tasks')),
@@ -164,13 +149,14 @@ for (const engine of [chromium, webkit]) {
 				).toEqual([true, ['tasks'], ['tasks'], true, 2]);
 				expect(requests).toEqual(['tasks:pull', 'tasks:push']);
 				expect(
-					await other.evaluate(() =>
-						window.choice.approve().then(
-							() => false,
-							() => true,
-						),
-					),
-				).toBe(true);
+					await other.evaluate(async () => {
+						const url = '/client.js';
+						const { pull } = await import(url);
+						const { error } = await pull(window.stale, window.account);
+						if (error) throw Error(error.message);
+						return window.stale.get('one')?.body;
+					}),
+				).toBe('offline');
 				await page.reload();
 				await page.evaluate(async () => {
 					const url = '/client.js';
@@ -190,13 +176,19 @@ for (const engine of [chromium, webkit]) {
 						const url = '/client.js';
 						const { local, connect, pull } = await import(url);
 						const tasks = await local.document('tasks');
-						await pull(tasks, await connect(issuer));
+						const { error } = await pull(tasks, await connect(issuer));
+						if (error) throw Error(error.message);
 						return tasks.get('one').body;
 					}, issuer),
 				).toBe('after disconnect');
 				user = 'b';
-				expect(await ask(other)).toBe(true);
-				expect(requests).toEqual(['tasks:pull', 'tasks:push', 'tasks:pull']);
+				await ask(other);
+				expect(requests).toEqual([
+					'tasks:pull',
+					'tasks:push',
+					'tasks:pull',
+					'tasks:pull',
+				]);
 				await page.evaluate(async () => {
 					const url = '/client.js';
 					const { local } = await import(url);
@@ -206,13 +198,9 @@ for (const engine of [chromium, webkit]) {
 					await other.evaluate(async () => {
 						const url = '/client.js';
 						const { local } = await import(url);
-						const { stale, choice } = window;
+						const { stale } = window;
 						return [
 							await stale.delete('one').then(
-								() => false,
-								() => true,
-							),
-							await choice.approve().then(
 								() => false,
 								() => true,
 							),
@@ -220,7 +208,7 @@ for (const engine of [chromium, webkit]) {
 							(await indexedDB.databases()).map((row) => row.name),
 						];
 					}),
-				).toEqual([true, true, [], ['unrelated']]);
+				).toEqual([true, [], ['unrelated']]);
 				user = 'a';
 				expect(
 					await page.evaluate(async (issuer) => {
@@ -228,7 +216,8 @@ for (const engine of [chromium, webkit]) {
 						const { local, connect, pull } = await import(url);
 						const tasks = await local.document('tasks');
 						const before = tasks.entries();
-						await pull(tasks, await connect(issuer));
+						const { error } = await pull(tasks, await connect(issuer));
+						if (error) throw Error(error.message);
 						return [before, tasks.get('one').body];
 					}, issuer),
 				).toEqual([[], 'offline']);

@@ -29,15 +29,7 @@ type TextNode = {
 };
 
 type Patch = { fields?: Record<string, JsonValue | undefined>; body?: string };
-export type Approval = { destination: string; revision: string };
 export type Store = {
-	approval?:
-		| {
-				read(): Promise<Approval | undefined>;
-				write(value: Approval, onlyIfEmpty: boolean): Promise<boolean>;
-				run?(action: () => Promise<void>, signal: AbortSignal): Promise<void>;
-		  }
-		| undefined;
 	doc: Y.Doc;
 	readonly storageFailed: boolean;
 	committed?: (() => Promise<void>) | undefined;

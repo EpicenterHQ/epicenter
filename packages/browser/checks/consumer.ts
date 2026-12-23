@@ -1,6 +1,5 @@
 // Compile this consumer against the public SDK. Never open an approval window in a type check.
 import {
-	ConfirmationRequired,
 	connect,
 	intelligence,
 	local,
@@ -20,15 +19,10 @@ export async function phrasebook() {
 	words.encodedSize();
 	await local.documents();
 	await library.documents();
-	try {
-		await sync(words, library);
-	} catch (error) {
-		if (!(error instanceof ConfirmationRequired)) throw error;
-		if (!confirm('Combine with this account?')) return;
-		await error.approve();
-		await sync(words, library);
-	}
-	await pull(words, library);
+	const { error } = await sync(words, library);
+	if (error) return error.message;
+	const incoming = await pull(words, library);
+	if (incoming.error) return incoming.error.name;
 	// @ts-expect-error Immutable name.
 	words.name = 'renamed';
 	// @ts-expect-error The account cannot create a remote document handle.

@@ -33,9 +33,11 @@ console.log(view.entries())
 
 if (cloud.access === 'edit') {
   using tasks = await local.document('tasks')
-  await pull(tasks, cloud)
+  const incoming = await pull(tasks, cloud)
+  if (incoming.error) throw Error(incoming.error.message)
   await tasks.set(crypto.randomUUID(), { fields: { done: false }, body: 'Buy milk' })
-  await sync(tasks, cloud)
+  const { error } = await sync(tasks, cloud)
+  if (error) throw Error(error.message)
 }
 ```
 
@@ -44,10 +46,12 @@ if (cloud.access === 'edit') {
   opens a local draft. Read grants can list names and take snapshots.
 - Edit grants can pull changes into a named SQLite editor or exchange once
   with `sync`. Both use the editor's name. Signing out leaves the file on disk.
-  For existing local history or a different account, handle
-  `ConfirmationRequired` [as in the browser](../browser/README.md#exchange-once).
-  Ask the operator before calling `await error.approve()` and retrying.
-  Unattended scripts should stop when confirmation is required.
+  Choose the account and origin explicitly. An editor remembers neither.
+  Reusing a file across accounts can forward all merged history. Use separate
+  working directories for unrelated libraries and pin unattended jobs to a
+  specific destination. Check both Results before reporting success.
+- Upgrading from 0.2.0 keeps existing SQLite edits and ignores old approval
+  metadata. Remove the confirmation handler.
 - Share the same open editor until its owner disposes it. Another process
   cannot open the same SQLite file concurrently. Stop after a storage error
   and reopen the file before continuing.

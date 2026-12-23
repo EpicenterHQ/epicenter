@@ -1,5 +1,14 @@
 # @epicenter/browser
 
+## 0.10.0
+
+Breaking change. The app chooses the peer for each exchange. `sync` and
+`pull` now return Wellcrafted Results. Check `error` before reporting success.
+Remove `ConfirmationRequired` handlers. Local documents keep their current
+names and edits, with no account checks or approval writes. A different
+peer can receive previously merged history. Ask before enabling automatic
+sync for a new connection.
+
 ## 0.9.0
 
 Open one local document by name across sign-in, disconnect and reload.

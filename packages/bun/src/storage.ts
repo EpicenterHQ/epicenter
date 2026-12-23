@@ -14,7 +14,6 @@ import { Database, SQLiteError } from 'bun:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-import type { Approval } from '@epicenter/browser/internal/document';
 import * as Y from '@y/y';
 
 const UPDATES_PER_COMPACTION = 1024;
@@ -37,9 +36,6 @@ export async function openStored(
 		db.run('PRAGMA journal_mode = WAL');
 		db.run(
 			'CREATE TABLE IF NOT EXISTS updates (id INTEGER PRIMARY KEY, bytes BLOB NOT NULL)',
-		);
-		db.run(
-			'CREATE TABLE IF NOT EXISTS device (id INTEGER PRIMARY KEY, destination TEXT NOT NULL, revision TEXT NOT NULL)',
 		);
 		const rows = db
 			.query<{ bytes: Uint8Array }, []>('SELECT bytes FROM updates ORDER BY id')
@@ -73,24 +69,6 @@ export async function openStored(
 		doc.on('updateV2', keep);
 
 		return {
-			approval: {
-				async read() {
-					return (
-						db
-							.query<Approval, []>(
-								'SELECT destination,revision FROM device WHERE id=1',
-							)
-							.get() ?? undefined
-					);
-				},
-				async write({ destination, revision }: Approval) {
-					db.run('INSERT OR REPLACE INTO device VALUES (1,?,?)', [
-						destination,
-						revision,
-					]);
-					return true;
-				},
-			},
 			doc,
 			get storageFailed() {
 				return failed;
