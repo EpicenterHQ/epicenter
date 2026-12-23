@@ -10,8 +10,24 @@ are listed first, under **Changes you must make**. Each version is tagged
 ### Added
 
 - `Palette` finds a destination by its optional `passages`, such as the
-  messages in a chat, and shows an excerpt of the one that matched.
-  `passageGroup` names those results and `note` says what a search covers.
+  messages in a chat, and shows an excerpt centered around the longest
+  matching word. `passageGroup` names those results and `note` says what a
+  search covers.
+- `activeElement` and `documentVisible` reactive helpers built on Svelte 5's
+  `createSubscriber`.
+
+### Changed
+
+- `Reply` shows `Enter` on the desktop send button (keeping `Cmd/Ctrl+Enter`
+  as fallback), tracks browser focus via `createSubscriber`, and keeps bare
+  `Enter` a no-op when an alternate action is active.
+- `KeyboardGuide` and `route` now use `createSubscriber`, and `ConfirmDialog`
+  latches its question while confirming.
+
+### Fixed
+
+- Defer `activeElement` focus notifications via microtask so focus transitions
+  settle cleanly before subscribers read.
 
 ## 0.8.1 (2026-12-22)
 
