@@ -462,67 +462,16 @@ The command's shebang passes Bun `--no-install --no-env-file`. A service job
 that runs `bun <path to the bin> serve` skips the shebang, so it passes both
 flags itself; a home with no `.env` loses nothing by forgetting.
 
-### Open your Epicenter
-
-Visit [your home](http://127.0.0.1:4747/) while `epicenter serve` runs.
-Core ships this interface. It works before you build an app's own UI.
-The sidebar holds three views. On a phone, tap the menu to open it.
-
-- **Apps** lists every app. Open a built page by its name or use the
-  terminal button beside it to browse its actions. Until a page is
-  built, or if the app has no page, its name opens the action list.
-- **Data** reads collections you choose to share. Pass `data` from
-  `defineData` to `defineEpicenter({ actions, apps, data })`, or a selection such as
-  `data: { books: data.books }`. Each collection supplies a description,
-  fields and a read-only `list()` returning one Result per record. To show
-  live records, supply a reader of the live store. Opening a collection
-  loads its whole list. Use Refresh to see changes. Star a collection to
-  pin it to the sidebar. Favorites stay in this browser. When storage is
-  unavailable they last for the open tab.
-  Relative Markdown file links in a record open under `/files/` from
-  the record’s folder. The rest of the body stays plain text.
-- **Files** browses the same tree as `/files/`. An export can lag behind
-  the live record. Opening a file goes to its read-only address.
-
-To label a command, pass `console: { title: 'Add task' }` to `defineAction`.
-Add `detail` to distinguish providers. Use `console: { addressOnly: true }`
-for a protocol such as `notes.sync`. Its full address and direct link still
-work. This affects discovery only. Multiple registrations of the same action
-appear once in global results. Choose an action, fill in the
-required fields and check the optional ones you want to send. Use JSON
-for nested values. Ordinary edits need no extra options. Set
-`readOnly: true` only on a lookup you can safely repeat. The console trusts
-that declaration when deciding whether to warn after an interruption.
-To show the inputs
-before running, set `console: { confirm: { label: 'Publish' } }` on the
-action. Include a `warning` when the fields alone cannot show what will
-happen. Add `danger: true` for destructive buttons.
-Cancel returns to the draft. **Stop waiting** closes the connection.
-The action may still finish. If the outcome is unknown, check what
-happened in the app or with another action. **I checked the
-outcome** enables Run again without submitting anything.
-
-Text answers keep their line breaks. When a response has a string
-`text` field, expand **Full response** to see all its fields as JSON.
-
-**Quick Open** (⌘K or Ctrl+K) searches the catalog and the current folder
-or collection. Type `>` for all actions or `> tasks.` for one app.
-Closing the picker preserves your draft. Navigating away discards it.
-
-The console runs one action at a time per tab and never retries it
-automatically. The latest submission stays in the sidebar as you navigate.
-
 ### HTTP routes
 
 | Route | What it answers |
 | --- | --- |
-| `GET /` with `Accept: text/html` | opens the built-in interface at `/apps/home.ui/` |
+| `GET /` (and custom `redirects`) | `302` to the path declared in `redirects` (404 when unconfigured) |
+| `GET /actions/` | every app (with `ui: true` when it mounts a page), action, description, input schema, schedules, and `startedAt` |
 | `POST /actions/<app>/<action>` | JSON lines: `{"update": ...}` for each update, then `{"answer": {data, error}}` |
-| `GET /apps/` | a launcher: every app with a UI, by its manifest's name and icon |
 | `GET /apps/<app>/<file>` | the app's UI as `epicenter build` last built it, from `.epicenter/ui/<app>/` |
 | `GET /files/<path>` | a file in the home as it is, with range requests for video and audio, or a folder's list |
-| `POST /mcp` or `POST /` | MCP, one tool per selected action, named `<app>_<action>` |
-| `GET /actions/` | every app, action, description and input schema, and `startedAt`, when this serve started |
+| `POST /mcp` | MCP, one tool per selected action, named `<app>_<action>` |
 | `POST /serve/restart` | `{ "restarting": true }`, then serve restarts; or `{ "restarting": false, "problem" }` and serve keeps running: the check failed, a restart is under way, or this Bun has no `process.execve` |
 
 Serve refuses a request Tailscale Funnel delivered, a `Host` that is not
@@ -537,8 +486,7 @@ Every page serve sends shares one origin, so a page is either trusted with
 every action or with none. Only a UI page is trusted. Its scripts may come
 only from its own address, `/apps/<app>/`, and a link in its build is
 followed only while it stays there. Serve adds the `sandbox` policy to every
-answer that names no policy of its own; the `/apps/` launcher's allows no
-script. A UI never acts on its address alone: any website can send
+answer that names no policy of its own. A UI never acts on its address alone: any website can send
 the owner's browser to a UI's address, so a query or fragment chooses what
 to show, never what to do.
 
@@ -742,8 +690,9 @@ the book or remove the reference.
 
 ## Scheduled actions
 
-Pass a function directly to another app. Name a scheduled action by its
-address in this home.
+A schedule is a cron expression that calls any registered action. Everything
+the job does—plain TypeScript, calling other actions, hitting an LLM, sending
+a notification, or waking an agent—is composed inside that action.
 
 ```ts
 import { defineEpicenter } from '@epicenter/core';
@@ -757,32 +706,15 @@ export default defineEpicenter({
 });
 ```
 
-The address determines the input type. Omit `input` when the action accepts
-`{}`. Serve checks the address and input again at startup.
-
-Export one program with `export default defineEpicenter({ actions, apps, schedules })`.
-`epicenter serve` runs every declared schedule. Run it on one computer per
-home. The listener binds to loopback. A local lock cannot prevent a second
-computer from running a second copy. Stop the first before moving the home.
-
-`epicenter serve check` and `epicenter build` load the same program without
-starting timers. Open resources on first use so importing the program is safe.
-For development, supply temporary records, credentials and external services.
-If loading fails, the listing reports the problem and restart remains available.
-Files and pages are unavailable until the program loads successfully.
-
-Use Bun 1.4 or later for the cron parser's local-time behavior. Serve validates
-the target, input and cron when it loads the home. An occurrence must be after
-serve became ready, and its local minute must still be current when serve checks
-the clock. A serve that finishes starting at 8:00 or later waits until tomorrow
-for the example above.
-
-Bare `epicenter` lists each schedule and its next occurrence. Serve calls
-scheduled actions through the usual action runner. Nobody receives a
-scheduled run's answer, so the runner's line on stderr is its only trace. After a restart the
-clock considers future occurrences: an occurrence that falls inside a
-restart is skipped, and a run a restart cuts is not run again. Apps own any
-saved results.
+- **Typed & validated at startup:** `action` determines the `input` type (omit
+  `input` when the action accepts `{}`). `epicenter serve` validates the cron,
+  action address, and input on load; `epicenter serve check` and `epicenter build`
+  validate without starting timers.
+- **Host-local, fire-and-forget:** `epicenter serve` ticks on the local clock
+  (Bun 1.4+) and calls each due action through the normal action runner, logging
+  the outcome to stderr. Run `serve` on one host per home. Occurrences missed
+  during a restart are skipped; apps own any saved state.
+- **Inspect:** Bare `epicenter` lists every schedule and its next occurrence.
 
 ## Not built yet
 
@@ -798,8 +730,7 @@ design taught each one must keep:
 ### The home
 
 - **Compose actions and screens independently.** Normalize both maps in
-  `defineEpicenter` so each consumer sees one registration per name.
-  A matching key associates a screen with a group in the launcher. Only
+  `defineEpicenter` so each consumer sees one registration per name. Only
   the explicit MCP list grants tools. Check schedule inputs against the
   inferred groups. Reject unknown options to catch misspelled policy keys.
 
@@ -1166,110 +1097,18 @@ design taught each one must keep:
   Refused: requiring `application/json` on calls, which the `Origin` guard
   already makes redundant (a form from another site carries its origin, and
   a sandboxed page carries `null`).
-- **Resolve each console field once when opening an action.** The control
-  and the submitted value use the same choices and upload limits. When
-  every possible value can be listed, show one choice group. Required
-  choices start unanswered. Optional choices start on Omit, which leaves
-  the key out so the app decides what absence means. Clear sends `null`,
-  No sends `false`, and an empty string stays an empty string. Keep the
-  editor when any branch accepts freeform input.
-- **One submission belongs to the open console tab.** The form sends its
-  address and encoded body together. The mutation owns the request and its
-  answer across navigation. Derive the sidebar status and the result panel
-  from that mutation so they agree. Show progress and the answer only at
-  the submitted address. A shared retry reminder can appear at any alias,
-  even after another action replaces the last answer.
-  Check the mutation cache at submission time
-  because the button can receive a second click before it redraws. Release
-  the body on dispatch so retaining the answer does not retain uploads.
-  The console refreshes active folders and records after possible changes.
-  Keep the catalog fixed for the page, since serve loads the program at startup.
-- **The app supplies confirmation text.** The console shows the inputs
-  captured when the person presses Review. Cancel or leave the form to
-  discard them. Use a short verb for the final button. A warning can
-  explain what an ID references, but only the app can check the saved
-  content, permission or version. CLI, MCP and direct calls keep their own
-  behavior. Report a received response without inferring delivery from a
-  button label. A reply can still be held in an outbox.
-- **Only `readOnly: true` skips the interruption warning.** An ordinary
-  edit has no review step and can still leave a change behind. A lookup
-  with `console.confirm` still asks before each run. Never retry automatically.
-  After a lost reply or exception, remember the action until the person
-  checks the outcome or reloads the page, even if another action runs.
-  A refusal before the action starts needs no check. The reminder lives
-  in this tab. The app owns recovery for its own errors and receipts.
-- **Only the console groups actions.** Its catalog carries optional labels
-  separately from the callable addresses. Resolve each address once when
-  building the catalog links. Quick Open, the form, and the submission use
-  that same action so a generated title or a shared identity cannot drift.
-  Keep the draft and uploaded files out of the catalog.
-  Registrations sharing a function keep the same callable.
-  Use a shared definition’s first address for the interrupted-request
-  reminder and to break ties between equally good search matches. Match
-  before grouping so an app filter or bookmark opens and calls the
-  requested address. Identical descriptions, schemas or labels can
-  belong to actions with different state or providers.
-- **The home browser searches the same links it displays.** One catalog
-  gives each app, collection and action a stable address. The open folder or
-  collection adds its own links. Apps, Data and Files have permanent
-  links, even in a new home with no shared collections. Only built pages
-  have launch links in the console. Every app has an action list so it can
-  be used before its first build. Quick Open and app directories use the same
-  matching rules. An app directory limits matches to that app before
-  grouping shared actions. Only a complete address opens an action or
-  record. An encoded slash in a record ID stays part of that ID.
-  Key the page by its address and open the picker in a separate dialog
-  so searching cannot replace a draft.
-- **Apps owns the action directories.** A second directory listed the same
-  apps. Keep existing action and app links and send the old `#/actions`
-  bookmark to Apps. Quick Open searches commands across apps.
-- **Render record links and answers as text.** Only turn relative file links
-  into anchors. Resolve them against the record path and let Files check
-  access. A record or result can contain arbitrary HTML. Display its words
-  without interpreting that HTML, and keep the complete structured answer
-  available beside any text excerpt.
-- **The home browser uses the shared theme.** The shared sidebar, lists, dialog and
-  form controls get their spacing and states from `@epicenter/ui/theme.css`.
-  Only collection names go into browser storage for favorites. Each tab
-  keeps its own directory filters in memory.
-  Use Neutral in Home and the script-free launcher so the page, sidebar
-  and controls share a palette as people move between them. The old slate
-  and stone backgrounds gave each screen a different tint. Home strengthens
-  input edges and focus rings for contrast against pages and cards.
-  Rebuild the bundled browser with the same UI as the home.
-- **Core ships the default UI under `/apps/home.ui/`.** A dot rules out
-  collisions with app names. Only the package supplies its scripts. Its
-  catalog, folder and collection responses stay sandboxed. Collection
-  requests require the UI's custom header so a link or image alone cannot
-  run a reader. Stream requests on the MCP address still receive 405. The interface
-  displays data as text and calls actions through the same client as app
-  pages. Putting scripts on the launcher would change its trust policy.
-  Shipping the built bundle lets a home use it without installing Svelte
-  or Vite.
-- **`/apps/` is a launcher serve writes from the program, and installs as
-  one web app** (2026-12-07). It links every app that names a `ui`, in the
-  order `epicenter.ts` lists them, with the short name and first icon of
-  the manifest its built `index.html` links, read on each request so a
-  rebuilt icon shows without a restart; an app not built yet shows its
-  name. A manifest or icon is used only inside that app's own build, by the
-  same check as its pages. Its manifest's scope is
-  `/apps/`, so moving between apps stays in one standalone window, and a
-  phone shell needs only the home's address. The page has no script: its
-  policy is `default-src 'none'` with images, inline styles and its
-  manifest, so it is not sandboxed and still cannot call an action.
-  Refused: a launcher app in each home, a second list of apps to keep in
-  step; a JSON listing for a native app to draw, which moves the design out
-  of the home; a sandboxed page: with no script it has nothing for a sandbox
-  to stop, and its opaque origin puts installing it at risk.
+- **Core ships no built-in UI.** A home wires its own launcher and console
+  apps under `apps`, mounted at `/apps/<app>/` with per-app CSP isolation,
+  and points `redirects: { '/': '/apps/<app>/' }` at its home screen.
+  `GET /actions/` marks apps with a mounted UI (`ui: true`) so any launcher
+  can discover them and read each app's `/apps/<app>/manifest.webmanifest`.
 - **A file's link is its path: `GET /files/<path>` is the one way to read
   one.** Any path an agent names opens on the owner's phone with nothing to
   compute, build or start. A name starting with a dot is hidden, which covers
   `.env`, `.git`, `.epicenter/` and `.tmp/`, and so is `node_modules`;
   `.agents` is shown. The rule holds for the path asked for and for where
   links lead. Serve returns the original bytes with range support. Apps
-  render files or generate separate HTML previews. A Markdown URL with
-  the retired `view` parameter returns 410 because a rendered essay could
-  omit private notes present in the original. A page's scripts run in a
+  render files or generate separate HTML previews. A page's scripts run in a
   sandbox that gives them no origin, so they cannot read a file, use browser
   storage or call an action. Another site that knows a file's address can load
   a script or style from it, so those hold nothing private.
@@ -1335,10 +1174,7 @@ What changed in each version, and what a home must change to take it, is
 in [CHANGELOG.md](CHANGELOG.md).
 
 - **Both published packages, `@epicenter/core` and `@epicenter/ui`, export
-  built `dist/` files, and `prepack` builds them first.** Core builds UI
-  before bundling the console so a clean checkout has the same components
-  and CSS as a workspace build. The archive check verifies the console HTML
-  and the assets it references. Internal module imports use
+  built `dist/` files, and `prepack` builds them first.** Internal module imports use
   `.js`, so declarations work with ordinary strict TypeScript settings,
   including exact optional properties, without allowing `.ts` imports.
   Workspace consumers build first and use the same exports as a packed
