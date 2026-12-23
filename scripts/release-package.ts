@@ -8,6 +8,7 @@ import { basename, join, resolve, sep } from 'node:path';
 
 import { $ } from 'bun';
 
+import { version as browserVersion } from '../packages/browser/package.json';
 import { packages, verify } from './check-pack';
 
 const upstream = 'https://github.com/EpicenterHQ/epicenter.git';
@@ -177,6 +178,11 @@ async function release() {
 		assert(!refs.includes(`\t${ref}\n`), `${tag} already exists`);
 		const npm = await published(pkg.name);
 		if (!npm.versions[pkg.version]) {
+			if (name === 'bun')
+				assert(
+					(await published('@epicenter/browser')).versions[browserVersion],
+					`Publish @epicenter/browser@${browserVersion} before Bun`,
+				);
 			assert(
 				Bun.semver.order(pkg.version, npm['dist-tags'].latest) > 0,
 				'Choose a version newer than latest',

@@ -1,5 +1,17 @@
 # @epicenter/browser
 
+## 0.12.0
+
+Breaking change. `local.document(name)` returns a reference. Pass it to
+`sync` or `pull` directly, or check the Result of `await reference.open()`.
+Check synchronous `set` and `delete` Results. Use `await handle.whenSaved()`
+for local save confirmation. Scope writable handles with `await using`
+or check the Result of `await handle.close()` when releasing them.
+
+Named browser documents require Web Locks in a secure context. A competing
+tab gets `DocumentBusy`. IndexedDB retains existing names and reads earlier
+updates. Close older clients before upgrading to avoid competing writers.
+
 ## 0.11.0
 
 Breaking change. Check Wellcrafted Results from document opens, writes,

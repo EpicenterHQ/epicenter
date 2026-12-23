@@ -155,6 +155,18 @@ test('check the package identity, release notes and shipped files inside the arc
 		await write('dist/index.test.js', '');
 		await pack();
 		await expect(verify(path, 'core')).rejects.toThrow('Test output');
+		await rm(join(dir, 'package/dist/index.test.js'));
+		await write(
+			'package.json',
+			JSON.stringify({
+				name: '@epicenter/bun',
+				version: '0.2.0',
+				exports: { '.': './dist/index.js' },
+				dependencies: { '@epicenter/browser': '0.11.0' },
+			}),
+		);
+		await pack();
+		await expect(verify(path, 'bun')).rejects.toThrow('exact browser SDK');
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}
