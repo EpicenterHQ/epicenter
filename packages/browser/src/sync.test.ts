@@ -3,7 +3,7 @@ import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
 import { Ok, Err } from 'wellcrafted/result';
 import { connectedValues, documentValues } from './document';
-import { follow, local, sync } from './index';
+import { follow, local, pull, sync } from './index';
 
 function replica() {
 	const doc = new Y.Doc();
@@ -149,4 +149,16 @@ test('stop aborts requests and ignores late stream and exchange replies', async 
 	await Bun.sleep(0);
 	expect(a.entries()).toEqual([]);
 	expect(reports).toBe(0);
+});
+
+test('pull preserves unsent edits and never uploads a change', async () => {
+	const a = replica().values;
+	const b = replica();
+	await a.set('private', value);
+	await b.values.set('remote', value);
+	await pull(a, b.exchange);
+	expect(b.calls).toEqual([false]);
+	expect(b.values.get('private')).toBeUndefined();
+	expect(a.get('private')).toEqual(value);
+	expect(a.get('remote')).toEqual(value);
 });

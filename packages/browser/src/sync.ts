@@ -30,6 +30,29 @@ function receive(local: Local, update: string) {
 	Y.applyUpdateV2(doc, checkedUpdate(doc, update), remote);
 }
 
+async function turn(
+	local: Local,
+	exchange: Exchange,
+	signal: AbortSignal,
+	peer?: Uint8Array,
+) {
+	const doc = localDoc(local);
+	await local.committed();
+	signal.throwIfAborted();
+	const { data, error } = await exchange({
+		stateVector: vector(doc),
+		...(peer && { update: toBase64(Y.encodeStateAsUpdateV2(doc, peer)) }),
+	}, { signal });
+	signal.throwIfAborted();
+	if (error) throw Object.assign(Error(error.message), { name: error.name });
+	const next = fromBase64(data.stateVector);
+	if (!next.length || toBase64(next) !== data.stateVector) throw Error('Invalid state vector.');
+	Y.decodeStateVector(next);
+	receive(local, data.update);
+	await local.committed();
+	return next;
+}
+
 // A fresh caller first asks what the peer holds. A follower can reuse the
 // last acknowledgement. Always send the diff, even for a deletion-only edit.
 async function reconcile(
@@ -38,24 +61,17 @@ async function reconcile(
 	signal: AbortSignal,
 	peer?: Uint8Array,
 ) {
-	const doc = localDoc(local);
-	async function turn(since?: Uint8Array) {
-		await local.committed();
-		signal.throwIfAborted();
-		const { data, error } = await exchange({
-			stateVector: vector(doc),
-			...(since && { update: toBase64(Y.encodeStateAsUpdateV2(doc, since)) }),
-		}, { signal });
-		signal.throwIfAborted();
-		if (error) throw Object.assign(Error(error.message), { name: error.name });
-		const next = fromBase64(data.stateVector);
-		if (!next.length || toBase64(next) !== data.stateVector) throw Error('Invalid state vector.');
-		Y.decodeStateVector(next);
-		receive(local, data.update);
-		await local.committed();
-		return next;
-	}
-	return turn(peer ?? await turn());
+	const since = peer ?? await turn(local, exchange, signal);
+	return turn(local, exchange, signal, since);
+}
+
+/** Receive missing changes without sending any local edits. */
+export async function pull(
+	local: Local,
+	exchange: Exchange,
+	signal = new AbortController().signal,
+) {
+	await turn(local, exchange, signal);
 }
 
 /** Exchange a local document once. No subscriptions or background work. */

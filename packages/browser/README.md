@@ -24,9 +24,12 @@ choose the destination explicitly. An account document has its own sync
 method and cannot be passed to these functions.
 
 ```ts
-import { local, sync, follow } from '@epicenter/browser'
+import { local, pull, sync, follow } from '@epicenter/browser'
 
 const tasks = await local.document('tasks')
+
+// Refresh without uploading edits.
+await pull(tasks, studio.tasks.sync)
 
 // One exchange with your server. No background work.
 await sync(tasks, studio.tasks.sync)

@@ -1,7 +1,7 @@
 import { connectWith, resumeWith } from './account.js';
 import { handles } from './cloud-client.js';
 export { intelligence, type Intelligence } from './account.js';
-export { sync, follow } from './sync.js';
+export { pull, sync, follow } from './sync.js';
 export { local } from './cloud-client.js';
 
 export {

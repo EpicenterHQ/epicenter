@@ -1,5 +1,9 @@
 # @epicenter/browser
 
+## 0.7.3
+
+Use `pull(doc, exchange)` to refresh without uploading local edits.
+
 ## 0.7.2
 
 Exchange a local document once with `sync(doc, exchange)`. To send edits
