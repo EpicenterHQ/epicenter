@@ -4,14 +4,13 @@ import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
 import { Err, Ok } from 'wellcrafted/result';
 
-import { handles } from './cloud-client';
-import { cloudCapacity, documentValues, insertBatch } from './document';
+import { documentValues, insertBatch } from './document';
 import { local, pull, sync } from './index';
 import { follow } from './sync';
 
 function replica() {
 	const doc = new Y.Doc();
-	const values = documentValues({ doc, storageFailed: false });
+	const values = documentValues('fixture', { doc, storageFailed: false });
 	const calls: boolean[] = [];
 	async function exchange({
 		stateVector,
@@ -64,38 +63,19 @@ test('a failed push can be retried after the peer committed it', async () => {
 });
 
 test('Studio uses incremental sync with Cloud batch checks on the same replica', async () => {
-	const studio = documentValues({ doc: new Y.Doc(), storageFailed: false });
+	const studio = documentValues('fixture', {
+		doc: new Y.Doc(),
+		storageFailed: false,
+	});
 	const peer = replica();
 	await insertBatch(studio, [['key', value]]);
 	await sync(studio, peer.exchange);
 	expect(peer.values.entries()).toEqual([['key', value]]);
-	expect(cloudCapacity(studio).bytes).toBeGreaterThan(0);
+	expect(studio.encodedSize()).toBeGreaterThan(0);
 	await expect(
 		insertBatch(studio, [['large', { fields: {}, body: 'x'.repeat(524288) }]]),
 	).rejects.toThrow('512 KiB');
 	expect(studio.get('large')).toBeUndefined();
-});
-
-test('a remote reference is inert and reopens only its own replica', async () => {
-	let requests = 0;
-	const cloud = (path: string) =>
-		handles(path, async () => {
-			requests++;
-			return new Response(null, { status: 403 });
-		});
-	const a = cloud('https://example.org/a/').document('tasks');
-	const b = cloud('https://example.org/b/').document('tasks');
-	const copy = await local.document(a);
-	await copy.set('private', value);
-	expect(
-		await local.document(cloud('https://example.org/a/').document('tasks')),
-	).toBe(copy);
-	expect((await local.document(b)).entries()).toEqual([]);
-	expect((await local.document('tasks')).entries()).toEqual([]);
-	expect(requests).toBe(0);
-	await expect(sync(copy, a)).rejects.toMatchObject({ name: 'AccessDenied' });
-	expect(copy.get('private')).toEqual(value);
-	expect(requests).toBe(1);
 });
 
 test('local to local sync sends deletions and does not keep following', async () => {

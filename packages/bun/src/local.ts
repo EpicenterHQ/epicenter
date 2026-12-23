@@ -1,22 +1,25 @@
+import { readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import type {
-	LocalDocument as Editor,
-	RemoteDocument,
-} from '@epicenter/browser';
-import { documentValues } from '@epicenter/browser/internal/document';
+import type { LocalDocument as Editor } from '@epicenter/browser';
+import {
+	documentValues,
+	checkName,
+	validName,
+	type Store as EditorStore,
+} from '@epicenter/browser/internal/document';
 import { replaceFile } from '@epicenter/core';
 import { stringify } from '@epicenter/core/markdown';
 import * as Y from '@y/y';
 
-import { checkName } from './remote.js';
 import { bunLocal } from './sql.js';
 import { openStored } from './storage.js';
 
 type Store = Pick<
 	Awaited<ReturnType<typeof openStored>>,
 	'doc' | 'storageFailed' | 'close' | 'compactIfNeeded'
->;
+> &
+	Pick<EditorStore, 'approval'>;
 export type LocalDocument = Editor &
 	Disposable & {
 		close(): void;
@@ -24,9 +27,10 @@ export type LocalDocument = Editor &
 		materialize(folder: string): Promise<void>;
 	};
 
-function own(store: Store, forget?: () => void): LocalDocument {
+function own(name: string, store: Store, forget?: () => void): LocalDocument {
 	let closed = false;
-	const editor = documentValues({
+	const editor = documentValues(name, {
+		approval: store.approval,
 		doc: store.doc,
 		get storageFailed() {
 			return closed || store.storageFailed;
@@ -57,11 +61,17 @@ function own(store: Store, forget?: () => void): LocalDocument {
 	});
 }
 
-export async function openLocalDocument(path: string, forget?: () => void) {
-	return own(await openStored(path), forget);
+export async function openLocalDocument(
+	name: string,
+	path: string,
+	forget?: () => void,
+) {
+	checkName(name);
+	return own(name, await openStored(path), forget);
 }
-export function createMemoryDocument() {
-	return own({
+export function createMemoryDocument(name: string) {
+	checkName(name);
+	return own(name, {
 		doc: new Y.Doc(),
 		storageFailed: false,
 		close() {},
@@ -69,59 +79,36 @@ export function createMemoryDocument() {
 	});
 }
 
-function pathFor(input: string | RemoteDocument) {
-	if (typeof input === 'string') {
-		checkName(input);
-		return join('local', input + '.sqlite');
-	}
-	if (
-		!input ||
-		typeof input.address !== 'string' ||
-		!input.address ||
-		input.address.startsWith('/local/') ||
-		typeof input.exchange !== 'function'
-	)
-		throw Error('Expected a remote document reference.');
-	// Read grants never open an unsent edit under the same account and site.
-	if ('access' in input && input.access === 'read') return null;
-	// Keep the original script location distinct from the permanent Studio replica.
-	const cloud =
-		/^https:\/\/auth\.epicenter\.so\/spaces\/(app-[a-f0-9]{32})\/([a-z][a-z0-9-]{0,62})$/.exec(
-			input.address,
-		);
-	if (cloud) return join('scripts', cloud[1]!, cloud[2]! + '.sqlite');
-	// Never interpret a custom transport address as a path.
-	return join(
-		'remotes',
-		new Bun.CryptoHasher('sha256').update(input.address).digest('hex') +
-			'.sqlite',
-	);
-}
-
 export function localFor(home: string) {
 	const root = resolve(home, '.epicenter');
+	const folder = join(root, 'documents/local');
 	const pending = new Map<string, Promise<LocalDocument>>();
-	async function document(input: string | RemoteDocument) {
-		const path = pathFor(input);
-		if (path === null) {
-			// Pull can apply remote updates. No writable text node or local edit may
-			// escape through a snapshot that cannot be saved.
-			const refuse = (): never => {
-				throw Error(
-					'Read-only snapshot. Sign in with edit access to save changes.',
-				);
-			};
-			return Object.assign(createMemoryDocument(), {
-				node: refuse,
-				set: async () => refuse(),
-				delete: async () => refuse(),
-			});
+	async function documents() {
+		try {
+			return readdirSync(folder, { withFileTypes: true })
+				.flatMap((entry) => {
+					if (!entry.isFile() || !entry.name.endsWith('.sqlite')) return [];
+					const name = entry.name.slice(0, -7);
+					return validName(name) ? [name] : [];
+				})
+				.sort();
+		} catch (error) {
+			if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
+				return [];
+			throw error;
 		}
-		const current = pending.get(path);
+	}
+	async function document(name: string) {
+		checkName(name);
+		const current = pending.get(name);
 		if (current) return current;
-		const forget = () => pending.delete(path);
-		const opened = openLocalDocument(join(root, 'documents', path), forget);
-		pending.set(path, opened);
+		const forget = () => pending.delete(name);
+		const opened = openLocalDocument(
+			name,
+			join(folder, name + '.sqlite'),
+			forget,
+		);
+		pending.set(name, opened);
 		try {
 			return await opened;
 		} catch (error) {
@@ -129,6 +116,6 @@ export function localFor(home: string) {
 			throw error;
 		}
 	}
-	return { document, ...bunLocal(join(root, 'apps/local')) };
+	return { document, documents, ...bunLocal(join(root, 'apps/local')) };
 }
 export const local = localFor(process.cwd());

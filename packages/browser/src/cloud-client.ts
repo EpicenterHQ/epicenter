@@ -1,13 +1,10 @@
-import * as Y from '@y/y';
 import { fromBase64 } from 'lib0/buffer';
 
-import { documentValues } from './document.js';
+import { accountPeer } from './account-sync.js';
+import { checkName, validName } from './local.js';
 import { documentLimit, encodedLimit } from './limits.js';
-import { browserStore } from './storage.js';
-import type { RemoteDocument } from './sync.js';
 import {
 	type CloudError,
-	documents,
 	errors,
 	isChange,
 	isList,
@@ -18,54 +15,21 @@ import {
 type Proposal = { base: string | null; next: string | null };
 type ApplyResult = { ok: true } | { ok: false; current: string | null };
 
-function checkName(name: string) {
-	if (typeof name !== 'string' || !/^[a-z][a-z0-9-]{0,62}$/.test(name))
-		throw Error('Invalid storage name.');
-}
-
-// Headless clients may use memory. Pages and workers must persist or fail.
-function store(address: string) {
-	return typeof window !== 'undefined' || 'WorkerGlobalScope' in globalThis
-		? browserStore('epicenter:' + address)
-		: { doc: new Y.Doc(), storageFailed: false };
-}
-
-// Cache the editor by its durable address, never by a grant or callback.
-// The same address reopens the original 0.7 IndexedDB store after reconnect.
-const device = documents(async (address) =>
-	documentValues(await store(address)),
-);
-function open(input: string | RemoteDocument): Promise<LocalDocument> {
-	if (typeof input === 'string') {
-		checkName(input);
-		return device('/local/' + input);
-	}
-	if (
-		!input?.address ||
-		typeof input.address !== 'string' ||
-		input.address.startsWith('/local/') ||
-		typeof input.exchange !== 'function'
-	)
-		throw Error('Expected a remote document reference.');
-	return device(input.address);
-}
-export const local = { document: open };
-
 function failure(error: CloudError) {
 	return Object.assign(new Error(error.message), error);
 }
 
 export function handles(
-	path: string,
+	destination: string,
 	send: (url: string, init: RequestInit) => Promise<Response>,
+	lifetime = new AbortController().signal,
 ) {
-	const call = requests(path, send);
-	function document(name: string): RemoteDocument {
-		checkName(name);
-		return Object.freeze({
-			address: path + name,
-			limit: documentLimit,
-			async exchange(input, { signal }) {
+	const call = requests(send);
+	const account = accountPeer(
+		destination,
+		lifetime,
+		(name) =>
+			async (input, { signal }) => {
 				if (
 					input.update &&
 					(input.update.length > encodedLimit ||
@@ -82,7 +46,16 @@ export function handles(
 					return errors.DocumentTooLarge();
 				return result;
 			},
-		} satisfies RemoteDocument);
+	);
+	async function documents() {
+		const { data, error } = await call(
+			undefined,
+			'collections',
+			{},
+			isInventory,
+		);
+		if (error) throw failure(error);
+		return documentNames(data);
 	}
 	function records(name: string) {
 		checkName(name);
@@ -123,7 +96,23 @@ export function handles(
 			},
 		};
 	}
-	return { records, document };
+	return Object.assign(account, { records, documents });
+}
+type Item = { collection: string; kind: 'document' | 'records' };
+export function isInventory(value: unknown): value is Item[] {
+	return (
+		Array.isArray(value) &&
+		value.every((row) => {
+			if (!row || (row.kind !== 'records' && row.kind !== 'document'))
+				return false;
+			return validName(row.collection);
+		})
+	);
 }
 
-export type LocalDocument = Awaited<ReturnType<typeof device>>;
+export function documentNames(items: Item[]) {
+	return items
+		.filter((item) => item.kind === 'document')
+		.map((item) => item.collection)
+		.sort();
+}

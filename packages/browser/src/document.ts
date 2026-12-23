@@ -7,7 +7,7 @@ import {
 	type JsonValue,
 	type Markdown,
 } from '../../core/src/markdown-api.js';
-import type { LocalDocument } from './cloud-client.js';
+import type { LocalDocument } from './local.js';
 import { documentLimit } from './limits.js';
 import { entries, nameSlot, snapshot, validKey } from './shape.js';
 
@@ -29,7 +29,15 @@ type TextNode = {
 };
 
 type Patch = { fields?: Record<string, JsonValue | undefined>; body?: string };
-type Store = {
+export type Approval = { destination: string; revision: string };
+export type Store = {
+	approval?:
+		| {
+				read(): Promise<Approval | undefined>;
+				write(value: Approval, onlyIfEmpty: boolean): Promise<boolean>;
+				run?(action: () => Promise<void>, signal: AbortSignal): Promise<void>;
+		  }
+		| undefined;
 	doc: Y.Doc;
 	readonly storageFailed: boolean;
 	committed?: (() => Promise<void>) | undefined;
@@ -72,23 +80,32 @@ function setValue(doc: Y.Doc, key: string, patch: Patch, insert = false) {
 }
 
 // Editor identity is independent of credentials. Keep raw documents private.
-const locals = new WeakMap<object, Y.Doc>();
+const locals = new WeakMap<object, { store: Store; lifetime: AbortSignal }>();
+export function localStore(handle: object) {
+	const store = locals.get(handle);
+	if (!store) throw Error('Expected a local document.');
+	return store;
+}
 export function localDoc(handle: object) {
-	const doc = locals.get(handle);
-	if (!doc) throw Error('Expected a local document.');
-	return doc;
+	return localStore(handle).store.doc;
 }
 
-export function documentValues(store: Store) {
-	const values = editor(store);
-	locals.set(values, store.doc);
+export function documentValues(name: string, store: Store) {
+	const controller = new AbortController();
+	store.doc.on('destroy', () => controller.abort());
+	const values = editor(name, store);
+	locals.set(values, { store, lifetime: controller.signal });
 	return values;
 }
 
-function editor(store: Store) {
+function editor(name: string, store: Store) {
 	const { doc } = store;
 	const root = doc.get('records', 'records');
+	function active() {
+		if (doc.isDestroyed) throw Error('Document closed.');
+	}
 	function node(key: string) {
+		active();
 		const value = root.getAttr(key);
 		if (value === undefined) return undefined;
 		if (!(value instanceof Y.Node)) throw Error('Invalid record node.');
@@ -104,6 +121,14 @@ function editor(store: Store) {
 		writable();
 	}
 	return {
+		get name() {
+			return name;
+		},
+		/** Measure encoded state including retained history, in bytes. */
+		encodedSize() {
+			active();
+			return Y.encodeStateAsUpdateV2(doc).length;
+		},
 		/** Edit plain text by character. Await committed() to confirm the save. */
 		node(key: string): TextNode | undefined {
 			return node(key);
@@ -113,6 +138,7 @@ function editor(store: Store) {
 			return store.storageFailed;
 		},
 		subscribe(listener: () => void) {
+			active();
 			const notify = () => listener();
 			doc.on('updateV2', notify);
 			return () => doc.off('updateV2', notify);
@@ -121,7 +147,10 @@ function editor(store: Store) {
 			const record = node(key);
 			return record && snapshot(record);
 		},
-		entries: () => entries(doc),
+		entries() {
+			active();
+			return entries(doc);
+		},
 		// Creation requires a complete value. A late checkbox edit cannot recreate a deleted task.
 		async set(key: string, patch: Patch) {
 			writable();
@@ -159,14 +188,6 @@ export function checkedUpdate(
 	)
 		throw Error('Incomplete peer update.');
 	return incoming;
-}
-
-/** Host tooling for reviewed imports. Ordinary edits can always stay offline. */
-export function cloudCapacity(values: LocalDocument) {
-	return {
-		bytes: Y.encodeStateAsUpdateV2(localDoc(values)).length,
-		limit: documentLimit,
-	};
 }
 
 // Stage the entire batch, including deleted history. No await between snapshot and merge.

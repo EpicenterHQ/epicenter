@@ -3,19 +3,41 @@ import {
 	intelligence,
 	local,
 	pull,
-	resume,
+	ConfirmationRequired,
 	sync,
 } from '@epicenter/browser';
 // Compile this consumer against the public SDK. Never open an approval window in a type check.
+// @ts-expect-error Open by name offline. A saved account ID is unnecessary.
+import { resume } from '@epicenter/browser';
+// @ts-expect-error Destinations are no longer part of local identity.
+import type { RemoteDocument } from '@epicenter/browser';
 import Type from 'typebox';
 
 export async function phrasebook() {
 	const library = await connect();
-	const remote = library.document('words');
-	const words = await local.document(remote);
-	await sync(words, remote);
-	await pull(words, remote);
-	const guest = await local.document('words');
+	const words = await local.document('words');
+	const name: string = words.name;
+	words.encodedSize();
+	await local.documents();
+	await library.documents();
+	try {
+		await sync(words, library);
+	} catch (error) {
+		if (!(error instanceof ConfirmationRequired)) throw error;
+		if (!confirm('Combine with this account?')) return;
+		await error.approve();
+		await sync(words, library);
+	}
+	await pull(words, library);
+	// @ts-expect-error Immutable name.
+	words.name = 'renamed';
+	// @ts-expect-error The account cannot create a remote document handle.
+	library.document(name);
+	// @ts-expect-error A handle cannot select a database.
+	await local.document({ address: 'https://example.com', exchange() {} });
+	// @ts-expect-error A URL is not an editor address.
+	words.address;
+	const other = await local.document('other');
 	await words.set('water', { fields: { language: 'en' }, body: 'Water' });
 	words.node('water')?.insert(5, '!');
 	// @ts-expect-error Rich content cannot be serialized as Markdown text.
@@ -30,11 +52,11 @@ export async function phrasebook() {
 	// @ts-expect-error A write must protect the version the editor saw.
 	await notes.write('water', { next: 'Water' });
 	// @ts-expect-error Copy policy belongs to the app.
-	words.import(guest);
+	words.import(other);
 	// @ts-expect-error Document methods operate directly on Markdown.
 	words.rows;
-	// @ts-expect-error A guest library has no destination.
-	guest.sync();
+	// @ts-expect-error Exchanges are explicit.
+	other.sync();
 	// @ts-expect-error The raw CRDT is private.
 	words.doc;
 	// @ts-expect-error Data approval does not include inference.
@@ -64,14 +86,12 @@ export async function phrasebook() {
 	const standalone = await intelligence();
 	// @ts-expect-error An intelligence-only app has no documents.
 	standalone.document('words');
-	for (const renewed of [
-		await library.reconnect(),
-		await resume(library.id).reconnect(),
-	]) {
-		await renewed.document('words');
-		// @ts-expect-error A renewed library must still reject unknown operations.
-		renewed.openImaginaryCollection();
-	}
+	const renewed = await library.reconnect();
+	await renewed.documents();
+	renewed.disconnect();
+	await local.removeDocument(name);
+	// @ts-expect-error A renewed library must still reject unknown operations.
+	renewed.openImaginaryCollection();
 	new URL(library.accountURL);
 	// @ts-expect-error Ask for a model through the named method.
 	await connect({ access: 'intelligence' });
@@ -105,11 +125,11 @@ export async function exchangeOnce() {
 	};
 	const account = await connect();
 	// @ts-expect-error The first argument must be an editable local document.
-	await sync(account.document('tasks'), exchange);
+	await sync(account, exchange);
 	await sync(doc, exchange);
 	await sync(doc, await local.document('other'));
 	// @ts-expect-error Markdown files do not implement document exchange.
 	await sync(doc, account.records('tasks'));
 	// @ts-expect-error A remote reference has no local editor.
-	account.document('tasks').entries();
+	account.entries();
 }

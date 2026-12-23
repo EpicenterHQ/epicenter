@@ -4,24 +4,43 @@
  */
 
 import * as Y from '@y/y';
+import type { Approval } from './document.js';
 
 /** Use the exact database name chosen by the host. Never fall back to RAM. */
 export async function browserStore(name: string, onFailure?: () => void) {
 	const doc = new Y.Doc();
 	const open = indexedDB.open(name, 1);
-	open.onupgradeneeded = () =>
+	open.onupgradeneeded = () => {
 		open.result.createObjectStore('updates', { autoIncrement: true });
+		open.result.createObjectStore('device');
+	};
 	const db = await read(open);
+	let closed = false;
+	function close() {
+		if (closed) return;
+		closed = true;
+		db.close();
+		doc.destroy();
+	}
+	db.onversionchange = close;
+	db.onclose = close;
+	try {
+		await commit(db.transaction('updates', 'readwrite'), async (tx) => {
+			const updates = tx.objectStore('updates');
+			const rows = await read(updates.getAll());
+			// Zero rows means this device has never had history, including deletions.
+			if (!rows.length) return;
+			for (const update of rows) Y.applyUpdateV2(doc, update);
+			const compacted = Y.encodeStateAsUpdateV2(doc);
+			updates.clear();
+			updates.add(compacted);
+		});
 
-	await commit(db.transaction('updates', 'readwrite'), async (tx) => {
-		const updates = tx.objectStore('updates');
-		for (const update of await read(updates.getAll()))
-			Y.applyUpdateV2(doc, update);
-		const compacted = Y.encodeStateAsUpdateV2(doc);
-		updates.clear();
-		updates.add(compacted);
-	});
-
+		if (closed) throw Error('Document closed while opening.');
+	} catch (error) {
+		close();
+		throw error;
+	}
 	let pending = Promise.resolve();
 	let failed = false;
 	async function store(update: Uint8Array) {
@@ -41,12 +60,35 @@ export async function browserStore(name: string, onFailure?: () => void) {
 	// Readwrite transactions on the same store commit in creation order.
 	return {
 		doc,
+		close,
+		approval: {
+			read: () =>
+				commit(db.transaction('device'), (tx) =>
+					read<Approval | undefined>(tx.objectStore('device').get('approved')),
+				),
+			write(value: Approval, onlyIfEmpty: boolean) {
+				// A different tab may have saved the first edit since this editor opened.
+				return commit(
+					db.transaction(['updates', 'device'], 'readwrite'),
+					async (tx) => {
+						if (onlyIfEmpty && (await read(tx.objectStore('updates').count())))
+							return false;
+						tx.objectStore('device').put(value, 'approved');
+						return true;
+					},
+				);
+			},
+			run(action: () => Promise<void>, signal: AbortSignal) {
+				return navigator.locks.request(name, { signal }, action);
+			},
+		},
 		get storageFailed() {
-			return failed;
+			return failed || closed;
 		},
 		async committed() {
 			await pending;
-			if (failed) throw Error('A local document change could not be saved.');
+			if (failed || closed)
+				throw Error('A local document change could not be saved.');
 		},
 	};
 }
@@ -86,4 +128,18 @@ async function commit<T>(
 		await done.catch(() => {});
 		throw error;
 	}
+}
+
+export function removeStore(name: string) {
+	return new Promise<void>((resolve, reject) => {
+		const deletion = indexedDB.deleteDatabase(name);
+		deletion.onblocked = () =>
+			reject(
+				Error(
+					'Removal pending. Close other tabs before reopening this document.',
+				),
+			);
+		deletion.onerror = () => reject(deletion.error);
+		deletion.onsuccess = () => resolve();
+	});
 }

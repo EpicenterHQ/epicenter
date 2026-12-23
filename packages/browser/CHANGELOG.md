@@ -1,5 +1,15 @@
 # @epicenter/browser
 
+## 0.9.0
+
+Open one local document by name across sign-in, disconnect and reload.
+Pass the account directly to `sync` or `pull`. Handle `ConfirmationRequired`
+before combining existing histories. List names with `documents()` on each
+side. Use `local.removeDocument(name)` for explicit device removal.
+
+This breaks the old address and resume APIs. The new database names start
+empty. No old stores are read, copied or deleted.
+
 ## 0.8.0
 
 `cloud.document(name)` returns a reference synchronously. Open its existing
