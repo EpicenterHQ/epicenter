@@ -1,11 +1,11 @@
 // Compile this consumer against the public SDK. Never open an approval window in a type check.
-// @ts-expect-error Open by name offline. A saved account ID is unnecessary.
 import {
 	ConfirmationRequired,
 	connect,
 	intelligence,
 	local,
 	pull,
+	// @ts-expect-error Open by name offline. A saved account ID is unnecessary.
 	resume,
 	sync,
 } from '@epicenter/browser';
