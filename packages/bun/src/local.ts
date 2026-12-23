@@ -5,7 +5,6 @@ import type { LocalDocument as Editor } from '@epicenter/browser';
 import {
 	checkName,
 	documentValues,
-	type Store as EditorStore,
 	validName,
 } from '@epicenter/browser/internal/document';
 import { replaceFile } from '@epicenter/core';
@@ -18,8 +17,7 @@ import { openStored } from './storage.js';
 type Store = Pick<
 	Awaited<ReturnType<typeof openStored>>,
 	'doc' | 'storageFailed' | 'close' | 'compactIfNeeded'
-> &
-	Pick<EditorStore, 'approval'>;
+>;
 export type LocalDocument = Editor &
 	Disposable & {
 		close(): void;
@@ -30,7 +28,6 @@ export type LocalDocument = Editor &
 function own(name: string, store: Store, forget?: () => void): LocalDocument {
 	let closed = false;
 	const editor = documentValues(name, {
-		approval: store.approval,
 		doc: store.doc,
 		get storageFailed() {
 			return closed || store.storageFailed;

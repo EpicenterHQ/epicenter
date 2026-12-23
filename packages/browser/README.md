@@ -15,20 +15,16 @@ npm install @epicenter/browser
 ## Exchange once
 
 ```ts
-import { local, connect, sync, ConfirmationRequired } from '@epicenter/browser'
+import { local, connect, sync } from '@epicenter/browser'
 
 const tasks = await local.document('tasks')
 
+// Connect on request. Show the account before enabling the Sync button.
+const account = await connect()
 async function syncFromButton() {
-  const account = await connect()
-  try {
-    await sync(tasks, account)
-  } catch (error) {
-    if (!(error instanceof ConfirmationRequired)) throw error
-    if (!confirm('Combine all local tasks and their history with this account?')) return
-    await error.approve()
-    await sync(tasks, account)
-  }
+  const { error } = await sync(tasks, account)
+  if (error) return error.message
+  return 'Synced'
 }
 ```
 
@@ -42,11 +38,23 @@ It receives missing changes and sends the local difference once. Retry
 after a lost reply. Edits during a push may need another sync.
 Use `pull(tasks, account)` to merge changes without uploading edits.
 
-Both calls require confirmation before combining existing local history
-with a first account or switching accounts. Show the user which account
-will receive the data. Approval is single-use and records a choice on this
-device. Retry the original operation after approval. If another tab changed
-the choice, start again. Account exchange uses Web Locks across tabs.
+**Choose the peer in your app.** A document remembers no account. Both
+operations merge history immediately, including deletions. A later sync
+to another account can forward everything you pulled. Show the destination
+and explain what will be shared before the user starts. On a shared machine,
+use separate browser profiles. Disconnect leaves the local copy readable.
+
+For automatic sync, enable it for the chosen connection after a successful
+manual exchange. Stop on disconnect. A fresh connection needs a fresh choice.
+`account.reconnect()` renews only the same account. Avoid overlapping work
+in your scheduler. The SDK takes no cross-tab lock around network calls.
+
+**Upgrading from 0.9.0** keeps the same IndexedDB database and ignores old
+approval metadata. Remove the confirmation handler. Check `result.error`
+on every `sync` and `pull`, including custom transports. A resolved promise
+alone no longer means success. Handle `AccessDenied`, `DocumentTooLarge`
+and `Aborted` as appropriate and display the message for other failures.
+Connection, storage and online record methods retain their existing contracts.
 
 Use `await local.documents()` and `await account.documents()` for separate
 sorted lists of names. Neither opens a document. Local discovery requires

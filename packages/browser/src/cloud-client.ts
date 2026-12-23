@@ -1,8 +1,8 @@
 import { fromBase64 } from 'lib0/buffer';
 
-import { accountPeer } from './account-sync.js';
 import { documentLimit, encodedLimit } from './limits.js';
 import { checkName, validName } from './local.js';
+import { accountPeer } from './sync.js';
 import {
 	type CloudError,
 	errors,
@@ -20,33 +20,27 @@ function failure(error: CloudError) {
 }
 
 export function handles(
-	destination: string,
 	send: (url: string, init: RequestInit) => Promise<Response>,
 	lifetime = new AbortController().signal,
 ) {
 	const call = requests(send);
-	const account = accountPeer(
-		destination,
-		lifetime,
-		(name) =>
-			async (input, { signal }) => {
-				if (
-					input.update &&
-					(input.update.length > encodedLimit ||
-						fromBase64(input.update).length > documentLimit)
-				)
-					return errors.DocumentTooLarge();
-				const result = await call(name, 'sync', input, isChange, { signal });
-				if (
-					result.data &&
-					(result.data.update.length > encodedLimit ||
-						result.data.stateVector.length > encodedLimit ||
-						fromBase64(result.data.update).length > documentLimit)
-				)
-					return errors.DocumentTooLarge();
-				return result;
-			},
-	);
+	const account = accountPeer(lifetime, (name) => async (input, { signal }) => {
+		if (
+			input.update &&
+			(input.update.length > encodedLimit ||
+				fromBase64(input.update).length > documentLimit)
+		)
+			return errors.DocumentTooLarge();
+		const result = await call(name, 'sync', input, isChange, { signal });
+		if (
+			result.data &&
+			(result.data.update.length > encodedLimit ||
+				result.data.stateVector.length > encodedLimit ||
+				fromBase64(result.data.update).length > documentLimit)
+		)
+			return errors.DocumentTooLarge();
+		return result;
+	});
 	async function documents() {
 		const { data, error } = await call(
 			undefined,

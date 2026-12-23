@@ -1,7 +1,7 @@
 import { connectWith } from './account.js';
 import { handles } from './cloud-client.js';
 export { intelligence, type Intelligence } from './account.js';
-export { pull, sync, type Exchange } from './sync.js';
+export { pull, sync, type Exchange, type SyncError } from './sync.js';
 export { local } from './local.js';
 
 export {
@@ -17,4 +17,3 @@ export function connect(issuer?: string) {
 }
 
 export type Account = Awaited<ReturnType<typeof connect>>;
-export { ConfirmationRequired } from './account-sync.js';

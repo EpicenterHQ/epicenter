@@ -11,7 +11,6 @@ const cloud = 'https://auth.epicenter.so';
 type Access = 'data' | 'intelligence';
 
 type Open<T> = (
-	destination: string,
 	send: (url: string, init: RequestInit) => Promise<Response>,
 	signal: AbortSignal,
 ) => T;
@@ -136,17 +135,12 @@ function space<T>(
 	}
 	let dataGrant = initial;
 	let modelGrant: Grant | undefined;
-	const client = handles(
-		origin + '/' + id,
-		async (op, init) => {
-			const current = dataGrant;
-			const response = await send(op, init, current);
-			if (response.status === 403 && dataGrant === current)
-				dataGrant = undefined;
-			return response;
-		},
-		signal,
-	);
+	const client = handles(async (op, init) => {
+		const current = dataGrant;
+		const response = await send(op, init, current);
+		if (response.status === 403 && dataGrant === current) dataGrant = undefined;
+		return response;
+	}, signal);
 	function model(
 		current: Grant,
 		info: NonNullable<Grant['intelligence']>,

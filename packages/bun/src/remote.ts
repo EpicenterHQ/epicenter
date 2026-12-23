@@ -33,7 +33,7 @@ export async function connectWith(
 	if (error) throw Object.assign(Error(error.message), error);
 	if (!/^app-[a-f0-9]{32}$/.test(grant.app))
 		throw Error('Expected a connected app.');
-	const { access, app, call } = grant;
+	const { access, call } = grant;
 	function exchange(name: string): Exchange {
 		checkName(name);
 		return async (input, { signal }) => {
@@ -65,7 +65,7 @@ export async function connectWith(
 	}
 	const controller = new AbortController();
 	const { signal } = controller;
-	return Object.assign(accountPeer(app, signal, exchange, access !== 'edit'), {
+	return Object.assign(accountPeer(signal, exchange, access !== 'edit'), {
 		access,
 		disconnect() {
 			controller.abort();
@@ -82,7 +82,8 @@ export async function connectWith(
 			signal.throwIfAborted();
 			const copy = createMemoryDocument(name);
 			try {
-				await pull(copy, exchange(name), signal);
+				const { error } = await pull(copy, exchange(name), signal);
+				if (error) throw Object.assign(Error(error.message), error);
 				const { get, entries, encodedSize, close, materialize } = copy;
 				return {
 					name,

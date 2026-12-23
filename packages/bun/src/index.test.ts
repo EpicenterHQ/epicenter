@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { sync as browserSync } from '@epicenter/browser';
 import * as Y from '@y/y';
 
-import { ConfirmationRequired, pull, read, sync } from './index.js';
+import { pull, read, sync } from './index.js';
 import { connectWith, localFor } from './internal.js';
 
 function temporary() {
@@ -36,10 +36,10 @@ test('one editor per file, exchange both ways, pull without sending and reopen a
 	await browserSync(a, b);
 	await a.set('one', { fields: { done: true } });
 	await b.set('one', { body: 'Remote' });
-	await pull(b, a);
+	expect((await pull(b, a)).error).toBeNull();
 	expect(a.get('one')?.body).toBe('Local');
 	expect(b.get('one')?.fields.done).toBe(true);
-	await sync(a, b);
+	expect((await sync(a, b)).error).toBeNull();
 	a.close();
 	await expect(a.delete('one')).rejects.toThrow();
 	using reopened = await home.local.document('a');
@@ -53,7 +53,7 @@ test('one editor per file, exchange both ways, pull without sending and reopen a
 	).toBe('Remote');
 	await reopened.delete('one');
 	expect(b.get('one')).toBeDefined();
-	await sync(reopened, b);
+	expect((await sync(reopened, b)).error).toBeNull();
 	expect(b.get('one')).toBeUndefined();
 });
 test('connecting does no document I/O and a read grant cannot see or upload a script draft', async () => {
@@ -111,20 +111,13 @@ test('connecting does no document I/O and a read grant cannot see or upload a sc
 	expect(snapshot.entries()).toEqual([]);
 	expect('set' in snapshot).toBe(false);
 	expect('node' in snapshot).toBe(false);
-	await expect(sync(draft, reader)).rejects.toMatchObject({
-		name: 'AccessDenied',
-	});
-	await expect(pull(draft, reader)).rejects.toMatchObject({
-		name: 'AccessDenied',
-	});
-	const choice = await sync(draft, account).catch((error) => error);
-	expect(choice).toBeInstanceOf(ConfirmationRequired);
+	expect((await sync(draft, reader)).error?.name).toBe('AccessDenied');
+	expect((await pull(draft, reader)).error?.name).toBe('AccessDenied');
 	expect(calls).toEqual(['collections', 'pull']);
-	await choice.approve();
 	draft.close();
 	using reopened = await home.local.document('tasks');
 	expect(reopened.get('one')?.body).toBe('unsent');
-	await sync(reopened, await client('edit'));
+	expect((await sync(reopened, account)).error).toBeNull();
 	using current = await reader.snapshot('tasks');
 	expect(current.get('one')?.body).toBe('unsent');
 	expect(snapshot.entries()).toEqual([]);

@@ -35,13 +35,13 @@ test('one call exchanges both ways without a stream and leaves no subscription',
 	const b = replica();
 	await a.set('left', value);
 	await b.values.set('right', value);
-	await sync(a, b.exchange);
+	expect((await sync(a, b.exchange)).error).toBeNull();
 	expect(b.calls).toEqual([false, true]);
 	expect(a.entries()).toEqual(b.values.entries());
 	await a.delete('right');
 	await b.values.set('left', { body: 'Second' });
 	expect(b.values.get('right')).toEqual(value);
-	await sync(a, b.exchange);
+	expect((await sync(a, b.exchange)).error).toBeNull();
 	expect(b.values.get('right')).toBeUndefined();
 	expect(a.get('left')?.body).toBe('Second');
 });
@@ -50,15 +50,17 @@ test('a failed push can be retried after the peer committed it', async () => {
 	const a = replica().values;
 	const b = replica();
 	await a.set('key', value);
-	await expect(
-		sync(a, async (input) => {
-			const result = await b.exchange(input);
-			return input.update
-				? Err({ name: 'Dropped', message: 'Lost reply' })
-				: result;
-		}),
-	).rejects.toThrow('Lost reply');
-	await sync(a, b.exchange);
+	expect(
+		(
+			await sync(a, async (input) => {
+				const result = await b.exchange(input);
+				return input.update
+					? Err({ name: 'Dropped', message: 'Lost reply' })
+					: result;
+			})
+		).error?.message,
+	).toContain('Lost reply');
+	expect((await sync(a, b.exchange)).error).toBeNull();
 	expect(b.values.entries()).toEqual([['key', value]]);
 });
 
@@ -69,7 +71,7 @@ test('Studio uses incremental sync with Cloud batch checks on the same replica',
 	});
 	const peer = replica();
 	await insertBatch(studio, [['key', value]]);
-	await sync(studio, peer.exchange);
+	expect((await sync(studio, peer.exchange)).error).toBeNull();
 	expect(peer.values.entries()).toEqual([['key', value]]);
 	expect(studio.encodedSize()).toBeGreaterThan(0);
 	await expect(
@@ -83,11 +85,11 @@ test('local to local sync sends deletions and does not keep following', async ()
 		b = await local.document('two');
 	await a.set('a', value);
 	await b.set('b', value);
-	await sync(a, b);
+	expect((await sync(a, b)).error).toBeNull();
 	expect(a.entries()).toEqual(b.entries());
 	await a.delete('a');
 	expect(b.get('a')).toEqual(value);
-	await sync(b, a);
+	expect((await sync(b, a)).error).toBeNull();
 	expect(b.get('a')).toBeUndefined();
 });
 
@@ -95,9 +97,10 @@ test('incomplete acknowledgements fail instead of claiming success', async () =>
 	const a = replica();
 	await a.values.set('a', value);
 	const b = replica();
-	await expect(
-		sync(a.values, ({ stateVector }) => b.exchange({ stateVector })),
-	).rejects.toThrow('acknowledge');
+	expect(
+		(await sync(a.values, ({ stateVector }) => b.exchange({ stateVector })))
+			.error?.message,
+	).toContain('acknowledge');
 });
 
 test('a missing watch cannot block a send, including edits during an upload', async () => {
@@ -211,7 +214,7 @@ test('pull preserves unsent edits and never uploads a change', async () => {
 	const b = replica();
 	await a.set('private', value);
 	await b.values.set('remote', value);
-	await pull(a, b.exchange);
+	expect((await pull(a, b.exchange)).error).toBeNull();
 	expect(b.calls).toEqual([false]);
 	expect(b.values.get('private')).toBeUndefined();
 	expect(a.get('private')).toEqual(value);
@@ -223,14 +226,23 @@ test('a malformed reply cannot modify the local editor', async () => {
 		b = replica();
 	await b.values.set('new', value);
 	const change = await b.exchange({ stateVector: 'AA==' });
-	await expect(
-		sync(a.values, async () => Ok({ ...change.data!, stateVector: 'AAA=' })),
-	).rejects.toThrow('Invalid state vector');
-	await expect(
-		sync(a.values, async () =>
-			Ok({ ...change.data!, update: toBase64(Y.encodeStateAsUpdateV2(a.doc)) }),
-		),
-	).rejects.toThrow('Incomplete peer update');
+	expect(
+		(
+			await sync(a.values, async () =>
+				Ok({ ...change.data!, stateVector: 'AAA=' }),
+			)
+		).error?.message,
+	).toContain('Invalid state vector');
+	expect(
+		(
+			await sync(a.values, async () =>
+				Ok({
+					...change.data!,
+					update: toBase64(Y.encodeStateAsUpdateV2(a.doc)),
+				}),
+			)
+		).error?.message,
+	).toContain('Incomplete peer update');
 	expect(a.values.entries()).toEqual([]);
 });
 
