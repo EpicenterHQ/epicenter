@@ -155,26 +155,16 @@ export function checkedUpdate(
 	return incoming;
 }
 
-export function connectedValues(
-	store: Store,
-	send: (input: { update?: string }, signal?: AbortSignal) => Promise<string>,
-) {
+// Studio follows an incremental peer while retaining Cloud copy and size checks.
+export function studioValues(store: Store) {
+	const values = replicaEditor(store);
+	locals.set(values, store.doc);
+	return values;
+}
+
+function replicaEditor(store: Store) {
 	const values = editor(store);
 	const { doc } = store;
-	async function exchange(push: boolean, signal?: AbortSignal) {
-		await values.committed();
-		if (push) entries(doc);
-		const bytes = push ? Y.encodeStateAsUpdateV2(doc) : undefined;
-		if (bytes && bytes.length > documentLimit) {
-			const { error } = errors.DocumentTooLarge();
-			throw Object.assign(Error(error.message), error);
-		}
-		const state = await send(bytes ? { update: toBase64(bytes) } : {}, signal);
-		if (store.storageFailed)
-			throw Error('Local save failed. Copy your text before leaving.');
-		Y.applyUpdateV2(doc, checkedUpdate(doc, state));
-		await values.committed();
-	}
 	return Object.assign(values, {
 		/** Encode on demand. Concurrent edits on other devices may need more room. */
 		capacity: () => ({
@@ -199,6 +189,30 @@ export function connectedValues(
 			Y.applyUpdateV2(doc, update);
 			await values.committed();
 		},
+	});
+}
+
+export function connectedValues(
+	store: Store,
+	send: (input: { update?: string }, signal?: AbortSignal) => Promise<string>,
+) {
+	const values = replicaEditor(store);
+	const { doc } = store;
+	async function exchange(push: boolean, signal?: AbortSignal) {
+		await values.committed();
+		if (push) entries(doc);
+		const bytes = push ? Y.encodeStateAsUpdateV2(doc) : undefined;
+		if (bytes && bytes.length > documentLimit) {
+			const { error } = errors.DocumentTooLarge();
+			throw Object.assign(Error(error.message), error);
+		}
+		const state = await send(bytes ? { update: toBase64(bytes) } : {}, signal);
+		if (store.storageFailed)
+			throw Error('Local save failed. Copy your text before leaving.');
+		Y.applyUpdateV2(doc, checkedUpdate(doc, state));
+		await values.committed();
+	}
+	return Object.assign(values, {
 		sync: (signal?: AbortSignal) => exchange(true, signal),
 		refresh: (signal?: AbortSignal) => exchange(false, signal),
 	});

@@ -4,6 +4,7 @@ export {
 	checkedUpdate,
 	connectedValues,
 	documentValues,
+	studioValues,
 	writeText,
 } from './document.js';
 export { entries, nameSlot, validKey } from './shape.js';

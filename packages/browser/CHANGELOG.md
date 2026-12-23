@@ -1,6 +1,6 @@
 # @epicenter/browser
 
-## 0.7.4-rc.0
+## 0.7.4-rc.1
 
 Connected documents expose capacity on demand and support 512 KiB including
 history. Oversize syncs preserve local edits and report DocumentTooLarge.

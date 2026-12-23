@@ -4,7 +4,7 @@ import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
 import { Err, Ok } from 'wellcrafted/result';
 
-import { connectedValues, documentValues } from './document';
+import { connectedValues, documentValues, studioValues } from './document';
 import { follow, local, pull, sync } from './index';
 
 function replica() {
@@ -59,6 +59,19 @@ test('a failed push can be retried after the peer committed it', async () => {
 	).rejects.toThrow('Lost reply');
 	await sync(a, b.exchange);
 	expect(b.values.entries()).toEqual([['key', value]]);
+});
+
+test('Studio uses incremental sync with Cloud batch checks on the same replica', async () => {
+	const studio = studioValues({ doc: new Y.Doc(), storageFailed: false });
+	const peer = replica();
+	await studio.insert([['key', value]]);
+	await sync(studio, peer.exchange);
+	expect(peer.values.entries()).toEqual([['key', value]]);
+	expect(studio.capacity().bytes).toBeGreaterThan(0);
+	await expect(
+		studio.insert([['large', { fields: {}, body: 'x'.repeat(524288) }]]),
+	).rejects.toThrow('512 KiB');
+	expect(studio.get('large')).toBeUndefined();
 });
 
 test('account handles cannot be redirected even by a JavaScript caller', async () => {
