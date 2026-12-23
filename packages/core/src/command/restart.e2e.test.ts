@@ -323,13 +323,7 @@ test('a serve whose program failed to load restarts into the fixed one', async (
 	);
 	await start();
 	expect((await waitFor('the listing', listing)).problem).toContain('boom');
-	for (const path of [
-		'/files',
-		'/files/epicenter.ts',
-		'/files/',
-		'/apps/home.ui/',
-		'/apps/home.ui/folders/',
-	]) {
+	for (const path of ['/files', '/files/epicenter.ts', '/files/']) {
 		expect((await fetch(url + path)).status).toBe(404);
 	}
 	await writeFile(join(home, 'epicenter.ts'), EPICENTER_TS);

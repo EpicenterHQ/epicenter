@@ -299,7 +299,7 @@ test('a run that throws after load answers and logs Threw over HTTP, MCP and a s
 		data: null,
 		error: { name: 'Threw', message: 'fixture action failure' },
 	});
-	const mcp = await fetch(url, {
+	const mcp = await fetch(`${url}/mcp`, {
 		method: 'POST',
 		headers: {
 			'content-type': 'application/json',

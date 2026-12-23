@@ -49,16 +49,8 @@ function headersFor(type: string) {
  * link cannot show a hidden file. A link out of the home is the owner's, such
  * as a skill kept in another repository, and is followed under the same rule.
  */
-export async function showFile(
-	folder: string,
-	pathname: string,
-	options: {
-		directoryOnly?: boolean;
-		legacyLink?: boolean;
-	} = {},
-) {
+export async function showFile(folder: string, pathname: string) {
 	try {
-		const { directoryOnly, legacyLink } = options;
 		const asked = decodeURIComponent(pathname.slice('/files/'.length));
 		// A `..` starts with a dot too.
 		if (!isShown(asked)) return undefined;
@@ -68,10 +60,6 @@ export async function showFile(
 			return undefined;
 		const found = await stat(path);
 		if (found.isFile()) {
-			if (directoryOnly) return undefined;
-			// Old Markdown presentations could omit private sections. Never replace them with source.
-			if (legacyLink && /\.md$/i.test(asked))
-				return new Response('File view retired.', { status: 410 });
 			const file = Bun.file(path);
 			return new Response(file, {
 				headers: { ...headersFor(file.type), ...fileCache(found) },
@@ -87,14 +75,6 @@ export async function showFile(
 		const entries = (await readdir(path, { withFileTypes: true }))
 			.filter(({ name }) => isShown(name))
 			.sort((a, b) => a.name.localeCompare(b.name));
-		if (directoryOnly)
-			return Response.json(
-				entries.map((entry) => ({
-					name: entry.name,
-					folder: entry.isDirectory(),
-				})),
-				{ headers: { 'cache-control': 'no-store' } },
-			);
 		const links = entries.map((entry) => {
 			const slash = entry.isDirectory() ? '/' : '';
 			return `<p><a href="./${encodeURIComponent(entry.name)}${slash}">${Bun.escapeHTML(entry.name)}${slash}</a>`;

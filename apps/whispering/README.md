@@ -136,7 +136,7 @@ Each successful call creates an independent capture. If the connection
 drops before you see the ID, check Capture before running the script again.
 There’s no automatic retry or ongoing sync with Whispering History.
 
-See [Calling a home from another computer](../../packages/core/README.md#call-a-home-from-another-computer)
+See [The command and serve](../../packages/core/README.md#the-command-and-serve)
 for the CLI’s connection rules.
 
 ### What scripts can rely on

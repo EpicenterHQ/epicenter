@@ -431,7 +431,7 @@ test('--file stdin is binary, bounded and only consumed once', async () => {
 
 test('MCP both lists and enforces the text-only view of the same actions', async () => {
 	const rpc = async (method: string, params: object) => {
-		const result = await fetch(url, {
+		const result = await fetch(`${url}/mcp`, {
 			method: 'POST',
 			headers: {
 				'content-type': 'application/json',

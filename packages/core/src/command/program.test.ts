@@ -192,6 +192,22 @@ test('every declared schedule is registered and its input checked', () => {
 	expect(programOf(load(0), folder).problem).toContain('schedules.tick');
 });
 
+test('redirects only accept local paths and refuse loops or reserved endpoints', () => {
+	const load = (redirects: Record<string, string>) =>
+		programOf(defineEpicenter({ actions: {}, redirects }), folder);
+	expect(
+		load({ '/': '/apps/launcher/', '/today': '/apps/tasks/' }).problem,
+	).toBeUndefined();
+	expect(load({ '/': 'https://example.com' }).problem).toContain('local path');
+	expect(load({ '/': '//example.com' }).problem).toContain('local path');
+	expect(load({ today: '/apps/tasks/' }).problem).toContain('local path');
+	expect(load({ '/': '/' }).problem).toContain('itself');
+	expect(load({ '/mcp': '/apps/tasks/' }).problem).toContain('reserved');
+	expect(load({ '/actions/a/b': '/apps/tasks/' }).problem).toContain(
+		'reserved',
+	);
+});
+
 test('HTTP and schedules keep their registration when the author changes the original table or schema', async () => {
 	const make = (value: string) =>
 		defineAction({

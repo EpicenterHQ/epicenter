@@ -49,7 +49,7 @@ self-contained folder, moving between a native machine, a family VM, or a
 rented server is just moving the folder.
 
 `serve` listens only on that computer and signs no one in. Your private network
-decides which other devices reach it ([serve's rules](../packages/core/README.md#running-the-home)):
+decides which other devices reach it ([serve's rules](../packages/core/README.md#security-model)):
 
 ```text
 Your phone -------------\
@@ -124,7 +124,7 @@ records.
 
 Apps save what needs to survive a reload. Progress updates are for whoever
 is watching now; configuration, caches, and temporary runtime state still
-exist. Git records the commits you make, not every event ([the rules for actions](../packages/core/README.md#actions)).
+exist. Git records the commits you make, not every event ([the rules for actions](../packages/core/README.md#decisions)).
 
 ## Where edits count
 
@@ -228,7 +228,7 @@ data keys in `epicenter.ts`. If you already keep books, check a copy of
 your records before changing their format. Run the author's example and
 check that your existing apps still work. The copy is yours to change.
 You can adopt a later improvement without merging the author's whole project.
-[How a home takes in an app](../packages/core/README.md#the-home)
+[How a home takes in an app](../packages/core/README.md#a-home)
 
 Before adding a feature, ask three questions.
 
@@ -239,7 +239,7 @@ Before adding a feature, ask three questions.
 3. **Can the agent verify that it worked?** Account for each book in the
    source. If the importer skips one, name it and explain why.
 
-An app can [check its own rules](../packages/core/README.md#tests) when
+An app can [check its own rules](../packages/core/README.md#the-command-and-serve) when
 the ordinary actions leave a question unanswered.
 
 ## What it is like
@@ -278,7 +278,7 @@ author's apps and do not ship here.
 | Noun | What it is |
 | --- | --- |
 | Epicenter | the folder `~/Epicenter` on your computer, together with the command that serves it; "your Epicenter" and "an Epicenter" mean one person's |
-| your computer | the computer your Epicenter is on, which you control: it runs `epicenter serve` from a terminal or under a job the person sets up ([serve's rules](../packages/core/README.md#running-the-home)); today one you own, and a rented one, later, puts your files and sign-ins in its provider's hands |
+| your computer | the computer your Epicenter is on, which you control: it runs `epicenter serve` from a terminal or under a job the person sets up ([serve's rules](../packages/core/README.md#security-model)); today one you own, and a rented one, later, puts your files and sign-ins in its provider's hands |
 | an app | a set of actions, a page, or both. In `epicenter.ts`, put actions under `actions` and imported pages under `apps`. Matching names pair them. |
 | a data key | a kind of record in your Epicenter, declared in the root `epicenter.ts` with `defineData`: a folder (`words` holds `data/words/<id>.md`) and its fields; its handle has `list`, `get`, `create`, `patch`, `edit`, and `delete`, which an app's actions call |
 | a record | one piece of your work, such as a word, note, or task. A file-backed record is one file of a data key |
@@ -311,7 +311,7 @@ Mail brings in Gmail. "Local-first" is only for a product whose devices sync.
 Code goes where what it needs is. Recording needs the microphone, so it lives
 in Whispering. Searching Gmail needs your sign-in, so it is an action that
 runs on your computer. One `serve` there runs every action
-([running `serve`](../packages/core/README.md#running-the-home)).
+([running `serve`](../packages/core/README.md#the-command-and-serve)).
 
 Reusable apps stay OS-independent, relying on Bun, SQLite, Git, and HTTP, so
 the same home runs on macOS or Linux. OS-specific conveniences (such as reading

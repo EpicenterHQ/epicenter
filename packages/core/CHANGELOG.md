@@ -5,9 +5,17 @@ an Epicenter change something to keep working raises the middle number; those
 changes are listed first, under **Changes you must make**. Each version is
 tagged `@epicenter/core@<version>` at the commit it was packed from.
 
-## 0.5.0 (unreleased)
+## 0.5.0 (2026-12-22)
 
 **Changes you must make**
+
+- `@epicenter/core` is now a pure runtime with no built-in `/apps/home.ui/`
+  console or `/apps/` HTML launcher. Add your own launcher or console app in
+  `epicenter.ts` and point `redirects: { '/': '/apps/<app>/' }` at your home
+  screen.
+- Point MCP clients at `POST /mcp`. The `POST /` alias has been removed.
+- Non-upload JSON action bodies now enforce the same 1 MiB request limit as
+  upload actions. Pass larger payloads through a file upload field.
 
 - Replace the entry function, `Runtime` and `mount` with a default export
   of `defineEpicenter({ actions, apps, data, mcp, schedules })`. Only
@@ -40,8 +48,8 @@ tagged `@epicenter/core@<version>` at the commit it was packed from.
   `inactiveSchedules` before moving any into `schedules`. Name the action
   by address and verify each next run after starting serve.
 - If you tried the unreleased `view`, `views()`, `View` or `ViewInput`,
-  use an app or HTML preview instead. Replace Markdown links containing
-  `?view=`. They return 410 to avoid exposing notes the old renderer omitted.
+  use an app or HTML preview instead. The retired `?view=` parameter is no
+  longer handled specially.
 - A `Misfit` no longer carries `record`. Read the file at its `path`, or
   `patch` the field a problem names.
 - serve's line for each action call holds the whole error under `error`,
@@ -63,7 +71,11 @@ a value before writing it.
 working with Markdown strings in a browser or under Bun. Existing
 `readMarkdown` imports keep working.
 
-MCP clients can post to `/mcp` or keep using `/`.
+`defineEpicenter` accepts `redirects` (such as `{ '/': '/apps/launcher/' }`)
+to route `/` and custom shortcuts to a mounted app. `GET /actions/` marks
+apps that mount a UI with `ui: true` so custom launchers can discover them.
+
+MCP clients post to `POST /mcp`.
 
 Use `--stdin <field>` to supply one string field from standard input.
 The CLI rejects blank or invalid UTF-8 before calling the action.
