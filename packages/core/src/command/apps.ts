@@ -9,6 +9,7 @@
  */
 
 import { lstat } from 'node:fs/promises';
+
 import { isName } from '../name.js';
 import { builtUi } from '../paths.js';
 import { fileCache, resolveStaticFile } from './files.js';
@@ -25,7 +26,7 @@ const methodNotAllowed = (allow: string) =>
  * the same origin, cannot run as the UI. `host` is the request's, which a
  * guard has already checked.
  */
-export const uiPolicy = (host: string, app: string) =>
+const uiPolicy = (host: string, app: string) =>
 	[
 		"frame-ancestors 'self'",
 		// A Host the guards pass may still hold `;` or `,`, which would add a source.

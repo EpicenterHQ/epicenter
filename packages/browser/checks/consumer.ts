@@ -1,8 +1,8 @@
 import {
 	connect,
-	follow,
 	intelligence,
 	local,
+	pull,
 	resume,
 	sync,
 } from '@epicenter/browser';
@@ -11,7 +11,10 @@ import Type from 'typebox';
 
 export async function phrasebook() {
 	const library = await connect();
-	const words = await library.document('words');
+	const remote = library.document('words');
+	const words = await local.document(remote);
+	await sync(words, remote);
+	await pull(words, remote);
 	const guest = await local.document('words');
 	await words.set('water', { fields: { language: 'en' }, body: 'Water' });
 	words.node('water')?.insert(5, '!');
@@ -90,7 +93,7 @@ export async function buildIndex() {
 	}
 }
 
-export async function manualAndAutomatic() {
+export async function exchangeOnce() {
 	const doc = await local.document('tasks');
 	const exchange = async (input: { stateVector: string; update?: string }) => {
 		if (!input.update)
@@ -101,9 +104,12 @@ export async function manualAndAutomatic() {
 		};
 	};
 	const account = await connect();
-	// @ts-expect-error An account handle already has a destination.
-	await sync(await account.document('tasks'), exchange);
+	// @ts-expect-error The first argument must be an editable local document.
+	await sync(account.document('tasks'), exchange);
 	await sync(doc, exchange);
-	const stop = follow(doc, { sync: exchange });
-	stop();
+	await sync(doc, await local.document('other'));
+	// @ts-expect-error Markdown files do not implement document exchange.
+	await sync(doc, account.records('tasks'));
+	// @ts-expect-error A remote reference has no local editor.
+	account.document('tasks').entries();
 }

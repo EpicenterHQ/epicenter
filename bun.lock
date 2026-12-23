@@ -73,7 +73,7 @@
     },
     "packages/browser": {
       "name": "@epicenter/browser",
-      "version": "0.7.3",
+      "version": "0.8.0",
       "dependencies": {
         "@y/y": "14.0.0-rc.31",
         "lib0": "1.0.0-rc.37",

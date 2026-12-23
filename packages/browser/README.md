@@ -8,49 +8,44 @@ npm install @epicenter/browser
 
 | When the app needs… | Open | Value |
 | --- | --- | --- |
-| A bounded set of records editable offline | `await local.document(name)` or `await home.document(name)` | `{ fields, body }` |
+| A bounded set of records editable offline | `await local.document(name)` or `await local.document(remote)` | `{ fields, body }` |
 | Individual online Markdown files | `home.records(name)` | Exact file text |
 | Many local rows, indexes or SQL | `await local.sqlite(name)` in the [existing worker entry](#query-a-local-sqlite-file) | SQL rows |
 
-Choose one Cloud storage kind per name. Local and connected documents are
-separate copies. Opening a connected document uses its device copy. Call
-`refresh()` to pull, or `sync()` to send and receive. Both reject on failure.
-Local storage is scoped to this origin. Clearing browser data can erase it.
-
-## Sync a local document with your own server
-
-Pass the exchange function for a single destination. This sends data, so
-choose the destination explicitly. An account document has its own sync
-method and cannot be passed to these functions.
+## Exchange once
 
 ```ts
-import { local, pull, sync, follow } from '@epicenter/browser'
+import { local, connect, sync, pull } from '@epicenter/browser'
 
-const tasks = await local.document('tasks')
-
-// Refresh without uploading edits.
-await pull(tasks, studio.tasks.sync)
-
-// One exchange with your server. No background work.
-await sync(tasks, studio.tasks.sync)
-
-// Alternatively, keep sending edits until you stop.
-const stop = follow(tasks, studio.tasks)
-stop() // the editor stays open
+const cloud = await connect() // from a click
+const remote = cloud.document('tasks')
+const tasks = await local.document(remote)
+await sync(tasks, remote)
 ```
 
-Here `studio.tasks` supplies a `sync` action and optionally a `watch` action.
-`sync` first sends a base64 Yjs state vector and receives the missing V2
-update and peer vector. The second request includes the peer's missing
-changes, even for deletions. Both calls return `{ data: { update, stateVector }, error: null }`
-on success. Return `{ data: null, error: { name, message } }` on failure.
-A rejected call can be retried with the same local document.
+The reference chooses a destination. Opening the editor uses IndexedDB alone.
+The address includes the issuer, account and app identity, and document name.
+Reopening it uses the same database as 0.7. A plain name like
+`local.document('tasks')` opens a separate device document. Clearing site
+data can erase either copy.
 
-`follow` sends on open and after edits, and checks again every 30 seconds
-while visible if the stream is unavailable. A stream delivers changes through
-`watch({ stateVector }, { signal, onUpdate })`. Each `onUpdate({ update })`
-carries a base64 V2 update. For status, pass a third argument to `follow`
-that receives an Error on a failed exchange and null on success.
+Each `sync` receives missing changes and sends the local difference once.
+It waits for persistence and starts no background work. Retry after a lost
+reply. Changes made during the push may need another sync.
+Use `pull(tasks, remote)` for a read-only refresh. Both reject on failure.
+
+The second argument can also be another open local document, or an exchange
+function for a custom server. A named server reference has the shape
+`{ address, exchange }`. Choose a stable, unique address without secrets.
+Exchange accepts `{ stateVector, update? }` and `{ signal }` and returns a
+Result containing `{ stateVector, update }` after persistence. Use base64 Yjs
+V2 updates and base64 state vectors. Always exchange deletion information,
+even when clocks match.
+
+Only sync replicas intended to share their entire history. Your app chooses
+the destination on every call. Keep the editor and reference together when
+switching accounts. For an independent guest library, preview and copy
+selected values instead. Markdown files from `records()` use explicit writes.
 
 ## A collaborative document
 
@@ -85,11 +80,6 @@ single node. Edits to an already shared node merge.
 - `node(key)` returns the live body or `undefined`. Insert or delete plain text by
   character offset. Await `committed()` before reporting that native edits are
   saved locally. Reacquire the node if the record is deleted or replaced.
-
-On connected documents, `await tasks.insert(entries)` adds a batch of new
-`[key, Markdown]` pairs in one local transaction. A duplicate key, invalid
-value, filename collision or encoded replica over 256 KiB rejects the batch
-before changing the device copy. Sync separately to send it to the server.
 
 There is no automatic import. When copying values, the app decides which
 keys to keep and how to handle deletions, conflicts and storage limits.
@@ -186,16 +176,20 @@ For HTTPS sites requesting data, Epicenter can remember permission during the cu
 ```js
 async function openTasks() {
   const home = await connect()
-  const tasks = await home.document('tasks')
-  await tasks.refresh()
-  return { id: home.id, tasks }
+  const remote = home.document('tasks')
+  const tasks = await local.document(remote)
+  await pull(tasks, remote)
+  return { id: home.id, tasks, remote }
 }
 ```
 
-Sync sends the whole replica, limited to 256 KiB. If it fails, retry sync.
+Cloud limits the merged document to 512 KiB. The limit includes retained history and edits from other replicas.
+On `DocumentTooLarge`, keep the local copy. Export `doc.entries()`, shorten
+large entries and sync again, or copy selected entries into a fresh document.
+Deleting visible text may leave history. A refused merge leaves Cloud unchanged.
 Guest documents stay independent.
 
-To reopen the device replica offline, save the space ID and use `await resume(id).document('tasks')`. The ID grants no Cloud access. Keep the resumed connection and call its `reconnect()` from a click before syncing. Use `refresh()` for a download without sending edits.
+To reopen the device replica offline, save the space ID and use `await local.document(resume(id).document('tasks'))`. The ID grants no Cloud access. Keep the resumed connection and call its `reconnect()` from a click before syncing. Use `pull(tasks, remote)` for a download without sending edits.
 
 ## Online features
 

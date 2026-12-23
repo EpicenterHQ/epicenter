@@ -2,8 +2,8 @@ import { expect, test } from 'bun:test';
 
 import * as Y from '@y/y';
 
-import { connectedValues, documentValues } from './document';
-import { local, type Markdown, stringify } from './index';
+import { cloudCapacity, documentValues, insertBatch } from './document';
+import { local, type Markdown, pull, stringify, sync } from './index';
 
 test('a key identifies the record outside its Markdown, even with id and body fields', async () => {
 	const tasks = await local.document('tasks');
@@ -59,26 +59,19 @@ test('invalid fields or filename aliases cannot partially mutate the document', 
 });
 
 test('a checkbox and concurrent editor changes merge on the original node', async () => {
-	const host = new Y.Doc();
-	const open = () =>
-		connectedValues(
-			{ doc: new Y.Doc(), storageFailed: false },
-			async ({ update }) => {
-				if (update) Y.applyUpdateV2(host, Buffer.from(update, 'base64'));
-				return Buffer.from(Y.encodeStateAsUpdateV2(host)).toString('base64');
-			},
-		);
+	const open = () => documentValues({ doc: new Y.Doc(), storageFailed: false });
+	const host = open();
 	const a = open();
 	const b = open();
 	await a.set('a', { fields: { done: false }, body: 'milk' });
-	await a.sync();
-	await b.refresh();
+	await sync(a, host);
+	await pull(b, host);
 	a.node('a')!.insert(0, 'Buy ');
 	b.node('a')!.insert(4, ' today');
 	await a.set('a', { fields: { done: true } });
-	await a.sync();
-	await b.sync();
-	await a.refresh();
+	await sync(a, host);
+	await sync(b, host);
+	await pull(a, host);
 	expect(a.get('a')).toEqual({
 		fields: { done: true },
 		body: 'Buy milk today',
@@ -102,20 +95,24 @@ test('reject rich text and embedded strings before upload or merging into a good
 		expect(() => values.entries()).toThrow('unformatted');
 		let calls = 0;
 		const localDoc = new Y.Doc();
-		const client = connectedValues(
-			{ doc: localDoc, storageFailed: false },
-			async () => {
-				calls++;
-				return Buffer.from(Y.encodeStateAsUpdateV2(bad)).toString('base64');
-			},
-		);
-		await expect(client.refresh()).rejects.toThrow('unformatted');
+		const client = documentValues({ doc: localDoc, storageFailed: false });
+		const invalidPeer = async () => {
+			calls++;
+			return {
+				data: {
+					stateVector: Buffer.from(Y.encodeStateVector(bad)).toString('base64'),
+					update: Buffer.from(Y.encodeStateAsUpdateV2(bad)).toString('base64'),
+				},
+				error: null,
+			};
+		};
+		await expect(pull(client, invalidPeer)).rejects.toThrow('unformatted');
 		expect(client.entries()).toEqual([]);
 		await client.set('b', { fields: {}, body: '' });
 		const other = localDoc.get('records', 'records').getAttr('b');
 		if (!(other instanceof Y.Node)) throw Error('Expected a record');
 		other.insert(0, [new Y.Node('paragraph')]);
-		await expect(client.sync()).rejects.toThrow('unformatted');
+		await expect(sync(client, invalidPeer)).rejects.toThrow('unformatted');
 		expect(calls).toBe(1);
 	}
 });
@@ -138,12 +135,7 @@ test('a failed device commit is visible to the editor and prevents later writes'
 });
 
 test('batch insertion includes deleted history even when the destination looks empty', async () => {
-	const doc = connectedValues(
-		{ doc: new Y.Doc(), storageFailed: false },
-		async () => {
-			throw Error('Unexpected network request');
-		},
-	);
+	const doc = documentValues({ doc: new Y.Doc(), storageFailed: false });
 	for (let n = 0; n < 80; n++)
 		await doc.set('old-' + n, { fields: {}, body: 'x' });
 	for (const [key] of doc.entries()) await doc.delete(key);
@@ -154,17 +146,17 @@ test('batch insertion includes deleted history even when the destination looks e
 	});
 	const small = { fields: {}, body: 'new' };
 	await expect(
-		doc.insert([['new', { fields: {}, body: 'a'.repeat(261990) }]]),
-	).rejects.toThrow('256 KiB');
+		insertBatch(doc, [['new', { fields: {}, body: 'a'.repeat(524134) }]]),
+	).rejects.toThrow('512 KiB');
 	await expect(
-		doc.insert([
+		insertBatch(doc, [
 			['a', small],
 			['a', small],
 		]),
 	).rejects.toThrow('in use');
 	expect(doc.entries()).toEqual([]);
 	expect(notifications).toBe(0);
-	await doc.insert([
+	await insertBatch(doc, [
 		['a', small],
 		['b', small],
 	]);
@@ -182,10 +174,59 @@ test('a reply arriving after a failed local commit cannot enter the document', a
 		body: 'Late reply',
 	});
 	const store = { doc: new Y.Doc(), storageFailed: false };
-	const handle = connectedValues(store, async () => {
-		store.storageFailed = true;
-		return Buffer.from(Y.encodeStateAsUpdateV2(remote)).toString('base64');
-	});
-	await expect(handle.refresh()).rejects.toThrow('Local save failed');
+	const handle = documentValues(store);
+	await expect(
+		pull(handle, async () => {
+			store.storageFailed = true;
+			return {
+				data: {
+					stateVector: Buffer.from(Y.encodeStateVector(remote)).toString(
+						'base64',
+					),
+					update: Buffer.from(Y.encodeStateAsUpdateV2(remote)).toString(
+						'base64',
+					),
+				},
+				error: null,
+			};
+		}),
+	).rejects.toThrow('Local save failed');
 	expect(handle.entries()).toEqual([]);
+});
+
+test('512 KiB syncs exactly, larger offline edits stay editable until reduced', async () => {
+	const limit = 512 * 1024;
+	let sent = 0;
+	const handle = documentValues({ doc: new Y.Doc(), storageFailed: false });
+	const { handles } = await import('./cloud-client');
+	const server = new Y.Doc();
+	const remote = handles('https://example.org/', async (_, init) => {
+		const { stateVector, update } = JSON.parse(String(init.body));
+		if (update) {
+			sent++;
+			Y.applyUpdateV2(server, Buffer.from(update, 'base64'));
+		}
+		return Response.json({
+			stateVector: Buffer.from(Y.encodeStateVector(server)).toString('base64'),
+			update: Buffer.from(
+				Y.encodeStateAsUpdateV2(server, Buffer.from(stateVector, 'base64')),
+			).toString('base64'),
+		});
+	}).document('large');
+	await handle.set('a', { fields: {}, body: 'x'.repeat(limit - 256) });
+	const node = handle.node('a')!;
+	node.insert(node.length, 'x'.repeat(limit - cloudCapacity(handle).bytes));
+	expect(cloudCapacity(handle)).toEqual({ bytes: limit, limit });
+	await sync(handle, remote);
+	node.insert(node.length, 'y');
+	expect(cloudCapacity(handle).bytes).toBe(limit + 1);
+	await expect(sync(handle, remote)).rejects.toMatchObject({
+		name: 'DocumentTooLarge',
+		status: 413,
+	});
+	expect(sent).toBe(1);
+	expect(handle.get('a')?.body.endsWith('y')).toBe(true);
+	await handle.set('a', { body: 'recovered' });
+	await sync(handle, remote);
+	expect(sent).toBe(2);
 });

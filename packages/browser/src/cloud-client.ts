@@ -1,13 +1,17 @@
 import * as Y from '@y/y';
+import { fromBase64 } from 'lib0/buffer';
 
-import { connectedValues, documentValues } from './document.js';
+import { documentValues } from './document.js';
+import { documentLimit, encodedLimit } from './limits.js';
 import { browserStore } from './storage.js';
+import type { RemoteDocument } from './sync.js';
 import {
 	type CloudError,
 	documents,
+	errors,
+	isChange,
 	isList,
 	isRecord,
-	isState,
 	requests,
 } from './transport.js';
 
@@ -26,12 +30,26 @@ function store(address: string) {
 		: { doc: new Y.Doc(), storageFailed: false };
 }
 
-export const local = {
-	document: documents(async (name) => {
-		checkName(name);
-		return documentValues(await store('/local/' + name));
-	}),
-};
+// Cache the editor by its durable address, never by a grant or callback.
+// The same address reopens the original 0.7 IndexedDB store after reconnect.
+const device = documents(async (address) =>
+	documentValues(await store(address)),
+);
+function open(input: string | RemoteDocument): Promise<LocalDocument> {
+	if (typeof input === 'string') {
+		checkName(input);
+		return device('/local/' + input);
+	}
+	if (
+		!input?.address ||
+		typeof input.address !== 'string' ||
+		input.address.startsWith('/local/') ||
+		typeof input.exchange !== 'function'
+	)
+		throw Error('Expected a remote document reference.');
+	return device(input.address);
+}
+export const local = { document: open };
 
 function failure(error: CloudError) {
 	return Object.assign(new Error(error.message), error);
@@ -42,16 +60,30 @@ export function handles(
 	send: (url: string, init: RequestInit) => Promise<Response>,
 ) {
 	const call = requests(path, send);
-	const document = documents(async (name) => {
+	function document(name: string): RemoteDocument {
 		checkName(name);
-		return connectedValues(await store(path + name), async (input, signal) => {
-			const { data, error } = await call(name, 'sync', input, isState, {
-				signal,
-			});
-			if (error) throw failure(error);
-			return data.state;
-		});
-	});
+		return Object.freeze({
+			address: path + name,
+			limit: documentLimit,
+			async exchange(input, { signal }) {
+				if (
+					input.update &&
+					(input.update.length > encodedLimit ||
+						fromBase64(input.update).length > documentLimit)
+				)
+					return errors.DocumentTooLarge();
+				const result = await call(name, 'sync', input, isChange, { signal });
+				if (
+					result.data &&
+					(result.data.update.length > encodedLimit ||
+						result.data.stateVector.length > encodedLimit ||
+						fromBase64(result.data.update).length > documentLimit)
+				)
+					return errors.DocumentTooLarge();
+				return result;
+			},
+		} satisfies RemoteDocument);
+	}
 	function records(name: string) {
 		checkName(name);
 		return {
@@ -94,7 +126,4 @@ export function handles(
 	return { records, document };
 }
 
-export type LocalDocument = Awaited<ReturnType<typeof local.document>>;
-export type DocumentHandle = Awaited<
-	ReturnType<ReturnType<typeof handles>['document']>
->;
+export type LocalDocument = Awaited<ReturnType<typeof device>>;

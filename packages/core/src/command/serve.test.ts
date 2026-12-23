@@ -13,9 +13,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pipeline, Readable } from 'node:stream';
 import { createGunzip } from 'node:zlib';
+
 import type { HTMLBundle } from 'bun';
 import { Type } from 'typebox';
 import { Err, Ok } from 'wellcrafted/result';
+
 import { defineAction, type Update } from '../action.js';
 import { postAction } from '../call.js';
 import { defineData } from '../data.js';
@@ -746,7 +748,9 @@ test('fetch escape hatch handles redirects and custom routes inside the fail-clo
 	// Custom HTML routes without an explicit CSP are sandboxed by default.
 	expect(hello.headers.get('content-security-policy')).toBe('sandbox');
 	// Guards still block foreign hosts before fetch runs.
-	expect((await request('/hello', { headers: { host: 'evil.example' } })).status).toBe(403);
+	expect(
+		(await request('/hello', { headers: { host: 'evil.example' } })).status,
+	).toBe(403);
 });
 
 test('an answer is gzipped for a caller that accepts it, and its update arrives before the answer', async () => {
@@ -1044,6 +1048,6 @@ test('Bun serves a real byte range even when gzip is accepted', async () => {
 		expect(res.headers.get('content-range')).toBe('bytes 1-3/6000');
 		expect(await res.text()).toBe('bcd');
 	} finally {
-		server.stop(true);
+		await server.stop(true);
 	}
 });

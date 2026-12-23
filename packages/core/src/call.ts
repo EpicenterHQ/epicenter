@@ -15,7 +15,7 @@
  */
 
 import { Err, Ok, type Result, tryAsync } from 'wellcrafted/result';
-import type { Action } from './action.js';
+
 import {
 	ActionError,
 	type Answer,
@@ -33,16 +33,6 @@ import { isPlainObject, parseJson } from './json.js';
  * with 409, so a command in a second home on the same port reaches nothing.
  */
 export const HOME_HEADER = 'x-epicenter-home';
-
-// Only the home catalog needs presentation hints. A shared action's first
-// address identifies it in this program without changing any call address.
-export type ConsoleEntry = Pick<Action, 'readOnly'> &
-	Pick<
-		NonNullable<Action['console']>,
-		'title' | 'detail' | 'addressOnly' | 'confirm'
-	> & {
-		shared?: string;
-	};
 
 /** An action as the listing shows it. */
 export type ActionListing = {
@@ -87,8 +77,7 @@ export type Listing = {
  * says why.
  */
 export type Restart =
-	| { restarting: true }
-	| { restarting: false; problem: string };
+	{ restarting: true } | { restarting: false; problem: string };
 
 /** Where an action is called, from serve's root. */
 export const actionPath = (app: string, action: string) =>
@@ -104,9 +93,7 @@ const REFUSED: Record<number, string> = {
 export function isRefusedConnection(cause: unknown) {
 	const { code } = (cause ?? {}) as { code?: string };
 	return (
-		code === 'ECONNREFUSED' ||
-		code === 'ConnectionRefused' ||
-		code === 'ENOENT'
+		code === 'ECONNREFUSED' || code === 'ConnectionRefused' || code === 'ENOENT'
 	);
 }
 

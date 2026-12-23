@@ -1,5 +1,16 @@
 # @epicenter/browser
 
+## 0.8.0
+
+`cloud.document(name)` returns a reference synchronously. Open its existing
+device copy with `await local.document(remote)`. Replace editor methods with
+`await sync(doc, remote)` or `await pull(doc, remote)`. Both support another
+open editor and a custom exchange. Automatic following is internal to Studio.
+Deploy the incremental exchange endpoint before updating clients.
+
+Cloud accepts up to 512 KiB per document including history. Oversize syncs
+preserve local edits and report DocumentTooLarge.
+
 ## 0.7.3
 
 Use `pull(doc, exchange)` to refresh without uploading local edits.

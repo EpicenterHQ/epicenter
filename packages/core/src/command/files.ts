@@ -8,6 +8,7 @@
 
 import { readdir, realpath, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
+
 import { within } from './program.js';
 
 const notFound = () => new Response('Not found', { status: 404 });
@@ -22,9 +23,7 @@ const methodNotAllowed = (allow: string) =>
 export async function resolveStaticFile(
 	root: string,
 	encoded: string,
-	{
-		allowRoot,
-	}: { allowRoot?: (realRoot: string) => boolean } = {},
+	{ allowRoot }: { allowRoot?: (realRoot: string) => boolean } = {},
 ) {
 	try {
 		const realRoot = await realpath(root);
@@ -102,7 +101,11 @@ export function staticFiles(
 					allowed.has(name) ||
 					(!name.startsWith('.') && name !== 'node_modules'),
 			);
-	const normalizedPrefix = prefix.endsWith('/') ? prefix : prefix ? `${prefix}/` : '';
+	const normalizedPrefix = prefix.endsWith('/')
+		? prefix
+		: prefix
+			? `${prefix}/`
+			: '';
 	const barePrefix = normalizedPrefix.slice(0, -1);
 
 	return async (request: Request) => {
