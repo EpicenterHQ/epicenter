@@ -16,10 +16,12 @@ import {
 	sep,
 } from 'node:path';
 import { pathToFileURL } from 'node:url';
+
 import type { TSchema } from 'typebox';
 import { Compile, type Validator } from 'typebox/compile';
 import { messageOf } from 'wellcrafted/error';
 import { Err, tryAsync, trySync } from 'wellcrafted/result';
+
 import type { Action } from '../action.js';
 import type { App, Collection, FetchHandler } from '../epicenter.js';
 import { isPlainObject } from '../json.js';
@@ -190,9 +192,7 @@ export function programOf(exported: unknown, home: string): Program {
 	try {
 		return register(exported, home);
 	} catch (cause) {
-		return refused(
-			`epicenter.ts could not be registered: ${messageOf(cause)}`,
-		);
+		return refused(`epicenter.ts could not be registered: ${messageOf(cause)}`);
 	}
 }
 

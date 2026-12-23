@@ -9,6 +9,7 @@
  */
 
 import { lstat } from 'node:fs/promises';
+
 import { isName } from '../name.js';
 import { builtUi } from '../paths.js';
 import { fileCache, resolveStaticFile } from './files.js';

@@ -15,6 +15,7 @@
  */
 import type { HTMLBundle } from 'bun';
 import type { Result } from 'wellcrafted/result';
+
 import type { Action } from './action.js';
 import type { PublicError } from './answer.js';
 import type { DataDef } from './data.js';
@@ -142,7 +143,9 @@ export function defineEpicenter(
 	home: Home<Names<Group>, Names<HTMLBundle>>,
 ): Epicenter {
 	for (const key of Object.keys(home)) {
-		if (!['origin', 'actions', 'apps', 'data', 'schedules', 'fetch'].includes(key))
+		if (
+			!['origin', 'actions', 'apps', 'data', 'schedules', 'fetch'].includes(key)
+		)
 			throw new TypeError(`Unknown defineEpicenter option: ${key}`);
 	}
 	const { origin, actions, apps: pages = {}, data, schedules, fetch } = home;

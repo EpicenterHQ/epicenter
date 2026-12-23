@@ -21,6 +21,7 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import type { TSchema } from 'typebox';
 import { Compile } from 'typebox/compile';
+
 import packageJson from '../../package.json' with { type: 'json' };
 import type { Action } from '../action.js';
 import { ActionError, type Answer } from '../answer.js';
@@ -64,7 +65,9 @@ function toolResult(answer: Answer) {
 
 function actionsOf(app: string, group: ToolGroup): ActionMap {
 	if (!isPlainObject(group))
-		throw new TypeError(`Expected MCP group "${app}" to be an object of actions`);
+		throw new TypeError(
+			`Expected MCP group "${app}" to be an object of actions`,
+		);
 	if ('actions' in group && isPlainObject(group.actions))
 		return group.actions as ActionMap;
 	return group as ActionMap;
@@ -79,7 +82,9 @@ const EMPTY_PROGRAM: Program = { apps: {} };
  */
 export function mcpHandler(groups: McpToolGroups) {
 	if (!isPlainObject(groups))
-		throw new TypeError('Expected mcpHandler to receive an object of action groups');
+		throw new TypeError(
+			'Expected mcpHandler to receive an object of action groups',
+		);
 	const tools = new Map<string, McpTool>();
 	for (const [app, group] of Object.entries(groups)) {
 		if (!isName(app))
@@ -95,7 +100,9 @@ export function mcpHandler(groups: McpToolGroups) {
 			const input: unknown =
 				typeof run === 'function' ? (run as Partial<Action>).input : undefined;
 			if (!isPlainObject(input))
-				throw new TypeError(`MCP action ${app}.${key} must be made with defineAction`);
+				throw new TypeError(
+					`MCP action ${app}.${key} must be made with defineAction`,
+				);
 			const schema = snapshotInput(input);
 			const target: RegisteredAction = Object.freeze({
 				key: Object.freeze([app, key] as const),

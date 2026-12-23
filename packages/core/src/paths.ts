@@ -1,4 +1,5 @@
 import { join, resolve } from 'node:path';
+
 import { appName } from './name.js';
 
 export function privateRoot(home: string) {
