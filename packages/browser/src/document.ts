@@ -8,9 +8,8 @@ import {
 	type Markdown,
 } from '../../core/src/markdown-api.js';
 import { entries, nameSlot, snapshot, validKey } from './shape.js';
-import { keepInBrowser } from './storage.js';
 
-function writeText(node: Y.Node, next: string) {
+export function writeText(node: Y.Node, next: string) {
 	const { index, remove, insert } = simpleDiffString(
 		node.toArray().join(''),
 		next,
@@ -33,28 +32,6 @@ type Store = {
 	readonly storageFailed: boolean;
 	committed?: (() => Promise<void>) | undefined;
 };
-
-/** @internal */
-async function openStore(address: string) {
-	const doc = new Y.Doc();
-	let failed = false;
-	// Both pages and workers must fail opening if IndexedDB is unavailable.
-	// Only headless clients intentionally use an in-memory replica.
-	const browser =
-		typeof window !== 'undefined' || 'WorkerGlobalScope' in globalThis;
-	const committed = browser
-		? await keepInBrowser(doc, 'epicenter:' + address, () => {
-				failed = true;
-			})
-		: undefined;
-	return {
-		doc,
-		committed,
-		get storageFailed() {
-			return failed;
-		},
-	};
-}
 
 function setValue(doc: Y.Doc, key: string, patch: Patch, insert = false) {
 	const root = doc.get('records', 'records');
@@ -92,7 +69,22 @@ function setValue(doc: Y.Doc, key: string, patch: Patch, insert = false) {
 	});
 }
 
+// The raw document stays out of public types. Account handles already have
+// a destination and cannot accidentally be followed into a different one.
+const locals = new WeakMap<object, Y.Doc>();
+export function localDoc(handle: object) {
+	const doc = locals.get(handle);
+	if (!doc) throw Error('Expected a local document.');
+	return doc;
+}
+
 export function documentValues(store: Store) {
+	const values = editor(store);
+	locals.set(values, store.doc);
+	return values;
+}
+
+function editor(store: Store) {
 	const { doc } = store;
 	const root = doc.get('records', 'records');
 	function node(key: string) {
@@ -111,7 +103,7 @@ export function documentValues(store: Store) {
 		writable();
 	}
 	return {
-		/** Edit the live body by character. Await committed() to confirm local storage. */
+		/** Edit plain text by character. Await committed() to confirm the save. */
 		node(key: string): TextNode | undefined {
 			return node(key);
 		},
@@ -144,22 +136,28 @@ export function documentValues(store: Store) {
 	};
 }
 
-export async function openLocal(address: string) {
-	return documentValues(await openStore(address));
-}
-
-export async function openConnected(
-	address: string,
-	send: (input: { update?: string }, signal?: AbortSignal) => Promise<string>,
+/** Stage a merge against the current replica, including edits made during a request.
+ * The caller applies the checked bytes synchronously before notifying observers. */
+export function checkedUpdate(
+	doc: Y.Doc,
+	state: string,
+	validate?: (rows: ReturnType<typeof entries>) => void,
 ) {
-	return connectedValues(await openStore(address), send);
+	const incoming = fromBase64(state);
+	if (!state || toBase64(incoming) !== state)
+		throw Error('Expected base64 Yjs data.');
+	const candidate = Y.createDocFromUpdateV2(Y.encodeStateAsUpdateV2(doc));
+	Y.applyUpdateV2(candidate, incoming);
+	const rows = entries(candidate);
+	validate?.(rows);
+	return incoming;
 }
 
-function connectedValues(
+export function connectedValues(
 	store: Store,
 	send: (input: { update?: string }, signal?: AbortSignal) => Promise<string>,
 ) {
-	const values = documentValues(store);
+	const values = editor(store);
 	const { doc } = store;
 	async function exchange(push: boolean, signal?: AbortSignal) {
 		await values.committed();
@@ -168,12 +166,9 @@ function connectedValues(
 			push ? { update: toBase64(Y.encodeStateAsUpdateV2(doc)) } : {},
 			signal,
 		);
-		// A remote merge can introduce a collision with edits made while the request was in flight.
-		const incoming = fromBase64(state);
-		const candidate = Y.createDocFromUpdateV2(Y.encodeStateAsUpdateV2(doc));
-		Y.applyUpdateV2(candidate, incoming);
-		entries(candidate);
-		Y.applyUpdateV2(doc, incoming);
+		if (store.storageFailed)
+			throw Error('Local save failed. Copy your text before leaving.');
+		Y.applyUpdateV2(doc, checkedUpdate(doc, state));
 		await values.committed();
 	}
 	return Object.assign(values, {

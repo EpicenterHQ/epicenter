@@ -1,6 +1,6 @@
 {
 	"name": "@epicenter/browser",
-	"version": "0.7.0",
+	"version": "0.7.3",
 	"description": "Local documents and SQLite, optional Epicenter sync, Markdown files and intelligence for the browser",
 	"homepage": "https://sdk.epicenter.so/",
 	"bugs": "https://github.com/EpicenterHQ/epicenter/issues",
@@ -19,6 +19,10 @@
 		".": {
 			"types": "./dist/browser/src/index.d.ts",
 			"default": "./dist/index.js"
+		},
+		"./internal/document": {
+			"types": "./dist/browser/src/internal.d.ts",
+			"default": "./dist/internal.js"
 		},
 		"./worker": {
 			"types": "./dist/browser/src/worker.d.ts",

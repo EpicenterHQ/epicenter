@@ -17,6 +17,41 @@ separate copies. Opening a connected document uses its device copy. Call
 `refresh()` to pull, or `sync()` to send and receive. Both reject on failure.
 Local storage is scoped to this origin. Clearing browser data can erase it.
 
+## Sync a local document with your own server
+
+Pass the exchange function for a single destination. This sends data, so
+choose the destination explicitly. An account document has its own sync
+method and cannot be passed to these functions.
+
+```ts
+import { local, pull, sync, follow } from '@epicenter/browser'
+
+const tasks = await local.document('tasks')
+
+// Refresh without uploading edits.
+await pull(tasks, studio.tasks.sync)
+
+// One exchange with your server. No background work.
+await sync(tasks, studio.tasks.sync)
+
+// Alternatively, keep sending edits until you stop.
+const stop = follow(tasks, studio.tasks)
+stop() // the editor stays open
+```
+
+Here `studio.tasks` supplies a `sync` action and optionally a `watch` action.
+`sync` first sends a base64 Yjs state vector and receives the missing V2
+update and peer vector. The second request includes the peer's missing
+changes, even for deletions. Both calls return `{ data: { update, stateVector }, error: null }`
+on success. Return `{ data: null, error: { name, message } }` on failure.
+A rejected call can be retried with the same local document.
+
+`follow` sends on open and after edits, and checks again every 30 seconds
+while visible if the stream is unavailable. A stream delivers changes through
+`watch({ stateVector }, { signal, onUpdate })`. Each `onUpdate({ update })`
+carries a base64 V2 update. For status, pass a third argument to `follow`
+that receives an Error on a failed exchange and null on success.
+
 ## A collaborative document
 
 ```ts

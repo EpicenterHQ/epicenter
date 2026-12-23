@@ -1,20 +1,24 @@
 import { build } from 'vite';
 
-// The URL import is self contained. Installed editors share one copy of Yjs.
-for (const standalone of [false, true]) {
-	const result = await Bun.build({
-		entrypoints: ['src/index.ts'],
-		target: 'browser',
-		minify: true,
-		external: standalone ? [] : ['@y/y', 'lib0', 'typebox', 'wellcrafted'],
-	});
-	if (!result.success || result.outputs.length !== 1)
-		throw new AggregateError(result.logs);
-	await Bun.write(
-		standalone ? 'dist/epicenter.js' : 'dist/index.js',
-		result.outputs[0]!,
-	);
-}
+// The URL import stands alone. Installed callers share the same engine
+// even when a page imports both the browser client and the host adapter.
+const installed = await Bun.build({
+	entrypoints: ['src/index.ts', 'src/internal.ts'],
+	target: 'browser',
+	minify: true,
+	splitting: true,
+	external: ['@y/y', 'lib0', 'typebox', 'wellcrafted'],
+	outdir: 'dist',
+});
+if (!installed.success) throw new AggregateError(installed.logs);
+const standalone = await Bun.build({
+	entrypoints: ['src/index.ts'],
+	target: 'browser',
+	minify: true,
+});
+if (!standalone.success || standalone.outputs.length !== 1)
+	throw new AggregateError(standalone.logs);
+await Bun.write('dist/epicenter.js', standalone.outputs[0]!);
 
 // Keep SQLite and WASM entirely out of the page entry point.
 const { output } = await build({

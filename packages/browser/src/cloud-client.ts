@@ -1,4 +1,7 @@
-import { openConnected, openLocal } from './document.js';
+import * as Y from '@y/y';
+
+import { connectedValues, documentValues } from './document.js';
+import { browserStore } from './storage.js';
 import {
 	type CloudError,
 	documents,
@@ -16,10 +19,17 @@ function checkName(name: string) {
 		throw Error('Invalid storage name.');
 }
 
+// Headless clients may use memory. Pages and workers must persist or fail.
+function store(address: string) {
+	return typeof window !== 'undefined' || 'WorkerGlobalScope' in globalThis
+		? browserStore('epicenter:' + address)
+		: { doc: new Y.Doc(), storageFailed: false };
+}
+
 export const local = {
 	document: documents(async (name) => {
 		checkName(name);
-		return openLocal('/local/' + name);
+		return documentValues(await store('/local/' + name));
 	}),
 };
 
@@ -34,7 +44,7 @@ export function handles(
 	const call = requests(path, send);
 	const document = documents(async (name) => {
 		checkName(name);
-		return openConnected(path + name, async (input, signal) => {
+		return connectedValues(await store(path + name), async (input, signal) => {
 			const { data, error } = await call(name, 'sync', input, isState, {
 				signal,
 			});
