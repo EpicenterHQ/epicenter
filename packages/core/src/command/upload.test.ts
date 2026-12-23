@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
+
 import { Type } from 'typebox';
+
 import { field, objectSchema } from '../field.js';
 import { readInput } from './upload.js';
 

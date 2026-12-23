@@ -10,6 +10,7 @@
 import { defineErrors, messageOf } from 'wellcrafted/error';
 import { createLogger } from 'wellcrafted/logger';
 import { trySync } from 'wellcrafted/result';
+
 import packageJson from '../../package.json' with { type: 'json' };
 import type { Answer } from '../answer.js';
 import { ActionError } from '../answer.js';
@@ -92,7 +93,10 @@ export function streamCall(
 }
 
 /** Every app and action serve offers, as `GET /actions/` answers it. */
-export function listingOf({ apps, problem }: Program, startedAt: string): Listing {
+export function listingOf(
+	{ apps, problem }: Program,
+	startedAt: string,
+): Listing {
 	return {
 		version: packageJson.version,
 		startedAt,

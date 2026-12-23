@@ -1,6 +1,8 @@
 import { expect, expectTypeOf, test } from 'bun:test';
 import { join } from 'node:path';
+
 import type { HTMLBundle } from 'bun';
+
 import type { Client } from './browser.js';
 import { programOf } from './command/program.js';
 import {

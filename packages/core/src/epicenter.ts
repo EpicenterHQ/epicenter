@@ -84,6 +84,8 @@ export type Epicenter<TApps extends Record<string, App> = Record<string, App>> =
 		readonly schedules?: Schedules;
 		/** Only these addresses are candidates for MCP. Omit for no tools. */
 		readonly mcp?: readonly ActionAddress<TApps>[];
+		/** Local GET/HEAD redirects, such as `'/'` to `'/apps/launcher/'`. */
+		readonly redirects?: Readonly<Record<string, string>>;
 	};
 
 type Names<T> = Record<string, T> & { serve?: never; build?: never };
@@ -115,6 +117,7 @@ type Registrations<
 type Options<TApps extends ActionSources> = {
 	data?: Record<string, Collection>;
 	mcp?: readonly ActionAddress<NoInfer<TApps>>[];
+	redirects?: Readonly<Record<string, string>>;
 	schedules?: Readonly<Record<string, Schedule<NoInfer<TApps>>>>;
 };
 
@@ -135,10 +138,14 @@ export function defineEpicenter(
 	home: Home<Names<Group>, Names<HTMLBundle>>,
 ): Epicenter {
 	for (const key of Object.keys(home)) {
-		if (!['actions', 'apps', 'data', 'mcp', 'schedules'].includes(key))
+		if (
+			!['actions', 'apps', 'data', 'mcp', 'redirects', 'schedules'].includes(
+				key,
+			)
+		)
 			throw new TypeError(`Unknown defineEpicenter option: ${key}`);
 	}
-	const { actions, apps: pages = {}, data, mcp, schedules } = home;
+	const { actions, apps: pages = {}, data, mcp, redirects, schedules } = home;
 	if (!isPlainObject(actions))
 		throw new TypeError('Expected actions to name action groups');
 	if (!isPlainObject(pages)) throw new TypeError('Expected apps to name pages');
@@ -159,5 +166,5 @@ export function defineEpicenter(
 			throw new TypeError(`Expected apps.${name} to be a page`);
 		apps[name] = { ...(apps[name] ?? { description: name, actions: {} }), ui };
 	}
-	return { registrations: apps, data, mcp, schedules };
+	return { registrations: apps, data, mcp, redirects, schedules };
 }

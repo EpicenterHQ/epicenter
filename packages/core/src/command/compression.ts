@@ -6,7 +6,7 @@
  */
 
 import { pipeline, Readable } from 'node:stream';
-import { createGzip, constants as zlib } from 'node:zlib';
+import { constants as zlib, createGzip } from 'node:zlib';
 
 const COMPRESSIBLE =
 	/^(?:text\/|image\/svg|application\/(?:json|javascript|manifest\+json|x-ndjson))/;

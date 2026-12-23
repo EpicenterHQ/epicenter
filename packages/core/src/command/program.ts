@@ -84,6 +84,7 @@ type McpTool = {
 export type Program = {
 	mcp: ReadonlyMap<string, McpTool>;
 	data?: Record<string, Collection>;
+	redirects?: Readonly<Record<string, string>>;
 	apps: Record<
 		string,
 		Omit<App, 'actions'> & { actions: Record<string, RegisteredAction> }
@@ -208,6 +209,7 @@ function register(exported: unknown, home: string): Program {
 		mcp = [],
 		schedules: declared,
 		data,
+		redirects: declaredRedirects,
 	} = isPlainObject(exported) ? exported : {};
 	if (!isPlainObject(apps))
 		return refused(
@@ -329,6 +331,38 @@ function register(exported: unknown, home: string): Program {
 			};
 		}
 		program.data = Object.freeze(readers);
+	}
+	if (declaredRedirects !== undefined) {
+		if (!isPlainObject(declaredRedirects))
+			return refused('Expected redirects to map local paths to targets');
+		const redirects: Record<string, string> = Object.create(null);
+		for (const [from, to] of Object.entries(declaredRedirects)) {
+			if (
+				!from.startsWith('/') ||
+				from.startsWith('//') ||
+				/[\r\n?#]/.test(from)
+			)
+				return refused(
+					`Redirect source ${JSON.stringify(from)} must be a local path starting with /`,
+				);
+			if (from === '/mcp' || from.startsWith('/actions/'))
+				return refused(`Cannot redirect reserved path ${JSON.stringify(from)}`);
+			if (
+				typeof to !== 'string' ||
+				!to.startsWith('/') ||
+				to.startsWith('//') ||
+				/[\r\n]/.test(to)
+			)
+				return refused(
+					`Redirect target for ${JSON.stringify(from)} must be a local path starting with /`,
+				);
+			if (from === to)
+				return refused(
+					`Redirect ${JSON.stringify(from)} cannot point to itself`,
+				);
+			redirects[from] = to;
+		}
+		program.redirects = Object.freeze(redirects);
 	}
 	if (declared === undefined) return program;
 	const schedules = compileSchedules(program, declared);

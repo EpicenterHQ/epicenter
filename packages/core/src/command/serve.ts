@@ -19,12 +19,13 @@
 import { defineErrors, messageOf } from 'wellcrafted/error';
 import { createLogger } from 'wellcrafted/logger';
 import { Err, trySync } from 'wellcrafted/result';
+
 import type { Answer } from '../answer.js';
 import { ActionError } from '../answer.js';
 import type { Restart } from '../call.js';
 import { prepareEpicenter } from '../disk.js';
-import type { Home } from './home.js';
 import { lockHome } from './home-lock.js';
+import type { Home } from './home.js';
 import { createHandler, sandboxed } from './http.js';
 import { stderrJsonLines, writeErr } from './output.js';
 import { loadProgram, type Program } from './program.js';
@@ -178,8 +179,7 @@ export async function serveHome(home: Home): Promise<Answer> {
 		restarting = true;
 		// Whatever the check does, a refusal leaves the route open to the next request.
 		const problem = await checkProgram(home.folder).catch(
-			(cause: unknown) =>
-				`The check could not run: ${messageOf(cause)}`,
+			(cause: unknown) => `The check could not run: ${messageOf(cause)}`,
 		);
 		if (problem !== undefined) {
 			restarting = false;
