@@ -4,7 +4,12 @@ import { simpleDiffString } from 'lib0/diff';
 import { Err, Ok, type Result, unwrap } from 'wellcrafted/result';
 
 import { isMarkdown, type Markdown } from '../../core/src/markdown-api.js';
-import { type DeleteError, documentErrors, type SetError } from './errors.js';
+import {
+	type DeleteError,
+	documentErrors,
+	type SetError,
+	type StorageError,
+} from './errors.js';
 import { documentLimit } from './limits.js';
 import type { SaveState } from './local.js';
 import { entries, nameSlot, snapshot, validKey } from './shape.js';
@@ -135,8 +140,10 @@ export function documentHandle(
 }
 
 function editor(name: string, store: Store, signal: AbortSignal) {
-	function failed() {
-		return signal.aborted || store.storageFailed;
+	function failure() {
+		if (signal.aborted || doc.isDestroyed)
+			return documentErrors.DocumentClosed();
+		if (store.storageFailed) return documentErrors.StorageFailed();
 	}
 	function listen(off: () => void) {
 		signal.addEventListener('abort', off, { once: true });
@@ -166,8 +173,9 @@ function editor(name: string, store: Store, signal: AbortSignal) {
 				delete(index: number, length?: number): void;
 		  }
 		| undefined = node;
-	async function whenSaved() {
-		if (failed()) return documentErrors.StorageFailed();
+	async function whenSaved(): Promise<Result<void, StorageError>> {
+		const unavailable = failure();
+		if (unavailable) return unavailable;
 		try {
 			await store.committed?.();
 		} catch {
@@ -188,11 +196,8 @@ function editor(name: string, store: Store, signal: AbortSignal) {
 		node: body,
 		whenSaved,
 		get saveState(): SaveState {
-			if (failed())
-				return {
-					status: 'failed',
-					error: documentErrors.StorageFailed().error,
-				};
+			const unavailable = failure();
+			if (unavailable) return { status: 'failed', error: unavailable.error };
 			return store.saveState ?? { status: 'saved' };
 		},
 		onSaveStateChange(listener: (state: SaveState) => void) {
@@ -202,7 +207,7 @@ function editor(name: string, store: Store, signal: AbortSignal) {
 			);
 		},
 		get storageFailed() {
-			return failed();
+			return signal.aborted || store.storageFailed;
 		},
 		subscribe(listener: () => void) {
 			active();
@@ -220,22 +225,26 @@ function editor(name: string, store: Store, signal: AbortSignal) {
 		},
 		// Creation requires a complete value. A late checkbox edit cannot recreate a deleted task.
 		set(key: string, patch: Patch): Result<void, SetError> {
-			if (failed()) return documentErrors.StorageFailed();
+			const unavailable = failure();
+			if (unavailable) return unavailable;
 			try {
 				return setValue(doc, key, patch);
 			} catch (cause) {
-				if (failed()) return documentErrors.StorageFailed();
+				const unavailable = failure();
+				if (unavailable) return unavailable;
 				throw cause;
 			}
 		},
 		delete(key: string): Result<boolean, DeleteError> {
-			if (failed()) return documentErrors.StorageFailed();
+			const unavailable = failure();
+			if (unavailable) return unavailable;
 			if (!validKey(key)) return documentErrors.InvalidRecordKey();
 			const found = node(key) !== undefined;
 			try {
 				if (found) root.deleteAttr(key);
 			} catch (cause) {
-				if (failed()) return documentErrors.StorageFailed();
+				const unavailable = failure();
+				if (unavailable) return unavailable;
 				throw cause;
 			}
 			return Ok(found);

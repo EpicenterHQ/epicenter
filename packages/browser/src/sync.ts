@@ -350,11 +350,18 @@ export function follow(
 		if ((!streaming || !peer) && !globalThis.document?.hidden) void send();
 		void listen();
 	}, interval);
-	reconnect();
-	return () => {
+	const owner = localStore(local).lifetime;
+	function stop() {
+		owner.removeEventListener('abort', stop);
 		clearInterval(timer);
 		lifetime.abort();
 		stream?.abort();
 		doc.off('updateV2', changed);
-	};
+	}
+	if (owner.aborted) stop();
+	else {
+		owner.addEventListener('abort', stop, { once: true });
+		reconnect();
+	}
+	return stop;
 }

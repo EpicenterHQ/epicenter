@@ -92,8 +92,7 @@ for (const engine of [chromium, webkit]) {
 						const url = '/client.js';
 						const { local } = await import(url);
 						const ref = local.document('source');
-						const { data: another } = await ref.open();
-						return (await another.close()).error?.name;
+						return (await ref.open()).error?.name;
 					}),
 				).toBe('StorageFailed');
 				await page.reload();
@@ -105,6 +104,20 @@ for (const engine of [chromium, webkit]) {
 						return handle.entries();
 					}),
 				).toEqual([]);
+				expect(
+					await page.evaluate(async () => {
+						const url = '/client.js';
+						const { local } = await import(url);
+						const handle = (await local.document('removed').open()).data;
+						const events: string[] = [];
+						handle.onSaveStateChange((state: { error: { name: string } }) =>
+							events.push(state.error.name),
+						);
+						if ((await local.removeDocument('removed')).error)
+							throw Error('Remove failed');
+						return events;
+					}),
+				).toEqual(['DocumentClosed']);
 				const run = (write: boolean) =>
 					page.evaluate(async (write) => {
 						const url = '/client.js';

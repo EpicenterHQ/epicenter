@@ -185,7 +185,7 @@ test('references exchange with no app handles, share live changes and release in
 	left.subscribe(() => calls++);
 	expectOk(await left.close());
 	expectOk(await left.close());
-	expect(left.set('bad', value).error?.name).toBe('StorageFailed');
+	expect(left.set('bad', value).error?.name).toBe('DocumentClosed');
 	expectOk(another.set('a', { body: 'Changed' }));
 	expect(calls).toBe(0);
 	expectOk(await sync(here, there));

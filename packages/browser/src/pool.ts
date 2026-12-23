@@ -33,16 +33,19 @@ export function documentPool(
 		slot.owners++;
 		try {
 			const store = await slot.opening;
+			const release = () => {
+				if (--slot.owners === 0 && records.get(name) === slot) {
+					records.delete(name);
+					return store.close();
+				}
+			};
 			if (records.get(name) !== slot || store.doc.isDestroyed)
 				throw Error('Document closed.');
-			return Ok(
-				documentHandle(name, store, () => {
-					if (--slot.owners === 0 && records.get(name) === slot) {
-						records.delete(name);
-						return store.close();
-					}
-				}),
-			);
+			if (store.storageFailed) {
+				await release();
+				return documentErrors.StorageFailed();
+			}
+			return Ok(documentHandle(name, store, release));
 		} catch (cause) {
 			if (records.get(name) === slot) records.delete(name);
 			return busy?.(cause)

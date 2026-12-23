@@ -24,9 +24,23 @@ export async function browserStore(
 	const db = await read(open);
 	let lastKey: IDBValidKey | undefined;
 	let closed = false;
+	let state: SaveState = { status: 'saved' };
+	const listeners = new Set<(state: SaveState) => void>();
+	function change(next: SaveState) {
+		if (state.status === 'failed' || state.status === next.status) return;
+		state = next;
+		for (const listener of listeners) {
+			try {
+				listener(next);
+			} catch (error) {
+				globalThis.reportError(error);
+			}
+		}
+	}
 	function close() {
 		if (closed) return;
 		closed = true;
+		change({ status: 'failed', error: documentErrors.DocumentClosed().error });
 		db.close();
 		doc.destroy();
 	}
@@ -54,19 +68,6 @@ export async function browserStore(
 	// Transactions on the same object store commit in order. Only the
 	// newest promise can clear saving. Any failed append stays failed.
 	let pending = Promise.resolve();
-	let state: SaveState = { status: 'saved' };
-	const listeners = new Set<(state: SaveState) => void>();
-	function change(next: SaveState) {
-		if (state.status === 'failed' || state.status === next.status) return;
-		state = next;
-		for (const listener of listeners) {
-			try {
-				listener(next);
-			} catch (error) {
-				globalThis.reportError(error);
-			}
-		}
-	}
 	// New named documents have a single writer. Keep the original object
 	// store readable by older SDKs and refuse to overwrite a legacy writer.
 	async function write(bytes: Uint8Array) {

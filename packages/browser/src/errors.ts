@@ -10,6 +10,9 @@ const openErrors = defineErrors({
 });
 
 const storageErrors = defineErrors({
+	DocumentClosed: () => ({
+		message: 'Document closed. Reopen it before editing.',
+	}),
 	StorageFailed: () => ({
 		message: 'Local save failed. Copy your text before leaving.',
 	}),
@@ -71,7 +74,7 @@ export const documentErrors = {
 	...maintenanceErrors,
 };
 
-export type OpenError = InferErrors<typeof openErrors>;
+export type OpenError = InferErrors<typeof openErrors> | StorageError;
 export type StorageError = InferErrors<typeof storageErrors>;
 export type DeleteError = StorageError | InferErrors<typeof keyErrors>;
 export type SetError = DeleteError | InferErrors<typeof recordErrors>;

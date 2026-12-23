@@ -24,6 +24,7 @@ import { local } from '@epicenter/browser'
 
 async function finish(key: string) {
   const { data: handle, error: openError } = await local.document('tasks').open()
+  if (openError?.name === 'DocumentBusy') return 'Close the other tab and retry.'
   if (openError) throw Error(openError.message)
   await using tasks = handle
   const { error } = tasks.set(key, { fields: { done: true } })
@@ -49,8 +50,11 @@ when releasing the handle. Both paths revoke access immediately and share one
 cleanup promise. Browser shutdown may interrupt asynchronous work.
 Another tab holding this name returns `DocumentBusy` on open or exchange.
 Close that tab and retry. Browser ownership requires Web Locks.
-Check the
-synchronous Result of `set` and `delete` for rejected edits. Saving starts
+After `StorageFailed`, stop editing, copy unsaved text, close all handles
+and reopen the last committed state. A new open fails while the damaged
+store is still held. Native nodes are live Yjs objects. Stop using them on
+failure or closure. An unexpected close reports `DocumentClosed`.
+Check the synchronous Result of `set` and `delete` for rejected edits. Saving starts
 automatically. Check `await handle.whenSaved()` before promising a local
 save or releasing a handle when confirmation matters. It waits through edits
 made before the call. Later edits may still be saving. Read `saveState` and
