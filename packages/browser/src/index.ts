@@ -17,4 +17,4 @@ export function connect(issuer?: string) {
 }
 
 export type Account = Awaited<ReturnType<typeof connect>>;
-export { ConfirmationRequired } from './account-sync.js';
+export { type AccountPeer, ConfirmationRequired } from './account-sync.js';

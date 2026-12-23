@@ -34,7 +34,7 @@ export function snapshot(node: Y.Node): Markdown {
 	return { fields: JSON.parse(JSON.stringify(fields)), body };
 }
 
-export function entries(doc: Y.Doc): [string, Markdown][] {
+export function entries(doc: Y.Doc) {
 	const root = doc.get('records', 'records');
 	if (
 		doc.share.size !== 1 ||

@@ -5,6 +5,26 @@ import * as Y from '@y/y';
 import { documentValues, insertBatch } from './document';
 import { local, type Markdown, pull, stringify, sync } from './index';
 
+test('an editor binding can observe the original Yjs node until the record is replaced', async () => {
+	const notes = await local.document('binding');
+	const note = { fields: {}, body: 'Hello' };
+	await notes.set('one', note);
+	const node = notes.node('one');
+	if (!(node instanceof Y.Node)) throw Error('Expected a native Yjs node');
+	let edits = 0;
+	const observe = () => {
+		edits++;
+	};
+	node.observe(observe);
+	await notes.set('one', { body: 'Hello!' });
+	node.unobserve(observe);
+	expect(edits).toBe(1);
+	await notes.delete('one');
+	expect(notes.node('one')).toBeUndefined();
+	await notes.set('one', note);
+	expect(notes.node('one')).not.toBe(node);
+});
+
 test('a key identifies the record outside its Markdown, even with id and body fields', async () => {
 	const tasks = await local.document('tasks');
 	expect(await local.document('tasks')).toBe(tasks);

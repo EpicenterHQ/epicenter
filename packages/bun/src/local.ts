@@ -1,7 +1,6 @@
 import { readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import type { LocalDocument as Editor } from '@epicenter/browser';
 import {
 	checkName,
 	documentValues,
@@ -20,14 +19,8 @@ type Store = Pick<
 	'doc' | 'storageFailed' | 'close' | 'compactIfNeeded'
 > &
 	Pick<EditorStore, 'approval'>;
-export type LocalDocument = Editor &
-	Disposable & {
-		close(): void;
-		/** Export current values to Markdown. Existing files with the same keys are replaced. */
-		materialize(folder: string): Promise<void>;
-	};
 
-function own(name: string, store: Store, forget?: () => void): LocalDocument {
+function own(name: string, store: Store, forget?: () => void) {
 	let closed = false;
 	const editor = documentValues(name, {
 		approval: store.approval,
@@ -51,6 +44,7 @@ function own(name: string, store: Store, forget?: () => void): LocalDocument {
 	}
 	// The shared exchange engine keys editors by identity.
 	return Object.assign(editor, {
+		/** Export current values to Markdown. Existing files with the same keys are replaced. */
 		async materialize(folder: string) {
 			await editor.committed();
 			for (const [key, value] of editor.entries())
@@ -60,6 +54,8 @@ function own(name: string, store: Store, forget?: () => void): LocalDocument {
 		[Symbol.dispose]: close,
 	});
 }
+
+export type LocalDocument = Awaited<ReturnType<typeof openLocalDocument>>;
 
 export async function openLocalDocument(
 	name: string,

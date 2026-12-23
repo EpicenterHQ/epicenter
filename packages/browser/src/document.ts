@@ -2,11 +2,7 @@ import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
 import { simpleDiffString } from 'lib0/diff';
 
-import {
-	isMarkdown,
-	type JsonValue,
-	type Markdown,
-} from '../../core/src/markdown-api.js';
+import { isMarkdown, type Markdown } from '../../core/src/markdown-api.js';
 import { documentLimit } from './limits.js';
 import type { LocalDocument } from './local.js';
 import { entries, nameSlot, snapshot, validKey } from './shape.js';
@@ -21,14 +17,7 @@ export function writeText(node: Y.Node, next: string) {
 	return true;
 }
 
-/** The live plain-text operations supported by a Markdown body. */
-type TextNode = {
-	readonly length: number;
-	insert(index: number, text: string): void;
-	delete(index: number, length?: number): void;
-};
-
-type Patch = { fields?: Record<string, JsonValue | undefined>; body?: string };
+type Patch = { fields?: Partial<Markdown['fields']>; body?: string };
 export type Approval = { destination: string; revision: string };
 export type Store = {
 	approval?:
@@ -111,6 +100,13 @@ function editor(name: string, store: Store) {
 		if (!(value instanceof Y.Node)) throw Error('Invalid record node.');
 		return value;
 	}
+	// Keep @y/y rc.31's incomplete declarations out of strict consumers.
+	// Return the original node so bindings can narrow it with instanceof Y.Node.
+	const body: (key: string) => {
+		readonly length: number;
+		insert(index: number, text: string): void;
+		delete(index: number, length?: number): void;
+	} | undefined = node;
 	function writable() {
 		if (store.storageFailed)
 			throw Error('Local save failed. Copy your text before leaving.');
@@ -130,9 +126,7 @@ function editor(name: string, store: Store) {
 			return Y.encodeStateAsUpdateV2(doc).length;
 		},
 		/** Edit plain text by character. Await committed() to confirm the save. */
-		node(key: string): TextNode | undefined {
-			return node(key);
-		},
+		node: body,
 		committed,
 		get storageFailed() {
 			return store.storageFailed;
