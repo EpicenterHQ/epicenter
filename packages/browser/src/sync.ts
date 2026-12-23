@@ -45,7 +45,12 @@ export function accountPeer(
 	return { [endpoint]: Object.freeze({ signal, exchange, readOnly }) };
 }
 
-type Peer<E extends PeerError> = Exchange<E> | AccountPeer | Local;
+type Peer = Exchange | AccountPeer | Local;
+// Infer the whole callback before extracting errors. A peer can return
+// several distinct Err variants, each with its own metadata.
+type Failure<P extends Peer> =
+	| SyncError
+	| (P extends Exchange ? NonNullable<Awaited<ReturnType<P>>['error']> : never);
 type Watch = (
 	input: Pick<Change, 'stateVector'>,
 	options: {
@@ -137,16 +142,22 @@ async function reconcile<E extends PeerError = never>(
 	return turn(local, exchange, signal, since.data);
 }
 
-async function exchangeOnce<E extends PeerError = never>(
+function exchangeOnce<P extends Peer>(
 	local: Local,
-	peer: Peer<E>,
+	peer: P,
 	signal: AbortSignal,
 	push: boolean,
-): Promise<Result<void, SyncError | E>> {
+): Promise<Result<void, Failure<P>>>;
+async function exchangeOnce(
+	local: Local,
+	peer: Peer,
+	signal: AbortSignal,
+	push: boolean,
+): Promise<Result<void, PeerError>> {
 	try {
 		const { store, lifetime } = localStore(local);
 		if (push) entries(store.doc);
-		let exchange: Exchange<SyncError | E>;
+		let exchange: Exchange;
 		if (typeof peer === 'function') exchange = peer;
 		else if (endpoint in peer) {
 			const target = peer[endpoint];
@@ -171,18 +182,18 @@ async function exchangeOnce<E extends PeerError = never>(
 }
 
 /** Receive changes without sending local edits. Accounts use the editor's name. */
-export function pull<E extends PeerError = never>(
+export function pull<P extends Peer>(
 	local: Local,
-	peer: Peer<E>,
+	peer: P,
 	signal = new AbortController().signal,
 ) {
 	return exchangeOnce(local, peer, signal, false);
 }
 
 /** Merge histories once. The caller chooses the peer on every exchange. */
-export function sync<E extends PeerError = never>(
+export function sync<P extends Peer>(
 	local: Local,
-	peer: Peer<E>,
+	peer: P,
 	signal = new AbortController().signal,
 ) {
 	return exchangeOnce(local, peer, signal, true);
@@ -192,10 +203,15 @@ const interval = 30_000;
 
 /** Send local edits immediately. A watch stream speeds up incoming edits.
  * Stop cancels this connection and leaves the local editor open. */
-export function follow<E extends PeerError = never>(
+export function follow<X extends Exchange>(
 	local: Local,
-	actions: { sync: Exchange<E>; watch?: Watch },
-	onSync?: (result: Result<void, SyncError | E>) => void,
+	actions: { sync: X; watch?: Watch },
+	onSync?: (result: Result<void, Failure<X>>) => void,
+): () => void;
+export function follow(
+	local: Local,
+	actions: { sync: Exchange; watch?: Watch },
+	onSync?: (result: Result<void, PeerError>) => void,
 ) {
 	const doc = localDoc(local);
 	const lifetime = new AbortController();

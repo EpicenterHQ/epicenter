@@ -32,10 +32,17 @@ export async function phrasebook() {
 		return key;
 	}
 	if (error) return error.message;
-	const custom = await sync(words, async () => ({
-		data: null,
-		error: { name: 'Paused' as const, message: 'Wait', retryAfter: 10 },
-	}));
+	const custom = await sync(words, async ({ update }) =>
+		update
+			? {
+					data: null,
+					error: { name: 'Busy' as const, message: 'Retry', key: 'one' },
+				}
+			: {
+					data: null,
+					error: { name: 'Paused' as const, message: 'Wait', retryAfter: 10 },
+				},
+	);
 	if (custom.error?.name === 'Paused') return custom.error.retryAfter;
 	const incoming = await pull(words, library);
 	if (incoming.error) return incoming.error.name;
