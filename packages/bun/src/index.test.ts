@@ -34,9 +34,9 @@ test('one editor per file, exchange both ways, pull without sending and reopen a
 	const a = expectOk(first),
 		again = expectOk(second);
 	expect(a).not.toBe(again);
-	again.close();
+	expectOk(await again.close());
 	expect(a.name).toBe('a');
-	using b = expectOk(await home.local.document('b').open());
+	await using b = expectOk(await home.local.document('b').open());
 	expect(expectOk(await home.local.documents())).toEqual(['a', 'b']);
 	expectOk(await a.set('one', { fields: { done: false }, body: 'Local' }));
 	expectOk(await browserSync(a, b));
@@ -46,9 +46,9 @@ test('one editor per file, exchange both ways, pull without sending and reopen a
 	expect(a.get('one')?.body).toBe('Local');
 	expect(b.get('one')?.fields.done).toBe(true);
 	expect((await sync(a, b)).error).toBeNull();
-	a.close();
+	expectOk(await a.close());
 	expect((await a.delete('one')).error).not.toBeNull();
-	using reopened = expectOk(await home.local.document('a').open());
+	await using reopened = expectOk(await home.local.document('a').open());
 	expect(reopened.get('one')).toEqual({
 		fields: { done: true },
 		body: 'Remote',
@@ -123,8 +123,8 @@ test('connecting does no document I/O and a read grant cannot see or upload a sc
 	expect((await sync(draft, reader)).error?.name).toBe('AccessDenied');
 	expect((await pull(draft, reader)).error?.name).toBe('AccessDenied');
 	expect(calls).toEqual(['collections', 'pull']);
-	draft.close();
-	using reopened = expectOk(await home.local.document('tasks').open());
+	expectOk(await draft.close());
+	await using reopened = expectOk(await home.local.document('tasks').open());
 	expect(reopened.get('one')?.body).toBe('unsent');
 	expect((await sync(reopened, account)).error).toBeNull();
 	using current = expectOk(await reader.snapshot('tasks'));
@@ -181,17 +181,19 @@ test('sync without an app handle releases both SQLite writers and keeps a live b
 		target = home.local.document('target');
 	expect(expectOk(await home.local.documents())).toEqual([]);
 	{
-		using first = expectOk(await source.open());
+		await using first = expectOk(await source.open());
 		expectOk(first.set('entry', { fields: {}, body: 'Before' }));
 	}
 	expectOk(await sync(source, target));
 	const independent = localFor(home.dir);
 	{
-		using targetCopy = expectOk(await independent.document('target').open());
+		await using targetCopy = expectOk(
+			await independent.document('target').open(),
+		);
 		expect(targetCopy.get('entry')?.body).toBe('Before');
 		expectOk(targetCopy.set('entry', { body: 'After' }));
 	}
-	using live = expectOk(await source.open());
+	await using live = expectOk(await source.open());
 	expectOk(await pull(source, target));
 	expect(live.get('entry')?.body).toBe('After');
 	expectOk(live.set('entry', { body: 'Still writable' }));
@@ -200,7 +202,7 @@ test('sync without an app handle releases both SQLite writers and keeps a live b
 test('a rejected SQLite append leaves text recoverable and blocks exchange', async () => {
 	using home = temporary();
 	const source = home.local.document('broken');
-	expectOk(await source.open()).close();
+	expectOk(await expectOk(await source.open()).close());
 	const db = new Database(
 		join(home.dir, '.epicenter/documents/local/broken.sqlite'),
 	);
@@ -212,7 +214,7 @@ test('a rejected SQLite append leaves text recoverable and blocks exchange', asy
 	} finally {
 		db.close();
 	}
-	using live = expectOk(await source.open());
+	const live = expectOk(await source.open());
 	const states: string[] = [];
 	live.onSaveStateChange((state) => states.push(state.status));
 	expect(live.set('entry', { fields: {}, body: 'Keep me' }).error?.name).toBe(
@@ -224,4 +226,5 @@ test('a rejected SQLite append leaves text recoverable and blocks exchange', asy
 	expect((await sync(source, home.local.document('dest'))).error?.name).toBe(
 		'StorageFailed',
 	);
+	expect((await live.close()).error?.name).toBe('StorageFailed');
 });

@@ -9,7 +9,7 @@ import { local } from '@epicenter/bun'
 
 const tasksResult = await local.document('tasks').open()
 if (tasksResult.error) throw Error(tasksResult.error.message)
-using tasks = tasksResult.data
+await using tasks = tasksResult.data
 const created = tasks.set(crypto.randomUUID(), { fields: { done: false }, body: 'Buy milk' })
 if (created.error) throw Error(created.error.message)
 console.log(tasks.entries())
@@ -19,7 +19,8 @@ console.log(tasks.entries())
 `sync` or `pull` without keeping a handle open. Each `open()` acquires its own
 disposable handle. Handles share one SQLite writer until the last close.
 `set` and `delete` return synchronous Results. SQLite appends synchronously.
-Check `await tasks.whenSaved()` for a portable local save confirmation.
+Scope exit awaits cleanup and throws on failure. Long-lived owners can instead
+check `const { error } = await tasks.close()`. Check `await tasks.whenSaved()` for a portable local save confirmation.
 
 A handle opens a private document in `.epicenter/documents/local/` under the
 working directory at import time. `local.sqlite('index')` opens a separate SQL
@@ -51,7 +52,7 @@ console.log(view.entries())
 if (cloud.access === 'edit') {
   const tasksResult = await local.document('tasks').open()
   if (tasksResult.error) throw Error(tasksResult.error.message)
-  using tasks = tasksResult.data
+  await using tasks = tasksResult.data
   const incoming = await pull(tasks, cloud)
   if (incoming.error) throw Error(incoming.error.message)
   const created = tasks.set(crypto.randomUUID(), { fields: { done: false }, body: 'Buy milk' })
@@ -72,7 +73,7 @@ if (cloud.access === 'edit') {
   specific destination. Check both Results before reporting success.
 - Upgrading to 0.4 keeps existing SQLite files. Check the Result from
   opening a document, connecting, taking a snapshot or exporting Markdown.
-  Use `using` on the successful document or snapshot in `data`.
+  Use `await using` for writable documents and `using` for read-only snapshots.
   If upgrading from 0.2, remove the confirmation handler. Old approval
   metadata is ignored.
 - Share the same open editor until its owner disposes it. Another process

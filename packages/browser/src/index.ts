@@ -26,4 +26,10 @@ export function connect(issuer?: string) {
 }
 
 export type Account = UnwrapOk<Awaited<ReturnType<typeof connect>>>;
-export type { OpenError, DeleteError, SetError } from './errors.js';
+export type {
+	OpenError,
+	DeleteError,
+	SetError,
+	StorageError,
+	ExchangeError,
+} from './errors.js';

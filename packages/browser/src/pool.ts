@@ -7,7 +7,7 @@ import { documentErrors, type OpenError } from './errors.js';
 export const validName = (name: unknown): name is string =>
 	typeof name === 'string' && /^[a-z][a-z0-9-]{0,62}$/.test(name);
 
-type Backing = Store & { close(): void };
+type Backing = Store & { close(): void | Promise<void> };
 
 /** One store per name. Count reservations before awaiting so another caller
  * cannot close the last handle while this acquisition is still pending. */
@@ -39,14 +39,14 @@ export function documentPool(
 				documentHandle(name, store, () => {
 					if (--slot.owners === 0 && records.get(name) === slot) {
 						records.delete(name);
-						store.close();
+						return store.close();
 					}
 				}),
 			);
 		} catch (cause) {
 			if (records.get(name) === slot) records.delete(name);
 			return busy?.(cause)
-				? documentErrors.StorageBusy(messageOf(cause))
+				? documentErrors.DocumentBusy(name)
 				: documentErrors.OpenFailed(messageOf(cause));
 		}
 	}
@@ -57,7 +57,7 @@ export function documentPool(
 		async remove(name: string) {
 			const entry = records.get(name);
 			records.delete(name);
-			if (entry) (await entry.opening).close();
+			if (entry) await (await entry.opening).close();
 		},
 	};
 }

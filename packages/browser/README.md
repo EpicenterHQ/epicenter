@@ -23,12 +23,11 @@ Local lookups, live nodes, subscriptions and Markdown conversion stay direct.
 import { local } from '@epicenter/browser'
 
 async function finish(key: string) {
-  const opened = await local.document('tasks').open()
-  if (opened.error) return opened
-  using tasks = opened.data
-  const changed = tasks.set(key, { fields: { done: true } })
-  if (changed.error) return changed
-  return await tasks.whenSaved()
+  const { data: handle, error: openError } = await local.document('tasks').open()
+  if (openError) throw Error(openError.message)
+  await using tasks = handle
+  const { error } = tasks.set(key, { fields: { done: true } })
+  if (error) throw Error(error.message)
 }
 ```
 
@@ -44,7 +43,13 @@ and exchange. A reference does not retain the store. A failed open returns an
 error before contacting the peer.
 
 `await reference.open()` returns a Result containing a `DocumentHandle`.
-Use `using` for a scoped owner or call `close()` on unmount. Check the
+Use `await using` for a script. Scope exit waits for local writes and throws
+on failure. For a long-lived UI, check `const { error } = await handle.close()`
+when releasing the handle. Both paths revoke access immediately and share one
+cleanup promise. Browser shutdown may interrupt asynchronous work.
+Another tab holding this name returns `DocumentBusy` on open or exchange.
+Close that tab and retry. Browser ownership requires Web Locks.
+Check the
 synchronous Result of `set` and `delete` for rejected edits. Saving starts
 automatically. Check `await handle.whenSaved()` before promising a local
 save or releasing a handle when confirmation matters. It waits through edits
@@ -124,7 +129,7 @@ import { local, type Markdown } from '@epicenter/browser'
 
 const tasksResult = await local.document('tasks').open()
 if (tasksResult.error) throw Error(tasksResult.error.message)
-using tasks = tasksResult.data
+await using tasks = tasksResult.data
 const key = crypto.randomUUID()
 const task = {
   fields: { title: 'Groceries', done: false },
@@ -268,8 +273,8 @@ available to anyone using this browser profile. Use separate profiles for
 different people. Clearing site data or browser eviction can erase a copy.
 
 Offer export and ask separately before `await local.removeDocument('tasks')`.
-This closes the document across tabs and removes its local history, including
-unsent edits. Check the Result. On `RemovalPending`, close other tabs before
+This closes handles here and removes local history, including
+unsent edits. Another tab holding the lock prevents removal. Check the Result. On `RemovalPending`, close other tabs before
 reopening the document. Other storage
 and Cloud data remain intact. Use `tasks.delete(key)` to delete a single record
 and sync that deletion.

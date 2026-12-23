@@ -1,4 +1,4 @@
-import { defineErrors } from 'wellcrafted/error';
+import { defineErrors, type InferErrors } from 'wellcrafted/error';
 import { Ok } from 'wellcrafted/result';
 
 import { documentTooLarge } from './limits.js';
@@ -7,11 +7,10 @@ import type { Change } from './sync.js';
 export type CloudRecord = { key: string; source: string };
 type Options = { signal?: AbortSignal };
 
-export const errors = defineErrors({
+const exchangeErrors = defineErrors({
 	AccessDenied: (
 		message: string = 'Check your account and reconnect before continuing.',
 	) => ({ message }),
-	MissingRecord: () => ({ message: 'This record is no longer available.' }),
 	Refused: (status: number | string) =>
 		typeof status === 'string'
 			? { message: status }
@@ -39,17 +38,24 @@ export const errors = defineErrors({
 	Aborted: () => ({
 		message: 'Exchange stopped. Check the connection before retrying.',
 	}),
-	Conflict: (current: string | null) => ({
-		message: 'The record changed. Reconcile before saving.',
-		current,
-	}),
 	ReadFailed: (message: string = 'Could not read this Home. Try again.') => ({
 		message,
 	}),
-	Unconfirmed: () => ({
-		message: 'The change may have reached Home. Refresh before trying again.',
-	}),
 });
+export type TransportError = InferErrors<typeof exchangeErrors>;
+export const errors = {
+	...exchangeErrors,
+	...defineErrors({
+		MissingRecord: () => ({ message: 'This record is no longer available.' }),
+		Conflict: (current: string | null) => ({
+			message: 'The record changed. Reconcile before saving.',
+			current,
+		}),
+		Unconfirmed: () => ({
+			message: 'The change may have reached Home. Refresh before trying again.',
+		}),
+	}),
+};
 
 const hasKey = (value: unknown): value is { key: string } =>
 	!!value &&

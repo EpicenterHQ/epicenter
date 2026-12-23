@@ -39,18 +39,19 @@ for (const engine of [chromium, webkit]) {
 					if (handle.set('a', { fields: {}, body: 'one' }).error)
 						throw Error('First edit');
 					const throughFirst = handle.whenSaved();
+					await Promise.resolve(); // Start the first snapshot before editing again.
 					if (handle.set('a', { body: 'two' }).error)
 						throw Error('Second edit');
 					if ((await throughFirst).error) throw Error('First save');
 					const during = handle.saveState.status;
 					if ((await handle.whenSaved()).error) throw Error('Second save');
-					handle.close();
+					if ((await handle.close()).error) throw Error('Close failed');
 					if ((await sync(source, target)).error) throw Error('Cold exchange');
 					const other = (await target.open()).data;
 					const copied = other.get('a').body;
 					if (other.delete('a').error || (await other.whenSaved()).error)
 						throw Error('Remove');
-					other.close();
+					if ((await other.close()).error) throw Error('Close failed');
 					if ((await pull(source, target)).error) throw Error('Cold deletion');
 					const reopened = (await source.open()).data;
 					const deleted = reopened.get('a') === undefined;
@@ -62,6 +63,7 @@ for (const engine of [chromium, webkit]) {
 						return request;
 					};
 					reopened.set('b', { fields: {}, body: 'recover me' });
+					await Promise.resolve();
 					reopened.set('c', { fields: {}, body: 'independent' });
 					const result = await reopened.whenSaved();
 					return {
@@ -85,6 +87,24 @@ for (const engine of [chromium, webkit]) {
 					body: 'recover me',
 					blocked: 'StorageFailed',
 				});
+				expect(
+					await page.evaluate(async () => {
+						const url = '/client.js';
+						const { local } = await import(url);
+						const ref = local.document('source');
+						const { data: another } = await ref.open();
+						return (await another.close()).error?.name;
+					}),
+				).toBe('StorageFailed');
+				await page.reload();
+				expect(
+					await page.evaluate(async () => {
+						const url = '/client.js';
+						const { local } = await import(url);
+						const handle = (await local.document('source').open()).data;
+						return handle.entries();
+					}),
+				).toEqual([]);
 				const run = (write: boolean) =>
 					page.evaluate(async (write) => {
 						const url = '/client.js';

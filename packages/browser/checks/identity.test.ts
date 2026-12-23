@@ -95,9 +95,24 @@ for (const engine of [chromium, webkit]) {
 						stale: (await local.document('tasks').open()).data,
 					});
 				});
-				await page.evaluate(async () => {
-					const url = '/client.js';
-					await import(url);
+				expect(
+					await page.evaluate(async () => {
+						const url = '/client.js';
+						const { local, pull } = await import(url);
+						const ref = local.document('tasks');
+						return [
+							(await ref.open()).error?.name,
+							(
+								await pull(ref, () => {
+									throw Error('unexpected exchange');
+								})
+							).error?.name,
+							(await local.removeDocument('tasks')).error?.name,
+						];
+					}),
+				).toEqual(['DocumentBusy', 'DocumentBusy', 'DocumentBusy']);
+				await other.evaluate(async () => {
+					if ((await window.stale.close()).error) throw Error('Close failed');
 				});
 				await context.setOffline(true);
 				await page.evaluate(async () => {
@@ -106,6 +121,7 @@ for (const engine of [chromium, webkit]) {
 					const tasks = (await local.document('tasks').open()).data;
 					if ((await tasks.set('one', { fields: {}, body: 'offline' })).error)
 						throw Error('Save failed');
+					if ((await tasks.close()).error) throw Error('Close failed');
 					await new Promise<void>((resolve, reject) => {
 						const db = indexedDB.open('unrelated');
 						db.onsuccess = () => {
@@ -120,13 +136,13 @@ for (const engine of [chromium, webkit]) {
 					tab.evaluate(async (issuer) => {
 						const url = '/client.js';
 						const { local, connect } = await import(url);
-						const tasks = (await local.document('tasks').open()).data;
+						const { data: tasks, error } = await local.document('tasks').open();
+						if (error && error.name !== 'DocumentBusy')
+							throw Error(error.message);
 						const account = (await connect(issuer)).data;
 						Object.assign(window, { account, tasks });
 						return account.id;
 					}, issuer);
-				// The second tab opened before the edit. Its in-memory copy is still empty.
-				await ask(other);
 				await ask(page);
 				expect(requests).toEqual([]);
 				expect(
@@ -142,8 +158,11 @@ for (const engine of [chromium, webkit]) {
 							(await sync(tasks, account)).error?.name === 'Aborted';
 						if ((await tasks.set('one', { body: 'after disconnect' })).error)
 							throw Error('Save failed');
+						const sibling = (await local.document('tasks').open()).data;
+						if ((await tasks.close()).error || (await sibling.close()).error)
+							throw Error('Close failed');
 						return [
-							tasks !== (await local.document('tasks').open()).data,
+							tasks !== sibling,
 							(await local.documents()).data,
 							names,
 							stopped,
@@ -152,15 +171,18 @@ for (const engine of [chromium, webkit]) {
 					}),
 				).toEqual([true, ['tasks'], ['tasks'], true, 2]);
 				expect(requests).toEqual(['tasks:pull', 'tasks:push']);
+				await ask(other);
 				expect(
 					await other.evaluate(async () => {
 						const url = '/client.js';
 						const { pull } = await import(url);
-						const { error } = await pull(window.stale, window.account);
+						const { error } = await pull(window.tasks, window.account);
 						if (error) throw Error(error.message);
-						return window.stale.get('one')?.body;
+						const body = window.tasks.get('one')?.body;
+						if ((await window.tasks.close()).error) throw Error('Close failed');
+						return body;
 					}),
-				).toBe('offline');
+				).toBe('after disconnect');
 				await page.reload();
 				await page.evaluate(async () => {
 					const url = '/client.js';

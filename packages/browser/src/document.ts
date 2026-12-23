@@ -1,7 +1,7 @@
 import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
 import { simpleDiffString } from 'lib0/diff';
-import { Err, Ok, type Result } from 'wellcrafted/result';
+import { Err, Ok, type Result, unwrap } from 'wellcrafted/result';
 
 import { isMarkdown, type Markdown } from '../../core/src/markdown-api.js';
 import { type DeleteError, documentErrors, type SetError } from './errors.js';
@@ -77,7 +77,10 @@ export function localDoc(handle: object) {
 
 // Host bindings still use writes that wait for persistence.
 export function documentValues(name: string, store: Store) {
-	const values = documentHandle(name, store, () => {});
+	const controller = new AbortController();
+	store.doc.on('destroy', () => controller.abort());
+	const values = editor(name, store, controller.signal);
+	locals.set(values, { store, lifetime: controller.signal });
 	const { set, delete: remove } = values;
 	const target: Omit<typeof values, 'set' | 'delete'> = values;
 	return Object.assign(target, {
@@ -98,19 +101,35 @@ export function documentValues(name: string, store: Store) {
 export function documentHandle(
 	name: string,
 	store: Store,
-	release: () => void,
+	release: () => void | Promise<void>,
 ) {
 	const controller = new AbortController();
 	const { signal } = controller;
-	function close() {
-		if (signal.aborted) return;
+	const values = editor(name, store, signal);
+	let closing: ReturnType<typeof values.whenSaved> | undefined;
+	function close(): ReturnType<typeof values.whenSaved> {
+		if (closing) return closing;
+		// Capture the last write before revoking this lease. Keep the backing
+		// store alive until that write settles, even if it failed.
+		closing = values.whenSaved().then(async (result) => {
+			try {
+				await release();
+			} catch {
+				return documentErrors.StorageFailed();
+			}
+			return result;
+		});
 		store.doc.off('destroy', close);
 		controller.abort();
-		release();
+		return closing;
 	}
 	store.doc.on('destroy', close);
-	const values = editor(name, store, signal);
-	const handle = Object.assign(values, { close, [Symbol.dispose]: close });
+	const handle = Object.assign(values, {
+		close,
+		async [Symbol.asyncDispose]() {
+			unwrap(await close());
+		},
+	});
 	locals.set(handle, { store, lifetime: signal });
 	return handle;
 }
@@ -154,7 +173,7 @@ function editor(name: string, store: Store, signal: AbortSignal) {
 		} catch {
 			return documentErrors.StorageFailed();
 		}
-		return failed() ? documentErrors.StorageFailed() : Ok(undefined);
+		return store.storageFailed ? documentErrors.StorageFailed() : Ok(undefined);
 	}
 	return {
 		get name() {
@@ -178,7 +197,9 @@ function editor(name: string, store: Store, signal: AbortSignal) {
 		},
 		onSaveStateChange(listener: (state: SaveState) => void) {
 			active();
-			return listen(store.onSaveStateChange?.(listener) ?? (() => {}));
+			return listen(
+				store.onSaveStateChange?.((state) => listener(state)) ?? (() => {}),
+			);
 		},
 		get storageFailed() {
 			return failed();

@@ -1,6 +1,6 @@
 /**
- * The document in this browser: one IndexedDB store of Yjs updates. Loading
- * merges them into one, and every change after is added as it happens.
+ * One IndexedDB store of Yjs updates. A named document replaces its snapshot
+ * under a Web Lock. Host bindings append updates until the next open.
  */
 
 import * as Y from '@y/y';
@@ -8,15 +8,21 @@ import { Ok } from 'wellcrafted/result';
 
 import { documentErrors } from './errors.js';
 import type { SaveState } from './local.js';
+import { entries } from './shape.js';
 
 /** Use the exact database name chosen by the host. Never fall back to RAM. */
-export async function browserStore(name: string, onFailure?: () => void) {
+export async function browserStore(
+	name: string,
+	onFailure?: () => void,
+	exclusive = false,
+) {
 	const doc = new Y.Doc();
 	const open = indexedDB.open(name, 1);
 	open.onupgradeneeded = () => {
 		open.result.createObjectStore('updates', { autoIncrement: true });
 	};
 	const db = await read(open);
+	let lastKey: IDBValidKey | undefined;
 	let closed = false;
 	function close() {
 		if (closed) return;
@@ -33,9 +39,11 @@ export async function browserStore(name: string, onFailure?: () => void) {
 			// Zero rows means this device has never had history, including deletions.
 			if (!rows.length) return;
 			for (const update of rows) Y.applyUpdateV2(doc, update);
+			// Refuse incomplete histories before replacing any saved bytes.
+			if (exclusive) entries(doc);
 			const compacted = Y.encodeStateAsUpdateV2(doc);
 			updates.clear();
-			updates.add(compacted);
+			lastKey = await read(updates.add(compacted));
 		});
 
 		if (closed) throw Error('Document closed while opening.');
@@ -59,24 +67,48 @@ export async function browserStore(name: string, onFailure?: () => void) {
 			}
 		}
 	}
-	async function appendUpdate(update: Uint8Array) {
-		await commit(db.transaction('updates', 'readwrite'), (tx) => {
-			tx.objectStore('updates').add(update);
-		});
-	}
-	doc.on('updateV2', (update: Uint8Array) => {
-		const writing = appendUpdate(update).then(
-			() => {
-				if (pending === writing) change({ status: 'saved' });
-			},
-			() => {
-				change({
-					status: 'failed',
-					error: documentErrors.StorageFailed().error,
-				});
-				onFailure?.();
+	// New named documents have a single writer. Keep the original object
+	// store readable by older SDKs and refuse to overwrite a legacy writer.
+	async function write(bytes: Uint8Array) {
+		lastKey = await commit(
+			db.transaction('updates', 'readwrite'),
+			async (tx) => {
+				const updates = tx.objectStore('updates');
+				if (exclusive) {
+					const latest = await read(updates.openKeyCursor(null, 'prev'));
+					if (latest?.key !== lastKey)
+						throw Error('Another writer changed this document.');
+					updates.clear();
+				}
+				return read(updates.add(bytes));
 			},
 		);
+	}
+	let queued = false;
+	doc.on('updateV2', (update: Uint8Array) => {
+		if (state.status === 'failed' || closed || (exclusive && queued)) return;
+		// At most one outstanding snapshot and one scheduled capture. Edits up
+		// to the start of that capture share its promise. Host bindings without
+		// an exclusive lock still append each delta, strictly in order.
+		queued = true;
+		const writing = pending
+			.then(async () => {
+				queued = false;
+				if (state.status === 'failed') return;
+				await write(exclusive ? Y.encodeStateAsUpdateV2(doc) : update);
+			})
+			.then(
+				() => {
+					if (pending === writing) change({ status: 'saved' });
+				},
+				() => {
+					change({
+						status: 'failed',
+						error: documentErrors.StorageFailed().error,
+					});
+					onFailure?.();
+				},
+			);
 		pending = writing;
 		change({ status: 'saving' });
 	});

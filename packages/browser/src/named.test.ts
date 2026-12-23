@@ -5,6 +5,7 @@ import { expectOk } from 'wellcrafted/testing';
 
 import { handles } from './cloud-client';
 import { local, pull, sync } from './index';
+import { documentPool } from './pool';
 
 const value = { fields: {}, body: 'Before connecting' };
 
@@ -171,7 +172,7 @@ test('references exchange with no app handles, share live changes and release in
 		there = local.document('cold-right');
 	expect(expectOk(await local.documents())).not.toContain(here.name);
 	{
-		using first = expectOk(await here.open());
+		await using first = expectOk(await here.open());
 		expectOk(first.set('a', value));
 		expectOk(await first.whenSaved());
 	}
@@ -182,19 +183,19 @@ test('references exchange with no app handles, share live changes and release in
 	const another = expectOk(await here.open());
 	let calls = 0;
 	left.subscribe(() => calls++);
-	left.close();
-	left.close();
+	expectOk(await left.close());
+	expectOk(await left.close());
 	expect(left.set('bad', value).error?.name).toBe('StorageFailed');
 	expectOk(another.set('a', { body: 'Changed' }));
 	expect(calls).toBe(0);
 	expectOk(await sync(here, there));
 	expect(right.get('a')?.body).toBe('Changed');
 	expectOk(right.delete('a'));
-	right.close();
+	expectOk(await right.close());
 	expectOk(await pull(here, there));
 	expect(another.get('a')).toBeUndefined();
-	another.close();
-	using reopened = expectOk(await here.open());
+	expectOk(await another.close());
+	await using reopened = expectOk(await here.open());
 	expect(reopened.entries()).toEqual([]);
 });
 
@@ -206,4 +207,58 @@ test('invalid references fail before contacting a peer', async () => {
 	});
 	expect(answer.error?.name).toBe('InvalidDocumentName');
 	expect(called).toBe(false);
+});
+
+test('close revokes one owner immediately and drains once before releasing the last', async () => {
+	const save = Promise.withResolvers<void>();
+	let released = 0;
+	const ref = documentPool(async () => ({
+		doc: new Y.Doc(),
+		storageFailed: false,
+		committed: () => save.promise,
+		close() {
+			released++;
+		},
+	})).document('testing');
+	const a = expectOk(await ref.open());
+	const b = expectOk(await ref.open());
+	let updates = 0;
+	const notify = () => {
+		updates++;
+	};
+	a.subscribe(notify);
+	b.subscribe(notify);
+	const closing = a.close();
+	expect(a.close()).toBe(closing);
+	expect(() => a.entries()).toThrow();
+	expectOk(b.set('one', value));
+	expect(updates).toBe(1);
+	const last = b.close();
+	await Promise.resolve();
+	expect(released).toBe(0);
+	save.resolve();
+	expectOk(await closing);
+	expectOk(await last);
+	expect(released).toBe(1);
+});
+
+test('await using reports failed persistence after releasing the store', async () => {
+	let released = false;
+	const ref = documentPool(async () => ({
+		doc: new Y.Doc(),
+		storageFailed: false,
+		async committed() {
+			throw Error('aborted');
+		},
+		close() {
+			released = true;
+		},
+	})).document('testing');
+	async function script() {
+		await using handle = expectOk(await ref.open());
+		expectOk(handle.set('one', value));
+	}
+	const failure = await script().catch((error) => error);
+	expect(failure?.name).toBe('StorageFailed');
+	expect(released).toBe(true);
 });

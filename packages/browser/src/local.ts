@@ -2,7 +2,7 @@ import * as Y from '@y/y';
 import { messageOf } from 'wellcrafted/error';
 import { Ok, type UnwrapOk } from 'wellcrafted/result';
 
-import { documentErrors } from './errors.js';
+import { documentErrors, type StorageError } from './errors.js';
 import { documentPool, validName } from './pool.js';
 import { browserStore, removeStore } from './storage.js';
 
@@ -15,22 +15,74 @@ export function checkName(name: string) {
 const browser =
 	typeof window !== 'undefined' || 'WorkerGlobalScope' in globalThis;
 const memory = new Map<string, Uint8Array>();
-const pool = documentPool(async (name) => {
-	if (browser) return browserStore(prefix + name);
-	const prior = memory.get(name);
-	const doc = prior ? Y.createDocFromUpdateV2(prior) : new Y.Doc();
-	memory.set(name, Y.encodeStateAsUpdateV2(doc));
-	return {
-		doc,
-		get storageFailed() {
-			return doc.isDestroyed;
+// The lock follows the store, not a particular handle. This also covers
+// temporary acquisitions during sync. No database is opened on contention.
+const busy = Symbol('busy');
+async function acquire(name: string) {
+	if (!navigator.locks)
+		throw Error('Document ownership requires Web Locks in a secure context.');
+	const ready = Promise.withResolvers<void>();
+	const held = Promise.withResolvers<void>();
+	const released = navigator.locks.request(
+		name,
+		{ ifAvailable: true },
+		(lock) => {
+			if (!lock) {
+				ready.reject(busy);
+				return;
+			}
+			ready.resolve();
+			return held.promise;
 		},
-		close() {
-			memory.set(name, Y.encodeStateAsUpdateV2(doc));
-			doc.destroy();
-		},
+	);
+	void released.catch(ready.reject);
+	await ready.promise;
+	return async () => {
+		held.resolve();
+		await released;
 	};
-});
+}
+async function openBrowser(name: string) {
+	const release = await acquire(name);
+	try {
+		const store = await browserStore(name, undefined, true);
+		store.doc.on('destroy', () => {
+			void release();
+		});
+		const close = store.close;
+		return Object.assign(store, {
+			async close() {
+				try {
+					close();
+				} finally {
+					await release();
+				}
+			},
+		});
+	} catch (error) {
+		await release();
+		throw error;
+	}
+}
+const pool = documentPool(
+	async (name) => {
+		if (browser) return openBrowser(prefix + name);
+		const prior = memory.get(name);
+		const doc = prior ? Y.createDocFromUpdateV2(prior) : new Y.Doc();
+		memory.set(name, Y.encodeStateAsUpdateV2(doc));
+		return {
+			doc,
+			get storageFailed() {
+				return doc.isDestroyed;
+			},
+			close() {
+				memory.set(name, Y.encodeStateAsUpdateV2(doc));
+				doc.destroy();
+			},
+		};
+	},
+	(cause) => cause === busy,
+);
 /** Inventory only. Even an unused, empty database can be present. */
 async function documents() {
 	if (!browser) return Ok([...memory.keys()].sort());
@@ -59,8 +111,15 @@ async function removeDocument(name: string) {
 	try {
 		await pool.remove(name);
 		memory.delete(name);
-		return browser ? await removeStore(prefix + name) : Ok(undefined);
+		if (!browser) return Ok(undefined);
+		const release = await acquire(prefix + name);
+		try {
+			return await removeStore(prefix + name);
+		} finally {
+			await release();
+		}
 	} catch (cause) {
+		if (cause === busy) return documentErrors.DocumentBusy(name);
 		return documentErrors.RemovalFailed(messageOf(cause));
 	}
 }
@@ -76,5 +135,5 @@ export type SaveState =
 	| { status: 'saving' }
 	| {
 			status: 'failed';
-			error: ReturnType<typeof documentErrors.StorageFailed>['error'];
+			error: StorageError;
 	  };

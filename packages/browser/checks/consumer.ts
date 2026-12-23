@@ -23,7 +23,11 @@ export async function phrasebook() {
 	const library = checked(await connect());
 	const reference = local.document('words');
 	unwrap(await sync(reference, library));
-	using words = unwrap(await reference.open());
+	const { data: handle, error: openError } = await reference.open();
+	if (openError) return openError.message;
+	await using words = handle;
+	// @ts-expect-error A synchronous scope cannot wait for persistence.
+	using unsafe = handle;
 	unwrap(words.set('new', { fields: {}, body: 'First' }));
 	unwrap(await words.whenSaved());
 	words.onSaveStateChange((state) => {

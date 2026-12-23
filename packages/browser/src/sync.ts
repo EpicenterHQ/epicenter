@@ -1,14 +1,18 @@
 import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
-import type { InferErrors } from 'wellcrafted/error';
 import { Err, isErr, Ok, type Result } from 'wellcrafted/result';
 
 import { checkedUpdate, covers, localDoc, localStore } from './document.js';
-import { documentErrors, type OpenError } from './errors.js';
+import {
+	documentErrors,
+	type ExchangeError,
+	type OpenError,
+	type StorageError,
+} from './errors.js';
 import { documentLimit } from './limits.js';
 import type { DocumentHandle, DocumentReference } from './local.js';
 import { entries } from './shape.js';
-import { errors } from './transport.js';
+import { errors, type TransportError } from './transport.js';
 
 type Local = Pick<
 	DocumentHandle,
@@ -16,16 +20,7 @@ type Local = Pick<
 >;
 type Source = Local | DocumentReference;
 export type SyncError =
-	| OpenError
-	| InferErrors<
-			Pick<
-				typeof documentErrors,
-				'StorageFailed' | 'InvalidUpdate' | 'Unacknowledged'
-			>
-	  >
-	| InferErrors<
-			Omit<typeof errors, 'Conflict' | 'Unconfirmed' | 'MissingRecord'>
-	  >;
+	OpenError | StorageError | ExchangeError | TransportError;
 type PeerError = { name: string; message: string };
 type ExchangeInput = { stateVector: string; update?: string };
 export type Change = Required<ExchangeInput>;
@@ -150,6 +145,23 @@ async function reconcile<E extends PeerError = never>(
 	return turn(local, exchange, signal, since.data);
 }
 
+// Scoped SDK calls return save failures as Results, even during cleanup.
+async function withHandle(
+	reference: DocumentReference,
+	run: (handle: DocumentHandle) => Promise<Result<void, PeerError>>,
+): Promise<Result<void, PeerError>> {
+	const { data: handle, error } = await reference.open();
+	if (error) return Err(error);
+	let closed;
+	let result;
+	try {
+		result = await run(handle);
+	} finally {
+		closed = await handle.close();
+	}
+	return closed.error ? closed : result;
+}
+
 function exchangeOnce<P extends Peer>(
 	local: Source,
 	peer: P,
@@ -163,18 +175,14 @@ async function exchangeOnce(
 	push: boolean,
 ): Promise<Result<void, PeerError>> {
 	if (signal.aborted) return errors.Aborted();
-	if ('open' in local) {
-		const opened = await local.open();
-		if (opened.error) return opened;
-		using handle = opened.data;
-		return await exchangeOnce(handle, peer, signal, push);
-	}
-	if (typeof peer !== 'function' && 'open' in peer) {
-		const opened = await peer.open();
-		if (opened.error) return opened;
-		using handle = opened.data;
-		return await exchangeOnce(local, handle, signal, push);
-	}
+	if ('open' in local)
+		return withHandle(local, (handle) =>
+			exchangeOnce(handle, peer, signal, push),
+		);
+	if (typeof peer !== 'function' && 'open' in peer)
+		return withHandle(peer, (handle) =>
+			exchangeOnce(local, handle, signal, push),
+		);
 	try {
 		const { store, lifetime } = localStore(local);
 		if (lifetime.aborted) return errors.Aborted();
