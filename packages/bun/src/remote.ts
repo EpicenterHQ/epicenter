@@ -41,8 +41,8 @@ export async function connectWith(
 			const push = input.update !== undefined;
 			if (push && access !== 'edit') return errors.AccessDenied();
 			const { data, error } = await call(push ? 'sync' : 'pull', {
-				collection: name,
 				...input,
+				collection: name,
 			});
 			signal.throwIfAborted();
 			if (error?.name === 'DocumentTooLarge') return errors.DocumentTooLarge();

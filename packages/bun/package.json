@@ -28,7 +28,7 @@
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.build.json",
-		"prepack": "bun run build",
+		"prepack": "bun run --cwd ../core build && bun run --cwd ../browser build && bun run build",
 		"typecheck": "tsc -p tsconfig.json",
 		"test": "bun test src",
 		"release": "bun run ../../scripts/release-package.ts"
