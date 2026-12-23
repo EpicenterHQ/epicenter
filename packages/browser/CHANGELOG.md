@@ -1,6 +1,6 @@
 # @epicenter/browser
 
-## 0.8.0-rc.1
+## 0.8.0
 
 `cloud.document(name)` returns a reference synchronously. Open its existing
 device copy with `await local.document(remote)`. Replace editor methods with
@@ -8,10 +8,8 @@ device copy with `await local.document(remote)`. Replace editor methods with
 open editor and a custom exchange. Automatic following is internal to Studio.
 Deploy the incremental exchange endpoint before updating clients.
 
-## 0.7.4-rc.1
-
-Connected documents expose capacity on demand and support 512 KiB including
-history. Oversize syncs preserve local edits and report DocumentTooLarge.
+Cloud accepts up to 512 KiB per document including history. Oversize syncs
+preserve local edits and report DocumentTooLarge.
 
 ## 0.7.3
 
