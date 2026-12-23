@@ -44,7 +44,7 @@ export type ListSchedules = () => ScheduleListing[] | undefined;
  * line alone. Updates wait in order for a slow caller, and are dropped once it
  * is gone.
  */
-export function streamCall(
+function streamCall(
 	answering: (
 		onUpdate: (value: unknown) => void,
 		signal: AbortSignal,

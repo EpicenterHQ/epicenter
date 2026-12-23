@@ -57,7 +57,7 @@ Serve creates `.epicenter/` as mode `0700` with its own `.gitignore` before
 any app runs. Apps that keep live SQLite stores or outboxes there own
 their own paths; deleting `.epicenter/` removes them.
 
-## Command and serve
+## The command and serve
 
 ```txt
 epicenter                            every app and schedule in this home

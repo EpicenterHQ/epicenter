@@ -51,8 +51,8 @@ If you keep the project, commit `package.json`, `bun.lock`, `epicenter.ts`,
 
 ## Change it with a coding agent
 
-See [Write an app](../README.md#write-an-app) in `@epicenter/core` for fields,
-record handles, UIs, schedules, and verification.
+See [`@epicenter/core`](../README.md#a-home) for the runtime contract,
+schedules, HTTP routes and verification.
 
 ## A prompt to try
 

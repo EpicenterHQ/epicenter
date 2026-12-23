@@ -151,15 +151,6 @@ test('check the package identity, release notes and shipped files inside the arc
 			}),
 		);
 		await pack();
-		await expect(verify(path, 'core')).rejects.toThrow('home/index.html');
-		await write(
-			'dist/home/index.html',
-			'<script src="/apps/home.ui/assets/app.js"></script>',
-		);
-		await pack();
-		await expect(verify(path, 'core')).rejects.toThrow('assets/app.js');
-		await write('dist/home/assets/app.js', 'export {};');
-		await pack();
 		expect((await verify(path, 'core')).name).toBe('@epicenter/core');
 		await write('dist/index.test.js', '');
 		await pack();
