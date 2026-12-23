@@ -14,5 +14,5 @@
 		"emitDeclarationOnly": true,
 		"stripInternal": true
 	},
-	"include": ["src/index.ts", "src/worker.ts"]
+	"include": ["src/index.ts", "src/internal.ts", "src/worker.ts"]
 }

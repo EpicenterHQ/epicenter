@@ -5,12 +5,9 @@
 
 import * as Y from '@y/y';
 
-/** Keep `doc` in this browser's IndexedDB database `name`, one per app. */
-export async function keepInBrowser(
-	doc: Y.Doc,
-	name: string,
-	onFailure: () => void,
-) {
+/** Use the exact database name chosen by the host. Never fall back to RAM. */
+export async function browserStore(name: string, onFailure?: () => void) {
+	const doc = new Y.Doc();
 	const open = indexedDB.open(name, 1);
 	open.onupgradeneeded = () =>
 		open.result.createObjectStore('updates', { autoIncrement: true });
@@ -34,7 +31,7 @@ export async function keepInBrowser(
 			});
 		} catch {
 			failed = true;
-			onFailure();
+			onFailure?.();
 		}
 	}
 	doc.on('updateV2', (update: Uint8Array) => {
@@ -42,9 +39,15 @@ export async function keepInBrowser(
 	});
 	void navigator.storage?.persist?.().catch(() => {});
 	// Readwrite transactions on the same store commit in creation order.
-	return async () => {
-		await pending;
-		if (failed) throw Error('A local document change could not be saved.');
+	return {
+		doc,
+		get storageFailed() {
+			return failed;
+		},
+		async committed() {
+			await pending;
+			if (failed) throw Error('A local document change could not be saved.');
+		},
 	};
 }
 

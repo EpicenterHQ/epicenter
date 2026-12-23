@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 
 import * as Y from '@y/y';
 
-import { documentValues, openConnected } from './document';
+import { connectedValues, documentValues } from './document';
 import { local, type Markdown, stringify } from './index';
 
 test('a key identifies the record outside its Markdown, even with id and body fields', async () => {
@@ -61,12 +61,15 @@ test('invalid fields or filename aliases cannot partially mutate the document', 
 test('a checkbox and concurrent editor changes merge on the original node', async () => {
 	const host = new Y.Doc();
 	const open = () =>
-		openConnected('guest', async ({ update }) => {
-			if (update) Y.applyUpdateV2(host, Buffer.from(update, 'base64'));
-			return Buffer.from(Y.encodeStateAsUpdateV2(host)).toString('base64');
-		});
-	const a = await open();
-	const b = await open();
+		connectedValues(
+			{ doc: new Y.Doc(), storageFailed: false },
+			async ({ update }) => {
+				if (update) Y.applyUpdateV2(host, Buffer.from(update, 'base64'));
+				return Buffer.from(Y.encodeStateAsUpdateV2(host)).toString('base64');
+			},
+		);
+	const a = open();
+	const b = open();
 	await a.set('a', { fields: { done: false }, body: 'milk' });
 	await a.sync();
 	await b.refresh();
@@ -97,10 +100,13 @@ test('reject rich text and embedded strings before upload or merging into a good
 		else values.node('a')!.insert(0, ['abc']);
 		expect(() => values.entries()).toThrow('unformatted');
 		let calls = 0;
-		const client = await openConnected('test', async () => {
-			calls++;
-			return Buffer.from(Y.encodeStateAsUpdateV2(bad)).toString('base64');
-		});
+		const client = connectedValues(
+			{ doc: new Y.Doc(), storageFailed: false },
+			async () => {
+				calls++;
+				return Buffer.from(Y.encodeStateAsUpdateV2(bad)).toString('base64');
+			},
+		);
 		await expect(client.refresh()).rejects.toThrow('unformatted');
 		expect(client.entries()).toEqual([]);
 		await client.set('b', { fields: {}, body: '' });
@@ -128,9 +134,12 @@ test('a failed device commit is visible to the editor and prevents later writes'
 });
 
 test('batch insertion includes deleted history even when the destination looks empty', async () => {
-	const doc = await openConnected('empty-history', async () => {
-		throw Error('Unexpected network request');
-	});
+	const doc = connectedValues(
+		{ doc: new Y.Doc(), storageFailed: false },
+		async () => {
+			throw Error('Unexpected network request');
+		},
+	);
 	for (let n = 0; n < 80; n++)
 		await doc.set('old-' + n, { fields: {}, body: 'x' });
 	for (const [key] of doc.entries()) await doc.delete(key);
@@ -160,4 +169,19 @@ test('batch insertion includes deleted history even when the destination looks e
 		['a', small],
 		['b', small],
 	]);
+});
+
+test('a reply arriving after a failed local commit cannot enter the document', async () => {
+	const remote = new Y.Doc();
+	await documentValues({ doc: remote, storageFailed: false }).set('remote', {
+		fields: {},
+		body: 'Late reply',
+	});
+	const store = { doc: new Y.Doc(), storageFailed: false };
+	const handle = connectedValues(store, async () => {
+		store.storageFailed = true;
+		return Buffer.from(Y.encodeStateAsUpdateV2(remote)).toString('base64');
+	});
+	await expect(handle.refresh()).rejects.toThrow('Local save failed');
+	expect(handle.entries()).toEqual([]);
 });

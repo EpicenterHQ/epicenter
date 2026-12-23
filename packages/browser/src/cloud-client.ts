@@ -1,4 +1,7 @@
-import { openConnected, openLocal } from './document.js';
+import * as Y from '@y/y';
+
+import { connectedValues, documentValues } from './document.js';
+import { browserStore } from './storage.js';
 import {
 	type CloudError,
 	documents,
@@ -16,11 +19,30 @@ function checkName(name: string) {
 		throw Error('Invalid storage name.');
 }
 
+/** The live plain-text operations supported by a Markdown body. */
+type TextNode = {
+	readonly length: number;
+	insert(index: number, text: string): void;
+	delete(index: number, length?: number): void;
+};
+
+// The public editor binds plain text. Hosts also need the native node.
+type Editor<T> = Omit<T, 'node'> & { node(key: string): TextNode | undefined };
+
+// Headless clients may use memory. Pages and workers must persist or fail.
+function store(address: string) {
+	return typeof window !== 'undefined' || 'WorkerGlobalScope' in globalThis
+		? browserStore('epicenter:' + address)
+		: { doc: new Y.Doc(), storageFailed: false };
+}
+
 export const local = {
-	document: documents(async (name) => {
-		checkName(name);
-		return openLocal('/local/' + name);
-	}),
+	document: documents<Editor<ReturnType<typeof documentValues>>>(
+		async (name) => {
+			checkName(name);
+			return documentValues(await store('/local/' + name));
+		},
+	),
 };
 
 function failure(error: CloudError) {
@@ -32,16 +54,21 @@ export function handles(
 	send: (url: string, init: RequestInit) => Promise<Response>,
 ) {
 	const call = requests(path, send);
-	const document = documents(async (name) => {
-		checkName(name);
-		return openConnected(path + name, async (input, signal) => {
-			const { data, error } = await call(name, 'sync', input, isState, {
-				signal,
-			});
-			if (error) throw failure(error);
-			return data.state;
-		});
-	});
+	const document = documents<Editor<ReturnType<typeof connectedValues>>>(
+		async (name) => {
+			checkName(name);
+			return connectedValues(
+				await store(path + name),
+				async (input, signal) => {
+					const { data, error } = await call(name, 'sync', input, isState, {
+						signal,
+					});
+					if (error) throw failure(error);
+					return data.state;
+				},
+			);
+		},
+	);
 	function records(name: string) {
 		checkName(name);
 		return {

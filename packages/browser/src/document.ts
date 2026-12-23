@@ -8,9 +8,8 @@ import {
 	type Markdown,
 } from '../../core/src/markdown-api.js';
 import { entries, nameSlot, snapshot, validKey } from './shape.js';
-import { keepInBrowser } from './storage.js';
 
-function writeText(node: Y.Node, next: string) {
+export function writeText(node: Y.Node, next: string) {
 	const { index, remove, insert } = simpleDiffString(
 		node.toArray().join(''),
 		next,
@@ -20,41 +19,12 @@ function writeText(node: Y.Node, next: string) {
 	return true;
 }
 
-/** The live plain-text operations supported by a Markdown body. */
-type TextNode = {
-	readonly length: number;
-	insert(index: number, text: string): void;
-	delete(index: number, length?: number): void;
-};
-
 type Patch = { fields?: Record<string, JsonValue | undefined>; body?: string };
 type Store = {
 	doc: Y.Doc;
 	readonly storageFailed: boolean;
 	committed?: (() => Promise<void>) | undefined;
 };
-
-/** @internal */
-async function openStore(address: string) {
-	const doc = new Y.Doc();
-	let failed = false;
-	// Both pages and workers must fail opening if IndexedDB is unavailable.
-	// Only headless clients intentionally use an in-memory replica.
-	const browser =
-		typeof window !== 'undefined' || 'WorkerGlobalScope' in globalThis;
-	const committed = browser
-		? await keepInBrowser(doc, 'epicenter:' + address, () => {
-				failed = true;
-			})
-		: undefined;
-	return {
-		doc,
-		committed,
-		get storageFailed() {
-			return failed;
-		},
-	};
-}
 
 function setValue(doc: Y.Doc, key: string, patch: Patch, insert = false) {
 	const root = doc.get('records', 'records');
@@ -111,10 +81,7 @@ export function documentValues(store: Store) {
 		writable();
 	}
 	return {
-		/** Edit the live body by character. Await committed() to confirm local storage. */
-		node(key: string): TextNode | undefined {
-			return node(key);
-		},
+		node,
 		committed,
 		get storageFailed() {
 			return store.storageFailed;
@@ -144,18 +111,24 @@ export function documentValues(store: Store) {
 	};
 }
 
-export async function openLocal(address: string) {
-	return documentValues(await openStore(address));
-}
-
-export async function openConnected(
-	address: string,
-	send: (input: { update?: string }, signal?: AbortSignal) => Promise<string>,
+/** Stage a merge against the current replica, including edits made during a request.
+ * The caller applies the checked bytes synchronously before notifying observers. */
+export function checkedUpdate(
+	doc: Y.Doc,
+	state: string,
+	validate?: (rows: ReturnType<typeof entries>) => void,
 ) {
-	return connectedValues(await openStore(address), send);
+	const incoming = fromBase64(state);
+	if (!state || toBase64(incoming) !== state)
+		throw Error('Expected base64 Yjs data.');
+	const candidate = Y.createDocFromUpdateV2(Y.encodeStateAsUpdateV2(doc));
+	Y.applyUpdateV2(candidate, incoming);
+	const rows = entries(candidate);
+	validate?.(rows);
+	return incoming;
 }
 
-function connectedValues(
+export function connectedValues(
 	store: Store,
 	send: (input: { update?: string }, signal?: AbortSignal) => Promise<string>,
 ) {
@@ -168,12 +141,9 @@ function connectedValues(
 			push ? { update: toBase64(Y.encodeStateAsUpdateV2(doc)) } : {},
 			signal,
 		);
-		// A remote merge can introduce a collision with edits made while the request was in flight.
-		const incoming = fromBase64(state);
-		const candidate = Y.createDocFromUpdateV2(Y.encodeStateAsUpdateV2(doc));
-		Y.applyUpdateV2(candidate, incoming);
-		entries(candidate);
-		Y.applyUpdateV2(doc, incoming);
+		if (store.storageFailed)
+			throw Error('Local save failed. Copy your text before leaving.');
+		Y.applyUpdateV2(doc, checkedUpdate(doc, state));
 		await values.committed();
 	}
 	return Object.assign(values, {
