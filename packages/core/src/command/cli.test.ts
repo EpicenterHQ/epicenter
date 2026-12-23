@@ -32,7 +32,7 @@ async function fakeServe(
 	await mkdir(join(folder, '.epicenter'), { recursive: true });
 	const handle = (socket: import('node:net').Socket) => {
 		socket.on('error', () => undefined);
-		async function respond(data: Buffer) {
+		async function respond(data: string | Buffer) {
 			const reply = await answer(String(data).split('\r\n')[0] ?? '');
 			if (reply === 'silent') return;
 			if (reply === 'cut') return socket.destroy();
