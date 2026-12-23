@@ -6,7 +6,13 @@ import { join } from 'node:path';
 import { sync as browserSync } from '@epicenter/browser';
 import * as Y from '@y/y';
 
-import { ConfirmationRequired, pull, read, sync } from './index.js';
+import {
+	ConfirmationRequired,
+	DocumentError,
+	pull,
+	read,
+	sync,
+} from './index.js';
 import { connectWith, localFor } from './internal.js';
 
 function temporary() {
@@ -22,7 +28,9 @@ function temporary() {
 test('one editor per file, exchange both ways, pull without sending and reopen after disposal', async () => {
 	using home = temporary();
 	for (const name of ['', 'A', './tasks', '../tasks', 'a/b', 'a'.repeat(64)])
-		await expect(home.local.document(name)).rejects.toThrow();
+		await expect(home.local.document(name)).rejects.toBeInstanceOf(
+			DocumentError,
+		);
 	expect(await home.local.documents()).toEqual([]);
 	const [a, again] = await Promise.all([
 		home.local.document('a'),
@@ -30,6 +38,12 @@ test('one editor per file, exchange both ways, pull without sending and reopen a
 	]);
 	expect(a).toBe(again);
 	expect(a.name).toBe('a');
+	await expect(
+		a.set('../private', { fields: {}, body: '' }),
+	).rejects.toMatchObject({
+		detail: { name: 'InvalidRecordKey' },
+	});
+	expect(a.entries()).toEqual([]);
 	using b = await home.local.document('b');
 	expect(await home.local.documents()).toEqual(['a', 'b']);
 	await a.set('one', { fields: { done: false }, body: 'Local' });

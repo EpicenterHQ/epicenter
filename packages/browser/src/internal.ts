@@ -15,3 +15,5 @@ export { checkName, validName } from './local.js';
 export type { Approval, Store } from './document.js';
 export { accountPeer, type AccountPeer } from './account-sync.js';
 export { isInventory, documentNames } from './cloud-client.js';
+export { DocumentError, documentErrors, failure } from './errors.js';
+export { errors as cloudErrors, isChange } from './transport.js';

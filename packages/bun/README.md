@@ -15,6 +15,10 @@ A name opens a private document in `.epicenter/documents/local/` under the
 working directory at import time. `local.sqlite('index')` opens a separate SQL
 file in `.epicenter/apps/local/`. Close that connection with `db.close()`.
 
+Catch `DocumentError` from `@epicenter/bun` and check `error.detail.name` for
+document failures. For example, `StorageBusy` means another connection holds
+the file. See the [shared document API](../browser/README.md#a-collaborative-document).
+
 ## Work with an existing site
 
 Sign in with the [Core CLI](../core/README.md#cloud-grants-invite-only-pilot).

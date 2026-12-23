@@ -2,6 +2,7 @@
 import {
 	ConfirmationRequired,
 	connect,
+	DocumentError,
 	intelligence,
 	local,
 	pull,
@@ -39,6 +40,15 @@ export async function phrasebook() {
 	words.address;
 	const other = await local.document('other');
 	await words.set('water', { fields: { language: 'en' }, body: 'Water' });
+	try {
+		await words.set('water', { fields: { language: undefined } });
+	} catch (cause) {
+		if (!(cause instanceof DocumentError)) throw cause;
+		if (cause.detail.name === 'FilenameConflict')
+			cause.detail.key.toUpperCase();
+		// @ts-expect-error Storage failures have no record key.
+		if (cause.detail.name === 'StorageFailed') cause.detail.key;
+	}
 	words.node('water')?.insert(5, '!');
 	// @ts-expect-error Rich content cannot be serialized as Markdown text.
 	words.node('water')?.insert(0, ['embed']);
@@ -74,7 +84,10 @@ export async function phrasebook() {
 		...question,
 		schema: Type.Object({ written: Type.String() }),
 	});
-	if (!result.error) {
+	if (result.error) {
+		result.error.reason.toUpperCase();
+		result.error.name satisfies string;
+	} else {
 		result.data.written.toUpperCase();
 		// @ts-expect-error Only the checked fields are available.
 		result.data.meaning;

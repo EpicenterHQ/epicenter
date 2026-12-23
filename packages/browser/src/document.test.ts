@@ -3,7 +3,14 @@ import { expect, test } from 'bun:test';
 import * as Y from '@y/y';
 
 import { documentValues, insertBatch } from './document';
-import { local, type Markdown, pull, stringify, sync } from './index';
+import {
+	DocumentError,
+	local,
+	type Markdown,
+	pull,
+	stringify,
+	sync,
+} from './index';
 
 test('an editor binding can observe the original Yjs node until the record is replaced', async () => {
 	const notes = await local.document('binding');
@@ -70,7 +77,12 @@ test('invalid fields or filename aliases cannot partially mutate the document', 
 	const value = { fields: {}, body: 'old' };
 	await notes.set('É', value);
 	await expect(notes.set('e\u0301', value)).rejects.toThrow();
-	await expect(notes.set('../a', value)).rejects.toThrow();
+	await expect(notes.set('../a', value)).rejects.toBeInstanceOf(DocumentError);
+	await expect(notes.set('missing', { body: 'partial' })).rejects.toMatchObject(
+		{
+			detail: { name: 'IncompleteRecord', key: 'missing' },
+		},
+	);
 	await expect(
 		notes.set('É', { fields: { rating: NaN }, body: 'new' }),
 	).rejects.toThrow();
@@ -153,7 +165,9 @@ test('a failed device commit is visible to the editor and prevents later writes'
 	await expect(doc.set('id', { fields: {}, body: 'save me' })).rejects.toThrow(
 		'Local save failed',
 	);
-	await expect(doc.committed()).rejects.toThrow();
+	await expect(doc.committed()).rejects.toMatchObject({
+		detail: { name: 'StorageFailed' },
+	});
 	await expect(doc.delete('id')).rejects.toThrow();
 	expect(doc.get('id')?.body).toBe('save me');
 });

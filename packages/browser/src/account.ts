@@ -1,11 +1,8 @@
-import { Err, Ok } from 'wellcrafted/result';
+import { Ok } from 'wellcrafted/result';
 
-import {
-	type JsonModel,
-	modelMethods,
-	type Reply,
-	type TextModel,
-} from './model.js';
+import { failure } from './errors.js';
+import { modelErrors, modelMethods, type Reply } from './model.js';
+import { errors } from './transport.js';
 
 const cloud = 'https://auth.epicenter.so';
 type Access = 'data' | 'intelligence';
@@ -38,11 +35,11 @@ type Grant = {
 	data: boolean;
 	intelligence?: { provider: string; dailyLimit: number; audio: boolean };
 };
-export type Intelligence = TextModel &
-	JsonModel & {
-		dailyLimit: number;
-		transcribe?: (audio: ArrayBuffer, language?: string) => Reply<string>;
-	};
+export type Intelligence = ReturnType<typeof modelMethods> & {
+	provider: string;
+	dailyLimit: number;
+	transcribe?: (audio: ArrayBuffer, language?: string) => Reply<string>;
+};
 
 // Call from a user gesture. The opener and the consent page each verify
 // the other window. A credential never travels in a URL or browser storage.
@@ -55,7 +52,7 @@ function approve(origin: string, access: Access) {
 			'_blank',
 			'popup,width=480,height=680',
 		);
-		if (!popup) return reject(Error('Allow the sign-in window to connect.'));
+		if (!popup) return reject(failure(errors.PopupBlocked().error));
 		const finish = () => {
 			clearInterval(timer);
 			window.removeEventListener('message', receive);
@@ -63,7 +60,7 @@ function approve(origin: string, access: Access) {
 		const timer = setInterval(() => {
 			if (popup.closed) {
 				finish();
-				reject(Error('No new access granted.'));
+				reject(failure(errors.ApprovalCancelled().error));
 			}
 		}, 500);
 		function receive(event: MessageEvent) {
@@ -88,7 +85,13 @@ function approve(origin: string, access: Access) {
 						!Number.isFinite(intelligence.dailyLimit) ||
 						typeof intelligence.audio !== 'boolean'))
 			) {
-				return reject(Error('Epicenter did not approve the requested access.'));
+				return reject(
+					failure(
+						errors.AccessDenied(
+							'Epicenter did not approve the requested access.',
+						).error,
+					),
+				);
 			}
 			resolve(event.data);
 		}
@@ -153,7 +156,7 @@ function space<T>(
 	): Intelligence {
 		// Bind this model to exactly the approval the user saw. A cached model
 		// must never redirect a prompt to a different provider after reconnect.
-		async function request(op: string, init: RequestInit): Reply<string> {
+		async function request(op: string, init: RequestInit) {
 			try {
 				const response = await send(
 					op,
@@ -162,22 +165,21 @@ function space<T>(
 				);
 				if (response.status === 403) {
 					if (current === modelGrant) modelGrant = undefined;
-					return Err({ reason: 'needs renewed approval' });
+					return modelErrors.ApprovalExpired();
 				}
-				if (response.status === 429)
-					return Err({ reason: 'reached the daily limit' });
-				if (response.status === 422)
-					return Err({ reason: 'could not detect speech' });
-				if (response.status === 413)
-					return Err({ reason: 'received too much input' });
-				if (!response.ok)
-					return Err({ reason: 'could not complete the request' });
-				const result = await response.json();
-				return typeof result?.text === 'string'
+				if (response.status === 429) return modelErrors.DailyLimitReached();
+				if (response.status === 422) return modelErrors.NoSpeech();
+				if (response.status === 413) return modelErrors.InputTooLarge();
+				if (!response.ok) return modelErrors.RequestFailed();
+				const result: unknown = await response.json();
+				return result &&
+					typeof result === 'object' &&
+					'text' in result &&
+					typeof result.text === 'string'
 					? Ok(result.text)
-					: Err({ reason: 'returned an incomplete reply' });
+					: modelErrors.IncompleteReply();
 			} catch {
-				return Err({ reason: 'did not finish. The attempt may have counted' });
+				return modelErrors.Interrupted();
 			}
 		}
 		return {
@@ -218,10 +220,7 @@ function space<T>(
 
 	function sameAccount(grant: Grant) {
 		signal.throwIfAborted();
-		if (grant.id !== id)
-			throw Error(
-				'Reconnect with the original account or use connect() to switch accounts.',
-			);
+		if (grant.id !== id) throw failure(errors.AccountMismatch().error);
 		return grant;
 	}
 

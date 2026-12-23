@@ -1,10 +1,11 @@
 import { fromBase64 } from 'lib0/buffer';
 
 import { accountPeer } from './account-sync.js';
+import { failure } from './errors.js';
 import { documentLimit, encodedLimit } from './limits.js';
 import { checkName, validName } from './local.js';
 import {
-	type CloudError,
+	type CloudRecord,
 	errors,
 	isChange,
 	isList,
@@ -14,10 +15,6 @@ import {
 
 type Proposal = { base: string | null; next: string | null };
 type ApplyResult = { ok: true } | { ok: false; current: string | null };
-
-function failure(error: CloudError) {
-	return Object.assign(new Error(error.message), error);
-}
 
 export function handles(
 	destination: string,
@@ -65,17 +62,16 @@ export function handles(
 					name,
 					'get',
 					{ key },
-					(row): row is { key: string; source: string } =>
-						isRecord(row) && row.key === key,
+					(row): row is CloudRecord => isRecord(row) && row.key === key,
 				);
 				if (error?.name === 'MissingRecord') return null;
 				if (error) throw failure(error);
 				return data.source;
 			},
-			async entries(): Promise<[string, string][]> {
+			async entries() {
 				const { data, error } = await call(name, 'list', {}, isList);
 				if (error) throw failure(error);
-				return data.map(({ key, source }) => [key, source]);
+				return data.map<[string, string]>(({ key, source }) => [key, source]);
 			},
 			async write(key: string, { base, next }: Proposal) {
 				const { data, error } = await call(

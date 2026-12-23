@@ -6,6 +6,7 @@
 import * as Y from '@y/y';
 
 import type { Approval } from './document.js';
+import { DocumentError, documentErrors } from './errors.js';
 
 /** Use the exact database name chosen by the host. Never fall back to RAM. */
 export async function browserStore(name: string, onFailure?: () => void) {
@@ -43,14 +44,16 @@ export async function browserStore(name: string, onFailure?: () => void) {
 		throw error;
 	}
 	let pending = Promise.resolve();
-	let failed = false;
+	let failed: DocumentError | undefined;
 	async function store(update: Uint8Array) {
 		try {
 			await commit(db.transaction('updates', 'readwrite'), (tx) => {
 				tx.objectStore('updates').add(update);
 			});
-		} catch {
-			failed = true;
+		} catch (cause) {
+			failed ??= new DocumentError(documentErrors.StorageFailed().error, {
+				cause,
+			});
 			onFailure?.();
 		}
 	}
@@ -84,12 +87,12 @@ export async function browserStore(name: string, onFailure?: () => void) {
 			},
 		},
 		get storageFailed() {
-			return failed || closed;
+			return !!failed || closed;
 		},
 		async committed() {
 			await pending;
-			if (failed || closed)
-				throw Error('A local document change could not be saved.');
+			if (failed) throw failed;
+			if (closed) throw new DocumentError(documentErrors.StorageFailed().error);
 		},
 	};
 }
@@ -110,7 +113,7 @@ function read<T>(request: IDBRequest<T>) {
 async function commit<T>(
 	transaction: IDBTransaction,
 	apply: (tx: IDBTransaction) => T | Promise<T>,
-): Promise<T> {
+) {
 	const done = new Promise<void>((resolve, reject) => {
 		transaction.oncomplete = () => resolve();
 		transaction.onabort = () =>
@@ -135,11 +138,7 @@ export function removeStore(name: string) {
 	return new Promise<void>((resolve, reject) => {
 		const deletion = indexedDB.deleteDatabase(name);
 		deletion.onblocked = () =>
-			reject(
-				Error(
-					'Removal pending. Close other tabs before reopening this document.',
-				),
-			);
+			reject(new DocumentError(documentErrors.RemovalPending().error));
 		deletion.onerror = () => reject(deletion.error);
 		deletion.onsuccess = () => resolve();
 	});

@@ -24,7 +24,7 @@ function normalize(row: Row) {
 }
 
 /** Adapt a connection while preserving the caller's file and locking policy. */
-export function bunSqlite(db: Database): Connection {
+export function bunSqlite(db: Database) {
 	// Bun caches statements and reuses the last bindings when called with no arguments.
 	function query<T>(
 		sql: string,

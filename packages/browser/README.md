@@ -94,6 +94,20 @@ single node. Edits to an already shared node merge.
   character offset. Await `committed()` before reporting that native edits are
   saved locally. Reacquire the node if the record is deleted or replaced.
 
+Document operations still reject on failure. Both SDKs export `DocumentError`.
+Use `detail.name` to handle a specific problem and rethrow anything else.
+
+```ts
+import { DocumentError } from '@epicenter/browser'
+
+try {
+  await tasks.set(key, task)
+} catch (error) {
+  if (!(error instanceof DocumentError) || error.detail.name !== 'FilenameConflict') throw error
+  console.warn('Choose another filename for', error.detail.key)
+}
+```
+
 There is no automatic import. When copying values, the app decides which
 keys to keep and how to handle deletions, conflicts and storage limits.
 Copying Markdown values starts new collaborative histories.
@@ -201,6 +215,11 @@ large entries and sync again, or copy selected entries into a fresh document.
 Deleting visible text may leave history. A refused merge leaves Cloud unchanged.
 
 ## Online features
+
+Model calls return a Wellcrafted result. On failure, `error.name` identifies
+the problem and `error.reason` still describes it. For example, handle
+`DailyLimitReached` on either text or JSON requests. Only JSON requests can
+report `InvalidJson` or `UnexpectedShape`.
 
 Use `epicenter.records('notes')` for online Markdown records. Choose one storage kind per name, using lowercase names such as `study-notes`. Use `const model = await epicenter.intelligence()` on the same account, or import `intelligence` and call `await intelligence()` without asking for data. Call `model.text()` or `model.json()` with the prompt. [See the examples](https://sdk.epicenter.so/).
 

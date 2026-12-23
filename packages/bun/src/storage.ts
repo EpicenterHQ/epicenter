@@ -14,7 +14,11 @@ import { Database, SQLiteError } from 'bun:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-import type { Approval } from '@epicenter/browser/internal/document';
+import {
+	type Approval,
+	DocumentError,
+	documentErrors,
+} from '@epicenter/browser/internal/document';
 import * as Y from '@y/y';
 
 const UPDATES_PER_COMPACTION = 1024;
@@ -67,7 +71,9 @@ export async function openStored(
 			} catch (cause) {
 				// The change is already in memory. Never sync it as a durable edit.
 				failed = true;
-				throw cause;
+				throw new DocumentError(documentErrors.StorageFailed().error, {
+					cause,
+				});
 			}
 		};
 		doc.on('updateV2', keep);
@@ -112,8 +118,11 @@ export async function openStored(
 	} catch (cause) {
 		db.close();
 		if (cause instanceof SQLiteError && cause.code === 'SQLITE_BUSY')
-			throw new Error(
-				`${path} is already open: share the open document or close it before reopening`,
+			throw new DocumentError(
+				documentErrors.StorageBusy(
+					`${path} is already open: share the open document or close it before reopening`,
+				).error,
+				{ cause },
 			);
 		throw cause;
 	}

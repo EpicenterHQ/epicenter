@@ -9,5 +9,6 @@ export {
 	type Markdown,
 	type Exchange,
 	ConfirmationRequired,
+	DocumentError,
 } from '@epicenter/browser';
 export type { Connection, Sqlite } from '../../browser/src/sqlite.js';

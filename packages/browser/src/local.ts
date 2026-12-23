@@ -1,13 +1,15 @@
 import * as Y from '@y/y';
 
 import { documentValues } from './document.js';
+import { DocumentError, documentErrors } from './errors.js';
 import { browserStore, removeStore } from './storage.js';
 
 const prefix = 'epicenter:document:';
 export const validName = (name: unknown): name is string =>
 	typeof name === 'string' && /^[a-z][a-z0-9-]{0,62}$/.test(name);
 export function checkName(name: string) {
-	if (!validName(name)) throw Error('Invalid document name.');
+	if (!validName(name))
+		throw new DocumentError(documentErrors.InvalidDocumentName().error);
 }
 
 // Only headless runtimes use memory. A blocked IndexedDB is a save failure.
@@ -48,7 +50,7 @@ async function document(name: string) {
 async function documents() {
 	if (!browser) return [...opened.keys()].sort();
 	if (!indexedDB.databases)
-		throw Error('Document discovery is unavailable in this browser.');
+		throw new DocumentError(documentErrors.DiscoveryUnavailable().error);
 	const databases = await indexedDB.databases();
 	return databases
 		.flatMap(({ name }) => {

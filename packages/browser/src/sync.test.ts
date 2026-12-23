@@ -264,3 +264,33 @@ test('follow re-probes a restored peer before reporting the pending edit saved',
 		stop();
 	}
 });
+
+test('a peer reporting an error named Unacknowledged does not trigger a retry', async () => {
+	const a = replica();
+	const b = replica();
+	const ready = Promise.withResolvers<void>();
+	const failed = Promise.withResolvers<Error>();
+	let attempts = 0;
+	const stop = follow(
+		a.values,
+		{
+			sync: async (input) => {
+				if (b.calls.length < 2) return b.exchange(input);
+				attempts++;
+				return Err({ name: 'Unacknowledged', message: 'Remote refusal' });
+			},
+		},
+		(error) => {
+			if (error) failed.resolve(error);
+			else ready.resolve();
+		},
+	);
+	try {
+		await ready.promise;
+		await a.values.set('new', value);
+		expect((await failed.promise).message).toBe('Remote refusal');
+		expect(attempts).toBe(1);
+	} finally {
+		stop();
+	}
+});

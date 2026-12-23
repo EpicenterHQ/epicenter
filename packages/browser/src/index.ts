@@ -18,3 +18,4 @@ export function connect(issuer?: string) {
 
 export type Account = Awaited<ReturnType<typeof connect>>;
 export { type AccountPeer, ConfirmationRequired } from './account-sync.js';
+export { DocumentError } from './errors.js';

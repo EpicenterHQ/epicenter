@@ -1,8 +1,10 @@
 import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
 import { simpleDiffString } from 'lib0/diff';
+import { Ok } from 'wellcrafted/result';
 
 import { isMarkdown, type Markdown } from '../../core/src/markdown-api.js';
+import { DocumentError, documentErrors } from './errors.js';
 import { documentLimit } from './limits.js';
 import type { LocalDocument } from './local.js';
 import { entries, nameSlot, snapshot, validKey } from './shape.js';
@@ -17,7 +19,7 @@ export function writeText(node: Y.Node, next: string) {
 	return true;
 }
 
-type Patch = { fields?: Partial<Markdown['fields']>; body?: string };
+type Patch = { fields?: Partial<Markdown['fields']>; body?: Markdown['body'] };
 export type Approval = { destination: string; revision: string };
 export type Store = {
 	approval?:
@@ -34,28 +36,27 @@ export type Store = {
 
 function setValue(doc: Y.Doc, key: string, patch: Patch, insert = false) {
 	const root = doc.get('records', 'records');
-	if (!validKey(key)) throw Error('Invalid record key.');
+	if (!validKey(key)) return documentErrors.InvalidRecordKey();
 	const existing = root.getAttr(key);
 	if (existing !== undefined && !(existing instanceof Y.Node))
 		throw Error('Invalid record node.');
-	if (insert && existing) throw Error('This key is already in use.');
+	if (insert && existing) return documentErrors.RecordExists(key);
 	if (!existing) {
-		if (!isMarkdown(patch))
-			throw Error('Creating a record requires fields and body.');
+		if (!isMarkdown(patch)) return documentErrors.IncompleteRecord(key);
 		for (const other of root.attrKeys())
 			if (typeof other !== 'string' || nameSlot(other) === nameSlot(key))
-				throw Error('This filename is already in use.');
+				return documentErrors.FilenameConflict(key);
 	} else snapshot(existing);
 	const { fields = {}, body } = patch;
 	// Validate before starting a Yjs transaction. Throwing during it does not roll back edits.
 	if (!fields || typeof fields !== 'object' || Array.isArray(fields))
-		throw Error('Invalid fields.');
+		return documentErrors.InvalidFields(key);
 	const changes = Object.entries(fields);
 	const checked = Object.fromEntries(
 		changes.map(([key, value]) => [key, value ?? null]),
 	);
 	if (!isMarkdown({ fields: checked, body: body === undefined ? '' : body }))
-		throw Error('Invalid Markdown change.');
+		return documentErrors.InvalidMarkdown(key);
 	const copy = JSON.parse(JSON.stringify(checked));
 	doc.transact(() => {
 		const record = existing ?? new Y.Node('record');
@@ -66,6 +67,7 @@ function setValue(doc: Y.Doc, key: string, patch: Patch, insert = false) {
 		}
 		if (body !== undefined) writeText(record, body);
 	});
+	return Ok(undefined);
 }
 
 // Editor identity is independent of credentials. Keep raw documents private.
@@ -102,14 +104,16 @@ function editor(name: string, store: Store) {
 	}
 	// Keep @y/y rc.31's incomplete declarations out of strict consumers.
 	// Return the original node so bindings can narrow it with instanceof Y.Node.
-	const body: (key: string) => {
-		readonly length: number;
-		insert(index: number, text: string): void;
-		delete(index: number, length?: number): void;
-	} | undefined = node;
+	const body: (key: string) =>
+		| {
+				readonly length: number;
+				insert(index: number, text: string): void;
+				delete(index: number, length?: number): void;
+		  }
+		| undefined = node;
 	function writable() {
 		if (store.storageFailed)
-			throw Error('Local save failed. Copy your text before leaving.');
+			throw new DocumentError(documentErrors.StorageFailed().error);
 	}
 	async function committed() {
 		writable();
@@ -148,7 +152,8 @@ function editor(name: string, store: Store) {
 		// Creation requires a complete value. A late checkbox edit cannot recreate a deleted task.
 		async set(key: string, patch: Patch) {
 			writable();
-			setValue(doc, key, patch);
+			const { error } = setValue(doc, key, patch);
+			if (error) throw new DocumentError(error);
 			await committed();
 		},
 		async delete(key: string) {
@@ -171,7 +176,9 @@ export function checkedUpdate(
 ) {
 	const incoming = fromBase64(state);
 	if (!state || toBase64(incoming) !== state)
-		throw Error('Expected base64 Yjs data.');
+		throw new DocumentError(
+			documentErrors.InvalidUpdate('Expected base64 Yjs data.').error,
+		);
 	const candidate = Y.createDocFromUpdateV2(Y.encodeStateAsUpdateV2(doc));
 	Y.applyUpdateV2(candidate, incoming);
 	const rows = entries(candidate);
@@ -180,7 +187,9 @@ export function checkedUpdate(
 		expected &&
 		!covers(Y.decodeStateVector(Y.encodeStateVector(candidate)), expected)
 	)
-		throw Error('Incomplete peer update.');
+		throw new DocumentError(
+			documentErrors.InvalidUpdate('Incomplete peer update.').error,
+		);
 	return incoming;
 }
 
@@ -192,16 +201,17 @@ export async function insertBatch(
 	const doc = localDoc(values);
 	if (!batch.length) return;
 	if (values.storageFailed)
-		throw Error('Local save failed. Copy your text before leaving.');
+		throw new DocumentError(documentErrors.StorageFailed().error);
 	const fork = Y.createDocFromUpdateV2(Y.encodeStateAsUpdateV2(doc));
 	fork.transact(() => {
-		for (const [key, value] of batch) setValue(fork, key, value, true);
+		for (const [key, value] of batch) {
+			const { error } = setValue(fork, key, value, true);
+			if (error) throw new DocumentError(error);
+		}
 	});
 	const update = Y.encodeStateAsUpdateV2(fork);
 	if (update.length > documentLimit)
-		throw Error(
-			'Nothing copied. This would exceed 512 KiB including history. Copy fewer entries or shorten large ones.',
-		);
+		throw new DocumentError(documentErrors.BatchTooLarge().error);
 	Y.applyUpdateV2(doc, update);
 	await values.committed();
 }

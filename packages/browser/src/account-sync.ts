@@ -1,6 +1,7 @@
 import * as Y from '@y/y';
 
 import { type Approval, localStore, type Store } from './document.js';
+import { failure } from './errors.js';
 import { documentLimit } from './limits.js';
 import type { LocalDocument } from './local.js';
 import type { Exchange } from './sync.js';
@@ -62,9 +63,7 @@ export async function withAccount(
 ) {
 	const target = account[destination];
 	if (target.readOnly)
-		throw Object.assign(Error('Use a read-only snapshot.'), {
-			name: 'AccessDenied',
-		});
+		throw failure(errors.AccessDenied('Use a read-only snapshot.').error);
 	const { store, lifetime } = localStore(local);
 	const signal = AbortSignal.any([abort, target.signal, lifetime]);
 	async function read() {
@@ -89,7 +88,7 @@ export async function withAccount(
 			used = true;
 			await locked(store, signal, async () => {
 				if ((await read())?.revision !== previous?.revision)
-					throw Error('Destination changed. Check again.');
+					throw failure(errors.DestinationChanged().error);
 				await remember(false);
 			});
 		});
@@ -106,7 +105,7 @@ export async function withAccount(
 		signal.throwIfAborted();
 		if (push && local.encodedSize() > documentLimit) {
 			const { error } = errors.DocumentTooLarge();
-			throw Object.assign(Error(error.message), error);
+			throw failure(error);
 		}
 		await run(target.exchange(local.name), signal);
 	});

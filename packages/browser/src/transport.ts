@@ -1,23 +1,34 @@
-import { defineErrors, type InferErrors } from 'wellcrafted/error';
-import { Ok, type Result } from 'wellcrafted/result';
+import { defineErrors } from 'wellcrafted/error';
+import { Ok } from 'wellcrafted/result';
 
 import { documentTooLarge } from './limits.js';
+import type { Change } from './sync.js';
 
 export type CloudRecord = { key: string; source: string };
 type Options = { signal?: AbortSignal };
 
 export const errors = defineErrors({
-	AccessDenied: () => ({
-		message: 'Check your account and reconnect before continuing.',
-	}),
-	MissingRecord: () => ({ message: 'This record is no longer available.' }),
-	Refused: (status: number) => ({
-		status,
+	PopupBlocked: () => ({ message: 'Allow the sign-in window to connect.' }),
+	ApprovalCancelled: () => ({ message: 'No new access granted.' }),
+	AccountMismatch: () => ({
 		message:
-			status === 507
-				? 'This app already uses all 32 collection names. Use an existing name.'
-				: 'Check the record and available storage.',
+			'Reconnect with the original account or use connect() to switch accounts.',
 	}),
+	DestinationChanged: () => ({ message: 'Destination changed. Check again.' }),
+	AccessDenied: (
+		message: string = 'Check your account and reconnect before continuing.',
+	) => ({ message }),
+	MissingRecord: () => ({ message: 'This record is no longer available.' }),
+	Refused: (status: number | string) =>
+		typeof status === 'string'
+			? { message: status }
+			: {
+					status,
+					message:
+						status === 507
+							? 'This app already uses all 32 collection names. Use an existing name.'
+							: 'Check the record and available storage.',
+				},
 	DocumentInvalid: (key: string | null) => ({
 		status: 422,
 		key,
@@ -32,12 +43,13 @@ export const errors = defineErrors({
 	SyncFailed: () => ({
 		message: 'Could not confirm the document. Sync again when connected.',
 	}),
-	ReadFailed: () => ({ message: 'Could not read this Home. Try again.' }),
+	ReadFailed: (message: string = 'Could not read this Home. Try again.') => ({
+		message,
+	}),
 	Unconfirmed: () => ({
 		message: 'The change may have reached Home. Refresh before trying again.',
 	}),
 });
-export type CloudError = InferErrors<typeof errors>;
 
 const hasKey = (value: unknown): value is { key: string } =>
 	!!value &&
@@ -51,10 +63,7 @@ export const isRecord = (value: unknown): value is CloudRecord =>
 export const isList = (value: unknown): value is CloudRecord[] =>
 	Array.isArray(value) && value.every(isRecord);
 
-/** @internal */
-export const isChange = (
-	value: unknown,
-): value is { stateVector: string; update: string } =>
+export const isChange = (value: unknown): value is Change =>
 	!!value &&
 	typeof value === 'object' &&
 	'stateVector' in value &&
@@ -72,7 +81,7 @@ export function requests(
 		input: object,
 		valid: (value: unknown) => value is D,
 		{ signal }: Options = {},
-	): Promise<Result<D, CloudError>> {
+	) {
 		const reading =
 			operation === 'collections' ||
 			operation === 'list' ||
