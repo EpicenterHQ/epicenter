@@ -1,6 +1,6 @@
 {
 	"name": "@epicenter/browser",
-	"version": "0.10.0",
+	"version": "0.11.0",
 	"description": "Local documents and SQLite, optional Epicenter sync, Markdown files and intelligence for the browser",
 	"homepage": "https://sdk.epicenter.so/",
 	"bugs": "https://github.com/EpicenterHQ/epicenter/issues",
@@ -33,7 +33,7 @@
 		"access": "public"
 	},
 	"scripts": {
-		"build": "tsc -p tsconfig.json && bun build.ts",
+		"build": "bun build.ts",
 		"typecheck": "tsc -p tsconfig.json --noEmit --emitDeclarationOnly false",
 		"test": "bun test src",
 		"prepack": "bun run build",

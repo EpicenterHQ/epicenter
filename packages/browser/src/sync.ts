@@ -3,21 +3,21 @@ import { fromBase64, toBase64 } from 'lib0/buffer';
 import { Err, Ok, type Result } from 'wellcrafted/result';
 
 import { checkedUpdate, covers, localDoc, localStore } from './document.js';
+import { documentErrors } from './errors.js';
 import { documentLimit } from './limits.js';
-import type { LocalDocument } from './local.js';
+import type { LocalDocument as Local } from './local.js';
 import { entries } from './shape.js';
 import { errors } from './transport.js';
-
-type Local = LocalDocument;
 export type SyncError = {
 	name: string;
 	message: string;
 	status?: number;
 	key?: string | null;
 };
-type Change = { update: string; stateVector: string };
+type ExchangeInput = { stateVector: string; update?: string };
+export type Change = Required<ExchangeInput>;
 export type Exchange = (
-	input: { stateVector: string; update?: string },
+	input: ExchangeInput,
 	options: { signal: AbortSignal },
 ) => Promise<Result<Change, SyncError>>;
 
@@ -41,10 +41,10 @@ export function accountPeer(
 
 type Peer = Exchange | AccountPeer | Local;
 type Watch = (
-	input: { stateVector: string },
+	input: Pick<Change, 'stateVector'>,
 	options: {
 		signal: AbortSignal;
-		onUpdate: (change: { update: string }) => void;
+		onUpdate: (change: Pick<Change, 'update'>) => void;
 	},
 ) => Promise<unknown>;
 
@@ -52,19 +52,23 @@ const remote = Symbol('remote');
 const vector = (doc: Y.Doc) => toBase64(Y.encodeStateVector(doc));
 
 function receive(local: Local, update: string, expected?: Map<number, number>) {
-	if (local.storageFailed)
-		throw Error('Local save failed. Copy your text before leaving.');
+	if (local.storageFailed) return documentErrors.StorageFailed();
 	const doc = localDoc(local);
 	const bytes = checkedUpdate(doc, update, undefined, expected);
 	Y.applyUpdateV2(doc, bytes, remote);
+	return Ok(undefined);
 }
 
 function transport(peer: Local): Exchange {
 	const doc = localDoc(peer);
 	return async ({ stateVector, update }, { signal }) => {
 		signal.throwIfAborted();
-		if (update !== undefined) receive(peer, update);
-		await peer.committed();
+		if (update !== undefined) {
+			const received = receive(peer, update);
+			if (received.error) return received;
+		}
+		const saved = await peer.committed();
+		if (saved.error) return saved;
 		signal.throwIfAborted();
 		return Ok({
 			stateVector: vector(doc),
@@ -73,7 +77,9 @@ function transport(peer: Local): Exchange {
 	};
 }
 
-const stale = Error('Peer did not acknowledge the sent changes.');
+// Only a locally detected stale baseline warrants a retry. A remote error
+// with the same name must still reach the caller.
+const stale = documentErrors.Unacknowledged();
 
 async function turn(
 	local: Local,
@@ -82,10 +88,11 @@ async function turn(
 	peer?: Uint8Array,
 ) {
 	const doc = localDoc(local);
-	await local.committed();
+	const saved = await local.committed();
+	if (saved.error) return saved;
 	signal.throwIfAborted();
 	const sent = Y.encodeStateVector(doc);
-	const { data, error } = await exchange(
+	const reply = await exchange(
 		{
 			stateVector: toBase64(sent),
 			...(peer && { update: toBase64(Y.encodeStateAsUpdateV2(doc, peer)) }),
@@ -93,15 +100,17 @@ async function turn(
 		{ signal },
 	);
 	signal.throwIfAborted();
-	if (error) return Err(error);
+	if (reply.error) return reply;
+	const { data } = reply;
 	const next = fromBase64(data.stateVector);
 	const acknowledged = Y.decodeStateVector(next);
 	if (toBase64(Y.encodeStateVector(acknowledged)) !== data.stateVector)
-		throw Error('Invalid state vector.');
-	if (peer && !covers(acknowledged, Y.decodeStateVector(sent))) throw stale;
-	receive(local, data.update, acknowledged);
-	await local.committed();
-	return Ok(next);
+		return documentErrors.InvalidUpdate('Invalid state vector.');
+	if (peer && !covers(acknowledged, Y.decodeStateVector(sent))) return stale;
+	const received = receive(local, data.update, acknowledged);
+	if (received.error) return received;
+	const merged = await local.committed();
+	return merged.error ? merged : Ok(next);
 }
 
 // A fresh caller first asks what the peer holds. A follower can reuse the
@@ -113,15 +122,13 @@ async function reconcile(
 	peer?: Uint8Array,
 ) {
 	if (peer) {
-		try {
-			return await turn(local, exchange, signal, peer);
-		} catch (error) {
-			if (error !== stale) throw error;
-			// A restored peer may have lost the baseline. Retry the handshake once.
-		}
+		const reply = await turn(local, exchange, signal, peer);
+		if (reply !== stale) return reply;
+		// A restored peer may have lost the baseline. Retry the handshake once.
 	}
 	const since = await turn(local, exchange, signal);
-	return since.error ? since : turn(local, exchange, signal, since.data);
+	if (since.error) return since;
+	return turn(local, exchange, signal, since.data);
 }
 
 async function exchangeOnce(
@@ -150,6 +157,7 @@ async function exchangeOnce(
 		return error ? Err(error) : Ok(undefined);
 	} catch (cause) {
 		if (signal.aborted) return errors.Aborted();
+		if (local.storageFailed) return documentErrors.StorageFailed();
 		return errors.SyncFailed(
 			cause instanceof Error ? cause.message : undefined,
 		);
@@ -246,7 +254,11 @@ export function follow(
 					signal: mine.signal,
 					onUpdate({ update }) {
 						if (mine.signal.aborted) return;
-						receive(local, update);
+						const result = receive(local, update);
+						if (result.error) {
+							onSync?.(Error(result.error.message));
+							return;
+						}
 						streaming = true;
 					},
 				},

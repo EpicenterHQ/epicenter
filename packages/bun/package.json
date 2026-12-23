@@ -1,6 +1,6 @@
 {
 	"name": "@epicenter/bun",
-	"version": "0.3.0",
+	"version": "0.4.0",
 	"description": "SQLite-backed local documents and one-shot Epicenter Cloud exchange for Bun",
 	"license": "AGPL-3.0-or-later",
 	"repository": {
@@ -34,7 +34,7 @@
 		"release": "bun run ../../scripts/release-package.ts"
 	},
 	"dependencies": {
-		"@epicenter/browser": "workspace:0.10.0",
+		"@epicenter/browser": "workspace:0.11.0",
 		"@epicenter/core": "workspace:0.7.0",
 		"@y/y": "14.0.0-rc.31",
 		"wellcrafted": "catalog:"

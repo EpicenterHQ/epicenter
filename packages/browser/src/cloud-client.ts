@@ -1,10 +1,12 @@
 import { fromBase64 } from 'lib0/buffer';
+import { Err, Ok } from 'wellcrafted/result';
 
+import { documentErrors } from './errors.js';
 import { documentLimit, encodedLimit } from './limits.js';
-import { checkName, validName } from './local.js';
+import { validName } from './local.js';
 import { accountPeer } from './sync.js';
 import {
-	type CloudError,
+	type CloudRecord,
 	errors,
 	isChange,
 	isList,
@@ -14,10 +16,6 @@ import {
 
 type Proposal = { base: string | null; next: string | null };
 type ApplyResult = { ok: true } | { ok: false; current: string | null };
-
-function failure(error: CloudError) {
-	return Object.assign(new Error(error.message), error);
-}
 
 export function handles(
 	send: (url: string, init: RequestInit) => Promise<Response>,
@@ -48,30 +46,33 @@ export function handles(
 			{},
 			isInventory,
 		);
-		if (error) throw failure(error);
-		return documentNames(data);
+		if (error) return Err(error);
+		return Ok(documentNames(data));
 	}
 	function records(name: string) {
-		checkName(name);
 		return {
 			async get(key: string) {
+				if (!validName(name)) return documentErrors.InvalidDocumentName();
 				const { data, error } = await call(
 					name,
 					'get',
 					{ key },
-					(row): row is { key: string; source: string } =>
-						isRecord(row) && row.key === key,
+					(row): row is CloudRecord => isRecord(row) && row.key === key,
 				);
-				if (error?.name === 'MissingRecord') return null;
-				if (error) throw failure(error);
-				return data.source;
+				if (error?.name === 'MissingRecord') return Ok(null);
+				if (error) return Err(error);
+				return Ok(data.source);
 			},
-			async entries(): Promise<[string, string][]> {
+			async entries() {
+				if (!validName(name)) return documentErrors.InvalidDocumentName();
 				const { data, error } = await call(name, 'list', {}, isList);
-				if (error) throw failure(error);
-				return data.map(({ key, source }) => [key, source]);
+				if (error) return Err(error);
+				return Ok(
+					data.map<[string, string]>(({ key, source }) => [key, source]),
+				);
 			},
 			async write(key: string, { base, next }: Proposal) {
+				if (!validName(name)) return documentErrors.InvalidDocumentName();
 				const { data, error } = await call(
 					name,
 					'write',
@@ -85,8 +86,8 @@ export function handles(
 								'current' in v &&
 								(v.current === null || typeof v.current === 'string'))),
 				);
-				if (error) throw failure(error);
-				return data;
+				if (error) return Err(error);
+				return data.ok ? Ok(undefined) : errors.Conflict(data.current);
 			},
 		};
 	}

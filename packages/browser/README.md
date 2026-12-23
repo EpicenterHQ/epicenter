@@ -12,15 +12,39 @@ npm install @epicenter/browser
 | Individual online Markdown files | `home.records(name)` | Exact file text |
 | Many local rows, indexes or SQL | `await local.sqlite(name)` in the [existing worker entry](#query-a-local-sqlite-file) | SQL rows |
 
+## Handling results
+
+Fallible operations return Wellcrafted `{ data, error }` results. Check
+`error` before using `data`, including after writes. A successful delete
+can return `false`, and a successful online read can return `null`.
+Local lookups, live nodes, subscriptions and Markdown conversion stay direct.
+
+```ts
+import { local } from '@epicenter/browser'
+
+async function finish(key: string) {
+  const opened = await local.document('tasks')
+  if (opened.error) return opened
+  return opened.data.set(key, { fields: { done: true } })
+}
+```
+
+The examples stop on unexpected errors at the outermost boundary. In an app, propagate
+the result or handle specific names like `StorageFailed` and `FilenameConflict`.
+
 ## Exchange once
 
 ```ts
 import { local, connect, sync } from '@epicenter/browser'
 
-const tasks = await local.document('tasks')
+const tasksResult = await local.document('tasks')
+if (tasksResult.error) throw Error(tasksResult.error.message)
+const tasks = tasksResult.data
 
 // Connect on request. Show the account before enabling the Sync button.
-const account = await connect()
+const accountResult = await connect()
+if (accountResult.error) throw Error(accountResult.error.message)
+const account = accountResult.data
 async function syncFromButton() {
   const { error } = await sync(tasks, account)
   if (error) return error.message
@@ -33,8 +57,8 @@ hyphens starting with a letter. The same browser profile and site origin
 share the same copy across paths and accounts. Opening it twice in one
 runtime returns the same editor. Its `name` stays fixed.
 
-Connecting grants access. Only `sync(tasks, account)` exchanges changes.
-It receives missing changes and sends the local difference once. Retry
+Connecting grants access without transferring a document.
+`sync(tasks, account)` receives missing changes and sends the local difference once. Retry
 after a lost reply. Edits during a push may need another sync.
 Use `pull(tasks, account)` to merge changes without uploading edits.
 
@@ -49,12 +73,17 @@ manual exchange. Stop on disconnect. A fresh connection needs a fresh choice.
 `account.reconnect()` renews only the same account. Avoid overlapping work
 in your scheduler. The SDK takes no cross-tab lock around network calls.
 
-**Upgrading from 0.9.0** keeps the same IndexedDB database and ignores old
-approval metadata. Remove the confirmation handler. Check `result.error`
-on every `sync` and `pull`, including custom transports. A resolved promise
-alone no longer means success. Handle `AccessDenied`, `DocumentTooLarge`
-and `Aborted` as appropriate and display the message for other failures.
-Connection, storage and online record methods retain their existing contracts.
+**Upgrading to 0.11.0** keeps the named IndexedDB databases from 0.9
+and 0.10. Check the Result from `local.document()`, `connect()` and
+`account.reconnect()` before using the handle in `data`. Check writes,
+deletes, inventory, SQLite operations and online Markdown calls too.
+A resolved promise alone does not confirm success. A stale Markdown
+write returns a `Conflict` error with the current text.
+
+If you are coming from 0.9, remove the confirmation handler. The SDK
+ignores old approval metadata. Check `result.error` on every `sync` and
+`pull`, including custom transports. Handle `AccessDenied`,
+`DocumentTooLarge` and `Aborted` as appropriate.
 
 Use `await local.documents()` and `await account.documents()` for separate
 sorted lists of names. Neither opens a document. Local discovery requires
@@ -73,15 +102,19 @@ exchange deletion information, even when clocks match.
 ```ts
 import { local, type Markdown } from '@epicenter/browser'
 
-const tasks = await local.document('tasks')
+const tasksResult = await local.document('tasks')
+if (tasksResult.error) throw Error(tasksResult.error.message)
+const tasks = tasksResult.data
 const key = crypto.randomUUID()
 const task = {
   fields: { title: 'Groceries', done: false },
   body: 'Buy **milk**.',
 } satisfies Markdown
 
-await tasks.set(key, task)
-await tasks.set(key, { fields: { done: true } })
+const created = await tasks.set(key, task)
+if (created.error) throw Error(created.error.message)
+const updated = await tasks.set(key, { fields: { done: true } })
+if (updated.error) throw Error(updated.error.message)
 for (const [key, { fields, body }] of tasks.entries()) {
   console.log(key, fields.title, body)
 }
@@ -97,10 +130,10 @@ single node. Edits to an already shared node merge.
   `undefined` removes a field and `null` stores JSON null. A missing record
   requires a complete value. `delete(key)` removes the record.
 - `subscribe(listener)` reports in-memory changes and returns an unsubscribe
-  function. Await writes for local durability. Check `storageFailed` if saving fails.
+  function. Check each write's Result before reporting a local save.
 - `node(key)` returns the live body or `undefined`. Insert or delete plain text by
-  character offset. Await `committed()` before reporting that native edits are
-  saved locally. Reacquire the node if the record is deleted or replaced.
+  character offset. After a native edit, check `(await tasks.committed()).error`
+  before reporting success. Reacquire the node if the record is deleted or replaced.
 
 There is no automatic import. When copying values, the app decides which
 keys to keep and how to handle deletions, conflicts and storage limits.
@@ -112,22 +145,26 @@ Copying Markdown values starts new collaborative histories.
 import { connect, change } from '@epicenter/browser'
 
 // Connect from a user gesture.
-const home = await connect()
+const homeResult = await connect()
+if (homeResult.error) throw Error(homeResult.error.message)
+const home = homeResult.data
 const notes = home.records('notes')
 const key = 'shopping'
-const base = await notes.get(key)
+const baseResult = await notes.get(key)
+if (baseResult.error) throw Error(baseResult.error.message)
+const base = baseResult.data
 const next = base === null ? 'Buy milk.' : change(base, { set: { pinned: true } })
 const result = await notes.write(key, { base, next })
-if (!result.ok) {
+if (result.error?.name === 'Conflict') {
   // Keep the draft alongside what the server found.
-  console.log({ base, next, current: result.current })
-}
+  console.log({ base, next, current: result.error.current })
+} else if (result.error) console.warn(result.error.message)
 ```
 
-`entries()` returns all `[key, text]` pairs. Use `read` and `stringify` for
+A successful `await notes.entries()` puts all `[key, text]` pairs in `data`. Use `read` and `stringify` for
 structured values. Use `change` on an existing file to retain untouched lines.
-Keep the exact text opened before editing as the base. A failed read rejects.
-Only `null` means missing. An empty string is an existing empty file.
+Keep the exact text opened before editing as the base. A failed read returns an error.
+Only successful `data: null` means missing. An empty string is an existing empty file.
 
 | Intent | base | next |
 | --- | --- | --- |
@@ -137,8 +174,8 @@ Only `null` means missing. An empty string is an existing empty file.
 
 Inside one transaction the Worker first confirms an already matching
 destination. Otherwise it checks the base before applying the write. A
-mismatch returns `{ ok: false, current }`, including `current: null` after a
-deletion. Transport and permission failures reject.
+mismatch returns a `Conflict` error with `current`, including `current: null` after a
+deletion. Transport and permission failures return their own errors.
 
 Serialize autosaves per key. On `Unconfirmed`, retain the proposal and read
 the key again. A matching destination confirms the desired state. If it
@@ -155,13 +192,19 @@ Epicenter sign-in or Cloud grant is required. Use HTTPS or localhost.
 ```js
 import { local } from '@epicenter/browser/worker'
 
-const db = await local.sqlite('index')
+const dbResult = await local.sqlite('index')
+if (dbResult.error) throw Error(dbResult.error.message)
+const db = dbResult.data
 try {
-  db.exec('CREATE TABLE IF NOT EXISTS search(id TEXT PRIMARY KEY, title TEXT)')
-  db.run('INSERT OR REPLACE INTO search VALUES (?, ?)', ['one', 'Buy milk'])
-  postMessage(db.all('SELECT title FROM search ORDER BY title'))
+  const rows = db.transaction(tx => {
+    tx.exec('CREATE TABLE IF NOT EXISTS search(id TEXT PRIMARY KEY, title TEXT)')
+    tx.run('INSERT OR REPLACE INTO search VALUES (?, ?)', ['one', 'Buy milk'])
+    return tx.all('SELECT title FROM search ORDER BY title')
+  })
+  postMessage(rows)
 } finally {
-  db.close()
+  const closed = db.close()
+  if (closed.error) console.warn(closed.error.message)
 }
 ```
 
@@ -170,14 +213,18 @@ ASCII letters, digits and hyphens starting with a letter. One worker at a
 time can own a file. Workers need Web Locks and OPFS. Reuse the connection
 while serving requests. Bind every `?` parameter. Only `exec` runs a script.
 Bind integers outside the safe number range as `bigint`. They come back
-as `bigint` too. SQL and
-`db.transaction(() => ...)` are synchronous. An exception rolls back the
-transaction. Send results to the page. For a direct import in your own
-worker use `https://sdk.epicenter.so/0.7.0/worker.js`.
+as `bigint` too.
+
+Use `@epicenter/browser/worker` from the same package as the page.
+SQL and `db.transaction(tx => ...)` are synchronous. Use the supplied
+driver `tx` inside the callback. A driver exception rolls back the
+transaction and returns `SqliteFailed`. Check the Result on the page
+before using the rows in `data`.
 
 Each origin shares storage across its pages and signed-in users. Separate
 account data by verified identity. After closing a disposable database,
-`await local.removeSqlite('index')` clears its contents and journals.
+check the Result of `await local.removeSqlite('index')` to confirm its
+contents and journals were cleared.
 The directory and empty slots remain available for reuse. Site storage can
 also be cleared or evicted. SQLite has no automatic synchronization.
 
@@ -198,7 +245,8 @@ different people. Clearing site data or browser eviction can erase a copy.
 
 Offer export and ask separately before `await local.removeDocument('tasks')`.
 This closes the document across tabs and removes its local history, including
-unsent edits. Handle blocked deletion before claiming success. Other storage
+unsent edits. Check the Result. On `RemovalPending`, close other tabs before
+reopening the document. Other storage
 and Cloud data remain intact. Use `tasks.delete(key)` to delete a single record
 and sync that deletion.
 
@@ -210,7 +258,7 @@ Deleting visible text may leave history. A refused merge leaves Cloud unchanged.
 
 ## Online features
 
-Use `epicenter.records('notes')` for online Markdown records. Choose one storage kind per name, using lowercase names such as `study-notes`. Use `const model = await epicenter.intelligence()` on the same account, or import `intelligence` and call `await intelligence()` without asking for data. Call `model.text()` or `model.json()` with the prompt. [See the examples](https://sdk.epicenter.so/).
+Use `epicenter.records('notes')` for online Markdown records. Choose one storage kind per name, using lowercase names such as `study-notes`. Use `const { data: model, error } = await epicenter.intelligence()` on the same account, or import `intelligence` and call `await intelligence()` without asking for data. Call `model.text()` or `model.json()` with the prompt. [See the examples](https://sdk.epicenter.so/).
 
 ## Check a release
 

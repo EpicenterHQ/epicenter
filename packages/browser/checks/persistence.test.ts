@@ -27,14 +27,19 @@ for (const engine of [chromium, webkit]) {
 					page.evaluate(async (write) => {
 						const url = '/client.js';
 						const { local } = await import(url);
-						const notes = await local.document('notes');
+						const notes = (await local.document('notes')).data;
 						if (write) {
-							await notes.set('a', {
-								fields: { title: 'Shopping' },
-								body: 'Milk',
-							});
+							if (
+								(
+									await notes.set('a', {
+										fields: { title: 'Shopping' },
+										body: 'Milk',
+									})
+								).error
+							)
+								throw Error('Save failed');
 							notes.node('a').insert(4, ' and honey');
-							await notes.committed();
+							if ((await notes.committed()).error) throw Error('Save failed');
 						}
 						return notes.get('a');
 					}, write);

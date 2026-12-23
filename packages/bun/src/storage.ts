@@ -92,6 +92,7 @@ export async function openStored(
 		if (cause instanceof SQLiteError && cause.code === 'SQLITE_BUSY')
 			throw new Error(
 				`${path} is already open: share the open document or close it before reopening`,
+				{ cause },
 			);
 		throw cause;
 	}

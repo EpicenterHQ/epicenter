@@ -1,6 +1,7 @@
-import type { Static, TObject } from 'typebox';
+import type { TObject } from 'typebox';
 import { Value } from 'typebox/value';
-import { Err, Ok, type Result } from 'wellcrafted/result';
+import { defineErrors, type InferErrors } from 'wellcrafted/error';
+import { Ok, type Result } from 'wellcrafted/result';
 
 export type Message = {
 	readonly role: 'user' | 'assistant';
@@ -17,37 +18,43 @@ export type Question = {
 	onDelta?: (piece: string) => void;
 };
 
-export type Reply<T> = Promise<Result<T, { reason: string }>>;
+// Keep reason for existing callers that prefix the provider's name.
+function problem(reason: string) {
+	return () => ({ reason, message: reason });
+}
 
-export type TextModel = {
-	provider: string;
-	text: (question: Question) => Reply<string>;
-};
+export const modelErrors = defineErrors({
+	ApprovalExpired: problem('needs renewed approval'),
+	DailyLimitReached: problem('reached the daily limit'),
+	NoSpeech: problem('could not detect speech'),
+	InputTooLarge: problem('received too much input'),
+	RequestFailed: problem('could not complete the request'),
+	IncompleteReply: problem('returned an incomplete reply'),
+	Interrupted: problem('did not finish. The attempt may have counted'),
+});
 
-export type JsonModel = {
-	provider: string;
-	json: <S extends TObject>(
-		question: Question & { schema: S },
-	) => Reply<Static<S>>;
-};
+const jsonErrors = defineErrors({
+	InvalidJson: problem('answered with invalid JSON'),
+	UnexpectedShape: problem('answered in an unexpected shape'),
+});
+
+export type Reply<T> = Promise<Result<T, InferErrors<typeof modelErrors>>>;
 
 /** Each provider supplies one call that returns only completed text. */
-export function modelMethods(text: TextModel['text']) {
+export function modelMethods(text: (question: Question) => Reply<string>) {
 	/** Check the complete answer against the same TypeBox object that infers its type. */
-	async function json<S extends TObject>(
-		question: Question & { schema: S },
-	): Reply<Static<S>> {
+	async function json<S extends TObject>(question: Question & { schema: S }) {
 		const answer = await text(question);
 		if (answer.error !== null) return answer;
 		let parsed: unknown;
 		try {
 			parsed = JSON.parse(answer.data);
 		} catch {
-			return Err({ reason: 'answered with invalid JSON' });
+			return jsonErrors.InvalidJson();
 		}
-		return Value.Check(question.schema, parsed)
+		return Value.Check<S>(question.schema, parsed)
 			? Ok(parsed)
-			: Err({ reason: 'answered in an unexpected shape' });
+			: jsonErrors.UnexpectedShape();
 	}
 
 	return { text, json };

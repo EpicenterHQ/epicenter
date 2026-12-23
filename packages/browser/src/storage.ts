@@ -4,6 +4,9 @@
  */
 
 import * as Y from '@y/y';
+import { Ok } from 'wellcrafted/result';
+
+import { documentErrors } from './errors.js';
 
 /** Use the exact database name chosen by the host. Never fall back to RAM. */
 export async function browserStore(name: string, onFailure?: () => void) {
@@ -26,7 +29,7 @@ export async function browserStore(name: string, onFailure?: () => void) {
 		await commit(db.transaction('updates', 'readwrite'), async (tx) => {
 			const updates = tx.objectStore('updates');
 			const rows = await read(updates.getAll());
-
+			// Zero rows means this device has never had history, including deletions.
 			if (!rows.length) return;
 			for (const update of rows) Y.applyUpdateV2(doc, update);
 			const compacted = Y.encodeStateAsUpdateV2(doc);
@@ -64,8 +67,7 @@ export async function browserStore(name: string, onFailure?: () => void) {
 		},
 		async committed() {
 			await pending;
-			if (failed || closed)
-				throw Error('A local document change could not be saved.');
+			if (failed || closed) throw Error('Local save failed.');
 		},
 	};
 }
@@ -86,7 +88,7 @@ function read<T>(request: IDBRequest<T>) {
 async function commit<T>(
 	transaction: IDBTransaction,
 	apply: (tx: IDBTransaction) => T | Promise<T>,
-): Promise<T> {
+) {
 	const done = new Promise<void>((resolve, reject) => {
 		transaction.oncomplete = () => resolve();
 		transaction.onabort = () =>
@@ -108,15 +110,21 @@ async function commit<T>(
 }
 
 export function removeStore(name: string) {
-	return new Promise<void>((resolve, reject) => {
+	return new Promise<
+		| ReturnType<
+				| typeof documentErrors.RemovalFailed
+				| typeof documentErrors.RemovalPending
+		  >
+		| Ok<void>
+	>((resolve) => {
 		const deletion = indexedDB.deleteDatabase(name);
-		deletion.onblocked = () =>
-			reject(
-				Error(
-					'Removal pending. Close other tabs before reopening this document.',
+		deletion.onblocked = () => resolve(documentErrors.RemovalPending());
+		deletion.onerror = () =>
+			resolve(
+				documentErrors.RemovalFailed(
+					deletion.error?.message ?? 'Could not remove document.',
 				),
 			);
-		deletion.onerror = () => reject(deletion.error);
-		deletion.onsuccess = () => resolve();
+		deletion.onsuccess = () => resolve(Ok(undefined));
 	});
 }

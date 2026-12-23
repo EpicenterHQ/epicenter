@@ -5,6 +5,7 @@ import { join } from 'node:path';
 
 import { sync as browserSync } from '@epicenter/browser';
 import * as Y from '@y/y';
+import { expectOk } from 'wellcrafted/testing';
 
 import { pull, read, sync } from './index.js';
 import { connectWith, localFor } from './internal.js';
@@ -22,36 +23,38 @@ function temporary() {
 test('one editor per file, exchange both ways, pull without sending and reopen after disposal', async () => {
 	using home = temporary();
 	for (const name of ['', 'A', './tasks', '../tasks', 'a/b', 'a'.repeat(64)])
-		await expect(home.local.document(name)).rejects.toThrow();
-	expect(await home.local.documents()).toEqual([]);
-	const [a, again] = await Promise.all([
+		expect((await home.local.document(name)).error).not.toBeNull();
+	expect(expectOk(await home.local.documents())).toEqual([]);
+	const [first, second] = await Promise.all([
 		home.local.document('a'),
 		home.local.document('a'),
 	]);
+	const a = expectOk(first),
+		again = expectOk(second);
 	expect(a).toBe(again);
 	expect(a.name).toBe('a');
-	using b = await home.local.document('b');
-	expect(await home.local.documents()).toEqual(['a', 'b']);
-	await a.set('one', { fields: { done: false }, body: 'Local' });
-	await browserSync(a, b);
-	await a.set('one', { fields: { done: true } });
-	await b.set('one', { body: 'Remote' });
+	using b = expectOk(await home.local.document('b'));
+	expect(expectOk(await home.local.documents())).toEqual(['a', 'b']);
+	expectOk(await a.set('one', { fields: { done: false }, body: 'Local' }));
+	expectOk(await browserSync(a, b));
+	expectOk(await a.set('one', { fields: { done: true } }));
+	expectOk(await b.set('one', { body: 'Remote' }));
 	expect((await pull(b, a)).error).toBeNull();
 	expect(a.get('one')?.body).toBe('Local');
 	expect(b.get('one')?.fields.done).toBe(true);
 	expect((await sync(a, b)).error).toBeNull();
 	a.close();
-	await expect(a.delete('one')).rejects.toThrow();
-	using reopened = await home.local.document('a');
+	expect((await a.delete('one')).error).not.toBeNull();
+	using reopened = expectOk(await home.local.document('a'));
 	expect(reopened.get('one')).toEqual({
 		fields: { done: true },
 		body: 'Remote',
 	});
-	await reopened.materialize(join(home.dir, 'export'));
+	expectOk(await reopened.materialize(join(home.dir, 'export')));
 	expect(
 		read(await Bun.file(join(home.dir, 'export/one.md')).text()).body,
 	).toBe('Remote');
-	await reopened.delete('one');
+	expectOk(await reopened.delete('one'));
 	expect(b.get('one')).toBeDefined();
 	expect((await sync(reopened, b)).error).toBeNull();
 	expect(b.get('one')).toBeUndefined();
@@ -101,13 +104,13 @@ test('connecting does no document I/O and a read grant cannot see or upload a sc
 			},
 			error: null,
 		}));
-	const account = await client('edit');
-	const draft = await home.local.document('tasks');
-	await draft.set('one', { fields: {}, body: 'unsent' });
-	const reader = await client('read');
+	const account = expectOk(await client('edit'));
+	const draft = expectOk(await home.local.document('tasks'));
+	expectOk(await draft.set('one', { fields: {}, body: 'unsent' }));
+	const reader = expectOk(await client('read'));
 	expect(calls).toEqual([]);
-	expect(await reader.documents()).toEqual(['tasks']);
-	using snapshot = await reader.snapshot('tasks');
+	expect(expectOk(await reader.documents())).toEqual(['tasks']);
+	using snapshot = expectOk(await reader.snapshot('tasks'));
 	expect(snapshot.entries()).toEqual([]);
 	expect('set' in snapshot).toBe(false);
 	expect('node' in snapshot).toBe(false);
@@ -115,14 +118,33 @@ test('connecting does no document I/O and a read grant cannot see or upload a sc
 	expect((await pull(draft, reader)).error?.name).toBe('AccessDenied');
 	expect(calls).toEqual(['collections', 'pull']);
 	draft.close();
-	using reopened = await home.local.document('tasks');
+	using reopened = expectOk(await home.local.document('tasks'));
 	expect(reopened.get('one')?.body).toBe('unsent');
 	expect((await sync(reopened, account)).error).toBeNull();
-	using current = await reader.snapshot('tasks');
+	using current = expectOk(await reader.snapshot('tasks'));
 	expect(current.get('one')?.body).toBe('unsent');
 	expect(snapshot.entries()).toEqual([]);
-	expect(await home.local.documents()).toEqual(['tasks']);
+	expect(expectOk(await home.local.documents())).toEqual(['tasks']);
 	reader.disconnect();
-	await expect(reader.snapshot('tasks')).rejects.toThrow();
+	expect((await reader.snapshot('tasks')).error).not.toBeNull();
 	server.destroy();
+});
+
+test('SQL failures roll back the full transaction and leave the connection usable', () => {
+	using home = temporary();
+	expect(home.local.sqlite('../outside').error?.name).toBe('SqliteFailed');
+	const { data: db, error } = home.local.sqlite('example');
+	if (error) throw Error(error.message);
+	try {
+		expectOk(db.exec('CREATE TABLE items(id INTEGER PRIMARY KEY)'));
+		const result = db.transaction((tx) => {
+			tx.run('INSERT INTO items VALUES (1)');
+			tx.run('INSERT INTO items VALUES (1)');
+		});
+		expect(result.error?.name).toBe('SqliteFailed');
+		expect(expectOk(db.all('SELECT * FROM items'))).toEqual([]);
+		expect(expectOk(db.run('INSERT INTO items VALUES (1)'))).toBe(1);
+	} finally {
+		expectOk(db.close());
+	}
 });

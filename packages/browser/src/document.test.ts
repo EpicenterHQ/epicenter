@@ -1,13 +1,34 @@
 import { expect, test } from 'bun:test';
 
 import * as Y from '@y/y';
+import { expectOk } from 'wellcrafted/testing';
 
 import { documentValues, insertBatch } from './document';
 import { local, type Markdown, pull, stringify, sync } from './index';
 
+test('an editor binding can observe the original Yjs node until the record is replaced', async () => {
+	const notes = expectOk(await local.document('binding'));
+	const note = { fields: {}, body: 'Hello' };
+	expectOk(await notes.set('one', note));
+	const node = notes.node('one');
+	if (!(node instanceof Y.Node)) throw Error('Expected a native Yjs node');
+	let edits = 0;
+	const observe = () => {
+		edits++;
+	};
+	node.observe(observe);
+	expectOk(await notes.set('one', { body: 'Hello!' }));
+	node.unobserve(observe);
+	expect(edits).toBe(1);
+	expectOk(await notes.delete('one'));
+	expect(notes.node('one')).toBeUndefined();
+	expectOk(await notes.set('one', note));
+	expect(notes.node('one')).not.toBe(node);
+});
+
 test('a key identifies the record outside its Markdown, even with id and body fields', async () => {
-	const tasks = await local.document('tasks');
-	expect(await local.document('tasks')).toBe(tasks);
+	const tasks = expectOk(await local.document('tasks'));
+	expect(expectOk(await local.document('tasks'))).toBe(tasks);
 	const task = {
 		fields: { id: 1, body: 'field', tags: ['read'], owner: { name: 'Ada' } },
 		body: '\n---\n\nBuy **milk**.\n',
@@ -17,7 +38,7 @@ test('a key identifies the record outside its Markdown, even with id and body fi
 	const off = tasks.subscribe(() => {
 		updates++;
 	});
-	await tasks.set('one', task);
+	expectOk(await tasks.set('one', task));
 	task.fields.tags.push('other');
 	const result = tasks.get('one')!;
 	expect(result.fields.tags).toEqual(['read']);
@@ -26,9 +47,11 @@ test('a key identifies the record outside its Markdown, even with id and body fi
 	expect(updates).toBe(1);
 	off();
 	const original = tasks.node('one');
-	await tasks.set('one', {
-		fields: { id: undefined, done: false, owner: null },
-	});
+	expectOk(
+		await tasks.set('one', {
+			fields: { id: undefined, done: false, owner: null },
+		}),
+	);
 	expect(tasks.node('one')).toBe(original);
 	expect(tasks.entries()).toEqual([
 		[
@@ -40,21 +63,28 @@ test('a key identifies the record outside its Markdown, even with id and body fi
 		],
 	]);
 	expect(updates).toBe(1);
-	expect(await tasks.delete('one')).toBe(true);
-	await expect(tasks.set('one', { fields: { done: true } })).rejects.toThrow();
+	expect(expectOk(await tasks.delete('one'))).toBe(true);
+	expect(
+		(await tasks.set('one', { fields: { done: true } })).error,
+	).not.toBeNull();
 	expect(tasks.get('one')).toBeUndefined();
 });
 
 test('invalid fields or filename aliases cannot partially mutate the document', async () => {
-	const notes = await local.document('notes');
+	const notes = expectOk(await local.document('notes'));
 	const value = { fields: {}, body: 'old' };
-	await notes.set('É', value);
-	await expect(notes.set('e\u0301', value)).rejects.toThrow();
-	await expect(notes.set('../a', value)).rejects.toThrow();
-	await expect(
-		notes.set('É', { fields: { rating: NaN }, body: 'new' }),
-	).rejects.toThrow();
-	await expect(notes.set('É', { fields: { 'a:b': true } })).rejects.toThrow();
+	expectOk(await notes.set('É', value));
+	expect((await notes.set('e\u0301', value)).error).not.toBeNull();
+	expect((await notes.set('../a', value)).error).not.toBeNull();
+	expect((await notes.set('missing', { body: 'partial' })).error).toMatchObject(
+		{ name: 'IncompleteRecord', key: 'missing' },
+	);
+	expect(
+		(await notes.set('É', { fields: { rating: NaN }, body: 'new' })).error,
+	).not.toBeNull();
+	expect(
+		(await notes.set('É', { fields: { 'a:b': true } })).error,
+	).not.toBeNull();
 	expect(notes.entries()).toEqual([['É', value]]);
 });
 
@@ -64,15 +94,15 @@ test('a checkbox and concurrent editor changes merge on the original node', asyn
 	const host = open();
 	const a = open();
 	const b = open();
-	await a.set('a', { fields: { done: false }, body: 'milk' });
-	expect((await sync(a, host)).error).toBeNull();
-	expect((await pull(b, host)).error).toBeNull();
+	expectOk(await a.set('a', { fields: { done: false }, body: 'milk' }));
+	expectOk(await sync(a, host));
+	expectOk(await pull(b, host));
 	a.node('a')!.insert(0, 'Buy ');
 	b.node('a')!.insert(4, ' today');
-	await a.set('a', { fields: { done: true } });
-	expect((await sync(a, host)).error).toBeNull();
-	expect((await sync(b, host)).error).toBeNull();
-	expect((await pull(a, host)).error).toBeNull();
+	expectOk(await a.set('a', { fields: { done: true } }));
+	expectOk(await sync(a, host));
+	expectOk(await sync(b, host));
+	expectOk(await pull(a, host));
 	expect(a.get('a')).toEqual({
 		fields: { done: true },
 		body: 'Buy milk today',
@@ -88,7 +118,7 @@ test('reject rich text and embedded strings before upload or merging into a good
 			storageFailed: false,
 			committed: undefined,
 		});
-		await values.set('a', { fields: {}, body: '' });
+		expectOk(await values.set('a', { fields: {}, body: '' }));
 		const record = bad.get('records', 'records').getAttr('a');
 		if (!(record instanceof Y.Node)) throw Error('Expected a record');
 		if (invalid === 'format') record.insert(0, 'abc', { bold: true });
@@ -114,7 +144,7 @@ test('reject rich text and embedded strings before upload or merging into a good
 			'unformatted',
 		);
 		expect(client.entries()).toEqual([]);
-		await client.set('b', { fields: {}, body: '' });
+		expectOk(await client.set('b', { fields: {}, body: '' }));
 		const other = localDoc.get('records', 'records').getAttr('b');
 		if (!(other instanceof Y.Node)) throw Error('Expected a record');
 		other.insert(0, [new Y.Node('paragraph')]);
@@ -134,11 +164,13 @@ test('a failed device commit is visible to the editor and prevents later writes'
 		},
 	};
 	const doc = documentValues('fixture', store);
-	await expect(doc.set('id', { fields: {}, body: 'save me' })).rejects.toThrow(
-		'Local save failed',
-	);
-	await expect(doc.committed()).rejects.toThrow();
-	await expect(doc.delete('id')).rejects.toThrow();
+	expect(
+		(await doc.set('id', { fields: {}, body: 'save me' })).error?.message,
+	).toContain('Local save failed');
+	expect((await doc.committed()).error).toMatchObject({
+		name: 'StorageFailed',
+	});
+	expect((await doc.delete('id')).error).not.toBeNull();
 	expect(doc.get('id')?.body).toBe('save me');
 });
 
@@ -148,29 +180,37 @@ test('batch insertion includes deleted history even when the destination looks e
 		storageFailed: false,
 	});
 	for (let n = 0; n < 80; n++)
-		await doc.set('old-' + n, { fields: {}, body: 'x' });
-	for (const [key] of doc.entries()) await doc.delete(key);
+		expectOk(await doc.set('old-' + n, { fields: {}, body: 'x' }));
+	for (const [key] of doc.entries()) expectOk(await doc.delete(key));
 	expect(doc.entries()).toEqual([]);
 	let notifications = 0;
 	doc.subscribe(() => {
 		notifications++;
 	});
 	const small = { fields: {}, body: 'new' };
-	await expect(
-		insertBatch(doc, [['new', { fields: {}, body: 'a'.repeat(524134) }]]),
-	).rejects.toThrow('512 KiB');
-	await expect(
-		insertBatch(doc, [
-			['a', small],
-			['a', small],
-		]),
-	).rejects.toThrow('in use');
+	expect(
+		(
+			await insertBatch(doc, [
+				['new', { fields: {}, body: 'a'.repeat(524134) }],
+			])
+		).error?.message,
+	).toContain('512 KiB');
+	expect(
+		(
+			await insertBatch(doc, [
+				['a', small],
+				['a', small],
+			])
+		).error?.message,
+	).toContain('in use');
 	expect(doc.entries()).toEqual([]);
 	expect(notifications).toBe(0);
-	await insertBatch(doc, [
-		['a', small],
-		['b', small],
-	]);
+	expectOk(
+		await insertBatch(doc, [
+			['a', small],
+			['b', small],
+		]),
+	);
 	expect(notifications).toBe(1);
 	expect(doc.entries()).toEqual([
 		['a', small],
@@ -180,12 +220,14 @@ test('batch insertion includes deleted history even when the destination looks e
 
 test('a reply arriving after a failed local commit cannot enter the document', async () => {
 	const remote = new Y.Doc();
-	await documentValues('fixture', { doc: remote, storageFailed: false }).set(
-		'remote',
-		{
-			fields: {},
-			body: 'Late reply',
-		},
+	expectOk(
+		await documentValues('fixture', { doc: remote, storageFailed: false }).set(
+			'remote',
+			{
+				fields: {},
+				body: 'Late reply',
+			},
+		),
 	);
 	const store = { doc: new Y.Doc(), storageFailed: false };
 	const handle = documentValues('fixture', store);
@@ -232,12 +274,14 @@ test('512 KiB syncs exactly, larger offline edits stay editable until reduced', 
 			).toString('base64'),
 		});
 	});
-	expect((await pull(handle, remote)).error).toBeNull();
-	await handle.set('a', { fields: {}, body: 'x'.repeat(limit - 256) });
+	expectOk(await pull(handle, remote));
+	expectOk(
+		await handle.set('a', { fields: {}, body: 'x'.repeat(limit - 256) }),
+	);
 	const node = handle.node('a')!;
 	node.insert(node.length, 'x'.repeat(limit - handle.encodedSize()));
 	expect(handle.encodedSize()).toBe(limit);
-	expect((await sync(handle, remote)).error).toBeNull();
+	expectOk(await sync(handle, remote));
 	node.insert(node.length, 'y');
 	expect(handle.encodedSize()).toBe(limit + 1);
 	expect((await sync(handle, remote)).error).toMatchObject({
@@ -246,7 +290,7 @@ test('512 KiB syncs exactly, larger offline edits stay editable until reduced', 
 	});
 	expect(sent).toBe(1);
 	expect(handle.get('a')?.body.endsWith('y')).toBe(true);
-	await handle.set('a', { body: 'recovered' });
-	expect((await sync(handle, remote)).error).toBeNull();
+	expectOk(await handle.set('a', { body: 'recovered' }));
+	expectOk(await sync(handle, remote));
 	expect(sent).toBe(2);
 });

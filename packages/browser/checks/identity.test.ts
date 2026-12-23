@@ -91,7 +91,9 @@ for (const engine of [chromium, webkit]) {
 				await other.evaluate(async () => {
 					const url = '/client.js';
 					const { local } = await import(url);
-					Object.assign(window, { stale: await local.document('tasks') });
+					Object.assign(window, {
+						stale: (await local.document('tasks')).data,
+					});
 				});
 				await page.evaluate(async () => {
 					const url = '/client.js';
@@ -101,8 +103,9 @@ for (const engine of [chromium, webkit]) {
 				await page.evaluate(async () => {
 					const url = '/client.js';
 					const { local } = await import(url);
-					const tasks = await local.document('tasks');
-					await tasks.set('one', { fields: {}, body: 'offline' });
+					const tasks = (await local.document('tasks')).data;
+					if ((await tasks.set('one', { fields: {}, body: 'offline' })).error)
+						throw Error('Save failed');
 					await new Promise<void>((resolve, reject) => {
 						const db = indexedDB.open('unrelated');
 						db.onsuccess = () => {
@@ -117,8 +120,8 @@ for (const engine of [chromium, webkit]) {
 					tab.evaluate(async (issuer) => {
 						const url = '/client.js';
 						const { local, connect } = await import(url);
-						const tasks = await local.document('tasks');
-						const account = await connect(issuer);
+						const tasks = (await local.document('tasks')).data;
+						const account = (await connect(issuer)).data;
 						Object.assign(window, { account, tasks });
 						return account.id;
 					}, issuer);
@@ -133,14 +136,15 @@ for (const engine of [chromium, webkit]) {
 						const { account, tasks } = window;
 						const { error } = await sync(tasks, account);
 						if (error) throw Error(error.message);
-						const names = await account.documents();
+						const names = (await account.documents()).data;
 						account.disconnect();
 						const stopped =
 							(await sync(tasks, account)).error?.name === 'Aborted';
-						await tasks.set('one', { body: 'after disconnect' });
+						if ((await tasks.set('one', { body: 'after disconnect' })).error)
+							throw Error('Save failed');
 						return [
-							tasks === (await local.document('tasks')),
-							await local.documents(),
+							tasks === (await local.document('tasks')).data,
+							(await local.documents()).data,
 							names,
 							stopped,
 							(await indexedDB.databases()).length,
@@ -167,7 +171,7 @@ for (const engine of [chromium, webkit]) {
 					await page.evaluate(async () => {
 						const url = '/client.js';
 						const { local } = await import(url);
-						return (await local.document('tasks')).get('one').body;
+						return (await local.document('tasks')).data.get('one').body;
 					}),
 				).toBe('after disconnect');
 				await context.setOffline(false);
@@ -175,8 +179,8 @@ for (const engine of [chromium, webkit]) {
 					await page.evaluate(async (issuer) => {
 						const url = '/client.js';
 						const { local, connect, pull } = await import(url);
-						const tasks = await local.document('tasks');
-						const { error } = await pull(tasks, await connect(issuer));
+						const tasks = (await local.document('tasks')).data;
+						const { error } = await pull(tasks, (await connect(issuer)).data);
 						if (error) throw Error(error.message);
 						return tasks.get('one').body;
 					}, issuer),
@@ -200,11 +204,8 @@ for (const engine of [chromium, webkit]) {
 						const { local } = await import(url);
 						const { stale } = window;
 						return [
-							await stale.delete('one').then(
-								() => false,
-								() => true,
-							),
-							await local.documents(),
+							!!(await stale.delete('one')).error,
+							(await local.documents()).data,
 							(await indexedDB.databases()).map((row) => row.name),
 						];
 					}),
@@ -214,9 +215,9 @@ for (const engine of [chromium, webkit]) {
 					await page.evaluate(async (issuer) => {
 						const url = '/client.js';
 						const { local, connect, pull } = await import(url);
-						const tasks = await local.document('tasks');
+						const tasks = (await local.document('tasks')).data;
 						const before = tasks.entries();
-						const { error } = await pull(tasks, await connect(issuer));
+						const { error } = await pull(tasks, (await connect(issuer)).data);
 						if (error) throw Error(error.message);
 						return [before, tasks.get('one').body];
 					}, issuer),
@@ -234,10 +235,7 @@ for (const engine of [chromium, webkit]) {
 						request.onerror = () => reject(request.error);
 					});
 					try {
-						await local.removeDocument('tasks');
-						return 'reported success';
-					} catch (error) {
-						return String(error);
+						return (await local.removeDocument('tasks')).error?.message;
 					} finally {
 						db.close();
 					}
