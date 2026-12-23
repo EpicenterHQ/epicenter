@@ -1,4 +1,4 @@
-import { type Exchange, type SyncError, pull } from '@epicenter/browser';
+import { type Exchange, pull, type SyncError } from '@epicenter/browser';
 import {
 	accountPeer,
 	checkName,

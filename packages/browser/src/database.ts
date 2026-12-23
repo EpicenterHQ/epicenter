@@ -1,5 +1,5 @@
 import { defineErrors, messageOf } from 'wellcrafted/error';
-import { isResult, Ok, trySync, type Result } from 'wellcrafted/result';
+import { isResult, Ok, type Result, trySync } from 'wellcrafted/result';
 
 import { requireSync } from './sqlite.js';
 import type {

@@ -1,6 +1,6 @@
-import type { InferErrors } from 'wellcrafted/error';
 import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
+import type { InferErrors } from 'wellcrafted/error';
 import { Err, isErr, Ok, type Result } from 'wellcrafted/result';
 
 import { checkedUpdate, covers, localDoc, localStore } from './document.js';
