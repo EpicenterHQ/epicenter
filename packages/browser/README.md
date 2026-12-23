@@ -78,7 +78,10 @@ approval metadata. Remove the confirmation handler. Check `result.error`
 on every `sync` and `pull`, including custom transports. A resolved promise
 alone no longer means success. Handle `AccessDenied`, `DocumentTooLarge`
 and `Aborted` as appropriate and display the message for other failures.
-Connection, storage and online record methods retain their existing contracts.
+Also check Results from connection and renewal, local opens, inventory,
+writes, deletes, SQLite calls and online records. After editing a live node,
+check `(await tasks.committed()).error` before reporting a save. Online
+write conflicts carry the current text in `error.current`.
 
 Use `await local.documents()` and `await account.documents()` for separate
 sorted lists of names. Neither opens a document. Local discovery requires
@@ -210,8 +213,7 @@ while serving requests. Bind every `?` parameter. Only `exec` runs a script.
 Bind integers outside the safe number range as `bigint`. They come back
 as `bigint` too. SQL and
 `db.transaction(tx => ...)` are synchronous. Use the supplied synchronous driver `tx` inside the callback. A driver exception rolls back the
-transaction and returns `SqliteFailed`. Send results to the page. For a direct import in your own
-worker use `https://sdk.epicenter.so/0.7.0/worker.js`.
+transaction and returns `SqliteFailed`. Returning a Wellcrafted Err also rolls back and preserves the error. An Ok commits and passes through. Send results to the page. Import `@epicenter/browser/worker` from the same package version as your page.
 
 Each origin shares storage across its pages and signed-in users. Separate
 account data by verified identity. After closing a disposable database,
