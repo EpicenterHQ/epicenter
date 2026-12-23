@@ -218,8 +218,10 @@ as `bigint` too.
 Use `@epicenter/browser/worker` from the same package as the page.
 SQL and `db.transaction(tx => ...)` are synchronous. Use the supplied
 driver `tx` inside the callback. A driver exception rolls back the
-transaction and returns `SqliteFailed`. Check the Result on the page
-before using the rows in `data`.
+transaction and returns `SqliteFailed`. Returning a Wellcrafted `Err`
+also rolls back and preserves the error. Returning `Ok` commits and
+passes the Result through. Check the Result on the page before using
+the rows in `data`.
 
 Each origin shares storage across its pages and signed-in users. Separate
 account data by verified identity. After closing a disposable database,

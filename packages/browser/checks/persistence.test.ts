@@ -49,6 +49,18 @@ for (const engine of [chromium, webkit]) {
 					fields: { title: 'Shopping' },
 					body: 'Milk and honey',
 				});
+				expect(
+					await page.evaluate(async () => {
+						const url = '/client.js';
+						const { local } = await import(url);
+						Object.defineProperty(window, 'indexedDB', {
+							get() {
+								throw new DOMException('Blocked', 'SecurityError');
+							},
+						});
+						return (await local.documents()).error?.name;
+					}),
+				).toBe('DiscoveryUnavailable');
 			} finally {
 				await browser.close();
 			}

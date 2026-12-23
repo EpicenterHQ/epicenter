@@ -6,6 +6,8 @@ Breaking change. Check Wellcrafted Results from document opens, writes,
 deletes, commit barriers, inventory and SQLite operations. Local lookups stay
 direct. In a transaction, use the supplied driver so SQL errors roll back.
 An online Markdown conflict returns an error named `Conflict` with the current text. Account connections and renewals return Results.
+A returned `Err` rolls back a SQLite transaction and preserves the error.
+Custom exchanges retain their specific error types in `sync` and `pull`.
 
 ## 0.10.0
 

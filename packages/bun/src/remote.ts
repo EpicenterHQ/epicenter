@@ -1,4 +1,4 @@
-import { type Exchange, pull } from '@epicenter/browser';
+import { type Exchange, pull, type SyncError } from '@epicenter/browser';
 import {
 	accountPeer,
 	checkName,
@@ -10,7 +10,7 @@ import {
 	validName,
 } from '@epicenter/browser/internal/document';
 import { openGrant } from '@epicenter/core/cloud';
-import { Err, Ok } from 'wellcrafted/result';
+import { Ok } from 'wellcrafted/result';
 
 import { createMemoryDocument } from './local.js';
 
@@ -19,16 +19,40 @@ const denied = () =>
 		'Check your account, origin and permission. Sign in again if access expired.',
 	);
 
+function mapFailure(error: { name: string; message: string }, push = false) {
+	switch (error.name) {
+		case 'NotStarted':
+		case 'AccessDenied':
+			return denied();
+		case 'DocumentTooLarge':
+			return cloudErrors.DocumentTooLarge();
+		case 'DocumentInvalid':
+			return cloudErrors.DocumentInvalid(
+				'key' in error && typeof error.key === 'string' ? error.key : null,
+			);
+		case 'Refused':
+			return cloudErrors.Refused(
+				'status' in error && typeof error.status === 'number'
+					? error.status
+					: error.message,
+			);
+		default:
+			return push
+				? cloudErrors.SyncFailed(error.message)
+				: cloudErrors.ReadFailed(error.message);
+	}
+}
+
 export type Destination = Parameters<typeof openGrant>[0];
 export async function connectWith(
 	destination: Destination,
 	authorize: typeof openGrant,
 ) {
 	const { data: grant, error } = await authorize(destination);
-	if (error) return Err(error);
+	if (error) return mapFailure(error);
 	if (!/^app-[a-f0-9]{32}$/.test(grant.app)) return denied();
 	const { access, call } = grant;
-	function exchange(name: string): Exchange {
+	function exchange(name: string): Exchange<SyncError> {
 		checkName(name);
 		return async (input, { signal }) => {
 			signal.throwIfAborted();
@@ -39,10 +63,7 @@ export async function connectWith(
 				collection: name,
 			});
 			signal.throwIfAborted();
-			if (error?.name === 'DocumentTooLarge')
-				return cloudErrors.DocumentTooLarge();
-			if (error?.name === 'Refused') return cloudErrors.Refused(error.message);
-			if (error?.name === 'NotStarted') return denied();
+			if (error) return mapFailure(error, push);
 			if (!isChange(data))
 				return push
 					? cloudErrors.SyncFailed()
@@ -62,7 +83,7 @@ export async function connectWith(
 				if (signal.aborted) return cloudErrors.Aborted();
 				const { data, error } = await call('collections', {});
 				if (signal.aborted) return cloudErrors.Aborted();
-				if (error) return Err(error);
+				if (error) return mapFailure(error);
 				if (!isInventory(data))
 					return cloudErrors.ReadFailed('Invalid document inventory.');
 				return Ok(documentNames(data));

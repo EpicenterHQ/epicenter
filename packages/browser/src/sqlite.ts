@@ -49,10 +49,14 @@ export function checkBindings(expected: number, params: Params) {
 export type Work<T> = () => T extends PromiseLike<unknown> ? never : T;
 
 /** A driver would commit as soon as an async callback returned its promise. */
-export function synchronous<T>(work: Work<T>): T {
+export function requireSync(work: unknown) {
 	// Reject native async callbacks before they can schedule a write after await.
 	if (Object.prototype.toString.call(work) === '[object AsyncFunction]')
 		throw new TypeError('SQLite transactions must be synchronous');
+}
+
+export function synchronous<T>(work: Work<T>): T {
+	requireSync(work);
 	const value = work();
 	if (
 		value &&

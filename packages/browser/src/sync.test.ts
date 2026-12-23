@@ -122,7 +122,7 @@ test('a missing watch cannot block a send, including edits during an upload', as
 				return reply;
 			},
 		},
-		(error) => {
+		({ error }) => {
 			if (error) throw error;
 			reports.push(b.calls.length);
 			ready.resolve();
@@ -159,7 +159,7 @@ test('a stream can push edits, then fail without suppressing ordinary uploads', 
 				throw Error('Stream ended');
 			},
 		},
-		(error) => {
+		({ error }) => {
 			if (error) throw error;
 			if (b.calls.length === 2) ready.resolve();
 			else sent.resolve();
@@ -261,7 +261,7 @@ test('follow re-probes a restored peer before reporting the pending edit saved',
 	const stop = follow(
 		a.values,
 		{ sync: (input) => b.exchange(input) },
-		(error) => {
+		({ error }) => {
 			const pending = first ? ready : saved;
 			first = false;
 			if (error) pending.reject(error);
@@ -281,11 +281,27 @@ test('follow re-probes a restored peer before reporting the pending edit saved',
 		stop();
 	}
 });
+test('custom errors keep their metadata through one-shot and continuous exchange', async () => {
+	const { values } = replica();
+	const error = { name: 'Paused', message: 'Wait', retryAfter: 10 };
+	const exchange = async () => Err(error);
+	expect((await sync(values, exchange)).error).toBe(error);
+	const reported = Promise.withResolvers<unknown>();
+	const stop = follow(values, { sync: exchange }, (result) =>
+		reported.resolve(result.error),
+	);
+	try {
+		expect(await reported.promise).toBe(error);
+	} finally {
+		stop();
+	}
+});
+
 test('a peer reporting an error named Unacknowledged does not trigger a retry', async () => {
 	const a = replica();
 	const b = replica();
 	const ready = Promise.withResolvers<void>();
-	const failed = Promise.withResolvers<Error>();
+	const failed = Promise.withResolvers<{ message: string }>();
 	let attempts = 0;
 	const stop = follow(
 		a.values,
@@ -296,7 +312,7 @@ test('a peer reporting an error named Unacknowledged does not trigger a retry', 
 				return Err({ name: 'Unacknowledged', message: 'Remote refusal' });
 			},
 		},
-		(error) => {
+		({ error }) => {
 			if (error) failed.resolve(error);
 			else ready.resolve();
 		},
