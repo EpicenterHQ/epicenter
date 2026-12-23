@@ -19,6 +19,13 @@ export function writeText(node: Y.Node, next: string) {
 	return true;
 }
 
+/** The live plain-text operations supported by a Markdown body. */
+type TextNode = {
+	readonly length: number;
+	insert(index: number, text: string): void;
+	delete(index: number, length?: number): void;
+};
+
 type Patch = { fields?: Record<string, JsonValue | undefined>; body?: string };
 type Store = {
 	doc: Y.Doc;
@@ -81,7 +88,10 @@ export function documentValues(store: Store) {
 		writable();
 	}
 	return {
-		node,
+		/** Edit plain text by character. Await committed() to confirm the save. */
+		node(key: string): TextNode | undefined {
+			return node(key);
+		},
 		committed,
 		get storageFailed() {
 			return store.storageFailed;

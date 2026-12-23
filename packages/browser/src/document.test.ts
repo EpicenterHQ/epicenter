@@ -95,13 +95,15 @@ test('reject rich text and embedded strings before upload or merging into a good
 			committed: undefined,
 		});
 		await values.set('a', { fields: {}, body: '' });
-		if (invalid === 'format')
-			values.node('a')!.insert(0, 'abc', { bold: true });
-		else values.node('a')!.insert(0, ['abc']);
+		const record = bad.get('records', 'records').getAttr('a');
+		if (!(record instanceof Y.Node)) throw Error('Expected a record');
+		if (invalid === 'format') record.insert(0, 'abc', { bold: true });
+		else record.insert(0, ['abc']);
 		expect(() => values.entries()).toThrow('unformatted');
 		let calls = 0;
+		const localDoc = new Y.Doc();
 		const client = connectedValues(
-			{ doc: new Y.Doc(), storageFailed: false },
+			{ doc: localDoc, storageFailed: false },
 			async () => {
 				calls++;
 				return Buffer.from(Y.encodeStateAsUpdateV2(bad)).toString('base64');
@@ -110,7 +112,9 @@ test('reject rich text and embedded strings before upload or merging into a good
 		await expect(client.refresh()).rejects.toThrow('unformatted');
 		expect(client.entries()).toEqual([]);
 		await client.set('b', { fields: {}, body: '' });
-		client.node('b')!.insert(0, [new Y.Node('paragraph')]);
+		const other = localDoc.get('records', 'records').getAttr('b');
+		if (!(other instanceof Y.Node)) throw Error('Expected a record');
+		other.insert(0, [new Y.Node('paragraph')]);
 		await expect(client.sync()).rejects.toThrow('unformatted');
 		expect(calls).toBe(1);
 	}
