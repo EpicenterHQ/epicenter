@@ -1,4 +1,11 @@
+import { rm } from 'node:fs/promises';
+
+import { $ } from 'bun';
 import { build } from 'vite';
+
+// A removed entry point or renamed chunk must disappear from the next pack.
+await rm(new URL('./dist/', import.meta.url), { recursive: true, force: true });
+await $`tsc -p tsconfig.json`;
 
 // The URL import stands alone. Installed callers share the same engine
 // even when a page imports both the browser client and the host adapter.

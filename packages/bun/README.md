@@ -61,10 +61,14 @@ if (cloud.access === 'edit') {
   Reusing a file across accounts can forward all merged history. Use separate
   working directories for unrelated libraries and pin unattended jobs to a
   specific destination. Check both Results before reporting success.
-- Upgrading from 0.2.0 keeps existing SQLite edits and ignores old approval
-  metadata. Remove the confirmation handler.
+- Upgrading to 0.4 keeps existing SQLite files. Check the Result from
+  opening a document, connecting, taking a snapshot or exporting Markdown.
+  Use `using` on the successful document or snapshot in `data`.
+  If upgrading from 0.2, remove the confirmation handler. Old approval
+  metadata is ignored.
 - Share the same open editor until its owner disposes it. Another process
   cannot open the same SQLite file concurrently. Stop after a storage error
   and reopen the file before continuing.
 - `await tasks.materialize(folder)` writes one Markdown file per key. Use a
   dedicated folder. Matching files are replaced and other files are left alone.
+  Check the returned Result before reporting that the export finished.

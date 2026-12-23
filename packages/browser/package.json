@@ -33,7 +33,7 @@
 		"access": "public"
 	},
 	"scripts": {
-		"build": "tsc -p tsconfig.json && bun build.ts",
+		"build": "bun build.ts",
 		"typecheck": "tsc -p tsconfig.json --noEmit --emitDeclarationOnly false",
 		"test": "bun test src",
 		"prepack": "bun run build",

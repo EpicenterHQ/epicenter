@@ -57,8 +57,8 @@ hyphens starting with a letter. The same browser profile and site origin
 share the same copy across paths and accounts. Opening it twice in one
 runtime returns the same editor. Its `name` stays fixed.
 
-Connecting grants access. Only `sync(tasks, account)` exchanges changes.
-It receives missing changes and sends the local difference once. Retry
+Connecting grants access without transferring a document.
+`sync(tasks, account)` receives missing changes and sends the local difference once. Retry
 after a lost reply. Edits during a push may need another sync.
 Use `pull(tasks, account)` to merge changes without uploading edits.
 
@@ -73,12 +73,17 @@ manual exchange. Stop on disconnect. A fresh connection needs a fresh choice.
 `account.reconnect()` renews only the same account. Avoid overlapping work
 in your scheduler. The SDK takes no cross-tab lock around network calls.
 
-**Upgrading from 0.9.0** keeps the same IndexedDB database and ignores old
-approval metadata. Remove the confirmation handler. Check `result.error`
-on every `sync` and `pull`, including custom transports. A resolved promise
-alone no longer means success. Handle `AccessDenied`, `DocumentTooLarge`
-and `Aborted` as appropriate and display the message for other failures.
-Connection, storage and online record methods retain their existing contracts.
+**Upgrading to 0.11.0** keeps the named IndexedDB databases from 0.9
+and 0.10. Check the Result from `local.document()`, `connect()` and
+`account.reconnect()` before using the handle in `data`. Check writes,
+deletes, inventory, SQLite operations and online Markdown calls too.
+A resolved promise alone does not confirm success. A stale Markdown
+write returns a `Conflict` error with the current text.
+
+If you are coming from 0.9, remove the confirmation handler. The SDK
+ignores old approval metadata. Check `result.error` on every `sync` and
+`pull`, including custom transports. Handle `AccessDenied`,
+`DocumentTooLarge` and `Aborted` as appropriate.
 
 Use `await local.documents()` and `await account.documents()` for separate
 sorted lists of names. Neither opens a document. Local discovery requires
@@ -125,10 +130,10 @@ single node. Edits to an already shared node merge.
   `undefined` removes a field and `null` stores JSON null. A missing record
   requires a complete value. `delete(key)` removes the record.
 - `subscribe(listener)` reports in-memory changes and returns an unsubscribe
-  function. Await writes for local durability. Check `storageFailed` if saving fails.
+  function. Check each write's Result before reporting a local save.
 - `node(key)` returns the live body or `undefined`. Insert or delete plain text by
-  character offset. Await `committed()` before reporting that native edits are
-  saved locally. Reacquire the node if the record is deleted or replaced.
+  character offset. After a native edit, check `(await tasks.committed()).error`
+  before reporting success. Reacquire the node if the record is deleted or replaced.
 
 There is no automatic import. When copying values, the app decides which
 keys to keep and how to handle deletions, conflicts and storage limits.
@@ -156,7 +161,7 @@ if (result.error?.name === 'Conflict') {
 } else if (result.error) console.warn(result.error.message)
 ```
 
-`entries()` returns all `[key, text]` pairs. Use `read` and `stringify` for
+A successful `await notes.entries()` puts all `[key, text]` pairs in `data`. Use `read` and `stringify` for
 structured values. Use `change` on an existing file to retain untouched lines.
 Keep the exact text opened before editing as the base. A failed read returns an error.
 Only successful `data: null` means missing. An empty string is an existing empty file.
@@ -208,14 +213,18 @@ ASCII letters, digits and hyphens starting with a letter. One worker at a
 time can own a file. Workers need Web Locks and OPFS. Reuse the connection
 while serving requests. Bind every `?` parameter. Only `exec` runs a script.
 Bind integers outside the safe number range as `bigint`. They come back
-as `bigint` too. SQL and
-`db.transaction(tx => ...)` are synchronous. Use the supplied synchronous driver `tx` inside the callback. A driver exception rolls back the
-transaction and returns `SqliteFailed`. Send results to the page. For a direct import in your own
-worker use `https://sdk.epicenter.so/0.7.0/worker.js`.
+as `bigint` too.
+
+Use `@epicenter/browser/worker` from the same package as the page.
+SQL and `db.transaction(tx => ...)` are synchronous. Use the supplied
+driver `tx` inside the callback. A driver exception rolls back the
+transaction and returns `SqliteFailed`. Check the Result on the page
+before using the rows in `data`.
 
 Each origin shares storage across its pages and signed-in users. Separate
 account data by verified identity. After closing a disposable database,
-`await local.removeSqlite('index')` clears its contents and journals.
+check the Result of `await local.removeSqlite('index')` to confirm its
+contents and journals were cleared.
 The directory and empty slots remain available for reuse. Site storage can
 also be cleared or evicted. SQLite has no automatic synchronization.
 
@@ -236,7 +245,8 @@ different people. Clearing site data or browser eviction can erase a copy.
 
 Offer export and ask separately before `await local.removeDocument('tasks')`.
 This closes the document across tabs and removes its local history, including
-unsent edits. Handle blocked deletion before claiming success. Other storage
+unsent edits. Check the Result. On `RemovalPending`, close other tabs before
+reopening the document. Other storage
 and Cloud data remain intact. Use `tasks.delete(key)` to delete a single record
 and sync that deletion.
 
