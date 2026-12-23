@@ -1,17 +1,17 @@
 import * as Y from '@y/y';
+import { fromBase64 } from 'lib0/buffer';
 
 import { documentValues } from './document.js';
-import type { RemoteDocument } from './sync.js';
 import { documentLimit, encodedLimit } from './limits.js';
-import { fromBase64 } from 'lib0/buffer';
 import { browserStore } from './storage.js';
+import type { RemoteDocument } from './sync.js';
 import {
 	type CloudError,
-	errors,
 	documents,
+	errors,
+	isChange,
 	isList,
 	isRecord,
-	isChange,
 	requests,
 } from './transport.js';
 

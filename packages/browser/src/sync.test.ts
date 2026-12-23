@@ -4,10 +4,10 @@ import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
 import { Err, Ok } from 'wellcrafted/result';
 
-import { cloudCapacity, insertBatch, documentValues } from './document';
-import { follow } from './sync';
 import { handles } from './cloud-client';
+import { cloudCapacity, documentValues, insertBatch } from './document';
 import { local, pull, sync } from './index';
+import { follow } from './sync';
 
 function replica() {
 	const doc = new Y.Doc();

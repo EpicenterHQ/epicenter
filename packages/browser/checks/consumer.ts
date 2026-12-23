@@ -1,8 +1,8 @@
 import {
 	connect,
-	pull,
 	intelligence,
 	local,
+	pull,
 	resume,
 	sync,
 } from '@epicenter/browser';

@@ -1,4 +1,3 @@
-import type { LocalDocument } from './cloud-client.js';
 import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
 import { simpleDiffString } from 'lib0/diff';
@@ -8,6 +7,7 @@ import {
 	type JsonValue,
 	type Markdown,
 } from '../../core/src/markdown-api.js';
+import type { LocalDocument } from './cloud-client.js';
 import { documentLimit } from './limits.js';
 import { entries, nameSlot, snapshot, validKey } from './shape.js';
 

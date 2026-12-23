@@ -2,8 +2,8 @@ import { expect, test } from 'bun:test';
 
 import * as Y from '@y/y';
 
-import { cloudCapacity, insertBatch, documentValues } from './document';
-import { pull, sync, local, type Markdown, stringify } from './index';
+import { cloudCapacity, documentValues, insertBatch } from './document';
+import { local, type Markdown, pull, stringify, sync } from './index';
 
 test('a key identifies the record outside its Markdown, even with id and body fields', async () => {
 	const tasks = await local.document('tasks');

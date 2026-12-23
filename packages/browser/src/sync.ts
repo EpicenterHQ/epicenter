@@ -2,10 +2,10 @@ import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
 import { Ok, type Result } from 'wellcrafted/result';
 
-import { errors } from './transport.js';
-import { entries } from './shape.js';
 import type { LocalDocument } from './cloud-client.js';
 import { checkedUpdate, covers, localDoc } from './document.js';
+import { entries } from './shape.js';
+import { errors } from './transport.js';
 
 type Local = LocalDocument;
 type Failure = { name: string; message: string };
