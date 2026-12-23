@@ -54,8 +54,9 @@ async function document(name: string) {
 /** Inventory only. Even an unused, empty database can be present. */
 async function documents() {
 	if (!browser) return Ok([...opened.keys()].sort());
-	if (!indexedDB.databases) return documentErrors.DiscoveryUnavailable();
 	try {
+		if (!globalThis.indexedDB?.databases)
+			return documentErrors.DiscoveryUnavailable();
 		const databases = await indexedDB.databases();
 		return Ok(
 			databases

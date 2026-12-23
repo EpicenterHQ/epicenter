@@ -31,6 +31,12 @@ export function handles(
 			return errors.DocumentTooLarge();
 		const result = await call(name, 'sync', input, isChange, { signal });
 		if (
+			result.error?.name === 'MissingRecord' ||
+			result.error?.name === 'Unconfirmed'
+		)
+			return errors.SyncFailed();
+		if (result.error) return Err(result.error);
+		if (
 			result.data &&
 			(result.data.update.length > encodedLimit ||
 				result.data.stateVector.length > encodedLimit ||

@@ -1,6 +1,7 @@
+import type { InferErrors } from 'wellcrafted/error';
 import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
-import { Err, Ok, type Result } from 'wellcrafted/result';
+import { Err, isErr, Ok, type Result } from 'wellcrafted/result';
 
 import { checkedUpdate, covers, localDoc, localStore } from './document.js';
 import { documentErrors } from './errors.js';
@@ -8,38 +9,48 @@ import { documentLimit } from './limits.js';
 import type { LocalDocument as Local } from './local.js';
 import { entries } from './shape.js';
 import { errors } from './transport.js';
-export type SyncError = {
-	name: string;
-	message: string;
-	status?: number;
-	key?: string | null;
-};
+export type SyncError =
+	| InferErrors<
+			Pick<
+				typeof documentErrors,
+				'StorageFailed' | 'InvalidUpdate' | 'Unacknowledged'
+			>
+	  >
+	| InferErrors<
+			Omit<typeof errors, 'Conflict' | 'Unconfirmed' | 'MissingRecord'>
+	  >;
+type PeerError = { name: string; message: string };
 type ExchangeInput = { stateVector: string; update?: string };
 export type Change = Required<ExchangeInput>;
-export type Exchange = (
+export type Exchange<E extends PeerError = PeerError> = (
 	input: ExchangeInput,
 	options: { signal: AbortSignal },
-) => Promise<Result<Change, SyncError>>;
+) => Promise<Result<Change, E>>;
 
 // The capability is carried by a connection, never by an editor or a URL.
 const endpoint = Symbol('exchange');
 export type AccountPeer = {
 	readonly [endpoint]: {
 		readonly signal: AbortSignal;
-		readonly exchange: (name: string) => Exchange;
+		readonly exchange: (name: string) => Exchange<SyncError>;
 		readonly readOnly: boolean;
 	};
 };
 
 export function accountPeer(
 	signal: AbortSignal,
-	exchange: (name: string) => Exchange,
+	exchange: (name: string) => Exchange<SyncError>,
 	readOnly = false,
 ): AccountPeer {
 	return { [endpoint]: Object.freeze({ signal, exchange, readOnly }) };
 }
 
 type Peer = Exchange | AccountPeer | Local;
+// Infer the whole callback before extracting errors. A peer can return
+// several distinct Err variants, each with its own metadata.
+type Failure<P extends Peer> =
+	| SyncError
+	| (P extends Exchange ? NonNullable<Awaited<ReturnType<P>>['error']> : never);
 type Watch = (
 	input: Pick<Change, 'stateVector'>,
 	options: {
@@ -59,7 +70,7 @@ function receive(local: Local, update: string, expected?: Map<number, number>) {
 	return Ok(undefined);
 }
 
-function transport(peer: Local): Exchange {
+function transport(peer: Local): Exchange<SyncError> {
 	const doc = localDoc(peer);
 	return async ({ stateVector, update }, { signal }) => {
 		signal.throwIfAborted();
@@ -81,9 +92,9 @@ function transport(peer: Local): Exchange {
 // with the same name must still reach the caller.
 const stale = documentErrors.Unacknowledged();
 
-async function turn(
+async function turn<E extends PeerError = never>(
 	local: Local,
-	exchange: Exchange,
+	exchange: Exchange<E>,
 	signal: AbortSignal,
 	peer?: Uint8Array,
 ) {
@@ -100,7 +111,7 @@ async function turn(
 		{ signal },
 	);
 	signal.throwIfAborted();
-	if (reply.error) return reply;
+	if (isErr(reply)) return reply;
 	const { data } = reply;
 	const next = fromBase64(data.stateVector);
 	const acknowledged = Y.decodeStateVector(next);
@@ -115,9 +126,9 @@ async function turn(
 
 // A fresh caller first asks what the peer holds. A follower can reuse the
 // last acknowledgement. Always send the diff, even for a deletion-only edit.
-async function reconcile(
+async function reconcile<E extends PeerError = never>(
 	local: Local,
-	exchange: Exchange,
+	exchange: Exchange<E>,
 	signal: AbortSignal,
 	peer?: Uint8Array,
 ) {
@@ -127,16 +138,22 @@ async function reconcile(
 		// A restored peer may have lost the baseline. Retry the handshake once.
 	}
 	const since = await turn(local, exchange, signal);
-	if (since.error) return since;
+	if (since.data === null) return since;
 	return turn(local, exchange, signal, since.data);
 }
 
+function exchangeOnce<P extends Peer>(
+	local: Local,
+	peer: P,
+	signal: AbortSignal,
+	push: boolean,
+): Promise<Result<void, Failure<P>>>;
 async function exchangeOnce(
 	local: Local,
 	peer: Peer,
 	signal: AbortSignal,
 	push: boolean,
-): Promise<Result<void, SyncError>> {
+): Promise<Result<void, PeerError>> {
 	try {
 		const { store, lifetime } = localStore(local);
 		if (push) entries(store.doc);
@@ -154,7 +171,7 @@ async function exchangeOnce(
 		const { error } = push
 			? await reconcile(local, exchange, signal)
 			: await turn(local, exchange, signal);
-		return error ? Err(error) : Ok(undefined);
+		return error !== null ? Err(error) : Ok(undefined);
 	} catch (cause) {
 		if (signal.aborted) return errors.Aborted();
 		if (local.storageFailed) return documentErrors.StorageFailed();
@@ -165,18 +182,18 @@ async function exchangeOnce(
 }
 
 /** Receive changes without sending local edits. Accounts use the editor's name. */
-export function pull(
+export function pull<P extends Peer>(
 	local: Local,
-	peer: Peer,
+	peer: P,
 	signal = new AbortController().signal,
 ) {
 	return exchangeOnce(local, peer, signal, false);
 }
 
 /** Merge histories once. The caller chooses the peer on every exchange. */
-export function sync(
+export function sync<P extends Peer>(
 	local: Local,
-	peer: Peer,
+	peer: P,
 	signal = new AbortController().signal,
 ) {
 	return exchangeOnce(local, peer, signal, true);
@@ -186,10 +203,15 @@ const interval = 30_000;
 
 /** Send local edits immediately. A watch stream speeds up incoming edits.
  * Stop cancels this connection and leaves the local editor open. */
+export function follow<X extends Exchange>(
+	local: Local,
+	actions: { sync: X; watch?: Watch },
+	onSync?: (result: Result<void, Failure<X>>) => void,
+): () => void;
 export function follow(
 	local: Local,
 	actions: { sync: Exchange; watch?: Watch },
-	onSync?: (error: Error | null) => void,
+	onSync?: (result: Result<void, PeerError>) => void,
 ) {
 	const doc = localDoc(local);
 	const lifetime = new AbortController();
@@ -215,22 +237,23 @@ export function follow(
 						AbortSignal.any([signal, AbortSignal.timeout(interval)]),
 						peer,
 					);
-					if (result.error) {
-						if (!signal.aborted)
-							onSync?.(
-								Object.assign(Error(result.error.message), result.error),
-							);
+					if (result.data === null) {
+						if (!signal.aborted) onSync?.(result);
 						peer = undefined;
 						return;
 					}
 					peer = result.data;
 				} catch (cause) {
 					if (!signal.aborted)
-						onSync?.(cause instanceof Error ? cause : Error(String(cause)));
+						onSync?.(
+							errors.SyncFailed(
+								cause instanceof Error ? cause.message : undefined,
+							),
+						);
 					peer = undefined;
 					return;
 				}
-				if (!signal.aborted && !dirty) onSync?.(null);
+				if (!signal.aborted && !dirty) onSync?.(Ok(undefined));
 			}
 		} finally {
 			sending = false;
@@ -254,9 +277,20 @@ export function follow(
 					signal: mine.signal,
 					onUpdate({ update }) {
 						if (mine.signal.aborted) return;
-						const result = receive(local, update);
+						let result;
+						try {
+							result = receive(local, update);
+						} catch (cause) {
+							result = local.storageFailed
+								? documentErrors.StorageFailed()
+								: documentErrors.InvalidUpdate(
+										cause instanceof Error
+											? cause.message
+											: 'Invalid peer update.',
+									);
+						}
 						if (result.error) {
-							onSync?.(Error(result.error.message));
+							onSync?.(result);
 							return;
 						}
 						streaming = true;

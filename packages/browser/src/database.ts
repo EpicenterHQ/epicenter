@@ -1,6 +1,7 @@
 import { defineErrors, messageOf } from 'wellcrafted/error';
-import { Ok, trySync } from 'wellcrafted/result';
+import { isResult, Ok, trySync, type Result } from 'wellcrafted/result';
 
+import { requireSync } from './sqlite.js';
 import type {
 	Connection as Driver,
 	Params,
@@ -24,6 +25,8 @@ export async function openSql<T>(run: () => Promise<T>) {
 	}
 }
 
+type Outcome<T> = T extends Result<unknown, unknown> ? T : Ok<T>;
+
 /** The driver throws inside a transaction so SQLite rolls back before we return the error. */
 export function database(db: Driver) {
 	return {
@@ -42,7 +45,30 @@ export function database(db: Driver) {
 		transaction<T>(
 			work: (tx: Transaction) => T extends PromiseLike<unknown> ? never : T,
 		) {
-			return sql(() => db.transaction<T>(() => work(db)));
+			// SQLite rolls back only on throw. Match by identity so a driver
+			// failure during rollback still surfaces as SqliteFailed.
+			let rejected: object | undefined;
+			try {
+				requireSync(work);
+				const value = db.transaction<T>(() => {
+					const result = work(db);
+					if (
+						isResult(result) &&
+						result.data === null &&
+						result.error !== null
+					) {
+						rejected = result;
+						throw result;
+					}
+					return result;
+				});
+				return (
+					isResult(value) && value.error === null ? value : Ok(value)
+				) as Outcome<T>;
+			} catch (cause) {
+				if (rejected && cause === rejected) return rejected as Outcome<T>;
+				return errors.SqliteFailed(cause);
+			}
 		},
 		close() {
 			return sql(() => db.close());

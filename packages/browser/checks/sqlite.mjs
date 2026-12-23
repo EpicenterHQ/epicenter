@@ -22,6 +22,13 @@ const worker = `
         db = checked(await local.sqlite('tasks'))
         checked(db.exec('CREATE TABLE search(title TEXT)'))
         checked(db.run('INSERT INTO search VALUES (?)', ['Buy milk']))
+        const refusal = { data: null, error: { name: 'Rejected', key: 'draft' } }
+        const result = db.transaction(tx => {
+          tx.run('INSERT INTO search VALUES (?)', ['draft'])
+          return refusal
+        })
+        if (result !== refusal || checked(db.all('SELECT * FROM search')).length !== 1)
+          throw Error('Returned error did not roll back')
         const queue = checked(await local.sqlite('queue'))
         checked(queue.exec('CREATE TABLE pending(id INTEGER)'))
         checked(queue.run('INSERT INTO pending VALUES (42)'))

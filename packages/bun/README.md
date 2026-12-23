@@ -17,7 +17,10 @@ console.log(tasks.entries())
 
 A name opens a private document in `.epicenter/documents/local/` under the
 working directory at import time. `local.sqlite('index')` opens a separate SQL
-file in `.epicenter/apps/local/`. Close that connection with `db.close()`.
+file in `.epicenter/apps/local/`. Check the Result from `db.close()`.
+Use `db.transaction(tx => ...)` with the supplied synchronous driver.
+A thrown exception or returned `Err` rolls back. Returning `Ok` commits
+and passes the Result through.
 
 ## Work with an existing site
 

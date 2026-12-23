@@ -27,7 +27,23 @@ export async function phrasebook() {
 	checked(await local.documents());
 	checked(await library.documents());
 	const { error } = await sync(words, library);
+	if (error?.name === 'DocumentInvalid') {
+		const key: string | null = error.key;
+		return key;
+	}
 	if (error) return error.message;
+	const custom = await sync(words, async ({ update }) =>
+		update
+			? {
+					data: null,
+					error: { name: 'Busy' as const, message: 'Retry', key: 'one' },
+				}
+			: {
+					data: null,
+					error: { name: 'Paused' as const, message: 'Wait', retryAfter: 10 },
+				},
+	);
+	if (custom.error?.name === 'Paused') return custom.error.retryAfter;
 	const incoming = await pull(words, library);
 	if (incoming.error) return incoming.error.name;
 	// @ts-expect-error Immutable name.

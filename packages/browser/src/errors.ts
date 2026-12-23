@@ -28,7 +28,7 @@ export const documentErrors = defineErrors({
 	}),
 	StorageBusy: (message: string) => ({ message }),
 	DiscoveryUnavailable: () => ({
-		message: 'Document discovery is unavailable in this browser.',
+		message: 'Document discovery is unavailable on this device.',
 	}),
 	RemovalPending: () => ({
 		message:

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 
 import { sync as browserSync } from '@epicenter/browser';
 import * as Y from '@y/y';
+import { Err, Ok } from 'wellcrafted/result';
 import { expectOk } from 'wellcrafted/testing';
 
 import { pull, read, sync } from './index.js';
@@ -65,6 +66,7 @@ test('connecting does no document I/O and a read grant cannot see or upload a sc
 		account: 'a'.repeat(32),
 		origin: 'https://tasks.example',
 	};
+	let expired = false;
 	const calls: string[] = [];
 	const server = new Y.Doc();
 	const app = 'app-' + 'b'.repeat(32);
@@ -78,6 +80,8 @@ test('connecting does no document I/O and a read grant cannot see or upload a sc
 				expires: Date.now() / 1000 + 3600,
 				async call(action, input) {
 					calls.push(action);
+					if (expired)
+						return Err({ name: 'NotStarted', message: 'Grant expired' });
 					if (action === 'collections')
 						return {
 							error: null,
@@ -125,6 +129,10 @@ test('connecting does no document I/O and a read grant cannot see or upload a sc
 	expect(current.get('one')?.body).toBe('unsent');
 	expect(snapshot.entries()).toEqual([]);
 	expect(expectOk(await home.local.documents())).toEqual(['tasks']);
+	expired = true;
+	expect((await reader.documents()).error?.name).toBe('AccessDenied');
+	expect((await reader.snapshot('tasks')).error?.name).toBe('AccessDenied');
+	expect((await sync(reopened, account)).error?.name).toBe('AccessDenied');
 	reader.disconnect();
 	expect((await reader.snapshot('tasks')).error).not.toBeNull();
 	server.destroy();
@@ -143,7 +151,23 @@ test('SQL failures roll back the full transaction and leave the connection usabl
 		});
 		expect(result.error?.name).toBe('SqliteFailed');
 		expect(expectOk(db.all('SELECT * FROM items'))).toEqual([]);
-		expect(expectOk(db.run('INSERT INTO items VALUES (1)'))).toBe(1);
+		const denied = Err({ name: 'Rejected', key: 'one' });
+		expect(
+			db.transaction((tx) => {
+				tx.run('INSERT INTO items VALUES (1)');
+				return denied;
+			}),
+		).toBe(denied);
+		expect(
+			db.transaction((tx) => {
+				tx.run('INSERT INTO items VALUES (1)');
+				return db.run('INSERT INTO items VALUES (1)');
+			}).error?.name,
+		).toBe('SqliteFailed');
+		expect(expectOk(db.all('SELECT * FROM items'))).toEqual([]);
+		expect(
+			db.transaction((tx) => Ok(tx.run('INSERT INTO items VALUES (1)'))),
+		).toEqual(Ok(1));
 	} finally {
 		expectOk(db.close());
 	}
