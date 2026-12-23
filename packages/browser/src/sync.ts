@@ -22,7 +22,7 @@ export type Exchange = (
 ) => Promise<Result<Change, SyncError>>;
 
 // The capability is carried by a connection, never by an editor or a URL.
-export const endpoint = Symbol('exchange');
+const endpoint = Symbol('exchange');
 export type AccountPeer = {
 	readonly [endpoint]: {
 		readonly signal: AbortSignal;
