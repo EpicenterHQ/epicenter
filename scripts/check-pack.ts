@@ -9,7 +9,7 @@ import { $ } from 'bun';
 
 import { workspaces } from '../package.json';
 
-export const packages = ['core', 'ui', 'browser'];
+export const packages = ['core', 'ui', 'browser', 'bun'];
 
 async function checkVisibility() {
 	const manifests = ['package.json'];

@@ -10,6 +10,9 @@
 		".": {
 			"entry": ["scripts/*.ts", ".agents/skills/*/scripts/*.ts"],
 		},
+		"packages/bun": {
+			"entry": ["src/index.ts", "src/internal.ts", "src/**/*.test.ts"],
+		},
 		"packages/browser": {
 			"entry": ["src/**/*.test.ts", "checks/*"],
 		},
