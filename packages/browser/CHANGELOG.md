@@ -1,5 +1,11 @@
 # @epicenter/browser
 
+## 0.7.2
+
+Exchange a local document once with `sync(doc, exchange)`. To send edits
+automatically, use `follow(doc, { sync, watch })` and call the returned
+function to stop. The watch stream is optional.
+
 ## 0.7.1
 
 Browser and Studio now use the same document operations and IndexedDB
