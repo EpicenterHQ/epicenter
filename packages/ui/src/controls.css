@@ -1833,7 +1833,24 @@
 	}
 }
 
-/* A 32px selection plus 4px of track on each side. */
+/* Two lines share the track. Grow with enlarged text, keeping the inset. */
+[data-slot="toggle-group"][data-size="stacked"] {
+	--toggle-height: 4rem;
+	align-items: stretch;
+
+	> [data-slot="toggle-group-item"] {
+		flex-direction: column;
+		gap: 2px;
+		height: auto;
+		min-height: var(--toggle-height);
+		padding-block: 6px;
+	}
+
+	&[data-variant="inset"] > [data-slot="toggle-group-item"] {
+		min-height: calc(var(--toggle-height) - 8px);
+	}
+}
+
 .inset-group {
 	--group-accent: var(--primary-bright, var(--primary));
 	padding: 4px;

@@ -88,6 +88,7 @@ export * as Select from './select.js';
 export { default as Textarea } from './Textarea.svelte';
 export { default as Thread } from './Thread.svelte';
 export { default as Toaster } from './Toaster.svelte';
+export * as Table from './table.js';
 export * as Tabs from './tabs.js';
 export * as ToggleGroup from './toggle-group.js';
 export { offerUndo, UNDO_MS } from './undo.js';

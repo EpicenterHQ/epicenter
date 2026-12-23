@@ -14,7 +14,7 @@
 		orientation = 'horizontal',
 		...props
 	}: ToggleGroup.RootProps & {
-		size?: 'sm' | 'default' | 'lg';
+		size?: 'sm' | 'default' | 'lg' | 'stacked';
 		variant?: 'default' | 'outline';
 		spacing?: number;
 	} = $props();
