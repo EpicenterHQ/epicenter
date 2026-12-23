@@ -29,7 +29,7 @@
 				"src/browser.ts",
 				"src/markdown-api.ts",
 				"src/files-api.ts",
-				"src/profile.ts",
+				"src/cloud.ts",
 				"src/record-api.ts",
 				"src/**/*.test.ts",
 				"starter/epicenter.ts",
