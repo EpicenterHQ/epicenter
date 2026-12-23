@@ -10,39 +10,40 @@ import { chromium, webkit } from 'playwright';
 const module = await readFile(process.argv[2]);
 const worker = `
   import { local } from './worker.js'
+  function checked({data,error}) { if(error) throw Error(error.message); return data }
   let db
   self.onmessage = async ({ data: action }) => {
     try {
       if (action === 'race') {
-        db = await local.sqlite('fresh')
-        db.exec('CREATE TABLE search(title TEXT)')
-        db.run('INSERT INTO search VALUES (?)', ['winner'])
+        db = checked(await local.sqlite('fresh'))
+        checked(db.exec('CREATE TABLE search(title TEXT)'))
+        checked(db.run('INSERT INTO search VALUES (?)', ['winner']))
       } else if (action === 'hold') {
-        db = await local.sqlite('tasks')
-        db.exec('CREATE TABLE search(title TEXT)')
-        db.run('INSERT INTO search VALUES (?)', ['Buy milk'])
-        const queue = await local.sqlite('queue')
-        queue.exec('CREATE TABLE pending(id INTEGER)')
-        queue.run('INSERT INTO pending VALUES (42)')
-        queue.close()
+        db = checked(await local.sqlite('tasks'))
+        checked(db.exec('CREATE TABLE search(title TEXT)'))
+        checked(db.run('INSERT INTO search VALUES (?)', ['Buy milk']))
+        const queue = checked(await local.sqlite('queue'))
+        checked(queue.exec('CREATE TABLE pending(id INTEGER)'))
+        checked(queue.run('INSERT INTO pending VALUES (42)'))
+        checked(queue.close())
       } else if (action === 'close') {
-        db.close()
-        db.close()
+        checked(db.close())
+        checked(db.close())
       } else if (action === 'cycle') {
-        const file = await local.sqlite('cycle')
-        file.exec('CREATE TABLE example(id INTEGER)')
-        file.close()
-        await local.removeSqlite('cycle')
+        const file = checked(await local.sqlite('cycle'))
+        checked(file.exec('CREATE TABLE example(id INTEGER)'))
+        checked(file.close())
+        checked(await local.removeSqlite('cycle'))
       } else if (action === 'clear') {
-        await local.removeSqlite('tasks')
+        checked(await local.removeSqlite('tasks'))
       } else {
-        const file = await local.sqlite(action)
+        const file = checked(await local.sqlite(action))
         let result
         try {
-          result = file.get("SELECT name FROM sqlite_schema WHERE type='table'")
-            ? file.get(action !== 'queue' ? 'SELECT title FROM search' : 'SELECT id FROM pending')
+          result = checked(file.get("SELECT name FROM sqlite_schema WHERE type='table'"))
+            ? checked(file.get(action !== 'queue' ? 'SELECT title FROM search' : 'SELECT id FROM pending'))
             : null
-        } finally { file.close() }
+        } finally { checked(file.close()) }
         postMessage(result)
         return
       }

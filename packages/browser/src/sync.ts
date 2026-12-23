@@ -1,20 +1,43 @@
 import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
-import { Ok, type Result } from 'wellcrafted/result';
+import { Err, Ok, type Result } from 'wellcrafted/result';
 
-import { type AccountPeer, destination, withAccount } from './account-sync.js';
-import { checkedUpdate, covers, localDoc } from './document.js';
-import { DocumentError, documentErrors, failure } from './errors.js';
+import { checkedUpdate, covers, localDoc, localStore } from './document.js';
+import { documentErrors } from './errors.js';
+import { documentLimit } from './limits.js';
 import type { LocalDocument as Local } from './local.js';
 import { entries } from './shape.js';
-
-type Failure = { name: string; message: string };
+import { errors } from './transport.js';
+export type SyncError = {
+	name: string;
+	message: string;
+	status?: number;
+	key?: string | null;
+};
 type ExchangeInput = { stateVector: string; update?: string };
 export type Change = Required<ExchangeInput>;
 export type Exchange = (
 	input: ExchangeInput,
 	options: { signal: AbortSignal },
-) => Promise<Result<Change, Failure>>;
+) => Promise<Result<Change, SyncError>>;
+
+// The capability is carried by a connection, never by an editor or a URL.
+export const endpoint = Symbol('exchange');
+export type AccountPeer = {
+	readonly [endpoint]: {
+		readonly signal: AbortSignal;
+		readonly exchange: (name: string) => Exchange;
+		readonly readOnly: boolean;
+	};
+};
+
+export function accountPeer(
+	signal: AbortSignal,
+	exchange: (name: string) => Exchange,
+	readOnly = false,
+): AccountPeer {
+	return { [endpoint]: Object.freeze({ signal, exchange, readOnly }) };
+}
 
 type Peer = Exchange | AccountPeer | Local;
 type Watch = (
@@ -29,19 +52,23 @@ const remote = Symbol('remote');
 const vector = (doc: Y.Doc) => toBase64(Y.encodeStateVector(doc));
 
 function receive(local: Local, update: string, expected?: Map<number, number>) {
-	if (local.storageFailed)
-		throw new DocumentError(documentErrors.StorageFailed().error);
+	if (local.storageFailed) return documentErrors.StorageFailed();
 	const doc = localDoc(local);
 	const bytes = checkedUpdate(doc, update, undefined, expected);
 	Y.applyUpdateV2(doc, bytes, remote);
+	return Ok(undefined);
 }
 
 function transport(peer: Local): Exchange {
 	const doc = localDoc(peer);
 	return async ({ stateVector, update }, { signal }) => {
 		signal.throwIfAborted();
-		if (update !== undefined) receive(peer, update);
-		await peer.committed();
+		if (update !== undefined) {
+			const received = receive(peer, update);
+			if (received.error) return received;
+		}
+		const saved = await peer.committed();
+		if (saved.error) return saved;
 		signal.throwIfAborted();
 		return Ok({
 			stateVector: vector(doc),
@@ -54,12 +81,6 @@ function transport(peer: Local): Exchange {
 // with the same name must still reach the caller.
 const stale = documentErrors.Unacknowledged();
 
-function exchangeFailure(error: Failure) {
-	return error === stale.error
-		? new DocumentError(stale.error)
-		: failure(error);
-}
-
 async function turn(
 	local: Local,
 	exchange: Exchange,
@@ -67,7 +88,8 @@ async function turn(
 	peer?: Uint8Array,
 ) {
 	const doc = localDoc(local);
-	await local.committed();
+	const saved = await local.committed();
+	if (saved.error) return saved;
 	signal.throwIfAborted();
 	const sent = Y.encodeStateVector(doc);
 	const reply = await exchange(
@@ -83,13 +105,12 @@ async function turn(
 	const next = fromBase64(data.stateVector);
 	const acknowledged = Y.decodeStateVector(next);
 	if (toBase64(Y.encodeStateVector(acknowledged)) !== data.stateVector)
-		throw new DocumentError(
-			documentErrors.InvalidUpdate('Invalid state vector.').error,
-		);
+		return documentErrors.InvalidUpdate('Invalid state vector.');
 	if (peer && !covers(acknowledged, Y.decodeStateVector(sent))) return stale;
-	receive(local, data.update, acknowledged);
-	await local.committed();
-	return Ok(next);
+	const received = receive(local, data.update, acknowledged);
+	if (received.error) return received;
+	const merged = await local.committed();
+	return merged.error ? merged : Ok(next);
 }
 
 // A fresh caller first asks what the peer holds. A follower can reuse the
@@ -115,18 +136,32 @@ async function exchangeOnce(
 	peer: Peer,
 	signal: AbortSignal,
 	push: boolean,
-) {
-	async function run(exchange: Exchange, signal: AbortSignal) {
-		const result = push
+): Promise<Result<void, SyncError>> {
+	try {
+		const { store, lifetime } = localStore(local);
+		if (push) entries(store.doc);
+		let exchange: Exchange;
+		if (typeof peer === 'function') exchange = peer;
+		else if (endpoint in peer) {
+			const target = peer[endpoint];
+			if (target.readOnly) return errors.AccessDenied();
+			if (push && local.encodedSize() > documentLimit)
+				return errors.DocumentTooLarge();
+			signal = AbortSignal.any([signal, target.signal]);
+			exchange = target.exchange(local.name);
+		} else exchange = transport(peer);
+		signal = AbortSignal.any([signal, lifetime]);
+		const { error } = push
 			? await reconcile(local, exchange, signal)
 			: await turn(local, exchange, signal);
-		if (result.error) throw exchangeFailure(result.error);
+		return error ? Err(error) : Ok(undefined);
+	} catch (cause) {
+		if (signal.aborted) return errors.Aborted();
+		if (local.storageFailed) return documentErrors.StorageFailed();
+		return errors.SyncFailed(
+			cause instanceof Error ? cause.message : undefined,
+		);
 	}
-	const doc = localDoc(local);
-	if (push) entries(doc);
-	if (typeof peer === 'function') return run(peer, signal);
-	if (destination in peer) return withAccount(local, peer, signal, push, run);
-	return run(transport(peer), signal);
 }
 
 /** Receive changes without sending local edits. Accounts use the editor's name. */
@@ -138,7 +173,7 @@ export function pull(
 	return exchangeOnce(local, peer, signal, false);
 }
 
-/** Exchange once. Approving an account never starts a background sender. */
+/** Merge histories once. The caller chooses the peer on every exchange. */
 export function sync(
 	local: Local,
 	peer: Peer,
@@ -180,7 +215,14 @@ export function follow(
 						AbortSignal.any([signal, AbortSignal.timeout(interval)]),
 						peer,
 					);
-					if (result.error) throw exchangeFailure(result.error);
+					if (result.error) {
+						if (!signal.aborted)
+							onSync?.(
+								Object.assign(Error(result.error.message), result.error),
+							);
+						peer = undefined;
+						return;
+					}
 					peer = result.data;
 				} catch (cause) {
 					if (!signal.aborted)
@@ -212,7 +254,11 @@ export function follow(
 					signal: mine.signal,
 					onUpdate({ update }) {
 						if (mine.signal.aborted) return;
-						receive(local, update);
+						const result = receive(local, update);
+						if (result.error) {
+							onSync?.(Error(result.error.message));
+							return;
+						}
 						streaming = true;
 					},
 				},

@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test';
 import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
 import { Err, Ok } from 'wellcrafted/result';
+import { expectOk } from 'wellcrafted/testing';
 
 import { documentValues, insertBatch } from './document';
 import { local, pull, sync } from './index';
@@ -31,17 +32,17 @@ function replica() {
 const value = { fields: {}, body: 'First' };
 
 test('one call exchanges both ways without a stream and leaves no subscription', async () => {
-	const a = await local.document('once');
+	const a = expectOk(await local.document('once'));
 	const b = replica();
-	await a.set('left', value);
-	await b.values.set('right', value);
-	await sync(a, b.exchange);
+	expectOk(await a.set('left', value));
+	expectOk(await b.values.set('right', value));
+	expect((await sync(a, b.exchange)).error).toBeNull();
 	expect(b.calls).toEqual([false, true]);
 	expect(a.entries()).toEqual(b.values.entries());
-	await a.delete('right');
-	await b.values.set('left', { body: 'Second' });
+	expectOk(await a.delete('right'));
+	expectOk(await b.values.set('left', { body: 'Second' }));
 	expect(b.values.get('right')).toEqual(value);
-	await sync(a, b.exchange);
+	expect((await sync(a, b.exchange)).error).toBeNull();
 	expect(b.values.get('right')).toBeUndefined();
 	expect(a.get('left')?.body).toBe('Second');
 });
@@ -49,16 +50,18 @@ test('one call exchanges both ways without a stream and leaves no subscription',
 test('a failed push can be retried after the peer committed it', async () => {
 	const a = replica().values;
 	const b = replica();
-	await a.set('key', value);
-	await expect(
-		sync(a, async (input) => {
-			const result = await b.exchange(input);
-			return input.update
-				? Err({ name: 'Dropped', message: 'Lost reply' })
-				: result;
-		}),
-	).rejects.toThrow('Lost reply');
-	await sync(a, b.exchange);
+	expectOk(await a.set('key', value));
+	expect(
+		(
+			await sync(a, async (input) => {
+				const result = await b.exchange(input);
+				return input.update
+					? Err({ name: 'Dropped', message: 'Lost reply' })
+					: result;
+			})
+		).error?.message,
+	).toContain('Lost reply');
+	expect((await sync(a, b.exchange)).error).toBeNull();
 	expect(b.values.entries()).toEqual([['key', value]]);
 });
 
@@ -68,36 +71,41 @@ test('Studio uses incremental sync with Cloud batch checks on the same replica',
 		storageFailed: false,
 	});
 	const peer = replica();
-	await insertBatch(studio, [['key', value]]);
-	await sync(studio, peer.exchange);
+	expectOk(await insertBatch(studio, [['key', value]]));
+	expect((await sync(studio, peer.exchange)).error).toBeNull();
 	expect(peer.values.entries()).toEqual([['key', value]]);
 	expect(studio.encodedSize()).toBeGreaterThan(0);
-	await expect(
-		insertBatch(studio, [['large', { fields: {}, body: 'x'.repeat(524288) }]]),
-	).rejects.toThrow('512 KiB');
+	expect(
+		(
+			await insertBatch(studio, [
+				['large', { fields: {}, body: 'x'.repeat(524288) }],
+			])
+		).error?.message,
+	).toContain('512 KiB');
 	expect(studio.get('large')).toBeUndefined();
 });
 
 test('local to local sync sends deletions and does not keep following', async () => {
-	const a = await local.document('one'),
-		b = await local.document('two');
-	await a.set('a', value);
-	await b.set('b', value);
-	await sync(a, b);
+	const a = expectOk(await local.document('one')),
+		b = expectOk(await local.document('two'));
+	expectOk(await a.set('a', value));
+	expectOk(await b.set('b', value));
+	expect((await sync(a, b)).error).toBeNull();
 	expect(a.entries()).toEqual(b.entries());
-	await a.delete('a');
+	expectOk(await a.delete('a'));
 	expect(b.get('a')).toEqual(value);
-	await sync(b, a);
+	expect((await sync(b, a)).error).toBeNull();
 	expect(b.get('a')).toBeUndefined();
 });
 
 test('incomplete acknowledgements fail instead of claiming success', async () => {
 	const a = replica();
-	await a.values.set('a', value);
+	expectOk(await a.values.set('a', value));
 	const b = replica();
-	await expect(
-		sync(a.values, ({ stateVector }) => b.exchange({ stateVector })),
-	).rejects.toThrow('acknowledge');
+	expect(
+		(await sync(a.values, ({ stateVector }) => b.exchange({ stateVector })))
+			.error?.message,
+	).toContain('acknowledge');
 });
 
 test('a missing watch cannot block a send, including edits during an upload', async () => {
@@ -110,7 +118,7 @@ test('a missing watch cannot block a send, including edits during an upload', as
 		{
 			async sync(input) {
 				const reply = await b.exchange(input);
-				if (b.calls.length === 2) await a.set('another', value);
+				if (b.calls.length === 2) expectOk(await a.set('another', value));
 				return reply;
 			},
 		},
@@ -128,7 +136,7 @@ test('a missing watch cannot block a send, including edits during an upload', as
 	} finally {
 		stop();
 	}
-	await a.delete('another');
+	expectOk(await a.delete('another'));
 	await Bun.sleep(0);
 	expect(b.calls).toHaveLength(3);
 	expect(a.entries()).toEqual([]);
@@ -159,13 +167,13 @@ test('a stream can push edits, then fail without suppressing ordinary uploads', 
 	);
 	try {
 		await ready.promise;
-		await b.values.set('remote', value);
+		expectOk(await b.values.set('remote', value));
 		push({ update: toBase64(Y.encodeStateAsUpdateV2(b.doc)) });
 		expect(a.get('remote')).toEqual(value);
 		stopped.resolve();
 		await Bun.sleep(0);
 		expect(b.calls).toHaveLength(2);
-		await a.delete('remote');
+		expectOk(await a.delete('remote'));
 		await sent.promise;
 		expect(b.values.entries()).toEqual([]);
 	} finally {
@@ -176,7 +184,7 @@ test('a stream can push edits, then fail without suppressing ordinary uploads', 
 test('stop aborts requests and ignores late stream and exchange replies', async () => {
 	const a = replica().values;
 	const b = replica();
-	await b.values.set('late', value);
+	expectOk(await b.values.set('late', value));
 	const pending = Promise.withResolvers<void>();
 	const started = Promise.withResolvers<AbortSignal>();
 	let watchSignal!: AbortSignal;
@@ -209,9 +217,9 @@ test('stop aborts requests and ignores late stream and exchange replies', async 
 test('pull preserves unsent edits and never uploads a change', async () => {
 	const a = replica().values;
 	const b = replica();
-	await a.set('private', value);
-	await b.values.set('remote', value);
-	await pull(a, b.exchange);
+	expectOk(await a.set('private', value));
+	expectOk(await b.values.set('remote', value));
+	expect((await pull(a, b.exchange)).error).toBeNull();
 	expect(b.calls).toEqual([false]);
 	expect(b.values.get('private')).toBeUndefined();
 	expect(a.get('private')).toEqual(value);
@@ -221,23 +229,32 @@ test('pull preserves unsent edits and never uploads a change', async () => {
 test('a malformed reply cannot modify the local editor', async () => {
 	const a = replica(),
 		b = replica();
-	await b.values.set('new', value);
+	expectOk(await b.values.set('new', value));
 	const change = await b.exchange({ stateVector: 'AA==' });
-	await expect(
-		sync(a.values, async () => Ok({ ...change.data!, stateVector: 'AAA=' })),
-	).rejects.toThrow('Invalid state vector');
-	await expect(
-		sync(a.values, async () =>
-			Ok({ ...change.data!, update: toBase64(Y.encodeStateAsUpdateV2(a.doc)) }),
-		),
-	).rejects.toThrow('Incomplete peer update');
+	expect(
+		(
+			await sync(a.values, async () =>
+				Ok({ ...change.data!, stateVector: 'AAA=' }),
+			)
+		).error?.message,
+	).toContain('Invalid state vector');
+	expect(
+		(
+			await sync(a.values, async () =>
+				Ok({
+					...change.data!,
+					update: toBase64(Y.encodeStateAsUpdateV2(a.doc)),
+				}),
+			)
+		).error?.message,
+	).toContain('Incomplete peer update');
 	expect(a.values.entries()).toEqual([]);
 });
 
 test('follow re-probes a restored peer before reporting the pending edit saved', async () => {
 	const a = replica();
 	let b = replica();
-	await a.values.set('old', value);
+	expectOk(await a.values.set('old', value));
 	const ready = Promise.withResolvers<void>();
 	const saved = Promise.withResolvers<void>();
 	let first = true;
@@ -255,7 +272,7 @@ test('follow re-probes a restored peer before reporting the pending edit saved',
 		await ready.promise;
 		b = replica();
 		const independent = replica();
-		await independent.values.set('other', value);
+		expectOk(await independent.values.set('other', value));
 		Y.applyUpdateV2(a.doc, Y.encodeStateAsUpdateV2(independent.doc));
 		await saved.promise;
 		expect(b.calls).toEqual([true, false, true]);
@@ -264,7 +281,6 @@ test('follow re-probes a restored peer before reporting the pending edit saved',
 		stop();
 	}
 });
-
 test('a peer reporting an error named Unacknowledged does not trigger a retry', async () => {
 	const a = replica();
 	const b = replica();
@@ -287,7 +303,7 @@ test('a peer reporting an error named Unacknowledged does not trigger a retry', 
 	);
 	try {
 		await ready.promise;
-		await a.values.set('new', value);
+		expectOk(await a.values.set('new', value));
 		expect((await failed.promise).message).toBe('Remote refusal');
 		expect(attempts).toBe(1);
 	} finally {

@@ -1,14 +1,26 @@
-import { Ok } from 'wellcrafted/result';
+import { defineErrors, type InferErrors } from 'wellcrafted/error';
+import { Ok, type Result } from 'wellcrafted/result';
 
-import { failure } from './errors.js';
 import { modelErrors, modelMethods, type Reply } from './model.js';
-import { errors } from './transport.js';
 
 const cloud = 'https://auth.epicenter.so';
+const accessErrors = defineErrors({
+	InvalidIssuer: () => ({ message: 'Invalid access request.' }),
+	PopupBlocked: () => ({ message: 'Allow the sign-in window to connect.' }),
+	ApprovalCancelled: () => ({ message: 'No new access granted.' }),
+	AccessDenied: () => ({
+		message: 'Epicenter did not approve the requested access.',
+	}),
+	AccountMismatch: () => ({
+		message:
+			'Reconnect with the original account or use connect() to switch accounts.',
+	}),
+	Disconnected: () => ({ message: 'This connection is closed.' }),
+});
+type Approval<T> = Promise<Result<T, InferErrors<typeof accessErrors>>>;
 type Access = 'data' | 'intelligence';
 
 type Open<T> = (
-	destination: string,
 	send: (url: string, init: RequestInit) => Promise<Response>,
 	signal: AbortSignal,
 ) => T;
@@ -19,13 +31,13 @@ export type Library<T> = T & {
 	readonly accountURL: string;
 	readonly expires: number;
 	disconnect(): void;
-	intelligence(): Promise<ApprovedModel>;
-	reconnect(): Promise<Library<T>>;
+	intelligence(): Approval<ApprovedModel>;
+	reconnect(): Approval<Library<T>>;
 };
 
 export type ApprovedModel = Intelligence & {
 	readonly id: string;
-	reconnect(): Promise<ApprovedModel>;
+	reconnect(): Approval<ApprovedModel>;
 };
 
 type Grant = {
@@ -43,74 +55,80 @@ export type Intelligence = ReturnType<typeof modelMethods> & {
 
 // Call from a user gesture. The opener and the consent page each verify
 // the other window. A credential never travels in a URL or browser storage.
-function approve(origin: string, access: Access) {
-	if (access !== 'data' && access !== 'intelligence')
-		throw Error('Invalid access request.');
-	return new Promise<Grant>((resolve, reject) => {
+async function approve(origin: string, access: Access): Approval<Grant> {
+	try {
 		const popup = window.open(
 			origin + '/connect',
 			'_blank',
 			'popup,width=480,height=680',
 		);
-		if (!popup) return reject(failure(errors.PopupBlocked().error));
-		const finish = () => {
-			clearInterval(timer);
-			window.removeEventListener('message', receive);
-		};
-		const timer = setInterval(() => {
-			if (popup.closed) {
+		if (!popup) return accessErrors.PopupBlocked();
+		return await new Promise<Awaited<Approval<Grant>>>((resolve) => {
+			const finish = () => {
+				clearInterval(timer);
+				window.removeEventListener('message', receive);
+			};
+			const timer = setInterval(() => {
+				if (popup.closed) {
+					finish();
+					resolve(accessErrors.ApprovalCancelled());
+				}
+			}, 500);
+			function receive(event: MessageEvent) {
+				if (event.source !== popup || event.origin !== origin) return;
+				if (event.data === 'epicenter:ready')
+					return popup?.postMessage(
+						{ type: 'epicenter:connect', access },
+						origin,
+					);
+				if (event.data?.type !== 'epicenter:connected') return;
 				finish();
-				reject(failure(errors.ApprovalCancelled().error));
+				const { data, intelligence, token, expires } = event.data;
+				if (
+					typeof event.data.id !== 'string' ||
+					!/^app-[a-f0-9]{32}$/.test(event.data.id) ||
+					data !== (access === 'data') ||
+					!!intelligence !== (access === 'intelligence') ||
+					typeof token !== 'string' ||
+					!token ||
+					!Number.isFinite(expires) ||
+					expires <= Date.now() ||
+					(intelligence &&
+						(typeof intelligence.provider !== 'string' ||
+							!Number.isFinite(intelligence.dailyLimit) ||
+							typeof intelligence.audio !== 'boolean'))
+				) {
+					return resolve(accessErrors.AccessDenied());
+				}
+				resolve(Ok(event.data as Grant));
 			}
-		}, 500);
-		function receive(event: MessageEvent) {
-			if (event.source !== popup || event.origin !== origin) return;
-			if (event.data === 'epicenter:ready')
-				return popup?.postMessage(
-					{ type: 'epicenter:connect', access },
-					origin,
-				);
-			if (event.data?.type !== 'epicenter:connected') return;
-			finish();
-			const { data, intelligence, token, expires } = event.data;
-			if (
-				data !== (access === 'data') ||
-				!!intelligence !== (access === 'intelligence') ||
-				typeof token !== 'string' ||
-				!token ||
-				!Number.isFinite(expires) ||
-				expires <= Date.now() ||
-				(intelligence &&
-					(typeof intelligence.provider !== 'string' ||
-						!Number.isFinite(intelligence.dailyLimit) ||
-						typeof intelligence.audio !== 'boolean'))
-			) {
-				return reject(
-					failure(
-						errors.AccessDenied(
-							'Epicenter did not approve the requested access.',
-						).error,
-					),
-				);
-			}
-			resolve(event.data);
-		}
-		window.addEventListener('message', receive);
-	});
+			window.addEventListener('message', receive);
+		});
+	} catch {
+		return accessErrors.PopupBlocked();
+	}
+}
+
+function issuerOrigin(issuer: string) {
+	if (typeof issuer !== 'string') return;
+	return URL.parse(issuer)?.origin;
 }
 
 export async function connectWith<T>(handles: Open<T>, issuer = cloud) {
-	if (typeof issuer !== 'string') throw Error('Invalid access request.');
-	const { origin } = new URL(issuer);
+	const origin = issuerOrigin(issuer);
+	if (!origin) return accessErrors.InvalidIssuer();
 	const grant = await approve(origin, 'data');
-	return space(handles, origin, grant.id, grant).library;
+	if (grant.error) return grant;
+	return Ok(space(handles, origin, grant.data.id, grant.data).library);
 }
 
-/** Approve model use without requesting any access to the site’s data. */
+/** Approve model use without requesting any access to the site's data. */
 export async function intelligence(issuer = cloud) {
-	const { origin } = new URL(issuer);
+	const origin = issuerOrigin(issuer);
+	if (!origin) return accessErrors.InvalidIssuer();
 	const grant = await approve(origin, 'intelligence');
-	return space(() => ({}), origin, grant.id).approvedModel(grant);
+	if (grant.error) return grant;
+	return space(() => ({}), origin, grant.data.id).approvedModel(grant.data);
 }
 
 function space<T>(
@@ -139,17 +157,12 @@ function space<T>(
 	}
 	let dataGrant = initial;
 	let modelGrant: Grant | undefined;
-	const client = handles(
-		origin + '/' + id,
-		async (op, init) => {
-			const current = dataGrant;
-			const response = await send(op, init, current);
-			if (response.status === 403 && dataGrant === current)
-				dataGrant = undefined;
-			return response;
-		},
-		signal,
-	);
+	const client = handles(async (op, init) => {
+		const current = dataGrant;
+		const response = await send(op, init, current);
+		if (response.status === 403 && dataGrant === current) dataGrant = undefined;
+		return response;
+	}, signal);
 	function model(
 		current: Grant,
 		info: NonNullable<Grant['intelligence']>,
@@ -218,22 +231,21 @@ function space<T>(
 		};
 	}
 
-	function sameAccount(grant: Grant) {
-		signal.throwIfAborted();
-		if (grant.id !== id) throw failure(errors.AccountMismatch().error);
-		return grant;
-	}
-
-	function approvedModel(grant: Grant): ApprovedModel {
-		sameAccount(grant);
-		if (!grant.intelligence) throw Error('Expected intelligence approval.');
+	function approvedModel(grant: Grant): Awaited<Approval<ApprovedModel>> {
+		if (signal.aborted) return accessErrors.Disconnected();
+		if (grant.id !== id) return accessErrors.AccountMismatch();
+		if (!grant.intelligence) return accessErrors.AccessDenied();
 		modelGrant = grant;
-		return { ...model(grant, grant.intelligence), id, reconnect: requestModel };
+		return Ok({
+			...model(grant, grant.intelligence),
+			id,
+			reconnect: requestModel,
+		});
 	}
-
 	async function requestModel() {
-		signal.throwIfAborted();
-		return approvedModel(await approve(origin, 'intelligence'));
+		if (signal.aborted) return accessErrors.Disconnected();
+		const grant = await approve(origin, 'intelligence');
+		return grant.error ? grant : approvedModel(grant.data);
 	}
 
 	const library: Library<T> = {
@@ -250,9 +262,13 @@ function space<T>(
 			modelGrant = undefined;
 		},
 		async reconnect() {
-			signal.throwIfAborted();
-			dataGrant = sameAccount(await approve(origin, 'data'));
-			return library;
+			if (signal.aborted) return accessErrors.Disconnected();
+			const grant = await approve(origin, 'data');
+			if (grant.error) return grant;
+			if (signal.aborted) return accessErrors.Disconnected();
+			if (grant.data.id !== id) return accessErrors.AccountMismatch();
+			dataGrant = grant.data;
+			return Ok(library);
 		},
 	};
 	return { library, approvedModel };

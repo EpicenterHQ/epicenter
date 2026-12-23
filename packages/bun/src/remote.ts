@@ -3,13 +3,14 @@ import {
 	accountPeer,
 	checkName,
 	cloudErrors,
+	documentErrors,
 	documentNames,
-	failure,
 	isChange,
 	isInventory,
+	validName,
 } from '@epicenter/browser/internal/document';
 import { openGrant } from '@epicenter/core/cloud';
-import { Ok } from 'wellcrafted/result';
+import { Err, Ok } from 'wellcrafted/result';
 
 import { createMemoryDocument } from './local.js';
 
@@ -24,10 +25,9 @@ export async function connectWith(
 	authorize: typeof openGrant,
 ) {
 	const { data: grant, error } = await authorize(destination);
-	if (error) throw failure(error);
-	if (!/^app-[a-f0-9]{32}$/.test(grant.app))
-		throw Error('Expected a connected app.');
-	const { access, app, call } = grant;
+	if (error) return Err(error);
+	if (!/^app-[a-f0-9]{32}$/.test(grant.app)) return denied();
+	const { access, call } = grant;
 	function exchange(name: string): Exchange {
 		checkName(name);
 		return async (input, { signal }) => {
@@ -52,26 +52,32 @@ export async function connectWith(
 	}
 	const controller = new AbortController();
 	const { signal } = controller;
-	return Object.assign(accountPeer(app, signal, exchange, access !== 'edit'), {
-		access,
-		disconnect() {
-			controller.abort();
-		},
-		async documents() {
-			signal.throwIfAborted();
-			const { data, error } = await call('collections', {});
-			signal.throwIfAborted();
-			if (error) throw failure(error);
-			if (!isInventory(data)) throw Error('Invalid document inventory.');
-			return documentNames(data);
-		},
-		async snapshot(name: string) {
-			signal.throwIfAborted();
-			const copy = createMemoryDocument(name);
-			try {
-				await pull(copy, exchange(name), signal);
+	return Ok(
+		Object.assign(accountPeer(signal, exchange, access !== 'edit'), {
+			access,
+			disconnect() {
+				controller.abort();
+			},
+			async documents() {
+				if (signal.aborted) return cloudErrors.Aborted();
+				const { data, error } = await call('collections', {});
+				if (signal.aborted) return cloudErrors.Aborted();
+				if (error) return Err(error);
+				if (!isInventory(data))
+					return cloudErrors.ReadFailed('Invalid document inventory.');
+				return Ok(documentNames(data));
+			},
+			async snapshot(name: string) {
+				if (signal.aborted) return cloudErrors.Aborted();
+				if (!validName(name)) return documentErrors.InvalidDocumentName();
+				const copy = createMemoryDocument(name);
+				const result = await pull(copy, exchange(name), signal);
+				if (result.error) {
+					copy.close();
+					return result;
+				}
 				const { get, entries, encodedSize, close, materialize } = copy;
-				return {
+				return Ok({
 					name,
 					get,
 					entries,
@@ -79,13 +85,10 @@ export async function connectWith(
 					close,
 					materialize,
 					[Symbol.dispose]: close,
-				};
-			} catch (error) {
-				copy.close();
-				throw error;
-			}
-		},
-	});
+				});
+			},
+		}),
+	);
 }
 
 /** Verify the CLI grant once. Connecting performs no document I/O. */

@@ -1,8 +1,6 @@
 // Compile this consumer against the public SDK. Never open an approval window in a type check.
 import {
-	ConfirmationRequired,
 	connect,
-	DocumentError,
 	intelligence,
 	local,
 	pull,
@@ -13,23 +11,25 @@ import {
 // @ts-expect-error Destinations are no longer part of local identity.
 import type { RemoteDocument } from '@epicenter/browser';
 import Type from 'typebox';
+import type { Result } from 'wellcrafted/result';
+
+// A test should stop on the first failed operation.
+function checked<R extends Result<unknown, { message: string }>>(result: R) {
+	if (result.error) throw Error(result.error.message);
+	return result.data as Extract<R, { error: null }>['data'];
+}
 
 export async function phrasebook() {
-	const library = await connect();
-	const words = await local.document('words');
+	const library = checked(await connect());
+	const words = checked(await local.document('words'));
 	const name: string = words.name;
 	words.encodedSize();
-	await local.documents();
-	await library.documents();
-	try {
-		await sync(words, library);
-	} catch (error) {
-		if (!(error instanceof ConfirmationRequired)) throw error;
-		if (!confirm('Combine with this account?')) return;
-		await error.approve();
-		await sync(words, library);
-	}
-	await pull(words, library);
+	checked(await local.documents());
+	checked(await library.documents());
+	const { error } = await sync(words, library);
+	if (error) return error.message;
+	const incoming = await pull(words, library);
+	if (incoming.error) return incoming.error.name;
 	// @ts-expect-error Immutable name.
 	words.name = 'renamed';
 	// @ts-expect-error The account cannot create a remote document handle.
@@ -38,27 +38,27 @@ export async function phrasebook() {
 	await local.document({ address: 'https://example.com', exchange() {} });
 	// @ts-expect-error A URL is not an editor address.
 	words.address;
-	const other = await local.document('other');
-	await words.set('water', { fields: { language: 'en' }, body: 'Water' });
-	try {
-		await words.set('water', { fields: { language: undefined } });
-	} catch (cause) {
-		if (!(cause instanceof DocumentError)) throw cause;
-		if (cause.detail.name === 'FilenameConflict')
-			cause.detail.key.toUpperCase();
-		// @ts-expect-error Storage failures have no record key.
-		if (cause.detail.name === 'StorageFailed') cause.detail.key;
+	const other = checked(await local.document('other'));
+	const saved = await words.set('water', {
+		fields: { language: 'en' },
+		body: 'Water',
+	});
+	if (saved.error) {
+		if (saved.error.name === 'FilenameConflict') saved.error.key.toUpperCase();
+		// @ts-expect-error A storage failure has no record key.
+		if (saved.error.name === 'StorageFailed') saved.error.key;
+		return saved.error.message;
 	}
 	words.node('water')?.insert(5, '!');
 	// @ts-expect-error Rich content cannot be serialized as Markdown text.
 	words.node('water')?.insert(0, ['embed']);
-	await words.committed();
+	checked(await words.committed());
 	const notes = library.records('notes');
 	const written = await notes.write('water', {
-		base: await notes.get('water'),
+		base: checked(await notes.get('water')),
 		next: '',
 	});
-	if (!written.ok) written.current?.trim();
+	if (written.error?.name === 'Conflict') written.error.current?.trim();
 	// @ts-expect-error A write must protect the version the editor saw.
 	await notes.write('water', { next: 'Water' });
 	// @ts-expect-error Copy policy belongs to the app.
@@ -72,7 +72,7 @@ export async function phrasebook() {
 	// @ts-expect-error Data approval does not include inference.
 	library.intelligence.text;
 
-	const ai = await library.intelligence();
+	const ai = checked(await library.intelligence());
 	// @ts-expect-error A translation component cannot access the library.
 	ai.records('cards');
 	const question = {
@@ -84,36 +84,33 @@ export async function phrasebook() {
 		...question,
 		schema: Type.Object({ written: Type.String() }),
 	});
-	if (result.error) {
-		result.error.reason.toUpperCase();
-		result.error.name satisfies string;
-	} else {
+	if (!result.error) {
 		result.data.written.toUpperCase();
 		// @ts-expect-error Only the checked fields are available.
 		result.data.meaning;
 	}
 	// @ts-expect-error Some providers only support text.
 	await ai.transcribe(new ArrayBuffer(6400));
-	await (await ai.reconnect()).text(question);
+	await checked(await ai.reconnect()).text(question);
 
-	const standalone = await intelligence();
+	const standalone = checked(await intelligence());
 	// @ts-expect-error An intelligence-only app has no documents.
 	standalone.document('words');
-	const renewed = await library.reconnect();
-	await renewed.documents();
+	const renewed = checked(await library.reconnect());
+	checked(await renewed.documents());
 	renewed.disconnect();
-	await local.removeDocument(name);
+	checked(await local.removeDocument(name));
 	// @ts-expect-error A renewed library must still reject unknown operations.
 	renewed.openImaginaryCollection();
 	new URL(library.accountURL);
 	// @ts-expect-error Ask for a model through the named method.
-	await connect({ access: 'intelligence' });
+	checked(await connect({ access: 'intelligence' }));
 	// @ts-expect-error Renewal never changes permissions.
-	await library.reconnect({ access: 'intelligence' });
+	checked(await library.reconnect({ access: 'intelligence' }));
 }
 import { local as worker, type Sqlite } from '@epicenter/browser/worker';
 export async function buildIndex() {
-	const index = await worker.sqlite('tasks');
+	const index = checked(await worker.sqlite('tasks'));
 	try {
 		const db: Sqlite = index;
 		db.run('INSERT INTO search VALUES (?)', ['Buy milk']);
@@ -127,7 +124,7 @@ export async function buildIndex() {
 }
 
 export async function exchangeOnce() {
-	const doc = await local.document('tasks');
+	const doc = checked(await local.document('tasks'));
 	const exchange = async (input: { stateVector: string; update?: string }) => {
 		if (!input.update)
 			return { data: null, error: { name: 'Offline', message: 'Offline' } };
@@ -136,11 +133,11 @@ export async function exchangeOnce() {
 			error: null,
 		};
 	};
-	const account = await connect();
+	const account = checked(await connect());
 	// @ts-expect-error The first argument must be an editable local document.
 	await sync(account, exchange);
 	await sync(doc, exchange);
-	await sync(doc, await local.document('other'));
+	await sync(doc, checked(await local.document('other')));
 	// @ts-expect-error Markdown files do not implement document exchange.
 	await sync(doc, account.records('tasks'));
 	// @ts-expect-error A remote reference has no local editor.

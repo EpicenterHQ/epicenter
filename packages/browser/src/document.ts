@@ -1,10 +1,10 @@
 import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
 import { simpleDiffString } from 'lib0/diff';
-import { Ok } from 'wellcrafted/result';
+import { Err, Ok } from 'wellcrafted/result';
 
 import { isMarkdown, type Markdown } from '../../core/src/markdown-api.js';
-import { DocumentError, documentErrors } from './errors.js';
+import { documentErrors } from './errors.js';
 import { documentLimit } from './limits.js';
 import type { LocalDocument } from './local.js';
 import { entries, nameSlot, snapshot, validKey } from './shape.js';
@@ -20,15 +20,7 @@ export function writeText(node: Y.Node, next: string) {
 }
 
 type Patch = { fields?: Partial<Markdown['fields']>; body?: Markdown['body'] };
-export type Approval = { destination: string; revision: string };
 export type Store = {
-	approval?:
-		| {
-				read(): Promise<Approval | undefined>;
-				write(value: Approval, onlyIfEmpty: boolean): Promise<boolean>;
-				run?(action: () => Promise<void>, signal: AbortSignal): Promise<void>;
-		  }
-		| undefined;
 	doc: Y.Doc;
 	readonly storageFailed: boolean;
 	committed?: (() => Promise<void>) | undefined;
@@ -111,14 +103,14 @@ function editor(name: string, store: Store) {
 				delete(index: number, length?: number): void;
 		  }
 		| undefined = node;
-	function writable() {
-		if (store.storageFailed)
-			throw new DocumentError(documentErrors.StorageFailed().error);
-	}
 	async function committed() {
-		writable();
-		await store.committed?.();
-		writable();
+		if (store.storageFailed) return documentErrors.StorageFailed();
+		try {
+			await store.committed?.();
+		} catch {
+			return documentErrors.StorageFailed();
+		}
+		return store.storageFailed ? documentErrors.StorageFailed() : Ok(undefined);
 	}
 	return {
 		get name() {
@@ -151,17 +143,28 @@ function editor(name: string, store: Store) {
 		},
 		// Creation requires a complete value. A late checkbox edit cannot recreate a deleted task.
 		async set(key: string, patch: Patch) {
-			writable();
-			const { error } = setValue(doc, key, patch);
-			if (error) throw new DocumentError(error);
-			await committed();
+			if (store.storageFailed) return documentErrors.StorageFailed();
+			try {
+				const result = setValue(doc, key, patch);
+				if (result.error) return result;
+			} catch (cause) {
+				if (store.storageFailed) return documentErrors.StorageFailed();
+				throw cause;
+			}
+			return committed();
 		},
 		async delete(key: string) {
-			writable();
+			if (store.storageFailed) return documentErrors.StorageFailed();
+			if (!validKey(key)) return documentErrors.InvalidRecordKey();
 			const found = node(key) !== undefined;
-			if (found) root.deleteAttr(key);
-			await committed();
-			return found;
+			try {
+				if (found) root.deleteAttr(key);
+			} catch (cause) {
+				if (store.storageFailed) return documentErrors.StorageFailed();
+				throw cause;
+			}
+			const saved = await committed();
+			return saved.error ? saved : Ok(found);
 		},
 	};
 }
@@ -176,9 +179,7 @@ export function checkedUpdate(
 ) {
 	const incoming = fromBase64(state);
 	if (!state || toBase64(incoming) !== state)
-		throw new DocumentError(
-			documentErrors.InvalidUpdate('Expected base64 Yjs data.').error,
-		);
+		throw Error('Expected base64 Yjs data.');
 	const candidate = Y.createDocFromUpdateV2(Y.encodeStateAsUpdateV2(doc));
 	Y.applyUpdateV2(candidate, incoming);
 	const rows = entries(candidate);
@@ -187,9 +188,7 @@ export function checkedUpdate(
 		expected &&
 		!covers(Y.decodeStateVector(Y.encodeStateVector(candidate)), expected)
 	)
-		throw new DocumentError(
-			documentErrors.InvalidUpdate('Incomplete peer update.').error,
-		);
+		throw Error('Incomplete peer update.');
 	return incoming;
 }
 
@@ -199,21 +198,26 @@ export async function insertBatch(
 	batch: ReadonlyArray<readonly [string, Markdown]>,
 ) {
 	const doc = localDoc(values);
-	if (!batch.length) return;
-	if (values.storageFailed)
-		throw new DocumentError(documentErrors.StorageFailed().error);
+	if (!batch.length) return Ok(undefined);
+	if (values.storageFailed) return documentErrors.StorageFailed();
 	const fork = Y.createDocFromUpdateV2(Y.encodeStateAsUpdateV2(doc));
-	fork.transact(() => {
+	const staged = fork.transact(() => {
 		for (const [key, value] of batch) {
 			const { error } = setValue(fork, key, value, true);
-			if (error) throw new DocumentError(error);
+			if (error) return Err(error);
 		}
+		return Ok(undefined);
 	});
+	if (staged.error) return staged;
 	const update = Y.encodeStateAsUpdateV2(fork);
-	if (update.length > documentLimit)
-		throw new DocumentError(documentErrors.BatchTooLarge().error);
-	Y.applyUpdateV2(doc, update);
-	await values.committed();
+	if (update.length > documentLimit) return documentErrors.BatchTooLarge();
+	try {
+		Y.applyUpdateV2(doc, update);
+	} catch (cause) {
+		if (values.storageFailed) return documentErrors.StorageFailed();
+		throw cause;
+	}
+	return values.committed();
 }
 
 export function covers(

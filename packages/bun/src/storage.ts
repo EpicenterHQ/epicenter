@@ -14,11 +14,6 @@ import { Database, SQLiteError } from 'bun:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-import {
-	type Approval,
-	DocumentError,
-	documentErrors,
-} from '@epicenter/browser/internal/document';
 import * as Y from '@y/y';
 
 const UPDATES_PER_COMPACTION = 1024;
@@ -41,9 +36,6 @@ export async function openStored(
 		db.run('PRAGMA journal_mode = WAL');
 		db.run(
 			'CREATE TABLE IF NOT EXISTS updates (id INTEGER PRIMARY KEY, bytes BLOB NOT NULL)',
-		);
-		db.run(
-			'CREATE TABLE IF NOT EXISTS device (id INTEGER PRIMARY KEY, destination TEXT NOT NULL, revision TEXT NOT NULL)',
 		);
 		const rows = db
 			.query<{ bytes: Uint8Array }, []>('SELECT bytes FROM updates ORDER BY id')
@@ -71,32 +63,12 @@ export async function openStored(
 			} catch (cause) {
 				// The change is already in memory. Never sync it as a durable edit.
 				failed = true;
-				throw new DocumentError(documentErrors.StorageFailed().error, {
-					cause,
-				});
+				throw cause;
 			}
 		};
 		doc.on('updateV2', keep);
 
 		return {
-			approval: {
-				async read() {
-					return (
-						db
-							.query<Approval, []>(
-								'SELECT destination,revision FROM device WHERE id=1',
-							)
-							.get() ?? undefined
-					);
-				},
-				async write({ destination, revision }: Approval) {
-					db.run('INSERT OR REPLACE INTO device VALUES (1,?,?)', [
-						destination,
-						revision,
-					]);
-					return true;
-				},
-			},
 			doc,
 			get storageFailed() {
 				return failed;
@@ -118,10 +90,8 @@ export async function openStored(
 	} catch (cause) {
 		db.close();
 		if (cause instanceof SQLiteError && cause.code === 'SQLITE_BUSY')
-			throw new DocumentError(
-				documentErrors.StorageBusy(
-					`${path} is already open: share the open document or close it before reopening`,
-				).error,
+			throw new Error(
+				`${path} is already open: share the open document or close it before reopening`,
 				{ cause },
 			);
 		throw cause;

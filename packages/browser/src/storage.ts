@@ -4,9 +4,9 @@
  */
 
 import * as Y from '@y/y';
+import { Ok } from 'wellcrafted/result';
 
-import type { Approval } from './document.js';
-import { DocumentError, documentErrors } from './errors.js';
+import { documentErrors } from './errors.js';
 
 /** Use the exact database name chosen by the host. Never fall back to RAM. */
 export async function browserStore(name: string, onFailure?: () => void) {
@@ -14,7 +14,6 @@ export async function browserStore(name: string, onFailure?: () => void) {
 	const open = indexedDB.open(name, 1);
 	open.onupgradeneeded = () => {
 		open.result.createObjectStore('updates', { autoIncrement: true });
-		open.result.createObjectStore('device');
 	};
 	const db = await read(open);
 	let closed = false;
@@ -44,16 +43,14 @@ export async function browserStore(name: string, onFailure?: () => void) {
 		throw error;
 	}
 	let pending = Promise.resolve();
-	let failed: DocumentError | undefined;
+	let failed = false;
 	async function store(update: Uint8Array) {
 		try {
 			await commit(db.transaction('updates', 'readwrite'), (tx) => {
 				tx.objectStore('updates').add(update);
 			});
-		} catch (cause) {
-			failed ??= new DocumentError(documentErrors.StorageFailed().error, {
-				cause,
-			});
+		} catch {
+			failed = true;
 			onFailure?.();
 		}
 	}
@@ -65,34 +62,12 @@ export async function browserStore(name: string, onFailure?: () => void) {
 	return {
 		doc,
 		close,
-		approval: {
-			read: () =>
-				commit(db.transaction('device'), (tx) =>
-					read<Approval | undefined>(tx.objectStore('device').get('approved')),
-				),
-			write(value: Approval, onlyIfEmpty: boolean) {
-				// A different tab may have saved the first edit since this editor opened.
-				return commit(
-					db.transaction(['updates', 'device'], 'readwrite'),
-					async (tx) => {
-						if (onlyIfEmpty && (await read(tx.objectStore('updates').count())))
-							return false;
-						tx.objectStore('device').put(value, 'approved');
-						return true;
-					},
-				);
-			},
-			run(action: () => Promise<void>, signal: AbortSignal) {
-				return navigator.locks.request(name, { signal }, action);
-			},
-		},
 		get storageFailed() {
-			return !!failed || closed;
+			return failed || closed;
 		},
 		async committed() {
 			await pending;
-			if (failed) throw failed;
-			if (closed) throw new DocumentError(documentErrors.StorageFailed().error);
+			if (failed || closed) throw Error('Local save failed.');
 		},
 	};
 }
@@ -135,11 +110,21 @@ async function commit<T>(
 }
 
 export function removeStore(name: string) {
-	return new Promise<void>((resolve, reject) => {
+	return new Promise<
+		| ReturnType<
+				| typeof documentErrors.RemovalFailed
+				| typeof documentErrors.RemovalPending
+		  >
+		| Ok<void>
+	>((resolve) => {
 		const deletion = indexedDB.deleteDatabase(name);
-		deletion.onblocked = () =>
-			reject(new DocumentError(documentErrors.RemovalPending().error));
-		deletion.onerror = () => reject(deletion.error);
-		deletion.onsuccess = () => resolve();
+		deletion.onblocked = () => resolve(documentErrors.RemovalPending());
+		deletion.onerror = () =>
+			resolve(
+				documentErrors.RemovalFailed(
+					deletion.error?.message ?? 'Could not remove document.',
+				),
+			);
+		deletion.onsuccess = () => resolve(Ok(undefined));
 	});
 }

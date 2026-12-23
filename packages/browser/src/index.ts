@@ -1,7 +1,15 @@
+import type { UnwrapOk } from 'wellcrafted/result';
+
 import { connectWith } from './account.js';
 import { handles } from './cloud-client.js';
 export { intelligence, type Intelligence } from './account.js';
-export { pull, sync, type Exchange } from './sync.js';
+export {
+	pull,
+	sync,
+	type Exchange,
+	type AccountPeer,
+	type SyncError,
+} from './sync.js';
 export { local } from './local.js';
 
 export {
@@ -16,6 +24,4 @@ export function connect(issuer?: string) {
 	return connectWith(handles, issuer);
 }
 
-export type Account = Awaited<ReturnType<typeof connect>>;
-export { type AccountPeer, ConfirmationRequired } from './account-sync.js';
-export { DocumentError } from './errors.js';
+export type Account = UnwrapOk<Awaited<ReturnType<typeof connect>>>;

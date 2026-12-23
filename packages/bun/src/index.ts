@@ -8,7 +8,10 @@ export {
 	stringify,
 	type Markdown,
 	type Exchange,
-	ConfirmationRequired,
-	DocumentError,
+	type SyncError,
 } from '@epicenter/browser';
-export type { Connection, Sqlite } from '../../browser/src/sqlite.js';
+export type {
+	Connection,
+	Sqlite,
+	Transaction,
+} from '../../browser/src/database.js';

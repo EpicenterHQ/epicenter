@@ -1,10 +1,4 @@
-import { defineErrors, type InferErrors } from 'wellcrafted/error';
-
-// A Wellcrafted error is data. Preserve its fields and a stack for callers
-// of the promise APIs, which have always rejected on failure.
-export function failure<E extends { message: string }>(error: E) {
-	return Object.assign(new Error(error.message), error);
-}
+import { defineErrors } from 'wellcrafted/error';
 
 export const documentErrors = defineErrors({
 	InvalidDocumentName: () => ({ message: 'Invalid document name.' }),
@@ -26,6 +20,9 @@ export const documentErrors = defineErrors({
 		key,
 		message: 'Invalid Markdown change.',
 	}),
+	OpenFailed: (message: string) => ({ message }),
+	ExportFailed: (message: string) => ({ message }),
+	RemovalFailed: (message: string) => ({ message }),
 	StorageFailed: () => ({
 		message: 'Local save failed. Copy your text before leaving.',
 	}),
@@ -46,14 +43,3 @@ export const documentErrors = defineErrors({
 	}),
 	InvalidUpdate: (message: string) => ({ message }),
 });
-
-/** Inspect detail.name to narrow the fields available for this failure. */
-export class DocumentError extends Error {
-	constructor(
-		readonly detail: InferErrors<typeof documentErrors>,
-		options?: ErrorOptions,
-	) {
-		super(detail.message, options);
-		this.name = detail.name;
-	}
-}

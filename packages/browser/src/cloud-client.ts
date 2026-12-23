@@ -1,9 +1,10 @@
 import { fromBase64 } from 'lib0/buffer';
+import { Err, Ok } from 'wellcrafted/result';
 
-import { accountPeer } from './account-sync.js';
-import { failure } from './errors.js';
+import { documentErrors } from './errors.js';
 import { documentLimit, encodedLimit } from './limits.js';
-import { checkName, validName } from './local.js';
+import { validName } from './local.js';
+import { accountPeer } from './sync.js';
 import {
 	type CloudRecord,
 	errors,
@@ -17,33 +18,27 @@ type Proposal = { base: string | null; next: string | null };
 type ApplyResult = { ok: true } | { ok: false; current: string | null };
 
 export function handles(
-	destination: string,
 	send: (url: string, init: RequestInit) => Promise<Response>,
 	lifetime = new AbortController().signal,
 ) {
 	const call = requests(send);
-	const account = accountPeer(
-		destination,
-		lifetime,
-		(name) =>
-			async (input, { signal }) => {
-				if (
-					input.update &&
-					(input.update.length > encodedLimit ||
-						fromBase64(input.update).length > documentLimit)
-				)
-					return errors.DocumentTooLarge();
-				const result = await call(name, 'sync', input, isChange, { signal });
-				if (
-					result.data &&
-					(result.data.update.length > encodedLimit ||
-						result.data.stateVector.length > encodedLimit ||
-						fromBase64(result.data.update).length > documentLimit)
-				)
-					return errors.DocumentTooLarge();
-				return result;
-			},
-	);
+	const account = accountPeer(lifetime, (name) => async (input, { signal }) => {
+		if (
+			input.update &&
+			(input.update.length > encodedLimit ||
+				fromBase64(input.update).length > documentLimit)
+		)
+			return errors.DocumentTooLarge();
+		const result = await call(name, 'sync', input, isChange, { signal });
+		if (
+			result.data &&
+			(result.data.update.length > encodedLimit ||
+				result.data.stateVector.length > encodedLimit ||
+				fromBase64(result.data.update).length > documentLimit)
+		)
+			return errors.DocumentTooLarge();
+		return result;
+	});
 	async function documents() {
 		const { data, error } = await call(
 			undefined,
@@ -51,29 +46,33 @@ export function handles(
 			{},
 			isInventory,
 		);
-		if (error) throw failure(error);
-		return documentNames(data);
+		if (error) return Err(error);
+		return Ok(documentNames(data));
 	}
 	function records(name: string) {
-		checkName(name);
 		return {
 			async get(key: string) {
+				if (!validName(name)) return documentErrors.InvalidDocumentName();
 				const { data, error } = await call(
 					name,
 					'get',
 					{ key },
 					(row): row is CloudRecord => isRecord(row) && row.key === key,
 				);
-				if (error?.name === 'MissingRecord') return null;
-				if (error) throw failure(error);
-				return data.source;
+				if (error?.name === 'MissingRecord') return Ok(null);
+				if (error) return Err(error);
+				return Ok(data.source);
 			},
 			async entries() {
+				if (!validName(name)) return documentErrors.InvalidDocumentName();
 				const { data, error } = await call(name, 'list', {}, isList);
-				if (error) throw failure(error);
-				return data.map<[string, string]>(({ key, source }) => [key, source]);
+				if (error) return Err(error);
+				return Ok(
+					data.map<[string, string]>(({ key, source }) => [key, source]),
+				);
 			},
 			async write(key: string, { base, next }: Proposal) {
+				if (!validName(name)) return documentErrors.InvalidDocumentName();
 				const { data, error } = await call(
 					name,
 					'write',
@@ -87,8 +86,8 @@ export function handles(
 								'current' in v &&
 								(v.current === null || typeof v.current === 'string'))),
 				);
-				if (error) throw failure(error);
-				return data;
+				if (error) return Err(error);
+				return data.ok ? Ok(undefined) : errors.Conflict(data.current);
 			},
 		};
 	}

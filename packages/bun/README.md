@@ -2,22 +2,22 @@
 
 Edit a local document from a Bun script. Use the same one-shot exchange as
 [`@epicenter/browser`](../browser/README.md). No Studio server is required.
+Check `result.error` before reading `result.data`. The CLI examples stop on failure.
 
 ```ts
 import { local } from '@epicenter/bun'
 
-using tasks = await local.document('tasks')
-await tasks.set(crypto.randomUUID(), { fields: { done: false }, body: 'Buy milk' })
+const tasksResult = await local.document('tasks')
+if (tasksResult.error) throw Error(tasksResult.error.message)
+using tasks = tasksResult.data
+const created = await tasks.set(crypto.randomUUID(), { fields: { done: false }, body: 'Buy milk' })
+if (created.error) throw Error(created.error.message)
 console.log(tasks.entries())
 ```
 
 A name opens a private document in `.epicenter/documents/local/` under the
 working directory at import time. `local.sqlite('index')` opens a separate SQL
 file in `.epicenter/apps/local/`. Close that connection with `db.close()`.
-
-Catch `DocumentError` from `@epicenter/bun` and check `error.detail.name` for
-document failures. For example, `StorageBusy` means another connection holds
-the file. See the [shared document API](../browser/README.md#a-collaborative-document).
 
 ## Work with an existing site
 
@@ -28,18 +28,27 @@ and pass the returned account ID as the first script argument.
 ```ts
 import { connect, local, pull, sync } from '@epicenter/bun'
 
-const cloud = await connect({
+const cloudResult = await connect({
   account: Bun.argv[2]!,
   origin: 'https://tasks.bradenwong.com',
 })
-using view = await cloud.snapshot('tasks')
+if (cloudResult.error) throw Error(cloudResult.error.message)
+const cloud = cloudResult.data
+const viewResult = await cloud.snapshot('tasks')
+if (viewResult.error) throw Error(viewResult.error.message)
+using view = viewResult.data
 console.log(view.entries())
 
 if (cloud.access === 'edit') {
-  using tasks = await local.document('tasks')
-  await pull(tasks, cloud)
-  await tasks.set(crypto.randomUUID(), { fields: { done: false }, body: 'Buy milk' })
-  await sync(tasks, cloud)
+  const tasksResult = await local.document('tasks')
+  if (tasksResult.error) throw Error(tasksResult.error.message)
+  using tasks = tasksResult.data
+  const incoming = await pull(tasks, cloud)
+  if (incoming.error) throw Error(incoming.error.message)
+  const created = await tasks.set(crypto.randomUUID(), { fields: { done: false }, body: 'Buy milk' })
+  if (created.error) throw Error(created.error.message)
+  const { error } = await sync(tasks, cloud)
+  if (error) throw Error(error.message)
 }
 ```
 
@@ -48,10 +57,12 @@ if (cloud.access === 'edit') {
   opens a local draft. Read grants can list names and take snapshots.
 - Edit grants can pull changes into a named SQLite editor or exchange once
   with `sync`. Both use the editor's name. Signing out leaves the file on disk.
-  For existing local history or a different account, handle
-  `ConfirmationRequired` [as in the browser](../browser/README.md#exchange-once).
-  Ask the operator before calling `await error.approve()` and retrying.
-  Unattended scripts should stop when confirmation is required.
+  Choose the account and origin explicitly. An editor remembers neither.
+  Reusing a file across accounts can forward all merged history. Use separate
+  working directories for unrelated libraries and pin unattended jobs to a
+  specific destination. Check both Results before reporting success.
+- Upgrading from 0.2.0 keeps existing SQLite edits and ignores old approval
+  metadata. Remove the confirmation handler.
 - Share the same open editor until its owner disposes it. Another process
   cannot open the same SQLite file concurrently. Stop after a storage error
   and reopen the file before continuing.

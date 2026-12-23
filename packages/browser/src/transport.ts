@@ -8,13 +8,6 @@ export type CloudRecord = { key: string; source: string };
 type Options = { signal?: AbortSignal };
 
 export const errors = defineErrors({
-	PopupBlocked: () => ({ message: 'Allow the sign-in window to connect.' }),
-	ApprovalCancelled: () => ({ message: 'No new access granted.' }),
-	AccountMismatch: () => ({
-		message:
-			'Reconnect with the original account or use connect() to switch accounts.',
-	}),
-	DestinationChanged: () => ({ message: 'Destination changed. Check again.' }),
 	AccessDenied: (
 		message: string = 'Check your account and reconnect before continuing.',
 	) => ({ message }),
@@ -40,8 +33,15 @@ export const errors = defineErrors({
 		status: 413,
 		message: documentTooLarge,
 	}),
-	SyncFailed: () => ({
-		message: 'Could not confirm the document. Sync again when connected.',
+	SyncFailed: (
+		message: string = 'Could not confirm the document. Sync again when connected.',
+	) => ({ message }),
+	Aborted: () => ({
+		message: 'Exchange stopped. Check the connection before retrying.',
+	}),
+	Conflict: (current: string | null) => ({
+		message: 'The record changed. Reconcile before saving.',
+		current,
 	}),
 	ReadFailed: (message: string = 'Could not read this Home. Try again.') => ({
 		message,
