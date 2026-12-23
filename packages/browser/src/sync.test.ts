@@ -1,7 +1,9 @@
 import { expect, test } from 'bun:test';
+
 import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
-import { Ok, Err } from 'wellcrafted/result';
+import { Err, Ok } from 'wellcrafted/result';
+
 import { connectedValues, documentValues } from './document';
 import { follow, local, pull, sync } from './index';
 
@@ -9,7 +11,13 @@ function replica() {
 	const doc = new Y.Doc();
 	const values = documentValues({ doc, storageFailed: false });
 	const calls: boolean[] = [];
-	async function exchange({ stateVector, update }: { stateVector: string; update?: string }) {
+	async function exchange({
+		stateVector,
+		update,
+	}: {
+		stateVector: string;
+		update?: string;
+	}) {
 		calls.push(!!update);
 		if (update) Y.applyUpdateV2(doc, fromBase64(update));
 		return Ok({
@@ -41,16 +49,23 @@ test('a failed push can be retried after the peer committed it', async () => {
 	const a = replica().values;
 	const b = replica();
 	await a.set('key', value);
-	await expect(sync(a, async input => {
-		const result = await b.exchange(input);
-		return input.update ? Err({ name: 'Dropped', message: 'Lost reply' }) : result;
-	})).rejects.toThrow('Lost reply');
+	await expect(
+		sync(a, async (input) => {
+			const result = await b.exchange(input);
+			return input.update
+				? Err({ name: 'Dropped', message: 'Lost reply' })
+				: result;
+		}),
+	).rejects.toThrow('Lost reply');
 	await sync(a, b.exchange);
 	expect(b.values.entries()).toEqual([['key', value]]);
 });
 
 test('account handles cannot be redirected even by a JavaScript caller', async () => {
-	const account = connectedValues({ doc: new Y.Doc(), storageFailed: false }, async () => '');
+	const account = connectedValues(
+		{ doc: new Y.Doc(), storageFailed: false },
+		async () => '',
+	);
 	const b = replica();
 	// @ts-expect-error Account documents already have a destination.
 	await expect(sync(account, b.exchange)).rejects.toThrow('local document');
@@ -62,17 +77,21 @@ test('a missing watch cannot block a send, including edits during an upload', as
 	const b = replica();
 	const ready = Promise.withResolvers<void>();
 	const settled = Promise.withResolvers<void>();
-	const stop = follow(a, {
-		async sync(input) {
-			const reply = await b.exchange(input);
-			if (b.calls.length === 2) await a.set('another', value);
-			return reply;
+	const stop = follow(
+		a,
+		{
+			async sync(input) {
+				const reply = await b.exchange(input);
+				if (b.calls.length === 2) await a.set('another', value);
+				return reply;
+			},
 		},
-	}, error => {
-		if (error) throw error;
-		if (b.calls.length === 2) ready.resolve();
-		else settled.resolve();
-	});
+		(error) => {
+			if (error) throw error;
+			if (b.calls.length === 2) ready.resolve();
+			else settled.resolve();
+		},
+	);
 	try {
 		await ready.promise;
 		await settled.promise;
@@ -94,18 +113,22 @@ test('a stream can push edits, then fail without suppressing ordinary uploads', 
 	const sent = Promise.withResolvers<void>();
 	const stopped = Promise.withResolvers<void>();
 	let push!: (change: { update: string }) => void;
-	const stop = follow(a, {
-		sync: b.exchange,
-		async watch(_, { onUpdate }) {
-			push = onUpdate;
-			await stopped.promise;
-			throw Error('Stream ended');
+	const stop = follow(
+		a,
+		{
+			sync: b.exchange,
+			async watch(_, { onUpdate }) {
+				push = onUpdate;
+				await stopped.promise;
+				throw Error('Stream ended');
+			},
 		},
-	}, error => {
-		if (error) throw error;
-		if (b.calls.length === 2) ready.resolve();
-		else sent.resolve();
-	});
+		(error) => {
+			if (error) throw error;
+			if (b.calls.length === 2) ready.resolve();
+			else sent.resolve();
+		},
+	);
 	try {
 		await ready.promise;
 		await b.values.set('remote', value);
@@ -130,18 +153,22 @@ test('stop aborts requests and ignores late stream and exchange replies', async 
 	const started = Promise.withResolvers<AbortSignal>();
 	let watchSignal!: AbortSignal;
 	let reports = 0;
-	const stop = follow(a, {
-		async sync(input, { signal }) {
-			started.resolve(signal);
-			await pending.promise;
-			return b.exchange(input);
+	const stop = follow(
+		a,
+		{
+			async sync(input, { signal }) {
+				started.resolve(signal);
+				await pending.promise;
+				return b.exchange(input);
+			},
+			async watch(_, { signal, onUpdate }) {
+				watchSignal = signal;
+				await pending.promise;
+				onUpdate({ update: toBase64(Y.encodeStateAsUpdateV2(b.doc)) });
+			},
 		},
-		async watch(_, { signal, onUpdate }) {
-			watchSignal = signal;
-			await pending.promise;
-			onUpdate({ update: toBase64(Y.encodeStateAsUpdateV2(b.doc)) });
-		},
-	}, () => reports++);
+		() => reports++,
+	);
 	const sendSignal = await started.promise;
 	stop();
 	expect(sendSignal.aborted && watchSignal.aborted).toBe(true);

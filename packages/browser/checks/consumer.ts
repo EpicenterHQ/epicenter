@@ -1,4 +1,11 @@
-import { connect, follow, intelligence, local, resume, sync } from '@epicenter/browser';
+import {
+	connect,
+	follow,
+	intelligence,
+	local,
+	resume,
+	sync,
+} from '@epicenter/browser';
 // Compile this consumer against the public SDK. Never open an approval window in a type check.
 import Type from 'typebox';
 
@@ -86,8 +93,12 @@ export async function buildIndex() {
 export async function manualAndAutomatic() {
 	const doc = await local.document('tasks');
 	const exchange = async (input: { stateVector: string; update?: string }) => {
-		if (!input.update) return { data: null, error: { name: 'Offline', message: 'Offline' } };
-		return { data: { stateVector: input.stateVector, update: input.update }, error: null };
+		if (!input.update)
+			return { data: null, error: { name: 'Offline', message: 'Offline' } };
+		return {
+			data: { stateVector: input.stateVector, update: input.update },
+			error: null,
+		};
 	};
 	const account = await connect();
 	// @ts-expect-error An account handle already has a destination.

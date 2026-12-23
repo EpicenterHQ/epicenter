@@ -25,7 +25,8 @@ const remote = Symbol('remote');
 const vector = (doc: Y.Doc) => toBase64(Y.encodeStateVector(doc));
 
 function receive(local: Local, update: string) {
-	if (local.storageFailed) throw Error('Local save failed. Copy your text before leaving.');
+	if (local.storageFailed)
+		throw Error('Local save failed. Copy your text before leaving.');
 	const doc = localDoc(local);
 	Y.applyUpdateV2(doc, checkedUpdate(doc, update), remote);
 }
@@ -39,14 +40,18 @@ async function turn(
 	const doc = localDoc(local);
 	await local.committed();
 	signal.throwIfAborted();
-	const { data, error } = await exchange({
-		stateVector: vector(doc),
-		...(peer && { update: toBase64(Y.encodeStateAsUpdateV2(doc, peer)) }),
-	}, { signal });
+	const { data, error } = await exchange(
+		{
+			stateVector: vector(doc),
+			...(peer && { update: toBase64(Y.encodeStateAsUpdateV2(doc, peer)) }),
+		},
+		{ signal },
+	);
 	signal.throwIfAborted();
 	if (error) throw Object.assign(Error(error.message), { name: error.name });
 	const next = fromBase64(data.stateVector);
-	if (!next.length || toBase64(next) !== data.stateVector) throw Error('Invalid state vector.');
+	if (!next.length || toBase64(next) !== data.stateVector)
+		throw Error('Invalid state vector.');
 	Y.decodeStateVector(next);
 	receive(local, data.update);
 	await local.committed();
@@ -61,7 +66,7 @@ async function reconcile(
 	signal: AbortSignal,
 	peer?: Uint8Array,
 ) {
-	const since = peer ?? await turn(local, exchange, signal);
+	const since = peer ?? (await turn(local, exchange, signal));
 	return turn(local, exchange, signal, since);
 }
 
@@ -110,11 +115,15 @@ export function follow(
 			while (dirty && !signal.aborted) {
 				dirty = false;
 				try {
-					peer = await reconcile(local, actions.sync, AbortSignal.any([
-						signal, AbortSignal.timeout(interval),
-					]), peer);
+					peer = await reconcile(
+						local,
+						actions.sync,
+						AbortSignal.any([signal, AbortSignal.timeout(interval)]),
+						peer,
+					);
 				} catch (cause) {
-					if (!signal.aborted) onSync?.(cause instanceof Error ? cause : Error(String(cause)));
+					if (!signal.aborted)
+						onSync?.(cause instanceof Error ? cause : Error(String(cause)));
 					peer = undefined;
 					return;
 				}
@@ -136,14 +145,17 @@ export function follow(
 		const mine = new AbortController();
 		stream = mine;
 		try {
-			await actions.watch({ stateVector: vector(doc) }, {
-				signal: mine.signal,
-				onUpdate({ update }) {
-					if (mine.signal.aborted) return;
-					receive(local, update);
-					streaming = true;
+			await actions.watch(
+				{ stateVector: vector(doc) },
+				{
+					signal: mine.signal,
+					onUpdate({ update }) {
+						if (mine.signal.aborted) return;
+						receive(local, update);
+						streaming = true;
+					},
 				},
-			});
+			);
 		} catch {
 			// A stream is optional. The next tick still exchanges both ways.
 		} finally {
@@ -158,7 +170,9 @@ export function follow(
 	}
 	doc.on('updateV2', changed);
 	globalThis.addEventListener?.('online', reconnect, { signal });
-	globalThis.document?.addEventListener('visibilitychange', reconnect, { signal });
+	globalThis.document?.addEventListener('visibilitychange', reconnect, {
+		signal,
+	});
 	const timer = setInterval(() => {
 		// A healthy stream already catches up on reopen. Poll only when a
 		// stream is missing or the last exchange failed.
