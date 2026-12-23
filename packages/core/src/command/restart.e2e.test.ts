@@ -15,6 +15,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+
 import type { Listing, Restart } from '../call.js';
 import { serveSocket } from '../paths.js';
 import { checkProgram } from './restart.js';
@@ -72,14 +73,14 @@ export default defineEpicenter({
 `;
 
 /** A port nothing listens on now. */
-function freePort() {
+async function freePort() {
 	const probe = Bun.serve({
 		hostname: '127.0.0.1',
 		port: 0,
 		fetch: () => new Response(),
 	});
 	const { port } = probe;
-	probe.stop(true);
+	await probe.stop(true);
 	return port as number;
 }
 
@@ -129,7 +130,7 @@ async function makeHome(program = EPICENTER_TS) {
 		await mkdtemp(join(tmpdir(), 'epicenter-restart-')),
 	);
 	cleanups.push(() => rm(home, { recursive: true, force: true }));
-	const port = freePort();
+	const port = await freePort();
 	const listener = [bin, '--port', String(port)];
 	await writeFile(join(home, 'epicenter.ts'), program);
 	await mkdir(join(home, 'node_modules', '@epicenter'), { recursive: true });

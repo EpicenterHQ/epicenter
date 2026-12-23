@@ -16,6 +16,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+
 import { actionBody } from '../blob.js';
 import { HOME_HEADER, postAction } from '../call.js';
 
@@ -84,14 +85,14 @@ export function writing({ notes }: Data) {
 `;
 
 /** A port nothing listens on now. */
-function freePort() {
+async function freePort() {
 	const probe = Bun.serve({
 		hostname: '127.0.0.1',
 		port: 0,
 		fetch: () => new Response(),
 	});
 	const { port } = probe;
-	probe.stop(true);
+	await probe.stop(true);
 	return port;
 }
 
@@ -128,7 +129,7 @@ async function invoke(
 
 beforeAll(async () => {
 	home = await realpath(await mkdtemp(join(tmpdir(), 'epicenter-e2e-')));
-	const port = freePort();
+	const port = await freePort();
 	url = `http://127.0.0.1:${port}/`;
 	await writeFile(join(home, 'epicenter.ts'), EPICENTER_TS);
 	await mkdir(join(home, 'apps', 'writing'), { recursive: true });

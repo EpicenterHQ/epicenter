@@ -3,7 +3,9 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
 import { expectErr, expectOk } from 'wellcrafted/testing';
+
 import { fetchServe } from '../call.js';
 import { serveSocket } from '../paths.js';
 import { restartServe } from './cli.js';
@@ -30,7 +32,7 @@ async function fakeServe(
 	await mkdir(join(folder, '.epicenter'), { recursive: true });
 	const handle = (socket: import('node:net').Socket) => {
 		socket.on('error', () => undefined);
-		socket.once('data', async (data) => {
+		async function respond(data: Buffer) {
 			const reply = await answer(String(data).split('\r\n')[0] ?? '');
 			if (reply === 'silent') return;
 			if (reply === 'cut') return socket.destroy();
@@ -38,6 +40,9 @@ async function fakeServe(
 			socket.end(
 				`HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: ${Buffer.byteLength(body)}\r\nconnection: close\r\n\r\n${body}`,
 			);
+		}
+		socket.once('data', (data) => {
+			respond(data).catch((error) => socket.destroy(error));
 		});
 	};
 	const httpServer = createServer(handle);
