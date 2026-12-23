@@ -1,0 +1,46 @@
+{
+	"name": "@epicenter/bun",
+	"version": "0.1.0",
+	"description": "SQLite-backed local documents and one-shot Epicenter Cloud exchange for Bun",
+	"license": "AGPL-3.0-or-later",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/EpicenterHQ/epicenter.git",
+		"directory": "packages/bun"
+	},
+	"files": [
+		"dist",
+		"CHANGELOG.md"
+	],
+	"type": "module",
+	"exports": {
+		".": {
+			"types": "./dist/bun/src/index.d.ts",
+			"default": "./dist/bun/src/index.js"
+		},
+		"./internal": {
+			"types": "./dist/bun/src/internal.d.ts",
+			"default": "./dist/bun/src/internal.js"
+		}
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"scripts": {
+		"build": "tsc -p tsconfig.build.json",
+		"prepack": "bun run build",
+		"typecheck": "tsc -p tsconfig.json",
+		"test": "bun test src",
+		"release": "bun run ../../scripts/release-package.ts"
+	},
+	"dependencies": {
+		"@epicenter/browser": "workspace:0.8.0",
+		"@epicenter/core": "workspace:0.7.0",
+		"@y/y": "14.0.0-rc.31",
+		"wellcrafted": "catalog:"
+	},
+	"devDependencies": {
+		"@types/bun": "catalog:",
+		"typescript": "catalog:"
+	}
+}

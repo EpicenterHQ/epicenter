@@ -88,6 +88,20 @@
         "vite": "catalog:",
       },
     },
+    "packages/bun": {
+      "name": "@epicenter/bun",
+      "version": "0.1.0",
+      "dependencies": {
+        "@epicenter/browser": "workspace:0.8.0",
+        "@epicenter/core": "workspace:0.7.0",
+        "@y/y": "14.0.0-rc.31",
+        "wellcrafted": "catalog:",
+      },
+      "devDependencies": {
+        "@types/bun": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
     "packages/core": {
       "name": "@epicenter/core",
       "version": "0.7.0",
@@ -199,6 +213,8 @@
     "@emnapi/wasi-threads": ["@emnapi/wasi-threads@1.2.2", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-c95qOXkHdydNKhscBTebqEC1CVAZpyqOfVfBzQ1qgzyl3gfeldUjIggDbIZgDKsHLgnsM+igH7TJ/eAasaVuMA=="],
 
     "@epicenter/browser": ["@epicenter/browser@workspace:packages/browser"],
+
+    "@epicenter/bun": ["@epicenter/bun@workspace:packages/bun"],
 
     "@epicenter/core": ["@epicenter/core@workspace:packages/core"],
 
@@ -1003,6 +1019,8 @@
     "zod-to-json-schema": ["zod-to-json-schema@3.25.2", "", { "peerDependencies": { "zod": "^3.25.28 || ^4" } }, "sha512-O/PgfnpT1xKSDeQYSCfRI5Gy3hPf91mKVDuYLUHZJMiDFptvP41MSnWofm8dnCm0256ZNfZIM7DSzuSMAFnjHA=="],
 
     "@cspotcode/source-map-support/@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.9", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.0.3", "@jridgewell/sourcemap-codec": "^1.4.10" } }, "sha512-3Belt6tdc8bPgAtbcmdtNJlirVoTmEb5e2gC94PnkwEW9jI6CAHUeoG85tjWP5WquqfavoMtMwiG4P926ZKKuQ=="],
+
+    "@epicenter/bun/wellcrafted": ["wellcrafted@0.52.0", "", { "peerDependencies": { "@tanstack/query-core": "^5.102.0" }, "optionalPeers": ["@tanstack/query-core"] }, "sha512-ni6oqQzEbT5LaYInTLRaL6dbeDzXb20wiHVIWaBbeIpZ0qHNFyIKMN8rPWHLSlfloi/t82mloveubGHPnytclg=="],
 
     "@epicenter/core/wellcrafted": ["wellcrafted@0.52.0", "", { "peerDependencies": { "@tanstack/query-core": "^5.102.0" }, "optionalPeers": ["@tanstack/query-core"] }, "sha512-ni6oqQzEbT5LaYInTLRaL6dbeDzXb20wiHVIWaBbeIpZ0qHNFyIKMN8rPWHLSlfloi/t82mloveubGHPnytclg=="],
 
