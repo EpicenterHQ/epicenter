@@ -2,14 +2,13 @@ import { afterAll, expect, test } from 'bun:test';
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-
 import { Type } from 'typebox';
 import { Ok } from 'wellcrafted/result';
-
 import { defineAction } from '../action.js';
 import { connect } from '../browser.js';
 import { defineEpicenter } from '../epicenter.js';
 import { field } from '../field.js';
+import { mcpHandler } from './mcp.js';
 import { programOf } from './program.js';
 import { callAction } from './run.js';
 
@@ -192,20 +191,25 @@ test('every declared schedule is registered and its input checked', () => {
 	expect(programOf(load(0), folder).problem).toContain('schedules.tick');
 });
 
-test('redirects only accept local paths and refuse loops or reserved endpoints', () => {
-	const load = (redirects: Record<string, string>) =>
-		programOf(defineEpicenter({ actions: {}, redirects }), folder);
-	expect(
-		load({ '/': '/apps/launcher/', '/today': '/apps/tasks/' }).problem,
-	).toBeUndefined();
-	expect(load({ '/': 'https://example.com' }).problem).toContain('local path');
-	expect(load({ '/': '//example.com' }).problem).toContain('local path');
-	expect(load({ today: '/apps/tasks/' }).problem).toContain('local path');
-	expect(load({ '/': '/' }).problem).toContain('itself');
-	expect(load({ '/mcp': '/apps/tasks/' }).problem).toContain('reserved');
-	expect(load({ '/actions/a/b': '/apps/tasks/' }).problem).toContain(
-		'reserved',
+test('origin accepts only clean http/https origins and fetch must be a function', () => {
+	const load = (origin: string) =>
+		programOf(defineEpicenter({ actions: {}, origin }), folder);
+	expect(load('https://studio.example.com:4747').originHostname).toBe(
+		'studio.example.com',
 	);
+	expect(load('http://my-mac.local/').originHostname).toBe('my-mac.local');
+	for (const bad of [
+		'studio.example.com',
+		'https://studio.example.com/path',
+		'https://studio.example.com?a=1',
+		'https://studio.example.com#frag',
+		'https://user:pass@studio.example.com',
+		'ftp://studio.example.com',
+	])
+		expect(load(bad).problem).toContain('origin');
+	expect(
+		programOf({ registrations: {}, fetch: 'nope' }, folder).problem,
+	).toContain('fetch');
 });
 
 test('HTTP and schedules keep their registration when the author changes the original table or schema', async () => {
@@ -339,50 +343,10 @@ test('the schema snapshot retains TypeBox refinements and fields named construct
 	expect(await call('yes')).toEqual(Ok(true));
 });
 
-test('MCP selection belongs to the home and distinguishes aliases', () => {
+test('mcpHandler exposes selected action groups and refuses required uploads', () => {
 	const app = { description: 'Shared', actions: { count } };
-	const apps = { personal: app, work: app, private: app };
-	const home = defineEpicenter({
-		actions: apps,
-		mcp: ['personal.count'],
-	});
-	const p = programOf(home, folder);
-	expect(p.problem).toBeUndefined();
-	expect(p.apps.personal?.actions.count?.run).toBe(count);
-	expect(p.apps.work?.actions.count?.run).toBe(count);
-	expect([...p.mcp.keys()]).toEqual(['personal_count']);
-	expect(p.mcp.get('personal_count')?.target).toBe(
-		p.apps.personal?.actions.count,
-	);
-	const other = programOf({ registrations: apps, mcp: ['work.count'] }, folder);
-	expect([...other.mcp.keys()]).toEqual(['work_count']);
-	expect([...p.mcp.keys()]).toEqual(['personal_count']);
-	// @ts-expect-error Names come from this app.
-	defineEpicenter({ actions: apps, mcp: ['personal.misspelled'] });
-	// @ts-expect-error Unknown apps cannot select tools.
-	defineEpicenter({ actions: apps, mcp: ['wrong.count'] });
-	for (const mcp of [undefined, []]) {
-		const unlisted = programOf({ registrations: apps, mcp }, folder);
-		expect(unlisted.problem).toBeUndefined();
-		expect(unlisted.mcp.size).toBe(0);
-	}
-	for (const mcp of [
-		['work.missing'],
-		['unknown.count'],
-		['work.count.extra'],
-		['work.count', 'work.count'],
-		{ work: ['count'] },
-		'work.count',
-		[null],
-		null,
-	]) {
-		expect(programOf({ registrations: apps, mcp }, folder).problem).toMatch(
-			/mcp/i,
-		);
-	}
-});
-
-test('MCP refuses a grant that cannot supply a required upload', () => {
+	expect(() => mcpHandler({ personal: { count } })).not.toThrow();
+	expect(() => mcpHandler({ personal: app })).not.toThrow();
 	for (const file of [
 		field.blob(),
 		field.files({ maxItems: 2, maxBytes: 4 }),
@@ -392,14 +356,9 @@ test('MCP refuses a grant that cannot supply a required upload', () => {
 			input: { file },
 			run: () => Ok(null),
 		});
-		const apps = { demo: { description: 'Demo', actions: { read, count } } };
-		expect(programOf({ registrations: apps }, folder).problem).toBeUndefined();
-		const program = programOf(
-			{ registrations: apps, mcp: ['demo.count', 'demo.read'] },
-			folder,
+		expect(() => mcpHandler({ demo: { read } })).toThrow(
+			/demo\.read.*required.*file/i,
 		);
-		expect(program.problem).toMatch(/demo.read.*required.*file/i);
-		expect(program.mcp.size).toBe(0);
 	}
 });
 
@@ -416,12 +375,11 @@ test('obsolete field exclusions cannot silently become visible inputs', () => {
 		run: () => Ok(null),
 	});
 	const p = programOf(
-		{
-			registrations: { demo: { description: 'Demo', actions: { read } } },
-			mcp: ['demo.read'],
-		},
+		{ registrations: { demo: { description: 'Demo', actions: { read } } } },
 		folder,
 	);
 	expect(p.problem).toMatch(/demo.read.*privateHint.*x-epicenter-mcp/);
-	expect(p.mcp.size).toBe(0);
+	expect(() => mcpHandler({ demo: { read } })).toThrow(
+		/privateHint.*x-epicenter-mcp/,
+	);
 });

@@ -8,13 +8,11 @@
  * home cannot run as one.
  */
 
-import { lstat, realpath, stat } from 'node:fs/promises';
-import { join } from 'node:path';
-
+import { lstat } from 'node:fs/promises';
 import { isName } from '../name.js';
 import { builtUi } from '../paths.js';
-import { fileCache } from './files.js';
-import { holdsRecords, type Program, within } from './program.js';
+import { fileCache, resolveStaticFile } from './files.js';
+import { holdsRecords, type Program } from './program.js';
 
 const notFound = () => new Response('Not found', { status: 404 });
 const methodNotAllowed = (allow: string) =>
@@ -27,7 +25,7 @@ const methodNotAllowed = (allow: string) =>
  * the same origin, cannot run as the UI. `host` is the request's, which a
  * guard has already checked.
  */
-const uiPolicy = (host: string, app: string) =>
+export const uiPolicy = (host: string, app: string) =>
 	[
 		"frame-ancestors 'self'",
 		// A Host the guards pass may still hold `;` or `,`, which would add a source.
@@ -39,30 +37,8 @@ const uiPolicy = (host: string, app: string) =>
 	].join('; ');
 
 /**
- * Where the built file `encoded` names in the build `built` really is, or
- * undefined when there is none or the build now holds the home `home`'s
- * records. Where the build leads is found once, and that one answer is both
- * checked and read from. The URL parser removes a plain `..`, but decoding
- * turns `..%2F` into one, so the file's links are followed too and it counts
- * only while it stays in that folder: neither a `..` nor a link can make a
- * file elsewhere in the home a trusted page.
- */
-async function uiFile(built: string, home: string, encoded: string) {
-	try {
-		const root = await realpath(built);
-		if (holdsRecords(built, home, root)) return undefined;
-		const file = await realpath(join(root, decodeURIComponent(encoded)));
-		if (!within(root, file) || !(await stat(file)).isFile()) return undefined;
-		return file;
-	} catch {
-		// Malformed, or not there.
-		return undefined;
-	}
-}
-
-/**
  * The file `encoded` names in `app`'s build, under `policy`; 404 when there
- * is none (`uiFile`), saying how to build it when the app has no build yet.
+ * is none (`resolveStaticFile`), saying how to build it when the app has no build yet.
  */
 async function sendUi(
 	app: string,
@@ -71,12 +47,14 @@ async function sendUi(
 	policy: string,
 ) {
 	const built = builtUi(home, app);
-	const file = await uiFile(built, home, encoded);
-	if (file !== undefined)
-		return new Response(Bun.file(file), {
+	const resolved = await resolveStaticFile(built, encoded, {
+		allowRoot: (root) => !holdsRecords(built, home, root),
+	});
+	if (resolved !== undefined)
+		return new Response(Bun.file(resolved.file), {
 			headers: {
 				'content-security-policy': policy,
-				...fileCache(await Bun.file(file).stat()),
+				...fileCache(resolved.stat),
 			},
 		});
 	const unbuilt = await lstat(built).then(

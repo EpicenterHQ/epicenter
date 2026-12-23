@@ -13,16 +13,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pipeline, Readable } from 'node:stream';
 import { createGunzip } from 'node:zlib';
-
 import type { HTMLBundle } from 'bun';
 import { Type } from 'typebox';
 import { Err, Ok } from 'wellcrafted/result';
-
 import { defineAction, type Update } from '../action.js';
 import { postAction } from '../call.js';
 import { defineData } from '../data.js';
 import { defineEpicenter } from '../epicenter.js';
 import { field } from '../field.js';
+import { staticFiles } from './files.js';
+import { mcpHandler } from './mcp.js';
 import { programOf } from './program.js';
 import { createHandler, serveHome } from './serve.js';
 
@@ -133,18 +133,17 @@ async function setup() {
 		},
 	});
 	let loaded = false;
+	const files = staticFiles(folder, {
+		prefix: '/files/',
+		allowDotfiles: ['.agents'],
+		list: true,
+	});
+	const mcp = mcpHandler({
+		writing: { add, fail, fake, tag, big, sly, hostile, bare },
+	});
 	const program = programOf(
 		defineEpicenter({
-			mcp: [
-				'writing.add',
-				'writing.fail',
-				'writing.fake',
-				'writing.tag',
-				'writing.big',
-				'writing.sly',
-				'writing.hostile',
-				'writing.bare',
-			],
+			origin: 'https://studio.example.com:4747',
 			apps: {
 				writing: page(join(folder, 'apps', 'writing', 'ui', 'index.html')),
 			},
@@ -170,6 +169,13 @@ async function setup() {
 						listens,
 					},
 				},
+			},
+			fetch: (request) => {
+				const { pathname } = new URL(request.url);
+				if (pathname === '/mcp') return mcp(request);
+				if (pathname === '/files' || pathname.startsWith('/files/'))
+					return files(request);
+				return undefined;
 			},
 		}),
 		folder,
@@ -410,14 +416,14 @@ test('an unlisted action is still callable outside MCP', async () => {
 	expect(answer).toEqual({ answer: { data: 'sent', error: null } });
 });
 
-test('the guards refuse tunnels, foreign hosts and origins, and another home', async () => {
+test('the guards refuse foreign hosts and origins, and another home (proxy-agnostic)', async () => {
 	const { request } = await setup();
 	const statuses = async (headers: Record<string, string>) =>
 		(await request('/actions/', { headers })).status;
 	expect(await statuses({})).toBe(200);
-	expect(await statuses({ 'tailscale-funnel-request': '?1' })).toBe(403);
 	expect(await statuses({ host: 'evil.example' })).toBe(403);
-	expect(await statuses({ host: 'laptop.tail1234.ts.net' })).toBe(200);
+	expect(await statuses({ host: 'laptop.tail1234.ts.net' })).toBe(403);
+	expect(await statuses({ host: 'studio.example.com:4747' })).toBe(200);
 	expect(await statuses({ origin: 'http://evil.example' })).toBe(403);
 	expect(await statuses({ origin: 'http://127.0.0.1:4747' })).toBe(200);
 	expect(await statuses({ 'sec-fetch-site': 'cross-site' })).toBe(200);
@@ -431,7 +437,6 @@ test('a home whose program did not load answers that one problem', async () => {
 		{ folder, port: 4747 },
 		{
 			apps: {},
-			mcp: new Map(),
 			problem: 'epicenter.ts did not load: boom',
 		},
 	);
@@ -450,61 +455,16 @@ test('a home whose program did not load answers that one problem', async () => {
 	});
 	expect((await request('/apps/tasks/')).status).toBe(404);
 	expect((await request('/files/')).status).toBe(404);
+	expect((await request('/mcp', { method: 'POST' })).status).toBe(404);
 	const [line] = await lines(await request('/actions/a/b', post({})));
 	expect(line.answer.error.message).toContain('boom');
-	const listed = (await (
-		await request('/mcp', {
-			method: 'POST',
-			headers: {
-				'content-type': 'application/json',
-				accept: 'application/json, text/event-stream',
-			},
-			body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
-		})
-	).json()) as { error: { message: string } };
-	expect(listed.error.message).toContain('boom');
 });
 
-test('a restart is asked past the guards and without waiting for the program', async () => {
-	const asked: Request[] = [];
-	// A program that never finishes loading, as when an import hangs.
-	const answer = createHandler(
-		{ folder: '/home', port: 4747 },
-		new Promise(() => {}),
-		{
-			restart: async (request) => {
-				asked.push(request);
-				return { restarting: false, problem: 'boom' };
-			},
-		},
-	);
-	const request = (init: RequestInit) =>
-		answer(
-			new Request('http://127.0.0.1:4747/serve/restart', {
-				...init,
-				headers: { host: '127.0.0.1:4747', ...init.headers },
-			}),
-		);
-	const taken = await request({ method: 'POST' });
-	expect(await taken.json()).toEqual({ restarting: false, problem: 'boom' });
-	expect(taken.headers.get('content-security-policy')).toBe('sandbox');
-	// A page on another site, a request through Funnel and a plain link ask nothing.
-	const refused = [
-		await request({
-			method: 'POST',
-			headers: { origin: 'http://evil.example' },
-		}),
-		await request({
-			method: 'POST',
-			headers: { 'tailscale-funnel-request': '?1' },
-		}),
-		await request({ method: 'POST', headers: { host: 'evil.example' } }),
-		await request({ method: 'GET' }),
-	];
-	expect(refused.map((response) => response.status)).toEqual([
-		403, 403, 403, 405,
-	]);
-	expect(asked).toHaveLength(1);
+test('HTTP exposes no restart endpoint; restart is local Unix-socket only', async () => {
+	const { request } = await setup();
+	const response = await request('/serve/restart', { method: 'POST' });
+	expect(response.status).toBe(404);
+	expect(response.headers.get('content-security-policy')).toBe('sandbox');
 });
 
 test('serve that cannot listen answers NotStarted, never a throw', async () => {
@@ -678,13 +638,11 @@ test('a Host that would add a script source gets none', async () => {
 	const { folder, request } = await setup();
 	await mkdir(built(folder, 'writing'), { recursive: true });
 	await writeFile(join(built(folder, 'writing'), 'index.html'), 'w');
-	const policy = (
-		await request('/apps/writing/', {
-			headers: { host: 'evil.example;x.ts.net:4747' },
-		})
-	).headers.get('content-security-policy');
-	expect(policy).toContain("script-src 'none'");
-	expect(policy).not.toContain('evil.example');
+	const res = await request('/apps/writing/', {
+		headers: { host: 'evil.example;studio.example.com:4747' },
+	});
+	expect(res.status).toBe(403);
+	expect(res.headers.get('content-security-policy')).toBe('sandbox');
 });
 
 test('an app with no ui has no UI address', async () => {
@@ -714,7 +672,7 @@ const GZIP = { 'accept-encoding': 'gzip' };
 /** A home of three apps, two with a UI, whose build folders `files` fills. */
 async function launcherHome(
 	files: Record<string, string>,
-	redirects?: Record<string, string>,
+	customFetch?: (request: Request) => Response | undefined,
 ) {
 	const folder = await mkdtemp(join(tmpdir(), 'epicenter-serve-'));
 	homes.push(folder);
@@ -734,7 +692,7 @@ async function launcherHome(
 					quiet: { description: 'No UI', actions: {} },
 					chat: { description: 'Talk', actions: {} },
 				},
-				...(redirects ? { redirects } : {}),
+				...(customFetch ? { fetch: customFetch } : {}),
 			}),
 			folder,
 		),
@@ -763,21 +721,32 @@ test('listing marks apps with a UI and omits unconfigured root or /apps/ routes'
 	expect((await request('/apps/')).status).toBe(404);
 });
 
-test('redirects reroutes GET / and custom paths', async () => {
-	const request = await launcherHome(
-		{},
-		{ '/': '/apps/tasks/', '/today': '/apps/tasks/' },
-	);
+test('fetch escape hatch handles redirects and custom routes inside the fail-closed sandbox', async () => {
+	const request = await launcherHome({}, (req) => {
+		const { pathname } = new URL(req.url);
+		if (pathname === '/')
+			return new Response(null, {
+				status: 302,
+				headers: { location: '/apps/tasks/' },
+			});
+		if (pathname === '/hello')
+			return new Response('<h1>Hi</h1>', {
+				headers: { 'content-type': 'text/html' },
+			});
+		return undefined;
+	});
 	const root = await request('/');
 	expect(root.status).toBe(302);
 	expect(root.headers.get('location')).toBe('/apps/tasks/');
 	expect(root.headers.get('vary')).toBeNull();
 
-	const shortcut = await request('/today');
-	expect(shortcut.status).toBe(302);
-	expect(shortcut.headers.get('location')).toBe('/apps/tasks/');
-	expect((await request('/today', { method: 'POST' })).status).toBe(405);
-	expect((await request('/', { method: 'POST' })).status).toBe(405);
+	const hello = await request('/hello');
+	expect(hello.status).toBe(200);
+	expect(await hello.text()).toBe('<h1>Hi</h1>');
+	// Custom HTML routes without an explicit CSP are sandboxed by default.
+	expect(hello.headers.get('content-security-policy')).toBe('sandbox');
+	// Guards still block foreign hosts before fetch runs.
+	expect((await request('/hello', { headers: { host: 'evil.example' } })).status).toBe(403);
 });
 
 test('an answer is gzipped for a caller that accepts it, and its update arrives before the answer', async () => {
@@ -1075,6 +1044,6 @@ test('Bun serves a real byte range even when gzip is accepted', async () => {
 		expect(res.headers.get('content-range')).toBe('bytes 1-3/6000');
 		expect(await res.text()).toBe('bcd');
 	} finally {
-		await server.stop(true);
+		server.stop(true);
 	}
 });

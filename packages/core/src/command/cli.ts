@@ -11,10 +11,8 @@
  */
 
 import { basename } from 'node:path';
-
 import { messageOf } from 'wellcrafted/error';
 import { Err, Ok, type Result } from 'wellcrafted/result';
-
 import packageJson from '../../package.json' with { type: 'json' };
 import {
 	ActionError,
@@ -24,8 +22,8 @@ import {
 } from '../answer.js';
 import { actionBody } from '../blob.js';
 import {
-	actionPath,
 	type AppListing,
+	actionPath,
 	fetchFailed,
 	fetchServe,
 	HOME_HEADER,
@@ -39,6 +37,7 @@ import {
 import { DEFAULT_UPLOAD_BYTES, isUploadField, type Upload } from '../field.js';
 import { isPlainObject, parseJson } from '../json.js';
 import { isName } from '../name.js';
+import { serveSocket } from '../paths.js';
 import { findHome, type Home } from './home.js';
 import { printAnswer, writeErr } from './output.js';
 import { hosted, profileCommand } from './profile.js';
@@ -52,9 +51,9 @@ epicenter serve                    run all apps and declared schedules on loopba
 epicenter serve restart            ask the running serve to check its code and restart
 epicenter serve check              validate the program without running jobs
 epicenter build [<app>]            build every app's UI, or one app's, with Vite
-epicenter login --profile <name> [--app <app>] [--access read|edit]
-  Request one hour of access to Epicenter Free. Defaults to notes and read.
-epicenter --profile <name> [--json] [<app> [<action> [<input>]]]
+epicenter login --profile <name> --app <origin> [--access read|edit]
+  Request one hour of access to this site. Defaults to read.
+epicenter --profile <name> [--json] [<action> [<input>]]
 epicenter logout --profile <name>
 epicenter --version
 
@@ -110,7 +109,8 @@ async function fetchListing({ url, headers }: Target) {
 	if (error !== null) return Err(error);
 	// Not JSON is the same as JSON that is no listing.
 	const listing = (await response.json().catch(() => undefined)) as
-		Listing | undefined;
+		| Listing
+		| undefined;
 	if (Array.isArray(listing?.apps)) return Ok(listing);
 	return ActionError.Unreachable({ message: 'serve sent an invalid listing' });
 }
@@ -219,9 +219,10 @@ export async function restartServe(
 ): Promise<Result<string, NotStarted | Unreachable>> {
 	const { url, headers } = serveOf(home);
 	const asked = Date.now();
-	const { data: response, error } = await fetch(`${url}/serve/restart`, {
+	const { data: response, error } = await fetch('http://localhost/restart', {
+		unix: serveSocket(home.folder),
 		method: 'POST',
-		headers: { ...headers, 'user-agent': `epicenter/${packageJson.version}` },
+		headers: { 'user-agent': `epicenter/${packageJson.version}` },
 	}).then(
 		(response) => Ok(response),
 		(cause: unknown) =>
@@ -237,7 +238,8 @@ export async function restartServe(
 			return statusFailed(response);
 		}
 		const body = (await response.json().catch(() => undefined)) as
-			Restart | undefined;
+			| Restart
+			| undefined;
 		if (body?.restarting === false)
 			return ActionError.NotStarted({ message: body.problem });
 	}
@@ -311,7 +313,7 @@ async function withInputs(
 		{ field: Upload; files: File[]; remaining: number }
 	>();
 	let pipe: { key: string; index?: number } | undefined;
-	for (let i = 0; i < args.length;) {
+	for (let i = 0; i < args.length; ) {
 		const flag = args[i++];
 		const key = args[i++];
 		if (!key || (flag !== '--file' && flag !== '--stdin'))

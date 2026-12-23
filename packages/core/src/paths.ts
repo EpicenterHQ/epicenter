@@ -1,5 +1,4 @@
 import { join, resolve } from 'node:path';
-
 import { appName } from './name.js';
 
 export function privateRoot(home: string) {
@@ -9,4 +8,9 @@ export function privateRoot(home: string) {
 /** Where build writes an app's compiled interface and serve reads it. */
 export function builtUi(home: string, app: string) {
 	return join(privateRoot(home), 'ui', appName(app));
+}
+
+/** Local-only Unix domain socket for `epicenter serve restart`. */
+export function serveSocket(home: string) {
+	return join(privateRoot(home), 'serve.sock');
 }

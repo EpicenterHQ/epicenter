@@ -15,7 +15,6 @@
  */
 import type { HTMLBundle } from 'bun';
 import type { Result } from 'wellcrafted/result';
-
 import type { Action } from './action.js';
 import type { PublicError } from './answer.js';
 import type { DataDef } from './data.js';
@@ -76,16 +75,21 @@ export type Collection = DataDef & {
 	>;
 };
 
+/** Optional Web Fetch escape hatch for routes outside `/actions/` and `/apps/`. */
+export type FetchHandler = (
+	request: Request,
+) => Response | undefined | Promise<Response | undefined>;
+
 /** A home's program: its apps and scheduled calls, by name. */
 export type Epicenter<TApps extends Record<string, App> = Record<string, App>> =
 	{
 		readonly registrations: TApps;
+		/** Optional public URL for remote access (e.g. `'https://studio.example.com:4747'`). */
+		readonly origin?: string;
 		readonly data?: Record<string, Collection>;
 		readonly schedules?: Schedules;
-		/** Only these addresses are candidates for MCP. Omit for no tools. */
-		readonly mcp?: readonly ActionAddress<TApps>[];
-		/** Local GET/HEAD redirects, such as `'/'` to `'/apps/launcher/'`. */
-		readonly redirects?: Readonly<Record<string, string>>;
+		/** Optional Web Fetch handler for routes outside `/actions/` and `/apps/`. */
+		readonly fetch?: FetchHandler;
 	};
 
 type Names<T> = Record<string, T> & { serve?: never; build?: never };
@@ -115,10 +119,10 @@ type Registrations<
 };
 
 type Options<TApps extends ActionSources> = {
+	origin?: string;
 	data?: Record<string, Collection>;
-	mcp?: readonly ActionAddress<NoInfer<TApps>>[];
-	redirects?: Readonly<Record<string, string>>;
 	schedules?: Readonly<Record<string, Schedule<NoInfer<TApps>>>>;
+	fetch?: FetchHandler;
 };
 
 /**
@@ -138,14 +142,10 @@ export function defineEpicenter(
 	home: Home<Names<Group>, Names<HTMLBundle>>,
 ): Epicenter {
 	for (const key of Object.keys(home)) {
-		if (
-			!['actions', 'apps', 'data', 'mcp', 'redirects', 'schedules'].includes(
-				key,
-			)
-		)
+		if (!['origin', 'actions', 'apps', 'data', 'schedules', 'fetch'].includes(key))
 			throw new TypeError(`Unknown defineEpicenter option: ${key}`);
 	}
-	const { actions, apps: pages = {}, data, mcp, redirects, schedules } = home;
+	const { origin, actions, apps: pages = {}, data, schedules, fetch } = home;
 	if (!isPlainObject(actions))
 		throw new TypeError('Expected actions to name action groups');
 	if (!isPlainObject(pages)) throw new TypeError('Expected apps to name pages');
@@ -166,5 +166,5 @@ export function defineEpicenter(
 			throw new TypeError(`Expected apps.${name} to be a page`);
 		apps[name] = { ...(apps[name] ?? { description: name, actions: {} }), ui };
 	}
-	return { registrations: apps, data, mcp, redirects, schedules };
+	return { registrations: apps, origin, data, schedules, fetch };
 }

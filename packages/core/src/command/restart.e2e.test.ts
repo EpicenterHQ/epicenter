@@ -15,8 +15,8 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-
 import type { Listing, Restart } from '../call.js';
+import { serveSocket } from '../paths.js';
 import { checkProgram } from './restart.js';
 
 setDefaultTimeout(60_000);
@@ -79,7 +79,7 @@ function freePort() {
 		fetch: () => new Response(),
 	});
 	const { port } = probe;
-	void probe.stop(true);
+	probe.stop(true);
 	return port as number;
 }
 
@@ -189,7 +189,9 @@ async function makeHome(program = EPICENTER_TS) {
 		await waitFor('serve to listen', async () => {
 			if (serve.exitCode !== null)
 				throw new Error(`serve stopped before listening:\n${said.text}`);
-			return (await fetch(`${url}/serve/restart`).catch(() => undefined))
+			return (await fetch('http://localhost/restart', {
+				unix: serveSocket(home),
+			}).catch(() => undefined))
 				? true
 				: undefined;
 		});
@@ -197,9 +199,10 @@ async function makeHome(program = EPICENTER_TS) {
 	}
 
 	const restart = () =>
-		fetch(`${url}/serve/restart`, { method: 'POST' }).then(
-			(response) => response.json() as Promise<Restart>,
-		);
+		fetch('http://localhost/restart', {
+			unix: serveSocket(home),
+			method: 'POST',
+		}).then((response) => response.json() as Promise<Restart>);
 
 	return { home, url, epicenter, listing, probe, start, restart };
 }

@@ -10,11 +10,11 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-
 import type { Listing } from '../call.js';
 
 const cli = new URL('./bin.ts', import.meta.url).pathname;
 const app = import.meta.resolve('../index.js');
+const mcpApi = import.meta.resolve('../mcp-api.js');
 const pending: Array<{
 	child: ReturnType<typeof Bun.spawn>;
 	stderr: Promise<string>;
@@ -75,6 +75,7 @@ async function fixture() {
 		import { appendFileSync, existsSync } from 'node:fs';
 		import { Type } from ${JSON.stringify(import.meta.resolve('typebox'))};
 		import { defineAction, defineData, defineEpicenter, field, Ok } from ${JSON.stringify(app)};
+		import { mcpHandler } from ${JSON.stringify(mcpApi)};
 		appendFileSync(${JSON.stringify(marker)}, 'imported\\n');
 		const data = defineData(import.meta.dir, {
 			checks: { description: 'A scheduled check', fields: { recheck: field.boolean() } },
@@ -90,10 +91,11 @@ async function fixture() {
 				return result.error ? result : Ok({ state: 'unfinished' });
 			},
 		});
+		const mcp = mcpHandler({ flights: { daily } });
 		export default defineEpicenter({
 			actions: { flights: { description: 'Flights', actions: { daily } } },
-			mcp: ['flights.daily'],
 			schedules: { 'morning-flights': { cron: '0 8 * * *', action: 'flights.daily', input: {} } },
+			fetch: (request) => (new URL(request.url).pathname === '/mcp' ? mcp(request) : undefined),
 		});
 	`,
 	);

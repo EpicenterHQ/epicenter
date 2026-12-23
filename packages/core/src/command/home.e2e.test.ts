@@ -16,7 +16,6 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-
 import { actionBody } from '../blob.js';
 import { HOME_HEADER, postAction } from '../call.js';
 
@@ -26,6 +25,7 @@ const bin = resolve(import.meta.dir, 'bin.ts');
 const library = resolve(import.meta.dir, '..', '..');
 
 const EPICENTER_TS = `import { defineData, defineEpicenter, field } from '@epicenter/core';
+import { mcpHandler } from '@epicenter/core/mcp';
 import { writing } from './apps/writing';
 
 export const data = defineData(import.meta.dir, {
@@ -36,7 +36,16 @@ export const data = defineData(import.meta.dir, {
 });
 export type Data = typeof data;
 
-export default defineEpicenter({ actions: { writing: writing(data) }, mcp: ['writing.add','writing.talk'] });
+const group = writing(data);
+const mcp = mcpHandler({
+	writing: { add: group.actions.add, talk: group.actions.talk },
+});
+
+export default defineEpicenter({
+	actions: { writing: group },
+	fetch: (request) =>
+		new URL(request.url).pathname === '/mcp' ? mcp(request) : undefined,
+});
 `;
 
 const WRITING_TS = `import { defineAction, field, timeId, type Update, Ok } from '@epicenter/core';
@@ -82,7 +91,7 @@ function freePort() {
 		fetch: () => new Response(),
 	});
 	const { port } = probe;
-	void probe.stop(true);
+	probe.stop(true);
 	return port;
 }
 

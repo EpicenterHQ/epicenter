@@ -1,51 +1,62 @@
 import { afterEach, expect, test } from 'bun:test';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type Server } from 'node:net';
-
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expectErr, expectOk } from 'wellcrafted/testing';
-
 import { fetchServe } from '../call.js';
+import { serveSocket } from '../paths.js';
 import { restartServe } from './cli.js';
 
 const servers: Server[] = [];
-afterEach(() => {
+const folders: string[] = [];
+afterEach(async () => {
 	for (const server of servers.splice(0)) server.close();
+	for (const folder of folders.splice(0))
+		await rm(folder, { recursive: true, force: true });
 });
 
 /**
- * A stand-in for serve that speaks just enough HTTP: `answer` is given each
- * request's first line and returns the JSON to send, `'cut'` to drop the
- * connection, or `'silent'` to hold it open and say nothing.
+ * A stand-in for serve that speaks just enough HTTP on TCP (`/actions/`) and
+ * on the local Unix socket (`.epicenter/serve.sock`, `POST /restart`):
+ * `answer` is given each request's first line and returns the JSON to send,
+ * `'cut'` to drop the connection, or `'silent'` to hold it open and say nothing.
  */
 async function fakeServe(
 	answer: (requestLine: string) => object | 'cut' | 'silent' | Promise<object>,
 ) {
-	const server = createServer((socket) => {
+	const folder = await mkdtemp(join(tmpdir(), 'epicenter-cli-'));
+	folders.push(folder);
+	await mkdir(join(folder, '.epicenter'), { recursive: true });
+	const handle = (socket: import('node:net').Socket) => {
 		socket.on('error', () => undefined);
-		socket.once('data', (data) => {
-			void Promise.resolve(answer(String(data).split('\r\n')[0] ?? '')).then(
-				(reply) => {
-					if (reply === 'silent') return;
-					if (reply === 'cut') return socket.destroy();
-					const body = JSON.stringify(reply);
-					socket.end(
-						`HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: ${Buffer.byteLength(body)}\r\nconnection: close\r\n\r\n${body}`,
-					);
-				},
+		socket.once('data', async (data) => {
+			const reply = await answer(String(data).split('\r\n')[0] ?? '');
+			if (reply === 'silent') return;
+			if (reply === 'cut') return socket.destroy();
+			const body = JSON.stringify(reply);
+			socket.end(
+				`HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: ${Buffer.byteLength(body)}\r\nconnection: close\r\n\r\n${body}`,
 			);
 		});
-	});
-	servers.push(server);
+	};
+	const httpServer = createServer(handle);
+	const controlServer = createServer(handle);
+	servers.push(httpServer, controlServer);
 	await new Promise<void>((listening) =>
-		server.listen(0, '127.0.0.1', listening),
+		httpServer.listen(0, '127.0.0.1', listening),
 	);
-	const { port } = server.address() as { port: number };
-	return { folder: '/home', port };
+	await new Promise<void>((listening) =>
+		controlServer.listen(serveSocket(folder), listening),
+	);
+	const { port } = httpServer.address() as { port: number };
+	return { folder, port };
 }
 
 test('a connection cut after the restart was asked still ends in Ok once a later serve lists', async () => {
 	// Serve asked from one of its own descendants stops the caller before it can answer.
 	const home = await fakeServe((line) =>
-		line.startsWith('POST /serve/restart')
+		line.startsWith('POST /restart')
 			? 'cut'
 			: {
 					version: '9.9.9',
@@ -61,7 +72,7 @@ test('a connection cut after the restart was asked still ends in Ok once a later
 
 test('a serve that takes the restart and then never lists is reported as loading or hung', async () => {
 	const home = await fakeServe((line) =>
-		line.startsWith('POST /serve/restart') ? { restarting: true } : 'silent',
+		line.startsWith('POST /restart') ? { restarting: true } : 'silent',
 	);
 	const error = expectErr(await restartServe(home, { waitMs: 400 }));
 	expect(error.name).toBe('Unreachable');
@@ -71,7 +82,7 @@ test('a serve that takes the restart and then never lists is reported as loading
 test('the wait for the new serve starts when serve answers, however long its check took', async () => {
 	let restartedAt: number | undefined;
 	const home = await fakeServe(async (line) => {
-		if (line.startsWith('POST /serve/restart')) {
+		if (line.startsWith('POST /restart')) {
 			// A check slower than the whole wait.
 			await Bun.sleep(600);
 			restartedAt = Date.now() + 150;
@@ -92,7 +103,7 @@ test('the wait for the new serve starts when serve answers, however long its che
 test('a listing from the serve that was asked is not taken for the new one', async () => {
 	const startedAt = new Date(Date.now() - 1_000).toISOString();
 	const home = await fakeServe((line) =>
-		line.startsWith('POST /serve/restart')
+		line.startsWith('POST /restart')
 			? { restarting: true }
 			: { version: '9.9.9', startedAt, apps: [] },
 	);
@@ -102,21 +113,29 @@ test('a listing from the serve that was asked is not taken for the new one', asy
 });
 
 test('restart classifies a 403 exactly like another command', async () => {
-	const server = Bun.serve({
+	const folder = await mkdtemp(join(tmpdir(), 'epicenter-cli-'));
+	folders.push(folder);
+	await mkdir(join(folder, '.epicenter'), { recursive: true });
+	const httpServer = Bun.serve({
 		hostname: '127.0.0.1',
 		port: 0,
 		fetch: () => new Response('Forbidden', { status: 403 }),
 	});
+	const controlServer = Bun.serve({
+		unix: serveSocket(folder),
+		fetch: () => new Response('Forbidden', { status: 403 }),
+	});
 	try {
-		const home = { folder: '/home', port: server.port! };
+		const home = { folder, port: httpServer.port! };
 		const usual = expectErr(
-			await fetchServe(`${server.url}actions/`, {}, 'cut'),
+			await fetchServe(`${httpServer.url}actions/`, {}, 'cut'),
 		);
 		const restarted = expectErr(await restartServe(home));
 		expect(restarted).toEqual(usual);
 		expect(restarted.name).toBe('NotStarted');
 		expect(restarted.message).toContain('serve refused the request');
 	} finally {
-		await server.stop(true);
+		await httpServer.stop(true);
+		await controlServer.stop(true);
 	}
 });
