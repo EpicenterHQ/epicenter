@@ -133,6 +133,22 @@ Repeat while `data.hasMore`. Each document appears at its latest revision,
 including deleted documents. An index document can hold child names so you
 open only the children you need. Each child syncs independently.
 
+With edit access, `await cloud.removeDocument(name)` resets the Cloud copy
+for this app and account. Confirm the destination before calling it. Every
+device keeps its local copy. The request applies to the current document
+under that name, even if another device just edited it.
+
+```ts
+const result = await cloud.removeDocument('board')
+if (result.error) throw Error(result.error.message)
+const { deleted, generation } = result.data
+```
+
+`deleted` is true when the server cleared stored content and advanced the
+generation. An absent document returns false and its current generation.
+If the reply is lost, check Cloud changes before retrying. A blind retry
+could remove a newly created document with the same name.
+
 After deletion, keep the old local copy separate. To reuse the name, open a
 fresh local replica and pass `atGeneration(cloud, name, generation)` as the
 peer to `sync`, using the generation reported by the server. Never retry

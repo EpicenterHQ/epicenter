@@ -152,6 +152,7 @@ export function operations(
 			if (status === 400 || status === 413 || status === 422 || status === 507)
 				return errors.Refused(status);
 			if (!response.ok) return failure();
+			if (operation === 'remove-document' && status !== 200) return failure();
 			if (operation === 'write') {
 				if ('next' in input && input.next === null) {
 					if (status !== 204) return failure();

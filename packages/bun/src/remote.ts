@@ -12,6 +12,7 @@ import {
 	isInventory,
 	isPage,
 	remoteRecords,
+	remoteRemoval,
 	validName,
 } from '@epicenter/browser/internal/document';
 import { openGrant } from '@epicenter/core/cloud';
@@ -124,6 +125,12 @@ export async function connectWith(
 		Object.assign(accountPeer(signal, exchange, access !== 'edit'), {
 			access,
 			records: remoteRecords(grant.requestRecords, signal),
+			removeDocument: remoteRemoval(
+				access === 'edit'
+					? grant.requestDocumentRemoval
+					: async () => new Response(null, { status: 403 }),
+				signal,
+			),
 			disconnect() {
 				controller.abort();
 			},

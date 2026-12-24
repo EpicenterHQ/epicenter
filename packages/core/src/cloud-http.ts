@@ -43,6 +43,7 @@ export function cloudRequest(action: string, input: Record<string, unknown>) {
 		return;
 	const doc = 'documents/' + collection;
 	if (action === 'document') return request(doc);
+	if (action === 'remove-document') return request(doc, 'DELETE');
 	if (action === 'sync' || action === 'pull') {
 		if (action === 'pull' && update !== undefined) return;
 		// A reset must never silently reattach the previous offline replica.

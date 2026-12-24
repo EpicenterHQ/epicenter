@@ -81,6 +81,8 @@ function fixture() {
 				return Response.redirect(new URL('/wrong', request.url).href, 307);
 			if (url === '/v1/grant') return Response.json(listing);
 			if (mode === 'cut') return new Response('');
+			if (url === '/v1/documents/board' && request.method === 'DELETE')
+				return Response.json({ deleted: true, generation: 2 });
 			return Response.json(
 				{
 					error: {
@@ -294,5 +296,34 @@ test('one saved grant per issuer, account and origin, with explicit logout befor
 		).toBe('NotStarted');
 	} finally {
 		await server.stop(true);
+	}
+});
+
+test('only an edit grant can delete a Cloud document and the grant stays bound', async () => {
+	const f = fixture();
+	try {
+		const signal = new AbortController().signal;
+		const editor = await openHostedGrant(f.host, options);
+		if (editor.error) throw editor.error;
+		f.listing.access = 'read';
+		const reader = await openHostedGrant(f.host, options);
+		if (reader.error) throw reader.error;
+		expect(
+			(await reader.data.requestDocumentRemoval('board', signal)).status,
+		).toBe(403);
+		expect(
+			(await editor.data.requestDocumentRemoval('../other', signal)).status,
+		).toBe(400);
+		expect(f.calls).toHaveLength(2);
+		f.saved.token = 'replacement';
+		const reply = await editor.data.requestDocumentRemoval('board', signal);
+		expect(await reply.json()).toEqual({ deleted: true, generation: 2 });
+		expect(f.calls[2]).toEqual({
+			url: '/v1/documents/board',
+			authorization: 'Bearer original',
+			input: '',
+		});
+	} finally {
+		await f.close();
 	}
 });

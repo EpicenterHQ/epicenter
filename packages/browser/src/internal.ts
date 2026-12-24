@@ -8,6 +8,7 @@ export {
 	isInventory,
 	isPage,
 	remoteRecords,
+	remoteRemoval,
 } from './cloud-client.js';
 export { documentErrors } from './errors.js';
 export { documentLimit, documentTooLarge, encodedLimit } from './limits.js';
