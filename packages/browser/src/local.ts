@@ -3,13 +3,10 @@ import { messageOf } from 'wellcrafted/error';
 import { Ok, type UnwrapOk } from 'wellcrafted/result';
 
 import { documentErrors, type StorageError } from './errors.js';
-import { documentPool, validName, yjsPool } from './pool.js';
-import { complete } from './replica.js';
-import { entries } from './shape.js';
+import { validName, yjsPool } from './pool.js';
 import { browserStore, removeStore } from './storage.js';
 
-const prefix = 'epicenter:document:';
-const rawPrefix = 'epicenter:yjs:';
+const prefix = 'epicenter:yjs:';
 export function checkName(name: string) {
 	if (!validName(name)) throw Error('Invalid document name.');
 }
@@ -45,14 +42,10 @@ async function acquire(name: string) {
 		await released;
 	};
 }
-async function openBrowser(
-	name: string,
-	lock: string,
-	validate: (doc: Y.Doc) => void,
-) {
-	const release = await acquire(lock);
+async function openBrowser(name: string) {
+	const release = await acquire(name);
 	try {
-		const store = await browserStore(name, validate);
+		const store = await browserStore(name);
 		store.doc.on('destroy', () => {
 			void release();
 		});
@@ -71,46 +64,31 @@ async function openBrowser(
 		throw error;
 	}
 }
-// Existing Studio hosts choose the original storage and lock keys. They
-// get the same leases, save barriers and recovery as public references.
-export function browserDocuments(
-	database: (name: string) => string,
-	lock = database,
-) {
-	return documentPool(
-		(name) => openBrowser(database(name), lock(name), entries),
-		(cause) => cause === busy,
-	);
-}
-function loader(namespace: string, validate: (doc: Y.Doc) => void) {
-	return async (key: string) => {
-		const name = namespace + key;
-		if (browser) return openBrowser(name, name, validate);
-		const prior = memory.get(name);
-		const doc = prior ? Y.createDocFromUpdateV2(prior) : new Y.Doc();
-		memory.set(name, Y.encodeStateAsUpdateV2(doc));
-		return {
-			doc,
-			get storageFailed() {
-				return doc.isDestroyed;
-			},
-			close() {
-				memory.set(name, Y.encodeStateAsUpdateV2(doc));
-				doc.destroy();
-			},
-		};
+async function load(key: string) {
+	const name = prefix + key;
+	if (browser) return openBrowser(name);
+	const prior = memory.get(name);
+	const doc = prior ? Y.createDocFromUpdateV2(prior) : new Y.Doc();
+	memory.set(name, Y.encodeStateAsUpdateV2(doc));
+	return {
+		doc,
+		get storageFailed() {
+			return doc.isDestroyed;
+		},
+		close() {
+			memory.set(name, Y.encodeStateAsUpdateV2(doc));
+			doc.destroy();
+		},
 	};
 }
-const pool = documentPool(loader(prefix, entries), (cause) => cause === busy);
-const raw = yjsPool(loader(rawPrefix, complete), (cause) => cause === busy);
+const pool = yjsPool(load, (cause) => cause === busy);
 /** Inventory only. Even an unused, empty database can be present. */
-async function documents(format: 'markdown' | 'yjs' = 'yjs') {
-	const namespace = format === 'yjs' ? rawPrefix : prefix;
+async function documents() {
 	if (!browser)
 		return Ok(
 			[...memory.keys()]
-				.filter((key) => key.startsWith(namespace))
-				.map((key) => key.slice(namespace.length))
+				.filter((key) => key.startsWith(prefix))
+				.map((key) => key.slice(prefix.length))
 				.sort(),
 		);
 	try {
@@ -120,8 +98,8 @@ async function documents(format: 'markdown' | 'yjs' = 'yjs') {
 		return Ok(
 			databases
 				.flatMap(({ name }) => {
-					if (!name?.startsWith(namespace)) return [];
-					const key = name.slice(namespace.length);
+					if (!name?.startsWith(prefix)) return [];
+					const key = name.slice(prefix.length);
 					return validName(key) ? [key] : [];
 				})
 				.sort(),
@@ -132,15 +110,15 @@ async function documents(format: 'markdown' | 'yjs' = 'yjs') {
 }
 
 /** Erase one device copy including unsent edits. No data is sent to a peer. */
-async function removeDocument(
-	name: string,
-	format: 'markdown' | 'yjs' = 'yjs',
-) {
-	const key = (format === 'yjs' ? rawPrefix : prefix) + name;
+async function removeDocument(name: string) {
+	// Reject stale JavaScript calls that target a different storage format.
+	if (arguments.length !== 1)
+		return documentErrors.RemovalFailed('Expected only a document name.');
+	const key = prefix + name;
 	if (!validName(name)) return documentErrors.InvalidDocumentName();
 
 	try {
-		await (format === 'yjs' ? raw : pool).remove(name);
+		await pool.remove(name);
 		memory.delete(key);
 		if (!browser) return Ok(undefined);
 		const release = await acquire(key);
@@ -156,16 +134,10 @@ async function removeDocument(
 }
 
 export const local = {
-	document: raw.document,
-	markdown: pool.document,
+	document: pool.document,
 	documents,
 	removeDocument,
 };
-export type MarkdownReference = ReturnType<typeof local.markdown>;
-export type MarkdownHandle = UnwrapOk<
-	Awaited<ReturnType<MarkdownReference['open']>>
->;
-
 export type SaveState =
 	| { status: 'saved' }
 	| { status: 'saving' }

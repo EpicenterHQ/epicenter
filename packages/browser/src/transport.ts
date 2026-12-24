@@ -119,7 +119,7 @@ export function requests(
 				const detail = (await response.json())?.error;
 				if (operation === 'sync' && detail?.code === 'format_mismatch')
 					return errors.SyncFailed(
-						'Open this document with its original format or choose a different name.',
+						'This document uses an unsupported format. Keep your local copy and choose a different name.',
 					);
 				if (detail?.code === 'DocumentReset')
 					return errors.SyncFailed(

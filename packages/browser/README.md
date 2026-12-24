@@ -9,7 +9,6 @@ npm install @epicenter/browser
 | When the app needs… | Open | Value |
 | --- | --- | --- |
 | Collaborative rows | `await local.document(name).open()` | Named collections of fields and text |
-| An existing Markdown store | `await local.markdown(name).open()` | `{ fields, body }` |
 | Independent online records | `home.records(name)` | Exact text |
 | Many local rows, indexes or SQL | `await local.sqlite(name)` in the [existing worker entry](#query-a-local-sqlite-file) | SQL rows |
 
@@ -54,13 +53,9 @@ dedicated to one model. The [drawing app](checks/drawing.ts) uses only collectio
 `materialize` writes fields into front matter and the caption into the file
 body for ordinary field names. See the export rules below for JSON fallbacks.
 
-**Breaking change for existing applications.** Replace `local.yjs(name)` with
-`local.document(name)`. Previous Markdown users must switch to
-`local.markdown(name)`, `local.documents('markdown')` and
-`local.removeDocument(name, 'markdown')`. Old files and cloud formats stay
-in place. No data is copied between stores. Use `MarkdownHandle` and
-`MarkdownReference` for the old API. Current `DocumentHandle` and
-`DocumentReference` replace `YjsHandle` and `YjsReference`.
+**Breaking change.** Use `local.document(name)` for collaborative data.
+The SDK continues to open the same collection databases. Older Markdown
+databases stay untouched and are no longer accessible through this SDK.
 
 ### Plain text editors
 
@@ -94,7 +89,7 @@ for a local two-replica example.
 Fallible operations return Wellcrafted `{ data, error }` results. Check
 `error` before using `data`, including after writes. A successful delete
 can return `false`, and a successful online read can return `null`.
-Local lookups, live nodes, subscriptions and Markdown conversion stay direct.
+Local lookups, subscriptions and Markdown conversion stay direct.
 
 ```ts
 import { local } from '@epicenter/browser'
@@ -180,15 +175,13 @@ manual exchange. Stop on disconnect. A fresh connection needs a fresh choice.
 `account.reconnect()` renews only the same account. Avoid overlapping work
 in your scheduler. The SDK takes no cross-tab lock around network calls.
 
-**Upgrading from 0.11.0** keeps existing named IndexedDB databases.
 Check the Result from `reference.open()`, `connect()` and
 `account.reconnect()` before using the handle in `data`. Check writes,
 deletes, inventory, SQLite operations and online Markdown calls too.
 A resolved promise alone does not confirm success. A stale Markdown
 write returns a `Conflict` error with the current text.
 
-If you are coming from 0.9, remove the confirmation handler. The SDK
-ignores old approval metadata. Check `result.error` on every `sync` and
+Check `result.error` on every `sync` and
 `pull`, including custom transports. Handle `AccessDenied`,
 `DocumentTooLarge` and `Aborted` as appropriate.
 
@@ -199,7 +192,7 @@ upload. Neither list tells you whether the contents match.
 
 For deliberate replica transfers you can pass another local editor or a
 custom exchange function instead of an account. Your app decides which
-histories to combine. An exchange accepts `{ stateVector, update? }` and
+histories to combine. An exchange accepts `{ format: 'yjs', stateVector, update? }` and
 `{ signal }` and returns a Result containing `{ stateVector, update }` after
 persistence. Use base64 Yjs V2 updates and base64 state vectors. Always
 exchange deletion information, even when clocks match.
@@ -292,55 +285,6 @@ node-valued attributes get their own files. Ordered children stay in the
 body. Rich content and deeper nodes use JSON deltas. Reserved names such as
 a child called `index`, mixed case and unsafe names use a tilde followed by
 UTF-8 hex. Overlong names fail export. Exported files contain content only, without edit history.
-
-Local Yjs and Markdown stores are separate. List boards with
-`local.documents()` and remove only the browser copy with
-`local.removeDocument('board')`. Pass `'markdown'` to discovery and removal for the legacy store. Cloud has one format per document name and generation.
-Check `row.format === 'yjs'` in `cloud.changes()` before choosing an editor.
-A record collection can independently use the same name.
-
-## Legacy Markdown documents
-
-```ts
-import { local, type Markdown } from '@epicenter/browser'
-
-const tasksResult = await local.markdown('tasks').open()
-if (tasksResult.error) throw Error(tasksResult.error.message)
-await using tasks = tasksResult.data
-const key = crypto.randomUUID()
-const task = {
-  fields: { title: 'Groceries', done: false },
-  body: 'Buy **milk**.',
-} satisfies Markdown
-
-const created = tasks.set(key, task)
-if (created.error) throw Error(created.error.message)
-const updated = tasks.collection('items').update(key, { done: true })
-if (updated.error) throw Error(updated.error.message)
-const saved = await tasks.whenSaved()
-if (saved.error) throw Error(saved.error.message)
-for (const [key, { fields, body }] of tasks.entries()) {
-  console.log(key, fields.title, body)
-}
-```
-
-Generate the key once before the first edit. Use unique IDs for independently
-created records. Two offline creations under the same key can compete for a
-single node. Edits to an already shared node merge.
-
-- `get(key)` returns a detached value or `undefined`. The key stays outside
-  the value, even with fields named `body` or `id`.
-- `set` patches only supplied fields. A nested JSON object is one field.
-  `undefined` removes a field and `null` stores JSON null. A missing record
-  requires a complete value. `delete(key)` removes the record.
-- `subscribe(listener)` reports in-memory changes and returns an unsubscribe
-  function. Save notifications are separate from content changes.
-- To edit an existing body, call `tasks.set(key, { body: next })` and check
-  the Result. For editor bindings, use collection text on a new document.
-
-There is no automatic import. When copying values, the app decides which
-keys to keep and how to handle deletions, conflicts and storage limits.
-Copying Markdown values starts new collaborative histories.
 
 ## Exact online Markdown
 
@@ -452,13 +396,12 @@ Offer export and ask separately before `await local.removeDocument('tasks')`.
 This closes handles here and removes local history, including
 unsent edits. Another tab holding the lock prevents removal. Check the Result. On `RemovalPending`, close other tabs before
 reopening the document. Other storage
-and Cloud data remain intact. Use `tasks.delete(key)` to delete a single record
+and Cloud data remain intact. Use `tasks.collection('items').delete(key)` to delete a single record
 and sync that deletion.
 
 `tasks.encodedSize()` measures current local Yjs state in bytes.
 Cloud limits the merged document to 4 MiB. The limit includes retained history and edits from other replicas.
-On `DocumentTooLarge`, keep the local copy. Use `materialize(board)` for readable files
-or `doc.entries()` for legacy Markdown. Split the content into smaller documents.
+On `DocumentTooLarge`, keep the local copy. Use `materialize(board)` for readable files. Split the content into smaller documents.
 Deleting visible content may leave history. A refused merge leaves Cloud unchanged.
 
 ## Online features

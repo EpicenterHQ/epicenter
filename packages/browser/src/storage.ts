@@ -8,12 +8,10 @@ import { Ok } from 'wellcrafted/result';
 
 import { documentErrors } from './errors.js';
 import type { SaveState } from './local.js';
+import { complete } from './replica.js';
 
 /** Use the exact database name chosen by the host. Never fall back to RAM. */
-export async function browserStore(
-	name: string,
-	validate: (doc: Y.Doc) => void,
-) {
+export async function browserStore(name: string) {
 	const doc = new Y.Doc();
 	const open = indexedDB.open(name, 1);
 	open.onupgradeneeded = () => {
@@ -54,7 +52,7 @@ export async function browserStore(
 				read(updates.openKeyCursor(null, 'prev')),
 			]);
 			for (const update of rows) Y.applyUpdateV2(doc, update);
-			if (rows.length) validate(doc);
+			if (rows.length) complete(doc);
 			lastKey = last?.key;
 		});
 

@@ -28,7 +28,7 @@ function exchangeWith(peer: Y.Doc, count?: () => void) {
 }
 for (const engine of [chromium, webkit]) {
 	test(
-		engine.name() + ' reloads Markdown edits after whenSaved resolves',
+		engine.name() + ' reloads document edits after whenSaved resolves',
 		async () => {
 			const build = await Bun.build({
 				entrypoints: [import.meta.dir + '/../dist/index.js'],
@@ -54,18 +54,18 @@ for (const engine of [chromium, webkit]) {
 				const state = await page.evaluate(async () => {
 					const url = '/client.js';
 					const { local, sync, pull } = await import(url);
-					const source = local.markdown('source'),
-						target = local.markdown('target');
+					const source = local.document('source'),
+						target = local.document('target');
 					const handle = (await source.open()).data;
 					const seen: string[] = [];
 					handle.onSaveStateChange((s: { status: string }) =>
 						seen.push(s.status),
 					);
-					if (handle.set('a', { fields: {}, body: 'one' }).error)
+					if (handle.map('notes').set('a', { fields: {}, body: 'one' }).error)
 						throw Error('First edit');
 					const throughFirst = handle.whenSaved();
 					await Promise.resolve(); // Start the first snapshot before editing again.
-					if (handle.set('a', { body: 'two' }).error)
+					if (handle.map('notes').set('a', { body: 'two' }).error)
 						throw Error('Second edit');
 					if ((await throughFirst).error) throw Error('First save');
 					const during = handle.saveState.status;
@@ -73,13 +73,16 @@ for (const engine of [chromium, webkit]) {
 					if ((await handle.close()).error) throw Error('Close failed');
 					if ((await sync(source, target)).error) throw Error('Cold exchange');
 					const other = (await target.open()).data;
-					const copied = other.get('a').body;
-					if (other.delete('a').error || (await other.whenSaved()).error)
+					const copied = other.map('notes').get('a').body;
+					if (
+						other.map('notes').delete('a').error ||
+						(await other.whenSaved()).error
+					)
 						throw Error('Remove');
 					if ((await other.close()).error) throw Error('Close failed');
 					if ((await pull(source, target)).error) throw Error('Cold deletion');
 					const reopened = (await source.open()).data;
-					const deleted = reopened.get('a') === undefined;
+					const deleted = reopened.map('notes').get('a') === undefined;
 					const original = IDBObjectStore.prototype.add;
 					IDBObjectStore.prototype.add = function (value) {
 						IDBObjectStore.prototype.add = original;
@@ -87,9 +90,9 @@ for (const engine of [chromium, webkit]) {
 						this.transaction.abort();
 						return request;
 					};
-					reopened.set('b', { fields: {}, body: 'recover me' });
+					reopened.map('notes').set('b', { fields: {}, body: 'recover me' });
 					await Promise.resolve();
-					reopened.set('c', { fields: {}, body: 'independent' });
+					reopened.map('notes').set('c', { fields: {}, body: 'independent' });
 					const result = await reopened.whenSaved();
 					return {
 						seen,
@@ -98,7 +101,7 @@ for (const engine of [chromium, webkit]) {
 						deleted,
 						failed: result.error?.name,
 						state: reopened.saveState.status,
-						body: reopened.get('b').body,
+						body: reopened.map('notes').get('b').body,
 						blocked: (await sync(source, target)).error?.name,
 					};
 				});
@@ -116,7 +119,7 @@ for (const engine of [chromium, webkit]) {
 					await page.evaluate(async () => {
 						const url = '/client.js';
 						const { local } = await import(url);
-						const ref = local.markdown('source');
+						const ref = local.document('source');
 						return (await ref.open()).error?.name;
 					}),
 				).toBe('StorageFailed');
@@ -125,20 +128,20 @@ for (const engine of [chromium, webkit]) {
 					await page.evaluate(async () => {
 						const url = '/client.js';
 						const { local } = await import(url);
-						const handle = (await local.markdown('source').open()).data;
-						return handle.entries();
+						const handle = (await local.document('source').open()).data;
+						return handle.map('notes').entries();
 					}),
 				).toEqual([]);
 				expect(
 					await page.evaluate(async () => {
 						const url = '/client.js';
 						const { local } = await import(url);
-						const handle = (await local.markdown('removed').open()).data;
+						const handle = (await local.document('removed').open()).data;
 						const events: string[] = [];
 						handle.onSaveStateChange((state: { error: { name: string } }) =>
 							events.push(state.error.name),
 						);
-						if ((await local.removeDocument('removed', 'markdown')).error)
+						if ((await local.removeDocument('removed')).error)
 							throw Error('Remove failed');
 						return events;
 					}),
@@ -149,7 +152,7 @@ for (const engine of [chromium, webkit]) {
 					await page.evaluate(async () => {
 						const url = '/client.js';
 						const { local } = await import(url);
-						const ref = local.markdown('retry');
+						const ref = local.document('retry');
 						const handle = (await ref.open()).data;
 						const add = IDBObjectStore.prototype.add;
 						IDBObjectStore.prototype.add = function (value) {
@@ -158,7 +161,9 @@ for (const engine of [chromium, webkit]) {
 							this.transaction.abort();
 							return request;
 						};
-						const edit = handle.set('note', { fields: {}, body: 'recovered' });
+						const edit = handle
+							.map('notes')
+							.set('note', { fields: {}, body: 'recovered' });
 						if (edit.error || edit instanceof Promise)
 							throw Error('Edit was not synchronous');
 						const failed = await handle.whenSaved();
@@ -169,9 +174,9 @@ for (const engine of [chromium, webkit]) {
 						if (retries.some((r) => r.error) || (await handle.close()).error)
 							throw Error('Retry failed');
 						const reopened = (await ref.open()).data;
-						const text = reopened.get('note').body;
+						const text = reopened.map('notes').get('note').body;
 						await new Promise<void>((resolve, reject) => {
-							const open = indexedDB.open('epicenter:document:retry');
+							const open = indexedDB.open('epicenter:yjs:retry');
 							open.onsuccess = () => {
 								const db = open.result;
 								const tx = db.transaction('updates', 'readwrite');
@@ -185,7 +190,7 @@ for (const engine of [chromium, webkit]) {
 								tx.onabort = () => reject(tx.error);
 							};
 						});
-						reopened.set('note', { body: 'stale' });
+						reopened.map('notes').set('note', { body: 'stale' });
 						const conflict = await reopened.whenSaved();
 						const retry = await reopened.retrySave();
 						const closed = await reopened.close();
@@ -196,7 +201,7 @@ for (const engine of [chromium, webkit]) {
 							conflict.error?.name,
 							retry.error?.name,
 							closed.error?.name,
-							last.get('note').body,
+							last.map('notes').get('note').body,
 						];
 					}),
 				).toEqual([
@@ -211,22 +216,16 @@ for (const engine of [chromium, webkit]) {
 					page.evaluate(async (write) => {
 						const url = '/client.js';
 						const { local } = await import(url);
-						const notes = (await local.markdown('notes').open()).data;
+						const notes = (await local.document('notes').open()).data;
 						if (write) {
-							if (
-								(
-									await notes.set('a', {
-										fields: { title: 'Shopping' },
-										body: 'Milk',
-									})
-								).error
-							)
+							const rows = notes.collection('shopping');
+							if (rows.set('a', { title: 'Shopping' }).error)
 								throw Error('Save failed');
-							if (notes.set('a', { body: 'Milk and honey' }).error)
+							if (rows.text('a').insert(0, 'Milk and honey').error)
 								throw Error('Edit failed');
 							if ((await notes.whenSaved()).error) throw Error('Save failed');
 						}
-						return notes.get('a');
+						return notes.collection('shopping').get('a');
 					}, write);
 				await run(true);
 				await page.reload();
@@ -243,7 +242,7 @@ for (const engine of [chromium, webkit]) {
 								throw new DOMException('Blocked', 'SecurityError');
 							},
 						});
-						return (await local.documents('markdown')).error?.name;
+						return (await local.documents()).error?.name;
 					}),
 				).toBe('DiscoveryUnavailable');
 			} finally {

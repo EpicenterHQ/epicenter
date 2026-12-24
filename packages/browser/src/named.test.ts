@@ -5,9 +5,9 @@ import { expectOk } from 'wellcrafted/testing';
 
 import { handles } from './cloud-client';
 import { local, pull, sync } from './index';
-import { documentPool } from './pool';
+import { yjsPool } from './pool';
 
-const value = { fields: {}, body: 'Before connecting' };
+const value = 'Before connecting';
 
 function service() {
 	const doc = new Y.Doc();
@@ -34,12 +34,12 @@ function service() {
 	return { account, calls };
 }
 test('a single named editor syncs offline edits and pulls without uploading', async () => {
-	const doc = expectOk(await local.markdown('offline').open());
+	const doc = expectOk(await local.document('offline').open());
 	expect(doc.name).toBe('offline');
-	expectOk(await doc.set('one', value));
+	expectOk(await doc.map('items').set('one', value));
 	const a = service();
 	expect(expectOk(await a.account.documents())).toEqual(['books', 'words']);
-	expect(expectOk(await local.documents('markdown'))).toContain('offline');
+	expect(expectOk(await local.documents())).toContain('offline');
 	expect('document' in a.account).toBe(false);
 	expect((await sync(doc, a.account)).error).toBeNull();
 	expect((await pull(doc, a.account)).error).toBeNull();
@@ -50,24 +50,24 @@ test('a single named editor syncs offline edits and pulls without uploading', as
 		['offline', true],
 		['offline', false],
 	]);
-	expect(expectOk(await local.markdown('offline').open())).not.toBe(doc);
-	expect(doc.get('one')).toEqual(value);
+	expect(expectOk(await local.document('offline').open())).not.toBe(doc);
+	expect(doc.map('items').get('one')).toEqual(value);
 });
 test('the caller can deliberately exchange one history with two peers', async () => {
-	const doc = expectOk(await local.markdown('changed').open());
+	const doc = expectOk(await local.document('changed').open());
 	const a = service(),
 		b = service();
-	expectOk(await doc.set('one', value));
+	expectOk(await doc.map('items').set('one', value));
 	expect((await sync(doc, a.account)).error).toBeNull();
 	expect(b.calls).toHaveLength(0);
 	expect((await sync(doc, b.account)).error).toBeNull();
-	const copy = expectOk(await local.markdown('copy').open());
+	const copy = expectOk(await local.document('copy').open());
 	expect((await pull(copy, b.account)).error).toBeNull();
-	expect(copy.get('one')).toEqual(value);
-	expectOk(await doc.delete('one'));
+	expect(copy.map('items').get('one')).toEqual(value);
+	expectOk(await doc.map('items').delete('one'));
 	expect((await sync(doc, b.account)).error).toBeNull();
 	expect((await pull(copy, b.account)).error).toBeNull();
-	expect(copy.get('one')).toBeUndefined();
+	expect(copy.map('items').get('one')).toBeUndefined();
 	expect(a.calls).toHaveLength(2);
 });
 test('local names are immutable and a removed editor cannot write', async () => {
@@ -78,27 +78,34 @@ test('local names are immutable and a removed editor cannot write', async () => 
 		'a'.repeat(64),
 		{ address: 'notes' },
 	]) {
-		expect((await local.markdown(name as string).open()).error).not.toBeNull();
-		expect(
-			(await local.removeDocument(name as string, 'markdown')).error,
-		).not.toBeNull();
+		expect((await local.document(name as string).open()).error).not.toBeNull();
+		expect((await local.removeDocument(name as string)).error).not.toBeNull();
 	}
 	const name = 'temporary';
-	const doc = expectOk(await local.markdown(name).open());
+	const doc = expectOk(await local.document(name).open());
 	expect(Reflect.set(doc, 'name', 'other')).toBe(false);
-	expectOk(await doc.set('one', value));
-	expectOk(await local.removeDocument(name, 'markdown'));
-	expect(expectOk(await local.documents('markdown'))).not.toContain(name);
-	expect((await doc.set('two', value)).error).not.toBeNull();
-	expect(() => doc.entries()).toThrow();
-	expect(() => doc.get('one')).toThrow();
-	expect(expectOk(await local.markdown(name).open()).entries()).toEqual([]);
+	expectOk(await doc.map('items').set('one', value));
+	// @ts-expect-error A stale request must never erase a different store.
+	expect((await local.removeDocument(name, 'markdown')).error?.name).toBe(
+		'RemovalFailed',
+	);
+	expect(doc.map('items').get('one')).toBe(value);
+	expectOk(await local.removeDocument(name));
+	expect(expectOk(await local.documents())).not.toContain(name);
+	expect(() => doc.map('items')).toThrow();
+	expect(() => doc.map('items').entries()).toThrow();
+	expect(() => doc.map('items').get('one')).toThrow();
+	expect(
+		expectOk(await local.document(name).open())
+			.map('items')
+			.entries(),
+	).toEqual([]);
 });
 
 test('disconnect stops both directions even for deletion-only history', async () => {
-	const doc = expectOk(await local.markdown('deleted').open());
-	expectOk(await doc.set('one', value));
-	expectOk(await doc.delete('one'));
+	const doc = expectOk(await local.document('deleted').open());
+	expectOk(await doc.map('items').set('one', value));
+	expectOk(await doc.map('items').delete('one'));
 	const stop = new AbortController();
 	let requests = 0;
 	const account = handles(async () => {
@@ -111,7 +118,7 @@ test('disconnect stops both directions even for deletion-only history', async ()
 	expect(requests).toBe(0);
 });
 test('removing a document aborts its active account transfer', async () => {
-	const doc = expectOk(await local.markdown('pending').open());
+	const doc = expectOk(await local.document('pending').open());
 	const started = Promise.withResolvers<AbortSignal>();
 	const account = handles(async (_, init) => {
 		const signal = init.signal!;
@@ -122,13 +129,13 @@ test('removing a document aborts its active account transfer', async () => {
 	});
 	const result = pull(doc, account);
 	const signal = await started.promise;
-	expectOk(await local.removeDocument(doc.name, 'markdown'));
+	expectOk(await local.removeDocument(doc.name));
 	expect(signal.aborted).toBe(true);
 	expect((await result).error?.name).toBe('Aborted');
 });
 
 test('a stalled transfer cannot block a second sync or apply its late reply after disconnect', async () => {
-	const doc = expectOk(await local.markdown('overlap').open());
+	const doc = expectOk(await local.document('overlap').open());
 	const started = Promise.withResolvers<void>();
 	const reply = Promise.withResolvers<Response>();
 	const stop = new AbortController();
@@ -138,7 +145,7 @@ test('a stalled transfer cannot block a second sync or apply its late reply afte
 	}, stop.signal);
 	const first = sync(doc, slow);
 	await started.promise;
-	expectOk(await doc.set('one', value));
+	expectOk(await doc.map('items').set('one', value));
 	const fast = service();
 	expect((await sync(doc, fast.account)).error).toBeNull();
 	expect(fast.calls).toHaveLength(2);
@@ -147,7 +154,7 @@ test('a stalled transfer cannot block a second sync or apply its late reply afte
 		Response.json({ stateVector: 'AA==', update: 'not a valid update' }),
 	);
 	expect((await first).error?.name).toBe('Aborted');
-	expect(doc.get('one')).toEqual(value);
+	expect(doc.map('items').get('one')).toEqual(value);
 });
 
 test('Markdown distinguishes missing files, conflicts and failed reads', async () => {
@@ -175,40 +182,41 @@ test('Markdown distinguishes missing files, conflicts and failed reads', async (
 });
 
 test('references exchange with no app handles, share live changes and release independently', async () => {
-	const here = local.markdown('cold-left'),
-		there = local.markdown('cold-right');
-	expect(expectOk(await local.documents('markdown'))).not.toContain(here.name);
+	const here = local.document('cold-left'),
+		there = local.document('cold-right');
+	expect(expectOk(await local.documents())).not.toContain(here.name);
 	{
 		await using first = expectOk(await here.open());
-		expectOk(first.set('a', value));
+		expectOk(first.map('items').set('a', value));
 		expectOk(await first.whenSaved());
 	}
 	expectOk(await sync(here, there));
 	const left = expectOk(await here.open());
+	const leftValues = left.map('items');
 	const right = expectOk(await there.open());
-	expect(right.get('a')).toEqual(value);
+	expect(right.map('items').get('a')).toEqual(value);
 	const another = expectOk(await here.open());
 	let calls = 0;
 	left.subscribe(() => calls++);
 	expectOk(await left.close());
 	expectOk(await left.close());
-	expect(left.set('bad', value).error?.name).toBe('DocumentClosed');
-	expectOk(another.set('a', { body: 'Changed' }));
+	expect(leftValues.set('bad', value).error?.name).toBe('DocumentClosed');
+	expectOk(another.map('items').set('a', 'Changed'));
 	expect(calls).toBe(0);
 	expectOk(await sync(here, there));
-	expect(right.get('a')?.body).toBe('Changed');
-	expectOk(right.delete('a'));
+	expect(right.map('items').get('a')).toBe('Changed');
+	expectOk(right.map('items').delete('a'));
 	expectOk(await right.close());
 	expectOk(await pull(here, there));
-	expect(another.get('a')).toBeUndefined();
+	expect(another.map('items').get('a')).toBeUndefined();
 	expectOk(await another.close());
 	await using reopened = expectOk(await here.open());
-	expect(reopened.entries()).toEqual([]);
+	expect(reopened.map('items').entries()).toEqual([]);
 });
 
 test('invalid references fail before contacting a peer', async () => {
 	let called = false;
-	const answer = await pull(local.markdown('../bad'), async () => {
+	const answer = await pull(local.document('../bad'), async () => {
 		called = true;
 		throw Error('Unexpected request');
 	});
@@ -219,7 +227,7 @@ test('invalid references fail before contacting a peer', async () => {
 test('close revokes one owner immediately and drains once before releasing the last', async () => {
 	const save = Promise.withResolvers<void>();
 	let released = 0;
-	const ref = documentPool(async () => ({
+	const ref = yjsPool(async () => ({
 		doc: new Y.Doc(),
 		storageFailed: false,
 		committed: () => save.promise,
@@ -237,8 +245,8 @@ test('close revokes one owner immediately and drains once before releasing the l
 	b.subscribe(notify);
 	const closing = a.close();
 	expect(a.close()).toBe(closing);
-	expect(() => a.entries()).toThrow();
-	expectOk(b.set('one', value));
+	expect(() => a.map('items').entries()).toThrow();
+	expectOk(b.map('items').set('one', value));
 	expect(updates).toBe(1);
 	const last = b.close();
 	await Promise.resolve();
@@ -251,7 +259,7 @@ test('close revokes one owner immediately and drains once before releasing the l
 
 test('await using reports failed persistence after releasing the store', async () => {
 	let released = false;
-	const ref = documentPool(async () => ({
+	const ref = yjsPool(async () => ({
 		doc: new Y.Doc(),
 		storageFailed: false,
 		async committed() {
@@ -263,7 +271,7 @@ test('await using reports failed persistence after releasing the store', async (
 	})).document('testing');
 	async function script() {
 		await using handle = expectOk(await ref.open());
-		expectOk(handle.set('one', value));
+		expectOk(handle.map('items').set('one', value));
 	}
 	const failure = await script().catch((error) => error);
 	expect(failure?.name).toBe('StorageFailed');

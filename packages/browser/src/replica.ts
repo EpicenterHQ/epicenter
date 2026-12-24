@@ -23,10 +23,7 @@ export type Store = {
 };
 
 // Editor identity is independent of credentials. Native objects stay private to the store.
-const locals = new WeakMap<
-	object,
-	{ store: Store; lifetime: AbortSignal; format: Format }
->();
+const locals = new WeakMap<object, { store: Store; lifetime: AbortSignal }>();
 export function localStore(handle: object) {
 	const store = locals.get(handle);
 	if (!store) throw Error('Expected a local document.');
@@ -36,9 +33,7 @@ export function localDoc(handle: object) {
 	return localStore(handle).store.doc;
 }
 
-type Format = { kind: 'markdown' | 'yjs'; validate: (doc: Y.Doc) => void };
-export function replica(
-	format: Format,
+function replica(
 	name: string,
 	store: Store,
 	release: () => void | Promise<void> = () =>
@@ -91,7 +86,7 @@ export function replica(
 			unwrap(await close());
 		},
 	});
-	locals.set(handle, { store, lifetime: signal, format });
+	locals.set(handle, { store, lifetime: signal });
 	return handle;
 }
 
@@ -180,7 +175,6 @@ export function complete(doc: Y.Doc) {
 function stage(
 	doc: Y.Doc,
 	incoming: Uint8Array,
-	validate: (doc: Y.Doc) => void,
 	expected?: Map<number, number>,
 ) {
 	const candidate = Y.createDocFromUpdateV2(Y.encodeStateAsUpdateV2(doc));
@@ -188,7 +182,7 @@ function stage(
 		const decoder = createDecoder(incoming);
 		Y.readUpdateV2(decoder, candidate, undefined);
 		if (hasContent(decoder)) throw Error('Trailing update data.');
-		validate(candidate);
+		complete(candidate);
 		if (
 			expected &&
 			!covers(Y.decodeStateVector(Y.encodeStateVector(candidate)), expected)
@@ -201,13 +195,12 @@ function stage(
 export function checkedBytes(
 	doc: Y.Doc,
 	state: string,
-	validate: (doc: Y.Doc) => void,
 	expected?: Map<number, number>,
 ) {
 	const incoming = fromBase64(state);
 	if (!state || toBase64(incoming) !== state)
 		throw Error('Expected base64 Yjs data.');
-	stage(doc, incoming, validate, expected);
+	stage(doc, incoming, expected);
 	return incoming;
 }
 
@@ -244,14 +237,9 @@ function detached(value: unknown, depth = 0): JsonValue {
 export function yjsHandle(
 	name: string,
 	store: Store,
-	release: () => void | Promise<void>,
+	release?: () => void | Promise<void>,
 ) {
-	const handle = replica(
-		{ kind: 'yjs', validate: complete },
-		name,
-		store,
-		release,
-	);
+	const handle = replica(name, store, release);
 	const { lifetime } = localStore(handle);
 	function active() {
 		if (lifetime.aborted) throw Error('Document closed.');

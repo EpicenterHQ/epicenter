@@ -74,10 +74,8 @@ export function materialize(
 		typeof documentErrors.DocumentClosed | typeof documentErrors.ExportFailed
 	>['error']
 > {
-	const { store, lifetime, format } = localStore(handle);
+	const { store, lifetime } = localStore(handle);
 	if (lifetime.aborted) return documentErrors.DocumentClosed();
-	if (format.kind !== 'yjs')
-		return documentErrors.ExportFailed('Expected a generic Yjs document.');
 	try {
 		const files = new Map<string, string>();
 		for (const [name, root] of store.doc.share) {

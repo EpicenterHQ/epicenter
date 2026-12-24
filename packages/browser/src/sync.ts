@@ -9,19 +9,21 @@ import {
 	type StorageError,
 } from './errors.js';
 import { documentLimit } from './limits.js';
-import type {
-	DocumentHandle,
-	DocumentReference,
-	MarkdownReference,
-} from './local.js';
-import { checkedBytes, covers, localDoc, localStore } from './replica.js';
+import type { DocumentHandle, DocumentReference } from './local.js';
+import {
+	checkedBytes,
+	complete,
+	covers,
+	localDoc,
+	localStore,
+} from './replica.js';
 import { errors, type TransportError } from './transport.js';
 
 type Local = Pick<
 	DocumentHandle,
 	'name' | 'whenSaved' | 'storageFailed' | 'encodedSize'
 >;
-type Source = Local | MarkdownReference | DocumentReference;
+type Source = Local | DocumentReference;
 export type SyncError =
 	OpenError | StorageError | ExchangeError | TransportError;
 type PeerError = { name: string; message: string };
@@ -98,12 +100,7 @@ const vector = (doc: Y.Doc) => toBase64(Y.encodeStateVector(doc));
 function receive(local: Local, update: string, expected?: Map<number, number>) {
 	if (local.storageFailed) return documentErrors.StorageFailed();
 	const doc = localDoc(local);
-	const bytes = checkedBytes(
-		doc,
-		update,
-		localStore(local).format.validate,
-		expected,
-	);
+	const bytes = checkedBytes(doc, update, expected);
 	Y.applyUpdateV2(doc, bytes, remote);
 	return Ok(undefined);
 }
@@ -141,9 +138,9 @@ async function turn<E extends PeerError = never>(
 	// Freeze the outbound bytes before waiting. Typing during the wait
 	// belongs to a later save and must not hitch a ride on this confirmation.
 	const sent = Y.encodeStateVector(doc);
-	const input = {
+	const input: ExchangeInput = {
 		stateVector: toBase64(sent),
-		...(localStore(local).format.kind === 'yjs' && { format: 'yjs' as const }),
+		format: 'yjs',
 		...(peer && { update: toBase64(Y.encodeStateAsUpdateV2(doc, peer)) }),
 	};
 	const saved = await local.whenSaved();
@@ -184,7 +181,7 @@ async function reconcile<E extends PeerError = never>(
 
 // Scoped SDK calls return save failures as Results, even during cleanup.
 async function withHandle(
-	reference: MarkdownReference | DocumentReference,
+	reference: DocumentReference,
 	run: (handle: Local) => Promise<Result<void, PeerError>>,
 ): Promise<Result<void, PeerError>> {
 	const { data: handle, error } = await reference.open();
@@ -221,9 +218,9 @@ async function exchangeOnce(
 			exchangeOnce(local, handle, signal, push),
 		);
 	try {
-		const { store, lifetime, format } = localStore(local);
+		const { store, lifetime } = localStore(local);
 		if (lifetime.aborted) return errors.Aborted();
-		if (push) format.validate(store.doc);
+		if (push) complete(store.doc);
 		let exchange: Exchange;
 		if (typeof peer === 'function') exchange = peer;
 		else if (endpoint in peer) {
@@ -234,8 +231,6 @@ async function exchangeOnce(
 			signal = AbortSignal.any([signal, target.signal]);
 			exchange = target.exchange(local.name);
 		} else {
-			if (format.kind !== localStore(peer).format.kind)
-				return errors.SyncFailed('Document formats differ.');
 			exchange = transport(peer);
 		}
 		signal = AbortSignal.any([signal, lifetime]);

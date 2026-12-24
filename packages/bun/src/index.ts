@@ -1,4 +1,4 @@
-export { local, type MarkdownHandle, type MarkdownReference } from './local.js';
+export { local } from './local.js';
 export { connect, type Destination } from './remote.js';
 export {
 	sync,

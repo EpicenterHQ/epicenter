@@ -20,25 +20,13 @@ export {
 	type Markdown,
 } from '../../core/src/markdown-api.js';
 
-export type {
-	MarkdownHandle,
-	MarkdownReference,
-	DocumentReference,
-	DocumentHandle,
-	SaveState,
-} from './local.js';
+export type { DocumentReference, DocumentHandle, SaveState } from './local.js';
 
 export function connect(issuer?: string) {
 	return connectWith(handles, issuer);
 }
 
 export type Account = UnwrapOk<Awaited<ReturnType<typeof connect>>>;
-export type {
-	OpenError,
-	DeleteError,
-	SetError,
-	StorageError,
-	ExchangeError,
-} from './errors.js';
+export type { OpenError, StorageError, ExchangeError } from './errors.js';
 export type { JsonValue } from '../../core/src/json.js';
 export { materialize } from './materialize.js';

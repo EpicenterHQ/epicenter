@@ -22,14 +22,18 @@ function checked<R extends Result<unknown, { message: string }>>(result: R) {
 
 export async function phrasebook() {
 	const library = checked(await connect());
-	const reference = local.markdown('words');
+	// @ts-expect-error Markdown is an export format only.
+	local.markdown('words');
+	const reference = local.document('words');
 	unwrap(await sync(reference, library));
 	const { data: handle, error: openError } = await reference.open();
 	if (openError) return openError.message;
 	await using words = handle;
 	// @ts-expect-error A synchronous scope cannot wait for persistence.
 	using unsafe = handle;
-	unwrap(words.set('new', { fields: {}, body: 'First' }));
+	const phrases = words.collection('phrases');
+	unwrap(phrases.set('new', {}));
+	unwrap(phrases.text('new').insert(0, 'First'));
 	unwrap(await words.whenSaved());
 	words.onSaveStateChange((state) => {
 		if (state.status === 'failed') state.error.message.toUpperCase();
@@ -40,7 +44,7 @@ export async function phrasebook() {
 	words.open();
 	const name: string = words.name;
 	words.encodedSize();
-	checked(await local.documents('markdown'));
+	checked(await local.documents());
 	checked(await library.documents());
 	const { error } = await sync(words, library);
 	if (error?.name === 'DocumentInvalid') {
@@ -67,21 +71,17 @@ export async function phrasebook() {
 	// @ts-expect-error The account cannot create a remote document handle.
 	library.document(name);
 	// @ts-expect-error A handle cannot select a database.
-	await local.markdown({ address: 'https://example.com', exchange() {} });
+	await local.document({ address: 'https://example.com', exchange() {} });
 	// @ts-expect-error A URL is not an editor address.
 	words.address;
-	const other = checked(await local.markdown('other').open());
-	const saved = await words.set('water', {
-		fields: { language: 'en' },
-		body: 'Water',
-	});
+	const other = checked(await local.document('other').open());
+	const saved = phrases.set('water', { language: 'en' });
 	if (saved.error) {
-		if (saved.error.name === 'FilenameConflict') saved.error.key.toUpperCase();
 		// @ts-expect-error A storage failure has no record key.
 		if (saved.error.name === 'StorageFailed') saved.error.key;
 		return saved.error.message;
 	}
-	// @ts-expect-error Markdown exposes detached values only.
+	// @ts-expect-error Rows expose detached values only.
 	words.node('water');
 	unwrap(await words.whenSaved());
 	const notes = library.records('notes');
@@ -94,7 +94,7 @@ export async function phrasebook() {
 	await notes.write('water', { next: 'Water' });
 	// @ts-expect-error Copy policy belongs to the app.
 	words.import(other);
-	// @ts-expect-error Document methods operate directly on Markdown.
+	// @ts-expect-error Select a collection first.
 	words.rows;
 	// @ts-expect-error Exchanges are explicit.
 	other.sync();
@@ -130,7 +130,7 @@ export async function phrasebook() {
 	const renewed = checked(await library.reconnect());
 	checked(await renewed.documents());
 	renewed.disconnect();
-	checked(await local.removeDocument(name, 'markdown'));
+	checked(await local.removeDocument(name));
 	// @ts-expect-error A renewed library must still reject unknown operations.
 	renewed.openImaginaryCollection();
 	new URL(library.accountURL);
@@ -155,7 +155,7 @@ export async function buildIndex() {
 }
 
 export async function exchangeOnce() {
-	const doc = checked(await local.markdown('tasks').open());
+	const doc = checked(await local.document('tasks').open());
 	const exchange = async (input: { stateVector: string; update?: string }) => {
 		if (!input.update)
 			return { data: null, error: { name: 'Offline', message: 'Offline' } };
@@ -168,7 +168,7 @@ export async function exchangeOnce() {
 	// @ts-expect-error The first argument must be an editable local document.
 	await sync(account, exchange);
 	await sync(doc, exchange);
-	await sync(doc, checked(await local.markdown('other').open()));
+	await sync(doc, checked(await local.document('other').open()));
 	// @ts-expect-error Markdown files do not implement document exchange.
 	await sync(doc, account.records('tasks'));
 	// @ts-expect-error A remote reference has no local editor.
