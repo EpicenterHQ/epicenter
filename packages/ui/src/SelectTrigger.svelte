@@ -2,7 +2,6 @@
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import { Select } from 'bits-ui';
 
-	import { fieldAttributes, getField } from './field-context.js';
 	import { cn } from './utils.js';
 
 	let {
@@ -17,8 +16,6 @@
 		/** An empty string can name a real choice, such as the system microphone. */
 		hasValue?: boolean;
 	} = $props();
-
-	const field = getField();
 </script>
 
 <Select.Trigger
@@ -30,7 +27,6 @@
 		className,
 	)}
 	{...rest}
-	{...fieldAttributes(field, rest)}
 >
 	{#snippet child({ props })}
 		<button

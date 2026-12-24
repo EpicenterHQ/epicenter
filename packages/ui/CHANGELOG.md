@@ -5,6 +5,23 @@ app change something to keep working raises the middle number; those changes
 are listed first, under **Changes you must make**. Each version is tagged
 `@epicenter/ui@<version>` at the commit it was packed from.
 
+## 0.9.0 (2026-12-24)
+
+### Changes you must make
+
+- Replace `<Field label="Name">` with `<Field.Field>` and a
+  `<Field.Label for="name">` paired with `<Input id="name" />`. Controls
+  now keep the IDs and accessibility attributes you pass. Link hints and
+  errors using `aria-describedby` and set `aria-invalid` on the control.
+  Replace `layout="inline"` with `orientation="horizontal"`.
+- Replace `.ui-card` with `Card.Root`. Put body content in `Card.Content`
+  for horizontal padding.
+
+### Added
+
+- Compose Card and Field with the shadcn-svelte parts. Section groups
+  content directly on a page. The Accounts gallery shows all three.
+
 ## 0.8.2 (2026-12-22)
 
 ### Added

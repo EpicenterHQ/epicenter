@@ -13,9 +13,10 @@
 	<ResizablePaneGroup direction="horizontal" keyboardResizeBy={4}>
 		<ResizablePane minSize={35} defaultSize={52}>
 			<div class="h-full overflow-auto pe-3">
-				<Field label="Draft">
-					<Textarea rows={6} bind:value={draft} />
-				</Field>
+				<Field.Field>
+					<Field.Label for="draft">Draft</Field.Label>
+					<Textarea id="draft" rows={6} bind:value={draft} />
+				</Field.Field>
 			</div>
 		</ResizablePane>
 		<ResizableHandle withHandle aria-label="Draft width" />

@@ -1,78 +1,39 @@
-<!--
-	A label over a control, with an optional `hint` under the label and an `error` under the control. The
-	control inside, an `Input`, `Textarea`, `Select`, `Checkbox`, `Switch` or `RadioGroup` at any depth, takes its id, `aria-invalid` and
-	`aria-describedby` from here, so a call site writes no ids. `label` is words, or a snippet for words
-	with markup in them. `class` lays the field out.
--->
-<script lang="ts">
-	import type { Snippet } from 'svelte';
+<script module lang="ts">
+	const classBase = 'group/field flex min-w-0 w-full gap-2';
+	const styles = {
+		vertical: 'flex-col *:w-full [&>.sr-only]:w-auto',
+		horizontal:
+			'min-h-10 flex-row flex-wrap items-center gap-x-4 *:data-[slot=field-label]:flex-auto has-[>[data-slot=field-content]]:items-start',
+		responsive:
+			'flex-col *:w-full [&>.sr-only]:w-auto @md/field-group:flex-row @md/field-group:items-center @md/field-group:*:w-auto @md/field-group:*:data-[slot=field-label]:flex-auto @md/field-group:has-[>[data-slot=field-content]]:items-start',
+	} as const;
+	export type FieldOrientation = keyof typeof styles;
+</script>
 
-	import { setField } from './field-context.js';
-	import State from './State.svelte';
+<script lang="ts">
+	import type { HTMLAttributes } from 'svelte/elements';
+
 	import { cn } from './utils.js';
 
 	let {
-		label,
-		hint,
-		layout = 'stacked',
-		error,
+		ref = $bindable(null),
 		class: className,
+		orientation = 'vertical',
 		children,
-	}: {
-		label: string | Snippet;
-		hint?: string;
-		/** Inline places a short control after the label and hint, wrapping when space runs out. */
-		layout?: 'stacked' | 'inline';
-		/** Why what was typed was refused; the control is marked invalid while it is set. */
-		error?: string;
-		class?: string;
-		children: Snippet;
+		...rest
+	}: HTMLAttributes<HTMLDivElement> & {
+		ref?: HTMLDivElement | null;
+		orientation?: FieldOrientation;
 	} = $props();
-
-	const id = $props.id();
-	const labelId = `${id}-label`;
-	const controlId = `${id}-control`;
-	setField({
-		labelId,
-		get control() {
-			return {
-				id: controlId,
-				'aria-describedby':
-					[hint && `${id}-hint`, error && `${id}-error`]
-						.filter(Boolean)
-						.join(' ') || undefined,
-				'aria-invalid': error ? true : undefined,
-			};
-		},
-	});
 </script>
 
-{#snippet caption()}
-	<label
-		id={labelId}
-		for={controlId}
-		class="w-fit text-sm leading-snug font-medium"
-	>
-		{#if typeof label === 'string'}{label}{:else}{@render label()}{/if}
-	</label>
-	{#if hint}<p id="{id}-hint" class="type-meta">{hint}</p>{/if}
-{/snippet}
-
 <div
+	bind:this={ref}
 	data-slot="field"
-	data-layout={layout}
-	class={cn(
-		'min-w-0',
-		layout === 'inline' ? 'inline-field' : 'grid gap-2',
-		className,
-	)}
+	role="group"
+	data-orientation={orientation}
+	class={cn(classBase, styles[orientation], className)}
+	{...rest}
 >
-	{#if layout === 'inline'}
-		<div class="inline-caption">{@render caption()}</div>
-		<div class="inline-control">{@render children()}</div>
-	{:else}
-		{@render caption()}
-		{@render children()}
-	{/if}
-	{#if error}<State kind="failed" id="{id}-error">{error}</State>{/if}
+	{@render children?.()}
 </div>
