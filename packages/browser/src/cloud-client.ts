@@ -4,8 +4,8 @@ import { Err, Ok } from 'wellcrafted/result';
 import { type Collection, collection } from '../../core/src/collection.js';
 import type { Fields } from '../../core/src/field.js';
 import {
-	type RecordValues,
 	recordValidator,
+	type RecordValues,
 } from '../../core/src/record-fields.js';
 import type { ApplyResult } from '../../core/src/record-store.js';
 import { documentErrors } from './errors.js';

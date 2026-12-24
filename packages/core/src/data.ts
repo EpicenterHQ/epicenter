@@ -2,7 +2,7 @@ import { type Collection, collection } from './collection.js';
 import type { Fields } from './field.js';
 import { markdownRecords } from './markdown-records.js';
 import { isName } from './name.js';
-import { type RecordValues, recordValidator } from './record-fields.js';
+import { recordValidator, type RecordValues } from './record-fields.js';
 
 export type DataDef = { description: string; fields: Fields };
 type Schema = Record<string, DataDef>;
