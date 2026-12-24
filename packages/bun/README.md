@@ -22,6 +22,11 @@ disposable handle. Handles share one SQLite writer until the last close.
 Scope exit awaits cleanup and throws on failure. Long-lived owners can instead
 check `const { error } = await tasks.close()`. Check `await tasks.whenSaved()` for a portable local save confirmation.
 
+After an append failure, keep the handle open and pause edits. Check
+`const { error } = await tasks.retrySave()` to persist the current in-memory
+snapshot in one SQLite transaction. If that fails, copy any unsaved text
+before closing. Waiting for a save never retries it.
+
 A handle opens a private document in `.epicenter/documents/local/` under the
 working directory at import time. `local.sqlite('index')` opens a separate SQL
 file in `.epicenter/apps/local/`. Check the Result from `db.close()`.

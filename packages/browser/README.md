@@ -50,10 +50,13 @@ when releasing the handle. Both paths revoke access immediately and share one
 cleanup promise. Browser shutdown may interrupt asynchronous work.
 Another tab holding this name returns `DocumentBusy` on open or exchange.
 Close that tab and retry. Browser ownership requires Web Locks.
-After `StorageFailed`, stop editing, copy unsaved text, close all handles
-and reopen the last committed state. A new open fails while the damaged
-store is still held. Native nodes are live Yjs objects. Stop using them on
-failure or closure. An unexpected close reports `DocumentClosed`.
+After `StorageFailed`, pause editing and keep the handle open. Check
+`const { error } = await handle.retrySave()` to save the current in-memory
+snapshot. A retry refuses to overwrite a newer IndexedDB entry. If recovery
+fails, copy the unsaved text before closing all handles and reopening the
+last committed state. Waiting, syncing and closing never request a retry.
+Native nodes are live Yjs objects. Stop using them on failure or closure.
+An unexpected close reports `DocumentClosed`.
 Check the synchronous Result of `set` and `delete` for rejected edits. Saving starts
 automatically. Check `await handle.whenSaved()` before promising a local
 save or releasing a handle when confirmation matters. It waits through edits

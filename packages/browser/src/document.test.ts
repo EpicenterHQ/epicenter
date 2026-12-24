@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test';
 import * as Y from '@y/y';
 import { expectOk } from 'wellcrafted/testing';
 
-import { documentValues, insertBatch } from './document';
+import { documentHandle, insertBatch } from './document';
 import { local, type Markdown, pull, stringify, sync } from './index';
 
 test('an editor binding can observe the original Yjs node until the record is replaced', async () => {
@@ -90,7 +90,7 @@ test('invalid fields or filename aliases cannot partially mutate the document', 
 
 test('a checkbox and concurrent editor changes merge on the original node', async () => {
 	const open = () =>
-		documentValues('fixture', { doc: new Y.Doc(), storageFailed: false });
+		documentHandle('fixture', { doc: new Y.Doc(), storageFailed: false });
 	const host = open();
 	const a = open();
 	const b = open();
@@ -113,7 +113,7 @@ test('a checkbox and concurrent editor changes merge on the original node', asyn
 test('reject rich text and embedded strings before upload or merging into a good replica', async () => {
 	for (const invalid of ['format', 'embed']) {
 		const bad = new Y.Doc();
-		const values = documentValues('fixture', {
+		const values = documentHandle('fixture', {
 			doc: bad,
 			storageFailed: false,
 			committed: undefined,
@@ -126,7 +126,7 @@ test('reject rich text and embedded strings before upload or merging into a good
 		expect(() => values.entries()).toThrow('unformatted');
 		let calls = 0;
 		const localDoc = new Y.Doc();
-		const client = documentValues('fixture', {
+		const client = documentHandle('fixture', {
 			doc: localDoc,
 			storageFailed: false,
 		});
@@ -163,11 +163,9 @@ test('a failed device commit is visible to the editor and prevents later writes'
 			store.storageFailed = true;
 		},
 	};
-	const doc = documentValues('fixture', store);
-	expect(
-		(await doc.set('id', { fields: {}, body: 'save me' })).error?.message,
-	).toContain('Local save failed');
-	expect((await doc.committed()).error).toMatchObject({
+	const doc = documentHandle('fixture', store);
+	expectOk(doc.set('id', { fields: {}, body: 'save me' }));
+	expect((await doc.whenSaved()).error).toMatchObject({
 		name: 'StorageFailed',
 	});
 	expect((await doc.delete('id')).error).not.toBeNull();
@@ -175,7 +173,7 @@ test('a failed device commit is visible to the editor and prevents later writes'
 });
 
 test('batch insertion includes deleted history even when the destination looks empty', async () => {
-	const doc = documentValues('fixture', {
+	const doc = documentHandle('fixture', {
 		doc: new Y.Doc(),
 		storageFailed: false,
 	});
@@ -221,7 +219,7 @@ test('batch insertion includes deleted history even when the destination looks e
 test('a reply arriving after a failed local commit cannot enter the document', async () => {
 	const remote = new Y.Doc();
 	expectOk(
-		await documentValues('fixture', { doc: remote, storageFailed: false }).set(
+		await documentHandle('fixture', { doc: remote, storageFailed: false }).set(
 			'remote',
 			{
 				fields: {},
@@ -230,7 +228,7 @@ test('a reply arriving after a failed local commit cannot enter the document', a
 		),
 	);
 	const store = { doc: new Y.Doc(), storageFailed: false };
-	const handle = documentValues('fixture', store);
+	const handle = documentHandle('fixture', store);
 	expect(
 		(
 			await pull(handle, async () => {
@@ -255,7 +253,7 @@ test('a reply arriving after a failed local commit cannot enter the document', a
 test('512 KiB syncs exactly, larger offline edits stay editable until reduced', async () => {
 	const limit = 512 * 1024;
 	let sent = 0;
-	const handle = documentValues('fixture', {
+	const handle = documentHandle('fixture', {
 		doc: new Y.Doc(),
 		storageFailed: false,
 	});

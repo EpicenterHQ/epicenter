@@ -118,6 +118,70 @@ for (const engine of [chromium, webkit]) {
 						return events;
 					}),
 				).toEqual(['DocumentClosed']);
+				// A transient failure can be repaired. An older writer changing
+				// the durable state must never be overwritten by a retry.
+				expect(
+					await page.evaluate(async () => {
+						const url = '/client.js';
+						const { local } = await import(url);
+						const ref = local.document('retry');
+						const handle = (await ref.open()).data;
+						const add = IDBObjectStore.prototype.add;
+						IDBObjectStore.prototype.add = function (value) {
+							IDBObjectStore.prototype.add = add;
+							const request = add.call(this, value);
+							this.transaction.abort();
+							return request;
+						};
+						const edit = handle.set('note', { fields: {}, body: 'recovered' });
+						if (edit.error || edit instanceof Promise)
+							throw Error('Edit was not synchronous');
+						const failed = await handle.whenSaved();
+						const retries = await Promise.all([
+							handle.retrySave(),
+							handle.retrySave(),
+						]);
+						if (retries.some((r) => r.error) || (await handle.close()).error)
+							throw Error('Retry failed');
+						const reopened = (await ref.open()).data;
+						const text = reopened.get('note').body;
+						await new Promise<void>((resolve, reject) => {
+							const open = indexedDB.open('epicenter:document:retry');
+							open.onsuccess = () => {
+								const db = open.result;
+								const tx = db.transaction('updates', 'readwrite');
+								const updates = tx.objectStore('updates');
+								const rows = updates.getAll();
+								rows.onsuccess = () => updates.add(rows.result[0]);
+								tx.oncomplete = () => {
+									db.close();
+									resolve();
+								};
+								tx.onabort = () => reject(tx.error);
+							};
+						});
+						reopened.set('note', { body: 'stale' });
+						const conflict = await reopened.whenSaved();
+						const retry = await reopened.retrySave();
+						const closed = await reopened.close();
+						const last = (await ref.open()).data;
+						return [
+							failed.error?.name,
+							text,
+							conflict.error?.name,
+							retry.error?.name,
+							closed.error?.name,
+							last.get('note').body,
+						];
+					}),
+				).toEqual([
+					'StorageFailed',
+					'recovered',
+					'StorageFailed',
+					'StorageFailed',
+					'StorageFailed',
+					'recovered',
+				]);
 				const run = (write: boolean) =>
 					page.evaluate(async (write) => {
 						const url = '/client.js';

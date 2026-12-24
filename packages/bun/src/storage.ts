@@ -55,14 +55,17 @@ export async function openStored(
 		squash();
 		let updates = 0;
 		const append = db.prepare('INSERT INTO updates (bytes) VALUES (?)');
-		const failure = new AbortController();
+		let failed = false;
+		const changes = new EventTarget();
 		const keep = (update: Uint8Array) => {
+			if (failed) throw Error('Retry the failed local save before editing.');
 			try {
 				append.run(update);
 				updates++;
 			} catch (cause) {
 				// The change is already in memory. Never sync it as a durable edit.
-				failure.abort();
+				failed = true;
+				changes.dispatchEvent(new Event('change'));
 				throw cause;
 			}
 		};
@@ -71,9 +74,21 @@ export async function openStored(
 		return {
 			doc,
 			get storageFailed() {
-				return failure.signal.aborted;
+				return failed;
 			},
-			failed: failure.signal,
+			onStorageChange(listener: () => void) {
+				changes.addEventListener('change', listener);
+				return () => changes.removeEventListener('change', listener);
+			},
+			retrySave() {
+				if (!failed) return;
+				// The exclusive SQLite connection still owns this file. Replace
+				// the entire log atomically, including the rejected edit.
+				squash();
+				updates = 0;
+				failed = false;
+				changes.dispatchEvent(new Event('change'));
+			},
 			/** Keep the same Yjs document and clocks. A failed transaction leaves the log ready to retry. */
 			compactIfNeeded() {
 				if (updates < UPDATES_PER_COMPACTION) return;

@@ -94,10 +94,15 @@ export async function connectWith(
 				const copy = createMemoryDocument(name);
 				const result = await pull(copy, exchange(name), signal);
 				if (result.error) {
-					copy.close();
+					await copy.close();
 					return result;
 				}
-				const { get, entries, encodedSize, close, materialize } = copy;
+				const { get, entries, encodedSize, materialize } = copy;
+				// A read-only memory snapshot has no writes to flush. Revoking
+				// the handle and its subscriptions is synchronous.
+				const close = () => {
+					void copy.close();
+				};
 				return Ok({
 					name,
 					get,

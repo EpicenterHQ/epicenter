@@ -226,5 +226,29 @@ test('a rejected SQLite append leaves text recoverable and blocks exchange', asy
 	expect((await sync(source, home.local.document('dest'))).error?.name).toBe(
 		'StorageFailed',
 	);
-	expect((await live.close()).error?.name).toBe('StorageFailed');
+	expectOk(await live.retrySave());
+	expect(states).toEqual(['failed', 'saved']);
+	expectOk(await live.close());
+	expect((await live.retrySave()).error?.name).toBe('DocumentClosed');
+	await using reopened = expectOk(await source.open());
+	expect(reopened.get('entry')?.body).toBe('Keep me');
+});
+
+test('custom SQLite and memory handles have the public lifecycle', async () => {
+	const { fileDocuments, createMemoryDocument } = await import('./internal');
+	using home = temporary();
+	const ref = fileDocuments(() => join(home.dir, 'existing.sqlite'))('views');
+	const first = expectOk(await ref.open());
+	await using second = expectOk(await ref.open());
+	await using memory = createMemoryDocument('views');
+	for (const doc of [first, memory]) {
+		const result = doc.set('a', { fields: {}, body: 'saved' });
+		expect(result).not.toBeInstanceOf(Promise);
+		expectOk(result);
+		expectOk(await doc.retrySave());
+		expectOk(await doc.whenSaved());
+	}
+	expectOk(await first.close());
+	expect(second.get('a')?.body).toBe('saved');
+	expect(first.delete('a').error?.name).toBe('DocumentClosed');
 });

@@ -42,10 +42,10 @@ async function acquire(name: string) {
 		await released;
 	};
 }
-async function openBrowser(name: string) {
-	const release = await acquire(name);
+async function openBrowser(name: string, lock = name) {
+	const release = await acquire(lock);
 	try {
-		const store = await browserStore(name, undefined, true);
+		const store = await browserStore(name);
 		store.doc.on('destroy', () => {
 			void release();
 		});
@@ -63,6 +63,17 @@ async function openBrowser(name: string) {
 		await release();
 		throw error;
 	}
+}
+// Existing Studio hosts choose the original storage and lock keys. They
+// get the same leases, save barriers and recovery as public references.
+export function browserDocuments(
+	database: (name: string) => string,
+	lock = database,
+) {
+	return documentPool(
+		(name) => openBrowser(database(name), lock(name)),
+		(cause) => cause === busy,
+	);
 }
 const pool = documentPool(
 	async (name) => {

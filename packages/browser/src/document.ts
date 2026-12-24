@@ -30,7 +30,9 @@ export type Store = {
 	readonly storageFailed: boolean;
 	readonly saveState?: SaveState;
 	onSaveStateChange?(listener: (state: SaveState) => void): () => void;
-	committed?: (() => Promise<void>) | undefined;
+	committed?(): Promise<void>;
+	retrySave?(): void;
+	close?(): void | Promise<void>;
 };
 
 function setValue(doc: Y.Doc, key: string, patch: Patch, insert = false) {
@@ -80,33 +82,11 @@ export function localDoc(handle: object) {
 	return localStore(handle).store.doc;
 }
 
-// Host bindings still use writes that wait for persistence.
-export function documentValues(name: string, store: Store) {
-	const controller = new AbortController();
-	store.doc.on('destroy', () => controller.abort());
-	const values = editor(name, store, controller.signal);
-	locals.set(values, { store, lifetime: controller.signal });
-	const { set, delete: remove } = values;
-	const target: Omit<typeof values, 'set' | 'delete'> = values;
-	return Object.assign(target, {
-		committed: values.whenSaved,
-		async set(key: string, patch: Patch) {
-			const changed = set(key, patch);
-			return changed.error ? changed : values.whenSaved();
-		},
-		async delete(key: string) {
-			const changed = remove(key);
-			if (changed.error) return changed;
-			const saved = await values.whenSaved();
-			return saved.error ? saved : changed;
-		},
-	});
-}
-
 export function documentHandle(
 	name: string,
 	store: Store,
-	release: () => void | Promise<void>,
+	release: () => void | Promise<void> = () =>
+		store.close ? store.close() : store.doc.destroy(),
 ) {
 	const controller = new AbortController();
 	const { signal } = controller;
@@ -195,6 +175,17 @@ function editor(name: string, store: Store, signal: AbortSignal) {
 		/** Edit plain text by character. Await whenSaved() to confirm the save. */
 		node: body,
 		whenSaved,
+		/** Retry only at the owner's request. Never contact a peer. */
+		async retrySave(): Promise<Result<void, StorageError>> {
+			if (signal.aborted || doc.isDestroyed)
+				return documentErrors.DocumentClosed();
+			try {
+				if (store.storageFailed) store.retrySave?.();
+			} catch {
+				return documentErrors.StorageFailed();
+			}
+			return whenSaved();
+		},
 		get saveState(): SaveState {
 			const unavailable = failure();
 			if (unavailable) return { status: 'failed', error: unavailable.error };
@@ -278,7 +269,7 @@ export function checkedUpdate(
 // Stage the entire batch, including deleted history. No await between snapshot and merge.
 export async function insertBatch(
 	values: Pick<
-		ReturnType<typeof documentValues>,
+		ReturnType<typeof documentHandle>,
 		'storageFailed' | 'whenSaved'
 	>,
 	batch: ReadonlyArray<readonly [string, Markdown]>,

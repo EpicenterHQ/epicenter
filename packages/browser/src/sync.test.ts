@@ -5,13 +5,13 @@ import { fromBase64, toBase64 } from 'lib0/buffer';
 import { Err, Ok } from 'wellcrafted/result';
 import { expectOk } from 'wellcrafted/testing';
 
-import { documentValues, insertBatch } from './document';
+import { documentHandle, insertBatch } from './document';
 import { local, pull, sync } from './index';
 import { follow } from './sync';
 
 function replica() {
 	const doc = new Y.Doc();
-	const values = documentValues('fixture', { doc, storageFailed: false });
+	const values = documentHandle('fixture', { doc, storageFailed: false });
 	const calls: boolean[] = [];
 	async function exchange({
 		stateVector,
@@ -66,7 +66,7 @@ test('a failed push can be retried after the peer committed it', async () => {
 });
 
 test('Studio uses incremental sync with Cloud batch checks on the same replica', async () => {
-	const studio = documentValues('fixture', {
+	const studio = documentHandle('fixture', {
 		doc: new Y.Doc(),
 		storageFailed: false,
 	});
@@ -331,7 +331,7 @@ test('typing during a save cannot enter an upload confirmed by an earlier write'
 	const pending = Promise.withResolvers<void>();
 	const saving = Promise.withResolvers<void>();
 	let saves = 0;
-	const handle = documentValues('snapshot', {
+	const handle = documentHandle('snapshot', {
 		doc: new Y.Doc(),
 		storageFailed: false,
 		async committed() {

@@ -9,8 +9,8 @@ import type {
 import {
 	checkName,
 	documentErrors,
+	documentHandle,
 	documentPool,
-	documentValues,
 	validName,
 } from '@epicenter/browser/internal/document';
 import { replaceFile } from '@epicenter/core';
@@ -23,26 +23,22 @@ import { type Connection, database, sql } from '../../browser/src/database.js';
 import { bunLocal } from './sql.js';
 import { openStored } from './storage.js';
 
-type Store = Pick<
-	Awaited<ReturnType<typeof openStored>>,
-	'doc' | 'failed' | 'storageFailed' | 'close' | 'compactIfNeeded'
->;
-
-function backing(store: Store, forget?: () => void) {
+function backing(store: Awaited<ReturnType<typeof openStored>>) {
 	let closed = false;
 	return {
 		doc: store.doc,
 		get storageFailed() {
 			return closed || store.storageFailed;
 		},
+		retrySave: store.retrySave,
 		onSaveStateChange(listener: (state: SaveState) => void) {
-			const notify = () =>
-				listener({
-					status: 'failed',
-					error: documentErrors.StorageFailed().error,
-				});
-			store.failed.addEventListener('abort', notify, { once: true });
-			return () => store.failed.removeEventListener('abort', notify);
+			return store.onStorageChange(() =>
+				listener(
+					store.storageFailed
+						? { status: 'failed', error: documentErrors.StorageFailed().error }
+						: { status: 'saved' },
+				),
+			);
 		},
 		async committed() {
 			store.compactIfNeeded();
@@ -54,7 +50,6 @@ function backing(store: Store, forget?: () => void) {
 				store.close();
 			} finally {
 				store.doc.destroy();
-				forget?.();
 			}
 		},
 	};
@@ -78,43 +73,38 @@ function withExport<T extends Pick<BrowserHandle, 'whenSaved' | 'entries'>>(
 	});
 }
 
-function own(name: string, store: Store, forget?: () => void) {
-	const source = backing(store, forget);
-	return Object.assign(withExport(documentValues(name, source)), {
-		close: source.close,
-		[Symbol.dispose]: source.close,
-	});
-}
-
-export async function openLocalDocument(
-	name: string,
-	path: string,
-	forget?: () => void,
-) {
-	checkName(name);
-	return own(name, await openStored(path), forget);
-}
 export function createMemoryDocument(name: string) {
 	checkName(name);
-	return own(name, {
-		doc: new Y.Doc(),
-		failed: new AbortController().signal,
-		storageFailed: false,
-		close() {},
-		compactIfNeeded() {},
-	});
+	return withExport(
+		documentHandle(name, { doc: new Y.Doc(), storageFailed: false }),
+	);
 }
 
-export function localFor(home: string) {
-	const root = resolve(home, '.epicenter');
-	const folder = join(root, 'documents/local');
+/** Hosts can retain an existing SQLite path while sharing normal handle ownership. */
+export function fileDocuments(pathFor: (name: string) => string) {
 	const pool = documentPool(
-		async (name) => backing(await openStored(join(folder, name + '.sqlite'))),
+		async (name) => backing(await openStored(pathFor(name))),
 		(cause) =>
 			cause instanceof Error &&
 			cause.cause instanceof SQLiteError &&
 			cause.cause.code === 'SQLITE_BUSY',
 	);
+	return function document(name: string) {
+		const ref = pool.document(name);
+		return Object.freeze({
+			name,
+			async open() {
+				const opened = await ref.open();
+				return opened.error ? opened : Ok(withExport(opened.data));
+			},
+		});
+	};
+}
+
+export function localFor(home: string) {
+	const root = resolve(home, '.epicenter');
+	const folder = join(root, 'documents/local');
+	const document = fileDocuments((name) => join(folder, name + '.sqlite'));
 	async function documents() {
 		try {
 			return Ok(
@@ -131,16 +121,6 @@ export function localFor(home: string) {
 				return Ok([] as string[]);
 			return documentErrors.DiscoveryUnavailable();
 		}
-	}
-	function document(name: string) {
-		const ref = pool.document(name);
-		return Object.freeze({
-			name,
-			async open() {
-				const opened = await ref.open();
-				return opened.error ? opened : Ok(withExport(opened.data));
-			},
-		});
 	}
 	const files = bunLocal(join(root, 'apps/local'));
 	return {

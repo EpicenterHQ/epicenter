@@ -1,6 +1,6 @@
 /**
- * One IndexedDB store of Yjs updates. A named document replaces its snapshot
- * under a Web Lock. Host bindings append updates until the next open.
+ * One IndexedDB store of Yjs updates. Each owner replaces the snapshot
+ * under a Web Lock and checks for writes from older clients.
  */
 
 import * as Y from '@y/y';
@@ -11,11 +11,7 @@ import type { SaveState } from './local.js';
 import { entries } from './shape.js';
 
 /** Use the exact database name chosen by the host. Never fall back to RAM. */
-export async function browserStore(
-	name: string,
-	onFailure?: () => void,
-	exclusive = false,
-) {
+export async function browserStore(name: string) {
 	const doc = new Y.Doc();
 	const open = indexedDB.open(name, 1);
 	open.onupgradeneeded = () => {
@@ -27,7 +23,7 @@ export async function browserStore(
 	let state: SaveState = { status: 'saved' };
 	const listeners = new Set<(state: SaveState) => void>();
 	function change(next: SaveState) {
-		if (state.status === 'failed' || state.status === next.status) return;
+		if (state.status === next.status) return;
 		state = next;
 		for (const listener of listeners) {
 			try {
@@ -54,7 +50,7 @@ export async function browserStore(
 			if (!rows.length) return;
 			for (const update of rows) Y.applyUpdateV2(doc, update);
 			// Refuse incomplete histories before replacing any saved bytes.
-			if (exclusive) entries(doc);
+			entries(doc);
 			const compacted = Y.encodeStateAsUpdateV2(doc);
 			updates.clear();
 			lastKey = await read(updates.add(compacted));
@@ -75,43 +71,42 @@ export async function browserStore(
 			db.transaction('updates', 'readwrite'),
 			async (tx) => {
 				const updates = tx.objectStore('updates');
-				if (exclusive) {
-					const latest = await read(updates.openKeyCursor(null, 'prev'));
-					if (latest?.key !== lastKey)
-						throw Error('Another writer changed this document.');
-					updates.clear();
-				}
+				const latest = await read(updates.openKeyCursor(null, 'prev'));
+				if (latest?.key !== lastKey)
+					throw Error('Another writer changed this document.');
+				updates.clear();
 				return read(updates.add(bytes));
 			},
 		);
 	}
 	let queued = false;
-	doc.on('updateV2', (update: Uint8Array) => {
-		if (state.status === 'failed' || closed || (exclusive && queued)) return;
-		// At most one outstanding snapshot and one scheduled capture. Edits up
-		// to the start of that capture share its promise. Host bindings without
-		// an exclusive lock still append each delta, strictly in order.
+	function schedule() {
+		if (closed || queued) return;
+		// At most one outstanding transaction and one queued snapshot.
 		queued = true;
 		const writing = pending
 			.then(async () => {
 				queued = false;
-				if (state.status === 'failed') return;
-				await write(exclusive ? Y.encodeStateAsUpdateV2(doc) : update);
+				if (closed || state.status === 'failed') return;
+				await write(Y.encodeStateAsUpdateV2(doc));
 			})
 			.then(
 				() => {
-					if (pending === writing) change({ status: 'saved' });
+					if (!closed && pending === writing && state.status === 'saving')
+						change({ status: 'saved' });
 				},
 				() => {
 					change({
 						status: 'failed',
 						error: documentErrors.StorageFailed().error,
 					});
-					onFailure?.();
 				},
 			);
 		pending = writing;
 		change({ status: 'saving' });
+	}
+	doc.on('updateV2', () => {
+		if (state.status !== 'failed') schedule();
 	});
 	void navigator.storage?.persist?.().catch(() => {});
 
@@ -129,6 +124,14 @@ export async function browserStore(
 			return () => {
 				listeners.delete(listener);
 			};
+		},
+		retrySave() {
+			if (!closed && state.status === 'failed') {
+				// A queued capture after a failed transaction is still waiting
+				// on that transaction. Reuse it for the explicit retry.
+				if (queued) change({ status: 'saving' });
+				else schedule();
+			}
 		},
 		async committed() {
 			await pending;
