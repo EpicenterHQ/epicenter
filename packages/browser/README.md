@@ -23,8 +23,8 @@ collaborative plain-text body. Browser and Bun share the same API.
 import { local, materialize } from '@epicenter/browser'
 import { unwrap } from 'wellcrafted/result'
 
-const ref = local.document('floor-plan')
-await using board = unwrap(await ref.open())
+const floorPlan = local.document('floor-plan')
+await using board = unwrap(await floorPlan.open())
 const shapes = board.collection('shapes')
 const id = crypto.randomUUID()
 unwrap(shapes.set(id, { x: 10, y: 12, width: 40, height: 20, fill: 'red' }))
@@ -61,6 +61,33 @@ body for ordinary field names. See the export rules below for JSON fallbacks.
 in place. No data is copied between stores. Use `MarkdownHandle` and
 `MarkdownReference` for the old API. Current `DocumentHandle` and
 `DocumentReference` replace `YjsHandle` and `YjsReference`.
+
+### Plain text editors
+
+Name a document for its role. Use the session for edits and the named
+document for sync, even after a session closes.
+
+```ts
+const notebook = local.document('notebook')
+await using session = unwrap(await notebook.open())
+const notes = session.collection('notes')
+if (!notes.get('draft')) unwrap(notes.set('draft', { title: 'Draft' }))
+const body = notes.text('draft')
+const before = body.read()
+unwrap(body.replace(before, [{ from: 0, to: 0, insert: 'Hello ' }]))
+```
+
+Use `replace(before, after)` for one contiguous edit. For multiple cursors,
+pass an array of ordered, non-overlapping ranges in the original string.
+Offsets count UTF-16 code units and `to` is exclusive. An empty insert
+deletes a range. All changes form one transaction. A stale base or invalid
+range rejects the entire batch. Keep the user's draft on failure.
+
+The [CodeMirror 6 example](checks/codemirror.ts) submits individual ranges,
+marks incoming changes as remote, and detaches when the session closes.
+It compares full strings for incoming updates and assumes LF line endings.
+CodeMirror is a test dependency only. See the [notebook](checks/notebook.ts)
+for a local two-replica example.
 
 ## Handling results
 

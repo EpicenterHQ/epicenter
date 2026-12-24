@@ -10,7 +10,7 @@ import {
 	type StorageError,
 } from './errors.js';
 import type { NativeDocument, SaveState } from './local.js';
-import { plainText, replaceText } from './text.js';
+import { plainText, prepareRanges, replaceText } from './text.js';
 
 export type Store = {
 	doc: Y.Doc;
@@ -301,16 +301,22 @@ export function yjsHandle(
 					};
 				}, 'Expected plain text and a valid insertion position.');
 			},
-			replace(expected: string, next: string) {
+			replace(
+				expected: string,
+				next: string | readonly { from: number; to: number; insert: string }[],
+			) {
 				return edit(() => {
-					if (
-						typeof next !== 'string' ||
-						/\p{Cs}/u.test(next) ||
-						read() !== expected
-					)
-						throw Error();
-					const node = current();
-					return () => replaceText(node, expected, next);
+					if (typeof expected !== 'string') throw Error();
+					if (typeof next === 'string') {
+						if (/\p{Cs}/u.test(next) || read() !== expected) throw Error();
+						const node = current();
+						return () => replaceText(node, expected, next);
+					}
+					if (!Array.isArray(next)) throw Error();
+					// Reading caller-owned ranges can run getters. Check the base last.
+					const apply = prepareRanges(current(), expected, next);
+					if (read() !== expected) throw Error();
+					return apply;
 				}, 'Expected plain text matching the current view. Read it again before editing.');
 			},
 		};

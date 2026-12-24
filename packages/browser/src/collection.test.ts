@@ -79,3 +79,29 @@ test('closing one editor cancels its listeners and revokes collection writes', a
 	unwrap(await closing);
 	expect(b.collection('shapes').get('a')?.fields.x).toBe(2);
 });
+
+test('one transaction accepts disjoint ranges or rejects the entire stale or invalid batch', async () => {
+	await using notebook = unwrap(await local.document('ranges').open());
+	const notes = notebook.collection('notes');
+	unwrap(notes.set('one', {}));
+	const body = notes.text('one');
+	const base = 'a🚪z';
+	unwrap(body.insert(0, base));
+	let updates = 0;
+	notebook.subscribe(() => updates++);
+	const first = { from: 0, to: 1, insert: 'A' };
+	for (const last of [
+		{ from: 0, to: 2, insert: '' },
+		{ from: 1, to: 2, insert: 'X' },
+		{ from: 3, to: 5, insert: 'Z' },
+		{ from: 3, to: 4, insert: '\ud800' },
+		{ from: 4, to: 3, insert: 'x' },
+	])
+		expect(body.replace(base, [first, last]).error?.name).toBe('InvalidUpdate');
+	expect(updates).toBe(0);
+	expect(body.read()).toBe(base);
+	unwrap(body.replace(base, [first, { from: 3, to: 4, insert: 'Z' }]));
+	expect(body.replace(base, [first]).error?.name).toBe('InvalidUpdate');
+	expect(updates).toBe(1);
+	expect(body.read()).toBe('A🚪Z');
+});

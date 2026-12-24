@@ -177,8 +177,8 @@ export async function exchangeOnce() {
 }
 
 export async function drawing(update: Uint8Array) {
-	const ref = local.document('board');
-	await using board = unwrap(await ref.open());
+	const drawing = local.document('board');
+	await using board = unwrap(await drawing.open());
 	unwrap(board.apply(update));
 	board.doc.transact(() => board.doc.get('meta').setAttr('revision', 1));
 	// @ts-expect-error Persistence owns the document identity.
@@ -190,6 +190,7 @@ export async function drawing(update: Uint8Array) {
 	unwrap(shapes.set('box', { x: 0, y: 0 }));
 	unwrap(shapes.update('box', { x: 5 }));
 	unwrap(shapes.text('box').insert(0, 'Exit'));
+	unwrap(shapes.text('box').replace('Exit', [{ from: 0, to: 1, insert: 'e' }]));
 	board.signal.throwIfAborted();
 	// @ts-expect-error A row needs named fields.
 	shapes.set('box', 42);
@@ -198,7 +199,7 @@ export async function drawing(update: Uint8Array) {
 	shapes.set('time', new Date());
 	unwrap(shapes.delete('circle'));
 	unwrap(await board.whenSaved());
-	unwrap(await sync(ref, checked(await connect())));
+	unwrap(await sync(drawing, checked(await connect())));
 	// @ts-expect-error The application decides how to interpret the state.
 	board.entries();
 	return board.state();
