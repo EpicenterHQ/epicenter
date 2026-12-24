@@ -132,7 +132,7 @@ pub struct EpicenterMetadata {
 pub enum AuthFlowState {
     Idle,
     Pending {
-        capability: Capability,
+        capability: Option<Capability>,
         user_code: String,
         verification_uri: String,
         expires_at_ms: i64,
@@ -402,6 +402,49 @@ fn install_credential(
 }
 
 /// Merge a newly approved token into existing metadata, enforcing the single-account invariant.
+// Each write encloses the next, so a later failure restores all earlier keys.
+fn install_all(
+    permissions: &[Capability],
+    grants: &[TokenReply],
+    previous: &[Option<String>],
+    write: &impl Fn(&str, Option<&str>) -> Result<(), String>,
+    publish: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    let Some(first) = permissions.first() else { return publish() };
+    install_credential(previous[0].as_deref(), &grants[0].access_token,
+        |value| write(first.keychain_key(), value),
+        || install_all(&permissions[1..], &grants[1..], &previous[1..], write, publish))
+}
+
+// Validate every grant before touching either key. A partial approval is valid.
+fn merge_connection(
+    mut metadata: Option<EpicenterMetadata>,
+    requested: Option<Capability>,
+    grants: &[TokenReply],
+    label: &str,
+) -> Result<(EpicenterMetadata, bool, Vec<Capability>), String> {
+    let mut permissions = Vec::new();
+    let mut stale = false;
+    let invalid = "Unexpected Epicenter permissions. Reconnect to review access.";
+    for (index, grant) in grants.iter().enumerate() {
+        let cap = [Capability::Intelligence, Capability::Data].into_iter()
+            .find(|cap| cap.matches_returned_capability(&grant.capability)).ok_or(invalid)?;
+        if requested.is_some_and(|c| c != cap) || permissions.contains(&cap)
+            || grant.access_token.is_empty() || grant.account_id.is_empty()
+            || grants[..index].iter().any(|other| other.grant_id == grant.grant_id
+                || other.access_token == grant.access_token || other.account_id != grant.account_id)
+        {
+            return Err(invalid.into());
+        }
+        let (next, replaced) = merge_approved_metadata(metadata, cap, grant, label)?;
+        metadata = Some(next);
+        stale |= replaced;
+        permissions.push(cap);
+    }
+    if permissions.is_empty() { return Err(invalid.into()); }
+    Ok((metadata.ok_or(invalid)?, stale, permissions))
+}
+
 /// Returns `Ok((merged, replaced_stale_account))` or `Err(reason)` if another active capability
 /// is already connected to a different account.
 fn merge_approved_metadata(
@@ -612,16 +655,26 @@ struct DeviceStartReply {
     interval: Option<u64>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Deserialize)]
+struct ConnectionReply {
+    account_id: String,
+    app: String,
+    label: Option<String>,
+    grants: Vec<TokenReply>,
+}
+
+#[derive(Clone, Deserialize)]
 struct TokenReply {
     #[serde(default)]
     token_type: String,
-    #[serde(default)]
+    #[serde(skip)]
     app: String,
     access_token: String,
     grant_id: String,
+    #[serde(skip)]
     account_id: String,
     capability: String,
+    #[serde(skip)]
     label: Option<String>,
     intelligence: Option<TokenIntelligence>,
 }
@@ -658,13 +711,13 @@ async fn post_json(
 
 async fn start_device_flow(
     origin: &str,
-    capability: Capability,
+    capability: Option<Capability>,
     label: &str,
 ) -> Result<DeviceStartReply, String> {
     let endpoint = format!("{origin}/oauth/device_authorization");
     let payload = serde_json::json!({
         "client_id": CLIENT_ID,
-        "scope": capability.scope(),
+        "scope": capability.map(Capability::scope).unwrap_or("intelligence data:preferences"),
         "label": label,
     });
     let (status, body) = post_json(&endpoint, Some(&payload), None, AUTH_TIMEOUT).await?;
@@ -692,7 +745,7 @@ enum PollOutcome {
     SlowDown,
     Denied(String),
     Expired(String),
-    Approved(TokenReply),
+    Approved(Vec<TokenReply>),
 }
 
 async fn poll_device_once(origin: &str, device_code: &str) -> Result<PollOutcome, String> {
@@ -704,12 +757,17 @@ async fn poll_device_once(origin: &str, device_code: &str) -> Result<PollOutcome
     });
     let (status, body) = post_json(&endpoint, Some(&payload), None, AUTH_TIMEOUT).await?;
     if (200..=299).contains(&status) {
-        let reply: TokenReply = serde_json::from_slice(&body)
+        let mut reply: ConnectionReply = serde_json::from_slice(&body)
             .map_err(|_| "Unexpected token reply from Epicenter.".to_string())?;
-        if reply.access_token.is_empty() || reply.account_id.is_empty() {
+        if reply.grants.is_empty() {
             return Err("Epicenter returned an incomplete grant.".to_string());
         }
-        return Ok(PollOutcome::Approved(reply));
+        for grant in &mut reply.grants {
+            grant.account_id = reply.account_id.clone();
+            grant.app = reply.app.clone();
+            grant.label = reply.label.clone();
+        }
+        return Ok(PollOutcome::Approved(reply.grants));
     }
     let err = serde_json::from_slice::<OAuthErrorReply>(&body).ok();
     match err.as_ref().map(|e| e.error.as_str()) {
@@ -770,14 +828,14 @@ pub async fn epicenter_status<R: Runtime>(
     Ok(EpicenterStatus { metadata, flow })
 }
 
-/// Start device-code authorization for an Epicenter capability (`intelligence` or `data`),
+/// Start device-code authorization for one permission, or both when connecting the account,
 /// open `https://auth.epicenter.so/device` (never prefilled), and poll in the background.
 #[tauri::command]
 #[specta::specta]
 pub async fn epicenter_connect<R: Runtime>(
     app: AppHandle<R>,
     auth: State<'_, EpicenterAuth>,
-    capability: Capability,
+    capability: Option<Capability>,
 ) -> Result<AuthFlowState, String> {
     let controller = auth.inner().clone();
     // Reserve generation before the network call so a newer connect/disconnect
@@ -794,7 +852,7 @@ pub async fn epicenter_connect<R: Runtime>(
             if controller.finish_if_current(
                 generation,
                 AuthFlowState::Failed {
-                    capability: Some(capability),
+                    capability,
                     message: message.clone(),
                 },
             ) {
@@ -834,7 +892,7 @@ pub async fn epicenter_connect<R: Runtime>(
                 if controller.finish_if_current(
                     generation,
                     AuthFlowState::Failed {
-                        capability: Some(capability),
+                        capability,
                         message: "The sign-in code expired. Try connecting again.".to_string(),
                     },
                 ) {
@@ -859,7 +917,7 @@ pub async fn epicenter_connect<R: Runtime>(
                     if controller.finish_if_current(
                         generation,
                         AuthFlowState::Failed {
-                            capability: Some(capability),
+                            capability,
                             message,
                         },
                     ) {
@@ -871,7 +929,7 @@ pub async fn epicenter_connect<R: Runtime>(
                     if controller.finish_if_current(
                         generation,
                         AuthFlowState::Failed {
-                            capability: Some(capability),
+                            capability,
                             message,
                         },
                     ) {
@@ -879,127 +937,71 @@ pub async fn epicenter_connect<R: Runtime>(
                     }
                     return;
                 }
-                Ok(PollOutcome::Approved(token_reply)) => {
-                    if !capability.matches_returned_capability(&token_reply.capability) {
-                        let _ = revoke_remote(&origin, &token_reply.access_token).await;
-                        if controller.finish_if_current(
-                            generation,
-                            AuthFlowState::Failed {
-                                capability: Some(capability),
-                                message: "Epicenter returned an unexpected capability.".to_string(),
-                            },
-                        ) {
-                            let _ = app_handle.emit(EPICENTER_AUTH_CHANGED, ());
-                        }
-                        return;
-                    }
-
-                    // Acquire the single I/O lock before checking generation and mutating Keychain
-                    // or metadata so a concurrent disconnect can never race this commit.
-                    let commit_result = {
+                Ok(PollOutcome::Approved(replies)) => {
+                    let app_io = app_handle.clone();
+                    let grants = replies.clone();
+                    let fallback = label.clone();
+                    let result = {
                         let _guard = controller.io_lock().lock().await;
                         if !controller.is_current(generation) {
                             Err(CommitOutcome::Superseded)
                         } else {
-                            let data = match files::data_dir(&app_handle) {
-                                Ok(d) => d,
-                                Err(err) => {
-                                    drop(_guard);
-                                    let _ = revoke_remote(&origin, &token_reply.access_token).await;
-                                    if controller.finish_if_current(
-                                        generation,
-                                        AuthFlowState::Failed {
-                                            capability: Some(capability),
-                                            message: err,
-                                        },
-                                    ) {
-                                        let _ = app_handle.emit(EPICENTER_AUTH_CHANGED, ());
+                            let written = files::blocking(move || {
+                                let data = files::data_dir(&app_io)?;
+                                let (metadata, stale, permissions) = merge_connection(
+                                    load_metadata(&data)?, capability, &grants, &fallback,
+                                )?;
+                                let previous = permissions.iter()
+                                    .map(|c| keys::read_named(&app_io, c.keychain_key()))
+                                    .collect::<Result<Vec<_>, _>>()?;
+                                install_all(&permissions, &grants, &previous, &|key, value| match value {
+                                    Some(token) => keys::write_named(&app_io, key, token),
+                                    None => keys::delete_named(&app_io, key),
+                                }, || save_metadata(&data, Some(&metadata)))?;
+                                if stale {
+                                    for other in [Capability::Intelligence, Capability::Data] {
+                                        if !permissions.contains(&other) {
+                                            let _ = keys::delete_named(&app_io, other.keychain_key());
+                                        }
                                     }
-                                    return;
-                                }
-                            };
-                            let app_io = app_handle.clone();
-                            let secret = token_reply.access_token.clone();
-                            let label_clone = label.clone();
-                            let reply_for_merge = token_reply.clone();
-                            let written = files::blocking(move || -> Result<(bool, Option<String>), String> {
-                                let existing = load_metadata(&data)?;
-                                let (merged, replaced_stale) = merge_approved_metadata(
-                                    existing,
-                                    capability,
-                                    &reply_for_merge,
-                                    &label_clone,
-                                )?;
-                                // Capture any previous token for this capability so we revoke
-                                // the superseded grant remotely instead of piling up dead grants.
-                                let key = capability.keychain_key();
-                                let previous_token = keys::read_named(&app_io, key)?;
-                                install_credential(
-                                    previous_token.as_deref(),
-                                    &secret,
-                                    |value| match value {
-                                        Some(token) => keys::write_named(&app_io, key, token),
-                                        None => keys::delete_named(&app_io, key),
-                                    },
-                                    || save_metadata(&data, Some(&merged)),
-                                )?;
-                                if replaced_stale {
-                                    let other = match capability {
-                                        Capability::Intelligence => Capability::Data,
-                                        Capability::Data => Capability::Intelligence,
-                                    };
-                                    let _ = keys::delete_named(&app_io, other.keychain_key());
                                     let _ = cloud_prefs::clear(&data);
                                 }
-                                Ok((replaced_stale, previous_token))
-                            })
-                            .await;
-                            // Connect, Cancel and Disconnect serialize with this commit.
+                                Ok((stale, permissions, previous))
+                            }).await;
                             match written {
-                                Ok((replaced_stale, previous_token)) => {
-                                    if replaced_stale || capability == Capability::Data {
-                                        controller.bump_prefs_generation();
-                                    }
-                                    if capability == Capability::Intelligence {
+                                Ok((stale, permissions, previous)) => {
+                                    let sync = permissions.contains(&Capability::Data);
+                                    if stale || sync { controller.bump_prefs_generation(); }
+                                    if permissions.contains(&Capability::Intelligence) {
                                         controller.clear_intelligence_rate_limit();
                                     }
-                                    Ok((replaced_stale, previous_token))
+                                    Ok((stale, sync, previous))
                                 }
                                 Err(msg) => Err(CommitOutcome::Failed(msg)),
                             }
                         }
                     };
-
-                    match commit_result {
-                        Ok((replaced_stale, previous_token)) => {
-                            if replaced_stale {
-                                let _ = app_handle.emit(cloud_prefs::CLOUD_PREFS_CHANGED, ());
-                            }
+                    match result {
+                        Ok((stale, sync, previous)) => {
+                            if stale { let _ = app_handle.emit(cloud_prefs::CLOUD_PREFS_CHANGED, ()); }
                             if controller.finish_if_current(generation, AuthFlowState::Idle) {
                                 let _ = app_handle.emit(EPICENTER_AUTH_CHANGED, ());
                             }
-                            if let Some(old) = previous_token {
-                                if old != token_reply.access_token {
+                            for old in previous.into_iter().flatten() {
+                                if !replies.iter().any(|r| r.access_token == old) {
                                     let _ = revoke_remote(&origin, &old).await;
                                 }
                             }
-                            if capability == Capability::Data {
-                                cloud_prefs::refresh_best_effort(app_handle.clone());
+                            if sync { cloud_prefs::refresh_best_effort(app_handle.clone()); }
+                        }
+                        Err(outcome) => {
+                            for reply in replies {
+                                let _ = revoke_remote(&origin, &reply.access_token).await;
                             }
-                        }
-                        Err(CommitOutcome::Superseded) => {
-                            let _ = revoke_remote(&origin, &token_reply.access_token).await;
-                        }
-                        Err(CommitOutcome::Failed(message)) => {
-                            let _ = revoke_remote(&origin, &token_reply.access_token).await;
-                            if controller.finish_if_current(
-                                generation,
-                                AuthFlowState::Failed {
-                                    capability: Some(capability),
-                                    message,
-                                },
-                            ) {
-                                let _ = app_handle.emit(EPICENTER_AUTH_CHANGED, ());
+                            if let CommitOutcome::Failed(message) = outcome {
+                                if controller.finish_if_current(generation, AuthFlowState::Failed { capability, message }) {
+                                    let _ = app_handle.emit(EPICENTER_AUTH_CHANGED, ());
+                                }
                             }
                         }
                     }
@@ -1176,17 +1178,53 @@ mod tests {
         assert!(origin.starts_with("http://localhost:"));
         let root = std::path::PathBuf::from(std::env::var_os("WHISPERING_FIXTURE").unwrap());
         let cap = Capability::Intelligence;
-        let start = start_device_flow(&origin, cap, "Local test").await.unwrap();
+        let start = start_device_flow(&origin, None, "Local test").await.unwrap();
         std::fs::write(root.join("code"), start.user_code).unwrap();
         tokio::time::sleep(Duration::from_secs(start.interval.unwrap_or(5))).await;
         let PollOutcome::Approved(reply) = poll_device_once(&origin, &start.device_code).await.unwrap()
             else { panic!("device approval failed") };
-        let (meta, _) = merge_approved_metadata(None, cap, &reply, "Local test").unwrap();
-        assert!(meta.data.is_none());
-        install_credential(None, &reply.access_token,
-            |value| std::fs::write(root.join("fake-key"), value.unwrap()).map_err(|e| e.to_string()),
-            || save_metadata(&root, Some(&meta))).unwrap();
-        assert!(!std::fs::read_to_string(root.join(METADATA_FILE)).unwrap().contains(&reply.access_token));
+        let (meta, _, caps) = merge_connection(None, None, &reply, "Local test").unwrap();
+        assert!(meta.data.is_some() && meta.intelligence.is_some());
+        install_all(&caps, &reply, &[None, None], &|key, value| {
+            let file = if key == cap.keychain_key() { "fake-key" } else { "fake-sync" };
+            std::fs::write(root.join(file), value.unwrap()).map_err(|e| e.to_string())
+        }, || save_metadata(&root, Some(&meta))).unwrap();
+        for item in reply {
+            assert!(!std::fs::read_to_string(root.join(METADATA_FILE)).unwrap().contains(&item.access_token));
+        }
+    }
+
+    #[test]
+    fn validate_the_whole_selection_before_saving_any_secret() {
+        let ai = reply_for("alice", &format!("intelligence:{}", "a".repeat(64)), "ai");
+        let mut sync = reply_for("alice", "records:preferences", "sync");
+        sync.access_token = "different".into();
+        let check = |items: &[TokenReply]| merge_connection(None, None, items, "Mac");
+        assert!(check(&[]).is_err());
+        assert!(check(&[sync.clone(), sync.clone()]).is_err());
+        assert!(check(&[sync.clone(), ai.clone()]).is_ok());
+        assert!(check(std::slice::from_ref(&sync)).is_ok());
+        assert!(merge_connection(None, Some(Capability::Data), std::slice::from_ref(&ai), "Mac").is_err());
+        sync.account_id = "bob".into();
+        assert!(check(&[ai, sync]).is_err());
+    }
+
+    #[test]
+    fn failed_second_key_or_metadata_restores_both_keys() {
+        let caps = [Capability::Intelligence, Capability::Data];
+        let replies = [reply_for("alice", "intelligence", "ai"), reply_for("alice", "records:preferences", "sync")];
+        let before = [Some("old".to_string()), None];
+        for locked in [true, false] {
+            let keys = Mutex::new(before.clone());
+            let result = install_all(&caps, &replies, &before, &|key, value| {
+                let index = usize::from(key == Capability::Data.keychain_key());
+                if locked && index == 1 { return Err("locked".into()); }
+                keys.lock().unwrap()[index] = value.map(String::from);
+                Ok(())
+            }, || Err("disk full".into()));
+            assert!(result.is_err());
+            assert_eq!(*keys.lock().unwrap(), before);
+        }
     }
 
     #[test]
@@ -1350,12 +1388,15 @@ mod tests {
                 (
                     "200 OK",
                     serde_json::json!({
+                        "app": "app:whispering",
+                        "account_id": "0123456789abcdef0123456789abcdef",
+                        "label": "Test Mac",
+                        "grants": [{
                         "access_token": "ep_test_token_12345678901234567890",
                         "token_type": "Bearer",
                         "grant_id": "gr_1",
-                        "account_id": "0123456789abcdef0123456789abcdef",
-                        "capability": "data:preferences",
-                        "label": "Test Mac"
+                        "capability": "records:preferences"
+                        }]
                     })
                     .to_string(),
                 ),
@@ -1403,18 +1444,18 @@ mod tests {
             seen
         });
 
-        let started_ai = start_device_flow(&origin, Capability::Intelligence, "Test Mac")
+        let started_ai = start_device_flow(&origin, Some(Capability::Intelligence), "Test Mac")
             .await
             .unwrap();
         assert_eq!(started_ai.user_code, "ABCD-EFGH");
 
-        let started_data = start_device_flow(&origin, Capability::Data, "Test Mac")
+        let started_data = start_device_flow(&origin, Some(Capability::Data), "Test Mac")
             .await
             .unwrap();
         assert_eq!(started_data.user_code, "DATA-CODE");
 
         // Mismatched verification_uri MUST be rejected
-        assert!(start_device_flow(&origin, Capability::Data, "Test Mac")
+        assert!(start_device_flow(&origin, Some(Capability::Data), "Test Mac")
             .await
             .is_err());
 
@@ -1431,7 +1472,8 @@ mod tests {
         else {
             panic!("expected approved token");
         };
-        assert_eq!(token.capability, "data:preferences");
+        let token = &token[0];
+        assert_eq!(token.capability, "records:preferences");
         assert!(revoke_remote(&origin, &token.access_token).await);
 
         let requests = server.await.unwrap();

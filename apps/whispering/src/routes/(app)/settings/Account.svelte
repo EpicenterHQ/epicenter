@@ -35,6 +35,9 @@
 		},
 	] as const);
 
+	const firstConnection = $derived(
+		intelligence?.state !== 'active' && dataGrant?.state !== 'active',
+	);
 	let busy = $state(false);
 
 	async function cancelEpicenter() {
@@ -76,54 +79,68 @@
 <SettingsSection
 	description={metadata
 		? `Connected as ${metadata.label} (${metadata.accountId.slice(0, 8)}). Manage each permission separately.`
-		: 'Optional. Approve either permission in your browser. Credentials stay in the OS Keychain.'}
+		: 'Optional. Credentials stay in the OS Keychain.'}
 >
-	{#each permissions as { capability, label, grant, description } (capability)}
-		{#if flow?.state === 'pending' && flow.capability === capability}
-			<div class="flex flex-col gap-2 px-4 py-3">
-				<p class="text-muted-foreground text-sm">
-					Approve <strong>{label}</strong> at
-					<span class="text-foreground font-mono break-all"
-						>{flow.verificationUri}</span
-					> with this code.
-				</p>
-				<p class="font-mono text-2xl font-semibold tracking-widest select-all">
-					{flow.userCode}
-				</p>
-				<div>
-					<Button variant="outline" onclick={cancelEpicenter}>Cancel</Button>
-				</div>
+	{#if flow?.state === 'pending'}
+		<div class="flex flex-col gap-2 px-4 py-3">
+			<p class="text-muted-foreground text-sm">
+				Approve <strong
+					>{permissions.find((p) => p.capability === flow.capability)?.label ??
+						'Epicenter access'}</strong
+				>
+				at
+				<span class="text-foreground font-mono break-all"
+					>{flow.verificationUri}</span
+				> with this code.
+			</p>
+			<p class="font-mono text-2xl font-semibold tracking-widest select-all">
+				{flow.userCode}
+			</p>
+			<div>
+				<Button variant="outline" onclick={cancelEpicenter}>Cancel</Button>
 			</div>
-		{:else}
-			{@const pending = busy || flow?.state === 'pending'}
-			<SettingsRow
-				{label}
-				description={flow?.state === 'failed' && flow.capability === capability
-					? flow.message
-					: grant?.state === 'offerChanged'
-						? 'The offer changed. Reconnect to review it.'
-						: grant?.state === 'revoked'
-							? 'Permission revoked. Reconnect to use it again.'
-							: grant
-								? `Connected · ${description}`
-								: description}
-			>
-				<div class="flex gap-2">
-					{#if grant?.state !== 'active'}
-						<Connect {capability} disabled={pending} />
-					{/if}
-					{#if grant}
-						<Button
-							variant="outline"
-							disabled={pending}
-							onclick={() => disconnectEpicenter(capability)}
-						>
-							{grant.state === 'active' ? 'Disconnect' : 'Remove'}
-						</Button>
-					{/if}
-				</div>
-			</SettingsRow>
-		{/if}
+		</div>
+	{:else if firstConnection}
+		<SettingsRow
+			label="Epicenter"
+			description={flow?.state === 'failed'
+				? flow.message
+				: 'Choose Intelligence, shared preferences, or both with one code.'}
+		>
+			<Connect capability={null} disabled={busy} />
+		</SettingsRow>
+	{/if}
+	{#each permissions as { capability, label, grant, description } (capability)}
+		{@const pending = busy || flow?.state === 'pending'}
+		<SettingsRow
+			{label}
+			description={!firstConnection &&
+			flow?.state === 'failed' &&
+			flow.capability === capability
+				? flow.message
+				: grant?.state === 'offerChanged'
+					? 'The offer changed. Reconnect to review it.'
+					: grant?.state === 'revoked'
+						? 'Permission revoked. Reconnect to use it again.'
+						: grant
+							? `Connected · ${description}`
+							: description}
+		>
+			<div class="flex gap-2">
+				{#if !firstConnection && grant?.state !== 'active'}
+					<Connect {capability} disabled={pending} />
+				{/if}
+				{#if grant}
+					<Button
+						variant="outline"
+						disabled={pending}
+						onclick={() => disconnectEpicenter(capability)}
+					>
+						{grant.state === 'active' ? 'Disconnect' : 'Remove'}
+					</Button>
+				{/if}
+			</div>
+		</SettingsRow>
 	{/each}
 
 	{#if intelligence && dataGrant}

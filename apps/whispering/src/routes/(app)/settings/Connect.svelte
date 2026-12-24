@@ -14,13 +14,15 @@
 		inline = false,
 		disabled = false,
 	}: {
-		capability: Capability;
+		capability: Capability | null;
 		inline?: boolean;
 		disabled?: boolean;
 	} = $props();
 	const status = createQuery(() => query(app.epicenter.status));
 	const busy = useIsMutating({ mutationKey: ['epicenter'] });
-	const grant = $derived(status.data?.metadata?.[capability]);
+	const grant = $derived(
+		capability ? status.data?.metadata?.[capability] : null,
+	);
 	const pending = $derived(status.data?.flow?.state === 'pending');
 
 	async function connect() {
@@ -39,7 +41,11 @@
 	<Button variant="link" href={sectionHref('account')}>View approval</Button>
 {:else if grant?.state !== 'active'}
 	<Button disabled={disabled || pending || busy.current > 0} onclick={connect}>
-		{grant ? 'Reconnect' : 'Connect'}{inline
+		{!capability
+			? 'Connect Epicenter'
+			: grant
+				? 'Reconnect'
+				: 'Connect'}{inline && capability
 			? capability === 'data'
 				? ' shared preferences'
 				: ' Intelligence'

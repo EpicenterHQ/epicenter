@@ -235,10 +235,14 @@ test('one saved grant per issuer, account and origin, with explicit logout befor
 					});
 				case '/oauth/token':
 					return Response.json({
-						access_token: 'grant' + ++number,
-						capability: 'data:read',
-						token_type: 'Bearer',
-						expires_in: 3600,
+						grants: [
+							{
+								access_token: 'grant' + ++number,
+								capability: 'data:read',
+								token_type: 'Bearer',
+								expires_in: 3600,
+							},
+						],
 					});
 				case '/oauth/revoke':
 					revoked.push(((await request.json()) as { token: string }).token);

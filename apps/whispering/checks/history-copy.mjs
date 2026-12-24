@@ -391,10 +391,29 @@ try {
 		await page.evaluate(() => !window.calls.includes('epicenter_connect')),
 	);
 	for (const [name, capability] of [
-		['Connect Intelligence', 'intelligence'],
+		['Connect Epicenter', null],
 		['Connect shared preferences', 'data'],
+		['Connect Intelligence', 'intelligence'],
 	]) {
-		await page.getByRole('button', { name, exact: true }).click();
+		if (capability === 'data') await choose('cleanup-provider', 'Off');
+		if (capability === 'intelligence') {
+			await choose('preferences-source', 'None');
+			await choose('cleanup-provider', 'Epicenter Intelligence');
+		}
+		if (!capability) {
+			assert.equal(
+				await page
+					.getByRole('button', {
+						name: /^Connect (Intelligence|shared preferences)$/,
+					})
+					.count(),
+				0,
+			);
+		}
+		await page
+			.locator('#dictation')
+			.getByRole('button', { name, exact: true })
+			.click();
 		await page.waitForURL('**/settings#account');
 		await page.getByText('LOCALTEST', { exact: true }).waitFor();
 		assert.equal(await page.evaluate(() => window.flow.capability), capability);

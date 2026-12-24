@@ -27,6 +27,9 @@
 	);
 	const data = $derived(status.data?.metadata?.data?.state === 'active');
 
+	const needsCleanup = $derived(cleanup === 'epicenter' && !intelligence);
+	const needsSync = $derived(source === 'epicenter' && !data);
+
 	async function choose(change: Partial<Settings>) {
 		const { error } = await runMutation(
 			queryClient,
@@ -91,7 +94,7 @@
 			}
 		/>
 	</SettingsRow>
-	{#if cleanup === 'epicenter' && !intelligence}
+	{#if needsCleanup && !needsSync}
 		<div class="px-4 py-3"><Connect capability="intelligence" inline /></div>
 	{/if}
 	<SettingsRow label="Shared preferences" for="preferences-source">
@@ -129,8 +132,10 @@
 			}
 		/>
 	</SettingsRow>
-	{#if source === 'epicenter' && !data}
-		<div class="px-4 py-3"><Connect capability="data" inline /></div>
+	{#if needsSync}
+		<div class="px-4 py-3">
+			<Connect capability={needsCleanup ? null : 'data'} inline />
+		</div>
 	{/if}
 </SettingsSection>
 

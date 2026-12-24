@@ -192,7 +192,10 @@ try {
 	await disconnect.click();
 	await page.waitForFunction(() => window.disconnected === 'data');
 	await page.reload();
-	await page.getByText('Reconnect', { exact: true }).waitFor();
+	await page.getByRole('button', { name: 'Connect Epicenter' }).click();
+	await page.getByText('APPROVE', { exact: true }).waitFor();
+	assert.equal(await page.evaluate(() => window.flow.capability), null);
+	await page.getByRole('button', { name: 'Cancel', exact: true }).click();
 	assert.equal(await shared.count(), 0);
 	await page.evaluate(() => {
 		delete localStorage.revoked;
