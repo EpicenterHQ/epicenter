@@ -257,7 +257,7 @@ async function publishBatch(sha: string, batch: Candidate[]) {
 	}
 }
 
-async function release() {
+export async function release() {
 	const [mode, home, ...extra] = process.argv.slice(2);
 	if (mode === '--help') {
 		console.log(`For one package, run from its directory. From the root this releases Core, Browser and Bun together.
