@@ -3,7 +3,6 @@
 	import MinusIcon from '@lucide/svelte/icons/minus';
 	import { Checkbox as CheckboxPrimitive } from 'bits-ui';
 
-	import { fieldAttributes, getField } from './field-context.js';
 	import { cn } from './utils.js';
 
 	let {
@@ -16,8 +15,6 @@
 	}: Omit<CheckboxPrimitive.RootProps, 'child' | 'children'> & {
 		variant?: 'completion';
 	} = $props();
-
-	const field = getField();
 </script>
 
 <CheckboxPrimitive.Root
@@ -31,7 +28,6 @@
 	bind:checked
 	bind:indeterminate
 	{...restProps}
-	{...fieldAttributes(field, restProps)}
 >
 	{#snippet children({ checked, indeterminate })}
 		<div

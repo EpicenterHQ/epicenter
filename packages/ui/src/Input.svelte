@@ -4,7 +4,6 @@
 		HTMLInputTypeAttribute,
 	} from 'svelte/elements';
 
-	import { fieldAttributes, getField } from './field-context.js';
 	import { ariaKeyShortcut, isVisibleControl } from './keyboard.js';
 	import { useKeyboard } from './keyboard.svelte.js';
 	import { cn } from './utils.js';
@@ -50,8 +49,6 @@
 						: restProps['aria-label'] || (shortcut === 'i' ? 'Edit' : 'Search'),
 		},
 	);
-
-	const field = getField();
 	const attributes = $derived({
 		'data-slot': dataSlot,
 		'data-variant': variant,
@@ -63,7 +60,6 @@
 			restProps['aria-keyshortcuts'] ??
 			(shortcut ? ariaKeyShortcut(shortcut) : undefined),
 		...restProps,
-		...fieldAttributes(field, restProps),
 	});
 </script>
 

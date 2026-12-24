@@ -35,13 +35,19 @@
 	);
 </script>
 
-<div class="grid gap-5">
-	<Field label="Weekly digest" layout="inline">
-		<SimpleSelect options={schedules} bind:value={draft.schedule} />
-	</Field>
-	<Field label="Time zone" layout="inline">
+<Field.Group>
+	<Field.Field orientation="horizontal">
+		<Field.Label for="schedule">Weekly digest</Field.Label>
+		<SimpleSelect
+			id="schedule"
+			options={schedules}
+			bind:value={draft.schedule}
+		/>
+	</Field.Field>
+	<Field.Field orientation="horizontal">
+		<Field.Label for="zone">Time zone</Field.Label>
 		<Select.Root type="single" items={zones} bind:value={draft.zone}>
-			<Select.Trigger><Select.Value /></Select.Trigger>
+			<Select.Trigger id="zone"><Select.Value /></Select.Trigger>
 			<Select.Content>
 				{#each zones as zone (zone.value)}
 					<Select.Item value={zone.value} label={zone.label}>
@@ -50,25 +56,33 @@
 				{/each}
 			</Select.Content>
 		</Select.Root>
-	</Field>
-	<Field
-		label="Urgent messages"
-		layout="inline"
-		hint="Send these immediately, even outside the digest."
-	>
-		<Switch bind:checked={draft.urgent} />
-	</Field>
+	</Field.Field>
+	<Field.Field orientation="horizontal">
+		<Field.Content>
+			<Field.Label for="urgent">Urgent messages</Field.Label>
+			<Field.Description id="urgent-help">
+				Send these immediately, even outside the digest.
+			</Field.Description>
+		</Field.Content>
+		<Switch
+			id="urgent"
+			aria-describedby="urgent-help"
+			bind:checked={draft.urgent}
+		/>
+	</Field.Field>
 	<Disclosure summary="Digest contents">
-		<Field label="Include replies" layout="inline"
-			><Checkbox bind:checked={draft.replies} /></Field
-		>
-		<Field label="Format">
-			<RadioGroup.Root bind:value={draft.format}>
+		<Field.Field orientation="horizontal">
+			<Field.Label for="replies">Include replies</Field.Label>
+			<Checkbox id="replies" bind:checked={draft.replies} />
+		</Field.Field>
+		<Field.Set>
+			<Field.Legend variant="label" id="format-label">Format</Field.Legend>
+			<RadioGroup.Root aria-labelledby="format-label" bind:value={draft.format}>
 				{#each formats as format (format)}
 					<label><RadioGroup.Item value={format} /> {format}</label>
 				{/each}
 			</RadioGroup.Root>
-		</Field>
+		</Field.Set>
 	</Disclosure>
 	<div class="flex flex-wrap items-center justify-end gap-2 border-t pt-4">
 		<span class="type-meta me-auto" role="status">
@@ -85,4 +99,4 @@
 			>Save</Button
 		>
 	</div>
-</div>
+</Field.Group>

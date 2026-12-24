@@ -20,7 +20,7 @@
 		ComponentProps<typeof Select.Trigger>,
 		'children' | 'hasValue' | 'value'
 	> & {
-		/** What is being chosen, such as `Model`. Required outside Field unless an accessible name is supplied. */
+		/** What is being chosen, such as `Model`. Omit when a label already names the trigger. */
 		label?: string;
 		options: readonly { value: string; label: string; disabled?: boolean }[];
 		value?: string;

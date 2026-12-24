@@ -1,6 +1,7 @@
 <script lang="ts">
 	import {
 		Button,
+		Card,
 		IconButton,
 		Input,
 		route,
@@ -138,9 +139,14 @@
 		<p class="text-muted-foreground mt-2 mb-6 max-w-xl text-sm leading-relaxed">
 			{active.hint}
 		</p>
-		<div class="ui-card min-w-0 p-4 sm:p-7">
+		{#snippet example()}
 			{#key active.name + reset}<active.component />{/key}
-		</div>
+		{/snippet}
+		{#if active.name === 'Accounts'}
+			{@render example()}
+		{:else}
+			<Card.Root class="block p-4 sm:p-7">{@render example()}</Card.Root>
+		{/if}
 		<details class="mt-5 text-sm">
 			<summary class="cursor-pointer font-medium">Svelte</summary>
 			<div class="my-2 flex items-center justify-between gap-2">
