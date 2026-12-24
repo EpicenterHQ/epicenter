@@ -6,7 +6,7 @@ import { expectOk } from 'wellcrafted/testing';
 import { local, materialize, read } from './index';
 
 test('native edits share one document, while save and close belong to each handle', async () => {
-	const ref = local.yjs('native');
+	const ref = local.document('native');
 	const left = expectOk(await ref.open());
 	const right = expectOk(await ref.open());
 	const { doc } = left;
@@ -32,7 +32,7 @@ test('native edits share one document, while save and close belong to each handl
 });
 
 test('an index keeps its path when a root gains named children', async () => {
-	await using handle = expectOk(await local.yjs('workspace').open());
+	await using handle = expectOk(await local.document('workspace').open());
 	const root = handle.doc.get('settings');
 	root.setAttr('language', 'en');
 	root.setAttr('theme', 'dark');
@@ -53,7 +53,7 @@ test('an index keeps its path when a root gains named children', async () => {
 });
 
 test('nested note content and formatting export without mutating the document', async () => {
-	await using handle = expectOk(await local.yjs('notebook').open());
+	await using handle = expectOk(await local.document('notebook').open());
 	const note = new Y.Node('note');
 	handle.doc.get('notes').setAttr('shopping', note);
 	note.setAttr('pinned', true);

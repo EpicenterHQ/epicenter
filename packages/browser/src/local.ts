@@ -104,7 +104,7 @@ function loader(namespace: string, validate: (doc: Y.Doc) => void) {
 const pool = documentPool(loader(prefix, entries), (cause) => cause === busy);
 const raw = yjsPool(loader(rawPrefix, complete), (cause) => cause === busy);
 /** Inventory only. Even an unused, empty database can be present. */
-async function documents(format?: 'yjs') {
+async function documents(format: 'markdown' | 'yjs' = 'yjs') {
 	const namespace = format === 'yjs' ? rawPrefix : prefix;
 	if (!browser)
 		return Ok(
@@ -132,7 +132,10 @@ async function documents(format?: 'yjs') {
 }
 
 /** Erase one device copy including unsent edits. No data is sent to a peer. */
-async function removeDocument(name: string, format?: 'yjs') {
+async function removeDocument(
+	name: string,
+	format: 'markdown' | 'yjs' = 'yjs',
+) {
 	const key = (format === 'yjs' ? rawPrefix : prefix) + name;
 	if (!validName(name)) return documentErrors.InvalidDocumentName();
 
@@ -153,14 +156,14 @@ async function removeDocument(name: string, format?: 'yjs') {
 }
 
 export const local = {
-	document: pool.document,
-	yjs: raw.document,
+	document: raw.document,
+	markdown: pool.document,
 	documents,
 	removeDocument,
 };
-export type DocumentReference = ReturnType<typeof local.document>;
-export type DocumentHandle = UnwrapOk<
-	Awaited<ReturnType<DocumentReference['open']>>
+export type MarkdownReference = ReturnType<typeof local.markdown>;
+export type MarkdownHandle = UnwrapOk<
+	Awaited<ReturnType<MarkdownReference['open']>>
 >;
 
 export type SaveState =
@@ -171,8 +174,10 @@ export type SaveState =
 			error: StorageError;
 	  };
 
-export type YjsReference = ReturnType<typeof local.yjs>;
-export type YjsHandle = UnwrapOk<Awaited<ReturnType<YjsReference['open']>>>;
+export type DocumentReference = ReturnType<typeof local.document>;
+export type DocumentHandle = UnwrapOk<
+	Awaited<ReturnType<DocumentReference['open']>>
+>;
 
 // rc.31's declarations have unresolved names. Keep the default SDK usable
 // with strict TypeScript. Native bindings can narrow with instanceof Y.Doc.

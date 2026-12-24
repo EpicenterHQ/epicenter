@@ -9,15 +9,19 @@ import {
 	type StorageError,
 } from './errors.js';
 import { documentLimit } from './limits.js';
-import type { DocumentReference, YjsHandle, YjsReference } from './local.js';
+import type {
+	DocumentHandle,
+	DocumentReference,
+	MarkdownReference,
+} from './local.js';
 import { checkedBytes, covers, localDoc, localStore } from './replica.js';
 import { errors, type TransportError } from './transport.js';
 
 type Local = Pick<
-	YjsHandle,
+	DocumentHandle,
 	'name' | 'whenSaved' | 'storageFailed' | 'encodedSize'
 >;
-type Source = Local | DocumentReference | YjsReference;
+type Source = Local | MarkdownReference | DocumentReference;
 export type SyncError =
 	OpenError | StorageError | ExchangeError | TransportError;
 type PeerError = { name: string; message: string };
@@ -180,7 +184,7 @@ async function reconcile<E extends PeerError = never>(
 
 // Scoped SDK calls return save failures as Results, even during cleanup.
 async function withHandle(
-	reference: DocumentReference | YjsReference,
+	reference: MarkdownReference | DocumentReference,
 	run: (handle: Local) => Promise<Result<void, PeerError>>,
 ): Promise<Result<void, PeerError>> {
 	const { data: handle, error } = await reference.open();

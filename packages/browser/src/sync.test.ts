@@ -33,7 +33,7 @@ function replica() {
 const value = { fields: {}, body: 'First' };
 
 test('one call exchanges both ways without a stream and leaves no subscription', async () => {
-	const a = expectOk(await local.document('once').open());
+	const a = expectOk(await local.markdown('once').open());
 	const b = replica();
 	expectOk(await a.set('left', value));
 	expectOk(await b.values.set('right', value));
@@ -87,8 +87,8 @@ test('Studio uses incremental sync with Cloud batch checks on the same replica',
 });
 
 test('local to local sync sends deletions and does not keep following', async () => {
-	const a = expectOk(await local.document('one').open()),
-		b = expectOk(await local.document('two').open());
+	const a = expectOk(await local.markdown('one').open()),
+		b = expectOk(await local.markdown('two').open());
 	expectOk(await a.set('a', value));
 	expectOk(await b.set('b', value));
 	expect((await sync(a, b)).error).toBeNull();
@@ -355,9 +355,9 @@ test('typing during a save cannot enter an upload confirmed by an earlier write'
 });
 
 test('drawing boards reject incomplete edits and leave same-name Markdown alone', async () => {
-	const ref = local.yjs('drawing');
+	const ref = local.document('drawing');
 	await using board = expectOk(await ref.open());
-	await using notes = expectOk(await local.document('drawing').open());
+	await using notes = expectOk(await local.markdown('drawing').open());
 	expectOk(notes.set('notes', value));
 	const drawing = new Y.Doc();
 	const shapes = drawing.get('shapes', 'shapes');
@@ -388,15 +388,15 @@ test('drawing boards reject incomplete edits and leave same-name Markdown alone'
 	expectOk(await board.close());
 	expect(board.apply(tail).error?.name).toBe('DocumentClosed');
 	expect(() => board.state()).toThrow();
-	expectOk(await local.removeDocument('drawing', 'yjs'));
+	expectOk(await local.removeDocument('drawing'));
 	expect(notes.get('notes')).toEqual(value);
 	drawing.destroy();
 	other.doc.destroy();
 });
 
 test('a second editor can render incremental peer updates and unsubscribe safely', async () => {
-	await using board = expectOk(await local.yjs('preview').open());
-	await using source = expectOk(await local.yjs('source-board').open());
+	await using board = expectOk(await local.document('preview').open());
+	await using source = expectOk(await local.document('source-board').open());
 	const scene = new Y.Doc();
 	const preview = Y.createDocFromUpdateV2(board.state());
 	board.subscribe((bytes) => bytes.fill(0));
@@ -427,7 +427,7 @@ test('a truncated update can mutate raw Yjs before throwing but cannot touch a b
 	expect(() => Y.applyUpdateV2(raw, truncated)).toThrow();
 	expect(raw.get('dots', 'dots').getAttr('x')).toBe(true);
 	raw.destroy();
-	await using board = expectOk(await local.yjs('bad-tail').open());
+	await using board = expectOk(await local.document('bad-tail').open());
 	const before = board.state();
 	let changes = 0;
 	board.subscribe(() => changes++);
@@ -449,7 +449,7 @@ test('a truncated update can mutate raw Yjs before throwing but cannot touch a b
 });
 
 test('two views share edits but never mutable values or write access after close', async () => {
-	const ref = local.yjs('shared-board');
+	const ref = local.document('shared-board');
 	const first = expectOk(await ref.open());
 	await using second = expectOk(await ref.open());
 	const a = first.map('shapes'),
@@ -494,7 +494,7 @@ test('two views share edits but never mutable values or write access after close
 });
 
 test('a broken view cannot reject an edit or prevent other views from rendering', async () => {
-	await using board = expectOk(await local.yjs('views').open());
+	await using board = expectOk(await local.document('views').open());
 	const error = Error('Canvas unavailable');
 	const report = spyOn(globalThis, 'reportError').mockImplementation(() => {});
 	try {
@@ -515,7 +515,7 @@ test('a broken view cannot reject an edit or prevent other views from rendering'
 });
 
 test('map operations leave shared nodes under a custom editor’s control', async () => {
-	await using board = expectOk(await local.yjs('mixed').open());
+	await using board = expectOk(await local.document('mixed').open());
 	const doc = new Y.Doc();
 	doc.get('scene', 'scene').setAttr('group', new Y.Node('group'));
 	expectOk(board.apply(Y.encodeStateAsUpdateV2(doc)));
@@ -530,8 +530,8 @@ test('map operations leave shared nodes under a custom editor’s control', asyn
 });
 
 test('offline caption edits merge within one cue and reject stale input', async () => {
-	await using left = expectOk(await local.yjs('left-film').open());
-	await using right = expectOk(await local.yjs('right-film').open());
+	await using left = expectOk(await local.document('left-film').open());
+	await using right = expectOk(await local.document('right-film').open());
 	const a = left.text('cue/1'),
 		b = right.text('cue/1');
 	expectOk(left.map('timing').set('cue/1', [100, 2500]));
@@ -556,7 +556,7 @@ test('offline caption edits merge within one cue and reject stale input', async 
 });
 
 test('a caption view accepts complete editor updates and expires with its handle', async () => {
-	const ref = local.yjs('film');
+	const ref = local.document('film');
 	const editor = expectOk(await ref.open());
 	await using other = expectOk(await ref.open());
 	const cue = editor.text('cue');
@@ -582,7 +582,7 @@ test('a caption view accepts complete editor updates and expires with its handle
 });
 
 test('the plain text view cannot flatten a rich editor’s content', async () => {
-	await using film = expectOk(await local.yjs('formatted').open());
+	await using film = expectOk(await local.document('formatted').open());
 	const doc = new Y.Doc();
 	doc.get('bold', 'bold').insert(0, 'train', { bold: true });
 	doc.get('embed', 'embed').insert(0, ['train']);

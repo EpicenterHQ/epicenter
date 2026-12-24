@@ -34,12 +34,12 @@ function service() {
 	return { account, calls };
 }
 test('a single named editor syncs offline edits and pulls without uploading', async () => {
-	const doc = expectOk(await local.document('offline').open());
+	const doc = expectOk(await local.markdown('offline').open());
 	expect(doc.name).toBe('offline');
 	expectOk(await doc.set('one', value));
 	const a = service();
 	expect(expectOk(await a.account.documents())).toEqual(['books', 'words']);
-	expect(expectOk(await local.documents())).toContain('offline');
+	expect(expectOk(await local.documents('markdown'))).toContain('offline');
 	expect('document' in a.account).toBe(false);
 	expect((await sync(doc, a.account)).error).toBeNull();
 	expect((await pull(doc, a.account)).error).toBeNull();
@@ -50,18 +50,18 @@ test('a single named editor syncs offline edits and pulls without uploading', as
 		['offline', true],
 		['offline', false],
 	]);
-	expect(expectOk(await local.document('offline').open())).not.toBe(doc);
+	expect(expectOk(await local.markdown('offline').open())).not.toBe(doc);
 	expect(doc.get('one')).toEqual(value);
 });
 test('the caller can deliberately exchange one history with two peers', async () => {
-	const doc = expectOk(await local.document('changed').open());
+	const doc = expectOk(await local.markdown('changed').open());
 	const a = service(),
 		b = service();
 	expectOk(await doc.set('one', value));
 	expect((await sync(doc, a.account)).error).toBeNull();
 	expect(b.calls).toHaveLength(0);
 	expect((await sync(doc, b.account)).error).toBeNull();
-	const copy = expectOk(await local.document('copy').open());
+	const copy = expectOk(await local.markdown('copy').open());
 	expect((await pull(copy, b.account)).error).toBeNull();
 	expect(copy.get('one')).toEqual(value);
 	expectOk(await doc.delete('one'));
@@ -78,23 +78,25 @@ test('local names are immutable and a removed editor cannot write', async () => 
 		'a'.repeat(64),
 		{ address: 'notes' },
 	]) {
-		expect((await local.document(name as string).open()).error).not.toBeNull();
-		expect((await local.removeDocument(name as string)).error).not.toBeNull();
+		expect((await local.markdown(name as string).open()).error).not.toBeNull();
+		expect(
+			(await local.removeDocument(name as string, 'markdown')).error,
+		).not.toBeNull();
 	}
 	const name = 'temporary';
-	const doc = expectOk(await local.document(name).open());
+	const doc = expectOk(await local.markdown(name).open());
 	expect(Reflect.set(doc, 'name', 'other')).toBe(false);
 	expectOk(await doc.set('one', value));
-	expectOk(await local.removeDocument(name));
-	expect(expectOk(await local.documents())).not.toContain(name);
+	expectOk(await local.removeDocument(name, 'markdown'));
+	expect(expectOk(await local.documents('markdown'))).not.toContain(name);
 	expect((await doc.set('two', value)).error).not.toBeNull();
 	expect(() => doc.entries()).toThrow();
 	expect(() => doc.node('one')).toThrow();
-	expect(expectOk(await local.document(name).open()).entries()).toEqual([]);
+	expect(expectOk(await local.markdown(name).open()).entries()).toEqual([]);
 });
 
 test('disconnect stops both directions even for deletion-only history', async () => {
-	const doc = expectOk(await local.document('deleted').open());
+	const doc = expectOk(await local.markdown('deleted').open());
 	expectOk(await doc.set('one', value));
 	expectOk(await doc.delete('one'));
 	const stop = new AbortController();
@@ -109,7 +111,7 @@ test('disconnect stops both directions even for deletion-only history', async ()
 	expect(requests).toBe(0);
 });
 test('removing a document aborts its active account transfer', async () => {
-	const doc = expectOk(await local.document('pending').open());
+	const doc = expectOk(await local.markdown('pending').open());
 	const started = Promise.withResolvers<AbortSignal>();
 	const account = handles(async (_, init) => {
 		const signal = init.signal!;
@@ -120,13 +122,13 @@ test('removing a document aborts its active account transfer', async () => {
 	});
 	const result = pull(doc, account);
 	const signal = await started.promise;
-	expectOk(await local.removeDocument(doc.name));
+	expectOk(await local.removeDocument(doc.name, 'markdown'));
 	expect(signal.aborted).toBe(true);
 	expect((await result).error?.name).toBe('Aborted');
 });
 
 test('a stalled transfer cannot block a second sync or apply its late reply after disconnect', async () => {
-	const doc = expectOk(await local.document('overlap').open());
+	const doc = expectOk(await local.markdown('overlap').open());
 	const started = Promise.withResolvers<void>();
 	const reply = Promise.withResolvers<Response>();
 	const stop = new AbortController();
@@ -173,9 +175,9 @@ test('Markdown distinguishes missing files, conflicts and failed reads', async (
 });
 
 test('references exchange with no app handles, share live changes and release independently', async () => {
-	const here = local.document('cold-left'),
-		there = local.document('cold-right');
-	expect(expectOk(await local.documents())).not.toContain(here.name);
+	const here = local.markdown('cold-left'),
+		there = local.markdown('cold-right');
+	expect(expectOk(await local.documents('markdown'))).not.toContain(here.name);
 	{
 		await using first = expectOk(await here.open());
 		expectOk(first.set('a', value));
@@ -206,7 +208,7 @@ test('references exchange with no app handles, share live changes and release in
 
 test('invalid references fail before contacting a peer', async () => {
 	let called = false;
-	const answer = await pull(local.document('../bad'), async () => {
+	const answer = await pull(local.markdown('../bad'), async () => {
 		called = true;
 		throw Error('Unexpected request');
 	});

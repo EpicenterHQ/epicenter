@@ -4,7 +4,7 @@ import { Ok, type Result } from 'wellcrafted/result';
 
 import { isMarkdown, stringify } from '../../core/src/markdown-api.js';
 import { documentErrors } from './errors.js';
-import type { YjsHandle } from './local.js';
+import type { DocumentHandle } from './local.js';
 import { localStore } from './replica.js';
 import { plainText } from './text.js';
 
@@ -67,7 +67,7 @@ function fenced(value: unknown) {
 
 /** Render a view of current content without touching disk or changing the document. */
 export function materialize(
-	handle: YjsHandle,
+	handle: DocumentHandle,
 ): Result<
 	Map<string, string>,
 	ReturnType<

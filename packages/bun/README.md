@@ -1,14 +1,29 @@
 # @epicenter/bun
 
-For an app-owned data model, open `local.yjs('board')`. This uses the same
-[update and sync API as Browser](../browser/README.md#custom-yjs-documents).
-Use `board.map('shapes')` for plain JSON values on the live document.
-Use `board.text('caption')` for collaborative plain text on the same handle.
+Start with [collections](../browser/README.md#collections). Each row has JSON
+fields and one collaborative text body. Browser and Bun use the same contract.
+
+```ts
+import { local } from '@epicenter/bun'
+import { unwrap } from 'wellcrafted/result'
+
+await using board = unwrap(await local.document('board').open())
+const shapes = board.collection('shapes')
+const id = crypto.randomUUID()
+unwrap(shapes.set(id, { x: 0, y: 10, width: 40, height: 30 }))
+unwrap(shapes.text(id).insert(0, 'Stage'))
+unwrap(await board.whenSaved())
+```
+
+**Breaking change.** Use `local.document` for the former `local.yjs` store.
+Switch old Markdown calls to `local.markdown` and `local.documents('markdown')`.
+The databases stay in place.
+
 For [native editing and Markdown export](../browser/README.md#native-editing-and-markdown-export),
 use `board.doc` and `materialize(board)`. Release native bindings before closing.
 Custom Yjs editors can use `state()` and `apply(bytes)` for V2 updates.
 The SQLite files live in `.epicenter/documents/yjs/`. List them with
-`local.documents('yjs')`. Pass the reference or open handle to `pull` or
+`local.documents()`. Pass the reference or open handle to `pull` or
 `sync`. To read a board without touching a local file, check the Result of
 `await cloud.snapshot('board', 'yjs')`. It returns the name, generation and
 detached V2 state bytes. This read does not change the generation of a local
@@ -25,7 +40,7 @@ Check `result.error` before reading `result.data`. The CLI examples stop on fail
 ```ts
 import { local } from '@epicenter/bun'
 
-const tasksResult = await local.document('tasks').open()
+const tasksResult = await local.markdown('tasks').open()
 if (tasksResult.error) throw Error(tasksResult.error.message)
 await using tasks = tasksResult.data
 const created = tasks.set(crypto.randomUUID(), { fields: { done: false }, body: 'Buy milk' })
@@ -73,7 +88,7 @@ using view = viewResult.data
 console.log(view.entries())
 
 if (cloud.access === 'edit') {
-  const tasksResult = await local.document('tasks').open()
+  const tasksResult = await local.markdown('tasks').open()
   if (tasksResult.error) throw Error(tasksResult.error.message)
   await using tasks = tasksResult.data
   const incoming = await pull(tasks, cloud)
@@ -85,7 +100,7 @@ if (cloud.access === 'edit') {
 }
 ```
 
-- Use `await local.documents()` and `await cloud.documents()` to list names separately.
+- Use `await local.documents('markdown')` and `await cloud.documents()` to list names separately.
 - A snapshot reads into disposable memory. It has no editor methods and never
   opens a local draft. Read grants can also pull changes into a named SQLite editor.
 - Edit grants can exchange once

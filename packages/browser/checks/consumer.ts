@@ -22,7 +22,7 @@ function checked<R extends Result<unknown, { message: string }>>(result: R) {
 
 export async function phrasebook() {
 	const library = checked(await connect());
-	const reference = local.document('words');
+	const reference = local.markdown('words');
 	unwrap(await sync(reference, library));
 	const { data: handle, error: openError } = await reference.open();
 	if (openError) return openError.message;
@@ -40,7 +40,7 @@ export async function phrasebook() {
 	words.open();
 	const name: string = words.name;
 	words.encodedSize();
-	checked(await local.documents());
+	checked(await local.documents('markdown'));
 	checked(await library.documents());
 	const { error } = await sync(words, library);
 	if (error?.name === 'DocumentInvalid') {
@@ -67,10 +67,10 @@ export async function phrasebook() {
 	// @ts-expect-error The account cannot create a remote document handle.
 	library.document(name);
 	// @ts-expect-error A handle cannot select a database.
-	await local.document({ address: 'https://example.com', exchange() {} });
+	await local.markdown({ address: 'https://example.com', exchange() {} });
 	// @ts-expect-error A URL is not an editor address.
 	words.address;
-	const other = checked(await local.document('other').open());
+	const other = checked(await local.markdown('other').open());
 	const saved = await words.set('water', {
 		fields: { language: 'en' },
 		body: 'Water',
@@ -131,7 +131,7 @@ export async function phrasebook() {
 	const renewed = checked(await library.reconnect());
 	checked(await renewed.documents());
 	renewed.disconnect();
-	checked(await local.removeDocument(name));
+	checked(await local.removeDocument(name, 'markdown'));
 	// @ts-expect-error A renewed library must still reject unknown operations.
 	renewed.openImaginaryCollection();
 	new URL(library.accountURL);
@@ -156,7 +156,7 @@ export async function buildIndex() {
 }
 
 export async function exchangeOnce() {
-	const doc = checked(await local.document('tasks').open());
+	const doc = checked(await local.markdown('tasks').open());
 	const exchange = async (input: { stateVector: string; update?: string }) => {
 		if (!input.update)
 			return { data: null, error: { name: 'Offline', message: 'Offline' } };
@@ -169,7 +169,7 @@ export async function exchangeOnce() {
 	// @ts-expect-error The first argument must be an editable local document.
 	await sync(account, exchange);
 	await sync(doc, exchange);
-	await sync(doc, checked(await local.document('other').open()));
+	await sync(doc, checked(await local.markdown('other').open()));
 	// @ts-expect-error Markdown files do not implement document exchange.
 	await sync(doc, account.records('tasks'));
 	// @ts-expect-error A remote reference has no local editor.
@@ -177,7 +177,7 @@ export async function exchangeOnce() {
 }
 
 export async function drawing(update: Uint8Array) {
-	const ref = local.yjs('board');
+	const ref = local.document('board');
 	await using board = unwrap(await ref.open());
 	unwrap(board.apply(update));
 	board.doc.transact(() => board.doc.get('meta').setAttr('revision', 1));
@@ -186,7 +186,13 @@ export async function drawing(update: Uint8Array) {
 	unwrap(materialize(board)).get('board/meta/index.md');
 	const caption = board.text('caption');
 	unwrap(caption.replace(caption.read(), 'A circle'));
-	const shapes = board.map('shapes');
+	const shapes = board.collection('shapes');
+	unwrap(shapes.set('box', { x: 0, y: 0 }));
+	unwrap(shapes.update('box', { x: 5 }));
+	unwrap(shapes.text('box').insert(0, 'Exit'));
+	board.signal.throwIfAborted();
+	// @ts-expect-error A row needs named fields.
+	shapes.set('box', 42);
 	unwrap(shapes.set('circle', { center: [42, 84] }));
 	// @ts-expect-error A live object cannot become a saved attribute.
 	shapes.set('time', new Date());

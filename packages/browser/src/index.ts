@@ -21,10 +21,10 @@ export {
 } from '../../core/src/markdown-api.js';
 
 export type {
-	DocumentHandle,
+	MarkdownHandle,
+	MarkdownReference,
 	DocumentReference,
-	YjsReference,
-	YjsHandle,
+	DocumentHandle,
 	SaveState,
 } from './local.js';
 

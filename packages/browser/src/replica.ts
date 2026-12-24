@@ -276,6 +276,132 @@ export function yjsHandle(
 		}
 		return Ok(undefined);
 	}
+	function textView(current: () => Y.Node) {
+		function read() {
+			active();
+			return plainText(current());
+		}
+		return {
+			read,
+			insert(index: number, text: string) {
+				return edit(() => {
+					const node = current();
+					const content = plainText(node);
+					if (
+						!Number.isSafeInteger(index) ||
+						index < 0 ||
+						index > content.length ||
+						/[\uD800-\uDBFF]/.test(content.charAt(index - 1)) ||
+						typeof text !== 'string' ||
+						/\p{Cs}/u.test(text)
+					)
+						throw Error();
+					return () => {
+						if (text) node.insert(index, text);
+					};
+				}, 'Expected plain text and a valid insertion position.');
+			},
+			replace(expected: string, next: string) {
+				return edit(() => {
+					if (
+						typeof next !== 'string' ||
+						/\p{Cs}/u.test(next) ||
+						read() !== expected
+					)
+						throw Error();
+					const node = current();
+					return () => replaceText(node, expected, next);
+				}, 'Expected plain text matching the current view. Read it again before editing.');
+			},
+		};
+	}
+	function collection(name: string) {
+		active();
+		validKey(name);
+		const root = store.doc.get(name, name);
+		function row(id: string) {
+			active();
+			validKey(id);
+			if (!root.hasAttr(id)) return undefined;
+			const value = root.getAttr(id);
+			if (!(value instanceof Y.Node) || value.name !== 'row')
+				throw Error('Expected a collection row.');
+			return value;
+		}
+		function snapshot(node: Y.Node) {
+			const fields: Record<string, JsonValue> = {};
+			for (const [key, value] of node.attrEntries()) {
+				if (typeof key !== 'string')
+					throw Error('Expected a string field name.');
+				validKey(key);
+				fields[key] = detached(value);
+			}
+			return { fields, body: plainText(node) };
+		}
+		function write(
+			id: string,
+			fields: Record<string, JsonValue>,
+			patch: boolean,
+		) {
+			return edit(
+				() => {
+					const copy = detached(fields);
+					if (!isPlainObject(copy)) throw Error();
+					const prior = row(id);
+					if (!prior && patch) throw Error();
+					const previous = prior ? snapshot(prior).fields : {};
+					return () =>
+						store.doc.transact(() => {
+							const node = prior ?? root.setAttr(id, new Y.Node('row'));
+							if (!patch)
+								for (const key of Object.keys(previous))
+									if (!Object.hasOwn(copy, key)) node.deleteAttr(key);
+							for (const [key, value] of Object.entries(copy))
+								node.setAttr(key, value);
+						});
+				},
+				patch
+					? 'Expected an existing row and JSON fields.'
+					: 'Expected a row ID and JSON fields.',
+			);
+		}
+		return {
+			get(id: string) {
+				const node = row(id);
+				return node ? snapshot(node) : undefined;
+			},
+			entries() {
+				active();
+				return Array.from(root.attrKeys(), (id) => {
+					if (typeof id !== 'string') throw Error('Expected a string row ID.');
+					return [id, snapshot(row(id)!)] as const;
+				});
+			},
+			set(id: string, fields: Record<string, JsonValue>) {
+				return write(id, fields, false);
+			},
+			update(id: string, patch: Record<string, JsonValue>) {
+				return write(id, patch, true);
+			},
+			delete(id: string) {
+				return edit(() => {
+					const node = row(id);
+					if (node) snapshot(node);
+					return () => {
+						if (node) root.deleteAttr(id);
+					};
+				}, 'Expected a collection row.');
+			},
+			text(id: string) {
+				const node = row(id);
+				if (!node) throw Error('Missing row.');
+				return textView(() => {
+					if (row(id) !== node) throw Error('Row removed or replaced.');
+					return node;
+				});
+			},
+		};
+	}
 	// Define the getter on the handle itself. Object.assign would eagerly
 	// read a source getter, bypassing future lifecycle checks.
 	const native = Object.defineProperty(handle, 'doc', {
@@ -287,28 +413,15 @@ export function yjsHandle(
 		},
 	}) as typeof handle & { readonly doc: NativeDocument };
 	return Object.assign(native, {
+		collection,
+		get signal() {
+			return lifetime;
+		},
 		text(root: string) {
 			active();
 			validKey(root);
 			const node = store.doc.get(root, root);
-			function read() {
-				active();
-				return plainText(node);
-			}
-			return {
-				read,
-				replace(expected: string, next: string) {
-					return edit(() => {
-						if (
-							typeof next !== 'string' ||
-							/\p{Cs}/u.test(next) ||
-							read() !== expected
-						)
-							throw Error();
-						return () => replaceText(node, expected, next);
-					}, 'Expected plain text matching the current view. Read it again before editing.');
-				},
-			};
+			return textView(() => node);
 		},
 		map(root: string) {
 			active();

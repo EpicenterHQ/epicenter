@@ -8,10 +8,59 @@ npm install @epicenter/browser
 
 | When the app needs… | Open | Value |
 | --- | --- | --- |
-| A custom collaborative data model | `await local.yjs(name).open()` | Yjs V2 updates |
-| A Markdown editor with offline support | `await local.document(name).open()` | `{ fields, body }` |
+| Collaborative rows | `await local.document(name).open()` | Named collections of fields and text |
+| An existing Markdown store | `await local.markdown(name).open()` | `{ fields, body }` |
 | Independent online records | `home.records(name)` | Exact text |
 | Many local rows, indexes or SQL | `await local.sqlite(name)` in the [existing worker entry](#query-a-local-sqlite-file) | SQL rows |
+
+## Collections
+
+Start with a document for the data you open and sync together. A collection
+holds rows keyed by stable string IDs. Each row has JSON fields and one
+collaborative plain-text body. Browser and Bun share the same API.
+
+```ts
+import { local, materialize } from '@epicenter/browser'
+import { unwrap } from 'wellcrafted/result'
+
+const ref = local.document('floor-plan')
+await using board = unwrap(await ref.open())
+const shapes = board.collection('shapes')
+const id = crypto.randomUUID()
+unwrap(shapes.set(id, { x: 10, y: 12, width: 40, height: 20, fill: 'red' }))
+unwrap(shapes.text(id).insert(0, 'Entrance'))
+unwrap(shapes.update(id, { x: 30 }))
+unwrap(await board.whenSaved())
+const file = unwrap(materialize(board)).get(`floor-plan/shapes/${id}.md`)
+```
+
+| Operation | Contract |
+| --- | --- |
+| `get(id)` | Detached `{ fields, body }`, or `undefined` |
+| `entries()` | Detached ID and row pairs, with no guaranteed order |
+| `set(id, fields)` | Create a row or replace all its fields, keeping existing text |
+| `update(id, patch)` | Change only supplied fields on an existing row |
+| `delete(id)` | Remove the row if present |
+| `text(id)` | Bind to an existing row's body with `read()`, `insert(offset, text)` and `replace(expected, next)` |
+
+Use `update` for edits to individual fields. Different fields merge independently.
+A nested JSON value changes as a unit. Assign a unique ID at creation. Two
+offline creations with the same ID compete for one row. Use UTF-16 offsets for
+insertion. A text binding expires on row deletion or replacement. Missing rows
+throw on binding. Mutations return Results. Use `board.subscribe(redraw)` for
+all changes and `board.signal` to cancel UI listeners on close. Keep each root
+dedicated to one model. The [drawing app](checks/drawing.ts) uses only collections.
+
+`materialize` writes fields into front matter and the caption into the file
+body for ordinary field names. See the export rules below for JSON fallbacks.
+
+**Breaking change for existing applications.** Replace `local.yjs(name)` with
+`local.document(name)`. Previous Markdown users must switch to
+`local.markdown(name)`, `local.documents('markdown')` and
+`local.removeDocument(name, 'markdown')`. Old files and cloud formats stay
+in place. No data is copied between stores. Use `MarkdownHandle` and
+`MarkdownReference` for the old API. Current `DocumentHandle` and
+`DocumentReference` replace `YjsHandle` and `YjsReference`.
 
 ## Handling results
 
@@ -28,7 +77,7 @@ async function finish(key: string) {
   if (openError?.name === 'DocumentBusy') return 'Close the other tab and retry.'
   if (openError) throw Error(openError.message)
   await using tasks = handle
-  const { error } = tasks.set(key, { fields: { done: true } })
+  const { error } = tasks.collection('items').update(key, { done: true })
   if (error) throw Error(error.message)
 }
 ```
@@ -130,7 +179,7 @@ histories to combine. An exchange accepts `{ stateVector, update? }` and
 persistence. Use base64 Yjs V2 updates and base64 state vectors. Always
 exchange deletion information, even when clocks match.
 
-## Custom Yjs documents
+## Advanced Yjs access
 
 Open one board and share it across views. The SDK keeps one live Yjs
 document per open board in this runtime. The app chooses the map names,
@@ -141,8 +190,8 @@ import { local, sync, type AccountPeer } from '@epicenter/browser'
 import { unwrap } from 'wellcrafted/result'
 
 async function draw(peer?: AccountPeer) {
-  await using board = unwrap(await local.yjs('board').open())
-  const shapes = board.map('shapes')
+  await using board = unwrap(await local.document('board').open())
+  const shapes = board.map('positions')
   unwrap(shapes.set('circle', { center: [42, 84], radius: 8 }))
   unwrap(await board.whenSaved())
   if (peer) unwrap(await sync(board, peer))
@@ -164,7 +213,7 @@ For a subtitle editor, store cue timings in a map and edit each caption as
 plain text. Give each cue a stable ID so reordering leaves the text intact.
 
 ```ts
-const film = unwrap(await local.yjs('film').open())
+const film = unwrap(await local.document('film').open())
 const id = 'cue/42'
 unwrap(film.map('timing').set(id, [100, 2500]))
 const cue = film.text(id)
@@ -200,7 +249,7 @@ import { local, materialize } from '@epicenter/browser'
 import * as Y from '@y/y'
 import { unwrap } from 'wellcrafted/result'
 
-const workspace = local.yjs('workspace')
+const workspace = local.document('workspace')
 await using handle = unwrap(await workspace.open())
 const { doc } = handle
 doc.get('settings').setAttr('theme', 'dark')
@@ -237,18 +286,17 @@ a child called `index`, mixed case and unsafe names use a tilde followed by
 UTF-8 hex. Overlong names fail export. Keep the binary snapshot for history.
 
 Local Yjs and Markdown stores are separate. List boards with
-`local.documents('yjs')` and remove only the browser copy with
-`local.removeDocument('board', 'yjs')`. The original no-format calls still
-target Markdown. Cloud has one format per document name and generation.
+`local.documents()` and remove only the browser copy with
+`local.removeDocument('board')`. Pass `'markdown'` to discovery and removal for the legacy store. Cloud has one format per document name and generation.
 Check `row.format === 'yjs'` in `cloud.changes()` before choosing an editor.
 A record collection can independently use the same name.
 
-## A collaborative document
+## Legacy Markdown documents
 
 ```ts
 import { local, type Markdown } from '@epicenter/browser'
 
-const tasksResult = await local.document('tasks').open()
+const tasksResult = await local.markdown('tasks').open()
 if (tasksResult.error) throw Error(tasksResult.error.message)
 await using tasks = tasksResult.data
 const key = crypto.randomUUID()
@@ -259,7 +307,7 @@ const task = {
 
 const created = tasks.set(key, task)
 if (created.error) throw Error(created.error.message)
-const updated = tasks.set(key, { fields: { done: true } })
+const updated = tasks.collection('items').update(key, { done: true })
 if (updated.error) throw Error(updated.error.message)
 const saved = await tasks.whenSaved()
 if (saved.error) throw Error(saved.error.message)

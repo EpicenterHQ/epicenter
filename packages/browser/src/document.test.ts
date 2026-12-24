@@ -7,7 +7,7 @@ import { documentHandle, insertBatch } from './document';
 import { local, type Markdown, pull, stringify, sync } from './index';
 
 test('an editor binding can observe the original Yjs node until the record is replaced', async () => {
-	const notes = expectOk(await local.document('binding').open());
+	const notes = expectOk(await local.markdown('binding').open());
 	const note = { fields: {}, body: 'Hello' };
 	expectOk(await notes.set('one', note));
 	const node = notes.node('one');
@@ -27,8 +27,8 @@ test('an editor binding can observe the original Yjs node until the record is re
 });
 
 test('a key identifies the record outside its Markdown, even with id and body fields', async () => {
-	const tasks = expectOk(await local.document('tasks').open());
-	expect(expectOk(await local.document('tasks').open())).not.toBe(tasks);
+	const tasks = expectOk(await local.markdown('tasks').open());
+	expect(expectOk(await local.markdown('tasks').open())).not.toBe(tasks);
 	const task = {
 		fields: { id: 1, body: 'field', tags: ['read'], owner: { name: 'Ada' } },
 		body: '\n---\n\nBuy **milk**.\n',
@@ -71,7 +71,7 @@ test('a key identifies the record outside its Markdown, even with id and body fi
 });
 
 test('invalid fields or filename aliases cannot partially mutate the document', async () => {
-	const notes = expectOk(await local.document('notes').open());
+	const notes = expectOk(await local.markdown('notes').open());
 	const value = { fields: {}, body: 'old' };
 	expectOk(await notes.set('É', value));
 	expect((await notes.set('e\u0301', value)).error).not.toBeNull();

@@ -27,19 +27,19 @@ function temporary() {
 test('one editor per file, exchange both ways, pull without sending and reopen after disposal', async () => {
 	using home = temporary();
 	for (const name of ['', 'A', './tasks', '../tasks', 'a/b', 'a'.repeat(64)])
-		expect((await home.local.document(name).open()).error).not.toBeNull();
-	expect(expectOk(await home.local.documents())).toEqual([]);
+		expect((await home.local.markdown(name).open()).error).not.toBeNull();
+	expect(expectOk(await home.local.documents('markdown'))).toEqual([]);
 	const [first, second] = await Promise.all([
-		home.local.document('a').open(),
-		home.local.document('a').open(),
+		home.local.markdown('a').open(),
+		home.local.markdown('a').open(),
 	]);
 	const a = expectOk(first),
 		again = expectOk(second);
 	expect(a).not.toBe(again);
 	expectOk(await again.close());
 	expect(a.name).toBe('a');
-	await using b = expectOk(await home.local.document('b').open());
-	expect(expectOk(await home.local.documents())).toEqual(['a', 'b']);
+	await using b = expectOk(await home.local.markdown('b').open());
+	expect(expectOk(await home.local.documents('markdown'))).toEqual(['a', 'b']);
 	expectOk(await a.set('one', { fields: { done: false }, body: 'Local' }));
 	expectOk(await browserSync(a, b));
 	expectOk(await a.set('one', { fields: { done: true } }));
@@ -50,7 +50,7 @@ test('one editor per file, exchange both ways, pull without sending and reopen a
 	expect((await sync(a, b)).error).toBeNull();
 	expectOk(await a.close());
 	expect((await a.delete('one')).error).not.toBeNull();
-	await using reopened = expectOk(await home.local.document('a').open());
+	await using reopened = expectOk(await home.local.markdown('a').open());
 	expect(reopened.get('one')).toEqual({
 		fields: { done: true },
 		body: 'Remote',
@@ -113,7 +113,7 @@ test('connecting does no document I/O and a read grant cannot see or upload a sc
 			error: null,
 		}));
 	const account = expectOk(await client('edit'));
-	const draft = expectOk(await home.local.document('tasks').open());
+	const draft = expectOk(await home.local.markdown('tasks').open());
 	expectOk(await draft.set('one', { fields: {}, body: 'unsent' }));
 	const reader = expectOk(await client('read'));
 	expect(calls).toEqual([]);
@@ -126,13 +126,13 @@ test('connecting does no document I/O and a read grant cannot see or upload a sc
 	expect((await pull(draft, reader)).error).toBeNull();
 	expect(calls).toEqual(['collections', 'pull', 'pull']);
 	expectOk(await draft.close());
-	await using reopened = expectOk(await home.local.document('tasks').open());
+	await using reopened = expectOk(await home.local.markdown('tasks').open());
 	expect(reopened.get('one')?.body).toBe('unsent');
 	expect((await sync(reopened, account)).error).toBeNull();
 	using current = expectOk(await reader.snapshot('tasks'));
 	expect(current.get('one')?.body).toBe('unsent');
 	expect(snapshot.entries()).toEqual([]);
-	expect(expectOk(await home.local.documents())).toEqual(['tasks']);
+	expect(expectOk(await home.local.documents('markdown'))).toEqual(['tasks']);
 	expired = true;
 	expect((await reader.documents()).error?.name).toBe('AccessDenied');
 	expect((await reader.snapshot('tasks')).error?.name).toBe('AccessDenied');
@@ -179,9 +179,9 @@ test('SQL failures roll back the full transaction and leave the connection usabl
 
 test('sync without an app handle releases both SQLite writers and keeps a live borrower', async () => {
 	using home = temporary();
-	const source = home.local.document('source'),
-		target = home.local.document('target');
-	expect(expectOk(await home.local.documents())).toEqual([]);
+	const source = home.local.markdown('source'),
+		target = home.local.markdown('target');
+	expect(expectOk(await home.local.documents('markdown'))).toEqual([]);
 	{
 		await using first = expectOk(await source.open());
 		expectOk(first.set('entry', { fields: {}, body: 'Before' }));
@@ -190,7 +190,7 @@ test('sync without an app handle releases both SQLite writers and keeps a live b
 	const independent = localFor(home.dir);
 	{
 		await using targetCopy = expectOk(
-			await independent.document('target').open(),
+			await independent.markdown('target').open(),
 		);
 		expect(targetCopy.get('entry')?.body).toBe('Before');
 		expectOk(targetCopy.set('entry', { body: 'After' }));
@@ -203,7 +203,7 @@ test('sync without an app handle releases both SQLite writers and keeps a live b
 
 test('a rejected SQLite append leaves text recoverable and blocks exchange', async () => {
 	using home = temporary();
-	const source = home.local.document('broken');
+	const source = home.local.markdown('broken');
 	expectOk(await expectOk(await source.open()).close());
 	const db = new Database(
 		join(home.dir, '.epicenter/documents/local/broken.sqlite'),
@@ -225,7 +225,7 @@ test('a rejected SQLite append leaves text recoverable and blocks exchange', asy
 	expect(states).toEqual(['failed']);
 	expect(live.get('entry')?.body).toBe('Keep me');
 	expect((await live.whenSaved()).error?.name).toBe('StorageFailed');
-	expect((await sync(source, home.local.document('dest'))).error?.name).toBe(
+	expect((await sync(source, home.local.markdown('dest'))).error?.name).toBe(
 		'StorageFailed',
 	);
 	expectOk(await live.retrySave());
@@ -280,8 +280,8 @@ test('backup compaction cannot persist a rejected edit', async () => {
 test('two offline drawing apps merge arbitrary roots and reopen SQLite without Markdown', async () => {
 	using left = temporary(),
 		right = temporary();
-	const a = left.local.yjs('board'),
-		b = right.local.yjs('board');
+	const a = left.local.document('board'),
+		b = right.local.document('board');
 	for (const [ref, key] of [
 		[a, 'Line'],
 		[b, 'line'],
@@ -297,8 +297,8 @@ test('two offline drawing apps merge arbitrary roots and reopen SQLite without M
 		doc.destroy();
 	}
 	expectOk(await sync(a, b));
-	expect(expectOk(await left.local.documents())).toEqual([]);
-	expect(expectOk(await left.local.documents('yjs'))).toEqual(['board']);
+	expect(expectOk(await left.local.documents('markdown'))).toEqual([]);
+	expect(expectOk(await left.local.documents())).toEqual(['board']);
 	for (const ref of [a, b]) {
 		const opened = await ref.open();
 		if (opened.error) throw Error(opened.error.message);
@@ -343,7 +343,7 @@ test('read-only Yjs snapshot uses the current generation without a local editor'
 	expect('materialize' in result.data).toBe(false);
 	const copy = Y.createDocFromUpdateV2(result.data.state);
 	expect(copy.get('dots', 'dots').getAttr('x')).toBe(25);
-	expect(expectOk(await home.local.documents('yjs'))).toEqual([]);
+	expect(expectOk(await home.local.documents())).toEqual([]);
 	response.state = '!';
 	expect((await remote.snapshot('board', 'yjs')).error?.name).toBe(
 		'ReadFailed',
@@ -398,7 +398,7 @@ test.each(['map', 'text', 'native'])(
 	'a failed %s append blocks all edits until retry persists the change',
 	async (kind) => {
 		using home = temporary();
-		const ref = home.local.yjs('board');
+		const ref = home.local.document('board');
 		async function open() {
 			const opened = await ref.open();
 			if (opened.error) throw Error(opened.error.message);
@@ -438,6 +438,9 @@ test.each(['map', 'text', 'native'])(
 		expect(caption.read()).toBe(expected);
 		expect(caption.replace(expected, 'oops').error?.name).toBe('StorageFailed');
 		expect(shapes.delete('circle').error?.name).toBe('StorageFailed');
+		expect(board.collection('labels').set('a', { x: 1 }).error?.name).toBe(
+			'StorageFailed',
+		);
 		expect(board.apply(bytes).error?.name).toBe('StorageFailed');
 		expectOk(await board.retrySave());
 		expect(board.doc.isDestroyed).toBe(false);
@@ -449,3 +452,27 @@ test.each(['map', 'text', 'native'])(
 		);
 	},
 );
+
+test('a collection persists in SQLite and syncs by reference without keeping an editor open', async () => {
+	using a = temporary(),
+		b = temporary();
+	const left = a.local.document('layout'),
+		right = b.local.document('layout');
+	{
+		const result = await left.open();
+		if (result.error) throw Error(result.error.message);
+		await using handle = result.data;
+		const shapes = handle.collection('shapes');
+		expectOk(shapes.set('stage', { width: 12, height: 6 }));
+		expectOk(shapes.text('stage').insert(0, 'Stage'));
+	}
+	expectOk(await sync(left, right));
+	expect(expectOk(await b.local.documents())).toEqual(['layout']);
+	const opened = await right.open();
+	if (opened.error) throw Error(opened.error.message);
+	await using handle = opened.data;
+	expect(handle.collection('shapes').get('stage')).toEqual({
+		fields: { width: 12, height: 6 },
+		body: 'Stage',
+	});
+});

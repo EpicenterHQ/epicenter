@@ -30,8 +30,8 @@ for (const engine of [chromium, webkit]) {
 				const state = await page.evaluate(async () => {
 					const url = '/client.js';
 					const { local, sync, pull } = await import(url);
-					const source = local.document('source'),
-						target = local.document('target');
+					const source = local.markdown('source'),
+						target = local.markdown('target');
 					const handle = (await source.open()).data;
 					const seen: string[] = [];
 					handle.onSaveStateChange((s: { status: string }) =>
@@ -92,7 +92,7 @@ for (const engine of [chromium, webkit]) {
 					await page.evaluate(async () => {
 						const url = '/client.js';
 						const { local } = await import(url);
-						const ref = local.document('source');
+						const ref = local.markdown('source');
 						return (await ref.open()).error?.name;
 					}),
 				).toBe('StorageFailed');
@@ -101,7 +101,7 @@ for (const engine of [chromium, webkit]) {
 					await page.evaluate(async () => {
 						const url = '/client.js';
 						const { local } = await import(url);
-						const handle = (await local.document('source').open()).data;
+						const handle = (await local.markdown('source').open()).data;
 						return handle.entries();
 					}),
 				).toEqual([]);
@@ -109,12 +109,12 @@ for (const engine of [chromium, webkit]) {
 					await page.evaluate(async () => {
 						const url = '/client.js';
 						const { local } = await import(url);
-						const handle = (await local.document('removed').open()).data;
+						const handle = (await local.markdown('removed').open()).data;
 						const events: string[] = [];
 						handle.onSaveStateChange((state: { error: { name: string } }) =>
 							events.push(state.error.name),
 						);
-						if ((await local.removeDocument('removed')).error)
+						if ((await local.removeDocument('removed', 'markdown')).error)
 							throw Error('Remove failed');
 						return events;
 					}),
@@ -125,7 +125,7 @@ for (const engine of [chromium, webkit]) {
 					await page.evaluate(async () => {
 						const url = '/client.js';
 						const { local } = await import(url);
-						const ref = local.document('retry');
+						const ref = local.markdown('retry');
 						const handle = (await ref.open()).data;
 						const add = IDBObjectStore.prototype.add;
 						IDBObjectStore.prototype.add = function (value) {
@@ -187,7 +187,7 @@ for (const engine of [chromium, webkit]) {
 					page.evaluate(async (write) => {
 						const url = '/client.js';
 						const { local } = await import(url);
-						const notes = (await local.document('notes').open()).data;
+						const notes = (await local.markdown('notes').open()).data;
 						if (write) {
 							if (
 								(
@@ -218,7 +218,7 @@ for (const engine of [chromium, webkit]) {
 								throw new DOMException('Blocked', 'SecurityError');
 							},
 						});
-						return (await local.documents()).error?.name;
+						return (await local.documents('markdown')).error?.name;
 					}),
 				).toBe('DiscoveryUnavailable');
 			} finally {
@@ -252,8 +252,16 @@ for (const engine of [chromium, webkit]) {
 							}),
 				);
 				const peer = new Y.Doc();
-				const dots = peer.get('dots', 'dots');
-				dots.setAttr('70,12', true);
+				const shapes = peer.get('shapes', 'shapes');
+				const remote = shapes.setAttr('remote', new Y.Node('row'));
+				for (const [key, value] of Object.entries({
+					x: 70,
+					y: 12,
+					width: 28,
+					height: 14,
+					fill: '#ff0000',
+				}))
+					remote.setAttr(key, value);
 				let calls = 0;
 				await page.exposeFunction(
 					'exchange',
@@ -294,6 +302,7 @@ for (const engine of [chromium, webkit]) {
 					};
 				});
 				await page.goto('https://canvas.example/');
+				await page.getByPlaceholder('Caption').fill('Entrance');
 				await page
 					.locator('canvas[data-ready]')
 					.click({ position: { x: 25, y: 42 }, timeout: 3000 });
@@ -329,11 +338,18 @@ for (const engine of [chromium, webkit]) {
 					});
 				await exchange();
 				expect(calls).toBe(2);
-				expect(dots.getAttr('25,42')).toBe(true);
+				const id = Array.from(shapes.attrKeys()).find(
+					(key) => key !== 'remote',
+				);
+				if (typeof id !== 'string') throw Error('Missing local shape');
+				const localShape = shapes.getAttr(id);
+				if (!(localShape instanceof Y.Node)) throw Error('Missing row');
+				expect(localShape.getAttr('x')).toBe(25);
+				expect(localShape.toArray().join('')).toBe('Entrance');
 				expect(await pixels(71, 13)).toEqual([255, 255]);
 				await reopen();
 				expect(await pixels(71, 13)).toEqual([255, 255]);
-				dots.deleteAttr('25,42');
+				shapes.deleteAttr(id);
 				await exchange();
 				expect(await pixels(26, 43)).toEqual([0, 0]);
 				await reopen();

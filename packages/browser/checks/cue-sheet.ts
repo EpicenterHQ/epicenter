@@ -3,7 +3,7 @@ import { local } from '@epicenter/browser';
 import * as Y from '@y/y';
 import { unwrap } from 'wellcrafted/result';
 
-export const sheet = unwrap(await local.yjs('show').open());
+export const sheet = unwrap(await local.document('show').open());
 document.body.innerHTML = `
  <h1>Rehearsal cues</h1><ol></ol>
  <form>

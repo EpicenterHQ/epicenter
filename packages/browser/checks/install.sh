@@ -14,7 +14,7 @@ for mode in esnext nodenext; do
 done
 bun --eval '
 import { local, read, stringify } from "@epicenter/browser"
-const {data:notes} = await local.document("notes").open()
+const {data:notes} = await local.markdown("notes").open()
 if ((await notes.set("key",{fields:{}, body:"Milk"})).error) throw Error("Edit failed")
 notes.node("key").insert(4," and honey")
 if ((await notes.whenSaved()).error) throw Error("Save failed")

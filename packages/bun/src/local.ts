@@ -3,7 +3,7 @@ import { readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import type {
-	DocumentHandle as BrowserHandle,
+	MarkdownHandle as BrowserHandle,
 	SaveState,
 } from '@epicenter/browser';
 import {
@@ -114,7 +114,7 @@ export function localFor(home: string) {
 			backing(await openStored(join(rawFolder, name + '.sqlite'), complete)),
 		busy,
 	);
-	async function documents(format?: 'yjs') {
+	async function documents(format: 'markdown' | 'yjs' = 'yjs') {
 		try {
 			return Ok(
 				readdirSync(format === 'yjs' ? rawFolder : folder, {
@@ -135,8 +135,8 @@ export function localFor(home: string) {
 	}
 	const files = bunLocal(join(root, 'apps/local'));
 	return {
-		document,
-		yjs: raw.document,
+		document: raw.document,
+		markdown: document,
 		documents,
 		sqlite(name: string): ReturnType<typeof sql<Connection>> {
 			return sql(() => database(files.sqlite(name)));
@@ -145,7 +145,7 @@ export function localFor(home: string) {
 }
 export const local = localFor(process.cwd());
 
-export type DocumentReference = ReturnType<typeof local.document>;
-export type DocumentHandle = UnwrapOk<
-	Awaited<ReturnType<DocumentReference['open']>>
+export type MarkdownReference = ReturnType<typeof local.markdown>;
+export type MarkdownHandle = UnwrapOk<
+	Awaited<ReturnType<MarkdownReference['open']>>
 >;
