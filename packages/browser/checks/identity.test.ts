@@ -3,12 +3,12 @@ import { expect, test } from 'bun:test';
 import * as Y from '@y/y';
 import { chromium, webkit } from 'playwright';
 
-import type { Account, MarkdownHandle } from '../src/index.js';
+import type { Account, DocumentHandle } from '../src/index.js';
 
 declare global {
 	interface Window {
-		tasks: MarkdownHandle;
-		stale: MarkdownHandle;
+		tasks: DocumentHandle;
+		stale: DocumentHandle;
 		account: Account;
 	}
 }
@@ -101,14 +101,14 @@ for (const engine of [chromium, webkit]) {
 					const url = '/client.js';
 					const { local } = await import(url);
 					Object.assign(window, {
-						stale: (await local.markdown('tasks').open()).data,
+						stale: (await local.document('tasks').open()).data,
 					});
 				});
 				expect(
 					await page.evaluate(async () => {
 						const url = '/client.js';
 						const { local, pull } = await import(url);
-						const ref = local.markdown('tasks');
+						const ref = local.document('tasks');
 						return [
 							(await ref.open()).error?.name,
 							(
@@ -116,7 +116,7 @@ for (const engine of [chromium, webkit]) {
 									throw Error('unexpected exchange');
 								})
 							).error?.name,
-							(await local.removeDocument('tasks', 'markdown')).error?.name,
+							(await local.removeDocument('tasks')).error?.name,
 						];
 					}),
 				).toEqual(['DocumentBusy', 'DocumentBusy', 'DocumentBusy']);
@@ -127,8 +127,8 @@ for (const engine of [chromium, webkit]) {
 				await page.evaluate(async () => {
 					const url = '/client.js';
 					const { local } = await import(url);
-					const tasks = (await local.markdown('tasks').open()).data;
-					if ((await tasks.set('one', { fields: {}, body: 'offline' })).error)
+					const tasks = (await local.document('tasks').open()).data;
+					if ((await tasks.map('tasks').set('one', 'offline')).error)
 						throw Error('Save failed');
 					if ((await tasks.close()).error) throw Error('Close failed');
 					await new Promise<void>((resolve, reject) => {
@@ -145,7 +145,7 @@ for (const engine of [chromium, webkit]) {
 					tab.evaluate(async (issuer) => {
 						const url = '/client.js';
 						const { local, connect } = await import(url);
-						const { data: tasks, error } = await local.markdown('tasks').open();
+						const { data: tasks, error } = await local.document('tasks').open();
 						if (error && error.name !== 'DocumentBusy')
 							throw Error(error.message);
 						const account = (await connect(issuer)).data;
@@ -165,14 +165,14 @@ for (const engine of [chromium, webkit]) {
 						account.disconnect();
 						const stopped =
 							(await sync(tasks, account)).error?.name === 'Aborted';
-						if ((await tasks.set('one', { body: 'after disconnect' })).error)
+						if ((await tasks.map('tasks').set('one', 'after disconnect')).error)
 							throw Error('Save failed');
-						const sibling = (await local.markdown('tasks').open()).data;
+						const sibling = (await local.document('tasks').open()).data;
 						if ((await tasks.close()).error || (await sibling.close()).error)
 							throw Error('Close failed');
 						return [
 							tasks !== sibling,
-							(await local.documents('markdown')).data,
+							(await local.documents()).data,
 							names,
 							stopped,
 							(await indexedDB.databases()).length,
@@ -187,7 +187,7 @@ for (const engine of [chromium, webkit]) {
 						const { pull } = await import(url);
 						const { error } = await pull(window.tasks, window.account);
 						if (error) throw Error(error.message);
-						const body = window.tasks.get('one')?.body;
+						const body = window.tasks.map('tasks').get('one');
 						if ((await window.tasks.close()).error) throw Error('Close failed');
 						return body;
 					}),
@@ -202,7 +202,9 @@ for (const engine of [chromium, webkit]) {
 					await page.evaluate(async () => {
 						const url = '/client.js';
 						const { local } = await import(url);
-						return (await local.markdown('tasks').open()).data.get('one').body;
+						return (await local.document('tasks').open()).data
+							.map('tasks')
+							.get('one');
 					}),
 				).toBe('after disconnect');
 				await context.setOffline(false);
@@ -210,10 +212,10 @@ for (const engine of [chromium, webkit]) {
 					await page.evaluate(async (issuer) => {
 						const url = '/client.js';
 						const { local, connect, pull } = await import(url);
-						const tasks = (await local.markdown('tasks').open()).data;
+						const tasks = (await local.document('tasks').open()).data;
 						const { error } = await pull(tasks, (await connect(issuer)).data);
 						if (error) throw Error(error.message);
-						return tasks.get('one').body;
+						return tasks.map('tasks').get('one');
 					}, issuer),
 				).toBe('after disconnect');
 				user = 'b';
@@ -227,7 +229,7 @@ for (const engine of [chromium, webkit]) {
 				await page.evaluate(async () => {
 					const url = '/client.js';
 					const { local } = await import(url);
-					await local.removeDocument('tasks', 'markdown');
+					await local.removeDocument('tasks');
 				});
 				expect(
 					await other.evaluate(async () => {
@@ -235,8 +237,8 @@ for (const engine of [chromium, webkit]) {
 						const { local } = await import(url);
 						const { stale } = window;
 						return [
-							!!(await stale.delete('one')).error,
-							(await local.documents('markdown')).data,
+							stale.signal.aborted,
+							(await local.documents()).data,
 							(await indexedDB.databases()).map((row) => row.name),
 						];
 					}),
@@ -246,11 +248,11 @@ for (const engine of [chromium, webkit]) {
 					await page.evaluate(async (issuer) => {
 						const url = '/client.js';
 						const { local, connect, pull } = await import(url);
-						const tasks = (await local.markdown('tasks').open()).data;
-						const before = tasks.entries();
+						const tasks = (await local.document('tasks').open()).data;
+						const before = tasks.map('tasks').entries();
 						const { error } = await pull(tasks, (await connect(issuer)).data);
 						if (error) throw Error(error.message);
-						return [before, tasks.get('one').body];
+						return [before, tasks.map('tasks').get('one')];
 					}, issuer),
 				).toEqual([[], 'offline']);
 				// An unmanaged connection cannot be forced closed by the SDK.
@@ -266,8 +268,7 @@ for (const engine of [chromium, webkit]) {
 						request.onerror = () => reject(request.error);
 					});
 					try {
-						return (await local.removeDocument('tasks', 'markdown')).error
-							?.message;
+						return (await local.removeDocument('tasks')).error?.message;
 					} finally {
 						db.close();
 					}
@@ -276,7 +277,7 @@ for (const engine of [chromium, webkit]) {
 				await page.evaluate(async () => {
 					const url = '/client.js';
 					const { local } = await import(url);
-					await local.removeDocument('tasks', 'markdown');
+					await local.removeDocument('tasks');
 				});
 			} finally {
 				server.destroy();

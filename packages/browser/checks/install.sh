@@ -14,9 +14,10 @@ for mode in esnext nodenext; do
 done
 bun --eval '
 import { local, read, stringify } from "@epicenter/browser"
-const {data:notes} = await local.markdown("notes").open()
-if ((await notes.set("key",{fields:{}, body:"Milk"})).error) throw Error("Edit failed")
-if(notes.set("key",{body:"Milk and honey"}).error) throw Error("Edit failed")
+const {data:notes} = await local.document("notes").open()
+const rows = notes.collection("shopping")
+if (rows.set("key",{}).error) throw Error("Edit failed")
+if (rows.text("key").insert(0,"Milk and honey").error) throw Error("Edit failed")
 if ((await notes.whenSaved()).error) throw Error("Save failed")
-if(read(stringify(notes.get("key"))).body!=="Milk and honey") throw Error("Lost edit")
+if(read(stringify(rows.get("key"))).body!=="Milk and honey") throw Error("Lost edit")
 '

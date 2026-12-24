@@ -7,7 +7,9 @@ fields and one collaborative text body. Browser and Bun use the same contract.
 import { local } from '@epicenter/bun'
 import { unwrap } from 'wellcrafted/result'
 
-await using board = unwrap(await local.document('board').open())
+const opened = await local.document('board').open()
+if (opened.error) throw Error(opened.error.message)
+await using board = opened.data
 const shapes = board.collection('shapes')
 const id = crypto.randomUUID()
 unwrap(shapes.set(id, { x: 0, y: 10, width: 40, height: 30 }))
@@ -15,37 +17,19 @@ unwrap(shapes.text(id).insert(0, 'Stage'))
 unwrap(await board.whenSaved())
 ```
 
-**Breaking change.** Use `local.document` for the former `local.yjs` store.
-Switch old Markdown calls to `local.markdown` and `local.documents('markdown')`.
-The databases stay in place.
+**Breaking change.** The SDK opens the existing collection databases.
+Older Markdown databases stay untouched and are no longer accessible through this SDK.
 
 Use `materialize(board)` for [Markdown export](../browser/README.md#markdown-export).
 Document handles keep the underlying Yjs objects private.
 The SQLite files live in `.epicenter/documents/yjs/`. List them with
 `local.documents()`. Pass the reference or open handle to `pull` or
 `sync`. To read a board without touching a local file, check the Result of
-`await cloud.snapshot('board', 'yjs')`. It returns the name, generation and
+`await cloud.snapshot('board')`. It returns the name, generation and
 detached V2 state bytes. This read does not change the generation of a local
 replica. Use `board.subscribe(redraw)` to refresh views after changes.
-The original `cloud.snapshot(name)` still provides a disposable Markdown view
-with `materialize`.
 
-## Markdown documents
-
-Edit a local document from a Bun script. Use the same one-shot exchange as
-[`@epicenter/browser`](../browser/README.md). No Studio server is required.
-Check `result.error` before reading `result.data`. The CLI examples stop on failure.
-
-```ts
-import { local } from '@epicenter/bun'
-
-const tasksResult = await local.markdown('tasks').open()
-if (tasksResult.error) throw Error(tasksResult.error.message)
-await using tasks = tasksResult.data
-const created = tasks.set(crypto.randomUUID(), { fields: { done: false }, body: 'Buy milk' })
-if (created.error) throw Error(created.error.message)
-console.log(tasks.entries())
-```
+## Local persistence
 
 `local.document(name)` creates a reference without I/O. Pass references to
 `sync` or `pull` without keeping a handle open. Each `open()` acquires its own
@@ -59,7 +43,7 @@ After an append failure, keep the handle open and pause edits. Check
 snapshot in one SQLite transaction. If that fails, copy any unsaved text
 before closing. Waiting for a save never retries it.
 
-A handle opens a private document in `.epicenter/documents/local/` under the
+A handle opens a private document in `.epicenter/documents/yjs/` under the
 working directory at import time. `local.sqlite('index')` opens a separate SQL
 file in `.epicenter/apps/local/`. Check the Result from `db.close()`.
 Use `db.transaction(tx => ...)` with the supplied synchronous driver.
@@ -83,23 +67,27 @@ if (cloudResult.error) throw Error(cloudResult.error.message)
 const cloud = cloudResult.data
 const viewResult = await cloud.snapshot('tasks')
 if (viewResult.error) throw Error(viewResult.error.message)
-using view = viewResult.data
-console.log(view.entries())
+const view = viewResult.data
+console.log(view.generation, view.state.byteLength)
 
 if (cloud.access === 'edit') {
-  const tasksResult = await local.markdown('tasks').open()
+  const tasksResult = await local.document('tasks').open()
   if (tasksResult.error) throw Error(tasksResult.error.message)
   await using tasks = tasksResult.data
   const incoming = await pull(tasks, cloud)
   if (incoming.error) throw Error(incoming.error.message)
-  const created = tasks.set(crypto.randomUUID(), { fields: { done: false }, body: 'Buy milk' })
+  const items = tasks.collection('items')
+  const id = crypto.randomUUID()
+  const created = items.set(id, { done: false })
   if (created.error) throw Error(created.error.message)
+  const title = items.text(id).insert(0, 'Buy milk')
+  if (title.error) throw Error(title.error.message)
   const { error } = await sync(tasks, cloud)
   if (error) throw Error(error.message)
 }
 ```
 
-- Use `await local.documents('markdown')` and `await cloud.documents()` to list names separately.
+- Use `await local.documents()` and `await cloud.documents()` to list names separately.
 - A snapshot reads into disposable memory. It has no editor methods and never
   opens a local draft. Read grants can also pull changes into a named SQLite editor.
 - Edit grants can exchange once
@@ -108,17 +96,10 @@ if (cloud.access === 'edit') {
   Reusing a file across accounts can forward all merged history. Use separate
   working directories for unrelated libraries and pin unattended jobs to a
   specific destination. Check both Results before reporting success.
-- Upgrading to 0.4 keeps existing SQLite files. Check the Result from
-  opening a document, connecting, taking a snapshot or exporting Markdown.
-  Use `await using` for writable documents and `using` for read-only snapshots.
-  If upgrading from 0.2, remove the confirmation handler. Old approval
-  metadata is ignored.
-- Share the same open editor until its owner disposes it. Another process
-  cannot open the same SQLite file concurrently. Stop after a storage error
-  and reopen the file before continuing.
-- `await tasks.materialize(folder)` writes one Markdown file per key. Use a
-  dedicated folder. Matching files are replaced and other files are left alone.
-  Check the returned Result before reporting that the export finished.
+- Two handles share a writer within the same local store. Another process
+  cannot open the same SQLite file concurrently.
+- Use `await using` for writable documents. A remote snapshot contains only
+  detached bytes and metadata and requires no cleanup.
 
 ## Cloud over HTTP
 

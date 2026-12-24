@@ -1,5 +1,16 @@
 # @epicenter/bun
 
+## 0.8.0
+
+Breaking change. Use `local.document(name)` for collections. The
+`local.markdown` editor and format arguments on `documents` and
+`removeDocument` are gone. Existing collection data stays in place.
+Export any older Markdown documents with the previous SDK before upgrading.
+Markdown export and receive-only `pull` remain available.
+
+`cloud.snapshot(name)` returns the Yjs state and generation. This release
+uses Browser 0.15.0 and Core 0.9.0.
+
 ## 0.7.0
 
 Breaking change. Use local.markdown(name) for existing Markdown data and

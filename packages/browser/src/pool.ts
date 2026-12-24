@@ -1,7 +1,6 @@
 import { messageOf } from 'wellcrafted/error';
 import { Ok, type Result } from 'wellcrafted/result';
 
-import { documentHandle } from './document.js';
 import { documentErrors, type OpenError } from './errors.js';
 import { type Store, yjsHandle } from './replica.js';
 
@@ -12,20 +11,7 @@ type Backing = Store & { close(): void | Promise<void> };
 
 /** One store per name. Count reservations before awaiting so another caller
  * cannot close the last handle while this acquisition is still pending. */
-export function documentPool(
-	load: (name: string) => Promise<Backing>,
-	busy?: (error: unknown) => boolean,
-) {
-	return handlePool(documentHandle, load, busy);
-}
 export function yjsPool(
-	load: (name: string) => Promise<Backing>,
-	busy?: (error: unknown) => boolean,
-) {
-	return handlePool(yjsHandle, load, busy);
-}
-function handlePool<H>(
-	make: (name: string, store: Store, release: () => void | Promise<void>) => H,
 	load: (name: string) => Promise<Backing>,
 	busy?: (error: unknown) => boolean,
 ) {
@@ -33,7 +19,9 @@ function handlePool<H>(
 		string,
 		{ opening: Promise<Backing>; owners: number }
 	>();
-	async function open(name: string): Promise<Result<H, OpenError>> {
+	async function open(
+		name: string,
+	): Promise<Result<ReturnType<typeof yjsHandle>, OpenError>> {
 		if (!validName(name)) return documentErrors.InvalidDocumentName();
 		let entry = records.get(name);
 		if (!entry) {
@@ -57,7 +45,7 @@ function handlePool<H>(
 				await release();
 				return documentErrors.StorageFailed();
 			}
-			return Ok(make(name, store, release));
+			return Ok(yjsHandle(name, store, release));
 		} catch (cause) {
 			if (records.get(name) === slot) records.delete(name);
 			return busy?.(cause)

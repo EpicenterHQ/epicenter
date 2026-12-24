@@ -4,15 +4,23 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { sync as browserSync } from '@epicenter/browser';
-import { documentHandle } from '@epicenter/browser/internal/document';
+import {
+	sync as browserSync,
+	type DocumentReference,
+} from '@epicenter/browser';
+import { yjsPool } from '@epicenter/browser/internal/document';
 import * as Y from '@y/y';
 import { Err, Ok } from 'wellcrafted/result';
 import { expectOk } from 'wellcrafted/testing';
 
-import { pull, read, sync } from './index.js';
+import { pull, read, stringify, sync } from './index.js';
 import { connectWith, localFor } from './internal.js';
 import { openStored } from './storage.js';
+
+function opened(result: Awaited<ReturnType<DocumentReference['open']>>) {
+	if (result.error) throw Error(result.error.message);
+	return result.data;
+}
 
 function temporary() {
 	const dir = mkdtempSync(join(tmpdir(), 'bun-library-'));
@@ -27,42 +35,43 @@ function temporary() {
 test('one editor per file, exchange both ways, pull without sending and reopen after disposal', async () => {
 	using home = temporary();
 	for (const name of ['', 'A', './tasks', '../tasks', 'a/b', 'a'.repeat(64)])
-		expect((await home.local.markdown(name).open()).error).not.toBeNull();
-	expect(expectOk(await home.local.documents('markdown'))).toEqual([]);
+		expect((await home.local.document(name).open()).error).not.toBeNull();
+	expect(expectOk(await home.local.documents())).toEqual([]);
 	const [first, second] = await Promise.all([
-		home.local.markdown('a').open(),
-		home.local.markdown('a').open(),
+		home.local.document('a').open(),
+		home.local.document('a').open(),
 	]);
-	const a = expectOk(first),
-		again = expectOk(second);
+	const a = opened(first),
+		again = opened(second);
 	expect(a).not.toBe(again);
 	expectOk(await again.close());
 	expect(a.name).toBe('a');
-	await using b = expectOk(await home.local.markdown('b').open());
-	expect(expectOk(await home.local.documents('markdown'))).toEqual(['a', 'b']);
-	expectOk(await a.set('one', { fields: { done: false }, body: 'Local' }));
+	await using b = opened(await home.local.document('b').open());
+	expect(expectOk(await home.local.documents())).toEqual(['a', 'b']);
+	const tasks = a.collection('tasks');
+	const other = b.collection('tasks');
+	expectOk(tasks.set('one', { done: false }));
+	expectOk(tasks.text('one').insert(0, 'Local'));
 	expectOk(await browserSync(a, b));
-	expectOk(await a.set('one', { fields: { done: true } }));
-	expectOk(await b.set('one', { body: 'Remote' }));
-	expect((await pull(b, a)).error).toBeNull();
-	expect(a.get('one')?.body).toBe('Local');
-	expect(b.get('one')?.fields.done).toBe(true);
+	expectOk(tasks.update('one', { done: true }));
+	expectOk(other.text('one').replace('Local', 'Remote'));
+	expectOk(await pull(b, a));
+	expect(tasks.get('one')?.body).toBe('Local');
+	expect(other.get('one')?.fields.done).toBe(true);
 	expect((await sync(a, b)).error).toBeNull();
 	expectOk(await a.close());
-	expect((await a.delete('one')).error).not.toBeNull();
-	await using reopened = expectOk(await home.local.markdown('a').open());
-	expect(reopened.get('one')).toEqual({
+	expect((await tasks.delete('one')).error).not.toBeNull();
+	await using reopened = opened(await home.local.document('a').open());
+	const list = reopened.collection('tasks');
+	expect(list.get('one')).toEqual({
 		fields: { done: true },
 		body: 'Remote',
 	});
-	expectOk(await reopened.materialize(join(home.dir, 'export')));
-	expect(
-		read(await Bun.file(join(home.dir, 'export/one.md')).text()).body,
-	).toBe('Remote');
-	expectOk(await reopened.delete('one'));
-	expect(b.get('one')).toBeDefined();
+	expect(read(stringify(list.get('one')!)).body).toBe('Remote');
+	expectOk(list.delete('one'));
+	expect(other.get('one')).toBeDefined();
 	expect((await sync(reopened, b)).error).toBeNull();
-	expect(b.get('one')).toBeUndefined();
+	expect(other.get('one')).toBeUndefined();
 });
 test('connecting does no document I/O and a read grant cannot see or upload a script draft', async () => {
 	using home = temporary();
@@ -95,6 +104,15 @@ test('connecting does no document I/O and a read grant cannot see or upload a sc
 							],
 						};
 					expect(input?.collection).toBe('tasks');
+					if (action === 'document')
+						return Ok({
+							name: 'tasks',
+							generation: 1,
+							format: 'yjs',
+							state: Buffer.from(Y.encodeStateAsUpdateV2(server)).toString(
+								'base64',
+							),
+						});
 					if (typeof input?.update === 'string')
 						Y.applyUpdateV2(server, Buffer.from(input.update, 'base64'));
 					return {
@@ -113,26 +131,28 @@ test('connecting does no document I/O and a read grant cannot see or upload a sc
 			error: null,
 		}));
 	const account = expectOk(await client('edit'));
-	const draft = expectOk(await home.local.markdown('tasks').open());
-	expectOk(await draft.set('one', { fields: {}, body: 'unsent' }));
+	const draft = opened(await home.local.document('tasks').open());
+	expectOk(await draft.map('drafts').set('one', 'unsent'));
 	const reader = expectOk(await client('read'));
 	expect(calls).toEqual([]);
 	expect(expectOk(await reader.documents())).toEqual(['tasks']);
-	using snapshot = expectOk(await reader.snapshot('tasks'));
-	expect(snapshot.entries()).toEqual([]);
+	const empty = Buffer.from(Y.encodeStateAsUpdateV2(server));
+	const snapshot = expectOk(await reader.snapshot('tasks'));
+	expect(snapshot.state).toEqual(empty);
 	expect('set' in snapshot).toBe(false);
 	expect('node' in snapshot).toBe(false);
 	expect((await sync(draft, reader)).error?.name).toBe('AccessDenied');
 	expect((await pull(draft, reader)).error).toBeNull();
-	expect(calls).toEqual(['collections', 'pull', 'pull']);
+	expect(calls).toEqual(['collections', 'document', 'pull']);
 	expectOk(await draft.close());
-	await using reopened = expectOk(await home.local.markdown('tasks').open());
-	expect(reopened.get('one')?.body).toBe('unsent');
+	await using reopened = opened(await home.local.document('tasks').open());
+	expect(reopened.map('drafts').get('one')).toBe('unsent');
 	expect((await sync(reopened, account)).error).toBeNull();
-	using current = expectOk(await reader.snapshot('tasks'));
-	expect(current.get('one')?.body).toBe('unsent');
-	expect(snapshot.entries()).toEqual([]);
-	expect(expectOk(await home.local.documents('markdown'))).toEqual(['tasks']);
+	const current = expectOk(await reader.snapshot('tasks'));
+	expect(current.state).toEqual(Buffer.from(Y.encodeStateAsUpdateV2(server)));
+	expect(current.state).not.toEqual(empty);
+	expect(snapshot.state).toEqual(empty);
+	expect(expectOk(await home.local.documents())).toEqual(['tasks']);
 	expired = true;
 	expect((await reader.documents()).error?.name).toBe('AccessDenied');
 	expect((await reader.snapshot('tasks')).error?.name).toBe('AccessDenied');
@@ -179,34 +199,34 @@ test('SQL failures roll back the full transaction and leave the connection usabl
 
 test('sync without an app handle releases both SQLite writers and keeps a live borrower', async () => {
 	using home = temporary();
-	const source = home.local.markdown('source'),
-		target = home.local.markdown('target');
-	expect(expectOk(await home.local.documents('markdown'))).toEqual([]);
+	const source = home.local.document('source'),
+		target = home.local.document('target');
+	expect(expectOk(await home.local.documents())).toEqual([]);
 	{
-		await using first = expectOk(await source.open());
-		expectOk(first.set('entry', { fields: {}, body: 'Before' }));
+		await using first = opened(await source.open());
+		expectOk(first.map('items').set('entry', 'Before'));
 	}
 	expectOk(await sync(source, target));
 	const independent = localFor(home.dir);
 	{
-		await using targetCopy = expectOk(
-			await independent.markdown('target').open(),
+		await using targetCopy = opened(
+			await independent.document('target').open(),
 		);
-		expect(targetCopy.get('entry')?.body).toBe('Before');
-		expectOk(targetCopy.set('entry', { body: 'After' }));
+		expect(targetCopy.map('items').get('entry')).toBe('Before');
+		expectOk(targetCopy.map('items').set('entry', 'After'));
 	}
-	await using live = expectOk(await source.open());
+	await using live = opened(await source.open());
 	expectOk(await pull(source, target));
-	expect(live.get('entry')?.body).toBe('After');
-	expectOk(live.set('entry', { body: 'Still writable' }));
+	expect(live.map('items').get('entry')).toBe('After');
+	expectOk(live.map('items').set('entry', 'Still writable'));
 });
 
 test('a rejected SQLite append leaves text recoverable and blocks exchange', async () => {
 	using home = temporary();
-	const source = home.local.markdown('broken');
-	expectOk(await expectOk(await source.open()).close());
+	const source = home.local.document('broken');
+	expectOk(await opened(await source.open()).close());
 	const db = new Database(
-		join(home.dir, '.epicenter/documents/local/broken.sqlite'),
+		join(home.dir, '.epicenter/documents/yjs/broken.sqlite'),
 	);
 	try {
 		// Opening compacts into an empty log. Only reject subsequent appends.
@@ -216,43 +236,24 @@ test('a rejected SQLite append leaves text recoverable and blocks exchange', asy
 	} finally {
 		db.close();
 	}
-	const live = expectOk(await source.open());
+	const live = opened(await source.open());
 	const states: string[] = [];
 	live.onSaveStateChange((state) => states.push(state.status));
-	expect(live.set('entry', { fields: {}, body: 'Keep me' }).error?.name).toBe(
+	expect(live.map('items').set('entry', 'Keep me').error?.name).toBe(
 		'StorageFailed',
 	);
 	expect(states).toEqual(['failed']);
-	expect(live.get('entry')?.body).toBe('Keep me');
+	expect(live.map('items').get('entry')).toBe('Keep me');
 	expect((await live.whenSaved()).error?.name).toBe('StorageFailed');
-	expect((await sync(source, home.local.markdown('dest'))).error?.name).toBe(
+	expect((await sync(source, home.local.document('dest'))).error?.name).toBe(
 		'StorageFailed',
 	);
 	expectOk(await live.retrySave());
 	expect(states).toEqual(['failed', 'saved']);
 	expectOk(await live.close());
 	expect((await live.retrySave()).error?.name).toBe('DocumentClosed');
-	await using reopened = expectOk(await source.open());
-	expect(reopened.get('entry')?.body).toBe('Keep me');
-});
-
-test('custom SQLite and memory handles have the public lifecycle', async () => {
-	const { fileDocuments, createMemoryDocument } = await import('./internal');
-	using home = temporary();
-	const ref = fileDocuments(() => join(home.dir, 'existing.sqlite'))('views');
-	const first = expectOk(await ref.open());
-	await using second = expectOk(await ref.open());
-	await using memory = createMemoryDocument('views');
-	for (const doc of [first, memory]) {
-		const result = doc.set('a', { fields: {}, body: 'saved' });
-		expect(result).not.toBeInstanceOf(Promise);
-		expectOk(result);
-		expectOk(await doc.retrySave());
-		expectOk(await doc.whenSaved());
-	}
-	expectOk(await first.close());
-	expect(second.get('a')?.body).toBe('saved');
-	expect(first.delete('a').error?.name).toBe('DocumentClosed');
+	await using reopened = opened(await source.open());
+	expect(reopened.map('items').get('entry')).toBe('Keep me');
 });
 
 test('backup compaction cannot persist a rejected edit', async () => {
@@ -264,17 +265,20 @@ test('backup compaction cannot persist a rejected edit', async () => {
 		"CREATE TRIGGER reject_append BEFORE INSERT ON updates WHEN (SELECT COUNT(*) FROM updates) > 1024 BEGIN SELECT RAISE(ABORT, 'No space'); END",
 	);
 	db.close();
-	const store = await openStored(path);
-	const handle = documentHandle('backup', store);
-	for (let i = 0; i < 1024; i++)
-		expectOk(handle.set('entry', { fields: { i }, body: 'saved' }));
-	expect(
-		handle.set('entry', { fields: {}, body: 'rejected' }).error?.name,
-	).toBe('StorageFailed');
+	let store!: Awaited<ReturnType<typeof openStored>>;
+	const backup = yjsPool(async () => {
+		store = await openStored(path);
+		return store;
+	}).document('backup');
+	const handle = opened(await backup.open());
+	for (let i = 0; i < 1024; i++) expectOk(handle.map('items').set('entry', i));
+	expect(handle.map('items').set('entry', 'rejected').error?.name).toBe(
+		'StorageFailed',
+	);
 	expect(() => store.compactIfNeeded()).toThrow();
 	expect((await handle.close()).error?.name).toBe('StorageFailed');
-	await using reopened = documentHandle('backup', await openStored(path));
-	expect(reopened.get('entry')?.body).toBe('saved');
+	await using reopened = opened(await backup.open());
+	expect(reopened.map('items').get('entry')).toBe(1023);
 });
 
 test('two offline drawing apps merge arbitrary roots and reopen SQLite without Markdown', async () => {
@@ -286,21 +290,16 @@ test('two offline drawing apps merge arbitrary roots and reopen SQLite without M
 		[a, 'Line'],
 		[b, 'line'],
 	] as const) {
-		const opened = await ref.open();
-		if (opened.error) throw Error(opened.error.message);
-		await using handle = opened.data;
+		await using handle = opened(await ref.open());
 		expectOk(handle.map('shapes').set(key, [3, 4]));
 		expectOk(handle.map('layers').set('.active', 1));
 		expect('doc' in handle).toBe(false);
 		expect('apply' in handle).toBe(false);
 	}
 	expectOk(await sync(a, b));
-	expect(expectOk(await left.local.documents('markdown'))).toEqual([]);
 	expect(expectOk(await left.local.documents())).toEqual(['board']);
 	for (const ref of [a, b]) {
-		const opened = await ref.open();
-		if (opened.error) throw Error(opened.error.message);
-		await using handle = opened.data;
+		await using handle = opened(await ref.open());
 		expect(
 			handle
 				.map('shapes')
@@ -335,7 +334,7 @@ test('read-only Yjs snapshot uses the current generation without a local editor'
 	);
 	if (connection.error) throw Error(connection.error.message);
 	const remote = connection.data;
-	const result = await remote.snapshot('board', 'yjs');
+	const result = await remote.snapshot('board');
 	if (result.error) throw Error(result.error.message);
 	expect(result.data.generation).toBe(3);
 	expect('materialize' in result.data).toBe(false);
@@ -343,16 +342,12 @@ test('read-only Yjs snapshot uses the current generation without a local editor'
 	expect(copy.get('dots', 'dots').getAttr('x')).toBe(25);
 	expect(expectOk(await home.local.documents())).toEqual([]);
 	response.state = '!';
-	expect((await remote.snapshot('board', 'yjs')).error?.name).toBe(
-		'ReadFailed',
-	);
+	expect((await remote.snapshot('board')).error?.name).toBe('ReadFailed');
 	response.state = state;
 	response.format = 'markdown';
-	expect((await remote.snapshot('board', 'yjs')).error?.name).toBe(
-		'ReadFailed',
-	);
+	expect((await remote.snapshot('board')).error?.name).toBe('ReadFailed');
 	remote.disconnect();
-	expect((await remote.snapshot('board', 'yjs')).error?.name).toBe('Aborted');
+	expect((await remote.snapshot('board')).error?.name).toBe('Aborted');
 	scene.destroy();
 	copy.destroy();
 });

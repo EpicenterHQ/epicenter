@@ -1,4 +1,4 @@
-import { type Exchange, pull, type SyncError } from '@epicenter/browser';
+import { type Exchange, type SyncError } from '@epicenter/browser';
 import {
 	accountPeer,
 	checkName,
@@ -16,8 +16,6 @@ import {
 import { openGrant } from '@epicenter/core/cloud';
 import * as Y from '@y/y';
 import { Ok } from 'wellcrafted/result';
-
-import { createMemoryDocument } from './local.js';
 
 const denied = () =>
 	cloudErrors.AccessDenied(
@@ -78,34 +76,8 @@ export async function connectWith(
 	}
 	const controller = new AbortController();
 	const { signal } = controller;
-	async function markdownSnapshot(name: string) {
-		if (signal.aborted) return cloudErrors.Aborted();
-		if (!validName(name)) return documentErrors.InvalidDocumentName();
-		const copy = createMemoryDocument(name);
-		const result = await pull(copy, exchange(name), signal);
-		if (result.error) {
-			await copy.close();
-			return result;
-		}
-		const { get, entries, encodedSize, materialize } = copy;
-		// A read-only memory snapshot has no writes to flush. Revoking
-		// the handle and its subscriptions is synchronous.
-		const close = () => {
-			void copy.close();
-		};
-		return Ok({
-			name,
-			get,
-			entries,
-			encodedSize,
-			close,
-			materialize,
-			[Symbol.dispose]: close,
-		});
-	}
-	// GET returns a complete board at its current generation. Never attach an
-	// existing draft to it or construct a Markdown editor to read a board.
-	async function yjsSnapshot(name: string) {
+	// Read the remote generation without opening or merging a local draft.
+	async function snapshot(name: string) {
 		if (signal.aborted) return cloudErrors.Aborted();
 		if (!validName(name)) return documentErrors.InvalidDocumentName();
 		const { data, error } = await call('document', { collection: name });
@@ -146,14 +118,6 @@ export async function connectWith(
 		} catch {
 			return cloudErrors.ReadFailed('Invalid Yjs snapshot.');
 		}
-	}
-	function snapshot(
-		name: string,
-		format: 'yjs',
-	): ReturnType<typeof yjsSnapshot>;
-	function snapshot(name: string): ReturnType<typeof markdownSnapshot>;
-	function snapshot(name: string, format?: 'yjs') {
-		return format === 'yjs' ? yjsSnapshot(name) : markdownSnapshot(name);
 	}
 	return Ok(
 		Object.assign(accountPeer(signal, exchange, access !== 'edit'), {

@@ -1,10 +1,4 @@
-import * as Y from '@y/y';
-
-import { isMarkdown, type Markdown } from '../../core/src/markdown-api.js';
-import { complete } from './replica.js';
-import { plainText } from './text.js';
-
-// Phrase spelling is the filename stem, as in Zhongwen's word collection.
+// File exports require a safe filename stem. Collection IDs are unrestricted by paths.
 export function validKey(key: unknown): key is string {
 	return (
 		typeof key === 'string' &&
@@ -19,31 +13,4 @@ export function validKey(key: unknown): key is string {
 // Compare names without changing the actual key, filename or display text.
 export function nameSlot(key: string) {
 	return key.normalize('NFC').toLowerCase().normalize('NFC');
-}
-
-// A shared node belongs to the editor. Only its plain, detached values go to callers.
-export function snapshot(node: Y.Node): Markdown {
-	if (node.name !== 'record') throw Error('Expected a record node.');
-	const body = plainText(node);
-	const fields = Object.fromEntries(node.attrEntries());
-	if (!isMarkdown({ fields, body })) throw Error('Expected JSON front matter.');
-	return { fields: JSON.parse(JSON.stringify(fields)), body };
-}
-
-export function entries(doc: Y.Doc) {
-	const root = doc.get('records', 'records');
-	complete(doc);
-	if (doc.share.size !== 1 || root.length)
-		throw Error('Expected one complete records document.');
-	const seen = new Set<string>();
-	const result: [string, Markdown][] = [];
-	for (const [key, node] of root.attrEntries()) {
-		if (!validKey(key) || seen.has(nameSlot(key)) || !(node instanceof Y.Node))
-			throw Error(
-				'Expected distinct, filename-safe record keys and record nodes.',
-			);
-		seen.add(nameSlot(key));
-		result.push([key, snapshot(node)]);
-	}
-	return result.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 }
