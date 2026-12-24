@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
-	sync as browserSync,
 	type DocumentReference,
+	sync as browserSync,
 } from '@epicenter/browser';
 import { yjsPool } from '@epicenter/browser/internal/document';
 import * as Y from '@y/y';
