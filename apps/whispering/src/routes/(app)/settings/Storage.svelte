@@ -9,6 +9,7 @@
 	import { Button, confirm, SimpleSelect } from '@epicenter/ui';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
 	import { createQuery } from '@tanstack/svelte-query';
+	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
 
@@ -28,8 +29,24 @@
 		{ value: '365', label: 'A year' },
 	];
 
-	const list = createQuery(() => query(app.recordings.list));
-	const size = createQuery(() => query(app.recordings.size));
+	// Editing a dictionary invalidates queries. Only scan history when visible.
+	let summary: HTMLDivElement;
+	let visible = $state(false);
+	onMount(() => {
+		const observer = new IntersectionObserver(([entry]) => {
+			visible = !!entry?.isIntersecting;
+		});
+		observer.observe(summary);
+		return () => observer.disconnect();
+	});
+	const list = createQuery(() => ({
+		...query(app.recordings.list),
+		enabled: visible,
+	}));
+	const size = createQuery(() => ({
+		...query(app.recordings.size),
+		enabled: visible,
+	}));
 	const settings = createQuery(() => query(app.settings.read));
 	const count = $derived(list.data?.length ?? 0);
 	const keepDays = $derived(settings.data?.['recordings.keepDays'] ?? null);
@@ -102,14 +119,18 @@
 <SettingsSection
 	description="Each recording is a Markdown note and an audio file, kept in this app's data folder."
 >
-	<SettingsRow label="Recordings">
-		<span class="text-sm tabular-nums">{count.toLocaleString()}</span>
-	</SettingsRow>
-	<SettingsRow label="Size on disk">
-		<span class="text-sm tabular-nums"
-			>{size.data === undefined ? '' : readable(size.data)}</span
-		>
-	</SettingsRow>
+	<div bind:this={summary} class="divide-border divide-y">
+		<SettingsRow label="Recordings">
+			<span class="text-sm tabular-nums"
+				>{list.data ? count.toLocaleString() : '—'}</span
+			>
+		</SettingsRow>
+		<SettingsRow label="Size on disk">
+			<span class="text-sm tabular-nums"
+				>{size.data == null ? '—' : readable(size.data)}</span
+			>
+		</SettingsRow>
+	</div>
 	<SettingsRow
 		label="Keep recordings"
 		description={keepDays === null

@@ -18,6 +18,8 @@
 	import { query, runQuery } from 'wellcrafted/query';
 
 	import {
+		CLOUD_PREFS_CHANGED,
+		EPICENTER_AUTH_CHANGED,
 		MAIN_NAVIGATE,
 		type RecordingChanged,
 		RECORDINGS_CHANGED,
@@ -62,6 +64,20 @@
 			reread,
 		);
 		void listening.then(reread);
+		return () => void listening.then((stop) => stop());
+	});
+	$effect(() => {
+		const refresh = () =>
+			queryClient.invalidateQueries({ queryKey: app.epicenter.status.key });
+		const listening = listen(EPICENTER_AUTH_CHANGED, refresh);
+		void listening.then(refresh);
+		return () => void listening.then((stop) => stop());
+	});
+	$effect(() => {
+		const refresh = () =>
+			queryClient.invalidateQueries({ queryKey: app.cloudPrefs.snapshot.key });
+		const listening = listen(CLOUD_PREFS_CHANGED, refresh);
+		void listening.then(refresh);
 		return () => void listening.then((stop) => stop());
 	});
 	const settings = createQuery(

@@ -17,7 +17,7 @@
 	import { afterConfirmation, readDraft, writeDraft } from '#lib/home-draft.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 
-	import SettingsSection from '../settings/SettingsSection.svelte';
+	import SettingsSection from './SettingsSection.svelte';
 
 	const snapshot = createQuery(() => query(app.homeDictionary.snapshot));
 	let address = $state('');

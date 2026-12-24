@@ -78,15 +78,18 @@ pub struct Settings {
     /// Older recordings and transcripts are deleted when this is chosen and when the app opens. Leave it empty to keep them all.
     #[serde(rename = "recordings.keepDays")]
     pub recordings_keep_days: Option<NonZeroU32>,
-    /// Send each transcript to the cleanup model.
-    #[serde(rename = "cleanup.enabled")]
-    pub cleanup_enabled: bool,
+    /// What cleans up each transcript: off, Epicenter Intelligence, or a custom server.
+    #[serde(rename = "cleanup.provider")]
+    pub cleanup_provider: CleanupProvider,
     /// The cleanup server address. Leave blank to use the transcription server.
     #[serde(rename = "cleanup.baseUrl")]
     pub cleanup_base_url: String,
     /// The chat model that cleans up transcripts.
     #[serde(rename = "cleanup.model")]
     pub cleanup_model: String,
+    /// Where shared dictionary and cleanup prompt come from: off, Epicenter Cloud, or Personal Home.
+    #[serde(rename = "preferences.source")]
+    pub preferences_source: PreferencesSource,
 }
 
 /// Every setting at its default: what a fresh install reads.
@@ -105,11 +108,36 @@ impl Default for Settings {
             output_pause_media: false,
             output_sounds: false,
             recordings_keep_days: None,
-            cleanup_enabled: false,
+            cleanup_provider: CleanupProvider::Off,
             cleanup_base_url: String::new(),
             cleanup_model: String::new(),
+            preferences_source: PreferencesSource::Off,
         }
     }
+}
+
+/// Explicit source for shared dictionary & cleanup prompt (never switches implicitly on revoke).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum PreferencesSource {
+    /// Local files only (`dictionary.txt`, `cleanup.md`).
+    Off,
+    /// Epicenter Cloud shared preferences (`cloud-prefs.json` + local overrides).
+    Epicenter,
+    /// Personal Home dictionary (`home-dictionary.json` + local overrides).
+    Home,
+}
+
+/// What cleans up a transcript. Switching keeps custom server settings intact.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum CleanupProvider {
+    /// Leave transcripts uncleaned.
+    Off,
+    /// Epicenter Intelligence (authenticated via device code).
+    Epicenter,
+    /// A custom OpenAI-compatible chat server.
+    Server,
 }
 
 /// Which transcriber is in use. The file keeps both filled in, so a switch
@@ -172,6 +200,12 @@ impl Settings {
                     MULTILINGUAL_MODEL.into(),
                 );
             }
+        }
+        // Legacy settings.json files had `cleanup.enabled: true` before `cleanup.provider` existed.
+        if !held.contains_key("cleanup.provider")
+            && held.get("cleanup.enabled").and_then(Value::as_bool) == Some(true)
+        {
+            read.insert("cleanup.provider".into(), "server".into());
         }
         for (key, value) in held {
             if fits(&defaults, key, value) {
@@ -245,11 +279,16 @@ fn fits(defaults: &Map<String, Value>, key: &str, value: &Value) -> bool {
 
 /// What the file in `data` holds, key by key; nothing when it is not there.
 fn held(data: &Path) -> Result<Map<String, Value>, String> {
-    match std::fs::read(data.join(FILE)) {
+    let mut held = match std::fs::read(data.join(FILE)) {
         Ok(bytes) => parse(&String::from_utf8_lossy(&bytes)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Map::new()),
         Err(error) => Err(format!("{FILE} could not be read: {error}")),
+    }?;
+    // Reads and partial updates must agree before the first explicit choice.
+    if !held.contains_key("preferences.source") && data.join("home-dictionary.json").is_file() {
+        held.insert("preferences.source".into(), "home".into());
     }
+    Ok(held)
 }
 
 /// The keys the JSON `text` holds, or why it holds none: it is not JSON, or
@@ -344,6 +383,32 @@ mod tests {
     /// The file in `dir`, as JSON.
     fn file(dir: &tempfile::TempDir) -> Value {
         serde_json::from_slice(&std::fs::read(dir.path().join(FILE)).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn unrelated_edits_preserve_home_and_explicit_choices_across_restarts() {
+        let dir = folder(r#"{"cleanup.enabled":true,"extra":42}"#);
+        let data = dir.path();
+        std::fs::write(
+            data.join("home-dictionary.json"),
+            r#"{"home":"https://home.example","revision":"1","text":"Epicenter"}"#,
+        )
+        .unwrap();
+        let original = file(&dir);
+        assert_eq!(Settings::read(data).unwrap().preferences_source, PreferencesSource::Home);
+        assert_eq!(file(&dir), original);
+        Settings::update(data, change(json!({"output.sounds":false}))).unwrap();
+        let reopened = Settings::read(data).unwrap();
+        assert_eq!(reopened.preferences_source, PreferencesSource::Home);
+        assert_eq!(reopened.cleanup_provider, CleanupProvider::Server);
+        assert_eq!(file(&dir)["extra"], 42);
+        Settings::update(data, change(json!({
+            "preferences.source":"off", "cleanup.provider":"off"
+        }))).unwrap();
+        Settings::update(data, change(json!({"output.sounds":true}))).unwrap();
+        let reopened = Settings::read(data).unwrap();
+        assert_eq!(reopened.preferences_source, PreferencesSource::Off);
+        assert_eq!(reopened.cleanup_provider, CleanupProvider::Off);
     }
 
     #[test]
@@ -557,7 +622,7 @@ mod tests {
         let changes = [
             json!({ "output.sounds": true }),
             json!({ "output.paste": true }),
-            json!({ "cleanup.enabled": true }),
+            json!({ "cleanup.provider": "epicenter" }),
             json!({ "recordings.keepDays": 7 }),
         ];
         std::thread::scope(|scope| {

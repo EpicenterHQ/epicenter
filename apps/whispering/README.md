@@ -165,7 +165,7 @@ Home offers [Parakeet Unified](https://huggingface.co/handy-computer/parakeet-un
 for English dictation (731 MB). It shows words while you speak. If you
 already chose a model, Whispering keeps using it.
 
-For other languages, open **Settings → Transcription → This computer**
+For other languages, open **Settings → Dictation → This device**
 before downloading. Choose **Download**, then **Use** for the model you want.
 Parakeet TDT v3 (485 MB) detects the language and transcribes when you stop.
 [Nemotron Unified](https://huggingface.co/handy-computer/nemotron-labs-unified-asr-0.6b-gguf)
@@ -173,7 +173,7 @@ detects 25 languages and offers a live preview (740 MB).
 
 With either Unified model, **Live transcription** shows the last few lines above the
 recording controls. Lighter words can change as you speak. Turn it off in
-**Settings → Transcription** to keep words off screen. The choice applies
+**Settings → Dictation** to keep words off screen. The choice applies
 to the next recording.
 
 A short recording may end before words appear. If the computer is busy,
@@ -183,7 +183,7 @@ the result once.
 
 ## Dictionary
 
-In **Clean up**, enter one entry per line in **Dictionary on this device**.
+In **Settings → Dictionary**, enter one entry per line in **Dictionary on this device**.
 
 ```text
 Epicenter
@@ -201,48 +201,34 @@ their right side to the models. Existing files stay untouched. Add the
 spellings you want the recognizer to see. Cleanup receives the original
 transcript and its instructions, with no dictionary attached.
 
-## Connect a dictionary
+## Shared preferences
 
-In **Clean up**, enter your trusted Epicenter address under **Epicenter
-dictionary** and choose **Connect**. Your Epicenter needs Whispering’s read
-and save actions. Use HTTPS, or HTTP on loopback for a local server.
-Only connect to a server you control. Its replacements can change what
-you paste, and its bare spellings can reach your chosen transcription
-provider.
+In **Settings → Dictation**, choose a shared source. None uses only this device’s files.
+Personal Home shares a dictionary. Epicenter Cloud shares a dictionary and
+a cleanup prompt. Local rules win on the same phrase. A local `cleanup.md`
+replaces the shared prompt. Whispering never saves the combined result
+back to either source.
 
-**Refresh** gets new spellings. You can keep dictating offline. Local
-rules win for the same phrase. Edits to the home copy stay in this
-device’s webview storage until you choose **Save to Epicenter** or discard
-them. If someone changed the home copy, review the two versions and
-save again. After an uncertain save, refresh before trying again.
+### Epicenter Cloud
 
-**Disconnect** removes the confirmed home copy. It leaves the local
-dictionary and unsent draft intact. Reconnect to the same address to
-resume. Clear the draft before disconnecting if you want it removed.
+In **Settings → Dictation**, choose **Epicenter Cloud** and connect. Approve **Shared preferences** in your browser. You can independently
+approve **Intelligence** for cleanup. Rust keeps each credential in the
+OS credential store. Recording history and audio stay on this device.
+Choosing a transcription server sends audio to that server. Choosing a
+cleanup service sends the transcript and instructions to that service.
 
-## Dictionary
+Use **Settings → Epicenter account** to disconnect either permission.
+In **Settings → Dictionary**, you can edit the shared dictionary and prompt.
+The app fetches preferences when you connect Data, at startup with Cloud
+selected, and when you choose **Refresh**. Dictation reads the last
+confirmed local copy. Edit either field and save it explicitly. Drafts
+stay in this device's webview storage under the account that wrote them.
+Reconnect to the same account to resume. Save sends the value you started
+from so a concurrent change prompts review. Refresh after an uncertain save.
 
-In **Clean up**, enter one entry per line in **Dictionary on this device**.
+### Personal Home
 
-```text
-Epicenter
-whisper ring -> Whispering
-um ->
-```
-
-Only “Epicenter” goes to speech recognition as a suggested spelling.
-Whispering replaces “whisper ring” with “Whispering” and removes “um”
-on the device after optional cleanup. To suggest “Whispering” as well,
-add it on its own line anywhere in the file.
-
-This changes how existing dictionaries work. Arrow rules used to suggest
-their right side to the models. Existing files stay untouched. Add the
-spellings you want the recognizer to see. Cleanup receives the original
-transcript and its instructions, with no dictionary attached.
-
-## Connect a dictionary
-
-In **Clean up**, enter your trusted Epicenter address under **Epicenter
+Choose **Personal Home**, then go to **Settings → Dictionary** and enter your trusted Epicenter address under **Epicenter
 dictionary** and choose **Connect**. Your Epicenter needs Whispering’s read
 and save actions. Use HTTPS, or HTTP on loopback for a local server.
 Only connect to a server you control. Its replacements can change what
@@ -279,6 +265,9 @@ when you set the limit and each time Whispering starts.
 
 ```txt
 settings.json           one key per setting: what transcribes, the microphone, shortcuts, output, cleanup
+epicenter.json          optional Epicenter account and grant metadata
+cloud-prefs.json        last confirmed Cloud dictionary and cleanup prompt for one account
+home-dictionary.json    last confirmed Personal Home dictionary
 whispering.log          what went wrong that no screen says, one line each
 dictionary.txt          words to spell as written, and `heard -> written` fixes
 cleanup.md              your own cleanup instruction; without it, the built-in one
@@ -387,7 +376,6 @@ src/
     (app)/                   the main window (a route group: no part of any address)
       +layout.svelte         the sidebar frame; sets the real DictationView, with what Rust says dictation needs
       +page.svelte           Home: the recorder or the first run, what dictation needs, the latest recording
-      cleanup/               Clean up: on or off, the instruction with its switches, the dictionary, the chat model; and TextFileEditor, the one editor for both files
       CommandPalette.svelte  searches grouped actions and pages with ⌘K or Ctrl+K
       navigation.ts          names and routes shared by the sidebar and the palette
       States.svelte          development only: every state dictation can show, at `/?states`
@@ -504,7 +492,7 @@ Clients already upgraded need a higher version containing the fix.
 ## Decisions
 
 **Compose dictionaries when reading them.** The worker reads local
-`dictionary.txt` and the last confirmed `home-dictionary.json` for
+`dictionary.txt` and the selected source’s confirmed dictionary for
 preview and transcription. Append local lines after shared ones.
 The last rule for the same phrase wins, even within one file. Bare
 spellings stay independent of all replacements.
@@ -513,7 +501,7 @@ once so a correction cannot trigger another correction. Preserve formatting.
 A deletion consumes an immediate comma and one following space or tab,
 or one preceding separator before punctuation or a line ending. Writing a merged dictionary back
 would make a removed home spelling look like a permanent local entry.
-The editor stores drafts by HTTPS origin (loopback also accepts HTTP).
+The Personal Home editor stores drafts by HTTPS origin (loopback also accepts HTTP).
 The origin identifies the home, so review it before reusing an address.
 Requests never follow redirects. Refresh is explicit. An ordinary query
 invalidation reads the disk copy. A save sends only the home draft and
@@ -1234,8 +1222,8 @@ another opportunity to release the wrong build.
   `prompts/` folder with one marked active, which needs a picker and a state
   for an active prompt that was deleted.
 - **The instruction text is the only setting; switches are derived from it
-  and edit it one line at a time.** The Clean up page
-  (`cleanup/+page.svelte`) has a checkbox for each thing cleanup does and a
+  and edit it one line at a time.** The prompt editor
+  (`settings/CleanupPrompt.svelte`) has a checkbox for each thing cleanup does and a
   choice of three styles. Each owns one sentence
   (`cleanup-instruction.ts`). A switch is on exactly when its sentence is
   a line of the text, with or without a bullet marker; turning it on
@@ -1254,7 +1242,7 @@ another opportunity to release the wrong build.
   source for what the model is told and overwrites the person's own lines;
   and remembering which switches were on, which can disagree with the
   text.
-- **A saved cleanup model can be off.** `cleanup.enabled` is apart from
+- **A saved cleanup model can be off.** `cleanup.provider` is separate from
   `cleanup.model`, so a slow day does not mean retyping the model. Refused: cleanup on whenever a model is saved, and a second
   shortcut for a raw transcript; "Copy original" after the fact covers that.
 - **The person gets the text without cleanup rather than a wrong rewrite.**
@@ -1278,10 +1266,9 @@ another opportunity to release the wrong build.
 - **The dictionary and the prompt are plain text files with one editor.**
   `TextFileEditor.svelte` edits either, by the name it has in the folder
   (`TextFile` in `files.rs`); a missing file falls back to an empty
-  dictionary or the built-in prompt, and saving text equal to the built-in
-  deletes the file so it keeps following the built-in. Both are edited on
-  the Clean up page and nowhere else; the cleanup switches are
-  controls the page hands the editor, which only replace its draft.
+  dictionary or the shared or built-in prompt. Saving text equal to the
+  fallback removes the local override. Both files are edited in Settings.
+  The cleanup controls replace only the editor’s draft.
   Refused: a module and form per file.
 - **Only Rust reads and writes the app's folder, and the page has no file
   system permission.** The page reads, saves and deletes the two text
@@ -1385,32 +1372,15 @@ another opportunity to release the wrong build.
   import and holds none of it. Refused: a route, which a release would
   still list and build; and a second `DictationView` to feed the screens,
   which had to be kept in step with the real one.
-- **The sidebar holds four places. Settings lists its own sections.** Home,
-  History, Clean up and Settings, with a mark on Settings while dictation needs
-  something set there. A narrow window folds the sidebar to icons.
-  Refused: every section in the sidebar, which made it read as a control
-  panel.
-- **Settings is one page, and each section is an anchor on it.**
-  Transcription comes first so a new user can choose a model immediately.
-  `settings-sections.ts` names the sections; a fix, the pill and the
-  palette link to `/settings#microphone` through `sectionHref`, which does
-  not compile for a section that is not there. The list beside the
-  sections (a row above them on a narrow window) stays in view and is
-  made of plain `Button` links. Each stays reachable by Tab in either
-  layout. A navigation `List` would require Up and Down in a horizontal
-  strip. No script scrolls the page: a click is the browser's own
-  jump to an anchor, a smooth scroll because `Page` asks for one unless
-  motion is reduced, and SvelteKit scrolls to the element an address names
-  after every navigation, so a link from Home, the palette, or the pill
-  with Settings already open lands on its section. `+page.ts` reads the
-  model list first, so the section is not pushed away as the list above it
-  arrives. Nothing in a section may work only because it is on screen:
-  every section is on screen whenever Settings is.
-  Refused: a page per section (until 2026-12-07), five pages of a few rows
-  each that needed a click to see the next; and marking the section being
-  read, with a highlight that slid between items as the page scrolled,
-  which was built and cost a scroll listener, measuring and a padded last
-  section for a mark the headings already give.
+- **Home, History and Settings are the three destinations.** Home starts a
+  recording and shows the latest result. History finds earlier recordings.
+  Settings groups the transcription, cleanup and sharing choices under
+  Dictation. The dictionary remains available even with cleanup off.
+- **Every settings section has an anchor.** The palette, recovery actions
+  and section links share `settings-sections.ts`. Narrow windows use a
+  section picker. The model list loads before navigation. Opening a direct
+  link on launch waits for the settings to mount. Only a visible Storage
+  summary requests the recording list and disk usage.
 - **The microphone is tested by a button, never by opening Settings.**
   The Level row's Test opens the microphone a recording would use and
   shows its level; Stop closes it. The test also ends when a recording
@@ -1470,15 +1440,8 @@ another opportunity to release the wrong build.
 - **Home opens with the recorder and the latest words.** Once there is
   text, a line below Latest counts words, days and pace from the recordings.
   Three cards above the microphone pushed the newest text out of view.
-  Under the
-  recorder, one line names what transcribes, says whether recordings are
-  cleaned up and by what model, and that the text is copied: "Parakeet on
-  this computer · Cleaned up by gpt-4o-mini · Copies to the clipboard".
-  The first part links to Settings' Transcription section and the second
-  to Clean up. While dictation needs something, the needs take the first
-  part's place and the line says only the clean-up part. Refused: a line
-  each for transcription and cleanup with a "Change" and an "Edit" link,
-  two grey lines for one fact about a recording.
+  Under the recorder, the configuration links open Dictation, Output or
+  the Epicenter account when Intelligence needs a connection.
 - **A setting saves itself, except a server's three fields.** A switch,
   a choice in a list and the shortcut are written as they change. The
   instruction and the dictionary are written a moment after typing stops
@@ -1496,19 +1459,10 @@ another opportunity to release the wrong build.
   recording to a server that is not there. Refused: a Save button under
   each text box, which left a ticked box unsaved until a second click;
   and a toast for each write, which is noise at every pause.
-- **Clean up is one page of its own, beside Home and History.** From
-  the top: the on and off switch with the model and its server's host, the
-  instruction with its switches and style, the dictionary, and last the
-  chat model, server URL and API key, which are set once. With no model
-  saved there is no switch or instruction; the model form comes first and
-  the dictionary stays, because it applies to every transcript with or
-  without cleanup. Cleanup keeps its own server address and key: a person
-  may transcribe with one provider and clean up with another. Home only
-  says "Cleaned up by" the model, "Clean up is off" or "Not cleaned up",
-  as a link to the page. Refused: a card on Home that opened the editors
-  under the recorder, which was tried and made Home a second settings
-  page; and the model form under Settings with the rest elsewhere, which
-  split one subject over two places.
+- **Cleanup is optional and independent of transcription.** In Dictation
+  you can turn it off, choose a custom chat server or use Intelligence.
+  A custom cleanup server can have its own address and key. Selecting an
+  Epicenter option never grants access by itself.
 - **The microphone picture is the record button, and the voice is the
   only motion.** It sits centred in the card under a soft light; recording,
   the light turns red and brightens with the voice, and bars ripple out
@@ -1521,7 +1475,10 @@ another opportunity to release the wrong build.
   a status count and a summary line saying the same thing three times.
 - **The first run is Home while the chosen model is not downloaded.** One
   button downloads it, with its progress, and the recorder returns when
-  the file is there. Home reads this from what Rust says dictation needs,
+  the file is there. A failed download offers a retry for that model.
+  Other setup issues stay visible during the download. A denied microphone
+  disables Start, an incomplete server still allows audio recording, and
+  denied paste access leaves clipboard copying available. Home reads this from what Rust says dictation needs,
   worked out from the settings and the disk each time, so removing the
   model brings the panel back. The default in Rust settings also marks
   the recommended model in the picker. In Settings, only Use changes
@@ -1569,7 +1526,7 @@ another opportunity to release the wrong build.
 
 - **`queries.ts` is the only cache, and every write refreshes every query.**
   Only screens that use the recording list subscribe to it. That keeps
-  dictionary edits from rereading History on the Clean up page.
+  dictionary edits from rereading History while Storage is off screen.
   Refused: a list of queries to refresh on each mutation, which goes stale as
   screens are added.
 - **`app` in `queries.ts` keys each read and write once, and a screen says

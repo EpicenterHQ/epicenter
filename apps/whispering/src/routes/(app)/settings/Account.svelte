@@ -1,0 +1,143 @@
+<script lang="ts">
+	import { Button } from '@epicenter/ui';
+	import { createQuery } from '@tanstack/svelte-query';
+	import { toast } from 'svelte-sonner';
+	import { mutation, query, runMutation } from 'wellcrafted/query';
+
+	import type { Capability } from '#lib/bindings.gen.ts';
+	import { toastOnError } from '#lib/feedback.ts';
+	import { app, queryClient } from '#lib/queries.ts';
+
+	import Connect from './Connect.svelte';
+	import SettingsRow from './SettingsRow.svelte';
+	import SettingsSection from './SettingsSection.svelte';
+
+	const epicenter = createQuery(() => query(app.epicenter.status));
+	const flow = $derived(epicenter.data?.flow);
+	const metadata = $derived(epicenter.data?.metadata ?? null);
+	const intelligence = $derived(metadata?.intelligence ?? null);
+	const dataGrant = $derived(metadata?.data ?? null);
+	const permissions = $derived([
+		{
+			capability: 'intelligence',
+			label: 'Intelligence',
+			grant: intelligence,
+			description:
+				intelligence?.state === 'active'
+					? `${intelligence.provider} · ${intelligence.model} · ${intelligence.dailyLimit} attempts/day`
+					: 'Use Epicenter to clean up transcripts.',
+		},
+		{
+			capability: 'data',
+			label: 'Shared preferences',
+			grant: dataGrant,
+			description: 'Share your dictionary and cleanup prompt across devices.',
+		},
+	] as const);
+
+	let busy = $state(false);
+
+	async function cancelEpicenter() {
+		const { error } = await runMutation(
+			queryClient,
+			mutation(app.epicenter.cancel),
+			undefined,
+		);
+		toastOnError(error, 'Could not cancel sign-in');
+	}
+
+	async function disconnectEpicenter(capability: Capability | null) {
+		busy = true;
+		try {
+			const { data, error } = await runMutation(
+				queryClient,
+				mutation(app.epicenter.disconnect),
+				capability,
+			);
+			if (error !== null)
+				return toastOnError(error, 'Could not disconnect Epicenter');
+			const label =
+				capability === 'intelligence'
+					? 'Epicenter Intelligence'
+					: capability === 'data'
+						? 'Epicenter shared preferences'
+						: 'Epicenter';
+			toast.success(
+				data.serverRevoked
+					? `Disconnected ${label}`
+					: `Disconnected ${label} on this device (revoke online when connected)`,
+			);
+		} finally {
+			busy = false;
+		}
+	}
+</script>
+
+<SettingsSection
+	description={metadata
+		? `Connected as ${metadata.label} (${metadata.accountId.slice(0, 8)}). Manage each permission separately.`
+		: 'Optional. Approve either permission in your browser. Credentials stay in the OS Keychain.'}
+>
+	{#each permissions as { capability, label, grant, description } (capability)}
+		{#if flow?.state === 'pending' && flow.capability === capability}
+			<div class="flex flex-col gap-2 px-4 py-3">
+				<p class="text-muted-foreground text-sm">
+					Approve <strong>{label}</strong> at
+					<span class="text-foreground font-mono break-all"
+						>{flow.verificationUri}</span
+					> with this code.
+				</p>
+				<p class="font-mono text-2xl font-semibold tracking-widest select-all">
+					{flow.userCode}
+				</p>
+				<div>
+					<Button variant="outline" onclick={cancelEpicenter}>Cancel</Button>
+				</div>
+			</div>
+		{:else}
+			{@const pending = busy || flow?.state === 'pending'}
+			<SettingsRow
+				{label}
+				description={flow?.state === 'failed' && flow.capability === capability
+					? flow.message
+					: grant?.state === 'offerChanged'
+						? 'The offer changed. Reconnect to review it.'
+						: grant?.state === 'revoked'
+							? 'Permission revoked. Reconnect to use it again.'
+							: grant
+								? `Connected · ${description}`
+								: description}
+			>
+				<div class="flex gap-2">
+					{#if grant?.state !== 'active'}
+						<Connect {capability} disabled={pending} />
+					{/if}
+					{#if grant}
+						<Button
+							variant="outline"
+							disabled={pending}
+							onclick={() => disconnectEpicenter(capability)}
+						>
+							{grant.state === 'active' ? 'Disconnect' : 'Remove'}
+						</Button>
+					{/if}
+				</div>
+			</SettingsRow>
+		{/if}
+	{/each}
+
+	{#if intelligence && dataGrant}
+		<SettingsRow
+			label="Account"
+			description="Disconnect both Intelligence and Shared preferences from this device."
+		>
+			<Button
+				variant="outline"
+				disabled={busy || flow?.state === 'pending'}
+				onclick={() => disconnectEpicenter(null)}
+			>
+				Disconnect all
+			</Button>
+		</SettingsRow>
+	{/if}
+</SettingsSection>

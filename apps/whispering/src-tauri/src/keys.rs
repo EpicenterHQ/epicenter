@@ -8,12 +8,16 @@
 use tauri::{AppHandle, Runtime};
 
 /// The origin of `base_url` (`https://api.openai.com`), which names its key,
-/// or why `base_url` is not a server's address.
+/// or why `base_url` is not a trusted server address. Plaintext `http://` is
+/// permitted only on loopback (`localhost`, `127.0.0.1`, `[::1]`).
 pub fn origin(base_url: &str) -> Result<String, String> {
     let url = reqwest::Url::parse(base_url)
         .map_err(|error| format!("{base_url:?} is not a server address: {error}"))?;
-    if !matches!(url.scheme(), "http" | "https") || url.host().is_none() {
-        return Err(format!("{base_url:?} is not an http or https address"));
+    let local = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+    if !(url.scheme() == "https" || (local && url.scheme() == "http")) || url.host().is_none() {
+        return Err(format!(
+            "{base_url:?} must use https:// (or http:// on localhost)"
+        ));
     }
     Ok(url.origin().ascii_serialization())
 }
@@ -59,6 +63,45 @@ pub async fn key_exists<R: Runtime>(app: AppHandle<R>, base_url: String) -> Resu
     crate::files::blocking(move || read(&app, &base_url).map(|key| key.is_some())).await
 }
 
+/// Read a capability-scoped secret stored under a fixed internal name
+/// (e.g. `"epicenter:intelligence"`). Never exposed as a Tauri command.
+pub(crate) fn read_named<R: Runtime>(
+    app: &AppHandle<R>,
+    name: &str,
+) -> Result<Option<String>, String> {
+    let entry = named_entry(app, name)?;
+    match entry.get_password() {
+        Ok(key) => Ok(Some(key)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(error) => Err(failed(name, error)),
+    }
+}
+
+/// Write a capability-scoped secret under a fixed internal name.
+pub(crate) fn write_named<R: Runtime>(
+    app: &AppHandle<R>,
+    name: &str,
+    secret: &str,
+) -> Result<(), String> {
+    let entry = named_entry(app, name)?;
+    entry
+        .set_password(secret)
+        .map_err(|error| failed(name, error))
+}
+
+/// Delete a capability-scoped secret under a fixed internal name.
+pub(crate) fn delete_named<R: Runtime>(app: &AppHandle<R>, name: &str) -> Result<(), String> {
+    let entry = named_entry(app, name)?;
+    match entry.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(error) => Err(failed(name, error)),
+    }
+}
+
+fn named_entry<R: Runtime>(app: &AppHandle<R>, name: &str) -> Result<keyring::Entry, String> {
+    keyring::Entry::new(&app.config().identifier, name).map_err(|error| failed(name, error))
+}
+
 fn entry<R: Runtime>(
     app: &AppHandle<R>,
     base_url: &str,
@@ -99,6 +142,7 @@ mod tests {
         for refused in [
             "",
             "api.openai.com/v1",
+            "http://api.openai.com/v1",
             "ftp://example.com",
             "file:///tmp/x",
         ] {

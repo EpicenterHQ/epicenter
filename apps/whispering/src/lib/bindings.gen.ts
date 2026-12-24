@@ -5,6 +5,30 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 
 /** Commands */
 export const commands = {
+	/**  Zero-network status read: loads `epicenter.json` and verifies Keychain presence locally. */
+	epicenterStatus: (options?: InvokeOptions) => typedError<EpicenterStatus_Serialize, string>(__TAURI_INVOKE("epicenter_status", undefined, options)),
+	/**
+	 *  Start device-code authorization for an Epicenter capability (`intelligence` or `data`),
+	 *  open `https://auth.epicenter.so/device` (never prefilled), and poll in the background.
+	 */
+	epicenterConnect: (capability: Capability, options?: InvokeOptions) => typedError<AuthFlowState_Serialize, string>(__TAURI_INVOKE("epicenter_connect", { capability }, options)),
+	epicenterCancel: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("epicenter_cancel", undefined, options)),
+	/**
+	 *  Disconnect one capability (`Some(cap)`) or the entire Epicenter connection (`None`).
+	 *  Clears metadata & cached Cloud prefs locally right away (immediately blocking further
+	 *  authenticated requests), removes Keychain entries, then attempts best-effort remote revocation.
+	 */
+	epicenterDisconnect: (capability: Capability | null, options?: InvokeOptions) => typedError<DisconnectResult, string>(__TAURI_INVOKE("epicenter_disconnect", { capability }, options)),
+	/**  Zero-network local snapshot of cached Cloud preferences. */
+	cloudPrefsSnapshot: (options?: InvokeOptions) => typedError<CloudPrefs_Serialize | null, string>(__TAURI_INVOKE("cloud_prefs_snapshot", undefined, options)),
+	/**  Fetch both `dictionary` and `cleanup-prompt` from Epicenter Cloud and update `cloud-prefs.json`. */
+	cloudPrefsRefresh: (options?: InvokeOptions) => typedError<CloudPrefs_Serialize, string>(__TAURI_INVOKE("cloud_prefs_refresh", undefined, options)),
+	/**
+	 *  Save (`next: Some(text)`) or delete (`next: None`) a single shared preference using CAS.
+	 *  Requires `expected_account_id` so a stale UI editor can never submit an old account's
+	 *  draft to a newly connected account.
+	 */
+	cloudPrefsSave: (expectedAccountId: string, key: PrefKey, base: string | null, next: string | null, options?: InvokeOptions) => typedError<SaveOutcome_Serialize, string>(__TAURI_INVOKE("cloud_prefs_save", { expectedAccountId, key, base, next }, options)),
 	homeSnapshot: (options?: InvokeOptions) => typedError<HomeSnapshot | null, string>(__TAURI_INVOKE("home_snapshot", undefined, options)),
 	homeUpdate: (address: string | null, save: HomeSnapshot | null, options?: InvokeOptions) => typedError<HomeSnapshot | null, string>(__TAURI_INVOKE("home_update", { address, save }, options)),
 	/**  The text of `file`, or null when there is none. */
@@ -103,9 +127,13 @@ export const commands = {
 };
 
 /* Constants */
+export const CLOUD_PREFS_CHANGED = "cloud-prefs-changed" as const;
+
 export const DEFAULT_CLEANUP_PROMPT = "Clean up this dictated text so it reads the way the speaker meant it. Do not add to it, summarize it or answer it.\n\n- Fix punctuation, capitals and words the speech model got wrong.\n- Remove filler words (um, uh, you know) and false starts.\n- When the speaker corrects themselves (\"actually\", \"no wait\", \"scratch that\", \"I mean\"), keep only the correction.\n- Write numbers, times and dates the way they are usually written (\"2:30\", \"the 12th\").\n- Keep the speaker's own words and tone.\n" as const;
 
-export const DEFAULT_SETTINGS = {"cleanup.baseUrl":"","cleanup.enabled":false,"cleanup.model":"","microphone":null,"output.paste":false,"output.pauseMedia":false,"output.sounds":false,"recordings.keepDays":null,"shortcut.toggle":"CommandOrControl+Shift+Semicolon","transcription.language":"","transcription.livePreview":true,"transcription.local.model":"parakeet-unified-en-0.6b-q8_0","transcription.provider":"local","transcription.server.baseUrl":"","transcription.server.model":""} as const;
+export const DEFAULT_SETTINGS = {"cleanup.baseUrl":"","cleanup.model":"","cleanup.provider":"off","microphone":null,"output.paste":false,"output.pauseMedia":false,"output.sounds":false,"preferences.source":"off","recordings.keepDays":null,"shortcut.toggle":"CommandOrControl+Shift+Semicolon","transcription.language":"","transcription.livePreview":true,"transcription.local.model":"parakeet-unified-en-0.6b-q8_0","transcription.provider":"local","transcription.server.baseUrl":"","transcription.server.model":""} as const;
+
+export const EPICENTER_AUTH_CHANGED = "epicenter-auth-changed" as const;
 
 export const HEARD = 0.0005 as const;
 
@@ -118,12 +146,72 @@ export const MICROPHONE = "microphone" as const;
 export const RECORDINGS_CHANGED = "recordings-changed" as const;
 
 /* Types */
+export type AuthFlowState = AuthFlowState_Serialize | AuthFlowState_Deserialize;
+
+export type AuthFlowState_Deserialize = { state: "idle" } | { state: "pending"; capability: Capability; userCode: string; verificationUri: string; expiresAtMs: number } | { state: "failed"; capability?: Capability | null; message: string };
+
+export type AuthFlowState_Serialize = { state: "idle" } | { state: "pending"; capability: Capability; userCode: string; verificationUri: string; expiresAtMs: number } | { state: "failed"; capability: Capability | null; message: string };
+
+/**
+ *  Independent Epicenter Cloud capabilities Whispering can request.
+ *  Each gets its own OS Keychain secret and can be connected or revoked on its own.
+ */
+export type Capability = "intelligence" | "data";
+
 /**
  *  Some settings and the value each is to have, by key. It stays JSON until
  *  `update` has checked each key, so a bad one is named and not just
  *  refused; the page's own type says which keys and values it sends.
  */
 export type Change = { [key in string]: unknown };
+
+/**  What cleans up a transcript. Switching keeps custom server settings intact. */
+export type CleanupProvider =
+/**  Leave transcripts uncleaned. */
+"off" |
+/**  Epicenter Intelligence (authenticated via device code). */
+"epicenter" |
+/**  A custom OpenAI-compatible chat server. */
+"server";
+
+/**
+ *  Last confirmed server state for Whispering's shared preferences.
+ *  `None` means the record is absent on the server (`404`); `Some("")` means
+ *  an existing empty record (`200 { source: "" }`). Never collapsed.
+ */
+export type CloudPrefs = CloudPrefs_Serialize | CloudPrefs_Deserialize;
+
+/**
+ *  Last confirmed server state for Whispering's shared preferences.
+ *  `None` means the record is absent on the server (`404`); `Some("")` means
+ *  an existing empty record (`200 { source: "" }`). Never collapsed.
+ */
+export type CloudPrefs_Deserialize = {
+	accountId: string,
+	dictionary?: string | null,
+	cleanupPrompt?: string | null,
+};
+
+/**
+ *  Last confirmed server state for Whispering's shared preferences.
+ *  `None` means the record is absent on the server (`404`); `Some("")` means
+ *  an existing empty record (`200 { source: "" }`). Never collapsed.
+ */
+export type CloudPrefs_Serialize = {
+	accountId: string,
+	dictionary: string | null,
+	cleanupPrompt: string | null,
+};
+
+export type DataGrant = {
+	grantId: string,
+	capability: string,
+	state: GrantState,
+};
+
+export type DisconnectResult = {
+	serverRevoked: boolean,
+};
 
 /**
  *  Why the microphone ended a recording on its own, as the recorder said
@@ -132,10 +220,49 @@ export type Change = { [key in string]: unknown };
  */
 export type Ended = "MicrophoneDisconnected" | "MicrophoneAccessOff" | "MicrophoneStopped" | "DiskFull";
 
+export type EpicenterMetadata = EpicenterMetadata_Serialize | EpicenterMetadata_Deserialize;
+
+export type EpicenterMetadata_Deserialize = {
+	accountId: string,
+	label: string,
+	intelligence?: IntelligenceGrant | null,
+	data?: DataGrant | null,
+};
+
+export type EpicenterMetadata_Serialize = {
+	accountId: string,
+	label: string,
+	intelligence: IntelligenceGrant | null,
+	data: DataGrant | null,
+};
+
+export type EpicenterStatus = EpicenterStatus_Serialize | EpicenterStatus_Deserialize;
+
+export type EpicenterStatus_Deserialize = {
+	metadata?: EpicenterMetadata_Deserialize | null,
+	flow: AuthFlowState_Deserialize,
+};
+
+export type EpicenterStatus_Serialize = {
+	metadata: EpicenterMetadata_Serialize | null,
+	flow: AuthFlowState_Serialize,
+};
+
+export type GrantState = "active" | "revoked" | "offerChanged";
+
 export type HomeSnapshot = {
 	home: string,
 	revision: string,
 	text: string,
+};
+
+export type IntelligenceGrant = {
+	grantId: string,
+	capability: string,
+	provider: string,
+	model: string,
+	dailyLimit: number,
+	state: GrantState,
 };
 
 /**  A recording as it appears in the list. */
@@ -303,6 +430,17 @@ export type NotRecorded_Serialize = {
 	ended: Ended | null,
 };
 
+export type PrefKey = "dictionary" | "cleanupPrompt";
+
+/**  Explicit source for shared dictionary & cleanup prompt (never switches implicitly on revoke). */
+export type PreferencesSource =
+/**  Local files only (`dictionary.txt`, `cleanup.md`). */
+"off" |
+/**  Epicenter Cloud shared preferences (`cloud-prefs.json` + local overrides). */
+"epicenter" |
+/**  Personal Home dictionary (`home-dictionary.json` + local overrides). */
+"home";
+
 /**
  *  What a press is answered: whether it records now, and the id of the
  *  recording this press started, or stopped and handed to the worker. A
@@ -460,6 +598,12 @@ original?: string; problem?: Problem; reason?: string } |
 /**  A step failed, and the text did not reach the person. */
 { status: "failed"; durationMs: number; original?: string; problem: Problem; reason: string };
 
+export type SaveOutcome = SaveOutcome_Serialize | SaveOutcome_Deserialize;
+
+export type SaveOutcome_Deserialize = { outcome: "saved"; prefs: CloudPrefs_Deserialize } | { outcome: "conflict"; current?: string | null; prefs: CloudPrefs_Deserialize };
+
+export type SaveOutcome_Serialize = { outcome: "saved"; prefs: CloudPrefs_Serialize } | { outcome: "conflict"; current: string | null; prefs: CloudPrefs_Serialize };
+
 /**  What `settings.json` holds, every key at its value or its default. */
 export type Settings = Settings_Serialize | Settings_Deserialize;
 
@@ -489,12 +633,14 @@ export type Settings_Deserialize = {
 	"output.sounds": boolean,
 	/**  Older recordings and transcripts are deleted when this is chosen and when the app opens. Leave it empty to keep them all. */
 	"recordings.keepDays"?: number | null,
-	/**  Send each transcript to the cleanup model. */
-	"cleanup.enabled": boolean,
+	/**  What cleans up each transcript: off, Epicenter Intelligence, or a custom server. */
+	"cleanup.provider": CleanupProvider,
 	/**  The cleanup server address. Leave blank to use the transcription server. */
 	"cleanup.baseUrl": string,
 	/**  The chat model that cleans up transcripts. */
 	"cleanup.model": string,
+	/**  Where shared dictionary and cleanup prompt come from: off, Epicenter Cloud, or Personal Home. */
+	"preferences.source": PreferencesSource,
 };
 
 /**  What `settings.json` holds, every key at its value or its default. */
@@ -523,12 +669,14 @@ export type Settings_Serialize = {
 	"output.sounds": boolean,
 	/**  Older recordings and transcripts are deleted when this is chosen and when the app opens. Leave it empty to keep them all. */
 	"recordings.keepDays": number | null,
-	/**  Send each transcript to the cleanup model. */
-	"cleanup.enabled": boolean,
+	/**  What cleans up each transcript: off, Epicenter Intelligence, or a custom server. */
+	"cleanup.provider": CleanupProvider,
 	/**  The cleanup server address. Leave blank to use the transcription server. */
 	"cleanup.baseUrl": string,
 	/**  The chat model that cleans up transcripts. */
 	"cleanup.model": string,
+	/**  Where shared dictionary and cleanup prompt come from: off, Epicenter Cloud, or Personal Home. */
+	"preferences.source": PreferencesSource,
 };
 
 /**

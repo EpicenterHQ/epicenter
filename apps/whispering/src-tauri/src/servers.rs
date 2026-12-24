@@ -8,6 +8,7 @@
 //! Rust (`keys.rs`), and the page's content security policy keeps allowing
 //! no network origin.
 
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use tauri::{AppHandle, Runtime};
@@ -22,13 +23,23 @@ pub const TIMEOUT: Duration = Duration::from_secs(2 * 60);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 /// How much of a body that is not JSON an error quotes.
 const EXCERPT: usize = 200;
+/// Maximum serialized JSON request size for chat cleanup (matches Cloud's 32 KiB cap).
+pub const CHAT_MAX_REQUEST: usize = 32 * 1024;
+/// Maximum response body size read for a chat completion.
+const CHAT_MAX_RESPONSE: usize = 256 * 1024;
+/// Maximum response body size read for a transcription.
+const TRANSCRIBE_MAX_RESPONSE: usize = 2 * 1024 * 1024;
 
 /// Why a server gave no text; `into_message` says it for a person. No
 /// variant carries the API key.
 #[derive(Debug, PartialEq)]
 pub enum ServerError {
-    /// The server refused the API key, or wanted one (401 or 403).
-    Unauthorized { message: String },
+    /// The server refused the API key or grant, or wanted one (401 or 403).
+    Unauthorized {
+        status: u16,
+        code: Option<String>,
+        message: String,
+    },
     /// The server answered with another error status.
     Rejected { status: u16, message: String },
     /// The server could not be reached or did not answer in time.
@@ -43,7 +54,7 @@ impl ServerError {
     /// What the error says, for a person.
     pub fn into_message(self) -> String {
         match self {
-            Self::Unauthorized { message }
+            Self::Unauthorized { message, .. }
             | Self::Rejected { message, .. }
             | Self::Unreachable { message }
             | Self::BadResponse { message }
@@ -102,10 +113,70 @@ fn unreachable(endpoint: &str) -> impl Fn(reqwest::Error) -> ServerError + '_ {
     }
 }
 
-fn client(endpoint: &str, timeout: Duration) -> Result<reqwest::Client, ServerError> {
-    client_builder(endpoint, timeout)?
-        .build()
-        .map_err(unreachable(endpoint))
+/// Shared HTTPS client with connection pooling + TLS session reuse and `redirect::Policy::none()`.
+pub(crate) fn shared_client(endpoint: &str) -> Result<&'static reqwest::Client, ServerError> {
+    static CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            let tls = rustls::ClientConfig::builder_with_provider(
+                rustls::crypto::ring::default_provider().into(),
+            )
+            .with_safe_default_protocol_versions()
+            .map_err(|error| error.to_string())?
+            .with_root_certificates(rustls::RootCertStore {
+                roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+            })
+            .with_no_client_auth();
+            reqwest::Client::builder()
+                .tls_backend_preconfigured(tls)
+                .redirect(reqwest::redirect::Policy::none())
+                .connect_timeout(CONNECT_TIMEOUT)
+                .build()
+                .map_err(|error| error.to_string())
+        })
+        .as_ref()
+        .map_err(|error| ServerError::Unreachable {
+            message: format!("{endpoint} could not be reached: {error}"),
+        })
+}
+
+/// Shared bounded JSON HTTP transport for `epicenter.rs` and `cloud_prefs.rs`.
+/// Reuses the pooled TLS client, never follows redirects, and never sends Origin/Cookie.
+pub(crate) async fn send_bounded(
+    method: reqwest::Method,
+    endpoint: &str,
+    bearer: Option<&str>,
+    json_body: Option<&serde_json::Value>,
+    timeout: Duration,
+    max_bytes: usize,
+) -> Result<(u16, Vec<u8>), String> {
+    let client = shared_client(endpoint).map_err(|e| e.into_message())?;
+    let mut req = client.request(method, endpoint).timeout(timeout);
+    if let Some(body) = json_body {
+        req = req
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .body(body.to_string());
+    }
+    if let Some(token) = bearer {
+        req = req.bearer_auth(token);
+    }
+    let mut response = req
+        .send()
+        .await
+        .map_err(|e| format!("Could not reach Epicenter: {}", e.without_url()))?;
+    let status = response.status().as_u16();
+    let mut buf = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|e| format!("Could not read Epicenter reply: {}", e.without_url()))?
+    {
+        if buf.len() + chunk.len() > max_bytes {
+            return Err("Epicenter returned an oversized response.".to_string());
+        }
+        buf.extend_from_slice(&chunk);
+    }
+    Ok((status, buf))
 }
 
 pub(crate) fn client_builder(
@@ -126,25 +197,35 @@ pub(crate) fn client_builder(
     .with_no_client_auth();
     Ok(reqwest::Client::builder()
         .tls_backend_preconfigured(tls)
+        .redirect(reqwest::redirect::Policy::none())
         .timeout(timeout)
         .connect_timeout(timeout.min(CONNECT_TIMEOUT)))
 }
 
-/// Send `request` with `key`, when there is one, and read the answer's
-/// status and body.
+/// Send `request` with `key`, when there is one, and read up to `max_bytes`
+/// of the answer's status and body. Never follows redirects.
 async fn post(
     endpoint: &str,
     request: reqwest::RequestBuilder,
     key: Option<&str>,
+    max_bytes: usize,
 ) -> Result<(u16, Vec<u8>), ServerError> {
     let request = match key {
         Some(key) => request.bearer_auth(key),
         None => request,
     };
-    let response = request.send().await.map_err(unreachable(endpoint))?;
+    let mut response = request.send().await.map_err(unreachable(endpoint))?;
     let status = response.status().as_u16();
-    let body = response.bytes().await.map_err(unreachable(endpoint))?;
-    Ok((status, body.to_vec()))
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(unreachable(endpoint))? {
+        if body.len() + chunk.len() > max_bytes {
+            return Err(ServerError::BadResponse {
+                message: format!("{endpoint} answered with too much data."),
+            });
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok((status, body))
 }
 
 /// Use a fixed filename to keep the timestamp and recording id local.
@@ -157,7 +238,7 @@ async fn send(
     audio: Vec<u8>,
     timeout: Duration,
 ) -> Result<String, ServerError> {
-    let client = client(endpoint, timeout)?;
+    let client = shared_client(endpoint)?;
     let file = reqwest::multipart::Part::bytes(audio)
         .file_name("recording.webm")
         .mime_str("audio/webm")
@@ -170,7 +251,13 @@ async fn send(
         form = form.text("language", language.to_string());
     }
     let form = form.part("file", file);
-    let (status, body) = post(endpoint, client.post(endpoint).multipart(form), key).await?;
+    let (status, body) = post(
+        endpoint,
+        client.post(endpoint).timeout(timeout).multipart(form),
+        key,
+        TRANSCRIBE_MAX_RESPONSE,
+    )
+    .await?;
     answer(status, &body, transcription_text)
 }
 
@@ -197,7 +284,7 @@ pub async fn chat(
     key: Option<&str>,
     timeout: Duration,
 ) -> Result<String, ServerError> {
-    let client = client(endpoint, timeout)?;
+    let client = shared_client(endpoint)?;
     let request = serde_json::json!({
         "model": model,
         "temperature": 0,
@@ -206,20 +293,43 @@ pub async fn chat(
             { "role": "user", "content": text },
         ],
     });
+    let payload = request.to_string();
+    if payload.len() > CHAT_MAX_REQUEST {
+        return Err(ServerError::Rejected {
+            status: 413,
+            message: "The cleanup request is too large (exceeds 32 KiB).".to_string(),
+        });
+    }
     let request = client
         .post(endpoint)
+        .timeout(timeout)
         .header(reqwest::header::CONTENT_TYPE, "application/json")
-        .body(request.to_string());
-    let (status, body) = post(endpoint, request, key).await?;
+        .body(payload);
+    let (status, body) = post(endpoint, request, key, CHAT_MAX_RESPONSE).await?;
     answer(status, &body, chat_text)
 }
 
-/// The first choice's message in a chat answer.
+/// The first choice's message in a chat answer, requiring a normal `stop`
+/// finish reason and no refusal.
 fn chat_text(body: &[u8]) -> Option<String> {
     let value: serde_json::Value = serde_json::from_slice(body).ok()?;
+    let choice = value.pointer("/choices/0")?;
+    if choice
+        .get("finish_reason")
+        .and_then(serde_json::Value::as_str)
+        != Some("stop")
+    {
+        return None;
+    }
+    if choice
+        .pointer("/message/refusal")
+        .is_some_and(|refusal| !refusal.is_null())
+    {
+        return None;
+    }
     Some(
-        value
-            .pointer("/choices/0/message/content")?
+        choice
+            .pointer("/message/content")?
             .as_str()?
             .to_string(),
     )
@@ -238,6 +348,8 @@ fn answer(
                 message: format!("The server's answer had no text: {}", excerpt(body)),
             }),
         401 | 403 => Err(ServerError::Unauthorized {
+            status,
+            code: server_code(body),
             message: match server_message(body) {
                 Some(reason) => format!("The server did not accept the API key: {reason}"),
                 None => format!("The server did not accept the API key ({status})."),
@@ -251,6 +363,13 @@ fn answer(
             ),
         }),
     }
+}
+
+/// Structured error code (`error.code`) when the server includes one.
+fn server_code(body: &[u8]) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_slice(body).ok()?;
+    let code = value.pointer("/error/code")?.as_str()?.trim();
+    (!code.is_empty()).then(|| code.to_string())
 }
 
 /// What an error body says: `error.message` in OpenAI's shape, a plain
@@ -374,14 +493,57 @@ pub mod tests {
         assert_eq!(
             answer_text(401, body),
             Err(ServerError::Unauthorized {
+                status: 401,
+                code: None,
                 message: "The server did not accept the API key: Incorrect API key provided"
+                    .to_string()
+            })
+        );
+        let offer_changed =
+            br#"{"error":{"code":"OfferChanged","message":"Re-approve to continue."}}"#;
+        assert_eq!(
+            answer_text(403, offer_changed),
+            Err(ServerError::Unauthorized {
+                status: 403,
+                code: Some("OfferChanged".to_string()),
+                message: "The server did not accept the API key: Re-approve to continue."
                     .to_string()
             })
         );
         assert!(matches!(
             answer_text(403, b""),
-            Err(ServerError::Unauthorized { .. })
+            Err(ServerError::Unauthorized { status: 403, .. })
         ));
+    }
+
+    #[test]
+    fn chat_requires_normal_stop_and_no_refusal_and_caps_request_size() {
+        assert_eq!(
+            chat_text(br#"{"choices":[{"finish_reason":"stop","message":{"content":"Hi."}}]}"#),
+            Some("Hi.".to_string())
+        );
+        assert_eq!(
+            chat_text(br#"{"choices":[{"finish_reason":"length","message":{"content":"Cut"}}]}"#),
+            None
+        );
+        assert_eq!(
+            chat_text(br#"{"choices":[{"message":{"content":"No reason"}}]}"#),
+            None
+        );
+        assert_eq!(
+            chat_text(br#"{"choices":[{"finish_reason":"stop","message":{"content":"No","refusal":"policy"}}]}"#),
+            None
+        );
+        let huge = "a".repeat(CHAT_MAX_REQUEST + 1);
+        let err = tauri::async_runtime::block_on(chat(
+            "http://127.0.0.1:1/v1/chat/completions",
+            "default",
+            "Clean",
+            &huge,
+            None,
+            Duration::from_secs(1),
+        ));
+        assert!(matches!(err, Err(ServerError::Rejected { status: 413, .. })));
     }
 
     #[test]

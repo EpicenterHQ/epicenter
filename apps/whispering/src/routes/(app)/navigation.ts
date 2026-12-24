@@ -2,19 +2,12 @@ import FlaskConicalIcon from '@lucide/svelte/icons/flask-conical';
 import HouseIcon from '@lucide/svelte/icons/house';
 import ListIcon from '@lucide/svelte/icons/list';
 import SettingsIcon from '@lucide/svelte/icons/settings';
-import SparklesIcon from '@lucide/svelte/icons/sparkles';
 
 export const MAIN_PAGES = [
 	{ label: 'Home', href: '/', icon: HouseIcon },
 	{ label: 'History', href: '/recordings', icon: ListIcon },
-	{ label: 'Clean up', href: '/cleanup', icon: SparklesIcon },
+	{ label: 'Settings', href: '/settings', icon: SettingsIcon },
 ];
-
-export const SETTINGS_PAGE = {
-	label: 'Settings',
-	href: '/settings',
-	icon: SettingsIcon,
-};
 
 /** Pages a release does not have: every state a recording can show, drawn from made-up data. */
 export const DEV_PAGES = import.meta.env.DEV

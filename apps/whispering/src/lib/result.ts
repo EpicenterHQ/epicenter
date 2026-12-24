@@ -33,7 +33,7 @@ export type Fix = { label: string; href: string };
 /** Where transcription is set up: the fix for a recording it could not be made for. */
 export const SERVER_SETTINGS: Fix = {
 	label: 'Set up transcription',
-	href: sectionHref('transcription'),
+	href: sectionHref('dictation'),
 };
 
 /** Each status of `R`, with a field it omits read as undefined. */

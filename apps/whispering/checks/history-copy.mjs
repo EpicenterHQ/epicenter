@@ -49,33 +49,75 @@ try {
 			microphone_read: { kind: 'idle' },
 			'plugin:event|listen': 1,
 		};
+		const setup = location.search === '?setup';
+		if (setup) {
+			answers.settings_transcriber = { kind: 'local', model: 'Unified' };
+			answers.settings_read['transcription.local.model'] = 'Unified';
+			answers.settings_read['shortcut.toggle'] = 'Alt+Shift+Command+KeyJ';
+			answers.settings_read['output.paste'] = true;
+			answers.recordings_list = [];
+			answers.needs_list = [{ need: 'model' }, { need: 'accessibility' }];
+		}
+		if (location.search === '?denied')
+			answers.needs_list = [{ need: 'microphone' }];
+		if (location.search === '?server')
+			answers.needs_list = [{ need: 'server' }];
+		if (location.search === '?opening')
+			answers.microphone_read = { kind: 'opening' };
+		const callbacks = [];
+		const listeners = new Map();
+		const emit = (event, payload) => listeners.get(event)?.({ event, payload });
+		let take = 0;
 		window.isTauri = true;
 		window.__TAURI_INTERNALS__ = {
 			invoke: async (name, args) => {
 				window.calls.push(name);
-				if (name === 'home_snapshot')
-					return JSON.parse(localStorage.getItem('snapshot'));
-				if (name === 'home_update') {
-					if (args.save)
-						await new Promise((resolve) => {
-							window.finishSave = resolve;
+				if (name === 'plugin:event|listen')
+					listeners.set(args.event, callbacks[args.handler]);
+				if (name === 'microphone_press') {
+					if (args.press.kind === 'start') {
+						emit('microphone', {
+							kind: 'listening',
+							id: String(++take),
+							startedAt: Date.now(),
+							level: 0,
 						});
-					const updated = args.address && {
-						home: args.address,
-						revision: args.save ? 'three' : window.changed ? 'two' : 'one',
-						text:
-							args.save?.text ??
-							(window.changed ? 'New spelling' : 'First spelling'),
-					};
-					localStorage.setItem('snapshot', JSON.stringify(updated));
-					return updated;
+					} else {
+						emit('microphone', { kind: 'idle' });
+						answers.recordings_list.push({
+							id: args.press.id,
+							at: Date.now(),
+							audio: true,
+							note: take === 1 ? null : { status: 'copied', durationMs: 1000 },
+							text: take === 1 ? '' : 'My own first sentence.',
+						});
+						emit('recordings-changed', null);
+					}
+					return { recording: args.press.kind === 'start', id: String(take) };
 				}
+				if (name === 'epicenter_status')
+					return { flow: window.flow ?? { state: 'idle' } };
+				if (name === 'epicenter_connect') {
+					window.flow = {
+						state: 'pending',
+						capability: args.capability,
+						verificationUri: 'https://app.test/device',
+						userCode: 'LOCALTEST',
+					};
+					return window.flow;
+				}
+				if (name === 'epicenter_cancel') window.flow = null;
 				if (name === 'recording_reveal') window.revealed = args;
 				if (name === 'settings_update') {
 					answers.settings_read = { ...answers.settings_read, ...args.change };
 					return answers.settings_read;
 				}
 				if (name === 'plugin:epicenter-transcription|download_model') {
+					if (setup && !window.retried) {
+						window.retried = true;
+						throw 'Download interrupted';
+					}
+					if (setup) answers.needs_list = [{ need: 'accessibility' }];
 					await new Promise((resolve) => {
 						window.finishDownload = resolve;
 					});
@@ -83,7 +125,7 @@ try {
 				}
 				return structuredClone(answers[name] ?? null);
 			},
-			transformCallback: () => 1,
+			transformCallback: (fn) => callbacks.push(fn) - 1,
 			convertFileSrc: () => '',
 			metadata: {
 				currentWindow: { label: 'main' },
@@ -96,6 +138,63 @@ try {
 			value: { writeText: async (text) => window.writes.push(text) },
 		});
 	});
+
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('https://app.test/?setup');
+	const start = page.getByRole('button', {
+		name: 'Start recording',
+		exact: true,
+	});
+	await page.getByRole('heading', { name: 'Set up dictation' }).waitFor();
+	assert.equal(await start.count(), 0);
+	await page.getByRole('link', { name: 'Set up paste' }).waitFor();
+	await page.getByRole('button', { name: /Download ·/ }).click();
+	await page.getByRole('button', { name: /Try again/ }).click();
+	await page.getByRole('progressbar').waitFor();
+	await page.evaluate(() => window.finishDownload());
+	await page.getByText('Click the microphone', { exact: true }).waitFor();
+	assert.ok(await start.isEnabled());
+	assert.equal(await page.getByText('Pastes at the cursor').count(), 0);
+	assert.ok(
+		await page.evaluate(() => !window.calls.includes('epicenter_connect')),
+	);
+	const stop = page.getByRole('button', {
+		name: 'Stop recording',
+		exact: true,
+	});
+	await start.click();
+	await stop.click();
+	await page.getByText('No transcript', { exact: true }).first().waitFor();
+	assert.equal(
+		await page.getByText('Your first sentence', { exact: true }).count(),
+		0,
+	);
+	await start.click();
+	await stop.click();
+	await page.getByRole('heading', { name: 'Your first sentence' }).waitFor();
+	await page.getByText('My own first sentence.', { exact: true }).waitFor();
+	await page
+		.getByText('Copied to your clipboard. Paste it in any app.')
+		.waitFor();
+	await page.getByRole('heading', { name: 'Try it in another app' }).waitFor();
+	assert.equal(
+		await page.getByText('No transcript', { exact: true }).count(),
+		0,
+	);
+	await page.getByRole('button', { name: 'Continue to Home' }).click();
+	await page.getByText('Ready to dictate').waitFor();
+	await page.goto('https://app.test/?opening');
+	await page
+		.getByText('If prompted, allow microphone access to start recording.')
+		.waitFor();
+	assert.ok(await start.isDisabled());
+	await page.goto('https://app.test/?denied');
+	await page.getByText('Microphone access needed').waitFor();
+	assert.ok(await start.isDisabled());
+	await page.goto('https://app.test/?server');
+	await page.getByText('Record audio only').waitFor();
+	assert.ok(await start.isEnabled());
+	await page.setViewportSize({ width: 1160, height: 820 });
 
 	const copy = /^Copy\b(?! latest)/i;
 	const reader = page.getByRole('complementary', { name: 'Recording' });
@@ -218,17 +317,24 @@ try {
 	assert.deepEqual(await legacyCalls(), []);
 
 	await page.goto('https://app.test/settings#storage');
-	const nav = page.getByRole('navigation', { name: 'Settings sections' });
-	await nav.getByRole('link', { name: 'Storage' }).waitFor();
-	assert.equal(await nav.getByRole('link', { name: 'Epicenter' }).count(), 0);
+	const jump = page.getByRole('combobox', { name: 'Jump to section' });
+	await jump.waitFor();
+	await page.waitForFunction(() => window.calls.includes('recordings_list'));
 	assert.deepEqual(await legacyCalls(), []);
 	await page
 		.getByText('Whispering keeps audio and transcripts until you delete them.')
 		.waitFor();
 
 	// While Unified downloads, choose a different installed model.
+	await jump.click();
+	await page.getByRole('option', { name: 'Dictionary', exact: true }).click();
+	await page.waitForURL('**/settings#dictionary');
 	await page.setViewportSize({ width: 1160, height: 820 });
-	await page.goto('https://app.test/settings#transcription');
+	const nav = page.getByRole('navigation', { name: 'Settings sections' });
+	await nav.getByRole('link', { name: 'Epicenter account' }).waitFor();
+	await nav.getByRole('link', { name: 'Dictation', exact: true }).click();
+	await page.waitForURL('**/settings#dictation');
+	await page.getByRole('button', { name: 'TDT', exact: true }).click();
 	await page.getByRole('button', { name: /Download ·/ }).click();
 	await page.waitForFunction(() => !!window.finishDownload);
 	const use = page.getByRole('button', { name: 'Use', exact: true });
@@ -247,7 +353,9 @@ try {
 	await page.locator('#live-preview').waitFor();
 
 	// The palette must not subscribe to History to offer Copy latest.
-	await page.goto('https://app.test/cleanup');
+	await page.goto('https://app.test/settings#dictionary');
+	// Hash navigation stays in the same document. Start with an empty query cache.
+	await page.reload();
 	await page.getByRole('textbox', { name: 'Dictionary' }).fill('Epicenter');
 	await page.waitForFunction(() => window.calls.includes('text_file_write'));
 	await page.keyboard.press('ControlOrMeta+k');
@@ -259,33 +367,48 @@ try {
 		await page.evaluate(() => !window.calls.includes('recordings_list')),
 	);
 
-	// A reload restores unsent text. Refresh may change the confirmed copy
-	// underneath it, and typing while saving must survive the acknowledgment.
-	await page.goto('https://app.test/cleanup');
-	await page.getByLabel('Epicenter address').fill('https://home.example');
-	await page.getByRole('button', { name: 'Connect', exact: true }).click();
-	const dictionary = page.getByRole('textbox', {
-		name: 'Epicenter dictionary',
-		exact: true,
-	});
-	await dictionary.fill('Unsent');
+	// The three choices persist independently. Neither selection grants access.
+	await page.goto('https://app.test/settings');
 	await page.reload();
-	assert.equal(await dictionary.inputValue(), 'Unsent');
-	await page.evaluate(() => (window.changed = true));
-	await page.getByRole('button', { name: 'Refresh', exact: true }).click();
-	await page.getByText('Use reviewed draft').waitFor();
-	assert.equal(await dictionary.inputValue(), 'Unsent');
-	await dictionary.fill('Reviewed');
-	await page.getByText('Use reviewed draft').click();
-	await page.getByText('Save to Epicenter').click();
-	await page.waitForFunction(() => !!window.finishSave);
-	await dictionary.fill('Later words');
-	await page.evaluate(() => window.finishSave());
-	await page.getByText('Saved to Epicenter.').waitFor();
-	await page.reload();
-	assert.equal(await dictionary.inputValue(), 'Later words');
-	await page.getByText('Discard draft').click();
-	assert.equal(await dictionary.inputValue(), 'Reviewed');
+	const choose = async (id, name) => {
+		await page.locator('#' + id).click();
+		await page.getByRole('option', { name, exact: true }).click();
+	};
+	await choose('provider', 'Custom server');
+	await page.locator('#api-key').waitFor();
+	const server = page.locator('form').filter({ has: page.locator('#api-key') });
+	await server.locator('input[type=url]').fill('http://remote.example/v1');
+	await server.getByRole('button', { name: 'Save', exact: true }).click();
+	await page.getByText(/Use HTTPS for remote servers/).waitFor();
+	await choose('cleanup-provider', 'Custom server');
+	await page.locator('#cleanup-model').waitFor();
+	await choose('provider', 'This device');
+	await page.locator('#api-key').waitFor({ state: 'hidden' });
+	assert.ok(await page.locator('#cleanup-model').isVisible());
+	await choose('cleanup-provider', 'Epicenter Intelligence');
+	await choose('preferences-source', 'Epicenter Cloud');
+	assert.ok(
+		await page.evaluate(() => !window.calls.includes('epicenter_connect')),
+	);
+	for (const [name, capability] of [
+		['Connect Intelligence', 'intelligence'],
+		['Connect shared preferences', 'data'],
+	]) {
+		await page.getByRole('button', { name, exact: true }).click();
+		await page.waitForURL('**/settings#account');
+		await page.getByText('LOCALTEST', { exact: true }).waitFor();
+		assert.equal(await page.evaluate(() => window.flow.capability), capability);
+		await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+		await page
+			.getByText('LOCALTEST', { exact: true })
+			.waitFor({ state: 'hidden' });
+	}
+	await choose('preferences-source', 'Personal Home');
+	await page.getByLabel('Epicenter address').waitFor();
+	await choose('preferences-source', 'None');
+	await page.getByLabel('Epicenter address').waitFor({ state: 'hidden' });
+	await choose('cleanup-provider', 'Off');
+	await page.getByLabel('Cleanup instructions').waitFor({ state: 'hidden' });
 } finally {
 	await browser.close();
 }

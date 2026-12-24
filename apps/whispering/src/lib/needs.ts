@@ -24,8 +24,7 @@ const NEEDS: Record<Need['need'], ShownNeed> = {
 		fix: { label: 'Change it', href: sectionHref('shortcuts') },
 	},
 	microphone: {
-		problem:
-			'macOS has not allowed Whispering the microphone, so nothing can be recorded.',
+		problem: 'Allow Whispering to use your microphone in macOS Settings.',
 		fix: MICROPHONE_SETTINGS,
 	},
 	model: {
@@ -39,9 +38,8 @@ const NEEDS: Record<Need['need'], ShownNeed> = {
 		fix: SERVER_SETTINGS,
 	},
 	accessibility: {
-		problem:
-			'Paste at the cursor is off: macOS has not allowed it. Text goes to your clipboard instead.',
-		fix: { label: 'Allow it', href: sectionHref('output') },
+		problem: 'Text goes to your clipboard until you allow automatic paste.',
+		fix: { label: 'Set up paste', href: sectionHref('output') },
 	},
 };
 

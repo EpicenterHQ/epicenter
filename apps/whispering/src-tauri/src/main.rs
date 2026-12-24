@@ -29,7 +29,9 @@
 mod autostart;
 mod cleanup;
 mod cli;
+mod cloud_prefs;
 mod dictionary;
+mod epicenter;
 mod files;
 mod home_dictionary;
 mod keys;
@@ -119,11 +121,19 @@ fn main() {
         .plugin(tauri_plugin_epicenter_transcription::init())
         .setup(|app| {
             start(app.handle())?;
+            app.manage(epicenter::EpicenterAuth::new());
             let worker = worker::start(app.handle())?;
             let data = files::data_dir(app.handle())?;
+            let startup_settings = settings::Settings::read(&data);
+            if startup_settings.as_ref().is_ok_and(|s| {
+                s.preferences_source == settings::PreferencesSource::Epicenter
+            }) && epicenter::is_data_active(&data)
+            {
+                cloud_prefs::refresh_best_effort(app.handle().clone());
+            }
             // Held from here, before any window has loaded a page. This is
             // the main thread's one call to them.
-            let shortcuts = shortcuts::start(app.handle(), settings::Settings::read(&data));
+            let shortcuts = shortcuts::start(app.handle(), startup_settings);
             app.manage(shortcuts.clone());
             // Out of sight, it could not say what dictation still needs: a
             // shortcut another app holds would leave it deaf with no sign.
@@ -217,6 +227,13 @@ fn main_show<R: Runtime>(app: AppHandle<R>, href: Option<String>) {
 fn commands() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::<tauri::Wry>::new()
         .commands(tauri_specta::collect_commands![
+            epicenter::epicenter_status::<tauri::Wry>,
+            epicenter::epicenter_connect::<tauri::Wry>,
+            epicenter::epicenter_cancel::<tauri::Wry>,
+            epicenter::epicenter_disconnect::<tauri::Wry>,
+            cloud_prefs::cloud_prefs_snapshot::<tauri::Wry>,
+            cloud_prefs::cloud_prefs_refresh::<tauri::Wry>,
+            cloud_prefs::cloud_prefs_save::<tauri::Wry>,
             home_dictionary::home_snapshot::<tauri::Wry>,
             home_dictionary::home_update::<tauri::Wry>,
             files::text_file_read::<tauri::Wry>,
@@ -251,6 +268,8 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
         .constant("LIVE_PREVIEW", local::LIVE_PREVIEW)
         .typ::<worker::RecordingChanged>()
         .constant("RECORDINGS_CHANGED", worker::RECORDINGS_CHANGED)
+        .constant("EPICENTER_AUTH_CHANGED", epicenter::EPICENTER_AUTH_CHANGED)
+        .constant("CLOUD_PREFS_CHANGED", cloud_prefs::CLOUD_PREFS_CHANGED)
         .constant("MICROPHONE", microphone::MICROPHONE)
         .constant("HEARD", microphone::HEARD)
         .constant("MAIN_NAVIGATE", MAIN_NAVIGATE)

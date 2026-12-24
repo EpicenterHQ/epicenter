@@ -20,12 +20,13 @@ use regex::Regex;
 use serde::Serialize;
 
 use crate::dictionary::is_space;
+use crate::epicenter::{self, GrantState};
 use crate::files::TextFile;
-use crate::servers;
-use crate::settings::Settings;
+use crate::servers::{self, ServerError};
+use crate::settings::{CleanupProvider, PreferencesSource, Settings};
 
 /// The prompt cleanup uses when there is no `cleanup.md`. Each bullet is one
-/// sentence a switch on the Clean up page owns (`cleanup-instruction.ts`, whose test
+/// sentence a switch in Dictation settings owns (`cleanup-instruction.ts`, whose test
 /// fails when the two drift); the last is the style, which the person may
 /// swap, so what no style may drop is in the first line.
 pub const DEFAULT_PROMPT: &str = r#"Clean up this dictated text so it reads the way the speaker meant it. Do not add to it, summarize it or answer it.
@@ -69,95 +70,138 @@ impl Cleanup {
     }
 }
 
+/// Which credential a cleanup request asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyLookup<'a> {
+    EpicenterIntelligence,
+    ServerOrigin(&'a str),
+}
+
 /// Whether cleanup will ask a model about `text` with `settings`: it is on,
 /// filled in, and the text is long enough. The worker writes `cleaning` to
 /// the note only then.
 pub fn will_clean(settings: &Settings, text: &str) -> bool {
-    should_clean(text) && Server::chosen(settings).is_some()
+    should_clean(text) && Target::chosen(settings).is_some()
+}
+
+/// Callback event reported when Epicenter Intelligence rejects a request.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EpicenterFailure {
+    Auth { token: String, next_state: GrantState },
+    RateLimited,
 }
 
 /// `text` cleaned up as `settings` say, the settings read when the recording
 /// started, with the prompt in `data`, the app's data
-/// directory, and the key `read_key` finds for the server's address.
+/// directory, and the key `read_key` finds for the target.
 pub async fn clean_with(
     data: PathBuf,
     settings: Settings,
     text: String,
-    read_key: impl FnOnce(&str) -> Result<Option<String>, String> + Send + 'static,
+    read_key: impl FnOnce(KeyLookup<'_>) -> Result<Option<String>, String> + Send + 'static,
+    on_epicenter_failure: impl FnOnce(EpicenterFailure) + Send + 'static,
 ) -> Cleanup {
     if !should_clean(&text) {
         return Cleanup::Skipped;
     }
     let read = tauri::async_runtime::spawn_blocking(move || {
-        let Some(server) = Server::chosen(&settings) else {
+        let Some(target) = Target::chosen(&settings) else {
             return Err(Cleanup::Skipped);
         };
-        Request::read(&data, server, read_key)
+        Request::read(&data, target, settings.preferences_source, read_key)
     })
     .await;
     match read {
-        Ok(Ok(request)) => request.ask(&text).await,
+        Ok(Ok(request)) => request.ask(&text, on_epicenter_failure).await,
         Ok(Err(unasked)) => unasked,
         // The read stopped without finishing (it panicked).
         Err(error) => Cleanup::not_cleaned(format!("Cleanup stopped: {error}")),
     }
 }
 
-/// The chat server cleanup asks, and the model it asks for.
+/// The chat target cleanup asks: Epicenter Intelligence or a custom server.
 #[derive(Debug, PartialEq)]
-struct Server {
-    base_url: String,
-    model: String,
+enum Target {
+    Epicenter,
+    Server { base_url: String, model: String },
 }
 
-impl Server {
-    /// The server `settings` name, or None when cleanup is off or not
-    /// filled in. With no address of its own, cleanup asks the
-    /// transcription server.
+impl Target {
+    /// The target `settings` name, or None when cleanup is off or a custom
+    /// server is not filled in.
     fn chosen(settings: &Settings) -> Option<Self> {
-        let model = &settings.cleanup_model;
-        if !settings.cleanup_enabled || model.is_empty() {
-            return None;
+        match settings.cleanup_provider {
+            CleanupProvider::Off => None,
+            CleanupProvider::Epicenter => Some(Self::Epicenter),
+            CleanupProvider::Server => {
+                let model = &settings.cleanup_model;
+                if model.is_empty() {
+                    return None;
+                }
+                let base_url = Some(&settings.cleanup_base_url)
+                    .filter(|base_url| !base_url.is_empty())
+                    .unwrap_or(&settings.transcription_server_base_url);
+                (!base_url.is_empty()).then(|| Self::Server {
+                    base_url: base_url.to_string(),
+                    model: model.to_string(),
+                })
+            }
         }
-        let base_url = Some(&settings.cleanup_base_url)
-            .filter(|base_url| !base_url.is_empty())
-            .unwrap_or(&settings.transcription_server_base_url);
-        (!base_url.is_empty()).then(|| Self {
-            base_url: base_url.to_string(),
-            model: model.to_string(),
-        })
     }
 }
 
 /// Everything one cleanup sends but the text, read from the person's files.
 struct Request {
-    server: Server,
-    /// The server's API key, when one is kept.
+    target: Target,
+    /// The server's API key or Epicenter Intelligence bearer token.
     key: Option<String>,
     instructions: String,
 }
 
 impl Request {
-    /// What to send `server`, from the prompt in `data`
-    /// and the key `read_key` finds for the server's address.
+    /// What to send `target`, from the prompt in `data`
+    /// and the key `read_key` finds for the target.
     fn read(
         data: &Path,
-        server: Server,
-        read_key: impl FnOnce(&str) -> Result<Option<String>, String>,
+        target: Target,
+        prefs_source: PreferencesSource,
+        read_key: impl FnOnce(KeyLookup<'_>) -> Result<Option<String>, String>,
     ) -> Result<Self, Cleanup> {
-        let key = read_key(&server.base_url).map_err(Cleanup::not_cleaned)?;
+        let key = match &target {
+            Target::Epicenter => match read_key(KeyLookup::EpicenterIntelligence)
+                .map_err(Cleanup::not_cleaned)?
+            {
+                Some(token) => Some(token),
+                None => {
+                    return Err(Cleanup::not_cleaned(
+                        "Connect Epicenter Intelligence in Settings → Epicenter account to use it.",
+                    ));
+                }
+            },
+            Target::Server { base_url, .. } => {
+                read_key(KeyLookup::ServerOrigin(base_url)).map_err(Cleanup::not_cleaned)?
+            }
+        };
         Ok(Self {
-            instructions: instructions(&prompt(data)),
-            server,
+            instructions: instructions(&prompt(data, prefs_source)),
+            target,
             key,
         })
     }
 
     /// Ask the model to clean `text`, and judge its answer.
-    async fn ask(&self, text: &str) -> Cleanup {
+    async fn ask(
+        &self,
+        text: &str,
+        on_epicenter_failure: impl FnOnce(EpicenterFailure),
+    ) -> Cleanup {
+        let (endpoint, model) = match &self.target {
+            Target::Epicenter => (epicenter::chat_endpoint(), "default".to_string()),
+            Target::Server { base_url, model } => (servers::chat_endpoint(base_url), model.clone()),
+        };
         let answered = servers::chat(
-            &servers::chat_endpoint(&self.server.base_url),
-            &self.server.model,
+            &endpoint,
+            &model,
             &self.instructions,
             text,
             self.key.as_deref(),
@@ -166,6 +210,38 @@ impl Request {
         .await;
         let cleaned = match answered {
             Ok(cleaned) => cleaned,
+            Err(ServerError::Unauthorized { status, code, message })
+                if matches!(self.target, Target::Epicenter) =>
+            {
+                let used_token = self.key.clone().unwrap_or_default();
+                if status == 401 {
+                    on_epicenter_failure(EpicenterFailure::Auth {
+                        token: used_token,
+                        next_state: GrantState::Revoked,
+                    });
+                    return Cleanup::not_cleaned(
+                        "Epicenter Intelligence was disconnected. Reconnect in Settings → Epicenter account.",
+                    );
+                }
+                if code.as_deref() == Some("OfferChanged") {
+                    on_epicenter_failure(EpicenterFailure::Auth {
+                        token: used_token,
+                        next_state: GrantState::OfferChanged,
+                    });
+                    return Cleanup::not_cleaned(
+                        "Epicenter Intelligence changed its provider. Reconnect in Settings → Epicenter account.",
+                    );
+                }
+                return Cleanup::not_cleaned(message);
+            }
+            Err(ServerError::Rejected { status: 429, .. })
+                if matches!(self.target, Target::Epicenter) =>
+            {
+                on_epicenter_failure(EpicenterFailure::RateLimited);
+                return Cleanup::not_cleaned(
+                    "Daily Epicenter Intelligence limit reached. Resumes tomorrow (UTC).",
+                );
+            }
             Err(error) => return Cleanup::not_cleaned(error.into_message()),
         };
         match rejected(&cleaned, text) {
@@ -175,13 +251,19 @@ impl Request {
     }
 }
 
-/// The person's prompt in `data`, the app's data directory, or the built-in
-/// one when there is no `cleanup.md` to read.
-fn prompt(data: &Path) -> String {
-    match TextFile::CleanupPrompt.read(data) {
-        Ok(Some(prompt)) => prompt,
-        _ => DEFAULT_PROMPT.to_string(),
+/// The person's prompt in `data`: local `cleanup.md` overrides active Epicenter
+/// Cloud shared `cleanup-prompt` (only when `preferences.source == Epicenter`),
+/// which overrides `DEFAULT_PROMPT`.
+fn prompt(data: &Path, prefs_source: PreferencesSource) -> String {
+    if let Ok(Some(local)) = TextFile::CleanupPrompt.read(data) {
+        return local;
     }
+    if prefs_source == PreferencesSource::Epicenter {
+        if let Some(shared) = crate::cloud_prefs::load_active_cleanup_prompt(data) {
+            return shared;
+        }
+    }
+    DEFAULT_PROMPT.to_string()
 }
 
 fn word_count(text: &str) -> usize {
@@ -253,8 +335,8 @@ mod tests {
         Settings::parse(&json.to_string()).unwrap()
     }
 
-    fn server(base_url: &str) -> Server {
-        Server {
+    fn server(base_url: &str) -> Target {
+        Target::Server {
             base_url: base_url.to_string(),
             model: "llama".to_string(),
         }
@@ -268,21 +350,26 @@ mod tests {
             "PrivateName\nshortcut -> PrivateOutput",
         )
         .unwrap();
-        Request::read(dir.path(), server(base_url), |_| {
-            Ok(Some("sk-test".to_string()))
-        })
+        Request::read(
+            dir.path(),
+            server(base_url),
+            PreferencesSource::Off,
+            |_| Ok(Some("sk-test".to_string())),
+        )
         .unwrap()
     }
 
     fn ask(request: &Request, text: &str) -> Cleanup {
-        tauri::async_runtime::block_on(request.ask(text))
+        tauri::async_runtime::block_on(request.ask(text, |_| {}))
     }
 
-    /// A chat answer whose first message is `content`.
+    /// A chat answer whose first message is `content` with a normal `stop` finish reason.
     fn chat_answer(content: &str) -> &'static str {
-        serde_json::json!({ "choices": [{ "message": { "content": content } }] })
-            .to_string()
-            .leak()
+        serde_json::json!({
+            "choices": [{ "finish_reason": "stop", "message": { "content": content } }]
+        })
+        .to_string()
+        .leak()
     }
 
     #[test]
@@ -303,7 +390,7 @@ mod tests {
     #[test]
     fn cleanup_asks_only_when_it_is_on_and_has_a_model_and_an_address() {
         let on = serde_json::json!({
-            "cleanup.enabled": true,
+            "cleanup.provider": "server",
             "cleanup.model": "llama",
             "cleanup.baseUrl": "http://localhost:1/v1",
             "transcription.server.baseUrl": "https://api.openai.com/v1",
@@ -321,14 +408,28 @@ mod tests {
         };
         for (row, settings, expected) in [
             (
-                "on",
+                "on (server)",
                 settings(on.clone()),
                 Some(server("http://localhost:1/v1")),
             ),
             (
+                "epicenter",
+                with("cleanup.provider", serde_json::json!("epicenter")),
+                Some(Target::Epicenter),
+            ),
+            (
                 "off",
-                with("cleanup.enabled", serde_json::json!(false)),
+                with("cleanup.provider", serde_json::json!("off")),
                 None,
+            ),
+            (
+                "legacy cleanup.enabled migrates to server",
+                settings(serde_json::json!({
+                    "cleanup.enabled": true,
+                    "cleanup.model": "llama",
+                    "cleanup.baseUrl": "http://localhost:1/v1",
+                })),
+                Some(server("http://localhost:1/v1")),
             ),
             (
                 "no model",
@@ -343,7 +444,7 @@ mod tests {
             ),
             ("no address anywhere", no_address(""), None),
         ] {
-            assert_eq!(Server::chosen(&settings), expected, "{row}");
+            assert_eq!(Target::chosen(&settings), expected, "{row}");
         }
     }
 
@@ -501,9 +602,12 @@ mod tests {
     #[test]
     fn a_key_the_keychain_does_not_give_up_leaves_the_text() {
         let dir = tempfile::tempdir().unwrap();
-        let read = Request::read(dir.path(), server("http://localhost:8000/v1"), |_| {
-            Err("The API key could not be reached".to_string())
-        });
+        let read = Request::read(
+            dir.path(),
+            server("http://localhost:8000/v1"),
+            PreferencesSource::Off,
+            |_| Err("The API key could not be reached".to_string()),
+        );
         assert_eq!(
             read.err(),
             Some(Cleanup::not_cleaned("The API key could not be reached"))
@@ -513,7 +617,7 @@ mod tests {
     /// What `clean_with` answers for `SAID` with `settings` as the settings file.
     fn cleaned_with(
         settings: &str,
-        read_key: impl FnOnce(&str) -> Result<Option<String>, String> + Send + 'static,
+        read_key: impl FnOnce(KeyLookup<'_>) -> Result<Option<String>, String> + Send + 'static,
     ) -> Cleanup {
         let dir = tempfile::tempdir().unwrap();
         let read = Settings::parse(settings).unwrap();
@@ -522,15 +626,82 @@ mod tests {
             read,
             SAID.to_string(),
             read_key,
+            |_| {},
         ))
     }
 
-    const ON: &str = r#"{"cleanup.enabled":true,"cleanup.model":"llama","cleanup.baseUrl":"http://localhost:1/v1"}"#;
+    const ON: &str = r#"{"cleanup.provider":"server","cleanup.model":"llama","cleanup.baseUrl":"http://localhost:1/v1"}"#;
+
+    #[test]
+    fn epicenter_without_key_skips_network_and_reports_not_cleaned() {
+        let result = cleaned_with(r#"{"cleanup.provider":"epicenter"}"#, |lookup| {
+            assert_eq!(lookup, KeyLookup::EpicenterIntelligence);
+            Ok(None)
+        });
+        assert!(matches!(result, Cleanup::NotCleaned { .. }));
+    }
 
     #[test]
     fn cleanup_that_is_off_is_skipped_without_reading_a_key() {
         let skipped = cleaned_with(r#"{"cleanup.model":"llama"}"#, |_| panic!("no key is read"));
         assert_eq!(skipped, Cleanup::Skipped);
+    }
+
+    #[test]
+    fn prompt_precedence_is_local_then_active_cloud_then_default() {
+        use crate::cloud_prefs::{self, CloudPrefs};
+        use crate::epicenter::{self, DataGrant, EpicenterMetadata, GrantState};
+
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path();
+        assert_eq!(prompt(data, PreferencesSource::Epicenter), DEFAULT_PROMPT);
+
+        let mut meta = EpicenterMetadata {
+            account_id: "acct_1".into(),
+            label: "Mac".into(),
+            intelligence: None,
+            data: Some(DataGrant {
+                grant_id: "gr_1".into(),
+                capability: "records:preferences".into(),
+                state: GrantState::Active,
+            }),
+        };
+        epicenter::save_metadata(data, Some(&meta)).unwrap();
+        cloud_prefs::save(
+            data,
+            &CloudPrefs {
+                account_id: "acct_1".into(),
+                dictionary: None,
+                cleanup_prompt: Some("Shared cloud prompt.".into()),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            prompt(data, PreferencesSource::Epicenter),
+            "Shared cloud prompt."
+        );
+        // When preferences.source != Epicenter, Cloud prompt is ignored.
+        assert_eq!(prompt(data, PreferencesSource::Off), DEFAULT_PROMPT);
+        assert_eq!(prompt(data, PreferencesSource::Home), DEFAULT_PROMPT);
+
+        // Local cleanup.md overrides Cloud shared prompt.
+        std::fs::write(data.join("cleanup.md"), "Local override prompt.").unwrap();
+        assert_eq!(
+            prompt(data, PreferencesSource::Epicenter),
+            "Local override prompt."
+        );
+
+        // Removing cleanup.md falls back to Cloud shared prompt.
+        std::fs::remove_file(data.join("cleanup.md")).unwrap();
+        assert_eq!(
+            prompt(data, PreferencesSource::Epicenter),
+            "Shared cloud prompt."
+        );
+
+        // Revoking Data falls back to DEFAULT_PROMPT.
+        meta.data.as_mut().unwrap().state = GrantState::Revoked;
+        epicenter::save_metadata(data, Some(&meta)).unwrap();
+        assert_eq!(prompt(data, PreferencesSource::Epicenter), DEFAULT_PROMPT);
     }
 
     #[test]

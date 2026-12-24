@@ -1,10 +1,6 @@
-<!--
-	Settings' Transcription section. What turns a recording into text: a model on
-	this computer, or a server. Both stay set up; the choice here says which
-	one transcribes. Only models that accept a language hint show the language picker.
--->
 <script lang="ts">
-	import { SimpleSelect, Switch } from '@epicenter/ui';
+	import { Button, SimpleSelect, Switch } from '@epicenter/ui';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
 
@@ -17,10 +13,6 @@
 	import SettingsRow from './SettingsRow.svelte';
 	import SettingsSection from './SettingsSection.svelte';
 
-	const PROVIDERS = [
-		{ value: 'local', label: 'This computer' },
-		{ value: 'server', label: 'A server' },
-	] as const;
 	const LANGUAGE_OPTIONS = LANGUAGES.map((known) => ({
 		value: known.code,
 		label: known.name,
@@ -60,39 +52,31 @@
 		toastOnError(saveError, 'Could not save the language');
 	}
 
-	async function choose(value: string) {
-		if (value !== 'local' && value !== 'server') return;
-		const { error: saveError } = await runMutation(
-			queryClient,
-			mutation(app.settings.update),
-			{
-				'transcription.provider': value,
-			},
-		);
-		toastOnError(saveError, 'Could not save the choice');
-	}
+	let managing = $state(false);
 </script>
 
-<SettingsSection description="What turns a recording into text.">
-	<SettingsRow
-		label="Transcribe with"
-		description={provider === 'local'
-			? 'Private, and works offline. A model is downloaded once.'
-			: 'OpenAI, Groq, or a server of your own. Each recording is sent to it.'}
-		for="provider"
-	>
-		<SimpleSelect
-			id="provider"
-			label="Transcribe with"
-			options={PROVIDERS}
-			class="w-44"
-			bind:value={() => provider, (value) => void choose(value)}
-		/>
-	</SettingsRow>
-</SettingsSection>
-
 {#if provider === 'local'}
-	<LocalModels />
+	{#if chosen?.downloaded}
+		<SettingsSection>
+			<SettingsRow
+				label="Speech model"
+				description="Downloaded and available offline"
+			>
+				<Button
+					variant="outline"
+					class="w-52 max-w-full justify-between"
+					aria-expanded={managing}
+					onclick={() => (managing = !managing)}
+				>
+					<span class="truncate">{managing ? 'Hide models' : chosen.name}</span>
+					<ChevronDown class={managing ? 'rotate-180' : ''} />
+				</Button>
+			</SettingsRow>
+		</SettingsSection>
+	{/if}
+	{#if managing || !chosen?.downloaded}
+		<LocalModels />
+	{/if}
 	{#if chosen?.streaming}
 		<SettingsSection>
 			<SettingsRow

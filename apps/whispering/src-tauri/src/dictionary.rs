@@ -19,6 +19,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::files::TextFile;
+use crate::settings::{PreferencesSource, Settings};
 
 /// A dictionary line `heard -> written`: what the model wrote, and what to
 /// write instead.
@@ -50,15 +51,32 @@ fn is_word(c: char) -> bool {
 
 impl Dictionary {
     /// Append local entries so they win ties without editing either file.
+    /// Reads at most ONE shared source matching the user's explicit `preferences.source`
+    /// setting (`Off`, `Epicenter`, or `Home`) — connection status never switches sources.
     pub fn read(data: &Path) -> Self {
+        let source = Settings::read(data)
+            .map(|s| s.preferences_source)
+            .unwrap_or(PreferencesSource::Off);
+        Self::read_for(data, source)
+    }
+
+    pub fn read_for(data: &Path, source: PreferencesSource) -> Self {
         let local = TextFile::Dictionary
             .read(data)
             .ok()
             .flatten()
             .unwrap_or_default();
-        match crate::home_dictionary::load(data) {
-            Ok(Some(shared)) => Self::parse(&format!("{}\n{local}", shared.text)),
-            _ => Self::parse(&local),
+        let shared = match source {
+            PreferencesSource::Off => None,
+            PreferencesSource::Epicenter => crate::cloud_prefs::load_active_dictionary(data),
+            PreferencesSource::Home => crate::home_dictionary::load(data)
+                .ok()
+                .flatten()
+                .map(|shared| shared.text),
+        };
+        match shared {
+            Some(text) => Self::parse(&format!("{text}\n{local}")),
+            None => Self::parse(&local),
         }
     }
 
@@ -374,5 +392,83 @@ mod tests {
         ] {
             assert_eq!(Dictionary::parse(words).replace(text), expected, "{row}");
         }
+    }
+
+    #[test]
+    fn explicit_preferences_source_never_silently_switches_between_cloud_and_home() {
+        use crate::cloud_prefs::{self, CloudPrefs};
+        use crate::epicenter::{self, DataGrant, EpicenterMetadata, GrantState};
+        use crate::home_dictionary::HomeSnapshot;
+
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path();
+
+        std::fs::write(data.join("dictionary.txt"), "LocalWord\nfoo -> LocalFoo\n").unwrap();
+        std::fs::write(
+            data.join("home-dictionary.json"),
+            serde_json::to_vec(&HomeSnapshot {
+                home: "https://home.example".into(),
+                revision: "r1".into(),
+                text: "HomeWord\nfoo -> HomeFoo\nhomeonly -> HomeOnly".into(),
+            })
+            .unwrap(),
+        )
+        .unwrap();
+
+        let mut meta = EpicenterMetadata {
+            account_id: "acct_1".into(),
+            label: "Mac".into(),
+            intelligence: None,
+            data: Some(DataGrant {
+                grant_id: "gr_1".into(),
+                capability: "records:preferences".into(),
+                state: GrantState::Active,
+            }),
+        };
+        epicenter::save_metadata(data, Some(&meta)).unwrap();
+        cloud_prefs::save(
+            data,
+            &CloudPrefs {
+                account_id: "acct_1".into(),
+                dictionary: Some("CloudWord\nfoo -> CloudFoo\ncloudonly -> CloudOnly".into()),
+                cleanup_prompt: None,
+            },
+        )
+        .unwrap();
+
+        // Explicit Off: local only, ignores both Cloud and Home.
+        let off = Dictionary::read_for(data, PreferencesSource::Off);
+        assert_eq!(off.terms(), ["LocalWord"]);
+        assert_eq!(
+            off.replace("foo cloudonly homeonly"),
+            "LocalFoo cloudonly homeonly"
+        );
+
+        // Explicit Home: Home + local (local wins ties), ignores Cloud.
+        let with_home = Dictionary::read_for(data, PreferencesSource::Home);
+        assert_eq!(with_home.terms(), ["HomeWord", "LocalWord"]);
+        assert_eq!(
+            with_home.replace("foo cloudonly homeonly"),
+            "LocalFoo cloudonly HomeOnly"
+        );
+
+        // Explicit Epicenter: Cloud + local (local wins ties), ignores Home.
+        let with_cloud = Dictionary::read_for(data, PreferencesSource::Epicenter);
+        assert_eq!(with_cloud.terms(), ["CloudWord", "LocalWord"]);
+        assert_eq!(
+            with_cloud.replace("foo cloudonly homeonly"),
+            "LocalFoo CloudOnly homeonly"
+        );
+
+        // Revoking Cloud while preferences.source == Epicenter falls back to local ONLY —
+        // NEVER silently reactivates an old Personal Home dictionary!
+        meta.data.as_mut().unwrap().state = GrantState::Revoked;
+        epicenter::save_metadata(data, Some(&meta)).unwrap();
+        let revoked = Dictionary::read_for(data, PreferencesSource::Epicenter);
+        assert_eq!(revoked.terms(), ["LocalWord"]);
+        assert_eq!(
+            revoked.replace("foo cloudonly homeonly"),
+            "LocalFoo cloudonly homeonly"
+        );
     }
 }

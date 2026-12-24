@@ -5,7 +5,9 @@
  * its id here, so a link to a section that does not exist does not compile.
  */
 export const SETTINGS_SECTIONS = [
-	{ id: 'transcription', label: 'Transcription' },
+	{ id: 'dictation', label: 'Dictation' },
+	{ id: 'dictionary', label: 'Dictionary' },
+	{ id: 'account', label: 'Epicenter account' },
 	{ id: 'microphone', label: 'Microphone' },
 	{ id: 'shortcuts', label: 'Shortcuts' },
 	{ id: 'output', label: 'Output' },

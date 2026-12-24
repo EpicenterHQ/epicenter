@@ -24,11 +24,12 @@
 	import { toastOnError } from '#lib/feedback.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 
-	import SettingsSection from '../settings/SettingsSection.svelte';
+	import SettingsSection from './SettingsSection.svelte';
 
 	let {
 		path,
 		legend,
+		resetLabel,
 		fallback = '',
 		rows,
 		placeholder,
@@ -37,6 +38,7 @@
 	}: {
 		path: TextFile;
 		legend: string;
+		resetLabel?: string;
 		fallback?: string;
 		rows: number;
 		placeholder?: string;
@@ -71,7 +73,11 @@
 						path,
 						text: writing,
 					});
-		if (saveError === null) return;
+		if (saveError === null) {
+			if (draft === writing && writing.trim() === fallback.trim())
+				draft = written = undefined;
+			return;
+		}
 		// The next pause or leaving the box tries again.
 		if (written === writing) written = undefined;
 		toastOnError(saveError, `Could not save ${path}`);
@@ -114,9 +120,9 @@
 			bind:value={() => text, edit}
 			onblur={save}
 		/>
-		{#if fallback && text.trim() !== fallback.trim()}
+		{#if resetLabel && (file.data != null || text.trim() !== fallback.trim())}
 			<Button variant="ghost" class="self-start" onclick={reset}
-				>Reset to built-in</Button
+				>{resetLabel}</Button
 			>
 		{/if}
 	</div>

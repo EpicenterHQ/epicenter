@@ -9,6 +9,7 @@
 	import { Button } from '@epicenter/ui';
 	import DownloadIcon from '@lucide/svelte/icons/download';
 
+	import microphone from '#lib/assets/studio-microphone.png';
 	import { sectionHref } from '#lib/settings-sections.ts';
 
 	let {
@@ -32,25 +33,22 @@
 	const megabytes = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;
 </script>
 
-<section class="card flex flex-col gap-5 p-6" aria-label="Set up transcription">
-	<div class="flex items-start gap-4">
-		<div
-			class="bg-primary/10 text-primary flex size-12 shrink-0 items-center justify-center rounded-xl"
-		>
-			<DownloadIcon class="size-6" />
-		</div>
-		<div class="flex min-w-0 flex-col gap-1">
-			<h2 class="text-lg font-semibold">{name}</h2>
-			<p class="text-sm font-medium">{description}</p>
-			<p class="text-muted-foreground text-sm">
-				Download once to dictate offline. Whispering transcribes your speech on
-				this computer.
-			</p>
-		</div>
+<section
+	class="card from-sidebar-primary/15 flex flex-col items-center gap-5 bg-linear-to-b to-transparent px-5 py-7 text-center"
+	aria-label="Set up transcription"
+>
+	<img src={microphone} alt="" class="size-24 drop-shadow-lg" />
+	<div class="flex flex-col gap-1">
+		<h2 class="text-2xl font-semibold tracking-tight">
+			Dictate on this device
+		</h2>
+		<p class="text-muted-foreground text-sm">
+			Download once to transcribe offline. No account needed.
+		</p>
 	</div>
 
 	{#if share !== undefined}
-		<div class="flex flex-col gap-2" role="status">
+		<div class="flex w-full max-w-sm flex-col gap-2" role="status">
 			<progress
 				value={share}
 				class="accent-primary h-1.5 w-full"
@@ -63,21 +61,28 @@
 				<span>{Math.round(share * 100)}%</span>
 			</p>
 			<p class="text-muted-foreground text-xs">
-				You can leave this screen. The download carries on.
+				Next, record a short sentence. You can leave this screen while the model
+				downloads.
 			</p>
 		</div>
 	{:else}
 		{#if error}
-			<p class="text-destructive text-sm" role="alert">{error}</p>
+			<p class="text-destructive max-w-full text-sm wrap-anywhere" role="alert">
+				{error}
+			</p>
 		{/if}
-		<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+		<div class="flex flex-col items-center gap-1">
 			<Button onclick={ondownload}>
 				<DownloadIcon />
 				{error ? 'Try again' : 'Download'} · {megabytes(sizeBytes)}
 			</Button>
-			<Button variant="link" href={sectionHref('transcription')}>
+			<Button variant="link" href={sectionHref('dictation')}>
 				Choose another model or server
 			</Button>
 		</div>
 	{/if}
+	<div class="text-muted-foreground w-full border-t pt-4 text-sm">
+		<p class="text-foreground font-medium">{name}</p>
+		<p>{description}</p>
+	</div>
 </section>

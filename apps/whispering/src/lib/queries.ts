@@ -21,8 +21,10 @@ import { keyed } from 'wellcrafted/query';
 import { Ok, type Result } from 'wellcrafted/result';
 
 import {
+	type Capability,
 	commands,
 	type HomeSnapshot,
+	type PrefKey,
 	type Settings,
 	type TextFile,
 } from './bindings.gen.ts';
@@ -151,11 +153,41 @@ export const app = {
 			save: HomeSnapshot | null;
 		}) => said(commands.homeUpdate(address, save)),
 	}),
+
+	/** Epicenter Cloud native connection state (zero-network local status + device-code flow). */
+	epicenter: keyed(['epicenter'], {
+		status: () => said(commands.epicenterStatus()),
+		connect: (capability: Capability) =>
+			said(commands.epicenterConnect(capability)),
+		cancel: () => said(commands.epicenterCancel()),
+		disconnect: (capability: Capability | null = null) =>
+			said(commands.epicenterDisconnect(capability)),
+	}),
+
+	/** Epicenter Cloud shared preferences (`dictionary` and `cleanup-prompt`) over CAS records. */
+	cloudPrefs: keyed(['cloudPrefs'], {
+		/** Zero-network read of `cloud-prefs.json`; never hits the network on invalidation. */
+		snapshot: () => said(commands.cloudPrefsSnapshot()),
+		refresh: () => said(commands.cloudPrefsRefresh()),
+		save: ({
+			expectedAccountId,
+			key,
+			base,
+			next,
+		}: {
+			expectedAccountId: string;
+			key: PrefKey;
+			base: string | null;
+			next: string | null;
+		}) => said(commands.cloudPrefsSave(expectedAccountId, key, base, next)),
+	}),
 };
 
 queryClient.setQueryDefaults(app.autostart.enabled.key, { staleTime: 0 });
 queryClient.setQueryDefaults(app.needs.list.key, { staleTime: 0 });
 queryClient.setQueryDefaults(app.microphones.list.key, { staleTime: 0 });
+queryClient.setQueryDefaults(['epicenter'], { staleTime: 0 });
+queryClient.setQueryDefaults(['cloudPrefs'], { staleTime: 0 });
 
 // The window stays "visible" to the page while another app is in front, so
 // TanStack's own refetch on focus, which watches visibility, never runs

@@ -33,7 +33,7 @@
 	const origin = $derived(originOf(baseUrl));
 	const urlError = $derived(
 		triedToSave && !origin
-			? 'Enter an address that starts with http:// or https://.'
+			? 'Use HTTPS for remote servers. HTTP works only on localhost, 127.0.0.1 or [::1].'
 			: undefined,
 	);
 	const modelError = $derived(

@@ -1050,10 +1050,64 @@ impl<R: Runtime> Hands for Desktop<R> {
     }
 
     fn clean(&self, settings: Settings, text: String) -> impl Future<Output = Cleanup> + Send {
-        let app = self.app.clone();
-        cleanup::clean_with(self.data.clone(), settings, text, move |base_url| {
-            keys::read(&app, base_url)
-        })
+        let app_read = self.app.clone();
+        let data_read = self.data.clone();
+        let app_fail = self.app.clone();
+        let data_fail = self.data.clone();
+        let auth_check = self.app.state::<crate::epicenter::EpicenterAuth>().inner().clone();
+        let auth_fail = auth_check.clone();
+        let is_epicenter = settings.cleanup_provider == crate::settings::CleanupProvider::Epicenter;
+        async move {
+            // Skip uploading transcripts for the rest of the UTC day once daily limit is hit.
+            let generation = auth_check.flow_generation();
+            if is_epicenter && cleanup::will_clean(&settings, &text)
+                && auth_check.is_intelligence_rate_limited_today() {
+                return Cleanup::NotCleaned {
+                    reason: "Daily Epicenter Intelligence limit reached. Resumes tomorrow (UTC)."
+                        .to_string(),
+                };
+            }
+            cleanup::clean_with(
+                data_read.clone(),
+                settings,
+                text,
+                move |lookup| match lookup {
+                    cleanup::KeyLookup::EpicenterIntelligence => {
+                        // Read the grant and its secret together. If a connection is
+                        // changing, deliver the original words without waiting.
+                        let _guard = auth_check.io_lock().try_lock().map_err(|_| {
+                            "Epicenter connection is busy. Skipped cleanup.".to_string()
+                        })?;
+                        if generation != auth_check.flow_generation() {
+                            return Err("Epicenter connection changed. Skipped cleanup.".into());
+                        }
+                        if !crate::epicenter::is_intelligence_active(&data_read) {
+                            return Ok(None);
+                        }
+                        keys::read_named(
+                            &app_read,
+                            crate::epicenter::Capability::Intelligence.keychain_key(),
+                        )
+                    }
+                    cleanup::KeyLookup::ServerOrigin(base_url) => keys::read(&app_read, base_url),
+                },
+                move |failure| match failure {
+                    cleanup::EpicenterFailure::Auth { token, next_state } => {
+                        crate::epicenter::record_grant_failure(
+                            app_fail,
+                            data_fail,
+                            crate::epicenter::Capability::Intelligence,
+                            token,
+                            next_state,
+                        );
+                    }
+                    cleanup::EpicenterFailure::RateLimited => {
+                        auth_fail.mark_intelligence_rate_limited_today(generation);
+                    }
+                },
+            )
+            .await
+        }
     }
 
     fn deliver(
@@ -1241,6 +1295,8 @@ pub(crate) mod tests {
         heard: Mutex<HashMap<String, Step>>,
         /// How long each transcription takes.
         slow: Mutex<HashMap<String, Duration>>,
+        // Only set by the isolated Rust ↔ Miniflare integration test.
+        cloud_fixture: Option<std::path::PathBuf>,
         /// What cleanup answers; skipped by default.
         cleaned: Mutex<Option<Box<dyn Fn() -> Cleanup + Send + Sync>>>,
         /// What delivery answers; copied by default.
@@ -1316,13 +1372,17 @@ pub(crate) mod tests {
             _settings: Settings,
             _text: String,
         ) -> impl Future<Output = Cleanup> + Send {
-            let cleaned = self
-                .cleaned
-                .lock()
-                .unwrap()
-                .as_ref()
-                .map_or(Cleanup::Skipped, |clean| clean());
-            async move { cleaned }
+            async move {
+                if let Some(dir) = self.cloud_fixture.clone() {
+                    return cleanup::clean_with(dir.clone(), _settings, _text, move |lookup| {
+                        assert_eq!(lookup, cleanup::KeyLookup::EpicenterIntelligence);
+                        assert!(crate::epicenter::is_intelligence_active(&dir));
+                        Ok(Some(std::fs::read_to_string(dir.join("fake-key")).unwrap()))
+                    }, |_| {}).await;
+                }
+                self.cleaned.lock().unwrap().as_ref()
+                    .map_or(Cleanup::Skipped, |clean| clean())
+            }
         }
 
         fn deliver(
@@ -1736,7 +1796,14 @@ pub(crate) mod tests {
         let message = || "said".to_string();
         let problem = |unheard: Unheard| unheard.problem;
         assert_eq!(
-            problem(ServerError::Unauthorized { message: message() }.into()),
+            problem(
+                ServerError::Unauthorized {
+                    status: 401,
+                    code: None,
+                    message: message(),
+                }
+                .into(),
+            ),
             Problem::NoKey
         );
         assert_eq!(
@@ -1773,7 +1840,7 @@ pub(crate) mod tests {
         }));
         let mut job = world.recorded("a");
         job.settings = Ok(Settings {
-            cleanup_enabled: true,
+            cleanup_provider: crate::settings::CleanupProvider::Server,
             cleanup_model: "llama".into(),
             cleanup_base_url: "http://localhost:1/v1".into(),
             ..Settings::default()
@@ -2462,6 +2529,30 @@ pub(crate) mod tests {
         job.settings = Ok(keeping_a_week());
         world.finish(job);
         assert!(world.note(ANCIENT).is_some() && world.note("a").is_some());
+    }
+
+    #[test]
+    #[ignore = "requires the local Cloud integration fixture"]
+    fn local_worker_dictate() {
+        assert!(crate::epicenter::cloud_origin().starts_with("http://localhost:"));
+        let root = std::path::PathBuf::from(std::env::var_os("WHISPERING_FIXTURE").unwrap());
+        let mut world = world();
+        Arc::get_mut(&mut world.hands).unwrap().cloud_fixture = Some(root);
+        *world.hands.delivers.lock().unwrap() = Some(Ok(Delivered::Pasted));
+        std::fs::write(world.folder.data.join("dictionary.txt"), "alpha -> beta\nbeta -> gamma").unwrap();
+        world.hands.hear("a", || said("alpha send this tomorrow"));
+        let mut job = world.recorded("a");
+        job.settings = Ok(Settings {
+            output_paste: true,
+            cleanup_provider: crate::settings::CleanupProvider::Epicenter,
+            ..Settings::default()
+        });
+        world.finish(job);
+        let expected = std::env::var("WHISPERING_EXPECTED").unwrap();
+        let deliveries: Vec<_> = world.hands.log().into_iter()
+            .filter(|line| line.starts_with("deliver ")).collect();
+        assert_eq!(deliveries, [format!("deliver {expected}, may paste")]);
+        assert_eq!(world.note("a").unwrap().1, expected);
     }
 
     #[test]

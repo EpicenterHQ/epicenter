@@ -23,7 +23,7 @@ try {
 	});
 	await page.addInitScript(() => {
 		const answers = {
-			settings_read: {},
+			settings_read: { 'preferences.source': 'home' },
 			needs_list: [],
 			microphone_read: { kind: 'idle' },
 			'plugin:event|listen': 1,
@@ -32,6 +32,60 @@ try {
 		window.__TAURI_INTERNALS__ = {
 			invoke: async (name, args) => {
 				window.calls.push(name);
+				const accountId = localStorage.getItem('account');
+				if (accountId) {
+					if (name === 'settings_read')
+						return { 'preferences.source': 'epicenter' };
+					if (name === 'epicenter_connect') {
+						window.flow = {
+							state: 'pending',
+							capability: args.capability,
+							verificationUri: 'https://app.test/device',
+							userCode: 'APPROVE',
+						};
+						return window.flow;
+					}
+					if (name === 'epicenter_cancel') window.flow = null;
+					if (name === 'epicenter_disconnect') {
+						window.disconnected = args.capability;
+						localStorage.revoked = '1';
+						return { serverRevoked: true };
+					}
+					if (name === 'epicenter_status')
+						return {
+							flow: window.flow,
+							metadata: {
+								accountId,
+								label: accountId,
+								data: { state: localStorage.revoked ? 'revoked' : 'active' },
+							},
+						};
+					const prefs = {
+						accountId,
+						dictionary: localStorage.getItem(accountId),
+						cleanupPrompt: null,
+					};
+					if (name === 'cloud_prefs_snapshot')
+						return localStorage.noCache ? null : prefs;
+					if (name === 'cloud_prefs_refresh') {
+						delete localStorage.noCache;
+						return prefs;
+					}
+					if (name === 'cloud_prefs_save') {
+						window.submitted = args;
+						if (args.base !== prefs.dictionary) {
+							return { outcome: 'conflict', current: prefs.dictionary, prefs };
+						}
+						await new Promise((resolve) => {
+							window.finishSave = resolve;
+						});
+						localStorage.setItem(accountId, args.next);
+						return {
+							outcome: 'saved',
+							prefs: { ...prefs, dictionary: args.next },
+						};
+					}
+				}
 				if (name === 'home_snapshot')
 					return JSON.parse(localStorage.getItem('snapshot'));
 				if (name === 'home_update') {
@@ -63,9 +117,12 @@ try {
 
 	// A reload restores unsent text. Refresh may change the confirmed copy
 	// underneath it, and typing while saving must survive the acknowledgment.
-	await page.goto('https://app.test/cleanup');
+	await page.goto('https://app.test/settings#dictionary');
 	await page.getByLabel('Epicenter address').fill('https://home.example');
-	await page.getByRole('button', { name: 'Connect', exact: true }).click();
+	await page
+		.locator('#dictionary')
+		.getByRole('button', { name: 'Connect', exact: true })
+		.click();
 	const dictionary = page.getByRole('textbox', {
 		name: 'Epicenter dictionary',
 		exact: true,
@@ -88,6 +145,143 @@ try {
 	assert.equal(await dictionary.inputValue(), 'Later words');
 	await page.getByText('Discard draft').click();
 	assert.equal(await dictionary.inputValue(), 'Reviewed');
+
+	// Cloud drafts belong to one account. A missing cache does not prove
+	// that the remote dictionary is absent.
+	await page.evaluate(() => {
+		localStorage.account = 'alice';
+		localStorage.noCache = '1';
+	});
+	await page.reload();
+	const shared = page.getByRole('textbox', {
+		name: 'Shared dictionary',
+		exact: true,
+	});
+	const refresh = page.getByRole('button', { name: 'Refresh', exact: true });
+	const save = page.getByRole('button', {
+		name: 'Save dictionary',
+		exact: true,
+	});
+	await shared.fill('Alice draft');
+	const prompt = page.getByRole('textbox', {
+		name: 'Shared cleanup prompt',
+		exact: true,
+	});
+	await prompt.fill('Keep the original wording.');
+	assert.equal(await save.isDisabled(), true);
+	await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+	await page.getByText('Refresh to load', { exact: false }).waitFor();
+	assert.equal(
+		await page.evaluate(() => window.calls.includes('cloud_prefs_refresh')),
+		false,
+	);
+	await refresh.click();
+	await page.waitForFunction(() => !localStorage.noCache);
+	await page.getByRole('button', { name: 'Connect', exact: true }).click();
+	await page.getByText('APPROVE', { exact: true }).waitFor();
+	assert.equal(
+		await page.evaluate(() => window.flow.capability),
+		'intelligence',
+	);
+	const disconnect = page.getByRole('button', {
+		name: 'Disconnect',
+		exact: true,
+	});
+	assert.equal(await disconnect.isDisabled(), true);
+	await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await disconnect.click();
+	await page.waitForFunction(() => window.disconnected === 'data');
+	await page.reload();
+	await page.getByText('Reconnect', { exact: true }).waitFor();
+	assert.equal(await shared.count(), 0);
+	await page.evaluate(() => {
+		delete localStorage.revoked;
+		localStorage.account = 'bob';
+		localStorage.bob = 'Bob spelling';
+	});
+	await page.reload();
+	await page.waitForFunction(() =>
+		window.calls.includes('cloud_prefs_snapshot'),
+	);
+	assert.equal(await shared.inputValue(), 'Bob spelling');
+	assert.equal(await prompt.inputValue(), '');
+	await shared.fill('Bob draft');
+	await page.evaluate(() => {
+		localStorage.account = 'alice';
+		localStorage.alice = 'New spelling';
+	});
+	await page.reload();
+	await page
+		.getByText('Shared dictionary changed on another device.')
+		.waitFor();
+	assert.equal(await shared.inputValue(), 'Alice draft');
+	assert.equal(await prompt.inputValue(), 'Keep the original wording.');
+	await page.getByText('Replace with my draft').click();
+	await page.waitForFunction(() => !!window.finishSave);
+	assert.deepEqual(await page.evaluate(() => window.submitted), {
+		expectedAccountId: 'alice',
+		key: 'dictionary',
+		base: 'New spelling',
+		next: 'Alice draft',
+	});
+	assert.equal(await refresh.isDisabled(), true);
+	await shared.fill('Still typing');
+	await page.evaluate(() => window.finishSave());
+	await page.getByText('Saved to Epicenter Cloud', { exact: true }).waitFor();
+	await page.reload();
+	await save.waitFor();
+	assert.equal(await shared.inputValue(), 'Still typing');
+	await page.evaluate(() => {
+		localStorage.account = 'bob';
+	});
+	await page.reload();
+	assert.equal(await shared.inputValue(), 'Bob draft');
+	await shared.fill('');
+	await page.evaluate(() => {
+		delete localStorage.bob;
+	});
+	await refresh.click();
+	await page
+		.getByText('Shared dictionary changed on another device.')
+		.waitFor();
+	assert.equal(await shared.inputValue(), '');
+
+	// A stale clear must not silently delete another writer's newer version.
+	await page.getByText('Discard my draft').click();
+	await page.evaluate(() => {
+		localStorage.bob = 'Original';
+	});
+	await refresh.click();
+	const clear = page.getByRole('button', { name: 'Clear shared dictionary' });
+	await clear.waitFor();
+	await page.evaluate(() => {
+		localStorage.bob = 'Updated elsewhere';
+	});
+	await clear.click();
+	await page.getByText('Delete the latest version').waitFor();
+	await page.reload();
+	await page.getByText('Delete the latest version').waitFor();
+	assert.equal(
+		await page.getByLabel('Latest version in Epicenter Cloud').inputValue(),
+		'Updated elsewhere',
+	);
+	await page.getByText('Discard my draft').click();
+	assert.equal(await shared.inputValue(), 'Updated elsewhere');
+
+	// A confirmed write whose acknowledgment was lost needs no second write.
+	await shared.fill('Already saved');
+	await page.evaluate(() => {
+		localStorage.bob = 'Already saved';
+	});
+	await refresh.click();
+	await page.getByRole('button', { name: 'Clear shared dictionary' }).waitFor();
+	await page.reload();
+	await clear.waitFor();
+	assert.equal(await shared.inputValue(), 'Already saved');
+	assert.equal(
+		await page.evaluate(() => window.calls.includes('cloud_prefs_save')),
+		false,
+	);
 } finally {
 	await browser.close();
 }

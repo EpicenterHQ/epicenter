@@ -18,14 +18,19 @@ export const PRESETS: { label: string; baseUrl: string; model?: string }[] = [
 	{ label: 'Local server', baseUrl: 'http://localhost:8000/v1' },
 ];
 
-/** The origin of `baseUrl` (`https://api.openai.com`), or undefined when it is not an http or https address. */
+/** The origin of `baseUrl` (`https://api.openai.com`), or undefined when it is not a trusted https:// (or loopback http://) address. */
 export function originOf(baseUrl: string): string | undefined {
 	// `new URL`, not `URL.parse`: an older macOS's WebView lacks `URL.parse`.
 	const { data: url } = trySync({
 		try: (): URL | undefined => new URL(baseUrl.trim()),
 		catch: () => Ok(undefined),
 	});
-	if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:'))
+	if (!url || url.hostname.endsWith('.')) return undefined;
+	const local =
+		url.hostname === 'localhost' ||
+		url.hostname === '127.0.0.1' ||
+		url.hostname === '[::1]';
+	if (!(url.protocol === 'https:' || (local && url.protocol === 'http:')))
 		return undefined;
 	return url.origin;
 }

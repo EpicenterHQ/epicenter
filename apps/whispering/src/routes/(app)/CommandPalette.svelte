@@ -9,11 +9,10 @@
 	import { copies } from '#lib/feedback.ts';
 	import { sectionHref, SETTINGS_SECTIONS } from '#lib/settings-sections.ts';
 
-	import { DEV_PAGES, MAIN_PAGES, SETTINGS_PAGE } from './navigation';
+	import { DEV_PAGES, MAIN_PAGES } from './navigation';
 
 	const destinations = [
 		...MAIN_PAGES,
-		SETTINGS_PAGE,
 		...DEV_PAGES,
 		...SETTINGS_SECTIONS.map(({ id, label }) => ({
 			label,
@@ -23,7 +22,12 @@
 		id: href,
 		href,
 		title: label,
-		searchText: href.includes('#') ? `Settings ${label}` : label,
+		searchText:
+			href === sectionHref('dictation')
+				? 'Settings Dictation Transcription Model Cleanup Clean up Shared preferences'
+				: href.includes('#')
+					? `Settings ${label}`
+					: label,
 	}));
 
 	let {

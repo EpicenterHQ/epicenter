@@ -1,7 +1,7 @@
 <!--
 	Home's recorder, as one card. The microphone is the button, centred
 	under a soft light, and the voice ripples out from both sides of it
-	(`VoiceWave`). Under it, the ready state shows the keys and clipboard hint. While recording,
+	(`VoiceWave`). Under it, the ready state shows the available controls. While recording,
 	the light turns red and brightens with the voice, the clock takes the
 	sentence's place, and a Stop button appears. A strip under that holds
 	the microphone it records from. What became of a recording is on
@@ -21,6 +21,11 @@
 	import MicrophoneSelect from './MicrophoneSelect.svelte';
 	import VoiceWave from './VoiceWave.svelte';
 
+	let {
+		denied,
+		audioOnly,
+		practice,
+	}: { practice: boolean; denied: boolean; audioOnly: boolean } = $props();
 	const dictation = getDictation();
 	const microphone = $derived(dictation.microphone());
 	const recorder = $derived(
@@ -50,6 +55,12 @@
 	<div
 		class="relative flex flex-col items-center gap-3 px-5 pt-7 pb-6 text-center"
 	>
+		{#if practice && !busy}
+			<p class="text-muted-foreground text-sm">Try saying</p>
+			<p class="max-w-md text-xl font-medium tracking-tight">
+				“Remind me to call Alex tomorrow.”
+			</p>
+		{/if}
 		<VoiceWave
 			level={() => level}
 			active={live}
@@ -60,7 +71,7 @@
 					type="button"
 					class="flex size-28 shrink-0 items-center justify-center rounded-full transition-transform hover:brightness-110 active:scale-95 disabled:opacity-60 motion-reduce:transition-none"
 					aria-label={live ? 'Stop recording' : 'Start recording'}
-					disabled={busy}
+					disabled={busy || (denied && !live)}
 					onclick={recorder.stop?.run ?? recorder.start?.run}
 				>
 					<img src={studioMicrophone} alt="" class="size-24 drop-shadow-lg" />
@@ -94,26 +105,40 @@
 						? 'Starting the microphone'
 						: 'Saving the recording'}
 				</p>
+				{#if microphone.kind === 'opening'}
+					<p class="text-muted-foreground text-sm">
+						If prompted, allow microphone access to start recording.
+					</p>
+				{/if}
+			{:else if denied}
+				<p class="text-xl font-semibold">Microphone access needed</p>
 			{:else}
-				{#if shortcut}
-					<p class="text-2xl font-semibold">Ready to record</p>
+				<p class="text-2xl font-semibold">
+					{audioOnly
+						? 'Record audio only'
+						: practice
+							? 'Click the microphone'
+							: 'Ready to dictate'}
+				</p>
+				{#if practice}
+					<p class="text-muted-foreground text-sm">
+						Speak, then click again to see your words.
+					</p>
+				{:else if shortcut}
 					<p class="flex flex-wrap items-center justify-center gap-2 text-sm">
 						<kbd data-slot="kbd-group" class="inline-flex items-center gap-1">
 							{#each dictation.shortcutKeys() as key}
 								<Shortcut label={key} />
 							{/each}
 						</kbd>
-						Start or stop recording
+						<span>Press once to start, again to stop.</span>
 					</p>
 					<p class="text-muted-foreground text-sm">
-						Works from any app. Press again, and the text is on your clipboard.
+						Use the shortcut in any app or click the microphone here.
 					</p>
 				{:else}
-					<p class="text-2xl font-semibold">
-						Press the microphone and start talking
-					</p>
 					<p class="text-muted-foreground text-sm">
-						Press it again, and the text is on your clipboard.
+						Click the microphone to start, then click again to stop.
 					</p>
 				{/if}
 			{/if}
