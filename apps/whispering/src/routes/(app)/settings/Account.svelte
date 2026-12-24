@@ -35,7 +35,9 @@
 		},
 	] as const);
 
-	const firstConnection = $derived(intelligence?.state !== 'active' && dataGrant?.state !== 'active');
+	const firstConnection = $derived(
+		intelligence?.state !== 'active' && dataGrant?.state !== 'active',
+	);
 	let busy = $state(false);
 
 	async function cancelEpicenter() {
@@ -82,7 +84,11 @@
 	{#if flow?.state === 'pending'}
 		<div class="flex flex-col gap-2 px-4 py-3">
 			<p class="text-muted-foreground text-sm">
-				Approve <strong>{permissions.find(p => p.capability === flow.capability)?.label ?? 'Epicenter access'}</strong> at
+				Approve <strong
+					>{permissions.find((p) => p.capability === flow.capability)?.label ??
+						'Epicenter access'}</strong
+				>
+				at
 				<span class="text-foreground font-mono break-all"
 					>{flow.verificationUri}</span
 				> with this code.
@@ -95,7 +101,12 @@
 			</div>
 		</div>
 	{:else if firstConnection}
-		<SettingsRow label="Epicenter" description={flow?.state === 'failed' ? flow.message : 'Choose Intelligence, shared preferences, or both with one code.'}>
+		<SettingsRow
+			label="Epicenter"
+			description={flow?.state === 'failed'
+				? flow.message
+				: 'Choose Intelligence, shared preferences, or both with one code.'}
+		>
 			<Connect capability={null} disabled={busy} />
 		</SettingsRow>
 	{/if}
@@ -103,7 +114,9 @@
 		{@const pending = busy || flow?.state === 'pending'}
 		<SettingsRow
 			{label}
-			description={!firstConnection && flow?.state === 'failed' && flow.capability === capability
+			description={!firstConnection &&
+			flow?.state === 'failed' &&
+			flow.capability === capability
 				? flow.message
 				: grant?.state === 'offerChanged'
 					? 'The offer changed. Reconnect to review it.'

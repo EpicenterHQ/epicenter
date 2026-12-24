@@ -401,9 +401,19 @@ try {
 			await choose('cleanup-provider', 'Epicenter Intelligence');
 		}
 		if (!capability) {
-			assert.equal(await page.getByRole('button', { name: /^Connect (Intelligence|shared preferences)$/ }).count(), 0);
+			assert.equal(
+				await page
+					.getByRole('button', {
+						name: /^Connect (Intelligence|shared preferences)$/,
+					})
+					.count(),
+				0,
+			);
 		}
-		await page.locator('#dictation').getByRole('button', { name, exact: true }).click();
+		await page
+			.locator('#dictation')
+			.getByRole('button', { name, exact: true })
+			.click();
 		await page.waitForURL('**/settings#account');
 		await page.getByText('LOCALTEST', { exact: true }).waitFor();
 		assert.equal(await page.evaluate(() => window.flow.capability), capability);

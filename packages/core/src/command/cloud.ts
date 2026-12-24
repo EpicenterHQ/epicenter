@@ -274,7 +274,10 @@ async function login(host: Host, args: string[]): Promise<Answer> {
 			interval += 5000;
 			continue;
 		}
-		const grant = Array.isArray(data.grants) && data.grants.length === 1 ? data.grants[0] : null;
+		const grant =
+			Array.isArray(data.grants) && data.grants.length === 1
+				? data.grants[0]
+				: null;
 		if (
 			!reply.ok ||
 			!isPlainObject(grant) ||

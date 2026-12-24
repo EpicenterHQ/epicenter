@@ -133,7 +133,9 @@
 		/>
 	</SettingsRow>
 	{#if needsSync}
-		<div class="px-4 py-3"><Connect capability={needsCleanup ? null : 'data'} inline /></div>
+		<div class="px-4 py-3">
+			<Connect capability={needsCleanup ? null : 'data'} inline />
+		</div>
 	{/if}
 </SettingsSection>
 
