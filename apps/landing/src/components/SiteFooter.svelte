@@ -11,6 +11,7 @@
 	</div>
 	<nav aria-label="Footer navigation">
 		<a href="https://epicenter.so/whispering/">Whispering</a>
+		<a rel="external" href="https://epicenter.so/ui/">Epicenter UI</a>
 		<a href="https://github.com/EpicenterHQ/epicenter">GitHub</a>
 		<a href="https://go.epicenter.so/discord">Discord</a>
 		<a href="https://github.com/EpicenterHQ/epicenter#license">AGPL</a>

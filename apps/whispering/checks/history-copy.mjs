@@ -202,7 +202,7 @@ try {
 	await reader.getByText('Open transcript').waitFor();
 	await reader.getByRole('button', { name: 'Recording actions' }).click();
 	const reveal = page
-		.getByRole('list', { name: 'Recording actions' })
+		.getByRole('menu', { name: 'Recording actions' })
 		.getByText(/^Show in (Finder|folder)$/);
 	await reveal.click();
 	await reveal.waitFor({ state: 'hidden' });

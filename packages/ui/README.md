@@ -7,7 +7,7 @@ provide the underlying behaviour. The kit follows [shadcn-svelte](https://shadcn
 for familiar controls. The [three layers](#three-layers) explain where Epicenter
 changes a default or provides a component of its own.
 
-Run `bun run gallery` in `packages/ui` and open `gallery/dist/index.html`.
+[Browse Epicenter UI](https://epicenter.so/ui/) or run `bun run gallery` in `packages/ui` and open `gallery/dist/index.html`.
 Search for a component, try the example, then choose **Svelte** to copy the
 file that runs it. The gallery builds from the public package and
 `theme.css`. It works offline and stays outside the npm package.
@@ -19,6 +19,13 @@ file that runs it. The gallery builds from the public package and
 | `palette.css` | Seven page colours calculated from hue, tint and optional surface softness in both modes |
 | `controls.css` | Screen patterns, raised actions and shared state rules, the window an app fills (`app-window`), the mark beside an app's name, the group heading (`group-label`) and a toast's action button |
 | `Nav` | A short row of equal-width destination links. Supply a navigation `label` and `links` with unique labels, hrefs and a `current` boolean derived from the route. |
+| `DropdownMenu` | Attach a list of commands to a trigger. Handle each command with Item’s onSelect. |
+| `InputGroup` | Combine an input or textarea with icons, text and buttons inside a single border. |
+| `Label` | Name a control with a matching for and id. Use Field.Label inside a form field. |
+| `Progress` | Show completion with value and max (100 by default). Pass null while the total is unknown. |
+| `Separator` | Divide adjacent groups horizontally or vertically. |
+| `Table` | Present rows of comparable data with column headings and a caption. |
+| `Tooltip` | Add a short hint on hover or focus. Wrap related triggers in a Provider. |
 | `Button`, `IconButton` | Things you press. `Button` holds words and has six stock variants plus raised. Omit the variant for the flat main action (`default`). Use `outline` for bordered actions, `secondary` for filled supporting actions, `link` for text actions, `ghost` for bare actions, `destructive` for removal and `raised` for a tactile action such as Send. `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, ghost by default, with the same variant choices, and names it in a tooltip. |
 | `ToggleGroup` | Choose a view or toggle independent options. Use `Root` with `type="single"` or `type="multiple"` and an `Item` for each value. |
 | `Tabs` | Show one panel at a time. Inside `Root`, put each `Trigger` in a labelled `List` and pair it with a `Content` of the same value. |
@@ -701,3 +708,31 @@ give an icon both a tooltip and a popover.
 - Keeping confirmation open for an async callback duplicates app error handling.
 - Initial focus on the dialog container makes Enter ineffective.
 - CSS resize lacks a usable iOS grip and puts it in the corner.
+
+## Third-party notices
+
+Adapted from [shadcn-svelte](https://github.com/huntabyte/shadcn-svelte/tree/bca34ee599/docs/src/lib/registry), including its Vega theme.
+
+MIT License
+
+Copyright (c) 2023 Hunter Johnston <https://github.com/huntabyte>
+Copyright (c) 2023 CokaKoala <https://github.com/adriangonz97>
+Copyright (c) 2023 shadcn
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

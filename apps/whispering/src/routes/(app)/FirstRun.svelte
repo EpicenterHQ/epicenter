@@ -6,7 +6,7 @@
 	brings it back.
 -->
 <script lang="ts">
-	import { Button } from '@epicenter/ui';
+	import { Button, Progress } from '@epicenter/ui';
 	import DownloadIcon from '@lucide/svelte/icons/download';
 
 	import microphone from '#lib/assets/studio-microphone.png';
@@ -49,11 +49,7 @@
 
 	{#if share !== undefined}
 		<div class="flex w-full max-w-sm flex-col gap-2" role="status">
-			<progress
-				value={share}
-				class="accent-primary h-1.5 w-full"
-				aria-label="Downloading {name}"
-			></progress>
+			<Progress max={1} value={share} aria-label="Downloading {name}" />
 			<p
 				class="text-muted-foreground flex justify-between text-sm tabular-nums"
 			>

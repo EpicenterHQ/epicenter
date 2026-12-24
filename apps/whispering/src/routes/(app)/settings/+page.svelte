@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { Button, SimpleSelect } from '@epicenter/ui';
+	import { Button, Separator, SimpleSelect } from '@epicenter/ui';
 	import { type Component, onMount } from 'svelte';
 
 	import { getDictation } from '#lib/dictation-view.ts';
@@ -65,7 +65,7 @@
 	description="Choose how Whispering turns speech into text."
 	class="max-w-5xl"
 >
-	<hr class="border-border" />
+	<Separator />
 	<div class="flex flex-col gap-6 lg:flex-row lg:gap-10">
 		<div class="bg-background sticky top-0 z-10 py-2 lg:hidden">
 			<SimpleSelect

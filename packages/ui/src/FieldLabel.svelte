@@ -1,16 +1,17 @@
 <script lang="ts">
-	import { Label } from 'bits-ui';
+	import type { ComponentProps } from 'svelte';
 
+	import Label from './Label.svelte';
 	import { cn } from './utils.js';
 
 	let {
 		ref = $bindable(null),
 		class: className,
 		...rest
-	}: Label.RootProps = $props();
+	}: ComponentProps<typeof Label> = $props();
 </script>
 
-<Label.Root
+<Label
 	bind:ref
 	data-slot="field-label"
 	class={cn(

@@ -31,7 +31,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] ||
-             ! git diff --quiet "${BEFORE:-HEAD^1}" HEAD -- apps/landing package.json bun.lock tsconfig.base.json .github/workflows/deploy.cloudflare.yml; then
+             ! git diff --quiet "${BEFORE:-HEAD^1}" HEAD -- apps/landing packages/ui package.json bun.lock tsconfig.base.json .github/workflows/deploy.cloudflare.yml; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.inputs.outputs.changed
