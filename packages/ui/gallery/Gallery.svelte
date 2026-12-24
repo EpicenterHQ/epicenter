@@ -156,16 +156,34 @@
 		/>
 	</div>
 	<main class="min-w-0">
-		<p class="type-meta mb-3">{group.name} / {name}</p>
+		<p class="type-meta mb-3">
+			{#if name === 'Overview'}{names.length} components and blocks · {examples.length}
+				working examples{:else}{group.name} / {name}{/if}
+		</p>
 		<h1
 			class="text-[clamp(1.75rem,9vw,2.25rem)] font-semibold tracking-tight wrap-anywhere sm:text-5xl"
 		>
 			{name === 'Overview' ? 'Epicenter UI' : name}
 		</h1>
 		{#if name === 'Overview'}
-			<p class="text-muted-foreground mt-4 max-w-xl text-lg leading-relaxed">
-				A Svelte 5 design system for personal apps. Try {names.length} components
-				and blocks in {examples.length} working examples, then copy the source.
+			<p class="mt-4 max-w-xl text-lg leading-relaxed text-balance">
+				A Svelte 5 design system for personal apps, heavily inspired by
+				<a
+					class="font-medium underline underline-offset-4"
+					href="https://www.shadcn-svelte.com/">shadcn-svelte</a
+				>.
+			</p>
+			<p class="text-muted-foreground mt-3 max-w-prose leading-relaxed">
+				We follow its component names and APIs so familiar examples carry over.
+				<a class="underline underline-offset-4" href="#/Foundations"
+					>Epicenter’s theme</a
+				>
+				sets the colors, spacing and typography. When the same pattern turns up across
+				apps, we give it a name of its own, like
+				<a class="underline underline-offset-4" href="#/Thread">Thread</a> for
+				conversations or
+				<a class="underline underline-offset-4" href="#/Reply">Reply</a> for composing
+				a message.
 			</p>
 			<div class="mt-6 flex gap-3">
 				<Button href="#/Installation">Get started</Button><Button
