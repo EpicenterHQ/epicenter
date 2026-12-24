@@ -131,6 +131,33 @@ async function published(name: string) {
 	};
 }
 
+// npm can accept the upload before its metadata becomes visible. Retry only
+// the read. A visible version with unexpected bytes is a hard failure.
+export async function confirmIntegrity(
+	tag: string,
+	expected: string,
+	read: () => Promise<string | undefined>,
+	wait: () => Promise<unknown> = () => Bun.sleep(5000),
+) {
+	for (let attempt = 0; attempt <= 36; attempt++) {
+		const actual = await read();
+		if (actual !== undefined) {
+			assert.equal(
+				actual,
+				expected,
+				`Integrity mismatch for ${tag} on npm. No tag created.`,
+			);
+			return;
+		}
+		if (attempt === 36) break;
+		if (attempt === 0) console.log(`Waiting for npm to list ${tag}…`);
+		await wait();
+	}
+	throw new Error(
+		`npm has not listed ${tag} yet. No tag created. Check the registry before retrying.`,
+	);
+}
+
 async function release() {
 	const [mode, home, ...extra] = process.argv.slice(2);
 	assert(
@@ -192,11 +219,11 @@ async function release() {
 			);
 		}
 		// If npm succeeded but tagging failed, retry without publishing again.
-		const live = await published(pkg.name);
-		assert.equal(
-			live.versions[pkg.version]?.dist.integrity,
+		await confirmIntegrity(
+			tag,
 			integrity,
-			`Cannot confirm ${tag} on npm. No tag created.`,
+			async () =>
+				(await published(pkg.name)).versions[pkg.version]?.dist.integrity,
 		);
 		await $`git push ${upstream} ${sha}:${ref}`;
 	} finally {
