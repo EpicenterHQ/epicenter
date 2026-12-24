@@ -14,10 +14,11 @@
  * Each page has its own key, used in `/apps/flights/`.
  */
 import type { HTMLBundle } from 'bun';
-import type { Result } from 'wellcrafted/result';
+import { Err, Ok, type Result } from 'wellcrafted/result';
 
 import type { Action } from './action.js';
 import type { PublicError } from './answer.js';
+import type { Collection as Records } from './collection.js';
 import type { DataDef } from './data.js';
 import { isPlainObject } from './json.js';
 
@@ -119,9 +120,33 @@ type Registrations<
 	} & (K extends keyof TPages ? { readonly ui: TPages[K] } : unknown);
 };
 
+// Studio's reader needs the key alongside its body. Keep that projection
+// at registration so application records have only get, entries and write.
+type Registration = Collection | (DataDef & Pick<Records, 'entries'>);
+function reader(name: string, registration: Registration): Collection {
+	if ('list' in registration) return registration;
+	const { description, fields, entries } = registration;
+	return {
+		description,
+		fields,
+		async list() {
+			const result = await entries();
+			if (result.error) return [Err(result.error)];
+			return result.data.map(([id, value]) =>
+				Ok({
+					...value.fields,
+					id,
+					body: value.body,
+					path: 'data/' + name + '/' + id + '.md',
+				}),
+			);
+		},
+	};
+}
+
 type Options<TApps extends ActionSources> = {
 	origin?: string;
-	data?: Record<string, Collection>;
+	data?: Record<string, Registration>;
 	schedules?: Readonly<Record<string, Schedule<NoInfer<TApps>>>>;
 	fetch?: FetchHandler;
 };
@@ -169,5 +194,10 @@ export function defineEpicenter(
 			throw new TypeError(`Expected apps.${name} to be a page`);
 		apps[name] = { ...(apps[name] ?? { description: name, actions: {} }), ui };
 	}
-	return { registrations: apps, origin, data, schedules, fetch };
+	const readers =
+		data &&
+		Object.fromEntries(
+			Object.entries(data).map(([name, item]) => [name, reader(name, item)]),
+		);
+	return { registrations: apps, origin, data: readers, schedules, fetch };
 }

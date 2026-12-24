@@ -101,6 +101,18 @@ if (cloud.access === 'edit') {
 - Use `await using` for writable documents. A remote snapshot contains only
   detached bytes and metadata and requires no cleanup.
 
+## Online records
+
+Import `field` from `@epicenter/bun`.
+`cloud.records('notes', { pinned: field.boolean() })` shares the
+[typed Markdown API](../browser/README.md#typed-markdown-records) with Browser.
+Use `cloud.records('notes')` for generic Markdown tools.
+Check the result of `get(key)` before using `data.fields.pinned` and
+`data.body`. Only null means missing. Read grants also permit `entries()`.
+For edits, pass the unchanged original value as `base` to
+`write(key, { base, next })`. A conflict returns the current Markdown value
+or null. Keep your draft. Read again on an unconfirmed result.
+
 ## Cloud over HTTP
 
 Generate types from the [OpenAPI contract](https://auth.epicenter.so/openapi.json).

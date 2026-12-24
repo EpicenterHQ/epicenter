@@ -4,7 +4,7 @@ import * as Y from '@y/y';
 import { expectOk } from 'wellcrafted/testing';
 
 import { handles } from './cloud-client';
-import { local, pull, sync } from './index';
+import { field, local, pull, sync } from './index';
 import { yjsPool } from './pool';
 
 const value = 'Before connecting';
@@ -168,8 +168,16 @@ test('Markdown distinguishes missing files, conflicts and failed reads', async (
 	).records('notes');
 	expect(expectOk(await notes.get('a'))).toBeNull();
 	expect(
-		(await notes.write('a', { base: null, next: 'Old draft' })).error,
-	).toMatchObject({ name: 'Conflict', current: 'New draft' });
+		(
+			await notes.write('a', {
+				base: null,
+				next: { fields: {}, body: 'Old draft' },
+			})
+		).error,
+	).toMatchObject({
+		name: 'Conflict',
+		current: { fields: {}, body: 'New draft' },
+	});
 	const offline = handles(async () => {
 		throw Error('Offline');
 	});
@@ -283,12 +291,22 @@ test('online keys are independent of Markdown filename rules', async () => {
 	const presets = handles(async (path, init) => {
 		sent.push(path);
 		return init.method === 'GET'
-			? Response.json({ key: '.palette', source: 'blue' })
+			? path.endsWith('.palette')
+				? Response.json({ key: '.palette', source: 'blue' })
+				: Response.json({ error: { code: 'NotFound' } }, { status: 404 })
 			: Response.json({ ok: true });
 	}).records('presets');
-	expect(expectOk(await presets.get('.palette'))).toBe('blue');
+	expect(expectOk(await presets.get('.palette'))).toEqual({
+		fields: {},
+		body: 'blue',
+	});
 	for (const key of ['Ink', 'ink', 'color?#'])
-		expectOk(await presets.write(key, { base: null, next: 'blue' }));
+		expectOk(
+			await presets.write(key, {
+				base: null,
+				next: { fields: {}, body: 'blue' },
+			}),
+		);
 	for (const key of [
 		'.',
 		'..',
@@ -302,7 +320,142 @@ test('online keys are independent of Markdown filename rules', async () => {
 	expect(sent).toEqual([
 		'records/presets/.palette',
 		'records/presets/Ink',
+		'records/presets/Ink',
+
 		'records/presets/ink',
+		'records/presets/ink',
+
+		'records/presets/color%3F%23',
 		'records/presets/color%3F%23',
 	]);
+});
+
+test('records discard partial pages on cycles, revocation or disconnect', async () => {
+	for (const reason of ['cycle', 'denied', 'disconnect']) {
+		const controller = new AbortController();
+		let requests = 0;
+		const client = handles(async () => {
+			requests++;
+			if (requests === 2 && reason === 'denied')
+				return new Response(null, { status: 403 });
+			if (requests === 2 && reason === 'disconnect') controller.abort();
+			if (requests > 3) throw Error('Unexpected page');
+			return Response.json({
+				records: [{ key: 'a', source: 'value' }],
+				nextCursor: requests === 2 ? 'b' : 'a',
+			});
+		}, controller.signal).records('notes');
+		const result = await client.entries();
+		expect(result.error?.name).toBe(
+			reason === 'denied' ? 'AccessDenied' : 'ReadFailed',
+		);
+		expect(requests).toBe(reason === 'cycle' ? 3 : 2);
+	}
+});
+
+test('untrusted missing and write responses never authorize a retry', async () => {
+	const row = handles(async () => new Response(null, { status: 404 })).records(
+		'notes',
+	);
+	expect((await row.get('a')).error?.name).toBe('ReadFailed');
+	for (const response of [
+		new Response(null, { status: 204 }),
+		Response.json({ error: { code: 'conflict' } }, { status: 409 }),
+		Response.json({ ok: false, current: null }),
+		Response.json({ ok: true }, { status: 202 }),
+	]) {
+		const notes = handles(async (_, init) =>
+			init.method === 'GET'
+				? Response.json({ error: { code: 'NotFound' } }, { status: 404 })
+				: response,
+		).records('notes');
+		expect(
+			(
+				await notes.write('a', {
+					base: null,
+					next: { fields: {}, body: 'value' },
+				})
+			).error?.name,
+		).toBe('Unconfirmed');
+	}
+});
+
+test('structured bases protect older text, including edits racing the final HTTP write', async () => {
+	let source = '---\r\ntitle:   "Tea"\r\n---\r\nWarm';
+	let puts = 0;
+	const recipes = handles(async (_, init) => {
+		if (init.method === 'GET') return Response.json({ key: 'tea', source });
+		const sent = JSON.parse(String(init.body));
+		if (sent.base !== source) return new Response(null, { status: 400 });
+		puts++;
+		if (puts === 2) {
+			source = '---\ntitle: "Coffee"\n---\nNew';
+			return Response.json(
+				{ error: { code: 'conflict', current: source } },
+				{ status: 409 },
+			);
+		}
+		source = sent.next;
+		return Response.json({ ok: true });
+	}).records('recipes', { title: field.text() });
+	const base = expectOk(await recipes.get('tea'));
+	if (!base) throw Error('Missing recipe');
+	expect(Object.keys(base).sort()).toEqual(['body', 'fields']);
+	const next = { fields: { ...base.fields, title: 'Chai' }, body: base.body };
+	expectOk(await recipes.write('tea', { base, next }));
+	expect(source).toBe('---\ntitle: "Chai"\n---\nWarm');
+	expect(
+		(await recipes.write('tea', { base, next: null })).error,
+	).toMatchObject({ name: 'Conflict', current: next });
+	expect(puts).toBe(1);
+	expect(
+		(await recipes.write('tea', { base: next, next: base })).error,
+	).toMatchObject({
+		name: 'Conflict',
+		current: { fields: { title: 'Coffee' }, body: 'New' },
+	});
+	expect(puts).toBe(2);
+});
+
+test('typed records check reads, complete lists, both write values and racing conflicts', async () => {
+	let calls = 0;
+	const invalid = '---\ntitle: ""\n---\n';
+	const account = handles(async (url, init) => {
+		calls++;
+		if (init.method !== 'GET')
+			return Response.json(
+				{ error: { code: 'conflict', current: invalid } },
+				{ status: 409 },
+			);
+		const row = { key: 'tea', source: '---\ntitle: "Tea"\nextra: 3\n---\n' };
+		if (url.endsWith('/tea')) return Response.json(row);
+		const bad = { key: 'bad', source: invalid };
+		if (url.endsWith('/bad')) return Response.json(bad);
+		return Response.json({ records: [row, bad], nextCursor: null });
+	});
+	const recipes = account.records('recipes', {
+		title: field.text({ minLength: 1 }),
+	});
+	const bad = { fields: { title: '' }, body: '' };
+	expect(
+		(await recipes.write('tea', { base: bad, next: null })).error?.name,
+	).toBe('InvalidWrite');
+	expect(
+		(await recipes.write('tea', { base: null, next: bad })).error?.name,
+	).toBe('InvalidWrite');
+	expect(calls).toBe(0);
+	expect((await recipes.get('bad')).error?.name).toBe('InvalidRecord');
+	expect((await recipes.entries()).error).toMatchObject({
+		name: 'InvalidRecord',
+		key: 'bad',
+	});
+	expect(expectOk(await account.records('recipes').get('bad'))).toEqual(bad);
+	const base = expectOk(await recipes.get('tea'));
+	expect(base?.fields).toEqual({ title: 'Tea', extra: 3 });
+	expect((await recipes.write('tea', { base, next: null })).error?.name).toBe(
+		'InvalidRecord',
+	);
+	expect(() => account.records('recipes', { 'bad key': field.text() })).toThrow(
+		'Invalid field name',
+	);
 });

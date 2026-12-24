@@ -137,6 +137,34 @@ export async function openHostedGrant(
 	// Capture the verified grant once. A later login can never redirect an in-flight script.
 	const { expires: deadline, actions } = verified;
 	const allowed = new Set(actions.map((a) => a.name));
+	function send(
+		plan: NonNullable<ReturnType<typeof cloudRequest>>,
+		signal?: AbortSignal,
+	) {
+		const timeout = AbortSignal.timeout(30000);
+		return fetch(origin + '/v1/' + plan.path, {
+			...plan.init,
+			headers: { ...plan.init.headers, authorization: 'Bearer ' + token },
+			signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+		});
+	}
+	// Keep status and error bodies intact for the shared SDK decoder. Never
+	// accept a URL or arbitrary fetch options from a credential holder.
+	async function requestRecords(
+		action: string,
+		input: Record<string, unknown>,
+		signal?: AbortSignal,
+	) {
+		if (
+			!['list', 'get', 'write'].includes(action) ||
+			!allowed.has(action) ||
+			deadline <= Date.now() / 1000
+		)
+			return new Response(null, { status: 403 });
+		const plan = cloudRequest(action, input);
+		if (!plan) return new Response(null, { status: 400 });
+		return send(plan, signal);
+	}
 	async function call(
 		action: string,
 		input: Record<string, unknown> = {},
@@ -153,11 +181,7 @@ export async function openHostedGrant(
 		}
 		if (!plan) return refuse('Invalid collection, key or operation input.');
 		try {
-			const response = await fetch(origin + '/v1/' + plan.path, {
-				...plan.init,
-				headers: { ...plan.init.headers, authorization: 'Bearer ' + token },
-				signal: AbortSignal.timeout(30000),
-			});
+			const response = await send(plan);
 			if ([401, 403].includes(response.status))
 				return refuse('Grant expired or revoked.');
 			if (response.status === 204) return Ok({ ok: true });
@@ -186,7 +210,7 @@ export async function openHostedGrant(
 			});
 		}
 	}
-	return Ok({ ...verified, call });
+	return Ok({ ...verified, call, requestRecords });
 }
 
 /** No refresh token. Every grant is bound to one account and app for its lifetime. */

@@ -62,7 +62,9 @@ export function writing({ notes }: Data) {
 		},
 		run: async ({ body, kind = 'thought' }, update: Update<string>) => {
 			update('saving');
-			return notes.create(timeId(), { body, kind });
+			const id = timeId();
+			const saved = await notes.write(id, { base: null, next: { fields: {kind}, body } });
+			return saved.error ? saved : Ok({id,kind,body});
 		},
 	});
 	const read = defineAction({
@@ -132,6 +134,7 @@ beforeAll(async () => {
 	const port = await freePort();
 	url = `http://127.0.0.1:${port}/`;
 	await writeFile(join(home, 'epicenter.ts'), EPICENTER_TS);
+	await mkdir(join(home, 'data', 'notes'), { recursive: true });
 	await mkdir(join(home, 'apps', 'writing'), { recursive: true });
 	await writeFile(join(home, 'apps', 'writing', 'index.ts'), WRITING_TS);
 	// What `bun install` gives a home, without the network.

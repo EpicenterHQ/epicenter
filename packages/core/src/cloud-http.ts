@@ -1,3 +1,14 @@
+export function validRecordKey(key: unknown): key is string {
+	return (
+		typeof key === 'string' &&
+		key.length > 0 &&
+		key !== '.' &&
+		key !== '..' &&
+		!/[\\/\p{Cc}\p{Cs}]/u.test(key) &&
+		new TextEncoder().encode(key).length <= 240
+	);
+}
+
 // Shared by the browser, CLI and Bun. Return paths relative to /v1/.
 export function cloudRequest(action: string, input: Record<string, unknown>) {
 	const {
@@ -50,16 +61,7 @@ export function cloudRequest(action: string, input: Record<string, unknown>) {
 					? '?cursor=' + encodeURIComponent(cursor)
 					: ''),
 		);
-	if (
-		typeof key !== 'string' ||
-		!key ||
-		key === '.' ||
-		key === '..' ||
-		/[\p{Cc}\p{Cs}]/u.test(key) ||
-		new TextEncoder().encode(key).length > 240 ||
-		/[/\\]/.test(key)
-	)
-		return;
+	if (!validRecordKey(key)) return;
 	const item = list + '/' + encodeURIComponent(key);
 	if (action === 'get') return request(item);
 	if (action === 'write') {

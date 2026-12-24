@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import {
+	mkdir,
 	mkdtemp,
 	readFile,
 	rename,
@@ -50,6 +51,7 @@ async function waitFor<T>(
 async function fixture() {
 	const folder = await mkdtemp(join(tmpdir(), 'epicenter-schedule-'));
 	folders.push(folder);
+	await mkdir(join(folder, 'data/checks'), { recursive: true });
 	const clock = join(folder, 'clock.txt');
 	const preload = join(folder, 'clock.ts');
 	const legacyState = join(folder, '.epicenter/schedules');
@@ -88,7 +90,7 @@ async function fixture() {
 				appendFileSync(${JSON.stringify(invocations)}, JSON.stringify({ recheck }) + '\\n');
 				if (process.env.DAILY_THROWS) throw Error('fixture action failure');
 				if (process.env.HOLD_DAILY) await new Promise(() => {});
-				const result = await data.checks.create(recheck ? 'manual' : 'scheduled', { recheck, body: 'Fixture flight check' });
+				const result = await data.checks.write(recheck ? 'manual' : 'scheduled', { base:null, next:{ fields:{recheck}, body: 'Fixture flight check' } });
 				return result.error ? result : Ok({ state: 'unfinished' });
 			},
 		});

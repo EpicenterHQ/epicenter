@@ -79,11 +79,21 @@ export function replaceFile(
 	content: string | Uint8Array,
 	temp = join(dirname(path), '.tmp'),
 ) {
+	replaceWithMode(path, content, temp, 0o666);
+}
+
+/** Stage the replacement with the record's permissions before it becomes visible. */
+export function replaceWithMode(
+	path: string,
+	content: string | Uint8Array,
+	temp: string,
+	mode: number,
+) {
 	mkdirSync(temp, { recursive: true });
 	mkdirSync(dirname(path), { recursive: true });
 	const held = join(temp, randomUUID());
 	try {
-		writeFileSync(held, content);
+		writeFileSync(held, content, { mode });
 		renameSync(held, path);
 	} catch (error) {
 		rmSync(held, { force: true });

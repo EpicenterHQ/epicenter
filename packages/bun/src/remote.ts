@@ -11,6 +11,7 @@ import {
 	isChange,
 	isInventory,
 	isPage,
+	remoteRecords,
 	validName,
 } from '@epicenter/browser/internal/document';
 import { openGrant } from '@epicenter/core/cloud';
@@ -122,6 +123,7 @@ export async function connectWith(
 	return Ok(
 		Object.assign(accountPeer(signal, exchange, access !== 'edit'), {
 			access,
+			records: remoteRecords(grant.requestRecords, signal),
 			disconnect() {
 				controller.abort();
 			},

@@ -48,10 +48,6 @@ export const errors = {
 	...exchangeErrors,
 	...defineErrors({
 		MissingRecord: () => ({ message: 'This record is no longer available.' }),
-		Conflict: (current: string | null) => ({
-			message: 'The record changed. Reconcile before saving.',
-			current,
-		}),
 		Unconfirmed: () => ({
 			message: 'The change may have reached Home. Refresh before trying again.',
 		}),
@@ -82,6 +78,20 @@ export const isChange = (value: unknown): value is Change =>
 export function requests(
 	send: (url: string, init: RequestInit) => Promise<Response>,
 ) {
+	return operations((operation, input, signal) => {
+		const plan = cloudRequest(operation, input);
+		if (!plan) return Promise.resolve(new Response(null, { status: 400 }));
+		return send(plan.path, { ...plan.init, signal });
+	});
+}
+
+export function operations(
+	dispatch: (
+		operation: string,
+		input: Record<string, unknown>,
+		signal?: AbortSignal,
+	) => Promise<Response>,
+) {
 	return async function call<D>(
 		collection: string | undefined,
 		operation: string,
@@ -101,22 +111,23 @@ export function requests(
 				? errors.SyncFailed
 				: errors.Unconfirmed;
 		try {
-			const execute = async (cursor?: string) => {
-				const plan = cloudRequest(operation, { ...input, collection, cursor });
-				if (!plan) throw Error('Invalid Cloud operation');
-				return send(plan.path, { ...plan.init, signal });
+			if (signal?.aborted) return errors.Aborted();
+			const execute = (cursor?: string) => {
+				signal?.throwIfAborted();
+				return dispatch(operation, { ...input, collection, cursor }, signal);
 			};
 			const response = await execute();
+			signal?.throwIfAborted();
 			const { status } = response;
 			if (status === 401 || status === 403) return errors.AccessDenied();
-			if (
-				operation === 'get' &&
-				status === 404 &&
-				(await response.json())?.error?.code === 'NotFound'
-			)
-				return errors.MissingRecord();
+			if (operation === 'get' && status === 404) {
+				const missing = (await response.json())?.error?.code === 'NotFound';
+				signal?.throwIfAborted();
+				return missing ? errors.MissingRecord() : failure();
+			}
 			if (status === 409) {
 				const detail = (await response.json())?.error;
+				signal?.throwIfAborted();
 				if (operation === 'sync' && detail?.code === 'format_mismatch')
 					return errors.SyncFailed(
 						'This document uses an unsupported format. Keep your local copy and choose a different name.',
@@ -141,11 +152,17 @@ export function requests(
 			if (status === 400 || status === 413 || status === 422 || status === 507)
 				return errors.Refused(status);
 			if (!response.ok) return failure();
+			if (operation === 'write') {
+				if ('next' in input && input.next === null) {
+					if (status !== 204) return failure();
+				} else if (status !== 200 && status !== 201) return failure();
+			}
 			let data = status === 204 ? { ok: true } : await response.json();
+			if (operation === 'write' && data?.ok !== true) return failure();
 			if (operation === 'collections') data = data.collections;
 			if (operation === 'list') {
 				const rows: CloudRecord[] = [];
-				let cursor: string | undefined;
+				const seen = new Set<string>();
 				for (;;) {
 					if (!isList(data.records)) return failure();
 					for (const row of data.records) rows.push(row);
@@ -153,16 +170,20 @@ export function requests(
 					if (
 						typeof data.nextCursor !== 'string' ||
 						!data.nextCursor ||
-						data.nextCursor === cursor
+						seen.has(data.nextCursor)
 					)
 						return failure();
-					cursor = data.nextCursor;
+					const cursor = data.nextCursor;
+					seen.add(cursor);
 					const page = await execute(cursor);
+					if (page.status === 401 || page.status === 403)
+						return errors.AccessDenied();
 					if (!page.ok) return failure();
 					data = await page.json();
 				}
 				data = rows;
 			}
+			signal?.throwIfAborted();
 			return valid(data) ? Ok(data) : failure();
 		} catch {
 			return failure();

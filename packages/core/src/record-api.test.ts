@@ -3,12 +3,13 @@ import { expect, test } from 'bun:test';
 import { Ok } from 'wellcrafted/result';
 
 import { type FieldValues, isMarkdown, stringify } from './markdown-api.js';
-import { collection, reconcile, type RecordCollection } from './record-api.js';
+import { collection, reconcile } from './record-api.js';
+import type { SourceStore } from './record-store.js';
 
 const note = (body: string, fields: FieldValues = {}) => ({ body, fields });
 
 function memory(files = new Map<string, string>()) {
-	const store: RecordCollection = {
+	const store: SourceStore = {
 		async get(key) {
 			return files.get(key) ?? null;
 		},
@@ -34,13 +35,10 @@ test('missing, empty and unreadable records stay distinct in a complete snapshot
 	files.set('overflow', '---\nx: [1e999]\n---\n');
 	expect(await notes.get('missing')).toEqual(Ok(null));
 	expect(await notes.get('empty')).toEqual(Ok(note('')));
-	const { data: snapshot } = await notes.entries();
-	expect(snapshot?.map(({ data, error }) => error?.key ?? data?.key)).toEqual([
-		'empty',
-		'bad',
-		'duplicate',
-		'overflow',
-	]);
+	expect((await notes.entries()).error).toMatchObject({
+		name: 'InvalidRecord',
+		key: 'bad',
+	});
 	for (const key of ['bad', 'duplicate', 'overflow']) {
 		expect((await notes.get(key)).error?.name).toBe('InvalidRecord');
 		expect(
@@ -82,6 +80,9 @@ test('valid JSON survives a round trip and malformed edits stay out of the store
 	expect(await notes.get('k')).toEqual(Ok(value));
 	for (const invalid of [
 		note('x', { value: [Infinity] }),
+		note('bad\0text'),
+		note('é'.repeat(131073)),
+		note('\ud800'),
 		note('', { 'not a key': true }),
 	]) {
 		expect(
@@ -97,7 +98,7 @@ test('valid JSON survives a round trip and malformed edits stay out of the store
 	expect(files.has('k')).toBe(false);
 });
 
-test('writing a field preserves unrelated lines, key order and CRLF', async () => {
+test('writing a field checks noncanonical input and serializes the structured replacement', async () => {
 	const { notes, files } = memory();
 	const text = '---\r\nmisc: {"b":2,"a":1}\r\npin: false\r\n---\r\nTea';
 	files.set('k', text);
@@ -106,7 +107,9 @@ test('writing a field preserves unrelated lines, key order and CRLF', async () =
 	const saving = notes.write('k', { base, next });
 	next.body = 'later draft';
 	expect(await saving).toEqual(Ok(null));
-	expect(files.get('k')).toBe(text.replace('false', 'true'));
+	expect(files.get('k')).toBe(
+		stringify(note('Tea', { ...base.fields, pin: true })),
+	);
 });
 
 test('saving reactive fields captures the value at submission', async () => {
@@ -127,7 +130,7 @@ test('pin and body can be combined in either order, subject to a fresh compariso
 	const both = note('Coffee', { pin: true });
 	files.set('k', stringify(edited));
 	const { error: stale } = await notes.write('k', { base, next: pinned });
-	expect(stale).toEqual({ name: 'Conflict', current: edited });
+	expect(stale).toMatchObject({ name: 'Conflict', current: edited });
 	expect(reconcile({ base, next: edited }, pinned)).toEqual(
 		Ok({ base: pinned, next: both }),
 	);
@@ -139,7 +142,7 @@ test('pin and body can be combined in either order, subject to a fresh compariso
 		files.set('k', 'changed again');
 		return apply(key, proposal);
 	};
-	expect((await notes.write('k', merged)).error).toEqual({
+	expect((await notes.write('k', merged)).error).toMatchObject({
 		name: 'Conflict',
 		current: note('changed again'),
 	});
@@ -194,4 +197,16 @@ test('an accepted write with a lost response stays unconfirmed and never replays
 	files.delete('k');
 	expect(await collection(store).get('k')).toEqual(Ok(null));
 	expect(attempts).toBe(1);
+});
+
+test('body-only Markdown stays plain unless the body would be mistaken for metadata', async () => {
+	const { notes, files } = memory();
+	for (const body of ['', 'Hello\r\n', '---\nx: true\n---\n', '\uFEFFtext']) {
+		const key = String(files.size);
+		const next = note(body);
+		expect(await notes.write(key, { base: null, next })).toEqual(Ok(null));
+		expect(await notes.get(key)).toEqual(Ok(next));
+		if (!body.startsWith('---') && !body.startsWith('\uFEFF'))
+			expect(files.get(key)).toBe(body);
+	}
 });

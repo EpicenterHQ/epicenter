@@ -1,13 +1,16 @@
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+
 import {
 	defineAction,
 	defineData,
 	defineEpicenter,
 	field,
 	Ok,
-	partitionResults,
 	timeId,
 } from '@epicenter/core';
 
+mkdirSync(join(import.meta.dir, 'data/books'), { recursive: true });
 const data = defineData(import.meta.dir, {
 	books: {
 		description: 'A book on my reading list',
@@ -25,15 +28,18 @@ export default defineEpicenter({
 					description: 'Add a book by title',
 					input: { title: field.text() },
 					run: ({ title }) =>
-						data.books.create(timeId(), { body: title, finished: false }),
+						data.books.write(timeId(), {
+							base: null,
+							next: { body: title, fields: { finished: false } },
+						}),
 				}),
 				list: defineAction({
 					readOnly: true,
 					description: 'List my books or report the first unreadable record',
 					input: {},
 					run: async () => {
-						const { oks, errs } = partitionResults(await data.books.list());
-						return errs.at(0) ?? Ok(oks.map((book) => book.data));
+						const books = await data.books.entries();
+						return books.error ? books : Ok(books.data.map(([, book]) => book));
 					},
 				}),
 			},

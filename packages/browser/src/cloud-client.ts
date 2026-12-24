@@ -1,6 +1,13 @@
 import { fromBase64 } from 'lib0/buffer';
 import { Err, Ok } from 'wellcrafted/result';
 
+import { type Collection, collection } from '../../core/src/collection.js';
+import type { Fields } from '../../core/src/field.js';
+import {
+	type RecordValues,
+	recordValidator,
+} from '../../core/src/record-fields.js';
+import type { ApplyResult } from '../../core/src/record-store.js';
 import { documentErrors } from './errors.js';
 import { documentLimit, encodedLimit } from './limits.js';
 import { validName } from './pool.js';
@@ -11,11 +18,78 @@ import {
 	isChange,
 	isList,
 	isRecord,
+	operations,
 	requests,
 } from './transport.js';
 
-type Proposal = { base: string | null; next: string | null };
-type ApplyResult = { ok: true } | { ok: false; current: string | null };
+export function remoteRecords(
+	dispatch: Parameters<typeof operations>[0],
+	signal: AbortSignal,
+) {
+	return recordCollections(operations(dispatch), signal);
+}
+
+function recordCollections(
+	call: ReturnType<typeof requests>,
+	signal: AbortSignal,
+) {
+	function records(name: string): Collection;
+	function records<const F extends Fields>(
+		name: string,
+		fields: F,
+	): Collection<RecordValues<F>>;
+	function records(name: string, fields?: Fields) {
+		function checkName() {
+			if (!validName(name)) throw documentErrors.InvalidDocumentName().error;
+		}
+		return collection(
+			{
+				async get(key: string) {
+					checkName();
+					const { data, error } = await call(
+						name,
+						'get',
+						{ key },
+						(row): row is CloudRecord => isRecord(row) && row.key === key,
+						{ signal },
+					);
+					if (error?.name === 'MissingRecord') return null;
+					if (error) throw error;
+					return data.source;
+				},
+				async entries() {
+					checkName();
+					const { data, error } = await call(name, 'list', {}, isList, {
+						signal,
+					});
+					if (error) throw error;
+					return data.map<[string, string]>(({ key, source }) => [key, source]);
+				},
+				async apply(key, { base, next }) {
+					checkName();
+					const { data, error } = await call(
+						name,
+						'write',
+						{ key, base, next },
+						(v): v is ApplyResult =>
+							!!v &&
+							typeof v === 'object' &&
+							'ok' in v &&
+							(v.ok === true ||
+								(v.ok === false &&
+									'current' in v &&
+									(v.current === null || typeof v.current === 'string'))),
+						{ signal },
+					);
+					if (error) throw error;
+					return data;
+				},
+			},
+			fields === undefined ? undefined : recordValidator(fields),
+		);
+	}
+	return records;
+}
 
 export function handles(
 	send: (url: string, init: RequestInit) => Promise<Response>,
@@ -55,48 +129,7 @@ export function handles(
 		if (error) return Err(error);
 		return Ok(documentNames(data));
 	}
-	function records(name: string) {
-		return {
-			async get(key: string) {
-				if (!validName(name)) return documentErrors.InvalidDocumentName();
-				const { data, error } = await call(
-					name,
-					'get',
-					{ key },
-					(row): row is CloudRecord => isRecord(row) && row.key === key,
-				);
-				if (error?.name === 'MissingRecord') return Ok(null);
-				if (error) return Err(error);
-				return Ok(data.source);
-			},
-			async entries() {
-				if (!validName(name)) return documentErrors.InvalidDocumentName();
-				const { data, error } = await call(name, 'list', {}, isList);
-				if (error) return Err(error);
-				return Ok(
-					data.map<[string, string]>(({ key, source }) => [key, source]),
-				);
-			},
-			async write(key: string, { base, next }: Proposal) {
-				if (!validName(name)) return documentErrors.InvalidDocumentName();
-				const { data, error } = await call(
-					name,
-					'write',
-					{ key, base, next },
-					(v): v is ApplyResult =>
-						!!v &&
-						typeof v === 'object' &&
-						'ok' in v &&
-						(v.ok === true ||
-							(v.ok === false &&
-								'current' in v &&
-								(v.current === null || typeof v.current === 'string'))),
-				);
-				if (error) return Err(error);
-				return data.ok ? Ok(undefined) : errors.Conflict(data.current);
-			},
-		};
-	}
+	const records = recordCollections(call, lifetime);
 	async function changes(after = 0, limit = 100) {
 		return call(undefined, 'documents', { after, limit }, isPage);
 	}

@@ -9,7 +9,7 @@ npm install @epicenter/browser
 | When the app needs… | Open | Value |
 | --- | --- | --- |
 | Collaborative rows | `await local.document(name).open()` | Named collections of fields and text |
-| Independent online records | `home.records(name)` | Exact text |
+| Independent online records | `account.records(name, fields)` | Typed Markdown |
 | Many local rows, indexes or SQL | `await local.sqlite(name)` in the [existing worker entry](#query-a-local-sqlite-file) | SQL rows |
 
 ## Collections
@@ -286,49 +286,59 @@ body. Rich content and deeper nodes use JSON deltas. Reserved names such as
 a child called `index`, mixed case and unsafe names use a tilde followed by
 UTF-8 hex. Overlong names fail export. Exported files contain content only, without edit history.
 
-## Exact online Markdown
+## Typed Markdown records
+
+Browser and Bun share this API on a connected account. Pass the same field
+definitions you use with Core's `defineData`. They infer the TypeScript type
+and check records on this client, including conflict values. The schema
+stays local. Other writers can still save different fields.
 
 ```ts
-import { connect, change } from '@epicenter/browser'
+import { field } from '@epicenter/browser'
 
-// Connect from a user gesture.
-const homeResult = await connect()
-if (homeResult.error) throw Error(homeResult.error.message)
-const home = homeResult.data
-const notes = home.records('notes')
+const noteFields = { pinned: field.boolean() }
+const notes = account.records('notes', noteFields)
 const key = 'shopping'
-const baseResult = await notes.get(key)
-if (baseResult.error) throw Error(baseResult.error.message)
-const base = baseResult.data
-const next = base === null ? 'Buy milk.' : change(base, { set: { pinned: true } })
-const result = await notes.write(key, { base, next })
-if (result.error?.name === 'Conflict') {
-  // Keep the draft alongside what the server found.
-  console.log({ base, next, current: result.error.current })
-} else if (result.error) console.warn(result.error.message)
+const opened = await notes.get(key)
+if (opened.error) throw Error(opened.error.message)
+const base = opened.data
+const next = base === null
+  ? { fields: { pinned: true }, body: 'Buy milk.' }
+  : { fields: { ...base.fields, pinned: true }, body: base.body }
+const saved = await notes.write(key, { base, next })
+if (saved.error?.name === 'Conflict') {
+  console.log({ base, next, current: saved.error.current })
+} else if (saved.error) throw Error(saved.error.message)
 ```
 
-A successful `await notes.entries()` puts all `[key, text]` pairs in `data`. Use `read` and `stringify` for
-structured values. Use `change` on an existing file to retain untouched lines.
-Keep the exact text opened before editing as the base. A failed read returns an error.
-Only successful `data: null` means missing. An empty string is an existing empty file.
+Keep the complete original value unchanged while editing. Use a separate
+draft, including nested objects and arrays. A successful read of a missing
+key gives null. Required fields must exist. Use TypeBox's `Type.Optional` for
+optional fields. Extra metadata survives reads, so spread the original
+fields when editing. Invalid fields give `InvalidRecord` on read or
+`InvalidWrite` before sending a write.
+
+For generic Markdown tools, `account.records('notes')` accepts any valid
+Markdown fields. Here an empty file gives `{ fields: {}, body: '' }`.
+`entries()` returns a Result containing all `[key, markdown]` pairs.
+An invalid record or failed page fails the listing.
 
 | Intent | base | next |
 | --- | --- | --- |
-| Create | null | text |
-| Replace | original text | new text |
-| Delete | original text | null |
+| Create | null | Markdown |
+| Replace | original Markdown | replacement Markdown |
+| Delete | original Markdown | null |
 
-Inside one transaction the Worker first confirms an already matching
-destination. Otherwise it checks the base before applying the write. A
-mismatch returns a `Conflict` error with `current`, including `current: null` after a
-deletion. Transport and permission failures return their own errors.
+The SDK reads current text before writing so hand-edited spacing can differ
+from the canonical serializer. It compares the complete fields and body
+and uses the exact bytes it read as the HTTP condition. A matching destination
+is already confirmed. Changes after that read are checked by the server.
+A changed record returns `Conflict` with a structured `current` or null
+after deletion. A changed value rewrites frontmatter in the SDK format.
+No revision, record handle or automatic merge is involved.
 
 Serialize autosaves per key. On `Unconfirmed`, retain the proposal and read
-the key again. A matching destination confirms the desired state. If it
-differs, reconcile before sending another write. Content comparison cannot
-distinguish a never-created file from one created and subsequently deleted.
-Automatically replaying an old create could restore a deleted file.
+the key again. Replaying an old create could restore a deleted file.
 
 ## Query a local SQLite file
 
@@ -406,7 +416,7 @@ Deleting visible content may leave history. A refused merge leaves Cloud unchang
 
 ## Online features
 
-Use `epicenter.records('notes')` for online strings, including serialized JSON.
+Use `epicenter.records('notes', fields)` for typed online Markdown records.
 Keys are case-sensitive. A leading dot is valid, but path segments `.`, `..`,
 slashes, backslashes, control characters and keys over 240 UTF-8 bytes are refused.
 Use `read`, `change` and `stringify` only for Markdown content. A record collection can share a name with a document. Use `const { data: model, error } = await epicenter.intelligence()` on the same account, or import `intelligence` and call `await intelligence()` without asking for data. Call `model.text()` or `model.json()` with the prompt. [See the examples](https://sdk.epicenter.so/).

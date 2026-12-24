@@ -188,6 +188,20 @@ test('a grant must match the saved and live destination before a script receives
 		expect((await result.data.call('write', {})).error?.name).toBe(
 			'NotStarted',
 		);
+		const input = {
+			collection: 'notes',
+			key: 'trip',
+			base: null,
+			next: 'secret',
+		};
+		for (const action of ['write', 'sync', '../other'])
+			expect((await result.data.requestRecords(action, input)).status).toBe(
+				403,
+			);
+		expect(
+			(await result.data.requestRecords('get', { ...input, key: '../other' }))
+				.status,
+		).toBe(400);
 		expect(f.calls.every((c) => c.url === '/v1/grant')).toBe(true);
 		f.setMode('redirect');
 		expect((await openHostedGrant(f.host, options)).error).not.toBeNull();

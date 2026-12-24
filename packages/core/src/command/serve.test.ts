@@ -53,7 +53,14 @@ async function setup() {
 		input: { id: field.text(), body: field.text() },
 		async run({ id, body }, update: Update<string>) {
 			update('writing');
-			return notes.create(id, { kind: 'thought', body });
+			await mkdir(join(folder, 'data/notes'), { recursive: true });
+			const saved = await notes.write(id, {
+				base: null,
+				next: { fields: { kind: 'thought' }, body },
+			});
+			return saved.error
+				? Err(saved.error)
+				: Ok({ path: 'data/notes/' + id + '.md', id, kind: 'thought', body });
 		},
 	});
 	const fail = defineAction({
