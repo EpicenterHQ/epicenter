@@ -327,7 +327,10 @@ give an icon both a tooltip and a popover.
   front disc and `--primary-bright` falling back to `--primary` behind it. Pair it with
   `app-name` in both themes.
 
-- **Pages are open by default.** Use `.ui-card` for independent groups with their own padding.
+- **Pages are open by default.** Use `Section` for a titled group in the page
+  flow. Use `Card` for an independent group with its own frame and padding.
+  Both accept `title`, `description`, `action` and heading `level` (default 2).
+  A Card can omit the title and supply a `footer` snippet.
   Reply keeps its flat muted fill on both surfaces. It groups an editor and
   tools inside a Bar that already draws a divider. A second inset repeats
   that line. Show the boundary on focus or when contrast settings need it.

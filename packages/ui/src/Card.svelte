@@ -22,7 +22,12 @@
 
 <div
 	data-slot="card"
-	class={cn('ui-card grid min-w-0 grid-cols-1 content-start gap-4 p-5', className)}
+	class={cn(
+		'bg-card text-card-foreground rounded-lg border border-border',
+		'shadow-[0_1px_3px_#0000000d,0_1px_2px_-1px_#0000000d]',
+		'grid min-w-0 grid-cols-1 content-start gap-4 p-5',
+		className,
+	)}
 >
 	<GroupHeading {...heading} />
 	{@render children()}
