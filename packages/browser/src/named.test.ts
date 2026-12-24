@@ -14,13 +14,15 @@ function service() {
 	const calls: { collection: string; update?: string }[] = [];
 	const account = handles(async (url, init) => {
 		if (url.endsWith('collections'))
-			return Response.json([
-				{ collection: 'words', kind: 'document' },
-				{ collection: 'files', kind: 'records' },
-				{ collection: 'books', kind: 'document' },
-			]);
+			return Response.json({
+				collections: [
+					{ collection: 'words', kind: 'document' },
+					{ collection: 'files', kind: 'records' },
+					{ collection: 'books', kind: 'document' },
+				],
+			});
 		const input = JSON.parse(String(init.body));
-		calls.push(input);
+		calls.push({ ...input, collection: url.split('/')[1] });
 		if (input.update) Y.applyUpdateV2(doc, Buffer.from(input.update, 'base64'));
 		return Response.json({
 			stateVector: Buffer.from(Y.encodeStateVector(doc)).toString('base64'),
@@ -147,10 +149,13 @@ test('a stalled transfer cannot block a second sync or apply its late reply afte
 });
 
 test('Markdown distinguishes missing files, conflicts and failed reads', async () => {
-	const notes = handles(async (url) =>
-		url.endsWith('get')
-			? Response.json({ missing: true }, { status: 404 })
-			: Response.json({ ok: false, current: 'New draft' }, { status: 409 }),
+	const notes = handles(async (_, init) =>
+		init.method === 'GET'
+			? Response.json({ error: { code: 'NotFound' } }, { status: 404 })
+			: Response.json(
+					{ error: { code: 'conflict', current: 'New draft' } },
+					{ status: 409 },
+				),
 	).records('notes');
 	expect(expectOk(await notes.get('a'))).toBeNull();
 	expect(

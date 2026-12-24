@@ -5,6 +5,14 @@ an Epicenter change something to keep working raises the middle number; those
 changes are listed first, under **Changes you must make**. Each version is
 tagged `@epicenter/core@<version>` at the commit it was packed from.
 
+## 0.8.0 (2026-12-23)
+
+**Changes you must make**
+
+- Custom Cloud servers must support JSON device authorization, token and
+  revocation requests, grant inspection and the v1 data routes. Local serve
+  actions are unchanged.
+
 ## 0.7.0 (2026-12-22)
 
 **Changes you must make**

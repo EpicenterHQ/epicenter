@@ -1,5 +1,12 @@
 # @epicenter/bun
 
+## 0.6.0
+
+Breaking change. Custom Cloud servers must implement the v1 JSON routes.
+Use `changes()` to discover edits and deletions. A read grant can now
+pull into a local document. Sending edits still requires an edit grant.
+Use `atGeneration` with a fresh replica after a reset.
+
 ## 0.5.0
 
 Breaking change. `local.document(name)` returns a reference. Pass it to

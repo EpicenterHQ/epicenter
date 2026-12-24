@@ -97,7 +97,10 @@ export function handles(
 			},
 		};
 	}
-	return Object.assign(account, { records, documents });
+	async function changes(after = 0, limit = 100) {
+		return call(undefined, 'documents', { after, limit }, isPage);
+	}
+	return Object.assign(account, { records, documents, changes });
 }
 type Item = { collection: string; kind: 'document' | 'records' };
 export function isInventory(value: unknown): value is Item[] {
@@ -116,4 +119,36 @@ export function documentNames(items: Item[]) {
 		.filter((item) => item.kind === 'document')
 		.map((item) => item.collection)
 		.sort();
+}
+
+export type DocumentPage = {
+	cursor: number;
+	hasMore: boolean;
+	documents: {
+		name: string;
+		revision: number;
+		generation: number;
+		bytes: number;
+		deleted: boolean;
+	}[];
+};
+export function isPage(value: unknown): value is DocumentPage {
+	const page = value as Partial<DocumentPage> | null;
+	return (
+		Number.isSafeInteger(page?.cursor) &&
+		typeof page?.hasMore === 'boolean' &&
+		Array.isArray(page.documents) &&
+		page.documents.every(
+			(row) =>
+				row &&
+				validName(row.name) &&
+				Number.isSafeInteger(row.revision) &&
+				row.revision > 0 &&
+				Number.isSafeInteger(row.generation) &&
+				row.generation > 0 &&
+				Number.isSafeInteger(row.bytes) &&
+				row.bytes >= 0 &&
+				typeof row.deleted === 'boolean',
+		)
+	);
 }

@@ -287,7 +287,7 @@ and Cloud data remain intact. Use `tasks.delete(key)` to delete a single record
 and sync that deletion.
 
 `tasks.encodedSize()` measures current local Yjs state in bytes.
-Cloud limits the merged document to 512 KiB. The limit includes retained history and edits from other replicas.
+Cloud limits the merged document to 4 MiB. The limit includes retained history and edits from other replicas.
 On `DocumentTooLarge`, keep the local copy. Export `doc.entries()`, shorten
 large entries and sync again, or copy selected entries into a fresh document.
 Deleting visible text may leave history. A refused merge leaves Cloud unchanged.
@@ -306,3 +306,28 @@ and WebKit installed to verify persistence across reloads. Follow the
 [release checks](https://github.com/EpicenterHQ/epicenter/tree/main/packages/core#releases) with a home that has exercised
 that archive. Browser publishes under `next`. Recheck the registry version
 and a real app before promoting the same bytes to `latest`.
+
+## Cloud over HTTP
+
+Generate types from the [OpenAPI contract](https://auth.epicenter.so/openapi.json).
+
+```sh
+bunx openapi-typescript https://auth.epicenter.so/openapi.json -o cloud.d.ts
+```
+
+Send the grant as a bearer token. Use records for independent values.
+A write includes the previous string as `base` (null for creation) and
+the replacement as `next`. A 409 lets you reconcile a concurrent edit.
+Document sync carries base64 Yjs data. Generated HTTP clients handle the
+JSON envelope. Merging changes still requires a compatible Yjs implementation.
+
+Call `await cloud.changes(after, 100)` starting at zero. Check the Result,
+process `data.documents`, then save `data.cursor` per account and space.
+Repeat while `data.hasMore`. Each document appears at its latest revision,
+including deleted documents. An index document can hold child names so you
+open only the children you need. Each child syncs independently.
+
+After deletion, keep the old local copy separate. To reuse the name, open a
+fresh local replica and pass `atGeneration(cloud, name, generation)` as the
+peer to `sync`, using the generation reported by the server. Never retry
+old edits automatically against the new generation.

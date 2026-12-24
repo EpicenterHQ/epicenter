@@ -160,7 +160,8 @@ function space<T>(
 	const client = handles(async (op, init) => {
 		const current = dataGrant;
 		const response = await send(op, init, current);
-		if (response.status === 403 && dataGrant === current) dataGrant = undefined;
+		if ([401, 403].includes(response.status) && dataGrant === current)
+			dataGrant = undefined;
 		return response;
 	}, signal);
 	function model(
@@ -176,7 +177,7 @@ function space<T>(
 					{ method: 'POST', ...init },
 					current === modelGrant ? current : undefined,
 				);
-				if (response.status === 403) {
+				if ([401, 403].includes(response.status)) {
 					if (current === modelGrant) modelGrant = undefined;
 					return modelErrors.ApprovalExpired();
 				}
@@ -185,11 +186,17 @@ function space<T>(
 				if (response.status === 413) return modelErrors.InputTooLarge();
 				if (!response.ok) return modelErrors.RequestFailed();
 				const result: unknown = await response.json();
-				return result &&
-					typeof result === 'object' &&
-					'text' in result &&
-					typeof result.text === 'string'
-					? Ok(result.text)
+				const choice = (
+					result as {
+						choices?: {
+							message?: { content?: unknown };
+							finish_reason?: string;
+						}[];
+					}
+				)?.choices?.[0];
+				return choice?.finish_reason === 'stop' &&
+					typeof choice.message?.content === 'string'
+					? Ok(choice.message.content)
 					: modelErrors.IncompleteReply();
 			} catch {
 				return modelErrors.Interrupted();
@@ -200,16 +207,17 @@ function space<T>(
 			dailyLimit: info.dailyLimit,
 			...modelMethods(
 				async ({ instructions, messages, schema, signal, onDelta }) => {
-					const answer = await request('complete', {
+					const prompt = schema
+						? instructions + '\nReturn JSON matching ' + JSON.stringify(schema)
+						: instructions;
+					const answer = await request('chat/completions', {
 						headers: { 'content-type': 'application/json' },
 						body: JSON.stringify({
-							instructions: schema
-								? instructions +
-									'\nReturn JSON matching ' +
-									JSON.stringify(schema)
-								: instructions,
-							messages,
-							json: !!schema,
+							model: 'default',
+							messages: prompt
+								? [{ role: 'system', content: prompt }, ...messages]
+								: messages,
+							response_format: { type: schema ? 'json_object' : 'text' },
 						}),
 						signal: AbortSignal.any([signal, AbortSignal.timeout(65000)]),
 					});
@@ -217,17 +225,7 @@ function space<T>(
 					return answer;
 				},
 			),
-			transcribe: info.audio
-				? (audio, language) =>
-						request('transcribe', {
-							headers: {
-								'content-type': 'application/octet-stream',
-								...(language ? { 'x-speech-language': language } : {}),
-							},
-							body: audio,
-							signal: AbortSignal.timeout(65000),
-						})
-				: undefined,
+			transcribe: undefined,
 		};
 	}
 

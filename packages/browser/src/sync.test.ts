@@ -78,10 +78,10 @@ test('Studio uses incremental sync with Cloud batch checks on the same replica',
 	expect(
 		(
 			await insertBatch(studio, [
-				['large', { fields: {}, body: 'x'.repeat(524288) }],
+				['large', { fields: {}, body: 'x'.repeat(4194304) }],
 			])
 		).error?.message,
-	).toContain('512 KiB');
+	).toContain('4 MiB');
 	expect(studio.get('large')).toBeUndefined();
 });
 

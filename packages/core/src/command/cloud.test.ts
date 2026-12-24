@@ -60,17 +60,8 @@ function fixture() {
 		account,
 		access: 'edit',
 		expires,
-		apps: [
-			{
-				name: 'notes',
-				origin,
-				actions: ['entries', 'get', 'write'].map((name) => ({
-					name,
-					description: name,
-					input: { type: 'object' },
-				})),
-			},
-		],
+		app: 'app-' + 'e'.repeat(32),
+		origin,
 	};
 	const calls: { url: string; authorization: string | null; input: string }[] =
 		[];
@@ -88,15 +79,17 @@ function fixture() {
 			if (mode === 'revoked') return new Response(null, { status: 401 });
 			if (mode === 'redirect')
 				return Response.redirect(new URL('/wrong', request.url).href, 307);
-			if (url === '/actions/') return Response.json(listing);
+			if (url === '/v1/grant') return Response.json(listing);
 			if (mode === 'cut') return new Response('');
-			const error = {
-				name: 'Conflict',
-				message: 'Check the saved value.',
-				current: 'kept',
-			};
-			return new Response(
-				`${JSON.stringify({ answer: { data: null, error } })}\n`,
+			return Response.json(
+				{
+					error: {
+						code: 'conflict',
+						message: 'Check the saved value.',
+						current: 'kept',
+					},
+				},
+				{ status: 409 },
 			);
 		},
 	});
@@ -130,21 +123,17 @@ test('a script holds the verified grant, even after another login replaces the g
 		const opened = await openHostedGrant(f.host, options);
 		if (opened.error !== null) throw opened.error;
 		const notes = opened.data;
-		expect(notes.actions.map((a) => a.name)).toEqual([
-			'entries',
-			'get',
-			'write',
-		]);
+		expect(notes.actions.map((a) => a.name)).toContain('write');
 		expect(JSON.stringify(notes)).not.toContain('original');
 		f.saved.account = other;
 		f.saved.token = 'replacement';
-		const input = { key: 'trip', base: null, next: { body: '茶', fields: {} } };
+		const input = { collection: 'notes', key: 'trip', base: null, next: '茶' };
 		const answer = await notes.call('write', input);
 		expect(answer.error).toMatchObject({ name: 'Conflict', current: 'kept' });
 		expect(f.calls[1]).toEqual({
-			url: '/actions/notes/write',
+			url: '/v1/records/notes/trip',
 			authorization: 'Bearer original',
-			input: JSON.stringify(input),
+			input: JSON.stringify({ base: null, next: '茶' }),
 		});
 		expect((await notes.call('../other')).error?.name).toBe('NotStarted');
 		expect((await notes.call('write', { bad: 1n })).error?.name).toBe(
@@ -157,9 +146,10 @@ test('a script holds the verified grant, even after another login replaces the g
 		expect((await notes.call('write', input)).error).not.toBeNull();
 		expect(f.calls.some((call) => call.url === '/wrong')).toBe(false);
 		f.setMode('revoked');
-		expect((await notes.call('get', { key: 'trip' })).error?.name).toBe(
-			'NotStarted',
-		);
+		expect(
+			(await notes.call('get', { collection: 'notes', key: 'trip' })).error
+				?.name,
+		).toBe('NotStarted');
 	} finally {
 		await f.close();
 	}
@@ -181,24 +171,24 @@ test('a grant must match the saved and live destination before a script receives
 				})
 			).error?.name,
 		).toBe('NotStarted');
-		f.listing.apps[0]!.origin = 'https://other.example';
+		f.listing.origin = 'https://other.example';
 		expect((await openHostedGrant(f.host, options)).error?.name).toBe(
 			'NotStarted',
 		);
-		f.listing.apps[0]!.origin = origin;
+		f.listing.origin = origin;
 		f.listing.account = other;
 		expect((await openHostedGrant(f.host, options)).error?.name).toBe(
 			'NotStarted',
 		);
 		f.listing.account = account;
 		f.listing.access = 'read';
-		f.listing.apps[0]?.actions.pop();
+
 		const result = await openHostedGrant(f.host, options);
 		if (result.error !== null) throw result.error;
 		expect((await result.data.call('write', {})).error?.name).toBe(
 			'NotStarted',
 		);
-		expect(f.calls.every((c) => c.url === '/actions/')).toBe(true);
+		expect(f.calls.every((c) => c.url === '/v1/grant')).toBe(true);
 		f.setMode('redirect');
 		expect((await openHostedGrant(f.host, options)).error).not.toBeNull();
 		expect(f.calls.some((c) => c.url === '/wrong')).toBe(false);
@@ -219,7 +209,7 @@ test('one saved grant per issuer, account and origin, with explicit logout befor
 		async fetch(request) {
 			const url = new URL(request.url);
 			switch (url.pathname) {
-				case '/api/auth/device/code':
+				case '/oauth/device_authorization':
 					return Response.json({
 						user_code: 'FIXTURE',
 						device_code: 'test',
@@ -227,22 +217,23 @@ test('one saved grant per issuer, account and origin, with explicit logout befor
 						expires_in: 60,
 						interval: 0.001,
 					});
-				case '/api/auth/oauth2/token':
+				case '/oauth/token':
 					return Response.json({
 						access_token: 'grant' + ++number,
-						scope: 'read:' + site,
+						capability: 'data:read',
 						token_type: 'Bearer',
 						expires_in: 3600,
 					});
-				case '/api/auth/oauth2/revoke':
-					revoked.push(new URLSearchParams(await request.text()).get('token')!);
+				case '/oauth/revoke':
+					revoked.push(((await request.json()) as { token: string }).token);
 					return new Response('');
 				default:
 					return Response.json({
 						account: owner,
 						access: 'read',
 						expires: Date.now() / 1000 + 3600,
-						apps: [{ name: 'site', origin: site, actions: [] }],
+						app: 'app-' + 'a'.repeat(32),
+						origin: site,
 					});
 			}
 		},

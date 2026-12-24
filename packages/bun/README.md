@@ -69,8 +69,8 @@ if (cloud.access === 'edit') {
 
 - Use `await local.documents()` and `await cloud.documents()` to list names separately.
 - A snapshot reads into disposable memory. It has no editor methods and never
-  opens a local draft. Read grants can list names and take snapshots.
-- Edit grants can pull changes into a named SQLite editor or exchange once
+  opens a local draft. Read grants can also pull changes into a named SQLite editor.
+- Edit grants can exchange once
   with `sync`. Both use the editor's name. Signing out leaves the file on disk.
   Choose the account and origin explicitly. An editor remembers neither.
   Reusing a file across accounts can forward all merged history. Use separate
@@ -87,3 +87,28 @@ if (cloud.access === 'edit') {
 - `await tasks.materialize(folder)` writes one Markdown file per key. Use a
   dedicated folder. Matching files are replaced and other files are left alone.
   Check the returned Result before reporting that the export finished.
+
+## Cloud over HTTP
+
+Generate types from the [OpenAPI contract](https://auth.epicenter.so/openapi.json).
+
+```sh
+bunx openapi-typescript https://auth.epicenter.so/openapi.json -o cloud.d.ts
+```
+
+Send the grant as a bearer token. Use records for independent values.
+A write includes the previous string as `base` (null for creation) and
+the replacement as `next`. A 409 lets you reconcile a concurrent edit.
+Document sync carries base64 Yjs data. Generated HTTP clients handle the
+JSON envelope. Merging changes still requires a compatible Yjs implementation.
+
+Call `await cloud.changes(after, 100)` starting at zero. Check the Result,
+process `data.documents`, then save `data.cursor` per account and space.
+Repeat while `data.hasMore`. Each document appears at its latest revision,
+including deleted documents. An index document can hold child names so you
+open only the children you need. Each child syncs independently.
+
+After deletion, keep the old local copy separate. To reuse the name, open a
+fresh local replica and pass `atGeneration(cloud, name, generation)` as the
+peer to `sync`, using the generation reported by the server. Never retry
+old edits automatically against the new generation.

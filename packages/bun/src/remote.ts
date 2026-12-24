@@ -7,6 +7,7 @@ import {
 	documentNames,
 	isChange,
 	isInventory,
+	isPage,
 	validName,
 } from '@epicenter/browser/internal/document';
 import { openGrant } from '@epicenter/core/cloud';
@@ -78,6 +79,15 @@ export async function connectWith(
 			access,
 			disconnect() {
 				controller.abort();
+			},
+			async changes(after = 0, limit = 100) {
+				if (signal.aborted) return cloudErrors.Aborted();
+				const { data, error } = await call('documents', { after, limit });
+				if (signal.aborted) return cloudErrors.Aborted();
+				if (error) return mapFailure(error);
+				if (!isPage(data))
+					return cloudErrors.ReadFailed('Invalid document page.');
+				return Ok(data);
 			},
 			async documents() {
 				if (signal.aborted) return cloudErrors.Aborted();

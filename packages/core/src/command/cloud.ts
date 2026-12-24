@@ -1,12 +1,8 @@
 import { Err, Ok } from 'wellcrafted/result';
 
 import { ActionError, type Answer } from '../answer.js';
-import {
-	type ActionListing,
-	actionPath,
-	fetchServe,
-	postAction,
-} from '../call.js';
+import { fetchServe } from '../call.js';
+import { cloudRequest } from '../cloud-http.js';
 import { isPlainObject, parseJson } from '../json.js';
 import { isName } from '../name.js';
 import { writeErr } from './output.js';
@@ -16,7 +12,7 @@ export const hosted = {
 	secrets: Bun.secrets as Pick<typeof Bun.secrets, 'get' | 'set' | 'delete'>,
 };
 type Host = typeof hosted;
-const client = 'epicenter-cli';
+const client = 'cli';
 const grantType = 'urn:ietf:params:oauth:grant-type:device_code';
 const refuse = (message: string) => ActionError.NotStarted({ message });
 
@@ -25,16 +21,17 @@ async function exchange(
 	path: string,
 	fields: Record<string, string>,
 ) {
-	return fetch(`${origin}/api/auth/${path}`, {
+	return fetch(`${origin}/oauth/${path}`, {
 		method: 'POST',
-		body: new URLSearchParams({ client_id: client, ...fields }),
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ client_id: client, ...fields }),
 		redirect: 'error',
 		signal: AbortSignal.timeout(15000),
 	});
 }
 
 async function revoke(origin: string, token: string) {
-	const response = await exchange(origin, 'oauth2/revoke', { token });
+	const response = await exchange(origin, 'revoke', { token });
 	return response.ok;
 }
 
@@ -82,7 +79,7 @@ function isAppOrigin(value: string) {
 
 async function discover(origin: string, token: string, app: string) {
 	const { data: reply, error: replyError } = await fetchServe(
-		`${origin}/actions/`,
+		`${origin}/v1/grant`,
 		{
 			headers: { authorization: `Bearer ${token}` },
 			redirect: 'error',
@@ -99,28 +96,20 @@ async function discover(origin: string, token: string, app: string) {
 		typeof listing.expires !== 'number' ||
 		!(listing.expires > Date.now() / 1000) ||
 		(listing.access !== 'read' && listing.access !== 'edit') ||
-		!Array.isArray(listing.apps) ||
-		listing.apps.length !== 1 ||
-		!isName(listing.apps[0]?.name) ||
-		listing.apps[0].origin !== app ||
-		!Array.isArray(listing.apps[0].actions) ||
-		!listing.apps[0].actions.every(
-			(a: unknown) =>
-				isPlainObject(a) &&
-				isName(a.name) &&
-				typeof a.description === 'string' &&
-				isPlainObject(a.input),
-		)
+		listing.origin !== app ||
+		typeof listing.app !== 'string' ||
+		!/^app-[a-f0-9]{32}$/.test(listing.app)
 	)
 		return refuse('The server did not confirm the requested app and grant.');
-	const actions: ActionListing[] = listing.apps[0].actions;
+	const names = ['collections', 'documents', 'document', 'pull', 'list', 'get'];
+	if (listing.access === 'edit') names.push('sync', 'write');
 	return Ok({
-		app: listing.apps[0].name as string,
+		app: listing.app,
 		account: listing.account,
 		expires: listing.expires,
-		access: listing.access,
-		actions,
-	} as const);
+		access: listing.access as 'read' | 'edit',
+		actions: names.map((name) => ({ name })),
+	});
 }
 
 export async function openHostedGrant(
@@ -146,7 +135,7 @@ export async function openHostedGrant(
 		return refuse('The server reported another account.');
 
 	// Capture the verified grant once. A later login can never redirect an in-flight script.
-	const { app: route, expires: deadline, actions } = verified;
+	const { expires: deadline, actions } = verified;
 	const allowed = new Set(actions.map((a) => a.name));
 	async function call(
 		action: string,
@@ -156,17 +145,46 @@ export async function openHostedGrant(
 			return refuse('This action is unavailable on this grant.');
 		if (deadline <= Date.now() / 1000)
 			return refuse('Grant expired. Sign in again.');
-		let body: string;
+		let plan;
 		try {
-			body = JSON.stringify(input);
+			plan = cloudRequest(action, input);
 		} catch {
-			return refuse('Expected JSON action input.');
+			return refuse('Expected JSON input.');
 		}
-		return postAction(origin + actionPath(route, action), body, {
-			headers: { authorization: `Bearer ${token}` },
-			redirect: 'error',
-			signal: AbortSignal.timeout(30000),
-		});
+		if (!plan) return refuse('Invalid collection, key or operation input.');
+		try {
+			const response = await fetch(origin + '/v1/' + plan.path, {
+				...plan.init,
+				headers: { ...plan.init.headers, authorization: 'Bearer ' + token },
+				signal: AbortSignal.timeout(30000),
+			});
+			if ([401, 403].includes(response.status))
+				return refuse('Grant expired or revoked.');
+			if (response.status === 204) return Ok({ ok: true });
+			const result = await response.json();
+			if (!isPlainObject(result)) throw Error('Invalid reply');
+			const error = isPlainObject(result.error) ? result.error : {};
+			if (response.ok)
+				return Ok(action === 'collections' ? result.collections : result);
+			if (response.status === 409 && error.code === 'conflict')
+				return Err({
+					name: 'Conflict',
+					message: 'Check the saved value.',
+					current: error.current,
+				});
+			return Err({
+				name: response.status === 413 ? 'DocumentTooLarge' : 'Refused',
+				status: response.status,
+				message:
+					typeof error.message === 'string'
+						? error.message
+						: 'Cloud refused the request.',
+			});
+		} catch {
+			return ActionError.Unreachable({
+				message: 'Cloud did not confirm the result.',
+			});
+		}
 	}
 	return Ok({ ...verified, call });
 }
@@ -185,8 +203,8 @@ async function login(host: Host, args: string[]): Promise<Answer> {
 			'Usage: epicenter login --origin <origin> [--access read|edit]',
 		);
 	const { origin, secrets } = host;
-	const scope = `${access}:${app}`;
-	const start = await exchange(origin, 'device/code', { scope });
+	const scope = (access === 'read' ? 'data:read:' : 'data:') + app;
+	const start = await exchange(origin, 'device_authorization', { scope });
 	if (!start.ok)
 		return refuse(
 			'Login could not start. Check the app name and try again later.',
@@ -212,7 +230,7 @@ async function login(host: Host, args: string[]): Promise<Answer> {
 	let interval = info.interval * 1000;
 	while (Date.now() + interval < deadline) {
 		await Bun.sleep(interval);
-		const reply = await exchange(origin, 'oauth2/token', {
+		const reply = await exchange(origin, 'token', {
 			grant_type: grantType,
 			device_code: info.device_code,
 		});
@@ -226,7 +244,7 @@ async function login(host: Host, args: string[]): Promise<Answer> {
 		if (
 			!reply.ok ||
 			typeof data.access_token !== 'string' ||
-			data.scope !== scope ||
+			data.capability !== (access === 'read' ? 'data:read' : 'data') ||
 			typeof data.expires_in !== 'number' ||
 			typeof data.token_type !== 'string' ||
 			data.token_type.toLowerCase() !== 'bearer' ||
