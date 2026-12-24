@@ -22,6 +22,10 @@ async function verify() {
 		const root = `https://${domain}/`;
 		const html = await read(root);
 		assert(
+			html.includes('href="https://epicenter.so/ui/"'),
+			`Missing UI link at ${root}`,
+		);
+		assert(
 			html.includes(`rel="canonical" href="${root}"`),
 			`Wrong homepage at ${root}`,
 		);
