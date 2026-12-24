@@ -114,7 +114,8 @@
 	</div>
 </main>
 <footer>
-	Epicenter Labs<a href="https://epicenter.md/">Developer preview ↗</a><a
+	Epicenter Labs<a href="https://epicenter.md/">Developer preview ↗</a>
+	<a rel="external" href="https://epicenter.so/ui/">Epicenter UI ↗</a><a
 		href="#top">Back to the street ↑</a
 	>
 </footer>
