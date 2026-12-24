@@ -4,6 +4,7 @@
 	window a wide control drops under its label.
 -->
 <script lang="ts">
+	import { Label } from '@epicenter/ui';
 	import type { Snippet } from 'svelte';
 
 	let {
@@ -28,7 +29,7 @@
 	class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3.5"
 >
 	<div class="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
-		<label for={htmlFor} class="text-sm font-medium">{label}</label>
+		<Label for={htmlFor}>{label}</Label>
 		{#if typeof description === 'string'}
 			<p class="text-muted-foreground text-sm">{description}</p>
 		{:else if description}

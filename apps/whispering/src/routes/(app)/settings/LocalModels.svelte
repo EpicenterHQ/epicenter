@@ -5,7 +5,7 @@
 	line under the heading says, since Remove takes a model from them too.
 -->
 <script lang="ts">
-	import { Badge, Button } from '@epicenter/ui';
+	import { Badge, Button, Progress } from '@epicenter/ui';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
 
@@ -90,11 +90,12 @@
 					)}
 				</p>
 				{#if share !== undefined}
-					<progress
+					<Progress
+						max={1}
 						value={share}
-						class="accent-primary mt-2 h-1.5 w-full"
+						class="mt-2"
 						aria-label="Downloading {model.name}"
-					></progress>
+					/>
 				{/if}
 			</div>
 			<div class="flex shrink-0 items-center gap-1">

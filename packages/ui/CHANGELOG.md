@@ -5,6 +5,12 @@ app change something to keep working raises the middle number; those changes
 are listed first, under **Changes you must make**. Each version is tagged
 `@epicenter/ui@<version>` at the commit it was packed from.
 
+## 0.9.1 (2026-12-24)
+
+- Explore the [public gallery](https://epicenter.so/ui/) and copy working Svelte examples.
+- Add DropdownMenu, InputGroup, Label, Progress, Separator, Table and Tooltip.
+  IconButton and Field.Label now use the shared Tooltip and Label components.
+
 ## 0.9.0 (2026-12-24)
 
 ### Changes you must make

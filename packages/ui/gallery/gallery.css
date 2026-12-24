@@ -8,3 +8,23 @@ body {
 	color: var(--foreground);
 	font-family: var(--font-sans);
 }
+.code {
+	@apply bg-muted/50 my-4 max-h-[55vh] overflow-auto rounded-xl border p-4 text-xs leading-relaxed;
+}
+.workbench {
+	padding: clamp(12px, 4vw, 48px);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background:
+		radial-gradient(
+				circle,
+				color-mix(in oklch, var(--foreground) 13%, transparent) 0.8px,
+				transparent 1px
+			)
+			0 0 / 15px 15px,
+		linear-gradient(
+			115deg,
+			color-mix(in oklch, #7ea4ff 18%, var(--background)),
+			color-mix(in oklch, #93ded1 15%, var(--background))
+		);
+}

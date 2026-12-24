@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { IconButton, List, Popover, Row } from '@epicenter/ui';
+	import { DropdownMenu, IconButton } from '@epicenter/ui';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 
 	let {
@@ -14,28 +14,21 @@
 			disabled?: boolean;
 		}[];
 	} = $props();
-	let open = $state(false);
 </script>
 
-<Popover.Root bind:open>
-	<Popover.Trigger>
+<DropdownMenu.Root>
+	<DropdownMenu.Trigger>
 		{#snippet child({ props })}
 			<IconButton {...props} {label}><Ellipsis /></IconButton>
 		{/snippet}
-	</Popover.Trigger>
-	<Popover.Content align="end" aria-label={label}>
-		<List {label}>
-			{#each actions as action (action.label)}
-				<Row
-					disabled={action.disabled}
-					onclick={() => {
-						open = false;
-						action.run();
-					}}
-				>
-					<span class:text-destructive={action.danger}>{action.label}</span>
-				</Row>
-			{/each}
-		</List>
-	</Popover.Content>
-</Popover.Root>
+	</DropdownMenu.Trigger>
+	<DropdownMenu.Content align="end" aria-label={label} class="min-w-44">
+		{#each actions as action (action.label)}
+			<DropdownMenu.Item
+				disabled={action.disabled}
+				variant={action.danger ? 'destructive' : 'default'}
+				onSelect={action.run}>{action.label}</DropdownMenu.Item
+			>
+		{/each}
+	</DropdownMenu.Content>
+</DropdownMenu.Root>

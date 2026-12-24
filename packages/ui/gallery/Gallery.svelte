@@ -3,17 +3,23 @@
 		Button,
 		Card,
 		IconButton,
-		Input,
+		InputGroup,
 		route,
 		SimpleSelect,
 	} from '@epicenter/ui';
-	import Check from '@lucide/svelte/icons/check';
-	import Copy from '@lucide/svelte/icons/copy';
-	import Moon from '@lucide/svelte/icons/moon';
-	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
-	import Sun from '@lucide/svelte/icons/sun';
-	import { type Component } from 'svelte';
+	import {
+		ArrowUpRight,
+		Check,
+		Copy,
+		Layers,
+		Moon,
+		RotateCcw,
+		Search,
+		Sun,
+	} from '@lucide/svelte';
+	import type { Component } from 'svelte';
 
+	import Surfaces from './Surfaces.svelte';
 	const screens = import.meta.glob<Component>('./examples/*.svelte', {
 		eager: true,
 		import: 'default',
@@ -23,162 +29,298 @@
 		query: '?raw',
 		import: 'default',
 	});
-	const examples = __EXAMPLES__.map(({ name, hint, parts }) => {
-		const path = './examples/' + name + '.svelte';
-		return {
-			name,
-			hint,
-			parts,
-			source: sources[path]!,
-			component: screens[path]!,
-		};
-	});
-	const count = new Set(examples.flatMap((example) => example.parts)).size;
+	const docs = __DOCS__;
+	const examples = __EXAMPLES__;
+	const names = Object.keys(docs).sort();
+	const blocks =
+		'Bar ConfirmDialog ExpandableSection Feed Gist Head KeyboardGuide List ListHeader ListLabel Message Nav Page Palette Panes Post Reply Row Section Sidebar SidebarButton State Thread'.split(
+			' ',
+		);
+	const groups = [
+		{ name: 'Start here', items: ['Overview', 'Foundations', 'Installation'] },
+		{ name: 'Components', items: names.filter((n) => !blocks.includes(n)) },
+		{ name: 'Blocks', items: names.filter((n) => blocks.includes(n)) },
+		{ name: 'Examples', items: examples.map((e) => e.name).sort() },
+	];
+	const upstream =
+		'Avatar Badge Button ButtonGroup Card Checkbox Dialog DropdownMenu Field Input InputGroup Label Popover Progress RadioGroup Select Separator Switch Table Tabs Textarea ToggleGroup Tooltip'.split(
+			' ',
+		);
+	const pages = groups.flatMap((g) => g.items);
 	let dark = $state(matchMedia('(prefers-color-scheme: dark)').matches);
 	let query = $state('');
 	let reset = $state(0);
-	let copyLabel = $state('Copy code');
-	const active = $derived(
-		examples.find((example) => example.name === route.segments[0]) ??
-			examples[0]!,
+	let copied = $state('');
+	const name = $derived(
+		pages.find((n) => n === route.segments[0]) ?? 'Overview',
 	);
+	const doc = $derived(docs[name]);
+	const related = $derived(examples.filter((e) => e.parts.includes(name)));
+	const selected = $derived(
+		related.find((e) => e.name === route.params.get('example')) ??
+			related[0] ??
+			examples.find((e) => e.name === name) ??
+			examples.find((e) => e.name === 'Tasks')!,
+	);
+	const path = $derived('./examples/' + selected.name + '.svelte');
+	const Demo = $derived(screens[path]!);
+	const code = $derived(sources[path]!);
+	const group = $derived(groups.find((g) => g.items.includes(name))!);
 	const matches = $derived(
-		examples.filter((example) =>
-			[example.name, ...example.parts].some((part) =>
-				part.toLowerCase().includes(query.trim().toLowerCase()),
+		groups.map((g) => ({
+			...g,
+			items: g.items.filter((n) =>
+				n.toLowerCase().includes(query.trim().toLowerCase()),
 			),
-		),
+		})),
 	);
+	const root = 'https://github.com/EpicenterHQ/epicenter/tree/main/packages/ui';
 	$effect(() => {
 		document.documentElement.classList.toggle('dark', dark);
 	});
 	$effect(() => {
-		document.title = active.name + ' · Epicenter UI';
-		copyLabel = 'Copy code';
+		document.title = name + ' · Epicenter UI';
+		window.scrollTo(0, 0);
 	});
-
+	$effect(() => {
+		if (code) copied = '';
+	});
 	async function copy() {
-		const code = document.querySelector('pre code');
 		try {
-			await navigator.clipboard.writeText(active.source);
-			copyLabel = 'Copied';
+			await navigator.clipboard.writeText(code);
+			copied = 'Copied';
 		} catch {
-			if (code) window.getSelection()?.selectAllChildren(code);
-			copyLabel = 'Code selected';
+			const block = document.querySelector('pre code');
+			if (block) window.getSelection()?.selectAllChildren(block);
+			copied = 'Selected';
 		}
 	}
 </script>
 
 <header class="border-b">
 	<div class="mx-auto flex max-w-6xl items-center gap-3 px-4 py-4 sm:px-8">
-		<span class="app-mark" aria-hidden="true"></span>
-		<h1 class="app-name">Epicenter UI</h1>
-		<span class="text-muted-foreground font-mono text-xs">{__VERSION__}</span>
-		<div class="ms-auto flex items-center gap-3">
-			<span class="text-muted-foreground hidden font-mono text-xs sm:block"
-				>theme.css</span
-			>
-			<IconButton
-				label={dark ? 'Use light mode' : 'Use dark mode'}
-				onclick={() => (dark = !dark)}
-			>
-				{#if dark}<Sun />{:else}<Moon />{/if}
-			</IconButton>
-		</div>
+		<a
+			class="flex items-center gap-2 font-semibold tracking-tight"
+			href="#/Overview"><Layers size={21} />Epicenter UI</a
+		>
+		<span class="type-meta hidden font-mono sm:block">v{__VERSION__}</span>
+		<a class="ms-auto flex items-center gap-1 text-sm" href={root}
+			>GitHub <ArrowUpRight size={15} /></a
+		>
+		<IconButton
+			label={dark ? 'Use light mode' : 'Use dark mode'}
+			onclick={() => (dark = !dark)}
+			>{#if dark}<Sun />{:else}<Moon />{/if}</IconButton
+		>
 	</div>
 </header>
-
-<main
-	class="mx-auto grid max-w-6xl gap-6 px-4 pt-5 pb-16 sm:px-8 md:grid-cols-[13rem_minmax(0,1fr)] md:gap-12 md:pt-10"
+<div
+	class="mx-auto grid max-w-6xl gap-5 px-4 pt-5 pb-16 sm:px-8 md:grid-cols-[13rem_minmax(0,1fr)] md:gap-12 md:pt-9"
 >
-	<nav class="hidden md:block" aria-label="Examples">
-		<Input
-			type="search"
-			aria-label="Find a component"
-			placeholder="Find a component"
-			bind:value={query}
-		/>
-		<h2 class="text-muted-foreground mt-7 mb-2 text-xs font-medium">
-			Examples
-		</h2>
-		{#each matches as example}
-			<a
-				class="hover:bg-muted aria-[current=page]:bg-secondary block rounded-md px-3 py-2 text-sm aria-[current=page]:font-medium"
-				href={'#/' + example.name}
-				aria-current={active === example ? 'page' : undefined}
-			>
-				{example.name}
-				{#if query}<span class="text-muted-foreground block text-xs">
-						{example.parts
-							.filter((p) =>
-								p.toLowerCase().includes(query.trim().toLowerCase()),
-							)
-							.join(', ')}
-					</span>{/if}
-			</a>
-		{:else}<p class="type-meta">No matching examples</p>{/each}
-		<p class="text-muted-foreground mt-6 border-t pt-4 text-xs">
-			{count} components in {examples.length} examples
-		</p>
+	<nav
+		class="sticky top-4 hidden max-h-[calc(100dvh-2rem)] self-start overflow-y-auto p-1 md:block"
+		aria-label="Documentation"
+	>
+		<InputGroup.Root
+			><InputGroup.Input
+				type="search"
+				placeholder="Find a page"
+				aria-label="Find a page"
+				bind:value={query}
+			/><InputGroup.Addon><Search aria-hidden="true" /></InputGroup.Addon
+			></InputGroup.Root
+		>
+		{#each matches as g}
+			{#if g.items.length}
+				<h2 class="mt-6 mb-2 text-xs font-semibold">{g.name}</h2>
+				{#each g.items as n}
+					<a
+						href={route.href(n)}
+						aria-current={name === n ? 'page' : undefined}
+						class="text-muted-foreground hover:bg-muted aria-[current=page]:bg-secondary aria-[current=page]:text-foreground block rounded-md px-3 py-1.5 text-sm aria-[current=page]:font-medium"
+						>{n}</a
+					>
+				{/each}
+			{/if}
+		{/each}
+		{#if !matches.some((g) => g.items.length)}<p class="type-meta mt-3">
+				No matching pages
+			</p>{/if}
 	</nav>
 	<div class="md:hidden">
 		<SimpleSelect
-			label="Examples"
 			class="w-full"
-			options={examples.map(({ name }) => ({ label: name, value: name }))}
-			bind:value={() => active.name, (name) => (location.hash = '/' + name)}
+			label="Documentation"
+			options={pages.map((value) => ({ value, label: value }))}
+			bind:value={() => name, (n) => (location.hash = route.href(n))}
 		/>
 	</div>
-	<section class="min-w-0">
-		<div class="flex items-center justify-between gap-2">
-			<h2 class="text-3xl font-semibold tracking-tight">{active.name}</h2>
-			<IconButton label="Reset example" onclick={() => reset++}
-				><RotateCcw /></IconButton
-			>
-		</div>
-		<p class="text-muted-foreground mt-2 mb-6 max-w-xl text-sm leading-relaxed">
-			{active.hint}
-		</p>
-		{#snippet example()}
-			{#key active.name + reset}<active.component />{/key}
-		{/snippet}
-		{#if active.name === 'Accounts'}
-			{@render example()}
-		{:else}
-			<Card.Root class="block p-4 sm:p-7">{@render example()}</Card.Root>
-		{/if}
-		<details class="mt-5 text-sm">
-			<summary class="cursor-pointer font-medium">Svelte</summary>
-			<div class="my-2 flex items-center justify-between gap-2">
-				<span class="text-muted-foreground font-mono text-xs"
-					>{active.name}.svelte</span
+	<main class="min-w-0">
+		<p class="type-meta mb-3">{group.name} / {name}</p>
+		<h1 class="text-4xl font-semibold tracking-tight sm:text-5xl">
+			{name === 'Overview' ? 'Epicenter UI' : name}
+		</h1>
+		{#if name === 'Overview'}
+			<p class="text-muted-foreground mt-4 max-w-xl text-lg leading-relaxed">
+				A Svelte 5 design system for personal apps. Try {names.length} components
+				and blocks in {examples.length} working examples, then copy the source.
+			</p>
+			<div class="mt-6 flex gap-3">
+				<Button href="#/Installation">Get started</Button><Button
+					variant="outline"
+					href="#/Card">Explore Card</Button
 				>
-				<Button variant="ghost" onclick={copy}>
-					{#if copyLabel === 'Copied'}<Check />{:else}<Copy />{/if}{copyLabel}
-				</Button>
 			</div>
+		{:else if name === 'Installation'}
+			<p class="mt-5">
+				Add the package to a Svelte 5 app with Tailwind CSS 4 and the Tailwind
+				Vite plugin.
+			</p>
+			<pre class="code">bun add @epicenter/ui svelte-sonner mode-watcher</pre>
+			<h2 class="type-heading mt-7">Load the theme in your stylesheet</h2>
 			<pre
-				class="bg-muted/40 max-h-[60vh] overflow-auto rounded-lg border p-4 text-xs leading-relaxed"><code
-					>{active.source.trim()}</code
-				></pre>
-		</details>
-		<div
-			class="text-muted-foreground mt-6 flex flex-wrap gap-x-4 gap-y-2 font-mono text-xs"
-		>
-			{#each active.parts as part}<span>{part}</span>{/each}
-		</div>
-		<details class="mt-8 border-t pt-4 text-sm">
-			<summary class="cursor-pointer font-medium">How we build screens</summary>
-			<p class="mt-4 max-w-prose leading-relaxed">
-				Shadcn-svelte optimizes for developers who want their own design system.
-				Epicenter UI optimizes for many agents building applications with one
-				design system. Choose a screen pattern first. Use the kit’s controls at
-				their default size and let the theme supply colour. When an example
-				needs a new option, ask what decision it removes from the next app.
+				class="code">@import "@epicenter/ui/theme.css";{'\n'}@source ".";</pre>
+			<h2 class="type-heading mt-7">Use a component</h2>
+			<pre class="code">&lt;script lang="ts"&gt;
+  import &#123; Button &#125; from "@epicenter/ui";
+&lt;/script&gt;
+
+&lt;Button&gt;Save&lt;/Button&gt;</pre>
+			<a class="underline" href={root + '#using-it-from-an-app'}
+				>Full setup guide</a
+			>
+		{:else if name === 'Foundations'}
+			<p class="mt-4">
+				Tune the theme below. Your settings follow you through the examples
+				until you reload.
 			</p>
-			<p class="text-muted-foreground mt-3">
-				Examples use sample data. Use Reset to start again.
+			<div class="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+				{#each ['background', 'card', 'secondary', 'muted', 'foreground', 'primary', 'accent', 'destructive', 'border'] as token}
+					<div class="overflow-hidden rounded-lg border">
+						<div
+							class="h-16 border-b"
+							style:background={'var(--' + token + ')'}
+						></div>
+						<code class="block p-2 text-xs">--{token}</code>
+					</div>
+				{/each}
+			</div>
+			<h2 class="type-heading mt-8">Typography</h2>
+			{#each ['type-title', 'type-heading', 'type-body', 'type-meta'] as style}
+				<div
+					class="flex flex-wrap items-center justify-between gap-2 border-b py-3"
+				>
+					<span class={style}>A note for tomorrow</span><code class="type-meta"
+						>.{style}</code
+					>
+				</div>
+			{/each}
+			<h2 class="type-heading mt-8">Shape and spacing</h2>
+			<div class="my-4 flex flex-wrap gap-3">
+				{#each ['--radius', '--control-radius'] as token}<div
+						class="border p-4 text-sm"
+						style:border-radius={'var(' + token + ')'}
+					>
+						{token}
+					</div>{/each}
+			</div>
+			<p class="type-body">
+				Controls are 36px high by default. Give selectable rows at least 40px
+				and let longer content wrap. Use an open Section for a group on the page
+				and a Card for a separate surface.
 			</p>
-		</details>
-	</section>
-</main>
+		{:else}
+			<p class="text-muted-foreground mt-4 max-w-prose leading-relaxed">
+				{doc?.hint ?? selected.hint}
+			</p>
+			{#if doc}
+				<div class="mt-4 flex flex-wrap gap-4 text-sm">
+					<a
+						class="underline"
+						href={name === 'ResizablePane'
+							? 'https://paneforge.com/'
+							: root + '/src/' + doc.files[0] + '.svelte'}>Source</a
+					>
+					{#if upstream.includes(name)}<a
+							class="underline"
+							href={'https://www.shadcn-svelte.com/docs/components/' + doc.slug}
+							>shadcn-svelte ↗</a
+						>{/if}
+				</div>
+			{/if}
+		{/if}
+		<Surfaces {dark} />
+		{#if name !== 'Installation' && name !== 'Foundations'}
+			{#if related.length > 1}
+				<nav class="mb-4 flex flex-wrap gap-2 text-sm" aria-label="Examples">
+					{#each related as e}<a
+							class="aria-[current=true]:bg-secondary hover:bg-muted rounded-md px-2 py-1"
+							aria-current={e === selected ? 'true' : undefined}
+							href={'#/' + name + '?example=' + e.name}>{e.name}</a
+						>{/each}
+				</nav>
+			{/if}
+			<div class="mb-2 flex items-center justify-between gap-3">
+				<h2 class="type-heading">
+					{name === selected.name ? 'Preview' : selected.name}
+				</h2>
+				<IconButton label="Reset example" onclick={() => reset++}
+					><RotateCcw /></IconButton
+				>
+			</div>
+			{#snippet demo()}{#key selected.name + reset}<Demo />{/key}{/snippet}
+			{#if selected.name === 'Accounts'}{@render demo()}{:else}
+				<div class:workbench={name === 'Overview'}>
+					<Card.Root
+						class={name === 'Overview'
+							? 'mx-auto block max-w-md p-4 sm:p-6'
+							: 'block p-4 sm:p-7'}>{@render demo()}</Card.Root
+					>
+				</div>
+			{/if}
+			{#key name + selected.name}
+				<details class="border-b py-4 text-sm">
+					<summary class="cursor-pointer font-medium">Svelte source</summary>
+					<div class="mt-3 flex items-center justify-between">
+						<code>{selected.name}.svelte</code><Button
+							variant="ghost"
+							onclick={copy}
+							>{#if copied}<Check />{:else}<Copy />{/if}{copied ||
+								'Copy code'}</Button
+						>
+					</div>
+					<pre class="code"><code>{code.trim()}</code></pre>
+				</details>
+				{#if doc}
+					<details class="border-b py-4 text-sm">
+						<summary class="cursor-pointer font-medium">API reference</summary>
+						<p class="mt-3">
+							Import <code>{name}</code> from <code>@epicenter/ui</code>. The
+							types below come from this build.
+						</p>
+						{#each doc.types as type}<pre class="code">{type}</pre>{/each}
+					</details>
+				{/if}
+			{/key}
+			<div class="mt-5 flex flex-wrap gap-2">
+				{#each selected.parts as part}<a
+						class="hover:bg-muted rounded-md border px-2 py-1 font-mono text-xs"
+						href={route.href(part)}>{part}</a
+					>{/each}
+			</div>
+		{/if}
+		{#if name === 'Overview'}
+			<h2 class="type-heading mt-9">Explore by task</h2>
+			<div class="mt-3 grid gap-3 sm:grid-cols-2">
+				{#each examples.filter( (e) => ['History', 'Accounts', 'Conversation', 'Editor'].includes(e.name) ) as e}
+					<a
+						class="hover:bg-muted rounded-xl border p-4"
+						href={route.href(e.name)}
+						><strong class="font-medium">{e.name} ↗</strong>
+						<p class="type-meta mt-1">{e.hint}</p></a
+					>
+				{/each}
+			</div>
+		{/if}
+	</main>
+</div>

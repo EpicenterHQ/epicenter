@@ -12,6 +12,12 @@ async function read(url: string) {
 }
 
 async function verify() {
+	assert(
+		(await read('https://epicenter.so/ui/')).includes(
+			'<title>Epicenter UI</title>',
+		),
+		'Missing UI gallery',
+	);
 	for (const domain of ['epicenter.so', 'epicenter.md']) {
 		const root = `https://${domain}/`;
 		const html = await read(root);

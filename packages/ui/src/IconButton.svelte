@@ -18,9 +18,10 @@
 </script>
 
 <script lang="ts">
-	import { mergeProps, Tooltip } from 'bits-ui';
+	import { mergeProps } from 'bits-ui';
 
 	import Button, { buttonState } from './Button.svelte';
+	import * as Tooltip from './tooltip.js';
 	import { cn } from './utils.js';
 
 	let {
@@ -66,22 +67,9 @@
 				</Button>
 			{/snippet}
 		</Tooltip.Trigger>
-		<Tooltip.Portal>
-			<Tooltip.Content
-				side="top"
-				class="data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 bg-foreground text-background z-50 inline-flex w-fit max-w-xs origin-(--bits-tooltip-content-transform-origin) items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs"
-			>
-				{label}
-				{#if hint}<Shortcut keys={hint} />{/if}
-				<Tooltip.Arrow>
-					{#snippet child({ props })}
-						<div
-							class="bg-foreground fill-foreground z-50 size-2.5 translate-y-[calc(-50%_-_2px)] rotate-45 rounded-[2px] data-[side=bottom]:-translate-x-1/2 data-[side=bottom]:-translate-y-[calc(-50%_+_1px)] data-[side=left]:-translate-y-[calc(50%_-_3px)] data-[side=right]:translate-x-[calc(50%_+_2px)] data-[side=right]:translate-y-1/2 data-[side=top]:translate-x-1/2 data-[side=top]:translate-y-[calc(-50%_+_2px)]"
-							{...props}
-						></div>
-					{/snippet}
-				</Tooltip.Arrow>
-			</Tooltip.Content>
-		</Tooltip.Portal>
+		<Tooltip.Content side="top">
+			{label}
+			{#if hint}<Shortcut keys={hint} />{/if}
+		</Tooltip.Content>
 	</Tooltip.Root>
 </Tooltip.Provider>

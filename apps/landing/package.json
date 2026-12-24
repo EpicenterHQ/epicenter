@@ -6,7 +6,7 @@
 	"type": "module",
 	"scripts": {
 		"dev": "vite dev",
-		"build": "svelte-kit sync && vite build",
+		"build": "svelte-kit sync && vite build && bun run --cwd ../../packages/ui gallery && mkdir -p dist/ui && cp ../../packages/ui/gallery/dist/index.html dist/ui/index.html",
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync",
 		"check:build": "bun run build && wrangler deploy --env '' --dry-run && wrangler deploy --env preview --dry-run",

@@ -6,6 +6,15 @@ import { build } from 'vite';
 import { version } from '../package.json';
 
 const guide = {
+	Downloads:
+		'Filter a table, inspect progress and use the row menu to finish or reset a transfer.',
+	Flights:
+		'Switch between departure and arrival to compare gate and timing details.',
+	Changes: 'Review an edit, expand its instructions and undo it.',
+	Practice: 'Open a past session or switch to a different language tool.',
+	Reports: 'Choose a reporting period to see how the usage estimate changes.',
+	Permissions: 'Turn reading off and drafting on to see a validation message.',
+	Inbox: 'Compare one-line and two-line titles in the same conversation list.',
 	History:
 		'Filter a list in place with ToggleGroup. Star a recording or open a row to read its transcript.',
 	Tasks:
@@ -56,6 +65,53 @@ const missing = parts.filter(
 );
 if (missing.length) throw Error(`Add an example for ${missing.join(', ')}`);
 
+// Ship the declarations from the same build as the live examples.
+const readme = await Bun.file('README.md').text();
+const docs = Object.fromEntries(
+	await Promise.all(
+		parts.map(async (name) => {
+			const slug = name.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase();
+			const module = Bun.file('dist/' + slug + '.js');
+			const files = (await module.exists())
+				? [
+						...new Set(
+							Array.from(
+								(await module.text()).matchAll(/from '.\/([A-Za-z]+).svelte'/g),
+								(match) => match[1]!,
+							),
+						),
+					]
+				: [name];
+			const types = await Promise.all(
+				files.map(async (file) => {
+					if (file === 'ResizablePane')
+						return "export { Pane as ResizablePane } from 'paneforge';";
+					const declaration = await Bun.file(
+						'dist/' + file + '.svelte.d.ts',
+					).text();
+					return '// ' + file + '.svelte\n' + declaration.trim();
+				}),
+			);
+			const line = readme
+				.split('\n')
+				.find(
+					(row) =>
+						row.startsWith('| ') &&
+						row.split('|')[1]?.includes('`' + name + '`'),
+				);
+			return [
+				name,
+				{
+					slug,
+					files,
+					types,
+					hint: line?.split(' | ')[1]?.replaceAll('`', '').replace(/ \|$/, ''),
+				},
+			];
+		}),
+	),
+);
+
 // One portable file works offline and in a sandbox without a dev server.
 const result = await build({
 	root: import.meta.dir,
@@ -63,6 +119,7 @@ const result = await build({
 	plugins: [svelte({ configFile: false }), tailwind()],
 	define: {
 		__VERSION__: JSON.stringify(version),
+		__DOCS__: JSON.stringify(docs),
 		__EXAMPLES__: JSON.stringify(examples),
 	},
 	build: {
@@ -88,7 +145,8 @@ await Bun.write(
 	path,
 	`<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Epicenter UI</title><style>${String(css.source).replace(/<\/style/gi, '<\\/style')}</style>
+<!-- ${readme.split('## Third-party notices')[1]} -->
+<title>Epicenter UI</title><meta name="description" content="Explore Svelte components, interactive app screens, design tokens and source code from Epicenter UI."><style>${String(css.source).replace(/<\/style/gi, '<\\/style')}</style>
 <body><script>${storage}</script><script>${js.code.replace(/<\/script/gi, '<\\/script')}</script></body></html>`,
 );
 console.log(path, parts.length, 'components in', examples.length, 'examples');
