@@ -179,6 +179,8 @@ export async function drawing(update: Uint8Array) {
 	const ref = local.yjs('board');
 	await using board = unwrap(await ref.open());
 	unwrap(board.apply(update));
+	const caption = board.text('caption');
+	unwrap(caption.replace(caption.read(), 'A circle'));
 	const shapes = board.map('shapes');
 	unwrap(shapes.set('circle', { center: [42, 84] }));
 	// @ts-expect-error A live object cannot become a saved attribute.

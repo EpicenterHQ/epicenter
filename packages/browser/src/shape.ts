@@ -2,6 +2,7 @@ import * as Y from '@y/y';
 
 import { isMarkdown, type Markdown } from '../../core/src/markdown-api.js';
 import { complete } from './replica.js';
+import { plainText } from './text.js';
 
 // Phrase spelling is the filename stem, as in Zhongwen's word collection.
 export function validKey(key: unknown): key is string {
@@ -23,13 +24,7 @@ export function nameSlot(key: string) {
 // A shared node belongs to the editor. Only its plain, detached values go to callers.
 export function snapshot(node: Y.Node): Markdown {
 	if (node.name !== 'record') throw Error('Expected a record node.');
-	let body = '';
-	for (const op of node.toDelta().children) {
-		// toArray() cannot tell a text run from a string embed or formatted text.
-		if (op.type !== 'insert' || typeof op.insert !== 'string' || op.format)
-			throw Error('Expected unformatted Markdown characters.');
-		body += op.insert;
-	}
+	const body = plainText(node);
 	const fields = Object.fromEntries(node.attrEntries());
 	if (!isMarkdown({ fields, body })) throw Error('Expected JSON front matter.');
 	return { fields: JSON.parse(JSON.stringify(fields)), body };

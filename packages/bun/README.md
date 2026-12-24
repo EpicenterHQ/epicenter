@@ -3,6 +3,7 @@
 For an app-owned data model, open `local.yjs('board')`. This uses the same
 [update and sync API as Browser](../browser/README.md#custom-yjs-documents).
 Use `board.map('shapes')` for plain JSON values on the live document.
+Use `board.text('caption')` for collaborative plain text on the same handle.
 Custom Yjs editors can use `state()` and `apply(bytes)` for V2 updates.
 The SQLite files live in `.epicenter/documents/yjs/`. List them with
 `local.documents('yjs')`. Pass the reference or open handle to `pull` or

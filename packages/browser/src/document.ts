@@ -1,5 +1,4 @@
 import * as Y from '@y/y';
-import { simpleDiffString } from 'lib0/diff';
 import { Err, Ok, type Result } from 'wellcrafted/result';
 
 import { isMarkdown, type Markdown } from '../../core/src/markdown-api.js';
@@ -13,18 +12,11 @@ import {
 	replica,
 	type Store,
 } from './replica.js';
+import { writeText } from './text.js';
 export { localDoc, type Store } from './replica.js';
 import { entries, nameSlot, snapshot, validKey } from './shape.js';
 
-export function writeText(node: Y.Node, next: string) {
-	const { index, remove, insert } = simpleDiffString(
-		node.toArray().join(''),
-		next,
-	);
-	if (remove === 0 && insert === '') return false;
-	node.applyDelta(node.change.retain(index).delete(remove).insert(insert));
-	return true;
-}
+export { writeText };
 
 type Patch = { fields?: Partial<Markdown['fields']>; body?: Markdown['body'] };
 function setValue(doc: Y.Doc, key: string, patch: Patch, insert = false) {

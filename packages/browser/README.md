@@ -160,11 +160,33 @@ Use plain JSON with finite numbers, well-formed Unicode and up to 64 nested
 containers. Avoid `__proto__` keys and `constructor` object properties.
 Keep shared Yjs types in separate roots. Reading unsupported values throws.
 
+For a subtitle editor, store cue timings in a map and edit each caption as
+plain text. Give each cue a stable ID so reordering leaves the text intact.
+
+```ts
+const film = unwrap(await local.yjs('film').open())
+const id = 'cue/42'
+unwrap(film.map('timing').set(id, [100, 2500]))
+const cue = film.text(id)
+const displayed = cue.read()
+// On an input event, pass the text the user edited and the new value.
+unwrap(cue.replace(displayed, displayed + ' arrives'))
+unwrap(await film.whenSaved())
+unwrap(await film.close())
+```
+
+Use one replacement per input change. The SDK keeps the common prefix and
+suffix and edits the span between them. Offline edits to different parts
+can merge. If the displayed value is stale, `replace` returns `InvalidUpdate`.
+Keep the draft and compare it with `cue.read()` before retrying. Use
+`film.subscribe` to refresh other views. Reading formatted text or embedded
+objects throws, and replacing them through this view fails.
+
 Editors with custom Yjs types can still use `state()` for a detached V2
 snapshot and `subscribe(listener)` for private update bytes. `apply(bytes)`
 accepts a snapshot or a delta whose dependencies are present. Incoming
 updates are checked on a temporary copy before reaching the live document.
-Local map writes skip that full-document copy.
+Local map and text writes skip that full-document copy.
 
 Local Yjs and Markdown stores are separate. List boards with
 `local.documents('yjs')` and remove only the browser copy with

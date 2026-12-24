@@ -528,3 +528,71 @@ test('map operations leave shared nodes under a custom editor’s control', asyn
 	expect(scene.delete('group').error?.name).toBe('InvalidUpdate');
 	expect(board.state()).toEqual(before);
 });
+
+test('offline caption edits merge within one cue and reject stale input', async () => {
+	await using left = expectOk(await local.yjs('left-film').open());
+	await using right = expectOk(await local.yjs('right-film').open());
+	const a = left.text('cue/1'),
+		b = right.text('cue/1');
+	expectOk(left.map('timing').set('cue/1', [100, 2500]));
+	expectOk(a.replace('', 'train'));
+	expectOk(await sync(left, right));
+	expectOk(a.replace('train', 'blue train'));
+	expectOk(b.replace('train', 'train arrives'));
+	expectOk(await sync(left, right));
+	expect(a.read()).toBe('blue train arrives');
+	expect(b.read()).toBe(a.read());
+	expect(right.map('timing').get('cue/1')).toEqual([100, 2500]);
+	const before = left.state();
+	expect(a.replace('blue train', 'red train').error?.name).toBe(
+		'InvalidUpdate',
+	);
+	expect(a.replace(a.read(), '\ud800').error?.name).toBe('InvalidUpdate');
+	expect(left.state()).toEqual(before);
+	expectOk(a.replace(a.read(), '🚂'));
+	expectOk(a.replace('🚂', '🚃'));
+	expectOk(await sync(left, right));
+	expect(b.read()).toBe('🚃');
+});
+
+test('a caption view accepts complete editor updates and expires with its handle', async () => {
+	const ref = local.yjs('film');
+	const editor = expectOk(await ref.open());
+	await using other = expectOk(await ref.open());
+	const cue = editor.text('cue');
+	const doc = new Y.Doc();
+	const root = doc.get('cue', 'cue');
+	root.applyDelta(root.change.insert('train'));
+	const bytes = Y.encodeStateAsUpdateV2(doc);
+	expect(editor.apply(bytes.slice(0, -1)).error?.name).toBe('InvalidUpdate');
+	expect(cue.read()).toBe('');
+	expectOk(editor.apply(bytes));
+	expect(cue.read()).toBe('train');
+	expectOk(cue.replace('train', 'train arrives'));
+	Y.applyUpdateV2(doc, editor.state());
+	expect(root.toArray().join('')).toBe('train arrives');
+	const closing = editor.close();
+	expect(() => cue.read()).toThrow();
+	expect(cue.replace('train arrives', 'oops').error?.name).toBe(
+		'DocumentClosed',
+	);
+	expectOk(await closing);
+	expect(other.text('cue').read()).toBe('train arrives');
+	doc.destroy();
+});
+
+test('the plain text view cannot flatten a rich editor’s content', async () => {
+	await using film = expectOk(await local.yjs('formatted').open());
+	const doc = new Y.Doc();
+	doc.get('bold', 'bold').insert(0, 'train', { bold: true });
+	doc.get('embed', 'embed').insert(0, ['train']);
+	expectOk(film.apply(Y.encodeStateAsUpdateV2(doc)));
+	doc.destroy();
+	const before = film.state();
+	for (const key of ['bold', 'embed']) {
+		const cue = film.text(key);
+		expect(() => cue.read()).toThrow('unformatted');
+		expect(cue.replace('train', 'bus').error?.name).toBe('InvalidUpdate');
+	}
+	expect(film.state()).toEqual(before);
+});

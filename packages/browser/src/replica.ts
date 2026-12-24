@@ -10,6 +10,7 @@ import {
 	type StorageError,
 } from './errors.js';
 import type { SaveState } from './local.js';
+import { plainText, replaceText } from './text.js';
 
 export type Store = {
 	doc: Y.Doc;
@@ -276,6 +277,29 @@ export function yjsHandle(
 		return Ok(undefined);
 	}
 	return Object.assign(handle, {
+		text(root: string) {
+			active();
+			validKey(root);
+			const node = store.doc.get(root, root);
+			function read() {
+				active();
+				return plainText(node);
+			}
+			return {
+				read,
+				replace(expected: string, next: string) {
+					return edit(() => {
+						if (
+							typeof next !== 'string' ||
+							/\p{Cs}/u.test(next) ||
+							read() !== expected
+						)
+							throw Error();
+						return () => replaceText(node, expected, next);
+					}, 'Expected plain text matching the current view. Read it again before editing.');
+				},
+			};
+		},
 		map(root: string) {
 			active();
 			validKey(root);
