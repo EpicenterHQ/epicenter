@@ -91,6 +91,9 @@ test('connecting does no document I/O and a read grant cannot see or upload a sc
 				account: destination.account,
 				actions: [],
 				expires: Date.now() / 1000 + 3600,
+				async requestDocumentRemoval() {
+					throw Error('Unexpected document removal');
+				},
 				async requestRecords() {
 					throw Error('Unexpected record request');
 				},
@@ -137,6 +140,9 @@ test('connecting does no document I/O and a read grant cannot see or upload a sc
 	const draft = opened(await home.local.document('tasks').open());
 	expectOk(await draft.map('drafts').set('one', 'unsent'));
 	const reader = expectOk(await client('read'));
+	expect((await reader.removeDocument('tasks')).error?.name).toBe(
+		'AccessDenied',
+	);
 	expect(calls).toEqual([]);
 	expect(expectOk(await reader.documents())).toEqual(['tasks']);
 	const empty = Buffer.from(Y.encodeStateAsUpdateV2(server));
@@ -328,6 +334,9 @@ test('read-only Yjs snapshot uses the current generation without a local editor'
 			account: dest.account,
 			actions: [],
 			expires: Date.now() / 1000 + 300,
+			async requestDocumentRemoval() {
+				throw Error('Unexpected document removal');
+			},
 			async requestRecords() {
 				throw Error('Unexpected record request');
 			},
@@ -491,6 +500,11 @@ test('Bun keeps typed Markdown through list, get, write and conflicts', async ()
 				async call() {
 					throw Error('Unexpected document operation');
 				},
+				async requestDocumentRemoval(name, signal) {
+					expect(name).toBe('board');
+					signal.throwIfAborted();
+					return Response.json({ deleted: true, generation: 4 });
+				},
 				async requestRecords(action, input) {
 					const row = { key: 'shop', source };
 					if (action === 'list')
@@ -504,6 +518,10 @@ test('Bun keeps typed Markdown through list, get, write and conflicts', async ()
 			}),
 		),
 	);
+	expect(expectOk(await account.removeDocument('board'))).toEqual({
+		deleted: true,
+		generation: 4,
+	});
 	const notes = account.records('notes', { pinned: field.boolean() });
 	const base = expectOk(await notes.get('shop'));
 	if (!base) throw Error('Missing note');

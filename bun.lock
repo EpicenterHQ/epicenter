@@ -73,7 +73,7 @@
     },
     "packages/browser": {
       "name": "@epicenter/browser",
-      "version": "0.16.0",
+      "version": "0.16.1",
       "dependencies": {
         "@y/y": "14.0.0-rc.31",
         "lib0": "1.0.0-rc.37",
@@ -92,10 +92,10 @@
     },
     "packages/bun": {
       "name": "@epicenter/bun",
-      "version": "0.9.0",
+      "version": "0.9.1",
       "dependencies": {
-        "@epicenter/browser": "workspace:0.16.0",
-        "@epicenter/core": "workspace:0.10.0",
+        "@epicenter/browser": "workspace:0.16.1",
+        "@epicenter/core": "workspace:0.10.1",
         "@y/y": "14.0.0-rc.31",
         "wellcrafted": "catalog:",
       },
@@ -106,7 +106,7 @@
     },
     "packages/core": {
       "name": "@epicenter/core",
-      "version": "0.10.0",
+      "version": "0.10.1",
       "bin": {
         "epicenter": "./dist/command/bin.js",
       },

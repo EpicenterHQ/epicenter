@@ -91,6 +91,41 @@ function recordCollections(
 	return records;
 }
 
+type Removal = { deleted: boolean; generation: number };
+function isRemoval(value: unknown): value is Removal {
+	return (
+		!!value &&
+		typeof value === 'object' &&
+		'deleted' in value &&
+		typeof value.deleted === 'boolean' &&
+		'generation' in value &&
+		typeof value.generation === 'number' &&
+		Number.isSafeInteger(value.generation) &&
+		value.generation > 0
+	);
+}
+
+function documentRemover(
+	call: ReturnType<typeof requests>,
+	signal: AbortSignal,
+) {
+	/** Reset this account's Cloud document. Local replicas are untouched. */
+	return async function removeDocument(name: string) {
+		if (!validName(name)) return documentErrors.InvalidDocumentName();
+		return call(name, 'remove-document', {}, isRemoval, { signal });
+	};
+}
+
+export function remoteRemoval(
+	send: (name: string, signal: AbortSignal) => Promise<Response>,
+	signal: AbortSignal,
+) {
+	return documentRemover(
+		operations((_, { collection }) => send(collection as string, signal)),
+		signal,
+	);
+}
+
 export function handles(
 	send: (url: string, init: RequestInit) => Promise<Response>,
 	lifetime = new AbortController().signal,
@@ -133,7 +168,12 @@ export function handles(
 	async function changes(after = 0, limit = 100) {
 		return call(undefined, 'documents', { after, limit }, isPage);
 	}
-	return Object.assign(account, { records, documents, changes });
+	return Object.assign(account, {
+		records,
+		documents,
+		changes,
+		removeDocument: documentRemover(call, lifetime),
+	});
 }
 type Item = { collection: string; kind: 'document' | 'records' };
 export function isInventory(value: unknown): value is Item[] {

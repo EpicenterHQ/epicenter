@@ -1,5 +1,9 @@
 # @epicenter/bun
 
+## 0.9.1
+
+Add `account.removeDocument(name)` for Cloud edit grants. The method matches Browser and leaves local SQLite copies intact. Pin Core 0.10.1 and Browser 0.16.1.
+
 ## 0.9.0
 
 Connected accounts now support the same typed Markdown records as Browser.

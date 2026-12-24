@@ -154,6 +154,11 @@ export async function phrasebook() {
 	standalone.document('words');
 	const renewed = checked(await library.reconnect());
 	checked(await renewed.documents());
+	const reset = checked(await renewed.removeDocument(name));
+	reset.generation.toFixed();
+	reset.deleted.valueOf();
+	// @ts-expect-error Cloud deletion always requires an explicit name.
+	await renewed.removeDocument();
 	renewed.disconnect();
 	checked(await local.removeDocument(name));
 	// @ts-expect-error A renewed library must still reject unknown operations.

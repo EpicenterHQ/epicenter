@@ -459,3 +459,61 @@ test('typed records check reads, complete lists, both write values and racing co
 		'Invalid field name',
 	);
 });
+
+test('Cloud removal resets only the named remote copy and reports repeated removal', async () => {
+	const localCopy = expectOk(await local.document('cloud-removal').open());
+	expectOk(localCopy.collection('notes').set('one', { title: 'Local' }));
+	const calls: string[] = [];
+	const controller = new AbortController();
+	const cloud = handles(async (path, init) => {
+		calls.push(init.method + ' ' + path);
+		expect(init.body).toBeUndefined();
+		expect(init.redirect).toBe('error');
+		return Response.json({ deleted: calls.length === 1, generation: 2 });
+	}, controller.signal);
+	expect((await cloud.removeDocument('../other')).error?.name).toBe(
+		'InvalidDocumentName',
+	);
+	expect(expectOk(await cloud.removeDocument(localCopy.name))).toEqual({
+		deleted: true,
+		generation: 2,
+	});
+	expect(expectOk(await cloud.removeDocument(localCopy.name))).toEqual({
+		deleted: false,
+		generation: 2,
+	});
+	controller.abort();
+	expect((await cloud.removeDocument(localCopy.name)).error?.name).toBe(
+		'Aborted',
+	);
+	expect(calls).toEqual(Array(2).fill('DELETE documents/cloud-removal'));
+	expect(localCopy.collection('notes').get('one')?.fields.title).toBe('Local');
+	expectOk(await localCopy.close());
+});
+
+test('a malformed or lost deletion reply is unconfirmed and never retried', async () => {
+	for (const reply of [
+		Response.json({ deleted: true, generation: 0 }),
+		Response.json({ deleted: true, generation: 2.5 }),
+		Response.json({ deleted: 1, generation: 2 }),
+		Response.json({ deleted: true, generation: 2 }, { status: 202 }),
+		new Response(null, { status: 204 }),
+		new Response('bad'),
+		null,
+	]) {
+		let calls = 0;
+		const cloud = handles(async () => {
+			calls++;
+			if (!reply) throw Error('Offline');
+			return reply;
+		});
+		expect((await cloud.removeDocument('board')).error?.name).toBe(
+			'Unconfirmed',
+		);
+		expect(calls).toBe(1);
+	}
+	const denied = handles(async () => new Response(null, { status: 403 }));
+	expect((await denied.removeDocument('board')).error?.name).toBe(
+		'AccessDenied',
+	);
+});

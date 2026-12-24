@@ -135,7 +135,7 @@ export async function openHostedGrant(
 		return refuse('The server reported another account.');
 
 	// Capture the verified grant once. A later login can never redirect an in-flight script.
-	const { expires: deadline, actions } = verified;
+	const { expires: deadline, actions, access } = verified;
 	const allowed = new Set(actions.map((a) => a.name));
 	function send(
 		plan: NonNullable<ReturnType<typeof cloudRequest>>,
@@ -210,7 +210,16 @@ export async function openHostedGrant(
 			});
 		}
 	}
-	return Ok({ ...verified, call, requestRecords });
+	// Only the Bun SDK uses this grant operation. Keep the command list and
+	// the record transport scoped to their existing actions.
+	async function requestDocumentRemoval(name: string, signal: AbortSignal) {
+		if (access !== 'edit' || deadline <= Date.now() / 1000)
+			return new Response(null, { status: 403 });
+		const plan = cloudRequest('remove-document', { collection: name });
+		if (!plan) return new Response(null, { status: 400 });
+		return send(plan, signal);
+	}
+	return Ok({ ...verified, call, requestRecords, requestDocumentRemoval });
 }
 
 /** No refresh token. Every grant is bound to one account and app for its lifetime. */
