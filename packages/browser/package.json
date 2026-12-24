@@ -47,12 +47,12 @@
 		"wellcrafted": "0.50.0"
 	},
 	"devDependencies": {
+		"@codemirror/state": "6.7.6",
+		"@codemirror/view": "6.43.14",
 		"@sqlite.org/sqlite-wasm": "3.55.0-build1",
 		"@types/bun": "catalog:",
 		"playwright": "1.65.2",
 		"typescript": "catalog:",
-		"vite": "catalog:",
-		"@codemirror/state": "6.7.6",
-		"@codemirror/view": "6.43.14"
+		"vite": "catalog:"
 	}
 }
