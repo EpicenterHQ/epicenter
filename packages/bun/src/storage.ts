@@ -91,6 +91,8 @@ export async function openStored(
 			},
 			/** Keep the same Yjs document and clocks. A failed transaction leaves the log ready to retry. */
 			compactIfNeeded() {
+				if (failed)
+					throw Error('Retry the failed local save before compacting.');
 				if (updates < UPDATES_PER_COMPACTION) return;
 				squash();
 				updates = 0;

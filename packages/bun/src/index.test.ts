@@ -5,12 +5,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { sync as browserSync } from '@epicenter/browser';
+import { documentHandle } from '@epicenter/browser/internal/document';
 import * as Y from '@y/y';
 import { Err, Ok } from 'wellcrafted/result';
 import { expectOk } from 'wellcrafted/testing';
 
 import { pull, read, sync } from './index.js';
 import { connectWith, localFor } from './internal.js';
+import { openStored } from './storage.js';
 
 function temporary() {
 	const dir = mkdtempSync(join(tmpdir(), 'bun-library-'));
@@ -251,4 +253,26 @@ test('custom SQLite and memory handles have the public lifecycle', async () => {
 	expectOk(await first.close());
 	expect(second.get('a')?.body).toBe('saved');
 	expect(first.delete('a').error?.name).toBe('DocumentClosed');
+});
+
+test('backup compaction cannot persist a rejected edit', async () => {
+	using home = temporary();
+	const path = join(home.dir, 'backup.sqlite');
+	(await openStored(path)).close();
+	const db = new Database(path);
+	db.run(
+		"CREATE TRIGGER reject_append BEFORE INSERT ON updates WHEN (SELECT COUNT(*) FROM updates) > 1024 BEGIN SELECT RAISE(ABORT, 'No space'); END",
+	);
+	db.close();
+	const store = await openStored(path);
+	const handle = documentHandle('backup', store);
+	for (let i = 0; i < 1024; i++)
+		expectOk(handle.set('entry', { fields: { i }, body: 'saved' }));
+	expect(
+		handle.set('entry', { fields: {}, body: 'rejected' }).error?.name,
+	).toBe('StorageFailed');
+	expect(() => store.compactIfNeeded()).toThrow();
+	expect((await handle.close()).error?.name).toBe('StorageFailed');
+	await using reopened = documentHandle('backup', await openStored(path));
+	expect(reopened.get('entry')?.body).toBe('saved');
 });
