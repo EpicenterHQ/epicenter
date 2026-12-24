@@ -178,6 +178,12 @@
 				Add the package to a Svelte 5 app with Tailwind CSS 4 and the Tailwind
 				Vite plugin.
 			</p>
+			<p class="text-muted-foreground mt-3 text-sm">
+				This gallery follows main (v{__VERSION__}). Check
+				<a class="underline" href="https://www.npmjs.com/package/@epicenter/ui"
+					>the latest npm release</a
+				> for availability.
+			</p>
 			<pre class="code">bun add @epicenter/ui svelte-sonner mode-watcher</pre>
 			<h2 class="type-heading mt-7">Load the theme in your stylesheet</h2>
 			<pre
