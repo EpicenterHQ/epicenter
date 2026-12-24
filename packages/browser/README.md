@@ -182,7 +182,7 @@ A resolved promise alone does not confirm success. A stale Markdown
 write returns a `Conflict` error with the current text.
 
 Check `result.error` on every `sync` and
-`pull`, including custom transports. Handle `AccessDenied`,
+`pull`, including custom transports. Handle `NeedsConnection`, `AccessDenied`,
 `DocumentTooLarge` and `Aborted` as appropriate.
 
 Use `await local.documents()` and `await account.documents()` for separate
@@ -397,13 +397,23 @@ data access. Ask for intelligence separately. Use `account.reconnect()` to
 renew access for the same account and `connect()` after reload or to switch
 accounts. The connection's `accountURL` links to the trusted account page.
 
-On HTTPS the owner can remember Data or Intelligence independently. A tab
-keeps only its current credentials in memory. The first operation after
-expiry tries to resume the same remembered permission through the approval
-window. Concurrent requests share a renewal. A browser can block the window
-without a user gesture. Offer a reconnect button in that case. No failed
-write or model request is replayed. After reload call `connect()` or
-`intelligence()` from a user action. Signing out ends access in that session.
+Data and Intelligence are independent. Call `intelligence()` on a click to
+connect a model. An HTTPS site can remember either approval on the account.
+Each handle keeps its own credential in memory. Only explicit connection
+calls open windows, including when a credential expires during a long sync.
+
+When an operation returns `NeedsConnection`, pause work and offer a Reconnect
+button. In its click handler call `await account.reconnect()` or
+`await model.reconnect()`. This opens the approval window, which can reuse
+a remembered permission or ask for fresh consent. The handle stays bound
+to the original account and model offer. Check the result before continuing.
+A successful reconnect transfers no data and never replays a write or prompt.
+Show the user what remains to sync and let them retry. A failed multi-step
+sync may already have applied some changes. Treat `AccessDenied` as a
+refusal of that operation. Do not loop on reconnect.
+
+After reload, connect from a user action. Signing out ends access in that
+session. Use `model.disconnect()` when leaving a model connection.
 
 Call `account.disconnect()` to stop this connection. Revoke permissions
 on the account site. Disconnect, expiry and reload leave local edits
@@ -427,7 +437,7 @@ Deleting visible content may leave history. A refused merge leaves Cloud unchang
 Use `epicenter.records('notes', fields)` for typed online Markdown records.
 Keys are case-sensitive. A leading dot is valid, but path segments `.`, `..`,
 slashes, backslashes, control characters and keys over 240 UTF-8 bytes are refused.
-Use `read`, `change` and `stringify` only for Markdown content. A record collection can share a name with a document. Use `const { data: model, error } = await epicenter.intelligence()` on the same account, or import `intelligence` and call `await intelligence()` without asking for data. Call `model.text()` or `model.json()` with the prompt. [See the examples](https://sdk.epicenter.so/).
+Use `read`, `change` and `stringify` only for Markdown content. A record collection can share a name with a document. Use `const { data: model, error } = await intelligence()` to connect a model without asking for data. Call `model.text()` or `model.json()` with the prompt. [See the examples](https://sdk.epicenter.so/).
 
 ## Check a release
 

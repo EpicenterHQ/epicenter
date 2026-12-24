@@ -1,5 +1,14 @@
 # @epicenter/browser
 
+## 0.17.0
+
+Breaking change. Network calls never open approval windows. On
+`NeedsConnection`, offer `reconnect()` on the affected handle. Reconnecting
+does not replay any work. Use standalone `intelligence()` for model access.
+Remove checks of `account.expires` and calls to `account.intelligence()`.
+Model requests now distinguish `NeedsConnection` from `AccessDenied`
+instead of returning `ApprovalExpired`.
+
 ## 0.16.2
 
 Renew remembered Data and Intelligence approvals independently when a browser credential expires. Concurrent requests share one renewal. Reconnect from a user gesture if the browser blocks the approval window.

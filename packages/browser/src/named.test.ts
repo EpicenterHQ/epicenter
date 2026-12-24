@@ -6,6 +6,7 @@ import { expectOk } from 'wellcrafted/testing';
 import { handles } from './cloud-client';
 import { field, local, pull, sync } from './index';
 import { yjsPool } from './pool';
+import { ConnectionRequired } from './transport';
 
 const value = 'Before connecting';
 
@@ -331,11 +332,21 @@ test('online keys are independent of Markdown filename rules', async () => {
 });
 
 test('records discard partial pages on cycles, revocation or disconnect', async () => {
-	for (const reason of ['cycle', 'denied', 'disconnect']) {
+	for (const [reason, expected] of [
+		['cycle', 'ReadFailed'],
+		['denied', 'AccessDenied'],
+		['expired', 'NeedsConnection'],
+		['revoked', 'NeedsConnection'],
+		['disconnect', 'ReadFailed'],
+	]) {
 		const controller = new AbortController();
 		let requests = 0;
 		const client = handles(async () => {
 			requests++;
+			if (requests === 2 && reason === 'expired')
+				throw new ConnectionRequired();
+			if (requests === 2 && reason === 'revoked')
+				return new Response(null, { status: 401 });
 			if (requests === 2 && reason === 'denied')
 				return new Response(null, { status: 403 });
 			if (requests === 2 && reason === 'disconnect') controller.abort();
@@ -346,9 +357,8 @@ test('records discard partial pages on cycles, revocation or disconnect', async 
 			});
 		}, controller.signal).records('notes');
 		const result = await client.entries();
-		expect(result.error?.name).toBe(
-			reason === 'denied' ? 'AccessDenied' : 'ReadFailed',
-		);
+		expect(result.error?.name).toBe(expected);
+		expect(result.data).toBeNull();
 		expect(requests).toBe(reason === 'cycle' ? 3 : 2);
 	}
 });
@@ -516,4 +526,31 @@ test('a malformed or lost deletion reply is unconfirmed and never retried', asyn
 	expect((await denied.removeDocument('board')).error?.name).toBe(
 		'AccessDenied',
 	);
+});
+
+test('a paused connection never reports local edits as unconfirmed or replays a request', async () => {
+	let calls = 0;
+	const account = handles(async () => {
+		calls++;
+		throw new ConnectionRequired();
+	});
+	const doc = expectOk(await local.document('paused').open());
+	expectOk(await doc.map('items').set('one', value));
+	const notes = account.records('notes');
+	for (const result of [
+		await notes.write('note', {
+			base: null,
+			next: { fields: {}, body: 'draft' },
+		}),
+		await notes.get('note'),
+		await account.documents(),
+		await account.changes(),
+		await account.removeDocument('paused'),
+		await pull(doc, account),
+		await sync(doc, account),
+	])
+		expect(result.error?.name).toBe('NeedsConnection');
+	expect(calls).toBe(7);
+	expect(doc.map('items').get('one')).toBe(value);
+	expectOk(await doc.close());
 });

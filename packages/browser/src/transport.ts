@@ -8,9 +8,13 @@ import type { Change } from './sync.js';
 export type CloudRecord = { key: string; source: string };
 type Options = { signal?: AbortSignal };
 
+/** An expired or paused connection can stop a request before any HTTP response. */
+export class ConnectionRequired extends Error {}
+
 const exchangeErrors = defineErrors({
+	NeedsConnection: () => ({ message: 'Reconnect to continue.' }),
 	AccessDenied: (
-		message: string = 'Check your account and reconnect before continuing.',
+		message: string = 'This account lacks permission for this operation.',
 	) => ({ message }),
 	Refused: (status: number | string) =>
 		typeof status === 'string'
@@ -112,14 +116,20 @@ export function operations(
 				: errors.Unconfirmed;
 		try {
 			if (signal?.aborted) return errors.Aborted();
-			const execute = (cursor?: string) => {
+			const execute = async (cursor?: string) => {
 				signal?.throwIfAborted();
-				return dispatch(operation, { ...input, collection, cursor }, signal);
+				const response = await dispatch(
+					operation,
+					{ ...input, collection, cursor },
+					signal,
+				);
+				if (response.status === 401) throw new ConnectionRequired();
+				return response;
 			};
 			const response = await execute();
 			signal?.throwIfAborted();
 			const { status } = response;
-			if (status === 401 || status === 403) return errors.AccessDenied();
+			if (status === 403) return errors.AccessDenied();
 			if (operation === 'get' && status === 404) {
 				const missing = (await response.json())?.error?.code === 'NotFound';
 				signal?.throwIfAborted();
@@ -177,8 +187,7 @@ export function operations(
 					const cursor = data.nextCursor;
 					seen.add(cursor);
 					const page = await execute(cursor);
-					if (page.status === 401 || page.status === 403)
-						return errors.AccessDenied();
+					if (page.status === 403) return errors.AccessDenied();
 					if (!page.ok) return failure();
 					data = await page.json();
 				}
@@ -186,7 +195,8 @@ export function operations(
 			}
 			signal?.throwIfAborted();
 			return valid(data) ? Ok(data) : failure();
-		} catch {
+		} catch (cause) {
+			if (cause instanceof ConnectionRequired) return errors.NeedsConnection();
 			return failure();
 		}
 	};

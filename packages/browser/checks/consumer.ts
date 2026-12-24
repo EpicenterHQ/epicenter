@@ -126,9 +126,11 @@ export async function phrasebook() {
 	// @ts-expect-error The raw CRDT is private.
 	void words.doc;
 	// @ts-expect-error Data approval does not include inference.
-	void library.intelligence.text;
+	void library.intelligence;
+	// @ts-expect-error Connections own their credential lifetime.
+	void library.expires;
 
-	const ai = checked(await library.intelligence());
+	const ai = checked(await intelligence());
 	// @ts-expect-error A translation component cannot access the library.
 	ai.records('cards');
 	const question = {

@@ -34,7 +34,7 @@
 		"release": "bun run ../../scripts/release-package.ts"
 	},
 	"dependencies": {
-		"@epicenter/browser": "workspace:0.16.2",
+		"@epicenter/browser": "workspace:0.17.0",
 		"@epicenter/core": "workspace:0.11.0",
 		"@y/y": "14.0.0-rc.31",
 		"wellcrafted": "catalog:"

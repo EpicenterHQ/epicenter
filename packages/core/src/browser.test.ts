@@ -149,6 +149,7 @@ export function typed() {
 			const name:
 				| 'ReadFailed'
 				| 'InvalidRecord'
+				| 'NeedsConnection'
 				| 'AccessDenied'
 				| 'Aborted'
 				| 'Refused'

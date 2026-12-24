@@ -29,6 +29,7 @@ export type Entry<F extends FieldValues = FieldValues> = [
 type Failure = {
 	name:
 		| 'ReadFailed'
+		| 'NeedsConnection'
 		| 'AccessDenied'
 		| 'Refused'
 		| 'Aborted'
@@ -81,6 +82,7 @@ function failure<E extends Failure | Unconfirmed>(
 		'name' in error
 	) {
 		switch (error.name) {
+			case 'NeedsConnection':
 			case 'AccessDenied':
 			case 'Refused':
 			case 'Aborted':

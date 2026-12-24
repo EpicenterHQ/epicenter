@@ -2,6 +2,7 @@ import { defineErrors, type InferErrors } from 'wellcrafted/error';
 import { Ok, type Result } from 'wellcrafted/result';
 
 import { modelErrors, modelMethods, type Reply } from './model.js';
+import { ConnectionRequired } from './transport.js';
 
 const cloud = 'https://auth.epicenter.so';
 const accessErrors = defineErrors({
@@ -15,6 +16,9 @@ const accessErrors = defineErrors({
 		message:
 			'Reconnect with the original account or use connect() to switch accounts.',
 	}),
+	OfferChanged: () => ({
+		message: 'Intelligence changed. Choose the provider again.',
+	}),
 	Disconnected: () => ({ message: 'This connection is closed.' }),
 });
 type Approval<T> = Promise<Result<T, InferErrors<typeof accessErrors>>>;
@@ -25,29 +29,24 @@ type Open<T> = (
 	signal: AbortSignal,
 ) => T;
 
-// Name the recursive return type so emitted declarations keep it after renewal.
-export type Library<T> = T & {
+type Connected<T> = T & {
 	readonly id: string;
-	readonly accountURL: string;
-	readonly expires: number;
 	disconnect(): void;
-	intelligence(): Approval<ApprovedModel>;
-	reconnect(): Approval<Library<T>>;
-};
-
-export type ApprovedModel = Intelligence & {
-	readonly id: string;
-	reconnect(): Approval<ApprovedModel>;
+	/** Call from a Reconnect button. Never retries previously attempted work. */
+	reconnect(): Approval<Connected<T>>;
 };
 
 type Grant = {
-	grantId?: string;
-	remembered?: boolean;
 	id: string;
 	token: string;
 	expires: number;
 	data: boolean;
-	intelligence?: { provider: string; dailyLimit: number; audio: boolean };
+	intelligence?: {
+		id?: string;
+		provider: string;
+		dailyLimit: number;
+		audio: boolean;
+	};
 };
 export type Intelligence = ReturnType<typeof modelMethods> & {
 	provider: string;
@@ -60,7 +59,7 @@ export type Intelligence = ReturnType<typeof modelMethods> & {
 async function approve(
 	origin: string,
 	access: Access,
-	renew?: string,
+	signal?: AbortSignal,
 ): Approval<Grant> {
 	try {
 		const popup = window.open(
@@ -70,7 +69,14 @@ async function approve(
 		);
 		if (!popup) return accessErrors.PopupBlocked();
 		return await new Promise<Awaited<Approval<Grant>>>((resolve) => {
+			function cancel() {
+				finish();
+				popup?.close();
+				resolve(accessErrors.Disconnected());
+			}
+			signal?.addEventListener('abort', cancel, { once: true });
 			const finish = () => {
+				signal?.removeEventListener('abort', cancel);
 				clearInterval(timer);
 				window.removeEventListener('message', receive);
 			};
@@ -84,7 +90,7 @@ async function approve(
 				if (event.source !== popup || event.origin !== origin) return;
 				if (event.data === 'epicenter:ready')
 					return popup?.postMessage(
-						{ type: 'epicenter:connect', access, ...(renew && { renew }) },
+						{ type: 'epicenter:connect', access },
 						origin,
 					);
 				if (event.data?.type !== 'epicenter:connected') return;
@@ -120,200 +126,147 @@ function issuerOrigin(issuer: string) {
 	return URL.parse(issuer)?.origin;
 }
 
-export async function connectWith<T>(handles: Open<T>, issuer = cloud) {
-	const origin = issuerOrigin(issuer);
-	if (!origin) return accessErrors.InvalidIssuer();
-	const grant = await approve(origin, 'data');
-	if (grant.error) return grant;
-	return Ok(space(handles, origin, grant.data.id, grant.data).library);
+export function connectWith<T>(handles: Open<T>, issuer = cloud) {
+	return connectAccess(issuer, 'data', (send, signal, grant, origin) => ({
+		...handles(send, signal),
+		accountURL: origin + '/#' + grant.id,
+	}));
 }
 
-/** Approve model use without requesting any access to the site's data. */
-export async function intelligence(issuer = cloud) {
-	const origin = issuerOrigin(issuer);
-	if (!origin) return accessErrors.InvalidIssuer();
-	const grant = await approve(origin, 'intelligence');
-	if (grant.error) return grant;
-	return space(() => ({}), origin, grant.data.id).approvedModel(grant.data);
+/** Approve model use independently of any library. */
+export function intelligence(issuer = cloud) {
+	return connectAccess(issuer, 'intelligence', (send, _, grant) =>
+		model(send, grant.intelligence!),
+	);
 }
 
-function space<T>(
-	handles: Open<T>,
-	origin: string,
-	id: string,
-	initial?: Grant,
-) {
-	if (!/^app-[a-f0-9]{32}$/.test(id)) throw Error('Invalid app space.');
+type Send = (op: string, init: RequestInit) => Promise<Response>;
+
+// One handle, one approval scope. Only the two explicit entry points can open UI.
+async function connectAccess<T>(
+	issuer: string,
+	access: Access,
+	open: (send: Send, signal: AbortSignal, grant: Grant, origin: string) => T,
+): Approval<Connected<T>> {
+	const origin = issuerOrigin(issuer);
+	if (!origin) return accessErrors.InvalidIssuer();
+	const first = await approve(origin, access);
+	if (first.error) return first;
+	const { id, intelligence: offer } = first.data;
 	const lifetime = new AbortController();
 	const { signal } = lifetime;
-	// Renew only the same remembered decision. A revoked or replaced grant
-	// requires an explicit connection. Never replay an operation after sending it.
-	const renewals = new WeakMap<Grant, Promise<boolean>>();
-	function renew(current: Grant) {
-		const pending = renewals.get(current);
-		if (pending) return pending;
-		if (
-			current.remembered !== true ||
-			typeof current.grantId !== 'string' ||
-			!current.grantId
-		)
-			return false;
-		const attempt = approve(
-			origin,
-			current.data ? 'data' : 'intelligence',
-			current.grantId,
-		)
-			.then(({ data: next }) => {
-				if (
-					!next ||
-					signal.aborted ||
-					next.id !== id ||
-					next.grantId !== current.grantId ||
-					next.remembered !== true ||
-					next.intelligence?.provider !== current.intelligence?.provider ||
-					next.intelligence?.audio !== current.intelligence?.audio ||
-					next.intelligence?.dailyLimit !== current.intelligence?.dailyLimit ||
-					current !== (current.data ? dataGrant : modelGrant)
-				)
-					return false;
-				current.token = next.token;
-				current.expires = next.expires;
-				return true;
-			})
-			.finally(() => renewals.delete(current));
-		renewals.set(current, attempt);
-		return attempt;
-	}
-	async function send(
-		op: string,
-		init: RequestInit,
-		current: Grant | undefined,
-	) {
-		if (init.signal?.aborted) throw init.signal.reason;
-		if (!current || signal.aborted) return new Response(null, { status: 403 });
-		if (current.expires <= Date.now() && !(await renew(current)))
-			return new Response(null, { status: 403 });
-		return fetch(origin + '/v1/' + op, {
+	let current: Grant | undefined = first.data;
+	let pending: Approval<Connected<T>> | undefined;
+
+	const send: Send = async (op, init) => {
+		signal.throwIfAborted();
+		init.signal?.throwIfAborted();
+		const grant = current;
+		if (!grant || grant.expires <= Date.now()) throw new ConnectionRequired();
+		const response = await fetch(origin + '/v1/' + op, {
 			...init,
 			signal: init.signal ? AbortSignal.any([signal, init.signal]) : signal,
 			credentials: 'omit',
 			redirect: 'error',
-			headers: { ...init.headers, authorization: 'Bearer ' + current.token },
+			headers: { ...init.headers, authorization: 'Bearer ' + grant.token },
 		});
-	}
-	let dataGrant = initial;
-	let modelGrant: Grant | undefined;
-	const client = handles(async (op, init) => {
-		const current = dataGrant;
-		const response = await send(op, init, current);
-		if ([401, 403].includes(response.status) && dataGrant === current)
-			dataGrant = undefined;
-		return response;
-	}, signal);
-	function model(
-		current: Grant,
-		info: NonNullable<Grant['intelligence']>,
-	): Intelligence {
-		// Bind this model to exactly the approval the user saw. A cached model
-		// must never redirect a prompt to a different provider after reconnect.
-		async function request(op: string, init: RequestInit) {
-			try {
-				const response = await send(
-					op,
-					{ method: 'POST', ...init },
-					current === modelGrant ? current : undefined,
-				);
-				if ([401, 403].includes(response.status)) {
-					if (current === modelGrant) modelGrant = undefined;
-					return modelErrors.ApprovalExpired();
-				}
-				if (response.status === 429) return modelErrors.DailyLimitReached();
-				if (response.status === 422) return modelErrors.NoSpeech();
-				if (response.status === 413) return modelErrors.InputTooLarge();
-				if (!response.ok) return modelErrors.RequestFailed();
-				const result: unknown = await response.json();
-				const choice = (
-					result as {
-						choices?: {
-							message?: { content?: unknown };
-							finish_reason?: string;
-						}[];
-					}
-				)?.choices?.[0];
-				return choice?.finish_reason === 'stop' &&
-					typeof choice.message?.content === 'string'
-					? Ok(choice.message.content)
-					: modelErrors.IncompleteReply();
-			} catch {
-				return modelErrors.Interrupted();
-			}
+		// A late rejection of the old credential cannot invalidate a new connection.
+		if (response.status === 401) {
+			if (grant === current) current = undefined;
+			throw new ConnectionRequired();
 		}
-		return {
-			provider: info.provider,
-			dailyLimit: info.dailyLimit,
-			...modelMethods(
-				async ({ instructions, messages, schema, signal, onDelta }) => {
-					const prompt = schema
-						? instructions + '\nReturn JSON matching ' + JSON.stringify(schema)
-						: instructions;
-					const answer = await request('chat/completions', {
-						headers: { 'content-type': 'application/json' },
-						body: JSON.stringify({
-							model: 'default',
-							messages: prompt
-								? [{ role: 'system', content: prompt }, ...messages]
-								: messages,
-							response_format: { type: schema ? 'json_object' : 'text' },
-						}),
-						signal: AbortSignal.any([signal, AbortSignal.timeout(65000)]),
-					});
-					if (!answer.error) onDelta?.(answer.data);
-					return answer;
-				},
-			),
-			transcribe: undefined,
-		};
-	}
-
-	function approvedModel(grant: Grant): Awaited<Approval<ApprovedModel>> {
+		return response;
+	};
+	async function reconnect(): Approval<Connected<T>> {
 		if (signal.aborted) return accessErrors.Disconnected();
-		if (grant.id !== id) return accessErrors.AccountMismatch();
-		if (!grant.intelligence) return accessErrors.AccessDenied();
-		modelGrant = grant;
-		return Ok({
-			...model(grant, grant.intelligence),
-			id,
-			reconnect: requestModel,
-		});
+		if (pending) return pending;
+		pending = approve(origin!, access, signal)
+			.then((next): Awaited<Approval<Connected<T>>> => {
+				if (next.error) return next;
+				if (signal.aborted) return accessErrors.Disconnected();
+				if (next.data.id !== id) return accessErrors.AccountMismatch();
+				const info = next.data.intelligence;
+				if (
+					info?.id !== offer?.id ||
+					info?.provider !== offer?.provider ||
+					info?.audio !== offer?.audio ||
+					info?.dailyLimit !== offer?.dailyLimit
+				)
+					return accessErrors.OfferChanged();
+				current = next.data;
+				return Ok(connection);
+			})
+			.finally(() => {
+				pending = undefined;
+			});
+		return pending;
 	}
-	async function requestModel() {
-		if (signal.aborted) return accessErrors.Disconnected();
-		const grant = await approve(origin, 'intelligence');
-		return grant.error ? grant : approvedModel(grant.data);
-	}
-
-	const library: Library<T> = {
-		...client,
+	const connection: Connected<T> = {
+		...open(send, signal, first.data, origin),
 		id,
-		accountURL: origin + '/#' + id,
-		get expires() {
-			return dataGrant?.expires ?? 0;
-		},
-		intelligence: requestModel,
+		reconnect,
 		disconnect() {
+			current = undefined;
 			lifetime.abort();
-			dataGrant = undefined;
-			modelGrant = undefined;
-		},
-		async reconnect() {
-			if (signal.aborted) return accessErrors.Disconnected();
-			const grant = await approve(origin, 'data');
-			if (grant.error) return grant;
-			if (signal.aborted) return accessErrors.Disconnected();
-			if (grant.data.id !== id) return accessErrors.AccountMismatch();
-			dataGrant = grant.data;
-			return Ok(library);
 		},
 	};
-	return { library, approvedModel };
+	return Ok(connection);
+}
+
+function model(
+	send: Send,
+	info: NonNullable<Grant['intelligence']>,
+): Intelligence {
+	async function request(op: string, init: RequestInit) {
+		try {
+			const response = await send(op, { method: 'POST', ...init });
+			if (response.status === 403) return modelErrors.AccessDenied();
+			if (response.status === 429) return modelErrors.DailyLimitReached();
+			if (response.status === 422) return modelErrors.NoSpeech();
+			if (response.status === 413) return modelErrors.InputTooLarge();
+			if (!response.ok) return modelErrors.RequestFailed();
+			const result: unknown = await response.json();
+			const choice = (
+				result as {
+					choices?: {
+						message?: { content?: unknown };
+						finish_reason?: string;
+					}[];
+				}
+			)?.choices?.[0];
+			return choice?.finish_reason === 'stop' &&
+				typeof choice.message?.content === 'string'
+				? Ok(choice.message.content)
+				: modelErrors.IncompleteReply();
+		} catch (error) {
+			if (error instanceof ConnectionRequired)
+				return modelErrors.NeedsConnection();
+			return modelErrors.Interrupted();
+		}
+	}
+	return {
+		provider: info.provider,
+		dailyLimit: info.dailyLimit,
+		...modelMethods(
+			async ({ instructions, messages, schema, signal, onDelta }) => {
+				const prompt = schema
+					? instructions + '\nReturn JSON matching ' + JSON.stringify(schema)
+					: instructions;
+				const answer = await request('chat/completions', {
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({
+						model: 'default',
+						messages: prompt
+							? [{ role: 'system', content: prompt }, ...messages]
+							: messages,
+						response_format: { type: schema ? 'json_object' : 'text' },
+					}),
+					signal: AbortSignal.any([signal, AbortSignal.timeout(65000)]),
+				});
+				if (!answer.error) onDelta?.(answer.data);
+				return answer;
+			},
+		),
+		transcribe: undefined,
+	};
 }

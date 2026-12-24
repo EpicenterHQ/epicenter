@@ -24,7 +24,8 @@ function problem(reason: string) {
 }
 
 export const modelErrors = defineErrors({
-	ApprovalExpired: problem('needs renewed approval'),
+	NeedsConnection: problem('needs to reconnect'),
+	AccessDenied: problem('does not allow this request'),
 	DailyLimitReached: problem('reached the daily limit'),
 	NoSpeech: problem('could not detect speech'),
 	InputTooLarge: problem('received too much input'),
