@@ -1,5 +1,16 @@
 # @epicenter/bun
 
+## 0.7.0
+
+Breaking change. Use local.markdown(name) for existing Markdown data and
+select 'markdown' when listing or removing those documents. Replace native
+node access with the public editing methods. The internal storage helpers
+are no longer exported.
+
+Use local.document(name) for new collaborative collections. Open a handle
+to edit row fields and collaborative text. Sync uses the yjs format and
+requires a distinct Cloud name from existing Markdown documents.
+
 ## 0.6.0
 
 Breaking change. Custom Cloud servers must implement the v1 JSON routes.
