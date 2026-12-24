@@ -274,21 +274,23 @@ async function login(host: Host, args: string[]): Promise<Answer> {
 			interval += 5000;
 			continue;
 		}
+		const grant = Array.isArray(data.grants) && data.grants.length === 1 ? data.grants[0] : null;
 		if (
 			!reply.ok ||
-			typeof data.access_token !== 'string' ||
-			data.capability !== (access === 'read' ? 'data:read' : 'data') ||
-			typeof data.expires_in !== 'number' ||
-			typeof data.token_type !== 'string' ||
-			data.token_type.toLowerCase() !== 'bearer' ||
-			!(data.expires_in > 0)
+			!isPlainObject(grant) ||
+			typeof grant.access_token !== 'string' ||
+			grant.capability !== (access === 'read' ? 'data:read' : 'data') ||
+			typeof grant.expires_in !== 'number' ||
+			typeof grant.token_type !== 'string' ||
+			grant.token_type.toLowerCase() !== 'bearer' ||
+			!(grant.expires_in > 0)
 		)
 			return refuse(
 				data.error === 'access_denied'
 					? 'Access declined.'
 					: 'Login did not complete.',
 			);
-		const token = data.access_token;
+		const token = grant.access_token;
 		try {
 			const { data: verified, error: verifyError } = await discover(
 				origin,

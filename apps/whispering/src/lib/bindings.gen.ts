@@ -8,10 +8,10 @@ export const commands = {
 	/**  Zero-network status read: loads `epicenter.json` and verifies Keychain presence locally. */
 	epicenterStatus: (options?: InvokeOptions) => typedError<EpicenterStatus_Serialize, string>(__TAURI_INVOKE("epicenter_status", undefined, options)),
 	/**
-	 *  Start device-code authorization for an Epicenter capability (`intelligence` or `data`),
+	 *  Start device-code authorization for one permission, or both when connecting the account,
 	 *  open `https://auth.epicenter.so/device` (never prefilled), and poll in the background.
 	 */
-	epicenterConnect: (capability: Capability, options?: InvokeOptions) => typedError<AuthFlowState_Serialize, string>(__TAURI_INVOKE("epicenter_connect", { capability }, options)),
+	epicenterConnect: (capability: Capability | null, options?: InvokeOptions) => typedError<AuthFlowState_Serialize, string>(__TAURI_INVOKE("epicenter_connect", { capability }, options)),
 	epicenterCancel: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("epicenter_cancel", undefined, options)),
 	/**
 	 *  Disconnect one capability (`Some(cap)`) or the entire Epicenter connection (`None`).
@@ -148,9 +148,9 @@ export const RECORDINGS_CHANGED = "recordings-changed" as const;
 /* Types */
 export type AuthFlowState = AuthFlowState_Serialize | AuthFlowState_Deserialize;
 
-export type AuthFlowState_Deserialize = { state: "idle" } | { state: "pending"; capability: Capability; userCode: string; verificationUri: string; expiresAtMs: number } | { state: "failed"; capability?: Capability | null; message: string };
+export type AuthFlowState_Deserialize = { state: "idle" } | { state: "pending"; capability?: Capability | null; userCode: string; verificationUri: string; expiresAtMs: number } | { state: "failed"; capability?: Capability | null; message: string };
 
-export type AuthFlowState_Serialize = { state: "idle" } | { state: "pending"; capability: Capability; userCode: string; verificationUri: string; expiresAtMs: number } | { state: "failed"; capability: Capability | null; message: string };
+export type AuthFlowState_Serialize = { state: "idle" } | { state: "pending"; capability: Capability | null; userCode: string; verificationUri: string; expiresAtMs: number } | { state: "failed"; capability: Capability | null; message: string };
 
 /**
  *  Independent Epicenter Cloud capabilities Whispering can request.

@@ -5,6 +5,14 @@ an Epicenter change something to keep working raises the middle number; those
 changes are listed first, under **Changes you must make**. Each version is
 tagged `@epicenter/core@<version>` at the commit it was packed from.
 
+## 0.11.0 (2026-12-24)
+
+**Changes you must make**
+
+Update the CLI and Cloud together before starting a new device login.
+The CLI now verifies one site grant from the approved grants array.
+Existing credentials keep their original permissions and expiry.
+
 ## 0.10.1 (2026-12-24)
 
 Support Cloud document removal for verified Bun edit grants. Read grants cannot send a deletion request.

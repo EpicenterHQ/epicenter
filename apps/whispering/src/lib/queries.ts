@@ -157,7 +157,7 @@ export const app = {
 	/** Epicenter Cloud native connection state (zero-network local status + device-code flow). */
 	epicenter: keyed(['epicenter'], {
 		status: () => said(commands.epicenterStatus()),
-		connect: (capability: Capability) =>
+		connect: (capability: Capability | null) =>
 			said(commands.epicenterConnect(capability)),
 		cancel: () => said(commands.epicenterCancel()),
 		disconnect: (capability: Capability | null = null) =>

@@ -211,8 +211,12 @@ back to either source.
 
 ### Epicenter Cloud
 
-In **Settings → Dictation**, choose **Epicenter Cloud** and connect. Approve **Shared preferences** in your browser. You can independently
-approve **Intelligence** for cleanup. Rust keeps each credential in the
+In **Settings → Epicenter account**, choose **Connect Epicenter** and
+enter the code in your browser. Choose **Intelligence** for cleanup,
+**Shared preferences** for your dictionary and cleanup prompt, or both.
+In **Settings → Dictation**, selecting both Cloud features before connecting
+also gives you one code. Selecting just one requests only that permission.
+Rust keeps each credential in the
 OS credential store. Recording history and audio stay on this device.
 Choosing a transcription server sends audio to that server. Choosing a
 cleanup service sends the transcript and instructions to that service.
