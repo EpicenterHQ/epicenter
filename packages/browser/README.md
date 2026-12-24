@@ -397,6 +397,14 @@ data access. Ask for intelligence separately. Use `account.reconnect()` to
 renew access for the same account and `connect()` after reload or to switch
 accounts. The connection's `accountURL` links to the trusted account page.
 
+On HTTPS the owner can remember Data or Intelligence independently. A tab
+keeps only its current credentials in memory. The first operation after
+expiry tries to resume the same remembered permission through the approval
+window. Concurrent requests share a renewal. A browser can block the window
+without a user gesture. Offer a reconnect button in that case. No failed
+write or model request is replayed. After reload call `connect()` or
+`intelligence()` from a user action. Signing out ends access in that session.
+
 Call `account.disconnect()` to stop this connection. Revoke permissions
 on the account site. Disconnect, expiry and reload leave local edits
 available to anyone using this browser profile. Use separate profiles for

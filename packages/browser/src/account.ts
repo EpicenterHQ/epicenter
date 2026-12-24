@@ -41,6 +41,8 @@ export type ApprovedModel = Intelligence & {
 };
 
 type Grant = {
+	grantId?: string;
+	remembered?: boolean;
 	id: string;
 	token: string;
 	expires: number;
@@ -55,7 +57,11 @@ export type Intelligence = ReturnType<typeof modelMethods> & {
 
 // Call from a user gesture. The opener and the consent page each verify
 // the other window. A credential never travels in a URL or browser storage.
-async function approve(origin: string, access: Access): Approval<Grant> {
+async function approve(
+	origin: string,
+	access: Access,
+	renew?: string,
+): Approval<Grant> {
 	try {
 		const popup = window.open(
 			origin + '/connect',
@@ -78,7 +84,7 @@ async function approve(origin: string, access: Access): Approval<Grant> {
 				if (event.source !== popup || event.origin !== origin) return;
 				if (event.data === 'epicenter:ready')
 					return popup?.postMessage(
-						{ type: 'epicenter:connect', access },
+						{ type: 'epicenter:connect', access, ...(renew && { renew }) },
 						origin,
 					);
 				if (event.data?.type !== 'epicenter:connected') return;
@@ -140,12 +146,52 @@ function space<T>(
 	if (!/^app-[a-f0-9]{32}$/.test(id)) throw Error('Invalid app space.');
 	const lifetime = new AbortController();
 	const { signal } = lifetime;
+	// Renew only the same remembered decision. A revoked or replaced grant
+	// requires an explicit connection. Never replay an operation after sending it.
+	const renewals = new WeakMap<Grant, Promise<boolean>>();
+	function renew(current: Grant) {
+		const pending = renewals.get(current);
+		if (pending) return pending;
+		if (
+			current.remembered !== true ||
+			typeof current.grantId !== 'string' ||
+			!current.grantId
+		)
+			return false;
+		const attempt = approve(
+			origin,
+			current.data ? 'data' : 'intelligence',
+			current.grantId,
+		)
+			.then(({ data: next }) => {
+				if (
+					!next ||
+					signal.aborted ||
+					next.id !== id ||
+					next.grantId !== current.grantId ||
+					next.remembered !== true ||
+					next.intelligence?.provider !== current.intelligence?.provider ||
+					next.intelligence?.audio !== current.intelligence?.audio ||
+					next.intelligence?.dailyLimit !== current.intelligence?.dailyLimit ||
+					current !== (current.data ? dataGrant : modelGrant)
+				)
+					return false;
+				current.token = next.token;
+				current.expires = next.expires;
+				return true;
+			})
+			.finally(() => renewals.delete(current));
+		renewals.set(current, attempt);
+		return attempt;
+	}
 	async function send(
 		op: string,
 		init: RequestInit,
 		current: Grant | undefined,
 	) {
-		if (signal.aborted || !current || current.expires <= Date.now())
+		if (init.signal?.aborted) throw init.signal.reason;
+		if (!current || signal.aborted) return new Response(null, { status: 403 });
+		if (current.expires <= Date.now() && !(await renew(current)))
 			return new Response(null, { status: 403 });
 		return fetch(origin + '/v1/' + op, {
 			...init,
