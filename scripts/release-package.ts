@@ -4,12 +4,11 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, join, resolve, sep } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 
 import { $ } from 'bun';
 
-import { version as browserVersion } from '../packages/browser/package.json';
-import { packages, verify } from './check-pack';
+import { bunDependencies, packages, verify } from './check-pack';
 
 const upstream = 'https://github.com/EpicenterHQ/epicenter.git';
 const registry = 'https://registry.npmjs.org';
@@ -158,8 +157,119 @@ export async function confirmIntegrity(
 	);
 }
 
-async function release() {
+const root = resolve(import.meta.dir, '..');
+// The order matters. Bun installs the exact versions of both other SDKs.
+const sdks = ['core', 'browser', 'bun'];
+
+type Candidate = Awaited<ReturnType<typeof pack>> & { integrity: string };
+type Registry = Awaited<ReturnType<typeof published>>;
+
+// Decide the entire batch before the first write. A matching version never
+// needs another upload, including when an earlier run stopped before git push.
+export function publicationPlan(
+	pkg: Candidate,
+	npm: Registry,
+	sha: string,
+	taggedAt?: string,
+) {
+	const tag = `${pkg.name}@${pkg.version}`;
+	const live = npm.versions[pkg.version];
+	if (live) {
+		assert.equal(
+			live.dist.integrity,
+			pkg.integrity,
+			`Integrity mismatch for ${tag} on npm`,
+		);
+		if (!taggedAt) return 'tag';
+		assert.equal(
+			taggedAt,
+			sha,
+			`${tag} is tagged at another commit. Release changed packages individually.`,
+		);
+		return 'done';
+	}
+	assert(
+		!taggedAt,
+		`${tag} has a Git tag but npm does not list it. Check the registry before retrying.`,
+	);
+	assert(
+		Bun.semver.order(pkg.version, npm['dist-tags'].latest) > 0,
+		`${tag} must be newer than latest`,
+	);
+	return 'publish';
+}
+
+async function publishBatch(sha: string, batch: Candidate[]) {
+	const candidates = batch.map((pkg) => {
+		const tag = `${pkg.name}@${pkg.version}`;
+		return { pkg, tag, ref: 'refs/tags/' + tag };
+	});
+	const refs = (
+		await $`git ls-remote ${upstream} refs/heads/main ${candidates.map(({ ref }) => ref)}`.text()
+	)
+		.trimEnd()
+		.split('\n');
+	assert(
+		refs.includes(`${sha}\trefs/heads/main`),
+		'Publish from the current upstream main commit',
+	);
+	const plan = await Promise.all(
+		candidates.map(async ({ pkg, tag, ref }) => {
+			const taggedAt = refs
+				.find((line) => line.endsWith('\t' + ref))
+				?.split('\t')[0];
+			const action = publicationPlan(
+				pkg,
+				await published(pkg.name),
+				sha,
+				taggedAt,
+			);
+			return { pkg, tag, ref, action };
+		}),
+	);
+
+	// The single-package command must meet the same dependency requirements.
+	if (batch.length === 1 && batch[0]?.name === '@epicenter/bun') {
+		for (const [name, version] of Object.entries(bunDependencies)) {
+			assert(
+				(await published(name)).versions[version],
+				`Publish ${name}@${version} before Bun`,
+			);
+		}
+	}
+
+	for (const { tag, action } of plan) console.log(`${tag}  ${action}`);
+	for (const { pkg, tag, ref, action } of plan) {
+		if (action === 'done') continue;
+		if (action === 'publish') {
+			await $`bun publish ${pkg.path} --tag latest --access public --registry ${registry}`.cwd(
+				dirname(pkg.path),
+			);
+			await confirmIntegrity(
+				tag,
+				pkg.integrity,
+				async () =>
+					(await published(pkg.name)).versions[pkg.version]?.dist.integrity,
+			);
+		}
+		await $`git push ${upstream} ${sha}:${ref}`;
+		console.log(`${tag} verified and tagged`);
+	}
+}
+
+export async function release() {
 	const [mode, home, ...extra] = process.argv.slice(2);
+	if (mode === '--help') {
+		console.log(`For one package, run from its directory. From the root this releases Core, Browser and Bun together.
+
+bun run release                   Build local archives
+                                  Install them in a test home and exercise the app.
+bun run release --publish <home>  Verify, publish to latest and tag from upstream main
+
+Optional rehearsal: bun run release --check <home> runs the same local verification without publishing.
+After an interruption, wait for npm to list accepted uploads and rerun from the same commit.`);
+		return;
+	}
 	assert(
 		mode === undefined ||
 			((mode === '--check' || mode === '--publish') && home && !extra.length),
@@ -168,13 +278,15 @@ async function release() {
 	const folder = process.cwd();
 	const name = basename(folder);
 	assert(
-		packages.includes(name) &&
-			folder === resolve(import.meta.dir, '../packages', name),
-		'Run release from a public package directory',
+		folder === root ||
+			(packages.includes(name) && folder === join(root, 'packages', name)),
+		'Run release from the repository root or a public package directory',
 	);
+	const names = folder === root ? sdks : [name];
 	const dir = await mkdtemp(join(tmpdir(), 'epicenter-release-'));
 	if (mode === undefined) {
-		console.log((await pack(folder, dir)).path);
+		for (const member of names)
+			console.log((await pack(join(root, 'packages', member), dir)).path);
 		return;
 	}
 	try {
@@ -184,48 +296,16 @@ async function release() {
 			!(await $`git status --porcelain --untracked-files=no`.text()).trim(),
 			'Use a clean checkout',
 		);
-		// Exclude ignored dist files, local dependencies and untracked sources.
-		await $`git archive ${sha} | tar -x -C ${dir}`.cwd(
-			resolve(import.meta.dir, '..'),
-		);
+		await $`git archive ${sha} | tar -x -C ${dir}`.cwd(root);
 		await $`bun install --frozen-lockfile --ignore-scripts`.cwd(dir);
-		const pkg = await pack(join(dir, 'packages', name), dir);
-		const integrity = await testedArchive(home, pkg.name, pkg.path);
-		const tag = `${pkg.name}@${pkg.version}`;
-		console.log(`${tag} at ${sha} matches the home`);
-		if (mode === '--check') return;
-
-		const ref = `refs/tags/${tag}`;
-		const refs =
-			await $`git ls-remote ${upstream} refs/heads/main ${ref}`.text();
-		assert(
-			refs.includes(`${sha}\trefs/heads/main\n`),
-			'Publish from the current upstream main commit',
-		);
-		assert(!refs.includes(`\t${ref}\n`), `${tag} already exists`);
-		const npm = await published(pkg.name);
-		if (!npm.versions[pkg.version]) {
-			if (name === 'bun')
-				assert(
-					(await published('@epicenter/browser')).versions[browserVersion],
-					`Publish @epicenter/browser@${browserVersion} before Bun`,
-				);
-			assert(
-				Bun.semver.order(pkg.version, npm['dist-tags'].latest) > 0,
-				'Choose a version newer than latest',
-			);
-			await $`bun publish ${pkg.path} --tag latest --access public --registry ${registry}`.cwd(
-				dir,
-			);
+		const batch: Candidate[] = [];
+		for (const member of names) {
+			const pkg = await pack(join(dir, 'packages', member), dir);
+			const integrity = await testedArchive(home, pkg.name, pkg.path);
+			console.log(`${pkg.name}@${pkg.version} at ${sha} matches the home`);
+			batch.push({ ...pkg, integrity });
 		}
-		// If npm succeeded but tagging failed, retry without publishing again.
-		await confirmIntegrity(
-			tag,
-			integrity,
-			async () =>
-				(await published(pkg.name)).versions[pkg.version]?.dist.integrity,
-		);
-		await $`git push ${upstream} ${sha}:${ref}`;
+		if (mode === '--publish') await publishBatch(sha, batch);
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}

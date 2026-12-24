@@ -221,15 +221,36 @@ not say why they exist:
 
 ## Releases
 
-Run from the repository root (substitute `packages/ui` for UI):
+Release only the package that changed when its dependencies are already
+published. Bump its version and update its changelog. For a Bun-only patch,
+run these commands from the repository root, with an app test between them.
 
-1. Bump version and update [CHANGELOG.md](CHANGELOG.md), then run
-   `bun run --cwd packages/core release` to produce a verified tarball.
-2. Pin the tarball in a home's `vendor/` folder, install, and exercise it.
-3. Verify from a clean checkout:
-   `bun run --cwd packages/core release --check /path/to/home`.
-4. Publish from upstream `main`:
-   `bun run --cwd packages/core release --publish /path/to/home`.
+1. **Pack** with `bun run --cwd packages/bun release`. Copy the printed
+   archive to a disposable home's `vendor/` folder. From that home, run
+   `bun add ./vendor/<file>.tgz`. Try a real edit, close the app and reopen
+   it to check the saved result.
+2. **Publish** from a clean checkout of upstream `main` with
+   `bun run --cwd packages/bun release --publish /absolute/path/to/home`.
+   This rebuilds the commit, checks the tested archives, installed files and
+   lockfile, then publishes to `latest` and verifies npm before tagging.
+   Complete any npm approval prompts.
+
+For a rehearsal, replace `--publish` with `--check`. It stops after local
+verification. There is no need to run both.
+
+For a coordinated release, omit `--cwd packages/bun` from both commands.
+The root command checks the whole batch first, then releases Core, Browser
+and Bun in order. Pin Bun's dependencies to the exact Core and Browser
+versions being released. In the disposable home, pin all three archives
+under `dependencies` as `./vendor/<file>.tgz` and use the same Core and
+Browser paths in `overrides` so Bun can resolve unpublished dependencies.
+Run `bun install` before testing.
+
+If interrupted, keep the same commit and tested home. If npm accepted an
+upload but has not listed it yet, wait for it to appear before rerunning.
+The same command skips matching versions already tagged and finishes missing
+Git tags without another upload. A checksum mismatch stops the release.
+Never reuse a version for different bytes.
 
 ## Cloud over HTTP
 

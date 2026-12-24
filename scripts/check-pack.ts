@@ -9,6 +9,12 @@ import { $ } from 'bun';
 
 import { workspaces } from '../package.json';
 import { version as browserVersion } from '../packages/browser/package.json';
+import { version as coreVersion } from '../packages/core/package.json';
+
+export const bunDependencies = {
+	'@epicenter/browser': browserVersion,
+	'@epicenter/core': coreVersion,
+};
 
 export const packages = ['core', 'ui', 'browser', 'bun'];
 
@@ -55,14 +61,16 @@ export async function verify(path: string, expected?: string) {
 			'Update the newest changelog entry with the version',
 		);
 	}
-	// Bun consumes the browser SDK's internal document exports. Workspace
-	// resolution can hide an incompatible pin until someone installs the tarball.
-	if (name === 'bun')
-		assert.equal(
-			manifest.dependencies?.['@epicenter/browser'],
-			browserVersion,
-			'Pin the exact browser SDK used to build Bun',
-		);
+	// Workspace resolution can hide incompatible pins until a consumer installs Bun.
+	if (name === 'bun') {
+		for (const [dependency, version] of Object.entries(bunDependencies)) {
+			assert.equal(
+				manifest.dependencies?.[dependency],
+				version,
+				`Pin the exact ${dependency} version used to build Bun`,
+			);
+		}
+	}
 	for (const file of files)
 		assert(!/\.(test|spec)\./.test(file), `Test output in ${file}`);
 	for (const field of [

@@ -8,7 +8,7 @@
 	"ignoreBinaries": ["infisical", "lint"],
 	"workspaces": {
 		".": {
-			"entry": ["scripts/*.ts", ".agents/skills/*/scripts/*.ts"],
+			"entry": ["release.ts", "scripts/*.ts", ".agents/skills/*/scripts/*.ts"],
 		},
 		"packages/bun": {
 			"entry": ["src/index.ts", "src/internal.ts", "src/**/*.test.ts"],

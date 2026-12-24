@@ -3,5 +3,5 @@
 	"compilerOptions": {
 		"types": ["bun"]
 	},
-	"include": ["**/*.ts"]
+	"include": ["../release.ts", "**/*.ts"]
 }

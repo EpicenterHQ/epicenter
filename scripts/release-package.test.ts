@@ -5,8 +5,12 @@ import { join } from 'node:path';
 
 import { $ } from 'bun';
 
-import { verify } from './check-pack';
-import { confirmIntegrity, testedArchive } from './release-package';
+import { bunDependencies, verify } from './check-pack';
+import {
+	confirmIntegrity,
+	publicationPlan,
+	testedArchive,
+} from './release-package';
 
 test('a home must pin and install the exact bytes for the selected package', async () => {
 	const dir = await mkdtemp(join(tmpdir(), 'epicenter-home-'));
@@ -166,7 +170,20 @@ test('check the package identity, release notes and shipped files inside the arc
 			}),
 		);
 		await pack();
-		await expect(verify(path, 'bun')).rejects.toThrow('exact browser SDK');
+		await expect(verify(path, 'bun')).rejects.toThrow(
+			'exact @epicenter/browser',
+		);
+		await write(
+			'package.json',
+			JSON.stringify({
+				name: '@epicenter/bun',
+				version: '0.2.0',
+				exports: { '.': './dist/index.js' },
+				dependencies: { ...bunDependencies, '@epicenter/core': '0.0.0' },
+			}),
+		);
+		await pack();
+		await expect(verify(path, 'bun')).rejects.toThrow('exact @epicenter/core');
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}
@@ -230,4 +247,49 @@ test('missing metadata eventually stops without confirming the version', async (
 		),
 	).rejects.toThrow('No tag created');
 	expect(waits).toBe(36);
+});
+
+const candidate = {
+	name: '@epicenter/browser',
+	version: '0.14.0',
+	integrity: 'sha512-accepted',
+	path: 'browser.tgz',
+};
+const before = { 'dist-tags': { latest: '0.13.0' }, versions: {} };
+const after = {
+	'dist-tags': { latest: candidate.version },
+	versions: {
+		[candidate.version]: { dist: { integrity: candidate.integrity } },
+	},
+};
+
+test('a retry only performs the missing release steps', () => {
+	expect(publicationPlan(candidate, before, 'head')).toBe('publish');
+	expect(publicationPlan(candidate, after, 'head')).toBe('tag');
+	expect(publicationPlan(candidate, after, 'head', 'head')).toBe('done');
+});
+
+test('a version conflict stops the plan even when the Git tag exists', () => {
+	for (const tagged of [undefined, 'head']) {
+		expect(() =>
+			publicationPlan(
+				{ ...candidate, integrity: 'different' },
+				after,
+				'head',
+				tagged,
+			),
+		).toThrow('Integrity mismatch');
+	}
+	expect(() => publicationPlan(candidate, before, 'head', 'head')).toThrow(
+		'has a Git tag',
+	);
+	expect(() =>
+		publicationPlan({ ...candidate, version: '0.12.0' }, before, 'head'),
+	).toThrow('newer than latest');
+});
+
+test('a tag on a different commit cannot complete a retry', () => {
+	expect(() => publicationPlan(candidate, after, 'head', 'other')).toThrow(
+		'another commit',
+	);
 });

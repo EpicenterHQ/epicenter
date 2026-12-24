@@ -6,7 +6,7 @@ is the only product that ships automatically from `main`.
 | Product | What makes a change public |
 | --- | --- |
 | [Website](../../apps/landing/README.md) | A change to website inputs on `main` deploys both domains. A manual run on `main` also deploys. |
-| [Core](../../packages/core/README.md#releases) and [UI](../../packages/ui/README.md#releases) | A maintainer publishes one package from the current tip of `main` after a home has tried the archive. |
+| [Core, Browser, Bun](../../packages/core/README.md#releases) and [UI](../../packages/ui/README.md#releases) | A maintainer publishes the SDKs together or one package at a time from `main` after testing the archives in a home. |
 | [Whispering](../../apps/whispering/README.md#releases) | A maintainer publishes the signed draft. A separate website change offers the update to installed clients. |
 
 ## Merging
@@ -23,9 +23,9 @@ every PR, even when there is nothing to build for a particular target.
 Run `bun run check` for the combined local checks including formatting and the
 website. Rust runs separately.
 
-## Core and UI
+## SDKs and UI
 
-The required quality check packs both packages, checks their contents and
+The required quality check packs all four public packages, checks their contents and
 verifies that the other workspaces and native crates are private.
 
 The local [release command](../../packages/core/README.md#releases) with
