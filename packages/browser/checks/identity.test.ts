@@ -52,27 +52,36 @@ for (const engine of [chromium, webkit]) {
 					const headers = {
 						'access-control-allow-origin': site,
 						'access-control-allow-headers': 'content-type, authorization',
-						'access-control-allow-methods': 'POST',
+						'access-control-allow-methods': 'GET, POST',
 					};
 					if (req.method() === 'OPTIONS')
 						return route.fulfill({ headers, status: 204 });
 					if (req.headers().authorization !== 'Bearer test')
 						return route.fulfill({ headers, status: 403 });
-					if (pathname === '/v1/collections')
+					if (req.method() === 'GET' && pathname === '/v1/collections')
 						return route.fulfill({
 							headers,
-							json: [
-								{ kind: 'document', collection: 'tasks' },
-								{ kind: 'records', collection: 'files' },
-							],
+							json: {
+								app: 'origin:' + site,
+								collections: [
+									{ kind: 'document', collection: 'tasks' },
+									{ kind: 'records', collection: 'files' },
+								],
+							},
 						});
-					if (pathname !== '/v1/sync') return route.abort();
-					const { collection, stateVector, update } = req.postDataJSON();
-					requests.push(collection + (update ? ':push' : ':pull'));
+					if (
+						req.method() !== 'POST' ||
+						pathname !== '/v1/documents/tasks/sync'
+					)
+						return route.abort();
+					const { generation, stateVector, update } = req.postDataJSON();
+					if (generation !== 1) return route.fulfill({ headers, status: 409 });
+					requests.push('tasks' + (update ? ':push' : ':pull'));
 					if (update) Y.applyUpdateV2(server, Buffer.from(update, 'base64'));
 					return route.fulfill({
 						headers,
 						json: {
+							generation,
 							stateVector: Buffer.from(Y.encodeStateVector(server)).toString(
 								'base64',
 							),
