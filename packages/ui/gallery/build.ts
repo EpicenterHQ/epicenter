@@ -72,16 +72,20 @@ const docs = Object.fromEntries(
 		parts.map(async (name) => {
 			const slug = name.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase();
 			const module = Bun.file('dist/' + slug + '.js');
-			const files = (await module.exists())
+			// A standalone component can share its name with a helper module (Palette).
+			const files = barrel.includes('export * as ' + name + ' from ')
 				? [
 						...new Set(
 							Array.from(
-								(await module.text()).matchAll(/from '.\/([A-Za-z]+).svelte'/g),
+								(await module.text()).matchAll(
+									/from '.\/([A-Za-z]+)\.svelte'/g,
+								),
 								(match) => match[1]!,
 							),
 						),
 					]
 				: [name];
+			if (!files.length) throw Error(`No component sources found for ${name}`);
 			const types = await Promise.all(
 				files.map(async (file) => {
 					if (file === 'ResizablePane')
