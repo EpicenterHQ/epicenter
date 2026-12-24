@@ -179,6 +179,11 @@ export async function drawing(update: Uint8Array) {
 	const ref = local.yjs('board');
 	await using board = unwrap(await ref.open());
 	unwrap(board.apply(update));
+	const shapes = board.map('shapes');
+	unwrap(shapes.set('circle', { center: [42, 84] }));
+	// @ts-expect-error A live object cannot become a saved attribute.
+	shapes.set('time', new Date());
+	unwrap(shapes.delete('circle'));
 	unwrap(await board.whenSaved());
 	unwrap(await sync(ref, checked(await connect())));
 	// @ts-expect-error The application decides how to interpret the state.

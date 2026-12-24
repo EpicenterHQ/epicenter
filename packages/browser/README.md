@@ -132,40 +132,39 @@ exchange deletion information, even when clocks match.
 
 ## Custom Yjs documents
 
-A drawing app owns the scene. Epicenter saves its Yjs V2 updates and merges
-them with a peer. This example uses `@y/y` 14.0.0-rc.31 and works with the
-same imports from `@epicenter/bun` for the SDK functions.
+Open one board and share it across views. The SDK keeps one live Yjs
+document per open board in this runtime. The app chooses the map names,
+keys and values. The same example works with `@epicenter/bun`.
 
 ```ts
 import { local, sync, type AccountPeer } from '@epicenter/browser'
-import * as Y from '@y/y'
 import { unwrap } from 'wellcrafted/result'
 
 async function draw(peer?: AccountPeer) {
   await using board = unwrap(await local.yjs('board').open())
-  const scene = Y.createDocFromUpdateV2(board.state())
-  const stop = board.subscribe(bytes => Y.applyUpdateV2(scene, bytes, board))
-  try {
-    scene.on('updateV2', (bytes, origin) => {
-      if (origin !== board) unwrap(board.apply(bytes))
-    })
-    scene.get('shapes', 'shapes').setAttr('circle', [42, 84])
-    unwrap(await board.whenSaved())
-    if (peer) unwrap(await sync(board, peer))
-  } finally {
-    stop()
-    scene.destroy()
-  }
+  const shapes = board.map('shapes')
+  unwrap(shapes.set('circle', { center: [42, 84], radius: 8 }))
+  unwrap(await board.whenSaved())
+  if (peer) unwrap(await sync(board, peer))
+  return shapes.entries()
 }
 ```
 
-`state()` returns a detached full update. `apply(bytes)` accepts a snapshot
-or a delta whose dependencies are present. It checks a copy before applying
-changes. A single scene can drive multiple views. Set the origin when applying
-updates from the board so they are never sent back as new edits. Each
-subscriber receives a private delta. Group related edits into one transaction,
-for example when a stroke ends. Validation copies the
-current document for each call.
+Each key is a Yjs root attribute. Edits to different keys merge independently.
+`set` replaces the entire value and `delete` removes it. Both return a Result.
+`get` and `entries` return copies. Use `board.subscribe(redraw)` to refresh
+views after local or incoming changes. Closing a handle revokes its maps
+and subscriptions. Other handles stay live.
+
+Use plain JSON with finite numbers, well-formed Unicode and up to 64 nested
+containers. Avoid `__proto__` keys and `constructor` object properties.
+Keep shared Yjs types in separate roots. Reading unsupported values throws.
+
+Editors with custom Yjs types can still use `state()` for a detached V2
+snapshot and `subscribe(listener)` for private update bytes. `apply(bytes)`
+accepts a snapshot or a delta whose dependencies are present. Incoming
+updates are checked on a temporary copy before reaching the live document.
+Local map writes skip that full-document copy.
 
 Local Yjs and Markdown stores are separate. List boards with
 `local.documents('yjs')` and remove only the browser copy with

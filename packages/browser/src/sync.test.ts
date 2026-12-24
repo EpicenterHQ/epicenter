@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 
 import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
@@ -416,4 +416,115 @@ test('a second editor can render incremental peer updates and unsubscribe safely
 	expect(preview.get('dots', 'dots').getAttr('two')).toBeUndefined();
 	preview.destroy();
 	scene.destroy();
+});
+
+test('a truncated update can mutate raw Yjs before throwing but cannot touch a board', async () => {
+	const source = new Y.Doc();
+	source.get('dots', 'dots').setAttr('x', true);
+	const state = Y.encodeStateAsUpdateV2(source);
+	const truncated = state.slice(0, -1);
+	const raw = new Y.Doc();
+	expect(() => Y.applyUpdateV2(raw, truncated)).toThrow();
+	expect(raw.get('dots', 'dots').getAttr('x')).toBe(true);
+	raw.destroy();
+	await using board = expectOk(await local.yjs('bad-tail').open());
+	const before = board.state();
+	let changes = 0;
+	board.subscribe(() => changes++);
+	for (const bytes of [truncated, new Uint8Array([...state, 1])]) {
+		expect(board.apply(bytes).error?.name).toBe('InvalidUpdate');
+		const peer = async () =>
+			Ok({
+				stateVector: toBase64(Y.encodeStateVector(source)),
+				update: toBase64(bytes),
+			});
+		expect((await pull(board, peer)).error).not.toBeNull();
+		expect(board.state()).toEqual(before);
+	}
+	expect(changes).toBe(0);
+	expectOk(board.apply(state));
+	expect(board.map('dots').get('x')).toBe(true);
+	expect(changes).toBe(1);
+	source.destroy();
+});
+
+test('two views share edits but never mutable values or write access after close', async () => {
+	const ref = local.yjs('shared-board');
+	const first = expectOk(await ref.open());
+	await using second = expectOk(await ref.open());
+	const a = first.map('shapes'),
+		b = second.map('shapes');
+	let edits = 0;
+	first.subscribe(() => edits++);
+	const shape = { points: [1, 2] };
+	expectOk(a.set('line', shape));
+	shape.points.push(3);
+	for (const read of [a.get('line'), b.entries()[0]![1]]) {
+		if (
+			!read ||
+			typeof read !== 'object' ||
+			!('points' in read) ||
+			!Array.isArray(read.points)
+		)
+			throw Error('Missing points');
+		read.points.push(4);
+	}
+	expect(b.get('line')).toEqual({ points: [1, 2] });
+	const before = first.state();
+	expect(a.set('line', [NaN]).error?.name).toBe('InvalidUpdate');
+	expect(a.set('__proto__', 1).error?.name).toBe('InvalidUpdate');
+	expect(a.set('line', { constructor: 42 }).error?.name).toBe('InvalidUpdate');
+	expect(
+		a.set('line', {
+			get x() {
+				void first.close();
+				return 9;
+			},
+		}).error,
+	).not.toBeNull();
+	expectOk(await first.close());
+	expect(a.delete('line').error?.name).toBe('DocumentClosed');
+	expect(a.set('line', 1).error?.name).toBe('DocumentClosed');
+	expect(() => a.entries()).toThrow();
+	expect(() => a.get('line')).toThrow();
+	expect(second.state()).toEqual(before);
+	expectOk(b.delete('line'));
+	expect(b.entries()).toEqual([]);
+	expect(edits).toBe(1);
+});
+
+test('a broken view cannot reject an edit or prevent other views from rendering', async () => {
+	await using board = expectOk(await local.yjs('views').open());
+	const error = Error('Canvas unavailable');
+	const report = spyOn(globalThis, 'reportError').mockImplementation(() => {});
+	try {
+		board.subscribe(() => {
+			throw error;
+		});
+		const dots = board.map('dots');
+		let painted = false;
+		board.subscribe(() => {
+			painted = dots.get('x') === true;
+		});
+		expectOk(dots.set('x', true));
+		expect(painted).toBe(true);
+		expect(report).toHaveBeenCalledWith(error);
+	} finally {
+		report.mockRestore();
+	}
+});
+
+test('map operations leave shared nodes under a custom editor’s control', async () => {
+	await using board = expectOk(await local.yjs('mixed').open());
+	const doc = new Y.Doc();
+	doc.get('scene', 'scene').setAttr('group', new Y.Node('group'));
+	expectOk(board.apply(Y.encodeStateAsUpdateV2(doc)));
+	doc.destroy();
+	const scene = board.map('scene');
+	const before = board.state();
+	expect(() => scene.get('group')).toThrow();
+	expect(() => scene.entries()).toThrow();
+	expect(scene.set('group', null).error?.name).toBe('InvalidUpdate');
+	expect(scene.delete('group').error?.name).toBe('InvalidUpdate');
+	expect(board.state()).toEqual(before);
 });

@@ -8,6 +8,7 @@ export {
 	change,
 	stringify,
 	type Markdown,
+	type JsonValue,
 	type YjsHandle,
 	type YjsReference,
 	type SaveState,

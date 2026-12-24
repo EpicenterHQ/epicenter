@@ -40,3 +40,4 @@ export type {
 	StorageError,
 	ExchangeError,
 } from './errors.js';
+export type { JsonValue } from '../../core/src/json.js';

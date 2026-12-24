@@ -393,3 +393,39 @@ test('reopening one snapshot keeps its row and exclusive lock, and persists a de
 		last.close();
 	}
 });
+
+test('a failed board append freezes both write paths until retry persists the edit', async () => {
+	using home = temporary();
+	const ref = home.local.yjs('board');
+	async function open() {
+		const opened = await ref.open();
+		if (opened.error) throw Error(opened.error.message);
+		return opened.data;
+	}
+	expectOk(await (await open()).close());
+	const db = new Database(
+		join(home.dir, '.epicenter/documents/yjs/board.sqlite'),
+	);
+	try {
+		db.run(
+			"CREATE TRIGGER reject_append BEFORE INSERT ON updates WHEN EXISTS(SELECT 1 FROM updates) BEGIN SELECT RAISE(ABORT, 'No space'); END",
+		);
+	} finally {
+		db.close();
+	}
+	const board = await open();
+	const shapes = board.map('shapes');
+	const source = new Y.Doc();
+	source.get('shapes', 'shapes').setAttr('wrong', true);
+	const bytes = Y.encodeStateAsUpdateV2(source);
+	source.destroy();
+	expect(board.apply(bytes.slice(0, -1)).error?.name).toBe('InvalidUpdate');
+	expect(shapes.set('circle', [3, 4]).error?.name).toBe('StorageFailed');
+	expect(shapes.get('circle')).toEqual([3, 4]);
+	expect(shapes.delete('circle').error?.name).toBe('StorageFailed');
+	expect(board.apply(bytes).error?.name).toBe('StorageFailed');
+	expectOk(await board.retrySave());
+	expectOk(await board.close());
+	await using again = await open();
+	expect(again.map('shapes').entries()).toEqual([['circle', [3, 4]]]);
+});

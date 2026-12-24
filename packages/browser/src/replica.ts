@@ -1,7 +1,9 @@
 import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
+import { createDecoder, hasContent } from 'lib0/decoding';
 import { Ok, type Result, unwrap } from 'wellcrafted/result';
 
+import { isPlainObject, type JsonValue } from '../../core/src/json.js';
 import {
 	documentErrors,
 	type ExchangeError,
@@ -175,7 +177,9 @@ function stage(
 ) {
 	const candidate = Y.createDocFromUpdateV2(Y.encodeStateAsUpdateV2(doc));
 	try {
-		Y.applyUpdateV2(candidate, incoming);
+		const decoder = createDecoder(incoming);
+		Y.readUpdateV2(decoder, candidate, undefined);
+		if (hasContent(decoder)) throw Error('Trailing update data.');
 		validate(candidate);
 		if (
 			expected &&
@@ -199,6 +203,36 @@ export function checkedBytes(
 	return incoming;
 }
 
+// Yjs retains attribute values by reference. Copy both directions and reject
+// values that cannot round-trip through its object and UTF-8 encoders.
+function validKey(key: string) {
+	if (typeof key !== 'string' || key === '__proto__' || /\p{Cs}/u.test(key))
+		throw Error('Invalid map key.');
+}
+function detached(value: unknown, depth = 0): JsonValue {
+	if (
+		value === null ||
+		typeof value === 'boolean' ||
+		(typeof value === 'number' && Number.isFinite(value))
+	)
+		return value;
+	if (typeof value === 'string' && !/\p{Cs}/u.test(value)) return value;
+	if (depth < 64) {
+		if (Array.isArray(value))
+			return Array.from(value, (item) => detached(item, depth + 1));
+		if (isPlainObject(value)) {
+			const result: Record<string, JsonValue> = {};
+			for (const [key, item] of Object.entries(value)) {
+				validKey(key);
+				if (key === 'constructor') throw Error('Reserved attribute property.');
+				result[key] = detached(item, depth + 1);
+			}
+			return result;
+		}
+	}
+	throw Error('Expected a plain JSON value.');
+}
+
 export function yjsHandle(
 	name: string,
 	store: Store,
@@ -211,29 +245,98 @@ export function yjsHandle(
 		release,
 	);
 	const { lifetime } = localStore(handle);
+	function active() {
+		if (lifetime.aborted) throw Error('Document closed.');
+	}
+	function blocked() {
+		if (lifetime.aborted) return documentErrors.DocumentClosed();
+		if (store.storageFailed) return documentErrors.StorageFailed();
+	}
+	function edit(
+		prepare: () => () => void,
+		message: string,
+	): Result<void, StorageError | ExchangeError> {
+		const failure = blocked();
+		if (failure) return failure;
+		let commit: () => void;
+		try {
+			commit = prepare();
+		} catch {
+			return blocked() ?? documentErrors.InvalidUpdate(message);
+		}
+		// Reading caller-owned data can run getters that close this handle.
+		const revoked = blocked();
+		if (revoked) return revoked;
+		try {
+			commit();
+		} catch (cause) {
+			if (store.storageFailed) return documentErrors.StorageFailed();
+			throw cause;
+		}
+		return Ok(undefined);
+	}
 	return Object.assign(handle, {
+		map(root: string) {
+			active();
+			validKey(root);
+			function node() {
+				active();
+				return store.doc.get(root, root);
+			}
+			function get(key: string): JsonValue | undefined {
+				validKey(key);
+				const attrs = node();
+				return attrs.hasAttr(key) ? detached(attrs.getAttr(key)) : undefined;
+			}
+			function write(key: string, ...values: [] | [JsonValue]) {
+				return edit(() => {
+					const copy = values.length ? detached(values[0]) : undefined;
+					// A byte-based editor may have placed a shared type here.
+					get(key);
+					return () => {
+						if (copy === undefined) node().deleteAttr(key);
+						else node().setAttr(key, copy);
+					};
+				}, 'Expected a valid key and a plain JSON attribute.');
+			}
+			return {
+				get,
+				entries(): [string, JsonValue][] {
+					return Array.from(node().attrEntries(), ([key, item]) => [
+						String(key),
+						detached(item),
+					]);
+				},
+				set(key: string, value: JsonValue) {
+					return write(key, value);
+				},
+				delete(key: string) {
+					return write(key);
+				},
+			};
+		},
 		// Each observer gets a private delta. Never expose a buffer used by persistence.
 		subscribe(listener: (update: Uint8Array) => void) {
-			return observe(handle, (bytes) => listener(Uint8Array.from(bytes)));
+			return observe(handle, (bytes) => {
+				// An observer runs after the change. Its failure cannot undo the edit.
+				try {
+					listener(Uint8Array.from(bytes));
+				} catch (error) {
+					globalThis.reportError(error);
+				}
+			});
 		},
 		state(): Uint8Array {
-			if (lifetime.aborted) throw Error('Document closed.');
+			active();
 			return Y.encodeStateAsUpdateV2(store.doc);
 		},
-		apply(update: Uint8Array): Result<void, StorageError | ExchangeError> {
-			if (lifetime.aborted) return documentErrors.DocumentClosed();
-			if (store.storageFailed) return documentErrors.StorageFailed();
-			try {
+		apply(update: Uint8Array) {
+			return edit(() => {
 				const bytes = Uint8Array.from(update);
+				active();
 				stage(store.doc, bytes, complete);
-				Y.applyUpdateV2(store.doc, bytes);
-			} catch {
-				if (store.storageFailed) return documentErrors.StorageFailed();
-				return documentErrors.InvalidUpdate(
-					'Expected a complete Yjs V2 update.',
-				);
-			}
-			return Ok(undefined);
+				return () => Y.applyUpdateV2(store.doc, bytes);
+			}, 'Expected a complete Yjs V2 update.');
 		},
 	});
 }
