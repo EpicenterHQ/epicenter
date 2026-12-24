@@ -81,9 +81,8 @@ export async function phrasebook() {
 		if (saved.error.name === 'StorageFailed') saved.error.key;
 		return saved.error.message;
 	}
-	words.node('water')?.insert(5, '!');
-	// @ts-expect-error Rich content cannot be serialized as Markdown text.
-	words.node('water')?.insert(0, ['embed']);
+	// @ts-expect-error Markdown exposes detached values only.
+	words.node('water');
 	unwrap(await words.whenSaved());
 	const notes = library.records('notes');
 	const written = await notes.write('water', {
@@ -176,14 +175,16 @@ export async function exchangeOnce() {
 	account.entries();
 }
 
-export async function drawing(update: Uint8Array) {
+export async function drawing() {
 	const drawing = local.document('board');
 	await using board = unwrap(await drawing.open());
-	unwrap(board.apply(update));
-	board.doc.transact(() => board.doc.get('meta').setAttr('revision', 1));
-	// @ts-expect-error Persistence owns the document identity.
-	board.doc = board.doc;
-	unwrap(materialize(board)).get('board/meta/index.md');
+	// @ts-expect-error No raw document on a session.
+	board.doc;
+	// @ts-expect-error Receive external changes through validated sync.
+	board.apply(new Uint8Array());
+	// @ts-expect-error No binary snapshot on a session.
+	board.state();
+	unwrap(materialize(board));
 	const caption = board.text('caption');
 	unwrap(caption.replace(caption.read(), 'A circle'));
 	const shapes = board.collection('shapes');
@@ -202,5 +203,5 @@ export async function drawing(update: Uint8Array) {
 	unwrap(await sync(drawing, checked(await connect())));
 	// @ts-expect-error The application decides how to interpret the state.
 	board.entries();
-	return board.state();
+	return shapes.entries();
 }

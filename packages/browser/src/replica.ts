@@ -9,7 +9,7 @@ import {
 	type ExchangeError,
 	type StorageError,
 } from './errors.js';
-import type { NativeDocument, SaveState } from './local.js';
+import type { SaveState } from './local.js';
 import { plainText, prepareRanges, replaceText } from './text.js';
 
 export type Store = {
@@ -22,7 +22,7 @@ export type Store = {
 	close?(): void | Promise<void>;
 };
 
-// Editor identity is independent of credentials. Only generic handles expose native editing.
+// Editor identity is independent of credentials. Native objects stay private to the store.
 const locals = new WeakMap<
 	object,
 	{ store: Store; lifetime: AbortSignal; format: Format }
@@ -69,6 +69,23 @@ export function replica(
 	}
 	store.doc.on('destroy', onDestroy);
 	const handle = Object.assign(values, {
+		subscribe(listener: () => void) {
+			if (signal.aborted || store.doc.isDestroyed)
+				throw Error('Document closed.');
+			// Yjs passes the update, transaction and live document. Forward no arguments.
+			function notify() {
+				if (signal.aborted) return;
+				try {
+					listener();
+				} catch (error) {
+					globalThis.reportError(error);
+				}
+			}
+			store.doc.on('updateV2', notify);
+			return untilClosed(signal, () => {
+				store.doc.off('updateV2', notify);
+			});
+		},
 		close,
 		async [Symbol.asyncDispose]() {
 			unwrap(await close());
@@ -144,16 +161,6 @@ function lifecycle(name: string, store: Store, signal: AbortSignal) {
 		},
 	};
 }
-export function observe(handle: object, listener: (bytes: Uint8Array) => void) {
-	const {
-		store: { doc },
-		lifetime,
-	} = localStore(handle);
-	if (lifetime.aborted || doc.isDestroyed) throw Error('Document closed.');
-	doc.on('updateV2', listener);
-	return untilClosed(lifetime, () => doc.off('updateV2', listener));
-}
-
 export function covers(
 	actual: Map<number, number>,
 	expected: Map<number, number>,
@@ -408,17 +415,7 @@ export function yjsHandle(
 			},
 		};
 	}
-	// Define the getter on the handle itself. Object.assign would eagerly
-	// read a source getter, bypassing future lifecycle checks.
-	const native = Object.defineProperty(handle, 'doc', {
-		get(): NativeDocument {
-			active();
-			if (store.storageFailed)
-				throw Error('Retry the failed local save before editing.');
-			return store.doc;
-		},
-	}) as typeof handle & { readonly doc: NativeDocument };
-	return Object.assign(native, {
+	return Object.assign(handle, {
 		collection,
 		get signal() {
 			return lifetime;
@@ -467,29 +464,6 @@ export function yjsHandle(
 					return write(key);
 				},
 			};
-		},
-		// Each observer gets a private delta. Never expose a buffer used by persistence.
-		subscribe(listener: (update: Uint8Array) => void) {
-			return observe(handle, (bytes) => {
-				// An observer runs after the change. Its failure cannot undo the edit.
-				try {
-					listener(Uint8Array.from(bytes));
-				} catch (error) {
-					globalThis.reportError(error);
-				}
-			});
-		},
-		state(): Uint8Array {
-			active();
-			return Y.encodeStateAsUpdateV2(store.doc);
-		},
-		apply(update: Uint8Array) {
-			return edit(() => {
-				const bytes = Uint8Array.from(update);
-				active();
-				stage(store.doc, bytes, complete);
-				return () => Y.applyUpdateV2(store.doc, bytes);
-			}, 'Expected a complete Yjs V2 update.');
 		},
 	});
 }

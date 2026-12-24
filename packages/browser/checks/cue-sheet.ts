@@ -1,6 +1,5 @@
 // A stage manager adds cues. Collaborators append spoken or emphasized directions.
-import { local } from '@epicenter/browser';
-import * as Y from '@y/y';
+import { type Exchange, local, sync } from '@epicenter/browser';
 import { unwrap } from 'wellcrafted/result';
 
 export const sheet = unwrap(await local.document('show').open());
@@ -19,43 +18,54 @@ const emphasis = document.querySelector<HTMLInputElement>('[type=checkbox]')!;
 const retry = document.querySelector<HTMLButtonElement>('#retry')!;
 const status = document.querySelector('output')!;
 
-const { doc } = sheet;
-if (!(doc instanceof Y.Doc)) throw Error('Expected native Yjs');
-const cues = doc.get('cues', 'cues');
+const directions = sheet.collection('directions');
+
+// Each addition has its own identity. Concurrent extensions to the same
+// cue share a position and use their IDs to break the tie on both devices.
+function ordered() {
+	return directions
+		.entries()
+		.sort(
+			([a, left], [b, right]) =>
+				Number(left.fields.order) - Number(right.fields.order) ||
+				(a < b ? -1 : a > b ? 1 : 0),
+		);
+}
 function render() {
-	const rows = cues.toArray().map((cue) => {
-		if (!(cue instanceof Y.Node) || cue.name !== 'cue')
-			throw Error('Invalid cue');
-		const row = document.createElement('li');
-		for (const run of cue.toDelta().children) {
-			if (run.type !== 'insert' || typeof run.insert !== 'string')
-				throw Error('Unexpected cue content');
-			const span = document.createElement(run.format?.bold ? 'strong' : 'span');
-			span.textContent = run.insert;
-			row.append(span);
-		}
-		return row;
-	});
-	list.replaceChildren(...rows);
+	const rows = new Map<string, HTMLLIElement>();
+	for (const [, { fields, body }] of ordered()) {
+		if (typeof fields.cue !== 'string') continue;
+		const row = rows.get(fields.cue) ?? document.createElement('li');
+		const span = document.createElement(fields.bold ? 'strong' : 'span');
+		span.textContent = body;
+		if (row.childNodes.length) row.append(' ');
+		row.append(span);
+		rows.set(fields.cue, row);
+	}
+	list.replaceChildren(...rows.values());
 }
 form.onsubmit = (event) => {
 	event.preventDefault();
-	const append = event.submitter?.getAttribute('value') === 'append';
-	sheet.doc.transact(() => {
-		const cue =
-			append && cues.length ? cues.toArray().at(-1) : new Y.Node('cue');
-		if (!(cue instanceof Y.Node) || cue.name !== 'cue')
-			throw Error('Invalid cue');
-		if (!append || !cues.length) cues.insert(cues.length, [cue]);
-		cue.insert(
-			cue.length,
-			(cue.length ? ' ' : '') + direction.value,
-			emphasis.checked ? { bold: true } : {},
-		);
-	});
-
+	const last = ordered().at(-1)?.[1].fields;
+	const id = crypto.randomUUID();
+	const cue =
+		event.submitter?.getAttribute('value') === 'append' &&
+		typeof last?.cue === 'string'
+			? last.cue
+			: id;
+	unwrap(
+		directions.set(id, {
+			cue,
+			order: Number(last?.order ?? 0) + 1,
+			bold: emphasis.checked,
+		}),
+	);
+	unwrap(directions.text(id).insert(0, direction.value));
 	form.reset();
 };
+export async function exchangeSheet(peer: Exchange) {
+	return (await sync(sheet, peer)).error?.name ?? null;
+}
 sheet.subscribe(render);
 render();
 sheet.onSaveStateChange(({ status: state }) => {

@@ -3,7 +3,6 @@
 export {
 	checkedUpdate,
 	documentHandle,
-	localDoc,
 	insertBatch,
 	writeText,
 } from './document.js';

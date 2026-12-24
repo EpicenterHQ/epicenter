@@ -289,12 +289,10 @@ test('two offline drawing apps merge arbitrary roots and reopen SQLite without M
 		const opened = await ref.open();
 		if (opened.error) throw Error(opened.error.message);
 		await using handle = opened.data;
-		const doc = new Y.Doc();
-		doc.get('shapes', 'shapes').setAttr(key, [3, 4]);
-		doc.get('layers', 'layers').setAttr('.active', 1);
-		expectOk(handle.apply(Y.encodeStateAsUpdateV2(doc)));
-		expect('materialize' in handle).toBe(false);
-		doc.destroy();
+		expectOk(handle.map('shapes').set(key, [3, 4]));
+		expectOk(handle.map('layers').set('.active', 1));
+		expect('doc' in handle).toBe(false);
+		expect('apply' in handle).toBe(false);
 	}
 	expectOk(await sync(a, b));
 	expect(expectOk(await left.local.documents('markdown'))).toEqual([]);
@@ -303,14 +301,14 @@ test('two offline drawing apps merge arbitrary roots and reopen SQLite without M
 		const opened = await ref.open();
 		if (opened.error) throw Error(opened.error.message);
 		await using handle = opened.data;
-		const doc = Y.createDocFromUpdateV2(handle.state());
-		expect([...doc.get('shapes', 'shapes').attrKeys()].sort()).toEqual([
-			'Line',
-			'line',
-		]);
-		expect(doc.get('layers', 'layers').getAttr('.active')).toBe(1);
-		expect(doc.share.has('records')).toBe(false);
-		doc.destroy();
+		expect(
+			handle
+				.map('shapes')
+				.entries()
+				.map(([key]) => key)
+				.sort(),
+		).toEqual(['Line', 'line']);
+		expect(handle.map('layers').get('.active')).toBe(1);
 	}
 });
 
@@ -394,7 +392,7 @@ test('reopening one snapshot keeps its row and exclusive lock, and persists a de
 	}
 });
 
-test.each(['map', 'text', 'native'])(
+test.each(['map', 'text', 'collection'])(
 	'a failed %s append blocks all edits until retry persists the change',
 	async (kind) => {
 		using home = temporary();
@@ -418,35 +416,33 @@ test.each(['map', 'text', 'native'])(
 		const board = await open();
 		const shapes = board.map('shapes');
 		const caption = board.text('caption');
-		const source = new Y.Doc();
-		source.get('shapes', 'shapes').setAttr('wrong', true);
-		const bytes = Y.encodeStateAsUpdateV2(source);
-		source.destroy();
-		expect(board.apply(bytes.slice(0, -1)).error?.name).toBe('InvalidUpdate');
-		if (kind === 'native') {
-			expect(() => board.doc.get('caption').insert(0, 'A circle')).toThrow();
-		} else {
-			const result =
-				kind === 'map'
-					? shapes.set('circle', [3, 4])
-					: caption.replace('', 'A circle');
-			expect(result.error?.name).toBe('StorageFailed');
-		}
-		expect(() => board.doc).toThrow();
+		const result =
+			kind === 'map'
+				? shapes.set('circle', [3, 4])
+				: kind === 'text'
+					? caption.replace('', 'A circle')
+					: board.collection('labels').set('label', { x: 1 });
+		expect(result.error?.name).toBe('StorageFailed');
+		expect('doc' in board).toBe(false);
 		expect((await board.whenSaved()).error?.name).toBe('StorageFailed');
-		const expected = kind === 'map' ? '' : 'A circle';
+		const expected = kind === 'text' ? 'A circle' : '';
 		expect(caption.read()).toBe(expected);
 		expect(caption.replace(expected, 'oops').error?.name).toBe('StorageFailed');
 		expect(shapes.delete('circle').error?.name).toBe('StorageFailed');
 		expect(board.collection('labels').set('a', { x: 1 }).error?.name).toBe(
 			'StorageFailed',
 		);
-		expect(board.apply(bytes).error?.name).toBe('StorageFailed');
+		expect(
+			(await sync(board, home.local.document('blocked'))).error?.name,
+		).toBe('StorageFailed');
 		expectOk(await board.retrySave());
-		expect(board.doc.isDestroyed).toBe(false);
+		expect(board.saveState.status).toBe('saved');
 		expectOk(await board.close());
 		await using again = await open();
 		expect(again.text('caption').read()).toBe(expected);
+		expect(again.collection('labels').get('label')?.fields.x).toBe(
+			kind === 'collection' ? 1 : undefined,
+		);
 		expect(again.map('shapes').entries()).toEqual(
 			kind === 'map' ? [['circle', [3, 4]]] : [],
 		);

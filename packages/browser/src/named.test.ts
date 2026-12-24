@@ -91,7 +91,7 @@ test('local names are immutable and a removed editor cannot write', async () => 
 	expect(expectOk(await local.documents('markdown'))).not.toContain(name);
 	expect((await doc.set('two', value)).error).not.toBeNull();
 	expect(() => doc.entries()).toThrow();
-	expect(() => doc.node('one')).toThrow();
+	expect(() => doc.get('one')).toThrow();
 	expect(expectOk(await local.markdown(name).open()).entries()).toEqual([]);
 });
 

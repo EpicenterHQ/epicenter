@@ -8,6 +8,7 @@ import { expectOk } from 'wellcrafted/testing';
 import { handles } from './cloud-client';
 import { documentHandle, insertBatch } from './document';
 import { local, pull, sync } from './index';
+import { localDoc } from './replica';
 import { follow } from './sync';
 
 function replica() {
@@ -354,6 +355,17 @@ test('typing during a save cannot enter an upload confirmed by an earlier write'
 	expect(sink.values.get('later')).toEqual(value);
 });
 
+function snapshot(handle: object) {
+	return Y.encodeStateAsUpdateV2(localDoc(handle));
+}
+function incoming(doc: Y.Doc, bytes = Y.encodeStateAsUpdateV2(doc)) {
+	return async () =>
+		Ok({
+			stateVector: toBase64(Y.encodeStateVector(doc)),
+			update: toBase64(bytes),
+		});
+}
+
 test('drawing boards reject incomplete edits and leave same-name Markdown alone', async () => {
 	const ref = local.document('drawing');
 	await using board = expectOk(await ref.open());
@@ -365,11 +377,12 @@ test('drawing boards reject incomplete edits and leave same-name Markdown alone'
 	const clock = Y.encodeStateVector(drawing);
 	shapes.setAttr('a', [3, 4]);
 	const tail = Y.encodeStateAsUpdateV2(drawing, clock);
-	const empty = board.state();
-	expect(board.apply(tail).error?.name).toBe('InvalidUpdate');
-	expect(board.apply(new Uint8Array([1])).error?.name).toBe('InvalidUpdate');
-	expect(board.state()).toEqual(empty);
-	expectOk(board.apply(Y.encodeStateAsUpdateV2(drawing)));
+	const empty = snapshot(board);
+	for (const bytes of [tail, new Uint8Array([1])]) {
+		expect((await pull(board, incoming(drawing, bytes))).error).not.toBeNull();
+		expect(snapshot(board)).toEqual(empty);
+	}
+	expectOk(await pull(board, incoming(drawing)));
 	expect((await sync(board, notes)).error).not.toBeNull();
 	expect((await pull(notes, board)).error).not.toBeNull();
 	expect(notes.get('notes')).toEqual(value);
@@ -386,36 +399,25 @@ test('drawing boards reject incomplete edits and leave same-name Markdown alone'
 	expect(handshake).toEqual(['yjs', 'yjs']);
 	expect(other.doc.get('shapes', 'shapes').getAttr('a')).toEqual([3, 4]);
 	expectOk(await board.close());
-	expect(board.apply(tail).error?.name).toBe('DocumentClosed');
-	expect(() => board.state()).toThrow();
+	expect(() => board.collection('shapes')).toThrow();
 	expectOk(await local.removeDocument('drawing'));
 	expect(notes.get('notes')).toEqual(value);
 	drawing.destroy();
 	other.doc.destroy();
 });
 
-test('a second editor can render incremental peer updates and unsubscribe safely', async () => {
+test('subscriptions notify without exposing updates or native objects', async () => {
 	await using board = expectOk(await local.document('preview').open());
 	await using source = expectOk(await local.document('source-board').open());
-	const scene = new Y.Doc();
-	const preview = Y.createDocFromUpdateV2(board.state());
-	board.subscribe((bytes) => bytes.fill(0));
-	const off = board.subscribe((bytes) => Y.applyUpdateV2(preview, bytes));
-	const dots = scene.get('dots', 'dots');
-	dots.setAttr('one', 1);
-	expectOk(source.apply(Y.encodeStateAsUpdateV2(scene)));
+	const changes: unknown[][] = [];
+	const off = board.subscribe((...args) => changes.push(args));
+	expectOk(source.map('dots').set('one', 1));
 	expectOk(await pull(board, source));
-	expect(preview.get('dots', 'dots').getAttr('one')).toBe(1);
-	dots.deleteAttr('one');
-	expectOk(source.apply(Y.encodeStateAsUpdateV2(scene)));
-	expectOk(await pull(board, source));
-	expect(preview.get('dots', 'dots').getAttr('one')).toBeUndefined();
+	expect(board.map('dots').get('one')).toBe(1);
+	expectOk(board.map('dots').delete('one'));
 	off();
-	dots.setAttr('two', 2);
-	expectOk(board.apply(Y.encodeStateAsUpdateV2(scene)));
-	expect(preview.get('dots', 'dots').getAttr('two')).toBeUndefined();
-	preview.destroy();
-	scene.destroy();
+	expectOk(board.map('dots').set('two', 2));
+	expect(changes).toEqual([[], []]);
 });
 
 test('a truncated update can mutate raw Yjs before throwing but cannot touch a board', async () => {
@@ -428,21 +430,20 @@ test('a truncated update can mutate raw Yjs before throwing but cannot touch a b
 	expect(raw.get('dots', 'dots').getAttr('x')).toBe(true);
 	raw.destroy();
 	await using board = expectOk(await local.document('bad-tail').open());
-	const before = board.state();
+	const before = snapshot(board);
 	let changes = 0;
 	board.subscribe(() => changes++);
 	for (const bytes of [truncated, new Uint8Array([...state, 1])]) {
-		expect(board.apply(bytes).error?.name).toBe('InvalidUpdate');
 		const peer = async () =>
 			Ok({
 				stateVector: toBase64(Y.encodeStateVector(source)),
 				update: toBase64(bytes),
 			});
 		expect((await pull(board, peer)).error).not.toBeNull();
-		expect(board.state()).toEqual(before);
+		expect(snapshot(board)).toEqual(before);
 	}
 	expect(changes).toBe(0);
-	expectOk(board.apply(state));
+	expectOk(await pull(board, incoming(source)));
 	expect(board.map('dots').get('x')).toBe(true);
 	expect(changes).toBe(1);
 	source.destroy();
@@ -470,7 +471,7 @@ test('two views share edits but never mutable values or write access after close
 		read.points.push(4);
 	}
 	expect(b.get('line')).toEqual({ points: [1, 2] });
-	const before = first.state();
+	const before = snapshot(first);
 	expect(a.set('line', [NaN]).error?.name).toBe('InvalidUpdate');
 	expect(a.set('__proto__', 1).error?.name).toBe('InvalidUpdate');
 	expect(a.set('line', { constructor: 42 }).error?.name).toBe('InvalidUpdate');
@@ -487,7 +488,7 @@ test('two views share edits but never mutable values or write access after close
 	expect(a.set('line', 1).error?.name).toBe('DocumentClosed');
 	expect(() => a.entries()).toThrow();
 	expect(() => a.get('line')).toThrow();
-	expect(second.state()).toEqual(before);
+	expect(snapshot(second)).toEqual(before);
 	expectOk(b.delete('line'));
 	expect(b.entries()).toEqual([]);
 	expect(edits).toBe(1);
@@ -518,15 +519,15 @@ test('map operations leave shared nodes under a custom editor’s control', asyn
 	await using board = expectOk(await local.document('mixed').open());
 	const doc = new Y.Doc();
 	doc.get('scene', 'scene').setAttr('group', new Y.Node('group'));
-	expectOk(board.apply(Y.encodeStateAsUpdateV2(doc)));
+	expectOk(await pull(board, incoming(doc)));
 	doc.destroy();
 	const scene = board.map('scene');
-	const before = board.state();
+	const before = snapshot(board);
 	expect(() => scene.get('group')).toThrow();
 	expect(() => scene.entries()).toThrow();
 	expect(scene.set('group', null).error?.name).toBe('InvalidUpdate');
 	expect(scene.delete('group').error?.name).toBe('InvalidUpdate');
-	expect(board.state()).toEqual(before);
+	expect(snapshot(board)).toEqual(before);
 });
 
 test('offline caption edits merge within one cue and reject stale input', async () => {
@@ -543,12 +544,12 @@ test('offline caption edits merge within one cue and reject stale input', async 
 	expect(a.read()).toBe('blue train arrives');
 	expect(b.read()).toBe(a.read());
 	expect(right.map('timing').get('cue/1')).toEqual([100, 2500]);
-	const before = left.state();
+	const before = snapshot(left);
 	expect(a.replace('blue train', 'red train').error?.name).toBe(
 		'InvalidUpdate',
 	);
 	expect(a.replace(a.read(), '\ud800').error?.name).toBe('InvalidUpdate');
-	expect(left.state()).toEqual(before);
+	expect(snapshot(left)).toEqual(before);
 	expectOk(a.replace(a.read(), '🚂'));
 	expectOk(a.replace('🚂', '🚃'));
 	expectOk(await sync(left, right));
@@ -564,12 +565,14 @@ test('a caption view accepts complete editor updates and expires with its handle
 	const root = doc.get('cue', 'cue');
 	root.applyDelta(root.change.insert('train'));
 	const bytes = Y.encodeStateAsUpdateV2(doc);
-	expect(editor.apply(bytes.slice(0, -1)).error?.name).toBe('InvalidUpdate');
+	expect(
+		(await pull(editor, incoming(doc, bytes.slice(0, -1)))).error,
+	).not.toBeNull();
 	expect(cue.read()).toBe('');
-	expectOk(editor.apply(bytes));
+	expectOk(await pull(editor, incoming(doc)));
 	expect(cue.read()).toBe('train');
 	expectOk(cue.replace('train', 'train arrives'));
-	Y.applyUpdateV2(doc, editor.state());
+	Y.applyUpdateV2(doc, snapshot(editor));
 	expect(root.toArray().join('')).toBe('train arrives');
 	const closing = editor.close();
 	expect(() => cue.read()).toThrow();
@@ -586,13 +589,13 @@ test('the plain text view cannot flatten a rich editor’s content', async () =>
 	const doc = new Y.Doc();
 	doc.get('bold', 'bold').insert(0, 'train', { bold: true });
 	doc.get('embed', 'embed').insert(0, ['train']);
-	expectOk(film.apply(Y.encodeStateAsUpdateV2(doc)));
+	expectOk(await pull(film, incoming(doc)));
 	doc.destroy();
-	const before = film.state();
+	const before = snapshot(film);
 	for (const key of ['bold', 'embed']) {
 		const cue = film.text(key);
 		expect(() => cue.read()).toThrow('unformatted');
 		expect(cue.replace('train', 'bus').error?.name).toBe('InvalidUpdate');
 	}
-	expect(film.state()).toEqual(before);
+	expect(snapshot(film)).toEqual(before);
 });

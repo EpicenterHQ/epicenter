@@ -2,9 +2,33 @@ import { expect, test } from 'bun:test';
 
 import * as Y from '@y/y';
 import { chromium, webkit } from 'playwright';
+function exchangeWith(peer: Y.Doc, count?: () => void) {
+	return ({
+		stateVector,
+		update,
+		format,
+	}: {
+		stateVector: string;
+		update?: string;
+		format?: string;
+	}) => {
+		count?.();
+		expect(format).toBe('yjs');
+		if (update) Y.applyUpdateV2(peer, Buffer.from(update, 'base64'));
+		return {
+			error: null,
+			data: {
+				update: Buffer.from(
+					Y.encodeStateAsUpdateV2(peer, Buffer.from(stateVector, 'base64')),
+				).toString('base64'),
+				stateVector: Buffer.from(Y.encodeStateVector(peer)).toString('base64'),
+			},
+		};
+	};
+}
 for (const engine of [chromium, webkit]) {
 	test(
-		engine.name() + ' reloads native edits after whenSaved resolves',
+		engine.name() + ' reloads Markdown edits after whenSaved resolves',
 		async () => {
 			const build = await Bun.build({
 				entrypoints: [import.meta.dir + '/../dist/index.js'],
@@ -198,7 +222,8 @@ for (const engine of [chromium, webkit]) {
 								).error
 							)
 								throw Error('Save failed');
-							notes.node('a').insert(4, ' and honey');
+							if (notes.set('a', { body: 'Milk and honey' }).error)
+								throw Error('Edit failed');
 							if ((await notes.whenSaved()).error) throw Error('Save failed');
 						}
 						return notes.get('a');
@@ -265,33 +290,7 @@ for (const engine of [chromium, webkit]) {
 				let calls = 0;
 				await page.exposeFunction(
 					'exchange',
-					({
-						stateVector,
-						update,
-						format,
-					}: {
-						stateVector: string;
-						update?: string;
-						format?: string;
-					}) => {
-						calls++;
-						expect(format).toBe('yjs');
-						if (update) Y.applyUpdateV2(peer, Buffer.from(update, 'base64'));
-						return {
-							error: null,
-							data: {
-								update: Buffer.from(
-									Y.encodeStateAsUpdateV2(
-										peer,
-										Buffer.from(stateVector, 'base64'),
-									),
-								).toString('base64'),
-								stateVector: Buffer.from(Y.encodeStateVector(peer)).toString(
-									'base64',
-								),
-							},
-						};
-					},
+					exchangeWith(peer, () => calls++),
 				);
 				await page.addInitScript(() => {
 					const transaction = IDBDatabase.prototype.transaction;
@@ -367,7 +366,7 @@ for (const engine of [chromium, webkit]) {
 for (const engine of [chromium, webkit]) {
 	test(
 		engine.name() +
-			' merges nested rehearsal cues, preserves emphasis and recovers a failed save',
+			' merges rehearsal cue rows, preserves emphasis and recovers a failed save',
 		async () => {
 			const bundle = await Bun.build({
 				entrypoints: [import.meta.dir + '/cue-sheet.ts'],
@@ -377,6 +376,7 @@ for (const engine of [chromium, webkit]) {
 			const script = await bundle.outputs[0]!.text();
 			const browser = await engine.launch();
 			try {
+				const peer = new Y.Doc();
 				async function open() {
 					const page = await browser.newPage();
 					page.setDefaultTimeout(3000);
@@ -388,6 +388,7 @@ for (const engine of [chromium, webkit]) {
 									body: '<script type="module" src="/app.js"></script>',
 								}),
 					);
+					await page.exposeFunction('exchange', exchangeWith(peer));
 					await page.goto('https://rehearsal.example/');
 					await page.locator('form').waitFor();
 					return {
@@ -399,33 +400,30 @@ for (const engine of [chromium, webkit]) {
 								.getByText(extend ? 'Extend last cue' : 'New cue')
 								.click();
 						},
-						state: () =>
+						sync: () =>
+							page.evaluate(async () => {
+								const url = '/app.js';
+								const { exchangeSheet } = await import(url);
+								return exchangeSheet(Reflect.get(window, 'exchange'));
+							}),
+						saved: () =>
 							page.evaluate(async () => {
 								const url = '/app.js';
 								const { sheet } = await import(url);
 								if ((await sheet.whenSaved()).error) throw Error('Save failed');
-								return Array.from<number>(sheet.state());
 							}),
-						apply: (bytes: number[]) =>
-							page.evaluate(async (data) => {
-								const url = '/app.js';
-								const { sheet } = await import(url);
-								return sheet.apply(new Uint8Array(data)).error?.name ?? null;
-							}, bytes),
 					};
 				}
 				const a = await open(),
 					b = await open();
 				await a.add('Curtain');
-				expect(await b.apply(await a.state())).toBeNull();
+				expect(await a.sync()).toBeNull();
+				expect(await b.sync()).toBeNull();
 				await a.add('lights', true, true);
 				await b.add('music', true);
-				const left = await a.state(),
-					right = await b.state();
-				expect(await a.apply(right.slice(0, -1))).toBe('InvalidUpdate');
-				expect(await a.state()).toEqual(left);
-				expect(await a.apply(right)).toBeNull();
-				expect(await b.apply(left)).toBeNull();
+				expect(await a.sync()).toBeNull();
+				expect(await b.sync()).toBeNull();
+				expect(await a.sync()).toBeNull();
 				const merged = await a.page.locator('li').innerText();
 				expect(merged).toContain('music');
 				expect(await b.page.locator('li').innerText()).toBe(merged);
@@ -433,7 +431,7 @@ for (const engine of [chromium, webkit]) {
 					expect((await page.locator('strong').innerText()).trim()).toBe(
 						'lights',
 					);
-				await a.state();
+				await a.saved();
 				await a.page.evaluate(() => {
 					const add = IDBObjectStore.prototype.add;
 					IDBObjectStore.prototype.add = function (value) {
@@ -445,10 +443,10 @@ for (const engine of [chromium, webkit]) {
 				});
 				await a.add('Blackout');
 				await a.page.locator('#retry').waitFor();
-				expect(await a.apply(right)).toBe('StorageFailed');
+				expect(await a.sync()).toBe('StorageFailed');
 				await a.page.locator('#retry').click();
 				await a.page.locator('output', { hasText: 'saved' }).waitFor();
-				await a.state();
+				await a.saved();
 				await a.page.reload();
 				expect(await a.page.locator('li').first().innerText()).toBe(merged);
 				expect(await a.page.locator('li').last().innerText()).toBe('Blackout');
@@ -460,7 +458,8 @@ for (const engine of [chromium, webkit]) {
 					const { sheet } = await import(url);
 					await sheet.close();
 				});
-				expect(await a.apply(right)).toBe('DocumentClosed');
+				expect(await a.sync()).toBe('Aborted');
+				peer.destroy();
 			} finally {
 				await browser.close();
 			}

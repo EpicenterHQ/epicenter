@@ -16,7 +16,7 @@ bun --eval '
 import { local, read, stringify } from "@epicenter/browser"
 const {data:notes} = await local.markdown("notes").open()
 if ((await notes.set("key",{fields:{}, body:"Milk"})).error) throw Error("Edit failed")
-notes.node("key").insert(4," and honey")
+if(notes.set("key",{body:"Milk and honey"}).error) throw Error("Edit failed")
 if ((await notes.whenSaved()).error) throw Error("Save failed")
 if(read(stringify(notes.get("key"))).body!=="Milk and honey") throw Error("Lost edit")
 '

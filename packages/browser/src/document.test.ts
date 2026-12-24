@@ -6,24 +6,21 @@ import { expectOk } from 'wellcrafted/testing';
 import { documentHandle, insertBatch } from './document';
 import { local, type Markdown, pull, stringify, sync } from './index';
 
-test('an editor binding can observe the original Yjs node until the record is replaced', async () => {
-	const notes = expectOk(await local.markdown('binding').open());
+test('Markdown editors expose snapshots and notifications without native nodes', async () => {
+	await using notes = expectOk(await local.markdown('binding').open());
+	expect('node' in notes).toBe(false);
+	expect('doc' in notes).toBe(false);
 	const note = { fields: {}, body: 'Hello' };
-	expectOk(await notes.set('one', note));
-	const node = notes.node('one');
-	if (!(node instanceof Y.Node)) throw Error('Expected a native Yjs node');
+	expectOk(notes.set('one', note));
+	const original = notes.get('one');
 	let edits = 0;
-	const observe = () => {
-		edits++;
-	};
-	node.observe(observe);
-	expectOk(await notes.set('one', { body: 'Hello!' }));
-	node.unobserve(observe);
+	const stop = notes.subscribe(() => edits++);
+	expectOk(notes.set('one', { body: 'Hello!' }));
+	stop();
 	expect(edits).toBe(1);
-	expectOk(await notes.delete('one'));
-	expect(notes.node('one')).toBeUndefined();
-	expectOk(await notes.set('one', note));
-	expect(notes.node('one')).not.toBe(node);
+	expect(original).toEqual(note);
+	expectOk(notes.delete('one'));
+	expect(notes.get('one')).toBeUndefined();
 });
 
 test('a key identifies the record outside its Markdown, even with id and body fields', async () => {
@@ -46,13 +43,13 @@ test('a key identifies the record outside its Markdown, even with id and body fi
 	expect(stringify(tasks.get('one')!)).toBe(source);
 	expect(updates).toBe(1);
 	off();
-	const original = tasks.node('one');
+
 	expectOk(
 		await tasks.set('one', {
 			fields: { id: undefined, done: false, owner: null },
 		}),
 	);
-	expect(tasks.node('one')).toBe(original);
+
 	expect(tasks.entries()).toEqual([
 		[
 			'one',
@@ -97,8 +94,8 @@ test('a checkbox and concurrent editor changes merge on the original node', asyn
 	expectOk(await a.set('a', { fields: { done: false }, body: 'milk' }));
 	expectOk(await sync(a, host));
 	expectOk(await pull(b, host));
-	a.node('a')!.insert(0, 'Buy ');
-	b.node('a')!.insert(4, ' today');
+	expectOk(a.set('a', { body: 'Buy milk' }));
+	expectOk(b.set('a', { body: 'milk today' }));
 	expectOk(await a.set('a', { fields: { done: true } }));
 	expectOk(await sync(a, host));
 	expectOk(await sync(b, host));
@@ -276,11 +273,11 @@ test('4 MiB syncs exactly, larger offline edits stay editable until reduced', as
 	expectOk(
 		await handle.set('a', { fields: {}, body: 'x'.repeat(limit - 256) }),
 	);
-	const node = handle.node('a')!;
-	node.insert(node.length, 'x'.repeat(limit - handle.encodedSize()));
+	const body = handle.get('a')!.body + 'x'.repeat(limit - handle.encodedSize());
+	expectOk(handle.set('a', { body }));
 	expect(handle.encodedSize()).toBe(limit);
 	expectOk(await sync(handle, remote));
-	node.insert(node.length, 'y');
+	expectOk(handle.set('a', { body: body + 'y' }));
 	expect(handle.encodedSize()).toBe(limit + 1);
 	expect((await sync(handle, remote)).error).toMatchObject({
 		name: 'DocumentTooLarge',

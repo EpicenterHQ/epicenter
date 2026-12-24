@@ -8,12 +8,11 @@ import {
 	checkedBytes,
 	localDoc,
 	localStore,
-	observe,
 	replica,
 	type Store,
 } from './replica.js';
 import { writeText } from './text.js';
-export { localDoc, type Store } from './replica.js';
+export { type Store } from './replica.js';
 import { entries, nameSlot, snapshot, validKey } from './shape.js';
 
 export { writeText };
@@ -67,11 +66,7 @@ export function documentHandle(
 		release,
 	);
 	const signal = localStore(handle).lifetime;
-	return Object.assign(handle, markdown(store, signal), {
-		subscribe(listener: () => void) {
-			return observe(handle, () => listener());
-		},
-	});
+	return Object.assign(handle, markdown(store, signal));
 }
 function markdown(store: Store, signal: AbortSignal) {
 	function failure() {
@@ -91,17 +86,7 @@ function markdown(store: Store, signal: AbortSignal) {
 		if (!(value instanceof Y.Node)) throw Error('Invalid record node.');
 		return value;
 	}
-	// Keep @y/y rc.31's incomplete declarations out of strict consumers.
-	// Return the original node so bindings can narrow it with instanceof Y.Node.
-	const body: (key: string) =>
-		| {
-				readonly length: number;
-				insert(index: number, text: string): void;
-				delete(index: number, length?: number): void;
-		  }
-		| undefined = node;
 	return {
-		node: body,
 		get(key: string) {
 			const record = node(key);
 			return record && snapshot(record);

@@ -19,15 +19,14 @@ unwrap(await board.whenSaved())
 Switch old Markdown calls to `local.markdown` and `local.documents('markdown')`.
 The databases stay in place.
 
-For [native editing and Markdown export](../browser/README.md#native-editing-and-markdown-export),
-use `board.doc` and `materialize(board)`. Release native bindings before closing.
-Custom Yjs editors can use `state()` and `apply(bytes)` for V2 updates.
+Use `materialize(board)` for [Markdown export](../browser/README.md#markdown-export).
+Document handles keep the underlying Yjs objects private.
 The SQLite files live in `.epicenter/documents/yjs/`. List them with
 `local.documents()`. Pass the reference or open handle to `pull` or
 `sync`. To read a board without touching a local file, check the Result of
 `await cloud.snapshot('board', 'yjs')`. It returns the name, generation and
 detached V2 state bytes. This read does not change the generation of a local
-replica. Use `board.subscribe(bytes => ...)` to receive individual updates.
+replica. Use `board.subscribe(redraw)` to refresh views after changes.
 The original `cloud.snapshot(name)` still provides a disposable Markdown view
 with `materialize`.
 

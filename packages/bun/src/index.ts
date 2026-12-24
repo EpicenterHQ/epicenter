@@ -10,7 +10,6 @@ export {
 	materialize,
 	type Markdown,
 	type JsonValue,
-	type NativeDocument,
 	type DocumentHandle,
 	type DocumentReference,
 	type SaveState,

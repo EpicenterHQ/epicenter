@@ -132,7 +132,6 @@ After `StorageFailed`, pause editing and keep the handle open. Check
 snapshot. A retry refuses to overwrite a newer IndexedDB entry. If recovery
 fails, copy the unsaved text before closing all handles and reopening the
 last committed state. Waiting, syncing and closing never request a retry.
-Native nodes are live Yjs objects. Stop using them on failure or closure.
 An unexpected close reports `DocumentClosed`.
 Check the synchronous Result of `set` and `delete` for rejected edits. Saving starts
 automatically. Check `await handle.whenSaved()` before promising a local
@@ -164,7 +163,6 @@ hyphens starting with a letter. The same browser profile and site origin
 share the same copy across paths and accounts. Opening it twice in one
 runtime gives each caller a separate handle to the same live data.
 Closing a handle releases its subscriptions. The last handle closes the store.
-Keep native nodes within their handle’s lifetime.
 
 Connecting grants access without transferring a document.
 `sync(tasks, account)` receives missing changes and sends the local difference once. Retry
@@ -206,7 +204,7 @@ histories to combine. An exchange accepts `{ stateVector, update? }` and
 persistence. Use base64 Yjs V2 updates and base64 state vectors. Always
 exchange deletion information, even when clocks match.
 
-## Advanced Yjs access
+## Maps and standalone text
 
 Open one board and share it across views. The SDK keeps one live Yjs
 document per open board in this runtime. The app chooses the map names,
@@ -234,7 +232,7 @@ and subscriptions. Other handles stay live.
 
 Use plain JSON with finite numbers, well-formed Unicode and up to 64 nested
 containers. Avoid `__proto__` keys and `constructor` object properties.
-Keep shared Yjs types in separate roots. Reading unsupported values throws.
+Use a separate root for each map or collection. Reading unsupported values throws.
 
 For a subtitle editor, store cue timings in a map and edit each caption as
 plain text. Give each cue a stable ID so reordering leaves the text intact.
@@ -258,35 +256,28 @@ Keep the draft and compare it with `cue.read()` before retrying. Use
 `film.subscribe` to refresh other views. Reading formatted text or embedded
 objects throws, and replacing them through this view fails.
 
-Editors with custom Yjs types can still use `state()` for a detached V2
-snapshot and `subscribe(listener)` for private update bytes. `apply(bytes)`
-accepts a snapshot or a delta whose dependencies are present. Incoming
-updates are checked on a temporary copy before reaching the live document.
-Local map and text writes skip that full-document copy.
+Document handles expose no Yjs objects or raw update methods. Use
+`sync` and `pull` for exchange. Incoming changes are checked on a temporary
+copy. A subscription receives no arguments. Read the current values through
+the handle when notified.
 
-### Native editing and Markdown export
+### Markdown export
 
-The [rehearsal cue sheet](checks/cue-sheet.ts) edits nested nodes and bold
-text in the live document. The handle owns persistence and cleanup. The
-document is the actual shared `@y/y` instance, with no persistence methods
-added. This example also works from `@epicenter/bun`.
+The [rehearsal cue sheet](checks/cue-sheet.ts) stores each direction in a
+collection row. The text is the row body. Fields identify its cue, order and
+emphasis. Separate IDs preserve concurrent additions to the same cue.
 
 ```ts
 import { local, materialize } from '@epicenter/browser'
-import * as Y from '@y/y'
 import { unwrap } from 'wellcrafted/result'
 
 const workspace = local.document('workspace')
 await using handle = unwrap(await workspace.open())
-const { doc } = handle
-doc.get('settings').setAttr('theme', 'dark')
-const notes = doc.get('notes')
-if (notes.getAttr('shopping') === undefined) {
-  const note = new Y.Node('note')
-  doc.transact(() => {
-    notes.setAttr('shopping', note)
-    note.insert(0, 'Buy milk')
-  })
+unwrap(handle.map('settings').set('theme', 'dark'))
+const notes = handle.collection('notes')
+if (!notes.get('shopping')) {
+  unwrap(notes.set('shopping', { pinned: true }))
+  unwrap(notes.text('shopping').insert(0, 'Buy milk'))
 }
 unwrap(await handle.whenSaved())
 const files = unwrap(materialize(handle))
@@ -294,23 +285,13 @@ files.get('workspace/settings/index.md')
 files.get('workspace/notes/shopping.md')
 ```
 
-Use native access only with trusted editor code. The SDK checks the getter
-at access time. Previously obtained references remain ordinary mutable Yjs
-objects shared by other handles. Detach bindings and stop using those objects
-before closing, and pause all native edits while saving has failed. Use
-`handle.retrySave()` to recover. Native SQLite writes can throw synchronously.
-Never destroy the shared document or apply incoming bytes to it directly.
-Use `handle.apply(bytes)` or `sync` so malformed updates are checked first.
-TypeScript exposes a small structural type because rc.31 has incomplete
-declarations. Narrow with `doc instanceof Y.Doc` for the full binding API.
-
 `materialize(handle)` returns a map of relative paths to text for the current
 in-memory state, including unsaved changes. It writes no files. Each named
 root gets a folder and an `index.md` for its own fields and content. Immediate
 node-valued attributes get their own files. Ordered children stay in the
 body. Rich content and deeper nodes use JSON deltas. Reserved names such as
 a child called `index`, mixed case and unsafe names use a tilde followed by
-UTF-8 hex. Overlong names fail export. Keep the binary snapshot for history.
+UTF-8 hex. Overlong names fail export. Exported files contain content only, without edit history.
 
 Local Yjs and Markdown stores are separate. List boards with
 `local.documents()` and remove only the browser copy with
@@ -354,9 +335,8 @@ single node. Edits to an already shared node merge.
   requires a complete value. `delete(key)` removes the record.
 - `subscribe(listener)` reports in-memory changes and returns an unsubscribe
   function. Save notifications are separate from content changes.
-- `node(key)` returns the live body or `undefined`. Insert or delete plain text by
-  character offset. After a native edit, check `(await tasks.whenSaved()).error`
-  before reporting success. Reacquire the node if the record is deleted or replaced.
+- To edit an existing body, call `tasks.set(key, { body: next })` and check
+  the Result. For editor bindings, use collection text on a new document.
 
 There is no automatic import. When copying values, the app decides which
 keys to keep and how to handle deletions, conflicts and storage limits.
@@ -477,8 +457,8 @@ and sync that deletion.
 
 `tasks.encodedSize()` measures current local Yjs state in bytes.
 Cloud limits the merged document to 4 MiB. The limit includes retained history and edits from other replicas.
-On `DocumentTooLarge`, keep the local copy. Export `board.state()` for generic
-Yjs or `doc.entries()` for Markdown. Split the content into smaller documents.
+On `DocumentTooLarge`, keep the local copy. Use `materialize(board)` for readable files
+or `doc.entries()` for legacy Markdown. Split the content into smaller documents.
 Deleting visible content may leave history. A refused merge leaves Cloud unchanged.
 
 ## Online features
