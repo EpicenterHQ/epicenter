@@ -145,7 +145,7 @@
 		{#if active.name === 'Accounts'}
 			{@render example()}
 		{:else}
-			<Card class="block p-4 sm:p-7">{@render example()}</Card>
+			<Card.Root class="block p-4 sm:p-7">{@render example()}</Card.Root>
 		{/if}
 		<details class="mt-5 text-sm">
 			<summary class="cursor-pointer font-medium">Svelte</summary>

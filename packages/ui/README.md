@@ -25,7 +25,7 @@ file that runs it. The gallery builds from the public package and
 | `ButtonGroup` | Join related actions, such as Previous and Next, inside a labelled `Root`. Optional `Text` and `Separator` label and divide the actions. |
 | `Input`, `Textarea`, `SimpleSelect`, `Select` | Things you fill. Input accepts file binding. Use `SimpleSelect` for a list of labels. For richer rows compose `Select.Root`, `Trigger`, `Value`, `Content` and `Item`. |
 | `index.ts` | The whole of what an app may use, imported as `import { Button, Field, Input } from '@epicenter/ui'`. Import compound parts such as `Tabs` as a namespace from the package too |
-| `Checkbox`, `RadioGroup`, `Switch` | Put each `RadioGroup.Item` in a label inside `RadioGroup.Root`. Bind the value on Root and use `class="flex flex-wrap"` for a row. Field supplies the group name and hint. |
+| `Checkbox`, `RadioGroup`, `Switch` | Put each `RadioGroup.Item` in a label inside `RadioGroup.Root`. Bind the value on Root and use `class="flex flex-wrap"` for a row. Use `aria-labelledby` on the group to reference its visible label. |
 | `ListHeader` | Tools above a List. Put a checkbox in the optional `start` snippet and search or actions in the body. Use it alone or as the contents of `Head`’s `under` snippet. |
 | `List`, `Row`, `ListLabel` | Things to pick from. `<List label="Notes" variant="default \| grouped \| menu \| table" bind:cursor bind:ticked more={…}>` holds `Row`s and `ListLabel` headings. `variant="grouped"` puts a surface behind each section with a shared action column. `variant="menu"` is a secondary list with normal list semantics and lower keyboard priority than the main list; `variant="table"` is the 1-line columnar triage list with hairlines. A `Row` has five places: `start`, title (children), `corner`, `detail`, and `end` (handed `{ tabindex }`). `current`, cursor, ticked, unread and `done` are built in. `ticking.ts` is the rule for x, shift-click and Escape |
 | `Thread`, `Message`, `Gist` | Conversations read in chronological order (oldest at top, long prose opens at its start): `<Thread label="Messages" older={…} top={…}>` holds `<Message variant="received \| sent \| prose" who when reply reactions images status above below>`. `Gist` is the summary line at the top of a thread |
@@ -49,7 +49,9 @@ file that runs it. The gallery builds from the public package and
 | `ConfirmDialog`, `confirm` | Asking first, only where there is no Undo, such as files deleted from disk: `ConfirmDialog`, which an app mounts once, and `await confirm({ title, description, confirm: 'Delete' })`, true once the focused confirm button is pressed |
 | `Popover` | `Root` owns open state. `Trigger` defaults to a ghost Button. Its `child({ props })` snippet can supply a Row or IconButton. Put alignment, side and panel classes on `Content`. Content uses a portal unless a native mobile Sidebar contains it. |
 | `Dialog` | Put `<Dialog.Trigger>Open</Dialog.Trigger>` inside `Root`. Bind `open` when the app needs the state. Name `Content` with a `Title` or `aria-label`. Pair a pinned `Header` with a scrolling `Body` for search and long forms. `Close` dismisses the dialog. |
-| `Field`, `field-context.ts` | A label over a control: `<Field label="Name" hint="…" error={errors.name}><Input name="name" /></Field>`. The `Input`, `Textarea`, `Select.Trigger`, `SimpleSelect` or `RadioGroup` inside, at any depth, takes its id, `aria-invalid` and `aria-describedby` from the field, so a call site writes no ids. A group of fields is a `div` with a gap |
+| `Card` | An independent frame. Compose `Root`, `Header`, `Title`, `Description`, `Action`, `Content` and `Footer`. Use `size="sm"` on Root for compact spacing. Put a native heading inside Title when it belongs in the document outline. |
+| `Section` | A titled group in the page flow. Use `title`, optional `description`, `action` and heading `level` (default 2). |
+| `Field` | Compose `Field.Field` with `Label`, a control, `Description` and `Error`. Use `Content` for related text, `Title` for a non-label caption, `Group` for spacing, `Separator` for a divider, and `Set` with `Legend` for related controls. |
 | `utils.ts` | `cn`, which joins class names so a call site's class replaces a part's own for the same property |
 
 ## Using it from an app
@@ -73,7 +75,18 @@ A screen imports every part from one place:
 </script>
 
 <SimpleSelect label="Model" options={models} bind:value={model} />
-<Field label="From" error={errors.from}><Input name="from" /></Field>
+<Field.Field data-invalid={!!errors.from}>
+	<Field.Label for="from">From</Field.Label>
+	<Input
+		id="from"
+		name="from"
+		aria-invalid={!!errors.from}
+		aria-describedby={errors.from ? 'from-error' : undefined}
+	/>
+	{#if errors.from}
+		<Field.Error id="from-error">{errors.from}</Field.Error>
+	{/if}
+</Field.Field>
 ```
 
 The app's stylesheet starts with a theme and its own markup:
@@ -194,8 +207,9 @@ package under the [release rules](../core/README.md#releases).
 
 ### Three layers
 
-Start with the shadcn-svelte API. Add a default or a wrapper only when you
-can point to a need in an app. A primitive can stand on its own.
+Keep the shadcn-svelte public API for components it provides. Customize
+appearance with the shared theme. If an app needs a convenience wrapper,
+give it a separate name and keep the upstream parts available.
 
 Inherit browser and Bits UI behavior by default. Report bugs upstream.
 Keep a local workaround only when a specific app flow needs it. Document
@@ -275,14 +289,13 @@ give an icon both a tooltip and a popover.
 
   **Added on top of stock**
 
-  Keep commands, shortcuts, focus during pending actions, Field wiring and
+  Keep commands, shortcuts, focus during pending actions and
   keyboard ownership in the kit so screens share the same behaviour.
 
   - IconButton supplies the accessible name and tooltip.
   - Commands, shortcuts and pending state preserve keyboard access and focus.
   - `confirm()` returns a boolean and manages initial and returning focus.
   - Dialog pins its Header, scopes shortcuts and follows the phone keyboard.
-  - Field wires labels, hints and errors, including for Checkbox.
   - SimpleSelect accepts options, including real empty-string choices. RadioGroup accepts labelled items.
   - Popover keeps inline mounting and viewport bounds.
   - Wider choice, list and resizer targets make pointer and touch use easier.
@@ -329,8 +342,7 @@ give an icon both a tooltip and a popover.
 
 - **Pages are open by default.** Use `Section` for a titled group in the page
   flow. Use `Card` for an independent group with its own frame and padding.
-  Both accept `title`, `description`, `action` and heading `level` (default 2).
-  A Card can omit the title and supply a `footer` snippet.
+  Put the heading in `Card.Header` and the body in `Card.Content`.
   Reply keeps its flat muted fill on both surfaces. It groups an editor and
   tools inside a Bar that already draws a divider. A second inset repeats
   that line. Show the boundary on focus or when contrast settings need it.
@@ -361,10 +373,12 @@ give an icon both a tooltip and a popover.
   reasons for disabling. Keep a toggle’s label stable and expose `aria-pressed`. Hide
   redundant shortcut hints on touch and in buttons below 30rem. Keep essential keys visible.
 
-- **Use one Field for one control.** Field supplies id, accessible name, hint and validation
-  error together, including group labels. Append caller references after its own. Inline
-  labels and hints stay together while wide controls wrap. Name a standalone Select and show a
-  chosen empty value as a real choice.
+- **Link each label to its control.** When upgrading from 0.8, replace
+  `<Field label="…">` with `Field.Field` and `Field.Label`. Match `for` to
+  the control’s `id`. Use `$props.id()` in repeated components. Reference
+  visible hints and errors with `aria-describedby` and set `aria-invalid`
+  on the control. Replace `layout="inline"` with `orientation="horizontal"`.
+  Use `orientation="responsive"` inside `Field.Group` to stack at narrow widths.
 
 - **A problem’s weight follows its place.** A ListLabel action starts muted and strengthens on
   focus or hover. Row actions keep normal weight. Warnings beside content use muted words and

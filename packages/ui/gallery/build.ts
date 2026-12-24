@@ -17,7 +17,7 @@ const guide = {
 	Accounts:
 		'Section groups the accounts on the page. Each Card holds one account’s settings. Mute both accounts or change them individually.',
 	Preferences:
-		'Let Field connect the label, hint and control. Change a setting to enable Save and Reset.',
+		'Match each label to its control with for and id. Change a setting to enable Save and Reset.',
 	Actions:
 		'Use a dialog for editing. Reserve irreversible confirmation for the final step. Expand Storage to try it.',
 	Commands:

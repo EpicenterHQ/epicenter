@@ -1452,42 +1452,6 @@
 		}
 	}
 
-	.inline-field {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: 0.5rem 1rem;
-		min-height: var(--row-height);
-	}
-	.inline-caption {
-		flex: 1 1 9rem;
-		min-width: 0;
-		display: grid;
-		gap: 0.25rem;
-		overflow-wrap: anywhere;
-	}
-	.inline-control:has(> :is([data-slot="checkbox"], [data-slot="switch"])) {
-		display: grid;
-		place-items: center;
-		min-width: var(--row-height);
-		min-height: var(--row-height);
-	}
-	.inline-control {
-		max-width: 100%;
-		min-width: 0;
-	}
-	.inline-control
-		> :is(
-			[data-slot="select-trigger"],
-			[data-slot="textarea"],
-			[data-slot="input"]
-		) {
-		max-width: 100%;
-	}
-	.inline-field > :last-child:not(.inline-control) {
-		flex-basis: 100%;
-	}
-
 	.expandable {
 		border: 1px solid transparent;
 		border-radius: var(--radius);

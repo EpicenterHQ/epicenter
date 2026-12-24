@@ -3,7 +3,12 @@
 
 	let accounts = $state([
 		{ name: 'Personal', email: 'sam@example.com', alerts: true, digest: true },
-		{ name: 'Work', email: 'sam@studio.example.com', alerts: false, digest: true },
+		{
+			name: 'Work',
+			email: 'sam@studio.example.com',
+			alerts: false,
+			digest: true,
+		},
 	]);
 	let primary = $state(accounts[0]!.email);
 	const muted = $derived(accounts.every((account) => !account.alerts));
@@ -27,21 +32,33 @@
 	{/snippet}
 
 	<div class="grid gap-4 lg:grid-cols-2">
-		{#each accounts as account (account.email)}
-			<Card title={account.name} description={account.email} level={4}>
-				{#snippet action()}
-					<Badge variant="secondary">{account.alerts ? 'Alerts on' : 'Muted'}</Badge>
-				{/snippet}
-
-				<Field label="New message alerts" layout="inline">
-					<Switch bind:checked={account.alerts} />
-				</Field>
-				<Field label="Weekly digest" layout="inline">
-					<Switch bind:checked={account.digest} />
-				</Field>
-
-				{#snippet footer()}
-					<label class="flex min-h-10 cursor-pointer items-center gap-2 text-sm">
+		{#each accounts as account, i (account.email)}
+			<Card.Root>
+				<Card.Header>
+					<Card.Title><h4>{account.name}</h4></Card.Title>
+					<Card.Description>{account.email}</Card.Description>
+					<Card.Action>
+						<Badge variant="secondary"
+							>{account.alerts ? 'Alerts on' : 'Muted'}</Badge
+						>
+					</Card.Action>
+				</Card.Header>
+				<Card.Content>
+					<Field.Group class="gap-4">
+						<Field.Field orientation="horizontal">
+							<Field.Label for="alerts-{i}">New message alerts</Field.Label>
+							<Switch id="alerts-{i}" bind:checked={account.alerts} />
+						</Field.Field>
+						<Field.Field orientation="horizontal">
+							<Field.Label for="digest-{i}">Weekly digest</Field.Label>
+							<Switch id="digest-{i}" bind:checked={account.digest} />
+						</Field.Field>
+					</Field.Group>
+				</Card.Content>
+				<Card.Footer>
+					<label
+						class="flex min-h-10 cursor-pointer items-center gap-2 text-sm"
+					>
 						<input
 							type="radio"
 							name="sender"
@@ -52,8 +69,8 @@
 						/>
 						Default sender<span class="sr-only"> for {account.name}</span>
 					</label>
-				{/snippet}
-			</Card>
+				</Card.Footer>
+			</Card.Root>
 		{/each}
 	</div>
 </Section>

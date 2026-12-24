@@ -53,7 +53,18 @@
 							toast.success('Recording renamed');
 						}}
 					>
-						<Field label="Recording title"><Input bind:value={draft} /></Field>
+						<Field.Field data-invalid={!draft.trim()}>
+							<Field.Label for="recording-title">Recording title</Field.Label>
+							<Input
+								id="recording-title"
+								bind:value={draft}
+								aria-invalid={!draft.trim()}
+								aria-describedby={draft.trim() ? undefined : 'title-error'}
+							/>
+							{#if !draft.trim()}
+								<Field.Error id="title-error">Enter a title.</Field.Error>
+							{/if}
+						</Field.Field>
 						<div class="flex justify-end gap-2">
 							<Dialog.Close variant="outline">Cancel</Dialog.Close>
 							<Button type="submit" disabled={!draft.trim()}>Save</Button>

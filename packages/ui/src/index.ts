@@ -15,7 +15,7 @@ export {
 	default as Button,
 } from './Button.svelte';
 export * as ButtonGroup from './button-group.js';
-export { default as Card } from './Card.svelte';
+export * as Card from './card.js';
 export { default as Checkbox } from './Checkbox.svelte';
 export { default as ConfirmDialog } from './ConfirmDialog.svelte';
 export { type Command, isCommandAvailable } from './commands.js';
@@ -24,7 +24,7 @@ export { default as Disclosure } from './Disclosure.svelte';
 export * as Dialog from './dialog.js';
 export { default as ExpandableSection } from './ExpandableSection.svelte';
 export { default as Feed } from './Feed.svelte';
-export { default as Field } from './Field.svelte';
+export * as Field from './field.js';
 export { default as Gist } from './Gist.svelte';
 export { default as Head } from './Head.svelte';
 export {

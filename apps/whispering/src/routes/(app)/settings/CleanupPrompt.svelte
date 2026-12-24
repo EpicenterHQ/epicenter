@@ -56,14 +56,16 @@
 	{#snippet controls(text, replace)}
 		<fieldset>
 			<legend class="sr-only">What cleanup does</legend>
-			{#each SWITCHES as item (item.sentence)}
-				<Field layout="inline" label={item.label}>
+			{#each SWITCHES as item, i (item.sentence)}
+				<Field.Field orientation="horizontal">
+					<Field.Label for="cleanup-{i}">{item.label}</Field.Label>
 					<Checkbox
+						id="cleanup-{i}"
 						checked={hasLine(text, item.sentence)}
 						onCheckedChange={(checked) =>
 							replace(setLine(text, item.sentence, checked))}
 					/>
-				</Field>
+				</Field.Field>
 			{/each}
 		</fieldset>
 		<div class="flex flex-wrap items-center gap-x-4">

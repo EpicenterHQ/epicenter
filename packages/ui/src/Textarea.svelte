@@ -1,7 +1,6 @@
 <script lang="ts">
 	import type { HTMLTextareaAttributes } from 'svelte/elements';
 
-	import { fieldAttributes, getField } from './field-context.js';
 	import { cn } from './utils.js';
 
 	let {
@@ -15,8 +14,6 @@
 		variant?: 'inset';
 		ref?: HTMLTextAreaElement | null;
 	} = $props();
-
-	const field = getField();
 </script>
 
 <textarea
@@ -28,5 +25,4 @@
 		className,
 	)}
 	bind:value
-	{...restProps}
-	{...fieldAttributes(field, restProps)}></textarea>
+	{...restProps}></textarea>

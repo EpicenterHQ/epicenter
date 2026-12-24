@@ -114,13 +114,16 @@
 				</Button>
 			{/each}
 		</SettingsRow>
-		<Field
-			label="Server URL"
-			layout="inline"
+		<Field.Field
+			orientation="horizontal"
 			class="px-4 py-3.5"
-			error={urlError}
+			data-invalid={!!urlError}
 		>
+			<Field.Label for="server-url">Server URL</Field.Label>
 			<Input
+				id="server-url"
+				aria-invalid={!!urlError}
+				aria-describedby={urlError ? 'server-url-error' : undefined}
 				type="url"
 				class="w-72 max-w-full"
 				placeholder="https://api.openai.com/v1"
@@ -128,16 +131,34 @@
 				spellcheck="false"
 				bind:value={baseUrl}
 			/>
-		</Field>
-		<Field label="Model" layout="inline" class="px-4 py-3.5" error={modelError}>
+			{#if urlError}
+				<Field.Error id="server-url-error" class="basis-full"
+					>{urlError}</Field.Error
+				>
+			{/if}
+		</Field.Field>
+		<Field.Field
+			orientation="horizontal"
+			class="px-4 py-3.5"
+			data-invalid={!!modelError}
+		>
+			<Field.Label for="server-model">Model</Field.Label>
 			<Input
+				id="server-model"
+				aria-invalid={!!modelError}
+				aria-describedby={modelError ? 'server-model-error' : undefined}
 				class="w-72 max-w-full"
 				placeholder="whisper-1"
 				autocomplete="off"
 				spellcheck="false"
 				bind:value={model}
 			/>
-		</Field>
+			{#if modelError}
+				<Field.Error id="server-model-error" class="basis-full"
+					>{modelError}</Field.Error
+				>
+			{/if}
+		</Field.Field>
 		<SettingsRow label="API key" for="api-key">
 			{#snippet description()}
 				Kept in the macOS Keychain for this server.
