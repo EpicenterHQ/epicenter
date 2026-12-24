@@ -188,6 +188,18 @@ accepts a snapshot or a delta whose dependencies are present. Incoming
 updates are checked on a temporary copy before reaching the live document.
 Local map and text writes skip that full-document copy.
 
+The [rehearsal cue sheet](checks/cue-sheet.ts) uses nested Yjs nodes and bold
+text. It opens a temporary document from `state()`, takes its state vector,
+edits a cue, encodes the difference and destroys the draft before calling
+`apply`. A subscription renders detached DOM from a fresh snapshot. Only the
+SDK keeps a live replica. The app owns the cue schema. A valid Yjs update
+can still contain data the app does not understand.
+
+Use this pattern for occasional commands on small documents. Every draft
+loads the whole document and each writing draft adds a Yjs client ID to
+its history. An editor binding that needs a persistent mutable Yjs node
+cannot attach directly to the SDK's private document.
+
 Local Yjs and Markdown stores are separate. List boards with
 `local.documents('yjs')` and remove only the browser copy with
 `local.removeDocument('board', 'yjs')`. The original no-format calls still

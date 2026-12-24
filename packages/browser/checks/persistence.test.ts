@@ -305,7 +305,7 @@ for (const engine of [chromium, webkit]) {
 								document.querySelectorAll('canvas'),
 								(c) => c.getContext('2d')!.getImageData(x, y, 1, 1).data[3],
 							),
-						[x, y],
+						[x, y] as [number, number],
 					);
 				const reopen = async () => {
 					await page.reload();
@@ -340,6 +340,111 @@ for (const engine of [chromium, webkit]) {
 				expect(await pixels(26, 43)).toEqual([0, 0]);
 				expect(await pixels(71, 13)).toEqual([255, 255]);
 				peer.destroy();
+			} finally {
+				await browser.close();
+			}
+		},
+		15000,
+	);
+}
+
+for (const engine of [chromium, webkit]) {
+	test(
+		engine.name() +
+			' merges nested rehearsal cues, preserves emphasis and recovers a failed save',
+		async () => {
+			const bundle = await Bun.build({
+				entrypoints: [import.meta.dir + '/cue-sheet.ts'],
+				target: 'browser',
+			});
+			if (!bundle.success) throw new AggregateError(bundle.logs);
+			const script = await bundle.outputs[0]!.text();
+			const browser = await engine.launch();
+			try {
+				async function open() {
+					const page = await browser.newPage();
+					page.setDefaultTimeout(3000);
+					await page.route('**/*', (route) =>
+						route.request().url().endsWith('/app.js')
+							? route.fulfill({ contentType: 'text/javascript', body: script })
+							: route.fulfill({
+									contentType: 'text/html',
+									body: '<script type="module" src="/app.js"></script>',
+								}),
+					);
+					await page.goto('https://rehearsal.example/');
+					await page.locator('form').waitFor();
+					return {
+						page,
+						async add(text: string, extend = false, bold = false) {
+							await page.getByLabel('Direction').fill(text);
+							await page.getByLabel('Emphasis').setChecked(bold);
+							await page
+								.getByText(extend ? 'Extend last cue' : 'New cue')
+								.click();
+						},
+						state: () =>
+							page.evaluate(async () => {
+								const url = '/app.js';
+								const { sheet } = await import(url);
+								if ((await sheet.whenSaved()).error) throw Error('Save failed');
+								return Array.from<number>(sheet.state());
+							}),
+						apply: (bytes: number[]) =>
+							page.evaluate(async (data) => {
+								const url = '/app.js';
+								const { sheet } = await import(url);
+								return sheet.apply(new Uint8Array(data)).error?.name ?? null;
+							}, bytes),
+					};
+				}
+				const a = await open(),
+					b = await open();
+				await a.add('Curtain');
+				expect(await b.apply(await a.state())).toBeNull();
+				await a.add('lights', true, true);
+				await b.add('music', true);
+				const left = await a.state(),
+					right = await b.state();
+				expect(await a.apply(right.slice(0, -1))).toBe('InvalidUpdate');
+				expect(await a.state()).toEqual(left);
+				expect(await a.apply(right)).toBeNull();
+				expect(await b.apply(left)).toBeNull();
+				const merged = await a.page.locator('li').innerText();
+				expect(merged).toContain('music');
+				expect(await b.page.locator('li').innerText()).toBe(merged);
+				for (const { page } of [a, b])
+					expect((await page.locator('strong').innerText()).trim()).toBe(
+						'lights',
+					);
+				await a.state();
+				await a.page.evaluate(() => {
+					const add = IDBObjectStore.prototype.add;
+					IDBObjectStore.prototype.add = function (value) {
+						IDBObjectStore.prototype.add = add;
+						const request = add.call(this, value);
+						this.transaction.abort();
+						return request;
+					};
+				});
+				await a.add('Blackout');
+				await a.page.locator('#retry').waitFor();
+				expect(await a.apply(right)).toBe('StorageFailed');
+				await a.page.locator('#retry').click();
+				await a.page.locator('output', { hasText: 'saved' }).waitFor();
+				await a.state();
+				await a.page.reload();
+				expect(await a.page.locator('li').first().innerText()).toBe(merged);
+				expect(await a.page.locator('li').last().innerText()).toBe('Blackout');
+				expect((await a.page.locator('strong').innerText()).trim()).toBe(
+					'lights',
+				);
+				await a.page.evaluate(async () => {
+					const url = '/app.js';
+					const { sheet } = await import(url);
+					await sheet.close();
+				});
+				expect(await a.apply(right)).toBe('DocumentClosed');
 			} finally {
 				await browser.close();
 			}
