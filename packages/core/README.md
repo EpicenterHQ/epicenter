@@ -221,24 +221,30 @@ not say why they exist:
 
 ## Releases
 
-Run from the repository root. The default set is Core, Browser and Bun,
-in that order. For one package, including UI, use
-`bun run --cwd packages/ui release` with the same options.
+Release only the package that changed when its dependencies are already
+published. Bump its version and update its changelog. For a Bun-only patch,
+run these commands from the repository root, with an app test between them.
 
-1. Bump the versions and update each changelog. Pin Bun's Core and Browser
-   dependencies to the exact versions you will ship.
-2. Run `bun run release`. This only builds and checks local archives.
-3. Copy the archives into a disposable home's `vendor/` folder. Pin each in
-   `dependencies` as `./vendor/<file>.tgz`. While testing unpublished versions,
-   also set the home's Core and Browser `overrides` to those same paths so
-   Bun resolves its dependencies locally. Run `bun install` and exercise the app.
-4. Run `bun run release --check /absolute/path/to/home` from a clean checkout.
-   It rebuilds the commit and compares all archives, installed files and lockfile
-   entries with the tested home. Nothing is published.
-5. From the current upstream `main` commit, run
-   `bun run release --publish /absolute/path/to/home`. This repeats the checks,
-   plans the entire batch, then publishes new versions to `latest` in order.
-   Complete any npm approval prompts in the terminal.
+1. **Pack** with `bun run --cwd packages/bun release`. Copy the printed
+   archive to a disposable home's `vendor/` folder. From that home, run
+   `bun add ./vendor/<file>.tgz`. Try a real edit, close the app and reopen
+   it to check the saved result.
+2. **Publish** from a clean checkout of upstream `main` with
+   `bun run --cwd packages/bun release --publish /absolute/path/to/home`.
+   This rebuilds the commit, checks the tested archives, installed files and
+   lockfile, then publishes to `latest` and verifies npm before tagging.
+   Complete any npm approval prompts.
+
+For a rehearsal, replace `--publish` with `--check`. It stops after local
+verification. There is no need to run both.
+
+For a coordinated release, omit `--cwd packages/bun` from both commands.
+The root command checks the whole batch first, then releases Core, Browser
+and Bun in order. Pin Bun's dependencies to the exact Core and Browser
+versions being released. In the disposable home, pin all three archives
+under `dependencies` as `./vendor/<file>.tgz` and use the same Core and
+Browser paths in `overrides` so Bun can resolve unpublished dependencies.
+Run `bun install` before testing.
 
 If interrupted, keep the same commit and tested home. If npm accepted an
 upload but has not listed it yet, wait for it to appear before rerunning.

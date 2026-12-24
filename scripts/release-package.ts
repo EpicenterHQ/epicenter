@@ -260,13 +260,14 @@ async function publishBatch(sha: string, batch: Candidate[]) {
 async function release() {
 	const [mode, home, ...extra] = process.argv.slice(2);
 	if (mode === '--help') {
-		console.log(`Run from the root for Core, Browser and Bun, or from one package directory.
+		console.log(`For one package, run from its directory. From the root this releases Core, Browser and Bun together.
 
-bun run release                   Pack local archives only
-bun run release --check <home>    Rebuild and verify the tested installation
+bun run release                   Build local archives
+                                  Install them in a test home and exercise the app.
 bun run release --publish <home>  Verify, publish to latest and tag from upstream main
 
-For a partial release, wait for npm to list accepted uploads and rerun from the same commit.`);
+Optional rehearsal: bun run release --check <home> runs the same local verification without publishing.
+After an interruption, wait for npm to list accepted uploads and rerun from the same commit.`);
 		return;
 	}
 	assert(
