@@ -2,6 +2,7 @@ export { local, type DocumentHandle, type DocumentReference } from './local.js';
 export { connect, type Destination } from './remote.js';
 export {
 	sync,
+	atGeneration,
 	pull,
 	read,
 	change,

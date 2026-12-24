@@ -1,6 +1,7 @@
 import { defineErrors, type InferErrors } from 'wellcrafted/error';
 import { Ok } from 'wellcrafted/result';
 
+import { cloudRequest } from '../../core/src/cloud-http.js';
 import { documentTooLarge } from './limits.js';
 import type { Change } from './sync.js';
 
@@ -18,7 +19,7 @@ const exchangeErrors = defineErrors({
 					status,
 					message:
 						status === 507
-							? 'This app already uses all 32 collection names. Use an existing name.'
+							? 'This app has no remaining storage.'
 							: 'Check the record and available storage.',
 				},
 	DocumentInvalid: (key: string | null) => ({
@@ -89,6 +90,7 @@ export function requests(
 		{ signal }: Options = {},
 	) {
 		const reading =
+			operation === 'documents' ||
 			operation === 'collections' ||
 			operation === 'list' ||
 			operation === 'get' ||
@@ -99,25 +101,29 @@ export function requests(
 				? errors.SyncFailed
 				: errors.Unconfirmed;
 		try {
-			const response = await send(operation, {
-				method: 'POST',
-				redirect: 'error',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ ...input, collection }),
-				signal,
-			});
+			const execute = async (cursor?: string) => {
+				const plan = cloudRequest(operation, { ...input, collection, cursor });
+				if (!plan) throw Error('Invalid Cloud operation');
+				return send(plan.path, { ...plan.init, signal });
+			};
+			const response = await execute();
 			const { status } = response;
 			if (status === 401 || status === 403) return errors.AccessDenied();
 			if (
 				operation === 'get' &&
 				status === 404 &&
-				(await response.json())?.missing === true
+				(await response.json())?.error?.code === 'NotFound'
 			)
 				return errors.MissingRecord();
 			if (status === 409) {
-				const conflict = await response.json();
+				const detail = (await response.json())?.error;
+				if (detail?.code === 'DocumentReset')
+					return errors.SyncFailed(
+						'Cloud reset this document. Keep offline edits separate and reconcile before syncing.',
+					);
+				const conflict = { ok: false, current: detail?.current };
 				return operation === 'write' &&
-					conflict?.ok === false &&
+					detail?.code === 'conflict' &&
 					valid(conflict)
 					? Ok(conflict)
 					: failure();
@@ -131,7 +137,28 @@ export function requests(
 			if (status === 400 || status === 413 || status === 422 || status === 507)
 				return errors.Refused(status);
 			if (!response.ok) return failure();
-			const data: unknown = await response.json();
+			let data = status === 204 ? { ok: true } : await response.json();
+			if (operation === 'collections') data = data.collections;
+			if (operation === 'list') {
+				const rows: CloudRecord[] = [];
+				let cursor: string | undefined;
+				for (;;) {
+					if (!isList(data.records)) return failure();
+					for (const row of data.records) rows.push(row);
+					if (data.nextCursor === null) break;
+					if (
+						typeof data.nextCursor !== 'string' ||
+						!data.nextCursor ||
+						data.nextCursor === cursor
+					)
+						return failure();
+					cursor = data.nextCursor;
+					const page = await execute(cursor);
+					if (!page.ok) return failure();
+					data = await page.json();
+				}
+				data = rows;
+			}
 			return valid(data) ? Ok(data) : failure();
 		} catch {
 			return failure();

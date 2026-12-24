@@ -61,7 +61,7 @@ const maintenanceErrors = defineErrors({
 	}),
 	BatchTooLarge: () => ({
 		message:
-			'Nothing copied. This would exceed 512 KiB including history. Copy fewer entries or shorten large ones.',
+			'Nothing copied. This would exceed 4 MiB including history. Copy fewer entries or shorten large ones.',
 	}),
 });
 

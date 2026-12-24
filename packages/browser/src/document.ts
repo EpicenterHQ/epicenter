@@ -104,11 +104,14 @@ export function documentHandle(
 			}
 			return result;
 		});
-		store.doc.off('destroy', close);
+		store.doc.off('destroy', onDestroy);
 		controller.abort();
 		return closing;
 	}
-	store.doc.on('destroy', close);
+	function onDestroy() {
+		void close();
+	}
+	store.doc.on('destroy', onDestroy);
 	const handle = Object.assign(values, {
 		close,
 		async [Symbol.asyncDispose]() {

@@ -230,3 +230,17 @@ Run from the repository root (substitute `packages/ui` for UI):
    `bun run --cwd packages/core release --check /path/to/home`.
 4. Publish from upstream `main`:
    `bun run --cwd packages/core release --publish /path/to/home`.
+
+## Cloud over HTTP
+
+Generate types from the [OpenAPI contract](https://auth.epicenter.so/openapi.json).
+
+```sh
+bunx openapi-typescript https://auth.epicenter.so/openapi.json -o cloud.d.ts
+```
+
+Send the grant as a bearer token. Use records for independent values.
+A write includes the previous string as `base` (null for creation) and
+the replacement as `next`. A 409 lets you reconcile a concurrent edit.
+Document sync carries base64 Yjs data. Generated HTTP clients handle the
+JSON envelope. Merging changes still requires a compatible Yjs implementation.

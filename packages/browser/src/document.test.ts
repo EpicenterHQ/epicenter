@@ -189,10 +189,10 @@ test('batch insertion includes deleted history even when the destination looks e
 	expect(
 		(
 			await insertBatch(doc, [
-				['new', { fields: {}, body: 'a'.repeat(524134) }],
+				['new', { fields: {}, body: 'a'.repeat(4194304) }],
 			])
 		).error?.message,
-	).toContain('512 KiB');
+	).toContain('4 MiB');
 	expect(
 		(
 			await insertBatch(doc, [
@@ -250,8 +250,8 @@ test('a reply arriving after a failed local commit cannot enter the document', a
 	expect(handle.entries()).toEqual([]);
 });
 
-test('512 KiB syncs exactly, larger offline edits stay editable until reduced', async () => {
-	const limit = 512 * 1024;
+test('4 MiB syncs exactly, larger offline edits stay editable until reduced', async () => {
+	const limit = 4 * 1024 * 1024;
 	let sent = 0;
 	const handle = documentHandle('fixture', {
 		doc: new Y.Doc(),

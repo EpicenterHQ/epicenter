@@ -4,6 +4,7 @@ import { connectWith } from './account.js';
 import { handles } from './cloud-client.js';
 export { intelligence, type Intelligence } from './account.js';
 export {
+	atGeneration,
 	pull,
 	sync,
 	type Exchange,

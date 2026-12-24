@@ -22,8 +22,12 @@ type Source = Local | DocumentReference;
 export type SyncError =
 	OpenError | StorageError | ExchangeError | TransportError;
 type PeerError = { name: string; message: string };
-type ExchangeInput = { stateVector: string; update?: string };
-export type Change = Required<ExchangeInput>;
+type ExchangeInput = {
+	stateVector: string;
+	update?: string;
+	generation?: number;
+};
+export type Change = Required<Pick<ExchangeInput, 'stateVector' | 'update'>>;
 export type Exchange<E extends PeerError = PeerError> = (
 	input: ExchangeInput,
 	options: { signal: AbortSignal },
@@ -45,6 +49,29 @@ export function accountPeer(
 	readOnly = false,
 ): AccountPeer {
 	return { [endpoint]: Object.freeze({ signal, exchange, readOnly }) };
+}
+
+/**
+ * Bind a fresh replica to one document generation after an explicit reset.
+ * Never adopt a newer generation for unsynced local history automatically.
+ */
+export function atGeneration(
+	peer: AccountPeer,
+	name: string,
+	generation: number,
+): AccountPeer {
+	const target = peer[endpoint];
+	if (!Number.isSafeInteger(generation) || generation < 1)
+		throw Error('Invalid generation');
+	return accountPeer(
+		target.signal,
+		(requested) => {
+			if (requested !== name) throw Error('Wrong document for this generation');
+			const exchange = target.exchange(name);
+			return (input, options) => exchange({ ...input, generation }, options);
+		},
+		target.readOnly,
+	);
 }
 
 type Peer = Exchange | AccountPeer | Source;
@@ -191,7 +218,7 @@ async function exchangeOnce(
 		if (typeof peer === 'function') exchange = peer;
 		else if (endpoint in peer) {
 			const target = peer[endpoint];
-			if (target.readOnly) return errors.AccessDenied();
+			if (push && target.readOnly) return errors.AccessDenied();
 			if (push && local.encodedSize() > documentLimit)
 				return errors.DocumentTooLarge();
 			signal = AbortSignal.any([signal, target.signal]);

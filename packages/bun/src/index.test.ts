@@ -123,8 +123,8 @@ test('connecting does no document I/O and a read grant cannot see or upload a sc
 	expect('set' in snapshot).toBe(false);
 	expect('node' in snapshot).toBe(false);
 	expect((await sync(draft, reader)).error?.name).toBe('AccessDenied');
-	expect((await pull(draft, reader)).error?.name).toBe('AccessDenied');
-	expect(calls).toEqual(['collections', 'pull']);
+	expect((await pull(draft, reader)).error).toBeNull();
+	expect(calls).toEqual(['collections', 'pull', 'pull']);
 	expectOk(await draft.close());
 	await using reopened = expectOk(await home.local.document('tasks').open());
 	expect(reopened.get('one')?.body).toBe('unsent');
