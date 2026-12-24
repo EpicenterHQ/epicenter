@@ -157,7 +157,9 @@
 	</div>
 	<main class="min-w-0">
 		<p class="type-meta mb-3">{group.name} / {name}</p>
-		<h1 class="text-4xl font-semibold tracking-tight sm:text-5xl">
+		<h1
+			class="text-[clamp(1.75rem,9vw,2.25rem)] font-semibold tracking-tight wrap-anywhere sm:text-5xl"
+		>
 			{name === 'Overview' ? 'Epicenter UI' : name}
 		</h1>
 		{#if name === 'Overview'}
