@@ -141,17 +141,19 @@ import { local, sync, type AccountPeer } from '@epicenter/browser'
 import * as Y from '@y/y'
 import { unwrap } from 'wellcrafted/result'
 
-async function draw(peer: AccountPeer) {
+async function draw(peer?: AccountPeer) {
   await using board = unwrap(await local.yjs('board').open())
   const scene = Y.createDocFromUpdateV2(board.state())
+  const stop = board.subscribe(bytes => Y.applyUpdateV2(scene, bytes, board))
   try {
-    const before = Y.encodeStateVector(scene)
+    scene.on('updateV2', (bytes, origin) => {
+      if (origin !== board) unwrap(board.apply(bytes))
+    })
     scene.get('shapes', 'shapes').setAttr('circle', [42, 84])
-    unwrap(board.apply(Y.encodeStateAsUpdateV2(scene, before)))
     unwrap(await board.whenSaved())
-    unwrap(await sync(board, peer))
-    Y.applyUpdateV2(scene, board.state())
+    if (peer) unwrap(await sync(board, peer))
   } finally {
+    stop()
     scene.destroy()
   }
 }
@@ -159,12 +161,10 @@ async function draw(peer: AccountPeer) {
 
 `state()` returns a detached full update. `apply(bytes)` accepts a snapshot
 or a delta whose dependencies are present. It checks a copy before applying
-changes. For a long-lived editor, initialize the scene from `board.state()` once.
-Then use `const stop = board.subscribe(bytes => Y.applyUpdateV2(scene, bytes))`.
-Each callback gets a private V2 delta, including edits made on this handle.
-Call `stop()` before disposing the scene. Avoid echoing received updates back
-as local edits. Save at
-logical edit boundaries such as completing a stroke. Validation copies the
+changes. A single scene can drive multiple views. Set the origin when applying
+updates from the board so they are never sent back as new edits. Each
+subscriber receives a private delta. Group related edits into one transaction,
+for example when a stroke ends. Validation copies the
 current document for each call.
 
 Local Yjs and Markdown stores are separate. List boards with

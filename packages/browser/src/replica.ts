@@ -75,18 +75,19 @@ export function replica(
 	return handle;
 }
 
+function untilClosed(signal: AbortSignal, off: () => void) {
+	signal.addEventListener('abort', off, { once: true });
+	return () => {
+		signal.removeEventListener('abort', off);
+		off();
+	};
+}
+
 function lifecycle(name: string, store: Store, signal: AbortSignal) {
 	function failure() {
 		if (signal.aborted || doc.isDestroyed)
 			return documentErrors.DocumentClosed();
 		if (store.storageFailed) return documentErrors.StorageFailed();
-	}
-	function listen(off: () => void) {
-		signal.addEventListener('abort', off, { once: true });
-		return () => {
-			signal.removeEventListener('abort', off);
-			off();
-		};
 	}
 	const { doc } = store;
 	function active() {
@@ -130,7 +131,8 @@ function lifecycle(name: string, store: Store, signal: AbortSignal) {
 		},
 		onSaveStateChange(listener: (state: SaveState) => void) {
 			active();
-			return listen(
+			return untilClosed(
+				signal,
 				store.onSaveStateChange?.((state) => listener(state)) ?? (() => {}),
 			);
 		},
@@ -145,13 +147,8 @@ export function observe(handle: object, listener: (bytes: Uint8Array) => void) {
 		lifetime,
 	} = localStore(handle);
 	if (lifetime.aborted || doc.isDestroyed) throw Error('Document closed.');
-	const stop = () => {
-		doc.off('updateV2', listener);
-		lifetime.removeEventListener('abort', stop);
-	};
 	doc.on('updateV2', listener);
-	lifetime.addEventListener('abort', stop, { once: true });
-	return stop;
+	return untilClosed(lifetime, () => doc.off('updateV2', listener));
 }
 
 export function covers(

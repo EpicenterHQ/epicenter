@@ -45,17 +45,17 @@ export async function browserStore(
 	db.onversionchange = close;
 	db.onclose = close;
 	try {
-		await commit(db.transaction('updates', 'readwrite'), async (tx) => {
+		// Reopening a saved document is a read. The next edit replaces the
+		// whole log anyway. Remember its last key to detect a legacy writer.
+		await commit(db.transaction('updates', 'readonly'), async (tx) => {
 			const updates = tx.objectStore('updates');
-			const rows = await read(updates.getAll());
-			// Zero rows means this device has never had history, including deletions.
-			if (!rows.length) return;
+			const [rows, last] = await Promise.all([
+				read(updates.getAll()),
+				read(updates.openKeyCursor(null, 'prev')),
+			]);
 			for (const update of rows) Y.applyUpdateV2(doc, update);
-			// Refuse incomplete histories before replacing any saved bytes.
-			validate(doc);
-			const compacted = Y.encodeStateAsUpdateV2(doc);
-			updates.clear();
-			lastKey = await read(updates.add(compacted));
+			if (rows.length) validate(doc);
+			lastKey = last?.key;
 		});
 
 		if (closed) throw Error('Document closed while opening.');

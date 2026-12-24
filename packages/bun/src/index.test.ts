@@ -358,3 +358,38 @@ test('read-only Yjs snapshot uses the current generation without a local editor'
 	scene.destroy();
 	copy.destroy();
 });
+
+test('reopening one snapshot keeps its row and exclusive lock, and persists a deletion-only fill', async () => {
+	using home = temporary();
+	const path = join(home.dir, 'board.sqlite');
+	const first = await openStored(path, (doc) => {
+		doc.get('dots', 'dots').setAttr('one', true);
+	});
+	first.close();
+	const db = new Database(path);
+	db.run(
+		"CREATE TRIGGER refuse_rewrite BEFORE DELETE ON updates BEGIN SELECT RAISE(ABORT,'Unnecessary rewrite'); END",
+	);
+	db.close();
+	const reader = await openStored(path);
+	try {
+		expect(reader.doc.get('dots', 'dots').getAttr('one')).toBe(true);
+		await expect(openStored(path)).rejects.toThrow('already open');
+	} finally {
+		reader.close();
+	}
+	const unlocked = new Database(path);
+	unlocked.run('DROP TRIGGER refuse_rewrite');
+	unlocked.close();
+	const edited = await openStored(path, async (doc) => {
+		await Promise.resolve();
+		doc.get('dots', 'dots').deleteAttr('one');
+	});
+	edited.close();
+	const last = await openStored(path);
+	try {
+		expect(last.doc.get('dots', 'dots').getAttr('one')).toBeUndefined();
+	} finally {
+		last.close();
+	}
+});

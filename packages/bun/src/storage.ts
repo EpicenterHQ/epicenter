@@ -44,7 +44,18 @@ export async function openStored(
 		doc.transact(() => {
 			for (const { bytes } of rows) Y.applyUpdateV2(doc, bytes);
 		});
-		await fill(doc, rows.length === 0);
+		// A single snapshot needs no rewrite unless the host edited it.
+		// A deletion can change history without advancing a state vector.
+		let needsSnapshot = rows.length !== 1;
+		const changed = () => {
+			needsSnapshot = true;
+		};
+		doc.on('updateV2', changed);
+		try {
+			await fill(doc, rows.length === 0);
+		} finally {
+			doc.off('updateV2', changed);
+		}
 
 		const squash = db.transaction(() => {
 			db.run('DELETE FROM updates');
@@ -52,7 +63,7 @@ export async function openStored(
 				Y.encodeStateAsUpdateV2(doc),
 			]);
 		});
-		squash();
+		if (needsSnapshot) squash();
 		let updates = 0;
 		const append = db.prepare('INSERT INTO updates (bytes) VALUES (?)');
 		let failed = false;

@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 
+import * as Y from '@y/y';
 import { chromium, webkit } from 'playwright';
 for (const engine of [chromium, webkit]) {
 	test(
@@ -231,7 +232,7 @@ for (const engine of [chromium, webkit]) {
 for (const engine of [chromium, webkit]) {
 	test(
 		engine.name() +
-			' saves a canvas drawing across reloads without a Markdown root',
+			' reopens a drawing without rewriting it and merges edits only on request',
 		async () => {
 			const bundle = await Bun.build({
 				entrypoints: [import.meta.dir + '/drawing.ts'],
@@ -250,22 +251,95 @@ for (const engine of [chromium, webkit]) {
 								body: '<canvas></canvas><script type="module" src="/app.js"></script>',
 							}),
 				);
+				const peer = new Y.Doc();
+				const dots = peer.get('dots', 'dots');
+				dots.setAttr('70,12', true);
+				let calls = 0;
+				await page.exposeFunction(
+					'exchange',
+					({
+						stateVector,
+						update,
+						format,
+					}: {
+						stateVector: string;
+						update?: string;
+						format?: string;
+					}) => {
+						calls++;
+						expect(format).toBe('yjs');
+						if (update) Y.applyUpdateV2(peer, Buffer.from(update, 'base64'));
+						return {
+							error: null,
+							data: {
+								update: Buffer.from(
+									Y.encodeStateAsUpdateV2(
+										peer,
+										Buffer.from(stateVector, 'base64'),
+									),
+								).toString('base64'),
+								stateVector: Buffer.from(Y.encodeStateVector(peer)).toString(
+									'base64',
+								),
+							},
+						};
+					},
+				);
+				await page.addInitScript(() => {
+					const transaction = IDBDatabase.prototype.transaction;
+					IDBDatabase.prototype.transaction = function (stores, mode, options) {
+						if (this.name === 'epicenter:yjs:board' && mode === 'readwrite')
+							document.documentElement.dataset.written = 'yes';
+						return transaction.call(this, stores, mode, options);
+					};
+				});
 				await page.goto('https://canvas.example/');
 				await page
 					.locator('canvas[data-ready]')
 					.click({ position: { x: 25, y: 42 }, timeout: 3000 });
 				await page.locator('canvas[data-saved]').waitFor({ timeout: 3000 });
-				const pixels = () =>
-					page.evaluate(() =>
-						Array.from(
-							document.querySelectorAll('canvas'),
-							(c) => c.getContext('2d')!.getImageData(26, 43, 1, 1).data[3],
-						),
+				const pixels = (x: number, y: number) =>
+					page.evaluate(
+						([x, y]: [number, number]) =>
+							Array.from(
+								document.querySelectorAll('canvas'),
+								(c) => c.getContext('2d')!.getImageData(x, y, 1, 1).data[3],
+							),
+						[x, y],
 					);
-				expect(await pixels()).toEqual([255, 255]);
-				await page.reload();
-				await page.locator('canvas[data-ready]').waitFor({ timeout: 3000 });
-				expect(await pixels()).toEqual([255, 255]);
+				const reopen = async () => {
+					await page.reload();
+					await page.locator('canvas[data-ready]').waitFor({ timeout: 3000 });
+					expect(
+						await page.locator('html').getAttribute('data-written'),
+					).toBeNull();
+				};
+				expect(await page.locator('html').getAttribute('data-written')).toBe(
+					'yes',
+				);
+				await reopen();
+				expect(await pixels(26, 43)).toEqual([255, 255]);
+				expect(await pixels(71, 13)).toEqual([0, 0]);
+				expect(calls).toBe(0);
+				const exchange = () =>
+					page.evaluate(async () => {
+						const url = '/app.js';
+						const { exchangeDrawing } = await import(url);
+						await exchangeDrawing(Reflect.get(window, 'exchange'));
+					});
+				await exchange();
+				expect(calls).toBe(2);
+				expect(dots.getAttr('25,42')).toBe(true);
+				expect(await pixels(71, 13)).toEqual([255, 255]);
+				await reopen();
+				expect(await pixels(71, 13)).toEqual([255, 255]);
+				dots.deleteAttr('25,42');
+				await exchange();
+				expect(await pixels(26, 43)).toEqual([0, 0]);
+				await reopen();
+				expect(await pixels(26, 43)).toEqual([0, 0]);
+				expect(await pixels(71, 13)).toEqual([255, 255]);
+				peer.destroy();
 			} finally {
 				await browser.close();
 			}
