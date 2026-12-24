@@ -9,6 +9,7 @@ import {
 	checkedBytes,
 	localDoc,
 	localStore,
+	observe,
 	replica,
 	type Store,
 } from './replica.js';
@@ -74,7 +75,11 @@ export function documentHandle(
 		release,
 	);
 	const signal = localStore(handle).lifetime;
-	return Object.assign(handle, markdown(store, signal));
+	return Object.assign(handle, markdown(store, signal), {
+		subscribe(listener: () => void) {
+			return observe(handle, () => listener());
+		},
+	});
 }
 function markdown(store: Store, signal: AbortSignal) {
 	function failure() {

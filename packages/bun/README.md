@@ -5,8 +5,12 @@ For an app-owned data model, open `local.yjs('board')`. This uses the same
 Use `state()` to load a scene and `apply(bytes)` to merge Yjs V2 updates.
 The SQLite files live in `.epicenter/documents/yjs/`. List them with
 `local.documents('yjs')`. Pass the reference or open handle to `pull` or
-`sync`. Markdown editing, `materialize` and `cloud.snapshot` remain specific
-to Markdown documents.
+`sync`. To read a board without touching a local file, check the Result of
+`await cloud.snapshot('board', 'yjs')`. It returns the name, generation and
+detached V2 state bytes. This read does not change the generation of a local
+replica. Use `board.subscribe(bytes => ...)` to receive individual updates.
+The original `cloud.snapshot(name)` still provides a disposable Markdown view
+with `materialize`.
 
 ## Markdown documents
 

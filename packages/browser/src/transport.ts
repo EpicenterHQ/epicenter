@@ -20,7 +20,7 @@ const exchangeErrors = defineErrors({
 					message:
 						status === 507
 							? 'This app has no remaining storage.'
-							: 'Check the record and available storage.',
+							: 'Check the request and available storage.',
 				},
 	DocumentInvalid: (key: string | null) => ({
 		status: 422,
@@ -117,6 +117,10 @@ export function requests(
 				return errors.MissingRecord();
 			if (status === 409) {
 				const detail = (await response.json())?.error;
+				if (operation === 'sync' && detail?.code === 'format_mismatch')
+					return errors.SyncFailed(
+						'Open this document with its original format or choose a different name.',
+					);
 				if (detail?.code === 'DocumentReset')
 					return errors.SyncFailed(
 						'Cloud reset this document. Keep offline edits separate and reconcile before syncing.',

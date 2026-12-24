@@ -313,3 +313,48 @@ test('two offline drawing apps merge arbitrary roots and reopen SQLite without M
 		doc.destroy();
 	}
 });
+
+test('read-only Yjs snapshot uses the current generation without a local editor', async () => {
+	using home = temporary();
+	const scene = new Y.Doc();
+	scene.get('dots', 'dots').setAttr('x', 25);
+	const state = Buffer.from(Y.encodeStateAsUpdateV2(scene)).toString('base64');
+	const response = { name: 'board', format: 'yjs', state, generation: 3 };
+	const dest = { origin: 'https://canvas.example', account: 'a'.repeat(32) };
+	const connection = await connectWith(dest, async () =>
+		Ok({
+			app: 'app-' + 'b'.repeat(32),
+			access: 'read' as const,
+			account: dest.account,
+			actions: [],
+			expires: Date.now() / 1000 + 300,
+			async call(action, input) {
+				expect(action).toBe('document');
+				expect(input).toEqual({ collection: 'board' });
+				return Ok(response);
+			},
+		}),
+	);
+	if (connection.error) throw Error(connection.error.message);
+	const remote = connection.data;
+	const result = await remote.snapshot('board', 'yjs');
+	if (result.error) throw Error(result.error.message);
+	expect(result.data.generation).toBe(3);
+	expect('materialize' in result.data).toBe(false);
+	const copy = Y.createDocFromUpdateV2(result.data.state);
+	expect(copy.get('dots', 'dots').getAttr('x')).toBe(25);
+	expect(expectOk(await home.local.documents('yjs'))).toEqual([]);
+	response.state = '!';
+	expect((await remote.snapshot('board', 'yjs')).error?.name).toBe(
+		'ReadFailed',
+	);
+	response.state = state;
+	response.format = 'markdown';
+	expect((await remote.snapshot('board', 'yjs')).error?.name).toBe(
+		'ReadFailed',
+	);
+	remote.disconnect();
+	expect((await remote.snapshot('board', 'yjs')).error?.name).toBe('Aborted');
+	scene.destroy();
+	copy.destroy();
+});

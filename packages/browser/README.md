@@ -10,7 +10,7 @@ npm install @epicenter/browser
 | --- | --- | --- |
 | A custom collaborative data model | `await local.yjs(name).open()` | Yjs V2 updates |
 | A Markdown editor with offline support | `await local.document(name).open()` | `{ fields, body }` |
-| Individual online Markdown files | `home.records(name)` | Exact file text |
+| Independent online records | `home.records(name)` | Exact text |
 | Many local rows, indexes or SQL | `await local.sqlite(name)` in the [existing worker entry](#query-a-local-sqlite-file) | SQL rows |
 
 ## Handling results
@@ -159,8 +159,11 @@ async function draw(peer: AccountPeer) {
 
 `state()` returns a detached full update. `apply(bytes)` accepts a snapshot
 or a delta whose dependencies are present. It checks a copy before applying
-changes. For a long-lived editor, subscribe to changes and merge the new state
-into the scene. Avoid echoing those changes back as local edits. Save at
+changes. For a long-lived editor, initialize the scene from `board.state()` once.
+Then use `const stop = board.subscribe(bytes => Y.applyUpdateV2(scene, bytes))`.
+Each callback gets a private V2 delta, including edits made on this handle.
+Call `stop()` before disposing the scene. Avoid echoing received updates back
+as local edits. Save at
 logical edit boundaries such as completing a stroke. Validation copies the
 current document for each call.
 
@@ -330,13 +333,16 @@ and sync that deletion.
 
 `tasks.encodedSize()` measures current local Yjs state in bytes.
 Cloud limits the merged document to 4 MiB. The limit includes retained history and edits from other replicas.
-On `DocumentTooLarge`, keep the local copy. Export `doc.entries()`, shorten
-large entries and sync again, or copy selected entries into a fresh document.
-Deleting visible text may leave history. A refused merge leaves Cloud unchanged.
+On `DocumentTooLarge`, keep the local copy. Export `board.state()` for generic
+Yjs or `doc.entries()` for Markdown. Split the content into smaller documents.
+Deleting visible content may leave history. A refused merge leaves Cloud unchanged.
 
 ## Online features
 
-Use `epicenter.records('notes')` for online Markdown records. A record collection can share a name with a document. Use `const { data: model, error } = await epicenter.intelligence()` on the same account, or import `intelligence` and call `await intelligence()` without asking for data. Call `model.text()` or `model.json()` with the prompt. [See the examples](https://sdk.epicenter.so/).
+Use `epicenter.records('notes')` for online strings, including serialized JSON.
+Keys are case-sensitive. A leading dot is valid, but path segments `.`, `..`,
+slashes, backslashes, control characters and keys over 240 UTF-8 bytes are refused.
+Use `read`, `change` and `stringify` only for Markdown content. A record collection can share a name with a document. Use `const { data: model, error } = await epicenter.intelligence()` on the same account, or import `intelligence` and call `await intelligence()` without asking for data. Call `model.text()` or `model.json()` with the prompt. [See the examples](https://sdk.epicenter.so/).
 
 ## Check a release
 

@@ -14,7 +14,7 @@ const storageErrors = defineErrors({
 		message: 'Document closed. Reopen it before editing.',
 	}),
 	StorageFailed: () => ({
-		message: 'Local save failed. Copy your text before leaving.',
+		message: 'Local save failed. Keep a copy of your changes before closing.',
 	}),
 });
 

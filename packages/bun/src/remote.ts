@@ -3,14 +3,18 @@ import {
 	accountPeer,
 	checkName,
 	cloudErrors,
+	complete,
 	documentErrors,
+	documentLimit,
 	documentNames,
+	encodedLimit,
 	isChange,
 	isInventory,
 	isPage,
 	validName,
 } from '@epicenter/browser/internal/document';
 import { openGrant } from '@epicenter/core/cloud';
+import * as Y from '@y/y';
 import { Ok } from 'wellcrafted/result';
 
 import { createMemoryDocument } from './local.js';
@@ -74,6 +78,83 @@ export async function connectWith(
 	}
 	const controller = new AbortController();
 	const { signal } = controller;
+	async function markdownSnapshot(name: string) {
+		if (signal.aborted) return cloudErrors.Aborted();
+		if (!validName(name)) return documentErrors.InvalidDocumentName();
+		const copy = createMemoryDocument(name);
+		const result = await pull(copy, exchange(name), signal);
+		if (result.error) {
+			await copy.close();
+			return result;
+		}
+		const { get, entries, encodedSize, materialize } = copy;
+		// A read-only memory snapshot has no writes to flush. Revoking
+		// the handle and its subscriptions is synchronous.
+		const close = () => {
+			void copy.close();
+		};
+		return Ok({
+			name,
+			get,
+			entries,
+			encodedSize,
+			close,
+			materialize,
+			[Symbol.dispose]: close,
+		});
+	}
+	// GET returns a complete board at its current generation. Never attach an
+	// existing draft to it or construct a Markdown editor to read a board.
+	async function yjsSnapshot(name: string) {
+		if (signal.aborted) return cloudErrors.Aborted();
+		if (!validName(name)) return documentErrors.InvalidDocumentName();
+		const { data, error } = await call('document', { collection: name });
+		if (signal.aborted) return cloudErrors.Aborted();
+		if (error) return mapFailure(error);
+		if (
+			!data ||
+			typeof data !== 'object' ||
+			!('name' in data) ||
+			data.name !== name ||
+			!('format' in data) ||
+			data.format !== 'yjs' ||
+			!('state' in data) ||
+			typeof data.state !== 'string' ||
+			!('generation' in data) ||
+			typeof data.generation !== 'number' ||
+			!Number.isSafeInteger(data.generation) ||
+			data.generation < 1
+		)
+			return cloudErrors.ReadFailed('Expected a Yjs snapshot.');
+		if (data.state.length > encodedLimit) return cloudErrors.DocumentTooLarge();
+		try {
+			const state = Buffer.from(data.state, 'base64');
+			if (state.length > documentLimit) return cloudErrors.DocumentTooLarge();
+			if (!state.length || state.toString('base64') !== data.state)
+				throw Error('Invalid snapshot.');
+			const doc = Y.createDocFromUpdateV2(state);
+			try {
+				complete(doc);
+			} finally {
+				doc.destroy();
+			}
+			return Ok({
+				name,
+				generation: data.generation,
+				state: state as Uint8Array,
+			});
+		} catch {
+			return cloudErrors.ReadFailed('Invalid Yjs snapshot.');
+		}
+	}
+	function snapshot(
+		name: string,
+		format: 'yjs',
+	): ReturnType<typeof yjsSnapshot>;
+	function snapshot(name: string): ReturnType<typeof markdownSnapshot>;
+	function snapshot(name: string, format?: 'yjs') {
+		return format === 'yjs' ? yjsSnapshot(name) : markdownSnapshot(name);
+	}
 	return Ok(
 		Object.assign(accountPeer(signal, exchange, access !== 'edit'), {
 			access,
@@ -98,31 +179,7 @@ export async function connectWith(
 					return cloudErrors.ReadFailed('Invalid document inventory.');
 				return Ok(documentNames(data));
 			},
-			async snapshot(name: string) {
-				if (signal.aborted) return cloudErrors.Aborted();
-				if (!validName(name)) return documentErrors.InvalidDocumentName();
-				const copy = createMemoryDocument(name);
-				const result = await pull(copy, exchange(name), signal);
-				if (result.error) {
-					await copy.close();
-					return result;
-				}
-				const { get, entries, encodedSize, materialize } = copy;
-				// A read-only memory snapshot has no writes to flush. Revoking
-				// the handle and its subscriptions is synchronous.
-				const close = () => {
-					void copy.close();
-				};
-				return Ok({
-					name,
-					get,
-					entries,
-					encodedSize,
-					close,
-					materialize,
-					[Symbol.dispose]: close,
-				});
-			},
+			snapshot,
 		}),
 	);
 }

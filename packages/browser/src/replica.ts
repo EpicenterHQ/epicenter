@@ -137,14 +137,23 @@ function lifecycle(name: string, store: Store, signal: AbortSignal) {
 		get storageFailed() {
 			return signal.aborted || store.storageFailed;
 		},
-		subscribe(listener: () => void) {
-			active();
-			const notify = () => listener();
-			doc.on('updateV2', notify);
-			return listen(() => doc.off('updateV2', notify));
-		},
 	};
 }
+export function observe(handle: object, listener: (bytes: Uint8Array) => void) {
+	const {
+		store: { doc },
+		lifetime,
+	} = localStore(handle);
+	if (lifetime.aborted || doc.isDestroyed) throw Error('Document closed.');
+	const stop = () => {
+		doc.off('updateV2', listener);
+		lifetime.removeEventListener('abort', stop);
+	};
+	doc.on('updateV2', listener);
+	lifetime.addEventListener('abort', stop, { once: true });
+	return stop;
+}
+
 export function covers(
 	actual: Map<number, number>,
 	expected: Map<number, number>,
@@ -206,6 +215,10 @@ export function yjsHandle(
 	);
 	const { lifetime } = localStore(handle);
 	return Object.assign(handle, {
+		// Each observer gets a private delta. Never expose a buffer used by persistence.
+		subscribe(listener: (update: Uint8Array) => void) {
+			return observe(handle, (bytes) => listener(Uint8Array.from(bytes)));
+		},
 		state(): Uint8Array {
 			if (lifetime.aborted) throw Error('Document closed.');
 			return Y.encodeStateAsUpdateV2(store.doc);

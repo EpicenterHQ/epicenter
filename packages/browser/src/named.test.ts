@@ -267,3 +267,32 @@ test('await using reports failed persistence after releasing the store', async (
 	expect(failure?.name).toBe('StorageFailed');
 	expect(released).toBe(true);
 });
+
+test('online keys are independent of Markdown filename rules', async () => {
+	const sent: string[] = [];
+	const presets = handles(async (path, init) => {
+		sent.push(path);
+		return init.method === 'GET'
+			? Response.json({ key: '.palette', source: 'blue' })
+			: Response.json({ ok: true });
+	}).records('presets');
+	expect(expectOk(await presets.get('.palette'))).toBe('blue');
+	for (const key of ['Ink', 'ink', 'color?#'])
+		expectOk(await presets.write(key, { base: null, next: 'blue' }));
+	for (const key of [
+		'.',
+		'..',
+		'../a',
+		'a/b',
+		'a\\b',
+		'\u0000',
+		'猫'.repeat(81),
+	])
+		expect((await presets.get(key)).error).not.toBeNull();
+	expect(sent).toEqual([
+		'records/presets/.palette',
+		'records/presets/Ink',
+		'records/presets/ink',
+		'records/presets/color%3F%23',
+	]);
+});

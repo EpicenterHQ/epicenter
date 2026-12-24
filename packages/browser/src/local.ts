@@ -47,8 +47,8 @@ async function acquire(name: string) {
 }
 async function openBrowser(
 	name: string,
-	lock = name,
-	validate: (doc: Y.Doc) => void = entries,
+	lock: string,
+	validate: (doc: Y.Doc) => void,
 ) {
 	const release = await acquire(lock);
 	try {
@@ -78,7 +78,7 @@ export function browserDocuments(
 	lock = database,
 ) {
 	return documentPool(
-		(name) => openBrowser(database(name), lock(name)),
+		(name) => openBrowser(database(name), lock(name), entries),
 		(cause) => cause === busy,
 	);
 }

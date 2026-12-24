@@ -53,7 +53,10 @@ export function cloudRequest(action: string, input: Record<string, unknown>) {
 	if (
 		typeof key !== 'string' ||
 		!key ||
-		key.startsWith('.') ||
+		key === '.' ||
+		key === '..' ||
+		/[\p{Cc}\p{Cs}]/u.test(key) ||
+		new TextEncoder().encode(key).length > 240 ||
 		/[/\\]/.test(key)
 	)
 		return;

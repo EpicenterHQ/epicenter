@@ -2,4 +2,4 @@
 export const documentLimit = 4 * 1024 * 1024;
 export const encodedLimit = 4 * Math.ceil(documentLimit / 3);
 export const documentTooLarge =
-	'Sync paused. The combined document exceeds 4 MiB including history. Export your local copy, shorten large entries and sync again. If needed, copy fewer entries into a new document.';
+	'Sync paused. The combined document exceeds 4 MiB including history. Keep a local copy. Split the content across smaller documents before syncing again.';

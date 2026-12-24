@@ -393,3 +393,27 @@ test('drawing boards reject incomplete edits and leave same-name Markdown alone'
 	drawing.destroy();
 	other.doc.destroy();
 });
+
+test('a second editor can render incremental peer updates and unsubscribe safely', async () => {
+	await using board = expectOk(await local.yjs('preview').open());
+	await using source = expectOk(await local.yjs('source-board').open());
+	const scene = new Y.Doc();
+	const preview = Y.createDocFromUpdateV2(board.state());
+	board.subscribe((bytes) => bytes.fill(0));
+	const off = board.subscribe((bytes) => Y.applyUpdateV2(preview, bytes));
+	const dots = scene.get('dots', 'dots');
+	dots.setAttr('one', 1);
+	expectOk(source.apply(Y.encodeStateAsUpdateV2(scene)));
+	expectOk(await pull(board, source));
+	expect(preview.get('dots', 'dots').getAttr('one')).toBe(1);
+	dots.deleteAttr('one');
+	expectOk(source.apply(Y.encodeStateAsUpdateV2(scene)));
+	expectOk(await pull(board, source));
+	expect(preview.get('dots', 'dots').getAttr('one')).toBeUndefined();
+	off();
+	dots.setAttr('two', 2);
+	expectOk(board.apply(Y.encodeStateAsUpdateV2(scene)));
+	expect(preview.get('dots', 'dots').getAttr('two')).toBeUndefined();
+	preview.destroy();
+	scene.destroy();
+});

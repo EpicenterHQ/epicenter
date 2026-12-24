@@ -255,17 +255,17 @@ for (const engine of [chromium, webkit]) {
 					.locator('canvas[data-ready]')
 					.click({ position: { x: 25, y: 42 }, timeout: 3000 });
 				await page.locator('canvas[data-saved]').waitFor({ timeout: 3000 });
+				const pixels = () =>
+					page.evaluate(() =>
+						Array.from(
+							document.querySelectorAll('canvas'),
+							(c) => c.getContext('2d')!.getImageData(26, 43, 1, 1).data[3],
+						),
+					);
+				expect(await pixels()).toEqual([255, 255]);
 				await page.reload();
 				await page.locator('canvas[data-ready]').waitFor({ timeout: 3000 });
-				expect(
-					await page.evaluate(
-						() =>
-							document
-								.querySelector('canvas')!
-								.getContext('2d')!
-								.getImageData(26, 43, 1, 1).data[3],
-					),
-				).toBe(255);
+				expect(await pixels()).toEqual([255, 255]);
 			} finally {
 				await browser.close();
 			}
