@@ -52,7 +52,7 @@ const field = (fields: FieldValues, key: string) =>
 	Object.hasOwn(fields, key) ? fields[key] : undefined;
 
 /** Keep formatting on every line the edit leaves alone. */
-export function changes(base: Markdown, next: Markdown) {
+function changes(base: Markdown, next: Markdown) {
 	return {
 		set: Object.fromEntries(
 			Object.entries(next.fields).filter(

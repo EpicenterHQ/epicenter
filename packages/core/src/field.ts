@@ -8,13 +8,7 @@
  * writes its default, as `({ done = false, tags = [] })`. No helper takes a
  * JSON Schema `default`, and nothing applies one given in raw TypeBox.
  */
-import {
-	type TLiteral,
-	type TOptional,
-	type TSchema,
-	type TUnion,
-	Type,
-} from 'typebox';
+import { type TLiteral, type TSchema, type TUnion, Type } from 'typebox';
 import { Value } from 'typebox/value';
 
 /** Declared fields, each a TypeBox schema. */
@@ -49,11 +43,6 @@ export function objectSchema(fields: Record<string, TSchema>): ObjectSchema {
 	(schema as { required?: string[] }).required ??= [];
 	return schema as unknown as ObjectSchema;
 }
-
-/** The keys of `F` whose field may be absent. */
-export type OptionalKeys<F> = {
-	[K in keyof F]: F[K] extends TOptional ? K : never;
-}[keyof F];
 
 // Check variables and JavaScript callers too. TypeBox preserves arbitrary
 // metadata, so a misspelled limit would otherwise look like a real constraint.
